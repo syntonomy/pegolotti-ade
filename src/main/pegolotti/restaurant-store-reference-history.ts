@@ -6,7 +6,6 @@ import {
 import type { PegolottiPurchaseEvidenceLine } from '../../shared/pegolotti-purchase-statistics'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type Database from '../sqlite/sync-database'
-import type { SqliteRow } from '../sqlite/sqlite-statement'
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { foldCatalogueText } from './supplier-catalogue'
 import { readCataloguePack } from './supplier-catalogue-identity'
@@ -131,8 +130,15 @@ export function readOrderReferenceEvidence(db: Database, productId: string) {
     FROM restaurantProductOffers WHERE productId = ?
   `)
     .all(productId)
-    .map((row): SqliteRow & { offer: PegolottiCatalogueProduct } => ({
-      ...row,
+    .map((row) => ({
+      id: row.id,
+      supplierId: row.supplierId,
+      supplierProductId: row.supplierProductId,
+      kind: row.kind,
+      relationship: row.relationship,
+      referenceLinkId: row.referenceLinkId,
+      fromDay: row.fromDay,
+      untilDay: row.untilDay,
       offer: readPegolottiCatalogueProduct(row.offerWhenLinked)
     }))
   return (

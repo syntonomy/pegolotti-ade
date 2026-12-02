@@ -1,0 +1,126 @@
+name: Pegolotti Windows build
+
+on:
+  push:
+    branches:
+      - codex/windows-distribution
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: Sign with the configured Syntonomy Microsoft Artifact Signing account
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pegolotti-windows-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Windows x64 installer
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      SIGNING_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.signed && 'signed' || 'unsigned-pilot' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Verify native build tools
+        shell: pwsh
+        run: |
+          python --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup target add x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build unsigned pilot installer
+        if: github.event_name != 'workflow_dispatch' || !inputs.signed
+        run: pnpm build:win
+
+      - name: Build signed installer
+        if: github.event_name == 'workflow_dispatch' && inputs.signed
+        env:
+          PEGOLOTTI_WINDOWS_SIGNING_ENDPOINT: ${{ vars.PEGOLOTTI_WINDOWS_SIGNING_ENDPOINT }}
+          PEGOLOTTI_WINDOWS_SIGNING_ACCOUNT: ${{ vars.PEGOLOTTI_WINDOWS_SIGNING_ACCOUNT }}
+          PEGOLOTTI_WINDOWS_SIGNING_PROFILE: ${{ vars.PEGOLOTTI_WINDOWS_SIGNING_PROFILE }}
+          PEGOLOTTI_WINDOWS_PUBLISHER: ${{ vars.PEGOLOTTI_WINDOWS_PUBLISHER }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: pnpm build:win:release
+
+      - name: Verify signed payload and publisher
+        if: github.event_name == 'workflow_dispatch' && inputs.signed
+        shell: pwsh
+        env:
+          PEGOLOTTI_WINDOWS_PUBLISHER: ${{ vars.PEGOLOTTI_WINDOWS_PUBLISHER }}
+          ORCA_WINDOWS_EXPECTED_SIGNERS: CN=${{ vars.PEGOLOTTI_WINDOWS_PUBLISHER }}
+        run: |
+          $product = Get-Content -LiteralPath resources/pegolotti/product.json -Raw | ConvertFrom-Json
+          $main = Join-Path 'dist/win-unpacked' "$($product.windowsExecutable).exe"
+          foreach ($file in @('dist/pegolotti-ade-windows-setup.exe', $main)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            if ($signature.Status -ne 'Valid') {
+              throw "Invalid signature for ${file}: $($signature.Status)"
+            }
+            $publisher = $signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+            if ($publisher -ne $env:PEGOLOTTI_WINDOWS_PUBLISHER) {
+              throw "Unexpected publisher for ${file}: $publisher"
+            }
+          }
+          node config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs dist/win-unpacked --mode required
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Record installer integrity
+        shell: pwsh
+        run: |
+          $installer = Get-Item -LiteralPath 'dist/pegolotti-ade-windows-setup.exe'
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $signature = Get-AuthenticodeSignature -LiteralPath $installer.FullName
+          if ($env:SIGNING_MODE -eq 'signed' -and $signature.Status -ne 'Valid') {
+            throw "Installer signature is invalid: $($signature.Status)"
+          }
+          "$hash  $($installer.Name)" | Set-Content -Encoding utf8 -LiteralPath "$($installer.FullName).sha256"
+          [ordered]@{
+            product = 'Pegolotti ADE'
+            version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
+            architecture = 'x64'
+            signingMode = $env:SIGNING_MODE
+            signatureStatus = $signature.Status.ToString()
+            signer = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { $null }
+            file = $installer.Name
+            sha256 = $hash
+            sourceCommit = $env:GITHUB_SHA
+            runId = $env:GITHUB_RUN_ID
+          } | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath 'dist/pegolotti-ade-windows-build.json'
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: pegolotti-ade-windows-x64-${{ env.SIGNING_MODE }}-${{ github.run_number }}
+          path: |
+            dist/pegolotti-ade-windows-setup.exe
+            dist/pegolotti-ade-windows-setup.exe.sha256
+            dist/pegolotti-ade-windows-build.json
+          if-no-files-found: error
+          retention-days: 14

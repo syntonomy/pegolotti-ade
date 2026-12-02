@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 
 const profile = z.string().min(1).max(128)
 const title = z.string().trim().min(1).max(150)

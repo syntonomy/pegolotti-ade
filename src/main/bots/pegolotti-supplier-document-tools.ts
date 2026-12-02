@@ -274,13 +274,14 @@ export function registerPegolottiSupplierOrderTools(
           if (!('fournisseur' in result) || !result.fournisseur) {
             return undefined
           }
-          const orders = result.commandes ?? (result.commande ? [result.commande] : [])
+          const orders =
+            'commandes' in result ? result.commandes : result.commande ? [result.commande] : []
           return {
             kind: 'orders',
             supplierId: fournisseur,
             supplierName: result.fournisseur,
             profileId,
-            total: result.total ?? orders.length,
+            total: 'total' in result ? result.total : orders.length,
             filters: result.filters,
             orders: orders.map((order) => ({
               ...order,

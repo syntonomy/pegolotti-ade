@@ -1,8 +1,12 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { describe, expect, it, vi } from 'vitest'
-import { PEGOLOTTI_PREVIEW_RESTAURANT_MENU_TOOL } from '../../shared/pegolotti-restaurant-menu'
+import {
+  PEGOLOTTI_PREVIEW_RESTAURANT_MENU_TOOL,
+  pegolottiRestaurantMenuImportCard
+} from '../../shared/pegolotti-restaurant-menu'
 import { registerPegolottiRestaurantMenuTools } from '../bots/pegolotti-restaurant-menu-tools'
 import Database from '../sqlite/sync-database'
 import type { PegolottiService } from './index'
@@ -105,7 +109,7 @@ describe('public restaurant menus', () => {
         uberUrl,
         'old-request',
         'agent-recettes',
-        Date.now() + 60_000
+        Date.UTC(2100, 0, 1)
       )
       initializeRestaurantMenu(db)
       const initialStore = new RestaurantMenuStore((work) => work(db))
@@ -122,11 +126,13 @@ describe('public restaurant menus', () => {
       const [clientLink, serverLink] = InMemoryTransport.createLinkedPair()
       await server.connect(serverLink)
       await client.connect(clientLink)
-      const caller = (sourceUrl: string, capture = publishedMenu) =>
-        client.callTool({
-          name: PEGOLOTTI_PREVIEW_RESTAURANT_MENU_TOOL,
-          arguments: { url: sourceUrl, observations: { sourceUrl, ...capture } }
-        })
+      const caller = async (sourceUrl: string, capture = publishedMenu) =>
+        CallToolResultSchema.parse(
+          await client.callTool({
+            name: PEGOLOTTI_PREVIEW_RESTAURANT_MENU_TOOL,
+            arguments: { url: sourceUrl, observations: { sourceUrl, ...capture } }
+          })
+        )
       const preview = (await caller(uberUrl)).structuredContent
       expect(preview).toMatchObject({
         pegolottiSupplierResult: { kind: 'restaurant-menu-import', itemCount: 1 }
@@ -140,7 +146,7 @@ describe('public restaurant menus', () => {
       ).toBeUndefined()
       expect(restaurantMenu.pendingAgentImport(deliverooUrl, owner)).toBeUndefined()
       const authorizationId = restaurantMenu.pendingAgentImport(uberUrl, owner)
-      const card = preview?.pegolottiSupplierResult as { previewId: string }
+      const card = pegolottiRestaurantMenuImportCard.parse(preview?.pegolottiSupplierResult)
       const saved = restaurantMenu.completeAgentImport(
         card.previewId,
         authorizationId!,
@@ -157,7 +163,9 @@ describe('public restaurant menus', () => {
       const alternative = (
         await caller(uberUrl, { ...publishedMenu, name: 'Nouvelle observation non autorisée' })
       ).structuredContent
-      const alternativeCard = alternative?.pegolottiSupplierResult as { previewId: string }
+      const alternativeCard = pegolottiRestaurantMenuImportCard.parse(
+        alternative?.pegolottiSupplierResult
+      )
       expect(
         restaurantMenu.completeAgentImport(
           alternativeCard.previewId,

@@ -127,7 +127,7 @@ export async function preparePegolottiRecipeImportDraft({
   }
   assertEmpty()
   const prompt = `Prépare une fiche technique à partir du document « ${staged.name} ».`
-  const registerChatDraft = window.api.pegolotti.registerChatDraft
+  const registerChatDraft = window.api.pegolotti?.registerChatDraft
   if (!registerChatDraft) {
     throw new Error('Le contexte de cette pièce n’a pas pu être associé à la conversation.')
   }

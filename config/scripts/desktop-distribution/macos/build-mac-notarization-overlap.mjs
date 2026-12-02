@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { basename, join, resolve } from 'node:path'
 import { assertMacTerminalHostUuid } from '../../macos/terminal-host-bundle/macos-terminal-host-bundle.cjs'
 import { assertMacExecutableUuid } from './macos-executable-uuid.cjs'
+import { readMacReleaseCredentials } from './macos-release-credentials.cjs'
 
 const ARCHITECTURES = [1, 3] // electron-builder: x64, arm64.
 
@@ -68,7 +69,7 @@ export async function buildWithOverlappingNotarization({
           const task = Promise.resolve()
             .then(async () => {
               log(`[mac-notary] submitting ${appPath}`)
-              await notarize({ appPath, ...credentials })
+              await notarize({ ...credentials, appPath })
               await verify(appPath)
               log(`[mac-notary] accepted, stapled and verified ${appPath}`)
               return {}
@@ -125,14 +126,7 @@ export async function main(args = process.argv.slice(2)) {
   if (args.includes('--draft')) {
     config.publish = { ...config.publish, releaseType: 'draft' }
   }
-  const credentials = {
-    appleId: process.env.APPLE_ID,
-    appleIdPassword: process.env.APPLE_APP_SPECIFIC_PASSWORD,
-    teamId: process.env.APPLE_TEAM_ID
-  }
-  if (Object.values(credentials).some((value) => !value?.trim())) {
-    throw new Error('macOS notarization credentials are incomplete')
-  }
+  const { notarization: credentials } = readMacReleaseCredentials()
   return buildWithOverlappingNotarization({
     config,
     build,

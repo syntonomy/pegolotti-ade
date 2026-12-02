@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import type { PegolottiInventoryView } from './pegolotti-commercial-modules'
 import { PEGOLOTTI_STORE_UNITS } from './pegolotti-restaurant-store'
 

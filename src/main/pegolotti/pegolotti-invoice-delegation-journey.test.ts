@@ -69,7 +69,7 @@ async function readLocalProgress() {
     () => service,
     (supplier) => supplier === 'metro' && hasPegolottiSupplierReadAccess(specialist, supplier)
   )
-  registerPegolottiSupplierDocumentTools(server, read, (supplierId) => ({ supplierId }))
+  registerPegolottiSupplierDocumentTools(server, read, 'restaurant')
   const client = new Client({ name: 'factures-journey', version: '1.0.0' })
   const [clientLink, serverLink] = InMemoryTransport.createLinkedPair()
   try {

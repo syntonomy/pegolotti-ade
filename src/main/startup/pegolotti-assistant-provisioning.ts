@@ -285,12 +285,12 @@ export function startPegolottiAssistants(): void {
   ] as const
   for (const [name, prepare, skill] of assistants) {
     void prepare(activeOrcaProfile.profile.id)
-      .then(
-        (bot) =>
-          skill &&
-          state.runtime === runtime &&
-          refreshPegolottiManagedSkill(botShareCreateDeps(runtime), bot, skill)
-      )
+      .then((bot) => {
+        if (skill && state.runtime === runtime) {
+          return refreshPegolottiManagedSkill(botShareCreateDeps(runtime), bot, skill)
+        }
+        return undefined
+      })
       .catch((error) => console.warn(`[pegolotti] Agent ${name} indisponible au démarrage.`, error))
   }
 }

@@ -181,7 +181,7 @@ export async function savePegolottiProductProposal(
           pack === null
             ? 'Quantité par colis à vérifier'
             : `${pack.toLocaleString('fr-FR')} ${unit === 'piece' ? 'pièces' : unit} par colis`
-        const supplierName = directory.find(({ id }) => id === fournisseur)?.name ?? 'Fournisseur'
+        const supplierName = directory?.find(({ id }) => id === fournisseur)?.name ?? 'Fournisseur'
         const evidence = `${PEGOLOTTI_STORE_RELATIONSHIP_LABELS[type]} · ${supplierName} · ${candidate.name.slice(0, 200)}\nRéférence ${(candidate.reference ?? candidate.id).slice(0, 200)} · Format ${candidate.packaging?.slice(0, 200) ?? 'à vérifier'} · ${contents} · Relevé ${candidate.observedAt.slice(0, 40)}\nPreuves ${preuves}${points_a_verifier ? `\nÀ vérifier ${points_a_verifier}` : ''}`
         return { supplierId: fournisseur, supplierProductId: produit, kind: type, evidence }
       }

@@ -93,6 +93,7 @@ export function readBasketOfferCandidate({
     const backorder =
       stock?.orderAllowed &&
       stock.outOfStockOrderAllowed &&
+      stock.reportedQuantity !== null &&
       stock.reportedQuantity <= 0 &&
       fact.stockPacks === null &&
       collected.cause === 'availability'

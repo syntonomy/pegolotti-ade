@@ -137,7 +137,7 @@ export type PegolottiPosSandboxSnapshot = {
     sessionId: string
     at: string
     amountCents: number
-    allocations: { paymentId: string; method: PegolottiPosPayment['method']; amountCents: number }[]
+    allocations: { paymentId: string; method: PosPayment['method']; amountCents: number }[]
   }[]
   movements: { id: string; sessionId: string; at: string; amountCents: number }[]
 }

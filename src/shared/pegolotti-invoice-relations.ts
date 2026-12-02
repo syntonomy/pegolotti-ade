@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { pegolottiInvoiceReviewRequestSchema } from './pegolotti-invoice-review'
 
 const relationKind = z.enum(['credit', 'replacement'])

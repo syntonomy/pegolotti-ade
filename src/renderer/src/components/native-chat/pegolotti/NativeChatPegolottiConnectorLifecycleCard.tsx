@@ -39,7 +39,7 @@ export function NativeChatPegolottiConnectorLifecycleCard({
             supplier={{
               id: result.supplierId,
               name: result.supplierName,
-              connectorArchived: archived
+              connectorArchived: archived ? true : undefined
             }}
             expertMode={expertMode}
             onArchived={setOutcome}

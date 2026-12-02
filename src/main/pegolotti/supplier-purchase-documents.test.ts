@@ -42,6 +42,7 @@ it('uses stored portal and reconstructed orders without promoting isolated invoi
   initializeSupplierInvoiceAnalysisSchema(db, [])
   db.exec("INSERT INTO suppliers(id) VALUES ('metro'), ('halal-food-service')")
   const line = {
+    page: 1,
     name: 'Oignons',
     reference: 'OO1',
     quantity: 1,
@@ -117,6 +118,7 @@ it('links the explicit supplier order reference only when it identifies one elig
   const supplierId = 'connector-0123456789abcdef'
   db.prepare("INSERT INTO suppliers(id) VALUES ('metro'), (?)").run(supplierId)
   const line = {
+    page: 1,
     name: 'Carottes',
     reference: 'C1',
     quantity: 1,

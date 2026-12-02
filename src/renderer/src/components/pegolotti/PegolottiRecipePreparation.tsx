@@ -112,7 +112,7 @@ export function PegolottiRecipePreparation({
   )
   const [preview, setPreview] = useState<PegolottiRecipeDraftPreview>()
   const [cost, setCost] = useState<PegolottiRecipeCost>()
-  const [busy, setBusy] = useState<'preview' | 'save' | 'cost'>(
+  const [busy, setBusy] = useState<'preview' | 'save' | 'cost' | undefined>(
     initialPreparation ? 'preview' : undefined
   )
   const [failure, setFailure] = useState<'preview' | 'save' | 'cost'>()

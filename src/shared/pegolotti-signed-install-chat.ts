@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { isValidAppVersion } from './app-lifecycle/identity/app-version'
 
 export const PEGOLOTTI_PREPARE_SIGNED_INSTALL_TOOL = 'preparer_installation_signee'

@@ -167,7 +167,7 @@ it('saves quantities from the store in the existing draft and confirms the three
       }
       const { lines, suppliers } = quote
       return {
-        confirmation: { id: confirmationId, expiresAt: Date.now() + 60_000 },
+        confirmation: { id: confirmationId, expiresAt: Date.UTC(2100, 0, 1) },
         suppliers: suppliers.map(({ supplierId }) => ({
           supplierId,
           supplierName: pegolottiSupplierName(supplierId),
@@ -226,12 +226,12 @@ it('saves quantities from the store in the existing draft and confirms the three
   fireEvent.click(await articles.findByRole('button', friesLabel))
   const friesNeed = within(await screen.findByRole('dialog', { name: `Besoin pour ${fries.name}` }))
   fireEvent.click(await friesNeed.findByRole('radio', { name: /Colis de 2,5 kg/u }))
-  fireEvent.click(friesNeed.getByRole('button', { name: '2', exact: true }))
+  fireEvent.click(friesNeed.getByRole('button', { name: '2' }))
   fireEvent.click(friesNeed.getByRole('button', { name: 'Enregistrer le besoin' }))
   await waitFor(() =>
     expect(shoppingList.getByRole('button', friesLabel).textContent).toContain('5 kg')
   )
-  fireEvent.click(articles.getByRole('button', { name: fries.name, exact: true }))
+  fireEvent.click(articles.getByRole('button', { name: fries.name }))
   const article = await screen.findByRole('dialog', { name: fries.name })
   expect((await within(article).findByRole('button', friesLabel)).textContent).toContain('5 kg')
   fireEvent.click(article.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!)

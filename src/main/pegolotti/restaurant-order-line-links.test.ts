@@ -57,7 +57,7 @@ it('keeps reconciled purchases on their original offer after it becomes an alter
       orderedOn,
       status: 'Livré',
       totalCents: 800,
-      currency: 'EUR',
+      currency: 'EUR' as const,
       detailsStatus: 'available' as const,
       lines
     })

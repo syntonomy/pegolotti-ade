@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,10 +8,39 @@ import { removeTree } from '../../../../src/shared/file-write/windows-transient-
 const require = createRequire(import.meta.url)
 const {
   prunePackagedNodePty,
+  readPackage,
   verifyPackagedMainRuntimeDeps
 } = require('../../../packaged-runtime-node-modules.cjs')
 
 describe('packaged runtime resources', () => {
+  it('finds an import-only dependency installed beside its consumer', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-runtime-import-only-'))
+    try {
+      const consumerDir = join(root, 'node_modules', 'consumer')
+      const dependencyDir = join(root, 'node_modules', '@fixture', 'import-only')
+      await mkdir(consumerDir, { recursive: true })
+      await mkdir(dependencyDir, { recursive: true })
+      await writeFile(
+        join(dependencyDir, 'package.json'),
+        JSON.stringify({
+          name: '@fixture/import-only',
+          type: 'module',
+          exports: { '.': { import: './index.js' } },
+          dependencies: { 'fixture-runtime': '1.0.0' }
+        })
+      )
+      await writeFile(join(dependencyDir, 'index.js'), 'export {}\n')
+
+      expect(readPackage('@fixture/import-only', consumerDir)).toEqual({
+        name: '@fixture/import-only',
+        packageDir: await realpath(dependencyDir),
+        dependencies: ['fixture-runtime']
+      })
+    } finally {
+      await removeTree(root)
+    }
+  })
+
   it('verifies bare imports that rolldown hoisted into a shared main chunk', async () => {
     const resourcesDir = await mkdtemp(join(tmpdir(), 'orca-runtime-chunk-imports-'))
     try {

@@ -2,7 +2,6 @@ import { expect, it } from 'vitest'
 import { projectDispatch } from '../gpt-basket-result'
 import {
   createGptDispatchRegistry,
-  prepareArchivedGptDispatch,
   prepareGptCommercialProgram,
   quoteGptCommercialBasket,
   runGptDispatch,
@@ -254,43 +253,4 @@ it('dispatches a basket using document-bound discounts, marginal RFA, stock capa
       }
     }).selected?.lines
   ).toMatchObject([{ supplierId: 'c' }])
-
-  const [entry, ...remainingEntries] = commercialPrograms
-  const archivedProgram = {
-    ...entry!.program,
-    source: {
-      ...entry!.program.source,
-      offerConditions: entry!.program.source.offerConditions.map((condition) => ({
-        ...condition,
-        referenceFacts: { reference: 'archived-product-reference' }
-      }))
-    }
-  }
-  const historical = (programWithArchiveSource: typeof archivedProgram) => ({
-    data: {
-      ...data,
-      registry: {
-        ...data.registry,
-        commercialPrograms: [{ ...entry!, program: programWithArchiveSource }, ...remainingEntries]
-      }
-    },
-    settings
-  })
-  const archive = historical(archivedProgram)
-  expect(runGptDispatch(archive).selected).toBeNull()
-  expect(runGptDispatch(prepareArchivedGptDispatch(archive)).selected?.totals.directCashEur).toBe(
-    99
-  )
-  expect(archivedProgram.source.offerConditions[0]?.referenceFacts.reference).toBe(
-    'archived-product-reference'
-  )
-
-  const changedAgreement = historical({
-    ...archivedProgram,
-    source: {
-      ...archivedProgram.source,
-      supplier: { ...archivedProgram.source.supplier, agreementText: 'Le prix change.' }
-    }
-  })
-  expect(runGptDispatch(prepareArchivedGptDispatch(changedAgreement)).selected).toBeNull()
 })

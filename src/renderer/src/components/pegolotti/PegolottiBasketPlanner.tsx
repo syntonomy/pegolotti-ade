@@ -203,7 +203,7 @@ function BasketForm({
     return prepareAgent()
   }
   const askAboutResult =
-    prepareAgent && onOpenChat && (failed || (result && !('suppliers' in result))) ? (
+    onOpenChat && (failed || (result && !('suppliers' in result))) ? (
       <PegolottiAgentButton
         name="Expliquer avec l’Agent Achats"
         onOpened={onOpenChat}
@@ -226,7 +226,7 @@ function BasketForm({
     <PegolottiPage className="@container/basket flex flex-col overflow-hidden">
       <PegolottiBasketPreparationHeader
         working={working}
-        prepareAgent={prepareAgent && openAgent}
+        prepareAgent={openAgent}
         onOpenChat={onOpenChat}
         onBack={
           onBackToStore &&

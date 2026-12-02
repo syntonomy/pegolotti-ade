@@ -310,5 +310,6 @@ export class StorePreparationDraft {
         this.set({ error: 'save' })
       }
     }
+    return undefined
   }
 }

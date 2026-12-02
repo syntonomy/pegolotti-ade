@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { isOrcaSessionId } from './agent-session/identity/orca-session-address'
 
 const roleName = z.string().trim().min(1).max(160).optional()

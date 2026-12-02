@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { isOrcaSessionId } from './agent-session/identity/orca-session-address'
 
 export const PEGOLOTTI_INVOICE_CHAT_ATTACHMENT_CAPABILITY =

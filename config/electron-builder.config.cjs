@@ -97,6 +97,13 @@ const {
 const {
   buildMacNativeAddon
 } = require('./scripts/desktop-distribution/macos/build-macos-native-addon.cjs')
+const {
+  findMacReleaseSigningIdentity,
+  readMacReleaseCredentials
+} = require('./scripts/desktop-distribution/macos/macos-release-credentials.cjs')
+const {
+  readWindowsReleaseSigningOptions
+} = require('./scripts/desktop-distribution/windows/windows-release-credentials.cjs')
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
@@ -108,6 +115,9 @@ const isWinDaily = process.env.ORCA_WIN_DAILY === '1'
 const isWinAdhoc = process.env.ORCA_WIN_ADHOC === '1'
 const isWinDevChannel = isWinHourly || isWinDaily || isWinAdhoc
 const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacDaily || isMacAdhoc
+const isWindowsRelease = process.env.PEGOLOTTI_WINDOWS_RELEASE === '1'
+const windowsReleaseSigning = isWindowsRelease ? readWindowsReleaseSigningOptions() : null
+const macReleaseTeamId = isMacRelease ? readMacReleaseCredentials().teamId : null
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
   isMacRelease || isWinDevChannel ? undefined : process.env.ORCA_LOCAL_BUILD_VERSION
@@ -240,9 +250,6 @@ const macUsageDescriptions = {
   NSBonjourServices: ['_http._tcp', '_https._tcp'],
   ...MACOS_FOLDER_USAGE_DESCRIPTIONS
 }
-// Developer ID team that signs every release-channel mac build.
-const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
-
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
@@ -594,6 +601,13 @@ module.exports = {
   win: {
     executableName: desktopProduct.windowsExecutable,
     icon: 'resources/pegolotti/icon.ico',
+    ...(isWindowsRelease
+      ? {
+          azureSignOptions: windowsReleaseSigning,
+          signExecutable: true,
+          signExts: ['.exe', '.dll', '.node']
+        }
+      : {}),
     extraResources: [
       ...commonExtraResources,
       ...windowsRuntimeResources,
@@ -666,7 +680,10 @@ module.exports = {
     entitlements: 'resources/build/entitlements.mac.plist',
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
     ...(isMacRelease
-      ? { sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs') }
+      ? {
+          identity: macReleaseTeamId,
+          sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs')
+        }
       : {}),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
@@ -730,7 +747,7 @@ module.exports = {
   },
   // Why: release builds should fail if signing is unavailable instead of
   // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
-  forceCodeSigning: isMacRelease,
+  forceCodeSigning: isMacRelease || isWindowsRelease,
   dmg: {
     artifactName: 'pegolotti-ade-macos-${arch}.${ext}'
   },
@@ -858,9 +875,15 @@ async function signMacComputerUseHelper(helperAppPath, packager) {
       ? await packager.codeSigningInfo.value
       : null
   const identity =
-    process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+    (isMacRelease
+      ? findMacReleaseSigningIdentity(
+          macReleaseTeamId,
+          codeSigningInfo?.keychainFile,
+          process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ?? process.env.CSC_NAME
+        )
+      : (process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
+        process.env.CSC_NAME ??
+        findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile))) ??
     (isMacRelease ? null : '-')
   if (!identity) {
     throw new Error('Missing signing identity for Orca Computer Use helper app')
@@ -903,7 +926,7 @@ async function packageMacTerminalHost(appPath, context) {
     appPath,
     arch,
     usageDescriptions: macUsageDescriptions,
-    expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
+    expectedTeamId: macReleaseTeamId
   })
 }
 
@@ -919,8 +942,9 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
       ? await packager.codeSigningInfo.value
       : null
   const identity =
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+    (isMacRelease
+      ? findMacReleaseSigningIdentity(macReleaseTeamId, codeSigningInfo?.keychainFile)
+      : (process.env.CSC_NAME ?? findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile))) ??
     (isMacRelease ? null : '-')
   if (!identity) {
     throw new Error(`Missing signing identity for ${helperName} helper`)

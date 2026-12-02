@@ -112,7 +112,7 @@ it('keeps the reference that was preferred when each order was placed', () => {
       orderedOn,
       status: 'Livré',
       totalCents: 900,
-      currency: 'EUR',
+      currency: 'EUR' as const,
       detailsStatus: 'available' as const,
       lines: [
         {

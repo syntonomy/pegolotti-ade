@@ -90,6 +90,7 @@ function PurchaseHistoryContents({
     if (calendar.from) {
       return { from: calendar.from, through: calendar.through }
     }
+    return undefined
   }, [period, custom, validCustom, calendar.from, calendar.through])
   const ready = period !== 'custom' || validCustom
   const supplierOrders = useMemo(

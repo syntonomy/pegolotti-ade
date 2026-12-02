@@ -114,15 +114,12 @@ function isPackagedExternalSpecifier(specifier) {
 }
 
 function resolvePackageJsonPath(packageName, fromDir = projectDir) {
-  const nested = join(fromDir, 'node_modules', packageName, 'package.json')
-  if (existsSync(nested)) {
-    return nested
-  }
-  // serve-sim exports middleware/state but no root; resolve package.json directly instead of require.resolve("serve-sim").
-  if (packageName === 'serve-sim') {
-    const direct = join(projectDir, 'node_modules', 'serve-sim', 'package.json')
-    if (existsSync(direct)) {
-      return direct
+  const requireFromPackage = createRequire(join(fromDir, 'package.json'))
+  // Packaging reads manifests even when a dependency exposes only import conditions.
+  for (const searchPath of requireFromPackage.resolve.paths(packageName) ?? []) {
+    const packageJsonPath = join(searchPath, packageName, 'package.json')
+    if (existsSync(packageJsonPath)) {
+      return packageJsonPath
     }
   }
   try {

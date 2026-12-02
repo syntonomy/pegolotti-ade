@@ -121,3 +121,47 @@ pnpm build:win --config.directories.output=.build/pegolotti-windows-pilot
 4. Recetter une mise à niveau et un retour à la sauvegarde sur cette copie. Le profil par défaut de l’installation Windows est `%APPDATA%\Pegolotti ADE`. L’adoption des données doit s’effectuer avec un seul bureau pour le profil choisi, après vérification de la sauvegarde et du comportement de reprise.
 
 La distribution avec mises à jour nécessite une signature Windows et un canal de publication Pegolotti avec des métadonnées de version. L’installateur pilote sert à valider la migration et la compatibilité de la version précédente avant d’activer ce canal.
+
+## Compilation et signature Windows avec GitHub Actions
+
+Le workflow **Pegolotti Windows build** utilise un runner Windows x64 avec la chaîne native du projet. Une poussée sur la branche dédiée `codex/windows-distribution` lance la compilation d’un installateur pilote non signé. Le résultat reste un artefact privé du run, accompagné de son SHA256 et d’un reçu qui indique le commit source et le statut de signature. Le workflow ne publie aucune release ni application dans le Store.
+
+La signature de diffusion utilise Microsoft Artifact Signing et une identité publique validée pour Syntonomy. Configurer les variables du dépôt `PEGOLOTTI_WINDOWS_SIGNING_ENDPOINT`, `PEGOLOTTI_WINDOWS_SIGNING_ACCOUNT`, `PEGOLOTTI_WINDOWS_SIGNING_PROFILE` et `PEGOLOTTI_WINDOWS_PUBLISHER` avec les valeurs du compte Azure ; l’éditeur doit correspondre exactement au nom légal validé. Les secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` et `AZURE_CLIENT_SECRET` appartiennent à une identité Entra autorisée à signer avec ce profil.
+
+Sur Windows, `pnpm verify:windows-release-env` vérifie la présence de cette configuration avant `pnpm build:win:release`. Le paquet signé couvre l’application, les DLL, les modules natifs et les exécutables de l’installation. Le parcours pilote `pnpm build:win` reste disponible pour la recette. Dans GitHub Actions, le mode signé doit être choisi explicitement lors d’un lancement manuel ; aucune signature ne s’exécute lors d’une simple poussée. Le lancement manuel nécessite que le workflow existe aussi sur la branche par défaut du dépôt.
+
+Pour publier dans le Microsoft Store, créer un [compte développeur entreprise](https://storedeveloper.microsoft.com/) au nom de Syntonomy et faire vérifier la société. La voie de soumission MSI/EXE permet d’utiliser l’installateur existant après signature et exige une URL HTTPS versionnée pour le télécharger. La création du compte Store et la signature Artifact Signing sont deux démarches distinctes. Les validations de compte, la signature réelle et la soumission au Store restent nécessaires avant diffusion publique.
+
+## Distribution macOS signée
+
+La diffusion sur un autre Mac utilise un certificat **Developer ID Application** et une notarisation Apple. Une signature locale ne remplace pas ces deux étapes. Pour une signature au nom de Syntonomy, inscrire la société au [programme Apple Developer](https://developer.apple.com/programs/enroll/) en tant qu’organisation avec sa raison sociale et son numéro D‑U‑N‑S. Apple vérifie l’organisation avant le paiement et l’activation de l’adhésion.
+
+Après activation, créer le certificat Developer ID Application depuis le compte Apple ou Xcode et l’installer avec sa clé privée dans le trousseau du Mac de compilation. Vérifier sa disponibilité avec `security find-identity -v -p codesigning`. Le Team ID doit être celui de l’organisation inscrite ; les composants macOS sont signés et vérifiés avec cette équipe.
+
+Enregistrer les accès de notarisation dans le trousseau avec la commande interactive suivante. Les identifiants Apple et le mot de passe spécifique à l’application sont saisis directement dans le terminal, sans les enregistrer dans le dépôt.
+
+```bash
+xcrun notarytool store-credentials "pegolotti-notary"
+```
+
+Préparer les [outils de compilation macOS](development.md#prerequisites), puis construire le DMG Apple Silicon :
+
+```bash
+pnpm install --frozen-lockfile
+pnpm -C mobile install --frozen-lockfile
+export APPLE_TEAM_ID="VOTRE_TEAM_ID"
+export APPLE_KEYCHAIN_PROFILE="pegolotti-notary"
+ORCA_BACKGROUND_LAUNCH=1 pnpm build:mac:release --arm64 --publish never
+```
+
+Le certificat installé dans le trousseau permet de compiler sans export `.p12`. Une compilation CI peut continuer à utiliser `CSC_LINK` et `CSC_KEY_PASSWORD`, avec `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` et `APPLE_TEAM_ID` pour la notarisation. `APPLE_KEYCHAIN` permet de préciser un trousseau de notarisation distinct. Pour construire les deux architectures, installer d’abord leurs dépendances avec `pnpm install:release` et omettre `--arm64` ; chaque architecture de diffusion doit pouvoir exécuter son contrôle natif sur le Mac de compilation.
+
+Avant diffusion, contrôler l’application produite :
+
+```bash
+codesign --verify --deep --strict "dist/mac-arm64/Pegolotti ADE.app"
+xcrun stapler validate "dist/mac-arm64/Pegolotti ADE.app"
+spctl --assess --type execute --verbose "dist/mac-arm64/Pegolotti ADE.app"
+```
+
+La livraison reste en attente tant que le certificat et les accès de notarisation ne sont pas disponibles. Le DMG local précédemment construit n’est pas transformé en version notariée par cette préparation.

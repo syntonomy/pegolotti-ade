@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { pegolottiLiveSupplierIdSchema } from '../pegolotti-supplier-id-schema'
 
 export const supplierReadAccess = z.partialRecord(pegolottiLiveSupplierIdSchema, z.boolean())

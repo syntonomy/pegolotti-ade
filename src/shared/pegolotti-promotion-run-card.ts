@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { PEGOLOTTI_LOG_CATEGORIES, type PegolottiLogCode } from './pegolotti-logs'
 import { pegolottiLiveSupplierIdSchema } from './pegolotti-supplier-id-schema'
 

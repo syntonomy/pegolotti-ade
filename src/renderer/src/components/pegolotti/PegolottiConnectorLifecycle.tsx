@@ -100,7 +100,7 @@ export function PegolottiConnectorLifecycle({
         </p>
       )
     }
-    return lifecycle?.status === 'archived' && api.requestConnector && profileId && supplierId ? (
+    return lifecycle?.status === 'archived' && profileId && supplierId ? (
       <PegolottiConnectorRequest
         request={async (input) => {
           if (!currentProfile()) {

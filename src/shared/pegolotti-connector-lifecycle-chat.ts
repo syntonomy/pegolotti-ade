@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { pegolottiLiveSupplierIdSchema } from './pegolotti-supplier-id-schema'
 
 export const PEGOLOTTI_PREPARE_CONNECTOR_LIFECYCLE_TOOL = 'preparer_action_connecteur'

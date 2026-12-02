@@ -1,27 +1,22 @@
 #!/usr/bin/env node
 
-const required = [
-  'APPLE_ID',
-  'APPLE_APP_SPECIFIC_PASSWORD',
-  'APPLE_TEAM_ID',
-  'CSC_LINK',
-  'CSC_KEY_PASSWORD'
-]
+import {
+  findMacReleaseSigningIdentity,
+  readMacReleaseCredentials
+} from './macos-release-credentials.cjs'
 
-const missing = required.filter((key) => {
-  const value = process.env[key]
-  return typeof value !== 'string' || value.trim().length === 0
-})
-
-if (missing.length > 0) {
-  // Allow local ad-hoc validation but fail production release before unsigned/unnotarized package can appear successful.
-  console.error('Missing required macOS release signing environment variables:')
-  for (const key of missing) {
-    console.error(`- ${key}`)
+try {
+  const { teamId } = readMacReleaseCredentials()
+  if (process.env.CSC_LINK?.trim()) {
+    if (!process.env.CSC_KEY_PASSWORD?.trim()) {
+      throw new Error('CSC_KEY_PASSWORD is required when importing a certificate with CSC_LINK.')
+    }
+  } else if (!findMacReleaseSigningIdentity(teamId)) {
+    throw new Error(
+      'Install a valid Developer ID Application certificate with its private key for APPLE_TEAM_ID, or provide CSC_LINK + CSC_KEY_PASSWORD.'
+    )
   }
-  console.error('')
-  console.error('Use `pnpm build:mac` for local ad-hoc builds, or provide the')
-  console.error('Developer ID + notarization credentials before running the')
-  console.error('production release build.')
+} catch (error) {
+  console.error(error.message)
   process.exit(1)
 }

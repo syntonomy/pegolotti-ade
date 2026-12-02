@@ -69,7 +69,7 @@ export function pegolottiCodexOrdersTool(
           if (!('fournisseur' in history) || !history.fournisseur) {
             return refused('L’historique des commandes de ce fournisseur est indisponible.')
           }
-          if (orderId && !history.commande) {
+          if (orderId && (!('commande' in history) || !history.commande)) {
             return refused('Cette commande est introuvable chez ce fournisseur.')
           }
           const specialist = await prepareOrdersAssistant(profileId)

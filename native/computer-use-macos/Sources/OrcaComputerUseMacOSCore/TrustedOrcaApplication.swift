@@ -4,6 +4,7 @@ public enum TrustedOrcaApplication {
         // Why: `pnpm dev` launches as `com.stablyai.orca.dev` and per-worktree wrapper apps use
         // `com.stablyai.orca.dev.<name>`; the sidecar peer check must authorize both (#26498).
         bundleId == "com.stablyai.orca" ||
+            bundleId == "com.pegolotti.ade" ||
             bundleId == "com.stablyai.orca.dev" ||
             bundleId.hasPrefix("com.stablyai.orca.dev.") ||
             bundleId == "com.github.Electron"

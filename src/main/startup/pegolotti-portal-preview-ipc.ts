@@ -23,6 +23,11 @@ type ActivePreview = {
   basketIsCurrent?: () => boolean
 }
 
+type BasketPortalReader = {
+  controller: AbortController
+  portal?: SupplierPortalPreview
+}
+
 const previews = new Map<string, ActivePreview>()
 const basketPreviewIdleMs = 2_500
 const previewBot = z.strictObject({ botId: z.string().min(1).max(128) })
@@ -122,7 +127,7 @@ export function offerBasketPortalPreview(input: {
     return () => {}
   }
   const lifetime = new AbortController()
-  let reader: { controller: AbortController; portal?: SupplierPortalPreview } | undefined
+  let reader: BasketPortalReader | undefined
   let idle: ReturnType<typeof setTimeout> | undefined
   function disconnect(): void {
     clearTimeout(idle)
@@ -145,7 +150,7 @@ export function offerBasketPortalPreview(input: {
       clearTimeout(idle)
       idle = setTimeout(disconnect, basketPreviewIdleMs).unref()
       if (!reader) {
-        const opening: NonNullable<typeof reader> = { controller: new AbortController() }
+        const opening: BasketPortalReader = { controller: new AbortController() }
         reader = opening
         // Capturing a frame never delays a basket operation or an IPC poll while the page opens.
         void Promise.resolve()

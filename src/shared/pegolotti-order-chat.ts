@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import type { PegolottiOrder } from './pegolotti'
 
 export function countOrderLinesToReview(order: PegolottiOrder): number {

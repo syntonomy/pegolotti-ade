@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import type { PegolottiInvoice } from './pegolotti'
 import { pegolottiRecordSearch, pegolottiRecordWithinDates } from './pegolotti-price-record-filters'
 

@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { pegolottiInvoiceFiltersSchema } from './pegolotti-invoice-record-filters'
 import { pegolottiLiveSupplierIdSchema } from './pegolotti-supplier-id-schema'
 

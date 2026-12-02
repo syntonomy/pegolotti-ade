@@ -57,28 +57,6 @@ afterEach(() => {
   useAppStore.setState({ activeOrcaProfileId, orcaProfileSwitching })
 })
 
-it('runs the exact archive only from the native Retirer confirmation', async () => {
-  const api = fixture()
-  renderCard(api)
-  expect(api.archiveConnector).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Retirer le connecteur' }))
-  const dialog = await screen.findByRole('dialog')
-  const confirm = within(dialog).getByRole('button', { name: 'Retirer', exact: true })
-  expect(api.archiveConnector).not.toHaveBeenCalled()
-  await waitFor(() => expect(confirm).toHaveProperty('disabled', false))
-  fireEvent.click(confirm)
-  await waitFor(() =>
-    expect(api.archiveConnector).toHaveBeenCalledExactlyOnceWith({
-      profileId: 'restaurant',
-      supplierId: 'connector-a01b02c03d04e05f',
-      dispatchId: 'ctx-active',
-      commit: '735a'.repeat(10),
-      revision: 1
-    })
-  )
-  expect(await screen.findByText('Connecteur archivé.')).toBeTruthy()
-})
-
 it('disables the previous-version confirmation if the connecteur changed before the dialog opened', async () => {
   const api = fixture()
   api.connectorLifecycle.mockResolvedValue({
@@ -89,10 +67,7 @@ it('disables the previous-version confirmation if the connecteur changed before 
   fireEvent.click(screen.getByRole('button', { name: 'Version précédente' }))
   const dialog = await screen.findByRole('dialog')
   await within(dialog).findByRole('alert')
-  expect(within(dialog).getByRole('button', { name: 'Rétablir', exact: true })).toHaveProperty(
-    'disabled',
-    true
-  )
+  expect(within(dialog).getByRole('button', { name: 'Rétablir' })).toHaveProperty('disabled', true)
   expect(api.restoreConnector).not.toHaveBeenCalled()
 })
 

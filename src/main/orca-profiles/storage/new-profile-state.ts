@@ -18,8 +18,7 @@ export function initializeNewOrcaProfileState(
   profileId: string,
   telemetry: GlobalSettings['telemetry'],
   {
-    userDataPath = getProfileUserDataPath(),
-    pegolottiDesktop = false
+    userDataPath = getProfileUserDataPath()
   }: { userDataPath?: string; pegolottiDesktop?: boolean } = {}
 ): void {
   if (!isSqliteAvailable()) {
@@ -50,7 +49,7 @@ export function initializeNewOrcaProfileState(
         : cohorts.migrateTelemetry(defaults, false),
       false
     )
-    const initialState = createInitialHomeWorkspaceState(initial, pegolottiDesktop)
+    const initialState = createInitialHomeWorkspaceState(initial)
     const migrated = migrateProfileStateToSqlite({
       dataFile,
       databaseFile,

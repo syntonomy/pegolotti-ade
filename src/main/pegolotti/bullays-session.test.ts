@@ -267,8 +267,12 @@ describe('BullaysSession login window', () => {
       expect(await allows({ method: 'POST' })).toBe(false)
       expect(await allows({ resourceType: 'xhr' })).toBe(false)
       expect(await allows({ resourceType: 'mainFrame' })).toBe(false)
-      expect(await allows({ frame: { ...frame, parent: frame } })).toBe(false)
-      expect(await allows({ frame: { ...frame, url: `${issuer}/different` } })).toBe(false)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the login filter reads only the fixture frame's url and parent.
+      const childFrame = { ...frame, parent: frame } as Electron.WebFrameMain
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the login filter reads only the fixture frame's url and parent.
+      const differentFrame = { ...frame, url: `${issuer}/different` } as Electron.WebFrameMain
+      expect(await allows({ frame: childFrame })).toBe(false)
+      expect(await allows({ frame: differentFrame })).toBe(false)
       expect(await allows({ url: `${portal}/`, resourceType: 'mainFrame' })).toBe(true)
       observeSignIn()
       expect(await allows()).toBe(false)

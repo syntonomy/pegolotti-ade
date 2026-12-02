@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { PegolottiOrderLine } from '../../shared/pegolotti'
+import type { PegolottiInvoiceAnalysis } from '../../shared/pegolotti'
 import Database from '../sqlite/sync-database'
 import { readSupplierCataloguePage } from './supplier-catalogue-query'
 import {
@@ -25,7 +25,8 @@ it('records one closed invoice period per product and day and retires corrected 
     name: 'Thé vert 500g',
     observedAt: portalTime
   }
-  const markedLine: PegolottiOrderLine = {
+  const markedLine: PegolottiInvoiceAnalysis['lines'][number] = {
+    page: 1,
     reference: 'ART-1',
     name: 'Thé vert 500g',
     quantity: 1,
@@ -63,7 +64,7 @@ it('records one closed invoice period per product and day and retires corrected 
     `)
     register.run('facture-a', supplierId)
     register.run('facture-b', supplierId)
-    const save = (id: string, lines: PegolottiOrderLine[]) =>
+    const save = (id: string, lines: PegolottiInvoiceAnalysis['lines']) =>
       writeSupplierInvoiceAnalysis(db, supplierId, id, {
         status: 'partial',
         documentType: 'invoice',
