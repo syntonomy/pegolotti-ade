@@ -1,5 +1,7 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { NativeChatComposerProps } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerInput } from '../../composer/editor/native-chat-composer-input'
+import { useNativeChatInvoiceAttachment } from '../../pegolotti/use-native-chat-invoice-attachment'
 import {
   useNativeChatExternalAttachments,
   type UseNativeChatExternalAttachmentsArgs
@@ -10,11 +12,22 @@ import { useNativeChatPaneFileDropClaim } from './NativeChatPaneFileDropSurface'
 import type { NativeChatAttachmentFocusOptions } from '../uploads/native-chat-resolved-path-ownership'
 
 type Args = UseNativeChatExternalAttachmentsArgs &
-  Pick<NativeChatComposerProps, 'paneKey' | 'draftScopeKey' | 'targetPtyId' | 'structuredTransport'>
+  Pick<
+    NativeChatComposerProps,
+    'paneKey' | 'draftScopeKey' | 'targetPtyId' | 'structuredTransport'
+  > & {
+    invoiceAttachmentInput?: RefObject<NativeChatComposerInput | null>
+  }
 
 export function useNativeChatFileDrops(args: Args) {
   const external = useNativeChatExternalAttachments(args)
   const workspace = useNativeChatWorkspaceFileDrop(args)
+  const pickInvoiceAttachment = useNativeChatInvoiceAttachment({
+    transport: args.structuredTransport,
+    draftScopeKey: args.draftScopeKey ?? args.paneKey,
+    input: args.invoiceAttachmentInput,
+    setNotice: args.setNotice
+  })
   const destinationKey = JSON.stringify([
     args.paneKey,
     args.draftScopeKey,
@@ -44,6 +57,7 @@ export function useNativeChatFileDrops(args: Args) {
   )
   return {
     ...useNativeChatFileAttachmentActions(external.captureExternalDrop),
+    pickInvoiceAttachment,
     attachExternalPaths: external.attachExternalPaths,
     captureExternalPaths: external.captureExternalDrop,
     captureCopiedFiles,

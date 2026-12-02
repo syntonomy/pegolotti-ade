@@ -19,6 +19,7 @@ type NewWorkspaceComposerFooterProps = Pick<
   | 'primaryActionLabel'
 > & {
   submitShortcutModifierLabel: string
+  submitWithForm?: boolean
 }
 
 export function NewWorkspaceComposerFooter({
@@ -30,7 +31,8 @@ export function NewWorkspaceComposerFooter({
   createDisabled,
   creating,
   primaryActionLabel,
-  submitShortcutModifierLabel
+  submitShortcutModifierLabel,
+  submitWithForm = false
 }: NewWorkspaceComposerFooterProps): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -73,7 +75,8 @@ export function NewWorkspaceComposerFooter({
           </button>
         ) : null}
         <Button
-          onClick={() => void onCreate()}
+          type={submitWithForm ? 'submit' : 'button'}
+          onClick={submitWithForm ? undefined : () => void onCreate()}
           disabled={createDisabled}
           size="sm"
           className="text-xs"

@@ -163,7 +163,7 @@ function PluginDeclarativeNodeView({
           data-weight={node.props.weight ?? 'regular'}
           data-truncate={node.props.truncate ?? false}
           data-inline={context.inline}
-          className="min-w-0 break-words text-foreground data-[inline=false]:block data-[size=md]:text-base data-[size=sm]:text-sm data-[size=xs]:text-xs data-[tone=accent]:text-primary data-[tone=danger]:text-destructive data-[tone=muted]:text-muted-foreground data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text data-[truncate=true]:truncate data-[weight=medium]:font-medium data-[weight=semibold]:font-semibold"
+          className="min-w-0 break-words text-foreground data-[inline=false]:block data-[size=md]:text-base data-[size=sm]:text-sm data-[size=xs]:text-xs data-[tone=accent]:text-primary-text data-[tone=danger]:text-destructive data-[tone=muted]:text-muted-foreground data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text data-[truncate=true]:truncate data-[weight=medium]:font-medium data-[weight=semibold]:font-semibold"
         >
           {children}
         </span>

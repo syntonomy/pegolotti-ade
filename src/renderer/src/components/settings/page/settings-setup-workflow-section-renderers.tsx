@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store'
+import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
+import { Button } from '@/components/ui/button'
 import { SharedLinksSettingsPane } from '../bots/SharedLinksSettingsPane'
 import { SessionHistorySettingsPane } from '../session-history/SessionHistorySettingsPane'
 import { ArtifactsSettingsPane } from '../artifacts/ArtifactsSettingsPane'
@@ -21,8 +23,8 @@ export function renderOrcaAccountSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element | null {
-  const { model, navigation, view } = context
-  return model.showDesktopOnlySettings ? (
+  const { navigation, view } = context
+  return navigation.navSections.some(({ id }) => id === 'orca-account') ? (
     <SettingsSection
       id="orca-account"
       title={t('auto.components.settings.orcaAccount.title', 'Orca Account')}
@@ -133,18 +135,37 @@ export function renderMobileSettingsSection(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
+  const isPegolotti = Boolean(window.api?.pegolotti)
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="mobile"
-      title={t('auto.components.settings.Settings.c40dadaac8', 'Mobile')}
-      badge="Beta"
-      description={t(
-        'auto.components.settings.Settings.c6c01ac209',
-        'Control terminals and agents from your phone.'
-      )}
+      title={
+        isPegolotti ? 'Compagnon web' : t('auto.components.settings.Settings.c40dadaac8', 'Mobile')
+      }
+      badge={isPegolotti ? undefined : 'Beta'}
+      description={
+        isPegolotti
+          ? 'Jumeler ou retirer un appareil dans Connexions.'
+          : t(
+              'auto.components.settings.Settings.c6c01ac209',
+              'Control terminals and agents from your phone.'
+            )
+      }
       searchEntries={navigation.getSectionSearchEntries('mobile')}
     >
-      {view.isSectionMounted('mobile') ? <MobileSettingsPane /> : null}
+      {view.isSectionMounted('mobile') &&
+        (isPegolotti ? (
+          <SettingsGroup>
+            <Button
+              variant="outline"
+              onClick={() => requestPegolottiNavigation({ destination: 'mobile' })}
+            >
+              Ouvrir le jumelage
+            </Button>
+          </SettingsGroup>
+        ) : (
+          <MobileSettingsPane />
+        ))}
     </SettingsSection>
   ) : null
 }
@@ -174,8 +195,11 @@ export function renderAutomationsSettingsSection(
 export function renderArtifactsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
-): React.JSX.Element {
+): React.JSX.Element | null {
   const { model, navigation, view } = context
+  if (!navigation.navSections.some((section) => section.id === 'artifacts')) {
+    return null
+  }
   return (
     <SettingsSection
       id="artifacts"
@@ -197,8 +221,11 @@ export function renderArtifactsSettingsSection(
 export function renderShareSkillsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
-): React.JSX.Element {
+): React.JSX.Element | null {
   const { navigation, view } = context
+  if (!navigation.navSections.some((section) => section.id === 'share-skills')) {
+    return null
+  }
   return (
     <SettingsSection
       id="share-skills"

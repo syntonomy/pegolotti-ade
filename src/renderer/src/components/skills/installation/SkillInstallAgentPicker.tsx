@@ -165,7 +165,7 @@ export function SkillInstallAgentPicker({
           {canonical.length > 0 ? (
             <div className="border-b border-border/50 bg-muted/20 px-3 py-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                <Sparkles className="size-3 text-primary shrink-0" />
+                <Sparkles className="size-3 text-primary-text shrink-0" />
                 <span>
                   {t(
                     'auto.components.skills.install.canonicalHeader',

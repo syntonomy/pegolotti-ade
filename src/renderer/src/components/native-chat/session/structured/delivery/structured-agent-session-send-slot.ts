@@ -31,6 +31,7 @@ export type StructuredAgentSessionSendInput = {
   /** The caller keeps the text if it comes back, instead of the chat's composer. */
   callerKeepsText?: true
   usageLimitContinuationOfTurnItemId?: string
+  invoiceAttachmentGrantId?: string
   /** Skills picked from the menu, by file; only to a host that takes them. */
   skills?: readonly AgentJournalSkillRef[]
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
@@ -43,6 +44,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   StructuredAgentSessionSendInput,
   | 'callerKeepsText'
   | 'usageLimitContinuationOfTurnItemId'
+  | 'invoiceAttachmentGrantId'
   | 'skills'
   | 'onCreated'
   | 'prepareAttachments'
@@ -71,6 +73,9 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.selection !== undefined ? { selection: { ...input.selection } } : {}),
     ...(input.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
+      : {}),
+    ...(input.invoiceAttachmentGrantId
+      ? { invoiceAttachmentGrantId: input.invoiceAttachmentGrantId }
       : {}),
     ...(input.callerKeepsText ? { callerKeepsText: true as const } : {}),
     ...(input.sentWhileStopping ? { sentWhileStopping: true as const } : {}),

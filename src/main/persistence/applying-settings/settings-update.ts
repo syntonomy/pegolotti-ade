@@ -49,6 +49,7 @@ import {
 
 export type SettingsMutationOperations = {
   state: PersistedState
+  pegolottiDesktop?: boolean
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   removeRetainedBlob: ProtectedSecretPersistence['removeRetainedBlob']
   scheduleSave: () => void
@@ -61,6 +62,9 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  if (operations.pegolottiDesktop && 'botsEnabled' in updates) {
+    sanitizedUpdates.botsEnabled = true
+  }
   const linkBehavior = updates.terminalLinkClickBehavior
   if (linkBehavior === 'actions' || linkBehavior === 'open' || linkBehavior === 'none') {
     // Loaded defaults are ambiguous; synchronize the legacy switch only on an explicit write.

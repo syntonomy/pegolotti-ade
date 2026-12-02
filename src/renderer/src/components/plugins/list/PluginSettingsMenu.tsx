@@ -100,14 +100,34 @@ export function PluginSettingsMenu({
 /** The Plugins header: the rare ways to add a plugin, then its set-once settings. */
 export function PluginsHeaderActions({
   onAdd,
+  catalogAction,
   ...menu
 }: React.ComponentProps<typeof PluginSettingsMenu> & {
   onAdd: (kind: 'local-path' | 'git') => void
+  catalogAction?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
+      {catalogAction}
       <PluginAddMenu disabled={!menu.featureEnabled} onChoose={onAdd} />
       <PluginSettingsMenu {...menu} />
     </div>
+  )
+}
+
+export function PluginCatalogModeButton({
+  technical,
+  onToggle
+}: {
+  technical: boolean
+  onToggle: (technical: boolean) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={() => onToggle(!technical)}>
+      {technical
+        ? t('settings.pegolotti.extensions.openBusiness', 'Pegolotti extensions')
+        : t('settings.pegolotti.extensions.openTechnical', 'Technical catalog')}
+    </Button>
   )
 }

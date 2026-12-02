@@ -1,18 +1,22 @@
 import { isPluginAutoUpdateOn } from '../../../../../shared/plugins/catalog/plugin-update-policy'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { PluginHostInstallSource } from '../../../../../preload/api/plugins/plugin-host-api'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { PegolottiBusinessRoute } from '../../../../../shared/pegolotti-business-modules'
+import { PEGOLOTTI_COMMERCIAL_PLUGIN_KEYS } from '../../../../../shared/pegolotti-commercial-extensions'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { PluginDevelopmentDialog } from '../dialogs/PluginDevelopmentDialog'
-import { PluginInstallDialog } from '../dialogs/PluginInstallDialog'
+import { PluginRemoveDialog } from '../dialogs/PluginRemoveDialog'
 import { sourceInstallTrustPrompt } from '../presentation/plugin-install-trust'
 import { usePluginInstallTrust } from '../state/use-plugin-install-trust'
-import { PluginRemoveDialog } from '../dialogs/PluginRemoveDialog'
-import { PluginRollbackDialog } from '../dialogs/PluginRollbackDialog'
-import { PluginsHeaderActions } from './PluginSettingsMenu'
+import { PluginSettingsDialogs } from './PluginSettingsDialogs'
+import { PegolottiCommercialModules } from './PegolottiCommercialModules'
+import {
+  usePegolottiCommercialModules,
+  type PegolottiCommercialModuleSnapshot
+} from '@/app-shell/use-pegolotti-commercial-modules'
+import { PluginCatalogModeButton, PluginsHeaderActions } from './PluginSettingsMenu'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
 import { PluginsAlphaNotice } from './PluginsAlphaNotice'
 import { PluginsSectionDescription } from './PluginsSectionDescription'
@@ -23,26 +27,40 @@ import { usePluginMarketplaceLifecycle } from '../state/use-plugin-marketplace-l
 import { usePluginPageNavigation } from '../state/use-plugin-page-navigation'
 import { usePluginReviewQueue } from '../state/use-plugin-review-queue'
 import { usePluginSettingsWrites } from '../state/use-plugin-settings-writes'
-import { isPluginEnabled } from '../presentation/plugin-status-presentation'
-import { applyPluginThemesNow } from '../state/plugin-theme-apply'
+import { pluginInstalledActions } from '../state/plugin-installed-actions'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+
+const commercialKeys: ReadonlySet<string> = new Set(Object.values(PEGOLOTTI_COMMERCIAL_PLUGIN_KEYS))
 
 type PluginsSettingsSectionProps = {
   mounted: boolean
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
-}
-
-function errorMessage(cause: unknown, fallback: string): string {
-  console.warn('[plugins] settings action failed:', cause)
-  return fallback
+  forceVisible?: boolean
+  onOpenShortcuts?: () => void
+  onOpenModule?: (route: PegolottiBusinessRoute) => void
+  commercialSnapshot?: PegolottiCommercialModuleSnapshot
 }
 
 export function PluginsSettingsSection({
   mounted,
   settings,
-  updateSettings
+  updateSettings,
+  forceVisible,
+  onOpenShortcuts,
+  onOpenModule,
+  commercialSnapshot
 }: PluginsSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const isPegolotti = Boolean(window.api?.pegolotti)
+  const expertMode = isPegolotti && !isPegolottiGuided(settings)
+  const [showTechnical, setShowTechnical] = useState(false)
+  const guided = isPegolotti && (!expertMode || !showTechnical)
+  const ownCommercial = usePegolottiCommercialModules(
+    mounted && isPegolotti && !onOpenModule && settings.pluginSystemEnabled === true
+  )
+  const commercial = onOpenModule ? commercialSnapshot : ownCommercial
   const confirmTrust = usePluginInstallTrust(mounted)
   const [plugins, setPlugins] = useState<PluginHostListEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -87,11 +105,9 @@ export function PluginsSettingsSection({
   }
 
   const setPluginListError = (cause: unknown): void => {
+    console.warn('[plugins] settings action failed:', cause)
     setError(
-      errorMessage(
-        cause,
-        t('auto.components.settings.PluginsSettingsSection.loadFailed', 'Could not load plugins.')
-      )
+      t('auto.components.settings.PluginsSettingsSection.loadFailed', 'Could not load plugins.')
     )
   }
 
@@ -162,6 +178,7 @@ export function PluginsSettingsSection({
       setRemovePluginId(null)
       setBusyPluginKeys(new Set())
       resetSettingsWrites()
+      setShowTechnical(false)
     }
     return () => {
       mountedRef.current = false
@@ -195,7 +212,7 @@ export function PluginsSettingsSection({
   })
   const pluginLogs = usePluginLogs(mounted, mountedRef, plugins)
 
-  const sectionPresentation = getPluginsSectionPresentation(t)
+  const sectionPresentation = getPluginsSectionPresentation(t, isPegolotti, guided)
 
   if (!mounted) {
     return <SettingsSection id="plugins" {...sectionPresentation} />
@@ -217,206 +234,186 @@ export function PluginsSettingsSection({
     await loadPluginList(window.api.plugins.refresh())
   }
 
-  const decideConsent = async (
-    pluginKey: string,
-    reviewedFingerprint: string,
-    decision: 'approve' | 'keep-disabled'
-  ): Promise<void> => {
-    setBusyPluginKeys((current) => new Set(current).add(pluginKey))
-    // Why: re-approving an update keeps the user's current choice; a first Enable shows the theme.
-    const firstEnable = !plugins.find((plugin) => plugin.pluginKey === pluginKey)?.needsReconsent
-    try {
-      const nextPlugins = await window.api.plugins.consent({
-        pluginKey,
-        reviewedFingerprint,
-        decision
-      })
-      applyCompletedMutation(nextPlugins)
-      if (decision === 'approve' && firstEnable) {
-        void applyPluginThemesNow(pluginKey).catch(() => false)
-      }
-      if (mountedRef.current) {
-        review.advance(pluginKey, nextPlugins)
-      }
-    } finally {
-      clearBusy(pluginKey)
-    }
-  }
-
-  const toggleEnabled = async (plugin: PluginHostListEntry): Promise<void> => {
-    const enabled = isPluginEnabled(plugin)
-    setBusyPluginKeys((current) => new Set(current).add(plugin.pluginKey))
-    try {
-      const nextEnabled = !enabled
-      const nextPlugins = await window.api.plugins.setEnabled({
-        pluginKey: plugin.pluginKey,
-        enabled: nextEnabled
-      })
-      applyCompletedMutation(nextPlugins)
-      // Why: enabling never grants consent, so a plugin that was never approved comes back
-      // pending; open its review instead of silently flipping the row back to "Needs review".
-      const next = nextPlugins.find((entry) => entry.pluginKey === plugin.pluginKey)
-      if (nextEnabled && next?.status === 'pending' && mountedRef.current) {
-        review.show(plugin.pluginKey)
-      } else if (nextEnabled) {
-        void applyPluginThemesNow(plugin.pluginKey).catch(() => false)
-      }
-    } catch (cause) {
-      if (mountedRef.current) {
-        setPluginListError(cause)
-      }
-    } finally {
-      clearBusy(plugin.pluginKey)
-    }
-  }
-
-  // Why: re-enabling resets the supervisor's restart budget, which is what "Restart" means here.
-  const restart = async (pluginKey: string): Promise<void> => {
-    setBusyPluginKeys((current) => new Set(current).add(pluginKey))
-    try {
-      applyCompletedMutation(await window.api.plugins.setEnabled({ pluginKey, enabled: false }))
-      applyCompletedMutation(await window.api.plugins.setEnabled({ pluginKey, enabled: true }))
-    } catch (cause) {
-      if (mountedRef.current) {
-        // Why: the stop may have landed before the start failed; show what is true now.
-        void loadPluginList(window.api.plugins.list())
-        toast.error(
-          t(
-            'auto.components.settings.PluginsSettingsSection.restartFailed',
-            "Couldn't restart {{value0}}.",
-            {
-              value0: plugins.find((plugin) => plugin.pluginKey === pluginKey)?.name ?? pluginKey
-            }
-          )
-        )
-        console.warn('[plugins] restart failed:', cause)
-      }
-    } finally {
-      clearBusy(pluginKey)
-    }
-  }
-
-  // Why one wrapper: a list mutation marks its plugin busy and shows a failure on the list.
-  const mutateList = async (
-    pluginKey: string,
-    request: () => Promise<PluginHostListEntry[]>
-  ): Promise<boolean> => {
-    setBusyPluginKeys((current) => new Set(current).add(pluginKey))
-    try {
-      applyCompletedMutation(await request())
-      return true
-    } catch (cause) {
-      if (mountedRef.current) {
-        setPluginListError(cause)
-      }
-      return false
-    } finally {
-      clearBusy(pluginKey)
-    }
-  }
-
-  const remove = async (pluginKey: string): Promise<void> => {
-    if (
-      (await mutateList(pluginKey, () => window.api.plugins.remove({ pluginKey }))) &&
-      mountedRef.current
-    ) {
-      setRemovePluginId(null)
-    }
-  }
+  const { decideConsent, toggleEnabled, restart, remove } = pluginInstalledActions({
+    plugins,
+    mountedRef,
+    setBusyPluginKeys,
+    clearBusy,
+    applyCompletedMutation,
+    setPluginListError,
+    reloadPluginList: () => loadPluginList(window.api.plugins.list()),
+    review,
+    onRemoved: () => setRemovePluginId(null),
+    t
+  })
 
   const refresh = async (): Promise<void> => {
     await loadPluginList(window.api.plugins.refresh())
   }
 
   const featureEnabled = settings.pluginSystemEnabled
+  const verified = commercial?.modules.filter(
+    ({ status }) => status === 'pending' || status === 'disabled' || status === 'active'
+  )
+  const isVerifiedCommercialPackage = (plugin: PluginHostListEntry | null): boolean =>
+    Boolean(
+      plugin?.consentFingerprint &&
+      verified?.some(
+        (entry) =>
+          entry.pluginKey === plugin.pluginKey &&
+          entry.verifiedFingerprint === plugin.consentFingerprint
+      )
+    )
+  const commercialPlugins = plugins.filter(isVerifiedCommercialPackage)
+  const visiblePlugins = guided
+    ? commercialPlugins
+    : isPegolotti
+      ? plugins.filter(({ pluginKey }) => !commercialKeys.has(pluginKey))
+      : plugins
+  const showingPlugin =
+    featureEnabled &&
+    page.openKey !== null &&
+    (!guided || commercialPlugins.some(({ pluginKey }) => pluginKey === page.openKey))
+  const catalogAction = expertMode && (
+    <PluginCatalogModeButton technical={showTechnical} onToggle={setShowTechnical} />
+  )
   return (
     <SettingsSection
       id="plugins"
       {...sectionPresentation}
-      description={<PluginsSectionDescription text={sectionPresentation.description} />}
-      hideHeader={featureEnabled && page.openKey !== null}
+      forceVisible={forceVisible}
+      description={
+        guided ? (
+          sectionPresentation.description
+        ) : (
+          <PluginsSectionDescription text={sectionPresentation.description} />
+        )
+      }
+      hideHeader={showingPlugin}
       bodyClassName="gap-6"
       headerAction={
-        <PluginsHeaderActions
-          featureEnabled={featureEnabled}
-          suggestionsEnabled={settings.pluginFileTypeSuggestions !== false}
-          onToggleSuggestions={() => void toggleSuggestions()}
-          autoUpdateEnabled={isPluginAutoUpdateOn(settings)}
-          onToggleAutoUpdate={() => void toggleAutoUpdate()}
-          open={settingsMenuOpen}
-          onOpenChange={setSettingsMenuOpen}
-          onAdd={setInstallKind}
-          onSources={() => setSourcesOpen(true)}
-          onDevelopment={() => setDevelopmentOpen(true)}
-        />
+        guided ? (
+          catalogAction
+        ) : (
+          <PluginsHeaderActions
+            catalogAction={catalogAction}
+            featureEnabled={featureEnabled}
+            suggestionsEnabled={settings.pluginFileTypeSuggestions !== false}
+            onToggleSuggestions={() => void toggleSuggestions()}
+            autoUpdateEnabled={isPluginAutoUpdateOn(settings)}
+            onToggleAutoUpdate={() => void toggleAutoUpdate()}
+            open={settingsMenuOpen}
+            onOpenChange={setSettingsMenuOpen}
+            onAdd={setInstallKind}
+            onSources={() => setSourcesOpen(true)}
+            onDevelopment={() => setDevelopmentOpen(true)}
+          />
+        )
       }
     >
-      {featureEnabled && page.openKey !== null ? null : <PluginsAlphaNotice />}
-      <PluginSettingsOverview
-        featureEnabled={featureEnabled}
-        settingsError={settingsError}
-        loading={loading}
-        error={error}
-        plugins={plugins}
-        busyPluginKeys={busyPluginKeys}
-        onConsent={decideConsent}
-        handlers={{
-          onReview: review.show,
-          onToggleEnabled: (pluginKey) => {
-            const plugin = plugins.find((entry) => entry.pluginKey === pluginKey)
-            if (plugin) {
-              void toggleEnabled(plugin)
-            }
-          },
-          onRestart: (pluginKey) => void restart(pluginKey),
-          onRollbackRequest: marketplaceLifecycle.requestRollback,
-          onRemoveRequest: setRemovePluginId
-        }}
-        onRefresh={refresh}
-        onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
-        logsByPlugin={pluginLogs.logsByPlugin}
-        onShowLogs={pluginLogs.showLogs}
-        sourcesOpen={sourcesOpen}
-        setSourcesOpen={setSourcesOpen}
-        page={page}
-        onOpenShortcuts={() =>
-          useAppStore.getState().openSettingsTarget({ pane: 'shortcuts', repoId: null })
-        }
-      />
-      <PluginInstallDialog
-        key={installKind ?? 'closed'}
-        open={installKind !== null}
-        initialKind={installKind ?? 'local-path'}
-        onOpenChange={(open) => {
-          if (!open) {
-            setInstallKind(null)
+      {guided || showingPlugin ? null : <PluginsAlphaNotice />}
+      {guided &&
+        featureEnabled &&
+        !showingPlugin &&
+        (commercial ? (
+          <>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <PegolottiCommercialModules
+              modules={commercial.modules}
+              failed={commercial.failed}
+              busyPluginKeys={busyPluginKeys}
+              manageable={new Set(commercialPlugins.map(({ pluginKey }) => pluginKey))}
+              removable={
+                new Set(
+                  plugins
+                    .filter(({ isDev, bundled }) => !isDev && !bundled)
+                    .map(({ pluginKey }) => pluginKey)
+                )
+              }
+              onOpenModule={onOpenModule}
+              onReview={review.show}
+              onToggle={(pluginKey) => {
+                const plugin = commercialPlugins.find((entry) => entry.pluginKey === pluginKey)
+                if (plugin) {
+                  void toggleEnabled(plugin)
+                }
+              }}
+              onRemove={setRemovePluginId}
+              onInstalled={async (pluginKey) => {
+                await loadPluginList(window.api.plugins.list())
+                if (mountedRef.current) {
+                  review.show(pluginKey)
+                }
+              }}
+            />
+          </>
+        ) : (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LoadingSpinner className="size-4" /> Chargement des extensions…
+          </p>
+        ))}
+      {(!guided || !featureEnabled || showingPlugin) && (
+        <PluginSettingsOverview
+          guided={guided}
+          featureEnabled={featureEnabled}
+          settingsError={settingsError}
+          loading={loading}
+          error={error}
+          plugins={visiblePlugins}
+          isVerifiedCommercialPackage={isVerifiedCommercialPackage}
+          busyPluginKeys={busyPluginKeys}
+          onConsent={decideConsent}
+          handlers={{
+            onReview: review.show,
+            onToggleEnabled: (pluginKey) => {
+              const plugin = plugins.find((entry) => entry.pluginKey === pluginKey)
+              if (plugin) {
+                void toggleEnabled(plugin)
+              }
+            },
+            onRestart: (pluginKey) => void restart(pluginKey),
+            onRollbackRequest: marketplaceLifecycle.requestRollback,
+            onRemoveRequest: setRemovePluginId
+          }}
+          onRefresh={refresh}
+          onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
+          logsByPlugin={pluginLogs.logsByPlugin}
+          onShowLogs={pluginLogs.showLogs}
+          sourcesOpen={sourcesOpen}
+          setSourcesOpen={setSourcesOpen}
+          page={page}
+          onOpenShortcuts={
+            onOpenShortcuts ??
+            (() => useAppStore.getState().openSettingsTarget({ pane: 'shortcuts', repoId: null }))
           }
-        }}
-        onInstall={install}
-      />
-      <PluginDevelopmentDialog
-        open={developmentOpen}
-        onOpenChange={setDevelopmentOpen}
-        paths={settings.devPluginPaths}
-        busy={devPathsBusy}
-        onChange={updateDevPaths}
-      />
+        />
+      )}
       <PluginRemoveDialog
         plugin={removePlugin}
         busy={Boolean(removePlugin && busyPluginKeys.has(removePlugin.pluginKey))}
         onCancel={() => setRemovePluginId(null)}
         onConfirm={(pluginKey) => void remove(pluginKey)}
       />
-      <PluginRollbackDialog
-        plugin={marketplaceLifecycle.rollbackPlugin}
-        busy={Boolean(
-          marketplaceLifecycle.rollbackPlugin &&
-          busyPluginKeys.has(marketplaceLifecycle.rollbackPlugin.pluginKey)
-        )}
-        error={marketplaceLifecycle.rollbackError}
-        onCancel={marketplaceLifecycle.cancelRollback}
-        onConfirm={(pluginKey) => void marketplaceLifecycle.confirmRollback(pluginKey)}
-      />
+      {!guided && (
+        <PluginSettingsDialogs
+          installKind={installKind}
+          onInstall={install}
+          closeInstall={() => setInstallKind(null)}
+          development={{
+            open: developmentOpen,
+            onOpenChange: setDevelopmentOpen,
+            paths: settings.devPluginPaths,
+            busy: devPathsBusy,
+            onChange: updateDevPaths
+          }}
+          marketplace={marketplaceLifecycle}
+          busyPluginKeys={busyPluginKeys}
+        />
+      )}
     </SettingsSection>
   )
 }

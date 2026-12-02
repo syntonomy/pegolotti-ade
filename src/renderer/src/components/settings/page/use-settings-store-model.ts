@@ -38,9 +38,13 @@ import {
   buildSettingsProjectList,
   removeSettingsProjectFromAllHosts
 } from '../navigation/settings-project-list'
-import { resolveSettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  resolveSettingsHostScope
+} from '../host-scope/settings-host-scope'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
 import {
   blockRemovalForUnsavedFiles,
   projectRemovalTargets
@@ -49,6 +53,7 @@ import {
 export function useSettingsStoreModel() {
   const hookSettingsGroups = useSupportedGroupHookSettings()
   const settings = useAppStore((s) => s.settings)
+  const pegolottiGuided = isPegolottiGuided(settings)
   const keybindings = useAppStore((s) => s.keybindings)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
@@ -191,15 +196,18 @@ export function useSettingsStoreModel() {
   // Web clients use their serving host and cannot offer host selection.
   const settingsHostScope = useMemo(
     () =>
-      resolveSettingsHostScope({
-        choice: isWebClient ? null : settingsHostChoice,
-        defaultEnvironmentId: defaultRuntimeEnvironmentId,
-        savedEnvironmentIds: savedEnvironmentIdsKey ? savedEnvironmentIdsKey.split('\n') : [],
-        catalogHydrated: runtimeEnvironmentCatalogHydrated
-      }),
+      pegolottiGuided
+        ? LOCAL_SETTINGS_HOST_SCOPE
+        : resolveSettingsHostScope({
+            choice: isWebClient ? null : settingsHostChoice,
+            defaultEnvironmentId: defaultRuntimeEnvironmentId,
+            savedEnvironmentIds: savedEnvironmentIdsKey ? savedEnvironmentIdsKey.split('\n') : [],
+            catalogHydrated: runtimeEnvironmentCatalogHydrated
+          }),
     [
       defaultRuntimeEnvironmentId,
       isWebClient,
+      pegolottiGuided,
       runtimeEnvironmentCatalogHydrated,
       savedEnvironmentIdsKey,
       settingsHostChoice
@@ -208,6 +216,7 @@ export function useSettingsStoreModel() {
 
   return {
     hookSettingsGroups,
+    pegolottiGuided,
     generalSubPage,
     setGeneralSubPage,
     settings,

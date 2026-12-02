@@ -4,6 +4,7 @@ import {
 } from '../../../shared/network/cloud-service-url'
 import { resolvePushGatewayOrigin } from '../../runtime/push/push-gateway-origin'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import product from '../../../../resources/pegolotti/product.json'
 
 export type OrcaCloudAuthConfig = {
   apiBaseUrl: string
@@ -19,6 +20,7 @@ export type OrcaCloudAuthConfig = {
   relayDirectorUrl: string
   clientId: string
   scope: string
+  acceptUnstampedSessions?: boolean
 }
 
 const DEFAULT_SCOPE = 'openid profile email offline_access'
@@ -39,23 +41,54 @@ function endpoint(baseUrl: string, path: string): string {
 export function getOrcaCloudAuthConfig(
   env: NodeJS.ProcessEnv = process.env,
   packaged: boolean = isPackagedOrcaBuild()
+): ReturnType<typeof buildCloudAuthConfig> {
+  if (env.PEGOLOTTI_CLOUD_API_URL?.trim() || env.PEGOLOTTI_CLOUD_CLIENT_ID?.trim()) {
+    return buildCloudAuthConfig(
+      {
+        ORCA_CLOUD_API_URL: env.PEGOLOTTI_CLOUD_API_URL,
+        ORCA_CLOUD_CLIENT_ID: env.PEGOLOTTI_CLOUD_CLIENT_ID,
+        ORCA_RELAY_URL: env.PEGOLOTTI_CLOUD_RELAY_URL
+      },
+      packaged,
+      false,
+      false
+    )
+  }
+  const useUpstreamDefaults = packaged && product.upstreamCloudServices
+  return buildCloudAuthConfig(
+    packaged && !useUpstreamDefaults ? {} : env,
+    packaged,
+    useUpstreamDefaults
+  )
+}
+
+export function getLegacyCloudAuthConfig(): OrcaCloudAuthConfig | null {
+  const result = buildCloudAuthConfig({}, true, true)
+  return result.configured ? result.config : null
+}
+
+function buildCloudAuthConfig(
+  env: NodeJS.ProcessEnv,
+  packaged: boolean,
+  useUpstreamDefaults: boolean,
+  acceptUnstampedSessions = true
 ): { configured: true; config: OrcaCloudAuthConfig } | { configured: false; setupMessage: string } {
   // Plain HTTP token endpoints are development-only.
   const allowLoopbackHttp = !packaged
   const cleanEndpointUrl = (value: string | undefined): string | null =>
     cleanUrl(value, allowLoopbackHttp)
   const configuredApiBaseUrl = env.ORCA_CLOUD_API_URL?.trim()
-  // Packaged builds need defaults; first-party endpoints and public client IDs are not secrets.
   const apiBaseUrl = configuredApiBaseUrl
     ? cleanEndpointUrl(configuredApiBaseUrl)
-    : packaged
+    : useUpstreamDefaults
       ? PRODUCTION_API_BASE_URL
       : null
-  const clientId = env.ORCA_CLOUD_CLIENT_ID?.trim() || (packaged ? PRODUCTION_CLIENT_ID : undefined)
+  const clientId =
+    env.ORCA_CLOUD_CLIENT_ID?.trim() || (useUpstreamDefaults ? PRODUCTION_CLIENT_ID : undefined)
   if (!apiBaseUrl || !clientId) {
     return {
       configured: false,
-      setupMessage: 'Orca Cloud sign-in is not configured for this build.'
+      setupMessage: 'Cloud sign-in is not configured for this build.'
     }
   }
 
@@ -91,9 +124,11 @@ export function getOrcaCloudAuthConfig(
         cleanEndpointUrl(env.ORCA_CLOUD_CONNECTOR_TOKEN_URL) ??
         endpoint(apiBaseUrl, '/v1/desktop/auth/connector-token'),
       relayDirectorUrl:
-        cleanOrigin(env.ORCA_RELAY_URL, allowLoopbackHttp) ?? PRODUCTION_RELAY_DIRECTOR_URL,
+        cleanOrigin(env.ORCA_RELAY_URL, allowLoopbackHttp) ??
+        (useUpstreamDefaults ? PRODUCTION_RELAY_DIRECTOR_URL : new URL(apiBaseUrl).origin),
       clientId,
-      scope: env.ORCA_CLOUD_AUTH_SCOPE?.trim() || DEFAULT_SCOPE
+      scope: env.ORCA_CLOUD_AUTH_SCOPE?.trim() || DEFAULT_SCOPE,
+      ...(acceptUnstampedSessions ? {} : { acceptUnstampedSessions: false })
     }
   }
 }

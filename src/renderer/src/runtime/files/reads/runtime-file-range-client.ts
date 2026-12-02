@@ -140,9 +140,7 @@ export async function readRuntimeFileRange(
     result = await readRuntimeFileChunk(args, remote, offset, length)
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      throw new Error(
-        'Large CSV previews require a newer Orca server. Update the server and retry.'
-      )
+      throw new Error('Large CSV previews require a newer server. Update the server and retry.')
     }
     throw error
   }

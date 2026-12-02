@@ -46,6 +46,8 @@ import {
   type CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { CodexStructuredDynamicToolSession } from '../tools/codex-structured-dynamic-tool'
 
 type CodexOpenContext = {
   input: StructuredAgentSessionAcquireInput
@@ -115,10 +117,29 @@ export async function openCodexStructuredSession(
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
+  const toolOrigin = { sessionId, workspaceId: input.identity.workspaceId, fence: input.fence }
+  const resolvedTools =
+    !launch.readOnly && input.identity.hostId === LOCAL_EXECUTION_HOST_ID
+      ? deps.dynamicToolForSession?.(toolOrigin)
+      : undefined
+  const dynamicTools = resolvedTools
+    ? 'descriptor' in resolvedTools
+      ? [resolvedTools]
+      : resolvedTools
+    : []
+  if (new Set(dynamicTools.map(({ descriptor }) => descriptor.name)).size !== dynamicTools.length) {
+    throw new Error('Codex native tools have duplicate names for this session.')
+  }
   const opened = await waitForPromiseWithSignal(
     openCodexThread(
       connection,
-      { ...threadLaunch, commandEnv },
+      {
+        ...threadLaunch,
+        commandEnv,
+        ...(dynamicTools.length
+          ? { dynamicTools: dynamicTools.map(({ descriptor }) => descriptor) }
+          : {})
+      },
       // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
       deps.requestTimeoutMs ?? null,
       openInput.signal
@@ -215,6 +236,20 @@ export async function openCodexStructuredSession(
     forceCloseUnexpected: (reason) =>
       start.forceCloseUnexpected(sessionId, input.fence, generation, reason),
     ...(start.unbindReadingControl ? { unbindReadingControl: start.unbindReadingControl } : {})
+  }
+  if (dynamicTools.length) {
+    session.dynamicTool = new CodexStructuredDynamicToolSession(
+      { ...toolOrigin, threadId: session.threadId, acquisitionGeneration: generation },
+      dynamicTools,
+      connection,
+      (turnId) =>
+        sessions.get(sessionId) === session &&
+        !session.ended &&
+        !session.orcaClose &&
+        !connection.closed &&
+        session.activeTurnIds?.has(turnId) === true &&
+        !session.abortedTurnIds?.has(turnId)
+    )
   }
   current()
   sessions.set(sessionId, session)

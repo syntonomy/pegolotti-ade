@@ -29,9 +29,9 @@ import {
 export type BotPlaces = { on?: AutomationEventTrigger[]; resultsTo?: AutomationBotResultsTo }
 type ResultPlace = Extract<AutomationBotResultsTo, object>
 
-const NO_LOOKUP = "this computer's Orca Cloud can't look up names and links yet"
+const NO_LOOKUP = 'the connected cloud service cannot look up names and links yet'
 const RUN_REPO_LOOKUP =
-  "github.workflow_finished needs this computer's Orca Cloud to look up the run's repo, and it can't now: try again once it's connected."
+  'The cloud service must look up the repository for github.workflow_finished. Try again once the service is connected.'
 
 /**
  * One value as a ref, through the cloud. Where it can't say (no cloud that takes refs, a bot it

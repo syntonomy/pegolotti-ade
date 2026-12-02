@@ -30,6 +30,13 @@ export const isGooglePlayInstall =
 
 /** The channel that installed this binary. */
 function resolveAppUpdateSource(): AppUpdateSource | null {
+  const config = Constants.expoConfig
+  if (
+    config?.android?.package === 'com.pegolotti.ade.mobile' ||
+    config?.ios?.bundleIdentifier === 'com.pegolotti.ade.mobile'
+  ) {
+    return null
+  }
   if (Platform.OS === 'android') {
     if (isGooglePlayInstall) {
       return null

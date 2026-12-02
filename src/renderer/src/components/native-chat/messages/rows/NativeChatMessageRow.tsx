@@ -1,4 +1,5 @@
-import { memo, useRef } from 'react'
+import { memo, useContext, useRef } from 'react'
+import { PegolottiAssistantWorkspaceContext } from '@/components/pegolotti/pegolotti-assistant-presentation'
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import type { NativeChatForkRowAction } from '../actions/use-native-chat-fork'
@@ -106,6 +107,7 @@ export const MessageRow = memo(function MessageRow(
   props: MessageRowProps
 ): React.JSX.Element | null {
   const t = useTranslate()
+  const assistantWorkspace = useContext(PegolottiAssistantWorkspaceContext)
   const {
     message,
     agentName,
@@ -286,6 +288,9 @@ export const MessageRow = memo(function MessageRow(
   }
 
   const notice = isSystem ? nativeChatNoticeBlock(blocks) : undefined
+  if (assistantWorkspace && notice?.botContext) {
+    return null
+  }
   if (notice?.automationResult) {
     return (
       <div ref={rowRef}>

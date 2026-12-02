@@ -167,6 +167,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     profileId: profile.profile.id,
     runtime: 'desktop',
     initializeHomeWorkspace: !state.isServeMode,
+    pegolottiDesktop: !state.isServeMode,
     storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
     onPersistenceFailure: reportProfileStateWriteFailure,
     onPersistenceSaveDelayChanged: reportProfileStateSaveDelay

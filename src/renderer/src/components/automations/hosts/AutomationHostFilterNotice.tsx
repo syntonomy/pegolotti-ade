@@ -66,6 +66,28 @@ type AutomationHostFilterNoticeProps = {
   className?: string
 }
 
+export function AutomationListHostNotices({
+  resolution,
+  onRecover,
+  loadCounts,
+  externalNotice
+}: AutomationHostFilterNoticeProps & {
+  loadCounts: AutomationHostLoadSummaryProps
+  externalNotice: string | null
+}): React.JSX.Element {
+  return (
+    <>
+      <AutomationHostFilterNotice resolution={resolution} onRecover={onRecover} className="mb-2" />
+      <AutomationHostLoadSummary {...loadCounts} />
+      {externalNotice && (
+        <p className="pb-2 text-2xs text-muted-foreground" data-external-managers="unchecked">
+          {externalNotice}
+        </p>
+      )}
+    </>
+  )
+}
+
 function noticeCopy(
   resolution: AutomationHostFilterResolution,
   t: Translate = translate

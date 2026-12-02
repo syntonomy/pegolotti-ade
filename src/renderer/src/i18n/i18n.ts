@@ -23,6 +23,7 @@ import type { PluginLanguagePackRegistration } from '../../../shared/plugins/art
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { supportedIntlLocale } from './intl-locale-support'
 import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
+import { desktopProductCatalog } from '../../../shared/i18n/desktop-product-copy'
 
 // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
 const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> = {
@@ -41,12 +42,12 @@ const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> 
 const LOCALE_CATALOG_URLS = new Map<string, string>(Object.entries(NON_DEFAULT_LOCALE_URLS))
 
 // Built-in catalogs ship every CLDR plural form (sync:localization-catalog), so they load as-is.
-async function fetchLocaleCatalog(url: string): Promise<Record<string, unknown>> {
+async function fetchLocaleCatalog(url: string, language: string): Promise<Record<string, unknown>> {
   const response = await fetch(url, { cache: 'no-cache' })
   if (!response.ok) {
     throw new Error(`Language catalog request failed: ${response.status}`)
   }
-  return response.json()
+  return desktopProductCatalog(await response.json(), language)
 }
 
 // The provider, onboarding switcher and backend can ask for one locale at once; share the fetch.
@@ -59,7 +60,7 @@ function loadLocaleCatalog(language: string): Promise<Record<string, unknown>> |
   if (pending || !url) {
     return pending
   }
-  const request = fetchLocaleCatalog(url).finally(() => {
+  const request = fetchLocaleCatalog(url, language).finally(() => {
     if (catalogRequests.get(language) === request) {
       catalogRequests.delete(language)
     }
@@ -71,7 +72,7 @@ function loadLocaleCatalog(language: string): Promise<Record<string, unknown>> |
 const orcaI18n = createOrcaI18n({
   loadCatalog: loadLocaleCatalog,
   // Inline defaults cover most English; sync:localization-runtime-catalog retains plural/dynamic/edited entries. en.json remains the translator source for lazy catalogs.
-  englishResources: enRuntimeRequired,
+  englishResources: desktopProductCatalog(enRuntimeRequired, 'en'),
   modules: [initReactI18next],
   initOptions: { react: { useSuspense: false } }
 })

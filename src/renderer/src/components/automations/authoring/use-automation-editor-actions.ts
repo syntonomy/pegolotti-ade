@@ -74,16 +74,19 @@ export function useAutomationEditorActions({
       savedSchedule: null,
       scheduleWarning: null
     }
-    const nextDraft = template
+    const selectedTemplate = template
+    const nextDraft = selectedTemplate
       ? {
           ...baseDraft,
-          name: template.name,
-          prompt: template.prompt,
-          preset: template.preset,
-          time: template.time ?? baseDraft.time,
-          dayOfWeek: template.dayOfWeek ?? baseDraft.dayOfWeek,
-          agentId: template.agentId ?? baseDraft.agentId,
-          missedRunGraceMinutes: template.missedRunGraceMinutes ?? baseDraft.missedRunGraceMinutes
+          name: selectedTemplate.name,
+          prompt: selectedTemplate.prompt,
+          action: selectedTemplate.action,
+          preset: selectedTemplate.preset,
+          time: selectedTemplate.time ?? baseDraft.time,
+          dayOfWeek: selectedTemplate.dayOfWeek ?? baseDraft.dayOfWeek,
+          agentId: selectedTemplate.agentId ?? baseDraft.agentId,
+          missedRunGraceMinutes:
+            selectedTemplate.missedRunGraceMinutes ?? baseDraft.missedRunGraceMinutes
         }
       : baseDraft
     setDraft(nextDraft)

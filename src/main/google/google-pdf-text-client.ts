@@ -7,7 +7,12 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
-import type { PdfTextWorkerRequest, PdfTextWorkerResponse } from './google-pdf-text-worker-protocol'
+import type {
+  PdfTextFailureReason,
+  PdfTextReading,
+  PdfTextWorkerRequest,
+  PdfTextWorkerResponse
+} from './google-pdf-text-worker-protocol'
 
 const WORKER_FILENAME = 'google-pdf-text-worker-entry.js'
 const WORKER_TIMEOUT_MS = 2 * 60_000
@@ -23,7 +28,22 @@ function createWorker(): Worker {
 
 let queue: WorkerThreadRequestQueue<PdfTextWorkerRequest, PdfTextWorkerResponse> | null = null
 
-export async function pdfTextViaWorker(data: Uint8Array): Promise<{ text: string; pages: number }> {
+export class PdfTextExtractionError extends Error {
+  constructor(
+    message: string,
+    readonly reason: PdfTextFailureReason
+  ) {
+    super(message)
+  }
+}
+
+export class PdfTextReaderUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'PDF reader unavailable', { cause })
+  }
+}
+
+export async function pdfTextViaWorker(data: Uint8Array): Promise<PdfTextReading> {
   queue ??= new WorkerThreadRequestQueue({
     factory: createWorker,
     idleTeardownMs: IDLE_TEARDOWN_MS,
@@ -34,9 +54,13 @@ export async function pdfTextViaWorker(data: Uint8Array): Promise<{ text: string
     describeCrashLoop: (error) => `PDF reader crashed repeatedly: ${error}`,
     onUnavailable: (error) => console.warn('[google] PDF text worker unavailable:', error)
   })
-  const response = await queue.dispatch((id) => ({ id, data }), WORKER_TIMEOUT_MS)
+  const response = await queue
+    .dispatch((id) => ({ id, data }), WORKER_TIMEOUT_MS)
+    .catch((error) => {
+      throw new PdfTextReaderUnavailableError(error)
+    })
   if (!response.ok) {
-    throw new Error(response.error)
+    throw new PdfTextExtractionError(response.error, response.reason)
   }
-  return { text: response.text, pages: response.pages }
+  return { text: response.text, pages: response.pages, textPageCount: response.textPageCount }
 }

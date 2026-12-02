@@ -26,7 +26,11 @@ function quietNote(slot: NativeChatTranscriptSlot): slot is NativeChatMessageSlo
 }
 
 function endsCluster(slot: NativeChatMessageSlot): boolean {
-  return slot.turnDiff !== undefined || slot.openedPullRequests !== undefined
+  return (
+    slot.turnDiff !== undefined ||
+    slot.openedPullRequests !== undefined ||
+    slot.pegolottiSupplierCards !== undefined
+  )
 }
 
 function clusterSlot(
@@ -42,6 +46,7 @@ function clusterSlot(
     trailingRun: members.some((member) => member.trailingRun),
     turnDiff: last.turnDiff,
     openedPullRequests: last.openedPullRequests,
+    ...(last.pegolottiSupplierCards && { pegolottiSupplierCards: last.pegolottiSupplierCards }),
     estimatedHeight: members.reduce((sum, member) => sum + member.estimatedHeight, gaps)
   }
 }

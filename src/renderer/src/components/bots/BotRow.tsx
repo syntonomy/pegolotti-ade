@@ -1,13 +1,14 @@
 import React, { useEffect } from 'react'
 import { openBotSettings } from './bot-settings-open'
-import { ChevronDown, Copy, Pause, Play, Settings, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, Pause, Play, Settings, Store, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
+import { usePegolottiSupplierDirectory } from '@/components/pegolotti/use-pegolotti-supplier-directory'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotHome, updateBot } from '@/lib/bot-catalog'
+import { openBotHome, refreshBotHost, updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
@@ -15,7 +16,11 @@ import { formatAgentToolPreview } from '../../../../shared/agent-status/presenta
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
-import { getLocalExecutionHostLabel } from '../../../../shared/execution-host/execution-host'
+import { isProtectedPegolottiAssistant } from '../../../../shared/bots-switch'
+import {
+  getLocalExecutionHostLabel,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -42,6 +47,11 @@ import { revealBotUpNext } from './bot-up-next-reveal'
 import { useDeleteBot } from './use-delete-bot'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import {
+  canSetPegolottiSupplierReadAccess,
+  hasPegolottiSupplierReadAccess,
+  isPegolottiSuppliersAssistant
+} from '../../../../shared/bots/pegolotti-supplier-access'
 
 type BotRowFold = {
   folded: boolean
@@ -59,6 +69,7 @@ type BotRowProps = {
   fold?: BotRowFold | null
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
+  simple?: boolean
 }
 
 export function BotRow({
@@ -67,7 +78,8 @@ export function BotRow({
   isActive,
   onOpen,
   fold = null,
-  dragHandle = false
+  dragHandle = false,
+  simple = false
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(home.id)
@@ -80,7 +92,7 @@ export function BotRow({
   const upNextNew = useBotUpNextUnseen(bot)
   const { line, limit, now } = useBotRowLine(bot, home)
   const age = offline ? null : botRowLineAge(line, now)
-  const hostPill = hostLabel ? <WorktreeHostContextBadge label={hostLabel} /> : null
+  const hostPill = hostLabel && !simple ? <WorktreeHostContextBadge label={hostLabel} /> : null
   // With no recent activity the line falls back to what the bot is for, so the row never shows a blank line.
   const description = useBotSoulDescription({ bot, folderPath: home.folderPath })
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
@@ -100,6 +112,8 @@ export function BotRow({
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   const handleDelete = useDeleteBot(bot)
+  const supplierApi = window.api?.pegolotti
+  const protectedAssistant = isProtectedPegolottiAssistant(bot, Boolean(supplierApi))
 
   return (
     <BotSidebarRow
@@ -159,43 +173,94 @@ export function BotRow({
           status={status}
           hostLabel={hostLabel}
           offline={offline}
+          simple={simple}
           latest={<BotHoverLatestLine line={line} now={now} />}
         />
       )}
       menuItems={
         <>
-          <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
-            <Settings className="size-3.5" />
-            {t('bots.row.settings', 'Bot settings…')}
-          </ContextMenuItem>
-          <ContextMenuItem
-            disabled={offline}
-            onSelect={() => run(updateBot(bot, { paused: !bot.paused }))}
-          >
-            {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
-            {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
-          </ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
-            <Copy className="size-3.5" />
-            {t('bots.row.copyPath', 'Copy Path')}
-          </ContextMenuItem>
+          {!simple && (
+            <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
+              <Settings className="size-3.5" />
+              {t('bots.row.settings', 'Bot settings…')}
+            </ContextMenuItem>
+          )}
+          {supplierApi && bot.hostId === LOCAL_EXECUTION_HOST_ID && (
+            <BotSupplierAccessMenu api={supplierApi} bot={bot} offline={offline} />
+          )}
+          {(!protectedAssistant || bot.paused) && (
+            <ContextMenuItem
+              disabled={offline}
+              onSelect={() => run(updateBot(bot, { paused: !bot.paused }))}
+            >
+              {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+              {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
+            </ContextMenuItem>
+          )}
+          {!simple && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
+                <Copy className="size-3.5" />
+                {t('bots.row.copyPath', 'Copy Path')}
+              </ContextMenuItem>
+            </>
+          )}
         </>
       }
       menuFooter={
-        <>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            variant="destructive"
-            disabled={offline}
-            onSelect={() => void handleDelete()}
-          >
-            <Trash2 className="size-3.5" />
-            {t('bots.row.delete', 'Delete bot')}
-          </ContextMenuItem>
-        </>
+        !protectedAssistant && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              variant="destructive"
+              disabled={offline}
+              onSelect={() => void handleDelete()}
+            >
+              <Trash2 className="size-3.5" />
+              {t('bots.row.delete', 'Delete bot')}
+            </ContextMenuItem>
+          </>
+        )
       }
     />
+  )
+}
+
+function BotSupplierAccessMenu({
+  api,
+  bot,
+  offline
+}: {
+  api: NonNullable<Window['api']['pegolotti']>
+  bot: Bot
+  offline: boolean
+}): React.JSX.Element {
+  const suppliers = usePegolottiSupplierDirectory(api)
+  const permission = isPegolottiSuppliersAssistant(bot)
+    ? 'Autoriser la lecture et les relevés de'
+    : 'Autoriser la lecture de'
+  return (
+    <>
+      {suppliers.map(({ id, name }) => {
+        const enabled = hasPegolottiSupplierReadAccess(bot, id)
+        return canSetPegolottiSupplierReadAccess(bot, !enabled) ? (
+          <ContextMenuItem
+            key={id}
+            disabled={offline}
+            onSelect={() => {
+              void api
+                .setSupplierAgentAccess(bot.id, !enabled, id)
+                .then(() => refreshBotHost(bot.hostId))
+                .catch((error: unknown) => toast.error(botErrorMessage(error)))
+            }}
+          >
+            <Store className="size-3.5" />
+            {enabled ? 'Retirer l’accès à' : permission} {name}
+          </ContextMenuItem>
+        ) : null
+      })}
+    </>
   )
 }
 
@@ -278,6 +343,7 @@ function BotHoverDetails({
   status,
   hostLabel,
   offline,
+  simple,
   latest
 }: {
   bot: Bot
@@ -288,6 +354,7 @@ function BotHoverDetails({
   /** Its paired server's name; null for this computer. */
   hostLabel: string | null
   offline: boolean
+  simple: boolean
   /** The row's second line, whole. */
   latest: React.ReactNode
 }): React.JSX.Element {
@@ -323,9 +390,12 @@ function BotHoverDetails({
         </div>
       </div>
       {latest}
-      <div className="mt-2.5 truncate border-t border-border pt-2 font-mono text-[11px] leading-snug text-muted-foreground">
-        {hostLabel ?? getLocalExecutionHostLabel()} · {botFolderDisplay(bot.folder)}
-      </div>
+      {!simple && (
+        <div className="mt-2.5 truncate border-t border-border pt-2 font-mono text-[11px] leading-snug text-muted-foreground">
+          {hostLabel ?? getLocalExecutionHostLabel()} ·{' '}
+          {window.api?.pegolotti ? home.folderPath : botFolderDisplay(bot.folder)}
+        </div>
+      )}
     </div>
   )
 }

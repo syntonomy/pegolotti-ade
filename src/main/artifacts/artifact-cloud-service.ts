@@ -11,7 +11,10 @@ import type {
 } from '../../shared/artifacts/artifacts'
 import { assertArtifactSharingAllowed } from '../../shared/artifacts/artifact-sharing-gate'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
-import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import {
+  CLOUD_SHARING_UNCONFIGURED,
+  getCloudSharingService
+} from '../orca-profiles/cloud-auth/profile-cloud-sharing'
 import { prepareArtifactCloudUse } from '../orca-profiles/cloud-auth/profile-artifact-cloud-cleanup'
 import { runWithFreshOrcaCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import {
@@ -70,12 +73,16 @@ export class ArtifactCloudService {
   }
 
   list(options: ArtifactListOptions): Promise<ArtifactCloudOperation<ArtifactListPage>> {
-    return this.withAuth(options, async (token, apiUrl, auth) => {
-      const query = options.cursor ? `?cursor=${encodeURIComponent(options.cursor)}` : ''
-      return artifactRequest<ArtifactListPage>(apiUrl, token, query, {
-        rateLimitReplay: auth.rateLimitReplay
-      })
-    })
+    return this.withAuth(
+      options,
+      async (token, apiUrl, auth) => {
+        const query = options.cursor ? `?cursor=${encodeURIComponent(options.cursor)}` : ''
+        return artifactRequest<ArtifactListPage>(apiUrl, token, query, {
+          rateLimitReplay: auth.rateLimitReplay
+        })
+      },
+      true
+    )
   }
 
   getPublishedLink(
@@ -158,54 +165,60 @@ export class ArtifactCloudService {
   unshare(
     request: ArtifactCloudOptions & { sourceKey: string }
   ): Promise<ArtifactCloudOperation<void>> {
-    return this.withAuth(request, (token, apiUrl, auth) =>
-      this.publisher.runForSource(request.sourceKey, auth, async () => {
-        auth.assertCurrent()
-        const record = await getArtifactShareRecord(
-          auth.profileId,
-          this.userDataPath,
-          request.sourceKey,
-          auth.scope
-        )
-        if (!record) {
-          throw new Error('This file has not been shared from the active Orca profile.')
-        }
-        return this.publisher.runForSlug(record.slug, auth, async () => {
-          auth.assertCanSend()
-          await deleteArtifactRequest(apiUrl, token, `/${record.slug}`, auth, record.editToken)
-          await removeArtifactShareRecords(
+    return this.withAuth(
+      request,
+      (token, apiUrl, auth) =>
+        this.publisher.runForSource(request.sourceKey, auth, async () => {
+          auth.assertCurrent()
+          const record = await getArtifactShareRecord(
             auth.profileId,
             this.userDataPath,
-            auth.scope,
-            { sourceKey: request.sourceKey, slug: record.slug },
-            auth.assertCurrent
+            request.sourceKey,
+            auth.scope
           )
-        })
-      })
+          if (!record) {
+            throw new Error('This file has not been shared from the active Orca profile.')
+          }
+          return this.publisher.runForSlug(record.slug, auth, async () => {
+            auth.assertCanSend()
+            await deleteArtifactRequest(apiUrl, token, `/${record.slug}`, auth, record.editToken)
+            await removeArtifactShareRecords(
+              auth.profileId,
+              this.userDataPath,
+              auth.scope,
+              { sourceKey: request.sourceKey, slug: record.slug },
+              auth.assertCurrent
+            )
+          })
+        }),
+      true
     )
   }
 
   delete(id: string, options: ArtifactCloudOptions): Promise<ArtifactCloudOperation<void>> {
-    return this.withAuth(options, (token, apiUrl, auth) =>
-      this.publisher.runForSlug(id, auth, async () => {
-        auth.assertCanSend()
-        await deleteArtifactRequest(apiUrl, token, `/${encodeURIComponent(id)}`, auth)
-        await removeArtifactShareRecords(
-          auth.profileId,
-          this.userDataPath,
-          auth.scope,
-          { slug: id },
-          auth.assertCurrent
-        )
-      })
+    return this.withAuth(
+      options,
+      (token, apiUrl, auth) =>
+        this.publisher.runForSlug(id, auth, async () => {
+          auth.assertCanSend()
+          await deleteArtifactRequest(apiUrl, token, `/${encodeURIComponent(id)}`, auth)
+          await removeArtifactShareRecords(
+            auth.profileId,
+            this.userDataPath,
+            auth.scope,
+            { slug: id },
+            auth.assertCurrent
+          )
+        }),
+      true
     )
   }
 
   private async withAuth<T>(
     options: ArtifactCloudOptions,
-    operation: (token: string, apiUrl: string, auth: ArtifactAuthContext) => Promise<T>
+    operation: (token: string, apiUrl: string, auth: ArtifactAuthContext) => Promise<T>,
+    allowManageOnly = false
   ): Promise<ArtifactCloudOperation<T>> {
-    const apiUrl = resolveArtifactCloudApiUrl(options.apiUrl)
     const active = ensureActiveOrcaProfile(this.userDataPath)
     prepareArtifactCloudUse(active.profile, this.userDataPath)
     // Outlives the 401 re-run below, so the whole operation gets one rate-limit wait.
@@ -217,6 +230,7 @@ export class ArtifactCloudService {
         )
       }
       const token = options.authToken.trim()
+      const apiUrl = resolveArtifactCloudApiUrl(options.apiUrl)
       const auth = explicitTokenAuthContext(
         active,
         apiUrl,
@@ -231,12 +245,13 @@ export class ArtifactCloudService {
         value
       }
     }
-    const config = getOrcaCloudAuthConfig()
-    if (!config.configured) {
-      return { status: 'unconfigured', message: config.setupMessage }
+    const service = getCloudSharingService(active, this.userDataPath)
+    if (!service || (service.mode === 'manage' && !allowManageOnly)) {
+      return { status: 'unconfigured', message: CLOUD_SHARING_UNCONFIGURED }
     }
+    const apiUrl = service.apiUrl
     const result = await runWithFreshOrcaCloudSession(
-      config.config,
+      service.auth,
       active,
       this.userDataPath,
       async (session) => {

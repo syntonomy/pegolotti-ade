@@ -12,8 +12,7 @@ import {
 } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import {
   createFloatingWorkspaceBrowserTab,
-  createFloatingWorkspaceMarkdownTab,
-  createFloatingWorkspaceTerminalTab
+  createFloatingWorkspaceMarkdownTab
 } from '@/components/floating-terminal/workspace/floating-workspace-tab-creation'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import {
@@ -24,14 +23,10 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import { translate } from '@/i18n/i18n'
 import { getKeybindingContext } from '../workbench/terminal-workspace-model'
 import { isAgentTerminalPreviewTarget } from '../../dashboard/terminal-preview/agent-terminal-preview-target'
-import { resolveTerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
-import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import {
-  launchAgentTabShortcut,
-  launchFloatingWorkspaceAgentShortcut
-} from './agent-tab-shortcut-launch'
+import { handleAgentTabShortcut } from './agent-tab-shortcut-launch'
 import { handleTerminalWorkspaceEditorShortcut } from './terminal-workspace-editor-shortcuts'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
+import { readPegolottiWorkspaceToolsEnabled } from '@/app-shell/use-pegolotti-expert-mode'
 
 export function handleTerminalWorkspaceKeyDown(
   event: KeyboardEvent,
@@ -55,6 +50,7 @@ export function handleTerminalWorkspaceKeyDown(
     return
   }
   const context = getKeybindingContext(event.target)
+  const workspaceToolsEnabled = readPegolottiWorkspaceToolsEnabled()
   const floatingWorkspaceFocused =
     isEventTargetInsideFloatingWorkspacePanel(event.target) || isFloatingWorkspacePanelFocused()
   const matchShortcut = (actionId: KeybindingActionId): boolean =>
@@ -72,49 +68,32 @@ export function handleTerminalWorkspaceKeyDown(
       keybindings
     })
   }
-  if (activeWorktreeId && !event.repeat) {
-    const agentShortcut = resolveTerminalAgentTabShortcut({
-      activeWorktreeId: floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId,
+  if (
+    workspaceToolsEnabled &&
+    activeWorktreeId &&
+    !event.repeat &&
+    handleAgentTabShortcut({
+      event,
+      activeWorktreeId,
+      floatingWorkspaceFocused,
       keybindings,
       matchShortcut,
-      includeTerminal: true
+      notifyTerminalCapture,
+      openTerminal: () => handleNewTab()
     })
-    if (agentShortcut.actionId) {
-      event.preventDefault()
-      notifyTerminalCapture(agentShortcut.actionId)
-      if (agentShortcut.actionId === 'tab.newTerminal') {
-        if (floatingWorkspaceFocused) {
-          void createFloatingWorkspaceTerminalTab(useAppStore.getState())
-        } else {
-          handleNewTab()
-        }
-        return
-      }
-      if (floatingWorkspaceFocused) {
-        // Why: this capture listener usually runs before the floating panel's own, so it routes there too.
-        launchFloatingWorkspaceAgentShortcut(agentShortcut)
-        return
-      }
-      const detectionTarget = getDetectionTargetIdentityForWorktree(
-        useAppStore.getState(),
-        activeWorktreeId
-      )
-      launchAgentTabShortcut(activeWorktreeId, agentShortcut, () => {
-        const latest = useAppStore.getState()
-        return (
-          latest.activeWorktreeId === activeWorktreeId &&
-          getDetectionTargetIdentityForWorktree(latest, activeWorktreeId) === detectionTarget
-        )
-      })
-      return
-    }
+  ) {
+    return
   }
 
-  if (!event.repeat && matchShortcut('tab.reopenClosed')) {
+  if (
+    !event.repeat &&
+    matchShortcut('tab.reopenClosed') &&
+    (workspaceToolsEnabled || activeWorktreeId)
+  ) {
     event.preventDefault()
     notifyTerminalCapture('tab.reopenClosed')
     try {
-      reopenClosedWorkspaceTab(activeWorktreeId)
+      reopenClosedWorkspaceTab(activeWorktreeId, !workspaceToolsEnabled)
     } catch (error) {
       showClientCreationActionError(error)
     }
@@ -123,7 +102,7 @@ export function handleTerminalWorkspaceKeyDown(
   if (!activeWorktreeId) {
     return
   }
-  if (!event.repeat && matchShortcut('tab.newBrowser')) {
+  if (workspaceToolsEnabled && !event.repeat && matchShortcut('tab.newBrowser')) {
     event.preventDefault()
     notifyTerminalCapture('tab.newBrowser')
     const browserWorkspaceId = floatingWorkspaceFocused
@@ -141,7 +120,7 @@ export function handleTerminalWorkspaceKeyDown(
     handleNewBrowserTab()
     return
   }
-  if (!event.repeat && matchShortcut('tab.newBrowserSplitRight')) {
+  if (workspaceToolsEnabled && !event.repeat && matchShortcut('tab.newBrowserSplitRight')) {
     event.preventDefault()
     notifyTerminalCapture('tab.newBrowserSplitRight')
     if (
@@ -152,7 +131,12 @@ export function handleTerminalWorkspaceKeyDown(
     }
     return
   }
-  if (!event.repeat && mobileEmulatorEnabled && matchShortcut('tab.newSimulator')) {
+  if (
+    workspaceToolsEnabled &&
+    !event.repeat &&
+    mobileEmulatorEnabled &&
+    matchShortcut('tab.newSimulator')
+  ) {
     event.preventDefault()
     notifyTerminalCapture('tab.newSimulator')
     if (!ensureClientCreationActionAllowed(activeWorktreeId, 'mobile-emulator')) {
@@ -193,6 +177,9 @@ export function handleTerminalWorkspaceKeyDown(
     return
   }
   const previewOwnsClose = isAgentTerminalPreviewTarget(event.target)
+  const activeTabType = useAppStore.getState().activeTabType
+  const canActOnActiveTab =
+    workspaceToolsEnabled || activeTabType === 'editor' || activeTabType === 'agent-session'
   if (
     !previewOwnsClose &&
     handleEmptyFloatingWorkspacePanelCloseShortcut(
@@ -204,7 +191,7 @@ export function handleTerminalWorkspaceKeyDown(
   ) {
     return
   }
-  if (!event.repeat && matchShortcut('tab.close')) {
+  if (!event.repeat && matchShortcut('tab.close') && canActOnActiveTab) {
     const floatingPanelOwnsEvent =
       isEventTargetInsideFloatingWorkspacePanel(event.target) || floatingWorkspaceFocused
     if (previewOwnsClose || floatingPanelOwnsEvent) {
@@ -237,7 +224,7 @@ export function handleTerminalWorkspaceKeyDown(
     event.stopImmediatePropagation()
     return !event.repeat
   }
-  if (matchShortcut('tab.previousRecent')) {
+  if (workspaceToolsEnabled && matchShortcut('tab.previousRecent')) {
     if (claimTabSwitch()) {
       dispatchWorkspaceTabCommand({
         type: 'previous-recent',
@@ -251,12 +238,13 @@ export function handleTerminalWorkspaceKeyDown(
     : matchShortcut('tab.previousSameType')
       ? -1
       : null
-  const switchAllTypesDirection = matchShortcut('tab.nextAllTypes')
-    ? 1
-    : matchShortcut('tab.previousAllTypes')
-      ? -1
-      : null
-  if (switchSameTypeDirection !== null || switchAllTypesDirection !== null) {
+  const switchAllTypesDirection =
+    workspaceToolsEnabled && matchShortcut('tab.nextAllTypes')
+      ? 1
+      : workspaceToolsEnabled && matchShortcut('tab.previousAllTypes')
+        ? -1
+        : null
+  if (canActOnActiveTab && (switchSameTypeDirection !== null || switchAllTypesDirection !== null)) {
     if (!claimTabSwitch()) {
       return
     }
@@ -276,11 +264,13 @@ export function handleTerminalWorkspaceKeyDown(
       floatingPanelOwned: floatingWorkspaceFocused
     })
   }
-  const terminalTabDirection = matchShortcut('tab.nextTerminal')
-    ? 1
-    : matchShortcut('tab.previousTerminal')
-      ? -1
-      : null
+  const terminalTabDirection = workspaceToolsEnabled
+    ? matchShortcut('tab.nextTerminal')
+      ? 1
+      : matchShortcut('tab.previousTerminal')
+        ? -1
+        : null
+    : null
   if (terminalTabDirection !== null && claimTabSwitch()) {
     dispatchWorkspaceTabCommand({
       type: 'switch',
@@ -294,7 +284,7 @@ export function handleTerminalWorkspaceKeyDown(
     : matchShortcut('tab.moveLeft')
       ? -1
       : null
-  if (moveTabDirection !== null && claimTabSwitch()) {
+  if (canActOnActiveTab && moveTabDirection !== null && claimTabSwitch()) {
     notifyTerminalCapture(moveTabDirection === 1 ? 'tab.moveRight' : 'tab.moveLeft')
     dispatchWorkspaceTabCommand({
       type: 'move',

@@ -11,6 +11,10 @@ import { BotTidyUpSchema } from './bots/bot-tidy-up'
 import { BotOfferAnswerSchema } from './bots/bot-offer-answers'
 import { BotCancelledWaitSchema } from './bots/bot-cancelled-waits'
 import { BotAvatarColorSchema } from './bots/bot-avatar-color'
+import {
+  normalizeStoredSupplierPermissions,
+  supplierReadAccess
+} from './bots/pegolotti-persisted-supplier-access'
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
 export const BOT_HELD_BACK_AGENTS = ['opencode2', 'copilot', 'cursor', 'kimi', 'hermes'] as const
@@ -196,6 +200,26 @@ export const BotSchema = z.object({
   sharedFrom: BotSharedFromSchema.optional().catch(undefined),
   /** The built-in template it was made from. */
   templateId: z.string().max(64).optional().catch(undefined),
+  /** Read access granted to this local assistant by the profile owner. */
+  pegolottiConnectorReadAccess: supplierReadAccess.optional().catch(undefined),
+  pegolottiManagedRole: z
+    .enum([
+      'main-assistant',
+      'custom-assistant',
+      'supplier-watch',
+      'invoices',
+      'orders',
+      'suppliers',
+      'purchasing',
+      'conditions',
+      'price-watch',
+      'stocks',
+      'treasury',
+      'recipes',
+      'discovery'
+    ])
+    .optional()
+    .catch(undefined),
   createdAt: z.number(),
   updatedAt: z.number()
 })
@@ -329,7 +353,7 @@ export function normalizePersistedBots(value: unknown): Bot[] {
   const bots: Bot[] = []
   const seen = new Set<string>()
   for (const candidate of value) {
-    const parsed = BotSchema.safeParse(candidate)
+    const parsed = BotSchema.safeParse(normalizeStoredSupplierPermissions(candidate))
     if (parsed.success && !seen.has(parsed.data.id)) {
       seen.add(parsed.data.id)
       bots.push(withSlackMembersTagged(parsed.data))

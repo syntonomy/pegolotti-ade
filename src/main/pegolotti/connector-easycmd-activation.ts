@@ -1,0 +1,113 @@
+import { createHash } from 'node:crypto'
+import {
+  pegolottiEasyCmdSupplierManifestSchema,
+  type PegolottiEasyCmdSupplierManifest
+} from '../../shared/pegolotti-connector-manifest'
+import type { PegolottiEasyCmdPortalProof } from '../../shared/pegolotti-connector-recipe-proof'
+import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
+
+export type EasyCmdActivationDiscovery = Pick<
+  ReturnType<typeof createConnectorPortalDiscovery>,
+  'origin' | 'readEvidence' | 'readCatalogue' | 'readOrderEvidence' | 'readInvoiceEvidence'
+>
+
+export function easyCmdActivationKey(taskId: string): string {
+  return `bundled:${taskId}`
+}
+
+export function easyCmdActivationVersion({
+  version,
+  protocol,
+  name,
+  origin,
+  documents
+}: PegolottiEasyCmdSupplierManifest): string {
+  const invoices = documents?.invoices
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        version,
+        protocol,
+        name,
+        origin,
+        ...(documents
+          ? [
+              documents.orderDetails === true,
+              invoices ? [invoices.listPath, invoices.pdfPath, invoices.idParameter] : null
+            ]
+          : [])
+      ])
+    )
+    .digest('hex')
+}
+
+export async function verifyEasyCmdActivation(
+  request: { name: string; origin: string },
+  discovery: EasyCmdActivationDiscovery,
+  isCurrent: () => boolean
+): Promise<{
+  manifest: PegolottiEasyCmdSupplierManifest
+  proof: PegolottiEasyCmdPortalProof
+} | null> {
+  const manifest = pegolottiEasyCmdSupplierManifestSchema.safeParse({
+    version: 4,
+    protocol: 'easycmd',
+    name: request.name,
+    origin: request.origin
+  })
+  if (!manifest.success || discovery.origin !== request.origin || !isCurrent()) {
+    return null
+  }
+  const evidence = await discovery.readEvidence(undefined, isCurrent)
+  if (evidence.catalogueProtocol !== 'easycmd') {
+    return null
+  }
+  const families = await discovery.readCatalogue({ scope: 'familles' }, isCurrent)
+  for (const family of families.rows.slice(0, 3)) {
+    const subfamilies = await discovery.readCatalogue(
+      { scope: 'sous-familles', id: family.id },
+      isCurrent
+    )
+    const articleGroups = subfamilies.rows.length ? subfamilies.rows.slice(0, 3) : [family]
+    for (const group of articleGroups) {
+      const articles = await discovery.readCatalogue({ scope: 'articles', id: group.id }, isCurrent)
+      if (articles.rows.some((row) => 'priceHt' in row && row.id && row.label)) {
+        const [pending, validated] = await Promise.all([
+          discovery.readOrderEvidence('pending', isCurrent).catch(() => null),
+          discovery.readOrderEvidence('validated', isCurrent).catch(() => null)
+        ])
+        const invoices = await discovery.readInvoiceEvidence(isCurrent).catch(() => null)
+        if (!isCurrent()) {
+          return null
+        }
+        const orderDetails = Boolean(pending?.details?.orderLines || validated?.details?.orderLines)
+        const invoiceSource = invoices?.source
+        const documents =
+          orderDetails || invoiceSource
+            ? {
+                ...(orderDetails && { orderDetails: true as const }),
+                ...(invoiceSource && { invoices: invoiceSource })
+              }
+            : undefined
+        const verified = pegolottiEasyCmdSupplierManifestSchema.safeParse({
+          ...manifest.data,
+          ...(documents && { documents })
+        })
+        if (!verified.success) {
+          return null
+        }
+        return {
+          manifest: verified.data,
+          proof: {
+            source: 'portal',
+            protocol: 'easycmd',
+            session: 'verified',
+            catalogue: 'sample-verified',
+            orderEntry: 'direct'
+          }
+        }
+      }
+    }
+  }
+  return null
+}

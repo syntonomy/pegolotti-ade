@@ -1,9 +1,5 @@
-import {
-  codexCommandOutput,
-  codexReasoningText,
-  mcpToolArguments,
-  mcpToolOutput
-} from './codex-item-result-readers'
+import { codexCommandOutput, codexReasoningText } from './codex-item-result-readers'
+import { mcpToolCallItem, dynamicToolCallItem } from './codex-structured-tool-item-translation'
 import {
   toolExecutionMetadata,
   toolWebSearchResults
@@ -130,33 +126,6 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
   }
 }
 
-/** Preserve names for exact dispatch; qualify by server to avoid tool collisions. */
-function mcpToolCallName(item: CodexThreadItem): string {
-  const tool = readString(item, 'tool')
-  const server = readString(item, 'server')
-  return tool === null ? 'mcp' : server === null ? tool : `${server}/${tool}`
-}
-
-/** Labels read top-level keys; wrap non-object arguments and omit empty objects. */
-function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
-  const server = readString(item, 'server')
-  const tool = readString(item, 'tool')
-  const failure = readString(readRecord(item.error), 'message')
-  const text = mcpToolOutput(item)
-  return {
-    body: {
-      kind: 'tool-call',
-      name: mcpToolCallName(item),
-      callId: item.id,
-      ...(server && tool ? { mcpIdentity: { server, tool } } : {}),
-      input: mcpToolArguments(item.arguments),
-      state: failure === null ? codexItemRunState(item) : 'failed',
-      ...(text === null ? {} : { output: journalPayload(text) })
-    },
-    handled: true
-  }
-}
-
 /** Hoist action fields for labels; description is the lowest-priority fallback. */
 function webSearchInput(item: CodexThreadItem): Record<string, unknown> | null {
   const action = readRecord(item.action)
@@ -196,7 +165,8 @@ function webSearchItem(item: CodexThreadItem): CodexJournalItem {
 export function codexJournalItem(
   item: CodexThreadItem,
   helperName?: CodexHelperName,
-  started?: CodexThreadItem
+  started?: CodexThreadItem,
+  localDynamicToolOutput?: string
 ): CodexJournalItem {
   if (item.type === 'userMessage' || item.type === 'agentMessage') {
     const question = codexAsyncQuestionBlock(item)
@@ -215,8 +185,10 @@ export function codexJournalItem(
   if (item.type === 'fileChange') {
     return fileChangeItem(item)
   }
-  if (item.type === 'mcpToolCall') {
-    return mcpToolCallItem(item)
+  if (item.type === 'mcpToolCall' || item.type === 'dynamicToolCall') {
+    return item.type === 'mcpToolCall'
+      ? mcpToolCallItem(item)
+      : dynamicToolCallItem(item, localDynamicToolOutput)
   }
   if (item.type === 'webSearch') {
     return webSearchItem(item)

@@ -52,19 +52,29 @@ function AddProjectButton({
 }
 
 function NewWorkspaceButton({
-  preserveWorkspaceBoardOpen
+  preserveWorkspaceBoardOpen,
+  guidedWorkspaces = false
 }: {
   preserveWorkspaceBoardOpen: boolean
+  guidedWorkspaces?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((s) => s.keybindings)
   // Show the primary create shortcut so aliases do not crowd the tooltip.
-  const shortcutLabel = formatOptionalPrimaryShortcutLabel('workspace.create', keybindings)
-  const label = t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
+  const shortcutLabel = guidedWorkspaces
+    ? null
+    : formatOptionalPrimaryShortcutLabel('workspace.create', keybindings)
+  const label = guidedWorkspaces
+    ? 'Nouvelle mission'
+    : t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
 
   const handleCreateWorkspace = useCallback(() => {
-    openWorkspaceCreationComposerWithTourHandoff()
-  }, [])
+    if (guidedWorkspaces) {
+      useAppStore.getState().openModal('new-workspace-composer', { preset: 'pegolotti-mission' })
+    } else {
+      openWorkspaceCreationComposerWithTourHandoff()
+    }
+  }, [guidedWorkspaces])
 
   return (
     <Tooltip>
@@ -93,11 +103,13 @@ function NewWorkspaceButton({
 export function SidebarHeaderActions({
   onWorkspaceBoardMenuOpenChange,
   agentsViewActive = false,
-  activityOptionsTarget
+  activityOptionsTarget,
+  guidedWorkspaces = false
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  guidedWorkspaces?: boolean
 }): React.JSX.Element {
   const openMenusRef = useRef({ options: false, addProject: false })
   const updateMenuOpen = useCallback(
@@ -112,19 +124,23 @@ export function SidebarHeaderActions({
 
   return (
     <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
-      <div ref={activityOptionsTarget} className="flex size-6 shrink-0 items-center">
-        {agentsViewActive ? null : (
-          <SidebarWorkspaceOptionsMenu
-            preserveWorkspaceBoardOpen
-            onMenuOpenChange={(open) => updateMenuOpen('options', open)}
-          />
-        )}
-      </div>
-      <AddProjectButton
-        preserveWorkspaceBoardOpen
-        onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-      />
-      <NewWorkspaceButton preserveWorkspaceBoardOpen />
+      {!guidedWorkspaces && (
+        <div ref={activityOptionsTarget} className="flex size-6 shrink-0 items-center">
+          {agentsViewActive ? null : (
+            <SidebarWorkspaceOptionsMenu
+              preserveWorkspaceBoardOpen
+              onMenuOpenChange={(open) => updateMenuOpen('options', open)}
+            />
+          )}
+        </div>
+      )}
+      {!guidedWorkspaces && (
+        <AddProjectButton
+          preserveWorkspaceBoardOpen
+          onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+        />
+      )}
+      <NewWorkspaceButton preserveWorkspaceBoardOpen guidedWorkspaces={guidedWorkspaces} />
     </div>
   )
 }

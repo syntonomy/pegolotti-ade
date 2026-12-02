@@ -7,6 +7,8 @@ import { NativeChatResolutionReceipt } from '../../prompts/NativeChatResolutionR
 import { NativeChatWorkingStatus } from '../../conversation/turns/NativeChatWorkingStatus'
 import { NativeChatTurnDiffRollup } from '../../tools/diffs/NativeChatTurnDiffRollup'
 import { NativeChatOpenedPullRequestCard } from '../../tools/pull-requests/NativeChatOpenedPullRequestCard'
+import { NativeChatPegolottiSupplierCard } from '../../pegolotti/NativeChatPegolottiSupplierCard'
+import { pegolottiSupplierCardKey } from '../../pegolotti/native-chat-pegolotti-supplier-results'
 import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
 import type { NativeChatTaskListPredecessors } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
@@ -185,6 +187,9 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           timestamp={message.timestamp}
         />
       ) : null}
+      {slot.pegolottiSupplierCards?.map((result) => (
+        <NativeChatPegolottiSupplierCard key={pegolottiSupplierCardKey(result)} result={result} />
+      ))}
       {(itemNotes ?? [message]).flatMap(
         (member) =>
           context.timedRows?.get(member.id)?.map(({ key, node }) => <div key={key}>{node}</div>) ??

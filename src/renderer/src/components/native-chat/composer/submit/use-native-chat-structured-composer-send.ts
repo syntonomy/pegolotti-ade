@@ -11,6 +11,7 @@ import { MAX_SKILL_REFS } from '../../../../../../shared/rpc-contract/structured
 import { SkillRefLimitError } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   promptHasInteractionModeSkill,
+  promptInvoiceAttachmentGrantIds,
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
 import type { StructuredAgentSessionAttachmentPreparation } from '../../session/structured/delivery/structured-agent-session-send-slot'
@@ -83,6 +84,12 @@ export function useNativeChatStructuredComposerSend({
         return false
       }
       const submitted = readNativeChatComposerDraft(draftScopeKey)
+      const invoiceAttachmentIds = promptInvoiceAttachmentGrantIds(submitted.document)
+      const invoiceAttachmentGrantId = invoiceAttachmentIds[0]
+      if (invoiceAttachmentIds.length > 1) {
+        structuredTransport.onError('Joignez un seul PDF de facture par message.')
+        return false
+      }
       const submittedText = text
       text = projectNativeChatPastedText(text, submitted.pastedTextFiles)
       const pickedModeSkill = promptHasInteractionModeSkill(agent, text, submitted.document)
@@ -108,7 +115,7 @@ export function useNativeChatStructuredComposerSend({
         structuredTransport.onError(attachAgain)
         return false
       }
-      if (attachments.length > 0 && hostCommand) {
+      if ((attachments.length > 0 || invoiceAttachmentGrantId) && hostCommand) {
         structuredTransport.onError(
           translate(
             'components.native-chat.composer.commandAttachmentsUnsupported',
@@ -209,6 +216,7 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          ...(invoiceAttachmentGrantId ? { invoiceAttachmentGrantId } : {}),
           ...(prepareAttachments
             ? { prepareAttachments, onSettled: () => stagedInput?.release() }
             : {})

@@ -18,6 +18,12 @@ export const PAIRED_DESKTOP_METHODS = [
   'pairing.provisionRelay',
   'pairing.registerDeviceKey',
   'pairing.exchangeTicket',
+  'pegolotti.mobile.status',
+  'pegolotti.web.orders',
+  'pegolotti.web.catalogue',
+  'pegolotti.web.supplier.overview',
+  'pegolotti.web.supplier.invoicePdf',
+  'pegolotti.web.activity.subscribe',
   // The configured servers the desktop shows, and their workspace lists as it last fetched them.
   'mobileRelay.hosts.list',
   'mobileRelay.hosts.worktrees',

@@ -39,6 +39,7 @@ export function createPdfViewerSession({
   container,
   viewerDiv,
   doc,
+  initialPage,
   scrollCacheKey,
   getScalePreference,
   scaleBounds,
@@ -48,6 +49,7 @@ export function createPdfViewerSession({
   container: HTMLDivElement
   viewerDiv: HTMLDivElement
   doc: pdfjsLib.PDFDocumentProxy
+  initialPage?: number
   scrollCacheKey: string | null
   getScalePreference: () => PdfScalePreference
   scaleBounds: { min: number; max: number }
@@ -116,7 +118,7 @@ export function createPdfViewerSession({
     recorder?.record(evt?.location)
   }
 
-  let restored: ReturnType<typeof buildPdfScrollDestination> | null = null
+  let restored: { pageNumber: number } | null = null
   let userMoved = false
   let detachInputWatcher: (() => void) | null = null
   const markUserMoved = (): void => {
@@ -130,11 +132,19 @@ export function createPdfViewerSession({
     applyPdfScalePreference(viewer, getScalePreference(), scaleBounds)
     const cached = scrollCacheKey ? pdfViewPositionCache.get(scrollCacheKey) : undefined
     const clamped = cached ? clampPdfViewPosition(cached, viewer.pagesCount) : null
-    if (!clamped) {
+    if (
+      initialPage &&
+      Number.isInteger(initialPage) &&
+      initialPage > 0 &&
+      initialPage <= doc.numPages
+    ) {
+      restored = { pageNumber: initialPage }
+    } else if (clamped) {
+      restored = buildPdfScrollDestination(clamped)
+    } else {
       recorder?.arm()
       return
     }
-    restored = buildPdfScrollDestination(clamped)
     viewer.scrollPageIntoView(restored)
     // Why: provisional restore events must not overwrite the cached position.
     const detach = watchUserScrollInput(container, markUserMoved)

@@ -1,0 +1,198 @@
+import { isOpenBotItemStatus } from '../../shared/bots/bot-items'
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type {
+  PegolottiStoreOfferInput,
+  PegolottiStoreProposalDecision,
+  PegolottiStoreProposalReview
+} from '../../shared/pegolotti-restaurant-store'
+import { completePegolottiProductProposals } from '../bots/pegolotti-product-proposal-completions'
+import { pegolottiProductProposalUid } from '../bots/pegolotti-product-proposals'
+import type { PegolottiService } from '../pegolotti'
+import { catalogueStorePackQuantity } from '../pegolotti/restaurant-purchase-packaging'
+import { mainProcessState as state } from './main-process-state'
+
+async function verifiedProductProposal(
+  service: PegolottiService,
+  profileId: string,
+  uid: string,
+  owner?: string
+) {
+  const runtime = state.runtime
+  const profile = state.activeOrcaProfile
+  if (!runtime || profile?.profile.id !== profileId) {
+    return null
+  }
+  const item = await runtime.botItems.store().get(uid)
+  if (!item || state.runtime !== runtime || state.activeOrcaProfile !== profile) {
+    return null
+  }
+  const review = service.restaurantStore.productProposals.review(uid)
+  if (
+    !review ||
+    (owner && item.ownerBotId !== owner) ||
+    item.ownerBotId !== review.botId ||
+    pegolottiProductProposalUid(review.botId, review.productId) !== uid
+  ) {
+    return null
+  }
+  return { review, canDecide: isOpenBotItemStatus(item.status) }
+}
+
+export async function readPegolottiProductProposal(
+  service: PegolottiService,
+  profileId: string,
+  uid: string,
+  owner?: string,
+  canRead: (supplier: PegolottiLiveSupplierId) => boolean = () => true
+): Promise<PegolottiStoreProposalReview | null> {
+  const record = await verifiedProductProposal(service, profileId, uid, owner)
+  if (!record) {
+    return null
+  }
+  const { review, canDecide } = record
+  const unit = service.restaurantStore.product(review.productId)?.product.unit
+  return {
+    profileId,
+    uid,
+    productId: review.productId,
+    revision: review.revision,
+    canDecide,
+    candidates: review.candidates
+      .filter(({ supplierId }) => canRead(supplierId))
+      .map((candidate) => {
+        const offer = service.commerce.product(candidate.supplierId, candidate.supplierProductId)
+        return {
+          ...candidate,
+          offer,
+          quantityPerPack: offer && unit ? catalogueStorePackQuantity(offer, unit) : null
+        }
+      })
+  }
+}
+
+const stale = () => new Error('Cette proposition a changé. Ouvre-la de nouveau dans Mon magasin.')
+
+export async function linkPegolottiStoreOffer(
+  service: PegolottiService,
+  offer: PegolottiStoreOfferInput,
+  assertCurrent?: () => void,
+  owner?: string
+) {
+  if (offer.proposal) {
+    const { profileId, uid, revision } = offer.proposal
+    const current = await verifiedProductProposal(service, profileId, uid, owner)
+    const accepted = current?.review.candidates.some(
+      (candidate) =>
+        candidate.supplierId === offer.supplierId &&
+        candidate.supplierProductId === offer.supplierProductId &&
+        candidate.decision === 'accepted'
+    )
+    if (
+      !current ||
+      current.review.revision !== revision ||
+      current.review.productId !== offer.productId ||
+      (!current.canDecide && !accepted)
+    ) {
+      throw stale()
+    }
+  }
+  assertCurrent?.()
+  const result = service.restaurantStore.linkOffer(offer)
+  resumePegolottiProductProposalCompletions(service, offer.productId)
+  return result
+}
+
+export async function decidePegolottiProductProposal(
+  service: PegolottiService,
+  input: PegolottiStoreProposalDecision,
+  assertCurrent?: () => void,
+  owner?: string
+) {
+  const current = await verifiedProductProposal(service, input.profileId, input.uid, owner)
+  if (!current?.canDecide || current.review.revision !== input.revision) {
+    throw stale()
+  }
+  assertCurrent?.()
+  service.restaurantStore.productProposals.decide(input)
+  resumePegolottiProductProposalCompletions(service, current.review.productId)
+  return current.review.productId
+}
+
+export function pegolottiProductReviewForAgent({
+  profileId,
+  botId,
+  getService,
+  canRead
+}: {
+  profileId: string
+  botId: string
+  getService: () => PegolottiService
+  canRead: (supplier: PegolottiLiveSupplierId) => boolean
+}) {
+  return {
+    pending(productId: string) {
+      return getService()
+        .restaurantStore.productProposals.pendingForProducts([productId])
+        .filter((proposal) => proposal.botId === botId)
+        .map(({ uid }) => uid)
+    },
+    async read(uid: string) {
+      const service = getService()
+      const review = await readPegolottiProductProposal(service, profileId, uid, botId, canRead)
+      return getService() === service ? review : null
+    },
+    decide(input: Omit<PegolottiStoreProposalDecision, 'profileId'>, isCurrent: () => boolean) {
+      const service = getService()
+      return decidePegolottiProductProposal(
+        service,
+        { ...input, profileId },
+        () => {
+          if (!isCurrent() || getService() !== service || !canRead(input.supplierId)) {
+            throw stale()
+          }
+        },
+        botId
+      )
+    },
+    link(offer: PegolottiStoreOfferInput, isCurrent: () => boolean) {
+      const service = getService()
+      return linkPegolottiStoreOffer(
+        service,
+        offer,
+        () => {
+          if (!isCurrent() || getService() !== service || !canRead(offer.supplierId)) {
+            throw stale()
+          }
+        },
+        botId
+      )
+    }
+  }
+}
+
+export type PegolottiProductProposalActions = ReturnType<typeof pegolottiProductReviewForAgent>
+
+export function resumePegolottiProductProposalCompletions(
+  service: PegolottiService,
+  productId?: string
+): void {
+  const runtime = state.runtime
+  const profile = state.activeOrcaProfile
+  if (!runtime || !profile) {
+    return
+  }
+  const isCurrent = () => state.runtime === runtime && state.activeOrcaProfile === profile
+  const proposals = service.restaurantStore.productProposals
+  void completePegolottiProductProposals(
+    {
+      proposals,
+      items: () => runtime.botItems.store(),
+      isCurrent,
+      changed: (botId) => {
+        runtime.botItems.changed([botId])
+        void runtime.botItems.sendOwedMail().catch(() => {})
+      }
+    },
+    productId
+  ).catch(() => console.warn('[pegolotti] La synchronisation des propositions reste en attente.'))
+}

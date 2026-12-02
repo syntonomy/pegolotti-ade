@@ -1,0 +1,13 @@
+[data-pegolotti-assistant-workspace] .native-chat-appearance {
+  --chat-user-message: var(--status-warning-background);
+  --chat-composer-base: var(--card);
+  --chat-composer-border: var(--border);
+}
+
+[data-pegolotti-assistant-workspace] [data-native-chat-turn-status='settled'] {
+  border-bottom: 0;
+}
+
+[data-pegolotti-assistant-workspace] [data-native-chat-composer-primary] {
+  border-radius: var(--radius);
+}

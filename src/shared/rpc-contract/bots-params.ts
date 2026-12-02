@@ -63,6 +63,8 @@ export const BotCreate = z.object({
   launch: BotLaunchSchema.optional(),
   /** Absent, its chats follow the native chat permission default. */
   permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+  /** A preconfigured bot can wait for its owner to send the first message. */
+  skipKickoff: z.literal(true).optional(),
   /** Absent, the bot gets a random mascot. */
   avatar: SettableBotAvatar.optional(),
   /** Absent, the mascot's own sky blue. */
@@ -286,7 +288,14 @@ export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
 /** What the host itself may change: an update, or the Google toggle, which only google.bot.set sets. */
 export type BotHostUpdates = BotUpdateParams['updates'] &
-  Pick<Bot, 'google' | 'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen'> & {
+  Pick<
+    Bot,
+    | 'google'
+    | 'acceptedOffers'
+    | 'handedPairedWorkspaces'
+    | 'itemsSeen'
+    | 'pegolottiConnectorReadAccess'
+  > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
   }

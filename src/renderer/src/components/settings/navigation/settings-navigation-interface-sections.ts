@@ -21,6 +21,7 @@ export function buildInterfaceSettingsSections(
     isMac,
     isWindows,
     isWebClient,
+    pegolottiGuided,
     hostQueuesMessages,
     typedChatPermissions,
     managedBrowserCreationEnabled,
@@ -33,15 +34,18 @@ export function buildInterfaceSettingsSections(
     {
       id: 'appearance',
       title: t('auto.hooks.useSettingsNavigationMetadata.93d88d20bf', 'Appearance'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.b11a5a48a2',
-        'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
-      ),
+      description: pegolottiGuided
+        ? t('settings.pegolotti.appearance.description', 'Theme, language, and text size.')
+        : t(
+            'auto.hooks.useSettingsNavigationMetadata.b11a5a48a2',
+            'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
+          ),
       icon: Palette,
       searchEntries: getAppearancePaneSearchEntries({
         showDesktopThemeImports: showDesktopOnlySettings,
         showSystemTray: showDesktopOnlySettings && isWindows,
-        showMenuBarIcon: showDesktopOnlySettings && isMac
+        showMenuBarIcon: showDesktopOnlySettings && isMac,
+        pegolottiGuided
       }),
       group: 'interface'
     },
@@ -80,12 +84,17 @@ export function buildInterfaceSettingsSections(
           {
             id: 'notifications',
             title: t('auto.hooks.useSettingsNavigationMetadata.2eece16ad1', 'Notifications'),
-            description: t(
-              'auto.hooks.useSettingsNavigationMetadata.7682607591',
-              'Native desktop notifications for agent and terminal events.'
-            ),
+            description: pegolottiGuided
+              ? t(
+                  'settings.pegolotti.notifications.description',
+                  'Notifications from your assistants.'
+                )
+              : t(
+                  'auto.hooks.useSettingsNavigationMetadata.7682607591',
+                  'Native desktop notifications for agent and terminal events.'
+                ),
             icon: Bell,
-            searchEntries: getNotificationsPaneSearchEntries(),
+            searchEntries: getNotificationsPaneSearchEntries(pegolottiGuided),
             group: 'interface'
           }
         ]
@@ -100,7 +109,8 @@ export function buildInterfaceSettingsSections(
       icon: Keyboard,
       searchEntries: getShortcutsPaneSearchEntries({
         includeManagedBrowser: managedBrowserCreationEnabled,
-        includeMobileEmulator: mobileEmulatorCreationEnabled
+        includeMobileEmulator: mobileEmulatorCreationEnabled,
+        pegolottiGuided
       }),
       group: 'interface'
     },

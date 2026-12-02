@@ -41,19 +41,34 @@ export type UpdaterSetupOptions = {
 }
 
 export class UpdaterSetup extends UpdaterDownloadInstall {
+  constructor(private readonly releaseUpdates = true) {
+    super()
+  }
+
   checkForUpdates(): void {
-    this.checkForUpdatesInBackground()
+    if (this.releaseUpdates) {
+      this.checkForUpdatesInBackground()
+    }
   }
 
   checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
-    super.checkForUpdatesFromMenu(options)
+    if (this.releaseUpdates) {
+      super.checkForUpdatesFromMenu(options)
+    } else {
+      this.sendStatus({ state: 'not-available', userInitiated: true })
+    }
   }
 
   downloadUpdate(automatic = false): void {
-    super.downloadUpdate(automatic)
+    if (this.releaseUpdates) {
+      super.downloadUpdate(automatic)
+    }
   }
 
   applyAutomaticUpdatesSetting(): void {
+    if (!this.releaseUpdates) {
+      return
+    }
     if (this.currentStatus.state === 'downloaded' && !this.currentStatus.installing) {
       this.publishDownloadStatus(this.currentStatus)
     } else {
@@ -62,7 +77,9 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   }
 
   quitAndInstall(automatic = false): void {
-    super.quitAndInstall(automatic)
+    if (this.releaseUpdates) {
+      super.quitAndInstall(automatic)
+    }
   }
 
   isQuittingForUpdate(): boolean {
@@ -112,7 +129,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     channel: ReleaseChannel,
     options?: ReleaseBuildListOptions
   ): Promise<ReleaseBuild[]> {
-    return super.listAvailableReleaseBuilds(channel, options)
+    return this.releaseUpdates ? super.listAvailableReleaseBuilds(channel, options) : []
   }
 
   dismissNudge(): void {
@@ -150,7 +167,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       this.sendErrorStatus(`The server update did not complete: ${serveHandoffFailure}`, true)
     }
 
-    if (!app.isPackaged) {
+    if (!this.releaseUpdates || !app.isPackaged) {
       return
     }
 

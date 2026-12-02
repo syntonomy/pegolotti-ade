@@ -134,7 +134,10 @@ export class ChromeWebStoreInstallFlow {
       return { value: 'manifest_error', error: 'Invalid manifest' }
     }
     if ('theme' in manifest || 'app' in manifest) {
-      return { value: 'unsupported_extension_type', error: 'Orca can install extensions only' }
+      return {
+        value: 'unsupported_extension_type',
+        error: 'Only browser extensions can be installed'
+      }
     }
     if (isDeprecatedManifestVersion(manifest)) {
       return { value: 'manifest_error', error: 'Manifest version 2 is no longer supported' }

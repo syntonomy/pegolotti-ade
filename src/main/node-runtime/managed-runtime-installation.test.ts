@@ -118,6 +118,15 @@ it('repairs a damaged copy when Install is clicked again', async () => {
   expect(await readdir(root)).toEqual(['1.0'])
 })
 
+it('waits for a usable runtime when workflows start on a fresh profile', async () => {
+  const { root, host } = await rig(['whole'])
+  const installation = host()
+  expect(
+    await Promise.all([installation.ensureInstalled(), installation.ensureInstalled()])
+  ).toEqual([true, true])
+  expect(await readFile(join(root, '1.0', 'server'), 'utf8')).toBe('server bytes')
+})
+
 it.each([
   ['at the excerpt boundary', `${'x'.repeat(220)} ghp_${'a'.repeat(36)}`],
   ['with terminal formatting', `ghp_${'a'.repeat(18)}\u001b[0m${'a'.repeat(18)}`]

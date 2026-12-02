@@ -27,6 +27,7 @@ import { getAgentLabel } from '../authoring/automation-draft-model'
 import { AutomationDetailHealth } from './AutomationDetailHealth'
 import { AutomationRecentRunsRail } from './AutomationRecentRunsRail'
 import { AutomationsPageTitle } from '../AutomationsPageFrame'
+import { SupplierAutomationConnection } from './SupplierAutomationConnection'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 
@@ -146,6 +147,7 @@ export function AutomationDetail({
       </div>
     )
   }
+  const supplierId = automation.action?.supplierId
   const agentLabel = automation.bot
     ? botAgentLabel(automation.agentId)
     : (getAgentCatalog().find((agent) => agent.id === automation.agentId)?.label ??
@@ -385,19 +387,29 @@ export function AutomationDetail({
             onShowAllRuns={onShowAllRuns}
           />
           <div className="@container flex min-w-0 flex-col gap-5 @4xl:col-start-1 @4xl:row-start-1">
-            <AutomationPromptDisclosure
-              key={`${automation.id}:${automation.prompt}`}
-              prompt={automation.prompt}
-            />
+            {supplierId ? (
+              <SupplierAutomationConnection
+                key={supplierId}
+                supplierId={supplierId}
+                promotions={automation.action?.scope === 'promotions'}
+              />
+            ) : (
+              <AutomationPromptDisclosure
+                key={`${automation.id}:${automation.prompt}`}
+                prompt={automation.prompt}
+              />
+            )}
             <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2">
               <DetailPropertySection
                 title={t('auto.components.automations.AutomationDetail.18763ded26', 'Schedule')}
-                properties={scheduleProperties}
+                properties={supplierId ? scheduleProperties.slice(0, 1) : scheduleProperties}
               />
-              <DetailPropertySection
-                title={t('auto.components.automations.AutomationDetail.execution', 'Execution')}
-                properties={executionProperties}
-              />
+              {!supplierId && (
+                <DetailPropertySection
+                  title={t('auto.components.automations.AutomationDetail.execution', 'Execution')}
+                  properties={executionProperties}
+                />
+              )}
             </div>
           </div>
         </div>

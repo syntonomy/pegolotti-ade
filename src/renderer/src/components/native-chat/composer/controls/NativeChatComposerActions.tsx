@@ -1,5 +1,6 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
+import { NativeChatTechnicalControlsContext } from '../../native-chat-technical-controls'
 import { memo, useContext } from 'react'
 import { ArrowUp, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -47,6 +48,7 @@ export type NativeChatComposerActionsProps = {
   isDictating: boolean
   isDictationHoldMode: boolean
   onAttach: () => void
+  onAttachInvoice?: () => void
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
@@ -84,6 +86,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   isDictating,
   isDictationHoldMode,
   onAttach,
+  onAttachInvoice,
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
@@ -101,6 +104,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
+  const showTechnicalControls = useContext(NativeChatTechnicalControlsContext)
   useUiLanguageRevision()
   const roomReplies = useContext(NativeChatRoomContext)?.replies
   const mode = useNativeChatPlanMode({
@@ -174,7 +178,13 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     </NativeChatComposerPrimaryButton>
   )
 
-  const attach = <NativeChatAttachButton disabled={attachDisabled} onAttach={onAttach} />
+  const attach = (
+    <NativeChatAttachButton
+      disabled={attachDisabled}
+      onAttach={onAttach}
+      onAttachInvoice={onAttachInvoice}
+    />
+  )
   const dictation = (
     <NativeChatDictationButton
       disabled={dictationDisabled}
@@ -280,9 +290,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   ]
   return (
     <NativeChatComposerToolbar
-      left={left}
+      left={showTechnicalControls ? left : left.filter(({ id }) => id !== 'permissions')}
       focusComposer={focusComposer}
-      right={right}
+      right={showTechnicalControls ? right : right.filter(({ id }) => id !== 'model')}
       primary={
         steerPreview && !editSession && (steerPreview === 'steer-queued' || !sendDisabled) ? (
           <NativeChatComposerPrimaryButton

@@ -1,7 +1,7 @@
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
 import { orcaCloudSessionKey, type OrcaCloudSession } from './profile-cloud-session-store'
-import { sessionBelongsToProfile } from './profile-cloud-session-identity'
+import { sessionBelongsToIssuer, sessionBelongsToProfile } from './profile-cloud-session-identity'
 import {
   isAmbiguousCloudRequestFailure,
   OrcaCloudRequestError,
@@ -208,6 +208,7 @@ export async function readFreshOrcaCloudSession(
   const session = readCloudSession(active.profile.id, userDataPath)
   if (
     session.status !== 'found' ||
+    !sessionBelongsToIssuer(session.session, config) ||
     !sessionBelongsToProfile(session.session, active.profile.cloud)
   ) {
     return { status: 'reconnect-required' }

@@ -35,6 +35,8 @@ import {
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
+import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
+import { PegolottiMissionMenuItems } from './PegolottiMissionMenuItems'
 
 export default function WorktreeContextMenuView({ model }: { model: WorktreeContextMenuModel }) {
   const {
@@ -78,6 +80,8 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     workspaceStatuses
   } = model
   const t = useTranslate()
+  const { isPegolotti, expertMode } = usePegolottiExpertMode()
+  const guidedFolder = isPegolotti && !expertMode && Boolean(folderWorkspaceId)
   const sleepItems = (
     <WorkspaceSleepMenuItems
       isMultiContext={isMultiContext}
@@ -147,42 +151,51 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
               {t('auto.components.sidebar.WorktreeContextMenu.workspaceSection', 'Workspace')}
             </DropdownMenuLabel>
           )}
-          {!isMultiContext && <WorktreeWslHostStartMenuItem worktreeId={worktree.id} />}
-          {isMultiContext ? (
-            sleepItems
-          ) : (
-            <WorkspaceVmLifecycleMenuItems
-              worktreeId={worktree.id}
-              hasSleepableActivity={sleepableWorktrees.length > 0}
-              disabled={
-                deletingContext ||
-                (deletingSubtree &&
-                  subtreeSleepableWorktrees.some((target) => target.id !== worktree.id))
-              }
-              onSleep={handleCloseTerminals}
-              hasActiveDescendants={subtreeSleepableWorktrees.some(
-                (target) => target.id !== worktree.id
+          {!guidedFolder && (
+            <>
+              {!isMultiContext && <WorktreeWslHostStartMenuItem worktreeId={worktree.id} />}
+              {isMultiContext ? (
+                sleepItems
+              ) : (
+                <WorkspaceVmLifecycleMenuItems
+                  worktreeId={worktree.id}
+                  hasSleepableActivity={sleepableWorktrees.length > 0}
+                  disabled={
+                    deletingContext ||
+                    (deletingSubtree &&
+                      subtreeSleepableWorktrees.some((target) => target.id !== worktree.id))
+                  }
+                  onSleep={handleCloseTerminals}
+                  hasActiveDescendants={subtreeSleepableWorktrees.some(
+                    (target) => target.id !== worktree.id
+                  )}
+                  onSleepSubtree={handleSleepSubtreeWithVm}
+                  sleepItems={sleepItems}
+                  replacesSleep={lineageDescendantCount === 0}
+                />
               )}
-              onSleepSubtree={handleSleepSubtreeWithVm}
-              sleepItems={sleepItems}
-              replacesSleep={lineageDescendantCount === 0}
-            />
-          )}
-          {!isMultiContext && (
-            <DropdownMenuItem onSelect={handleToggleRead} disabled={isDeleting}>
-              {showsUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
-              {showsUnread
-                ? t('auto.components.sidebar.WorktreeContextMenu.8dacff1fe0', 'Mark Read')
-                : t('auto.components.sidebar.WorktreeContextMenu.f50603c6b2', 'Mark Unread')}
-            </DropdownMenuItem>
-          )}
-          {!isMultiContext && (
-            <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
+              {!isMultiContext && (
+                <DropdownMenuItem onSelect={handleToggleRead} disabled={isDeleting}>
+                  {showsUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
+                  {showsUnread
+                    ? t('auto.components.sidebar.WorktreeContextMenu.8dacff1fe0', 'Mark Read')
+                    : t('auto.components.sidebar.WorktreeContextMenu.f50603c6b2', 'Mark Unread')}
+                </DropdownMenuItem>
+              )}
+              {!isMultiContext && (
+                <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
+              )}
+            </>
           )}
           <WorktreeContextMenuDeleteItems model={model} />
           <DropdownMenuSeparator />
           {!isMultiContext && (
             <>
+              <PegolottiMissionMenuItems
+                folderWorkspaceId={folderWorkspaceId}
+                open={menuOpen}
+                disabled={isDeleting}
+              />
               <DropdownMenuItem onSelect={handleRename} disabled={isDeleting}>
                 <Pencil className="size-3.5" />
                 {t('auto.components.sidebar.WorktreeContextMenu.editDetails', 'Edit Details…')}
@@ -195,48 +208,55 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
               </DropdownMenuItem>
             </>
           )}
-          <WorktreeStatusMenuItems
-            contextWorkspaceStatus={contextWorkspaceStatus}
-            deletingContext={deletingContext}
-            isMultiContext={isMultiContext}
-            onAssignWorkspaceStatus={handleAssignWorkspaceStatus}
-            workspaceStatuses={workspaceStatuses}
-          />
-          {!isMultiContext && (
-            <WorktreeHandToBotMenuItem worktree={worktree} disabled={isDeleting} />
-          )}
-          {!isMultiContext && (
+          {!guidedFolder && (
             <>
-              <DropdownMenuSeparator />
-              <WorktreeRowOpenInSubMenu
-                worktree={worktree}
-                connectionId={repo?.connectionId ?? null}
-                disabled={isDeleting}
+              <WorktreeStatusMenuItems
+                contextWorkspaceStatus={contextWorkspaceStatus}
+                deletingContext={deletingContext}
+                isMultiContext={isMultiContext}
+                onAssignWorkspaceStatus={handleAssignWorkspaceStatus}
+                workspaceStatuses={workspaceStatuses}
               />
-              <WorktreeCopySubMenu model={model} />
-              <WorktreeLineageSubMenu model={model} />
-              <WorktreeProjectGroupSubMenu model={model} />
-              {folderWorkspaceId ? (
-                <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
+              {!isMultiContext && (
+                <WorktreeHandToBotMenuItem worktree={worktree} disabled={isDeleting} />
+              )}
+              {!isMultiContext && (
+                <>
+                  <DropdownMenuSeparator />
+                  <WorktreeRowOpenInSubMenu
+                    worktree={worktree}
+                    connectionId={repo?.connectionId ?? null}
+                    disabled={isDeleting}
+                  />
+                  <WorktreeCopySubMenu model={model} />
+                  <WorktreeLineageSubMenu model={model} />
+                  <WorktreeProjectGroupSubMenu model={model} />
+                  {folderWorkspaceId ? (
+                    <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
+                  ) : null}
+                  <WslMovedWorkspaceUseHereMenuItem worktree={worktree} />
+                </>
+              )}
+              {isMultiContext && hasAnyContextLineage ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={handleRemoveParentLink} disabled={deletingContext}>
+                    <Unlink className="size-3.5" />
+                    {t(
+                      'auto.components.sidebar.WorktreeContextMenu.579b1a8e61',
+                      'Remove from Parent'
+                    )}
+                  </DropdownMenuItem>
+                </>
               ) : null}
-              <WslMovedWorkspaceUseHereMenuItem worktree={worktree} />
+              {shouldRevealWorktreeDeveloperMenu({ developerMenuRevealed, isMultiContext }) ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <WorktreeDeveloperMenu worktreeId={worktree.id} disabled={isDeleting} />
+                </>
+              ) : null}
             </>
           )}
-          {isMultiContext && hasAnyContextLineage ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={handleRemoveParentLink} disabled={deletingContext}>
-                <Unlink className="size-3.5" />
-                {t('auto.components.sidebar.WorktreeContextMenu.579b1a8e61', 'Remove from Parent')}
-              </DropdownMenuItem>
-            </>
-          ) : null}
-          {shouldRevealWorktreeDeveloperMenu({ developerMenuRevealed, isMultiContext }) ? (
-            <>
-              <DropdownMenuSeparator />
-              <WorktreeDeveloperMenu worktreeId={worktree.id} disabled={isDeleting} />
-            </>
-          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
       <WorktreeContextMenuOverlays model={model} />

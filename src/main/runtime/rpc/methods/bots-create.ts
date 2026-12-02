@@ -4,6 +4,7 @@ import { assertBotAgentRunsOnThisHost } from '../../../bots/bot-agent-host-refus
 import { BotCreate } from '../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../shared/bots/bot-made-for-workspaces'
+import { isPegolottiBotTemplate } from '../../../../shared/bots/bot-template-catalog/pegolotti'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { ownerOnly } from './bots-caller-gates'
 import { createBotFromShare } from '../../../bots/sharing/bot-share-create'
@@ -16,7 +17,7 @@ export const BOT_CREATE_METHOD = defineMethod({
   permission: 'workspace',
   params: BotCreate,
   handler: async (
-    { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params },
+    { handOff, takingOver, fromOffer, fromShare, fromTemplate, skipKickoff, ...params },
     context
   ) => {
     const { runtime } = context
@@ -56,6 +57,15 @@ export const BOT_CREATE_METHOD = defineMethod({
       bot = await createBotFromTemplate(botShareCreateDeps(runtime), { ...params, fromTemplate })
     } else {
       bot = await runtime.bots.create(params)
+    }
+    const pegoTemplate = isPegolottiBotTemplate(bot.templateId)
+    if (pegoTemplate) {
+      bot = await runtime.bots.update(bot.id, { lookAround: { on: false }, tidyUp: { on: false } })
+    }
+    if (skipKickoff || pegoTemplate) {
+      await runtime.bots.endFirstRun(bot.id)
+      const { firstRun: _firstRun, ...readyBot } = bot
+      return { bot: readyBot }
     }
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     if (takingOver) {

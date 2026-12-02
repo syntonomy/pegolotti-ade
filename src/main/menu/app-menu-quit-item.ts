@@ -37,8 +37,8 @@ export function quitAndStopAllSessionsMenuText(): Pick<
   return {
     label: translateMain('menu.quitAndStopAllSessions', 'Quit Completely...'),
     toolTip: translateMain(
-      'menu.quitAndStopAllSessionsTooltip',
-      'Also stops every terminal session, including running agents. Plain Quit keeps them running so Orca reattaches on next launch.'
+      'menu.quitAndStopAllSessionsDescription',
+      'Stops every terminal session, including running agents. Use Quit to reconnect to them on the next launch.'
     )
   }
 }

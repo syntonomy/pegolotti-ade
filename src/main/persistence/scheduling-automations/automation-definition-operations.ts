@@ -62,13 +62,15 @@ export function createAutomation(
   // id: chosen by a caller that registered it elsewhere first (a webhook's mint).
   options?: { destination?: AutomationDestination; id?: string; resolvedRepo?: Repo }
 ): Automation {
-  if (input.creationKey) {
-    const existing = (operations.state.automations ?? []).find(
-      (automation) => automation.creationKey === input.creationKey
-    )
-    if (existing) {
-      return automationWithLaunchSetup(existing)
-    }
+  const existing = (operations.state.automations ?? []).find(
+    (automation) =>
+      (input.creationKey && automation.creationKey === input.creationKey) ||
+      (input.action &&
+        automation.action?.supplierId === input.action.supplierId &&
+        automation.action.scope === input.action.scope)
+  )
+  if (existing) {
+    return automationWithLaunchSetup(existing)
   }
   const repo = findAutomationRepoForWrite(
     operations.state.repos,
@@ -80,16 +82,17 @@ export function createAutomation(
   const workspaceId = input.workspaceMode === 'existing' ? (input.workspaceId ?? null) : null
   const workspaceSshPin = automationWorkspaceSshPin(operations.state, workspaceId)
   // v1 bots live on this computer and have no project to derive a host from.
-  const executionTarget = input.bot
-    ? ({ executionTargetType: 'local', executionTargetId: 'local' } as const)
-    : deriveAutomationExecutionTargetForCreate({
-        repo,
-        sshTargetGeneration: sshTargetGenerationForConnection(
-          operations.state,
-          repo ? getRepoSshConnectionId(repo) : undefined
-        ),
-        workspaceSshPin
-      })
+  const executionTarget =
+    input.bot || input.action
+      ? ({ executionTargetType: 'local', executionTargetId: 'local' } as const)
+      : deriveAutomationExecutionTargetForCreate({
+          repo,
+          sshTargetGeneration: sshTargetGenerationForConnection(
+            operations.state,
+            repo ? getRepoSshConnectionId(repo) : undefined
+          ),
+          workspaceSshPin
+        })
   refuseManagedOrcadHost(operations.state, executionTarget, workspaceSshPin)
   if (options?.destination) {
     const context = automationProjectionContext(
@@ -106,6 +109,7 @@ export function createAutomation(
   const extraAgentArgs = storedExtraAgentArgs(setup.extraAgentArgs)
   const automation: Automation = {
     id: options?.id ?? randomUUID(),
+    ...(input.action ? { action: input.action } : {}),
     ...automationCreateIdentity(input),
     name: input.name.trim() || 'Untitled automation',
     prompt: input.prompt,

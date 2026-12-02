@@ -6,14 +6,34 @@ import { useAppStore } from '@/store'
 import { BotAvatarTile } from './BotAvatar'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import { openBotTemplates } from './templates/bot-templates-open'
+import type { NewBotPresentation } from './NewBotDialog'
 
 // Three faces hint at a team of bots, the intro's fleet story in miniature.
 const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
 
 /** The Bots section before the first bot: what a bot is, and the ways to make one. */
-export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element {
+export function SidebarBotsEmptyState({
+  onNewBot,
+  presentation
+}: {
+  onNewBot?: () => void
+  presentation?: NewBotPresentation
+}): JSX.Element {
   const t = useTranslate()
   const openModal = useAppStore((s) => s.openModal)
+
+  if (presentation) {
+    return (
+      <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+        <p className="text-xs text-muted-foreground">Aucun assistant pour le moment.</p>
+        {onNewBot && (
+          <Button type="button" size="xs" onClick={onNewBot}>
+            <Plus className="size-3" /> Créer un assistant
+          </Button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="px-2">

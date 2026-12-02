@@ -32,6 +32,10 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 - Use the `$electron` skill and Playwright CDP for rendered Orca UI checks. Do not use computer-use for Orca UI validation.
 - Screenshot presentational components without Electron: `pnpm fixtures:shot <id>` ([fixtures](docs/agents-md-refs/component-fixtures.md)).
 
+# Livraison de Pegolotti
+
+Pour chaque correction de Pegolotti destinée au bureau, installer la compilation validée dans l’emplacement utilisé par le lanceur habituel. Fermer proprement l’instance Pegolotti, vérifier le parcours corrigé hors écran sur le profil habituel, puis rouvrir le bureau et confirmer qu’il répond sur la nouvelle compilation avant de terminer.
+
 # Code Style
 
 ## Reuse Before Reimplementing

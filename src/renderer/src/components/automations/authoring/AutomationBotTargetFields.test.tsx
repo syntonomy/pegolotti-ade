@@ -74,7 +74,8 @@ const DRAFT: AutomationDraft = {
 function renderSidebar(
   draft: AutomationDraft,
   onDraftChange = vi.fn<(updater: (d: AutomationDraft) => AutomationDraft) => void>(),
-  isEditing = false
+  isEditing = false,
+  simpleMode = false
 ) {
   render(
     <AutomationEditorSettingsSidebar
@@ -86,6 +87,7 @@ function renderSidebar(
       worktrees={[]}
       settings={null}
       draft={draft}
+      simpleMode={simpleMode}
       visibleAgents={AGENT_CATALOG}
       pickerTriggerClassName=""
       onProjectChange={vi.fn()}
@@ -94,6 +96,7 @@ function renderSidebar(
       bots={BOTS}
       surface="terminal"
       chatSupported={null}
+      allowAddProject
       isEditing={isEditing}
       onClose={vi.fn()}
     />
@@ -104,6 +107,19 @@ function renderSidebar(
 afterEach(cleanup)
 
 describe('automation bot target', () => {
+  it('schedules an assistant from the guided form without project or terminal controls', () => {
+    const onDraftChange = renderSidebar(DRAFT, undefined, false, true)
+    expect(screen.queryByText('workspace-field')).toBeNull()
+    expect(screen.queryByText('session-field')).toBeNull()
+    fireEvent.click(screen.getByRole('combobox'))
+    expect(screen.queryByText('Add project')).toBeNull()
+    fireEvent.click(screen.getByText('Bot · Reviewer'))
+
+    const next = onDraftChange.mock.calls.at(-1)![0](DRAFT)
+    expect(next.bot).toEqual({ botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' })
+    expect(next.projectId).toBe('')
+  })
+
   it("choosing a bot takes the bot's agent and drops the project's settings", () => {
     const onDraftChange = renderSidebar(DRAFT)
 

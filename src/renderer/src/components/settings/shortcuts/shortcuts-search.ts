@@ -5,6 +5,20 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { localizeKeybindingDefinition } from './keybinding-title-copy'
 
+const guidedShortcutIds: ReadonlySet<string> = new Set([
+  'app.settings',
+  'settings.search',
+  'view.plugins',
+  'chat.find',
+  'zoom.in',
+  'zoom.out',
+  'zoom.reset'
+])
+
+export function isPegolottiGuidedShortcut(actionId: string): boolean {
+  return guidedShortcutIds.has(actionId)
+}
+
 export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
     title: translate(
@@ -53,6 +67,7 @@ const getShortcutDefinitionSearchEntries = createLocalizedCatalog(() =>
 export function getShortcutsPaneSearchEntries(options?: {
   includeManagedBrowser?: boolean
   includeMobileEmulator?: boolean
+  pegolottiGuided?: boolean
 }): SettingsSearchEntry[] {
   const includeManagedBrowser = options?.includeManagedBrowser !== false
   const includeMobileEmulator = options?.includeMobileEmulator !== false
@@ -60,11 +75,12 @@ export function getShortcutsPaneSearchEntries(options?: {
     ...getShortcutDefinitionSearchEntries()
       .filter(
         ({ actionId }) =>
+          (!options?.pegolottiGuided || isPegolottiGuidedShortcut(actionId)) &&
           (includeManagedBrowser ||
             (actionId !== 'tab.newBrowser' && actionId !== 'tab.newBrowserSplitRight')) &&
           (includeMobileEmulator || actionId !== 'tab.newSimulator')
       )
       .map(({ searchEntry }) => searchEntry),
-    getTerminalShortcutPolicySearchEntry()
+    ...(options?.pegolottiGuided ? [] : [getTerminalShortcutPolicySearchEntry()])
   ]
 }

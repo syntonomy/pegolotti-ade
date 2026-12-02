@@ -34,6 +34,7 @@ export async function createLiveProfileStateStore(
         dataFile: options.dataFile,
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
+        pegolottiDesktop: options.pegolottiDesktop,
         profileStateAuthority: authority,
         initialAuthorityState: {
           ...initialAuthorityState,

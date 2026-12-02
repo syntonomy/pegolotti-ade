@@ -1,0 +1,17 @@
+{
+  "product-stock.mjs": {
+    "repository": "pegolotti-inventory",
+    "revision": "97d9e45d59bf718846eeeb988ab7d59dddd1409c",
+    "path": "lib/product-stock.ts"
+  },
+  "storage-settings-v25.mjs": {
+    "repository": "pegolotti-inventory",
+    "revision": "97d9e45d59bf718846eeeb988ab7d59dddd1409c",
+    "path": "lib/lab/storage-settings-v25.mjs"
+  },
+  "treasury-settings.mjs": {
+    "repository": "pegolotti-cashflow",
+    "revision": "1ad4af2975160bf53da8bf267d0acd7f336478e1",
+    "path": "lib/treasury-settings.mjs"
+  }
+}

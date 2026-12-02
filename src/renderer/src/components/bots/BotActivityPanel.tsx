@@ -52,9 +52,14 @@ function focusGearAfterClose(panel: HTMLElement | null): void {
 
 /** The right sidebar's Activity panel: a bot's header and Activity list or its settings, a group's
  *  members' items, or the focused chat's workers. */
-export default function BotActivityPanel(): React.JSX.Element | null {
+export default function BotActivityPanel({
+  guided = false,
+  assistant,
+  needsYouOnly = false
+}: { guided?: boolean; assistant?: Bot; needsYouOnly?: boolean } = {}): React.JSX.Element | null {
   const workspaceId = useAppStore((s) => s.activeWorktreeId)
-  const bot = useBotForWorkspace(workspaceId)
+  const workspaceBot = useBotForWorkspace(assistant ? null : workspaceId)
+  const bot = assistant ?? workspaceBot
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
   if (group) {
     return <BotGroupItemsPanel key={group.id} group={group} />
@@ -62,16 +67,31 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   if (!bot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityOrSettings key={bot.id} bot={bot} />
+  return (
+    <BotActivityOrSettings
+      key={botRefKey(bot)}
+      bot={bot}
+      guided={guided}
+      needsYouOnly={needsYouOnly}
+    />
+  )
 }
 
-function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
+function BotActivityOrSettings({
+  bot,
+  guided,
+  needsYouOnly
+}: {
+  bot: Bot
+  guided: boolean
+  needsYouOnly: boolean
+}): React.JSX.Element {
   const settings = useBotSettingsPlace('panel', bot.id)
   const panel = React.useRef<HTMLDivElement | null>(null)
-  if (!settings) {
+  if (!settings || guided) {
     return (
       <div ref={panel} className="flex min-h-0 flex-1 flex-col">
-        <BotActivityTab bot={bot} />
+        <BotActivityTab bot={bot} guided={guided} needsYouOnly={needsYouOnly} />
       </div>
     )
   }
@@ -94,7 +114,15 @@ function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
   )
 }
 
-function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
+function BotActivityTab({
+  bot,
+  guided,
+  needsYouOnly
+}: {
+  bot: Bot
+  guided: boolean
+  needsYouOnly: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const activity = useBotActivity(bot)
   const now = useBotNow(bot)
@@ -102,7 +130,9 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
   const items = useBotItems(bot)
   const read = items.read
   const seenAtOpen = useBotItemsSeenAtOpen(bot, read)
-  const [filter, setFilterState] = useState<BotItemFilter>(BOT_ITEM_NO_FILTER)
+  const [filter, setFilterState] = useState<BotItemFilter>(() =>
+    needsYouOnly ? { ...BOT_ITEM_NO_FILTER, needsYou: true } : BOT_ITEM_NO_FILTER
+  )
   // The row Back returns focus to; another filter shows other rows.
   const [returnTo, setReturnTo] = useState<string | null>(null)
   const setFilter = (next: BotItemFilter): void => {
@@ -192,6 +222,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
         quiet={quiet}
         picture={picture}
         offline={offline}
+        showTechnicalActions={!guided}
         filter={
           read && read.items.length > 0 ? (
             <BotItemsFilterButton

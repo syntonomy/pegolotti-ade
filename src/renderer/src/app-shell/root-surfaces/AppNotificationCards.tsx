@@ -1,9 +1,12 @@
 import { Suspense, type JSX } from 'react'
+import desktopProduct from '../../../../../resources/pegolotti/product.json'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
 import { NotificationCardStack } from '../../components/notifications/NotificationCardStack'
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
+import { StarNagToastHost } from '../../components/star-nag/StarNagToastHost'
+import { StarNagAgentValueMomentObserver } from '../../components/star-nag/StarNagAgentValueMomentObserver'
 import { OverlayBoundary } from './app-root-surface-boundaries'
 
 const ChatUiHereCornerCard = lazy(() =>
@@ -55,9 +58,17 @@ export function AppNotificationCards({
           <UnexpectedSignoutCard />
         </OverlayBoundary>
       </Suspense>
-      <OverlayBoundary boundaryId="overlay.star-nag" resetKey={activeView}>
-        <StarNagCard />
-      </OverlayBoundary>
+      {desktopProduct.upstreamPromotions && (
+        <>
+          <OverlayBoundary boundaryId="overlay.star-nag" resetKey={activeView}>
+            <StarNagCard />
+          </OverlayBoundary>
+          <OverlayBoundary boundaryId="overlay.star-nag-toast" resetKey={activeView}>
+            <StarNagToastHost />
+          </OverlayBoundary>
+          <StarNagAgentValueMomentObserver />
+        </>
+      )}
       <OverlayBoundary boundaryId="overlay.codex-shared-settings-notice" resetKey={activeView}>
         <CodexSharedSettingsNoticeCard />
       </OverlayBoundary>

@@ -24,7 +24,12 @@ import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent
 import { chatThatTookIt } from './bot-automation-sessions'
 import { botMessageBody, type BotRunFields } from './bot-chat-session'
 import { deliverBotRunResult, type BotRunDeliveryDependencies } from './bot-run-results'
-import { watchBotTurnEnds, type BotRunSend, type BotTurnEnd } from './bot-run-turn-watch'
+import {
+  watchBotTurnEnds,
+  type BotRunObservation,
+  type BotRunSend,
+  type BotTurnEnd
+} from './bot-run-turn-watch'
 import { makeTestBot } from './bot.test-fixture'
 
 let rig: QueuedMessageTestRig
@@ -123,6 +128,53 @@ async function ownerTurn(): Promise<string> {
   await openTurn(owner)
   return owner
 }
+
+it('reports only the coalesced native activity of the attributed queued request', async () => {
+  const owner = await ownerTurn()
+  async function tool(turn: string, id: string, name: string) {
+    await journal().appendItem(
+      { provider: 'orca', clientMessageId: id },
+      {
+        kind: 'tool-call',
+        name,
+        input: {},
+        state: 'completed',
+        mcpIdentity: { server: 'pegolotti_ade', tool: name }
+      },
+      { fence: 1, turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turnIdentity(turn)) } }
+    )
+  }
+  await tool(owner, 'owner-tool-lookup', 'lister_articles_achetes')
+  const watch = watchBotTurnEnds(rig.host)
+  const run = await sendRun('Review the purchase references')
+  const observe = vi.fn<(observation: BotRunObservation) => void>()
+  const ended = watch.next(run, observe)
+  await eventually(() => expect(observe).toHaveBeenCalledWith({ phase: 'queued' }))
+  expect(observe.mock.calls[0]?.[0]).toEqual({ phase: 'queued' })
+
+  await endTurn(owner)
+  const turn = await handedOver(run)
+  await openTurn(turn)
+  await tool(turn, 'review-tool-lookup', 'rechercher_candidats_catalogue')
+  await eventually(() =>
+    expect(observe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: 'working',
+        latestTool: expect.objectContaining({
+          itemId: 'orca:review-tool-lookup',
+          name: 'rechercher_candidats_catalogue'
+        })
+      })
+    )
+  )
+  expect(
+    observe.mock.calls.some(
+      ([event]) => 'latestTool' in event && event.latestTool?.itemId === 'orca:owner-tool-lookup'
+    )
+  ).toBe(false)
+  await endTurn(turn)
+  await expect(ended).resolves.toMatchObject({ outcome: 'success' })
+})
 
 async function handedOver(send: BotRunSend): Promise<string> {
   await eventually(async () => expect(await rig.handoff(send.clientMessageId)).toBeDefined())

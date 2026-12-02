@@ -63,6 +63,7 @@ export type CatalogCardHandlers = {
   openEntry: (pluginKey: string) => void
   installedHandlers: InstalledRowHandlers
   busyPluginKeys: ReadonlySet<string>
+  isVerifiedCommercialPackage?: (plugin: PluginListEntry['installed']) => boolean
   orcaVersion: string | null
   /** A catalog refresh is in flight; installs wait for it. */
   refreshing: boolean
@@ -132,7 +133,10 @@ export function CatalogCard({
               {t('auto.components.settings.pluginConsentCopy.fullAccess', 'Full access')}
             </Badge>
           ) : null}
-          <PluginChips entry={entry} />
+          <PluginChips
+            entry={entry}
+            verifiedCommercialPackage={handlers.isVerifiedCommercialPackage?.(installed)}
+          />
         </>
       }
       onOpen={() => handlers.openEntry(entry.pluginKey)}

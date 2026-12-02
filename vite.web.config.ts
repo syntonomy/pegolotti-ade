@@ -12,7 +12,7 @@ import {
 import { reactPluginOptions } from './config/build-plugins/react-compiler'
 import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   root: resolve('src/renderer'),
   cacheDir: resolve('.cache/vite/web'),
   // Resolve assets relatively for reverse-proxy pairing prefixes such as /orca/web-index.html.
@@ -20,7 +20,7 @@ export default defineConfig({
   plugins: [
     react(reactPluginOptions()),
     tailwindcss(),
-    createPdfjsViewerAssetsPlugin(),
+    ...(mode === 'pegolotti-pwa' ? [] : [createPdfjsViewerAssetsPlugin()]),
     createViteCacheRetentionPlugin()
   ],
   define: {
@@ -51,4 +51,4 @@ export default defineConfig({
   worker: {
     format: 'es'
   }
-})
+}))

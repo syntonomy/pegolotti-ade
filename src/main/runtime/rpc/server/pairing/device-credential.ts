@@ -15,7 +15,7 @@ export function mintTokenDevice(
   scope: DeviceScope,
   pairingReach: RuntimePairingReach,
   grants: readonly RuntimeDeviceGrant[],
-  { offerTtlMs, createdByDeviceId }: PendingOfferOptions = {}
+  { offerTtlMs, createdByDeviceId, pegolottiWebProfileId }: PendingOfferOptions = {}
 ): TokenDeviceEntry {
   const validatedGrants = validGrants(grants, scope)
   const pairedAt = Date.now()
@@ -30,6 +30,9 @@ export function mintTokenDevice(
     pairingReach,
     ...(validatedGrants ? { grants: validatedGrants } : {}),
     ...(offerTtlMs !== undefined ? { offerExpiresAt: pairedAt + offerTtlMs } : {}),
+    ...(scope === 'mobile' && pegolottiWebProfileId
+      ? { pegolottiWebProfileId, mobilePairingConnectionMode: 'local-only' as const }
+      : {}),
     ...(createdByDeviceId ? { createdByDeviceId } : {})
   }
 }

@@ -52,25 +52,30 @@ export async function installPluginFromLocalPath(input: {
   pluginsDir: string
   sourcePath: string
   hostVersion: string
+  expected?: { pluginKey: string; contentHash: string }
   blockedPluginReason?: (pluginKey: string) => string | null
 }): Promise<PluginInstallResult> {
   return serializePluginMutation(input.pluginsDir, async () => {
     if (!existsSync(join(input.sourcePath, PLUGIN_MANIFEST_FILENAME))) {
       return { ok: false, error: `no ${PLUGIN_MANIFEST_FILENAME} found in ${input.sourcePath}` }
     }
-    const reinstall = await installedPublisherFor(
-      input.pluginsDir,
-      (source) => source.kind === 'local-path' && source.path === input.sourcePath
-    )
+    const identity = input.expected
+      ? { pluginKey: input.expected.pluginKey }
+      : {
+          publisher:
+            (await installedPublisherFor(
+              input.pluginsDir,
+              (source) => source.kind === 'local-path' && source.path === input.sourcePath
+            )) ?? localPluginPublisher(await declaredPublisher(input.sourcePath))
+        }
     return installStagedPluginTree({
       pluginsDir: input.pluginsDir,
       stagingDir: input.sourcePath,
       hostVersion: input.hostVersion,
       source: { kind: 'local-path', path: input.sourcePath },
       resolvedCommit: null,
-      identity: {
-        publisher: reinstall ?? localPluginPublisher(await declaredPublisher(input.sourcePath))
-      },
+      expectedContentHash: input.expected?.contentHash,
+      identity,
       blockedPluginReason: input.blockedPluginReason
     })
   })

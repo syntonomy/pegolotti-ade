@@ -38,6 +38,7 @@ type PluginInstallConsentProps = {
   /** Installed only: its exact commands, shortcuts and recipe commands. */
   installed: PluginHostListEntry | null
   official: boolean
+  verifiedCommercialPackage?: boolean
   publisher: string
   source?: PluginConsentSource
   /** The plugin changed since it was last approved, or since this page was opened. */
@@ -72,6 +73,7 @@ export function PluginInstallConsent({
   onRetry,
   installed,
   official,
+  verifiedCommercialPackage,
   publisher,
   source,
   changed,
@@ -218,19 +220,26 @@ export function PluginInstallConsent({
         <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2.5">
           {reading && !failed ? null : (
             <span className="text-xs text-muted-foreground">
-              {trust.worker
-                ? t(
-                    'auto.components.settings.PluginInstallConsent.fullAccessUpdates',
-                    'Updates can change its code without asking'
-                  )
-                : t(
-                    'auto.components.settings.PluginInstallConsent.updatesKeepApproval',
-                    'Updates ask again only for new access'
-                  )}
+              {verifiedCommercialPackage
+                ? 'Toute modification de cette extension demande une nouvelle validation.'
+                : trust.worker
+                  ? t(
+                      'auto.components.settings.PluginInstallConsent.fullAccessUpdates',
+                      'Updates can change its code without asking'
+                    )
+                  : t(
+                      'auto.components.settings.PluginInstallConsent.updatesKeepApproval',
+                      'Updates ask again only for new access'
+                    )}
             </span>
           )}
           <div className="ml-auto">
-            <PluginConsentProvenance official={official} publisher={publisher} source={source} />
+            <PluginConsentProvenance
+              official={official}
+              verifiedCommercialPackage={verifiedCommercialPackage}
+              publisher={publisher}
+              source={source}
+            />
           </div>
         </div>
       </section>

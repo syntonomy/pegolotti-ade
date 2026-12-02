@@ -77,7 +77,8 @@ export class BotItemsEdits extends BotItemsReads {
     uid: string,
     changes: BotItemSetInput,
     actor: BotItemBotActor,
-    now = Date.now()
+    now = Date.now(),
+    expectedVersion?: number
   ): BotItemWriteOutcome {
     assertBotItemText('title', changes.title)
     assertBotItemText('description', changes.description)
@@ -109,16 +110,20 @@ export class BotItemsEdits extends BotItemsReads {
     if (changes.title !== undefined && !changes.title.trim()) {
       throw new BotItemError('invalid_argument', 'An item needs a title.')
     }
-    return this.transaction(() => this.applySet(uid, changes, actor, now))
+    return this.transaction(() => this.applySet(uid, changes, actor, now, expectedVersion))
   }
 
   private applySet(
     uid: string,
     changes: BotItemSetInput,
     actor: BotItemBotActor,
-    now: number
+    now: number,
+    expectedVersion?: number
   ): BotItemWriteOutcome {
     const item = this.requireItem(uid)
+    if (expectedVersion !== undefined && item.version !== expectedVersion) {
+      throw new BotItemError('item_changed', 'The item changed before it could be updated.')
+    }
     this.requireOwnerWrite(item, actor, changes.status)
     const mail = mailsItemChat(item, actor)
     const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}

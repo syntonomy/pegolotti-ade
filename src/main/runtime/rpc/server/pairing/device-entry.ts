@@ -22,6 +22,7 @@ export type DeviceEntry = {
   // Keyed rows have no bearer, so older builds cannot authenticate them.
   token?: string
   scope: DeviceScope
+  pegolottiWebProfileId?: string
   pairedAt: number
   lastSeenAt: number
   // Where its latest direct (non-Relay) connection came from; absent until one after this field shipped.
@@ -74,6 +75,7 @@ export type PendingOfferOptions = {
   // Desktop UI only; absent keeps headless offers valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
+  pegolottiWebProfileId?: string
 }
 
 export type TokenDeviceEntry = DeviceEntry & { token: string }

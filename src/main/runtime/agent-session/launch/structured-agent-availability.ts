@@ -33,6 +33,7 @@ const SHELL_SETTINGS = ['terminalWindowsShell', 'terminalWindowsPowerShellImplem
 const HEALTH_SETTINGS = [
   'agentCmdOverrides',
   'agentDefaultEnv',
+  'pegolottiExpertMode',
   'nativeChatInheritShellEnvironment',
   'nativeChatShellEnvironmentVariables',
   // Why: a saved Gemini Enterprise choice keeps chats off the host's agy (hostAlternative).

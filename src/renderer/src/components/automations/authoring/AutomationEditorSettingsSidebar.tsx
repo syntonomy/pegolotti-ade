@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { AutomationAgentLaunchPicker } from './AutomationAgentLaunchPicker'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -41,6 +42,7 @@ type AutomationEditorSettingsSidebarProps = {
   worktrees: Worktree[]
   settings: GlobalSettings | null
   draft: AutomationDraft
+  simpleMode?: boolean
   visibleAgents: AgentCatalogEntry[]
   pickerTriggerClassName: string
   onProjectChange: (projectId: string) => void
@@ -68,6 +70,7 @@ export function AutomationEditorSettingsSidebar({
   worktrees,
   settings,
   draft,
+  simpleMode,
   visibleAgents,
   pickerTriggerClassName,
   onProjectChange,
@@ -80,6 +83,7 @@ export function AutomationEditorSettingsSidebar({
   onClose
 }: AutomationEditorSettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
+  const supplierAction = draft.action?.kind === 'supplier-collection'
   const botTarget = draft.bot
   const targetBot = botTarget ? bots.find((entry) => entry.id === botTarget.botId) : undefined
   const threadReplies = useBotThreadReplies(targetBot?.hostId ?? null)
@@ -112,27 +116,31 @@ export function AutomationEditorSettingsSidebar({
       className="mb-4"
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
       label={
-        offeredBots.length > 0
-          ? t('automations.botTarget.fieldLabel', 'Bot or project')
-          : t('auto.components.automations.AutomationEditorDialog.02d351877e', 'Project')
+        simpleMode
+          ? 'Assistant'
+          : offeredBots.length > 0
+            ? t('automations.botTarget.fieldLabel', 'Bot or project')
+            : t('auto.components.automations.AutomationEditorDialog.02d351877e', 'Project')
       }
     >
       <AutomationProjectCombobox
-        repos={isEditing && botTarget ? [] : repos}
-        recordedProject={destination?.recordedProject}
-        value={draft.projectId}
+        repos={simpleMode || (isEditing && botTarget) ? [] : repos}
+        recordedProject={simpleMode ? undefined : destination?.recordedProject}
+        value={simpleMode ? '' : draft.projectId}
         onValueChange={(projectId) => {
           onDraftChange((current) => ({ ...current, bot: null }))
           onProjectChange(projectId)
         }}
         placeholder={
-          offeredBots.length > 0
-            ? t('automations.botTarget.fieldPlaceholder', 'Select bot or project')
-            : t('auto.components.automations.AutomationEditorDialog.0d17f4ca8f', 'Select project')
+          simpleMode
+            ? 'Choisir un assistant'
+            : offeredBots.length > 0
+              ? t('automations.botTarget.fieldPlaceholder', 'Select bot or project')
+              : t('auto.components.automations.AutomationEditorDialog.0d17f4ca8f', 'Select project')
         }
         triggerClassName={`h-9 w-full min-w-0 ${pickerTriggerClassName}`}
         getRepoHostLabel={getRepoHostLabel}
-        allowAddProject={isEditing && botTarget ? false : allowAddProject}
+        allowAddProject={simpleMode || (isEditing && botTarget) ? false : allowAddProject}
         bots={offeredBots}
         selectedBotId={botTarget?.botId ?? null}
         onBotChange={selectBot}
@@ -143,12 +151,30 @@ export function AutomationEditorSettingsSidebar({
     <Field className="mb-4" labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={label}>
       <AutomationSchedulePicker
         draft={draft}
+        allowAdvancedSchedule={!supplierAction && !simpleMode}
+        showHourlyMinute={!supplierAction || !simpleMode}
         validateAdvancedSchedule={isValidAutomationSchedule}
         onDraftChange={onDraftChange}
         onSetUpEvents={onSetUpEvents}
       />
     </Field>
   )
+  const renderSidebar = (content: ReactNode) => (
+    <aside className="flex w-[320px] shrink-0 flex-col overflow-auto border-l border-border/50 bg-muted/20 px-5 py-5 scrollbar-sleek">
+      {content}
+    </aside>
+  )
+  if (supplierAction) {
+    return renderSidebar(schedulePicker(t('automations.pegolotti.frequency', 'Frequency')))
+  }
+  if (simpleMode) {
+    return renderSidebar(
+      <>
+        {!isEditing || botTarget ? targetPicker : null}
+        {schedulePicker(t('automations.pegolotti.frequency', 'Frequency'))}
+      </>
+    )
+  }
   if (botTarget) {
     const saved = draft.savedBotAutomation
     // Events are set up by chatting with the bot that owns the saved automation, or for a new one, the picked bot.
@@ -160,8 +186,8 @@ export function AutomationEditorSettingsSidebar({
           void openBotHomeTab(chatBot, { draft: sentence })
         }
       : null
-    return (
-      <aside className="flex w-[320px] shrink-0 flex-col overflow-auto border-l border-border/50 bg-muted/20 px-5 py-5 scrollbar-sleek">
+    return renderSidebar(
+      <>
         {targetPicker}
         {schedulePicker(
           t('automations.botTarget.when', 'When'),
@@ -213,87 +239,85 @@ export function AutomationEditorSettingsSidebar({
           }
           onChange={(bot) => onDraftChange((current) => ({ ...current, bot }))}
         />
-      </aside>
+      </>
     )
   }
-  return (
-    <aside className="flex w-[320px] shrink-0 flex-col overflow-auto border-l border-border/50 bg-muted/20 px-5 py-5 scrollbar-sleek">
-      <div className="flex flex-col">
-        <div className="mb-4 flex flex-col gap-5">
-          <Field
-            labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
-            label={t('auto.components.automations.AutomationEditorDialog.57b722cbba', 'Agent')}
-          >
-            <AutomationAgentLaunchPicker
-              draft={draft}
-              authority={launchAuthority}
-              workspace={
-                launchWorkspace ?? {
-                  kind: 'git-worktree',
-                  repoId: draft.projectId,
-                  worktreeId: draft.workspaceId || undefined
-                }
-              }
-              visibleAgents={visibleAgents}
-              settings={settings}
-              surface={surface}
-              chatSupported={chatSupported}
-              onDraftChange={onDraftChange}
-            />
-          </Field>
-        </div>
-        {destination ? (
-          <div className="mb-4">
-            <AutomationDestinationField
-              control={destination}
-              labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
-              hasBots={offeredBots.length > 0}
-            />
-          </div>
-        ) : null}
-        {targetPicker}
-        <div className="mb-4">
-          <AutomationWorkspaceField
+  return renderSidebar(
+    <div className="flex flex-col">
+      <div className="mb-4 flex flex-col gap-5">
+        <Field
+          labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
+          label={t('auto.components.automations.AutomationEditorDialog.57b722cbba', 'Agent')}
+        >
+          <AutomationAgentLaunchPicker
             draft={draft}
-            worktrees={worktrees}
-            repoMap={repoMap}
-            pickerTriggerClassName={pickerTriggerClassName}
+            authority={launchAuthority}
+            workspace={
+              launchWorkspace ?? {
+                kind: 'git-worktree',
+                repoId: draft.projectId,
+                worktreeId: draft.workspaceId || undefined
+              }
+            }
+            visibleAgents={visibleAgents}
+            settings={settings}
+            surface={surface}
+            chatSupported={chatSupported}
             onDraftChange={onDraftChange}
           />
-        </div>
+        </Field>
+      </div>
+      {destination ? (
         <div className="mb-4">
-          <AutomationSessionField draft={draft} onDraftChange={onDraftChange} />
+          <AutomationDestinationField
+            control={destination}
+            labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
+            hasBots={offeredBots.length > 0}
+          />
         </div>
-        {schedulePicker(
-          t('auto.components.automations.AutomationEditorDialog.c4b19094c2', 'Schedule')
-        )}
-        <div className="mb-4">
-          <AutomationMissedRunGraceField
+      ) : null}
+      {targetPicker}
+      <div className="mb-4">
+        <AutomationWorkspaceField
+          draft={draft}
+          worktrees={worktrees}
+          repoMap={repoMap}
+          pickerTriggerClassName={pickerTriggerClassName}
+          onDraftChange={onDraftChange}
+        />
+      </div>
+      <div className="mb-4">
+        <AutomationSessionField draft={draft} onDraftChange={onDraftChange} />
+      </div>
+      {schedulePicker(
+        t('auto.components.automations.AutomationEditorDialog.c4b19094c2', 'Schedule')
+      )}
+      <div className="mb-4">
+        <AutomationMissedRunGraceField
+          disabled={false}
+          draft={draft}
+          pickerTriggerClassName={pickerTriggerClassName}
+          onDraftChange={onDraftChange}
+        />
+      </div>
+      <div className="mb-4">
+        <div className="flex flex-col gap-5">
+          <AutomationPrecheckFields
             disabled={false}
             draft={draft}
             pickerTriggerClassName={pickerTriggerClassName}
             onDraftChange={onDraftChange}
           />
         </div>
-        <div className="mb-4">
-          <div className="flex flex-col gap-5">
-            <AutomationPrecheckFields
-              disabled={false}
-              draft={draft}
-              pickerTriggerClassName={pickerTriggerClassName}
-              onDraftChange={onDraftChange}
-            />
-          </div>
-        </div>
-        <AutomationSetupDecisionField
-          draft={draft}
-          repos={repos}
-          projectHostSetups={projectHostSetups}
-          yamlHooks={automationYamlHooksByRepoKey[getAutomationHooksCacheKey(draft.projectId)]}
-          onDraftChange={onDraftChange}
-          onSetupDecisionTouched={onSetupDecisionTouched}
-        />
       </div>
-    </aside>
+      <AutomationSetupDecisionField
+        draft={draft}
+        repos={repos}
+        projectHostSetups={projectHostSetups}
+        yamlHooks={automationYamlHooksByRepoKey[getAutomationHooksCacheKey(draft.projectId)]}
+        onDraftChange={onDraftChange}
+        onSetupDecisionTouched={onSetupDecisionTouched}
+      />
+    </div>
   )
 }

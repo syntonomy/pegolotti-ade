@@ -5,11 +5,11 @@ import { Plus, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { startBotSession } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botChatListView,
@@ -39,6 +39,7 @@ import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
 import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotChatsSkeleton } from './BotChatsSkeleton'
+import { startBotConversation } from './bot-session-open'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
@@ -68,18 +69,49 @@ function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
   )
 }
 
-export default function BotChatsPanel(): React.JSX.Element | null {
-  const workspaceId = useAppStore((s) => s.activeWorktreeId)
-  const bot = useBotForWorkspace(workspaceId)
-  return bot ? <BotChatsTab key={bot.id} bot={bot} /> : null
+type AssistantPanelProps = {
+  assistant?: Bot
+  guided?: boolean
+  onOpenConversation?: () => void
 }
 
-function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
+export default function BotChatsPanel({
+  assistant,
+  guided,
+  onOpenConversation
+}: AssistantPanelProps = {}): React.JSX.Element | null {
+  const workspaceId = useAppStore((s) => s.activeWorktreeId)
+  const workspaceBot = useBotForWorkspace(assistant ? null : workspaceId)
+  const bot = assistant ?? workspaceBot
+  return bot ? (
+    <BotChatsTab
+      key={bot.id}
+      bot={bot}
+      assistant={assistant}
+      guided={guided}
+      onOpenConversation={onOpenConversation}
+    />
+  ) : null
+}
+
+function BotChatsTab({
+  bot,
+  assistant,
+  guided = false,
+  onOpenConversation
+}: AssistantPanelProps & { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
   // Its server is down: the last read shows with its actions off until it's back.
   const offline = useBotHostOffline(bot.hostId)
-  const chats = useMemo(() => orderChatsTab(tree.chats), [tree.chats])
+  const chats = useMemo(
+    () => orderChatsTab(guided ? tree.chats.filter((chat) => !chat.run) : tree.chats),
+    [guided, tree.chats]
+  )
+  const activeSessionId = useAppStore((state) => {
+    const tab = assistant ? selectFrontTab(state) : null
+    return tab?.contentType === 'agent-session' ? tab.entityId : null
+  })
   // Its home's chats and runs, and each listed worker's own workspace.
   const stopWorkspaces = useMemo(
     () => [
@@ -131,54 +163,63 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
   const searching = query.trim() !== ''
   // A search lists the chats it found by their own words, then the workers it found by title.
   const chatHits = found.filter((hit) => hit.matches === null)
-  const workerHits = found.flatMap(({ chat, matches }) =>
-    matches
-      ? [...chat.running, ...chat.finished]
-          .filter((worker) => matches.has(worker.key))
-          .map((worker) => ({ chat, worker }))
-      : []
-  )
-  const newChat = (): void => {
-    void startBotSession(bot, { agent: bot.agent })
-      .then((sessionId) =>
-        activateAiVaultStructuredSession({
-          structuredSession: { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId), sessionId }
-        })
+  const workerHits = guided
+    ? []
+    : found.flatMap(({ chat, matches }) =>
+        matches
+          ? [...chat.running, ...chat.finished]
+              .filter((worker) => matches.has(worker.key))
+              .map((worker) => ({ chat, worker }))
+          : []
       )
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
+  const newChat = (): void => {
+    void startBotConversation(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   const newChatLabel = t('bots.chats.new', 'New chat')
+  const searchLabel = assistant
+    ? 'Rechercher une conversation'
+    : t('bots.chats.search', 'Search chats and workers')
   return (
     <BotUsageLimitStopsContext.Provider value={stopIndex}>
       <div
         tabIndex={-1}
-        className="@container scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2.5 pb-3 outline-none"
+        className={cn(
+          '@container scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2.5 pb-3 outline-none',
+          assistant && 'px-3 py-4'
+        )}
       >
         {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}
         {offline ? <OfflineHeader bot={bot} /> : null}
         <fieldset disabled={offline} className="contents">
-          <div className="flex items-center gap-1.5 px-0.5 pb-2">
+          <div
+            className={cn(
+              'flex items-center gap-1.5 px-0.5 pb-2',
+              assistant && 'flex-col items-stretch gap-2 pb-3'
+            )}
+          >
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder={t('bots.chats.search', 'Search chats and workers')}
-                aria-label={t('bots.chats.search', 'Search chats and workers')}
+                placeholder={searchLabel}
+                aria-label={searchLabel}
                 density="compact"
                 inset="leadingIcon"
               />
             </div>
-            <Button
-              variant="outline"
-              size="xs"
-              className="h-7"
-              aria-label={newChatLabel}
-              onClick={newChat}
-            >
-              <Plus />
-              <span className="@max-[240px]:hidden">{newChatLabel}</span>
-            </Button>
+            {!assistant && (
+              <Button
+                variant="outline"
+                size="xs"
+                className="h-7"
+                aria-label={newChatLabel}
+                onClick={newChat}
+              >
+                <Plus />
+                <span className="@max-[240px]:hidden">{newChatLabel}</span>
+              </Button>
+            )}
           </div>
           {chats.length === 0 && tree.state !== 'ready' ? (
             tree.state === 'loading' ? (
@@ -188,16 +229,21 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
             )
           ) : null}
           {searching && chatHits.length > 0 ? (
-            <div className={HEADING}>{t('bots.chats.title', 'Chats')}</div>
+            <div className={HEADING}>
+              {assistant ? 'Conversations' : t('bots.chats.title', 'Chats')}
+            </div>
           ) : null}
           {chatHits.map(({ chat }) => (
             <BotChatTreeGroup
               key={chat.chatId}
               bot={bot}
               chat={chat}
-              unfolded={searching ? null : unfolded.has(chat.chatId)}
+              unfolded={searching || guided ? null : unfolded.has(chat.chatId)}
               onFold={(open) => fold(chat.chatId, open)}
               loadMore={tree.loadMore}
+              selected={assistant ? activeSessionId === chat.chatId : undefined}
+              onOpenConversation={onOpenConversation}
+              homeLabel={assistant ? 'Conversation principale' : undefined}
             />
           ))}
           {workerHits.length > 0 ? (
@@ -215,7 +261,11 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
             </>
           ) : null}
           {noMatch ? (
-            <p className={NOTE}>{t('bots.chats.noMatch', 'No chats or workers match.')}</p>
+            <p className={NOTE}>
+              {guided
+                ? 'Aucune conversation trouvée.'
+                : t('bots.chats.noMatch', 'No chats or workers match.')}
+            </p>
           ) : null}
           {searchFailed ? (
             <p className={NOTE}>
@@ -228,7 +278,7 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
           {moreMatches > 0 ? (
             <p className={NOTE}>{botChatMoreMatchesNote(t, moreMatches)}</p>
           ) : null}
-          {onlyHome ? (
+          {onlyHome && !assistant ? (
             <p className={NOTE}>
               {t(
                 'bots.chats.empty',

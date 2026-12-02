@@ -39,6 +39,7 @@ import { prepareLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedProfileState } from './normalize-loaded-profile-state'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import { restorePegolottiAssistantAvailability } from './pegolotti-assistant-availability'
 import type { LoadedCohortMigrationOperations } from './loaded-cohort-migrations'
 
 type LoadedProfileState = PersistedState & {
@@ -53,6 +54,7 @@ type LoadedStateParsingOperationsRuntime = Pick<
   | 'githubCachePersistenceDisabled'
   | 'loadNeedsSave'
   | 'originalExperimentalNativeChat'
+  | 'pegolottiDesktop'
   | 'protectedSecrets'
   | 'storageAuthority'
   | 'terminalScrollbackSnapshotStorage'
@@ -221,6 +223,9 @@ export class LoadedStateParsingOperations {
       { repos, ...projectHostSetupCompatibility },
       this.runtime
     )
+    if (this.runtime.pegolottiDesktop && restorePegolottiAssistantAvailability(result)) {
+      this.runtime.loadNeedsSave = true
+    }
 
     const folderScopeConnectionMigration = backfillFolderScopeConnectionIds({
       ...result,

@@ -86,6 +86,7 @@ import type {
 } from './api/workspaces/workspace-port-api'
 import type { LinkPreviewApi } from './api/link-preview/link-preview-api'
 import type { WorkspaceSessionApi } from './api/workspaces/workspace-session-api'
+import type { PegolottiApi } from './api/pegolotti-api'
 import type {
   FolderWorkspacesApi,
   SparsePresetsApi,
@@ -97,6 +98,7 @@ type Merged<T> = { [K in keyof T]: T[K] }
 
 export type PreloadApi = {
   app: AppApi
+  pegolotti?: PegolottiApi
   orcaProfiles: OrcaProfileApi
   platform: PlatformApi
   e2e: E2EApi

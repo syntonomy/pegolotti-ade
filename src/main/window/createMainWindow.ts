@@ -2,6 +2,7 @@ import { app, BrowserWindow, nativeTheme, powerMonitor, screen } from 'electron'
 import { release } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import desktopProduct from '../../../resources/pegolotti/product.json'
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
@@ -129,7 +130,7 @@ export function createMainWindow(
     ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
-    title: opts?.title ?? 'Orca',
+    title: opts?.title ?? desktopProduct.displayName,
     show: false,
     // Deliver the app-activating click on macOS instead of requiring a second click.
     acceptFirstMouse: true,
@@ -138,7 +139,7 @@ export function createMainWindow(
     ...windowMaterialOptions(
       windowMaterial,
       process.platform,
-      nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
+      nativeTheme.shouldUseDarkColors ? '#0b2030' : '#f5f7f8'
     ),
     // Keep macOS traffic lights inset; hide Windows native chrome to avoid duplicate titlebars.
     titleBarStyle:

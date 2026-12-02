@@ -41,7 +41,7 @@ export function EmulatorPaneToolbar({
 
   return (
     <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-      <Smartphone className="size-4 shrink-0 text-primary" />
+      <Smartphone className="size-4 shrink-0 text-primary-text" />
       <span className="truncate font-medium">{displayName}</span>
       <span
         className={cn(

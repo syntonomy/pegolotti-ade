@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 2,
+  "execution": "data",
+  "id": "pegolotti-recettes",
+  "name": "Carte et recettes",
+  "version": "1.0.0",
+  "description": "Consultez la carte, les fiches techniques, les quantités et leurs sources archivées.",
+  "engines": { "orca": ">=1.4.246" },
+  "capabilities": []
+}

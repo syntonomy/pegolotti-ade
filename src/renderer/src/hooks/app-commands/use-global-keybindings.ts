@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readPegolottiWorkspaceToolsEnabled } from '@/app-shell/use-pegolotti-expert-mode'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
@@ -81,16 +82,19 @@ export function useGlobalKeybindings(args: {
       ...shortcutStateRef.current,
       activeWorktreeId: useAppStore.getState().activeWorktreeId
     })
-    const unregisterAppCommandDispatcher = registerAppCommandDispatcher((actionId, source) =>
-      (
+    const unregisterAppCommandDispatcher = registerAppCommandDispatcher((actionId, source) => {
+      if (actionId !== 'view.plugins' && !readPegolottiWorkspaceToolsEnabled()) {
+        return false
+      }
+      return (
         createAppCommandHandlers(
           readShortcutState(),
           undefined,
           'app',
           source === 'plugin-host'
-        ).get(actionId) ?? (() => false)
-      )()
-    )
+        ).get(actionId)?.() ?? false
+      )
+    })
 
     const dispatchShortcutInput = (input: ShortcutDispatchInput): void => {
       const state = readShortcutState()
@@ -140,7 +144,9 @@ export function useGlobalKeybindings(args: {
         })
       }
 
-      const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)
+      const showWorkspaceTools = readPegolottiWorkspaceToolsEnabled()
+      const canRevealRightSidebar =
+        showWorkspaceTools && !creationLayoutActive && canShowRightSidebarForView(activeView)
 
       if (matchShortcut('sidebar.search.toggle') && canRevealRightSidebar) {
         // Find in Folder uses the selected folder as an include pattern.
@@ -201,10 +207,12 @@ export function useGlobalKeybindings(args: {
       const targetYields = (actionId?: KeybindingActionId): boolean =>
         globalShortcutTargetYields(input, shortcutPlatform, keybindings, matchOptions, actionId)
       const matchAppShortcut = (actionId: KeybindingActionId): boolean =>
-        matchShortcut(actionId) && !targetYields(actionId)
+        (showWorkspaceTools || actionId === 'view.plugins') &&
+        matchShortcut(actionId) &&
+        !targetYields(actionId)
 
       // Reviewed plugin chords beat built-in defaults; in a terminal they follow the terminal shortcut policy like built-ins.
-      if (!targetYields()) {
+      if (showWorkspaceTools && !targetYields()) {
         const pluginCommand = findPluginCommandForKeybinding(
           pluginCommands,
           input,

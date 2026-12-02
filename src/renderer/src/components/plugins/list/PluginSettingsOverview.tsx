@@ -7,10 +7,12 @@ import type { PluginPageNavigation } from '../state/use-plugin-page-navigation'
 
 type PluginSettingsOverviewProps = {
   featureEnabled: boolean
+  guided?: boolean
   settingsError: string | null
   loading: boolean
   error: string | null
   plugins: PluginHostListEntry[]
+  isVerifiedCommercialPackage?: (plugin: PluginHostListEntry | null) => boolean
   busyPluginKeys: ReadonlySet<string>
   /** Records a review decision made on the plugin's page. */
   onConsent: (
@@ -31,10 +33,12 @@ type PluginSettingsOverviewProps = {
 
 export function PluginSettingsOverview({
   featureEnabled,
+  guided,
   settingsError,
   loading,
   error,
   plugins,
+  isVerifiedCommercialPackage,
   busyPluginKeys,
   onConsent,
   handlers,
@@ -53,7 +57,9 @@ export function PluginSettingsOverview({
       {settingsError ? <p className="text-xs text-destructive">{settingsError}</p> : null}
       {featureEnabled ? (
         <PluginManager
+          guided={guided}
           plugins={plugins}
+          isVerifiedCommercialPackage={isVerifiedCommercialPackage}
           pluginsLoading={loading}
           pluginsError={error}
           busyPluginKeys={busyPluginKeys}

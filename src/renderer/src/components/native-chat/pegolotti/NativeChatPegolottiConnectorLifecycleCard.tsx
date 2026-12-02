@@ -1,0 +1,56 @@
+import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
+import { PegolottiConnectorLifecycle } from '@/components/pegolotti/PegolottiConnectorLifecycle'
+import { Card, CardContent } from '@/components/ui/card'
+import { useAppStore } from '@/store'
+import { useState } from 'react'
+import type { PegolottiConnectorLifecycleChatCard } from '../../../../../shared/pegolotti-connector-lifecycle-chat'
+
+type Api = Parameters<typeof PegolottiConnectorLifecycle>[0]['api']
+
+export function NativeChatPegolottiConnectorLifecycleCard({
+  result,
+  api
+}: {
+  result: PegolottiConnectorLifecycleChatCard
+  api: Api
+}): React.JSX.Element | null {
+  const visible = useAppStore(
+    ({ activeOrcaProfileId, orcaProfileSwitching }) =>
+      !orcaProfileSwitching && activeOrcaProfileId === result.profileId
+  )
+  const { expertMode } = usePegolottiExpertMode()
+  const [outcome, setOutcome] = useState<'archived' | 'restored' | null>(null)
+  if (!visible) {
+    return null
+  }
+  const archived = result.expected.status === 'archived'
+  const canOpen = result.action === 'archiver' || archived || expertMode
+  return (
+    <Card className="gap-0 border-border py-0 shadow-none">
+      <CardContent className="space-y-2 px-4 py-3">
+        <h2 className="text-sm font-semibold wrap-anywhere">{result.supplierName}</h2>
+        {outcome ? (
+          <p role="status" className="text-sm">
+            {outcome === 'archived' ? 'Connecteur archivé.' : 'Version précédente rétablie.'}
+          </p>
+        ) : canOpen ? (
+          <PegolottiConnectorLifecycle
+            api={api}
+            supplier={{
+              id: result.supplierId,
+              name: result.supplierName,
+              connectorArchived: archived
+            }}
+            expertMode={expertMode}
+            onArchived={setOutcome}
+            proposal={result}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Le retour à une version précédente est disponible en mode Expert.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

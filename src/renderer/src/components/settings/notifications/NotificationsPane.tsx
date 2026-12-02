@@ -13,6 +13,7 @@ import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
 import { sendNotificationSettingsTestNotification } from '@/components/notifications/notification-test-delivery'
 import { useTranslate } from '@/i18n/use-translate'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
 
 type NotificationVolumeDraftState = {
   sourceVolume: number
@@ -45,6 +46,7 @@ export function NotificationsPane({
   updateSettings
 }: NotificationsPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const guided = isPegolottiGuided(settings)
   const notificationSettings = settings.notifications
   const notificationSettingsRef = useRef(notificationSettings)
   const [macPermissionState, setMacPermissionState] = useMacNotificationPermissionState(
@@ -137,10 +139,14 @@ export function NotificationsPane({
         <NotificationSettingToggle
           icon={<Bot className="size-4" />}
           label={t('auto.components.settings.NotificationsPane.0acae1066d', 'Agent task complete')}
-          description={t(
-            'auto.components.settings.NotificationsPane.55f901a59b',
-            'A coding agent finishes and becomes idle.'
-          )}
+          description={
+            guided
+              ? t('settings.pegolotti.notifications.finished', 'An assistant finishes its work.')
+              : t(
+                  'auto.components.settings.NotificationsPane.55f901a59b',
+                  'A coding agent finishes and becomes idle.'
+                )
+          }
           checked={notificationSettings.agentTaskComplete}
           disabled={!notificationSettings.enabled}
           onToggle={() =>
@@ -153,10 +159,17 @@ export function NotificationsPane({
         <NotificationSettingToggle
           icon={<MessageCircleQuestion className="size-4" />}
           label={t('auto.components.settings.NotificationsPane.05f5c5ab50', 'Agent needs input')}
-          description={t(
-            'auto.components.settings.NotificationsPane.e1b1724793',
-            'A coding agent asks for permission or has a question.'
-          )}
+          description={
+            guided
+              ? t(
+                  'settings.pegolotti.notifications.needsInput',
+                  'An assistant asks a question or needs permission.'
+                )
+              : t(
+                  'auto.components.settings.NotificationsPane.e1b1724793',
+                  'A coding agent asks for permission or has a question.'
+                )
+          }
           checked={notificationSettings.agentNeedsInput}
           disabled={!notificationSettings.enabled}
           onToggle={() =>
@@ -166,58 +179,62 @@ export function NotificationsPane({
           }
         />
 
-        <NotificationSettingToggle
-          icon={<Siren className="size-4" />}
-          label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}
-          description={t(
-            'auto.components.settings.NotificationsPane.b6fc369244',
-            'A background terminal emits a bell character.'
-          )}
-          checked={notificationSettings.terminalBell}
-          disabled={!notificationSettings.enabled}
-          onToggle={() =>
-            void updateNotificationSettings({
-              terminalBell: !notificationSettings.terminalBell
-            })
-          }
-        />
+        {!guided ? (
+          <>
+            <NotificationSettingToggle
+              icon={<Siren className="size-4" />}
+              label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}
+              description={t(
+                'auto.components.settings.NotificationsPane.b6fc369244',
+                'A background terminal emits a bell character.'
+              )}
+              checked={notificationSettings.terminalBell}
+              disabled={!notificationSettings.enabled}
+              onToggle={() =>
+                void updateNotificationSettings({
+                  terminalBell: !notificationSettings.terminalBell
+                })
+              }
+            />
 
-        <NotificationHostToggles
-          mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}
-          disabled={!notificationSettings.enabled}
-          onChange={(hostIds, muted) =>
-            void updateNotificationSettings({
-              mutedNotificationSourceIds: muted
-                ? [
-                    ...new Set([
-                      ...notificationSettingsRef.current.mutedNotificationSourceIds,
-                      ...hostIds
-                    ])
-                  ]
-                : notificationSettingsRef.current.mutedNotificationSourceIds.filter(
-                    (id) => !hostIds.includes(id)
-                  )
-            })
-          }
-        />
+            <NotificationHostToggles
+              mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}
+              disabled={!notificationSettings.enabled}
+              onChange={(hostIds, muted) =>
+                void updateNotificationSettings({
+                  mutedNotificationSourceIds: muted
+                    ? [
+                        ...new Set([
+                          ...notificationSettingsRef.current.mutedNotificationSourceIds,
+                          ...hostIds
+                        ])
+                      ]
+                    : notificationSettingsRef.current.mutedNotificationSourceIds.filter(
+                        (id) => !hostIds.includes(id)
+                      )
+                })
+              }
+            />
 
-        <NotificationSettingToggle
-          icon={<EyeOff className="size-4" />}
-          label={t(
-            'auto.components.settings.NotificationsPane.3b77513cd0',
-            'Notify about hidden workspaces'
-          )}
-          description={t(
-            'auto.components.settings.NotificationsPane.e4b5e909ff',
-            "When off, workspaces hidden by a Hide switch in the sidebar's Filters menu show no unread dot and send no notifications to this computer or your phone."
-          )}
-          checked={notificationSettings.notifyHiddenWorkspaces}
-          onToggle={() =>
-            void updateNotificationSettings({
-              notifyHiddenWorkspaces: !notificationSettings.notifyHiddenWorkspaces
-            })
-          }
-        />
+            <NotificationSettingToggle
+              icon={<EyeOff className="size-4" />}
+              label={t(
+                'auto.components.settings.NotificationsPane.3b77513cd0',
+                'Notify about hidden workspaces'
+              )}
+              description={t(
+                'auto.components.settings.NotificationsPane.e4b5e909ff',
+                "When off, workspaces hidden by a Hide switch in the sidebar's Filters menu show no unread dot and send no notifications to this computer or your phone."
+              )}
+              checked={notificationSettings.notifyHiddenWorkspaces}
+              onToggle={() =>
+                void updateNotificationSettings({
+                  notifyHiddenWorkspaces: !notificationSettings.notifyHiddenWorkspaces
+                })
+              }
+            />
+          </>
+        ) : null}
 
         <NotificationSoundSection
           notificationSettings={notificationSettings}
@@ -228,23 +245,25 @@ export function NotificationsPane({
           onUpdateNotificationSettings={updateNotificationSettings}
         />
 
-        <NotificationSettingToggle
-          label={t(
-            'auto.components.settings.NotificationsPane.badd7ed4cf',
-            'Suppress while focused'
-          )}
-          description={t(
-            'auto.components.settings.NotificationsPane.2772d2f257',
-            'Skip notifications when the triggering worktree is already visible.'
-          )}
-          checked={notificationSettings.suppressWhenFocused}
-          disabled={!notificationSettings.enabled}
-          onToggle={() =>
-            void updateNotificationSettings({
-              suppressWhenFocused: !notificationSettings.suppressWhenFocused
-            })
-          }
-        />
+        {guided ? null : (
+          <NotificationSettingToggle
+            label={t(
+              'auto.components.settings.NotificationsPane.badd7ed4cf',
+              'Suppress while focused'
+            )}
+            description={t(
+              'auto.components.settings.NotificationsPane.2772d2f257',
+              'Skip notifications when the triggering worktree is already visible.'
+            )}
+            checked={notificationSettings.suppressWhenFocused}
+            disabled={!notificationSettings.enabled}
+            onToggle={() =>
+              void updateNotificationSettings({
+                suppressWhenFocused: !notificationSettings.suppressWhenFocused
+              })
+            }
+          />
+        )}
 
         <div data-settings-row="" className="flex flex-wrap items-center gap-2 py-2">
           <Button

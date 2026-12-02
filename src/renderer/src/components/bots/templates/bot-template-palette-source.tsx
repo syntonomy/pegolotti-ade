@@ -20,11 +20,15 @@ export function useBotTemplatePaletteSource({
 }): PaletteExtraSource | null {
   const t = useTranslate()
   const shown = useBotsEnabled()
+  const isPegolotti = Boolean(window.api?.pegolotti)
   const results = useMemo((): PaletteExtraResult[] => {
     if (!shown || !visible || !query.trim()) {
       return []
     }
     return BOT_TEMPLATES.flatMap((template, order): PaletteExtraResult[] => {
+      if (!isPegolotti && template.category === 'pegolotti') {
+        return []
+      }
       const id = `bot-template:${template.id}`
       const match = matchPaletteExtraFields(
         id,
@@ -51,7 +55,7 @@ export function useBotTemplatePaletteSource({
           ]
         : []
     })
-  }, [query, shown, t, visible])
+  }, [isPegolotti, query, shown, t, visible])
   return useMemo(
     () =>
       shown

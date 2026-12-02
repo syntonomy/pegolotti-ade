@@ -35,6 +35,8 @@ export function useNativeChatTranscriptSlots({
   liveLine: NativeChatLiveLine | null
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
+  const showPegolottiSupplierCards =
+    visualOwner?.target.kind === 'local' && Boolean(window.api?.pegolotti)
   const workers = useNativeChatWorkers()
   const imageSources = visualOwner
     ? nativeChatVisualMarkdownImageSources
@@ -100,6 +102,7 @@ export function useNativeChatTranscriptSlots({
         turnStatuses,
         turnDiffs,
         openedPullRequests,
+        showPegolottiSupplierCards,
         expandedTurnKeys,
         isWorking,
         lifecycleWorking,
@@ -119,6 +122,7 @@ export function useNativeChatTranscriptSlots({
       liveTurnKey,
       messages,
       openedPullRequests,
+      showPegolottiSupplierCards,
       receipts,
       subagentHeads,
       turnDiffs,

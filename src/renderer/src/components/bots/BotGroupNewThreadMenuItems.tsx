@@ -10,7 +10,13 @@ import { BotGroupFaces } from './BotGroupFaces'
 import { botErrorMessage } from './bot-presentation'
 
 /** The + menu's first item in a group's home, as New Home Chat leads a bot's: a new thread. */
-export function BotGroupNewThreadMenuItems({ group }: { group: BotGroup }): React.JSX.Element {
+export function BotGroupNewThreadMenuItems({
+  group,
+  guided = false
+}: {
+  group: BotGroup
+  guided?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots()
   const members = group.members.flatMap(
@@ -30,11 +36,15 @@ export function BotGroupNewThreadMenuItems({ group }: { group: BotGroup }): Reac
         className={members.length > 1 ? 'h-3 w-5' : 'size-3'}
       />
       <span className="min-w-0 flex-1 truncate">
-        {t('bots.groups.newThread', 'New thread in {{name}}', { name: group.name })}
+        {guided
+          ? 'Nouvelle discussion'
+          : t('bots.groups.newThread', 'New thread in {{name}}', { name: group.name })}
       </span>
-      <span className="font-normal text-muted-foreground">
-        {t('bots.groups.newThreadHint', 'starts fresh')}
-      </span>
+      {!guided && (
+        <span className="font-normal text-muted-foreground">
+          {t('bots.groups.newThreadHint', 'starts fresh')}
+        </span>
+      )}
     </DropdownMenuItem>
   )
 }

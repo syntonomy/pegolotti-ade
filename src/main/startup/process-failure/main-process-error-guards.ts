@@ -99,7 +99,37 @@ export function recordFatalMainProcessError(kind: FatalMainProcessErrorKind, err
   }
 }
 
-type StdioStream = Pick<NodeJS.WritableStream, 'on'>
+type StdioStream = Pick<NodeJS.WritableStream, 'on'> & Partial<Pick<NodeJS.WritableStream, 'write'>>
+type StdioWriteCallback = (error?: Error | null) => void
+const guardedStdio = new WeakSet<StdioStream>()
+
+function guardStdioWrite(stream: StdioStream, report: (error: unknown) => void): void {
+  const write = stream.write?.bind(stream)
+  if (!write) {
+    return
+  }
+  stream.write = (
+    chunk: string | Uint8Array,
+    encoding?: BufferEncoding | StdioWriteCallback,
+    callback?: StdioWriteCallback
+  ): boolean => {
+    const onWritten = typeof encoding === 'function' ? encoding : callback
+    try {
+      return typeof chunk === 'string' && typeof encoding === 'string'
+        ? write(chunk, encoding, onWritten)
+        : write(chunk, onWritten)
+    } catch (error) {
+      if (readErrorProperty(error, 'code') !== 'EPIPE') {
+        throw error
+      }
+      report(error)
+      if (onWritten) {
+        process.nextTick(onWritten, error instanceof Error ? error : new Error('write EPIPE'))
+      }
+      return false
+    }
+  }
+}
 
 /** Console output is diagnostic only; a dead terminal or full log volume must not fault main. */
 export function installStdioWriteErrorSink(
@@ -109,10 +139,12 @@ export function installStdioWriteErrorSink(
   ]
 ): void {
   for (const [streamName, stream] of streams) {
+    if (!stream || guardedStdio.has(stream)) {
+      continue
+    }
+    guardedStdio.add(stream)
     let failed = false
-    // Node re-emits a failed sync write as an async 'error' event; console swallows only the first.
-    // Stdio retries at most once per event-loop turn, so output resumes once space frees up.
-    stream?.on('error', (error: unknown) => {
+    const report = (error: unknown): void => {
       if (failed) {
         return
       }
@@ -128,7 +160,10 @@ export function installStdioWriteErrorSink(
       } catch {
         // The log volume that failed may also hold the trace.
       }
-    })
+    }
+    // Node can report a disconnected stdio pipe by throwing or by emitting a stream error.
+    stream.on('error', report)
+    guardStdioWrite(stream, report)
   }
 }
 

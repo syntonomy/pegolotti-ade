@@ -13,7 +13,7 @@ export function PluginsSectionDescription({ text }: { text: string }): React.JSX
         <span className="ml-2">
           {t(
             'auto.components.plugins.list.PluginsSectionDescription.openWith',
-            'Open with (except while typing in an Orca text field)'
+            'Keyboard shortcut. Available outside text fields.'
           )}{' '}
           <ShortcutKeyCombo
             keys={shortcut.keys}

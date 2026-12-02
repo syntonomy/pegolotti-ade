@@ -8,6 +8,18 @@ export const PRIVACY_SETTING_ANCHORS = {
   diagnostics: 'privacy-diagnostics'
 } as const
 
+export const getPegolottiDiagnosticsSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: PRIVACY_SETTING_ANCHORS.diagnostics,
+    title: translate('settings.pegolotti.diagnostics.title', 'Diagnostics'),
+    description: translate(
+      'settings.pegolotti.diagnostics.description',
+      'Create and review a redacted diagnostic file on this computer.'
+    ),
+    keywords: ['diagnostic', 'support']
+  }
+])
+
 export const getPrivacyPaneSearchEntries = createLocalizedCatalog(() => [
   {
     targetSectionId: PRIVACY_SETTING_ANCHORS.overview,

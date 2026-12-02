@@ -17,6 +17,7 @@ import {
 import { saveOrcaAutomation } from './automation-orca-save'
 import { botTargetError, saveBotAutomation } from './automation-bot-save'
 import type { AutomationSaveContext } from './automation-save-context'
+import { saveSupplierAutomation } from './automation-supplier-save'
 
 /** Validates editor input then runs the Orca save transaction. */
 export function createAutomationSaveAction(context: AutomationSaveContext) {
@@ -48,6 +49,7 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
       return
     }
     if (
+      !draft.action &&
       !botTarget &&
       ((targetEdited &&
         (!draft.projectId || (draft.workspaceMode === 'existing' && !draft.workspaceId))) ||
@@ -87,6 +89,25 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
           'Enter a valid advanced schedule before saving.'
         )
       )
+      return
+    }
+    if (draft.action) {
+      setEditorNotice(null)
+      setIsSaving(true)
+      try {
+        await saveSupplierAutomation(context, draft.action, { hour, minute, now, scheduleEdited })
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : translate(
+                'auto.components.automations.AutomationsPage.b11170a008',
+                'Failed to save automation.'
+              )
+        )
+      } finally {
+        setIsSaving(false)
+      }
       return
     }
     if (botTarget) {

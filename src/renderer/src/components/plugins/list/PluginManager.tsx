@@ -61,6 +61,8 @@ export function cappedPluginRows(rows: readonly PluginListEntry[]): PluginListEn
 
 type PluginManagerProps = {
   plugins: readonly PluginHostListEntry[]
+  isVerifiedCommercialPackage?: (plugin: PluginHostListEntry | null) => boolean
+  guided?: boolean
   pluginsLoading: boolean
   pluginsError: string | null
   busyPluginKeys: ReadonlySet<string>
@@ -83,6 +85,8 @@ type PluginManagerProps = {
 
 export function PluginManager({
   plugins,
+  isVerifiedCommercialPackage,
+  guided = false,
   pluginsLoading,
   pluginsError,
   busyPluginKeys,
@@ -102,14 +106,16 @@ export function PluginManager({
   const [chosenTab, setTab] = useState<PluginCatalogFilter>('all')
   const [listFilter, setListFilter] = useState<PluginListFilter>(NO_PLUGIN_LIST_FILTER)
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set())
-  const { openKey, open, back } = page
-  usePluginBrowseRequest({ page, setTab, setSearch, setListFilter })
-  const catalog = usePluginCatalog({ onRefreshInstalled, onOpenRequested: open })
+  const { open, back } = page
+  const openKey =
+    guided && !plugins.some((plugin) => plugin.pluginKey === page.openKey) ? null : page.openKey
+  usePluginBrowseRequest({ page, setTab, setSearch, setListFilter }, !guided)
+  const catalog = usePluginCatalog({ enabled: !guided, onRefreshInstalled, onOpenRequested: open })
   // Why: an install counts as from a link only while the page that link opened is showing.
   const [linkedKey, setLinkedKey] = useState<string | null>(null)
   const installLink = usePluginInstallLink({
     sources: catalog.sources,
-    loading: catalog.loading,
+    loading: guided || catalog.loading,
     loadMarketplaceData: catalog.loadMarketplaceData,
     open: (pluginKey) => {
       setLinkedKey(pluginKey)
@@ -118,7 +124,7 @@ export function PluginManager({
   })
   const openEntry = (pluginKey: string): void => {
     open(pluginKey)
-    if (plugins.find((plugin) => plugin.pluginKey === pluginKey)?.hasWorker) {
+    if (!guided && plugins.find((plugin) => plugin.pluginKey === pluginKey)?.hasWorker) {
       onShowLogs(pluginKey)
     }
   }
@@ -146,12 +152,13 @@ export function PluginManager({
   const narrowed = Boolean(query) || filterSize > 0
   const matches = (entry: PluginListEntry): boolean =>
     matchesPluginSearch(entry, query) && matchesPluginFilter(entry, listFilter)
-  const installed = entries.installed.filter(matches)
   const updates = entries.installed.filter((entry) => entry.updateVersion)
   // Why: once the last update lands the Updates filter is gone, so the list falls back to Installed.
   const filter: PluginCatalogFilter =
-    chosenTab === 'updates' && updates.length === 0 ? 'installed' : chosenTab
-  const visibleInstalled = filter === 'updates' ? updates.filter(matches) : installed
+    guided || (chosenTab === 'updates' && updates.length === 0) ? 'installed' : chosenTab
+  const visibleInstalled = guided
+    ? entries.installed
+    : (filter === 'updates' ? updates : entries.installed).filter(matches)
   const capped = (groupId: string, rows: PluginListEntry[]): PluginListEntry[] =>
     narrowed || expandedGroups.has(groupId) ? rows : cappedPluginRows(rows)
   const showAll = (groupId: string) => () =>
@@ -159,11 +166,14 @@ export function PluginManager({
   const listedInCatalog = (entry: PluginListEntry): boolean =>
     catalog.sources.some((source) => source.id === entry.listing?.marketplaceSourceId)
   // Why: dev folders, local installs and bundled plugins have no catalog card to carry their switch.
-  const uncataloged = catalog.loading ? [] : installed.filter((entry) => !listedInCatalog(entry))
+  const uncataloged = catalog.loading
+    ? []
+    : visibleInstalled.filter((entry) => !listedInCatalog(entry))
   const catalogInstalled = filter === 'available' ? [] : entries.installed
   const updateDialog = usePluginUpdateDialog()
   const rowHandlers: InstalledRowHandlers = {
     ...handlers,
+    guided,
     onOpen: openEntry,
     onViewLogs: openEntry,
     onCheckUpdate: (entry) => updateDialog.open([entry])
@@ -175,7 +185,8 @@ export function PluginManager({
     orcaVersion,
     refreshing: catalog.refreshBusy,
     installedHandlers: rowHandlers,
-    busyPluginKeys
+    busyPluginKeys,
+    isVerifiedCommercialPackage
   }
   const visibleCatalogCount = [
     ...entries.available,
@@ -220,7 +231,7 @@ export function PluginManager({
         />
       }
     />
-  ) : filter === 'all' ? (
+  ) : guided && visibleInstalled.length === 0 ? null : filter === 'all' ? (
     uncataloged.length > 0 ? (
       <PluginListGroup
         layout="grid"
@@ -253,10 +264,8 @@ export function PluginManager({
     </PluginListGroup>
   )
 
-  const openedEntry = openKey
-    ? [...entries.installed, ...entries.available].find((entry) => entry.pluginKey === openKey)
-    : null
-  const dialogs = (
+  const openedEntry = openKey ? allEntries.find((entry) => entry.pluginKey === openKey) : null
+  const dialogs = guided ? null : (
     <>
       <PluginUpdateAllDialog
         key={updateDialog.opens}
@@ -293,6 +302,7 @@ export function PluginManager({
         <PluginDetailPage
           key={openedEntry.pluginKey}
           entry={openedEntry}
+          verifiedCommercialPackage={isVerifiedCommercialPackage?.(openedEntry.installed)}
           busy={busyPluginKeys.has(openedEntry.pluginKey)}
           orcaVersion={orcaVersion}
           logsState={logsByPlugin[openedEntry.pluginKey]}
@@ -310,6 +320,10 @@ export function PluginManager({
         {dialogs}
       </>
     )
+  }
+
+  if (guided) {
+    return <div className="@container/plugin-catalog">{installedGroup}</div>
   }
 
   return (

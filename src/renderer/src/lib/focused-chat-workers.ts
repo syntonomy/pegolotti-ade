@@ -6,6 +6,7 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isStructuredTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
@@ -26,9 +27,24 @@ export function selectFocusedTab(state: AppState, worktreeId: string | null): Ta
 }
 
 /** The native chat in the workspace's focused tab group, if that group shows one. */
-export function selectFocusedChatTab(state: AppState, worktreeId: string | null): Tab | null {
+export function selectFocusedChatTab(
+  state: AppState,
+  worktreeId: string | null,
+  scope?: FocusedChatWorkerScope
+): Tab | null {
   const tab = selectFocusedTab(state, worktreeId)
-  return tab && isStructuredTab(tab) ? tab : null
+  if (!tab || !isStructuredTab(tab)) {
+    return null
+  }
+  if (!scope) {
+    return tab
+  }
+  return state.activeOrcaProfileId === scope.profileId &&
+    !state.orcaProfileSwitching &&
+    tab.worktreeId === scope.worktreeId &&
+    structuredAgentSessionOwnerForTab(state, tab) === scope.hostId
+    ? tab
+    : null
 }
 
 export type FocusedChatWorkers = {
@@ -37,9 +53,24 @@ export type FocusedChatWorkers = {
   workers: readonly OrchestrationSessionWorker[]
 }
 
+export type FocusedChatWorkerScope = {
+  profileId: string
+  worktreeId: string
+  hostId: ExecutionHostId
+}
+
 /** The focused chat's workers, read through the shared per-chat feed. */
-export function useFocusedChatWorkers(visible: boolean): FocusedChatWorkers {
-  const tab = useAppStore((state) => selectFocusedChatTab(state, state.activeWorktreeId))
+export function useFocusedChatWorkers(
+  visible: boolean,
+  scope?: FocusedChatWorkerScope
+): FocusedChatWorkers {
+  const tab = useAppStore((state) =>
+    selectFocusedChatTab(
+      state,
+      scope ? (state.activeWorkspaceKey ?? state.activeWorktreeId) : state.activeWorktreeId,
+      scope
+    )
+  )
   const owner = useAppStore((state) => (tab ? structuredAgentSessionOwnerForTab(state, tab) : null))
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner) ?? LOCAL, [owner])
   const sessionId = tab?.entityId ?? null

@@ -2,6 +2,7 @@ import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import type { PegolottiLiveSupplierId } from '../../pegolotti'
 
 export type AutomationRunStatus =
   | 'pending'
@@ -15,6 +16,15 @@ export type AutomationRunStatus =
   | 'dispatch_failed'
 
 export type AutomationRunTrigger = 'scheduled' | 'manual' | 'event'
+
+export type SupplierCollectionRunSummary = {
+  supplierId: PegolottiLiveSupplierId
+  priceCount: number | null
+  priceChanges: number | null
+  invoiceCount: number | null
+  status?: 'done' | 'partial' | 'failed' | 'needs_login' | 'interrupted'
+  finishedAt?: number | null
+}
 
 /** Statuses a run can never leave; only these are safe to evict from history. */
 /**
@@ -113,6 +123,7 @@ export type AutomationPrecheckResult = {
 export type AutomationRun = {
   id: string
   automationId: string
+  supplierCollection?: SupplierCollectionRunSummary
   runContext?: WorkspaceRunContext | null
   sourceContext?: TaskSourceContext | null
   title: string
@@ -177,6 +188,7 @@ export type AutomationRunsPage = {
 
 export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
   runId: string
+  supplierCollection?: SupplierCollectionRunSummary
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
   status: AutomationRunStatus

@@ -10,9 +10,42 @@ const REPO_ROOT = join(import.meta.dirname, '../../..', '..')
 
 const require = createRequire(import.meta.url)
 const electronBuilderConfig = require('../../../electron-builder.config.cjs')
-const { copyFiles, FileMatcher } = require('app-builder-lib/out/fileMatcher')
+const { copyFiles, FileMatcher, getMainFileMatchers } = require('app-builder-lib/out/fileMatcher')
 
 describe('electron-builder config', () => {
+  it('excludes worktree backups and machine-local endpoints from the Windows app payload', () => {
+    const output = join(REPO_ROOT, 'dist')
+    const packager = {
+      info: {
+        projectDir: REPO_ROOT,
+        buildResourcesDir: 'resources/build',
+        config: electronBuilderConfig,
+        debugLogger: { isEnabled: false }
+      }
+    }
+    const [matcher] = getMainFileMatchers(
+      REPO_ROOT,
+      output,
+      (value) => value,
+      electronBuilderConfig.win,
+      packager,
+      output,
+      false
+    )
+    const filter = matcher.createFilter()
+    const contains = (file) => filter(join(REPO_ROOT, file), { isDirectory: () => false })
+    expect(contains('out/main/index.js')).toBe(true)
+    expect(
+      [
+        'tmp/rollback/main/index.js',
+        '.tmp/profile/settings.json',
+        'agent-hooks/endpoint.json',
+        '.context/diagnostic.json',
+        '.mcp.json'
+      ].filter(contains)
+    ).toEqual([])
+  })
+
   // Bundled agent-browser answered "No skills found" because only its binary shipped (#17705).
   const hostBuilderPlatform = { darwin: 'mac', linux: 'linux', win32: 'win' }[process.platform]
   it.runIf(hostBuilderPlatform)(

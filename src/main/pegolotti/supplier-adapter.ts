@@ -1,0 +1,226 @@
+import {
+  isPegolottiLiveSupplierId,
+  PEGOLOTTI_SUPPLIER_CONNECTOR_CONTRACT,
+  type PegolottiInvoice,
+  type PegolottiInvoiceAnalysis,
+  type PegolottiOrder,
+  type PegolottiPrice,
+  type PegolottiSupplier,
+  type PegolottiSupplierConnector,
+  type PegolottiSupplierDirectoryEntry
+} from '../../shared/pegolotti'
+import type { SupplierPdfDownload } from './supplier-invoice-downloads'
+import type { PegolottiCartExpectation } from './supplier-cart-expectation'
+import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
+import type { SupplierPortalPreview } from './supplier-catalogue-preview'
+import type {
+  PegolottiCartChange,
+  PegolottiCataloguePartialReason,
+  PegolottiCatalogueProduct,
+  PegolottiSupplierCart,
+  PegolottiSupplierCheckoutResult,
+  PegolottiSupplierOrderPortalResult
+} from '../../shared/pegolotti-catalogue'
+
+export type SupplierIdentity = Pick<
+  PegolottiSupplier,
+  | 'id'
+  | 'name'
+  | 'description'
+  | 'invoiceImport'
+  | 'orderHistory'
+  | 'orderSource'
+  | 'connector'
+  | 'connectorArchived'
+> & { invoiceLineHeaders?: readonly string[] }
+export type SupplierPrice = Pick<
+  PegolottiPrice,
+  | 'reference'
+  | 'name'
+  | 'unit'
+  | 'amountCents'
+  | 'taxBasis'
+  | 'sourceUrl'
+  | 'variant'
+  | 'packaging'
+  | 'promotion'
+  | 'category'
+>
+export type SupplierInvoice = Omit<
+  PegolottiInvoice,
+  'supplierId' | 'number' | 'source' | 'fileName'
+> & {
+  number: string
+  pdf: Uint8Array
+}
+export type SupplierOrder = Omit<PegolottiOrder, 'supplierId'>
+export type SupplierInvoiceBackfillProgress = {
+  expected: number
+  saved: number
+  remaining: number
+  unavailable: number
+  status: 'ready' | 'complete' | 'deferred' | 'restricted' | 'temporary' | 'unavailable'
+  httpStatus?: 403 | 429 | 503
+}
+export type SupplierCollection = {
+  prices: SupplierPrice[]
+  invoices: SupplierInvoice[]
+  orders?: SupplierOrder[]
+  notice?: string
+  invoiceBackfill?: SupplierInvoiceBackfillProgress
+}
+export type SupplierDocumentCollection = Pick<
+  SupplierCollection,
+  'invoices' | 'orders' | 'notice' | 'invoiceBackfill'
+>
+export type SupplierDocumentOperation = 'invoice-list' | 'orders'
+
+export class SupplierLoginRequired extends Error {}
+
+export type SupplierCollectionContext = {
+  accountKey: string | null
+  documentOperation?: SupplierDocumentOperation
+  invoiceBackfill?: string
+  knownInvoices: ReadonlySet<string>
+  deferredInvoiceFiles?: ReadonlySet<string>
+  knownOrderDetails?: ReadonlySet<string>
+  catalogueSources?: SupplierCatalogueSourceStatus
+  reportCatalogueFailure?: (error: unknown) => void
+  reportReadFailure?: (operation: SupplierDocumentOperation, error: unknown) => void
+  downloadInvoice: SupplierPdfDownload
+}
+
+export type SupplierCatalogueProduct = Omit<PegolottiCatalogueProduct, 'supplierId' | 'observedAt'>
+export type SupplierCataloguePage = {
+  products: SupplierCatalogueProduct[]
+  nextCursor: string | null
+  incomplete?: boolean
+  partialReason?: PegolottiCataloguePartialReason
+  missingProducts?: number
+  progress?:
+    | { inspected: number; expected: number }
+    | { variants: readonly { id: string; incomplete: boolean }[]; expected: number | null }
+}
+
+export type SupplierPromotionCollection = {
+  products: SupplierCatalogueProduct[]
+  coverage: 'listed' | 'partial'
+  store?: string
+  observedRegularIds?: string[]
+}
+
+export type SupplierDispatchOffer = {
+  product: PegolottiCatalogueProduct
+  vatRate: number | null
+  stockPacks: number | null
+  fulfillment?: 'delivery' | 'pickup' | null
+  cartContext?: { accountProof: string; fulfillment: string }
+  metroPurchaseModeUnconfirmed?: true
+  availableOn: string | null
+  deliveryOn: string | null
+  validThrough: string | null
+  datedDeliveryPrice?: { date: string; establishment: string; scopeFingerprint: string }
+}
+
+export type SupplierAdapter = SupplierIdentity & {
+  catalogueMetadata?: Partial<Pick<PegolottiSupplierConnector, 'photos' | 'promotions'>>
+  catalogueImageOrigin?: string
+  parseInvoice?: (text: string) => PegolottiInvoiceAnalysis
+  connect?: (onReturn: () => void) => Promise<void>
+  verifyAccount?: () => Promise<string>
+  openCataloguePreview?: (
+    accountKey: string,
+    signal?: AbortSignal
+  ) => Promise<SupplierPortalPreview>
+  collect?: (revision: number, context: SupplierCollectionContext) => Promise<SupplierCollection>
+  collectDocuments?: (
+    revision: number,
+    context: SupplierCollectionContext
+  ) => Promise<SupplierDocumentCollection>
+  catalogue?: (
+    accountKey: string,
+    cursor: string | null,
+    sources?: SupplierCatalogueSourceStatus
+  ) => Promise<SupplierCataloguePage>
+  catalogueSourceVersion?: number
+  catalogueStockPublished?: boolean
+  readDispatchOffer?: (
+    accountKey: string,
+    product: PegolottiCatalogueProduct
+  ) => Promise<SupplierDispatchOffer>
+  promotions?: (accountKey: string, signal: AbortSignal) => Promise<SupplierPromotionCollection>
+  openCheckout?: (
+    accountKey: string,
+    assertCurrent: () => void
+  ) => Promise<PegolottiSupplierCheckoutResult>
+  openOrderPortal?: (
+    accountKey: string,
+    assertCurrent: () => void
+  ) => Promise<PegolottiSupplierOrderPortalResult>
+  cart?: {
+    read(accountKey: string): Promise<PegolottiSupplierCart>
+    readWithContext?(
+      accountKey: string,
+      add?: { product: SupplierCatalogueProduct; quantity: number }
+    ): Promise<{
+      cart: PegolottiSupplierCart
+      contextKey: readonly (string | null)[]
+      establishment: string
+      cartIdentity?: string
+      fulfillment?: { value: string; label: string }
+    }>
+    change(
+      accountKey: string,
+      change: PegolottiCartChange,
+      product?: SupplierCatalogueProduct,
+      expected?: PegolottiCartExpectation,
+      authorizeWrite?: () => void
+    ): Promise<PegolottiSupplierCart>
+    canChangeVariant?: boolean
+  }
+}
+
+export function supplierAdapterDirectory(
+  adapters: readonly SupplierAdapter[],
+  previewOnly: boolean
+): PegolottiSupplierDirectoryEntry[] {
+  return adapters.flatMap(
+    ({
+      id,
+      name,
+      collect,
+      openCataloguePreview,
+      openCheckout,
+      openOrderPortal,
+      connectorArchived
+    }) =>
+      isPegolottiLiveSupplierId(id) && !connectorArchived && (!previewOnly || openCataloguePreview)
+        ? [
+            {
+              id,
+              name,
+              ...(collect && { collection: true as const }),
+              ...(openCheckout && { checkout: true }),
+              ...(openOrderPortal && { orderPortal: true as const })
+            }
+          ]
+        : []
+  )
+}
+
+export function describeSupplierConnector(adapter: SupplierAdapter): PegolottiSupplierConnector {
+  return {
+    version: PEGOLOTTI_SUPPLIER_CONNECTOR_CONTRACT,
+    session: adapter.connect && adapter.verifyAccount ? 'portal' : 'unavailable',
+    catalogue: adapter.catalogue ? 'portal' : 'unavailable',
+    photos: adapter.catalogueMetadata?.photos ?? 'unavailable',
+    promotions: adapter.catalogueMetadata?.promotions ?? 'unavailable',
+    orders: adapter.orderSource ?? (adapter.orderHistory ? 'portal' : 'unavailable'),
+    invoices: adapter.invoiceImport ?? 'unavailable',
+    cart: adapter.cart
+      ? adapter.cart.canChangeVariant
+        ? 'portal-variants'
+        : 'portal'
+      : 'unavailable'
+  }
+}

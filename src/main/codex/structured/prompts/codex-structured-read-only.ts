@@ -47,7 +47,7 @@ export function codexReadOnlyThreadConfig(
 }
 
 const MCP_NOT_OFF =
-  "Orca couldn't turn off this Codex's MCP servers, so it won't start a read-only run with them."
+  'A read-only session requires the MCP servers to be off. They could not be turned off, so the session did not start.'
 /** Layers Codex loads over a thread's own config, so a server they turn on stays on. */
 const LAYERS_OVER_THREAD = new Set([
   'legacyManagedConfigTomlFromFile',

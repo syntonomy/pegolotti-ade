@@ -3,21 +3,28 @@ import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAutomationTemplates, type AutomationTemplate } from './automation-templates'
+import { usePegolottiSupplierDirectory } from '@/components/pegolotti/use-pegolotti-supplier-directory'
 
 type AutomationTemplateEmptyStateProps = {
+  isPegolotti?: boolean
   onOpenCreate: (template?: AutomationTemplate) => void
 }
 
 export function AutomationTemplateEmptyState({
+  isPegolotti,
   onOpenCreate
 }: AutomationTemplateEmptyStateProps): React.JSX.Element {
   const t = useTranslate()
+  const suppliers = usePegolottiSupplierDirectory(isPegolotti ? window.api?.pegolotti : undefined)
+  const templates = getAutomationTemplates(isPegolotti, suppliers)
   return (
     <div className="mx-auto grid max-w-2xl gap-2 p-4">
-      <div className="px-1 pb-1 text-sm font-medium">
-        {t('auto.components.automations.AutomationsPage.d207ab4c25', 'Start from a template')}
-      </div>
-      {getAutomationTemplates().map((template) => (
+      {templates.length > 0 && (
+        <div className="px-1 pb-1 text-sm font-medium">
+          {t('auto.components.automations.AutomationsPage.d207ab4c25', 'Start from a template')}
+        </div>
+      )}
+      {templates.map((template) => (
         <button
           key={template.id}
           type="button"

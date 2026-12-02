@@ -42,9 +42,10 @@ export function useAutomationDraftEffects({
   const { getDefaultTarget } = pageRefresh
 
   const runsAsBot = draft.bot !== null
+  const supplierAction = draft.action?.kind === 'supplier-collection'
   useEffect(() => {
     // A bot target has no project; the bot brings its own folder.
-    if (!draft.projectId && !runsAsBot && editingAutomationId === null) {
+    if (!draft.projectId && !runsAsBot && !supplierAction && editingAutomationId === null) {
       const target = getDefaultTarget()
       if (!target.projectId) {
         return
@@ -55,9 +56,10 @@ export function useAutomationDraftEffects({
         workspaceId: target.workspaceId
       }))
     }
-  }, [draft.projectId, editingAutomationId, getDefaultTarget, runsAsBot, setDraft])
+  }, [draft.projectId, editingAutomationId, getDefaultTarget, runsAsBot, supplierAction, setDraft])
   useEffect(() => {
     if (
+      supplierAction ||
       !draft.projectId ||
       draft.workspaceMode !== 'existing' ||
       (editingAutomationId !== null && !targetEdited)
@@ -75,10 +77,16 @@ export function useAutomationDraftEffects({
     draft.workspaceMode,
     editingAutomationId,
     targetEdited,
-    setDraft
+    setDraft,
+    supplierAction
   ])
   useEffect(() => {
-    if (!createOpen || draft.workspaceMode !== 'new_per_run' || !draft.projectId) {
+    if (
+      !createOpen ||
+      supplierAction ||
+      draft.workspaceMode !== 'new_per_run' ||
+      !draft.projectId
+    ) {
       return
     }
     // Opening the create dialog is no act on the repo's WSL distro (E9); save re-checks in the foreground.
@@ -90,10 +98,11 @@ export function useAutomationDraftEffects({
     createDestinationHostId,
     draft.projectId,
     draft.workspaceMode,
-    loadAutomationYamlHooksForRepo
+    loadAutomationYamlHooksForRepo,
+    supplierAction
   ])
   useEffect(() => {
-    if (!createOpen || editingAutomationId !== null) {
+    if (!createOpen || supplierAction || editingAutomationId !== null) {
       setupDecisionPolicyDefaultRef.current = undefined
       setupDecisionDefaultSignatureRef.current = null
       setupDecisionTouchedRef.current = false
@@ -125,7 +134,8 @@ export function useAutomationDraftEffects({
     setDraft,
     setupDecisionDefaultSignatureRef,
     setupDecisionPolicyDefaultRef,
-    setupDecisionTouchedRef
+    setupDecisionTouchedRef,
+    supplierAction
   ])
 
   const applyTemplateToDraft = useCallback(
@@ -134,6 +144,7 @@ export function useAutomationDraftEffects({
         ...current,
         name: template.name,
         prompt: template.prompt,
+        action: template.action,
         preset: template.preset,
         time: template.time ?? current.time,
         dayOfWeek: template.dayOfWeek ?? current.dayOfWeek,

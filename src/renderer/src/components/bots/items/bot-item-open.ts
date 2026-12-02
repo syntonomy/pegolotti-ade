@@ -4,9 +4,10 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 
-type Request = { bot: string; uid: string }
+type Request = { bot: string; uid: string; profileId: string | null }
 
 let request: Request | null = null
+let stopWatchingProfile: (() => void) | null = null
 const listeners = new Set<() => void>()
 
 function announce(): void {
@@ -14,9 +15,23 @@ function announce(): void {
 }
 
 export function openBotItem(bot: BotRef, uid: string): void {
-  request = { bot: botRefKey(bot), uid }
-  useAppStore.getState().setRightSidebarTab('bot-activity')
-  useAppStore.getState().setRightSidebarOpen(true)
+  const state = useAppStore.getState()
+  stopWatchingProfile?.()
+  request = { bot: botRefKey(bot), uid, profileId: state.activeOrcaProfileId }
+  stopWatchingProfile = useAppStore.subscribe((next, previous) => {
+    if (next.activeOrcaProfileId !== previous.activeOrcaProfileId) {
+      clearRequest()
+    }
+  })
+  state.setRightSidebarTab('bot-activity')
+  state.setRightSidebarOpen(true)
+  announce()
+}
+
+function clearRequest(): void {
+  request = null
+  stopWatchingProfile?.()
+  stopWatchingProfile = null
   announce()
 }
 
@@ -25,15 +40,26 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+function usePendingBotItem(bot: BotRef): Request | null {
+  const key = botRefKey(bot)
+  return useSyncExternalStore(subscribe, () =>
+    request?.bot === key && request.profileId === useAppStore.getState().activeOrcaProfileId
+      ? request
+      : null
+  )
+}
+
+export function useHasBotItemOpenRequest(bot: BotRef): boolean {
+  return usePendingBotItem(bot) !== null
+}
+
 /** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
 export function useBotItemOpenRequest(bot: BotRef, open: (uid: string) => void): void {
-  const pending = useSyncExternalStore(subscribe, () => request)
-  const key = botRefKey(bot)
+  const pending = usePendingBotItem(bot)
   useEffect(() => {
-    if (pending && pending.bot === key && request === pending) {
-      request = null
-      announce()
+    if (pending && request === pending) {
+      clearRequest()
       open(pending.uid)
     }
-  }, [pending, key, open])
+  }, [pending, open])
 }

@@ -10,6 +10,7 @@ import {
   type WebDeviceSigningKey
 } from './web-device-key'
 import { webDeviceKeyId, type WebDeviceKeyStore } from './web-device-key-store'
+import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export const MIGRATED_DEVICE_TOKEN_PREFIX = 'migrated:'
 
@@ -33,6 +34,8 @@ export type WebRuntimeCredentialSource = {
   migrated(plan: Extract<WebRuntimeAuthPlan, { kind: 'migrate' }>, deviceId: string): Promise<void>
   /** This host cannot take a key right now; stay on the token for this page load. */
   migrationUnavailable(): void
+  /** A specialized web client may verify its pairing before the host exchanges the token for a key. */
+  authorizeMigration?(status: RuntimeRpcResponse<unknown>): boolean
   /** A sealed device_revoked naming `deviceId`: delete the key only if it is ours. */
   deviceRevoked(deviceId: string): Promise<boolean>
   /** Send the token over v2 to hosts that take it (falling back for older hosts); keyed pages use keys instead. */

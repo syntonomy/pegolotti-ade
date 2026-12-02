@@ -1,7 +1,11 @@
 // Reads a PDF's text off the host's main thread: a long PDF would otherwise freeze the window.
 import { parentPort } from 'node:worker_threads'
 import { pdfText } from './google-pdf-text'
-import type { PdfTextWorkerRequest, PdfTextWorkerResponse } from './google-pdf-text-worker-protocol'
+import {
+  pdfTextFailureReason,
+  type PdfTextWorkerRequest,
+  type PdfTextWorkerResponse
+} from './google-pdf-text-worker-protocol'
 import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
 
 installWorkerSendLedger('orca-google-pdf-text')
@@ -13,15 +17,16 @@ const port = parentPort
 
 port.on('message', (request: PdfTextWorkerRequest) => {
   void pdfText(request.data).then(
-    ({ text, pages }) => {
-      const response: PdfTextWorkerResponse = { id: request.id, ok: true, text, pages }
+    (reading) => {
+      const response: PdfTextWorkerResponse = { id: request.id, ok: true, ...reading }
       port.postMessage(response)
     },
     (error: unknown) => {
       const response: PdfTextWorkerResponse = {
         id: request.id,
         ok: false,
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
+        reason: pdfTextFailureReason(error)
       }
       port.postMessage(response)
     }

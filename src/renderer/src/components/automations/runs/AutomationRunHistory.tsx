@@ -14,6 +14,7 @@ import {
 } from './AutomationRunTableCells'
 import { automationRunOccurrenceLabel, isAutomationRunFolded } from './automation-run-occurrences'
 import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
+import { supplierCollectionStatusLabel } from './supplier-collection-result'
 import { useRevealAutomationRun } from './use-reveal-automation-run'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
@@ -307,7 +308,14 @@ export function AutomationRunHistory({
                         ) : null
                       }
                     />
-                    <AutomationRunResultCell status={run.status} />
+                    <AutomationRunResultCell
+                      status={run.status}
+                      label={
+                        run.supplierCollection
+                          ? supplierCollectionStatusLabel(run.status, run.supplierCollection.status)
+                          : undefined
+                      }
+                    />
                     <AutomationRunWorkspaceCell display={workspaceLabel} />
                     <AutomationRunSpendCell
                       estimatedCostUsd={run.usage?.estimatedCostUsd}

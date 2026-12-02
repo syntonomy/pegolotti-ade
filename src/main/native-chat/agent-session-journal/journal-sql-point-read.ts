@@ -96,6 +96,7 @@ function read(
     case 'send-fingerprints':
     case 'operation-sent':
     case 'accepted-send-of-row':
+    case 'invoice-chat-attachment':
     case 'first-submitted-prompt':
       return readJournalDomainConsumer(scope, operation)
     case 'history-source-items':

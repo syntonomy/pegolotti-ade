@@ -11,7 +11,62 @@ import {
   captureAgentTabLaunchContext,
   type AgentTabLaunchContext
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
-import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
+import {
+  resolveTerminalAgentTabShortcut,
+  type TerminalAgentTabShortcut
+} from './terminal-agent-tab-shortcut'
+import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
+import { createFloatingWorkspaceTerminalTab } from '@/components/floating-terminal/workspace/floating-workspace-tab-creation'
+import { readPegolottiWorkspaceToolsEnabled } from '@/app-shell/use-pegolotti-expert-mode'
+import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+
+export function handleAgentTabShortcut({
+  event,
+  activeWorktreeId,
+  floatingWorkspaceFocused,
+  keybindings,
+  matchShortcut,
+  notifyTerminalCapture,
+  openTerminal
+}: Pick<Parameters<typeof resolveTerminalAgentTabShortcut>[0], 'keybindings' | 'matchShortcut'> & {
+  event: KeyboardEvent
+  activeWorktreeId: string
+  floatingWorkspaceFocused: boolean
+  notifyTerminalCapture: (actionId: KeybindingActionId) => void
+  openTerminal: () => void
+}): boolean {
+  const shortcut = resolveTerminalAgentTabShortcut({
+    activeWorktreeId: floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId,
+    keybindings,
+    matchShortcut,
+    includeTerminal: true
+  })
+  if (!shortcut.actionId) {
+    return false
+  }
+  event.preventDefault()
+  notifyTerminalCapture(shortcut.actionId)
+  if (shortcut.actionId === 'tab.newTerminal') {
+    if (floatingWorkspaceFocused) {
+      void createFloatingWorkspaceTerminalTab(useAppStore.getState())
+    } else {
+      openTerminal()
+    }
+  } else if (floatingWorkspaceFocused) {
+    launchFloatingWorkspaceAgentShortcut(shortcut)
+  } else {
+    const target = getDetectionTargetIdentityForWorktree(useAppStore.getState(), activeWorktreeId)
+    launchAgentTabShortcut(activeWorktreeId, shortcut, () => {
+      const latest = useAppStore.getState()
+      return (
+        readPegolottiWorkspaceToolsEnabled() &&
+        latest.activeWorktreeId === activeWorktreeId &&
+        getDetectionTargetIdentityForWorktree(latest, activeWorktreeId) === target
+      )
+    })
+  }
+  return true
+}
 
 function launchAgentTab(
   worktreeId: string,

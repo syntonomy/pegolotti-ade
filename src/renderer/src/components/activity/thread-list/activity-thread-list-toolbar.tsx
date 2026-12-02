@@ -151,7 +151,7 @@ export function ActivityThreadListToolbar({
                   className={cn(
                     'size-7 shrink-0 p-0 rounded-md transition-all',
                     readFilter === 'unread'
-                      ? '!border border-primary/30 !bg-primary/10 !text-primary/90 shadow-xs hover:!bg-primary/15 hover:!text-primary'
+                      ? '!border border-primary/30 !bg-primary/10 !text-primary-text/90 shadow-xs hover:!bg-primary/15 hover:!text-primary-text'
                       : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                   )}
                   aria-label={t(

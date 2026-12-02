@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { LayoutTemplate } from 'lucide-react'
 import {
@@ -14,9 +14,11 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { createBot } from '@/lib/bot-catalog'
+import { createBot, refreshBotHost } from '@/lib/bot-catalog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { BOT_NAME_MAX_LENGTH, type Bot, type BotAgent } from '../../../../shared/bot-types'
 import { botErrorMessage } from './bot-presentation'
@@ -48,6 +50,8 @@ import { BARE_HEADING_CLASS, keyboardNavMarkerHandlers } from './new-bot-bare-fi
 import { openBotTemplates } from './templates/bot-templates-open'
 
 type NewBotDraft = NewBotProposalDraft & { purpose: string }
+
+export type NewBotPresentation = 'pegolotti-simple' | 'pegolotti-expert'
 
 const draftOf = (proposal: BotProposal | undefined, purpose?: string): NewBotDraft => ({
   purpose: proposal?.purpose ?? purpose ?? '',
@@ -91,7 +95,8 @@ export function NewBotDialog({
   returnFocusTo,
   onImport,
   hosts,
-  offerHostId
+  offerHostId,
+  presentation
 }: {
   open: boolean
   /** Closed with `made` once that bot is created, else dismissed. */
@@ -122,20 +127,25 @@ export function NewBotDialog({
   /** The computer of the bot that proposed it (`fromOffer`): picked first. Made on another computer,
    *  it is a plain new bot, since that bot and the workspaces it named aren't there. */
   offerHostId?: ExecutionHostId
+  presentation?: NewBotPresentation
 }): React.JSX.Element {
   const t = useTranslate()
+  const simple = presentation === 'pegolotti-simple'
+  const assistantNameId = useId()
+  const NameField = simple ? Input : ImeInput
+  const pegolotti = window.api?.pegolotti
   const nameRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const [name, setName] = useState(proposal?.name ?? initialName ?? '')
   const [addHostMode, setAddHostMode] = useState<AddRemoteHostMode | null>(null)
   const [draft, setDraft] = useState(() => draftOf(proposal, initialPurpose))
-  const hostChoice = useBotCreateHost(open, hosts, offerHostId)
+  const hostChoice = useBotCreateHost(open && !simple, hosts, offerHostId)
   const { hostId, blocked } = hostChoice.host
-  const menu = useBotAgentMenu(hostId, open)
+  const menu = useBotAgentMenu(hostId, open && !simple)
   const { choices } = menu
   const agentSetup = useBotAgentSetup(choices, hostId, initialAgent)
   const [creating, setCreating] = useState(false)
-  const canCreate = !creating && !blocked && choices.length > 0
+  const submitting = useRef(false)
   const createdBot = useRef(false)
   const picture = useNewBotPicture(
     useBotHostHas(hostId, BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY),
@@ -144,6 +154,11 @@ export function NewBotDialog({
   // From Bot templates itself (Blank bot), the row would only lead back to it.
   const fromTemplates = useAppStore((state) => state.activeModal === 'bot-templates')
   const trimmedName = name.trim()
+  const canCreate =
+    !creating &&
+    (simple
+      ? Boolean(pegolotti && trimmedName && draft.purpose.trim())
+      : !blocked && choices.length > 0)
   // From a template: what it comes with, its skills kept unless unticked; an older host takes the seed only.
   const template = botTemplate(proposal?.templateId)
   const templatePackages = useBotHostHas(hostId, BOTS_TEMPLATES_RUNTIME_CAPABILITY)
@@ -174,42 +189,56 @@ export function NewBotDialog({
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
     // No name is fine: the runtime names it "New bot", numbered past ones already there.
-    if (!canCreate) {
+    if (!canCreate || submitting.current) {
       return
     }
+    submitting.current = true
     setCreating(true)
     let bot: Bot
     try {
-      const made = editedProposal(proposal, draft, trimmedName)
-      const offerHere = hostId === (offerHostId ?? LOCAL_EXECUTION_HOST_ID)
-      bot = await createBot(hostId, {
-        ...(made
-          ? proposalCreateParams(
-              offerHere ? made : { ...made, worktrees: undefined },
-              agentSetup.setup.agent,
-              {
-                templatePackages,
-                skills: [...kept],
-                fromOffer: offerHere ? fromOffer : undefined
-              }
-            )
-          : { name: trimmedName }),
-        ...agentSetup.setup,
-        avatar: picture.avatar,
-        avatarColor: picture.avatarColor,
-        ...(takingOver ? { takingOver } : {})
-      })
-      bot = await picture.saveUpload(bot)
+      if (simple && pegolotti) {
+        bot = await pegolotti.createAssistant({
+          name: trimmedName,
+          instructions: draft.purpose.trim()
+        })
+        void refreshBotHost(bot.hostId).catch(() => {})
+      } else {
+        const made = editedProposal(proposal, draft, trimmedName)
+        const offerHere = hostId === (offerHostId ?? LOCAL_EXECUTION_HOST_ID)
+        bot = await createBot(hostId, {
+          ...(made
+            ? proposalCreateParams(
+                offerHere ? made : { ...made, worktrees: undefined },
+                agentSetup.setup.agent,
+                {
+                  templatePackages,
+                  skills: [...kept],
+                  fromOffer: offerHere ? fromOffer : undefined
+                }
+              )
+            : { name: trimmedName }),
+          ...agentSetup.setup,
+          avatar: picture.avatar,
+          avatarColor: picture.avatarColor,
+          ...(takingOver ? { takingOver } : {})
+        })
+        bot = await picture.saveUpload(bot)
+      }
     } catch (error) {
       setCreating(false)
-      toast.error(botErrorMessage(error))
+      toast.error(simple ? 'L’assistant n’a pas pu être créé. Réessayez.' : botErrorMessage(error))
       return
+    } finally {
+      submitting.current = false
     }
     // Closes once the bot exists, as a new workspace's composer does; its page opens next and shows
     // its agent starting.
-    createdBot.current = true
+    createdBot.current = !simple
     setCreating(false)
     close(bot)
+    if (simple) {
+      return
+    }
     void openCreatedBot(bot).then((opened) => {
       if (opened || takingOver) {
         onCreated?.(bot)
@@ -217,7 +246,7 @@ export function NewBotDialog({
     })
   }
 
-  const showTemplateLink = !proposal && !fromTemplates && !name && !draft.purpose
+  const showTemplateLink = !simple && !proposal && !fromTemplates && !name && !draft.purpose
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -243,14 +272,18 @@ export function NewBotDialog({
           }
         }}
       >
-        <DialogHeader className="sm:text-center">
-          <DialogTitle>{t('bots.new.title', 'New bot')}</DialogTitle>
+        <DialogHeader className={simple ? 'border-b border-border pb-4' : 'sm:text-center'}>
+          <DialogTitle>
+            {presentation ? 'Créer un assistant' : t('bots.new.title', 'New bot')}
+          </DialogTitle>
           <DialogDescription>
             {origin ??
-              t(
-                'bots.new.description',
-                'Your AI teammate, with a name, memory and automations. It lives in a folder on one computer.'
-              )}
+              (presentation
+                ? 'Donnez-lui un nom et décrivez sa mission.'
+                : t(
+                    'bots.new.description',
+                    'Your AI teammate, with a name, memory and automations. It lives in a folder on one computer.'
+                  ))}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -270,7 +303,7 @@ export function NewBotDialog({
         >
           <div className="-mx-4 -mt-3 min-h-0 space-y-4 overflow-x-hidden overflow-y-auto px-4 pt-3 scrollbar-sleek">
             {/* The nudge reads this computer's other apps, so it shows only while this computer is picked. */}
-            {onImport && hostId === LOCAL_EXECUTION_HOST_ID ? (
+            {!simple && onImport && hostId === LOCAL_EXECUTION_HOST_ID ? (
               <BotImportNudge
                 open={open}
                 onImport={() => {
@@ -279,42 +312,53 @@ export function NewBotDialog({
                 }}
               />
             ) : null}
-            <BotPicturePicker
-              value={picture.value}
-              custom={picture.custom}
-              onChange={picture.onChange}
-              onUpload={picture.onUpload}
-              color={picture.color}
-              onColorChange={picture.onColorChange}
-              uploadLink
-            />
-            <div className="space-y-1">
-              <ImeInput
+            {!simple && (
+              <BotPicturePicker
+                value={picture.value}
+                custom={picture.custom}
+                onChange={picture.onChange}
+                onUpload={picture.onUpload}
+                color={picture.color}
+                onColorChange={picture.onColorChange}
+                uploadLink
+              />
+            )}
+            <div className={simple ? 'space-y-3' : 'space-y-1'}>
+              {simple && <Label htmlFor={assistantNameId}>Nom</Label>}
+              <NameField
                 ref={nameRef}
-                className={BARE_HEADING_CLASS}
-                aria-label={t('bots.new.name', 'Name')}
+                id={assistantNameId}
+                className={simple ? undefined : BARE_HEADING_CLASS}
+                aria-label={presentation ? 'Nom' : t('bots.new.name', 'Name')}
                 autoComplete="off"
                 spellCheck={false}
                 value={name}
                 maxLength={BOT_NAME_MAX_LENGTH}
-                placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
+                placeholder={
+                  presentation
+                    ? 'Nommez votre assistant'
+                    : t('bots.new.namePlaceholder', 'Name your bot')
+                }
                 onChange={(event) => setName(event.target.value)}
               />
               <NewBotPurposeField
+                simple={simple}
                 value={draft.purpose}
                 onChange={(purpose) => setDraft({ ...draft, purpose })}
               />
             </div>
-            <BotRunsOnPicker
-              variant="caption"
-              hostChoice={hostChoice}
-              setup={agentSetup.setup}
-              model={menu.model}
-              choices={choices}
-              onSetupChange={agentSetup.setSetup}
-              onAddHost={hosts ? undefined : setAddHostMode}
-            />
-            {proposal ? (
+            {!simple && (
+              <BotRunsOnPicker
+                variant="caption"
+                hostChoice={hostChoice}
+                setup={agentSetup.setup}
+                model={menu.model}
+                choices={choices}
+                onSetupChange={agentSetup.setSetup}
+                onAddHost={hosts ? undefined : setAddHostMode}
+              />
+            )}
+            {!simple && proposal ? (
               <div className="border-t border-border pt-4">
                 <NewBotProposalFields
                   draft={draft}
@@ -323,7 +367,7 @@ export function NewBotDialog({
                 />
               </div>
             ) : null}
-            {template ? (
+            {!simple && template ? (
               <NewBotTemplateParts
                 template={template}
                 packages={templatePackages}
@@ -362,7 +406,7 @@ export function NewBotDialog({
               busy={creating}
               disabled={!canCreate}
             >
-              {t('bots.new.createBot', 'Create bot')}
+              {presentation ? 'Créer l’assistant' : t('bots.new.createBot', 'Create bot')}
             </BotCreateButton>
           </div>
         </form>

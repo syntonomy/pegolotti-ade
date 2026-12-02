@@ -1,4 +1,5 @@
 import { Check, Download } from 'lucide-react'
+import { useContext } from 'react'
 import { useManagedRuntimeInstallCard } from '@/components/managed-runtime/use-managed-runtime-install-card'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -6,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatInstallSlotInstall } from './NativeChatInstallSlot'
 import { NativeChatInstallTile } from './NativeChatInstallTile'
+import { NativeChatTechnicalControlsContext } from '../native-chat-technical-controls'
 
 /** Keep the disabled composer below installation so completing setup does not move the input. */
 export function NativeChatInstallHero(props: {
@@ -13,6 +15,7 @@ export function NativeChatInstallHero(props: {
   agentLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const showTechnicalControls = useContext(NativeChatTechnicalControlsContext)
   const { slot, agentLabel } = props
   const { card, pending, refusal, act } = useManagedRuntimeInstallCard(
     slot.observation,
@@ -94,7 +97,9 @@ export function NativeChatInstallHero(props: {
             {action.label}
           </Button>
         ) : null}
-        {card.hint ? <p className="mt-3 text-xs text-chat-foreground-faint">{card.hint}</p> : null}
+        {showTechnicalControls && card.hint ? (
+          <p className="mt-3 text-xs text-chat-foreground-faint">{card.hint}</p>
+        ) : null}
         {refusal ? (
           <p role="alert" className="mt-3 break-words text-xs text-destructive">
             {refusal}

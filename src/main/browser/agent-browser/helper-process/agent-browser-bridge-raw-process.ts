@@ -1,7 +1,14 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { BrowserError } from '../../browser-error'
-import { classifyErrorCode } from './agent-browser-command-errors'
-import { parseAgentBrowserJsonOutput } from '../protocol/agent-browser-batch-command'
+import {
+  AgentBrowserDaemonConnectionError,
+  classifyErrorCode,
+  isAgentBrowserPreBatchConnectionError
+} from './agent-browser-command-errors'
+import {
+  AGENT_BROWSER_BATCH_ARGS,
+  parseAgentBrowserJsonOutput
+} from '../protocol/agent-browser-batch-command'
 import { AgentBrowserBridgeElementCalls } from '../commands/agent-browser-bridge-element-calls'
 import type { AgentBrowserExecOptions } from './agent-browser-exec-options'
 
@@ -78,6 +85,21 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
                   return
                 }
                 if (parsed.error) {
+                  if (
+                    parsed.success === false &&
+                    !execOptions?.cliArgv &&
+                    execOptions?.envOverrides?.AGENT_BROWSER_CDP &&
+                    args[2] === AGENT_BROWSER_BATCH_ARGS[0] &&
+                    stdout.trimStart().startsWith('{') &&
+                    isAgentBrowserPreBatchConnectionError(
+                      parsed.error,
+                      'code' in parsed ? parsed.code : undefined
+                    )
+                  ) {
+                    // The CDP attach uses an object reply. Actions run later and answer in an array.
+                    reject(new AgentBrowserDaemonConnectionError(parsed.error))
+                    return
+                  }
                   const code = classifyErrorCode(parsed.error)
                   reject(
                     this.createCommandError(sessionName, parsed.error, code, session?.webContentsId)

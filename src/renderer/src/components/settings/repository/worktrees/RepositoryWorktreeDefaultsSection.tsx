@@ -62,7 +62,7 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.externalWorktreesDescription',
           'Override whether worktrees created outside Orca appear for this project.'
         )}
-        keywords={[repo.displayName, 'external', 'non-Orca', 'visibility', 'sidebar']}
+        keywords={[repo.displayName, 'external', 'visibility', 'sidebar']}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >

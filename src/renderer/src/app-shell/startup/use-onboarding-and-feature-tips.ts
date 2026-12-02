@@ -24,6 +24,7 @@ export type OnboardingGate = ReturnType<typeof useOnboardingAndFeatureTips>
 export function useOnboardingAndFeatureTips() {
   const [onboarding, setOnboarding] = useState<OnboardingState | null>(null)
   const [onboardingLoaded, setOnboardingLoaded] = useState(false)
+  const [onboardingRequested, setOnboardingRequested] = useState(false)
   const [featureTipCliInstalled, setFeatureTipCliInstalled] = useState<boolean | null>(null)
   const [chatUiHereCornerCardOpen, setChatUiHereCornerCardOpen] = useState(false)
   const promptedThisSessionRef = useRef(false)
@@ -53,7 +54,10 @@ export function useOnboardingAndFeatureTips() {
   }, [])
 
   useEffect(() => {
-    return onOnboardingReopened(setOnboarding)
+    return onOnboardingReopened((state) => {
+      setOnboardingRequested(true)
+      setOnboarding(state)
+    })
   }, [])
 
   useEffect(() => {
@@ -121,6 +125,9 @@ export function useOnboardingAndFeatureTips() {
   }, [actions, persistedUIReady])
 
   useEffect(() => {
+    if (window.api.pegolotti) {
+      return
+    }
     const featureTipsDecision = getFeatureTipsAppOpenDecision({
       activeModal,
       cliInstalled: featureTipCliInstalled,
@@ -187,7 +194,10 @@ export function useOnboardingAndFeatureTips() {
     settings
   ])
 
-  const shouldRender = onboarding !== null && shouldShowOnboarding(onboarding)
+  const shouldRender =
+    (!window.api.pegolotti || onboardingRequested) &&
+    onboarding !== null &&
+    shouldShowOnboarding(onboarding)
   return useMemo(
     () => ({
       applyStartupOnboardingState,

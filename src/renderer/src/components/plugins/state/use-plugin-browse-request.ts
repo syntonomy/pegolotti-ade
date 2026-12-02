@@ -10,7 +10,7 @@ type PluginBrowseTargets = {
 }
 
 /** Shows the whole list narrowed to the kind asked for from outside Settings, once per ask. */
-export function usePluginBrowseRequest(targets: PluginBrowseTargets): void {
+export function usePluginBrowseRequest(targets: PluginBrowseTargets, enabled = true): void {
   const browseKind = usePluginPreviewRequestStore((state) => state.browseKind)
   const targetsRef = useRef(targets)
   useLayoutEffect(() => {
@@ -18,7 +18,7 @@ export function usePluginBrowseRequest(targets: PluginBrowseTargets): void {
   })
   // Why an effect: a request can arrive while the list is already showing.
   useEffect(() => {
-    if (!browseKind) {
+    if (!enabled || !browseKind) {
       return
     }
     usePluginPreviewRequestStore.setState({ browseKind: null })
@@ -29,5 +29,5 @@ export function usePluginBrowseRequest(targets: PluginBrowseTargets): void {
     if (page.openKey !== null) {
       page.toCatalog()
     }
-  }, [browseKind])
+  }, [enabled, browseKind])
 }

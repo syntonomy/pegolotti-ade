@@ -2,6 +2,7 @@ import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
 import type { RpcContext } from '../../../core'
+import type { AgentLaunchSurface } from '../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
 import { startLocalWorker } from './start/local-worker-start'
@@ -35,35 +36,40 @@ type WorkerStartContext = Pick<
   'runtime' | 'orchestrationMutation' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
 >
 
-export const ORCHESTRATION_WORKER_START_METHODS = [
-  defineOrchestrationMethod({
-    name: 'orchestration.workerStart',
-    access: {
-      kind: 'writes',
-      caller: 'from',
-      server: 'on',
-      targets: {
-        task: 'task',
-        parent: 'task',
-        deps: 'task',
-        run: 'run',
-        retryOf: 'dispatch',
-        terminal: 'worker',
-        adoptTaskId: 'task'
-      }
-    },
-    requires: ['accounts'],
-    permission: 'workspace',
-    params: WorkerStartParams,
-    handler: async (params, ctx) => startWorker(params, ctx)
-  })
-]
+export function createOrchestrationWorkerStartMethods(surface?: AgentLaunchSurface) {
+  return [
+    defineOrchestrationMethod({
+      name: 'orchestration.workerStart',
+      access: {
+        kind: 'writes',
+        caller: 'from',
+        server: 'on',
+        targets: {
+          task: 'task',
+          parent: 'task',
+          deps: 'task',
+          run: 'run',
+          retryOf: 'dispatch',
+          terminal: 'worker',
+          adoptTaskId: 'task'
+        }
+      },
+      requires: ['accounts'],
+      permission: 'workspace',
+      params: WorkerStartParams,
+      handler: async (params, ctx) => startWorker(params, ctx, undefined, surface)
+    })
+  ]
+}
+
+export const ORCHESTRATION_WORKER_START_METHODS = createOrchestrationWorkerStartMethods()
 
 /** worker-start, and a follow-up sent to a finished worker, which is worker-start run for the sender. */
 export async function startWorker(
   startParams: z.infer<typeof WorkerStartParams>,
   ctx: WorkerStartContext,
-  startFollowUp?: WorkerFollowUp
+  startFollowUp?: WorkerFollowUp,
+  surface?: AgentLaunchSurface
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
   if (startParams.origin !== undefined && startParams.on) {
@@ -87,7 +93,8 @@ export async function startWorker(
   const db = runtime.getOrchestrationDb()
   const mode = decideWorkerStartMode({
     params,
-    settings: readWorkerStartModeSettings(runtime)
+    settings: readWorkerStartModeSettings(runtime),
+    surface
   })
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.

@@ -105,6 +105,9 @@ export function projectStructuredItemToNativeChat(
         ...agentJournalLinkageFields(item),
         role: projected.role,
         blocks: tookOverGoalBlocks(item.body) ?? projected.blocks,
+        ...(item.body.kind === 'message' && projected.role === 'user'
+          ? { journalItemRevision: item.revision }
+          : {}),
         // A send mode this build cannot name renders as an ordinary message.
         ...(sentAs !== undefined && isAgentJournalMessageSendMode(sentAs) ? { sentAs } : {}),
         ...lifecycle,

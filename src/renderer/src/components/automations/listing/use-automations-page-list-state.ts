@@ -32,8 +32,12 @@ import type { AutomationsPageStoreState } from '../use-automations-page-store-st
 /** Host-qualified rows, external scopes, selection, and list-search projection. */
 export function useAutomationsPageListState({
   store,
-  local
+  local,
+  isPegolotti = false,
+  localOnly = false
 }: {
+  isPegolotti?: boolean
+  localOnly?: boolean
   store: Pick<AutomationsPageStoreState, 'repoMap' | 'worktreeMap' | 'selectedId' | 'setSelectedId'>
   local: Pick<
     AutomationsPageLocalState,
@@ -69,15 +73,34 @@ export function useAutomationsPageListState({
     setSelectedRowKey,
     setRunHistoryAcquisitionToken
   } = local
-  const hostCatalog = useAutomationHostCatalog({ failedAuthorityKeys })
+  const hostCatalog = useAutomationHostCatalog({ failedAuthorityKeys, isPegolotti, localOnly })
   const externalScopeEntries = useMemo(
-    () => externalAutomationScopeEntries(hostCatalog.entries, hostCatalog.resolution),
-    [hostCatalog.entries, hostCatalog.resolution]
+    () =>
+      localOnly ? [] : externalAutomationScopeEntries(hostCatalog.entries, hostCatalog.resolution),
+    [hostCatalog.entries, hostCatalog.resolution, localOnly]
   )
   const scopedExternal = useScopedExternalAutomations({
     scopeEntries: externalScopeEntries
   })
-  const unscopedRows = useMemo(() => unscopedAutomationListRows(automations), [automations])
+  const unscopedRows = useMemo(
+    () =>
+      unscopedAutomationListRows(
+        hostCatalog.resolution.effective.kind === 'host' &&
+          hostCatalog.resolution.effective.host.authority.kind === 'desktop' &&
+          hostCatalog.resolution.effective.host.selector.kind === 'self'
+          ? automations.filter(
+              (automation) =>
+                automation.executionTargetType === 'local' &&
+                (!automation.runContext || automation.runContext.hostId === 'local')
+            )
+          : automations
+      ),
+    [automations, hostCatalog.resolution.effective]
+  )
+  const effectiveListFilter = useMemo(
+    () => (localOnly ? { ...listFilter, hostStableKeys: [], agentIds: [] } : listFilter),
+    [listFilter, localOnly]
+  )
   const visibleRows = hostCatalog.rows.answered ? hostCatalog.rows.rows : unscopedRows
   const capturedAutomationOwners = hostCatalog.rows.capturedOwners
   const externalAutomationEntries = useMemo(
@@ -85,12 +108,12 @@ export function useAutomationsPageListState({
     [scopedExternal.managers]
   )
   const attributeFilteredRows = useMemo(
-    () => filterAutomationListRows(visibleRows, listFilter),
-    [listFilter, visibleRows]
+    () => filterAutomationListRows(visibleRows, effectiveListFilter),
+    [effectiveListFilter, visibleRows]
   )
   const attributeFilteredExternalEntries = useMemo(
-    () => filterExternalAutomationListEntries(externalAutomationEntries, listFilter),
-    [externalAutomationEntries, listFilter]
+    () => filterExternalAutomationListEntries(externalAutomationEntries, effectiveListFilter),
+    [externalAutomationEntries, effectiveListFilter]
   )
   const selectAutomationRow = useCallback(
     (rowKey: string | null): void => {
@@ -212,6 +235,9 @@ export function useAutomationsPageListState({
   )
 
   return {
+    isPegolotti,
+    localOnly,
+    effectiveListFilter,
     hostCatalog,
     externalScopeEntries,
     scopedExternal,

@@ -1,4 +1,4 @@
-// Orca's own copies of agent CLIs, for hosts without the user's own; the user's install always wins.
+// Orca's own copies of agent CLIs, available alongside a user's installation.
 
 import { delimiter, dirname } from 'node:path'
 import type { ManagedRuntime } from '../node-runtime/managed-runtime-release'
@@ -14,6 +14,8 @@ import {
 } from '../codex/managed-runtime/codex-managed-runtime'
 import { readInheritedPath } from '../ipc/pty/host-env/path'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 
 export const MANAGED_AGENT_CLI_IDS = ['claude', 'codex'] as const
 export type ManagedAgentCliId = (typeof MANAGED_AGENT_CLI_IDS)[number]
@@ -46,6 +48,13 @@ export function managedAgentCli(agent: ManagedAgentCliId): ManagedAgentCli {
   return MANAGED_AGENT_CLIS[agent]
 }
 
+/** The guided Pegolotti setup and its sign-in use the app's Codex when available. */
+export function prefersManagedPegolottiCodex(
+  settings: Partial<Pick<GlobalSettings, 'pegolottiExpertMode' | 'agentCmdOverrides'>>
+): boolean {
+  return settings.pegolottiExpertMode === false && !hasExplicitTuiLaunchCommand(settings, 'codex')
+}
+
 const installedFolders = new Map<ManagedAgentCliId, string>()
 
 /** The installation reports each release it reads from disk, so lookups here never touch the disk. */
@@ -57,14 +66,19 @@ export function rememberManagedAgentRelease(agent: ManagedAgentCliId, folder: st
   }
 }
 
-/** Orca's installed copy of `agent` on this host, used only when the user has none of their own. */
+/** Orca's installed copy of `agent` on this host. */
 export function managedAgentCommand(agent: ManagedAgentCliId): string | null {
-  const folder = installedFolders.get(agent)
-  if (!folder) {
-    return null
+  const command = peekManagedAgentCommand(agent)
+  if (command) {
+    managedUseListener?.(agent)
   }
-  managedUseListener?.(agent)
-  return MANAGED_AGENT_CLIS[agent].executable(folder)
+  return command
+}
+
+/** Read the registered executable without marking it as used or waking the updater. */
+export function peekManagedAgentCommand(agent: ManagedAgentCliId): string | null {
+  const folder = installedFolders.get(agent)
+  return folder ? MANAGED_AGENT_CLIS[agent].executable(folder) : null
 }
 
 let managedUseListener: ((agent: ManagedAgentCliId) => void) | null = null

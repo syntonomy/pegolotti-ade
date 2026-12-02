@@ -199,25 +199,28 @@ export function useSettingsNavigationModel(
     }
     return nextProjectByRepoId
   }, [model.projectHostSetups, model.projects, model.repos])
-  const neededSectionIds = useMemo(
-    () =>
-      deriveNeededSectionIds({
-        navSectionIds: navSections.map((section) => section.id),
-        mountedSectionIds: model.mountedSectionIds,
-        activeSectionId: model.activeSectionId,
-        pendingSectionId: interactions.pendingNavSectionRef.current,
-        query: model.settingsSearchQuery,
-        visibleSectionIds
-      }),
-    [
-      model.activeSectionId,
-      model.mountedSectionIds,
-      interactions.pendingNavSectionRef,
-      navSections,
-      model.settingsSearchQuery,
+  const neededSectionIds = useMemo(() => {
+    const neededIds = deriveNeededSectionIds({
+      navSectionIds: navSections.map((section) => section.id),
+      mountedSectionIds: model.mountedSectionIds,
+      activeSectionId: model.activeSectionId,
+      pendingSectionId: interactions.pendingNavSectionRef.current,
+      query: model.settingsSearchQuery,
       visibleSectionIds
-    ]
-  )
+    })
+    return model.pegolottiGuided
+      ? new Set([...neededIds].filter((id) => navSectionById.has(id)))
+      : neededIds
+  }, [
+    model.activeSectionId,
+    model.mountedSectionIds,
+    model.pegolottiGuided,
+    interactions.pendingNavSectionRef,
+    navSectionById,
+    navSections,
+    model.settingsSearchQuery,
+    visibleSectionIds
+  ])
 
   return {
     applyTheme,

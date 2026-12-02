@@ -11,12 +11,13 @@ export function BotsSettingsPane({
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const computers = useBotSettingsComputers()
   const accounts = useBotSettingsAccounts(computers)
-  const enabled = settings.botsEnabled !== false
-  const enableRow = (
+  const pegolottiDesktop = Boolean(window.api?.pegolotti)
+  const enabled = pegolottiDesktop || settings.botsEnabled !== false
+  const enableRow = pegolottiDesktop ? null : (
     <SettingsSwitchRow
       label={t('settings.bots.enable', 'Enable bots')}
       description={t(

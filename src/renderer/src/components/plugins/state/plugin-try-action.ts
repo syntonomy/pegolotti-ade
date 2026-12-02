@@ -114,7 +114,10 @@ export function pluginTryAction(
     return () => {
       const panel = livePlugins(pluginKey)[0]?.panels[0]
       if (panel) {
-        fromSettingsToWorkspace(() => openPluginPanelFromSettings(panel))
+        const unavailableReason = openPluginPanelFromSettings(panel)
+        if (unavailableReason) {
+          toast.info(unavailableReason)
+        }
       }
     }
   }

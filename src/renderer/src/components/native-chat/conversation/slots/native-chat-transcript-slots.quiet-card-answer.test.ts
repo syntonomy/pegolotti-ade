@@ -23,7 +23,7 @@ function row(
 const cardAnswer = (id: string) =>
   row(id, 'user', 'Card google-setup/step answered: done, client', { orcaNotice: 'card-answer' })
 
-function drawnIds(messages: NativeChatMessage[]): string[] {
+function drawnSlots(messages: NativeChatMessage[], showPegolottiSupplierCards = false) {
   let turn: string | undefined
   const turnKeys = messages.map((message) => {
     if (message.role === 'user') {
@@ -34,6 +34,7 @@ function drawnIds(messages: NativeChatMessage[]): string[] {
   const settled = { startedAt: 0, thinking: false, workedSeconds: 7 }
   return buildNativeChatTranscriptSlots({
     messages,
+    showPegolottiSupplierCards,
     turnKeys,
     liveTurnKey: undefined,
     receipts: new Map<string, NativeChatResolvedPrompt>(),
@@ -47,18 +48,80 @@ function drawnIds(messages: NativeChatMessage[]): string[] {
     expandedTurnKeys: new Set<string>(),
     isWorking: false,
     lifecycleWorking: false
-  }).flatMap((slot) => (slot.kind === 'message' ? [slot.message.id] : []))
+  }).filter((slot) => slot.kind === 'message')
 }
 
 describe('a turn a hidden card answer opened', () => {
   it('draws nothing when the bot ended it with only the quiet marker', () => {
     expect(
-      drawnIds([
+      drawnSlots([
         row('u1', 'user', 'Set up Google'),
         row('a1', 'assistant', 'Press Sign in to Google.'),
         cardAnswer('c1'),
         row('a2', 'assistant', 'NO_REPLY')
-      ])
+      ]).map((slot) => slot.message.id)
     ).toEqual(['u1', 'a1'])
+  })
+
+  it('keeps each supplier invoice card visible when the tool output folds and the turn ends quietly', () => {
+    const slots = drawnSlots(
+      [
+        cardAnswer('c1'),
+        row('tool', 'assistant', '', {
+          blocks: [
+            {
+              type: 'tool-result',
+              output: 'Résultat du listing',
+              pegolottiSupplierResult: {
+                kind: 'invoices',
+                total: 1,
+                invoices: [
+                  {
+                    id: 'invoice-1',
+                    number: '2026-042',
+                    issuedOn: '2026-11-12',
+                    totalCents: 4242,
+                    currency: 'EUR'
+                  }
+                ]
+              }
+            }
+          ]
+        }),
+        row('tool-hfs', 'assistant', '', {
+          blocks: [
+            {
+              type: 'tool-result',
+              output: 'Résultat du listing Halal Food Service',
+              pegolottiSupplierResult: {
+                kind: 'invoices',
+                supplierId: 'halal-food-service',
+                total: 1,
+                invoices: [
+                  {
+                    id: 'invoice-2',
+                    number: 'HFS-42',
+                    issuedOn: '2026-11-13',
+                    totalCents: 4499,
+                    currency: 'EUR'
+                  }
+                ]
+              }
+            }
+          ]
+        }),
+        row('a2', 'assistant', 'NO_REPLY')
+      ],
+      true
+    )
+
+    expect(slots.flatMap((slot) => slot.pegolottiSupplierCards ?? [])).toMatchObject([
+      { kind: 'invoices', invoices: [{ id: 'invoice-1', number: '2026-042' }] },
+      {
+        kind: 'invoices',
+        supplierId: 'halal-food-service',
+        invoices: [{ id: 'invoice-2', number: 'HFS-42' }]
+      }
+    ])
   })
 })

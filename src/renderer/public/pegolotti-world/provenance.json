@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "sourceRepository": "creezio/pegolotti",
+  "scope": "Visual assets only: existing models, mascot rig and animation clips, and the local Draco decoder.",
+  "threeVersion": "0.180.0",
+  "files": [
+    {
+      "path": "assets/mascotte-3d/pegolotti-v2-10.glb",
+      "sourcePath": "dist/assets/mascotte-3d/pegolotti-v2-10.glb",
+      "sourceCommit": "69257a6b55ea03ed6a215025d15156ca8b8019b6",
+      "bytes": 9954372,
+      "sha256": "8eb76eaad0a56b29bb48974c177e85c03b74609698d0e74dfcdbaaaaaaa1051b"
+    },
+    {
+      "path": "assets/mascotte-3d/work-context-v2-10.glb",
+      "sourcePath": "dist/assets/mascotte-3d/work-context-v2-10.glb",
+      "sourceCommit": "69257a6b55ea03ed6a215025d15156ca8b8019b6",
+      "bytes": 2270772,
+      "sha256": "43ca893ba4c9b46270d1f9b71cd20be41acc45ff094dc06362328e31e6145ddb"
+    },
+    {
+      "path": "assets/supplier-stores/warehouse.glb",
+      "sourcePath": "dist/assets/supplier-stores/warehouse.glb",
+      "sourceCommit": "69257a6b55ea03ed6a215025d15156ca8b8019b6",
+      "bytes": 1004304,
+      "sha256": "77600bca6d15676ae72844d912826d404490af4c18291a2e55e71db25d767280"
+    },
+    {
+      "path": "assets/supplier-stores/market.glb",
+      "sourcePath": "dist/assets/supplier-stores/market.glb",
+      "sourceCommit": "69257a6b55ea03ed6a215025d15156ca8b8019b6",
+      "bytes": 1150136,
+      "sha256": "91d8600715a8c635ae31a0057164ac6068dc632cdf76924f618dd548102872a6"
+    },
+    {
+      "path": "assets/supplier-stores/supplier-cart.glb",
+      "sourcePath": "dist/assets/supplier-stores/supplier-cart.glb",
+      "sourceCommit": "69257a6b55ea03ed6a215025d15156ca8b8019b6",
+      "bytes": 28228,
+      "sha256": "cf71e142f86eedd81da7670e1839b94f8d26b20b1b5d190c4c1f575e4aa915c9"
+    },
+    {
+      "path": "assets/supplier-stores/parcel.glb",
+      "sourcePath": "dist/assets/supplier-stores/parcel.glb",
+      "sourceCommit": "69257a6b55ea03ed6a215025d15156ca8b8019b6",
+      "bytes": 6868,
+      "sha256": "90d3626a788de84dabbaa7322e123c8e79fc4812abfce610494ae1fc139e483f"
+    },
+    {
+      "path": "decoders/draco/draco_decoder.txt",
+      "sourceRepository": "mrdoob/three.js",
+      "sourceRef": "r180",
+      "sourcePackage": "three@0.180.0",
+      "sourcePath": "examples/jsm/libs/draco/gltf/draco_decoder.js",
+      "bytes": 512465,
+      "sha256": "8625489da79a805f4f2a7d511c3e52d8b4085608a9d2a4d5f4f9de5db0aea04f"
+    }
+  ]
+}

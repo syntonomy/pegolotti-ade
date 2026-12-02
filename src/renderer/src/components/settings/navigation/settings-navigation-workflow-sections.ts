@@ -29,11 +29,12 @@ import {
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildWorkflowSettingsSections(
-  { isWebClient, botsEnabled }: SettingsNavigationBuildOptions,
+  { isWebClient, botsEnabled, isPegolotti, cloudSharing }: SettingsNavigationBuildOptions,
   terminalPaneSearchEntries: SettingsNavSection['searchEntries'],
   t: Translate = translate
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
+  const showSharingSettings = !isPegolotti || cloudSharing === 'publish'
   return [
     {
       id: 'automations',
@@ -46,33 +47,37 @@ export function buildWorkflowSettingsSections(
       searchEntries: getAutomationsSettingsSearchEntries(),
       group: 'workflows'
     },
-    {
-      id: 'artifacts',
-      title: t('auto.hooks.useSettingsNavigationMetadata.artifactsTitle', 'Artifacts'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.artifactsDescription',
-        'Share HTML and Markdown files with your team and manage their public links.'
-      ),
-      icon: Files,
-      searchEntries: getArtifactsSettingsSearchEntries(),
-      group: 'workflows',
-      badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
-    },
-    {
-      id: 'share-skills',
-      title: t('auto.hooks.useSettingsNavigationMetadata.shareSkillsTitle', 'Share Skills'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.shareSkillsDescription',
-        'Share your skills with an unlisted link. Anyone who has it can install them.'
-      ),
-      // Match the skills sidebar/page icon in its settings entry.
-      icon: BookOpen,
-      searchEntries: getShareSkillsSettingsSearchEntries(),
-      group: 'workflows',
-      badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
-    },
+    ...(showSharingSettings
+      ? [
+          {
+            id: 'artifacts',
+            title: t('auto.hooks.useSettingsNavigationMetadata.artifactsTitle', 'Artifacts'),
+            description: t(
+              'auto.hooks.useSettingsNavigationMetadata.artifactsDescription',
+              'Share HTML and Markdown files with your team and manage their public links.'
+            ),
+            icon: Files,
+            searchEntries: getArtifactsSettingsSearchEntries(),
+            group: 'workflows' as const,
+            badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
+          },
+          {
+            id: 'share-skills',
+            title: t('auto.hooks.useSettingsNavigationMetadata.shareSkillsTitle', 'Share Skills'),
+            description: t(
+              'auto.hooks.useSettingsNavigationMetadata.shareSkillsDescription',
+              'Share your skills with an unlisted link. Anyone who has it can install them.'
+            ),
+            // Match the skills sidebar/page icon in its settings entry.
+            icon: BookOpen,
+            searchEntries: getShareSkillsSettingsSearchEntries(),
+            group: 'workflows' as const,
+            badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
+          }
+        ]
+      : []),
     // Bots run on this computer, so their links are managed here, beside skill links.
-    ...(botsEnabled && !isWebClient
+    ...(!isWebClient && (cloudSharing === 'manage' || (botsEnabled && showSharingSettings))
       ? [
           {
             id: 'shared-links',

@@ -19,6 +19,7 @@ import type { QueuedMessageOwed } from './queued-messages/queued-message-consume
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import type { JournalSqlAcceptedInputs } from './journal-sql-accepted-inputs'
 import type { JournalMailCustody } from './journal-writer-host-facts'
+import type { InvoiceChatAttachmentProof } from '../agent-session-attachments/pegolotti-invoice-attachment-proof'
 
 export type JournalDomainSubmissionTarget = { sessionId: string; epoch: string }
 
@@ -39,6 +40,7 @@ export type JournalDomainSubmissionAdmission = {
   origin: 'client' | 'host' | null
   sourceKind: string | null
   options: AgentSessionExecutionOptions | null
+  invoiceAttachment?: InvoiceChatAttachmentProof
 }
 
 export type JournalDomainSubmissionHandover = {

@@ -118,6 +118,7 @@ export function renderSettingsPage(
           }
           subPageTitle={
             model.activeSectionId === 'general' &&
+            !model.pegolottiGuided &&
             !model.settingsSearchQuery.trim() &&
             model.generalSubPage
               ? getGeneralSubPageTitle(model.generalSubPage, t)
@@ -127,6 +128,7 @@ export function renderSettingsPage(
           onClose={interactions.closeSettingsPageWithPromptGuard}
           hostPicker={
             !model.isWebClient &&
+            !model.pegolottiGuided &&
             !isBotsSettingsSection(model.activeSectionId) &&
             shouldShowSettingsHostScopePicker(
               model.settingsHostScope,

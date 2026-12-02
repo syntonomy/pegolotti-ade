@@ -17,6 +17,7 @@ import {
 } from '../rpc-param-primitives'
 import { normalizeExecutionHostId } from '../../execution-host/execution-host'
 import { isValidAutomationSchedule } from '../../automations/scheduling/automation-schedule-parsing'
+import { SupplierAutomationAction } from './supplier-automation-params'
 import {
   MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS,
   normalizeAutomationPrecheckTimeoutSeconds
@@ -257,40 +258,46 @@ export const AutomationLaunchSetupPatch = z
     message: 'Choose an automation launch change.'
   })
 
-export const AutomationCreate = z.object({
-  creationKey: OptionalString,
-  name: requiredString('Missing automation name'),
-  prompt: requiredString('Missing automation prompt'),
-  precheck: AutomationPrecheck,
-  agentId: TuiAgent,
-  extraAgentArgs: ExtraAgentArgs,
-  launchSetupPatch: AutomationLaunchSetupPatch.optional(),
-  runContext: WorkspaceRunContext,
-  sourceContext: TaskSourceContext,
-  bot: AutomationBotTarget.optional(),
-  on: AutomationEventTriggers,
-  once: AutomationOnceParam,
-  repo: OptionalString,
-  workspace: OptionalString,
-  workspaceMode: AutomationWorkspaceMode,
-  baseBranch: OptionalPlainString,
-  setupDecision: SetupDecision,
-  setupTrustHash: z.string().max(128).optional(),
-  reuseSession: OptionalBoolean,
-  timezone: OptionalString,
-  timezoneExplicit: OptionalBoolean,
-  rrule: AutomationSchedule,
-  dtstart: requiredNumber('Missing trigger start time'),
-  enabled: OptionalBoolean,
-  missedRunGraceMinutes: OptionalPositiveInt,
-  destination: Destination,
-  // The native chat whose agent ran the command, to show the saved automation there.
-  callerSessionId: OptionalString,
-  // No --runs-in was given: a wait, or a teammate's automation, runs in that chat when it is one of the bot's own.
-  runsInDefault: z.literal(true).optional(),
-  // What a CLI from before runsInDefault sends for a wait given no --runs-in.
-  waitInCallerChat: z.literal(true).optional()
-})
+export const AutomationCreate = z
+  .object({
+    creationKey: OptionalString,
+    action: SupplierAutomationAction.optional(),
+    name: requiredString('Missing automation name'),
+    prompt: z.string({ error: 'Missing automation prompt' }),
+    precheck: AutomationPrecheck,
+    agentId: TuiAgent,
+    extraAgentArgs: ExtraAgentArgs,
+    launchSetupPatch: AutomationLaunchSetupPatch.optional(),
+    runContext: WorkspaceRunContext,
+    sourceContext: TaskSourceContext,
+    bot: AutomationBotTarget.optional(),
+    on: AutomationEventTriggers,
+    once: AutomationOnceParam,
+    repo: OptionalString,
+    workspace: OptionalString,
+    workspaceMode: AutomationWorkspaceMode,
+    baseBranch: OptionalPlainString,
+    setupDecision: SetupDecision,
+    setupTrustHash: z.string().max(128).optional(),
+    reuseSession: OptionalBoolean,
+    timezone: OptionalString,
+    timezoneExplicit: OptionalBoolean,
+    rrule: AutomationSchedule,
+    dtstart: requiredNumber('Missing trigger start time'),
+    enabled: OptionalBoolean,
+    missedRunGraceMinutes: OptionalPositiveInt,
+    destination: Destination,
+    // The native chat whose agent ran the command, to show the saved automation there.
+    callerSessionId: OptionalString,
+    // No --runs-in was given: a wait, or a teammate's automation, runs in that chat when it is one of the bot's own.
+    runsInDefault: z.literal(true).optional(),
+    // What a CLI from before runsInDefault sends for a wait given no --runs-in.
+    waitInCallerChat: z.literal(true).optional()
+  })
+  .refine(({ action, prompt }) => action !== undefined || prompt.length > 0, {
+    path: ['prompt'],
+    message: 'Missing automation prompt'
+  })
 
 export const AutomationUpdateFields = z.object({
   name: OptionalString,

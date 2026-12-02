@@ -34,7 +34,7 @@ export default function ArtifactsPage(): React.JSX.Element {
   const publishingBlocked = settings ? settings.artifactSharingEnabled !== true : false
   const [deleting, setDeleting] = useState<{ identity: string; slug: string } | null>(null)
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null)
-  const signedIn = authStatus?.state === 'connected'
+  const signedIn = authStatus?.state === 'connected' || authStatus?.cloudSharing === 'manage'
   const needsReconnect = authStatus?.state === 'reconnect-required'
   const openAccountSettings = (): void => {
     openSettingsTarget({ pane: 'orca-account', repoId: null })
@@ -194,7 +194,7 @@ export default function ArtifactsPage(): React.JSX.Element {
         <ArtifactsPageAuthState
           needsReconnect={needsReconnect}
           configured={authStatus?.configured === true}
-          onOpenAccountSettings={openAccountSettings}
+          onOpenAccountSettings={window.api?.pegolotti ? undefined : openAccountSettings}
         />
       ) : loading && artifacts.length === 0 ? (
         <ArtifactsPageSkeleton />

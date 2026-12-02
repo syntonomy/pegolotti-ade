@@ -166,4 +166,18 @@ describe('handleTerminalWorkspaceKeyDown editor.save', () => {
         : null
     expect(pressCmdS()).toEqual([{ fileId: 'floating-file' }])
   })
+
+  it('keeps saving the active file while ignoring the new terminal shortcut in guided mode', () => {
+    vi.stubGlobal('api', { pegolotti: {} })
+    mocks.resolveAgentShortcut.mockReturnValueOnce({ actionId: 'tab.newTerminal', agent: null })
+    try {
+      const key = new KeyboardEvent('keydown', { key: 't', metaKey: true, cancelable: true })
+      handleTerminalWorkspaceKeyDown(key, controller, 'darwin')
+      expect(controller.handleNewTab).not.toHaveBeenCalled()
+      expect(pressCmdS()).toEqual([{ fileId: 'file-1' }])
+    } finally {
+      mocks.resolveAgentShortcut.mockReset().mockReturnValue({ actionId: null, agent: null })
+      vi.unstubAllGlobals()
+    }
+  })
 })

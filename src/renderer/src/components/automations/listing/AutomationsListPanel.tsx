@@ -38,12 +38,9 @@ import {
 import type { AutomationTemplate } from '../authoring/automation-templates'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
 import type { ExternalAutomationScope } from '../external/external-automation-scope-client'
-import { AutomationListLocalRow } from './AutomationListLocalRow'
+import { AutomationListLocalRow, type AutomationListLocalRowProps } from './AutomationListLocalRow'
 import { AutomationListExternalRow } from './AutomationListExternalRow'
-import {
-  AutomationHostFilterNotice,
-  AutomationHostLoadSummary
-} from '../hosts/AutomationHostFilterNotice'
+import { AutomationListHostNotices } from '../hosts/AutomationHostFilterNotice'
 import { AutomationListEmptyView } from './AutomationListEmptyView'
 import { resolveAutomationListEmptyState } from './automation-list-empty-state'
 import type { AutomationListSearchCounts } from './use-automation-list-search'
@@ -62,6 +59,9 @@ import { useAutomationListGroups } from './use-automation-list-groups'
 const TEMPLATE_EMPTY_STATES: ReadonlySet<string> = new Set(['host-empty', 'all-hosts-empty'])
 const EMPTY_AUTOMATION_RUNS: ReadonlyMap<string, AutomationRun> = new Map()
 export type AutomationsListPanelProps = {
+  suppliers?: AutomationListLocalRowProps['suppliers']
+  isPegolotti?: boolean
+  localOnly?: boolean
   hasListItems: boolean
   hasFilteredListItems: boolean
   listSearchQuery: string
@@ -121,6 +121,8 @@ export type AutomationsListPanelProps = {
 export function AutomationsListPanel(props: AutomationsListPanelProps): React.JSX.Element {
   const t = useTranslate()
   const {
+    isPegolotti,
+    localOnly,
     hasListItems,
     hasFilteredListItems,
     listSearchQuery,
@@ -248,7 +250,9 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
   }, [selectedExternalKey, selectedRowKey])
   const listFilterActive = isAutomationListFilterActive(listFilter)
   // A leftover single-host query scope from before hosts moved into the Filters menu.
-  const legacyScopeStableKey = automationHostFilterStableKey(hostCatalog.resolution.effective)
+  const legacyScopeStableKey = localOnly
+    ? null
+    : automationHostFilterStableKey(hostCatalog.resolution.effective)
   const menuHostKeys = listFilter.hostStableKeys ?? []
   const selectedHostLabel =
     menuHostKeys.length > 0
@@ -269,6 +273,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
   }
   const emptyState = resolveAutomationListEmptyState(emptyStateInput, t)
   const rowProps = {
+    suppliers: props.suppliers,
     capturedOwners: hostCatalog.rows.capturedOwners,
     selectedRowKey,
     isSelectedLocal: selectedExternalKey === null,
@@ -313,7 +318,16 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         onSearchEnter={handleSearchEnter}
         listFilter={listFilter}
         onListFilterChange={onListFilterChange}
-        hostEntries={hostCatalog.entries}
+        hostEntries={
+          localOnly || (isPegolotti && hostCatalog.entries.length <= 1)
+            ? undefined
+            : hostCatalog.entries
+        }
+        currentComputer={
+          localOnly ? (hostCatalog.resolution.entry?.label ?? 'Ce poste') : undefined
+        }
+        showAgentFilter={!localOnly}
+        scopedHostKey={legacyScopeStableKey}
         onRefresh={onRefresh}
         isRefreshing={isRefreshing}
       />
@@ -331,17 +345,12 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
           />
         </div>
       ) : null}
-      <AutomationHostFilterNotice
+      <AutomationListHostNotices
         resolution={hostCatalog.resolution}
         onRecover={(action) => onRecoverHost(action)}
-        className="mb-2"
+        loadCounts={hostCatalog.loadCounts}
+        externalNotice={externalManagersUncheckedNotice}
       />
-      <AutomationHostLoadSummary {...hostCatalog.loadCounts} />
-      {externalManagersUncheckedNotice ? (
-        <p className="pb-2 text-[11px] text-muted-foreground" data-external-managers="unchecked">
-          {externalManagersUncheckedNotice}
-        </p>
-      ) : null}
 
       <div
         ref={listRef}
@@ -353,6 +362,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
               sort={listSort}
               onSort={onListSortChange}
               showHost={showHost}
+              isPegolotti={isPegolotti}
             />
             {groups.map((group, groupIndex) => (
               <AutomationListGroupSection
@@ -392,7 +402,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         )}
 
         {!hasListItems && TEMPLATE_EMPTY_STATES.has(emptyState.kind) ? (
-          <AutomationTemplateEmptyState onOpenCreate={openCreateDialog} />
+          <AutomationTemplateEmptyState isPegolotti={isPegolotti} onOpenCreate={openCreateDialog} />
         ) : null}
       </div>
     </section>

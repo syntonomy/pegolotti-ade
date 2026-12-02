@@ -3,7 +3,8 @@ import { NativeChatCrewFrame, NativeChatCrewPanel } from '../orchestration-crew/
 import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
 import { useNativeChatHandOff } from './pane/actions/use-native-chat-hand-off'
 import { useNativeChatStructuredPaneNotices } from '@/components/native-chat/messages/notices/use-native-chat-structured-pane-notices'
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
+import { NativeChatTechnicalControlsContext } from './native-chat-technical-controls'
 import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
@@ -76,6 +77,7 @@ import {
 } from './worker-approvals/NativeChatWorkerApprovals'
 
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
+  const showTechnicalControls = useContext(NativeChatTechnicalControlsContext)
   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
   const slackMirror = useNativeChatSlackMirror(chatBot, props.sessionId)
   const fileLinkContext = useNativeChatFileLinkContext(props.tabId)
@@ -246,7 +248,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   return (
     <NativeChatSlackMirrorContext.Provider value={slackMirror}>
       <NativeChatSurface surface={surface} working={controller.isWorking}>
-        {nativeChatPaneHeader(props, ownerWorktreeId, surface.appearance.colorScheme, handOff)}
+        {showTechnicalControls &&
+          nativeChatPaneHeader(props, ownerWorktreeId, surface.appearance.colorScheme, handOff)}
         <NativeChatCrewFrame
           panel={
             <NativeChatCrewPanel {...props} composerRef={composerRef} canMention={canMention} />

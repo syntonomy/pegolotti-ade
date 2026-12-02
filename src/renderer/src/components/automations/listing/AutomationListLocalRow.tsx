@@ -11,7 +11,7 @@ import {
 } from '../hosts/automation-captured-owner'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 import React from 'react'
-import { MoreHorizontal, Pause, Pencil, Play, ShieldCheck, Trash2 } from 'lucide-react'
+import { MoreHorizontal, Pause, Pencil, Play, ShieldCheck, Store, Trash2 } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { MenuItem, MenuRunItem, MenuSeparator } from './AutomationListRowContextMenuItems'
 import { pendingAutomationSetupReviewFromSummary } from '../authoring/automation-setup-review'
@@ -61,9 +61,14 @@ import { AutomationListNextRunCell } from './AutomationListNextRunCell'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { wslMovedProjectForAutomation } from '@/store/repos/wsl-moved-projects'
+import {
+  pegolottiSupplierName,
+  type PegolottiSupplierDirectoryEntry
+} from '../../../../../shared/pegolotti'
 
 export type AutomationListLocalRowProps = {
   row: AutomationListRow
+  suppliers?: readonly PegolottiSupplierDirectoryEntry[]
   capturedOwners?: ReadonlyMap<string, AutomationCapturedOwner>
   selectedRowKey: string | null | undefined
   isSelectedLocal: boolean
@@ -96,6 +101,7 @@ const EMPTY_HOST_LABELS: ReadonlyMap<string, string> = new Map()
 export function AutomationListLocalRow({
   capturedOwners,
   row,
+  suppliers,
   selectedRowKey,
   isSelectedLocal,
   lastRunByAutomationId,
@@ -125,6 +131,8 @@ export function AutomationListLocalRow({
   const allows = (row: AutomationListRow, action: AutomationRowAction): boolean =>
     isActionEnabled?.(row, action) ?? true
   const { automation } = row
+  const supplierId =
+    automation.action?.kind === 'supplier-collection' ? automation.action.supplierId : null
   const bots = useBots()
   const automationRepo = repoForRow
     ? repoForRow(row)
@@ -148,10 +156,12 @@ export function AutomationListLocalRow({
     },
     t
   )
-  const projectLabel = automation.bot
-    ? automationTargetLabel(automation, automationRepo, bots)
-    : (automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
-      t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
+  const projectLabel = supplierId
+    ? pegolottiSupplierName(supplierId, suppliers)
+    : automation.bot
+      ? automationTargetLabel(automation, automationRepo, bots)
+      : (automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
+        t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
   const scheduleLabel = automation.bot
     ? botAutomationWhen(automation)
     : formatUiAutomationSchedule(automation.rrule, t, intlLocale)
@@ -170,7 +180,9 @@ export function AutomationListLocalRow({
     ? botAgentLabel(automation.agentId)
     : getAgentLabel(automation.agentId)
   const hostLabel = automationRowHostLabel(row, automationRepo, hostLabelById)
-  const agentTooltipLabel = `${agentLabel} · ${hostLabel} · ${formatAutomationUsageSummary(row.usageSummary ?? undefined, t, intlLocale)}`
+  const agentTooltipLabel = supplierId
+    ? `Relevé fournisseur · ${hostLabel}`
+    : `${agentLabel} · ${hostLabel} · ${formatAutomationUsageSummary(row.usageSummary ?? undefined, t, intlLocale)}`
   const canRunNow = automationRunAvailability.canRunNow && allows(row, 'run')
   const lastRun = lastRunByAutomationId.get(automation.id)
   // Use the projected newest retained run when history is absent; the list does not download history.
@@ -281,7 +293,11 @@ export function AutomationListLocalRow({
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="flex shrink-0 items-center" aria-label={agentTooltipLabel}>
-                  <AgentIcon agent={automation.agentId} size={16} />
+                  {supplierId ? (
+                    <Store aria-hidden="true" className="size-4" />
+                  ) : (
+                    <AgentIcon agent={automation.agentId} size={16} />
+                  )}
                 </span>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>

@@ -43,6 +43,15 @@ export type AutomationTriggerRunContext = {
   once: AutomationOnceEffects | null
 }
 
+export function runningAutomationAction(
+  store: Pick<Store, 'listAutomationRuns'>,
+  automationId: string
+): AutomationRun | undefined {
+  return store
+    .listAutomationRuns(automationId)
+    .find(({ status }) => status === 'pending' || status === 'dispatching')
+}
+
 export async function runScheduledOccurrence(
   ctx: AutomationTriggerRunContext,
   automation: Automation,
@@ -72,6 +81,19 @@ export async function runScheduledOccurrence(
     return
   }
 
+  if (
+    automation.action &&
+    (runningAutomationAction(ctx.store, automation.id) ||
+      ctx.store
+        .listAutomationRuns(automation.id)
+        .some(
+          (run) =>
+            run.trigger === 'manual' && Math.abs(run.scheduledFor - scheduledFor) <= ctx.tickMs
+        ))
+  ) {
+    await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
   const run = await ctx.runs.createRun(automation, scheduledFor)
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
 }

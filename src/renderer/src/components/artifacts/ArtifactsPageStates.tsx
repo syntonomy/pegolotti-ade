@@ -30,7 +30,7 @@ export function ArtifactsPageAuthState({
 }: {
   needsReconnect: boolean
   configured: boolean
-  onOpenAccountSettings: () => void
+  onOpenAccountSettings?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -74,13 +74,15 @@ export function ArtifactsPageAuthState({
               'Orca account sign-in is not configured on this machine yet.'
             )}
           </p>
-          <Button variant="outline" size="sm" onClick={onOpenAccountSettings}>
-            {t(
-              'auto.components.artifacts.ArtifactsPage.openAccountSettings',
-              'Open account settings'
-            )}
-            <ArrowRight />
-          </Button>
+          {onOpenAccountSettings ? (
+            <Button variant="outline" size="sm" onClick={onOpenAccountSettings}>
+              {t(
+                'auto.components.artifacts.ArtifactsPage.openAccountSettings',
+                'Open account settings'
+              )}
+              <ArrowRight />
+            </Button>
+          ) : null}
         </div>
       )}
     </div>

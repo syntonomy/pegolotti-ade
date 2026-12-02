@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   PluginMarketplaceHostInstallPreview,
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
 } from '../../../../../preload/api/plugins/plugin-host-api'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { usePluginPreviewRequestStore } from '@/store/plugins/navigation/plugin-preview-request'
 import { PluginPreviewCache } from './plugin-preview-cache'
 import { requestPluginInstallCounts } from '@/store/plugins/installation/plugin-install-counts'
+import { desktopProductCopy } from '../../../../../shared/i18n/desktop-product-copy'
+import { isPublicPluginCatalog } from '../list/plugin-public-catalog'
 
 /** A plugin page's manifest read; a failure means nothing is known, not "nothing needed". */
 export type PluginPagePreview =
@@ -41,14 +43,17 @@ export function createPluginPagePreviewCache(): PluginPreviewCache {
  * listing opens. Requests a newer load superseded, or that finish after unmount, are dropped.
  */
 export function usePluginCatalog({
+  enabled = true,
   onRefreshInstalled,
   onOpenRequested
 }: {
+  enabled?: boolean
   onRefreshInstalled?: () => Promise<void>
   /** A plugin asked for from outside Settings (a file-type suggestion); opens its page. */
   onOpenRequested?: (pluginKey: string) => void
 }) {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const [sources, setSources] = useState<PluginMarketplaceHostSourceState[]>([])
   const [listings, setListings] = useState<PluginMarketplaceHostListing[]>([])
   const [loading, setLoading] = useState(true)
@@ -92,13 +97,16 @@ export function usePluginCatalog({
   }, [previewCache])
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     mountedRef.current = true
     void loadMarketplaceData()
     return () => {
       mountedRef.current = false
       requestRef.current += 1
     }
-  }, [loadMarketplaceData])
+  }, [enabled, loadMarketplaceData])
 
   const refresh = async (): Promise<void> => {
     setRefreshBusy(true)
@@ -132,7 +140,7 @@ export function usePluginCatalog({
   })
   // Why the page: a suggestion leads to the same one-action install as the catalog, not a dialog.
   useEffect(() => {
-    if (!previewRequest || loading) {
+    if (!enabled || !previewRequest || loading) {
       return
     }
     // Why clear even without a match: a request that can't be served must not pop open later.
@@ -145,18 +153,42 @@ export function usePluginCatalog({
     if (listing) {
       openRequestedRef.current?.(listing.pluginKey)
     }
-  }, [previewRequest, listings, loading])
+  }, [enabled, previewRequest, listings, loading])
 
   const fetchPreview = useCallback(
     (listing: PluginMarketplaceHostListing) => previewCache.fetch(listing),
     [previewCache]
   )
 
+  const catalog = useMemo(() => {
+    const upstreamIds = new Set(
+      sources.filter(({ source }) => isPublicPluginCatalog(source.url)).map(({ id }) => id)
+    )
+    return {
+      sources: sources.map((source) =>
+        upstreamIds.has(source.id) && source.marketplace
+          ? {
+              ...source,
+              marketplace: {
+                ...source.marketplace,
+                name: desktopProductCopy(source.marketplace.name, locale)
+              }
+            }
+          : source
+      ),
+      listings: listings.map((listing) =>
+        upstreamIds.has(listing.marketplaceSourceId)
+          ? { ...listing, marketplaceName: desktopProductCopy(listing.marketplaceName, locale) }
+          : listing
+      )
+    }
+  }, [listings, locale, sources])
+
   return {
     fetchPreview,
-    sources,
-    listings,
-    loading,
+    sources: enabled ? catalog.sources : [],
+    listings: enabled ? catalog.listings : [],
+    loading: enabled && loading,
     refreshBusy,
     error,
     loadMarketplaceData,

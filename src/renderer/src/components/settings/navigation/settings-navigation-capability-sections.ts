@@ -1,5 +1,8 @@
 import { LinearIcon } from '@/components/icons/LinearIcon'
-import { getAccountsPaneSearchEntries } from '@/components/settings/accounts/accounts-search'
+import {
+  getAccountsCodexSearchEntries,
+  getAccountsPaneSearchEntries
+} from '@/components/settings/accounts/accounts-search'
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents/agents-search'
 import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-use/computer-use-search'
 import { getGeneralPaneSearchEntries } from '@/components/settings/general/general-search'
@@ -29,7 +32,12 @@ import {
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildCapabilitySettingsSections(
-  { isLocalWindowsHost, isWebClient, isLinearConnected }: SettingsNavigationBuildOptions,
+  {
+    isLocalWindowsHost,
+    isWebClient,
+    isLinearConnected,
+    pegolottiGuided
+  }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
@@ -54,15 +62,23 @@ export function buildCapabilitySettingsSections(
     },
     {
       id: 'accounts',
-      title: t('auto.hooks.useSettingsNavigationMetadata.f70ac54d38', 'AI Provider Accounts'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.b1c2f8b0ac',
-        'Optional account switching and usage setup for Claude, Codex, Gemini, OpenCode Go, MiniMax, and Grok.'
-      ),
+      title: pegolottiGuided
+        ? t('settings.pegolotti.chatgpt.title', 'ChatGPT account')
+        : t('auto.hooks.useSettingsNavigationMetadata.f70ac54d38', 'AI Provider Accounts'),
+      description: pegolottiGuided
+        ? t('settings.pegolotti.chatgpt.description', 'Sign in to use the Pegolotti assistant.')
+        : t(
+            'auto.hooks.useSettingsNavigationMetadata.b1c2f8b0ac',
+            'Optional account switching and usage setup for Claude, Codex, Gemini, OpenCode Go, MiniMax, and Grok.'
+          ),
       icon: UserCog,
-      searchEntries: getAccountsPaneSearchEntries(),
+      searchEntries: pegolottiGuided
+        ? getAccountsCodexSearchEntries()
+        : getAccountsPaneSearchEntries(),
       group: 'capabilities',
-      badge: t('auto.hooks.useSettingsNavigationMetadata.7c79d3b7bf', 'Optional')
+      badge: pegolottiGuided
+        ? undefined
+        : t('auto.hooks.useSettingsNavigationMetadata.7c79d3b7bf', 'Optional')
     },
     {
       id: 'orchestration',
@@ -123,12 +139,12 @@ export function buildCapabilitySettingsSections(
 }
 
 export function buildSetupSettingsSections(
-  { isLocalWindowsHost, isWebClient }: SettingsNavigationBuildOptions,
+  { isLocalWindowsHost, isWebClient, isPegolotti, pegolottiGuided }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
   return [
-    ...(showDesktopOnlySettings
+    ...(showDesktopOnlySettings && !isPegolotti
       ? [
           {
             id: 'orca-account',
@@ -170,12 +186,18 @@ export function buildSetupSettingsSections(
     {
       id: 'general',
       title: t('auto.hooks.useSettingsNavigationMetadata.13241992bd', 'General'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.2cd4ea75da',
-        'Workspace defaults, app setup, and maintenance.'
-      ),
+      description: pegolottiGuided
+        ? t('settings.pegolotti.general.description', 'App version and expert mode.')
+        : t(
+            'auto.hooks.useSettingsNavigationMetadata.2cd4ea75da',
+            'Workspace defaults, app setup, and maintenance.'
+          ),
       icon: SlidersHorizontal,
-      searchEntries: getGeneralPaneSearchEntries({ includeProjectRuntime: isLocalWindowsHost }),
+      searchEntries: getGeneralPaneSearchEntries({
+        includeProjectRuntime: isLocalWindowsHost,
+        isPegolotti,
+        pegolottiGuided
+      }),
       group: 'setup'
     },
     ...(showDesktopOnlySettings
@@ -208,13 +230,25 @@ export function buildSetupSettingsSections(
       ? [
           {
             id: 'mobile',
-            title: t('auto.hooks.useSettingsNavigationMetadata.1cd25673df', 'Mobile'),
-            description: t(
-              'auto.hooks.useSettingsNavigationMetadata.95a1886d94',
-              'Control terminals and agents from your phone.'
-            ),
+            title: isPegolotti
+              ? 'Compagnon web'
+              : t('auto.hooks.useSettingsNavigationMetadata.1cd25673df', 'Mobile'),
+            description: isPegolotti
+              ? 'Jumeler ou retirer un appareil dans Connexions.'
+              : t(
+                  'auto.hooks.useSettingsNavigationMetadata.95a1886d94',
+                  'Control terminals and agents from your phone.'
+                ),
             icon: Smartphone,
-            searchEntries: getMobileSettingsPaneSearchEntries(),
+            searchEntries: isPegolotti
+              ? [
+                  {
+                    title: 'Jumelage Pegolotti',
+                    description: 'Accéder à Pegolotti depuis un navigateur sur cet ordinateur.',
+                    keywords: ['web', 'navigateur', 'jumelage', 'appareils']
+                  }
+                ]
+              : getMobileSettingsPaneSearchEntries(),
             group: 'setup'
           }
         ]

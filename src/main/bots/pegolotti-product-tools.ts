@@ -1,0 +1,190 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
+import { pegolottiStoreProductCard } from '../../shared/pegolotti-store-product-card'
+import { pegolottiLiveSupplierIdSchema as fournisseur } from '../../shared/pegolotti-supplier-id-schema'
+import type { PegolottiService } from '../pegolotti'
+import { normalizeSupplierGtin } from '../pegolotti/supplier-catalogue-gtins'
+import {
+  registerPegolottiProductManagementTools,
+  type PegolottiProductManagementReadings,
+  type PegolottiProductToolScope
+} from './pegolotti-product-management-tools'
+import type { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
+import { registerPegolottiProductProposalReviewTools } from './pegolotti-product-proposal-review-tools'
+
+export type PegolottiProductReadings = PegolottiProductManagementReadings & {
+  restaurantStore?: Pick<PegolottiService['restaurantStore'], 'listProducts' | 'product'> & {
+    productReview: Pick<PegolottiService['restaurantStore']['productReview'], 'articles'>
+  }
+  commerce?: Pick<PegolottiService['commerce'], 'list'>
+  supplierDirectory?: PegolottiService['supplierDirectory']
+}
+
+export function pegolottiCatalogueProductEvidence(product: PegolottiCatalogueProduct) {
+  const attributes = (product.attributes ?? []).slice(0, 24).map(({ name, value }) => ({
+    name: name.slice(0, 96),
+    value: value.slice(0, 200)
+  }))
+  const gtins = attributes
+    .filter(({ name }) => /^(?:EAN(?:[- ]?\d+)?|GTIN(?:[- ]?\d+)?|code.barres)$/i.test(name.trim()))
+    .flatMap(({ value }) => value.split(/[,;\s]+/).map(normalizeSupplierGtin))
+    .filter((value) => value !== undefined)
+  return {
+    id: product.id,
+    supplierId: product.supplierId,
+    observedAt: product.observedAt,
+    name: product.name.slice(0, 200),
+    reference: product.reference?.slice(0, 120) ?? null,
+    brand: product.brand?.slice(0, 96) ?? null,
+    variant: product.variant?.slice(0, 96) ?? null,
+    category: product.category?.slice(0, 96) ?? null,
+    packaging: product.packaging?.slice(0, 120) ?? null,
+    unit: product.unit?.slice(0, 48) ?? null,
+    availability: product.availability ?? 'unknown',
+    amountCents: product.amountCents ?? null,
+    taxBasis: product.taxBasis ?? null,
+    gtins: [...new Set(gtins)],
+    attributes,
+    attributesTruncated: (product.attributes?.length ?? 0) > attributes.length
+  }
+}
+
+export function registerPegolottiProductTools(
+  server: McpServer,
+  read: ReturnType<typeof pegolottiToolReader<PegolottiProductReadings>>,
+  canRead: (supplier: PegolottiLiveSupplierId) => boolean,
+  scope?: PegolottiProductToolScope
+): void {
+  if (scope) {
+    registerPegolottiProductManagementTools(server, read, canRead, scope)
+    if (scope.productReview) {
+      registerPegolottiProductProposalReviewTools(
+        server,
+        read,
+        scope.productReview,
+        scope.allowWrites
+      )
+    }
+  }
+  const annotations = { readOnlyHint: true, openWorldHint: false }
+  const recherche = z.string().trim().min(1).max(120)
+  const limite = z.number().int().min(1).max(20).optional()
+  server.registerTool(
+    'lister_articles_achetes',
+    {
+      description:
+        'Liste les articles achetés d’après les commandes et factures des fournisseurs autorisés. Utilise le décalage pour parcourir les résultats.',
+      annotations,
+      inputSchema: { limite, decalage: z.number().int().min(0).max(100_000).optional() }
+    },
+    ({ limite: limit = 10, decalage: offset = 0 }) =>
+      read(undefined, (service) => {
+        const { restaurantStore } = service
+        if (!restaurantStore) {
+          throw new Error('Mon magasin est indisponible.')
+        }
+        const suppliers = (service.supplierDirectory?.() ?? []).map(({ id }) => id).filter(canRead)
+        const products = restaurantStore.productReview.articles(suppliers, offset, limit + 1)
+        return {
+          fournisseursAutorises: suppliers,
+          articles: products.slice(0, limit).map(({ id, name, unit }) => ({ id, name, unit })),
+          prochainDecalage: products.length > limit ? offset + limit : null
+        }
+      })
+  )
+  server.registerTool(
+    'lister_articles_magasin',
+    {
+      description:
+        'Recherche des articles du restaurant par nom. Affiche uniquement leur identifiant, nom et unité.',
+      annotations,
+      inputSchema: { recherche: recherche.optional(), limite }
+    },
+    ({ recherche: query, limite: limit = 10 }) =>
+      read(undefined, ({ restaurantStore }) => {
+        if (!restaurantStore) {
+          throw new Error('Mon magasin est indisponible.')
+        }
+        const products = restaurantStore.listProducts(query)
+        return {
+          articles: products.slice(0, limit).map(({ id, name, unit }) => ({ id, name, unit })),
+          listeTronquee: products.length > limit
+        }
+      })
+  )
+  server.registerTool(
+    'consulter_article_magasin',
+    {
+      description:
+        'Lit un article de Mon magasin. Indique un fournisseur autorisé pour voir les références associées de ce fournisseur.',
+      annotations,
+      inputSchema: { article: z.uuid(), fournisseur: fournisseur.optional() }
+    },
+    ({ article, fournisseur: supplier }) =>
+      read(
+        supplier,
+        ({ restaurantStore }) => {
+          if (!restaurantStore) {
+            throw new Error('Mon magasin est indisponible.')
+          }
+          const details = restaurantStore.product(article)
+          if (!details) {
+            return { article: null }
+          }
+          const offers = supplier
+            ? details.offers.filter((link) => link.supplierId === supplier)
+            : []
+          return {
+            article: {
+              id: details.product.id,
+              name: details.product.name,
+              unit: details.product.unit
+            },
+            fournisseursAchetes: details.purchasedFrom?.filter(canRead) ?? [],
+            ...(scope?.productReview && { propositions: scope.productReview.pending(article) }),
+            references: offers.slice(0, 12).map((link) => ({
+              id: link.id,
+              kind: link.kind,
+              quantityPerPack: link.quantityPerPack,
+              packagingChanged: link.packagingChanged,
+              absentDuCatalogueActuel: link.offer === null,
+              preuve: pegolottiCatalogueProductEvidence(link.offer ?? link.offerWhenLinked)
+            })),
+            listeTronquee: offers.length > 12
+          }
+        },
+        ({ article }) =>
+          scope && article ? pegolottiStoreProductCard(scope.profileId, article) : undefined
+      )
+  )
+  server.registerTool(
+    'rechercher_candidats_catalogue',
+    {
+      description:
+        'Recherche des références dans le dernier catalogue importé du fournisseur autorisé. Renvoie leurs preuves et la couverture du catalogue, pour proposer une comparaison dans le chat.',
+      annotations,
+      inputSchema: {
+        fournisseur,
+        recherche,
+        limite,
+        decalage: z.number().int().min(0).max(100_000).optional()
+      }
+    },
+    ({ fournisseur: supplier, recherche: query, limite: limit = 10, decalage: offset = 0 }) =>
+      read(supplier, ({ commerce }) => {
+        if (!commerce) {
+          throw new Error('Le catalogue est indisponible.')
+        }
+        const { state, products, total } = commerce.list(supplier, query, offset, limit)
+        return {
+          fournisseur: supplier,
+          couvertureCatalogue: state.status,
+          dernierReleve: state.updatedAt,
+          total,
+          candidats: products.map(pegolottiCatalogueProductEvidence)
+        }
+      })
+  )
+}

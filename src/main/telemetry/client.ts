@@ -1,6 +1,7 @@
 // All main/IPC telemetry shares shutdown → sampling → burst cap → consent → validation → capture ordering. Cap before settings reads to bound renderer flood cost; disable person profiles per capture because the Node SDK lacks an init-time equivalent.
 
 import { randomUUID } from 'node:crypto'
+import product from '../../../resources/pegolotti/product.json'
 import type { PostHog } from 'posthog-node'
 import type * as events from '../../shared/telemetry/telemetry-event-classification'
 import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
@@ -33,6 +34,7 @@ const WRITE_KEY: string | null =
     ? ORCA_POSTHOG_WRITE_KEY
     : ((globalThis as { ORCA_POSTHOG_WRITE_KEY?: string | null }).ORCA_POSTHOG_WRITE_KEY ?? null)
 const IS_OFFICIAL_BUILD: boolean =
+  product.upstreamTelemetry &&
   (BUILD_IDENTITY === 'stable' || BUILD_IDENTITY === 'rc') &&
   typeof WRITE_KEY === 'string' &&
   WRITE_KEY.length > 0
@@ -209,9 +211,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
   const mainOwnedProps =
     name === 'app_opened'
-      ? {
-          agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true
-        }
+      ? { agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true }
       : sampleRate < 1
         ? { sample_rate: sampleRate }
         : {}

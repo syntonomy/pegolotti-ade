@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 2,
+  "execution": "data",
+  "id": "pegolotti-nouvelles-offres",
+  "name": "Nouvelles offres",
+  "version": "1.0.0",
+  "description": "Recherche de fournisseurs et suivi des offres par article de Mon magasin.",
+  "engines": { "orca": ">=1.4.246" },
+  "capabilities": []
+}

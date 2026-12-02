@@ -1,0 +1,159 @@
+.pegolotti-shell [data-pegolotti-titlebar] {
+  --bg-titlebar: var(--pegolotti-ink);
+  --tab-bar: var(--pegolotti-ink);
+  --tab-active: var(--pegolotti-rail-line);
+  --tab-inactive: var(--pegolotti-ink);
+  --tab-active-foreground: var(--pegolotti-rail-text);
+  --foreground: var(--pegolotti-rail-text);
+  --primary-text: var(--pegolotti-rail-text);
+  --muted-foreground: var(--pegolotti-rail-muted);
+  --accent: var(--pegolotti-rail-hover);
+  --accent-foreground: var(--foreground);
+  --border: var(--pegolotti-rail-line);
+  --ring: var(--pegolotti-yellow);
+  color: var(--foreground);
+}
+
+.pegolotti-shell .window-controls-btn {
+  color: var(--pegolotti-rail-text);
+}
+
+.pegolotti-shell .window-controls-btn:not(.window-controls-close):hover {
+  background: var(--pegolotti-rail-hover);
+}
+
+.pegolotti-shell [data-slot='sheet-content']:is([data-side='left'], [data-side='right']) {
+  inset-block-start: var(--window-controls-height, 0px);
+  height: auto;
+}
+
+.pegolotti-navigation {
+  z-index: 1;
+  display: flex;
+  flex: 0 0 13rem;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 1rem 0.65rem 0.5rem;
+  border-inline-end: 1px solid var(--pegolotti-rail-line);
+  background: var(--pegolotti-ink);
+  color: var(--pegolotti-rail-text);
+  -webkit-app-region: no-drag;
+}
+
+.pegolotti-navigation-header {
+  display: grid;
+  flex: none;
+  gap: 1rem;
+  padding-inline: 0.25rem;
+  padding-block-end: 1rem;
+}
+
+.pegolotti-navigation-brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.pegolotti-navigation-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.pegolotti-navigation-list {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pegolotti-navigation-list + .pegolotti-navigation-list,
+.pegolotti-navigation-footer {
+  margin-block-start: 0.65rem;
+  padding-block-start: 0.65rem;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.pegolotti-navigation-footer {
+  flex: none;
+}
+
+.pegolotti-navigation button.pegolotti-navigation-row,
+.pegolotti-navigation button.pegolotti-navigation-create {
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: 0.65rem;
+  font-size: 0.8125rem;
+  -webkit-app-region: no-drag;
+}
+
+.pegolotti-navigation button.pegolotti-navigation-row {
+  position: relative;
+  color: var(--pegolotti-rail-text);
+}
+
+.pegolotti-navigation button.pegolotti-navigation-row svg {
+  color: var(--pegolotti-rail-muted);
+}
+
+.pegolotti-navigation button.pegolotti-navigation-row:hover,
+.pegolotti-navigation button.pegolotti-navigation-row:focus-visible,
+.pegolotti-navigation button.pegolotti-navigation-row[data-state='open'] {
+  background: var(--pegolotti-rail-hover);
+}
+
+.pegolotti-navigation button.pegolotti-navigation-row[data-current='true'] {
+  background: var(--pegolotti-yellow);
+  color: var(--pegolotti-ink);
+  font-weight: 600;
+}
+
+.pegolotti-navigation button.pegolotti-navigation-row[data-current='true'] svg {
+  color: currentColor;
+}
+
+.pegolotti-navigation button.pegolotti-navigation-create {
+  border-color: color-mix(in srgb, var(--pegolotti-rail-text) 25%, transparent);
+  background: transparent;
+  color: var(--pegolotti-rail-text);
+}
+
+.pegolotti-navigation button.pegolotti-navigation-create:hover {
+  background: var(--pegolotti-rail-hover);
+}
+
+.pegolotti-navigation button:focus-visible {
+  outline: 2px solid var(--pegolotti-yellow);
+  outline-offset: -2px;
+}
+
+.pegolotti-navigation button[data-current='true']:focus-visible {
+  outline-color: var(--pegolotti-ink);
+}
+
+.pegolotti-navigation[data-compact='true'] {
+  flex-basis: 3.75rem;
+  align-items: stretch;
+  padding-inline: 0.5rem;
+}
+
+.pegolotti-navigation[data-compact='true'] .pegolotti-navigation-header {
+  padding-inline: 0;
+}
+
+.pegolotti-navigation[data-compact='true'] .pegolotti-navigation-brand {
+  justify-content: center;
+}
+
+.pegolotti-navigation[data-compact='true'] .pegolotti-navigation-label {
+  display: none;
+}
+
+.pegolotti-navigation[data-compact='true'] button.pegolotti-navigation-row,
+.pegolotti-navigation[data-compact='true'] button.pegolotti-navigation-create {
+  justify-content: center;
+  padding-inline: 0;
+}

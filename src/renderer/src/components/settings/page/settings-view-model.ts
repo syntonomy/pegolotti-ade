@@ -1,5 +1,6 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { useCallback } from 'react'
+import { requestPegolottiSettingsDestination } from '@/app-shell/pegolotti-navigation-intent'
 import type { SettingsNavGroup } from '@/components/settings/navigation/settings-navigation-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -65,6 +66,9 @@ export function useSettingsNavigationActions(
       setHighlightedSettingsTarget(null)
       setGeneralSubPage(null)
       releaseNativeAccounts()
+      if (requestPegolottiSettingsDestination(sectionId)) {
+        return
+      }
       setActiveSectionId(sectionId)
     },
     [
@@ -94,6 +98,9 @@ export function useSettingsNavigationActions(
       }
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
+      if (requestPegolottiSettingsDestination(sectionId)) {
+        return
+      }
       pendingNavSectionRef.current = sectionId
       pendingScrollTargetRef.current = result.targetId
       // Pending refs cannot schedule the jump effect; trigger a render.

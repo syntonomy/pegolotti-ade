@@ -1,8 +1,19 @@
 // How the relay reads an agent's request: one header, the bounded body, and a refusal's status.
-import type { IncomingMessage } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024
 const BODY_DEADLINE_MS = 10_000
+export const AGENT_LEFT = Symbol('agent left')
+export const CREDENTIAL_ENDED = Symbol('credential ended')
+export const SESSION_ENDED = 'This tool’s session ended. Start a new one.'
+
+export type Grant = { botId: string; folder: string }
+export type LocalTool = {
+  name: string
+  credentialId: string
+  allows: (grant: Grant) => boolean
+  serve: (req: IncomingMessage, res: ServerResponse, grant: Grant) => Promise<void>
+}
 
 export class RelayRefusal extends Error {
   constructor(
@@ -11,6 +22,30 @@ export class RelayRefusal extends Error {
   ) {
     super(message)
   }
+}
+
+export function answerRelayFailure(
+  res: ServerResponse,
+  signal: AbortSignal | undefined,
+  error: unknown,
+  label: string
+): void {
+  const reason: unknown = signal?.aborted ? signal.reason : null
+  if (reason === AGENT_LEFT || res.headersSent) {
+    res.destroy()
+    return
+  }
+  const refusal =
+    reason === CREDENTIAL_ENDED
+      ? new RelayRefusal(404, SESSION_ENDED)
+      : error instanceof RelayRefusal
+        ? error
+        : new RelayRefusal(502, 'Orca couldn’t reach this tool’s server.')
+  if (refusal.status >= 500 && label) {
+    console.warn(`[bot-tool-relay] ${label} failed: ${refusal.message}`)
+  }
+  res.writeHead(refusal.status, { 'content-type': 'application/json' })
+  res.end(JSON.stringify({ error: refusal.message }))
 }
 
 export function header(req: IncomingMessage, name: string): string | undefined {

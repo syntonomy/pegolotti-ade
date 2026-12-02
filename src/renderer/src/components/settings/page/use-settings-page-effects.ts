@@ -1,6 +1,8 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
+import { GUIDED_SETTINGS_SECTIONS } from '../navigation/useSettingsNavigationMetadata'
 import { useEffect } from 'react'
+import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
@@ -34,6 +36,7 @@ export function useSettingsPageEffects(
     fetchKeybindings,
     fetchSettings,
     keybindings,
+    pegolottiGuided,
     refreshModelStates,
     repoIdToHostSelection,
     repoIdToRepresentative,
@@ -53,6 +56,7 @@ export function useSettingsPageEffects(
   } = model
   const {
     closeSettingsPageWithPromptGuard,
+    confirmDiscardSourceControlAiPromptChanges,
     hasUnsavedSourceControlAiPromptChangesRef,
     pendingNavSectionRef,
     pendingScrollTargetRef,
@@ -62,10 +66,10 @@ export function useSettingsPageEffects(
   } = interactions
 
   useEffect(() => {
-    if (activeSectionId !== 'general') {
+    if (pegolottiGuided || activeSectionId !== 'general') {
       setGeneralSubPage(null)
     }
-  }, [activeSectionId, setGeneralSubPage])
+  }, [activeSectionId, pegolottiGuided, setGeneralSubPage])
 
   useEffect(() => {
     fetchSettings()
@@ -177,9 +181,24 @@ export function useSettingsPageEffects(
     return () => document.removeEventListener('keydown', handleFindShortcut)
   }, [keybindings, searchInputRef])
 
-  useEffect(() => {
+  useEffect((): void | (() => void) => {
     if (!settings || !settingsNavigationTarget) {
       return
+    }
+
+    if (settingsNavigationTarget.pane === 'mobile' && window.api?.pegolotti) {
+      let cancelled = false
+      void confirmDiscardSourceControlAiPromptChanges().then((confirmed) => {
+        if (!cancelled) {
+          clearSettingsTarget()
+          if (confirmed) {
+            requestPegolottiNavigation({ destination: 'mobile' })
+          }
+        }
+      })
+      return () => {
+        cancelled = true
+      }
     }
 
     const paneSectionId = getSettingsSectionId(
@@ -188,6 +207,14 @@ export function useSettingsPageEffects(
       repoIdToRepresentative,
       settingsNavigationTarget.sectionId
     )
+    if (
+      pegolottiGuided &&
+      (!GUIDED_SETTINGS_SECTIONS.has(paneSectionId) ||
+        (paneSectionId === 'general' && resolveGeneralSubPage(settingsNavigationTarget.sectionId)))
+    ) {
+      clearSettingsTarget()
+      return
+    }
     if (settingsNavigationTarget.intent === 'toggle' && activeSectionId === paneSectionId) {
       clearSettingsTarget()
       void closeSettingsPageWithPromptGuard()
@@ -257,6 +284,8 @@ export function useSettingsPageEffects(
     activeSectionId,
     clearSettingsTarget,
     closeSettingsPageWithPromptGuard,
+    confirmDiscardSourceControlAiPromptChanges,
+    pegolottiGuided,
     pendingNavSectionRef,
     pendingScrollTargetRef,
     repoIdToHostSelection,

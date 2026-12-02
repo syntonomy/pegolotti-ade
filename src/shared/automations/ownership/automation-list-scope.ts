@@ -150,7 +150,7 @@ export function projectAutomationSelector(
     return workspacePinSelector(automation, workspaceHost.targetId, context)
   }
   // A bot automation has no project; its bot lives on this computer.
-  if (automation.bot) {
+  if (automation.bot || automation.action) {
     return { kind: 'self' }
   }
   const connectionId = context.repoConnectionId(getAutomationRunRepoId(automation), automation)

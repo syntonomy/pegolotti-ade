@@ -11,6 +11,7 @@ import type { TabCreateEntryArgs } from './create-entry/tab-create-entry-action'
 import type { NewTabMenuSurface } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 
 export type TabBarProps = {
+  guided?: boolean
   tabs: (TerminalTab & { unifiedTabId?: string })[]
   activeTabId: string | null
   groupId?: string

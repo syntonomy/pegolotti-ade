@@ -86,6 +86,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text, var(--primary));
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -554,6 +555,93 @@
   --diff-removed-emphasis: color-mix(in srgb, var(--diff-removed) 20%, transparent);
 }
 
+:root.pegolotti-shell {
+  --pegolotti-ink: #0b2030;
+  --pegolotti-yellow: #ffc400;
+  --pegolotti-paper: #f5f7f8;
+  --pegolotti-surface: #fff;
+  --pegolotti-line: #dde4e8;
+  --pegolotti-caption: #607079;
+  --pegolotti-rail-text: #e0e8ed;
+  --pegolotti-rail-muted: #91a7b5;
+  --pegolotti-rail-line: #102b3e;
+  --pegolotti-rail-hover: color-mix(in srgb, var(--pegolotti-rail-text) 12%, var(--pegolotti-ink));
+  --background: var(--pegolotti-paper);
+  --foreground: var(--pegolotti-ink);
+  --card: var(--pegolotti-surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
+  --editor-surface: var(--card);
+  --primary: var(--pegolotti-yellow);
+  --primary-foreground: var(--pegolotti-ink);
+  --secondary: color-mix(in srgb, var(--foreground) 7%, var(--background));
+  --secondary-foreground: var(--foreground);
+  --muted: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --muted-foreground: var(--pegolotti-caption);
+  --accent: color-mix(in srgb, var(--foreground) 8%, var(--background));
+  --accent-foreground: var(--foreground);
+  --border: var(--pegolotti-line);
+  --input: var(--border);
+  --ring: #167cb7;
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--card-foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --worktree-sidebar: var(--card);
+  --worktree-sidebar-foreground: var(--card-foreground);
+  --worktree-sidebar-accent: var(--accent);
+  --worktree-sidebar-accent-foreground: var(--accent-foreground);
+  --worktree-sidebar-border: var(--border);
+  --worktree-sidebar-ring: var(--ring);
+  --tab-bar: var(--card);
+  --tab-active-foreground: var(--card-foreground);
+  --tab-active-indicator: var(--pegolotti-yellow);
+  --floating-surface: color-mix(in srgb, var(--popover) 96%, transparent);
+  --dialog-surface: var(--popover);
+  --primary-text: var(--pegolotti-ink);
+}
+
+:root.pegolotti-shell.dark {
+  --background: var(--pegolotti-ink);
+  --foreground: var(--pegolotti-rail-text);
+  --card: var(--pegolotti-rail-line);
+  --muted-foreground: var(--pegolotti-rail-muted);
+  --border: color-mix(in srgb, var(--foreground) 18%, var(--background));
+  --input: color-mix(in srgb, var(--foreground) 20%, transparent);
+  --ring: var(--pegolotti-yellow);
+  --primary-text: var(--primary);
+}
+
+:root.pegolotti-shell:not(.dark),
+.pegolotti-shell .native-chat-appearance[data-native-chat-scheme='light'] {
+  --status-success: #154c3c;
+  --status-success-background: #e9f4ed;
+  --status-success-border: color-mix(
+    in srgb,
+    var(--status-success) 25%,
+    var(--status-success-background)
+  );
+  --status-warning: #925f0b;
+  --status-warning-text: var(--status-warning);
+  --status-warning-foreground: var(--status-warning);
+  --status-warning-background: #fff9e3;
+  --status-warning-border: color-mix(
+    in srgb,
+    var(--status-warning) 27%,
+    var(--status-warning-background)
+  );
+  --primary-text: var(--pegolotti-ink);
+}
+
+.pegolotti-shell .native-chat-appearance[data-native-chat-scheme='dark'] {
+  --primary-text: var(--primary);
+}
+
 .plugin-security-chrome {
   /* Host-owned contrast prevents plugin themes from disguising provenance or consent. */
   --background: var(--orca-security-background);
@@ -564,6 +652,7 @@
   --popover-foreground: var(--orca-security-popover-foreground);
   --primary: var(--orca-security-primary);
   --primary-foreground: var(--orca-security-primary-foreground);
+  --primary-text: var(--primary);
   --secondary: var(--orca-security-secondary);
   --secondary-foreground: var(--orca-security-secondary-foreground);
   --muted: var(--orca-security-muted);

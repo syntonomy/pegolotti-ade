@@ -54,6 +54,21 @@ import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { openOffscreenBrowserPageLink } from '../../runtime/browser/commands/offscreen-browser-page-link'
 import { providePairedDesktopComputerName } from '../../ipc/runtime-environments/connections/paired-desktop-account-declaration'
+import { pegolottiCodexInvoiceTool } from '../pegolotti-codex-invoice-tool'
+import { pegolottiCodexConnectorPortalTool } from '../pegolotti-codex-connector-portal-tool'
+import { pegolottiCodexRestaurantMenuTool } from '../pegolotti-codex-restaurant-menu-tool'
+import { pegolottiCodexOrdersTool } from '../pegolotti-codex-orders-tool'
+import { pegolottiCodexCatalogueTool } from '../pegolotti-codex-catalogue-tool'
+import { pegolottiCodexStockTool } from '../pegolotti-codex-stock-tool'
+import { pegolottiCodexAttachedInvoiceTool } from '../pegolotti-codex-attached-invoice-tool'
+import { pegolottiCodexConnectorTool } from '../pegolotti-codex-connector-tool'
+import { currentPegolottiLogs } from '../pegolotti-logs-ipc'
+import { pegolottiCodexPurchasingTool } from '../pegolotti-codex-purchasing-tool'
+import { pegolottiCodexBusinessDelegation } from '../pegolotti-codex-business-delegation'
+import { pegolottiCodexConnectorLifecycleTool } from '../pegolotti-codex-connector-lifecycle-tool'
+import { pegolottiCodexSignedInstallTool } from '../pegolotti-codex-signed-install-tool'
+import { pegolottiCodexMaintenanceTools } from '../pegolotti-codex-maintenance-tools'
+import { pegolottiRuntimeProductCaseTool } from '../pegolotti-product-case-runtime'
 
 export function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -145,6 +160,39 @@ export function initializeMainProcessRuntime(): OrcaRuntimeService {
   app.once('will-quit', disposeIssueLinkTitleFill)
   bindTerminalPaneStatusLifecycle(runtime, store)
   state.runtime = runtime
+  if (store.isPegolottiDesktopProfile() && !state.isServeMode) {
+    const invoiceTool = pegolottiCodexInvoiceTool(runtime)
+    const restaurantMenuTool = pegolottiCodexRestaurantMenuTool(runtime)
+    const ordersTool = pegolottiCodexOrdersTool(runtime)
+    const catalogueTool = pegolottiCodexCatalogueTool(runtime)
+    const stockTool = pegolottiCodexStockTool(runtime)
+    const connectorTool = pegolottiCodexConnectorTool(runtime, currentPegolottiLogs)
+    const connectorPortalTool = pegolottiCodexConnectorPortalTool(runtime, currentPegolottiLogs)
+    const purchasingTool = pegolottiCodexPurchasingTool(runtime)
+    const businessDelegation = pegolottiCodexBusinessDelegation(runtime)
+    const connectorLifecycle = pegolottiCodexConnectorLifecycleTool(runtime)
+    const signedInstall = pegolottiCodexSignedInstallTool(runtime, currentPegolottiLogs)
+    const maintenanceTools = pegolottiCodexMaintenanceTools(runtime, currentPegolottiLogs)
+    const productCaseTool = pegolottiRuntimeProductCaseTool(runtime)
+    runtime.configureCodexDynamicToolResolver((origin) =>
+      [
+        invoiceTool(origin),
+        restaurantMenuTool(origin),
+        ordersTool(origin),
+        catalogueTool(origin),
+        stockTool(origin),
+        pegolottiCodexAttachedInvoiceTool(origin),
+        connectorTool(origin),
+        connectorPortalTool(origin),
+        purchasingTool(origin),
+        businessDelegation(origin),
+        connectorLifecycle(origin),
+        signedInstall(origin),
+        ...maintenanceTools(origin),
+        productCaseTool(origin)
+      ].filter((tool) => tool !== undefined)
+    )
+  }
   providePairedDesktopComputerName(() => runtime.readMachineName())
   installDesktopWorkspaceVmWaker(runtime, () => app.getPath('userData'))
   runtime.attachAgentStatusStore(agentHookServer)

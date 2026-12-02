@@ -27,6 +27,7 @@ export function BotTemplateDetail({
 }): React.JSX.Element {
   const t = useTranslate()
   const [scrolled, setScrolled] = useState(false)
+  const pegolotti = template.category === 'pegolotti'
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
@@ -46,11 +47,15 @@ export function BotTemplateDetail({
               <span>{botTemplateCategoryLabel(template.category, t)}</span>
               <span className="inline-flex items-center gap-1">
                 <span aria-hidden="true">·</span>
-                {t('bots.templates.publisher', 'by Orca')}
+                {pegolotti ? 'par Pegolotti' : t('bots.templates.publisher', 'by Orca')}
                 <BadgeCheck
                   className="size-3.5 shrink-0 text-callout-note"
                   role="img"
-                  aria-label={t('bots.templates.official', 'Official Orca template')}
+                  aria-label={
+                    pegolotti
+                      ? 'Modèle officiel Pegolotti'
+                      : t('bots.templates.official', 'Official Orca template')
+                  }
                 />
               </span>
             </p>
@@ -58,7 +63,7 @@ export function BotTemplateDetail({
         </div>
         <p className="text-sm text-foreground">{template.line}</p>
         <Button type="button" onClick={onUse}>
-          {t('bots.templates.useTemplate', 'Use template…')}
+          {pegolotti ? 'Utiliser ce modèle…' : t('bots.templates.useTemplate', 'Use template…')}
         </Button>
       </div>
       <div
@@ -71,7 +76,7 @@ export function BotTemplateDetail({
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <BotTemplateMascot template={template} className="size-4 rounded" />
             <span className="font-medium text-foreground">{template.name}</span>
-            {t('bots.templates.inItsChat', 'in its chat')}
+            {pegolotti ? 'dans sa conversation' : t('bots.templates.inItsChat', 'in its chat')}
           </p>
           {template.example.map((line) => (
             <p key={line} className="mt-1.5 text-sm text-foreground">
@@ -80,19 +85,35 @@ export function BotTemplateDetail({
           ))}
         </div>
         <section>
-          <h3 className={SECTION_TITLE}>{t('bots.templates.firstChat', 'What it does first')}</h3>
+          <h3 className={SECTION_TITLE}>
+            {pegolotti ? 'Premier échange' : t('bots.templates.firstChat', 'What it does first')}
+          </h3>
           <p className="text-sm text-foreground">{template.firstChat}</p>
         </section>
+        {pegolotti ? (
+          <section>
+            <h3 className={SECTION_TITLE}>Accès aux fournisseurs</h3>
+            <p className="text-sm text-foreground">
+              Lecture des données enregistrées dans Pegolotti sur cet ordinateur.
+            </p>
+          </section>
+        ) : null}
         {template.needsSetup ? (
           <section className="rounded-md border border-border bg-muted/40 p-3">
             <h3 className={SECTION_TITLE}>{t('bots.templates.needsSetup', 'Needs setup')}</h3>
             <p className="text-sm text-foreground">{template.needsSetup}</p>
           </section>
         ) : null}
-        <section>
-          <BotTemplateComesWithHeading />
-          <BotTemplateComesWith template={template} />
-        </section>
+        {!pegolotti || template.schedules.length > 0 ? (
+          <section>
+            {pegolotti ? (
+              <h3 className={SECTION_TITLE}>Synthèse planifiée</h3>
+            ) : (
+              <BotTemplateComesWithHeading />
+            )}
+            <BotTemplateComesWith template={template} />
+          </section>
+        ) : null}
       </div>
     </div>
   )

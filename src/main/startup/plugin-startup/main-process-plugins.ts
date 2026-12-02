@@ -3,7 +3,7 @@ import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { installPluginImageProtocolHandler } from '../../plugins/media/plugin-image-protocol'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
-import { app, BrowserWindow, net } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
@@ -18,6 +18,7 @@ import { PluginBundledBootstrapCoordinator } from '../../plugins/bootstrap/plugi
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
 import { approveBundledPluginsFromStore } from '../../plugins/bootstrap/plugin-bundled-approval'
+import { bootstrapPegolottiCommercialExtensions } from '../../pegolotti/commercial-extension-bootstrap'
 import { resolvePluginHostEntryPath } from '../../plugins/workers/parent-process/plugin-host-process'
 import { applyPluginConsent, revokePluginConsent } from '../../plugins/activation/plugin-enablement'
 import { clearRemovedPluginSettings } from '../../plugins/installation/plugin-removal-settings'
@@ -49,8 +50,6 @@ import { bindPluginEditorTypography } from '../../plugins/appearance/plugin-edit
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 
 const PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS = 60_000
-// Why: the official catalog fetch must not compete with first paint; opening the marketplace seeds sooner.
-const PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS = 15_000
 
 export async function initializeMainProcessPlugins(runtime: OrcaRuntimeService): Promise<void> {
   const store = state.store
@@ -86,19 +85,6 @@ export async function initializeMainProcessPlugins(runtime: OrcaRuntimeService):
     getKillListEntry: (pluginKey) => state.pluginKillListService?.find(pluginKey) ?? null,
     hostVersion: pluginHostVersion(app.getVersion())
   })
-  const requestOfficialMarketplaceSeed = (): void => {
-    if (store.getSettings().pluginSystemEnabled !== true) {
-      return
-    }
-    void state.pluginMarketplaceService
-      ?.seedOfficialSource()
-      .catch((error) =>
-        console.warn('[plugins] failed to configure the official marketplace:', error)
-      )
-    void state.pluginMarketplaceService
-      ?.seedCommunitySource()
-      .catch((error) => console.warn('[plugins] failed to add the community marketplace:', error))
-  }
   state.pluginMarketplaceInstaller = new PluginMarketplaceInstaller({
     marketplace: state.pluginMarketplaceService,
     userDataPath: app.getPath('userData'),
@@ -197,8 +183,22 @@ export async function initializeMainProcessPlugins(runtime: OrcaRuntimeService):
     beforeRetire: (pluginKey) => clearRemovedPluginSettings(store, pluginKey),
     afterRetire: (pluginKey) => clearPluginFrameStorage(pluginKey),
     refreshPlugins: () => state.pluginService?.refresh() ?? Promise.resolve(),
-    approveContentPlugins: (pluginKeys) =>
-      approveBundledPluginsFromStore(store, pluginService, pluginKeys)
+    approveContentPlugins: async (pluginKeys) => {
+      const profile = state.activeOrcaProfile
+      const isCurrent = () =>
+        state.store === store &&
+        state.pluginService === pluginService &&
+        state.activeOrcaProfile === profile
+      await approveBundledPluginsFromStore(store, pluginService, pluginKeys)
+      if (store.isPegolottiDesktopProfile() && !state.isServeMode && isCurrent()) {
+        await bootstrapPegolottiCommercialExtensions(
+          store,
+          pluginService,
+          bundledPluginRoot,
+          isCurrent
+        )
+      }
+    }
   })
   const requestBundledPluginBootstrap = (): void => {
     void bundledPluginBootstrap
@@ -220,7 +220,6 @@ export async function initializeMainProcessPlugins(runtime: OrcaRuntimeService):
   store.onSettingsChanged((updates) => {
     if (updates.pluginSystemEnabled === true) {
       requestBundledPluginBootstrap()
-      requestOfficialMarketplaceSeed()
     }
     if (app.isPackaged && updates.pluginSystemEnabled === true) {
       void state.pluginKillListService
@@ -290,11 +289,6 @@ export async function initializeMainProcessPlugins(runtime: OrcaRuntimeService):
     }
   })
   requestBundledPluginBootstrap()
-  setTimeout(() => {
-    if (net.isOnline()) {
-      requestOfficialMarketplaceSeed()
-    }
-  }, PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS).unref?.()
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   agentHookServer.subscribeEnrichedStatus((enriched) => {

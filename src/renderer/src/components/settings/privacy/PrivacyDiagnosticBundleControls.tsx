@@ -38,7 +38,7 @@ export function PrivacyDiagnosticBundleControls({
   readonly deletingTicket: boolean
   readonly onCollect: () => Promise<void>
   readonly onOpenPreview: () => Promise<void>
-  readonly onUpload: () => Promise<void>
+  readonly onUpload?: () => Promise<void>
   readonly onDiscard: () => Promise<void>
   readonly onCopyTicket: () => Promise<void>
   readonly onDeleteUploadedBundle: () => Promise<void>
@@ -95,25 +95,27 @@ export function PrivacyDiagnosticBundleControls({
             'Open review file'
           )}
         </Button>
-        <Button
-          size="sm"
-          title={
-            previewOpened
-              ? undefined
-              : t(
-                  'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237',
-                  'Open the review file first.'
-                )
-          }
-          disabled={!previewOpened || uploading}
-          onClick={() => void onUpload()}
-        >
-          <ActionIcon busy={uploading} icon={<UploadCloud className="size-3.5" />} />
-          {t(
-            'auto.components.settings.PrivacyDiagnosticBundleControls.aca2c8a367',
-            'Send to support'
-          )}
-        </Button>
+        {onUpload && (
+          <Button
+            size="sm"
+            title={
+              previewOpened
+                ? undefined
+                : t(
+                    'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237',
+                    'Open the review file first.'
+                  )
+            }
+            disabled={!previewOpened || uploading}
+            onClick={() => void onUpload()}
+          >
+            <ActionIcon busy={uploading} icon={<UploadCloud className="size-3.5" />} />
+            {t(
+              'auto.components.settings.PrivacyDiagnosticBundleControls.aca2c8a367',
+              'Send to support'
+            )}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" disabled={discarding} onClick={() => void onDiscard()}>
           <ActionIcon busy={discarding} icon={<X className="size-3.5" />} />
           {t('auto.components.settings.PrivacyDiagnosticBundleControls.a5acaffdb6', 'Discard')}
@@ -142,11 +144,13 @@ export function getDiagnosticBundleDescription(
   {
     bundle,
     previewOpened,
-    ticketId
+    ticketId,
+    localOnly = false
   }: {
     readonly bundle: DiagnosticsBundlePayload | null
     readonly previewOpened: boolean
     readonly ticketId: string | null
+    readonly localOnly?: boolean
   },
   t: Translate = translate
 ): string {
@@ -156,6 +160,14 @@ export function getDiagnosticBundleDescription(
       'Diagnostics sent. Share this reference ID with support: {{value0}}.',
       { value0: ticketId }
     )
+  }
+  if (localOnly) {
+    return bundle
+      ? t('settings.pegolotti.diagnostics.ready', 'Your local diagnostic file is ready to review.')
+      : t(
+          'settings.pegolotti.diagnostics.description',
+          'Create and review a redacted diagnostic file on this computer.'
+        )
   }
   if (bundle) {
     const size = formatBytes(bundle.bytes)

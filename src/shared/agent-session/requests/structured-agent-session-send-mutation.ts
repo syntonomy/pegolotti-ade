@@ -17,6 +17,7 @@ export type StructuredAgentSessionSendControl = {
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
   usageLimitContinuationOfTurnItemId?: string
+  invoiceAttachmentGrantId?: string
 }
 
 export type StructuredAgentSessionSendMutation = StructuredAgentSessionSendControl & {
@@ -31,6 +32,9 @@ export function agentSessionSendControlFields(
     ...(send.delivery ? { delivery: send.delivery } : {}),
     ...(send.options ? { options: send.options } : {}),
     ...(send.selection !== undefined ? { selection: send.selection } : {}),
+    ...(send.invoiceAttachmentGrantId
+      ? { invoiceAttachmentGrantId: send.invoiceAttachmentGrantId }
+      : {}),
     ...(send.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: send.usageLimitContinuationOfTurnItemId }
       : {})

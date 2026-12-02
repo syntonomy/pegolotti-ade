@@ -13,6 +13,11 @@ import {
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
+import { PEGOLOTTI_INVOICE_CHAT_ATTACHMENT_CAPABILITY } from '../../../../../../shared/pegolotti-invoice-chat-attachment'
+import {
+  releaseInvoiceChatAttachmentGrant,
+  resolveInvoiceChatAttachmentGrant
+} from '../../../../../native-chat/agent-session-attachments/pegolotti-invoice-attachment-grants'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
@@ -23,15 +28,33 @@ export async function sendStructuredAgentSessionForClient(
   if (params.envelope.sessionId.startsWith('bot-group-')) {
     throw new Error('Send through the group conversation to preserve its audience and provenance.')
   }
+  const grantId = params.invoiceAttachmentGrantId
+  if (
+    grantId &&
+    (context.caller?.kind !== 'desktop' ||
+      !context.clientCapabilities?.includes(PEGOLOTTI_INVOICE_CHAT_ATTACHMENT_CAPABILITY) ||
+      params.usageLimitContinuationOfTurnItemId !== undefined)
+  ) {
+    throw new Error('L’envoi d’une facture jointe est réservé au canal Factures local.')
+  }
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)
   const result = await host.send(structuredCallerFor(context), {
     ...params,
     body: { ...params.body, ...(typedBy ? { typedBy } : {}) },
+    ...(grantId
+      ? {
+          resolveInvoiceChatAttachment: () =>
+            resolveInvoiceChatAttachmentGrant(grantId, params.envelope.sessionId)
+        }
+      : {}),
     userSend: true,
     queuedImageCards: readsQueuedImageCards(context)
   })
+  if (grantId && result.ok && 'submission' in result.value) {
+    releaseInvoiceChatAttachmentGrant(grantId)
+  }
   recordMobileChatSend(context.clientKind, host.sessionAgent(params.envelope.sessionId), result)
   const capabilities = context.clientCapabilities ?? []
   if (

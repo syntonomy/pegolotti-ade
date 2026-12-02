@@ -1,3 +1,5 @@
+import type { PegolottiWebGlMode } from './gpu-fallback-marker'
+
 export type GpuFallbackCommandLine = {
   appendSwitch(name: string, value?: string): void
 }
@@ -23,4 +25,27 @@ export function applyGpuFallbackCommandLineSwitches(
     commandLine.appendSwitch(name)
   }
   return switches
+}
+
+export function applyPegolottiWebGlSwitches(
+  commandLine: GpuFallbackCommandLine & { hasSwitch(name: string): boolean },
+  mode: PegolottiWebGlMode
+): boolean {
+  const incompatible = [
+    ...GPU_FALLBACK_COMMAND_LINE_SWITCHES,
+    'disable-webgl',
+    'disable-gpu-sandbox',
+    'no-sandbox'
+  ]
+  if (incompatible.some((name) => commandLine.hasSwitch(name))) {
+    return false
+  }
+  if (mode === 'hardware-compatible') {
+    commandLine.appendSwitch('disable-direct-composition')
+    return true
+  }
+  commandLine.appendSwitch('use-gl', 'angle')
+  commandLine.appendSwitch('use-angle', 'swiftshader')
+  commandLine.appendSwitch('enable-unsafe-swiftshader')
+  return true
 }

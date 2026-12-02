@@ -23,6 +23,7 @@ type PluginPageActionProps = {
   unavailable: boolean
   busy: boolean
   install: ReturnType<typeof usePluginInstallAction>
+  verifiedCommercialPackage?: boolean
   onConsent: (
     pluginKey: string,
     reviewedFingerprint: string,
@@ -70,6 +71,7 @@ export function usePluginPageAction({
   unavailable,
   busy,
   install,
+  verifiedCommercialPackage,
   onConsent
 }: PluginPageActionProps): PluginPageActionParts {
   const t = useTranslate()
@@ -117,6 +119,7 @@ export function usePluginPageAction({
           editorFileTypes={model.editorFileTypes}
           installed={plugin}
           official={plugin.official}
+          verifiedCommercialPackage={verifiedCommercialPackage}
           publisher={plugin.publisher}
           source={plugin.source}
           changed={plugin.needsReconsent}

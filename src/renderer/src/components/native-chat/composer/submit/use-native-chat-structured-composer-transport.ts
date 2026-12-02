@@ -167,6 +167,7 @@ export function useNativeChatStructuredComposerTransport(args: {
         const requiresSession =
           attachments.length > 0 ||
           request[0]?.prepareAttachments !== undefined ||
+          request[0]?.invoiceAttachmentGrantId !== undefined ||
           Boolean(request[0]?.skills?.length)
         if (starting && requiresSession) {
           onError(nativeChatSessionAttachmentNotReadyNotice(props.agent, true))

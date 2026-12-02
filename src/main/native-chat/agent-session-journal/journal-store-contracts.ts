@@ -1,4 +1,5 @@
 import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
+import type { InvoiceChatAttachmentAdmission } from '../agent-session-attachments/pegolotti-invoice-attachment-proof'
 import type { JournalItemEcho } from './projection/journal-item-echo'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type {
@@ -184,6 +185,7 @@ export type JournalSubmissionInput = {
   /** Persist only the sender kind. */
   source?: Pick<AgentSessionMessageSource, 'kind'>
   options?: AgentSessionExecutionOptions
+  invoiceAttachment?: InvoiceChatAttachmentAdmission
 }
 
 /** The submission's queue link constitutes the entire handoff. */

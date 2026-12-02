@@ -1,18 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import {
   ROOT_PROJECT_GROUP_HEADER_BUCKET,
@@ -42,15 +29,13 @@ import { BotGroupMembersDialog } from './BotGroupMembersDialog'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { openBotFromSidebar } from './BotRow'
-import { NewBotDialog } from './NewBotDialog'
-import { openBotShareLink } from './sharing/bot-share-receive-open'
+import { NewBotDialog, type NewBotPresentation } from './NewBotDialog'
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
 import { useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 import { ImportBotDialog } from './ImportBotDialog'
 import { botErrorMessage } from './bot-presentation'
 import { BotCollapsedPreview, useBotPreviewFacts } from './BotCollapsedPreview'
 import { collapsedBotPreview } from '../../../../shared/bots/bot-collapsed-preview'
-import { openBotTemplates } from './templates/bot-templates-open'
 import { BotSidebarSearchButton, BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
@@ -59,13 +44,22 @@ import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
+import { BotSidebarCreateMenu } from './BotSidebarCreateMenu'
 
 /** The sidebar's Bots section, its own top-level section above Projects: one row per bot, this computer's and each paired server's. */
-// The + menu's rows only: 28px tall (a 20px line in the item's own 4px padding), roomier than other menus.
-const BOT_MENU_ROW = 'flex min-h-5 items-center gap-2'
-
-export function SidebarBotsSection({ onOpenBot }: { onOpenBot: () => void }): React.JSX.Element {
+export function SidebarBotsSection({
+  onOpenBot,
+  onCreateBot,
+  presentation,
+  showCreateAction = true
+}: {
+  onOpenBot: () => void
+  onCreateBot?: () => void
+  presentation?: NewBotPresentation
+  showCreateAction?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
+  const simple = presentation === 'pegolotti-simple'
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
@@ -85,7 +79,11 @@ export function SidebarBotsSection({ onOpenBot }: { onOpenBot: () => void }): Re
   const [newMenuOpen, setNewMenuOpen] = useState(false)
   const openNewBot = (): void => {
     setNewMenuOpen(false)
-    setNewBotOpen(true)
+    if (onCreateBot) {
+      onCreateBot()
+    } else {
+      setNewBotOpen(true)
+    }
   }
   const [importOpen, setImportOpen] = useState(false)
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
@@ -101,7 +99,8 @@ export function SidebarBotsSection({ onOpenBot }: { onOpenBot: () => void }): Re
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot })
   const searchOpen = search.open
   // Only the saved order can be dragged, as for workspaces.
-  const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
+  const draggable =
+    useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen && !simple
   const rows = useMemo(
     () => entries.flatMap((entry) => (entry.kind === 'bot' ? [entry] : [])),
     [entries]
@@ -165,9 +164,7 @@ export function SidebarBotsSection({ onOpenBot }: { onOpenBot: () => void }): Re
   })
   const listShown = !collapsed && entries.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
-  const label = t('bots.section.title', 'Bots')
-  const newBotLabel = t('bots.section.newBot', 'New bot')
-  const newLabel = t('bots.section.new', 'New bot or group')
+  const label = presentation ? 'Vos assistants' : t('bots.section.title', 'Bots')
 
   const toggleBots = (): void => {
     if (!search.endForFold()) {
@@ -180,9 +177,13 @@ export function SidebarBotsSection({ onOpenBot }: { onOpenBot: () => void }): Re
       toggleBots()
     }
   }
-  const collapseLabel = collapsed
-    ? t('bots.section.expand', 'Expand Bots')
-    : t('bots.section.collapse', 'Collapse Bots')
+  const collapseLabel = presentation
+    ? collapsed
+      ? 'Déplier les assistants'
+      : 'Replier les assistants'
+    : collapsed
+      ? t('bots.section.expand', 'Expand Bots')
+      : t('bots.section.collapse', 'Collapse Bots')
 
   return (
     // The sidebar's SidebarBotsSplit owns this section's height cap.
@@ -229,86 +230,18 @@ export function SidebarBotsSection({ onOpenBot }: { onOpenBot: () => void }): Re
                   onToggle={search.toggleOpen}
                 />
               ) : null}
-              {hasEntries ? <BotSidebarOptionsMenu /> : null}
-              <DropdownMenu open={newMenuOpen} onOpenChange={setNewMenuOpen}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="shrink-0"
-                        aria-label={newLabel}
-                      >
-                        <Plus className="size-3" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={6}>
-                    {newLabel}
-                  </TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent side="bottom" align="start" sideOffset={6}>
-                  {/* New bot opens its dialog on click or Enter; hover or › shows the other ways to add one. */}
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger
-                      onClick={(event) => {
-                        event.preventDefault()
-                        openNewBot()
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault()
-                          openNewBot()
-                        }
-                      }}
-                    >
-                      <span className={BOT_MENU_ROW}>
-                        <BotIcon className="size-3.5" />
-                        {newBotLabel}
-                      </span>
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                      <DropdownMenuItem onSelect={openNewBot}>
-                        <span className={BOT_MENU_ROW}>
-                          <Plus className="size-3.5" />
-                          {t('bots.section.startFromScratch', 'Start from scratch')}
-                        </span>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={() => openBotTemplates()}>
-                        <span className={BOT_MENU_ROW}>
-                          <LayoutTemplate className="size-3.5" />
-                          {t('bots.templates.browse', 'Browse templates')}
-                        </span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => openBotShareLink(null)}>
-                        <span className={BOT_MENU_ROW}>
-                          <Link2 className="size-3.5" />
-                          {t('bots.share.receive.fromLinkMenu', 'From a link…')}
-                        </span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setImportOpen(true)}>
-                        <span className={BOT_MENU_ROW}>
-                          <Download className="size-3.5" />
-                          {t('bots.import.menu', 'Import from another app…')}
-                        </span>
-                      </DropdownMenuItem>
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
-                  {/* A group needs two bots to talk to each other. */}
-                  <DropdownMenuItem
-                    disabled={bots.length < 2}
-                    onSelect={() => setEditingGroup('new')}
-                  >
-                    <span className={BOT_MENU_ROW}>
-                      <Users className="size-3.5" />
-                      {t('bots.groups.newGroup', 'New group')}
-                    </span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {hasEntries && !simple ? <BotSidebarOptionsMenu /> : null}
+              {showCreateAction && (
+                <BotSidebarCreateMenu
+                  presentation={presentation}
+                  open={newMenuOpen}
+                  onOpenChange={setNewMenuOpen}
+                  canCreateGroup={bots.length >= 2}
+                  onNewBot={openNewBot}
+                  onNewGroup={() => setEditingGroup('new')}
+                  onImport={() => setImportOpen(true)}
+                />
+              )}
             </>
           )
         }
@@ -344,7 +277,10 @@ export function SidebarBotsSection({ onOpenBot }: { onOpenBot: () => void }): Re
               )
             ) : entries.length === 0 ? (
               collapsed ? null : (
-                <SidebarBotsEmptyState onNewBot={openNewBot} />
+                <SidebarBotsEmptyState
+                  onNewBot={showCreateAction ? openNewBot : undefined}
+                  presentation={presentation}
+                />
               )
             ) : collapsed ? null : (
               <>
@@ -383,6 +319,7 @@ export function SidebarBotsSection({ onOpenBot }: { onOpenBot: () => void }): Re
                         isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
                         onOpen={onOpenBot}
                         drag={entryDrag}
+                        simple={simple}
                       />
                     )
                   }}
@@ -395,13 +332,18 @@ export function SidebarBotsSection({ onOpenBot }: { onOpenBot: () => void }): Re
           </div>
         </BotsRevealProvider>
       </BotSidebarSearchHost>
-      <NewBotDialog
-        open={newBotOpen}
-        onOpenChange={setNewBotOpen}
-        onCreated={onOpenBot}
-        onImport={() => setImportOpen(true)}
-      />
-      <ImportBotDialog open={importOpen} onOpenChange={setImportOpen} onCreated={onOpenBot} />
+      {showCreateAction && !onCreateBot && (
+        <NewBotDialog
+          open={newBotOpen}
+          onOpenChange={setNewBotOpen}
+          onCreated={onOpenBot}
+          onImport={() => setImportOpen(true)}
+          presentation={presentation}
+        />
+      )}
+      {!simple && (
+        <ImportBotDialog open={importOpen} onOpenChange={setImportOpen} onCreated={onOpenBot} />
+      )}
       {editingGroup ? (
         <BotGroupMembersDialog
           group={editingGroup === 'new' ? undefined : editingGroup}

@@ -1,6 +1,7 @@
 const { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } = require('node:fs')
 const { execFileSync } = require('node:child_process')
 const { join, resolve } = require('node:path')
+const desktopProduct = require('../resources/pegolotti/product.json')
 const {
   MACOS_FOLDER_USAGE_DESCRIPTIONS,
   applyMacHelperFolderUsageDescriptions
@@ -90,9 +91,6 @@ const {
   verifyAppImageNodeRuntimeServesPty
 } = require('./scripts/desktop-distribution/linux/appimage-node-runtime.cjs')
 const {
-  signWindowsUninstallerViaSignPath
-} = require('./scripts/desktop-distribution/windows/windows-uninstaller-signing.cjs')
-const {
   buildMacShipItScheduling
 } = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
 
@@ -123,15 +121,8 @@ const devChannelBuildVersion = isHourlyChannel
     : isAdhocChannel
       ? process.env.ORCA_ADHOC_BUILD_VERSION
       : undefined
-// Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc/daily from hourly subscribers too.
-const devChannelRepo = isHourlyChannel
-  ? 'orca-hourly'
-  : isDailyChannel
-    ? 'orca-daily'
-    : isAdhocChannel
-      ? 'orca-adhoc'
-      : null
-const appId = 'com.stablyai.orca'
+const appId = desktopProduct.appId
+const desktopVersion = devChannelBuildVersion ?? localBuildVersion
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
   to: 'onboarding/feature-wall'
@@ -233,30 +224,19 @@ const windowsRuntimeResources = existsSync(
 
 // Shared with the terminal host helper so its purpose strings cannot drift from the app's.
 const macUsageDescriptions = {
-  NSAppleEventsUsageDescription:
-    'Orca allows terminal-launched developer tools to automate local apps when you request it.',
-  NSBluetoothAlwaysUsageDescription:
-    'Orca allows terminal-launched developer tools to access Bluetooth devices when you request it.',
-  NSBluetoothPeripheralUsageDescription:
-    'Orca allows terminal-launched developer tools to access Bluetooth devices when you request it.',
-  NSCalendarsUsageDescription:
-    'Orca allows terminal-launched developer tools to access your calendars when you request it.',
-  NSCalendarsFullAccessUsageDescription:
-    'Orca allows terminal-launched developer tools to access your calendars when you request it.',
+  NSAppleEventsUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to automate local apps when you request it.`,
+  NSBluetoothAlwaysUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
+  NSBluetoothPeripheralUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
+  NSCalendarsUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to access your calendars when you request it.`,
+  NSCalendarsFullAccessUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to access your calendars when you request it.`,
   NSCameraUsageDescription: "Application requests access to the device's camera.",
-  NSContactsUsageDescription:
-    'Orca allows terminal-launched developer tools to access your contacts when you request it.',
-  NSLocationUsageDescription:
-    'Orca allows terminal-launched developer tools to access location when you request it.',
-  NSLocalNetworkUsageDescription:
-    'Orca allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
+  NSContactsUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to access your contacts when you request it.`,
+  NSLocationUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to access location when you request it.`,
+  NSLocalNetworkUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to discover and connect to local development servers when you request it.`,
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
-  NSRemindersUsageDescription:
-    'Orca allows terminal-launched developer tools to access your reminders when you request it.',
-  NSRemindersFullAccessUsageDescription:
-    'Orca allows terminal-launched developer tools to access your reminders when you request it.',
-  NSAudioCaptureUsageDescription:
-    'Orca allows terminal-launched developer tools to capture desktop audio when you request it.',
+  NSRemindersUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to access your reminders when you request it.`,
+  NSRemindersFullAccessUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to access your reminders when you request it.`,
+  NSAudioCaptureUsageDescription: `${desktopProduct.name} allows terminal-launched developer tools to capture desktop audio when you request it.`,
   NSBonjourServices: ['_http._tcp', '_https._tcp'],
   ...MACOS_FOLDER_USAGE_DESCRIPTIONS
 }
@@ -266,14 +246,15 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'Orca',
-  protocols: [{ name: 'Orca', schemes: ['orca'] }],
+  productName: desktopProduct.name,
+  protocols: [{ name: desktopProduct.name, schemes: [desktopProduct.protocol] }],
   toolsets: { appimage: '1.0.3' },
-  ...(devChannelBuildVersion
-    ? { extraMetadata: { version: devChannelBuildVersion } }
-    : localBuildVersion
-      ? { extraMetadata: { version: localBuildVersion } }
-      : {}),
+  extraMetadata: {
+    name: desktopProduct.packageName,
+    productName: desktopProduct.name,
+    description: 'Environnement de travail pour les achats et les fournisseurs Pegolotti',
+    ...(desktopVersion ? { version: desktopVersion } : {})
+  },
   directories: {
     buildResources: 'resources/build'
   },
@@ -306,9 +287,10 @@ module.exports = {
     // Examples have no runtime consumer and include adversarial hostile-panel; ship only resources/plugins/launch.
     '!examples{,/**/*}',
     // Exclude gitignored local screenshot evidence defensively so packaging cannot pick up stray captures.
-    '!pr-evidence{,/**/*}',
-    // Local build logs and rollback copies are never application resources.
-    '!notes{,/**/*}',
+    '!{pr-evidence,validation-screenshots,.validate-ui-screenshots}{,/**/*}',
+    // Local build logs, rollback copies and machine-local endpoints never ship.
+    '!{notes,tmp,.tmp,agent-hooks,.context}{,/**/*}',
+    '!.mcp.json',
     // Local tooling directories are not runtime inputs and may contain symlink loops.
     '!{.claude,.grok,.agents,.codex}{,/**/*}',
     '!Casks{,/**/*}',
@@ -610,18 +592,15 @@ module.exports = {
     }
   },
   win: {
-    executableName: 'Orca',
-    // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
-    // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
-    // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
-    signtoolOptions: {
-      sign: signWindowsUninstallerViaSignPath,
-      ...(isWinDevChannel ? {} : { publisherName: 'SignPath Foundation' })
-    },
-    ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
+    executableName: desktopProduct.windowsExecutable,
+    icon: 'resources/pegolotti/icon.ico',
     extraResources: [
       ...commonExtraResources,
       ...windowsRuntimeResources,
+      {
+        from: 'resources/pegolotti/maintenance-install-supervisor.cjs',
+        to: 'pegolotti-update/maintenance-install-supervisor.cjs'
+      },
       {
         from: 'resources/win32/bin/orca.cmd',
         to: 'bin/orca.cmd'
@@ -652,13 +631,15 @@ module.exports = {
     ]
   },
   nsis: {
-    artifactName: 'orca-windows-setup.${ext}',
+    guid: desktopProduct.windowsInstallerGuid,
+    artifactName: 'pegolotti-ade-windows-setup.${ext}',
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',
     createDesktopShortcut: 'always',
-    // One NSIS include hosts update-guarded daemon cleanup and additive markdown Open With registration.
-    // Avoid fileAssociations: it would steal default .md ownership; see the include’s header.
-    include: resolve(__dirname, 'nsis', 'orca-installer-hooks.nsh')
+    deleteAppDataOnUninstall: false,
+    installerIcon: 'resources/pegolotti/icon.ico',
+    uninstallerIcon: 'resources/pegolotti/icon.ico',
+    include: resolve(__dirname, '../resources/pegolotti/installer.nsh')
   },
   mac: {
     // Alternate rank preserves Finder’s default; one entry per extension because app-builder globs the value as a string.
@@ -681,7 +662,7 @@ module.exports = {
     // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Kept until
     // Kelvin decides. The update-manifest gate reads this from Info.plist.
     minimumSystemVersion: '13.4',
-    icon: 'resources/build/icon.icns',
+    icon: 'resources/pegolotti/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
     ...(isMacRelease
@@ -751,21 +732,17 @@ module.exports = {
   // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
   forceCodeSigning: isMacRelease,
   dmg: {
-    artifactName: 'orca-macos-${arch}.${ext}'
+    artifactName: 'pegolotti-ade-macos-${arch}.${ext}'
   },
   linux: {
     // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
     // Omit mdx because Ubuntu 24.04 maps it to application/x-genesis-32x-rom; claiming it would need a glob override.
     mimeTypes: ['text/markdown', 'text/csv', 'text/tab-separated-values'],
-    // Avoid GNOME Orca’s orca package and /usr/bin/orca names.
-    executableName: 'orca-ide',
-    // Use icns to generate hicolor sizes; some Linux docks ignore a lone 1024px PNG.
-    icon: 'resources/build/icon.icns',
+    executableName: desktopProduct.packageName,
+    icon: 'resources/pegolotti/icon.icns',
     desktop: {
       entry: {
-        // Why: Electron reports WM_CLASS=orca for the visible Linux window;
-        // GNOME docks need an exact match to group it with orca-ide.desktop.
-        StartupWMClass: 'orca'
+        StartupWMClass: desktopProduct.packageName
       }
     },
     extraResources: [
@@ -799,11 +776,13 @@ module.exports = {
     category: 'Utility'
   },
   appImage: {
-    artifactName: isLinuxArm64Release ? 'orca-linux-arm64.${ext}' : 'orca-linux.${ext}'
+    artifactName: isLinuxArm64Release
+      ? 'pegolotti-ade-linux-arm64.${ext}'
+      : 'pegolotti-ade-linux.${ext}'
   },
   deb: {
-    packageName: 'orca-ide',
-    artifactName: 'orca-ide_${version}_${arch}.${ext}',
+    packageName: desktopProduct.packageName,
+    artifactName: 'pegolotti-ade_${version}_${arch}.${ext}',
     // Headless Chromium still needs display service; orca serve starts packaged Xvfb when available (ensure-virtual-display.ts).
     depends: [
       ...debElectronRuntimeDependencies,
@@ -815,15 +794,13 @@ module.exports = {
       'xclip',
       'xvfb'
     ],
-    // Install CLI onto PATH for headless hosts where GUI-triggered CliInstaller can never run.
-    afterInstall: 'resources/linux/packaging/after-install.sh',
-    afterRemove: 'resources/linux/packaging/after-remove.sh',
+    afterInstall: 'resources/pegolotti/linux-after-install.sh',
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
     fpm: appImageNodeRuntimeFpmArgs
   },
   rpm: {
-    packageName: 'orca-ide',
-    artifactName: 'orca-ide-${version}.${arch}.${ext}',
+    packageName: desktopProduct.packageName,
+    artifactName: 'pegolotti-ade-${version}.${arch}.${ext}',
     // Why: see deb depends. RPM distros ship Xvfb as xorg-x11-server-Xvfb (there
     // is no `xvfb` package), so the name differs from the deb here.
     depends: [
@@ -834,9 +811,7 @@ module.exports = {
       'xclip',
       'xorg-x11-server-Xvfb'
     ],
-    // Why: same headless CLI-on-PATH registration as deb; rpm runs these via fpm.
-    afterInstall: 'resources/linux/packaging/after-install.sh',
-    afterRemove: 'resources/linux/packaging/after-remove.sh',
+    afterInstall: 'resources/pegolotti/linux-after-install.sh',
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
     fpm: appImageNodeRuntimeFpmArgs
   },
@@ -844,13 +819,7 @@ module.exports = {
   // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.
   // beforeBuild performs targeted rebuild then returns false to skip optional cpu-features.
   npmRebuild: true,
-  publish: {
-    provider: 'github',
-    owner: 'stablyai',
-    repo: devChannelRepo ?? 'orca',
-    // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
-    releaseType: devChannelRepo ? 'prerelease' : 'draft'
-  }
+  publish: null
 }
 
 // Stamp the effective channel version where node-mode CLI code can read it.

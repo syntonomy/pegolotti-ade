@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 2,
+  "execution": "data",
+  "id": "pegolotti-tresorerie",
+  "name": "Trésorerie",
+  "version": "1.0.0",
+  "description": "Disponible TTC et réserve de trésorerie utilisés par la préparation des commandes.",
+  "engines": { "orca": ">=1.4.246" },
+  "capabilities": []
+}

@@ -83,7 +83,13 @@ export class CodexJournalItems {
   }
 
   handle(
-    event: { threadId: string; method: string; params: unknown; observedAt?: number },
+    event: {
+      threadId: string
+      method: string
+      params: unknown
+      observedAt?: number
+      localDynamicToolOutput?: string
+    },
     source: 'live' | 'history' = 'live'
   ): CodexItemTranslation {
     const params =
@@ -118,14 +124,14 @@ export class CodexJournalItems {
           ? // Without a recorded start, completion cannot establish a duration.
             endedJournalReasoning(active?.startedAt === undefined ? undefined : receivedAt)
           : { state: 'running' }
-    const translated = withItemLifecycle(
-      codexCompletedItem(
-        codexJournalItem(item, this.helperName, active?.item),
-        active,
-        this.streams
-      ),
-      lifecycle
+    const translated = codexCompletedItem(
+      codexJournalItem(item, this.helperName, active?.item, event.localDynamicToolOutput),
+      active,
+      this.streams
     )
+    if (translated.body) {
+      translated.body = withJournalReasoningLifecycle(translated.body, lifecycle)
+    }
     const command = readCodexJournalString(item, 'command')
     if (command) {
       const boundedCommand = Buffer.from(command, 'utf8')
@@ -301,11 +307,4 @@ export class CodexJournalItems {
     }
     return CODEX_JOURNAL_ADMITTED
   }
-}
-
-function withItemLifecycle(
-  item: ReturnType<typeof codexJournalItem>,
-  state: JournalReasoningLifecycle
-): ReturnType<typeof codexJournalItem> {
-  return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }

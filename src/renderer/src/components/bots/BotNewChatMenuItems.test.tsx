@@ -84,13 +84,13 @@ const BOTH = settled([
   { kind: 'chat', agent: 'gemini' }
 ])
 
-function openMenu(model: NewTabAgentMenuModel = BOTH, forBot: Bot = bot): void {
+function openMenu(model: NewTabAgentMenuModel = BOTH, forBot: Bot = bot, guided = false): void {
   render(
     <DropdownMenu open modal={false}>
       <DropdownMenuTrigger>+</DropdownMenuTrigger>
       <DropdownMenuContent>
         <input aria-label="Search" />
-        <BotNewChatMenuItems bot={forBot} model={model} />
+        <BotNewChatMenuItems bot={forBot} model={model} guided={guided} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -100,6 +100,17 @@ function openMenu(model: NewTabAgentMenuModel = BOTH, forBot: Bot = bot): void {
 const sideChats = () => screen.getAllByRole('menuitem').slice(1)
 
 describe('BotNewChatMenuItems', () => {
+  it('opens a guided conversation with the configured assistant and keeps its home chat', async () => {
+    openMenu(BOTH, bot, true)
+
+    await act(async () => fireEvent.click(screen.getByRole('menuitem')))
+
+    expect(calls.start).toHaveBeenCalledExactlyOnceWith(bot, {})
+    expect(calls.newHomeChat).not.toHaveBeenCalled()
+    expect(calls.activate).toHaveBeenCalledWith({
+      structuredSession: { workspaceId: 'folder:fw-1', sessionId: 'session-2' }
+    })
+  })
   it("starts a chat with the bot on the chosen agent and opens its tab in the bot's home", async () => {
     openMenu()
 

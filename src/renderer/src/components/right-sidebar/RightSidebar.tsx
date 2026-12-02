@@ -41,7 +41,7 @@ import { useBotPanelMemory } from '../bots/use-bot-panel-memory'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
-function RightSidebarInner(): React.JSX.Element {
+function RightSidebarInner({ filesOnly = false }: { filesOnly?: boolean }): React.JSX.Element {
   const t = useTranslate()
   const contextPlugin = useActivityBarContextPlugin()
   useUiLanguageRevision()
@@ -72,13 +72,17 @@ function RightSidebarInner(): React.JSX.Element {
   const setActivityBarPosition = useAppStore((s) => s.setActivityBarPosition)
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const {
-    visibleItems,
+    visibleItems: allItems,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
     isBotPage
   } = useRightSidebarActivityItems({ rightSidebarOpen })
+  const visibleItems = useMemo(
+    () => (filesOnly ? allItems.filter(({ id }) => id === 'explorer') : allItems),
+    [allItems, filesOnly]
+  )
   const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems,
     activeFolderWorkspaceKey,

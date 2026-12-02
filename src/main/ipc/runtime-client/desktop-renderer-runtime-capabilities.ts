@@ -1,6 +1,7 @@
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../../shared/git/commands/git-commit-action'
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../../shared/source-control/runtime/git-graph-capabilities'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
+import { PEGOLOTTI_INVOICE_CHAT_ATTACHMENT_CAPABILITY } from '../../../shared/pegolotti-invoice-chat-attachment'
 import {
   REPO_SEARCH_CANONICAL_REFS_RUNTIME_CAPABILITY,
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY
@@ -21,6 +22,7 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_REVERT_CONFLICT_CLIENT_CAPABILITY,
   ...STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES,
+  PEGOLOTTI_INVOICE_CHAT_ATTACHMENT_CAPABILITY,
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
   REPO_SEARCH_CANONICAL_REFS_RUNTIME_CAPABILITY,
   // Agent-launch authorization requires this even for the same-build desktop renderer.

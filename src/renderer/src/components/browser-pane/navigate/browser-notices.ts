@@ -40,7 +40,7 @@ function humanizePermission(permission: string): string {
     case 'keyboardLock':
       return 'permission to capture keyboard input'
     case 'openExternal':
-      return 'permission to open a link outside Orca'
+      return 'permission to open a link outside the app'
     case 'fileSystem':
       return 'access to your files or folders'
     case 'hid':
@@ -64,7 +64,7 @@ function humanizePermission(permission: string): string {
 
 export function formatPermissionNotice(event: BrowserPermissionDeniedEvent): string {
   const target = event.origin === 'unknown' ? 'this page' : event.origin
-  return `${target} asked for ${humanizePermission(event.permission)}, and Orca denied it.`
+  return `${target} asked for ${humanizePermission(event.permission)}, and the app denied it.`
 }
 
 export function formatPopupNotice(event: BrowserPopupEvent): string | null {
@@ -75,7 +75,7 @@ export function formatPopupNotice(event: BrowserPopupEvent): string | null {
   if (event.action === 'opened-external') {
     return `${target} opened a new window in your default browser.`
   }
-  return `${target} tried to open a popup Orca does not support here.`
+  return `${target} tried to open a popup that is unsupported here.`
 }
 
 export function formatDownloadFinishedNotice(event: BrowserDownloadFinishedEvent): string {

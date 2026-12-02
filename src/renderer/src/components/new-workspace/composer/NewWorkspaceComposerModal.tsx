@@ -46,6 +46,8 @@ import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-r
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { GuidedWorkspaceComposer } from './GuidedWorkspaceComposer'
+import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
 
 // Keep Add Project’s clone/SSH machinery outside the composer entry render, matching App loading.
 const HostedAddRepoDialog = lazyWithRetry(
@@ -59,7 +61,6 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
   const modalData = useAppStore((s) => s.modalData as ComposerModalData | undefined)
   const closeModal = useAppStore((s) => s.closeModal)
-
   if (!visible) {
     return null
   }
@@ -80,6 +81,8 @@ function ComposerModalBody({
   modalData: ComposerModalData
   onClose: () => void
 }): React.JSX.Element {
+  const { isPegolotti, expertMode } = usePegolottiExpertMode()
+  const guided = isPegolotti && (!expertMode || modalData.preset === 'pegolotti-mission')
   const dialogRef = useRef<HTMLDivElement>(null)
   const submitCancelledRef = useRef(false)
   const handleDismiss = useCallback(() => {
@@ -105,12 +108,20 @@ function ComposerModalBody({
           getWorkspaceComposerInitialFocusTarget(content)?.focus({ preventScroll: true })
         }}
       >
-        <QuickTabBody
-          modalData={modalData}
-          onClose={onClose}
-          isSubmissionCancelled={isSubmissionCancelled}
-          active
-        />
+        {guided ? (
+          <GuidedWorkspaceComposer
+            initialName={modalData.prefilledName}
+            onClose={onClose}
+            isSubmissionCancelled={isSubmissionCancelled}
+          />
+        ) : (
+          <QuickTabBody
+            modalData={modalData}
+            onClose={onClose}
+            isSubmissionCancelled={isSubmissionCancelled}
+            active
+          />
+        )}
       </DialogContent>
     </Dialog>
   )

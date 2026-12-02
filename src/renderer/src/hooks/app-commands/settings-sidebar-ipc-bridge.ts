@@ -1,4 +1,6 @@
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
+import { readPegolottiWorkspaceToolsEnabled } from '@/app-shell/use-pegolotti-expert-mode'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
@@ -19,11 +21,12 @@ function getShortcutPlatform(): NodeJS.Platform {
 }
 
 export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): void {
-  unsubs.push(
-    window.api.ui.onOpenSettings(() => {
+  const openSettings = (): void => {
+    if (!requestPegolottiNavigation({ destination: 'settings' })) {
       useAppStore.getState().openSettingsPage()
-    })
-  )
+    }
+  }
+  unsubs.push(window.api.ui.onOpenSettings(openSettings))
 
   const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.((shareId) => {
     useAppStore.getState().openSkillShare(shareId)
@@ -37,7 +40,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     .consumePendingOpenSettings?.()
     .then((open) => {
       if (open) {
-        useAppStore.getState().openSettingsPage()
+        openSettings()
       }
     })
     .catch(() => {})
@@ -158,14 +161,16 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   unsubs.push(
     window.api.ui.onToggleLeftSidebar(() => {
-      runBuiltInOrReplacement('sidebar.left.toggle', () => useAppStore.getState().toggleSidebar())
+      if (readPegolottiWorkspaceToolsEnabled()) {
+        runBuiltInOrReplacement('sidebar.left.toggle', () => useAppStore.getState().toggleSidebar())
+      }
     })
   )
 
   unsubs.push(
     window.api.ui.onToggleRightSidebar(() => {
       const store = useAppStore.getState()
-      if (!canShowRightSidebarForView(store.activeView)) {
+      if (!readPegolottiWorkspaceToolsEnabled() || !canShowRightSidebarForView(store.activeView)) {
         return
       }
       runBuiltInOrReplacement('sidebar.right.toggle', () => store.toggleRightSidebar())
@@ -174,6 +179,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   unsubs.push(
     window.api.ui.onToggleWorktreePalette(() => {
+      if (!readPegolottiWorkspaceToolsEnabled()) {
+        return
+      }
       const store = useAppStore.getState()
       if (store.activeModal === 'worktree-palette') {
         store.closeModal()

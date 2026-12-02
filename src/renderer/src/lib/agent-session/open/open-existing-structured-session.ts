@@ -87,6 +87,7 @@ type DesktopInteractionOptions = {
   deps?: StructuredSessionOpenAdapterDeps
   locate?: StructuredSessionOpenDeps['locate']
   initialize?: () => boolean
+  current?: () => boolean
   present: (result: StructuredSessionOpenResult) => void
   onError?: () => void
 }
@@ -127,7 +128,7 @@ export async function openDesktopStructuredSessionInteraction(
   const execute = async (): Promise<StructuredSessionOpenResult> => {
     initialized = options.initialize?.() !== false
     return initialized
-      ? executeDesktopStructuredSession(source, owner, options.deps ?? defaultDeps, options.locate)
+      ? executeDesktopStructuredSession(source, owner, options)
       : {
           kind: 'failed' as const,
           failure: { reason: 'unreachable' as const, beforeEffects: true }
@@ -136,7 +137,7 @@ export async function openDesktopStructuredSessionInteraction(
   const activation = (key === undefined ? execute() : Promise.resolve().then(execute))
     .then(
       (result) => {
-        if (initialized) {
+        if (initialized && options.current?.() !== false) {
           options.present(result)
         }
         return result
@@ -173,8 +174,7 @@ export async function openExistingStructuredSession(
 async function executeDesktopStructuredSession(
   source: StructuredSessionOpenSource,
   owner: RuntimeClientTarget,
-  deps: StructuredSessionOpenAdapterDeps,
-  locate?: StructuredSessionOpenDeps['locate']
+  { deps = defaultDeps, locate, current }: DesktopInteractionOptions
 ): Promise<StructuredSessionOpenResult> {
   const party =
     (method: 'orchestration.partyLocation' | 'orchestration.partyOpen') =>
@@ -193,6 +193,7 @@ async function executeDesktopStructuredSession(
       }
     }
   return openStructuredAgentSession(source, {
+    current,
     locate: locate ?? party('orchestration.partyLocation'),
     ...(locate ? {} : { open: party('orchestration.partyOpen') }),
     tabs: (target) => deps.tabs(target, owner),

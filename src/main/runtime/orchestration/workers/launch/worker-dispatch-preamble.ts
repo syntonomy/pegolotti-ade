@@ -80,6 +80,11 @@ function checkLines({
 `
 }
 
+export const WORKER_DONE_DELIVERY_GUIDANCE = `Write the completion summary to a temporary UTF-8 file. Call the Orca CLI
+directly in your current shell, using --body-file with the path as one argument and a
+single-word --subject such as Worker-result. In PowerShell, a path held in $report
+can be passed as --body-file $report. Do not wrap the call in another shell.`
+
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
@@ -112,13 +117,15 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # Blocked, and the coordinator must act before you can continue:
   ${cli} orchestration send --from ${params.workerHandle} --type escalation --subject "Blocked: <reason>" --body "<details>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId}
 
-  # Finish: send exactly once. --body is three sentences: what you did, what
-  # you found, what is left. Use --outcome failed if the work is not done;
+  # Finish: send exactly once. The body file holds three sentences: what you did,
+  # what you found, and what is left. Use --outcome failed if the work is not done;
   # never hide failure in prose. Add --files-modified or --report-path only
   # with real values. You are done when it confirms; if it fails, follow the
   # recovery it prints.
-  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
+  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject Worker-result --body-file "<report-path>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded --json
 \`\`\`
+
+${WORKER_DONE_DELIVERY_GUIDANCE}
 
 ${postDoneInstructions}`
 

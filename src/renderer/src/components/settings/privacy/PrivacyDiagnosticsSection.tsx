@@ -265,6 +265,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
     }
   }, [ticketId])
 
+  const localOnly = Boolean(window.api?.pegolotti) && status?.uploadEnabled !== true
   return (
     <>
       {status?.disabledReason ? (
@@ -272,11 +273,18 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
       ) : null}
       <PrivacyDiagnosticsRow
         icon={<FileText className="size-4" />}
-        title={t(
-          'auto.components.settings.PrivacyDiagnosticsSection.af2fc82cde',
-          'Send app diagnostics to support'
+        title={
+          localOnly
+            ? t('settings.pegolotti.diagnostics.title', 'Diagnostics')
+            : t(
+                'auto.components.settings.PrivacyDiagnosticsSection.af2fc82cde',
+                'Send app diagnostics to support'
+              )
+        }
+        description={getDiagnosticBundleDescription(
+          { bundle, previewOpened, ticketId, localOnly },
+          t
         )}
-        description={getDiagnosticBundleDescription({ bundle, previewOpened, ticketId }, t)}
       >
         <PrivacyDiagnosticBundleControls
           status={status}
@@ -291,7 +299,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
           deletingTicket={deletingTicket}
           onCollect={handleCollectBundle}
           onOpenPreview={handleOpenPreview}
-          onUpload={handleUploadBundle}
+          onUpload={localOnly ? undefined : handleUploadBundle}
           onDiscard={handleDiscardBundle}
           onCopyTicket={handleCopyTicket}
           onDeleteUploadedBundle={handleDeleteUploadedBundle}

@@ -107,7 +107,11 @@ export function planForkedTicketRetirement(
   signedInDeviceId: string
 ): DeviceEntry[] | null {
   const fork = devices.find((device) => device.deviceId === signedInDeviceId)
-  if (fork?.credentialKind !== 'device-key' || fork.ephemeral || fork.forkedFrom === undefined) {
+  if (
+    fork?.credentialKind !== 'device-key' ||
+    (fork.ephemeral && !fork.pegolottiWebProfileId) ||
+    fork.forkedFrom === undefined
+  ) {
     return null
   }
   const ticket = devices.find((device) => device.deviceId === fork.forkedFrom)

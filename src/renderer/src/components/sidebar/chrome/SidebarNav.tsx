@@ -16,18 +16,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-
-export function shouldShowMobileButton(
-  settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
-): boolean {
-  return settings?.showMobileButton !== false
-}
-
-export function shouldShowAutomationsButton(
-  settings: Partial<Pick<GlobalSettings, 'showAutomationsButton'>> | null | undefined
-): boolean {
-  return settings?.showAutomationsButton !== false
-}
+import {
+  shouldShowAutomationsButton,
+  shouldShowMobileButton
+} from '@/app-shell/sidebar-shortcut-visibility'
+import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 
 export function shouldShowArtifactsButton(
   settings: Partial<Pick<GlobalSettings, 'showArtifactsButton'>> | null | undefined
@@ -51,7 +44,11 @@ const AgentDashboardSidebarEntry = lazyWithRetry(
   () => import('../../dashboard/sidebar/AgentDashboardSidebarEntry')
 )
 
-const SidebarNav = React.memo(function SidebarNav() {
+const SidebarNav = React.memo(function SidebarNav({
+  workspaceToolsOnly = false
+}: {
+  workspaceToolsOnly?: boolean
+}) {
   const t = useTranslate()
   const botsEnabled = useBotsEnabled()
   // Subscribe across this memo boundary; translate still handles pseudo-localization.
@@ -67,7 +64,9 @@ const SidebarNav = React.memo(function SidebarNav() {
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
-  const showArtifactsButton = useAppStore((s) => shouldShowArtifactsButton(s.settings))
+  const showArtifactsButton = useAppStore(
+    (s) => Boolean(s.orcaProfileAuthStatus?.cloudSharing) && shouldShowArtifactsButton(s.settings)
+  )
   const showSkillsButton = useAppStore((s) => shouldShowSkillsButton(s.settings))
   const automationsActive = activeView === 'automations'
   const mobileActive = activeView === 'mobile'
@@ -86,6 +85,20 @@ const SidebarNav = React.memo(function SidebarNav() {
   const hideSkillsButton = React.useCallback(() => {
     void updateSettings({ showSkillsButton: false })
   }, [updateSettings])
+  const agentDashboard = showAgentDashboardButton ? (
+    <React.Suspense fallback={null}>
+      <AgentDashboardSidebarEntry />
+    </React.Suspense>
+  ) : null
+
+  if (workspaceToolsOnly) {
+    return (
+      <div className="flex flex-col gap-0.5 px-2 empty:hidden">
+        <SetupGuideSidebarEntry />
+        {agentDashboard}
+      </div>
+    )
+  }
 
   return (
     <div
@@ -214,11 +227,7 @@ const SidebarNav = React.memo(function SidebarNav() {
           <HideSidebarMenu onHide={hideAutomationsButton} />
         </ContextMenu>
       ) : null}
-      {showAgentDashboardButton ? (
-        <React.Suspense fallback={null}>
-          <AgentDashboardSidebarEntry />
-        </React.Suspense>
-      ) : null}
+      {agentDashboard}
       {showMobileButton ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
@@ -234,7 +243,9 @@ const SidebarNav = React.memo(function SidebarNav() {
                 type="button"
                 onClick={() => {
                   mobileOnboardingBadge.dismiss()
-                  openMobilePage()
+                  if (!requestPegolottiNavigation({ destination: 'mobile' })) {
+                    openMobilePage()
+                  }
                 }}
                 aria-current={mobileActive ? 'page' : undefined}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left"
@@ -247,7 +258,7 @@ const SidebarNav = React.memo(function SidebarNav() {
                   strokeWidth={mobileActive ? 2.25 : 1.75}
                 />
                 <span className="min-w-0 flex-1 truncate">
-                  {t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')}
+                  {t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Mobile access')}
                 </span>
                 {mobileOnboardingBadge.visible ? (
                   <span className="shrink-0 rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground">

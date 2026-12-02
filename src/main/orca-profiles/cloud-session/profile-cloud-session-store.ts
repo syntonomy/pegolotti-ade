@@ -20,6 +20,7 @@ export type OrcaCloudSession = {
   expiresAt: number
   capabilities: OrcaCloudCapabilities
   organizations?: OrcaCloudOrgSummary[]
+  issuer?: string
   /** Whose tokens these are, so a profile linked to someone else never uses them. Absent on older files. */
   identity?: OrcaCloudSessionIdentity
 }
@@ -96,6 +97,7 @@ function isOrcaCloudSession(value: unknown): value is OrcaCloudSession {
     return false
   }
   return (
+    (value.issuer === undefined || typeof value.issuer === 'string') &&
     typeof value.accessToken === 'string' &&
     value.accessToken.length > 0 &&
     typeof value.refreshToken === 'string' &&

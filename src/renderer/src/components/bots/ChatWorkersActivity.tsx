@@ -1,5 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
+import { openPegolottiConversation } from '@/lib/agent-session/open/open-pegolotti-conversation'
+import { useFocusedChatWorkers, type FocusedChatWorkerScope } from '@/lib/focused-chat-workers'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { canStopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
 import { sessionWorkerLook } from '@/lib/orchestration-session-worker-status'
@@ -11,16 +12,45 @@ import { ActivitySection, workersHeading } from './ActivitySection'
 import { WorkerActivityRow } from './WorkerActivityRow'
 
 /** The focused chat's workers: open ones (counted only while working), then those that ended; all under "Workers" once none is open. */
-export function ChatWorkersActivity(): React.JSX.Element | null {
+export function ChatWorkersActivity({
+  scope,
+  onOpened
+}: { scope?: FocusedChatWorkerScope; onOpened?: () => void } = {}): React.JSX.Element | null {
   const t = useTranslate()
-  const { tab, target, workers } = useFocusedChatWorkers(true)
+  const { tab, target, workers } = useFocusedChatWorkers(true, scope)
   if (!tab || workers.length === 0) {
-    return null
+    return scope ? (
+      <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+        {tab
+          ? 'Aucun travail affiché pour cette conversation.'
+          : 'Ouvre une conversation pour consulter ses travaux.'}
+      </p>
+    ) : null
   }
   const chatName = tab.customLabel ?? tab.label
   const origin = t('bots.activity.startedIn', 'Started in {{name}}', { name: chatName })
   const running = workers.filter(sessionWorkerIsRunning)
   const ended = workers.filter((worker) => !sessionWorkerIsRunning(worker))
+
+  function open(worker: OrchestrationSessionWorker): (() => void) | undefined {
+    if (!scope) {
+      return () => openOrchestrationWorker(worker, target)
+    }
+    const { chatSessionId, worktreeId } = worker
+    if (chatSessionId && worktreeId) {
+      return () =>
+        void openPegolottiConversation({
+          profileId: scope.profileId,
+          sessionId: chatSessionId,
+          worktreeId,
+          target,
+          displayName: worker.title,
+          onOpened
+        })
+    }
+    return undefined
+  }
+
   const row = (worker: OrchestrationSessionWorker): React.JSX.Element => (
     <WorkerActivityRow
       key={worker.dispatchId}
@@ -32,8 +62,15 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       coordinator={chatName}
       workspaceId={worker.worktreeId}
       worker={worker}
-      canStop={canStopOrchestrationWorker(target)}
-      onOpen={() => openOrchestrationWorker(worker, target)}
+      detail={
+        scope && worker.summary ? (
+          <span className="block text-2xs text-muted-foreground wrap-anywhere whitespace-pre-wrap">
+            {worker.summary}
+          </span>
+        ) : undefined
+      }
+      canStop={!scope && canStopOrchestrationWorker(target)}
+      onOpen={open(worker)}
     />
   )
   return (
@@ -41,20 +78,28 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       {running.length > 0 ? (
         <>
           <ActivitySection
-            title={workersHeading(
-              running.filter((worker) => sessionWorkerLook(worker).group === 'working').length
-            )}
+            title={
+              scope
+                ? 'En cours'
+                : workersHeading(
+                    running.filter((worker) => sessionWorkerLook(worker).group === 'working').length
+                  )
+            }
           >
             {running.map(row)}
           </ActivitySection>
           {ended.length > 0 ? (
-            <ActivitySection title={t('bots.activity.completed', 'Completed')}>
+            <ActivitySection
+              title={scope ? 'Travaux terminés' : t('bots.activity.completed', 'Completed')}
+            >
               {ended.map(row)}
             </ActivitySection>
           ) : null}
         </>
       ) : (
-        <ActivitySection title={workersHeading(0)}>{ended.map(row)}</ActivitySection>
+        <ActivitySection title={scope ? 'Travaux terminés' : workersHeading(0)}>
+          {ended.map(row)}
+        </ActivitySection>
       )}
     </div>
   )

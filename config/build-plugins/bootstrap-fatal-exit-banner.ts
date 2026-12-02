@@ -56,21 +56,22 @@ export function createBootstrapFatalExitBanner(): string {
       return false
     }
   }
-  const recordBootstrapFailure = (error) => {
-    const line = '[bootstrap] fatal-exit pid=' + process.pid + ' error=' + describeBootstrapError(error) + '\\n'
+  const recordBootstrapDiagnostic = (line, alsoWriteStderr) => {
     let fs
     try {
       fs = require('node:fs')
     } catch {
       fs = undefined
     }
-    try {
-      fs.writeSync(2, line)
-    } catch {
+    if (alsoWriteStderr) {
       try {
-        process.stderr.write(line)
+        fs.writeSync(2, line)
       } catch {
-        // Diagnostics must never replace the exit below.
+        try {
+          process.stderr.write(line)
+        } catch {
+          // Diagnostics must never replace the exit below.
+        }
       }
     }
     try {
@@ -84,21 +85,57 @@ export function createBootstrapFatalExitBanner(): string {
       // Diagnostics must never replace the exit below.
     }
   }
+  const freeStdioListeners = []
+  const reportedStdioFailures = new Set()
+  const recordStdioFailure = (streamName, error) => {
+    if (reportedStdioFailures.has(streamName)) return
+    reportedStdioFailures.add(streamName)
+    try {
+      const code = String(error?.code ?? '').slice(0, 100)
+      const errno = String(error?.errno ?? '').slice(0, 20)
+      recordBootstrapDiagnostic('[bootstrap] stdio-write-failed pid=' + process.pid + ' stream=' + streamName + ' code=' + code + ' errno=' + errno + '\\n', false)
+    } catch {
+      // Never log a failed console write back through the console.
+    }
+  }
+  for (const streamName of ['stdout', 'stderr']) {
+    try {
+      const stream = process[streamName]
+      const onError = (error) => recordStdioFailure(streamName, error)
+      stream.on('error', onError)
+      freeStdioListeners.push(() => stream.off('error', onError))
+    } catch {
+      // An unavailable stream must not interrupt installation of the fatal guard.
+    }
+  }
+  const isBrokenConsolePipe = (error) => {
+    try {
+      return error?.code === 'EPIPE' && error.syscall === 'write' &&
+        typeof error.stack === 'string' && error.stack.includes('node:internal/console/constructor')
+    } catch {
+      return false
+    }
+  }
   let exitScheduled = false
   const exitAfterBootstrapFailure = (error) => {
+    if (isBrokenConsolePipe(error)) {
+      recordStdioFailure('console', error)
+      return
+    }
     if (exitScheduled) {
       return
     }
     exitScheduled = true
-    recordBootstrapFailure(error)
+    recordBootstrapDiagnostic('[bootstrap] fatal-exit pid=' + process.pid + ' error=' + describeBootstrapError(error) + '\\n', true)
     process.exitCode = 1
     setImmediate(() => process.exit(1))
   }
   globalThis[guardKey] = () => {
     process.off('uncaughtException', exitAfterBootstrapFailure)
+    for (const remove of freeStdioListeners) remove()
     delete globalThis[guardKey]
   }
-  process.once('uncaughtException', exitAfterBootstrapFailure)
+  process.on('uncaughtException', exitAfterBootstrapFailure)
 })();
 `
 }

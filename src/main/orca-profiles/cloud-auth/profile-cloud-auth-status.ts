@@ -2,7 +2,11 @@ import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-p
 import type { ActiveOrcaProfileState } from '../profile-index-store'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import { readCloudSession } from '../cloud-session/profile-cloud-session-owner'
-import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
+import {
+  sessionBelongsToIssuer,
+  sessionBelongsToProfile
+} from '../cloud-session/profile-cloud-session-identity'
+import { getCloudSharingService } from './profile-cloud-sharing'
 
 export function getOrcaProfileAuthStatusFromProfile(
   active: ActiveOrcaProfileState,
@@ -12,12 +16,14 @@ export function getOrcaProfileAuthStatusFromProfile(
   const devAuthEnabled = isOrcaCloudDevAuthEnabled()
   const configured = configState.configured || devAuthEnabled
   const cloud = active.profile.cloud
+  const cloudSharing = getCloudSharingService(active, userDataPath)?.mode
   if (!cloud) {
     return {
       activeProfileId: active.profile.id,
       configured,
       state: configured ? 'local' : 'unconfigured',
       persistence: 'none',
+      cloudSharing,
       setupMessage: configured ? undefined : configState.setupMessage
     }
   }
@@ -30,6 +36,7 @@ export function getOrcaProfileAuthStatusFromProfile(
       state: 'unconfigured',
       persistence: session.status === 'found' ? session.persistence : 'none',
       cloud,
+      cloudSharing,
       credentialError:
         session.status === 'decrypt-failed' || session.status === 'unreadable'
           ? session.error
@@ -37,13 +44,18 @@ export function getOrcaProfileAuthStatusFromProfile(
       setupMessage: configState.setupMessage
     }
   }
-  if (session.status === 'found' && !sessionBelongsToProfile(session.session, cloud)) {
+  if (
+    session.status === 'found' &&
+    (!sessionBelongsToProfile(session.session, cloud) ||
+      (configState.configured && !sessionBelongsToIssuer(session.session, configState.config)))
+  ) {
     return {
       activeProfileId: active.profile.id,
       configured,
       state: 'reconnect-required',
       persistence: 'none',
       cloud,
+      cloudSharing,
       credentialError: 'The saved sign-in belongs to a different Orca account. Sign in again.'
     }
   }
@@ -54,6 +66,7 @@ export function getOrcaProfileAuthStatusFromProfile(
       state: 'connected',
       persistence: session.persistence,
       cloud,
+      cloudSharing,
       organizations: session.session.organizations,
       capabilities: session.session.capabilities
     }
@@ -65,6 +78,7 @@ export function getOrcaProfileAuthStatusFromProfile(
     state: 'reconnect-required',
     persistence: 'none',
     cloud,
+    cloudSharing,
     credentialError:
       session.status === 'decrypt-failed' || session.status === 'unreadable'
         ? session.error

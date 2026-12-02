@@ -90,7 +90,7 @@ export async function captureOpenEditor(
     return refuse(
       requestId,
       'editor_flush_failed',
-      'The open editor did not hand over its latest edits, so Orca did not reload it for the shot. Save or wait, then shoot again.'
+      'The open editor did not hand over its latest edits, so it was not reloaded for the capture. Save or wait, then shoot again.'
     )
   }
   const wantDark = capture.colorScheme === undefined ? null : capture.colorScheme === 'dark'
@@ -125,9 +125,7 @@ export async function captureOpenEditor(
       ok: false,
       code: 'editor_failed',
       message:
-        frame === 'error'
-          ? 'The editor could not be loaded.'
-          : 'The editor stopped responding to Orca.'
+        frame === 'error' ? 'The editor could not be loaded.' : 'The editor stopped responding.'
     }
   }
   const subscription = load.met

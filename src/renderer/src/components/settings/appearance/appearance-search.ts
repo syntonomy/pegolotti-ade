@@ -121,7 +121,7 @@ export const getZoomEntries = createLocalizedCatalog((): SettingsSearchEntry[] =
   }
 ])
 
-export const getTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
+const getExpertTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.aff6e6afdf', 'IDE font'),
     description: translate(
@@ -149,6 +149,14 @@ export const getTypographyEntries = createLocalizedCatalog((): SettingsSearchEnt
     ]
   }
 ])
+
+const getGuidedTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  { title: translate('settings.pegolotti.appearance.appFont', 'App font') }
+])
+
+export function getTypographyEntries(guided = false) {
+  return guided ? getGuidedTypographyEntries() : getExpertTypographyEntries()
+}
 
 export const getFollowSymlinkedDirectoriesEntry = (
   t: Translate = translate
@@ -265,11 +273,24 @@ type AppearancePaneSearchOptions = {
   showDesktopThemeImports?: boolean
   showSystemTray?: boolean
   showMenuBarIcon?: boolean
+  pegolottiGuided?: boolean
 }
 
 export function getAppearancePaneSearchEntries(
   options: AppearancePaneSearchOptions = {}
 ): SettingsSearchEntry[] {
+  if (options.pegolottiGuided) {
+    return [
+      ...getThemeEntries(),
+      ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
+      ...getTypographyEntries(true),
+      ...getZoomEntries(),
+      ...getTitlebarEntries(),
+      ...getReduceVisualEffectsEntries(),
+      ...getSystemTrayEntries(options),
+      ...getMenuBarIconEntries(options)
+    ]
+  }
   return [
     ...getAppearanceSectionEntries(),
     ...getThemeEntries(),

@@ -1,0 +1,187 @@
+import { isPegolottiLiveSupplierId } from '../../shared/pegolotti'
+import {
+  PEGOLOTTI_PROPOSAL_KINDS,
+  storeRelationshipLinkKind,
+  type PegolottiStoreOfferInput,
+  type PegolottiStoreProposalCandidate,
+  type PegolottiStoreProposalDecision
+} from '../../shared/pegolotti-restaurant-store'
+import type Database from '../sqlite/sync-database'
+import { readOrderCatalogueAvailabilityProofs } from './supplier-order-catalogue-proposal-evidence'
+
+export function readPendingRestaurantProductProposals(db: Database, productIds: readonly string[]) {
+  if (productIds.length === 0) {
+    return []
+  }
+  return db
+    .prepare(`
+    SELECT proposal.uid, proposal.botId, proposal.productId
+    FROM restaurantProductProposalSets AS proposal
+    WHERE proposal.productId IN (SELECT value FROM json_each(?))
+      AND proposal.nativeVersion IS NOT NULL
+      AND EXISTS (
+        SELECT 1 FROM restaurantProductProposalCandidates AS candidate
+        WHERE candidate.uid = proposal.uid AND candidate.revision = proposal.revision
+          AND candidate.acceptedLinkId IS NULL AND candidate.disposition IS NOT 'rejected'
+      )
+    ORDER BY proposal.uid
+  `)
+    .all(JSON.stringify(productIds))
+    .map(({ uid, botId, productId }) => ({
+      uid: String(uid),
+      botId: String(botId),
+      productId: String(productId)
+    }))
+}
+
+export function requireRestaurantProductProposal(
+  db: Database,
+  input: PegolottiStoreOfferInput
+):
+  | { replay: boolean; relationship: PegolottiStoreProposalCandidate['kind'] | undefined }
+  | undefined {
+  if (!input.proposal) {
+    return undefined
+  }
+  const candidate = db
+    .prepare(`
+    SELECT candidate.kind, candidate.disposition, candidate.acceptedLinkId, candidate.withdrawnAt,
+      link.id AS exactActiveLinkId, link.relationship AS confirmedRelationship
+    FROM restaurantProductProposalCandidates AS candidate
+    JOIN restaurantProductProposalSets AS proposal ON proposal.uid = candidate.uid
+      AND proposal.revision = candidate.revision
+    LEFT JOIN restaurantProductOffers AS link ON link.id = candidate.acceptedLinkId
+      AND link.productId = proposal.productId AND link.supplierId = candidate.supplierId
+      AND link.supplierProductId = candidate.supplierProductId AND link.endedAt IS NULL
+      AND link.kind = ? AND link.quantityPerPack IS ?
+    WHERE proposal.productId = ? AND candidate.uid = ? AND candidate.revision = ?
+      AND candidate.supplierId = ? AND candidate.supplierProductId = ?
+  `)
+    .get(
+      input.kind,
+      input.quantityPerPack,
+      input.productId,
+      input.proposal.uid,
+      input.proposal.revision,
+      input.supplierId,
+      input.supplierProductId
+    )
+  if (
+    !candidate ||
+    candidate.disposition === 'rejected' ||
+    candidate.withdrawnAt !== null ||
+    (candidate.acceptedLinkId !== null &&
+      (candidate.exactActiveLinkId !== candidate.acceptedLinkId ||
+        (input.relationship !== undefined &&
+          input.relationship !==
+            (candidate.confirmedRelationship ??
+              (input.kind === 'exact' ? 'identique' : 'alternative')))))
+  ) {
+    throw new Error('Cette proposition a changé. Ouvre-la de nouveau pour vérifier la référence.')
+  }
+  const proposed = PEGOLOTTI_PROPOSAL_KINDS.find((value) => value === candidate.kind)
+  const relationship =
+    proposed && storeRelationshipLinkKind(proposed) === input.kind ? proposed : undefined
+  if (candidate.acceptedLinkId !== null) {
+    return { replay: true, relationship }
+  }
+  const { supplierId, supplierProductId } = input
+  const proof = readOrderCatalogueAvailabilityProofs(db, supplierId, [supplierProductId]).get(
+    supplierProductId
+  )
+  if (!proof || proof.source === 'missing-catalogue-item' || proof.availability === 'unavailable') {
+    throw new Error('Cette référence est indisponible dans le catalogue actuel.')
+  }
+  return { replay: false, relationship }
+}
+
+export function readRestaurantProductProposalReview(db: Database, uid: string) {
+  const proposal = db
+    .prepare(`
+    SELECT botId, productId, revision FROM restaurantProductProposalSets WHERE uid = ?
+  `)
+    .get(uid)
+  if (!proposal) {
+    return null
+  }
+  const rows = db
+    .prepare(`
+    SELECT c.supplierId, c.supplierProductId, c.kind, c.evidence, c.acceptedLinkId, c.withdrawnAt,
+      c.disposition, l.kind AS confirmedKind, l.relationship AS confirmedRelationship
+    FROM restaurantProductProposalCandidates AS c
+    LEFT JOIN restaurantProductOffers AS l ON l.id = c.acceptedLinkId
+    WHERE c.uid = ? AND c.revision = ? ORDER BY c.supplierId, c.supplierProductId
+  `)
+    .all(uid, Number(proposal.revision))
+  const candidates: Omit<PegolottiStoreProposalCandidate, 'offer'>[] = []
+  for (const row of rows) {
+    const kind = PEGOLOTTI_PROPOSAL_KINDS.find((value) => value === row.kind)
+    if (!kind || !isPegolottiLiveSupplierId(row.supplierId)) {
+      return null
+    }
+    candidates.push({
+      kind,
+      ...(row.confirmedKind && {
+        confirmedRelationship:
+          PEGOLOTTI_PROPOSAL_KINDS.find((value) => value === row.confirmedRelationship) ??
+          (row.confirmedKind === 'alternative' ? 'alternative' : 'identique')
+      }),
+      supplierId: row.supplierId,
+      supplierProductId: String(row.supplierProductId),
+      evidence: String(row.evidence),
+      decision: row.withdrawnAt
+        ? 'withdrawn'
+        : row.acceptedLinkId
+          ? 'accepted'
+          : row.disposition === 'rejected' || row.disposition === 'deferred'
+            ? row.disposition
+            : 'pending'
+    })
+  }
+  return {
+    uid,
+    botId: String(proposal.botId),
+    productId: String(proposal.productId),
+    revision: Number(proposal.revision),
+    candidates
+  }
+}
+
+export function decideRestaurantProductProposal(
+  db: Database,
+  { uid, revision, supplierId, supplierProductId, decision }: PegolottiStoreProposalDecision
+): void {
+  const current = db
+    .prepare(`
+    SELECT candidate.disposition, candidate.acceptedLinkId
+    FROM restaurantProductProposalCandidates AS candidate
+    JOIN restaurantProductProposalSets AS proposal ON proposal.uid = candidate.uid
+      AND proposal.revision = candidate.revision
+    WHERE candidate.uid = ? AND candidate.revision = ?
+      AND candidate.supplierId = ? AND candidate.supplierProductId = ?
+  `)
+    .get(uid, revision, supplierId, supplierProductId)
+  if (current && current.acceptedLinkId === null && current.disposition === decision) {
+    return
+  }
+  const result = db
+    .prepare(`
+    UPDATE restaurantProductProposalCandidates SET disposition = ?, decidedAt = ?
+    WHERE uid = ? AND revision = ? AND supplierId = ? AND supplierProductId = ?
+      AND acceptedLinkId IS NULL AND disposition IS NOT 'rejected'
+      AND EXISTS (SELECT 1 FROM restaurantProductProposalSets WHERE uid = ? AND revision = ?)
+  `)
+    .run(
+      decision,
+      new Date().toISOString(),
+      uid,
+      revision,
+      supplierId,
+      supplierProductId,
+      uid,
+      revision
+    )
+  if (!result.changes) {
+    throw new Error('Cette proposition a changé. Ouvre-la de nouveau pour vérifier la référence.')
+  }
+}

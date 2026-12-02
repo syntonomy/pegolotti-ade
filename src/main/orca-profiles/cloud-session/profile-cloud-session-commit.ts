@@ -14,6 +14,7 @@ import { loadOrCreateProfileIndex, readProfileIndex } from '../profile-index-sto
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import type { OrcaCloudSession, OrcaCloudSessionReadResult } from './profile-cloud-session-store'
+import { sessionBelongsToIssuer } from './profile-cloud-session-identity'
 import {
   readCloudSession,
   restoreCloudSession,
@@ -93,7 +94,8 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   const replaced = readCloudSession(profileId, userDataPath)
   const previous = attributed(replaced, previousCloud)
   signInCloudSession(profileId, userDataPath, exchange, {
-    requireSealed: guards.requireSealedStorage
+    requireSealed: guards.requireSealedStorage,
+    issuer: config.apiBaseUrl
   })
   let list: OrcaProfileListState
   try {
@@ -110,7 +112,11 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
     list = published
   }
   markCloudConnectAttemptLinked(attempt)
-  if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
+  if (
+    replaced.status === 'found' &&
+    replaced.session.refreshToken !== exchange.refreshToken &&
+    sessionBelongsToIssuer(replaced.session, config)
+  ) {
     revokeInBackground(config, replaced.session)
   }
   return { status: 'committed', list }

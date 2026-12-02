@@ -65,6 +65,7 @@ export class FolderWorkspacePersistenceOperations {
     projectGroupId: string
     name?: string
     folderPath?: string | null
+    comment?: string
     linkedTask?: FolderWorkspace['linkedTask']
     linkedItems?: FolderWorkspace['linkedItems']
     linkedTaskSourceContext?: FolderWorkspace['linkedTaskSourceContext']
@@ -109,7 +110,7 @@ export class FolderWorkspacePersistenceOperations {
         : isWorkspaceLinkedItemSourceContextMatch(linkedTask, sourceContext)
           ? sourceContext
           : null,
-      comment: '',
+      comment: input.comment ?? '',
       isArchived: false,
       isUnread: false,
       isPinned: false,

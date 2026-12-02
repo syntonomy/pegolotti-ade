@@ -251,24 +251,31 @@ export class SkillCloudService {
   listOwnedShares(
     options: SkillCloudOptions
   ): Promise<SkillCloudOperation<SkillCloudOwnedShare[]>> {
-    return this.withAuth(options, async (token, apiUrl) => {
-      const result = await skillCloudRequest<{ shares: SkillCloudOwnedShare[] }>({
-        apiUrl,
-        authToken: token,
-        path: '/v1/skill-shares'
-      })
-      return result.shares
-    })
+    return this.withAuth(
+      options,
+      async (token, apiUrl) => {
+        const result = await skillCloudRequest<{ shares: SkillCloudOwnedShare[] }>({
+          apiUrl,
+          authToken: token,
+          path: '/v1/skill-shares'
+        })
+        return result.shares
+      },
+      true
+    )
   }
 
   revokeShare(shareId: string, options: SkillCloudOptions): Promise<SkillCloudOperation<void>> {
-    return this.withAuth(options, (token, apiUrl) =>
-      skillCloudRequest<void>({
-        apiUrl,
-        authToken: token,
-        path: `/v1/skill-shares/${id(shareId)}`,
-        method: 'DELETE'
-      })
+    return this.withAuth(
+      options,
+      (token, apiUrl) =>
+        skillCloudRequest<void>({
+          apiUrl,
+          authToken: token,
+          path: `/v1/skill-shares/${id(shareId)}`,
+          method: 'DELETE'
+        }),
+      true
     )
   }
 
@@ -285,11 +292,13 @@ export class SkillCloudService {
 
   private withAuth<T>(
     options: SkillCloudOptions,
-    operation: (token: string, apiUrl: string) => Promise<T>
+    operation: (token: string, apiUrl: string) => Promise<T>,
+    allowManageOnly = false
   ): Promise<SkillCloudOperation<T>> {
     return runSkillCloudOperation({
       userDataPath: this.userDataPath,
       options,
+      allowManageOnly,
       operation
     })
   }

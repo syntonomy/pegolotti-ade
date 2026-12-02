@@ -46,6 +46,7 @@ export function AutomationsPageEditorDialog({
   const { hostCatalog } = list
   return (
     <AutomationEditorDialog
+      isPegolotti={Boolean(window.api?.pegolotti)}
       open={createOpen}
       isEditing={editingAutomationId !== null}
       isSaving={isSaving}

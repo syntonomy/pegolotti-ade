@@ -1,6 +1,11 @@
+import { useEffect } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import {
+  toVisibleTabType,
+  type Tab,
+  type TabGroup
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
 import { useTabGroupItemProjections } from './useTabGroupItemProjections'
@@ -17,12 +22,19 @@ const EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID: NonNullable<
   ReturnType<typeof useAppStore.getState>['terminalLayoutsByTabId']
 > = {}
 
+function isGuidedTab(tab: Tab): boolean {
+  const type = toVisibleTabType(tab.contentType)
+  return type === 'editor' || type === 'agent-session'
+}
+
 export function useTabGroupWorkspaceModel({
   groupId,
-  worktreeId
+  worktreeId,
+  guidedVisible = false
 }: {
   groupId: string
   worktreeId: string
+  guidedVisible?: boolean
 }) {
   const worktreeState = useAppStore(
     useShallow((state) => ({
@@ -48,13 +60,29 @@ export function useTabGroupWorkspaceModel({
   const {
     group,
     groupTabs,
-    activeTab,
+    activeTab: persistedActiveTab,
     terminalTabs,
     editorItems,
     browserItems,
     agentSessionItems,
     tabBarOrder
   } = useTabGroupItemProjections({ groupId, worktreeId, worktreeState })
+
+  const technicalTabSelected =
+    guidedVisible && persistedActiveTab && !isGuidedTab(persistedActiveTab)
+  const activeTab = technicalTabSelected
+    ? (groupTabs.find(isGuidedTab) ?? null)
+    : persistedActiveTab
+  const fallbackTabId = technicalTabSelected ? activeTab?.id : undefined
+  useEffect(() => {
+    if (fallbackTabId) {
+      useAppStore.getState().activateTab(fallbackTabId, {
+        worktreeId,
+        preservePreview: true,
+        recordFocus: false
+      })
+    }
+  }, [fallbackTabId, worktreeId])
 
   const { closeItem, closeMany } = useTabGroupTabCloseCommands({ worktreeId })
 

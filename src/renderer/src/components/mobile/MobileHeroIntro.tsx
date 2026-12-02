@@ -8,7 +8,7 @@ export function HeroIntro({ onStart }: { onStart: () => void }): React.JSX.Eleme
     <div className="mp-intro-shell">
       <div className="mp-eyebrow-row">
         <span className="mp-eyebrow">
-          {t('auto.components.mobile.MobileHero.5410d55d79', 'Orca Mobile')}
+          {t('auto.components.mobile.MobileHero.5410d55d79', 'Mobile access')}
         </span>
       </div>
       <h1 className="mp-h1">
@@ -17,7 +17,7 @@ export function HeroIntro({ onStart }: { onStart: () => void }): React.JSX.Eleme
       <p className="mp-lead">
         {t(
           'auto.components.mobile.MobileHero.b4ccce5cb7',
-          "Control Orca from your phone. Check on agents, review changes, and kick off tasks while you're away from your desk."
+          'Use your phone to follow agents, review changes, and start tasks on the paired computer.'
         )}
       </p>
       <div
@@ -25,7 +25,7 @@ export function HeroIntro({ onStart }: { onStart: () => void }): React.JSX.Eleme
         aria-label={t('auto.components.mobile.MobileHero.ec0607bf66', 'Supported mobile platforms')}
       >
         <span className="mp-platform-label">
-          {t('auto.components.mobile.MobileHero.da1d5e5ed0', 'Available on')}
+          {t('auto.components.mobile.MobileHero.da1d5e5ed0', 'Compatible with')}
         </span>
         <span className="mp-platform-badge">
           <IosBrandIcon />

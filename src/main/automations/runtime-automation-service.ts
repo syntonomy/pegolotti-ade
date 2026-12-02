@@ -7,6 +7,7 @@ import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
+import type { AutomationActionDispatcher } from './dispatch/automation-dispatch-request'
 import {
   createRunTerminalRetention,
   type RunTerminalRetention
@@ -39,6 +40,7 @@ export function createRuntimeAutomationService(input: {
   codexUsage?: AutomationUsageClient
   /** Only server processes execute remote_host_service schedules. */
   allowRemoteHostScheduling: boolean
+  actionDispatcher?: AutomationActionDispatcher
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
   // Launch handles remain usable before pane-key lookup resolves.
@@ -161,6 +163,7 @@ export function createRuntimeAutomationService(input: {
     },
     onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
+    actionDispatcher: input.actionDispatcher,
     ...botAutomationServiceOptions(runtime),
     chatDispatcher: async (request) => {
       const { terminalHandle, ...launched } = await launchAutomationChatAgent(runtime, {

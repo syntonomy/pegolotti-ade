@@ -443,6 +443,25 @@ describe('BotController', () => {
     expect(existsSync(elsewhere)).toBe(true)
   })
 
+  it('protects the desktop main assistant while optional agents keep native pause and deletion', async () => {
+    await closeTestStores()
+    store = createStore({ pegolottiDesktop: true })
+    const primary = await bots.create(
+      { name: 'Assistant Pegolotti' },
+      {
+        pegolottiManagedRole: 'main-assistant'
+      }
+    )
+    const optional = await bots.create({ name: 'Purchasing' })
+    await expect(bots.update(primary.id, { paused: true })).rejects.toThrow()
+    await expect(bots.delete({ botId: primary.id })).rejects.toThrow()
+    await expect(bots.update(optional.id, { paused: true })).resolves.toMatchObject({
+      paused: true
+    })
+    await expect(bots.delete({ botId: optional.id })).resolves.toEqual({ deleted: true })
+    expect(bots.list()).toMatchObject([{ id: primary.id, paused: false }])
+  })
+
   it('deletes a bot whose workspace was removed by hand', async () => {
     const bot = await bots.create({ name: 'Reviewer' })
     store.removeFolderWorkspace(bot.folderWorkspaceId)

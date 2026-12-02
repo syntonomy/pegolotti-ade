@@ -24,7 +24,7 @@ export type OwnedSkillShares = {
   revoke: (share: SkillCloudOwnedShare) => Promise<void>
 }
 
-export function useOwnedSkillShares(): OwnedSkillShares {
+export function useOwnedSkillShares(enabled = true): OwnedSkillShares {
   const [shares, setShares] = useState<SkillCloudOwnedShare[]>([])
   const [loading, setLoading] = useState(true)
   const [busyShareId, setBusyShareId] = useState<string | null>(null)
@@ -57,11 +57,13 @@ export function useOwnedSkillShares(): OwnedSkillShares {
   }, [])
 
   useEffect(() => {
-    void load()
+    if (enabled) {
+      void load()
+    }
     return () => {
       generation.current += 1
     }
-  }, [load])
+  }, [enabled, load])
 
   const revoke = useCallback(async (share: SkillCloudOwnedShare): Promise<void> => {
     setBusyShareId(share.id)

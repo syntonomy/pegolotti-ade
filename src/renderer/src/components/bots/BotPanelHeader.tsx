@@ -138,7 +138,8 @@ export function BotPanelHeader({
   quiet = NOTHING_RUNS,
   picture,
   offline = false,
-  filter = null
+  filter = null,
+  showTechnicalActions = true
 }: {
   bot: Bot
   now: BotNowCounts
@@ -149,6 +150,7 @@ export function BotPanelHeader({
   offline?: boolean
   /** The Items filter, before the gear. */
   filter?: React.ReactNode
+  showTechnicalActions?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const home = useAppStore((state) =>
@@ -158,6 +160,7 @@ export function BotPanelHeader({
   const settingsLabel = t('bots.row.settings', 'Bot settings…')
   const moreLabel = t('bots.panel.more', 'More')
   const setRightSidebarTab = useAppStore((state) => state.setRightSidebarTab)
+  const canPublish = useAppStore((state) => state.orcaProfileAuthStatus?.cloudSharing === 'publish')
   // Settings open in Activity's place, so the gear works from any tab showing this header.
   const openSettings = (): void => {
     setBotSettingsPlace('panel', { botId: bot.id, page: null })
@@ -200,22 +203,24 @@ export function BotPanelHeader({
         </div>
       </div>
       {filter}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={settingsLabel}
-            data-bot-panel-gear=""
-            onClick={openSettings}
-          >
-            <Settings />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={4}>
-          {settingsLabel}
-        </TooltipContent>
-      </Tooltip>
+      {showTechnicalActions && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={settingsLabel}
+              data-bot-panel-gear=""
+              onClick={openSettings}
+            >
+              <Settings />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4}>
+            {settingsLabel}
+          </TooltipContent>
+        </Tooltip>
+      )}
       <fieldset disabled={offline} className="contents">
         <DropdownMenu>
           <Tooltip>
@@ -241,11 +246,13 @@ export function BotPanelHeader({
               {bot.paused ? <Play /> : <Pause />}
               {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setSharing(true)}>
-              <Share2 />
-              {t('bots.share.shareBot', 'Share bot…')}
-            </DropdownMenuItem>
-            {folderPath ? (
+            {showTechnicalActions && canPublish ? (
+              <DropdownMenuItem onSelect={() => setSharing(true)}>
+                <Share2 />
+                {t('bots.share.shareBot', 'Share bot…')}
+              </DropdownMenuItem>
+            ) : null}
+            {showTechnicalActions && folderPath ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => window.api.ui.writeClipboardText(folderPath)}>

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -9,7 +10,7 @@ let terminal: Terminal
 let sent: string[]
 
 beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+  spyOnCanvas2D().mockImplementation(() => {
     const context: CanvasRenderingContext2D = Object.create(null)
     context.measureText = () => Object.assign(Object.create(null), { width: 10 })
     return context

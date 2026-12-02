@@ -4,6 +4,7 @@
  * input sources on the same device do run, non-Hangul scripts, desktop
  * platforms, and anything else that writes to the PTY.
  */
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -23,7 +24,7 @@ describe('the iPadOS Hangul path alongside everything else', () => {
   beforeEach(() => {
     originalUserAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
     originalMaxTouchPoints = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    spyOnCanvas2D().mockReturnValue({
       measureText: () => ({ width: 10 })
     } as unknown as CanvasRenderingContext2D)
   })

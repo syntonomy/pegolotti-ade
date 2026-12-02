@@ -2,6 +2,7 @@ import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import logo from '../../../../../../resources/logo.svg'
 import { useTranslate } from '@/i18n/use-translate'
+import { PegolottiBrandMark } from '@/components/pegolotti/shell/PegolottiBrandMark'
 
 export type LandingShortcutItem = {
   id: string
@@ -14,6 +15,16 @@ export const LANDING_ACTION_BUTTON_CLASS =
 
 export function LandingBrand(): React.JSX.Element {
   const t = useTranslate()
+  if (window.api.pegolotti) {
+    return (
+      <>
+        <PegolottiBrandMark className="size-20 rounded-xl" />
+        <h1 className="text-3xl font-semibold text-foreground tracking-tight">
+          Espaces de travail
+        </h1>
+      </>
+    )
+  }
   return (
     <>
       <div

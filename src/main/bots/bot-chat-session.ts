@@ -159,7 +159,8 @@ export function botChatSessions(deps: BotChatDependencies) {
     sessionId: string,
     text: string,
     from?: BotChatSender,
-    run?: BotRunFields
+    run?: BotRunFields,
+    beforeRun?: () => void
   ): Promise<Delivered> => {
     const sender =
       from === 'bot-created' || from === 'card-answer'
@@ -178,6 +179,7 @@ export function botChatSessions(deps: BotChatDependencies) {
       turn: {
         body,
         ...(from ? {} : { personsMessage: true }),
+        ...(beforeRun ? { beforeRun } : {}),
         operationId: mintAgentSessionOperationId(Date.now()),
         expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
         delivery: 'queue'
@@ -227,10 +229,11 @@ export function botChatSessions(deps: BotChatDependencies) {
     sessionId: string,
     text: string,
     run?: BotRunFields,
-    from?: BotChatSender
+    from?: BotChatSender,
+    beforeRun?: () => void
   ): Promise<Delivered> =>
     deliverUnderLock(botId, async (host, _bot, admitting) =>
-      deliver(host, admitting, botId, sessionId, text, from, run)
+      deliver(host, admitting, botId, sessionId, text, from, run, beforeRun)
     )
 
   return { ensure, reset, withChat, sendToChat: send, sendToSession }
@@ -334,10 +337,7 @@ export async function startBotSession(
 }
 
 /** Stops a bot's conversation and removes its tab; its history stays. */
-export function closeBotSession(
-  runtime: OrcaRuntimeService,
-  sessionId: string
-): ReturnType<typeof closeStructuredAgentSessionChild> {
+export function closeBotSession(runtime: OrcaRuntimeService, sessionId: string) {
   return closeStructuredAgentSessionChild(sessionId, { runtime })
 }
 

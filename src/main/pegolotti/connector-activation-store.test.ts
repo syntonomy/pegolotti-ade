@@ -1,0 +1,263 @@
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { isPegolottiConnectorId } from '../../shared/pegolotti'
+import { pegolottiConnectorManifestSchema } from '../../shared/pegolotti-connector-manifest'
+import type * as PdfTextClient from '../google/google-pdf-text-client'
+import { bullaysOrigin } from './odoo-portal.test-fixture'
+import {
+  PegolottiConnectorActivationStore,
+  readActivatedPegolottiConnectors
+} from './connector-activation-store'
+import { easyCmdActivationVersion } from './connector-easycmd-activation'
+import { readConnectorLifecycle, restoreActiveConnector } from './connector-lifecycle'
+import { connectorRepairTaskId, readConnectorRepairHeader } from './connector-repair-task'
+
+vi.mock('../google/google-pdf-text-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof PdfTextClient>()),
+  pdfTextViaWorker: (await import('../google/google-pdf-text')).pdfText
+}))
+
+it('stores a verified native binding on the existing task and reloads it for that profile', () => {
+  const tempRoot = realpathSync(tmpdir())
+  const root = mkdtempSync(join(tempRoot, 'pegolotti-native-connector-'))
+  try {
+    const store = new PegolottiConnectorActivationStore(root)
+    const manifest = {
+      version: 4,
+      protocol: 'easycmd',
+      name: 'Grossiste de recette',
+      origin: 'https://grossiste.example.com'
+    } as const
+    const proof = {
+      source: 'portal',
+      protocol: 'easycmd',
+      session: 'verified',
+      catalogue: 'sample-verified',
+      orderEntry: 'direct'
+    } as const
+    const taskId = 'task_4ad41a457095'
+    const commit = easyCmdActivationVersion(manifest)
+    expect(
+      store.complete({ taskId, dispatchId: 'ctx_123456789abc', commit }, manifest, proof)
+    ).toEqual({ status: 'rejected', reason: 'manifest-invalid' })
+    store.complete({ taskId, dispatchId: 'bundled:task_4ad41a457095', commit }, manifest, proof)
+    expect(
+      new PegolottiConnectorActivationStore(root).read('bundled:task_4ad41a457095')
+    ).toMatchObject({
+      status: 'activated',
+      supplierId: 'connector-97850c1158aeaedb',
+      portalProof: proof
+    })
+    expect(readActivatedPegolottiConnectors(root)).toEqual([
+      { id: 'connector-97850c1158aeaedb', manifest }
+    ])
+  } finally {
+    if (dirname(root) === tempRoot) {
+      rmSync(root, { force: true, recursive: true })
+    }
+  }
+})
+
+it('activates an authored connector without a baseline and isolates its origin to the profile', () => {
+  const tempRoot = realpathSync(tmpdir())
+  const root = mkdtempSync(join(tempRoot, 'pegolotti-builtin-withdrawal-'))
+  try {
+    const manifest = pegolottiConnectorManifestSchema.parse({
+      version: 1,
+      name: 'Bullay’s',
+      origin: bullaysOrigin,
+      loginPath: '/web/login',
+      routes: {
+        account: '/my/site',
+        catalogue: '/shop',
+        invoices: '/my/invoices',
+        invoicePdf: '/my/invoice/pdf',
+        orders: '/my/orders',
+        cart: '/shop/cart',
+        cartMutation: '/shop/cart/add'
+      },
+      orderSource: 'portal'
+    })
+    const fixture = { taskId: 'task', dispatchId: 'first-delivery', commit: 'a'.repeat(40) }
+    const defaultFolder = join(root, 'default-profile')
+    const isolatedFolder = join(root, 'isolated-profile')
+    const standard = new PegolottiConnectorActivationStore(defaultFolder)
+    const isolated = new PegolottiConnectorActivationStore(isolatedFolder)
+    expect(standard.activeDelivery('bullays')).toBeNull()
+    expect(readActivatedPegolottiConnectors(defaultFolder)).toEqual([])
+    expect(readActivatedPegolottiConnectors(isolatedFolder)).toEqual([])
+
+    const activation = isolated.complete(fixture, manifest)
+    expect(activation).toEqual({
+      status: 'activated',
+      supplierId: 'connector-fb12e7f721450b4a',
+      commit: fixture.commit
+    })
+    expect(readActivatedPegolottiConnectors(isolatedFolder)).toEqual([
+      { id: 'connector-fb12e7f721450b4a', manifest }
+    ])
+    expect(readActivatedPegolottiConnectors(defaultFolder)).toEqual([])
+
+    const ordersDispatch = 'ctx_bbbbbbbbbbbb'
+    const invoicesDispatch = 'ctx_cccccccccccc'
+    isolated.complete(
+      {
+        ...fixture,
+        dispatchId: ordersDispatch,
+        replacesDispatchId: fixture.dispatchId,
+        documentRecovery: 'orders'
+      },
+      manifest
+    )
+    isolated.complete(
+      {
+        ...fixture,
+        dispatchId: invoicesDispatch,
+        replacesDispatchId: ordersDispatch,
+        documentRecovery: 'invoice-list'
+      },
+      manifest
+    )
+    isolated.complete(
+      {
+        ...fixture,
+        dispatchId: 'ctx_dddddddddddd',
+        replacesDispatchId: invoicesDispatch
+      },
+      manifest
+    )
+    expect(readActivatedPegolottiConnectors(isolatedFolder)).toEqual([
+      {
+        id: 'connector-fb12e7f721450b4a',
+        manifest,
+        revision: 3,
+        documentRecoveries: [
+          { operation: 'orders', runId: 'connector-repair-ctx_bbbbbbbbbbbb' },
+          { operation: 'invoice-list', runId: 'connector-repair-ctx_cccccccccccc' }
+        ]
+      }
+    ])
+    isolated.complete(
+      {
+        ...fixture,
+        dispatchId: 'ctx_eeeeeeeeeeee',
+        replacesDispatchId: 'ctx_dddddddddddd',
+        documentRecovery: 'orders'
+      },
+      manifest
+    )
+    expect(readActivatedPegolottiConnectors(isolatedFolder)).toMatchObject([
+      {
+        documentRepair: true,
+        documentRecoveries: [
+          { operation: 'invoice-list', runId: 'connector-repair-ctx_cccccccccccc' },
+          { operation: 'orders', runId: 'connector-repair-ctx_eeeeeeeeeeee' }
+        ]
+      }
+    ])
+    const retiring = isolated.activeDelivery('connector-fb12e7f721450b4a')!
+    expect(isolated.archiveOrigin(manifest.origin, { ...retiring, revision: 2 })).toBe(false)
+    expect(
+      isolated.archiveOrigin(manifest.origin, { ...retiring, revision: retiring.revision ?? 0 })
+    ).toBe(true)
+    isolated.complete({ ...fixture, dispatchId: 'ctx_ffffffffffff' }, manifest)
+    expect(readActivatedPegolottiConnectors(isolatedFolder)).toEqual([
+      { id: 'connector-fb12e7f721450b4a', manifest, revision: 5 }
+    ])
+  } finally {
+    if (dirname(root) === tempRoot) {
+      rmSync(root, { force: true, recursive: true })
+    }
+  }
+})
+
+it('restores a compatible previous connector under a new revision and rejects stale consent', async () => {
+  const tempRoot = realpathSync(tmpdir())
+  const root = mkdtempSync(join(tempRoot, 'pegolotti-connector-restore-'))
+  try {
+    const registry = new PegolottiConnectorActivationStore(root)
+    const manifest = pegolottiConnectorManifestSchema.parse({
+      version: 1,
+      name: 'Fournisseur de recette',
+      origin: 'https://grossiste.example.net',
+      loginPath: '/login',
+      routes: {
+        account: '/account',
+        catalogue: '/catalogue',
+        invoices: '/invoices',
+        invoicePdf: '/invoices/pdf',
+        orders: '/orders',
+        cart: '/cart',
+        cartMutation: '/cart/update'
+      },
+      orderSource: 'portal'
+    })
+    const initial = { taskId: 'initial', dispatchId: 'first-delivery', commit: 'a'.repeat(40) }
+    const repaired = { taskId: 'repair', dispatchId: 'repair-delivery', commit: 'b'.repeat(40) }
+    const activated = registry.complete(initial, manifest)
+    if (activated.status !== 'activated') {
+      throw new Error('Initial version could not be activated')
+    }
+    const supplierId = activated.supplierId
+    if (!isPegolottiConnectorId(supplierId)) {
+      throw new Error('Expected declarative connector')
+    }
+    registry.complete(
+      { ...repaired, replacesDispatchId: initial.dispatchId },
+      pegolottiConnectorManifestSchema.parse({
+        ...manifest,
+        routes: { ...manifest.routes, catalogue: '/catalogue-repaired' }
+      })
+    )
+    const scope = { profileId: 'isolated', supplierId }
+    const request = {
+      ...scope,
+      dispatchId: repaired.dispatchId,
+      commit: repaired.commit,
+      revision: 1,
+      previousDispatchId: initial.dispatchId
+    }
+    expect(readConnectorLifecycle(registry, scope)).toEqual({
+      status: 'active',
+      version: { dispatchId: 'repair-delivery', commit: 'b'.repeat(40), revision: 1 },
+      previous: { dispatchId: 'first-delivery', commit: 'a'.repeat(40) }
+    })
+
+    const store = { listAutomations: () => [], listAutomationRuns: () => [] }
+    const deployment = { canArchive: () => true, refresh: () => {} }
+    const restore = () =>
+      restoreActiveConnector(
+        registry,
+        store,
+        deployment,
+        request,
+        () => true,
+        () => false
+      )
+    expect(await restore()).toBe('restored')
+    const restored = registry.activeDelivery(supplierId)!
+    expect(restored).toMatchObject({
+      commit: 'a'.repeat(40),
+      revision: 2,
+      manifest: { routes: { catalogue: '/catalogue' } }
+    })
+    const incident = 'eacf2a67-eaf8-4ea0-87cc-9ea7fe3500a2'
+    const runId = 'run_restore'
+    expect(
+      readConnectorRepairHeader(
+        `Réparation du connecteur ${supplierId} ${incident} ${restored.dispatchId}`,
+        'Opération catalogue',
+        manifest.origin,
+        runId,
+        connectorRepairTaskId(runId, supplierId, incident)
+      )
+    ).toMatchObject({ supplierId, incidentId: incident, operation: 'catalogue' })
+    expect(await restore()).toBe('changed')
+  } finally {
+    if (dirname(root) === tempRoot) {
+      rmSync(root, { force: true, recursive: true })
+    }
+  }
+})

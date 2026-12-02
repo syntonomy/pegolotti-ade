@@ -28,7 +28,7 @@ export class BotLaunchTools {
    * and the `orca` calls the session makes to the runtime, which names the bot by it.
    */
   static async for(
-    relay: Pick<BotToolRelay, 'grant'>,
+    relay: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'localToolFor'>>,
     bot: { botId: string; folder: string; agent: string },
     servers: readonly BotToolServer[]
   ): Promise<BotLaunchTools> {
@@ -44,21 +44,31 @@ export class BotLaunchTools {
       : `Bearer ${token}`
     // Codex saves its own env into shell snapshots on disk, so only the commands it runs get the token.
     const commandsOnly = bot.agent === 'codex'
+    const readyServers = servers.map((server): BotToolServer => {
+      if (!('url' in server) || !server.credential) {
+        return server
+      }
+      return {
+        name: server.name,
+        url: `${origin}/bot-tools/${server.credential}/mcp`,
+        transport: 'http',
+        headers: { authorization }
+      }
+    })
+    const localTool = relay.localToolFor?.(bot.botId, bot.folder)
+    if (localTool && !readyServers.some((server) => server.name === localTool.name)) {
+      readyServers.push({
+        name: localTool.name,
+        url: `${origin}/bot-tools/${localTool.credentialId}/mcp`,
+        transport: 'http',
+        headers: { authorization }
+      })
+    }
     return new BotLaunchTools(
-      servers.map((server): BotToolServer => {
-        if (!('url' in server) || !server.credential) {
-          return server
-        }
-        return {
-          name: server.name,
-          url: `${origin}/bot-tools/${server.credential}/mcp`,
-          transport: 'http',
-          headers: { authorization }
-        }
-      }),
+      readyServers,
       commandsOnly ? {} : tokenEnv,
       commandsOnly ? tokenEnv : {},
-      servers.some((server) => 'url' in server && server.credential)
+      Boolean(localTool) || servers.some((server) => 'url' in server && server.credential)
     )
   }
 }

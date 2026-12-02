@@ -30,9 +30,20 @@ export type BotTurnEnd =
  *  queued card keeps until it is edited. */
 export type BotRunSend = { sessionId: string; clientMessageId: string; fingerprint: string }
 
+export type BotRunObservation =
+  | { phase: 'requested' | 'queued' }
+  | {
+      phase: 'working' | 'waiting' | 'unconfirmed' | 'settled'
+      turnItemId: string
+      observedAt?: number
+      latestTool?: { server: string; name: string; itemId: string; observedAt: number }
+    }
+
+type ObserveBotRun = (observation: BotRunObservation) => void
+
 export type BotTurnWatch = {
   /** The end of the turn this send started; the watch ends with it. */
-  next(send: BotRunSend): Promise<BotTurnEnd>
+  next(send: BotRunSend, observe?: ObserveBotRun, signal?: AbortSignal): Promise<BotTurnEnd>
   dispose(): void
 }
 
@@ -47,7 +58,11 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: reason })
 
 /** How the turn this send started ended. Null while it hasn't. */
-async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurnEnd | null> {
+async function readRunTurn(
+  host: BotTurnHost,
+  send: BotRunSend,
+  observe?: ObserveBotRun
+): Promise<BotTurnEnd | null> {
   const { sessionId, clientMessageId } = send
   // Before the journal: a card handed over between the two reads then shows its handoff.
   const history = await host.history({ sessionId, direction: 'tail' })
@@ -63,12 +78,16 @@ async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurn
   const sent = structuredAgentSessionSendTurn({ items, submissions }, send)
   switch (sent.kind) {
     case 'unsent':
+      if (queued) {
+        observe?.({ phase: 'queued' })
+      }
       return queued ? null : unavailable('removed')
     case 'edited':
       return unavailable('edited')
     case 'shared':
       return unavailable('shared')
     case 'pending':
+      observe?.({ phase: 'requested' })
       return null
     case 'refused':
       return { outcome: 'failure', message: '' }
@@ -89,6 +108,39 @@ async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurn
         item.turnScope.turnItemId === sent.itemId &&
         pendingStructuredAgentSessionPrompt(work.scope)(item)
     )
+  if (observe) {
+    const running = sent.turn.state === 'running'
+    const hasLiveTurn = work?.activeTurn()?.item.itemId === sent.itemId
+    const phase = asking
+      ? 'waiting'
+      : running
+        ? hasLiveTurn
+          ? 'working'
+          : 'unconfirmed'
+        : 'settled'
+    const latest = items.findLast(
+      (item) =>
+        item.turnScope?.kind === 'turn' &&
+        item.turnScope.turnItemId === sent.itemId &&
+        item.body.kind === 'tool-call' &&
+        item.body.mcpIdentity
+    )
+    const identity = latest?.body.kind === 'tool-call' ? latest.body.mcpIdentity : undefined
+    observe({
+      phase,
+      turnItemId: sent.itemId,
+      observedAt: sent.turn.completedAt ?? sent.turn.startedAt,
+      latestTool:
+        latest && identity
+          ? {
+              server: identity.server,
+              name: identity.tool,
+              itemId: latest.itemId,
+              observedAt: latest.observedAt
+            }
+          : undefined
+    })
+  }
   if (sent.turn.state === 'running' || (outcome === 'success' && asking)) {
     return null
   }
@@ -126,7 +178,7 @@ export function watchBotTurnEnds(host: BotTurnHost): BotTurnWatch {
   })
   return {
     dispose,
-    next: async (send) => {
+    next: async (send, observe, signal) => {
       let changes = 0
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
@@ -145,22 +197,28 @@ export function watchBotTurnEnds(host: BotTurnHost): BotTurnWatch {
         })
         .catch(() => () => {})
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
+      const onAbort = () => wake()
+      signal?.addEventListener('abort', onAbort, { once: true })
       try {
         for (;;) {
+          signal?.throwIfAborted()
           const before = seen()
           // A journal that can't be read can't tell which turn was the run's.
-          const end = await readRunTurn(host, send).catch(() => unavailable('unread'))
+          const end = await readRunTurn(host, send, observe).catch(() => unavailable('unread'))
+          signal?.throwIfAborted()
           if (end) {
             return end
           }
           while (seen() === before) {
+            signal?.throwIfAborted()
             if (ended) {
-              throw new Error('Orca stopped watching this run before it reported completion.')
+              throw new Error('Monitoring stopped before this run reported completion.')
             }
             await new Promise<void>((resolve) => (wake = resolve))
           }
         }
       } finally {
+        signal?.removeEventListener('abort', onAbort)
         journalChanged.dispose()
         unsubscribe()
         dispose()

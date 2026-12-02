@@ -14,6 +14,7 @@ export type PluginConsentSource = {
 
 type PluginConsentProvenanceProps = {
   official: boolean
+  verifiedCommercialPackage?: boolean
   publisher: string
   source?: PluginConsentSource
   /** False where the publisher badge is already shown beside the plugin's name. */
@@ -47,6 +48,13 @@ function provenanceBadge(
   props: PluginConsentProvenanceProps,
   t: Translate = translate
 ): React.JSX.Element {
+  if (props.verifiedCommercialPackage) {
+    return (
+      <Badge variant="secondary" className="gap-1">
+        <BadgeCheck className="size-3.5" /> Fourni avec Pegolotti
+      </Badge>
+    )
+  }
   if (props.official) {
     return (
       <Badge variant="secondary" className="gap-1">

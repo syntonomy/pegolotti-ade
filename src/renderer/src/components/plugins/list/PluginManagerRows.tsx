@@ -17,6 +17,7 @@ import { copyContentHash, copyPluginId, DetailsItem, MoreButton } from './Plugin
 import { StatusWord } from './PluginStatusWord'
 
 export type InstalledRowHandlers = {
+  guided?: boolean
   onOpen: (pluginKey: string) => void
   onReview: (pluginKey: string) => void
   onToggleEnabled: (pluginKey: string) => void
@@ -193,7 +194,7 @@ export function installedPluginControls(
         ) : null}
       </span>
     ),
-    more: (
+    more: handlers.guided ? null : (
       <MoreButton name={entry.name}>
         {inPage ? null : <DetailsItem onSelect={() => handlers.onOpen(plugin.pluginKey)} />}
         {plugin.hasWorker && !inPage ? (

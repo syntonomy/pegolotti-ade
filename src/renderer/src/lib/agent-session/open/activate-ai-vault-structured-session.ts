@@ -3,7 +3,11 @@ import type { StructuredSessionOpenAdapterDeps } from './open-existing-structure
 import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
-import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
+import {
+  activateAndRevealWorktree,
+  activateAndRevealWorkspaceWithOutcome
+} from '../../workspace/activation/worktree-activation'
+import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { activateWslMovedWorkspace } from '../../workspace/activation/wsl-moved-chat-activation'
 import { useAppStore } from '@/store/index'
 import { readBotGroups } from '../../bot-group-catalog-snapshot'
@@ -94,18 +98,44 @@ export function openDesktopStructuredSession(
   host?: RuntimeClientTarget,
   deps?: StructuredSessionActivationDeps,
   locate?: StructuredSessionOpenDeps['locate'],
-  feedback?: StructuredSessionOpenFeedback
+  feedback?: StructuredSessionOpenFeedback,
+  scope?: {
+    current: () => boolean
+    onOpened: (result: Extract<StructuredSessionOpenResult, { kind: 'opened' }>) => void
+  }
 ): Promise<StructuredSessionOpenResult> {
   return openDesktopStructuredSessionInteraction(source, {
     target: host,
     deps,
     locate,
-    present: (result) =>
-      presentDesktopStructuredSession(
-        result,
-        source,
-        feedback ?? deps ?? structuredSessionOpenFeedback
-      )
+    current: scope?.current,
+    present: (result) => {
+      const resolvedFeedback = feedback ?? deps ?? structuredSessionOpenFeedback
+      if (scope && host && result.kind === 'opened') {
+        const executionHostId = executionHostIdForStructuredTarget(host)
+        const worktreeId = result.target.worktreeId
+        const state = useAppStore.getState()
+        if (
+          state.activeView !== 'terminal' ||
+          state.activeWorktreeId !== worktreeId ||
+          state.activeWorkspaceExecutionHostId !== executionHostId
+        ) {
+          const revealed = activateAndRevealWorkspaceWithOutcome(worktreeId, {
+            executionHostId,
+            providesInitialSurface: true
+          })
+          if ('refused' in revealed) {
+            if (!revealed.refused.failureNotified) {
+              resolvedFeedback.unavailable(result.target.agent)
+            }
+            return
+          }
+        }
+        scope.onOpened(result)
+        return
+      }
+      presentDesktopStructuredSession(result, source, resolvedFeedback)
+    }
   })
 }
 

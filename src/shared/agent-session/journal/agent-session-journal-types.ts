@@ -113,6 +113,7 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
    *  both through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
   output?: AgentJournalBoundedPayload
+  pegolottiSupplierResult?: unknown
 }
 
 export type AgentJournalDiffItem = {

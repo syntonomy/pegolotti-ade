@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Translate } from '@/i18n/use-translate'
+import { pegolottiApprovalLabel } from './pegolotti-approval-label'
 import { normalizeToolInput } from '../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -46,8 +47,12 @@ export function ownApprovalRecordLine(
   t: Translate
 ): NativeChatApprovalRecordLine {
   const { resolution } = body
-  const tool = approvalRecordTool(body.toolName, body.displayName ?? body.title)
-  const base = { detail: approvalRecordDetail(body.detail), at: resolution.resolvedAt }
+  const pegolotti = pegolottiApprovalLabel(body.title, body.detail)
+  const tool = pegolotti?.title ?? approvalRecordTool(body.toolName, body.displayName ?? body.title)
+  const base = {
+    detail: pegolotti ? pegolotti.detail : approvalRecordDetail(body.detail),
+    at: resolution.resolvedAt
+  }
   if (resolution.state !== 'resolved') {
     return {
       ...base,

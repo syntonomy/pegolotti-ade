@@ -19,6 +19,7 @@ import { botSessionToolServers, currentBotToolsRevision } from './bot-tools-file
 import { botToolsEpoch, type BotLaunchedTools } from './bot-tools-revision'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { createBotTurnContext } from './bot-turn-context'
+import { pegolottiChatDraftContexts } from './pegolotti-chat-draft-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
@@ -270,7 +271,7 @@ export function botStructuredSessionWiring(deps: {
           }
           return read
         }
-        return botMentionContext([
+        const mentions = botMentionContext([
           ...(await Promise.all(
             named.map(async ({ bot, chatId }) => {
               const [soul, chat] = await Promise.all([
@@ -289,6 +290,11 @@ export function botStructuredSessionWiring(deps: {
           )),
           ...(await remote)
         ])
+        return (
+          [mentions, pegolottiChatDraftContexts.forMessage(sessionId, message)]
+            .filter(Boolean)
+            .join('\n\n') || null
+        )
       },
       handedOver: (sessionId, message) => {
         deps.work.handedOver(sessionId, message)

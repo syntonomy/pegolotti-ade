@@ -1,5 +1,6 @@
 import { DeveloperPermissionsPane } from '../developer-permissions/DeveloperPermissionsPane'
 import { PrivacyPane } from '../privacy/PrivacyPane'
+import { PrivacyDiagnosticsSection } from '../privacy/PrivacyDiagnosticsSection'
 import { RuntimeEnvironmentsPane } from '../runtime-environments/catalog/RuntimeEnvironmentsPane'
 import { RuntimeServersHeaderActions } from '../runtime-environments/runtime-servers-header-actions'
 import { RuntimeServersPageProvider } from '../runtime-environments/runtime-servers-page-context'
@@ -102,17 +103,30 @@ export function renderPrivacySettingsSection(
   t: Translate = translate
 ): React.JSX.Element {
   const { model, navigation, view } = context
+  const localProduct = Boolean(window.api?.pegolotti)
   return (
     <SettingsSection
       id="privacy"
-      title={t('auto.components.settings.Settings.742ca66ea6', 'Privacy & telemetry')}
-      description={t(
-        'auto.components.settings.Settings.c1b43dc4e2',
-        'Anonymous usage data and telemetry controls.'
-      )}
+      title={
+        localProduct
+          ? t('settings.pegolotti.diagnostics.title', 'Diagnostics')
+          : t('auto.components.settings.Settings.742ca66ea6', 'Privacy & telemetry')
+      }
+      description={
+        localProduct
+          ? t(
+              'settings.pegolotti.diagnostics.description',
+              'Create and review a redacted diagnostic file on this computer.'
+            )
+          : t(
+              'auto.components.settings.Settings.c1b43dc4e2',
+              'Anonymous usage data and telemetry controls.'
+            )
+      }
       searchEntries={navigation.getSectionSearchEntries('privacy')}
     >
-      {view.isSectionMounted('privacy') ? <PrivacyPane settings={model.settings} /> : null}
+      {view.isSectionMounted('privacy') &&
+        (localProduct ? <PrivacyDiagnosticsSection /> : <PrivacyPane settings={model.settings} />)}
     </SettingsSection>
   )
 }

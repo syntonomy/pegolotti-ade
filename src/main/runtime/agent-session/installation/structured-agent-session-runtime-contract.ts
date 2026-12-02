@@ -18,6 +18,7 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
+import type { CodexStructuredDynamicToolsForSession } from '../../../codex/structured/tools/codex-structured-dynamic-tool'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
@@ -33,6 +34,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     pathEnv?: string | null
     homePath?: string
   }) => StructuredAgentCommand
+  codexDynamicToolForSession?: CodexStructuredDynamicToolsForSession
   resolveClaudeCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string

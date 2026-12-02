@@ -92,7 +92,7 @@ export function useAutomationsPagePresentationState({
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
   const hostLabelById = useMemo(() => {
     const labels = new Map<string, string>([
-      ['local', translateLocalExecutionHostLabel(undefined, t)]
+      ['local', list.isPegolotti ? 'Ce poste' : translateLocalExecutionHostLabel(undefined, t)]
     ])
     for (const [targetId, label] of sshTargetLabels) {
       labels.set(`ssh:${encodeURIComponent(targetId)}`, label)
@@ -104,7 +104,7 @@ export function useAutomationsPagePresentationState({
       labels.set(hostId, label)
     }
     return labels
-  }, [hostLabelOverrides, runtimeEnvironments, sshTargetLabels, t])
+  }, [hostLabelOverrides, list.isPegolotti, runtimeEnvironments, sshTargetLabels, t])
   useEffect(() => {
     if ((!selected || list.selectedExternal) && activePaneTab === 'runs') {
       setActivePaneTab('overview')

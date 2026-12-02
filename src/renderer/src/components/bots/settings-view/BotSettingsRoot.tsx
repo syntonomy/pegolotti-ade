@@ -29,6 +29,7 @@ import {
   chatAsksNoApprovals
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { botMembersFrom, type Bot } from '../../../../../shared/bot-types'
+import { isProtectedPegolottiAssistant } from '../../../../../shared/bots-switch'
 import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
@@ -285,6 +286,7 @@ export function BotSettingsRoot({
   const t = useTranslate()
   const computer = useBotComputerName(bot)
   const deleteBot = useDeleteBot(bot)
+  const protectedAssistant = isProtectedPegolottiAssistant(bot, Boolean(window.api?.pegolotti))
   const controlsOff = useContext(SettingsControlsOffContext)
   const state = bot.paused
     ? t('bots.settingsPage.paused', 'Paused')
@@ -352,18 +354,20 @@ export function BotSettingsRoot({
           page="computer"
           onOpen={() => open('computer')}
         />
-        <SettingsInsetRow
-          icon={<Activity />}
-          title={t('settings.bots.active', 'Active')}
-          detail={t('settings.bots.activeDescription', 'Answers messages and runs automations.')}
-          end={
-            <Switch
-              checked={!bot.paused}
-              aria-label={t('settings.bots.active', 'Active')}
-              onCheckedChange={() => void update({ paused: !bot.paused })}
-            />
-          }
-        />
+        {(!protectedAssistant || bot.paused) && (
+          <SettingsInsetRow
+            icon={<Activity />}
+            title={t('settings.bots.active', 'Active')}
+            detail={t('settings.bots.activeDescription', 'Answers messages and runs automations.')}
+            end={
+              <Switch
+                checked={!bot.paused}
+                aria-label={t('settings.bots.active', 'Active')}
+                onCheckedChange={() => void update({ paused: !bot.paused })}
+              />
+            }
+          />
+        )}
       </SettingsInsetGroup>
       {lookAroundSupported(bot.agent) ? (
         <ScheduleGroup bot={bot} update={update} open={open} />
@@ -373,17 +377,19 @@ export function BotSettingsRoot({
       <AccessGroup bot={bot} open={open} />
       <BotSharingGroup bot={bot} open={open} />
       <NotificationsGroup bot={bot} update={update} />
-      <div>
-        <Button
-          variant="ghost-destructive"
-          size="sm"
-          disabled={controlsOff}
-          onClick={() => void deleteBot().then((deleted) => deleted && onDeleted())}
-        >
-          <Trash2 />
-          {t('bots.settingsView.deleteBot', 'Delete bot…')}
-        </Button>
-      </div>
+      {!protectedAssistant && (
+        <div>
+          <Button
+            variant="ghost-destructive"
+            size="sm"
+            disabled={controlsOff}
+            onClick={() => void deleteBot().then((deleted) => deleted && onDeleted())}
+          >
+            <Trash2 />
+            {t('bots.settingsView.deleteBot', 'Delete bot…')}
+          </Button>
+        </div>
+      )}
     </>
   )
 }

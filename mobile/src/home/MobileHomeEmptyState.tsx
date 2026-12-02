@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { NumberedStepsPanel } from '../components/list/NumberedStepsPanel'
-import { OrcaLogo } from '../components/icons/OrcaLogo'
+import { PegolottiLogo } from '../components/icons/PegolottiLogo'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { colors, radii, spacing } from '../theme/mobile-theme'
@@ -15,10 +15,10 @@ function onboardingSteps(t: Translate) {
   return [
     {
       id: 'open-desktop',
-      title: t('home.emptyState.openDesktopTitle', 'Open Orca desktop'),
+      title: t('home.emptyState.openDesktopTitle', 'Open Pegolotti ADE on your computer'),
       desc: t(
         'home.emptyState.openDesktopDescription',
-        'Go to Settings → Mobile and generate a pairing QR code.'
+        'In Expert mode, open Tools → Mobile devices and display the pairing QR code.'
       )
     },
     {
@@ -64,15 +64,12 @@ export function MobileHomeEmptyState(props: {
       <MobileHomeAppMoveBanner />
       <View style={styles.guide}>
         <View style={styles.hero}>
-          <OrcaLogo size={44} />
+          <PegolottiLogo size={44} />
           <Text style={styles.title} accessibilityRole="header">
             {t('home.emptyState.title', 'Connect your desktop')}
           </Text>
           <Text style={styles.body}>
-            {t(
-              'home.emptyState.description',
-              'Pair with Orca on your computer to check on your agents, jump into any terminal, and drive work from your phone.'
-            )}
+            {t('home.emptyState.description', 'Pair your phone to open Assistant Pegolotti.')}
           </Text>
         </View>
         <NumberedStepsPanel steps={onboardingSteps(t)} />

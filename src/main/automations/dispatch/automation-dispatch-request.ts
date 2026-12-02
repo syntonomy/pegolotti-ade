@@ -2,6 +2,7 @@ import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
+  AutomationDispatchResult,
   AutomationRun,
   AutomationPrecheckResult
 } from '../../../shared/automations/history/automation-run'
@@ -39,6 +40,11 @@ export { AutomationDispatchCancelledError }
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
+export type AutomationActionDispatcher = (
+  automation: Automation,
+  run: AutomationRun
+) => Promise<Omit<AutomationDispatchResult, 'runId'>>
+
 type DispatchContext = Pick<
   AutomationLaunchContext,
   'runPrecheck' | 'markDispatchResult' | 'watchRun'
@@ -50,6 +56,7 @@ type DispatchContext = Pick<
   launcher(): AutomationLauncher | null
   botDispatcher: AutomationBotLauncher | null
   chatDispatcher?: AutomationLauncher | null
+  actionDispatcher?: AutomationActionDispatcher | null
   resolveTarget(automation: Automation): AutomationRunTargetResult
   /** A claimed run skipped before launch; repeats of one refusal fold before the claim. */
   onRunRefused?(automation: Automation, error: string): void
@@ -61,6 +68,9 @@ function definition(automation: Automation) {
 }
 
 function destination(target: RunTarget) {
+  if ('action' in target) {
+    return target.action
+  }
   if ('bot' in target) {
     return { cwd: target.cwd, botId: target.bot.id, workspaceId: target.workspaceId }
   }
@@ -85,7 +95,7 @@ export async function requestAutomationDispatch(
   const readRun = (): AutomationRun => {
     if (!ctx.isActive()) {
       throw new AutomationDispatchCancelledError(
-        'Orca stopped before this automation could launch.'
+        'The app stopped before this automation could launch.'
       )
     }
     const current = ctx.store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
@@ -139,7 +149,8 @@ export async function requestAutomationDispatch(
     canDispatch: canDispatchTo(
       {
         repo: Boolean(automation.surface === 'chat' ? ctx.chatDispatcher : ctx.launcher()),
-        bot: Boolean(ctx.botDispatcher)
+        bot: Boolean(ctx.botDispatcher),
+        action: Boolean(ctx.actionDispatcher)
       },
       target
     )
@@ -169,6 +180,13 @@ export async function requestAutomationDispatch(
   const lateRefusal = describeScheduledRefusal({ target, canDispatch: true })
   if (lateRefusal || !target.ok) {
     return refuse(lateRefusal ?? automationRunFailure('noDispatchHost'))
+  }
+  if ('action' in target && ctx.actionDispatcher) {
+    const result = await ctx.actionDispatcher(automation, run)
+    const current = readRun()
+    return current.status === 'dispatching'
+      ? ctx.runs.updateRun({ ...result, runId: run.id })
+      : returnDurable(current)
   }
   // Launch in main, rechecking what a long precheck can invalidate.
   const launchInMain = <Target extends RunTarget>(
@@ -232,7 +250,7 @@ export async function requestAutomationDispatch(
       : refuse(automationRunFailure('noDispatchHost'))
   }
   const dispatcher = automation.surface === 'chat' ? ctx.chatDispatcher : ctx.launcher()
-  return dispatcher
+  return dispatcher && 'repo' in target
     ? launchInMain(
         target,
         dispatcher,
@@ -255,12 +273,15 @@ export async function runAutomationRequestPrecheck(
   if (!run) {
     throw new Error('Automation run not found.')
   }
-  if (run.trigger !== 'scheduled' || !automation.precheck) {
+  if (automation.action || run.trigger !== 'scheduled' || !automation.precheck) {
     return null
   }
   const target = resolveTarget(automation)
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
+  }
+  if ('action' in target) {
+    return null
   }
   return await runAutomationPrecheck({
     precheck: automation.precheck,

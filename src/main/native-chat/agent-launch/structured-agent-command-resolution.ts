@@ -22,7 +22,9 @@ import {
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import {
   isManagedAgentCli,
-  managedAgentCommand
+  managedAgentCommand,
+  peekManagedAgentCommand,
+  prefersManagedPegolottiCodex
 } from '../../managed-agent-cli/managed-agent-cli-registry'
 
 export type StructuredAgentResolutionOperation = {
@@ -44,7 +46,7 @@ export function assertStructuredAgentResolutionCurrent(
 }
 
 export type StructuredAgentCommandSettings = Partial<
-  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>
+  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'pegolottiExpertMode'>
 >
 type CommandSettings = StructuredAgentCommandSettings
 type CommandOptions = NonNullable<Parameters<typeof resolveExecutableCommand>[1]>
@@ -89,16 +91,23 @@ export function resolveStructuredAgentCommand(
   agent: TuiAgent,
   settings: CommandSettings,
   options: CommandOptions = {},
-  stock: { command?: string; resolve?: typeof resolveCliCommand } = {}
+  stock: { command?: string; resolve?: typeof resolveCliCommand; readOnly?: boolean } = {}
 ): StructuredAgentCommand {
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+    const getManagedCommand = stock.readOnly ? peekManagedAgentCommand : managedAgentCommand
+    if (agent === 'codex' && !stock.command && prefersManagedPegolottiCodex(settings)) {
+      const managed = getManagedCommand(agent)
+      if (managed) {
+        return { command: managed, prefixArgs: [] }
+      }
+    }
     // WSL PATH may contain drive-mounted Windows shims after native entries.
     const command = stock.command ?? agent
     const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
-    // The user's own install wins; Orca's copy serves hosts that have none.
+    // Expert and unconfigured clients keep the user's install first.
     const managed =
       isManagedAgentCli(agent) && !stock.command && (resolved === null || !isAbsolute(resolved))
-        ? managedAgentCommand(agent)
+        ? getManagedCommand(agent)
         : null
     if (managed) {
       return { command: managed, prefixArgs: [] }

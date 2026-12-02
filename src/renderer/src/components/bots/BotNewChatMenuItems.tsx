@@ -21,10 +21,12 @@ import { botNewChatAgents } from '../../../../shared/bots/bot-agent-choices'
  *  agent it can be. The menu's search field keeps focus on open, as in every other workspace. */
 export function BotNewChatMenuItems({
   bot,
-  model
+  model,
+  guided = false
 }: {
   bot: Bot
   model: NewTabAgentMenuModel
+  guided?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet.
@@ -43,6 +45,15 @@ export function BotNewChatMenuItems({
     if (await confirmNewHomeChat(bot)) {
       opened(newBotHomeChat(bot))
     }
+  }
+
+  if (guided) {
+    return (
+      <DropdownMenuItem variant="create" onSelect={() => opened(startBotSession(bot, {}))}>
+        <BotAgentAvatar bot={bot} agent={bot.agent} />
+        <span className="min-w-0 flex-1 truncate">Nouvelle conversation</span>
+      </DropdownMenuItem>
+    )
   }
 
   const entries = botNewChatAgents(bot, model)

@@ -1,14 +1,12 @@
 const { readdirSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { execFileSync } = require('node:child_process')
+const desktopProduct = require('../../../../resources/pegolotti/product.json')
 
 const MACOS_FOLDER_USAGE_DESCRIPTIONS = {
-  NSDesktopFolderUsageDescription:
-    "Orca allows terminal tools to access the user's Desktop folder when requested.",
-  NSDocumentsFolderUsageDescription:
-    "Orca allows terminal tools to access the user's Documents folder when requested.",
-  NSDownloadsFolderUsageDescription:
-    "Orca allows terminal tools to access the user's Downloads folder when requested."
+  NSDesktopFolderUsageDescription: `${desktopProduct.name} allows terminal tools to access the user's Desktop folder when requested.`,
+  NSDocumentsFolderUsageDescription: `${desktopProduct.name} allows terminal tools to access the user's Documents folder when requested.`,
+  NSDownloadsFolderUsageDescription: `${desktopProduct.name} allows terminal tools to access the user's Downloads folder when requested.`
 }
 
 function applyMacHelperFolderUsageDescriptions(appPath, productFilename, run = execFileSync) {

@@ -1,4 +1,5 @@
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
 import type {
   CtrlTabOrderMode,
   Tab,
@@ -156,7 +157,10 @@ export function buildRecentTabSwitcherModel(
   worktreeId: string,
   mode: CtrlTabOrderMode
 ): RecentTabSwitcherModel | null {
-  const visibleEntries = getActiveTabNavOrder(state, worktreeId)
+  const entries = getActiveTabNavOrder(state, worktreeId)
+  const visibleEntries = isPegolottiGuided(state.settings)
+    ? entries.filter(({ type }) => type === 'editor' || type === 'agent-session')
+    : entries
   if (visibleEntries.length <= 1) {
     return null
   }

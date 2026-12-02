@@ -1,0 +1,27 @@
+import * as z from 'zod'
+
+const json = z.json()
+const path = z.string().min(1).max(240)
+const write = z.discriminatedUnion('encoding', [
+  z.strictObject({ path, encoding: z.literal('json'), body: json }),
+  z.strictObject({ path, encoding: z.literal('form'), body: z.string().max(8000) })
+])
+
+export const pegolottiConnectorRecipeSamplesSchema = z.strictObject({
+  account: json,
+  catalogueFirst: json,
+  catalogueNext: json,
+  invoices: json.optional(),
+  orders: json.optional(),
+  dispatchOffers: z.tuple([json, json]).optional(),
+  cart: z.array(json).min(4).max(5).optional(),
+  writes: z.array(write).min(3).max(4).optional(),
+  promotionChecks: z
+    .strictObject({
+      partial: z.tuple([json, json]),
+      settled: z.tuple([json, json])
+    })
+    .optional()
+})
+
+export type PegolottiConnectorRecipeSamples = z.infer<typeof pegolottiConnectorRecipeSamplesSchema>

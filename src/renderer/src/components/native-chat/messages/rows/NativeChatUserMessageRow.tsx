@@ -29,6 +29,10 @@ import {
 import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAccessNote'
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
+import {
+  mayShowInvoiceChatImportAction,
+  NativeChatPegolottiInvoiceMessageAction
+} from '../../pegolotti/NativeChatPegolottiInvoiceMessageAction'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 
 const USER_META_REVEAL =
@@ -177,6 +181,15 @@ export function NativeChatUserMessageRow({
           )}
         </NativeChatUserBubble>
       )}
+      {structuredAttachments &&
+        !sending &&
+        message.journalItemRevision !== undefined &&
+        mayShowInvoiceChatImportAction(message, markdown) && (
+          <NativeChatPegolottiInvoiceMessageAction
+            itemId={message.id}
+            expectedRevision={message.journalItemRevision}
+          />
+        )}
       {message.sentAs === 'goal' ? (
         <div className="flex items-center gap-1 text-xs text-chat-foreground-faint">
           <Goal className="size-3" aria-hidden />

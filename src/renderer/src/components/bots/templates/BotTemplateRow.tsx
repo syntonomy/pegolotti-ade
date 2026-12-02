@@ -46,14 +46,18 @@ export function BotTemplateRow({
         variant="outline"
         size="xs"
         tabIndex={current ? 0 : -1}
-        aria-label={t('bots.templates.useNamed', 'Use {{name}}', { name: template.name })}
+        aria-label={
+          template.category === 'pegolotti'
+            ? `Utiliser ${template.name}`
+            : t('bots.templates.useNamed', 'Use {{name}}', { name: template.name })
+        }
         className={current ? undefined : 'invisible group-focus-within:visible'}
         onClick={(event) => {
           event.stopPropagation()
           onUse()
         }}
       >
-        {t('bots.templates.use', 'Use')}
+        {template.category === 'pegolotti' ? 'Utiliser' : t('bots.templates.use', 'Use')}
       </Button>
     </div>
   )

@@ -1,4 +1,5 @@
 import { Menu, Tray, nativeImage, nativeTheme, type NativeImage } from 'electron'
+import desktopProduct from '../../../resources/pegolotti/product.json'
 import menuBarIconPath from '../../../resources/tray/orca-menu-barTemplate.png?asset&asarUnpack'
 import menuBarIconRetinaPath from '../../../resources/tray/orca-menu-barTemplate@2x.png?asset&asarUnpack'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
@@ -45,9 +46,11 @@ let nativeThemeUpdatedListener: (() => void) | null = null
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
   if (!devIndicator) {
-    return 'Orca'
+    return desktopProduct.displayName
   }
-  return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
+  return devIndicator.label
+    ? `${desktopProduct.displayName} DEV (${devIndicator.label})`
+    : `${desktopProduct.displayName} DEV`
 }
 
 // Downscale the app image for Windows' 16px notification-area slot.
@@ -79,9 +82,7 @@ function applyTrayImage(): void {
         attentionImage.setTemplateImage(false)
         tray.setImage(attentionImage)
         tray.setToolTip(
-          devIndicator
-            ? `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
-            : translateMain('tray.activityWaiting', 'Orca - activity waiting')
+          `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
         )
         return
       } catch (error) {
@@ -250,7 +251,9 @@ function buildTrayMenu(opts: SystemTrayOptions): Menu {
         ] satisfies Electron.MenuItemConstructorOptions[])
       : []),
     {
-      label: translateMain('tray.openOrca', 'Open Orca'),
+      label: translateMain('tray.openApplication', 'Open {{appName}}', {
+        appName: desktopProduct.displayName
+      }),
       click: safeMenuAction(() => opts.onOpen())
     },
     { type: 'separator' },
@@ -261,10 +264,14 @@ function buildTrayMenu(opts: SystemTrayOptions): Menu {
             label: translateMain('menu.settings', 'Settings'),
             click: safeMenuAction(() => opts.onOpenSettings())
           },
-          {
-            label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
-            click: safeMenuAction(() => opts.onCheckForUpdates())
-          },
+          ...(desktopProduct.releaseUpdates
+            ? [
+                {
+                  label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
+                  click: safeMenuAction(() => opts.onCheckForUpdates())
+                }
+              ]
+            : []),
           { type: 'separator' }
         ] satisfies Electron.MenuItemConstructorOptions[])
       : []),

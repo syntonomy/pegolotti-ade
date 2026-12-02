@@ -13,6 +13,7 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 
 export type ComposerModalData = {
+  preset?: 'pegolotti-mission'
   recovery?: {
     note: string
     agent: TuiAgent | null

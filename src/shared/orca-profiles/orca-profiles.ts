@@ -34,10 +34,8 @@ export type OrcaCloudOrgSummary = {
   role?: string
 }
 
-export type OrcaCloudCapabilityFlags = Record<string, boolean>
-
 export type OrcaCloudCapabilities = {
-  flags: OrcaCloudCapabilityFlags
+  flags: Record<string, boolean>
   refreshedAt: number
 }
 
@@ -53,6 +51,7 @@ export type OrcaProfileAuthStatus = {
   cloud?: OrcaProfileCloudSummary
   organizations?: OrcaCloudOrgSummary[]
   capabilities?: OrcaCloudCapabilities
+  cloudSharing?: 'publish' | 'manage'
   credentialError?: string
   setupMessage?: string
 }

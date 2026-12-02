@@ -35,7 +35,7 @@ export type RpcDispatchStreamingOptions = Pick<
   connectionSignal?: AbortSignal
   /** In-process callers: runs after admission and feature waits, just before the handler; a throw
    *  refuses the call (a plugin revoked while its call waited). */
-  beforeInvoke?: () => void
+  beforeInvoke?: (orchestrationCaller: OrchestrationEntryCaller | undefined) => void
   /** In-process callers: sees a unary handler's own throw before it becomes an error answer. */
   onHandlerError?: (error: unknown) => void
 }

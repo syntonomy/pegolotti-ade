@@ -1,12 +1,13 @@
 import { useBots } from '@/lib/bot-catalog'
+import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
+import { usePegolottiSupplierDirectory } from '@/components/pegolotti/use-pegolotti-supplier-directory'
 import { automationTargetLabel } from './authoring/automation-bot-target-label'
 import React, { useMemo, useRef } from 'react'
-import { Plus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
 import { resolveAutomationRunTarget } from './runs/automation-run-open-target'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { cn } from '@/lib/class-names'
 import { AutomationsPageEditorDialog } from './AutomationsPageEditorDialog'
 import { AutomationsDetailPane } from './details/AutomationsDetailPane'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
@@ -30,6 +31,7 @@ import { AutomationsPageFrame, AutomationsPageNoticeContext } from './Automation
 import { useAutomationsPageRouting } from './use-automations-page-routing'
 import { formatAutomationRunLabel } from './runs/automation-run-identity-label'
 import { automationRowHostLabel } from './listing/automation-list-host'
+import { pegolottiSupplierName } from '../../../../shared/pegolotti'
 
 export function AutomationsPageSurface({
   controller
@@ -37,6 +39,7 @@ export function AutomationsPageSurface({
   controller: AutomationsPageController
 }): React.JSX.Element {
   const bots = useBots()
+  const suppliers = usePegolottiSupplierDirectory(window.api?.pegolotti)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const mainRef = useRef<HTMLElement>(null)
@@ -143,7 +146,9 @@ export function AutomationsPageSurface({
       automationCount={automationCount}
       onShowAutomations={navigation.showList}
       onShowRuns={() => {
-        hostCatalog.selectHost({ kind: 'all' })
+        if (!list.isPegolotti) {
+          hostCatalog.selectHost({ kind: 'all' })
+        }
         navigation.showRuns()
       }}
     />
@@ -257,7 +262,15 @@ export function AutomationsPageSurface({
           }
           onOpenWorkspace={() => openRunWorkspace(selectedAutomationRunPage)}
           onSignIn={
-            canSignIn ? () => hostCatalog.recover('reconnect', selectedRecoveryHost) : undefined
+            selected?.action?.kind === 'supplier-collection'
+              ? () =>
+                  requestPegolottiNavigation({
+                    destination: 'suppliers',
+                    supplierId: selected.action?.supplierId
+                  })
+              : canSignIn
+                ? () => hostCatalog.recover('reconnect', selectedRecoveryHost)
+                : undefined
           }
           onReviewSetup={(content) =>
             runSelectedRowAction((row) => managementActions.reviewSkippedSetup(row, content))
@@ -306,16 +319,18 @@ export function AutomationsPageSurface({
           relativeNow={relativeNow}
           externalActionKey={externalActionKey}
           selectedRepoDisplayName={
-            selected?.bot
-              ? automationTargetLabel(selected, presentation.selectedRepo, bots)
-              : ((selected &&
-                  automationProjectName(
-                    selected,
-                    presentation.selectedRepo,
-                    repoMap,
-                    !!selectedRecoveryHost?.servedBy
-                  )) ??
-                t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
+            selected?.action?.kind === 'supplier-collection'
+              ? pegolottiSupplierName(selected.action.supplierId, suppliers)
+              : selected?.bot
+                ? automationTargetLabel(selected, presentation.selectedRepo, bots)
+                : ((selected &&
+                    automationProjectName(
+                      selected,
+                      presentation.selectedRepo,
+                      repoMap,
+                      !!selectedRecoveryHost?.servedBy
+                    )) ??
+                  t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
           }
           selectedRepoDefaultBaseRef={presentation.selectedRepo?.worktreeBaseRef ?? null}
           selectedWorkspaceName={
@@ -349,34 +364,22 @@ export function AutomationsPageSurface({
       )
     }
     return (
-      <AutomationsPageFrame
+      <AutomationsPageListPanel
+        controller={controller}
+        suppliers={suppliers}
         nav={tabs('automations')}
-        bodyScroll="content"
-        actions={() => (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => editorActions.openCreateDialog()}
-            disabled={!destination.canCreateAutomation}
-            data-contextual-tour-target="automations-create"
-          >
-            <Plus className="size-4" />
-            {t('auto.components.automations.AutomationsPage.newAutomation', 'New Automation')}
-          </Button>
-        )}
-      >
-        <AutomationsPageListPanel
-          controller={controller}
-          onOpenDetail={() => setIsDetailOpen(true)}
-        />
-      </AutomationsPageFrame>
+        onOpenDetail={() => setIsDetailOpen(true)}
+      />
     )
   }
 
   return (
     <main
       ref={mainRef}
-      className="relative flex h-full min-h-0 flex-col bg-background pt-2 text-foreground"
+      className={cn(
+        'relative flex h-full min-h-0 flex-col bg-background text-foreground',
+        !list.isPegolotti && 'pt-2'
+      )}
     >
       <AutomationsPageEditorDialog controller={controller} />
       <AutomationsPageDeleteDialogs

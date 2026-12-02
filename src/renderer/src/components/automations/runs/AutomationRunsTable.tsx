@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
+import { supplierCollectionStatusLabel } from './supplier-collection-result'
 import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
 import {
   AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
@@ -133,7 +134,17 @@ export function AutomationRunsTable({
                     <div className="min-w-0 truncate" title={entry.row.automation.name}>
                       {entry.row.automation.name}
                     </div>
-                    <AutomationRunResultCell status={entry.run.status} />
+                    <AutomationRunResultCell
+                      status={entry.run.status}
+                      label={
+                        entry.row.automation.action?.kind === 'supplier-collection'
+                          ? supplierCollectionStatusLabel(
+                              entry.run.status,
+                              entry.run.supplierCollection?.status
+                            )
+                          : undefined
+                      }
+                    />
                     <AutomationRunWorkspaceCell
                       display={getAutomationRunWorkspaceDisplay(
                         {

@@ -1,4 +1,5 @@
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
+import desktopProduct from '../../../../../../resources/pegolotti/product.json'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
@@ -25,8 +26,9 @@ import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/rele
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 
 export function GeneralUpdateSettingsSection({
-  children
-}: { children?: React.ReactNode } = {}): React.JSX.Element {
+  children,
+  showRemote = true
+}: { children?: React.ReactNode; showRemote?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const updateStatus = useAppStore((s) => s.updateStatus)
@@ -67,6 +69,18 @@ export function GeneralUpdateSettingsSection({
   const handleRestartToUpdate = (): void => {
     // quitAndInstall schedules quitting and resolves early; only broken IPC can reject here.
     void window.api.updater.quitAndInstall().catch(console.error)
+  }
+
+  if (!desktopProduct.releaseUpdates) {
+    return (
+      <SettingsGroup title={t('settings.general.about.title', 'About')}>
+        <p className="py-3 text-sm">
+          {desktopProduct.displayName} {appVersion ?? '…'}
+        </p>
+        {showRemote ? <GeneralRemoteServerUpdates /> : null}
+        {children}
+      </SettingsGroup>
+    )
   }
 
   return (

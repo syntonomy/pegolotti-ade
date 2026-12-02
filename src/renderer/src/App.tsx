@@ -26,6 +26,7 @@ import {
 import { useAppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
 import { useAppSessionPersistence } from './app-shell/storage/use-app-session-persistence'
 import { useAppShellServices } from './app-shell/use-app-shell-services'
+import { usePegolottiExpertMode } from './app-shell/use-pegolotti-expert-mode'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
 import { startNativeChatDraftLoad } from './components/native-chat/drafts/native-chat-draft-startup'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
@@ -45,7 +46,9 @@ import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activatio
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
-  const floatingWorkspace = useFloatingWorkspacePanel()
+  const { isPegolotti, expertMode } = usePegolottiExpertMode()
+  const showWorkspaceTools = !isPegolotti || expertMode
+  const floatingWorkspace = useFloatingWorkspacePanel(showWorkspaceTools)
   const onboardingGate = useOnboardingAndFeatureTips()
 
   useAppShellServices()
@@ -90,7 +93,7 @@ function App(): React.JSX.Element {
       className="app-layout"
       style={
         {
-          '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`,
+          '--collapsed-sidebar-header-width': `${isPegolotti ? 0 : layout.collapsedSidebarHeaderWidth}px`,
           // Shared so surfaces can avoid the Windows/Linux window-controls overlay without hardcoding 138px everywhere.
           '--window-controls-width': WINDOW_CONTROLS_WIDTH,
           // Side-position activity bar uses this to push icons below the Windows/Linux window-controls overlay.
@@ -111,6 +114,7 @@ function App(): React.JSX.Element {
             <AppRootSurfaces
               floatingWorkspace={floatingWorkspace}
               onboardingGate={onboardingGate}
+              showWorkspaceTools={showWorkspaceTools}
             />
             <BrowserWebAuthnAccountDialog />
             <BrowserExtensionInstallDialog />

@@ -1,0 +1,193 @@
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { PegolottiBasketInput, PegolottiBasketLine } from '../../shared/pegolotti-basket'
+import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
+import type { PegolottiStoreOfferLink } from '../../shared/pegolotti-restaurant-store'
+import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
+import { eligibleBasketLinks } from './basket-required-reference'
+import { dispatchLineMatchesOfferPrice, sameDispatchOfferPrice } from './gpt-basket-offer-price'
+import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
+import type { RestaurantStore } from './restaurant-store'
+import type { SupplierAdapter, SupplierDispatchOffer } from './supplier-adapter'
+import type { SupplierCatalogueProducts } from './supplier-catalogue-products'
+import type { SupplierCommerce } from './supplier-commerce'
+
+type DispatchOfferSources = {
+  commerce: Pick<SupplierCommerce, 'product'>
+  store: Pick<RestaurantStore, 'product'>
+  confirmedOffers?: readonly SupplierDispatchOffer[]
+}
+
+function quantityMicros(value: number): number | null {
+  const micros = Math.round(value * 1_000_000)
+  return Number.isSafeInteger(micros) &&
+    micros > 0 &&
+    Math.abs(value - micros / 1_000_000) < 0.000_000_1
+    ? micros
+    : null
+}
+
+export function confirmedDispatchOffer(
+  confirmedOffers: readonly SupplierDispatchOffer[] | undefined,
+  { supplierId, supplierProductId }: Pick<PegolottiBasketLine, 'supplierId' | 'supplierProductId'>
+): SupplierDispatchOffer | undefined {
+  return confirmedOffers?.find(
+    ({ product }) => product.supplierId === supplierId && product.id === supplierProductId
+  )
+}
+
+export function verifiedCartDispatchOffer(
+  { commerce, store, confirmedOffers }: DispatchOfferSources,
+  line: PegolottiBasketLine,
+  asOf: string
+): PegolottiCatalogueProduct | null {
+  const offer = commerce.product(line.supplierId, line.supplierProductId)
+  const product = store.product(line.productId)
+  const links = product?.offers.filter(
+    ({ supplierId, supplierProductId }) =>
+      supplierId === line.supplierId && supplierProductId === line.supplierProductId
+  )
+  const [link] = links ?? []
+  const confirmed = confirmedDispatchOffer(confirmedOffers, line)
+  if (
+    !offer ||
+    product?.product.unit !== line.unit ||
+    links?.length !== 1 ||
+    !link ||
+    (line.storeOfferLinkId !== undefined && line.storeOfferLinkId !== link.id) ||
+    link.packagingChanged ||
+    !link.quantityPerPack ||
+    offer.availability !== 'available' ||
+    (offer.taxBasis === 'TTC' &&
+      (!confirmed ||
+        confirmed.product.availability !== 'available' ||
+        offer.observedAt !== confirmed.product.observedAt ||
+        !sameDispatchOfferPrice(offer, confirmed.product))) ||
+    !dispatchLineMatchesOfferPrice(line, offer, confirmed?.vatRate) ||
+    !Number.isFinite(Date.parse(offer.observedAt)) ||
+    gptDispatchCivilDate(new Date(offer.observedAt)) !== asOf ||
+    !isPegolottiCatalogueQuantityValid(line.packs, offer) ||
+    quantityMicros(link.quantityPerPack * line.packs) !== quantityMicros(line.quantity) ||
+    quantityMicros(line.quantity) === null
+  ) {
+    return null
+  }
+  return offer
+}
+
+export async function readSupplierDispatchOffers(
+  adapter: SupplierAdapter,
+  candidates: readonly PegolottiCatalogueProduct[],
+  resolveAccount: () => Promise<string>,
+  catalogue: Pick<SupplierCatalogueProducts, 'recordDispatchObservation'>,
+  isActive: () => boolean
+): Promise<SupplierDispatchOffer[]> {
+  if (!adapter.readDispatchOffer || !isActive()) {
+    return []
+  }
+  const account = await resolveAccount()
+  const observations: SupplierDispatchOffer[] = []
+  for (const candidate of candidates) {
+    if (!isActive()) {
+      break
+    }
+    try {
+      const observation = await adapter.readDispatchOffer(account, candidate)
+      const product =
+        isActive() && catalogue.recordDispatchObservation(candidate, observation.product, account)
+      if (product) {
+        observations.push({ ...observation, product })
+      }
+    } catch {
+      // A reference with a failed live read is absent from the evidence set.
+    }
+  }
+  return observations
+}
+
+export function dispatchCatalogueProducts(
+  input: PegolottiBasketInput,
+  store: Pick<RestaurantStore, 'product'>
+): PegolottiCatalogueProduct[] {
+  return input.needs.flatMap((need) => {
+    const record = store.product(need.productId)
+    if (
+      !record ||
+      (need.requiredReference && need.requiredReference.unit !== record.product.unit)
+    ) {
+      return []
+    }
+    return dispatchLinkedCatalogueProducts(eligibleBasketLinks(need, record.offers), true)
+  })
+}
+
+export function dispatchLinkedCatalogueProducts(
+  links: readonly PegolottiStoreOfferLink[],
+  acceptAlternatives?: boolean
+): PegolottiCatalogueProduct[] {
+  return links.flatMap((link) =>
+    link.offer &&
+    !link.packagingChanged &&
+    link.quantityPerPack &&
+    (link.kind === 'exact' || acceptAlternatives)
+      ? [link.offer]
+      : []
+  )
+}
+
+export async function collectDispatchOffers(
+  candidates: readonly PegolottiCatalogueProduct[],
+  commerce: Pick<SupplierCommerce, 'readDispatchOffers'>,
+  isActive: () => boolean
+): Promise<SupplierDispatchOffer[]> {
+  const groups = new Map<PegolottiLiveSupplierId, Map<string, PegolottiCatalogueProduct>>()
+  for (const product of candidates) {
+    const products = groups.get(product.supplierId) ?? new Map()
+    products.set(product.id, product)
+    groups.set(product.supplierId, products)
+  }
+  const reads = await Promise.allSettled(
+    [...groups].map(([supplier, products]) =>
+      commerce.readDispatchOffers(supplier, [...products.values()], isActive)
+    )
+  )
+  return reads.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
+}
+
+export function allDispatchLinesAvailable(
+  lines: readonly PegolottiBasketLine[],
+  observations: readonly SupplierDispatchOffer[],
+  quoted: readonly SupplierDispatchOffer[]
+): boolean {
+  const ordered = new Map<SupplierDispatchOffer, number>()
+  for (const line of lines) {
+    const source = confirmedDispatchOffer(observations, line)
+    const previous = confirmedDispatchOffer(quoted, line)
+    if (
+      !source ||
+      source.product.availability !== 'available' ||
+      !previous ||
+      source.vatRate !== previous.vatRate ||
+      source.availableOn !== previous.availableOn ||
+      source.deliveryOn !== previous.deliveryOn ||
+      source.validThrough !== previous.validThrough ||
+      (source.fulfillment ?? null) !== (previous.fulfillment ?? null) ||
+      source.cartContext?.accountProof !== previous.cartContext?.accountProof ||
+      source.cartContext?.fulfillment !== previous.cartContext?.fulfillment ||
+      source.datedDeliveryPrice?.date !== previous.datedDeliveryPrice?.date ||
+      source.datedDeliveryPrice?.scopeFingerprint !==
+        previous.datedDeliveryPrice?.scopeFingerprint ||
+      source.product.promotion !== previous.product.promotion ||
+      !sameDispatchOfferPrice(source.product, previous.product) ||
+      !dispatchLineMatchesOfferPrice(line, source.product, source.vatRate)
+    ) {
+      return false
+    }
+    ordered.set(source, (ordered.get(source) ?? 0) + line.packs)
+  }
+  return [...ordered].every(
+    ([{ product, stockPacks }, packs]) =>
+      stockPacks !== null &&
+      stockPacks >= packs &&
+      isPegolottiCatalogueQuantityValid(packs, product)
+  )
+}

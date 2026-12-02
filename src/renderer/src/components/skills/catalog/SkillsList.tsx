@@ -31,6 +31,7 @@ export function SkillsList({
   skills,
   allSkills,
   local,
+  cloudSharingEnabled = true,
   ownerHostId,
   agentByRootPath,
   selectedIds,
@@ -45,6 +46,7 @@ export function SkillsList({
   skills: readonly DiscoveredSkill[]
   allSkills: readonly DiscoveredSkill[]
   local: boolean
+  cloudSharingEnabled?: boolean
   /** Host the listed skill files live on. */
   ownerHostId: ExecutionHostId
   agentByRootPath: ReadonlyMap<string, string>
@@ -121,7 +123,7 @@ export function SkillsList({
         skill={detailSkill}
         agentByRootPath={agentByRootPath}
         ownerHostId={ownerHostId}
-        shareable={detailSkill ? isSkillShareEligible(detailSkill, local) : false}
+        shareable={cloudSharingEnabled && !!detailSkill && isSkillShareEligible(detailSkill, local)}
         deletable={detailSkill ? deleteSupported && isSkillDeleteEligible(detailSkill) : false}
         deleteDisabledReason={detailSkill ? deleteReasonFor(detailSkill) : null}
         onOpenChange={(open) => {
@@ -158,7 +160,7 @@ export function SkillsList({
         {skills.map((skill, index) => {
           const duplicateNameSelected =
             !selectedIds.has(skill.id) && selectedNames.has(skill.name.toLocaleLowerCase('en-US'))
-          const shareEligible = isSkillShareEligible(skill, local)
+          const shareEligible = cloudSharingEnabled && isSkillShareEligible(skill, local)
           const deleteEligible = isSkillDeleteEligible(skill)
           const deleting = selectionMode === 'delete'
           return (

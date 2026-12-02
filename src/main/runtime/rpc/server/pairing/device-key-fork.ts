@@ -52,7 +52,7 @@ export function planDeviceKeyFork(
   // Bound registry growth from a shared pairing code.
   if (
     devices.filter((device) => device.forkedFrom === legacyDeviceId).length >=
-    MAX_FORKS_PER_TOKEN_ROW
+    (legacy.pegolottiWebProfileId ? 1 : MAX_FORKS_PER_TOKEN_ROW)
   ) {
     throw new DeviceKeyForkError('too_many_device_keys')
   }
@@ -60,6 +60,9 @@ export function planDeviceKeyFork(
     deviceId: randomUUID(),
     name: label,
     scope: legacy.scope,
+    ...(legacy.pegolottiWebProfileId
+      ? { pegolottiWebProfileId: legacy.pegolottiWebProfileId }
+      : {}),
     ...(legacy.grants ? { grants: [...legacy.grants] } : {}),
     pairingReach: legacy.pairingReach,
     ...(legacy.mobilePairingConnectionMode

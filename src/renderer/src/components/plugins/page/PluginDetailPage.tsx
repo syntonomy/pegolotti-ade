@@ -35,6 +35,7 @@ import { PluginPageIcon } from './PluginPageIcon'
 
 type PluginDetailPageProps = {
   entry: PluginListEntry
+  verifiedCommercialPackage?: boolean
   busy: boolean
   orcaVersion: string | null
   logsState: PluginLogsState | undefined
@@ -74,6 +75,7 @@ function sourceLabel(entry: PluginListEntry, t: Translate = translate): string |
 /** One plugin's page: what it adds, what it can reach, where it came from, and its logs. */
 export function PluginDetailPage({
   entry: currentEntry,
+  verifiedCommercialPackage,
   busy,
   orcaVersion,
   logsState,
@@ -105,6 +107,7 @@ export function PluginDetailPage({
     unavailable: Boolean(listing?.blockedByKillList) || tooNew,
     busy,
     install,
+    verifiedCommercialPackage,
     onConsent
   })
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -281,7 +284,7 @@ export function PluginDetailPage({
           </div>
           {/* Why always there: installing fills this line instead of pushing the page down. */}
           <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <PluginChips entry={entry} />
+            <PluginChips entry={entry} verifiedCommercialPackage={verifiedCommercialPackage} />
             {controls && controls.kind !== 'review' ? controls.status : null}
             {action.status}
           </div>
@@ -347,7 +350,7 @@ export function PluginDetailPage({
             />
           ) : null}
           <PluginReleaseNotes entry={entry} />
-          {plugin?.hasWorker ? <PluginLogsSection state={logsState} /> : null}
+          {!handlers.guided && plugin?.hasWorker ? <PluginLogsSection state={logsState} /> : null}
           {author ? (
             <PluginMoreFromAuthor
               author={author}

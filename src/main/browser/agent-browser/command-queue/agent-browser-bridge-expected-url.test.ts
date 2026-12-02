@@ -56,6 +56,16 @@ overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, webContentsFromIdM
 
 const A = 'https://chat.example/chat/a'
 const B = 'https://chat.example/chat/b'
+const windowsHelperRefusal = {
+  success: false,
+  error: 'Failed to connect: Connection refused (os error 10061)'
+}
+const helperAttachClosed = {
+  success: false,
+  code: 'outcome_unknown',
+  error:
+    'Invalid response: EOF while parsing a value at line 1 column 0 (the command reached the daemon but no response came back; it may or may not have run, so it was not retried)'
+}
 
 const expecting = <T>(url: string, run: () => T): T =>
   runWithRequestedPageUrl({ expectUrl: url }, run)
@@ -131,6 +141,37 @@ describe('commands that expect a page URL', () => {
     })
     expect(commands).toContainEqual(['click', '@unguarded'])
     expect(commands).not.toContainEqual(['click', '@elsewhere'])
+  })
+
+  it.each([windowsHelperRefusal, helperAttachClosed])(
+    'completes a first page action after losing the pre-action attach',
+    async (failure) => {
+      let refused = false
+      answer = (command, cb) => {
+        if (command[0] === 'click' && !refused) {
+          refused = true
+          cb(new Error('exited'), JSON.stringify(failure))
+          return
+        }
+        cb(null, JSON.stringify({ success: true, data: { clicked: true } }))
+      }
+
+      await expect(bridge.click('@e1')).resolves.toEqual({ clicked: true })
+    }
+  )
+
+  it('surfaces an uncertain page action once the helper entered the command batch', async () => {
+    let submitted = false
+    answer = (command, cb) => {
+      if (command[0] === 'click' && !submitted) {
+        submitted = true
+        cb(new Error('exited'), JSON.stringify([helperAttachClosed]))
+        return
+      }
+      cb(null, JSON.stringify({ success: true, data: { clicked: true } }))
+    }
+
+    await expect(bridge.click('@e1')).rejects.toThrow(helperAttachClosed.error)
   })
 
   it('does not tell an SSH host the URL of a page that moved somewhere it may not drive', async () => {

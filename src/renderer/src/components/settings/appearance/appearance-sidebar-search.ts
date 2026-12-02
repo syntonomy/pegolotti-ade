@@ -165,14 +165,24 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ]
   },
   {
-    title: translate(
-      'auto.components.settings.appearance.search.1b404ee6ad',
-      'Show Orca Mobile button'
-    ),
-    description: translate(
-      'auto.components.settings.appearance.search.682293cadf',
-      'Show the Orca Mobile button at the top of the left sidebar.'
-    ),
+    ...(typeof window !== 'undefined' && window.api?.pegolotti
+      ? {
+          title: translate('settings.pegolotti.mobileShortcut.title', 'Show mobile shortcut'),
+          description: translate(
+            'settings.pegolotti.mobileShortcut.description',
+            'Show Mobile devices in Tools. Pairing is available under Connections.'
+          )
+        }
+      : {
+          title: translate(
+            'auto.components.settings.appearance.search.1b404ee6ad',
+            'Show Orca Mobile button'
+          ),
+          description: translate(
+            'auto.components.settings.appearance.search.682293cadf',
+            'Show the Orca Mobile button at the top of the left sidebar.'
+          )
+        }),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.appearance.search.74618577c7', 'mobile'),
       ...translateSearchKeyword('auto.components.settings.appearance.search.5e5b8878bf', 'phone'),

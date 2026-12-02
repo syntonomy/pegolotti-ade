@@ -84,6 +84,15 @@ export class ManagedRuntimeInstallation {
     return this.state.subscribe(onChange)
   }
 
+  async ensureInstalled(): Promise<boolean> {
+    if ((await this.status(false)).source) {
+      return true
+    }
+    this.install()
+    await this.mutation
+    return Boolean((await this.status(false)).source)
+  }
+
   private async readInstalledFacts(): Promise<InstalledFacts> {
     const pin = this.runtime.pin()
     const { release, broken, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)

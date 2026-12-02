@@ -22,6 +22,11 @@ import {
 import { UnauthenticatedSourceCap } from './source-admission/ws-unauthenticated-source-cap'
 import type { WebSocketSourceGuard } from './source-admission/ws-network-source-guard'
 import { reserveBrowserTunnelOrcaListenerPort } from '../../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
+import { PEGOLOTTI_WEB_RPC_PATH } from '../../../../../shared/pegolotti-web'
+import {
+  WEB_CLIENT_UPGRADE_PARAM,
+  WEB_CLIENT_UPGRADE_VALUE
+} from '../../../../../shared/remote-runtime/pairing/web-origin-security'
 
 export const WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES = REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES
 // Allow many remote-desktop streams so stale ones cannot starve control RPCs.
@@ -33,6 +38,13 @@ const PRE_AUTH_TIMEOUT_MS = 10_000
 
 // Background phones leave half-opens without FIN; 15s probes plus consecutive misses bound ~2h OS cleanup to ~60s (STA-3320).
 const HEARTBEAT_INTERVAL_MS = 15_000
+const PEGOLOTTI_WEB_BROWSER_UPGRADE_PATH = `${PEGOLOTTI_WEB_RPC_PATH}?${WEB_CLIENT_UPGRADE_PARAM}=${WEB_CLIENT_UPGRADE_VALUE}`
+const pegolottiWebSockets = new WeakSet<WebSocket>()
+
+// The encrypted transport hands dispatch the socket, including after a listener rebind.
+export function isPegolottiWebSocket(ws: WebSocket): boolean {
+  return pegolottiWebSockets.has(ws)
+}
 
 export type WebSocketTransportOptions = {
   host: string
@@ -251,6 +263,12 @@ export class WebSocketTransport implements RpcTransport {
     })
 
     wss.on('connection', (ws, request) => {
+      if (
+        request.url === PEGOLOTTI_WEB_RPC_PATH ||
+        request.url === PEGOLOTTI_WEB_BROWSER_UPGRADE_PATH
+      ) {
+        pegolottiWebSockets.add(ws)
+      }
       this.peers.set(ws, {
         socket: request.socket,
         sourceClass: classifyNetworkSource(request.socket.remoteAddress)

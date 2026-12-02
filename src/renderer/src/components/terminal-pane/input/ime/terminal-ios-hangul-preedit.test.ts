@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** iPad hardware Hangul rewrites its textarea without composition events (#13345); xterm otherwise sends raw jamo and drops composed input. Exercise the pane’s real tracker, bypass and preedit stack. */
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   disposeOpenTerminals,
@@ -20,7 +21,7 @@ describe('iPadOS Hangul typed as bare keydowns', () => {
     originalUserAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
     originalMaxTouchPoints = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
     // happy-dom has no 2d context, which the DOM renderer's WidthCache requires.
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    spyOnCanvas2D().mockReturnValue({
       measureText: () => ({ width: 10 })
     } as unknown as CanvasRenderingContext2D)
   })

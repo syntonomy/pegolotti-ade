@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { Platform } from 'react-native'
 import { File as FsFile } from 'expo-file-system'
 import { useFocusEffect, useNavigation } from 'expo-router'
 import { presentPdf } from '../../../modules/orca-mobile-web-shell/src/index'
@@ -7,8 +6,7 @@ import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross
 import { PDF_MIME_TYPE } from '../../files/media/mobile-file-media'
 import {
   downloadMobileFileMedia,
-  MobileMediaHostOutdatedError,
-  type MobileMediaSink
+  MobileMediaHostOutdatedError
 } from '../../files/media/mobile-file-media-download'
 import {
   pdfViewParamsSchema,
@@ -17,24 +15,9 @@ import {
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
-import { discardUnreturnedMediaFile, freshCacheFolder } from '../media-picking/native-media-device'
+import { freshCacheFolder } from '../media-picking/native-media-device'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-
-function pdfFileSink(file: FsFile): MobileMediaSink {
-  file.create({ overwrite: true })
-  const handle = file.open()
-  return {
-    append: (bytes) => handle.writeBytesSync(bytes),
-    finish: () => {
-      handle.close()
-      return Platform.OS === 'android' ? file.contentUri : file.uri
-    },
-    dispose: () => {
-      handle.close()
-      discardUnreturnedMediaFile(file)
-    }
-  }
-}
+import { nativePdfFileSink } from './native-pdf-file-sink'
 
 export function createNativePdfViewer(
   readClient: () => RpcClient | null,
@@ -60,7 +43,7 @@ export function createNativePdfViewer(
     const uri = await downloadMobileFileMedia(
       executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client,
       { worktreeId, relativePath, mimeType: PDF_MIME_TYPE },
-      pdfFileSink(new FsFile(folder, getRuntimePathBasename(relativePath))),
+      nativePdfFileSink(new FsFile(folder, getRuntimePathBasename(relativePath))),
       controller.signal,
       () => {}
     ).catch((error: unknown) => {

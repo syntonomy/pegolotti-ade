@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useRef } from 'react'
+import desktopProduct from '../../../../../../resources/pegolotti/product.json'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../store/index'
 import { CliSection } from '../cli/install/CliSection'
@@ -29,6 +30,8 @@ import { GeneralConfirmationsSection } from './GeneralConfirmationsSection'
 import { GeneralSearchResults } from './GeneralSearchResults'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
+import { PegolottiExpertModeSetting } from './PegolottiExpertModeSetting'
 
 export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
   if (userAgent.includes('Mac')) {
@@ -75,8 +78,10 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   const query = useAppStore((state) => state.settingsSearchQuery)
   const refreshRemoteUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
   const remoteUpdatesRequested = useRef(false)
+  const subPage = isPegolottiGuided(props.settings) ? null : props.subPage
   const showAbout =
-    !props.subPage &&
+    !isPegolottiGuided(props.settings) &&
+    !subPage &&
     matchesSettingsSearch(query, [
       ...getGeneralUpdateSearchEntries(),
       ...getGeneralSupportSearchEntries()
@@ -87,7 +92,7 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
       void refreshRemoteUpdates()
     }
   }, [showAbout, refreshRemoteUpdates])
-  return <GeneralPaneView key={props.subPage ?? 'root'} {...props} query={query} />
+  return <GeneralPaneView key={subPage ?? 'root'} {...props} query={query} subPage={subPage} />
 }
 
 function GeneralPaneView({
@@ -96,6 +101,7 @@ function GeneralPaneView({
   ...props
 }: GeneralPaneProps & { query: string }): React.JSX.Element {
   const t = useTranslate()
+  const guided = isPegolottiGuided(props.settings)
   // This owner survives search presentation changes, but ends when its selected page is left.
   const openInDraft = useOpenInMenuDraft(props.settings.openInApplications)
   const sourceRuntimeId = useAppStore(
@@ -126,8 +132,9 @@ function GeneralPaneView({
   })
   return (
     <div className="space-y-6">
+      <PegolottiExpertModeSetting query={showNavigation ? '' : query} />
       <GeneralRootSettings {...props} query={query} showNavigation={showNavigation} />
-      {query.trim() && !showNavigation ? (
+      {!guided && query.trim() && !showNavigation ? (
         <GeneralSearchResults query={query} onSelect={props.onSelectSubPage} />
       ) : null}
     </div>
@@ -146,6 +153,7 @@ function GeneralRootSettings({
   wslDistros = EMPTY_WSL_DISTROS
 }: GeneralPaneProps & { query: string; showNavigation: boolean }): React.JSX.Element {
   const t = useTranslate()
+  const guided = isPegolottiGuided(settings)
   const tabsEntries = getGeneralNavigationSearchEntries()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
@@ -167,7 +175,7 @@ function GeneralRootSettings({
         : t('settings.general.worktrees.hidden', 'All hidden')
   return (
     <>
-      {matchesSettingsSearch(query, tabsEntries) ? (
+      {!guided && matchesSettingsSearch(query, tabsEntries) ? (
         <SettingsGroup title={t('settings.general.tabs.title', 'Tabs')}>
           <RecentTabOrderControl
             ctrlTabOrderMode={settings.ctrlTabOrderMode ?? 'mru'}
@@ -210,7 +218,7 @@ function GeneralRootSettings({
           </SearchableSetting>
         </SettingsGroup>
       ) : null}
-      {showNavigation || showRuntime ? (
+      {!guided && (showNavigation || showRuntime) ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
           {showNavigation ? (
             <>
@@ -259,8 +267,10 @@ function GeneralRootSettings({
           ) : null}
         </SettingsGroup>
       ) : null}
-      <GeneralConfirmationsSection settings={settings} updateSettings={updateSettings} />
-      {showNavigation || matchesSettingsSearch(query, autoSaveEntries) ? (
+      {!guided ? (
+        <GeneralConfirmationsSection settings={settings} updateSettings={updateSettings} />
+      ) : null}
+      {!guided && (showNavigation || matchesSettingsSearch(query, autoSaveEntries)) ? (
         <SettingsGroup
           title={t('auto.components.settings.GeneralEditorSettingsSection.45c6e85c4d', 'Editor')}
         >
@@ -282,7 +292,7 @@ function GeneralRootSettings({
           ) : null}
         </SettingsGroup>
       ) : null}
-      {matchesSettingsSearch(query, getGeneralCliSearchEntries()) ? (
+      {!guided && matchesSettingsSearch(query, getGeneralCliSearchEntries()) ? (
         <CliSection
           currentPlatform={getDesktopPlatformFromUserAgent(navigator.userAgent)}
           settings={settings}
@@ -292,8 +302,10 @@ function GeneralRootSettings({
         />
       ) : null}
       {aboutMatches ? (
-        <GeneralUpdateSettingsSection>
-          <GeneralSupportSection hasPrecedingSections={false} inline />
+        <GeneralUpdateSettingsSection showRemote={!guided}>
+          {desktopProduct.upstreamPromotions ? (
+            <GeneralSupportSection hasPrecedingSections={false} inline />
+          ) : null}
         </GeneralUpdateSettingsSection>
       ) : null}
     </>

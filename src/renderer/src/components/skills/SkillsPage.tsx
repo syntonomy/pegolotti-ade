@@ -73,6 +73,8 @@ type SkillScanState = {
 
 export default function SkillsPage(): React.JSX.Element {
   const t = useTranslate()
+  const cloudSharing = useAppStore((state) => state.orcaProfileAuthStatus?.cloudSharing)
+  const canPublish = cloudSharing === 'publish'
   const closeSkillsPage = useAppStore((s) => s.closeSkillsPage)
   const pendingSkillShareId = useAppStore((s) => s.pendingSkillShareId)
   const clearPendingSkillShare = useAppStore((s) => s.clearPendingSkillShare)
@@ -94,7 +96,7 @@ export default function SkillsPage(): React.JSX.Element {
   const [managementOpen, setManagementOpen] = useState(false)
   const [filters, setFilters] = useState<SkillsFilterState>(NO_FILTERS)
   const [view, setView] = useState<SkillsPageView>('skills')
-  const ownedShares = useOwnedSkillShares()
+  const ownedShares = useOwnedSkillShares(view === 'shared' && Boolean(cloudSharing))
   const mountedRef = useMountedRef()
   const scanGenerationRef = useRef(0)
   // Keep selection mode in a ref so changing modes cannot trigger discovery; mode changes already clear selection.
@@ -159,25 +161,30 @@ export default function SkillsPage(): React.JSX.Element {
 
   useEffect(() => {
     if (pendingSkillsSharedView) {
-      setView('shared')
-      setFilters(NO_FILTERS)
+      if (cloudSharing) {
+        setView('shared')
+        setFilters(NO_FILTERS)
+      }
       clearPendingSkillsSharedView()
     }
-  }, [clearPendingSkillsSharedView, pendingSkillsSharedView])
+  }, [clearPendingSkillsSharedView, cloudSharing, pendingSkillsSharedView])
 
   useEffect(() => {
     if (!pendingSkillShareId) {
       return
     }
-    setInstallLink(`https://app.orca.dev/skills/share/${pendingSkillShareId}`)
-    setInstallOpen(true)
+    if (canPublish) {
+      setInstallLink(`https://app.orca.dev/skills/share/${pendingSkillShareId}`)
+      setInstallOpen(true)
+    }
     clearPendingSkillShare()
-  }, [clearPendingSkillShare, pendingSkillShareId])
+  }, [canPublish, clearPendingSkillShare, pendingSkillShareId])
 
-  const exitSelection = useCallback((): void => {
-    setSelectionMode(null)
+  const changeSelection = useCallback((mode: 'share' | 'delete' | null): void => {
+    setSelectionMode(mode)
     setSelectedSkillIds(new Set())
   }, [])
+  const exitSelection = useCallback(() => changeSelection(null), [changeSelection])
 
   const deleteFlow = useSkillDeleteFlow(runtimeTarget, hostLabel, () => {
     exitSelection()
@@ -280,19 +287,13 @@ export default function SkillsPage(): React.JSX.Element {
           scannedSourceCount={scannedSkillSourceCount(sourceEntries)}
           hostLabel={hostLabel}
           onClose={closeSkillsPage}
-          onStartShare={() => {
-            setSelectionMode('share')
-            setSelectedSkillIds(new Set())
-          }}
+          onStartShare={canPublish ? () => changeSelection('share') : undefined}
           deleteSupported={deleteFlow.supported}
           deleteUnsupportedReason={deleteFlow.unsupportedReason}
-          onStartDelete={() => {
-            setSelectionMode('delete')
-            setSelectedSkillIds(new Set())
-          }}
-          onInstallFromLink={openInstallDialog}
+          onStartDelete={() => changeSelection('delete')}
+          onInstallFromLink={canPublish ? openInstallDialog : undefined}
           onManageInstalls={() => setManagementOpen(true)}
-          onOpenSharedLinks={openSharedLinks}
+          onOpenSharedLinks={cloudSharing ? openSharedLinks : undefined}
         />
       )}
       <SkillsFilterToolbar
@@ -304,7 +305,11 @@ export default function SkillsPage(): React.JSX.Element {
         resultCount={visibleSkills.length}
         linkCount={ownedShares.shares.length}
         loading={view === 'shared' ? ownedShares.loading : loading}
-        onViewChange={(next) => (next === 'shared' ? openSharedLinks() : exitSharedLinks())}
+        onViewChange={
+          cloudSharing
+            ? (next) => (next === 'shared' ? openSharedLinks() : exitSharedLinks())
+            : undefined
+        }
         onFiltersChange={setFilters}
         onRefresh={() => {
           if (view === 'shared') {
@@ -335,7 +340,9 @@ export default function SkillsPage(): React.JSX.Element {
             <SkillSharedLinksView query={filters.query} shares={ownedShares} />
           ) : (
             <>
-              {hostLabel && !local ? <SkillsRemoteShareNotice hostLabel={hostLabel} /> : null}
+              {canPublish && hostLabel && !local ? (
+                <SkillsRemoteShareNotice hostLabel={hostLabel} />
+              ) : null}
               {loading && skills.length === 0 ? (
                 <SkillsListSkeleton />
               ) : visibleSkills.length > 0 ? (
@@ -343,6 +350,7 @@ export default function SkillsPage(): React.JSX.Element {
                   skills={visibleSkills}
                   allSkills={skills}
                   local={local}
+                  cloudSharingEnabled={canPublish}
                   ownerHostId={
                     runtimeTarget ? getRuntimeTargetHostId(runtimeTarget) : UNRESOLVED_OWNER_HOST_ID
                   }
@@ -375,7 +383,7 @@ export default function SkillsPage(): React.JSX.Element {
                     deleteFlow.reprobe()
                     void loadSkills()
                   }}
-                  onInstallFromLink={openInstallDialog}
+                  onInstallFromLink={canPublish ? openInstallDialog : undefined}
                 />
               ) : null}
             </>
@@ -385,7 +393,7 @@ export default function SkillsPage(): React.JSX.Element {
 
       <SkillShareDialog
         skills={shareSkills}
-        open={shareSkills.length > 0}
+        open={canPublish && shareSkills.length > 0}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
             setShareSkills([])
@@ -395,7 +403,7 @@ export default function SkillsPage(): React.JSX.Element {
       />
       <SkillInstallDialog
         key={installLink || 'manual-install'}
-        open={installOpen}
+        open={canPublish && installOpen}
         initialLink={installLink}
         onOpenChange={(next) => {
           setInstallOpen(next)

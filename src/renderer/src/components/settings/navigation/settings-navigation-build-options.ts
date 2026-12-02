@@ -17,6 +17,9 @@ export type SettingsNavigationBuildOptions = {
   mobileEmulatorCreationEnabled: boolean
   isDev: boolean
   isLinearConnected: boolean
+  pegolottiGuided?: boolean
+  isPegolotti?: boolean
+  cloudSharing?: 'publish' | 'manage'
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]

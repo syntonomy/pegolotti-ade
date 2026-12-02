@@ -70,11 +70,15 @@ const ON_EVENTS = 'events'
 
 export function AutomationSchedulePicker({
   draft,
+  allowAdvancedSchedule = true,
+  showHourlyMinute = true,
   validateAdvancedSchedule = isValidAutomationSchedule,
   onDraftChange,
   onSetUpEvents
 }: {
   draft: AutomationDraft
+  allowAdvancedSchedule?: boolean
+  showHourlyMinute?: boolean
   validateAdvancedSchedule?: (schedule: string) => boolean
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
   /** Present for a bot: its events are set up by chatting with it. */
@@ -132,9 +136,13 @@ export function AutomationSchedulePicker({
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">
-          {AUTOMATION_SCHEDULE_PRESET_OPTIONS.map(([value, fallbackLabel, labelKey]) => (
+          {AUTOMATION_SCHEDULE_PRESET_OPTIONS.filter(
+            ([value]) => value !== 'custom' || allowAdvancedSchedule || draft.preset === 'custom'
+          ).map(([value, fallbackLabel, labelKey]) => (
             <SelectItem key={value} value={value}>
-              {getAutomationSchedulePresetLabel([value, fallbackLabel, labelKey], t)}
+              {value === 'custom' && !allowAdvancedSchedule
+                ? 'Cadence personnalisée'
+                : getAutomationSchedulePresetLabel([value, fallbackLabel, labelKey], t)}
             </SelectItem>
           ))}
           {/* Saved without a schedule and with every event removed, it runs on nothing. */}
@@ -153,12 +161,14 @@ export function AutomationSchedulePicker({
         </SelectContent>
       </Select>
       {draft.eventsOnly ? null : draft.preset === 'custom' ? (
-        <AutomationCustomCronPanel
-          draft={draft}
-          customScheduleInvalid={customScheduleInvalid}
-          validateAdvancedSchedule={acceptsSchedule}
-          onDraftChange={onDraftChange}
-        />
+        allowAdvancedSchedule ? (
+          <AutomationCustomCronPanel
+            draft={draft}
+            customScheduleInvalid={customScheduleInvalid}
+            validateAdvancedSchedule={acceptsSchedule}
+            onDraftChange={onDraftChange}
+          />
+        ) : null
       ) : (
         <>
           {draft.preset === 'weekly' ? (
@@ -185,11 +195,16 @@ export function AutomationSchedulePicker({
             </Field>
           ) : null}
           {draft.preset === 'hourly' ? (
-            <Field
-              label={t('auto.components.automations.AutomationSchedulePicker.9e677335b0', 'Minute')}
-            >
-              <AutomationTimeField time={draft.time} mode="minute" onTimeChange={setTime} />
-            </Field>
+            showHourlyMinute ? (
+              <Field
+                label={t(
+                  'auto.components.automations.AutomationSchedulePicker.9e677335b0',
+                  'Minute'
+                )}
+              >
+                <AutomationTimeField time={draft.time} mode="minute" onTimeChange={setTime} />
+              </Field>
+            ) : null
           ) : (
             <Field
               label={t('auto.components.automations.AutomationSchedulePicker.d90981f766', 'Time')}

@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import desktopProduct from '../../../../../resources/pegolotti/product.json'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { track } from '@/diagnostics/telemetry/telemetry'
@@ -135,7 +136,7 @@ export function useCloseWith({ onOnboardingChange, startTimeRef, setError }: Clo
           total_duration_ms: total
         })
       }
-      if (outcome === 'completed') {
+      if (outcome === 'completed' && desktopProduct.upstreamPromotions) {
         // Wait until the next commit can unmount onboarding before notifying star nag.
         window.setTimeout(() => {
           void window.api.starNag.onboardingCompleted()

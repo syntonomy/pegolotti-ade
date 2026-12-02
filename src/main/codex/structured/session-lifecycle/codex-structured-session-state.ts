@@ -32,6 +32,10 @@ import type { NativeChatVisualsLaunch } from '../../../native-chat/conversation-
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import type {
+  CodexStructuredDynamicToolsForSession,
+  CodexStructuredDynamicToolSession
+} from '../tools/codex-structured-dynamic-tool'
 
 export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   prefixArgs?: readonly string[]
@@ -72,6 +76,8 @@ export type CodexStructuredSessionEvent =
       observedAt?: number
       /** Highest dispatch sequence armed when this turn-start was first received. */
       dispatchSequenceAtReceipt?: number
+      /** Success text issued by this acquisition for this exact dynamic tool call. */
+      localDynamicToolOutput?: string
     }
   | { type: 'server-request'; sessionId: string; threadId: string; method: string; params: unknown }
   | { type: 'provider-frame'; sessionId: string; threadId: string; kind: string; payload: unknown }
@@ -93,6 +99,7 @@ export type CodexStructuredSessionAdapterDeps = {
   resolveAccountKind?: (home: string) => AgentSessionAccountKind | undefined
   atRestCommands?: StructuredAgentSessionAtRestCommands
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<CodexStructuredLaunch>
+  dynamicToolForSession?: CodexStructuredDynamicToolsForSession
   onEvent?: (event: CodexStructuredSessionEvent) => void
   logger?: StructuredAgentSessionLogger
   /** Delivered after journal admission; producer is the reporting child's sink. */
@@ -142,6 +149,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
   fence: number
   acquisitionGeneration: string
   threadId: string
+  dynamicTool?: CodexStructuredDynamicToolSession
   historyMode?: 'legacy' | 'paginated'
   /** Provider facts from this acquisition, not another copy of the chat's selected mode. */
   permissions?: {

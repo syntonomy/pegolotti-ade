@@ -32,6 +32,7 @@ export function handleCodexSessionExit(input: {
     return false
   }
   session.exitObservedAt ??= Date.now()
+  session.dynamicTool?.close()
   // Release waits even if terminal journal rows are refused.
   session.turnOpenWaits.releaseAll()
   const event: StructuredAgentSessionEndedEvent = {
@@ -117,6 +118,7 @@ export async function closeCodexPublishedSession(
     requested: options?.requestedClose ?? true,
     reason: options?.unexpectedReason ?? new Error('codex session closed')
   }
+  session.dynamicTool?.close()
   // Keep unproven closes indexed for a safe retry.
   const exited = await session.connection.close()
   if (exited !== true) {

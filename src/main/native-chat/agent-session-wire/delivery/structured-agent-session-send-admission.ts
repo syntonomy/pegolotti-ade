@@ -15,6 +15,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import type { InvoiceChatAttachmentAdmission } from '../../agent-session-attachments/pegolotti-invoice-attachment-proof'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string }
@@ -26,6 +27,8 @@ export type StructuredSendAdmissionParams = {
   userSend?: true
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
+  invoiceAttachmentGrantId?: string
+  resolveInvoiceChatAttachment?: () => InvoiceChatAttachmentAdmission['resolved']
 }
 
 type SendContext = Pick<
@@ -81,6 +84,14 @@ export async function admitStructuredAgentSessionSend(
           handoverRecorded: true,
           origin: params.userSend ? 'client' : 'host',
           ...(source ? { source } : {}),
+          ...(params.invoiceAttachmentGrantId
+            ? {
+                invoiceAttachment: {
+                  grantId: params.invoiceAttachmentGrantId,
+                  resolved: params.resolveInvoiceChatAttachment?.()
+                }
+              }
+            : {}),
           options: captured.options
         },
         fromPerson,

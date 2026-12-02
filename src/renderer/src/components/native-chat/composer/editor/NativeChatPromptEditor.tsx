@@ -388,10 +388,13 @@ function NativePromptEditor({
               )
               editor.view.dispatch(closeHistory(editor.state.tr))
             },
-            insertFileReferences: (paths) => {
+            insertFileReferences: (paths, grantId) => {
               editor.commands.insertContentAt(
                 editor.state.selection.from,
-                paths.flatMap((path) => [fileReferenceContent(path), { type: 'text', text: ' ' }])
+                paths.flatMap((path) => [
+                  fileReferenceContent(path, grantId),
+                  { type: 'text', text: ' ' }
+                ])
               )
             }
           }

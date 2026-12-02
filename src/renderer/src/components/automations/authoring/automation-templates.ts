@@ -1,5 +1,9 @@
-import type { AutomationSchedulePreset } from '../../../../../shared/automations/automation-definition'
+import type {
+  Automation,
+  AutomationSchedulePreset
+} from '../../../../../shared/automations/automation-definition'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { PegolottiSupplierDirectoryEntry } from '../../../../../shared/pegolotti'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
@@ -10,6 +14,7 @@ export type AutomationTemplate = {
   description: string
   name: string
   prompt: string
+  action?: Automation['action']
   preset: AutomationSchedulePreset
   time?: string
   dayOfWeek?: string
@@ -17,7 +22,7 @@ export type AutomationTemplate = {
   missedRunGraceMinutes?: string
 }
 
-export const getAutomationTemplates = createLocalizedCatalog((): AutomationTemplate[] => [
+const getNativeAutomationTemplates = createLocalizedCatalog((): AutomationTemplate[] => [
   {
     id: 'repo-health-weekday',
     category: translate(
@@ -124,3 +129,34 @@ export const getAutomationTemplates = createLocalizedCatalog((): AutomationTempl
     missedRunGraceMinutes: '30'
   }
 ])
+
+export function getAutomationTemplates(
+  isPegolotti = false,
+  suppliers: readonly PegolottiSupplierDirectoryEntry[] = []
+): AutomationTemplate[] {
+  if (!isPegolotti) {
+    return getNativeAutomationTemplates()
+  }
+  return suppliers
+    .filter(({ collection }) => collection)
+    .map(({ id, name: supplier }) => {
+      const name = translate('automations.pegolotti.collectionName', 'Collect from {{supplier}}', {
+        supplier
+      })
+      return {
+        id: `pegolotti-${id}-collection`,
+        category: supplier,
+        label: name,
+        description: translate(
+          'automations.pegolotti.collectionDescription',
+          'Read the data available through the supplier connector.'
+        ),
+        name,
+        prompt: '',
+        action: { kind: 'supplier-collection', supplierId: id },
+        preset: 'hourly',
+        time: '00:00',
+        missedRunGraceMinutes: '30'
+      }
+    })
+}

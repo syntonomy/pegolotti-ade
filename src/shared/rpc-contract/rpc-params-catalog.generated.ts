@@ -48,6 +48,13 @@ import {
 } from '../orchestration/orchestration-crew'
 import { PeerRunCancelParams } from '../orchestration/remote-owned-wire'
 import {
+  PegolottiMobileStatusParams,
+  PegolottiWebActivitySubscribeParams,
+  PegolottiWebSupplierInvoicePdfParams,
+  PegolottiWebSupplierOverviewParams
+} from '../pegolotti-mobile'
+import { PegolottiWebCatalogueParams, PegolottiWebOrdersParams } from '../pegolotti-web-records'
+import {
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
 } from '../remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
@@ -1869,6 +1876,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.getEndpoints': PairingGetEndpointsParamsSchema,
   'pairing.provisionRelay': PairingProvisionRelayParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
+  'pegolotti.metroInvoiceBackfill.cancel': null,
+  'pegolotti.metroInvoiceBackfill.start': null,
+  'pegolotti.metroInvoiceBackfill.status': null,
+  'pegolotti.mobile.status': PegolottiMobileStatusParams,
+  'pegolotti.web.activity.subscribe': PegolottiWebActivitySubscribeParams,
+  'pegolotti.web.catalogue': PegolottiWebCatalogueParams,
+  'pegolotti.web.orders': PegolottiWebOrdersParams,
+  'pegolotti.web.supplier.invoicePdf': PegolottiWebSupplierInvoicePdfParams,
+  'pegolotti.web.supplier.overview': PegolottiWebSupplierOverviewParams,
   'plugins.catalogAdd': PluginCatalogAddParams,
   'plugins.catalogList': null,
   'plugins.catalogRemove': PluginCatalogRemoveParams,

@@ -10,6 +10,7 @@ import {
 } from './local-file-sink'
 import { getDaemonLogFilePath, getTraceFilePath } from './logs-directory'
 import { DAEMON_LOG_MAX_FILES } from '../daemon/observability/daemon-file-log'
+import { resolveDiagnosticTokenEndpoint } from './diagnostic-upload-endpoint'
 import {
   collectBundle as _collectBundle,
   type CollectBundleOptions,
@@ -163,6 +164,7 @@ export async function shutdownObservability(): Promise<void> {
 export type DiagnosticsStatus = {
   readonly localFileEnabled: boolean
   readonly bundleEnabled: boolean
+  readonly uploadEnabled: boolean
   readonly traceFilePath: string
   readonly traceFamilySize: number
   readonly disabledReason?: ObservabilityConsent['disabledReason']
@@ -175,6 +177,7 @@ export function getDiagnosticsStatus(): DiagnosticsStatus {
   return {
     localFileEnabled: c.localFileEnabled,
     bundleEnabled: c.bundleEnabled,
+    uploadEnabled: c.bundleEnabled && Boolean(resolveDiagnosticTokenEndpoint()),
     traceFilePath,
     traceFamilySize,
     ...(c.disabledReason ? { disabledReason: c.disabledReason } : {})

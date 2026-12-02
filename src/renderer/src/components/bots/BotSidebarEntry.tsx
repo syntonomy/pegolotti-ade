@@ -41,6 +41,7 @@ import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
 export const BOT_WORKSPACE_LINE_INDENT = 21
 // The new card style's wider lane; the line itself is always a Compact card.
 const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 29
+const EMPTY_BOT_WORKSPACES: Worktree[] = []
 
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
 /** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
@@ -59,13 +60,15 @@ export function BotSidebarEntry({
   home,
   isActive,
   onOpen,
-  drag
+  drag,
+  simple = false
 }: {
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
   onOpen: () => void
   drag?: BotSidebarEntryDrag
+  simple?: boolean
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -114,8 +117,11 @@ export function BotSidebarEntry({
   const workspaceIds = useMemo(() => workspaces.map((worktree) => worktree.id), [workspaces])
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
-    setBotSidebarChildren(entryKey, { workspaces: workspaces.length > 0, available: !offline })
-  }, [entryKey, workspaces.length, offline])
+    setBotSidebarChildren(entryKey, {
+      workspaces: !simple && workspaces.length > 0,
+      available: !offline
+    })
+  }, [entryKey, workspaces.length, offline, simple])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
@@ -139,6 +145,7 @@ export function BotSidebarEntry({
         home={home}
         isActive={isActive}
         onOpen={onOpen}
+        simple={simple}
         dragHandle={drag !== undefined && !offline}
         // A down host's bot is its row alone, so it has nothing to fold.
         fold={
@@ -146,8 +153,8 @@ export function BotSidebarEntry({
             ? null
             : {
                 folded,
-                total: workspaces.length,
-                counts: countLiveBotWorkspaces(statuses),
+                total: simple ? 0 : workspaces.length,
+                counts: countLiveBotWorkspaces(simple ? [] : statuses),
                 onToggle: () => toggleCollapsedGroup(groupKey)
               }
         }
@@ -168,11 +175,12 @@ export function BotSidebarEntry({
         >
           <BotSidebarList
             bot={bot}
-            workspaces={workspaces}
+            workspaces={simple ? EMPTY_BOT_WORKSPACES : workspaces}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
             activeLine={activeLine}
             onFoldBot={() => toggleCollapsedGroup(groupKey)}
             onOpen={onOpen}
+            simple={simple}
           />
         </div>
       )}
@@ -188,7 +196,8 @@ function BotSidebarList({
   lineageChildrenByParentIdentity,
   activeLine,
   onFoldBot,
-  onOpen
+  onOpen,
+  simple
 }: {
   bot: Bot
   workspaces: Worktree[]
@@ -196,6 +205,7 @@ function BotSidebarList({
   activeLine: Worktree | undefined
   onFoldBot: () => void
   onOpen: () => void
+  simple: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
@@ -216,7 +226,9 @@ function BotSidebarList({
     return (
       <BotSidebarChats
         bot={bot}
-        tree={chatTree}
+        tree={
+          simple ? { ...chatTree, chats: chatTree.chats.filter((chat) => !chat.run) } : chatTree
+        }
         workspaces={workspaces}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
         activeLine={activeLine}

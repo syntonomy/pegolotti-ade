@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
+const getNotificationEntries = createLocalizedCatalog(() => [
   {
     title: translate(
       'auto.components.settings.notifications.search.25f58f061f',
@@ -87,6 +87,7 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    advanced: true,
     title: translate('auto.components.settings.notifications.search.209323590a', 'Terminal bell'),
     description: translate(
       'auto.components.settings.notifications.search.d3f1c48677',
@@ -109,6 +110,7 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    advanced: true,
     title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
     description: translate(
       'auto.components.settings.notifications.search.machinesDescription',
@@ -130,6 +132,7 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.notifications.search.8eeee85a4f',
       'Suppress while focused'
     ),
+    advanced: true,
     description: translate(
       'auto.components.settings.notifications.search.7247b97a31',
       'Avoid notifying when Orca is focused on the active worktree.'
@@ -231,3 +234,7 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
     ]
   }
 ])
+
+export function getNotificationsPaneSearchEntries(pegolottiGuided = false) {
+  return getNotificationEntries().filter((entry) => !pegolottiGuided || !entry.advanced)
+}

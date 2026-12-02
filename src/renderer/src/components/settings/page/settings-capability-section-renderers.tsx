@@ -62,11 +62,19 @@ export function renderAccountsSettingsSection(
   return (
     <SettingsSection
       id="accounts"
-      title={t('auto.components.settings.Settings.4198aae333', 'AI provider accounts')}
-      description={t(
-        'auto.components.settings.Settings.21f09426ea',
-        'Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them.'
-      )}
+      title={
+        model.pegolottiGuided
+          ? t('settings.pegolotti.chatgpt.title', 'ChatGPT account')
+          : t('auto.components.settings.Settings.4198aae333', 'AI provider accounts')
+      }
+      description={
+        model.pegolottiGuided
+          ? t('settings.pegolotti.chatgpt.description', 'Sign in to use the Pegolotti assistant.')
+          : t(
+              'settings.pegolotti.accounts.description',
+              'Pegolotti can use your existing provider sign-ins or switch between accounts you add.'
+            )
+      }
       searchEntries={navigation.getSectionSearchEntries('accounts')}
     >
       {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
@@ -90,7 +98,7 @@ export function renderAccountsSettingsSection(
       ) : (
         <AccountsPane
           key={wslHostDistro ?? getProviderAccountsOwnerKey(model.settingsHostScope.target)}
-          nativeAccounts={model.nativeAccounts}
+          nativeAccounts={model.nativeAccounts || model.pegolottiGuided}
           onAccountLocationChange={model.releaseNativeAccounts}
           settings={model.settings}
           updateSettings={model.updateSettings}

@@ -64,19 +64,22 @@ export function VirtualizedList<TRow>({
   scrollElement,
   estimateRowHeightPx = VIRTUALIZED_LIST_ROW_HEIGHT_PX,
   activeRowKey,
+  retainedRowKey,
   minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
   announceListPosition = false,
   hasUnloadedRows
 }: {
   rows: readonly TRow[]
   getRowKey: (row: TRow) => string
-  renderRow: (row: TRow) => React.ReactNode
+  renderRow: (row: TRow, index: number) => React.ReactNode
   // State tracks scroller attachment; ancestor refs arrive after mount effects and alone would leave the virtualizer unobserved.
   scrollElement: HTMLDivElement | null
   // Callers supply different row padding; wrong initial estimates jump the scrollbar before measurement corrects them.
   estimateRowHeightPx?: number
   // Why: keyboard-driven lists must mount and reveal selections outside the current window.
   activeRowKey?: string
+  // Keep a focused row or dialog trigger mounted while its scroller moves.
+  retainedRowKey?: string
   minimumRows?: number
   // Expose list semantics only by opt-in on the windowed path; small fragments have no role container, and other surfaces own their a11y roles.
   announceListPosition?: boolean
@@ -88,16 +91,20 @@ export function VirtualizedList<TRow>({
   const virtualize = rows.length >= minimumRows
   const activeIndex =
     activeRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === activeRowKey)
+  const retainedIndex =
+    retainedRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === retainedRowKey)
   const rangeExtractor = useCallback(
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {
       const indexes = defaultRangeExtractor(range)
-      if (activeIndex >= 0 && !indexes.includes(activeIndex)) {
-        indexes.push(activeIndex)
-        indexes.sort((a, b) => a - b)
+      const visibleCount = indexes.length
+      for (const index of [activeIndex, retainedIndex]) {
+        if (index >= 0 && !indexes.includes(index)) {
+          indexes.push(index)
+        }
       }
-      return indexes
+      return indexes.length === visibleCount ? indexes : indexes.sort((a, b) => a - b)
     },
-    [activeIndex]
+    [activeIndex, retainedIndex]
   )
 
   // Shared scrollers need this list’s offset; measure on attachment/layout shifts, never ordinary renders.
@@ -147,7 +154,7 @@ export function VirtualizedList<TRow>({
   const announcedSetSize = hasUnloadedRows ? -1 : rows.length
 
   if (!virtualize) {
-    return <>{rows.map((row) => renderRow(row))}</>
+    return <>{rows.map((row, index) => renderRow(row, index))}</>
   }
 
   return (
@@ -175,7 +182,7 @@ export function VirtualizedList<TRow>({
             // Item positions include scroller-wide scrollMargin; subtract it for container-relative placement.
             style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
           >
-            {renderRow(row)}
+            {renderRow(row, item.index)}
           </div>
         )
       })}

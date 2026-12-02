@@ -191,7 +191,7 @@ function PreflightBanner({
             <p className="text-[13px] font-medium leading-snug text-foreground">{issue.title}</p>
             <p className="text-xs leading-snug text-muted-foreground">{issue.description}</p>
             <button
-              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline cursor-pointer"
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary-text underline-offset-4 hover:underline cursor-pointer"
               onClick={(event) => openAppHttpLink(issue.fixUrl, { event })}
             >
               {issue.fixLabel}
@@ -217,20 +217,30 @@ export default function Landing(): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStore((s) => s.repos)
   const openModal = useAppStore((s) => s.openModal)
+  const isPegolotti = Boolean(window.api.pegolotti)
+  const expertMode = useAppStore((s) => s.settings?.pegolottiExpertMode)
+  const guidedWorkspaces = isPegolotti && !expertMode
 
-  const createActionLabel =
-    repos.length > 0 && repos.every((repo) => isGitRepoKind(repo))
-      ? t('auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree')
-      : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
-  const moveUpLabel = t('auto.components.Landing.moveUpWorkspace', 'Move up workspace')
-  const moveDownLabel = t('auto.components.Landing.moveDownWorkspace', 'Move down workspace')
+  const createActionLabel = guidedWorkspaces
+    ? 'Nouvelle mission'
+    : isPegolotti
+      ? 'Créer un espace'
+      : repos.length > 0 && repos.every((repo) => isGitRepoKind(repo))
+        ? t('auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree')
+        : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
+  const moveUpLabel = isPegolotti
+    ? 'Espace précédent'
+    : t('auto.components.Landing.moveUpWorkspace', 'Move up workspace')
+  const moveDownLabel = isPegolotti
+    ? 'Espace suivant'
+    : t('auto.components.Landing.moveDownWorkspace', 'Move down workspace')
   const hasProjects = repos.length > 0
   const hasGitHubProject = useMemo(() => hasGitHubBackedProject(repos), [repos])
-  const showGitHubSupportFooter = repos.length === 0 || hasGitHubProject
+  const showGitHubSupportFooter = !isPegolotti && (repos.length === 0 || hasGitHubProject)
 
   // Probe the active execution host, including remote runtimes.
   const { preflightIssues } = useLandingPreflightRuntime()
-  const [starState, setStarState] = useLandingOrcaStarState()
+  const [starState, setStarState] = useLandingOrcaStarState(!isPegolotti)
 
   const createWorktreeShortcut = useShortcutKeyDetails('workspace.create')
   const previousWorktreeShortcut = useShortcutKeyDetails('worktree.navigateUp')
@@ -254,35 +264,60 @@ export default function Landing(): React.JSX.Element {
     <div className="absolute inset-0 flex items-center justify-center bg-background">
       <div className="w-full max-w-lg px-6">
         <div className="flex flex-col items-center gap-4 py-8">
-          <LandingBrand />
+          {isPegolotti ? (
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {guidedWorkspaces ? 'Missions' : 'Espaces de travail'}
+            </h1>
+          ) : (
+            <LandingBrand />
+          )}
 
-          {preflightIssues.length > 0 && <PreflightBanner issues={preflightIssues} repos={repos} />}
+          {!guidedWorkspaces && preflightIssues.length > 0 && (
+            <PreflightBanner issues={preflightIssues} repos={repos} />
+          )}
 
           <p className="text-sm text-muted-foreground text-center">
-            {hasProjects
-              ? t(
-                  'auto.components.Landing.9c00bd4adf',
-                  'Select a workspace from the sidebar to begin.'
-                )
-              : t('auto.components.Landing.cd21242762', 'Add a project to get started.')}
+            {guidedWorkspaces
+              ? 'Choisissez une mission dans le volet ou créez-en une.'
+              : isPegolotti
+                ? hasProjects
+                  ? 'Choisissez un espace dans le volet ou créez-en un.'
+                  : 'Ajoutez un dossier ou un dépôt pour créer votre premier espace.'
+                : hasProjects
+                  ? t(
+                      'auto.components.Landing.9c00bd4adf',
+                      'Select a workspace from the sidebar to begin.'
+                    )
+                  : t('auto.components.Landing.cd21242762', 'Add a project to get started.')}
           </p>
 
           <div className="flex items-center justify-center gap-2.5 flex-wrap">
-            <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
-              <FolderPlus className="size-3.5" />
-              {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
-            </button>
+            {!guidedWorkspaces && (
+              <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
+                <FolderPlus className="size-3.5" />
+                {isPegolotti
+                  ? 'Ajouter un projet'
+                  : t('auto.components.Landing.f9eaa9e12d', 'Add project')}
+              </button>
+            )}
 
             <button
               className={LANDING_ACTION_BUTTON_CLASS}
-              onClick={() => openModal('new-workspace-composer', { telemetrySource: 'unknown' })}
+              onClick={() =>
+                openModal(
+                  'new-workspace-composer',
+                  guidedWorkspaces
+                    ? { preset: 'pegolotti-mission' }
+                    : { telemetrySource: 'unknown' }
+                )
+              }
             >
               <GitBranchPlus className="size-3.5" />
               {createActionLabel}
             </button>
           </div>
 
-          <LandingShortcutList shortcuts={shortcuts} />
+          {!guidedWorkspaces && <LandingShortcutList shortcuts={shortcuts} />}
         </div>
       </div>
 

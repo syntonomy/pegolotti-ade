@@ -2,6 +2,8 @@ import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/wor
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import type { AppState } from '../../store/types'
+import { readPegolottiWorkspaceToolsEnabled } from '@/app-shell/use-pegolotti-expert-mode'
+import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 
 type NewWorkspaceShortcutModalData = {
   telemetrySource: 'shortcut'
@@ -27,9 +29,18 @@ export function buildNewWorkspaceShortcutModalData(
 }
 
 export function openNewWorkspaceFromShortcut(
-  state: Pick<AppState, 'activeModal' | 'activeView' | 'taskPageData' | 'openModal'>
+  state: Pick<AppState, 'activeModal' | 'modalData' | 'activeView' | 'taskPageData' | 'openModal'>
 ): void {
-  if (state.activeModal === 'new-workspace-composer') {
+  const guided = typeof window !== 'undefined' && !readPegolottiWorkspaceToolsEnabled()
+  if (
+    state.activeModal === 'new-workspace-composer' &&
+    guided === (state.modalData?.preset === 'pegolotti-mission')
+  ) {
+    return
+  }
+  if (guided) {
+    requestPegolottiNavigation({ destination: 'workspaces' })
+    state.openModal('new-workspace-composer', { preset: 'pegolotti-mission' })
     return
   }
   state.openModal('new-workspace-composer', buildNewWorkspaceShortcutModalData(state))

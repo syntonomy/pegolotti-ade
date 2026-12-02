@@ -45,17 +45,20 @@ const COLUMNS: readonly HeaderColumn[] = [
 export function AutomationListTableHeader({
   sort = null,
   onSort,
-  showHost = false
+  showHost = false,
+  isPegolotti = false
 }: {
   sort?: AutomationListSort | null
   onSort?: (field: AutomationListSortField) => void
   showHost?: boolean
+  isPegolotti?: boolean
 } = {}): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className={`${automationsTableGridClass(showHost)} ${LIST_TABLE_HEADER_CLASS}`}>
       {COLUMNS.filter((column) => showHost || !column.hostOnly).map((column, index) => {
-        const label = t(column.key, column.fallback)
+        const label =
+          isPegolotti && column.fallback === 'Project' ? 'Cible' : t(column.key, column.fallback)
         return (
           <span
             key={column.key}

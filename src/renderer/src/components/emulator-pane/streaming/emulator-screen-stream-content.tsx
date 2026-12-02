@@ -123,7 +123,7 @@ export function EmulatorScreenStreamContent({
     <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-muted/20 text-muted-foreground">
       {loading || waitingForFrame ? (
         <>
-          <Loader2 className="size-6 animate-spin text-primary" />
+          <Loader2 className="size-6 animate-spin text-primary-text" />
           <span className="text-xs">
             {t(
               'auto.components.emulator.pane.emulator.screen.stream.content.5f818f12ab',

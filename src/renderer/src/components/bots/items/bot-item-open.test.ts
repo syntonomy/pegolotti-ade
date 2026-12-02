@@ -3,11 +3,26 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
-vi.mock('@/store', () => ({
-  useAppStore: { getState: () => ({ setRightSidebarTab: () => {}, setRightSidebarOpen: () => {} }) }
-}))
+const store = vi.hoisted(() => {
+  let profile = { activeOrcaProfileId: 'profile-a' }
+  const watchers = new Set<(next: typeof profile, previous: typeof profile) => void>()
+  return {
+    getState: () => ({ ...profile, setRightSidebarTab: () => {}, setRightSidebarOpen: () => {} }),
+    subscribe: (watcher: (next: typeof profile, previous: typeof profile) => void) => {
+      watchers.add(watcher)
+      return () => watchers.delete(watcher)
+    },
+    changeProfile: (activeOrcaProfileId: string) => {
+      const previous = profile
+      profile = { activeOrcaProfileId }
+      watchers.forEach((watcher) => watcher(profile, previous))
+    }
+  }
+})
 
-import { openBotItem, useBotItemOpenRequest } from './bot-item-open'
+vi.mock('@/store', () => ({ useAppStore: store }))
+
+import { openBotItem, useBotItemOpenRequest, useHasBotItemOpenRequest } from './bot-item-open'
 
 afterEach(cleanup)
 
@@ -29,4 +44,21 @@ it('opens a chip’s item only in its own bot’s panel, once, across remounts',
   const again = vi.fn()
   renderHook(() => useBotItemOpenRequest(A, again))
   expect(again).not.toHaveBeenCalled()
+})
+
+it('drops an unopened native request when the profile changes, including a return to its profile', () => {
+  const guided = renderHook(() => useHasBotItemOpenRequest(A))
+  act(() => openBotItem(A, 'item-from-first-profile'))
+  expect(guided.result.current).toBe(true)
+
+  act(() => store.changeProfile('profile-b'))
+  expect(guided.result.current).toBe(false)
+  act(() => store.changeProfile('profile-a'))
+  const open = vi.fn()
+  renderHook(() => useBotItemOpenRequest(A, open))
+  expect(open).not.toHaveBeenCalled()
+
+  act(() => openBotItem(A, 'fresh-item'))
+  expect(open).toHaveBeenCalledExactlyOnceWith('fresh-item')
+  expect(guided.result.current).toBe(false)
 })

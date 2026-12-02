@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Console } from 'node:console'
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { recordDurableCrashBreadcrumbMock } = vi.hoisted(() => ({
@@ -87,6 +88,34 @@ describe('installStdioWriteErrorSink', () => {
     await closed(stderr)
 
     expect(stderr.errored).toMatchObject({ code: expect.stringMatching(/^E/) })
+  })
+
+  it('keeps a synchronous broken diagnostic pipe from interrupting main and preserves other throws', async () => {
+    const stderr = new PassThrough()
+    const brokenPipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE', errno: -32 })
+    const unrelated = new TypeError('incompatible write arguments')
+    stderr.write = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw brokenPipe
+      })
+      .mockImplementation(() => {
+        throw unrelated
+      })
+    installStdioWriteErrorSink([['stderr', stderr]])
+
+    let accepted: boolean | undefined
+    const error = await new Promise((resolve) => {
+      accepted = stderr.write('a dependency warning', 'utf8', resolve)
+    })
+    expect(accepted).toBe(false)
+    expect(error).toBe(brokenPipe)
+    expect(recordDurableCrashBreadcrumbMock).toHaveBeenCalledWith('main_stdio_write_failed', {
+      stream: 'stderr',
+      errorCode: 'EPIPE',
+      errno: '-32'
+    })
+    expect(() => stderr.write('unrelated write')).toThrow(unrelated)
   })
 })
 

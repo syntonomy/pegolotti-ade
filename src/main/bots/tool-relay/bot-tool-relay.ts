@@ -20,7 +20,17 @@ import {
   type BotToolHeaderSource
 } from '../tool-oauth/bot-tool-credential-source'
 import { RelayAdmission, type RelayCall } from './bot-tool-relay-admission'
-import { header, readBody, RelayRefusal } from './bot-tool-relay-requests'
+import {
+  AGENT_LEFT,
+  answerRelayFailure,
+  CREDENTIAL_ENDED,
+  header,
+  readBody,
+  RelayRefusal,
+  SESSION_ENDED,
+  type Grant,
+  type LocalTool
+} from './bot-tool-relay-requests'
 import { answerSignInNeeded, answerUnavailable } from './bot-tool-relay-sign-in-answer'
 import {
   sendUpstream,
@@ -30,18 +40,12 @@ import {
   type RelayFetch
 } from './bot-tool-relay-upstream'
 
-type Grant = { botId: string; folder: string }
-
 const PATH = /^\/bot-tools\/([A-Za-z0-9_-]{8,64})\/mcp(?:\?.*)?$/
 const MAX_TRACKED_SESSIONS = 1_000
 const MAX_TRACKED_PROBLEMS = 1_000
-/** Why a call was aborted: the agent hung up, or the tool, its sign-in or the bot went. */
-const AGENT_LEFT = Symbol('agent left')
-const CREDENTIAL_ENDED = Symbol('credential ended')
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')
 const credentialKey = (folder: string, credentialId: string) => `${folder}\0${credentialId}`
-const SESSION_ENDED = 'This tool’s session ended. Start a new one.'
 
 export class BotToolRelay {
   private server: Server | null = null
@@ -54,11 +58,24 @@ export class BotToolRelay {
   private readonly sessions = new BoundedMap<string, string>({ maxEntries: MAX_TRACKED_SESSIONS })
   private readonly problems = new BoundedMap<string, string>({ maxEntries: MAX_TRACKED_PROBLEMS })
   private readonly admission = new RelayAdmission()
+  private localTool: LocalTool | undefined
 
   constructor(
     private readonly fetchUpstream: RelayFetch,
     private readonly source: BotToolCredentialSource = botToolCredentialSource()
   ) {}
+
+  registerLocalTool(tool: LocalTool): void {
+    this.localTool = tool
+  }
+
+  localToolFor(botId: string, folder: string): { name: string; credentialId: string } | undefined {
+    const tool = this.localTool
+    if (tool?.allows({ botId, folder: resolve(folder) })) {
+      return { name: tool.name, credentialId: tool.credentialId }
+    }
+    return undefined
+  }
 
   /** The relay's address and the bot's token for this run of Orca; starts listening on first use. */
   async grant(botId: string, folder: string): Promise<{ origin: string; token: string }> {
@@ -183,39 +200,22 @@ export class BotToolRelay {
           abort.abort(AGENT_LEFT)
         }
       })
-      await this.forward(req, res, grant, credentialId, abort.signal)
+      const localTool = this.localTool
+      if (localTool?.credentialId === credentialId) {
+        if (!localTool.allows(grant)) {
+          throw new RelayRefusal(403, 'This bot does not have access to this tool.')
+        }
+        await localTool.serve(req, res, grant)
+      } else {
+        await this.forward(req, res, grant, credentialId, abort.signal)
+      }
     } catch (error) {
-      this.fail(res, call?.abort.signal, error, label)
+      answerRelayFailure(res, call?.abort.signal, error, label)
     } finally {
       if (call) {
         this.admission.release(call)
       }
     }
-  }
-
-  private fail(
-    res: ServerResponse,
-    signal: AbortSignal | undefined,
-    error: unknown,
-    label: string
-  ): void {
-    const reason: unknown = signal?.aborted ? signal.reason : null
-    if (reason === AGENT_LEFT || res.headersSent) {
-      // A stream that started is cut, never replayed: the call may already have run.
-      res.destroy()
-      return
-    }
-    const refusal =
-      reason === CREDENTIAL_ENDED
-        ? new RelayRefusal(404, SESSION_ENDED)
-        : error instanceof RelayRefusal
-          ? error
-          : new RelayRefusal(502, 'Orca couldn’t reach this tool’s server.')
-    if (refusal.status >= 500 && label) {
-      console.warn(`[bot-tool-relay] ${label} failed: ${refusal.message}`)
-    }
-    res.writeHead(refusal.status, { 'content-type': 'application/json' })
-    res.end(JSON.stringify({ error: refusal.message }))
   }
 
   private async forward(

@@ -1,12 +1,13 @@
-import { memo, Suspense, useCallback, useRef } from 'react'
+import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
-import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
-import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
-import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
+import { useAppStore } from '@/store'
+import { useMediaQuery } from '@/hooks/use-media-query'
+import { cn } from '@/lib/class-names'
 import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { NativeChatTechnicalControlsContext } from '@/components/native-chat/native-chat-technical-controls'
+import { useAnyBrowserGuestNeedsPaint } from '@/components/browser-pane/host-guest/retention/browser-guest-paint-retention'
 import Sidebar from '../components/sidebar/index'
 import RightSidebar from '../components/right-sidebar/RightSidebar'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -18,41 +19,20 @@ import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
+import { PegolottiNavigation } from '@/components/pegolotti/shell/PegolottiNavigation'
+import { usePegolottiNavigation } from './use-pegolotti-navigation'
+import { usePegolottiExpertMode } from './use-pegolotti-expert-mode'
+import { PegolottiNewAgent } from './PegolottiSurfaces'
+import { PegolottiWorkspaceViews } from './PegolottiWorkspaceViews'
+import {
+  PegolottiMainAssistantPanels,
+  PegolottiMainAssistantPaneSwitch
+} from './PegolottiMainAssistantChrome'
+import { AppNativePages } from './AppNativePages'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
 
-const Landing = lazy(() => import('../components/onboarding/landing/Landing'))
-const WorktreeCreationPanel = lazy(
-  () => import('../components/worktree-creation/WorktreeCreationPanel')
-)
-const PendingNativeChatCreation = lazy(
-  () => import('../components/worktree-creation/PendingNativeChatCreation')
-)
-const TaskPage = lazy(() => import('../components/task-page/TaskPage'))
-const AutomationsPage = lazy(() => import('../components/automations/AutomationsPage'))
-const ActivityPrototypePage = lazy(() => import('../components/activity/ActivityPrototypePage'))
-const Settings = lazy(() => import('../components/settings/Settings'))
-const SkillsPage = lazy(() => import('../components/skills/SkillsPage'))
-const ArtifactsPage = lazy(() => import('../components/artifacts/ArtifactsPage'))
-const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
-const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
-const HandToBotFlow = lazy(() =>
-  import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
-    default: module.HandToBotFlow
-  }))
-)
-const BotTemplatesDialog = lazy(() => import('../components/bots/templates/BotTemplatesDialog'))
-const BotShareReceiveFlow = lazy(() =>
-  import('../components/bots/sharing/BotShareReceiveFlow').then((module) => ({
-    default: module.BotShareReceiveFlow
-  }))
-)
-const GitHubInstallMount = lazy(() =>
-  import('../components/bots/github/GitHubInstallMount').then((module) => ({
-    default: module.GitHubInstallMount
-  }))
-)
 const Terminal = lazy(() => import('../components/terminal/workbench/Terminal'))
 
 type WorktreeSidebarScrollRefs = {
@@ -62,10 +42,14 @@ type WorktreeSidebarScrollRefs = {
 
 function WorktreeSidebar({
   layout,
-  scrollRefs
+  scrollRefs,
+  workspaceToolsOnly = false,
+  guidedWorkspaces = false
 }: {
   layout: AppChromeLayout
   scrollRefs: WorktreeSidebarScrollRefs
+  workspaceToolsOnly?: boolean
+  guidedWorkspaces?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -89,78 +73,10 @@ function WorktreeSidebar({
       <Sidebar
         worktreeScrollOffsetRef={scrollRefs.scrollOffsetRef}
         worktreeScrollAnchorRef={scrollRefs.scrollAnchorRef}
+        workspaceToolsOnly={workspaceToolsOnly}
+        guidedWorkspaces={guidedWorkspaces}
       />
     </RecoverableRenderErrorBoundary>
-  )
-}
-
-// A chat-bound creation shows the chat itself, usable before its worktree exists.
-function PendingCreationSurface(props: {
-  creationId: string
-  reserveCollapsedSidebarHeaderSpace: boolean
-}): React.JSX.Element {
-  const opensChat = useAppStore((s) => {
-    const entry = s.pendingWorktreeCreations[props.creationId]
-    return entry ? pendingCreationOpensNativeChat(entry) : false
-  })
-  return opensChat ? <PendingNativeChatCreation {...props} /> : <WorktreeCreationPanel {...props} />
-}
-
-function BotShareReceiveMount(): React.JSX.Element | null {
-  const request = useBotShareReceiveRequest()
-  return request ? (
-    <Suspense fallback={null}>
-      <BotShareReceiveFlow key={request.key} request={request} />
-    </Suspense>
-  ) : null
-}
-
-function BotTemplatesMount(): React.JSX.Element | null {
-  const open = useAppStore((s) => s.activeModal === 'bot-templates')
-  return open ? (
-    <Suspense fallback={null}>
-      <BotTemplatesDialog />
-    </Suspense>
-  ) : null
-}
-
-function HandToBotMount(): React.JSX.Element | null {
-  const request = useHandToBotRequest()
-  return request ? (
-    <Suspense fallback={null}>
-      <HandToBotFlow key={request.key} request={request} />
-    </Suspense>
-  ) : null
-}
-
-function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
-  const { activeView, hasActiveWorktree, activePendingCreationId, creationLayoutActive } = layout
-  return (
-    <>
-      {activeView === 'settings' ? <Settings /> : null}
-      {activeView === 'skills' ? <SkillsPage /> : null}
-      {activeView === 'artifacts' ? <ArtifactsPage /> : null}
-      {activeView === 'tasks' ? <TaskPage /> : null}
-      {activeView === 'automations' ? <AutomationsPage /> : null}
-      {activeView === 'activity' ? <ActivityPrototypePage /> : null}
-      {activeView === 'space' ? <WorkspaceSpacePage /> : null}
-      {activeView === 'mobile' ? <MobilePage /> : null}
-      <BotShareReceiveMount />
-      <BotTemplatesMount />
-      <HandToBotMount />
-      <Suspense fallback={null}>
-        <GitHubInstallMount />
-      </Suspense>
-      {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
-        <PendingCreationSurface
-          creationId={activePendingCreationId}
-          reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
-        />
-      ) : null}
-      {activeView === 'terminal' && !hasActiveWorktree && !creationLayoutActive ? (
-        <Landing />
-      ) : null}
-    </>
   )
 }
 
@@ -169,9 +85,62 @@ export function AppWorkspaceShell(props: {
   floatingWorkspace: FloatingWorkspacePanelState
 }): React.JSX.Element {
   const t = useTranslate()
-  const { layout, floatingWorkspace } = props
-  const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
-  const titlebarMainStrip = <TitlebarMainStrip layout={layout} />
+  const { layout: nativeLayout, floatingWorkspace } = props
+  const supplierApi = window.api.pegolotti
+  const profileId = useAppStore((store) => store.activeOrcaProfileId)
+  useEffect(() => {
+    if (profileId) {
+      void supplierApi?.reportReleaseStartup?.(profileId).catch(() => {})
+    }
+  }, [supplierApi, profileId])
+  const unifiedTitlebar = Boolean(supplierApi)
+  const { expertMode } = usePegolottiExpertMode()
+  const showWorkspaceTools = !unifiedTitlebar || expertMode
+  const navigation = usePegolottiNavigation(unifiedTitlebar, expertMode)
+  const { page, navigate, createAgent, businessAssistantOpen, mainAssistantPageOpen } = navigation
+  const compactAssistant = useMediaQuery('(max-width: 69rem)')
+  const [showAssistantInterface, setShowAssistantInterface] = useState(false)
+  const interfaceOnly = mainAssistantPageOpen && compactAssistant && showAssistantInterface
+  const principalChatReady = Boolean(navigation.mainAssistantConversation)
+  const showWorkbenchTools = showWorkspaceTools && !businessAssistantOpen && !mainAssistantPageOpen
+  const guidedWorkspaces = unifiedTitlebar && !expertMode && navigation.workspacePageOpen
+  const productPageOpen = Boolean(supplierApi && (page || mainAssistantPageOpen))
+  const hideWorkbench = mainAssistantPageOpen
+    ? !principalChatReady || interfaceOnly
+    : productPageOpen && !businessAssistantOpen
+  const keepWorkbenchPaintable = useAnyBrowserGuestNeedsPaint(hideWorkbench)
+  const compactChrome =
+    unifiedTitlebar &&
+    (!showWorkbenchTools || productPageOpen || nativeLayout.activeView !== 'terminal')
+  const layout = compactChrome
+    ? {
+        ...nativeLayout,
+        showSidebar: guidedWorkspaces,
+        stackedSidebarOpen: false,
+        leftTitlebarChromeLayout: {
+          ...nativeLayout.leftTitlebarChromeLayout,
+          shouldMount: false,
+          isFloating: false
+        }
+      }
+    : nativeLayout
+  const titlebarLeftControls = (
+    <TitlebarLeftControls
+      layout={layout}
+      unifiedTitlebar={unifiedTitlebar}
+      showApplicationMenu={showWorkspaceTools}
+      showWorkspaceSearch={showWorkbenchTools}
+      showWorkspaceHistory={showWorkbenchTools && !productPageOpen}
+    />
+  )
+  const titlebarMainStrip = (
+    <TitlebarMainStrip
+      layout={layout}
+      retainTabTarget={unifiedTitlebar}
+      backgroundWorkspace={productPageOpen || !showWorkbenchTools}
+      showFilesToggle={guidedWorkspaces}
+    />
+  )
   // Keep scroll memory above sidebar view remounts to preserve list position.
   const scrollOffsetRef = useRef(0)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(null)
@@ -196,134 +165,248 @@ export function AppWorkspaceShell(props: {
         'The app is still running. Retry the shell or use the menu to report the crash details.'
       )}
     >
-      <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
-        {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
-        <div className="flex flex-col flex-1 min-w-0 min-h-0">
-          {/* Workspace tab groups reach the top; other pages retain the titlebar. */}
-          {!layout.leftTitlebarChromeLayout.shouldMount ? (
-            <div className="titlebar">
-              <div className="flex items-center shrink-0 mr-2">{titlebarLeftControls}</div>
-              {titlebarMainStrip}
-            </div>
-          ) : null}
-          <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
-            {layout.showSidebar ? (
-              layout.leftTitlebarChromeLayout.shouldMount ? (
-                /* Remove the collapsed header from flex layout so panes reclaim the left edge. */
-                <div
-                  className={`flex min-h-0 flex-col shrink-0${layout.sidebarOpen ? '' : ' relative w-0 overflow-visible'}`}
-                >
-                  <div
-                    // The floating header covers the center border; restore the seam and size to its own controls.
-                    className={`titlebar-left${
-                      layout.leftTitlebarChromeLayout.isFloating
-                        ? ' titlebar-left-floating absolute top-0 left-0 z-10 w-max border-r border-border'
-                        : ''
-                    }`}
-                    style={{
-                      // Why: custom sidebar appearances are scoped to the sidebar root; mirror those vars onto the header in the same left-column panel.
-                      ...(layout.sidebarOpen ? layout.leftSidebarStyle : undefined),
-                      // Why: size from the wrapper's live width so the header tracks in-flight drag resizes (persisted to Zustand only on mouseup).
-                      width: layout.sidebarOpen ? '100%' : undefined
-                    }}
-                  >
-                    {titlebarLeftControls}
-                  </div>
-                  {/* Keep a shrinkable flex viewport below the fixed header so the sidebar can scroll. */}
-                  <div className="flex min-h-0 flex-1">
-                    <WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />
-                  </div>
+      <div className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
+        {unifiedTitlebar && (
+          <div className="titlebar" data-pegolotti-titlebar="">
+            {titlebarLeftControls}
+            {titlebarMainStrip}
+          </div>
+        )}
+        <div className="flex flex-row flex-1 min-h-0 min-w-0 overflow-hidden">
+          {supplierApi && (
+            <PegolottiNavigation
+              active={
+                navigation.settingsPageOpen
+                  ? 'settings'
+                  : mainAssistantPageOpen
+                    ? 'assistant'
+                    : (page ??
+                      (layout.activeView === 'terminal' ? 'workspaces' : layout.activeView))
+              }
+              expertMode={expertMode}
+              commercialAccess={navigation.commercialAccess}
+              onNavigate={navigate}
+              onCreateAgent={createAgent}
+              onOpenSettings={() => navigate('settings')}
+            />
+          )}
+          <div className="flex flex-row flex-1 min-h-0 min-w-0 overflow-hidden">
+            {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
+            <div className="flex flex-col flex-1 min-w-0 min-h-0">
+              {/* Workspace tab groups reach the top; other pages retain the titlebar. */}
+              {!unifiedTitlebar && !layout.leftTitlebarChromeLayout.shouldMount ? (
+                <div className="titlebar">
+                  <div className="flex items-center shrink-0 mr-2">{titlebarLeftControls}</div>
+                  {titlebarMainStrip}
                 </div>
-              ) : (
-                <WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />
-              )
-            ) : null}
-            <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
-              {/* Automations/artifacts own their headers; another titlebar would leave an empty stripe. */}
-              {layout.stackedSidebarOpen &&
-              layout.activeView !== 'automations' &&
-              layout.activeView !== 'artifacts' ? (
-                <div className="titlebar">{titlebarMainStrip}</div>
               ) : null}
-              <div className="relative flex flex-1 min-w-0 min-h-0 overflow-hidden">
-                {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
-                {showsFloatingRightSidebarToggle(layout) && (
+              <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+                {layout.showSidebar ? (
+                  !unifiedTitlebar && layout.leftTitlebarChromeLayout.shouldMount ? (
+                    /* Remove the collapsed header from flex layout so panes reclaim the left edge. */
+                    <div
+                      className={`flex min-h-0 flex-col shrink-0${layout.sidebarOpen ? '' : ' relative w-0 overflow-visible'}`}
+                    >
+                      <div
+                        // The floating header covers the center border; restore the seam and size to its own controls.
+                        className={`titlebar-left${
+                          layout.leftTitlebarChromeLayout.isFloating
+                            ? ' titlebar-left-floating absolute top-0 left-0 z-10 w-max border-r border-border'
+                            : ''
+                        }`}
+                        style={{
+                          // Why: custom sidebar appearances are scoped to the sidebar root; mirror those vars onto the header in the same left-column panel.
+                          ...(layout.sidebarOpen ? layout.leftSidebarStyle : undefined),
+                          // Why: size from the wrapper's live width so the header tracks in-flight drag resizes (persisted to Zustand only on mouseup).
+                          width: layout.sidebarOpen ? '100%' : undefined
+                        }}
+                      >
+                        {titlebarLeftControls}
+                      </div>
+                      {/* Keep a shrinkable flex viewport below the fixed header so the sidebar can scroll. */}
+                      <div className="flex min-h-0 flex-1">
+                        <WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />
+                      </div>
+                    </div>
+                  ) : (
+                    <WorktreeSidebar
+                      layout={layout}
+                      scrollRefs={sidebarScrollRefs}
+                      workspaceToolsOnly={unifiedTitlebar}
+                      guidedWorkspaces={guidedWorkspaces}
+                    />
+                  )
+                ) : null}
+                <div
+                  className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
+                  data-pegolotti-main-assistant={mainAssistantPageOpen ? '' : undefined}
+                >
+                  {/* Automations/artifacts own their headers; another titlebar would leave an empty stripe. */}
+                  {!unifiedTitlebar &&
+                  layout.stackedSidebarOpen &&
+                  layout.activeView !== 'automations' &&
+                  layout.activeView !== 'artifacts' ? (
+                    <div className="titlebar">{titlebarMainStrip}</div>
+                  ) : null}
+                  {mainAssistantPageOpen && compactAssistant && (
+                    <PegolottiMainAssistantPaneSwitch
+                      showingInterface={showAssistantInterface}
+                      onChange={setShowAssistantInterface}
+                    />
+                  )}
                   <div
-                    className="absolute top-0 z-10 flex items-center h-[36px]"
-                    style={
-                      {
-                        // Why: --window-controls-width keeps the toggle clear of the fixed window-controls overlay (138px on custom chrome, 0px otherwise); no internal spacer — one would cover the pane-actions Ellipsis button with an unclickable div.
-                        right: 'var(--window-controls-width)',
-                        WebkitAppRegion: 'no-drag'
-                      } as React.CSSProperties
-                    }
+                    className={cn(
+                      'relative flex min-h-0 min-w-0 flex-1 overflow-hidden',
+                      businessAssistantOpen && 'flex-col lg:flex-row'
+                    )}
                   >
-                    <RightSidebarToggle />
-                  </div>
-                )}
-                <div className="flex flex-1 min-w-0 min-h-0 flex-col">
-                  {layout.shouldMountTerminalWorkbench ? (
-                    <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
+                    {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
+                    {!unifiedTitlebar && showsFloatingRightSidebarToggle(layout) && (
+                      <div
+                        className="absolute top-0 z-10 flex items-center h-[36px]"
+                        style={
+                          {
+                            // Why: --window-controls-width keeps the toggle clear of the fixed window-controls overlay (138px on custom chrome, 0px otherwise); no internal spacer — one would cover the pane-actions Ellipsis button with an unclickable div.
+                            right: 'var(--window-controls-width)',
+                            WebkitAppRegion: 'no-drag'
+                          } as React.CSSProperties
+                        }
+                      >
+                        <RightSidebarToggle />
+                      </div>
+                    )}
+                    <div
+                      className={
+                        hideWorkbench
+                          ? keepWorkbenchPaintable
+                            ? 'absolute inset-0 flex min-w-0 min-h-0 flex-col opacity-0 pointer-events-none'
+                            : 'hidden'
+                          : cn(
+                              'flex min-h-0 min-w-0 flex-1 flex-col',
+                              mainAssistantPageOpen &&
+                                !compactAssistant &&
+                                'flex-[2] border-r border-border',
+                              businessAssistantOpen &&
+                                'order-last flex-[1.15] border-t border-border bg-card lg:max-w-2xl lg:flex-[0.7] lg:border-t-0 lg:border-l'
+                            )
+                      }
+                      inert={hideWorkbench}
+                      aria-hidden={hideWorkbench}
+                      data-pegolotti-main-assistant-conversation={
+                        mainAssistantPageOpen ? '' : undefined
+                      }
+                    >
+                      {layout.shouldMountTerminalWorkbench ? (
+                        <TerminalWorkbenchContainer
+                          isVisible={
+                            (!hideWorkbench || (mainAssistantPageOpen && principalChatReady)) &&
+                            layout.terminalWorkbenchVisible
+                          }
+                        >
+                          <Suspense fallback={null}>
+                            <RecoverableRenderErrorBoundary
+                              boundaryId="terminal.workbench"
+                              surface="terminal-workbench"
+                              resetKey="terminal"
+                              title={t(
+                                'auto.App.5a9519aef0',
+                                'The workspace workbench hit an error.'
+                              )}
+                              description={t(
+                                'auto.App.98d4ea2823',
+                                'Terminal, browser, or editor rendering failed in this workspace. Retry to remount it.'
+                              )}
+                            >
+                              <NativeChatTechnicalControlsContext.Provider
+                                value={showWorkbenchTools}
+                              >
+                                <Terminal
+                                  pegolottiConversation={
+                                    businessAssistantOpen || mainAssistantPageOpen
+                                  }
+                                  onClosePegolottiPanel={
+                                    businessAssistantOpen
+                                      ? navigation.closeBusinessAssistant
+                                      : undefined
+                                  }
+                                />
+                              </NativeChatTechnicalControlsContext.Provider>
+                            </RecoverableRenderErrorBoundary>
+                          </Suspense>
+                        </TerminalWorkbenchContainer>
+                      ) : null}
                       <Suspense fallback={null}>
                         <RecoverableRenderErrorBoundary
-                          boundaryId="terminal.workbench"
-                          surface="terminal-workbench"
-                          resetKey="terminal"
-                          title={t('auto.App.5a9519aef0', 'The workspace workbench hit an error.')}
+                          boundaryId={`page.${layout.activeView}`}
+                          surface="page"
+                          resetKey={layout.activeView}
+                          title={t('auto.App.b7a714db1e', 'This page hit an error.')}
                           description={t(
-                            'auto.App.98d4ea2823',
-                            'Terminal, browser, or editor rendering failed in this workspace. Retry to remount it.'
+                            'auto.App.03a14f6b5b',
+                            'Retry the page or open another page.'
                           )}
                         >
-                          <Terminal />
+                          <AppNativePages
+                            layout={layout}
+                            unifiedTitlebar={unifiedTitlebar}
+                            showWorkspaceTools={showWorkspaceTools}
+                            guidedWorkspaces={guidedWorkspaces}
+                          />
                         </RecoverableRenderErrorBoundary>
                       </Suspense>
-                    </TerminalWorkbenchContainer>
-                  ) : null}
-                  <Suspense fallback={null}>
-                    <RecoverableRenderErrorBoundary
-                      boundaryId={`page.${layout.activeView}`}
-                      surface="page"
-                      resetKey={layout.activeView}
-                      title={t('auto.App.b7a714db1e', 'This page hit an error.')}
-                      description={t(
-                        'auto.App.03a14f6b5b',
-                        'Retry the page or navigate to another Orca surface.'
-                      )}
-                    >
-                      <ActivePage layout={layout} />
-                    </RecoverableRenderErrorBoundary>
-                  </Suspense>
+                    </div>
+                    {supplierApi && mainAssistantPageOpen && (
+                      <PegolottiMainAssistantPanels
+                        api={supplierApi}
+                        navigation={navigation}
+                        compact={compactAssistant}
+                        interfaceOnly={interfaceOnly}
+                      />
+                    )}
+                    {supplierApi && page && (
+                      <PegolottiWorkspaceViews
+                        key={profileId}
+                        api={supplierApi}
+                        page={page}
+                        navigation={navigation}
+                        expertMode={expertMode}
+                      />
+                    )}
+                    {showWorkbenchTools &&
+                    floatingWorkspace.showToggleButton &&
+                    !capturingPluginShot ? (
+                      <MemoFloatingTerminalToggleButton
+                        open={floatingWorkspace.open}
+                        onToggle={toggleFloatingWorkspace}
+                      />
+                    ) : null}
+                  </div>
                 </div>
-                {floatingWorkspace.showToggleButton && !capturingPluginShot ? (
-                  <MemoFloatingTerminalToggleButton
-                    open={floatingWorkspace.open}
-                    onToggle={toggleFloatingWorkspace}
-                  />
-                ) : null}
               </div>
             </div>
+            {/* Retain the shell for stable layout while heavy panels disconnect; tasks can unmount it. */}
+            {((showWorkbenchTools && layout.showRightSidebarControls) || guidedWorkspaces) &&
+            !productPageOpen ? (
+              <RecoverableRenderErrorBoundary
+                boundaryId="right-sidebar"
+                surface="right-sidebar"
+                resetKey={
+                  layout.rightSidebarTab === 'explorer'
+                    ? `${layout.rightSidebarTab}:${layout.rightSidebarExplorerView}`
+                    : layout.rightSidebarTab
+                }
+                title={t('auto.App.ed6b168d00', 'The right sidebar hit an error.')}
+                description={t(
+                  'auto.App.8d1e160ed1',
+                  'Retry the sidebar or switch tabs to reload this surface.'
+                )}
+              >
+                <RightSidebar filesOnly={guidedWorkspaces} />
+              </RecoverableRenderErrorBoundary>
+            ) : null}
           </div>
         </div>
-        {/* Retain the shell for stable layout while heavy panels disconnect; tasks can unmount it. */}
-        {layout.showRightSidebarControls ? (
-          <RecoverableRenderErrorBoundary
-            boundaryId="right-sidebar"
-            surface="right-sidebar"
-            resetKey={
-              layout.rightSidebarTab === 'explorer'
-                ? `${layout.rightSidebarTab}:${layout.rightSidebarExplorerView}`
-                : layout.rightSidebarTab
-            }
-            title={t('auto.App.ed6b168d00', 'The right sidebar hit an error.')}
-            description={t(
-              'auto.App.8d1e160ed1',
-              'Retry the sidebar or switch tabs to reload this surface.'
-            )}
-          >
-            <RightSidebar />
-          </RecoverableRenderErrorBoundary>
-        ) : null}
+        {supplierApi && <PegolottiNewAgent navigation={navigation} expertMode={expertMode} />}
       </div>
     </RecoverableRenderErrorBoundary>
   )

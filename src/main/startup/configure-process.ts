@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import desktopProduct from '../../../resources/pegolotti/product.json'
 import { installBestEffortSocketTypeOfService } from '../network/best-effort-socket-type-of-service'
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
 import { quitProcess } from './quit/process-quit-request'
@@ -231,7 +232,7 @@ export function configureDevUserDataPath(isDev: boolean): void {
     return
   }
   // Why: launches that bypass the dev runner still need a dev-only path, or they overwrite the packaged app's runtime pointer under userData and break the orca CLI.
-  app.setPath('userData', join(app.getPath('appData'), 'orca-dev'))
+  app.setPath('userData', join(app.getPath('appData'), desktopProduct.devProfileDirectory))
 }
 
 function areSameE2EHomePath(left: string, right: string): boolean {

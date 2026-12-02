@@ -160,7 +160,9 @@ export function registerOrcaProfileHandlers(
     'orcaProfiles:createLocal',
     (_event, args?: CreateLocalOrcaProfileArgs): CreateLocalOrcaProfileResult => {
       const result = createLocalOrcaProfile(args)
-      initializeNewOrcaProfileState(result.profile.id, store.getSettings().telemetry)
+      initializeNewOrcaProfileState(result.profile.id, store.getSettings().telemetry, {
+        pegolottiDesktop: store.isPegolottiDesktopProfile()
+      })
       return result
     }
   )
@@ -258,7 +260,9 @@ export function registerOrcaProfileHandlers(
       rawArgs?: CreateCloudLinkedOrcaProfileArgs
     ): Promise<CreateCloudLinkedOrcaProfileResult> =>
       orcaAccount.createCloudLinked(createCloudLinkedProfileArgsFromUnknown(rawArgs), (profileId) =>
-        initializeNewOrcaProfileState(profileId, store.getSettings().telemetry)
+        initializeNewOrcaProfileState(profileId, store.getSettings().telemetry, {
+          pegolottiDesktop: store.isPegolottiDesktopProfile()
+        })
       )
   )
 

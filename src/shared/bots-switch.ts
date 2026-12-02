@@ -1,5 +1,7 @@
 // Settings › Bots › Enable bots: on unless turned off, so a profile saved before the setting has bots.
 import type { GlobalSettings } from './settings/global-settings-types'
+import type { Bot } from './bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from './execution-host/execution-host'
 
 export const BOTS_DISABLED_CODE = 'bots_disabled'
 
@@ -19,4 +21,15 @@ export function isBotsEnabled(
   settings: Pick<GlobalSettings, 'botsEnabled'> | null | undefined
 ): boolean {
   return settings?.botsEnabled !== false
+}
+
+export function isProtectedPegolottiAssistant(
+  bot: Pick<Bot, 'hostId' | 'pegolottiManagedRole'>,
+  pegolottiDesktop: boolean | undefined
+): boolean {
+  return (
+    pegolottiDesktop === true &&
+    bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+    bot.pegolottiManagedRole === 'main-assistant'
+  )
 }

@@ -25,6 +25,10 @@ import {
   formatAutomationDateTimeWithRelative
 } from '../automation-page-parts'
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
+import {
+  formatSupplierCollectionCounts,
+  supplierCollectionStatusLabel
+} from './supplier-collection-result'
 import { formatAutomationCost, formatAutomationTokens } from './automation-usage-model'
 import {
   RUN_START_DRIFT_LABEL_MS,
@@ -102,6 +106,14 @@ export function AutomationRunDetailsPage({
   const intlLocale = useIntlLocale()
   const full = useFullAutomationRun(listedRun, history)
   const run = full.run
+  const supplierCollection =
+    automation?.action?.kind === 'supplier-collection' || Boolean(run.supplierCollection)
+  const supplierLabel = supplierCollection
+    ? supplierCollectionStatusLabel(run.status, run.supplierCollection?.status)
+    : undefined
+  const supplierCounts = run.supplierCollection
+    ? formatSupplierCollectionCounts(run.supplierCollection, intlLocale)
+    : null
   const failed = run.status === 'dispatch_failed'
   // Why: the detail's Last run shows when a run started; when that differs from its slot, say both.
   const startedAt = getAutomationRunLaunchedAt(run)
@@ -120,7 +132,6 @@ export function AutomationRunDetailsPage({
     : { content: null }
   const reviewContent = setupReview?.content
   const { newer, older } = getAutomationRunNeighbors(runs, listedRun.id)
-  const needsCredentials = run.status === 'skipped_needs_interactive_auth'
 
   const stepRef = useRef({ newer, older, onSelectRun })
   useEffect(() => {
@@ -143,7 +154,7 @@ export function AutomationRunDetailsPage({
   }, [])
 
   const usageKnown = run.usage?.status === 'known'
-  const details: { key: string; label: string; value: string; muted?: boolean }[] = [
+  const details = [
     {
       key: 'workspace',
       label: t('auto.components.automations.AutomationRunHistory.149c0b49c7', 'Workspace'),
@@ -180,7 +191,7 @@ export function AutomationRunDetailsPage({
           ? t('auto.components.automations.runIdentity.triggerManual', 'Run now')
           : t('auto.components.automations.runIdentity.triggerScheduled', 'Scheduled')
     }
-  ]
+  ].filter(({ key }) => !supplierCollection || key === 'host' || key === 'trigger')
   const stepLabel = {
     newer: t('auto.components.automations.runIdentity.newerRun', 'Newer run'),
     older: t('auto.components.automations.runIdentity.olderRun', 'Older run')
@@ -194,7 +205,7 @@ export function AutomationRunDetailsPage({
             <AutomationsPageTitle>
               {formatAutomationRunLabel(run, t, intlLocale)}
             </AutomationsPageTitle>
-            <AutomationRunStatusLabel status={run.status} pill />
+            <AutomationRunStatusLabel status={run.status} label={supplierLabel} pill />
             <span className="flex-1" />
             {(['newer', 'older'] as const).map((step) => {
               const target = step === 'newer' ? newer : older
@@ -274,25 +285,29 @@ export function AutomationRunDetailsPage({
             onReview={reviewContent ? () => onReviewSetup(reviewContent) : undefined}
           />
         ) : null}
-        {needsCredentials ? (
+        {run.status === 'skipped_needs_interactive_auth' ? (
           <div
             role="alert"
             className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
           >
             <span className="min-w-0 flex-1">
               {errorText ??
-                t(
-                  'auto.components.automations.runIdentity.needsCredentials',
-                  '{{host}} needs credentials to reconnect, so this run did not start.',
-                  { host: hostLabel }
-                )}
+                (supplierCollection
+                  ? 'Renouvelez la connexion au fournisseur pour relancer le relevé.'
+                  : t(
+                      'auto.components.automations.runIdentity.needsCredentials',
+                      '{{host}} needs credentials to reconnect, so this run did not start.',
+                      { host: hostLabel }
+                    ))}
             </span>
             {onSignIn ? (
               <Button type="button" variant="outline" size="xs" onClick={onSignIn}>
                 <KeyRound className="size-3.5" />
-                {t('auto.components.automations.runIdentity.signIn', 'Sign in to {{host}}', {
-                  host: hostLabel
-                })}
+                {supplierCollection
+                  ? 'Ouvrir la fiche du fournisseur'
+                  : t('auto.components.automations.runIdentity.signIn', 'Sign in to {{host}}', {
+                      host: hostLabel
+                    })}
               </Button>
             ) : null}
           </div>
@@ -335,7 +350,13 @@ export function AutomationRunDetailsPage({
 
         <div className="@container">
           <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,1fr)_16rem]">
-            <RunSection title={t('auto.components.automations.runIdentity.output', 'Output')}>
+            <RunSection
+              title={
+                supplierCollection
+                  ? 'Résultat du relevé'
+                  : t('auto.components.automations.runIdentity.output', 'Output')
+              }
+            >
               {full.failed ? (
                 <div
                   role="alert"
@@ -350,12 +371,19 @@ export function AutomationRunDetailsPage({
                   </Button>
                 </div>
               ) : null}
-              <CommentMarkdown
-                variant="document"
-                content={content}
-                singleTildeStrikethrough={false}
-                className="text-sm leading-relaxed text-foreground"
-              />
+              {supplierCounts ? (
+                <p className="text-sm">{supplierCounts}</p>
+              ) : (
+                <CommentMarkdown
+                  variant="document"
+                  content={content}
+                  singleTildeStrikethrough={false}
+                  className="text-sm leading-relaxed text-foreground"
+                />
+              )}
+              {supplierCounts && run.supplierCollection?.status === 'partial' && errorText && (
+                <p className="mt-2 text-sm text-muted-foreground">{errorText}</p>
+              )}
             </RunSection>
             <RunSection
               className="self-start"

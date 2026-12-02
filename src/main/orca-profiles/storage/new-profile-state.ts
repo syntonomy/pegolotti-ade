@@ -17,7 +17,10 @@ import {
 export function initializeNewOrcaProfileState(
   profileId: string,
   telemetry: GlobalSettings['telemetry'],
-  userDataPath = getProfileUserDataPath()
+  {
+    userDataPath = getProfileUserDataPath(),
+    pegolottiDesktop = false
+  }: { userDataPath?: string; pegolottiDesktop?: boolean } = {}
 ): void {
   if (!isSqliteAvailable()) {
     throw new Error('Creating profile state requires the bundled Orca runtime.')
@@ -47,7 +50,7 @@ export function initializeNewOrcaProfileState(
         : cohorts.migrateTelemetry(defaults, false),
       false
     )
-    const initialState = createInitialHomeWorkspaceState(initial)
+    const initialState = createInitialHomeWorkspaceState(initial, pegolottiDesktop)
     const migrated = migrateProfileStateToSqlite({
       dataFile,
       databaseFile,

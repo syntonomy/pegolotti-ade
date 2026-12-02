@@ -28,6 +28,10 @@ export async function migrateWebRuntimeToDeviceKey(args: {
       source.migrationUnavailable()
       return 'unavailable'
     }
+    if (source.authorizeMigration && !source.authorizeMigration(status)) {
+      source.migrationUnavailable()
+      return 'unavailable'
+    }
     const proof = await plan.key.sign(
       encodeDeviceProofMessage('register', decodeBase64Bytes(transcriptHashB64))
     )

@@ -37,7 +37,7 @@ export function MobileHomeFeedTab(props: {
   // Settings lives here only, so it shows on every Feed state, pairing and loading included.
   const title = (
     <MobileHomeTabHeader
-      title={t('home.tabs.feed', 'Feed')}
+      title="Pegolotti ADE"
       trailing={
         <MobileHomeTabHeaderButton
           icon={Settings}

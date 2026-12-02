@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Replay iPadOS 26 hardware Korean capture (#13345): 깨 → 깾 → 깨주 proves batchim migration can rewrite a held syllable. Shift-typed initials must be claimed before xterm bypass, with one final write per syllable and no DEL retractions for raw-mode TUIs. */
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   disposeOpenTerminals,
@@ -18,7 +19,7 @@ function pretendRecordedDevice(): void {
 describe('the recorded iPad device trace for 한글깨쥠', () => {
   beforeEach(() => {
     // happy-dom has no 2d context, which the DOM renderer's WidthCache requires.
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    spyOnCanvas2D().mockReturnValue({
       measureText: () => ({ width: 10 })
     } as unknown as CanvasRenderingContext2D)
   })

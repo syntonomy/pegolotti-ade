@@ -12,6 +12,19 @@ import { readPersistedFloatingTerminalPanelViewState } from '../../../components
 
 export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
+    pegolottiAgentsView: null,
+    setPegolottiAgentsView: (profileId, update) =>
+      set((state) => {
+        if (state.activeOrcaProfileId !== profileId || state.orcaProfileSwitching) {
+          return state
+        }
+        const current = state.pegolottiAgentsView
+        const view =
+          current?.profileId === profileId
+            ? current
+            : { profileId, tab: 'list' as const, actorId: null }
+        return { pegolottiAgentsView: { ...view, ...update } }
+      }),
     workspacePortScan: null,
     workspacePortScansByKey: {},
     workspacePortScanRefreshing: false,

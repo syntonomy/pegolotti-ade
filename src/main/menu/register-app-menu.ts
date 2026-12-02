@@ -1,4 +1,5 @@
 import { BrowserWindow, Menu, app } from 'electron'
+import desktopProduct from '../../../resources/pegolotti/product.json'
 import { formatKeybindingList } from '../../shared/keybindings/formatting'
 import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'
 import type { KeybindingActionId, KeybindingOverrides } from '../../shared/keybindings/types'
@@ -38,6 +39,7 @@ type RegisterAppMenuOptions = AppMenuQuitHandlers & {
   onToggleRightSidebar: () => void
   onToggleAppearance: (key: AppearanceMenuKey) => void
   getAppearanceState: () => AppearanceMenuState
+  getShowWorkspaceTools?: () => boolean
   getKeybindings?: () => KeybindingOverrides | undefined
   toggleFocusedPageDevTools?: (focused: Electron.WebContents) => boolean
   // app.name stays stable for Keychain; menus use the per-branch development label.
@@ -51,24 +53,20 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     onOpenFeatureTour,
     onOpenCrashReport,
     onCheckForUpdates,
-    onBeforeReload,
-    onZoomIn,
-    onZoomOut,
-    onZoomReset,
     onToggleLeftSidebar,
     onToggleRightSidebar,
     onToggleAppearance,
-    getAppearanceState,
-    getKeybindings
+    getAppearanceState
   } = options
 
   const isMac = process.platform === 'darwin'
   const appearance = getAppearanceState()
+  const showWorkspaceTools = options.getShowWorkspaceTools?.() ?? true
   const shortcutLabel = (actionId: KeybindingActionId): string => {
     const bindings = getEffectiveKeybindingsForAction(
       actionId,
       process.platform,
-      getKeybindings?.()
+      options.getKeybindings?.()
     )
     return formatKeybindingList(bindings, process.platform)
   }
@@ -99,7 +97,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
   const settingsBindings = getEffectiveKeybindingsForAction(
     'app.settings',
     process.platform,
-    getKeybindings?.()
+    options.getKeybindings?.()
   )
   const settingsShortcut = settingsBindings.length
     ? `\t${formatKeybindingList(settingsBindings, process.platform)}`
@@ -124,16 +122,29 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     click: (_menuItem, window) => onOpenCrashReport(window)
   }
 
+  const aboutItem: Electron.MenuItemConstructorOptions = {
+    role: 'about',
+    label: translateMain('menu.applicationAbout', 'About {{appName}}', {
+      appName: desktopProduct.displayName
+    })
+  }
+  const releaseUpdateItems = desktopProduct.releaseUpdates ? [checkForUpdatesItem] : []
+
   const macAppMenu: Electron.MenuItemConstructorOptions = {
     label: options.appMenuLabel ?? app.name,
     submenu: [
-      labeledAppMenuRole('about', 'menu.about', 'About Orca'),
-      checkForUpdatesItem,
+      aboutItem,
+      ...releaseUpdateItems,
       settingsItem,
       { type: 'separator' },
       labeledAppMenuRole('services', 'menu.services', 'Services'),
       { type: 'separator' },
-      labeledAppMenuRole('hide', 'menu.hide', 'Hide Orca'),
+      {
+        role: 'hide',
+        label: translateMain('menu.applicationHide', 'Hide {{appName}}', {
+          appName: desktopProduct.displayName
+        })
+      },
       labeledAppMenuRole('hideOthers', 'menu.hideOthers', 'Hide Others'),
       labeledAppMenuRole('unhide', 'menu.unhide', 'Show All'),
       { type: 'separator' },
@@ -195,6 +206,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
   // Electron menus are not reactive; rebuild after appearance settings change.
   const appearanceSubmenu: Electron.MenuItemConstructorOptions = {
     label: translateMain('menu.appearance', 'Appearance'),
+    visible: showWorkspaceTools,
     submenu: [
       {
         // Display hints only: native accelerators bypass markdown bold handling and renderer-owned sidebar state.
@@ -225,7 +237,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
         click: () => onToggleAppearance('showAutomationsButton')
       },
       {
-        label: translateMain('menu.showMobileButton', 'Show Orca Mobile Button'),
+        label: translateMain('menu.showMobileShortcut', 'Show Mobile Devices Button'),
         type: 'checkbox',
         checked: appearance.showMobileButton,
         click: () => onToggleAppearance('showMobileButton')
@@ -244,30 +256,32 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     submenu: [
       ...createAppMenuReloadAndDevToolsItems({
         forceReloadShortcutLabel: shortcutLabel('app.forceReload'),
-        onBeforeReload,
+        onBeforeReload: options.onBeforeReload,
+        showDeveloperTools: showWorkspaceTools,
         toggleFocusedPageDevTools: options.toggleFocusedPageDevTools
       }),
       { type: 'separator' },
       {
         label: `${translateMain('menu.resetSize', 'Reset Size')}\t${shortcutLabel('zoom.reset')}`,
-        click: () => onZoomReset()
+        click: () => options.onZoomReset()
       },
       {
         label: `${translateMain('menu.zoomIn', 'Zoom In')}\t${shortcutLabel('zoom.in')}`,
-        click: () => onZoomIn()
+        click: () => options.onZoomIn()
       },
       {
         label: `${translateMain('menu.zoomOut', 'Zoom Out')}\t${shortcutLabel('zoom.out')}`,
-        click: () => onZoomOut()
+        click: () => options.onZoomOut()
       },
-      { type: 'separator' },
+      { type: 'separator', visible: showWorkspaceTools },
       {
         // Native accelerators would bypass the renderer's overlay mutual-exclusion handling.
-        label: `${translateMain('menu.openWorktreePalette', 'Open Worktree Palette')}\t${shortcutLabel('worktree.palette')}`
+        label: `${translateMain('menu.openWorktreePalette', 'Open Worktree Palette')}\t${shortcutLabel('worktree.palette')}`,
+        visible: showWorkspaceTools
       },
       { type: 'separator' },
       labeledAppMenuRole('togglefullscreen', 'menu.toggleFullScreen', 'Toggle Full Screen'),
-      { type: 'separator' },
+      { type: 'separator', visible: showWorkspaceTools },
       appearanceSubmenu
     ]
   }
@@ -278,15 +292,19 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     label: translateMain('menu.help', 'Help'),
     submenu: [
       crashReportItem,
-      { type: 'separator' },
-      featureTourItem,
-      setupGuideItem,
+      ...(desktopProduct.upstreamPromotions
+        ? ([
+            { type: 'separator' },
+            featureTourItem,
+            setupGuideItem
+          ] satisfies Electron.MenuItemConstructorOptions[])
+        : []),
       ...(isMac
         ? []
         : ([
             { type: 'separator' },
-            labeledAppMenuRole('about', 'menu.about', 'About Orca'),
-            checkForUpdatesItem
+            aboutItem,
+            ...releaseUpdateItems
           ] satisfies Electron.MenuItemConstructorOptions[]))
     ]
   }

@@ -108,9 +108,17 @@ export function signInCloudSession(
   profileId: string,
   userDataPath: string,
   exchange: OrcaCloudSessionExchangeResponse,
-  options: { requireSealed?: boolean } = {}
+  options: { requireSealed?: boolean; issuer?: string } = {}
 ): void {
-  saveOrcaCloudSession(profileId, userDataPath, sessionFromExchange(exchange), options)
+  saveOrcaCloudSession(
+    profileId,
+    userDataPath,
+    {
+      ...sessionFromExchange(exchange),
+      ...(options.issuer ? { issuer: options.issuer } : {})
+    },
+    options
+  )
   invalidateCloudSessionChanges(profileId, userDataPath)
   ownerOf(profileId, userDataPath).signedOut = false
 }
@@ -197,7 +205,8 @@ export function commitCloudSessionRotation(
         ...tokens,
         organizations: rotated.organizations,
         capabilities: rotated.capabilities,
-        identity: current.session.identity
+        identity: current.session.identity,
+        issuer: current.session.issuer
       }
     : { ...current.session, ...tokens }
   saveOrcaCloudSession(profileId, userDataPath, next, { spentOnFailure: true })

@@ -6,10 +6,10 @@ import { reloadWithRendererCheckpoint } from '../window/renderer-relays/native-u
 export function createAppMenuReloadAndDevToolsItems(options: {
   forceReloadShortcutLabel: string
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void
+  showDeveloperTools?: boolean
   /** False when the focused contents belong to no browser page. */
   toggleFocusedPageDevTools?: (focused: Electron.WebContents) => boolean
 }): Electron.MenuItemConstructorOptions[] {
-  const nativeDevToolsItem = new MenuItem({ role: 'toggleDevTools' })
   const reloadFocusedWindow = (ignoreCache: boolean): void => {
     const webContents = BrowserWindow.getFocusedWindow()?.webContents
     if (!webContents) {
@@ -21,7 +21,7 @@ export function createAppMenuReloadAndDevToolsItems(options: {
     )
   }
 
-  return [
+  const items: Electron.MenuItemConstructorOptions[] = [
     {
       label: translateMain('menu.reload', 'Reload'),
       click: () => reloadFocusedWindow(false)
@@ -29,8 +29,11 @@ export function createAppMenuReloadAndDevToolsItems(options: {
     {
       label: `${translateMain('menu.forceReload', 'Force Reload')}\t${options.forceReloadShortcutLabel}`,
       click: () => reloadFocusedWindow(true)
-    },
-    {
+    }
+  ]
+  if (options.showDeveloperTools !== false) {
+    const nativeDevToolsItem = new MenuItem({ role: 'toggleDevTools' })
+    items.push({
       // Browser pages use Orca's dock lifecycle; other contents retain Electron's native routing.
       label: translateMain('menu.toggleDevTools', 'Toggle Developer Tools'),
       accelerator: nativeDevToolsItem.accelerator ?? undefined,
@@ -41,6 +44,7 @@ export function createAppMenuReloadAndDevToolsItems(options: {
         }
         nativeDevToolsItem.click(event, window, focused)
       }
-    }
-  ]
+    })
+  }
+  return items
 }

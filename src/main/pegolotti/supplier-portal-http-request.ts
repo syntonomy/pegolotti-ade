@@ -1,0 +1,173 @@
+import { net, type Session } from 'electron'
+import { SupplierPortalTransportError } from './supplier-failure-log'
+import { portalResponse } from './supplier-portal-response'
+
+const requestTimeoutMs = 30_000
+const maxRedirects = 5
+const maxResponseBytes = 32 * 1024 * 1024
+const defaultAccept = 'text/html, application/pdf, application/octet-stream'
+
+export type SupplierPortalPost = {
+  body: string
+  contentType: string
+  accept: string
+  followGetRedirects: boolean
+  ajax?: true
+}
+
+export function sameSupplierOrigin(value: string, origin: string): URL | null {
+  const url = URL.parse(value, origin)
+  return url?.protocol === 'https:' && url.origin === origin && !url.username && !url.password
+    ? url
+    : null
+}
+
+export function supplierPortalForm(
+  form: URLSearchParams,
+  followGetRedirects: boolean
+): SupplierPortalPost {
+  return {
+    body: form.toString(),
+    contentType: 'application/x-www-form-urlencoded',
+    accept: 'application/json',
+    followGetRedirects,
+    ajax: true
+  }
+}
+
+type SupplierPortalHttpConnection = {
+  session: Session
+  name: string
+  readUrl: (value: string) => URL | null
+  lifetime: AbortSignal
+}
+
+type PortalRedirectDenial = 'origin' | 'route' | 'parameters' | 'method' | 'limit'
+
+export class SupplierPortalRedirectError extends Error {
+  constructor(
+    name: string,
+    readonly reason: PortalRedirectDenial
+  ) {
+    super(`Redirection ${name} non autorisée.`)
+  }
+}
+
+function destinationDenial(value: string, initial: URL): PortalRedirectDenial {
+  const target = URL.parse(value)
+  if (!target || target.origin !== initial.origin || target.username || target.password) {
+    return 'origin'
+  }
+  return target.search || target.hash ? 'parameters' : 'route'
+}
+
+export async function requestSupplierPortal(
+  { session, name, readUrl, lifetime }: SupplierPortalHttpConnection,
+  initial: URL | null,
+  post?: SupplierPortalPost,
+  accept = defaultAccept
+): Promise<Response> {
+  if (!initial) {
+    throw new Error(`Adresse ${name} non autorisée.`)
+  }
+  const timeout = AbortSignal.timeout(requestTimeoutMs)
+  const signal = AbortSignal.any([lifetime, timeout])
+  signal.throwIfAborted()
+
+  return new Promise<Response>((resolve, reject) => {
+    // Session.fetch cannot inspect Electron’s manual redirects before following them.
+    const request = net.request({
+      url: initial.href,
+      session: session,
+      method: post ? 'POST' : 'GET',
+      credentials: 'include',
+      redirect: 'manual'
+    })
+    let target = initial
+    let redirects = 0
+    let settled = false
+    const settle = (): boolean => {
+      if (settled) {
+        return false
+      }
+      settled = true
+      signal.removeEventListener('abort', abort)
+      return true
+    }
+    const fail = (error: Error): void => {
+      if (settle()) {
+        reject(error)
+        request.abort()
+      }
+    }
+    const transportFailure = (message: string): void =>
+      fail(new SupplierPortalTransportError(message))
+    const abort = (): void => {
+      if (timeout.aborted) {
+        transportFailure(`Le portail ${name} ne répond pas.`)
+      } else {
+        fail(new Error(`La session ${name} est fermée.`))
+      }
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    request.on('error', () => transportFailure(`Impossible de lire le portail ${name}.`))
+    request.on('redirect', (_status, method, url) => {
+      const redirect = readUrl(url)
+      if (!redirect) {
+        fail(new SupplierPortalRedirectError(name, destinationDenial(url, initial)))
+        return
+      }
+      if (post && redirect.origin !== initial.origin) {
+        fail(new SupplierPortalRedirectError(name, 'origin'))
+        return
+      }
+      if (method !== 'GET' || (post && !post.followGetRedirects)) {
+        fail(new SupplierPortalRedirectError(name, 'method'))
+        return
+      }
+      if (++redirects > maxRedirects) {
+        fail(new SupplierPortalRedirectError(name, 'limit'))
+        return
+      }
+      target = redirect
+      request.followRedirect()
+    })
+    request.on('response', (incoming) => {
+      const chunks: Buffer[] = []
+      let byteLength = 0
+      incoming.on('error', () =>
+        transportFailure(`La réponse du portail ${name} a été interrompue.`)
+      )
+      incoming.on('data', (chunk: Buffer) => {
+        if (settled) {
+          return
+        }
+        if (byteLength + chunk.length > maxResponseBytes) {
+          fail(new Error(`Le document ${name} dépasse la taille prise en charge.`))
+          return
+        }
+        byteLength += chunk.length
+        chunks.push(chunk)
+      })
+      incoming.on('end', () => {
+        if (!settled) {
+          try {
+            const response = portalResponse(incoming, target, chunks, byteLength, redirects > 0)
+            settle()
+            resolve(response)
+          } catch {
+            fail(new Error(`Réponse ${name} non prise en charge.`))
+          }
+        }
+      })
+    })
+    request.setHeader('Accept', post?.accept ?? accept)
+    if (post) {
+      request.setHeader('Content-Type', post.contentType)
+      if (post.ajax) {
+        request.setHeader('X-Requested-With', 'XMLHttpRequest')
+      }
+    }
+    request.end(post?.body)
+  })
+}

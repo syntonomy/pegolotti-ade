@@ -1,7 +1,11 @@
 import { app, type BrowserWindow } from 'electron'
+import desktopProduct from '../../../../resources/pegolotti/product.json'
 import { relaunchApp } from '../quit/app-relaunch'
 import { destroySystemTray } from '../../tray/system-tray'
-import { applyGpuFallbackCommandLineSwitches } from './gpu-fallback-switches'
+import {
+  applyGpuFallbackCommandLineSwitches,
+  applyPegolottiWebGlSwitches
+} from './gpu-fallback-switches'
 import {
   clearGpuFallbackMarker,
   readActiveGpuFallbackMarker,
@@ -42,7 +46,7 @@ export function createGpuCrashDiagnosticsRecorder(): GpuCrashDiagnosticsRecorder
 export function updateGpuAccelerationAboutPanel(): void {
   app.setAboutPanelOptions(
     createGpuAccelerationAboutPanelOptions({
-      appName: app.name,
+      appName: desktopProduct.displayName,
       appVersion: app.getVersion(),
       platform: process.platform,
       gpuFallbackActive: state.gpuFallbackActiveThisLaunch,
@@ -80,6 +84,15 @@ export function maybeApplyGpuFallbackForThisLaunch(): void {
   }
   const marker = readActiveGpuFallbackMarker(app.getPath('userData'), gpuFallbackEnvironment())
   if (!marker) {
+    return
+  }
+  if (
+    desktopProduct.appId === 'com.pegolotti.ade' &&
+    marker.webGlMode &&
+    applyPegolottiWebGlSwitches(app.commandLine, marker.webGlMode)
+  ) {
+    // Keep the sandboxed GPU child and the crash tracker active for WebGL.
+    recordCrashBreadcrumb('gpu_fallback_webgl_applied', { mode: marker.webGlMode })
     return
   }
   state.activeGpuFallbackMarker = marker

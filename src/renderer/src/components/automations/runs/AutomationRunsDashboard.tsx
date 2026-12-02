@@ -92,19 +92,39 @@ export function AutomationRunsDashboard({
     return [...options].map(([key, label]) => ({ key, label }))
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [rows, languageRevision, t])
+  const activeHostKeys = useMemo(
+    () =>
+      hostOptions.length > 1
+        ? hostKeys.filter((key) => hostOptions.some((host) => host.key === key))
+        : [],
+    [hostKeys, hostOptions]
+  )
   const hostEntries = useMemo(
-    () => filterAutomationRunsDashboardEntries({ entries, status: 'all', query: '', hostKeys }),
-    [entries, hostKeys]
+    () =>
+      filterAutomationRunsDashboardEntries({
+        entries,
+        status: 'all',
+        query: '',
+        hostKeys: activeHostKeys
+      }),
+    [entries, activeHostKeys]
   )
   const visibleEntries = useMemo(
-    () => filterAutomationRunsDashboardEntries({ entries, status, query: deferredQuery, hostKeys }),
-    [deferredQuery, entries, hostKeys, status]
+    () =>
+      filterAutomationRunsDashboardEntries({
+        entries,
+        status,
+        query: deferredQuery,
+        hostKeys: activeHostKeys
+      }),
+    [deferredQuery, entries, activeHostKeys, status]
   )
   const counts = useMemo(() => countAutomationRunOutcomes(hostEntries, now), [hostEntries, now])
   const visibleFailures = failures.filter(
-    (failure) => hostKeys.length === 0 || hostKeys.includes(getAutomationRunsHostKey(failure.row))
+    (failure) =>
+      activeHostKeys.length === 0 || activeHostKeys.includes(getAutomationRunsHostKey(failure.row))
   )
-  const activeFilterCount = (status === 'all' ? 0 : 1) + (hostKeys.length > 0 ? 1 : 0)
+  const activeFilterCount = (status === 'all' ? 0 : 1) + (activeHostKeys.length > 0 ? 1 : 0)
 
   const toggleHost = (hostKey: string): void => {
     setHostKeys((current) =>
@@ -148,30 +168,34 @@ export function AutomationRunsDashboard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  {t('auto.components.automations.AutomationRunsDashboard.host', 'Host')}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="scrollbar-sleek max-h-80 overflow-y-auto">
-                  <DropdownMenuCheckboxItem
-                    checked={hostKeys.length === 0}
-                    onCheckedChange={() => setHostKeys([])}
-                  >
-                    {t('auto.components.automations.hostPicker.allHosts', 'All hosts')}
-                  </DropdownMenuCheckboxItem>
-                  {hostOptions.map((host) => (
-                    <DropdownMenuCheckboxItem
-                      key={host.key}
-                      checked={hostKeys.includes(host.key)}
-                      onCheckedChange={() => toggleHost(host.key)}
-                      onSelect={(event) => event.preventDefault()}
-                    >
-                      {host.label}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuSeparator />
+              {hostOptions.length > 1 && (
+                <>
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      {t('auto.components.automations.AutomationRunsDashboard.host', 'Host')}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="scrollbar-sleek max-h-80 overflow-y-auto">
+                      <DropdownMenuCheckboxItem
+                        checked={activeHostKeys.length === 0}
+                        onCheckedChange={() => setHostKeys([])}
+                      >
+                        {t('auto.components.automations.hostPicker.allHosts', 'All hosts')}
+                      </DropdownMenuCheckboxItem>
+                      {hostOptions.map((host) => (
+                        <DropdownMenuCheckboxItem
+                          key={host.key}
+                          checked={activeHostKeys.includes(host.key)}
+                          onCheckedChange={() => toggleHost(host.key)}
+                          onSelect={(event) => event.preventDefault()}
+                        >
+                          {host.label}
+                        </DropdownMenuCheckboxItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  <DropdownMenuSeparator />
+                </>
+              )}
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
                   {t('auto.components.automations.AutomationRunsDashboard.status', 'Status')}

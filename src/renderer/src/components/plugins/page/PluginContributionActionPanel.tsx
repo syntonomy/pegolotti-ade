@@ -4,16 +4,17 @@ import { useAppStore } from '@/store'
 import { Button } from '../../ui/button'
 import { pluginPanelUnavailableReason } from './plugin-contribution-action-availability'
 
-/** Leaves Settings for the workspace it came from and reveals the panel there. */
-export function openPluginPanelFromSettings(panel: Pick<PluginHostPanel, 'tabKey'>): void {
+export function openPluginPanelFromSettings(panel: Pick<PluginHostPanel, 'tabKey'>): string | null {
   const state = useAppStore.getState()
   // Why re-check: the store may have moved on since this rendered.
-  if (pluginPanelUnavailableReason(state)) {
-    return
+  const unavailableReason = pluginPanelUnavailableReason(state)
+  if (unavailableReason) {
+    return unavailableReason
   }
   state.closeSettingsPage()
   state.setRightSidebarTab(panel.tabKey)
   state.setRightSidebarOpen(true)
+  return null
 }
 
 export function PluginContributionActionPanel({
@@ -22,7 +23,7 @@ export function PluginContributionActionPanel({
   panel: PluginHostPanel
 }): React.JSX.Element {
   const t = useTranslate()
-  const unavailableReason = useAppStore((state) => pluginPanelUnavailableReason(state))
+  const unavailableReason = useAppStore(pluginPanelUnavailableReason)
   return (
     <span className="flex items-center gap-2">
       {unavailableReason ? (

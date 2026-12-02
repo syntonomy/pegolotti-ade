@@ -37,6 +37,11 @@ import type {
   JournalInputReader
 } from './journal-input-reads'
 
+import type {
+  InvoiceChatAttachmentRead,
+  ReadInvoiceChatAttachment
+} from './journal-invoice-attachment-read'
+
 export type JournalSqlReads = AgentSessionJournalReads & {
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
   itemDetail(itemId: string): Promise<AgentJournalRenderItem | null>
@@ -72,6 +77,9 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   operationSent(operationId: string): Promise<boolean>
   /** The newest accepted send whose provider id or opener row is this row. */
   acceptedSendOfRow(itemId: string | null): Promise<AgentJournalSubmission | null>
+  invoiceChatAttachment(
+    request: InvoiceChatAttachmentRead
+  ): Promise<ReadInvoiceChatAttachment | null>
   historySourceItems(clientMessageIds: readonly string[]): Promise<AgentJournalRenderItem[]>
   /** One page of ACP catch-up's turn facts, never saved bodies. */
   acpHistory(read: Omit<JournalAcpHistoryRead, 'kind'>): Promise<JournalAcpHistory>
@@ -175,6 +183,8 @@ export function journalSqlReads(
       (await read({ kind: 'operation-sent', operationId })).sent,
     acceptedSendOfRow: async (itemId) =>
       (await read({ kind: 'accepted-send-of-row', itemId })).submission,
+    invoiceChatAttachment: async (request) =>
+      (await read({ kind: 'invoice-chat-attachment', request })).proof,
     historySourceItems: async (clientMessageIds) => {
       const items: AgentJournalRenderItem[] = []
       for (let offset = 0; offset < clientMessageIds.length; offset += 128) {

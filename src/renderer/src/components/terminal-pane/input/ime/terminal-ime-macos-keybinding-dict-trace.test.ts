@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** DefaultKeyBinding.dict substitutions arrive in keypress/input, while keydown retains the layout character (#11170). Replay recorded substitutions and same-key negatives without source classification so claims cannot depend on punctuation lists or async source probes. */
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import trace from '../../__fixtures__/macos-keybinding-dict-backquote-trace.json'
@@ -110,7 +111,7 @@ function replay(names: string[]): string {
 
 describe('#11170 — a DefaultKeyBinding.dict remap reaches the PTY', () => {
   beforeEach(() => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    spyOnCanvas2D().mockReturnValue({
       measureText: () => ({ width: 10 })
     } as unknown as CanvasRenderingContext2D)
   })

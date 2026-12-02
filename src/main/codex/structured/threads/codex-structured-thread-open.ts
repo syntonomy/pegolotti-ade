@@ -12,6 +12,7 @@ import {
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
+import type { CodexStructuredDynamicToolDescriptor } from '../tools/codex-structured-dynamic-tool'
 import {
   readCodexSandboxPolicy,
   type CodexSandboxPolicy
@@ -81,6 +82,7 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    dynamicTools?: readonly CodexStructuredDynamicToolDescriptor[]
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
@@ -100,6 +102,9 @@ export async function openCodexThread(
       {
         ...threadSettings,
         ...(launch.model ? { model: launch.model } : {}),
+        ...(launch.dynamicTools?.length
+          ? { dynamicTools: launch.dynamicTools.map((tool) => ({ type: 'function', ...tool })) }
+          : {}),
         // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions
           ? { developerInstructions: launch.developerInstructions }

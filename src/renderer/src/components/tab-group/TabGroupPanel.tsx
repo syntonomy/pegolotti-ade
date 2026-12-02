@@ -32,6 +32,8 @@ import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { EditorRevealFlash } from './editor-reveal/EditorRevealFlash'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
 import { isSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
+import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
+import { isProtectedPegolottiAssistant } from '../../../../shared/bots-switch'
 
 const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -79,12 +81,20 @@ export default function TabGroupPanel({
   hoveredTabInsertion?: HoveredTabInsertion | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const { isPegolotti, expertMode } = usePegolottiExpertMode()
+  const guided = isPegolotti && !expertMode
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
-  const reserveRightTitlebarSpace = reserveClosedExplorerToggleSpace && !rightSidebarOpen
-  const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
+  const reserveRightTitlebarSpace =
+    reserveClosedExplorerToggleSpace && !rightSidebarOpen && !window.api?.pegolotti
+  const model = useTabGroupWorkspaceModel({
+    groupId,
+    worktreeId,
+    guidedVisible: guided && isVisible
+  })
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
+  const guidesAssistant = guided && bot && isProtectedPegolottiAssistant(bot, isPegolotti)
   const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
   const {
     activeTab,
@@ -146,7 +156,8 @@ export default function TabGroupPanel({
 
   const tabBar = (
     <TabBar
-      tabs={terminalTabs}
+      guided={guided}
+      tabs={guided ? [] : terminalTabs}
       activeTabId={
         activeTab?.contentType === 'terminal'
           ? activeTab.entityId
@@ -201,8 +212,8 @@ export default function TabGroupPanel({
       onSetTabColor={commands.setTabColor}
       onTogglePaneExpand={commands.toggleTerminalPaneExpand}
       editorFiles={editorItems}
-      browserTabs={browserItems}
-      clientHostedBrowserRows={clientHostedRows}
+      browserTabs={guided ? [] : browserItems}
+      clientHostedBrowserRows={guided ? [] : clientHostedRows}
       groupActiveTabId={activeTab?.id ?? null}
       agentSessionTabs={agentSessionItems}
       activeFileId={
@@ -226,9 +237,6 @@ export default function TabGroupPanel({
       onDuplicateBrowserTab={commands.duplicateBrowserTab}
       onCloseAllFiles={commands.closeAllEditorTabsInGroup}
       onMakePreviewFilePermanent={(_fileId, tabId) => {
-        if (!tabId) {
-          return
-        }
         const item = model.groupTabs.find((candidate) => candidate.id === tabId)
         if (!item) {
           return
@@ -236,9 +244,6 @@ export default function TabGroupPanel({
         commands.makePreviewFilePermanent(item.entityId, item.id)
       }}
       onPinFile={(_fileId, tabId) => {
-        if (!tabId) {
-          return
-        }
         const item = model.groupTabs.find((candidate) => candidate.id === tabId)
         if (!item) {
           return
@@ -282,7 +287,7 @@ export default function TabGroupPanel({
     >
       {/* Each visible split needs its own strip; the shared titlebar cannot represent them all. */}
       {/* Omit external strips entirely because hidden duplicates would still register competing drag sortables. */}
-      {tabStrip !== 'attached' ? null : (
+      {tabStrip === 'attached' && !guidesAssistant && (
         <div
           className="h-[32px] shrink-0 border-b border-border bg-tab-bar"
           data-tab-group-strip-id={groupId}
@@ -291,7 +296,7 @@ export default function TabGroupPanel({
         >
           <div className="flex h-full items-stretch pr-1">
             {/* Why: Electron drag hit-test respects no-drag only on DOM descendants, not z-index siblings, so this no-drag spacer keeps the collapsed left-sidebar's floating toggle clickable. */}
-            {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
+            {!guided && reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
               <div
                 className="shrink-0"
                 style={
@@ -309,35 +314,37 @@ export default function TabGroupPanel({
               {reserveRightTitlebarSpace ? (
                 <div className="w-10 min-w-0 @max-[203px]/tab-strip:hidden" />
               ) : null}
-              <div
-                className={actionChromeClassName}
-                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-              >
-                {/* Why: drop an action whole (and from Tab order) once it can't fit beside the tab floor and "+", never leave a clipped focus target.
+              {!guided && (
+                <div
+                  className={actionChromeClassName}
+                  style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                >
+                  {/* Why: drop an action whole (and from Tab order) once it can't fit beside the tab floor and "+", never leave a clipped focus target.
                     163 = 40 tab + 36 "+" + 8 padding + 47 widest collapsed quick-command trigger + 2 gap + 28 pane actions + 2 sub-pixel slack; 114 = 40 + 36 + 8 + 28 + 2.
                     Narrow strips park it invisible at the pane's top-right edge instead of display:none, so the shortcut menu still has an anchor rect. */}
-                <div
-                  ref={quickCommandsSlotRef}
-                  className="contents @max-[163px]/tab-strip:invisible @max-[163px]/tab-strip:absolute @max-[163px]/tab-strip:end-0 @max-[163px]/tab-strip:top-0 @max-[163px]/tab-strip:block"
-                >
-                  <TabBarQuickCommandsButton
-                    worktreeId={worktreeId}
-                    groupId={groupId}
-                    isFocused={isFocused}
-                  />
-                </div>
-                {hasSplitGroups ? (
-                  <div className="contents @max-[114px]/tab-strip:hidden">
-                    <TabGroupPaneActionsMenu
-                      isFocused={isFocused}
-                      onCloseGroup={commands.closeGroup}
+                  <div
+                    ref={quickCommandsSlotRef}
+                    className="contents @max-[163px]/tab-strip:invisible @max-[163px]/tab-strip:absolute @max-[163px]/tab-strip:end-0 @max-[163px]/tab-strip:top-0 @max-[163px]/tab-strip:block"
+                  >
+                    <TabBarQuickCommandsButton
                       worktreeId={worktreeId}
                       groupId={groupId}
-                      quickCommandsSlotRef={quickCommandsSlotRef}
+                      isFocused={isFocused}
                     />
                   </div>
-                ) : null}
-              </div>
+                  {hasSplitGroups ? (
+                    <div className="contents @max-[114px]/tab-strip:hidden">
+                      <TabGroupPaneActionsMenu
+                        isFocused={isFocused}
+                        onCloseGroup={commands.closeGroup}
+                        worktreeId={worktreeId}
+                        groupId={groupId}
+                        quickCommandsSlotRef={quickCommandsSlotRef}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              )}
             </div>
             {/* Why: Electron drag hit-test respects no-drag only on DOM descendants, not z-index siblings, so this no-drag spacer keeps the floating right-sidebar toggle + window controls clickable. */}
             {reserveRightTitlebarSpace ? (
@@ -402,7 +409,7 @@ export default function TabGroupPanel({
           </div>
         )}
 
-        {showsSplitLanding ? (
+        {showsSplitLanding && !guided ? (
           <SplitPaneLanding
             worktreeId={worktreeId}
             groupId={groupId}

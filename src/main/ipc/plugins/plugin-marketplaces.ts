@@ -78,7 +78,7 @@ export function registerPluginMarketplaceHandlers(
       })
     }
   )
-  // Startup defers the official seed; a marketplace view must not wait for that timer.
+  // Browse requests seed the default sources without delaying the desktop startup.
   const ensureOfficialSeed = (): void => {
     if (getSettings().pluginSystemEnabled === true) {
       void services.marketplace.seedOfficialSource().catch(() => undefined)

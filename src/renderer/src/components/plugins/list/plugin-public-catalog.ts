@@ -8,6 +8,13 @@ import {
 } from '../../../../../shared/plugins/catalog/plugin-marketplace'
 import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../../../shared/plugins/catalog/plugin-install-link'
 
+export function isPublicPluginCatalog(url: string): boolean {
+  return (
+    isOfficialMarketplaceGitSource(url) ||
+    isSameGitRepository(url, COMMUNITY_MARKETPLACE_GIT_SOURCE.url)
+  )
+}
+
 /** The listing comes from Orca's official or community catalog, whose plugins have public stats. */
 export function isPublicCatalogListing(
   listing: PluginMarketplaceHostListing | null,
@@ -17,9 +24,5 @@ export function isPublicCatalogListing(
     return false
   }
   const url = catalogById.get(listing.marketplaceSourceId)?.source.url
-  return Boolean(
-    url &&
-    (isOfficialMarketplaceGitSource(url) ||
-      isSameGitRepository(url, COMMUNITY_MARKETPLACE_GIT_SOURCE.url))
-  )
+  return Boolean(url && isPublicPluginCatalog(url))
 }

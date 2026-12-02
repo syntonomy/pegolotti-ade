@@ -62,6 +62,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
   }
   return new CodexStructuredSessionAdapter({
     providerInvocation,
+    dynamicToolForSession: deps.codexDynamicToolForSession,
     resolveAccountKind: deps.resolveCodexAccountKind,
     atRestCommands: createCodexAtRestSkillCatalog({
       ...providerInvocation,

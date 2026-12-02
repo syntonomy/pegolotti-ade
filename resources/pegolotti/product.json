@@ -1,0 +1,14 @@
+{
+  "name": "Pegolotti ADE",
+  "displayName": "Pegolotti",
+  "packageName": "pegolotti-ade",
+  "appId": "com.pegolotti.ade",
+  "windowsExecutable": "PegolottiADE",
+  "windowsInstallerGuid": "dd5e9f31-c2f9-5b5b-b3a5-9159786c96a9",
+  "devProfileDirectory": "pegolotti-orca-dev",
+  "protocol": "pegolotti-ade",
+  "releaseUpdates": false,
+  "upstreamPromotions": false,
+  "upstreamCloudServices": false,
+  "upstreamTelemetry": false
+}

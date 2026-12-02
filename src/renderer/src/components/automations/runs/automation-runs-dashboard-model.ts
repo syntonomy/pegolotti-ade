@@ -18,6 +18,7 @@ export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
     | 'runNumber'
     | 'workspaceId'
     | 'workspaceDisplayName'
+    | 'supplierCollection'
   > & {
     /** Only the spend survives projection; the full usage record stays with the host. */
     estimatedCostUsd: number | null
@@ -40,6 +41,7 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
     runNumber: run.runNumber,
     workspaceId: run.workspaceId,
     workspaceDisplayName: run.workspaceDisplayName,
+    ...(run.supplierCollection && { supplierCollection: run.supplierCollection }),
     estimatedCostUsd: run.usage?.estimatedCostUsd ?? null,
     usageKnown: run.usage?.status === 'known'
   }

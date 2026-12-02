@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** macOS 2-Set right after an input-source switch: plain-commits ㅇ, then rebuilds it as 아 by replacing it (#9738, m4air trace). */
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installTerminalImeNativeTextForwarder } from './terminal-ime-native-text-forwarder'
@@ -46,7 +47,7 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
   beforeEach(() => {
     // happy-dom has no canvas, and xterm measures text on open().
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: xterm only calls measureText on this stub.
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    spyOnCanvas2D().mockReturnValue({
       measureText: () => ({ width: 10 })
     } as unknown as CanvasRenderingContext2D)
     pane = open()

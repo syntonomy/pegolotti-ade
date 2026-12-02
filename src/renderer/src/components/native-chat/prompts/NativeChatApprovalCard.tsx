@@ -20,6 +20,7 @@ import type { ChatApproval } from '../../../../../shared/native-chat/input/nativ
 import { NativeChatPromptCollapseToggle } from './NativeChatPromptCollapse'
 import { useNativeChatPromptCardFocus } from './use-native-chat-prompt-card-focus'
 import { NativeChatUrlTarget, openUrlRequestPage } from './NativeChatUrlRequest'
+import { pegolottiApprovalLabel } from './pegolotti-approval-label'
 
 export type NativeChatApprovalCardProps = {
   approval: ChatApproval
@@ -69,13 +70,21 @@ export function NativeChatApprovalCard({
   const newerSubject = isNewerApprovalSubject(approval.subject)
   // A page to open: its option opens it, and the back-out stays quiet.
   const url = isUrlApprovalSubject(approval.subject) ? approval.subject.url : null
+  const pegolotti = url === null ? pegolottiApprovalLabel(approval.title, approval.detail) : null
+  const detail = pegolotti ? pegolotti.detail : approval.detail
   const title =
     url === null
-      ? approval.title
+      ? (pegolotti?.title ?? approval.title)
       : t('components.native-chat.urlRequest.title', 'Sign-in requested')
   const optionLabel = (option: ChatApproval['options'][number]): string =>
     url === null
-      ? option.label
+      ? pegolotti && option.send === 'accept'
+        ? 'Autoriser'
+        : pegolotti && option.send === 'acceptForSession'
+          ? 'Autoriser pour cette conversation'
+          : pegolotti && option.send === 'cancel'
+            ? 'Refuser'
+            : option.label
       : option.send === URL_APPROVAL_OPEN_OPTION_ID
         ? t('components.native-chat.urlRequest.open', 'Open sign-in page')
         : option.send === URL_APPROVAL_DECLINE_OPTION_ID
@@ -102,8 +111,8 @@ export function NativeChatApprovalCard({
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [approval.detail, detailOpen])
-  const quietDetail = quiet ? (approval.detail ?? null) : null
+  }, [detail, detailOpen])
+  const quietDetail = quiet ? (detail ?? null) : null
   const showsDetailToggle =
     quietDetail !== null &&
     (detailOpen || detailClamped || approvalDetailPreview(quietDetail) !== quietDetail)
@@ -113,7 +122,7 @@ export function NativeChatApprovalCard({
     approval.decisionReason ||
     neededPath ||
     approval.subject ||
-    approval.detail
+    detail
   )
   useNativeChatPromptCardFocus(cardRef, shouldFocus && !stacked)
   const escape = onCancel ?? (isSubmitting ? undefined : onCollapse)
@@ -303,11 +312,8 @@ export function NativeChatApprovalCard({
                     >
                       {quietDetail}
                     </div>
-                  ) : approval.detail ? (
-                    <NativeChatApprovalDetail
-                      detail={approval.detail}
-                      scrollContainerRef={contentRef}
-                    />
+                  ) : detail ? (
+                    <NativeChatApprovalDetail detail={detail} scrollContainerRef={contentRef} />
                   ) : null}
                   {newerSubject ? (
                     <p data-native-chat-approval-needs-newer-orca="true" className="break-words">

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { PEGOLOTTI_COMMERCIAL_PLUGIN_KEYS } from '../../pegolotti-commercial-extensions'
 import { canonicalizeCapabilitySet } from '../capabilities/plugin-capabilities'
 import {
   pluginExecutionAllows,
@@ -13,8 +14,18 @@ import {
 } from '../contributions/plugin-contribution-points'
 
 type PluginConsentSubject = Pick<PluginManifest, 'capabilities' | 'main'> & {
+  id?: string
+  publisher?: string
   execution?: PluginExecutionProfile
   contributes?: Partial<Record<PluginContributionPoint, readonly unknown[]>>
+}
+
+const commercialPluginKeys = new Set<string>(Object.values(PEGOLOTTI_COMMERCIAL_PLUGIN_KEYS))
+
+export function requiresPegolottiReleaseApproval(
+  manifest: Pick<PluginConsentSubject, 'id' | 'publisher'>
+): boolean {
+  return commercialPluginKeys.has(`${manifest.publisher}.${manifest.id}`)
 }
 
 // Why from the policy table: a new point must decide here, not be missed by a hand-kept list.
@@ -38,7 +49,11 @@ function bindsExecutableContent(manifest: PluginConsentSubject): boolean {
 
 /** Whether approval names exact package bytes, so any byte change needs a new review. */
 export function requiresPluginContentApproval(manifest: PluginConsentSubject): boolean {
-  return hasDeclarativePluginContributions(manifest) || bindsExecutableContent(manifest)
+  return (
+    hasDeclarativePluginContributions(manifest) ||
+    bindsExecutableContent(manifest) ||
+    requiresPegolottiReleaseApproval(manifest)
+  )
 }
 
 /**
@@ -66,7 +81,10 @@ export function canonicalizePluginConsent(
   const declarativeIdentity = hasDeclarativePluginContributions(manifest)
     ? `\0instructional-content:${contentIdentity ?? 'unresolved'}`
     : ''
-  return `${capabilities}${executionIdentity}${workerIdentity}${executableIdentity}${declarativeIdentity}${replacementIdentity(manifest)}`
+  const commercialIdentity = requiresPegolottiReleaseApproval(manifest)
+    ? `\0pegolotti-release:${contentIdentity ?? 'unresolved'}`
+    : ''
+  return `${capabilities}${executionIdentity}${workerIdentity}${executableIdentity}${declarativeIdentity}${commercialIdentity}${replacementIdentity(manifest)}`
 }
 
 /** Taking over a built-in action needs its own approval, also for a dev folder whose code may

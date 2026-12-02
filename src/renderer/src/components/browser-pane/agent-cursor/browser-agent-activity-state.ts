@@ -9,6 +9,8 @@ type BrowserAgentCursorSink = {
 }
 
 const activePageIds = new Set<string>()
+const activeChatClaimByPage = new Map<string, { sessionId: string; sequence: number }>()
+let chatClaimSequence = 0
 /** The SSH host driving a page through the desktop browser bridge, by its label. */
 const controllerHostByPage = new Map<string, string>()
 /** Activity no chat claimed: older CLIs, remote hosts and terminal agents. */
@@ -40,23 +42,57 @@ export function setBrowserAgentPageActive(
 ): void {
   if (active) {
     activePageIds.add(browserPageId)
+    if (activeChatClaimByPage.get(browserPageId)?.sessionId !== agentSessionId) {
+      lastCursorByPage.delete(browserPageId)
+    }
     if (controllerHostLabel) {
       controllerHostByPage.set(browserPageId, controllerHostLabel)
     } else {
       controllerHostByPage.delete(browserPageId)
     }
     if (agentSessionId) {
+      activeChatClaimByPage.set(browserPageId, {
+        sessionId: agentSessionId,
+        sequence: ++chatClaimSequence
+      })
       lastPageIdByChatSession.set(agentSessionId, browserPageId)
-    } else if (worktreeId) {
-      lastUnclaimedPageIdByWorktree.set(worktreeId, browserPageId)
+    } else {
+      activeChatClaimByPage.delete(browserPageId)
+      if (worktreeId) {
+        lastUnclaimedPageIdByWorktree.set(worktreeId, browserPageId)
+      }
     }
   } else {
     activePageIds.delete(browserPageId)
+    activeChatClaimByPage.delete(browserPageId)
     controllerHostByPage.delete(browserPageId)
     lastCursorByPage.delete(browserPageId)
   }
   sinksByPage.get(browserPageId)?.setActive(active)
   notify()
+}
+
+/** The exact current owner must still match, even when two chats have used the same page. */
+export function readActiveBrowserAgentPageId(chatSessionIds: readonly string[]): string | null {
+  let latestSequence = 0
+  let latestPageId: string | null = null
+  for (const sessionId of chatSessionIds) {
+    const pageId = lastPageIdByChatSession.get(sessionId)
+    const claim = pageId ? activeChatClaimByPage.get(pageId) : undefined
+    if (pageId && claim?.sessionId === sessionId && claim.sequence > latestSequence) {
+      latestSequence = claim.sequence
+      latestPageId = pageId
+    }
+  }
+  return latestPageId
+}
+
+export function subscribeToBrowserAgentActivity(listener: () => void): () => void {
+  return subscribe(listener)
+}
+
+export function readBrowserAgentCursor(browserPageId: string): BrowserAgentCursorEvent | undefined {
+  return lastCursorByPage.get(browserPageId)
 }
 
 /** Answers whether a mounted, visible page took the cursor; false means nobody will see it. */

@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
+import { supplierCollectionStatusLabel } from '../runs/supplier-collection-result'
 import {
   getAutomationRunListedAt,
   type AutomationRun,
@@ -55,7 +56,10 @@ export function getAutomationRowLastRunSnapshot(
         row.automation.lastRunAt ??
         null,
       tone: getToneForAutomationRunStatus(status),
-      statusLabel: getAutomationRunStatusLabel(status, t)
+      statusLabel:
+        (row.automation.action?.kind === 'supplier-collection' &&
+          supplierCollectionStatusLabel(status)) ||
+        getAutomationRunStatusLabel(status, t)
     }
   }
   return getLocalAutomationLastRunSnapshot(row.automation, undefined, t)
@@ -70,7 +74,10 @@ export function getLocalAutomationLastRunSnapshot(
     return {
       at: getAutomationRunListedAt(lastRun),
       tone: getToneForAutomationRunStatus(lastRun.status),
-      statusLabel: getAutomationRunStatusLabel(lastRun.status, t)
+      statusLabel:
+        (automation.action?.kind === 'supplier-collection' &&
+          supplierCollectionStatusLabel(lastRun.status, lastRun.supplierCollection?.status)) ||
+        getAutomationRunStatusLabel(lastRun.status, t)
     }
   }
   if (automation.lastRunAt) {

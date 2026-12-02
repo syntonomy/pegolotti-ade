@@ -6,7 +6,7 @@ type AutomationEditorDialogFooterProps = {
   isEditing: boolean
   isSaving: boolean
   canSave: boolean
-  hasProjects: boolean
+  hasExecutionTarget: boolean
   onOpenChange: (open: boolean) => void
   onSave: () => void
 }
@@ -15,7 +15,7 @@ export function AutomationEditorDialogFooter({
   isEditing,
   isSaving,
   canSave,
-  hasProjects,
+  hasExecutionTarget,
   onOpenChange,
   onSave
 }: AutomationEditorDialogFooterProps): React.JSX.Element {
@@ -41,7 +41,10 @@ export function AutomationEditorDialogFooter({
         <Button variant="outline" onClick={() => onOpenChange(false)}>
           {t('auto.components.automations.AutomationEditorDialog.fb1896a5e7', 'Cancel')}
         </Button>
-        <Button onClick={onSave} disabled={isSaving || (!isEditing && !hasProjects) || !canSave}>
+        <Button
+          onClick={onSave}
+          disabled={isSaving || (!isEditing && !hasExecutionTarget) || !canSave}
+        >
           {saveLabel}
         </Button>
       </div>

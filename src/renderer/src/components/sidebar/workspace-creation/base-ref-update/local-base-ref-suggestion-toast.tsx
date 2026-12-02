@@ -103,7 +103,7 @@ function SuggestionToastBody({
               <button
                 type="button"
                 onClick={openSetting}
-                className="cursor-pointer font-medium text-popover-foreground underline underline-offset-2 hover:text-primary"
+                className="cursor-pointer font-medium text-popover-foreground underline underline-offset-2 hover:text-primary-text"
               />
             )
           }}

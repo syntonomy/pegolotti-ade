@@ -229,7 +229,7 @@ export function LinearApiKeyDialog({
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
-                className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
+                className="inline-flex items-center gap-1 text-primary-text underline-offset-2 hover:underline"
                 onClick={() => window.api.shell.openUrl(personalKeyUrl)}
               >
                 <ExternalLink className="size-3" />
@@ -238,7 +238,7 @@ export function LinearApiKeyDialog({
               <span className="text-muted-foreground/60">|</span>
               <button
                 type="button"
-                className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
+                className="inline-flex items-center gap-1 text-primary-text underline-offset-2 hover:underline"
                 onClick={() => window.api.shell.openUrl(workspaceApiUrl)}
               >
                 <ExternalLink className="size-3" />

@@ -86,7 +86,7 @@ export function renderResourceUsageStatusTrigger(
       <TooltipContent side="top" sideOffset={6}>
         <div className="space-y-0.5">
           {resourceManagerTooltipLines.map((line) => (
-            <div key={line.id} className={line.emphasized ? 'text-primary' : ''}>
+            <div key={line.id} className={line.emphasized ? 'text-primary-text' : ''}>
               {line.text}
             </div>
           ))}

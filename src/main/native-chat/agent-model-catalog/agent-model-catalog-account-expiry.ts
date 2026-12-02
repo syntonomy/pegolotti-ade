@@ -32,6 +32,7 @@ type AgentLaunchSettings = Partial<
     | 'agentCmdOverrides'
     | 'agentDefaultEnv'
     | 'agentDefaultArgs'
+    | 'pegolottiExpertMode'
     | 'nativeChatInheritShellEnvironment'
     | 'nativeChatShellEnvironmentVariables'
     | 'terminalWindowsShell'
@@ -52,12 +53,18 @@ function launchKeys(settings: AgentLaunchSettings): Map<string, string> {
   for (const agent of new Set([
     ...commands.keys(),
     ...envs.keys(),
-    ...Object.keys(settings.agentDefaultArgs ?? {})
+    ...Object.keys(settings.agentDefaultArgs ?? {}),
+    'codex'
   ])) {
     const env = Object.entries(envs.get(agent) ?? {}).sort(([a], [b]) => a.localeCompare(b, 'en'))
     keys.set(
       agent,
-      JSON.stringify([commands.get(agent) ?? null, env, settings.agentDefaultArgs?.[agent]])
+      JSON.stringify([
+        commands.get(agent) ?? null,
+        env,
+        settings.agentDefaultArgs?.[agent],
+        agent === 'codex' && settings.pegolottiExpertMode === false
+      ])
     )
   }
   return keys

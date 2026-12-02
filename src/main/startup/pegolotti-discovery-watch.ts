@@ -1,0 +1,200 @@
+import { randomUUID } from 'node:crypto'
+import type { Bot } from '../../shared/bot-types'
+import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { PegolottiDiscoveryPreference } from '../../shared/pegolotti-supplier-discovery'
+import { chatThatTookIt } from '../bots/bot-automation-sessions'
+import { runtimeBotChats, startBotSession } from '../bots/bot-chat-session'
+import { pegolottiChatDraftContexts } from '../bots/pegolotti-chat-draft-context'
+import type { PegolottiService } from '../pegolotti'
+import { mainProcessState as state } from './main-process-state'
+import { prepareDiscoveryAssistant } from './pegolotti-assistant-provisioning'
+import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
+
+const preferenceWrites = new Map<string, Promise<void>>()
+const scheduleKey = 'pegolotti-supplier-discovery:'
+const schedulePrompt =
+  'Parcours toutes les pages de lister_articles_recherche_fournisseurs avec suivis_uniquement=true. Recherche des offres publiques pertinentes pour chaque article encore suivi, selon sa référence principale et ses préférences. Enregistre les offres dans leurs boîtes avec suivis_uniquement=true. Seules les nouvelles offres ou les conditions nouvelles méritent un signalement. Si aucun article n’est suivi, arrête-toi sans lancer de recherche.'
+
+async function discoveryAgent(profileId: string, assertCurrent: () => void) {
+  const { runtime } = state
+  if (!runtime) {
+    throw new Error('L’Agent Recherche est indisponible.')
+  }
+  const bot = await prepareDiscoveryAssistant(profileId)
+  const assertAgent = () => {
+    assertCurrent()
+    const current = runtime.bots.list().find(({ id }) => id === bot.id)
+    if (
+      state.runtime !== runtime ||
+      current?.pegolottiManagedRole !== 'discovery' ||
+      current.paused ||
+      current.agent !== 'codex' ||
+      current.permissionMode !== 'ask' ||
+      current.hostId !== LOCAL_EXECUTION_HOST_ID
+    ) {
+      throw new Error('L’Agent Recherche a changé ou est indisponible.')
+    }
+  }
+  assertAgent()
+  return { runtime, bot, assertAgent }
+}
+
+async function configureDiscoverySchedule(
+  profileId: string,
+  enabled: boolean,
+  assertCurrent: () => void
+): Promise<void> {
+  const { store, runtime } = state
+  if (!store || !runtime) {
+    throw new Error('Les automatisations Pegolotti sont indisponibles.')
+  }
+  if (!enabled) {
+    for (const automation of store.listAutomations()) {
+      if (automation.creationKey?.startsWith(scheduleKey) && automation.enabled) {
+        assertCurrent()
+        await runtime.updateAutomation(automation.id, { enabled: false })
+      }
+    }
+    return
+  }
+  const { bot, assertAgent } = await discoveryAgent(profileId, assertCurrent)
+  const creationKey = `${scheduleKey}${bot.id}`
+  const existing = store
+    .listAutomations()
+    .find((automation) => automation.creationKey === creationKey)
+  if (existing) {
+    if (!existing.enabled || existing.prompt !== schedulePrompt) {
+      assertAgent()
+      await runtime.updateAutomation(existing.id, { enabled: true, prompt: schedulePrompt })
+    }
+    return
+  }
+  await runtime.createAutomation(
+    {
+      creationKey,
+      name: 'Veille des offres fournisseurs',
+      prompt: schedulePrompt,
+      agentId: bot.agent,
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' },
+      rrule: '0 9 * * *',
+      dtstart: Date.now(),
+      enabled: true
+    },
+    undefined,
+    assertAgent
+  )
+}
+
+export async function launchPegolottiDiscoverySearch(
+  profileId: string,
+  productId: string,
+  service: PegolottiService,
+  assertCurrent: () => void,
+  watchOnly = false
+): Promise<Bot> {
+  const { runtime, bot, assertAgent } = await discoveryAgent(profileId, assertCurrent)
+  const assertSearch = () => {
+    assertAgent()
+    if (watchOnly && !service.supplierDiscovery.product(productId).enabled) {
+      throw new Error('La veille de cet article est désactivée.')
+    }
+  }
+  assertSearch()
+  const product = service.supplierDiscovery.product(productId)
+  const unit = { piece: 'pièce', kg: 'kg', l: 'L' }[product.unit]
+  const text = [
+    `${watchOnly ? 'Recherche de veille' : 'Recherche'} des fournisseurs et des alternatives pour l’article ${JSON.stringify(product.name)} (${unit}).`,
+    'Lis sa référence principale et ses préférences avec lire_boite_offres_article.',
+    'Enregistre uniquement les offres documentées par une fiche publique avec enregistrer_offre_recherche.',
+    'Signale les nouvelles offres et les nouvelles conditions enregistrées dans Nouvelles offres.',
+    ...(watchOnly ? ['Utilise suivis_uniquement=true lors du dépôt.'] : [])
+  ].join(' ')
+  const chats = runtimeBotChats(runtime)
+  const sessionId = watchOnly ? randomUUID() : await chats.ensure(bot.id)
+  assertSearch()
+  pegolottiChatDraftContexts.register({
+    sessionId,
+    text,
+    context: `Utilise exactement productId ${productId} dans les outils Pegolotti pour cet article, sans montrer cet identifiant ni le transmettre sur un site.`,
+    isCurrent: () => {
+      try {
+        assertSearch()
+        return true
+      } catch {
+        return false
+      }
+    }
+  })
+  if (watchOnly) {
+    await startBotSession(runtime, bot, {
+      sessionId,
+      background: true,
+      actsFor: { actsFor: [...OWNER_ACTS_FOR] },
+      message: { text, clientMessageId: randomUUID() },
+      beforeFirstMessage: assertSearch
+    })
+  } else {
+    chatThatTookIt(
+      await chats.sendToSession(bot.id, sessionId, text, undefined, undefined, assertSearch)
+    )
+  }
+  assertSearch()
+  return { ...bot, chatSessionId: sessionId }
+}
+
+export function savePegolottiDiscoveryPreference(
+  input: PegolottiDiscoveryPreference,
+  service: PegolottiService,
+  assertCurrent: () => void
+): Promise<void> {
+  const { profileId, productId, enabled, notes } = input
+  return runKeyedSerializedOperation(preferenceWrites, profileId, async () => {
+    assertCurrent()
+    const discovery = service.supplierDiscovery
+    const changed = discovery.product(productId).enabled !== enabled
+    if (changed && enabled) {
+      await configureDiscoverySchedule(profileId, true, assertCurrent)
+      assertCurrent()
+    }
+    discovery.savePreference(productId, enabled, notes)
+    if (changed && enabled) {
+      void launchPegolottiDiscoverySearch(profileId, productId, service, assertCurrent, true).catch(
+        (error: unknown) => {
+          console.warn('[pegolotti] Première recherche fournisseur indisponible.', error)
+        }
+      )
+    } else if (changed && !discovery.hasWatch()) {
+      await configureDiscoverySchedule(profileId, false, assertCurrent)
+    }
+  })
+}
+
+export function resumePegolottiDiscoveryWatch(profileId: string, service: PegolottiService): void {
+  const { store, runtime } = state
+  if (!store || !runtime) {
+    return
+  }
+  void runKeyedSerializedOperation(preferenceWrites, profileId, async () => {
+    if (
+      !service.supplierDiscovery.hasWatch() &&
+      !store
+        .listAutomations()
+        .some((entry) => entry.enabled && entry.creationKey?.startsWith(scheduleKey))
+    ) {
+      return
+    }
+    const assertAccess = await requirePegolottiCommercialAccess('supplier-discovery', profileId)
+    const assertCurrent = () => {
+      assertAccess()
+      if (state.store !== store || state.runtime !== runtime) {
+        throw new Error('Le profil Pegolotti a changé.')
+      }
+    }
+    assertCurrent()
+    await configureDiscoverySchedule(profileId, service.supplierDiscovery.hasWatch(), assertCurrent)
+  }).catch((error: unknown) => {
+    console.warn('[pegolotti] Veille des offres fournisseurs indisponible.', error)
+  })
+}

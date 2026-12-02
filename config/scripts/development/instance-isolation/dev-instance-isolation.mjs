@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import desktopProduct from '../../../../resources/pegolotti/product.json' with { type: 'json' }
 
-export const SHARED_DEV_PROFILE_DIR_NAME = 'orca-dev'
-// Why the "orca-dev" prefix: CLI/orchestration dev-mode checks match "orca-dev" in ORCA_USER_DATA_PATH.
-// Why short: runtime sockets live in userData and macOS caps socket paths at 104 bytes.
-export const WORKTREE_DEV_PROFILES_DIR_NAME = 'orca-dev-wt'
+export const SHARED_DEV_PROFILE_DIR_NAME = desktopProduct.devProfileDirectory
+// Preserve the orca-dev substring used by the internal CLI's dev-mode checks.
+export const WORKTREE_DEV_PROFILES_DIR_NAME = `${SHARED_DEV_PROFILE_DIR_NAME}-wt`
 export const WORKTREE_PROFILE_MARKER_FILE = 'orca-dev-worktree.json'
 export const WORKTREE_PROFILE_NAME_PATTERN = /^[\da-f]{10}$/
 export const DEV_PROFILE_MODES = ['shared', 'worktree']
@@ -102,7 +102,7 @@ export function resolveDevProfile({
       `ORCA_DEV_PROFILE must be one of ${DEV_PROFILE_MODES.join(', ')} (got ${JSON.stringify(requested)})`
     )
   }
-  // Why the main checkout keeps orca-dev: it is the long-lived profile developers already use.
+  // Keep the main checkout on the shared developer profile for this product.
   const kind = requested ?? (isLinkedWorktree(repoRoot) ? 'worktree' : 'shared')
   return kind === 'shared'
     ? { kind, userDataPath: getSharedDevUserDataPath(env, platform) }

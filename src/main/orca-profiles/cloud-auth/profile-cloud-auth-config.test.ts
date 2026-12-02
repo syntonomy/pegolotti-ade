@@ -25,14 +25,30 @@ describe('Orca cloud auth config read from the installed app environment', () =>
     expect(allowsPlaintextOrcaCloudSession(DEV_OVERRIDES)).toBe(false)
     expect(getOrcaCloudAuthConfig(DEV_OVERRIDES)).toEqual({
       configured: false,
-      setupMessage: 'Orca Cloud sign-in is not configured for this build.'
+      setupMessage: 'Cloud sign-in is not configured for this build.'
     })
     expect(getOrcaPushGatewayUrl({ ORCA_PUSH_GATEWAY_URL: 'http://127.0.0.1:9000' })).toBe(
       'https://push.onorca.dev'
     )
-    expect(getOrcaCloudAuthConfig({})).toMatchObject({
+    expect(getOrcaCloudAuthConfig({})).toMatchObject({ configured: false })
+  })
+
+  it('keeps the configured Pegolotti service separate from upstream defaults and unstamped sessions', () => {
+    const explicit = {
+      PEGOLOTTI_CLOUD_API_URL: 'https://cloud.pegolotti.example',
+      PEGOLOTTI_CLOUD_CLIENT_ID: 'pegolotti-desktop'
+    }
+    expect(
+      getOrcaCloudAuthConfig({ PEGOLOTTI_CLOUD_API_URL: explicit.PEGOLOTTI_CLOUD_API_URL }, true)
+    ).toMatchObject({ configured: false })
+    expect(getOrcaCloudAuthConfig(explicit, true)).toMatchObject({
       configured: true,
-      config: { apiBaseUrl: 'https://login.onorca.dev', clientId: 'orca-desktop' }
+      config: {
+        apiBaseUrl: 'https://cloud.pegolotti.example',
+        clientId: 'pegolotti-desktop',
+        relayDirectorUrl: 'https://cloud.pegolotti.example',
+        acceptUnstampedSessions: false
+      }
     })
   })
 

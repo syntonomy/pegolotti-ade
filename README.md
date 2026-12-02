@@ -1,3 +1,9 @@
+# Pegolotti ADE
+
+Application de bureau pour suivre des fournisseurs et ouvrir un agent dédié à chacun. Ce projet est un fork direct d’Orca. Le [guide Pegolotti ADE](docs/PEGOLOTTI-ADE.md) décrit le démarrage et l’architecture fournisseurs.
+
+## Projet amont
+
 <h1 align="center">
   <a href="https://orca.dev"><img src="resources/build/icon.png" alt="Orca" width="64" valign="middle" /></a> Orca
 </h1>

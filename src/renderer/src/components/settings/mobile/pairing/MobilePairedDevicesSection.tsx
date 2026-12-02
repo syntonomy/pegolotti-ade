@@ -8,12 +8,14 @@ type MobilePairedDevicesSectionProps = {
   devices: readonly PairedMobileDevice[]
   hasQrCode: boolean
   onRevokeDevice: (deviceId: string) => void
+  revokingDeviceId?: string | null
 }
 
 export function MobilePairedDevicesSection({
   devices,
   hasQrCode,
-  onRevokeDevice
+  onRevokeDevice,
+  revokingDeviceId
 }: MobilePairedDevicesSectionProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -64,9 +66,13 @@ export function MobilePairedDevicesSection({
                 variant="ghost"
                 size="sm"
                 onClick={() => onRevokeDevice(device.deviceId)}
+                disabled={Boolean(revokingDeviceId)}
+                aria-label={t('auto.components.mobile.MobileHero.34f878d04f', 'Revoke {{value0}}', {
+                  value0: device.name
+                })}
                 className="text-destructive hover:text-destructive"
               >
-                <Trash2 className="size-3.5" />
+                <Trash2 aria-hidden="true" className="size-3.5" />
               </Button>
             </div>
           ))}

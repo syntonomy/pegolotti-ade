@@ -1,3 +1,4 @@
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { Terminal, type IDisposable } from '@xterm/xterm'
 import { afterEach, beforeEach, vi } from 'vitest'
 
@@ -36,7 +37,7 @@ export function useLinuxPaneTestEnvironment(): void {
     originalUserAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
     Object.defineProperty(navigator, 'userAgent', { configurable: true, value: LINUX_UA })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: xterm only calls measureText while measuring cells in happy-dom.
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    spyOnCanvas2D().mockReturnValue({
       measureText: () => ({ width: 10 })
     } as unknown as CanvasRenderingContext2D)
   })

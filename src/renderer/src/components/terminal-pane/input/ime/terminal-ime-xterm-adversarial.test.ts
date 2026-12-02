@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { createRequire } from 'node:module'
 import { Terminal as EsmTerminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,7 +55,7 @@ describe.each([
   ['CJS', CjsTerminal]
 ])('installed xterm adversarial composition ownership (%s)', (_format, TerminalType) => {
   beforeEach(() => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    spyOnCanvas2D().mockReturnValue({
       measureText: () => ({ width: 10 })
     } as unknown as CanvasRenderingContext2D)
   })

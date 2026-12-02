@@ -283,7 +283,7 @@ export function createDocumentCommentMarkdownComponents(
           href={href || undefined}
           target="_blank"
           rel="noreferrer"
-          className="break-all text-primary underline underline-offset-2 hover:text-primary/80"
+          className="break-all text-primary-text underline underline-offset-2 hover:text-primary-text/80"
           onClick={(e) => handleMarkdownAnchorClick(e, href, onLinkClick)}
           onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, href, onLinkClick)}
         >

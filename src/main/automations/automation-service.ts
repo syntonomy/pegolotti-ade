@@ -1,7 +1,8 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import {
   requestAutomationDispatch,
-  runAutomationRequestPrecheck
+  runAutomationRequestPrecheck,
+  type AutomationActionDispatcher
 } from './dispatch/automation-dispatch-request'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
@@ -21,10 +22,8 @@ import { writeAutomationRunUsage } from './run-history/run-usage-collection'
 import type * as Launch from './launch/automation-launch'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { clearAutomationDispatchTokens } from './ownership/dispatch-tokens'
-import {
-  AutomationRunCompletionWatcher,
-  type AutomationRunTerminalObserver
-} from './observation/run-completion-watcher'
+import { AutomationRunCompletionWatcher } from './observation/run-completion-watcher'
+import type { AutomationServiceOptions } from './automation-service-options'
 import { createAutomationRunWriter, type AutomationRunWriter } from './run-history/run-writer'
 import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
@@ -41,6 +40,7 @@ import type {
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import {
   latestAutomationEvent,
+  runningAutomationAction,
   runForEvent,
   type AutomationOnceEffects,
   type AutomationTriggerRunContext,
@@ -64,6 +64,8 @@ export class AutomationService {
   private readonly botDispatcher: Launch.AutomationBotLauncher | null
   private readonly onRunRefused: ((automation: Automation, error: string) => void) | null
   private readonly chatDispatcher: Launch.AutomationLauncher | null
+  private readonly actionDispatcher?: AutomationActionDispatcher
+  readonly supportsAction: boolean
   private readonly automationLanes = new Map<string, Promise<void>>()
   /** Shares this service's lanes and tick; `drain` closes unused completed run terminals. */
   readonly runTerminalRetention: RunTerminalRetention | null
@@ -78,22 +80,7 @@ export class AutomationService {
   externalProbePriority: (<T>(run: () => T) => T) | null = null
   readonly wakeGate = new AutomationWakeGate(() => this.store)
 
-  constructor(
-    store: Store,
-    opts: {
-      tickMs?: number
-      claudeUsage?: AutomationUsageClient
-      codexUsage?: AutomationUsageClient
-      allowRemoteHostScheduling?: boolean
-      terminalLauncher?: Launch.AutomationTerminalLauncher
-      botDispatcher?: Launch.AutomationBotLauncher
-      onRunRefused?: (automation: Automation, error: string) => void
-      chatDispatcher?: Launch.AutomationLauncher
-      terminalObserver?: AutomationRunTerminalObserver
-      onAutomationsChanged?: PublishAutomationsChanged
-      runTerminalRetention?: (service: AutomationService) => RunTerminalRetention
-    } = {}
-  ) {
+  constructor(store: Store, opts: AutomationServiceOptions = {}) {
     this.store = store
     this.tickMs = opts.tickMs ?? DEFAULT_TICK_MS
     this.claudeUsage = opts.claudeUsage ?? null
@@ -103,6 +90,8 @@ export class AutomationService {
     this.botDispatcher = opts.botDispatcher ?? null
     this.onRunRefused = opts.onRunRefused ?? null
     this.chatDispatcher = opts.chatDispatcher ?? null
+    this.actionDispatcher = opts.actionDispatcher
+    this.supportsAction = Boolean(opts.actionDispatcher)
     this.publish = opts.onAutomationsChanged ?? null
     this.runs = createAutomationRunWriter(store, this.publish)
     this.completionWatcher = opts.terminalObserver
@@ -133,7 +122,7 @@ export class AutomationService {
     // Settles unclaimed pending rows before catch-up could claim one again.
     this.completionWatcher?.reconcileRetainedRuns(this.store.listAutomationRuns())
     reportAutomationScheduleDrift(this.store.listAutomations())
-    if (this.availableLauncher()) {
+    if (this.availableLauncher() || this.supportsAction) {
       void this.evaluateDueRuns()
     }
   }
@@ -151,6 +140,10 @@ export class AutomationService {
     const listed = this.store.listAutomations().find((entry) => entry.id === automationId)
     if (!listed) {
       throw new Error('Automation not found.')
+    }
+    const active = listed.action ? runningAutomationAction(this.store, automationId) : undefined
+    if (active) {
+      return active
     }
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const target = this.resolveTarget(automation)
@@ -272,7 +265,11 @@ export class AutomationService {
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
       describeRefusal: (target) => {
         const canDispatch = canDispatchTo(
-          { repo: Boolean(this.availableLauncher()), bot: Boolean(this.botDispatcher) },
+          {
+            repo: Boolean(this.availableLauncher()),
+            bot: Boolean(this.botDispatcher),
+            action: this.supportsAction
+          },
           target
         )
         return describeScheduledTickRefusal(this.store, { target, canDispatch })
@@ -316,6 +313,7 @@ export class AutomationService {
           isActive: () => !this.stopped && generation === this.dispatchGeneration,
           launcher: () => this.availableLauncher(),
           botDispatcher: this.botDispatcher,
+          actionDispatcher: this.actionDispatcher,
           chatDispatcher:
             this.allowRemoteHostScheduling || this.availableLauncher() ? this.chatDispatcher : null,
           resolveTarget: (current) => this.resolveTarget(current),

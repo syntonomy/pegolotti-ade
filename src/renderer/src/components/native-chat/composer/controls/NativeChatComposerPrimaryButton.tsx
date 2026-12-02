@@ -14,6 +14,7 @@ export function NativeChatComposerPrimaryButton({
       type="button"
       variant={variant}
       size={size === 'compact' ? 'icon-round-compact' : 'icon-round'}
+      data-native-chat-composer-primary=""
       {...props}
       // A press keeps focus where it was; a focused button drops it to <body> when it disables.
       onMouseDown={(event) => event.preventDefault()}

@@ -8,6 +8,7 @@ import type { BotPackageConnector } from './bot-package'
 import { BOT_SHARED_SETUP_FILE } from './bot-shared-from'
 import { BOT_TEMPLATES_CODING } from './bot-template-catalog/coding'
 import { BOT_TEMPLATES_OPS, BOT_TEMPLATES_PERSONAL } from './bot-template-catalog/ops-personal'
+import { BOT_TEMPLATES_PEGOLOTTI } from './bot-template-catalog/pegolotti'
 import { BOT_TEMPLATES_PLANNING } from './bot-template-catalog/planning'
 import { BOT_TEMPLATES_RELEASES } from './bot-template-catalog/releases'
 import { BOT_TEMPLATES_SUPPORT } from './bot-template-catalog/support'
@@ -16,6 +17,7 @@ import { BOT_TEMPLATES_SUPPORT } from './bot-template-catalog/support'
 const LEGACY_BOT_TEMPLATE_IDS = ['support', 'release', 'followup', 'feedback', 'briefing'] as const
 
 export const BOT_TEMPLATE_CATEGORIES = [
+  'pegolotti',
   'coding',
   'releases',
   'support',
@@ -39,7 +41,22 @@ export const BOT_TEMPLATE_SKILLS = [
   'status-brief',
   'spec-format',
   'incident-timeline',
-  'workspace-hygiene'
+  'workspace-hygiene',
+  'pegolotti-connecter-fournisseur',
+  'pegolotti-developper-connecteur',
+  'pegolotti-consulter-factures',
+  'pegolotti-consulter-commandes',
+  'pegolotti-suivre-fournisseurs',
+  'pegolotti-preparer-achats',
+  'pegolotti-preparer-conditions',
+  'pegolotti-suivre-prix',
+  'pegolotti-rapprocher-produits',
+  'pegolotti-consulter-stocks',
+  'pegolotti-consulter-recettes',
+  'pegolotti-importer-uber-eats',
+  'pegolotti-importer-deliveroo',
+  'pegolotti-rechercher-fournisseurs',
+  'pegolotti-consulter-tresorerie'
 ] as const
 export type BotTemplateSkill = (typeof BOT_TEMPLATE_SKILLS)[number]
 
@@ -97,6 +114,7 @@ export const BOT_CONNECTOR_NAMES: Record<BotPackageConnector, string> = {
 }
 
 export const BOT_TEMPLATES: readonly BotTemplate[] = [
+  ...BOT_TEMPLATES_PEGOLOTTI,
   ...BOT_TEMPLATES_CODING,
   ...BOT_TEMPLATES_RELEASES,
   ...BOT_TEMPLATES_SUPPORT,

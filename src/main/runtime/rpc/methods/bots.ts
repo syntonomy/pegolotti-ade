@@ -123,7 +123,14 @@ export const BOT_METHODS = [
     // connectorNeedsSignIn: Orca Cloud refused this host's sign-in, so nothing reaches its bots.
     // connectorStatus: signed out, needs sign-in (the app is signed in but the connector refuses it),
     // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
-    handler: async (_params, { runtime }) => {
+    handler: async (_params, { runtime, callerScope }) => {
+      if (callerScope?.kind === 'mobile' && callerScope.pegolottiWeb) {
+        return {
+          bots: runtime.bots
+            .listing()
+            .bots.filter((bot) => bot.pegolottiManagedRole === 'main-assistant')
+        }
+      }
       const webhooks = runtime.getWebhooks()
       const listing = runtime.bots.listing()
       return {
@@ -226,6 +233,9 @@ export const BOT_METHODS = [
     handler: async (params, { runtime }) => {
       const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
       if (bot) {
+        if (bot.pegolottiManagedRole === 'main-assistant') {
+          runtime.bots.assertCanDisable(bot)
+        }
         // Listed first so a crash mid-delete still cleans up; nothing goes while the bot is here.
         await composioBotsOf(runtime).willDelete(bot.id)
         await forgetDeletedBotTools(runtime, bot)

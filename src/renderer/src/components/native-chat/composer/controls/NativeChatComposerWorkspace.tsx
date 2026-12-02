@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { toast } from 'sonner'
@@ -15,6 +15,8 @@ import {
 } from './native-chat-composer-workspace'
 import { NativeChatComposerBranchPicker } from './NativeChatComposerBranchPicker'
 import { NativeChatSlackMirrorItem } from '../../slack-mirror/NativeChatSlackMirrorItem'
+import { useNativeChatSlackMirrorContext } from '../../slack-mirror/native-chat-slack-mirror'
+import { NativeChatTechnicalControlsContext } from '../../native-chat-technical-controls'
 
 // Trim to cap height so flex centering aligns glyphs with icons; clip x only to keep descenders.
 const FOOTER_TEXT =
@@ -28,8 +30,10 @@ export function NativeChatComposerWorkspace({
   terminalTabId: string
   structuredTransport?: NativeChatComposerWorkspaceTarget
   isWorking?: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
+  const showTechnicalControls = useContext(NativeChatTechnicalControlsContext)
+  const slackMirror = useNativeChatSlackMirrorContext()
   const { worktreeId, runtimeEnvironmentId } = structuredTransport ?? {}
   const hasTransport = structuredTransport !== undefined
   const selector = useMemo(
@@ -53,6 +57,10 @@ export function NativeChatComposerWorkspace({
     branch,
     head
   } = useAppStore(useShallow(selector))
+
+  if (!showTechnicalControls && !slackMirror) {
+    return null
+  }
 
   const identity = getWorktreeGitIdentityDisplay({ branch, head })
   const label =
@@ -118,7 +126,7 @@ export function NativeChatComposerWorkspace({
 
   return (
     <div className="@container mt-1 flex h-5.5 shrink-0 min-w-0 items-center gap-1.5 px-3 text-2xs text-chat-foreground-faint">
-      {hostId && (
+      {showTechnicalControls && hostId && (
         <span
           className={
             identity
@@ -136,7 +144,7 @@ export function NativeChatComposerWorkspace({
           )}
         </span>
       )}
-      {checkout && (
+      {showTechnicalControls && checkout && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -170,7 +178,7 @@ export function NativeChatComposerWorkspace({
         </Tooltip>
       )}
       <NativeChatSlackMirrorItem />
-      {identity && (
+      {showTechnicalControls && identity && (
         <div className="flex min-w-[min(100%,calc(var(--spacing)*18))] flex-1 items-center">
           {identity.kind === 'branch' &&
           rowWorktreeId &&

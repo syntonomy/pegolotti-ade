@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 2,
+  "execution": "data",
+  "id": "pegolotti-caisse",
+  "name": "Caisse sandbox",
+  "version": "1.0.0",
+  "description": "Consultez les tickets, encaissements et clôtures archivés de la caisse sandbox du restaurant.",
+  "engines": { "orca": ">=1.4.246" },
+  "capabilities": []
+}

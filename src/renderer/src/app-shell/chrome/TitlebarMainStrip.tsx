@@ -9,8 +9,20 @@ import { selectActiveTerminalChromeState } from './active-terminal-chrome-select
 import { hasCustomTitleBar } from './app-window-chrome'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 
-export function TitlebarMainStrip({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
+export function TitlebarMainStrip({
+  layout,
+  retainTabTarget = false,
+  backgroundWorkspace = false,
+  showFilesToggle = false
+}: {
+  layout: AppChromeLayout
+  retainTabTarget?: boolean
+  backgroundWorkspace?: boolean
+  showFilesToggle?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
+  const showActivity = !backgroundWorkspace && layout.activeView === 'activity'
+  const showTabs = !backgroundWorkspace && layout.workspaceChromeActive
   const handleToggleExpand = (): void => {
     const { effectiveActiveTabId } = selectActiveTerminalChromeState(useAppStore.getState())
     if (!effectiveActiveTabId) {
@@ -25,15 +37,16 @@ export function TitlebarMainStrip({ layout }: { layout: AppChromeLayout }): Reac
 
   return (
     <>
-      {layout.activeView === 'activity' ? (
-        <ActivityTitlebarControls />
-      ) : layout.creationLayoutActive ? null : (
+      {showActivity && <ActivityTitlebarControls />}
+      {(retainTabTarget || (!showActivity && !layout.creationLayoutActive)) && (
         <div
           id="titlebar-tabs"
-          className={`flex flex-1 min-w-0 self-stretch${!layout.workspaceChromeActive ? ' invisible pointer-events-none' : ''}`}
+          className={`flex flex-1 min-w-0 self-stretch${showTabs ? '' : ' invisible pointer-events-none'}`}
+          hidden={showActivity}
+          inert={!showTabs}
         />
       )}
-      {layout.showTitlebarExpandButton && (
+      {!backgroundWorkspace && layout.showTitlebarExpandButton && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -51,7 +64,10 @@ export function TitlebarMainStrip({ layout }: { layout: AppChromeLayout }): Reac
         </Tooltip>
       )}
       {/* The open sidebar already renders its close button. */}
-      {layout.showRightSidebarControls && !layout.rightSidebarOpen ? <RightSidebarToggle /> : null}
+      {(showFilesToggle || (!backgroundWorkspace && layout.showRightSidebarControls)) &&
+      !layout.rightSidebarOpen ? (
+        <RightSidebarToggle />
+      ) : null}
       {/* Reserve the custom window-controls overlay’s width. */}
       {hasCustomTitleBar && <div className="window-controls-titlebar-spacer" />}
     </>

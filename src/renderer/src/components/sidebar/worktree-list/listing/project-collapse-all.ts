@@ -1,6 +1,47 @@
+import { useCallback, useMemo } from 'react'
+import { useAppStore } from '@/store'
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
-import { isProjectOrPinnedSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import {
+  getProjectGroupHeaderKey,
+  isProjectOrPinnedSectionGroupKey,
+  isProjectSectionGroupKey
+} from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+
+export function useProjectCollapseAll(
+  rows: readonly HostSectionRow[],
+  collapsedGroups: ReadonlySet<string>,
+  groupedByProject: boolean
+) {
+  const projectCollapseKeys = useMemo(
+    () => (groupedByProject ? getRenderedProjectCollapseKeys(rows) : []),
+    [groupedByProject, rows]
+  )
+  const allProjectsCollapsed = areAllProjectsCollapsed(projectCollapseKeys, collapsedGroups)
+  const handleToggleAllProjects = useCallback(() => {
+    const store = useAppStore.getState()
+    void store.recordFeatureInteraction('projects-collapse-all')
+    // Follow displayed state when a picker forces sections open.
+    store.setCollapsedGroups(
+      setAllProjectsCollapsed(store.collapsedGroups, projectCollapseKeys, !allProjectsCollapsed)
+    )
+  }, [allProjectsCollapsed, projectCollapseKeys])
+  return { projectCollapseKeys, allProjectsCollapsed, handleToggleAllProjects }
+}
+
+export function useVisibleProjectSectionCount(
+  sections: readonly { key: string }[],
+  groups: readonly { id: string }[]
+): number {
+  return useMemo(
+    () =>
+      new Set([
+        ...sections.map(({ key }) => key).filter(isProjectSectionGroupKey),
+        ...groups.map(({ id }) => getProjectGroupHeaderKey(id))
+      ]).size,
+    [sections, groups]
+  )
+}
 
 export function getRenderedProjectCollapseKeys(rows: readonly HostSectionRow[]): string[] {
   const keys = new Set<string>()

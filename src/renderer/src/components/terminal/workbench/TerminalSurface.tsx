@@ -6,13 +6,26 @@ import { TerminalLegacyWorkspaceSurface } from './TerminalLegacyWorkspaceSurface
 import { TerminalWorkspaceDialogs } from './TerminalWorkspaceDialogs'
 import { WslHostStoppedWorkspaceNotice } from '../../wsl-host-stopped/WslHostStoppedWorkspaceNotice'
 import type { TerminalController } from './use-terminal-controller'
+import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
+import { PegolottiAssistantWorkspace } from '@/components/pegolotti/PegolottiAssistantWorkspace'
+import { PegolottiAssistantWorkspaceContext } from '@/components/pegolotti/pegolotti-assistant-presentation'
+import { useBotForWorkspace } from '../../bots/bot-workspace'
 
 export function TerminalSurface({
-  controller
+  controller,
+  pegolottiConversation = false,
+  onClosePegolottiPanel
 }: {
   controller: TerminalController
+  pegolottiConversation?: boolean
+  onClosePegolottiPanel?: () => void
 }): React.JSX.Element {
   const { renderedActiveWorktreeId } = controller
+  const { isPegolotti, expertMode } = usePegolottiExpertMode()
+  const assistant = useBotForWorkspace(
+    isPegolotti && pegolottiConversation ? renderedActiveWorktreeId : null
+  )
+  const guidedConversation = isPegolotti && pegolottiConversation
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!renderedActiveWorktreeId)
   return (
     <div
@@ -27,10 +40,20 @@ export function TerminalSurface({
       data-rendered-active-worktree-id={renderedActiveWorktreeId ?? undefined}
     >
       <EditorAutosaveController />
-      <TerminalTitlebarTabs controller={controller} />
-      <TerminalSplitWorkspaceSurfaces controller={controller} />
-      <TerminalLegacyWorkspaceSurface controller={controller} />
-      <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+      {!guidedConversation && <TerminalTitlebarTabs controller={controller} />}
+      <PegolottiAssistantWorkspaceContext.Provider
+        value={guidedConversation ? renderedActiveWorktreeId : null}
+      >
+        <PegolottiAssistantWorkspace
+          bot={assistant}
+          expertMode={expertMode}
+          onClosePanel={onClosePegolottiPanel}
+        >
+          <TerminalSplitWorkspaceSurfaces controller={controller} />
+          <TerminalLegacyWorkspaceSurface controller={controller} />
+          <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+        </PegolottiAssistantWorkspace>
+      </PegolottiAssistantWorkspaceContext.Provider>
       <TerminalWorkspaceDialogs controller={controller} />
     </div>
   )

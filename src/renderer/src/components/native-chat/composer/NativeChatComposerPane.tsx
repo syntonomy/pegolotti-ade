@@ -154,6 +154,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const { imageAttachments, attachResolvedPaths, clearImageAttachments } = attachments
 
     const fileDrops = useNativeChatFileDrops({
+      invoiceAttachmentInput: editSession || pending || launchPrompt ? undefined : textareaRef,
       paneKey,
       draftScopeKey,
       targetPtyId,
@@ -397,6 +398,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
               onChooseMentionFile={mentions.chooseMention}
               onRemoveImageAttachment={attachments.removeImageAttachment}
               onAttach={fileDrops.pickAttachments}
+              onAttachInvoice={fileDrops.pickInvoiceAttachment}
               onDictationToggle={dictation.toggleDictation}
               onDictationHoldStart={dictation.startHoldDictation}
               onDictationHoldEnd={dictation.stopHoldDictation}

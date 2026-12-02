@@ -60,6 +60,7 @@ export async function acquireCodexStructuredSession(input: {
   const { input: acquireInput, deps, sessions, acquisitions, notificationRetries } = input
   const sessionId = acquireInput.identity.sessionId
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
+  sessions.get(sessionId)?.dynamicTool?.close()
   const acquisition = attempt.window
   let unbindReadingControl: (() => void) | undefined
   const provenHandle = acquireInput.identity.providerHandle
@@ -164,7 +165,13 @@ export async function acquireCodexStructuredSession(input: {
             Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8')
           ),
         onSpawned: spawnIdentity.onSpawned,
-        onClose: (error) => attempt.historyCatchUp?.abort(error),
+        onClose: (error) => {
+          attempt.historyCatchUp?.abort(error)
+          const session = sessions.get(sessionId)
+          if (session && session.connection === acquisition.connection) {
+            session.dynamicTool?.close()
+          }
+        },
         onExit: (error, exit) => {
           attempt.historyCatchUp?.abort()
           acquisition.appliedSettings.end()

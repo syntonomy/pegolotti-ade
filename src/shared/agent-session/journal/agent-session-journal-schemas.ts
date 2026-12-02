@@ -55,7 +55,8 @@ const Block = openDiscriminatedUnion(
     z.object({
       type: z.literal('tool-result'),
       output: z.string(),
-      isError: z.boolean().optional()
+      isError: z.boolean().optional(),
+      pegolottiSupplierResult: z.unknown().optional()
     }),
     z.object({
       type: z.literal('image-ref'),
@@ -200,7 +201,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     state: z.string().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
-    output: BoundedPayload.optional()
+    output: BoundedPayload.optional(),
+    pegolottiSupplierResult: z.unknown().optional()
   }),
   z.object({
     kind: z.literal('diff'),

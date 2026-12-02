@@ -2,9 +2,11 @@ import BrowserPane from '../../browser-pane/assemble-chrome/browser-workspace-pa
 import type { TerminalController } from './use-terminal-controller'
 
 export function TerminalLegacyBrowserPanes({
-  controller
+  controller,
+  visible
 }: {
   controller: TerminalController
+  visible: boolean
 }): React.JSX.Element {
   const {
     activeBrowserTabId,
@@ -17,7 +19,7 @@ export function TerminalLegacyBrowserPanes({
   return (
     <div
       className={`relative flex-1 min-h-0 overflow-hidden ${
-        activeTabType !== 'browser' ? 'hidden' : ''
+        visible && activeTabType === 'browser' ? '' : 'hidden'
       }`}
     >
       {workspaceSurfaces.map((workspace) => {
@@ -34,10 +36,11 @@ export function TerminalLegacyBrowserPanes({
             aria-hidden={!isVisibleWorktree}
           >
             {browserTabs.map((browserTab) => {
-              const isBrowserActive =
+              const isBrowserSelected =
                 isVisibleWorktree &&
                 activeTabType === 'browser' &&
                 browserTab.id === activeBrowserTabId
+              const isBrowserActive = visible && isBrowserSelected
               return (
                 <div
                   key={browserTab.id}
@@ -45,8 +48,12 @@ export function TerminalLegacyBrowserPanes({
                     isBrowserActive ? '' : ' pointer-events-none hidden'
                   }`}
                 >
-                  {isBrowserActive ? (
-                    <BrowserPane browserTab={browserTab} isActive={isBrowserActive} />
+                  {isBrowserSelected ? (
+                    <BrowserPane
+                      browserTab={browserTab}
+                      isActive={isBrowserActive}
+                      isWorktreeActive={visible}
+                    />
                   ) : null}
                 </div>
               )

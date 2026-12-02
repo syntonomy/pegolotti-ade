@@ -83,7 +83,7 @@ export function GeneralWorkspaceSettingsSection({
             className="py-3"
             keywords={[
               'external',
-              'non-Orca',
+              'external app',
               'worktree',
               'visibility',
               'sidebar',

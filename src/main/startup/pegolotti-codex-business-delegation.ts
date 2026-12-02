@@ -1,0 +1,163 @@
+import { z } from 'zod'
+import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { getPegolottiAssistantModule } from '../../shared/pegolotti-business-modules'
+import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
+import { runtimeBotChats } from '../bots/bot-chat-session'
+import type { CodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
+import { delegatePegolottiNativeTask } from '../pegolotti/pegolotti-native-delegation'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import {
+  prepareConditionsAssistant,
+  prepareDiscoveryAssistant,
+  prepareInvoicesAssistant,
+  prepareOrdersAssistant,
+  preparePriceWatchAssistant,
+  prepareProductsAssistant,
+  preparePurchasingAssistant,
+  prepareRecipesAssistant,
+  prepareStocksAssistant,
+  prepareSuppliersAssistant,
+  prepareTreasuryAssistant
+} from './pegolotti-assistant-provisioning'
+import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
+import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
+import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+
+const roles = {
+  fournisseurs: { role: 'suppliers', prepare: prepareSuppliersAssistant },
+  factures: { role: 'invoices', prepare: prepareInvoicesAssistant },
+  commandes: { role: 'orders', prepare: prepareOrdersAssistant },
+  produits: { role: 'products', prepare: prepareProductsAssistant },
+  veille: { role: 'price-watch', prepare: preparePriceWatchAssistant },
+  achats: { role: 'purchasing', prepare: preparePurchasingAssistant },
+  conditions: { role: 'conditions', prepare: prepareConditionsAssistant },
+  stocks: { role: 'stocks', prepare: prepareStocksAssistant },
+  tresorerie: { role: 'treasury', prepare: prepareTreasuryAssistant },
+  recettes: { role: 'recipes', prepare: prepareRecipesAssistant },
+  recherche_fournisseurs: { role: 'discovery', prepare: prepareDiscoveryAssistant }
+} as const
+const inputSchema = z.strictObject({
+  agent: z.enum(Object.keys(roles) as (keyof typeof roles)[]),
+  titre: z.string().trim().min(1).max(100),
+  demande: z.string().trim().min(1).max(4_000),
+  fournisseurs: z.array(pegolottiLiveSupplierIdSchema).max(12).optional()
+})
+
+const descriptor = {
+  name: 'confier_action_pegolotti',
+  description:
+    'Confie une demande métier à l’assistant spécialisé. Utilise cet outil pour reprendre une action d’un écran dans la conversation principale. Choisis recherche_fournisseurs pour chercher sur le web de nouvelles sources ou alternatives pour un article de Mon magasin. Choisis le métier et cite les fournisseurs identifiés quand la demande les concerne. Conserve précisément la demande du restaurateur, ses quantités et ses limites. La confirmation éventuelle arrive dans la conversation du spécialiste.',
+  inputSchema: z.toJSONSchema(inputSchema)
+}
+
+export function pegolottiCodexBusinessDelegation(
+  runtime: OrcaRuntimeService
+): CodexStructuredDynamicToolResolver {
+  return (origin) => {
+    const scope = pegolottiPrincipalToolOrigin(runtime, origin)
+    if (!scope) {
+      return undefined
+    }
+    return {
+      descriptor,
+      async invoke(call) {
+        const refused = (message: string) => ({ success: false, text: message })
+        const parsed = inputSchema.safeParse(call.arguments)
+        if (!parsed.success) {
+          return refused('Indique le métier et la demande à confier.')
+        }
+        const { agent, titre, demande, fournisseurs = [] } = parsed.data
+        const { profileId } = scope
+        const { caller, requestId, isCurrent } = scope.call(call)
+        try {
+          const admitted = await caller()
+          if (!admitted || !isCurrent()) {
+            return refused('La conversation a changé. Relance la demande dans le profil actif.')
+          }
+          const service = getPegolottiServiceForProfile(profileId)
+          const activeSuppliers = service.liveSupplierIds()
+          const principal = scope.principal()
+          if (
+            !principal ||
+            fournisseurs.some(
+              (id) =>
+                !activeSuppliers.includes(id) || !hasPegolottiSupplierReadAccess(principal, id)
+            )
+          ) {
+            return refused('Vérifie l’accès fournisseur de l’Assistant Pegolotti.')
+          }
+          const { role, prepare } = roles[agent]
+          const module = getPegolottiAssistantModule(role)
+          const extension = module && 'extensionId' in module ? module.extensionId : undefined
+          const checkExtension = extension
+            ? await requirePegolottiCommercialAccess(extension, profileId)
+            : undefined
+          const specialist = await prepare(profileId)
+          const participants = () => {
+            checkExtension?.()
+            const current = scope.principal()
+            const recipient = runtime.bots.list().find(({ id }) => id === specialist.id)
+            if (
+              !current ||
+              !recipient ||
+              recipient.hostId !== LOCAL_EXECUTION_HOST_ID ||
+              recipient.paused ||
+              recipient.agent !== 'codex' ||
+              recipient.permissionMode !== 'ask'
+            ) {
+              throw new Error('L’assistant spécialisé est indisponible sur ce poste.')
+            }
+            if (
+              fournisseurs.some((id) => !hasPegolottiSupplierReadAccess(recipient, id)) ||
+              service
+                .liveSupplierIds()
+                .some(
+                  (id) =>
+                    hasPegolottiSupplierReadAccess(recipient, id) &&
+                    !hasPegolottiSupplierReadAccess(current, id)
+                )
+            ) {
+              throw new Error('Les droits des deux assistants ne couvrent pas cette demande.')
+            }
+            return { principal: current, recipient }
+          }
+          participants()
+          await runtimeBotChats(runtime).ensure(specialist.id)
+          const receipt = await delegatePegolottiNativeTask(
+            { runtime, profileId, isCurrentProfile: isCurrent },
+            { caller: admitted, requestId },
+            {
+              key: 'pegolotti-business-action-v1',
+              subject: JSON.stringify({ agent, demande, fournisseurs }),
+              marker: 'Pegolotti · action métier',
+              objective: 'Suivre une action métier dans Pegolotti',
+              title: titre,
+              instructions: [
+                demande,
+                'Utilise les outils de ton métier. Pour une action à confirmer, prépare la proposition dans ton chat et indique où la vérifier. Rapporte le résultat et les limites avec worker_done. Affiche les noms et références métier dans tes réponses.'
+              ],
+              dispatchPrefix: 'pegolotti-action',
+              noRecipient: 'Ouvre la conversation de cet assistant pour lui confier la demande.',
+              notDispatched: 'La demande n’a pas pu être confiée à cet assistant.',
+              participants
+            }
+          )
+          return {
+            success: Boolean(receipt.dispatchId),
+            text: receipt.dispatchId
+              ? `Demande confiée à ${specialist.name}. Son suivi est accessible dans Équipe, dans l’onglet Travaux.`
+              : 'La demande attend son affectation dans Travaux.'
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : ''
+          return refused(
+            message === 'Les droits des deux assistants ne couvrent pas cette demande.'
+              ? message
+              : 'Vérifie que l’assistant et son module sont disponibles pour cette demande.'
+          )
+        }
+      }
+    }
+  }
+}

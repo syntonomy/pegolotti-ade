@@ -1,4 +1,5 @@
 import { ipcMain, Menu, Notification, type BrowserWindow } from 'electron'
+import desktopProduct from '../../../../resources/pegolotti/product.json'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { translateMain } from '../../i18n/main-i18n'
 import type { Store } from '../../persistence/loading-store/store'
@@ -117,10 +118,11 @@ export function installMainWindowCloseLifecycle(args: {
     if (store.getUI().trayMinimizeNoticeShown !== true) {
       try {
         new Notification({
-          title: 'Orca',
+          title: desktopProduct.displayName,
           body: translateMain(
-            'tray.minimizeNotice.body',
-            'Orca is still running in the system tray'
+            'tray.minimizeNotice.applicationBody',
+            '{{appName}} is still running in the system tray',
+            { appName: desktopProduct.displayName }
           )
         }).show()
       } catch {

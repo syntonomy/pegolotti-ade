@@ -10,10 +10,13 @@ export const STATUS_METHODS = [
     name: 'status.get',
     permission: 'workspace',
     params: StatusGetParams,
-    handler: async (params, { runtime, pairedDeviceId }) => {
+    handler: async (params, { runtime, pairedDeviceId, callerScope }) => {
       // Why: a liveness probe needs only an answer; the full status is ~12 KB on every idle probe.
       if (params.probe === true) {
         return { runtimeId: runtime.getRuntimeId() }
+      }
+      if (callerScope?.kind === 'mobile' && callerScope.pegolottiWeb) {
+        return { runtimeId: runtime.getRuntimeId(), capabilities: runtime.getStatus().capabilities }
       }
       // Bound friendly-name waiting below the CLI status timeout; slow lookup falls back to hostname, never host-down.
       // Hardware shares that bound; a slow first probe omits hostMachine until a later read.

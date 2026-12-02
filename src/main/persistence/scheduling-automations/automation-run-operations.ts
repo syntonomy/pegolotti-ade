@@ -222,6 +222,7 @@ export function updateAutomationRun(
   const updated: AutomationRun = {
     ...current,
     status: result.status,
+    ...(result.supplierCollection ? { supplierCollection: result.supplierCollection } : {}),
     sessionKind: result.sessionKind ?? current.sessionKind,
     chatSessionId: Object.hasOwn(result, 'chatSessionId')
       ? (result.chatSessionId ?? null)

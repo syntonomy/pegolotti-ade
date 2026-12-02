@@ -40,7 +40,7 @@ export function JiraConnectCredentialGuide({
             link: (
               <button
                 type="button"
-                className="text-primary underline-offset-2 hover:underline"
+                className="text-primary-text underline-offset-2 hover:underline"
                 onClick={() =>
                   window.api.shell.openUrl(
                     'https://id.atlassian.com/manage-profile/security/api-tokens'

@@ -1,0 +1,254 @@
+import type {
+  PegolottiConnectionStatus,
+  PegolottiSupplier,
+  PegolottiSupplierId
+} from '../../shared/pegolotti'
+import type { PegolottiSupplierOrderPortalResult } from '../../shared/pegolotti-catalogue'
+import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
+import type { SupplierStorage } from './supplier-storage'
+import type { PegolottiLogReporter } from './pegolotti-logs'
+import { supplierFailureLog } from './supplier-failure-log'
+import { SupplierPortalPreviewChecks } from './supplier-portal-preview-check'
+
+type Connection = {
+  connectionStatus: PegolottiConnectionStatus
+  connectionError: string | null
+}
+
+export class SupplierConnections {
+  private readonly attempts = new Map<PegolottiSupplierId, symbol>()
+  private readonly checks = new Map<PegolottiSupplierId, Promise<string>>()
+  private readonly states = new Map<PegolottiSupplierId, Connection>()
+  private readonly previews: SupplierPortalPreviewChecks
+  private previewGeneration = 0
+
+  constructor(
+    private readonly storage: SupplierStorage,
+    private readonly nextRun: () => string,
+    private readonly onChange?: (id: PegolottiSupplierId) => void,
+    private readonly report?: PegolottiLogReporter,
+    private readonly onConnected?: (id: PegolottiSupplierId) => Promise<void>
+  ) {
+    this.previews = new SupplierPortalPreviewChecks(onChange)
+  }
+
+  stop(): void {
+    this.previewGeneration += 1
+    this.previews.stop()
+  }
+
+  resetAdapter(id: PegolottiSupplierId): void {
+    this.previews.forget(id)
+    this.states.delete(id)
+  }
+
+  isPending(id: PegolottiSupplierId): boolean {
+    return this.hasOpenPortal(id) || this.isChecking(id)
+  }
+
+  hasOpenPortal(id: PegolottiSupplierId): boolean {
+    return this.attempts.has(id)
+  }
+
+  assertPortalClosed(id: PegolottiSupplierId): void {
+    if (this.hasOpenPortal(id)) {
+      throw new SupplierLoginRequired('Terminez la connexion dans le portail fournisseur.')
+    }
+  }
+
+  setLegacyMonitoring(supplier: SupplierAdapter, enabled: boolean, native: boolean): void {
+    if (!supplier.collect) {
+      throw new Error('Ce fournisseur utilise l’import manuel des factures.')
+    }
+    if (native) {
+      throw new Error('La surveillance de ce fournisseur se règle dans Automatisations.')
+    }
+    if (
+      enabled &&
+      supplier.verifyAccount &&
+      this.read(supplier.id).connectionStatus !== 'connected'
+    ) {
+      throw new SupplierLoginRequired('Vérifie d’abord la connexion au fournisseur.')
+    }
+    this.storage.setMonitoring(supplier.id, enabled, this.nextRun())
+    this.onChange?.(supplier.id)
+  }
+
+  isChecking(id: PegolottiSupplierId): boolean {
+    return this.checks.has(id)
+  }
+
+  async verifyForOnboarding(
+    supplier: SupplierAdapter,
+    restore: boolean,
+    isCurrent: () => boolean
+  ): Promise<string | null> {
+    if (!supplier.verifyAccount || (restore && !this.storage.hasBoundAccount(supplier.id))) {
+      return null
+    }
+    const previewGeneration = this.previewGeneration
+    const accountKey = await this.verify(supplier, restore).catch(() => null)
+    if (accountKey && isCurrent()) {
+      try {
+        await this.onConnected?.(supplier.id)
+      } catch {
+        if (isCurrent()) {
+          this.report?.({
+            code: 'operation-failed',
+            operation: 'collection',
+            supplierId: supplier.id
+          })
+        }
+      }
+      if (this.previewGeneration === previewGeneration && isCurrent()) {
+        this.previews.begin(supplier, accountKey)
+      }
+    }
+    return accountKey
+  }
+
+  verifyAttachedAccount(supplier: SupplierAdapter): Promise<string> {
+    if (this.hasOpenPortal(supplier.id)) {
+      return Promise.reject(new SupplierLoginRequired('Terminez la connexion au portail.'))
+    }
+    if (!this.storage.hasBoundAccount(supplier.id)) {
+      return Promise.reject(
+        new SupplierLoginRequired('Connecte ce fournisseur depuis Fournisseurs.')
+      )
+    }
+    return this.verify(supplier, true)
+  }
+
+  async openOrderPortal(
+    supplier: SupplierAdapter,
+    assertCurrent: () => void
+  ): Promise<PegolottiSupplierOrderPortalResult> {
+    assertCurrent()
+    const { id, openOrderPortal } = supplier
+    if (!openOrderPortal) {
+      throw new Error('Ce fournisseur ne propose pas de commande directe.')
+    }
+    try {
+      const accountKey = await this.verifyAttachedAccount(supplier)
+      const assertAccount = (): void => {
+        assertCurrent()
+        this.assertPortalClosed(id)
+        if (this.storage.boundAccount(id) !== accountKey) {
+          throw new SupplierLoginRequired('La connexion au fournisseur a changé.')
+        }
+      }
+      assertAccount()
+      const result = await openOrderPortal(accountKey, assertAccount)
+      assertAccount()
+      return result
+    } catch (error) {
+      assertCurrent()
+      if (error instanceof SupplierLoginRequired) {
+        return { status: 'session-required' }
+      }
+      throw error
+    }
+  }
+
+  read(id: PegolottiSupplierId): Connection {
+    return (
+      this.states.get(id) ?? {
+        connectionStatus: this.storage.hasBoundAccount(id) ? 'checking' : 'needs_login',
+        connectionError: null
+      }
+    )
+  }
+
+  withState(
+    supplier: PegolottiSupplier,
+    adapter: SupplierAdapter,
+    schedule?: Pick<PegolottiSupplier, 'monitoring' | 'nextRunAt'>
+  ): PegolottiSupplier {
+    if (!adapter.verifyAccount) {
+      return supplier
+    }
+    const connection = this.read(supplier.id)
+    const portalPreview = this.previews.status(adapter, connection.connectionStatus === 'connected')
+    return { ...supplier, ...schedule, ...connection, ...(portalPreview && { portalPreview }) }
+  }
+
+  set(
+    id: PegolottiSupplierId,
+    connectionStatus: PegolottiConnectionStatus,
+    connectionError: string | null = null
+  ): void {
+    const previous = this.states.get(id)
+    if (
+      previous?.connectionStatus === connectionStatus &&
+      previous.connectionError === connectionError
+    ) {
+      return
+    }
+    this.states.set(id, { connectionStatus, connectionError })
+    this.onChange?.(id)
+  }
+
+  async open(supplier: SupplierAdapter, onReturn: () => void): Promise<void> {
+    const { id, connect } = supplier
+    if (!connect) {
+      throw new Error('La connexion est indisponible pour ce fournisseur.')
+    }
+    this.previews.forget(id)
+    const attempt = this.attempts.get(id) ?? Symbol()
+    this.attempts.set(id, attempt)
+    this.set(id, 'awaiting_login')
+    try {
+      await connect(() => {
+        if (this.attempts.get(id) === attempt) {
+          this.attempts.delete(id)
+          onReturn()
+        }
+      })
+    } catch {
+      if (this.attempts.get(id) === attempt) {
+        this.attempts.delete(id)
+        this.set(id, 'failed', `Impossible d’ouvrir la page de connexion ${supplier.name}.`)
+        this.report?.({ code: 'operation-failed', operation: 'connection', supplierId: id })
+      }
+    }
+  }
+
+  async verify(supplier: SupplierAdapter, restoreExisting = false): Promise<string> {
+    const { id, verifyAccount } = supplier
+    if (!verifyAccount) {
+      throw new Error('La vérification est indisponible pour ce fournisseur.')
+    }
+    const existing = this.checks.get(id)
+    if (existing) {
+      return existing
+    }
+    if (this.read(id).connectionStatus !== 'connected') {
+      this.set(id, 'checking')
+    }
+    const pending = Promise.resolve()
+      .then(verifyAccount)
+      .then((key) => {
+        this.storage.bindAccount(id, key, restoreExisting)
+        if (!restoreExisting) {
+          this.storage.resumeMonitoring(id, this.nextRun())
+        }
+        this.attempts.delete(id)
+        this.set(id, 'connected')
+        return key
+      })
+      .catch((error: unknown) => {
+        this.report?.({ ...supplierFailureLog(error), operation: 'connection', supplierId: id })
+        this.set(
+          id,
+          error instanceof SupplierLoginRequired ? 'needs_login' : 'failed',
+          error instanceof Error ? error.message : 'Vérification indisponible.'
+        )
+        throw error
+      })
+      .finally(() => {
+        this.checks.delete(id)
+      })
+    this.checks.set(id, pending)
+    return pending
+  }
+}

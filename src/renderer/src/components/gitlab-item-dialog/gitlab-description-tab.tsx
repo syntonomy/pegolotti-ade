@@ -262,7 +262,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
                       className={cn(
                         'inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] transition-colors',
                         selected
-                          ? 'border-primary/40 bg-primary/10 text-primary'
+                          ? 'border-primary/40 bg-primary/10 text-primary-text'
                           : 'border-border/50 bg-muted/30 text-muted-foreground hover:bg-muted/60'
                       )}
                     >

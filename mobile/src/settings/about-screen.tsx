@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { View, Text } from 'react-native'
 import { Globe } from 'lucide-react-native'
 import Svg, { Path } from 'react-native-svg'
-import { OrcaLogo } from '../components/icons/OrcaLogo'
+import { PegolottiLogo } from '../components/icons/PegolottiLogo'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { colors, spacing, typography } from '../theme/mobile-theme'
@@ -48,10 +48,10 @@ export default function AboutScreen({
   return (
     <SettingsScreen title={t('settings.aboutScreen.title', 'About')} onBack={onBack}>
       <View style={styles.brand}>
-        <OrcaLogo size={28} />
-        <Text style={styles.brandName}>Orca</Text>
+        <PegolottiLogo size={28} />
+        <Text style={styles.brandName}>Pegolotti ADE</Text>
         <Text style={styles.brandSub}>
-          {t('settings.aboutScreen.tagline', 'Open-source agent IDE for 100x builders')}
+          {t('settings.aboutScreen.tagline', 'Mobile companion for your restaurant')}
         </Text>
       </View>
 

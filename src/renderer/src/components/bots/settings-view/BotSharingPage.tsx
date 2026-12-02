@@ -24,10 +24,12 @@ export function BotSharingGroup({
 }: {
   bot: Bot
   open: (page: BotSettingsPage) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { read } = useBotShareLink(bot.id, undefined, useOrcaCloudSignedOut())
+  const canPublish = useAppStore((state) => state.orcaProfileAuthStatus?.cloudSharing === 'publish')
+  const signedOut = useOrcaCloudSignedOut()
+  const { read } = useBotShareLink(bot.id, undefined, !canPublish || signedOut)
   const link = read.kind === 'read' ? read.link : undefined
   const updated = link?.updatedAt ? new Date(link.updatedAt) : null
   const detail =
@@ -38,7 +40,7 @@ export function BotSharingGroup({
             date: uiDateTimeFormat(SHORT_DATE, intlLocale).format(updated)
           })
         : undefined
-  return (
+  return canPublish ? (
     <SettingsInsetGroup>
       <SettingsInsetRow
         icon={link ? <Link2 /> : <Share2 />}
@@ -48,21 +50,23 @@ export function BotSharingGroup({
         onOpen={() => open('sharing')}
       />
     </SettingsInsetGroup>
-  )
+  ) : null
 }
 
-export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
-  const linkState = useBotShareLink(bot.id, undefined, useOrcaCloudSignedOut())
+export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element | null {
+  const canPublish = useAppStore((state) => state.orcaProfileAuthStatus?.cloudSharing === 'publish')
+  const signedOut = useOrcaCloudSignedOut()
+  const linkState = useBotShareLink(bot.id, undefined, !canPublish || signedOut)
   const { read, reread } = linkState
   const [sharing, setSharing] = useState(false)
-  return (
+  return canPublish ? (
     <>
       <BotShareLinkView bot={bot} read={read} reread={reread} onShare={() => setSharing(true)} />
       {sharing ? (
         <BotSharePreview bot={bot} linkState={linkState} onClose={() => setSharing(false)} />
       ) : null}
     </>
-  )
+  ) : null
 }
 
 function BotShareLinkView({

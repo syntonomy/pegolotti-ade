@@ -1,0 +1,62 @@
+import { useState } from 'react'
+import { ArrowUpRight } from 'lucide-react'
+import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
+import { Button } from '@/components/ui/button'
+import { useAppStore } from '@/store'
+
+export function PegolottiProductProposalAction({ uid }: { uid: string }) {
+  const profileId = useAppStore((state) => state.activeOrcaProfileId)
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const load = window.api?.pegolotti?.restaurantStore?.proposalReview
+  if (!load || !profileId) {
+    return null
+  }
+
+  async function openDecision(): Promise<void> {
+    if (!load || !profileId || pending) {
+      return
+    }
+    setPending(true)
+    setMessage(null)
+    try {
+      const review = await load(profileId, uid)
+      if (useAppStore.getState().activeOrcaProfileId !== profileId) {
+        return
+      }
+      if (!review || review.profileId !== profileId || review.uid !== uid) {
+        setMessage(
+          'Les preuves restent dans cette tâche. La référence catalogue exacte reste à vérifier.'
+        )
+        return
+      }
+      if (
+        !requestPegolottiNavigation({
+          destination: 'store',
+          focus: { profileId, productId: review.productId, proposalUid: uid }
+        })
+      ) {
+        setMessage('Mon magasin est indisponible dans cette fenêtre.')
+      }
+    } catch {
+      if (useAppStore.getState().activeOrcaProfileId === profileId) {
+        setMessage('La décision n’a pas pu être retrouvée.')
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <Button size="xs" variant="outline" disabled={pending} onClick={() => void openDecision()}>
+        <ArrowUpRight aria-hidden="true" /> Ouvrir la décision dans Mon magasin
+      </Button>
+      {message && (
+        <p className="text-xs text-muted-foreground" role="status">
+          {message}
+        </p>
+      )}
+    </div>
+  )
+}

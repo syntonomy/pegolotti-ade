@@ -46,6 +46,13 @@ function installationFor(agent: string, runtime: OrcaRuntimeService): ManagedRun
   return installation
 }
 
+export function ensureManagedAgentRuntime(
+  agent: ManagedAgentCliId,
+  runtime: OrcaRuntimeService
+): Promise<boolean> {
+  return installationFor(agent, runtime).ensureInstalled()
+}
+
 function acpInstallation(agent: string, runtime: OrcaRuntimeService): ManagedRuntimeInstallation {
   const spec = acpLaunchSpecFor(agent)
   if (!spec?.managedRuntime) {

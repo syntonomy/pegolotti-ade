@@ -13,6 +13,7 @@ import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import { admitSelfInitiatedTreeKill } from '../pty/process-retirement/own-chromium-tree-kill-guard'
+import { prefersManagedPegolottiCodex } from '../managed-agent-cli/managed-agent-cli-registry'
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from './credentials/codex-auth-identity'
@@ -310,13 +311,12 @@ export class CodexAccountService {
     }
     // Capture this login so a late abort cannot cancel a newer flow.
     let cancelThisLogin: (() => boolean) | null = null
-    const cancelForChannel = (): void => {
-      cancelThisLogin?.()
-    }
+    const cancelForChannel = () => cancelThisLogin?.()
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
       await runCodexLoginSession(managedHomePath, {
         wslCommand: 'wsl.exe',
+        preferManagedCodex: prefersManagedPegolottiCodex(this.store.getSettings()),
         spawn: ({ command, args, env, stdio }) => {
           assertWslDistroAllowed(command, args)
           return spawn(command, args, {

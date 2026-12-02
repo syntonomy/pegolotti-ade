@@ -67,6 +67,7 @@ import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencod
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { useUsageHostSettings } from './usage/use-usage-host-settings'
 import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 
 export function AccountsPane({
@@ -84,6 +85,7 @@ export function AccountsPane({
   wslHostDistro = null
 }: AccountsPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const guided = isPegolottiGuided(settings)
   const intlLocale = useIntlLocale()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const codexRateLimits = useAppStore((s) => s.rateLimits.codex)
@@ -358,6 +360,7 @@ export function AccountsPane({
   }
   // A desktop reads Grok/Cursor from its own files; the web client gets its server's meter.
   const readsOwnerGrokCursor = !isRemoteAccountScope || isWebClientLocation()
+  const codexSection = codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null
   const visibleSections = [
     !searchQuery || /opencode|devin|account/i.test(searchQuery) ? (
       <div key={accountOwnerKey} className="space-y-8">
@@ -372,7 +375,7 @@ export function AccountsPane({
       ? renderAccountsLocationSection(model, t)
       : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
-    codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
+    codexSection,
     matchesSettingsSearch(searchQuery, getAccountsGeminiSearchEntries())
       ? renderGeminiAccountsSection(model, t)
       : null,
@@ -416,7 +419,7 @@ export function AccountsPane({
     <div className="space-y-8">
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
       <AccountRenameDialog model={model} target={renameTarget} />
-      <SettingsSectionStack sections={visibleSections} />
+      <SettingsSectionStack sections={guided ? [codexSection] : visibleSections} />
     </div>
   )
 }

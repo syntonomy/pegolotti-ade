@@ -1,7 +1,10 @@
 import { findAutomationRepo } from '../../../shared/automations/ownership/automation-repo-target'
 import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type {
+  Automation,
+  AutomationAction
+} from '../../../shared/automations/automation-definition'
 import { getAutomationLegacyRepoId } from '../../../shared/automations/history/automation-run-identity'
 import {
   AUTOMATION_ORPHAN_ISSUES,
@@ -41,6 +44,7 @@ export type AutomationRepoRunTarget = {
 export type AutomationRunTargetResult =
   | AutomationRepoRunTarget
   | AutomationBotRunTarget
+  | { ok: true; action: AutomationAction }
   | ({ ok: false } & AutomationRunFailure)
 
 // Keep diagnoses distinct and stable: skip coalescing keys on exact error text.
@@ -112,7 +116,7 @@ function findLegacyAutomationRunContextStamp(
   automation: Automation,
   options: AutomationRunTargetOptions
 ): WorkspaceRunContext | null {
-  if (automation.runContext || automation.bot) {
+  if (automation.runContext || automation.bot || automation.action) {
     return null
   }
   const legacy = resolveLegacyAutomationRunTarget(store, automation)
@@ -170,6 +174,12 @@ export function resolveAutomationRunTarget(
   automation: Automation,
   options: AutomationRunTargetOptions = {}
 ): AutomationRunTargetResult {
+  if (automation.action) {
+    return automation.executionTargetType === 'local' &&
+      automation.schedulerOwner === 'local_host_service'
+      ? { ok: true, action: automation.action }
+      : { ok: false, ...automationRunFailure('targetUnavailable') }
+  }
   if (automation.bot) {
     return resolveBotAutomationRunTarget(store, automation.bot)
   }

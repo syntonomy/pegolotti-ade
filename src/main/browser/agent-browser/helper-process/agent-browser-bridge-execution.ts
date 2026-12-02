@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process'
+import { setTimeout as wait } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import {
+  AgentBrowserDaemonConnectionError,
   isCdpProxyRejectedError,
   isTabClosedTransportError,
   pageUnavailableMessageForSession
@@ -170,9 +172,27 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
     // A caller's own stdin (eval --stdin) cannot share the pipe with batch input.
     if (!execOptions.cliArgv && execOptions.stdinText === undefined) {
-      return this.runAgentBrowserRaw(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], {
+      const batchOptions = {
         ...execOptions,
         stdinText: agentBrowserBatchInput(commandArgs)
+      }
+      const runBatch = (): Promise<string> =>
+        this.runAgentBrowserRaw(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], batchOptions)
+      return runBatch().catch(async (error: unknown) => {
+        if (session.initialized || !(error instanceof AgentBrowserDaemonConnectionError)) {
+          throw error
+        }
+        await wait(250)
+        this.assertCommandAdmission()
+        if (
+          this.sessions.get(sessionName) !== session ||
+          !this.getWebContents(session.webContentsId)
+        ) {
+          throw this.createPageUnavailableError(sessionName)
+        }
+        assertRemoteCliBrowserAccess(session.webContentsId)
+        assertExpectedPageUrlForStep()
+        return runBatch()
       })
     }
     // Spreading large passthrough argv can exceed V8's argument limit.

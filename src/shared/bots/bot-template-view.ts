@@ -28,7 +28,24 @@ export const BOT_TEMPLATE_SKILL_LINES: Record<BotTemplateSkill, string> = {
   'spec-format': 'A one-page spec: problem, decision, scope, open questions.',
   'incident-timeline': 'Keep a timestamped timeline, then draft a blameless write-up.',
   'workspace-hygiene':
-    'When a workspace is done or abandoned, and what to check before removing it.'
+    'When a workspace is done or abandoned, and what to check before removing it.',
+  'pegolotti-connecter-fournisseur': 'Accompagner la connexion et le premier import dans le chat.',
+  'pegolotti-developper-connecteur': 'Intégrer un portail fournisseur et vérifier ses opérations.',
+  'pegolotti-consulter-factures': 'Retrouver et vérifier un PDF original avec ses pages.',
+  'pegolotti-consulter-commandes': 'Retrouver une commande, ses articles et leurs preuves.',
+  'pegolotti-suivre-fournisseurs': 'Suivre et relancer les relevés fournisseurs autorisés.',
+  'pegolotti-preparer-achats': 'Calculer et expliquer la préparation enregistrée dans Mon magasin.',
+  'pegolotti-preparer-conditions': 'Préparer les règles d’achat à partir des conditions déclarées.',
+  'pegolotti-consulter-stocks': 'Consulter le stock et les mouvements de l’article exact.',
+  'pegolotti-consulter-recettes': 'Consulter les portions, unités, preuves et coûts d’une fiche.',
+  'pegolotti-importer-uber-eats': 'Importer la carte Uber Eats à partir du lien du restaurant.',
+  'pegolotti-importer-deliveroo': 'Importer la carte Deliveroo à partir du lien du restaurant.',
+  'pegolotti-rechercher-fournisseurs':
+    'Rechercher et documenter des offres publiques pour les articles du magasin.',
+  'pegolotti-consulter-tresorerie': 'Consulter le budget déclaré et expliquer un reçu d’achat.',
+  'pegolotti-suivre-prix': 'Lire des prix observés et comparer des relevés du même produit.',
+  'pegolotti-rapprocher-produits':
+    'Comparer les références fournisseurs et citer les éléments vérifiables.'
 }
 
 /** A template event's name split into its trigger and what it does ("…: review it and post here"). */

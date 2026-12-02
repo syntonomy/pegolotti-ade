@@ -99,7 +99,7 @@ const TEXT_SIZE: Readonly<Record<string, string>> = {
 // Same tone vocabulary as components panels; colour only carries state.
 const TONE: Readonly<Record<string, string>> = {
   neutral: 'text-foreground',
-  accent: 'text-primary',
+  accent: 'text-primary-text',
   success: 'text-status-success',
   warning: 'text-status-warning-text',
   danger: 'text-destructive'

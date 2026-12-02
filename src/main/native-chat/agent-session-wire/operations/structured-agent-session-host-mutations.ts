@@ -14,6 +14,7 @@ import type {
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { InvoiceChatAttachmentAdmission } from '../../agent-session-attachments/pegolotti-invoice-attachment-proof'
 import { sendTellingAdmitted } from './structured-agent-session-message-admitted'
 import type {
   AgentSessionThreadGoalChange,
@@ -69,6 +70,8 @@ export function sendStructuredAgentSessionTurn(
     options?: Readonly<Record<string, string>>
     selection?: Readonly<Record<string, string>>
     usageLimitContinuationOfTurnItemId?: string
+    invoiceAttachmentGrantId?: string
+    resolveInvoiceChatAttachment?: () => InvoiceChatAttachmentAdmission['resolved']
     /** Client send RPCs set origin=client for recovery; host mail/continuations/launch sends omit it. */
     userSend?: true
     /** Host-origin personal text, including launch prompts; other agents carry from instead. */

@@ -38,6 +38,7 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -63,6 +64,7 @@ export function AppearancePane({
   warpThemes
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
+  const guided = isPegolottiGuided(settings)
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const appearanceAccordionDeepLink = useAppStore((state) => state.appearanceAccordionDeepLink)
   const clearAppearanceAccordionDeepLink = useAppStore(
@@ -101,9 +103,9 @@ export function AppearancePane({
   const interfaceSearchEntries = [
     { title: interfaceTitle },
     ...getThemeEntries(),
-    ...getCodeEditorThemeEntries(),
+    ...(guided ? [] : getCodeEditorThemeEntries()),
     ...getZoomEntries(),
-    ...getTypographyEntries(),
+    ...getTypographyEntries(guided),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
@@ -129,15 +131,15 @@ export function AppearancePane({
   ]
 
   const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)
-  const terminalMatches = matchesSettingsSearch(searchQuery, terminalSearchEntries)
-  const windowMatches = matchesSettingsSearch(searchQuery, windowSearchEntries)
+  const terminalMatches = !guided && matchesSettingsSearch(searchQuery, terminalSearchEntries)
+  const windowMatches = !guided && matchesSettingsSearch(searchQuery, windowSearchEntries)
   const interfaceLabelMatches = matchesSettingsSearch(searchQuery, { title: interfaceTitle })
   const terminalLabelMatches = matchesSettingsSearch(searchQuery, { title: terminalTitle })
   const windowLabelMatches = matchesSettingsSearch(searchQuery, {
     title: windowSidebarTitle,
     description: windowSidebarSummary
   })
-  const appIconMatches = matchesSettingsSearch(searchQuery, getAppIconEntries())
+  const appIconMatches = !guided && matchesSettingsSearch(searchQuery, getAppIconEntries())
 
   return (
     <>
@@ -151,6 +153,7 @@ export function AppearancePane({
             onRequestFontSuggestions={onRequestFontSuggestions}
             isDesktopMac={isDesktopMac}
             isDesktopWindows={isDesktopWindows}
+            guided={guided}
             forceVisiblePrimary={interfaceLabelMatches}
           />
         </SettingsGroup>

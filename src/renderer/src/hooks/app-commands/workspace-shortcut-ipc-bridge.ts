@@ -10,12 +10,17 @@ import { useAppStore } from '../../store/index'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
+import { readPegolottiWorkspaceToolsEnabled } from '@/app-shell/use-pegolotti-expert-mode'
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     window.api.ui.onOpenQuickOpen(() => {
       const store = useAppStore.getState()
-      if (store.activeView === 'terminal' && store.activeWorktreeId !== null) {
+      if (
+        readPegolottiWorkspaceToolsEnabled() &&
+        store.activeView === 'terminal' &&
+        store.activeWorktreeId !== null
+      ) {
         store.openModal('quick-open')
       }
     })
@@ -23,14 +28,15 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
 
   unsubs.push(
     window.api.ui.onToggleQuickCommandsMenu(() => {
-      window.dispatchEvent(new CustomEvent(TOGGLE_QUICK_COMMANDS_MENU_EVENT))
+      if (readPegolottiWorkspaceToolsEnabled()) {
+        window.dispatchEvent(new CustomEvent(TOGGLE_QUICK_COMMANDS_MENU_EVENT))
+      }
     })
   )
 
   unsubs.push(
     window.api.ui.onOpenNewWorkspace(() => {
-      const store = useAppStore.getState()
-      openNewWorkspaceFromShortcut(store)
+      openNewWorkspaceFromShortcut(useAppStore.getState())
     })
   )
 
@@ -38,7 +44,7 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
     unsubs.push(
       window.api.ui.onOpenWorkspaceBoard(() => {
         const store = useAppStore.getState()
-        if (store.activeView === 'settings') {
+        if (!readPegolottiWorkspaceToolsEnabled() || store.activeView === 'settings') {
           return
         }
         runBuiltInOrReplacement('workspace.openBoard', () => {
@@ -52,6 +58,9 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   if (window.api.ui.onToggleAgentDashboard) {
     unsubs.push(
       window.api.ui.onToggleAgentDashboard(() => {
+        if (!readPegolottiWorkspaceToolsEnabled()) {
+          return
+        }
         toggleAgentDashboardFromShortcut(useAppStore.getState(), () => {
           void window.api.dashboard.openPopout()
         })
@@ -62,7 +71,11 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   unsubs.push(
     window.api.ui.onOpenTasks(() => {
       const store = useAppStore.getState()
-      if (store.activeView === 'settings' || !store.repos.some((repo) => isGitRepoKind(repo))) {
+      if (
+        !readPegolottiWorkspaceToolsEnabled() ||
+        store.activeView === 'settings' ||
+        !store.repos.some((repo) => isGitRepoKind(repo))
+      ) {
         return
       }
       runBuiltInOrReplacement('view.tasks', () => store.openTaskPage())
@@ -71,6 +84,9 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
 
   unsubs.push(
     window.api.ui.onJumpToWorktreeIndex((index) => {
+      if (!readPegolottiWorkspaceToolsEnabled()) {
+        return
+      }
       const store = useAppStore.getState()
       // Route Cmd+J digits to palette recents because main already prevented their native input.
       if (store.activeModal === 'worktree-palette') {
@@ -95,6 +111,9 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
 
   unsubs.push(
     window.api.ui.onJumpToTabIndex((index) => {
+      if (!readPegolottiWorkspaceToolsEnabled()) {
+        return
+      }
       // Why: dropped while Cmd+J is open — never switch tabs behind the overlay.
       if (useAppStore.getState().activeModal === 'worktree-palette') {
         return
@@ -107,7 +126,11 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
     window.api.ui.onWorktreeHistoryNavigate((direction) => {
       const store = useAppStore.getState()
       // Why: mirror button visibility — worktree history nav is only meaningful in the terminal view, so no-op elsewhere.
-      if (store.activeView !== 'terminal' || !canNavigateWorktreeHistory(store)) {
+      if (
+        !readPegolottiWorkspaceToolsEnabled() ||
+        store.activeView !== 'terminal' ||
+        !canNavigateWorktreeHistory(store)
+      ) {
         return
       }
       if (direction === 'back') {
@@ -120,6 +143,9 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
 
   unsubs.push(
     window.api.ui.onToggleStatusBar(() => {
+      if (!readPegolottiWorkspaceToolsEnabled()) {
+        return
+      }
       const store = useAppStore.getState()
       store.setStatusBarVisible(!store.statusBarVisible)
     })

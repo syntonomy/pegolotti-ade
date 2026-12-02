@@ -317,7 +317,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
                         )}
                       </span>
                       {checked && (
-                        <Check className="size-3 shrink-0 text-primary" strokeWidth={3} />
+                        <Check className="size-3 shrink-0 text-primary-text" strokeWidth={3} />
                       )}
                     </CommandItem>
                   )

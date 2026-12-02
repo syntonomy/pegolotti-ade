@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import type { StoreApi } from 'zustand'
@@ -86,7 +87,7 @@ function stubCanvasTextMetrics() {
     webkitBackingStorePixelRatio: 1,
     measureText: (value: string) => ({ width: value.length * 8 })
   }
-  return vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+  return spyOnCanvas2D().mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Monaco only reads these metrics in this test.
     context as unknown as CanvasRenderingContext2D
   )

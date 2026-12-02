@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 2,
+  "execution": "data",
+  "id": "pegolotti-stocks",
+  "name": "Stocks",
+  "version": "1.0.0",
+  "description": "Registre des mouvements d’inventaire et capacités de stockage de Pegolotti.",
+  "engines": { "orca": ">=1.4.246" },
+  "capabilities": []
+}

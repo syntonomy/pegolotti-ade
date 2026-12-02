@@ -3,7 +3,9 @@ import { disposeCodexServerRequest } from '../prompts/codex-server-request-dispo
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import * as codexRewind from '../threads/codex-structured-rewind'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
-import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
+import { readCodexThreadId, readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { readRecord } from '../../app-server/codex-item-field-readers'
+import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 
 type EmitCodexEvent = (
   session: CodexSession,
@@ -46,6 +48,10 @@ export function deliverCodexNotification(
     return { accepted: true }
   }
   const threadId = readCodexThreadId(params) ?? session.threadId
+  const localDynamicToolOutput =
+    method === 'item/completed' && session.dynamicTool
+      ? issuedDynamicToolOutput(session.dynamicTool, threadId, params)
+      : undefined
   // Settle echoes in the translator, where replay-stable ordinals are assigned.
   return emit(session, {
     type: 'notification',
@@ -53,9 +59,29 @@ export function deliverCodexNotification(
     threadId,
     method,
     params,
+    ...(localDynamicToolOutput !== undefined ? { localDynamicToolOutput } : {}),
     ...(observedAt !== undefined ? { observedAt } : {}),
     ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
   })
+}
+
+function issuedDynamicToolOutput(
+  tool: NonNullable<CodexSession['dynamicTool']>,
+  threadId: string,
+  params: unknown
+): string | undefined {
+  const item = readCodexThreadItem(readRecord(params).item)
+  const turnId = readCodexTurnId(params)
+  if (
+    !turnId ||
+    item?.type !== 'dynamicToolCall' ||
+    item.namespace != null ||
+    typeof item.tool !== 'string' ||
+    item.success !== true
+  ) {
+    return undefined
+  }
+  return tool.readRespondedSuccess(threadId, turnId, item.id, item.tool)
 }
 
 export function deliverCodexServerRequest(
@@ -65,6 +91,9 @@ export function deliverCodexServerRequest(
   emit: EmitCodexEvent
 ): CodexJournalTranslationAdmission {
   if (!session) {
+    return { accepted: true }
+  }
+  if (session.dynamicTool?.accept(request)) {
     return { accepted: true }
   }
   const disposition = disposeCodexServerRequest(

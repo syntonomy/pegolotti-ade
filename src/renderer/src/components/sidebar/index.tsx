@@ -70,20 +70,26 @@ export const WORKTREE_SIDEBAR_RESIZE_HANDLE_LINE_CLASS_NAME =
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
   worktreeScrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
+  workspaceToolsOnly?: boolean
+  guidedWorkspaces?: boolean
 }
 
 function Sidebar({
   worktreeScrollOffsetRef,
-  worktreeScrollAnchorRef
+  worktreeScrollAnchorRef,
+  workspaceToolsOnly = false,
+  guidedWorkspaces = false
 }: SidebarProps): React.JSX.Element {
-  const sidebarOpen = useAppStore((s) => s.sidebarOpen)
+  const sidebarOpen = useAppStore((s) => guidedWorkspaces || s.sidebarOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth)
   const repos = useAppStore((s) => s.repos)
   const botsEnabled = useBotsEnabled()
   const startupWorktreeRefreshCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
   const settings = useAppStore((s) => s.settings)
-  const sidebarBody = useAppStore((s) => s.sidebarBody ?? 'workspaces')
+  const sidebarBody = useAppStore((s) =>
+    guidedWorkspaces ? 'workspaces' : (s.sidebarBody ?? 'workspaces')
+  )
   const showAgentDashboard = settings?.experimentalAgentDashboardPopout === true
   const agentDashboardDrawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
   const setAgentDashboardDrawerOpen = useAppStore((s) => s.setAgentDashboardDrawerOpen)
@@ -175,7 +181,8 @@ function Sidebar({
 
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
   // A collapsed sidebar takes no drops.
-  const botsShown = sidebarBody !== 'agents' && botsEnabled
+  const botsShown =
+    !guidedWorkspaces && !workspaceToolsOnly && sidebarBody !== 'agents' && botsEnabled
   // Projects folds only under Bots, so turning bots off always brings the list back.
   const projectsCollapsed = useAppStore(
     (s) => botsShown && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
@@ -196,12 +203,12 @@ function Sidebar({
           ref={sidebarRef}
           className="relative min-h-0 flex-shrink-0 bg-worktree-sidebar flex flex-col overflow-hidden"
           style={leftSidebarStyle}
-          {...dropHandlers}
+          {...(guidedWorkspaces ? {} : dropHandlers)}
         >
           {sidebarOpen && (
             <>
               <SidebarContentViewport>
-                <SidebarNav />
+                {!guidedWorkspaces && <SidebarNav workspaceToolsOnly={workspaceToolsOnly} />}
                 {/* This computer's bots and each paired server's; a web window lists its server's. */}
                 {!botsShown ? null : (
                   <SidebarBotsSplit projectsCollapsed={projectsCollapsed}>
@@ -214,30 +221,33 @@ function Sidebar({
                   activityOptionsTarget={setAgentOptionsTarget}
                   collapsible={botsShown}
                   projectsCollapseTarget={setProjectsCollapseTarget}
+                  guidedWorkspaces={guidedWorkspaces}
                 />
-                <SeveredTerminalDaemonBanner />
-                <StalledTerminalDaemonBanner />
-                <React.Suspense
-                  fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
-                >
-                  <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
-                    <SidebarAgentsList
-                      active={sidebarBody === 'agents'}
-                      readFilter={agentReadFilter}
-                      setReadFilter={setAgentReadFilter}
-                      groupBy={agentGroupBy}
-                      setGroupBy={setAgentGroupBy}
-                      query={agentQuery}
-                      setQuery={setAgentQuery}
-                      optionsTarget={agentOptionsTarget}
-                      badgeTarget={agentBadgeTarget}
-                      scrollTopRef={agentsScrollTopRef}
-                    />
-                  </ActivityThreadCollapseContext.Provider>
-                </React.Suspense>
+                {!guidedWorkspaces && <SeveredTerminalDaemonBanner />}
+                {!guidedWorkspaces && <StalledTerminalDaemonBanner />}
+                {!guidedWorkspaces && (
+                  <React.Suspense
+                    fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
+                  >
+                    <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
+                      <SidebarAgentsList
+                        active={sidebarBody === 'agents'}
+                        readFilter={agentReadFilter}
+                        setReadFilter={setAgentReadFilter}
+                        groupBy={agentGroupBy}
+                        setGroupBy={setAgentGroupBy}
+                        query={agentQuery}
+                        setQuery={setAgentQuery}
+                        optionsTarget={agentOptionsTarget}
+                        badgeTarget={agentBadgeTarget}
+                        scrollTopRef={agentsScrollTopRef}
+                      />
+                    </ActivityThreadCollapseContext.Provider>
+                  </React.Suspense>
+                )}
                 {sidebarBody !== 'agents' && (
                   <>
-                    {projectsCollapsed ? null : (
+                    {!guidedWorkspaces && !projectsCollapsed && (
                       <>
                         <LocalGitToolchainScanBanner />
                         <StartupWorktreeRefreshStatus />
@@ -255,28 +265,31 @@ function Sidebar({
                         onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
                         onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
                         projectsCollapseTarget={projectsCollapseTarget}
+                        guidedWorkspaces={guidedWorkspaces}
                       />
                     </SidebarProjectsListSlot>
-                    {projectsCollapsed ? null : <WslMovedProjectsSection />}
-                    {projectsCollapsed ? null : <HiddenProjectsSection />}
+                    {!guidedWorkspaces && !projectsCollapsed && <WslMovedProjectsSection />}
+                    {!guidedWorkspaces && !projectsCollapsed && <HiddenProjectsSection />}
                   </>
                 )}
               </SidebarContentViewport>
 
               {/* mt-auto keeps the toolbar at the bottom when both sections are folded and nothing grows. */}
-              <div className="relative mt-auto shrink-0">
-                <SetupScriptPromptCard />
+              {!guidedWorkspaces && (
+                <div className="relative mt-auto shrink-0">
+                  <SetupScriptPromptCard />
 
-                <SidebarToolbar
-                  workspaceBoardOpen={workspaceBoardOpen}
-                  workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
-                  onWorkspaceBoardToggle={toggleWorkspaceBoard}
-                />
-              </div>
+                  <SidebarToolbar
+                    workspaceBoardOpen={workspaceBoardOpen}
+                    workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
+                    onWorkspaceBoardToggle={toggleWorkspaceBoard}
+                  />
+                </div>
+              )}
             </>
           )}
 
-          {sidebarOpen && affordance.visible ? (
+          {!guidedWorkspaces && sidebarOpen && affordance.visible ? (
             <div
               className={cn(
                 'pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-1.5 rounded-md border bg-worktree-sidebar-accent/95 px-4 text-center text-worktree-sidebar-accent-foreground shadow-xs',

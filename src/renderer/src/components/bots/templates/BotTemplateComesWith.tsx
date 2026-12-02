@@ -117,7 +117,9 @@ export function BotTemplateComesWith({
           icon={<Clock className="size-4" />}
           title={schedule.when}
           line={schedule.what}
-          state={muted(t('bots.templates.stateOff', 'Off'))}
+          state={muted(
+            template.category === 'pegolotti' ? 'Désactivée' : t('bots.templates.stateOff', 'Off')
+          )}
         />
       ))}
       {template.events.map((event) => {

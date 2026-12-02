@@ -1,0 +1,232 @@
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem,
+  AgentJournalTurnLifecycle
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  agentSessionSendBodyFingerprint,
+  structuredAgentSessionMessageSendMutation
+} from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { SupplierOrderCatalogueCaseRef } from './supplier-order-catalogue-cases'
+
+export type SupplierOrderCatalogueReviewSession = {
+  botId: string
+  workspaceId: string
+  sessionId: string
+}
+
+export type SupplierOrderCatalogueCaseDelivery = SupplierOrderCatalogueReviewSession & {
+  ref: SupplierOrderCatalogueCaseRef
+  callerKey: string
+  operationId: string
+  retryOf?: string
+  fingerprint: string
+  body: AgentJournalMessageItem
+}
+
+export type SupplierOrderCatalogueRetryProof = {
+  turnItemId: string
+  turnId: string
+  fence: number
+  completedAt: number
+  publicationCallIds: readonly string[]
+}
+
+export type SupplierOrderCatalogueCaseDeliveryObservation =
+  | { kind: 'unobserved' | 'queued' | 'pending' | 'rejected' | 'authority-changed' }
+  | {
+      kind: 'turn'
+      turnItemId: string
+      clientMessageId: string
+      fence: number
+      turn: AgentJournalTurnLifecycle
+      retryProof?: SupplierOrderCatalogueRetryProof
+    }
+  | {
+      kind: 'uncertain'
+      reason: 'unread' | 'shared-turn' | 'payload-changed' | 'unattributed' | 'host-refused'
+    }
+
+type NativeJournal = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
+export type SupplierOrderCatalogueDeliveryHost = Pick<
+  StructuredAgentSessionHost,
+  'history' | 'send'
+> & {
+  journalReads(sessionId: string): Promise<Pick<NativeJournal, 'operationWindow' | 'operationSent'>>
+}
+
+function publicationCalls(
+  items: readonly AgentJournalRenderItem[],
+  turnItemId: string
+): string[] | null {
+  const calls = new Set<string>()
+  for (const { body, turnScope } of items) {
+    if (body.kind !== 'tool-call') {
+      continue
+    }
+    const tool = body.mcpIdentity?.tool ?? body.name
+    if (!/(?:^|[/:_])(?:conclure_examen_commande|proposer_rapprochement_produit)$/u.test(tool)) {
+      continue
+    }
+    if (turnScope?.kind === 'turn' && turnScope.turnItemId !== turnItemId) {
+      continue
+    }
+    if (
+      turnScope?.kind !== 'turn' ||
+      body.mcpIdentity ||
+      body.name !== 'conclure_examen_commande' ||
+      body.state !== 'failed' ||
+      body.endedAs !== undefined ||
+      !body.callId ||
+      calls.has(body.callId)
+    ) {
+      return null
+    }
+    calls.add(body.callId)
+  }
+  return [...calls]
+}
+
+export async function observeSupplierOrderCatalogueCaseDelivery(
+  host: Pick<SupplierOrderCatalogueDeliveryHost, 'history' | 'journalReads'>,
+  delivery: SupplierOrderCatalogueCaseDelivery,
+  proveRetry = false
+): Promise<SupplierOrderCatalogueCaseDeliveryObservation> {
+  try {
+    const { sessionId, operationId, fingerprint } = delivery
+    const history = await host.history({ sessionId, direction: 'tail' })
+    const queued = history.ok
+      ? history.page.queuedMessages?.find((item) => item.messageId === operationId)
+      : undefined
+    const journal = await host.journalReads(sessionId)
+    const { snapshot } = await journal.operationWindow({
+      operationIds: [operationId],
+      ...(proveRetry && { withoutToolOutput: true })
+    })
+    if (snapshot.sessionId !== sessionId) {
+      return { kind: 'uncertain', reason: 'unread' }
+    }
+    const submission =
+      snapshot.submissions.find((item) => item.clientMessageId === operationId) ??
+      snapshot.submissions.findLast((item) => item.queuedMessageId === operationId)
+    if (submission && submission.payloadFingerprint !== fingerprint) {
+      return { kind: 'uncertain', reason: 'payload-changed' }
+    }
+    const sent = structuredAgentSessionSendTurn(snapshot, {
+      clientMessageId: operationId,
+      fingerprint
+    })
+    if (sent.kind === 'turn' && submission) {
+      const { turn, itemId } = sent
+      const publicationCallIds = proveRetry ? publicationCalls(snapshot.items, itemId) : null
+      const retryProof =
+        proveRetry &&
+        turn.state === 'completed' &&
+        turn.outcome === 'success' &&
+        typeof turn.completedAt === 'number' &&
+        Number.isSafeInteger(turn.completedAt) &&
+        turn.completedAt > 0 &&
+        publicationCallIds !== null
+          ? {
+              turnItemId: itemId,
+              turnId: turn.turnId,
+              fence: submission.fence,
+              completedAt: turn.completedAt,
+              publicationCallIds
+            }
+          : undefined
+      return {
+        kind: 'turn',
+        turnItemId: itemId,
+        turn,
+        clientMessageId: submission.clientMessageId,
+        fence: submission.fence,
+        ...(retryProof && { retryProof })
+      }
+    }
+    if (sent.kind === 'refused') {
+      return { kind: 'rejected' }
+    }
+    if (sent.kind === 'pending') {
+      return submission?.dispatchState === 'unknown'
+        ? { kind: 'uncertain', reason: 'unattributed' }
+        : { kind: 'pending' }
+    }
+    if (sent.kind === 'shared' || sent.kind === 'edited' || sent.kind === 'none') {
+      return {
+        kind: 'uncertain',
+        reason:
+          sent.kind === 'shared'
+            ? 'shared-turn'
+            : sent.kind === 'edited'
+              ? 'payload-changed'
+              : 'unattributed'
+      }
+    }
+    if (queued) {
+      if (agentSessionSendBodyFingerprint(sessionId, queued.body) !== fingerprint) {
+        return { kind: 'uncertain', reason: 'payload-changed' }
+      }
+      return queued.state === 'waiting'
+        ? { kind: 'queued' }
+        : { kind: 'uncertain', reason: 'unattributed' }
+    }
+    if (!history.ok || (await journal.operationSent(operationId))) {
+      return { kind: 'uncertain', reason: 'unattributed' }
+    }
+    return { kind: 'unobserved' }
+  } catch {
+    return { kind: 'uncertain', reason: 'unread' }
+  }
+}
+
+export async function submitSupplierOrderCatalogueCaseDelivery(
+  host: SupplierOrderCatalogueDeliveryHost,
+  delivery: SupplierOrderCatalogueCaseDelivery,
+  expectedRuntimeFence: number,
+  isCurrent: () => boolean
+): Promise<SupplierOrderCatalogueCaseDeliveryObservation> {
+  if (!isCurrent()) {
+    return { kind: 'authority-changed' }
+  }
+  const observed = await observeSupplierOrderCatalogueCaseDelivery(host, delivery)
+  if (!isCurrent()) {
+    return { kind: 'authority-changed' }
+  }
+  if (observed.kind !== 'unobserved') {
+    return observed
+  }
+  const envelope = structuredAgentSessionMessageSendMutation({
+    sessionId: delivery.sessionId,
+    clientOperationId: delivery.operationId,
+    expectedRuntimeFence,
+    body: delivery.body,
+    delivery: 'queue-if-active'
+  })
+  try {
+    const sent = await host.send(
+      { callerKey: delivery.callerKey },
+      {
+        ...envelope,
+        beforeRun: () => {
+          if (!isCurrent()) {
+            throw new Error('L’autorisation du dossier a changé avant l’envoi.')
+          }
+        }
+      }
+    )
+    const settled = await observeSupplierOrderCatalogueCaseDelivery(host, delivery)
+    if (!isCurrent()) {
+      return { kind: 'authority-changed' }
+    }
+    return settled.kind !== 'unobserved'
+      ? settled
+      : sent.ok
+        ? { kind: 'pending' }
+        : { kind: 'uncertain', reason: 'host-refused' }
+  } catch {
+    return isCurrent() ? { kind: 'uncertain', reason: 'unread' } : { kind: 'authority-changed' }
+  }
+}

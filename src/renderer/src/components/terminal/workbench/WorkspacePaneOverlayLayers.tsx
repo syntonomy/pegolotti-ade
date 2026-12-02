@@ -5,6 +5,8 @@ import EmulatorPaneOverlayLayer from '../../emulator-pane/EmulatorPaneOverlayLay
 import StructuredAgentSessionPaneOverlayLayer from '../../native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer'
 import AiVaultSessionDropLayer from '../../tab-group/drag/AiVaultSessionDropLayer'
 import type { HiddenTerminalPrewarm } from '../../terminal-pane/controller/terminal-pane-types'
+import { useAppStore } from '@/store'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
 
 /** Share retained pane hosts across group-tree hosts so retention, parking and browser paint have one lifecycle owner. */
 export function WorkspacePaneOverlayLayers({
@@ -37,12 +39,14 @@ export function WorkspacePaneOverlayLayers({
   /** Floating overlays leave the toggle chord to the active workspace; duplicate listeners would both toggle. */
   ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element {
+  const guided = useAppStore((state) => isPegolottiGuided(state.settings))
+  const isTechnicalPaneVisible = isVisible && !guided
   return (
     <>
       <TerminalPaneOverlayLayer
         worktreeId={worktreeId}
         worktreePath={worktreePath}
-        isWorktreeActive={isVisible}
+        isWorktreeActive={isTechnicalPaneVisible}
         coldParkTerminalPanes={shouldColdParkTerminalPanes}
         isForceParked={isForceParked}
         shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
@@ -54,11 +58,14 @@ export function WorkspacePaneOverlayLayers({
       />
       <RetainedBrowserPaneOverlayLayer
         worktreeId={worktreeId}
-        isWorktreeActive={isVisible}
+        isWorktreeActive={isTechnicalPaneVisible}
         mountEligible={mountRetainedBrowserOverlay}
       />
       {mountEmulatorOverlay ? (
-        <EmulatorPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
+        <EmulatorPaneOverlayLayer
+          worktreeId={worktreeId}
+          isWorktreeActive={isTechnicalPaneVisible}
+        />
       ) : null}
       <StructuredAgentSessionPaneOverlayLayer
         worktreeId={worktreeId}

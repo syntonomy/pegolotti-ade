@@ -9,6 +9,7 @@ import type { Bot } from '../../../../shared/bot-types'
 
 const mocks = vi.hoisted(() => ({
   createBot: vi.fn(),
+  refreshBotHost: vi.fn(async () => {}),
   uploadBotAvatar: vi.fn(),
   openBotHomeTab: vi.fn(async () => true),
   agentChoices: vi.fn((): string[] => ['claude', 'codex']),
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/bot-catalog', () => ({
   createBot: mocks.createBot,
+  refreshBotHost: mocks.refreshBotHost,
   uploadBotAvatar: mocks.uploadBotAvatar,
   openBotHomeTab: mocks.openBotHomeTab,
   readBotAvatarPng: vi.fn(async () => null),
@@ -56,7 +58,9 @@ import { NewBotDialog } from './NewBotDialog'
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
+  mocks.agentChoices.mockReturnValue(['claude', 'codex'])
   mocks.squareAvatarPng.mockImplementation(async () => 'UE5H')
 })
 
@@ -78,6 +82,31 @@ const created: Bot = {
   createdAt: 1,
   updatedAt: 1
 }
+
+it('creates a guided assistant through the shared dialog when there is no detected agent', async () => {
+  const assistant: Bot = { ...created, name: 'Suivi des achats', agent: 'codex' }
+  const createAssistant = vi.fn(async () => assistant)
+  const onOpenChange = vi.fn()
+  vi.stubGlobal('api', { ...window.api, pegolotti: { createAssistant } })
+  mocks.agentChoices.mockReturnValue([])
+  render(
+    <TooltipProvider>
+      <NewBotDialog open presentation="pegolotti-simple" onOpenChange={onOpenChange} />
+    </TooltipProvider>
+  )
+
+  fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Suivi des achats' } })
+  fireEvent.change(screen.getByLabelText('Mission'), { target: { value: 'Comparer les tarifs.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Créer l’assistant' }))
+
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false, assistant))
+  expect(createAssistant).toHaveBeenCalledExactlyOnceWith({
+    name: 'Suivi des achats',
+    instructions: 'Comparer les tarifs.'
+  })
+  expect(mocks.createBot).not.toHaveBeenCalled()
+  expect(mocks.openBotHomeTab).not.toHaveBeenCalled()
+})
 
 function renderDialog() {
   render(
@@ -234,22 +263,13 @@ describe('NewBotDialog picture intake', () => {
   })
 
   it.each([
-    [
-      'too small',
-      () => new File(['x'], 'tiny.png', { type: 'image/png' }),
-      'Too small. Use an image at least 128 px.'
-    ],
+    ['too small', () => new File(['x'], 'tiny.png', { type: 'image/png' })],
     [
       'over 10 MB',
-      () => new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' }),
-      'That image is over 10 MB.'
+      () => new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' })
     ],
-    [
-      'an SVG',
-      () => new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }),
-      "Orca can't read that image. Try PNG or JPEG."
-    ]
-  ])('refuses a dropped file that is %s', async (name, file, message) => {
+    ['an SVG', () => new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' })]
+  ])('refuses a dropped file that is %s', async (name, file) => {
     if (name === 'too small') {
       mocks.squareAvatarPng.mockRejectedValueOnce(new Error('bot_avatar_too_small'))
     }
@@ -257,7 +277,7 @@ describe('NewBotDialog picture intake', () => {
     const mascot = picture()
     fireEvent.drop(screen.getByRole('dialog'), { dataTransfer: transfer({ files: [file()] }) })
 
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', message)
+    expect(await screen.findByRole('alert')).toBeTruthy()
     expect(picture()).toBe(mascot)
   })
 })

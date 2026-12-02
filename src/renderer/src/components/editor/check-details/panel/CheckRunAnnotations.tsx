@@ -59,7 +59,7 @@ export function CheckRunAnnotations({
                       'auto.components.editor.CheckRunDetailsPanel.5e2a9c3f88',
                       'Open file at this line'
                     )}
-                    className="group inline-flex min-w-0 items-center gap-1 break-all rounded font-mono text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="group inline-flex min-w-0 items-center gap-1 break-all rounded font-mono text-xs text-primary-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="min-w-0 break-all text-left">{locationLabel}</span>
                     <ExternalLink className="size-3 shrink-0 opacity-70" />

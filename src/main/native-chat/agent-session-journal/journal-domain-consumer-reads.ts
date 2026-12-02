@@ -16,6 +16,11 @@ import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-s
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
 import {
+  readJournalInvoiceAttachment,
+  type InvoiceChatAttachmentRead,
+  type ReadInvoiceChatAttachment
+} from './journal-invoice-attachment-read'
+import {
   readJournalDomainOperationWindow,
   type JournalOperationWindow,
   type JournalOperationWindowAnchors
@@ -51,6 +56,7 @@ export type JournalConsumerRead =
   /** Whether a send carries this id as its own or as the queued card it took. */
   | { kind: 'operation-sent'; operationId: string }
   | { kind: 'accepted-send-of-row'; itemId: string | null }
+  | { kind: 'invoice-chat-attachment'; request: InvoiceChatAttachmentRead }
   | { kind: 'first-submitted-prompt'; sinceMs: number }
 
 export type JournalConsumerReadResult =
@@ -71,6 +77,7 @@ export type JournalConsumerReadResult =
   | { kind: 'send-fingerprints'; sends: { clientMessageId: string; fingerprint: string }[] }
   | { kind: 'operation-sent'; sent: boolean }
   | { kind: 'accepted-send-of-row'; submission: AgentJournalSubmission | null }
+  | { kind: 'invoice-chat-attachment'; proof: ReadInvoiceChatAttachment | null }
   | { kind: 'first-submitted-prompt'; first: JournalFirstSubmittedPrompt }
 
 /** Consumer-specific populations never hydrate an unrelated conversation. */
@@ -78,6 +85,9 @@ export function readJournalDomainConsumer(
   scope: JournalSqlScope,
   operation: JournalConsumerRead
 ): JournalConsumerReadResult {
+  if (operation.kind === 'invoice-chat-attachment') {
+    return { kind: operation.kind, proof: readJournalInvoiceAttachment(scope, operation.request) }
+  }
   if (operation.kind === 'first-submitted-prompt') {
     return {
       kind: operation.kind,

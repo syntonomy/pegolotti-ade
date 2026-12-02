@@ -12,9 +12,7 @@ import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
 import { SkillFreshnessUpdateDialog } from '../components/skills/freshness/SkillFreshnessUpdateDialog'
-import { StarNagAgentValueMomentObserver } from '../components/star-nag/StarNagAgentValueMomentObserver'
 import { NativeChatResumeOnRestartModal } from '../components/native-chat-recovery/NativeChatResumeRuntimeModal'
-import { StarNagToastHost } from '../components/star-nag/StarNagToastHost'
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialog'
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
@@ -114,9 +112,10 @@ const OnboardingFlow = lazy(() => import('../components/onboarding/OnboardingFlo
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   floatingWorkspace: FloatingWorkspacePanelState
   onboardingGate: OnboardingGate
+  showWorkspaceTools?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { floatingWorkspace, onboardingGate } = props
+  const { floatingWorkspace, onboardingGate, showWorkspaceTools = true } = props
   // Memoized: subscribe so a language change still repaints its labels.
   useTranslation()
   const languageReady = useLanguageReadiness((state) => state.ready)
@@ -124,6 +123,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   usePreloadWorktreeJumpPalette()
   const activeView = useAppStore((s) => s.activeView)
   const activeModal = useAppStore((s) => s.activeModal)
+  const guidedWorkspaceComposer = useAppStore((s) => s.modalData?.preset === 'pegolotti-mission')
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
   const voiceEnabled = useAppStore(selectAppRootSurfaceVoiceEnabled)
   const petEnabled = useAppStore(selectAppRootSurfacePetEnabled)
@@ -143,7 +143,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
 
   return (
     <>
-      {floatingWorkspace.shouldMountPanel ? (
+      {showWorkspaceTools && floatingWorkspace.shouldMountPanel ? (
         <Suspense fallback={null}>
           <OverlayBoundary
             boundaryId="overlay.floating-workspace"
@@ -162,7 +162,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {statusBarVisible ? (
+      {showWorkspaceTools && statusBarVisible ? (
         <Suspense
           fallback={
             <div className="h-6 min-h-[24px] shrink-0 border-t border-border bg-[var(--bg-titlebar,var(--card))]" />
@@ -179,29 +179,30 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </Suspense>
       ) : null}
       {/* Keep Create in the entry bundle so a stale lazy chunk cannot strand users. */}
-      {activeModal === 'new-workspace-composer' ? (
+      {(showWorkspaceTools || guidedWorkspaceComposer) &&
+      activeModal === 'new-workspace-composer' ? (
         <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
           <NewWorkspaceComposerModal />
         </ModalBoundary>
       ) : null}
       <Suspense fallback={null}>
-        {shouldMountAddRepoDialog ? (
+        {showWorkspaceTools && shouldMountAddRepoDialog ? (
           <ModalBoundary boundaryId="modal.add-repo" resetKey={activeModal === 'add-repo'}>
             <AddRepoDialog />
           </ModalBoundary>
         ) : null}
         {/* Settings can add projects without Sidebar; host its handoff dialogs here too. */}
-        {activeModal === 'confirm-non-git-folder' ? (
+        {showWorkspaceTools && activeModal === 'confirm-non-git-folder' ? (
           <ModalBoundary boundaryId="modal.confirm-non-git-folder" resetKey>
             <NonGitFolderDialog />
           </ModalBoundary>
         ) : null}
-        {activeModal === 'confirm-add-project-from-folder' ? (
+        {showWorkspaceTools && activeModal === 'confirm-add-project-from-folder' ? (
           <ModalBoundary boundaryId="modal.confirm-add-project-from-folder" resetKey>
             <AddProjectFromFolderDialog />
           </ModalBoundary>
         ) : null}
-        {activeModal === 'project-added' ? (
+        {showWorkspaceTools && activeModal === 'project-added' ? (
           <ModalBoundary boundaryId="modal.project-added" resetKey>
             <ProjectAddedDialog />
           </ModalBoundary>
@@ -218,9 +219,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </ModalBoundary>
         ) : null}
         {/* Own store, not activeModal: another modal must never evict a running move. */}
-        <WslMoveDialogHost />
+        {showWorkspaceTools && <WslMoveDialogHost />}
         {/* Opened by toast, SSH host row and terminal pane. */}
-        {activeModal === 'node-dist-mirror' ? (
+        {showWorkspaceTools && activeModal === 'node-dist-mirror' ? (
           <ModalBoundary boundaryId="modal.node-dist-mirror" resetKey>
             <NodeDistMirrorDialog />
           </ModalBoundary>
@@ -235,7 +236,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       </Suspense>
       {/* Keep lazy root surfaces under the shared Radix Tooltip provider. */}
       <Suspense fallback={null}>
-        {mountedLazyModalIds.has('workspace-cleanup') ? (
+        {showWorkspaceTools && mountedLazyModalIds.has('workspace-cleanup') ? (
           <ModalBoundary
             boundaryId="modal.workspace-cleanup"
             resetKey={activeModal === 'workspace-cleanup'}
@@ -245,12 +246,12 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         ) : null}
       </Suspense>
       <Suspense fallback={null}>
-        {mountedLazyModalIds.has('quick-open') ? (
+        {showWorkspaceTools && mountedLazyModalIds.has('quick-open') ? (
           <ModalBoundary boundaryId="modal.quick-open" resetKey={activeModal === 'quick-open'}>
             <QuickOpen />
           </ModalBoundary>
         ) : null}
-        {mountedLazyModalIds.has('worktree-palette') ? (
+        {showWorkspaceTools && mountedLazyModalIds.has('worktree-palette') ? (
           <ModalBoundary
             boundaryId="modal.worktree-palette"
             resetKey={activeModal === 'worktree-palette'}
@@ -302,19 +303,17 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
         <NativeChatResumeOnRestartModal />
       </OverlayBoundary>
-      <OverlayBoundary boundaryId="overlay.star-nag-toast" resetKey={activeView}>
-        <StarNagToastHost />
-      </OverlayBoundary>
-      <StarNagAgentValueMomentObserver />
       <LanguagePackDiscoveryHost
         onboardingKnown={onboardingGate.onboarding !== null}
         onboardingVisible={onboardingGate.shouldRender}
       />
       <PluginInstallTrustDialogHost />
       {/* Mount once per session; the internal gate selects pre-telemetry users (telemetry-plan.md §First-launch experience). */}
-      <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
-        <TelemetryFirstLaunchSurface />
-      </OverlayBoundary>
+      {!window.api.pegolotti && (
+        <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
+          <TelemetryFirstLaunchSurface />
+        </OverlayBoundary>
+      )}
       <OverlayBoundary boundaryId="overlay.zoom" resetKey={activeView}>
         <ZoomOverlay />
       </OverlayBoundary>
@@ -324,7 +323,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <DeleteWorktreeDialog />
           </ModalBoundary>
         ) : null}
-        {activeModal === 'preserved-branch-review' ? (
+        {showWorkspaceTools && activeModal === 'preserved-branch-review' ? (
           <ModalBoundary boundaryId="modal.preserved-branch-review" resetKey>
             <PreservedBranchBatchReviewModal />
           </ModalBoundary>

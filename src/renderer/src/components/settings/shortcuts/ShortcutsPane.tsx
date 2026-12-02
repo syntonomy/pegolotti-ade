@@ -20,9 +20,11 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useKeybindingActionEditor } from './use-keybinding-action-editor'
 import { useShortcutRecorderFocus } from './use-shortcut-recorder-focus'
 import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
 
 export function ShortcutsPane(): React.JSX.Element {
   const t = useTranslate()
+  const pegolottiGuided = useAppStore((state) => isPegolottiGuided(state.settings))
   useTranslation()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const terminalShortcutPolicy = useAppStore(
@@ -78,6 +80,7 @@ export function ShortcutsPane(): React.JSX.Element {
           managedBrowserCreationEnabled,
           mobileEmulatorCreationEnabled,
           agentDashboardEnabled,
+          pegolottiGuided,
           settingsSearchQuery: searchQuery,
           shortcutQuery,
           shortcutFilter
@@ -91,6 +94,7 @@ export function ShortcutsPane(): React.JSX.Element {
       keybindings,
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
+      pegolottiGuided,
       platform,
       searchQuery,
       shortcutFilter,
@@ -141,7 +145,8 @@ export function ShortcutsPane(): React.JSX.Element {
     setRecordingActionId((current) => clearRecordingActionForShortcutMutation(current, actionId))
   }
 
-  const showPolicy = matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
+  const showPolicy =
+    !pegolottiGuided && matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden">
@@ -159,25 +164,29 @@ export function ShortcutsPane(): React.JSX.Element {
         <SettingsSubsectionHeader
           title={t('auto.components.settings.ShortcutsPane.9a3a3ca03d', 'Keyboard shortcuts')}
           description={
-            <>
-              {t(
-                'auto.components.settings.ShortcutsPane.38e86e206a',
-                'Customize shortcuts visually or edit'
-              )}{' '}
-              <span className="font-mono text-[11px]">
-                {keybindingSnapshot?.path ??
-                  t(
-                    'auto.components.settings.ShortcutsPane.d8c988dab4',
-                    '~/.orca/keybindings.json'
-                  )}
-              </span>{' '}
-              {t('auto.components.settings.ShortcutsPane.4b7ae34062', 'directly.')}
-            </>
+            pegolottiGuided ? undefined : (
+              <>
+                {t(
+                  'auto.components.settings.ShortcutsPane.38e86e206a',
+                  'Customize shortcuts visually or edit'
+                )}{' '}
+                <span className="font-mono text-[11px]">
+                  {keybindingSnapshot?.path ??
+                    t(
+                      'auto.components.settings.ShortcutsPane.d8c988dab4',
+                      '~/.orca/keybindings.json'
+                    )}
+                </span>{' '}
+                {t('auto.components.settings.ShortcutsPane.4b7ae34062', 'directly.')}
+              </>
+            )
           }
-          action={<KeybindingsFileActions />}
+          action={pegolottiGuided ? undefined : <KeybindingsFileActions />}
         />
 
-        <KeybindingFileDiagnostics diagnostics={keybindingSnapshot?.diagnostics ?? []} />
+        {pegolottiGuided ? null : (
+          <KeybindingFileDiagnostics diagnostics={keybindingSnapshot?.diagnostics ?? []} />
+        )}
 
         {/* Below xl, give the rail only content height and the list the remaining space; equal auto rows can overlap. */}
         <div className="grid min-h-0 flex-1 gap-6 max-xl:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]">

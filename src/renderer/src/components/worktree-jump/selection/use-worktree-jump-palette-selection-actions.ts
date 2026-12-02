@@ -5,6 +5,7 @@ import { useWorktreeJumpPaletteTaskSelection } from '../tasks/use-worktree-jump-
 import type { WorktreeJumpPaletteTaskSearch } from '../tasks/use-worktree-jump-palette-task-search'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import * as pegolottiNavigation from '@/app-shell/pegolotti-navigation-intent'
 import { activateBrowserPagePaletteResult } from '@/lib/browser/palette/browser-page-palette-activation'
 import { activateSimulatorTabPaletteResult } from '@/lib/simulator/tabs/simulator-tab-palette-activation'
 import { activateWorkspaceTabPaletteResult } from '@/lib/workspace/search/tabs/workspace-tab-palette-activation'
@@ -34,6 +35,10 @@ type WorktreeJumpPaletteSelectionActionsInput = WorktreeJumpPaletteStoreState &
   Pick<WorktreeJumpPaletteSelectionLifecycle, 'focusFallbackSurface' | 'requestBrowserFocus'> & {
     botScope: Pick<WorktreeJumpPaletteBotScope, 'selectAction'>
   }
+
+function workspaceMissingMessage(): string {
+  return translate('auto.components.WorktreeJumpPalette.2c38630a01', 'Workspace no longer exists')
+}
 
 export function useWorktreeJumpPaletteSelectionActions({
   visible,
@@ -69,9 +74,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       const executionHostId = getPaletteWorktreeExecutionHostId(worktree)
       const current = useAppStore.getState().getKnownWorktreeById(worktree.id, executionHostId)
       if (!current) {
-        toast.error(
-          translate('auto.components.WorktreeJumpPalette.2c38630a01', 'Workspace no longer exists')
-        )
+        toast.error(workspaceMissingMessage())
         return
       }
       const activation = activateAndRevealWorkspace(worktree.id, {
@@ -81,6 +84,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       if (!activation) {
         return
       }
+      pegolottiNavigation.requestPegolottiNavigation({ destination: 'workspaces' })
       recordFeatureInteraction('cmd-j-workspace-open')
       dismissForSelection()
       if (!queueWorkspaceActivationTerminalFocus(worktree.id, activation)) {
@@ -102,13 +106,11 @@ export function useWorktreeJumpPaletteSelectionActions({
                 'auto.components.WorktreeJumpPalette.d7d496a451',
                 'Browser page no longer exists'
               )
-            : translate(
-                'auto.components.WorktreeJumpPalette.2c38630a01',
-                'Workspace no longer exists'
-              )
+            : workspaceMissingMessage()
         )
         return
       }
+      pegolottiNavigation.requestPegolottiNavigation({ destination: 'workspaces' })
       recordFeatureInteraction('cmd-j-browser-page-open')
       dismissForSelection()
       requestBrowserFocus({ pageId: activation.pageId, target: activation.focusTarget })
@@ -128,13 +130,11 @@ export function useWorktreeJumpPaletteSelectionActions({
                 'auto.components.WorktreeJumpPalette.7726ce9970',
                 'Mobile emulator tab no longer exists'
               )
-            : translate(
-                'auto.components.WorktreeJumpPalette.2c38630a01',
-                'Workspace no longer exists'
-              )
+            : workspaceMissingMessage()
         )
         return
       }
+      pegolottiNavigation.requestPegolottiNavigation({ destination: 'workspaces' })
       dismissForSelection()
     },
     [dismissForSelection]
@@ -148,10 +148,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       if (activation.status === 'failed') {
         toast.error(
           activation.reason === 'missing-worktree'
-            ? translate(
-                'auto.components.WorktreeJumpPalette.2c38630a01',
-                'Workspace no longer exists'
-              )
+            ? workspaceMissingMessage()
             : translate(
                 'auto.components.WorktreeJumpPalette.workspaceTabMissing',
                 'Tab no longer exists'
@@ -159,6 +156,7 @@ export function useWorktreeJumpPaletteSelectionActions({
         )
         return
       }
+      pegolottiNavigation.requestPegolottiNavigation({ destination: 'workspaces' })
       dismissForSelection()
     },
     [dismissForSelection]
@@ -170,8 +168,12 @@ export function useWorktreeJumpPaletteSelectionActions({
         target.sectionId = result.targetSectionId
       }
       dismissForSelection()
-      openSettingsTarget(target)
-      openSettingsPage()
+      if (!pegolottiNavigation.requestPegolottiSettingsDestination(target.pane, 'palette')) {
+        openSettingsTarget(target)
+        if (!pegolottiNavigation.requestPegolottiNavigation({ destination: 'settings' })) {
+          openSettingsPage()
+        }
+      }
       recordFeatureInteraction('cmd-j-settings-open')
     },
     [dismissForSelection, openSettingsPage, openSettingsTarget, recordFeatureInteraction]
@@ -217,6 +219,7 @@ export function useWorktreeJumpPaletteSelectionActions({
   const handleSelectProjectTarget = useCallback(
     (result: CmdJProjectSearchResult) => {
       skipRestoreFocusRef.current = true
+      pegolottiNavigation.requestPegolottiNavigation({ destination: 'workspaces' })
       // Why switch: picking a project row explicitly asks to see it in the workspace list.
       useAppStore.getState().setSidebarBody('workspaces')
       revealSidebarRow(result.rowKey, { behavior: 'smooth', highlight: true })

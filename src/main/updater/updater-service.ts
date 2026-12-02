@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import desktopProduct from '../../../resources/pegolotti/product.json'
 import type {
   LinuxPackageInstallInstructions,
   UpdateCheckOptions,
@@ -14,7 +15,7 @@ import type { ReleaseBuildListOptions } from './releases/updater-release-build-c
 import { UpdaterSetup, type UpdaterSetupOptions } from './lifecycle/updater-setup'
 import type { UpdateInstallMode } from './lifecycle/updater-state'
 
-const updater = new UpdaterSetup()
+const updater = new UpdaterSetup(desktopProduct.releaseUpdates)
 
 export function resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
   return updater.resolveUpdateInstallMode(isServeMode)

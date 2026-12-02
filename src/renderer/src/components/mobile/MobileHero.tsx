@@ -133,12 +133,12 @@ export function HeroFlow({
                 </span>
               </div>
               <h2 className="mp-h2">
-                {t('auto.components.mobile.MobileHero.0d9b33299e', 'Download the app.')}
+                {t('auto.components.mobile.MobileHero.0d9b33299e', 'Get the compatible app.')}
               </h2>
               <p className="mp-lead-sm">
                 {t(
                   'auto.components.mobile.MobileHero.e75647ace0',
-                  "Scan this download QR with your phone's camera. Already have Orca Mobile? Continue to step 2 for the pairing QR."
+                  "Scan this QR code with your phone's camera to download the third-party companion app. If it's already installed, continue to pairing."
                 )}
               </p>
               <div className="mp-tab-toggle">

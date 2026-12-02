@@ -1,23 +1,10 @@
 import type { AgentMessageSender } from '../journal/agent-session-message-source'
-import type { OrchestrationPartyLocationResult } from '../../orchestration/orchestration-caller-status'
 import type { AgentSessionWorkspaceKind } from '../lifecycle/agent-session-record'
 import { workspaceKindForWorktreeId } from '../../agent-launch/contracts/workspace-launch-kind'
-
-export type StructuredSessionWorkspaceRemovedDetails = {
-  workspaceKind: AgentSessionWorkspaceKind
-}
-
-export function readStructuredSessionWorkspaceRemovedDetails(
-  value: unknown
-): StructuredSessionWorkspaceRemovedDetails | undefined {
-  if (value !== null && typeof value === 'object' && 'workspaceKind' in value) {
-    const { workspaceKind } = value
-    if (workspaceKind === 'folder' || workspaceKind === 'git-worktree') {
-      return { workspaceKind }
-    }
-  }
-  return undefined
-}
+import { exactSenderTarget, type Located } from './structured-session-exact-target'
+import { readStructuredSessionWorkspaceRemovedDetails } from './structured-session-workspace-removal-details'
+export type { StructuredSessionWorkspaceRemovedDetails } from './structured-session-workspace-removal-details'
+export { readStructuredSessionWorkspaceRemovedDetails }
 
 export type StructuredSessionOpenTarget = { sessionId: string; worktreeId: string; agent?: string }
 export type StructuredSessionOpenSource =
@@ -33,6 +20,8 @@ export type StructuredSessionOpenSource =
       messageIds: readonly string[]
       fallback?: StructuredSessionOpenTarget
       displayName?: string
+      /** Deep links may also require the workspace witnessed with this session. */
+      requireExactSession?: true | { worktreeId: string }
     }
 export type StructuredSessionOpenFailure = {
   reason: 'gone' | 'workspace-missing' | 'unknown' | 'unsupported' | 'unreachable'
@@ -49,7 +38,6 @@ export type StructuredSessionOpenResult =
   | { kind: 'failed'; failure: StructuredSessionOpenFailure }
   | { kind: 'superseded' }
 
-type Located = OrchestrationPartyLocationResult | StructuredSessionOpenFailure
 export type StructuredSessionOpenDeps = {
   locate: (address: string, messageIds: readonly string[]) => Promise<Located>
   /** A sender's lookup that may also open a closed worker's conversation; older hosts lack it. */
@@ -128,6 +116,13 @@ export async function resolveStructuredSessionOpenSource(
       }
     }
   }
+  if (
+    source.kind === 'sender' &&
+    source.requireExactSession &&
+    (found.location.kind !== 'chat' || !exactSenderTarget(source, found.location))
+  ) {
+    return { kind: 'failed', failure: { reason: 'gone', beforeEffects: true } }
+  }
   if (found.location.kind === 'terminal') {
     const { handle, environmentId } = found.location
     return { kind: 'terminal', handle, ...(environmentId ? { environmentId } : {}) }
@@ -190,7 +185,9 @@ export async function openStructuredAgentSession(
   }
   const resolved = await resolveStructuredSessionOpenSource(
     source,
-    source.kind === 'sender' && deps.open ? openingOrLocating(deps.open, deps.locate) : deps.locate
+    source.kind === 'sender' && !source.requireExactSession && deps.open
+      ? openingOrLocating(deps.open, deps.locate)
+      : deps.locate
   )
   if (!current()) {
     return { kind: 'superseded' }
@@ -270,6 +267,13 @@ export async function openStructuredAgentSession(
         }
         if ('reason' in reply) {
           return { kind: 'failed', failure: failure(reply) }
+        }
+        if (
+          source.kind === 'sender' &&
+          source.requireExactSession &&
+          !exactSenderTarget(source, reply)
+        ) {
+          return { kind: 'failed', failure: { reason: 'gone', beforeEffects: false } }
         }
         revealed = true
         target = reply

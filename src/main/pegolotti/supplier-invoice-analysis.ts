@@ -1,0 +1,289 @@
+import { randomUUID } from 'node:crypto'
+import {
+  isPegolottiLiveSupplierId,
+  type PegolottiInvoiceAnalysis,
+  type PegolottiLiveSupplierId,
+  type PegolottiSupplierId
+} from '../../shared/pegolotti'
+import type {
+  PegolottiInvoiceAnalysisActivity,
+  PegolottiInvoiceLocalRead
+} from '../../shared/pegolotti-invoice-analysis-activity'
+import type { PegolottiInvoiceReviewDiagnostic } from '../../shared/pegolotti-invoice-review'
+import { PdfTextExtractionError, pdfTextViaWorker } from '../google/google-pdf-text-client'
+import { hasUnknownInvoiceColumns, parseSupplierInvoice } from './supplier-invoice-parser'
+import type { ManualSupplierInvoicePdf } from './manual-supplier-invoices'
+import type { SupplierStorage } from './supplier-storage'
+import type { PegolottiLogReporter } from './pegolotti-logs'
+import { invoiceReconstructionDigest } from './supplier-invoice-reconstruction-proof'
+import type { SupplierInvoiceAnalysisFailure } from './supplier-invoice-analysis-backlog'
+
+const batchSize = 12
+const maxAnalysisText = 250_000
+type InvoiceStorage = Pick<
+  SupplierStorage,
+  | 'importManualInvoices'
+  | 'invoice'
+  | 'pendingInvoiceIds'
+  | 'parkInvoiceAnalysis'
+  | 'reconcileRestaurantPurchases'
+  | 'saveInvoiceAnalysis'
+>
+
+export async function analyseSupplierInvoicePdf(
+  supplierId: PegolottiLiveSupplierId,
+  pdf: Uint8Array,
+  parseInvoice: typeof parseSupplierInvoice,
+  headers: readonly string[]
+): Promise<{
+  analysis: PegolottiInvoiceAnalysis
+  layoutDrift: boolean
+  pages: number
+  localRead: PegolottiInvoiceLocalRead
+  diagnostic?: PegolottiInvoiceReviewDiagnostic
+}> {
+  const started = performance.now()
+  const reading = await pdfTextViaWorker(new Uint8Array(pdf)).catch((error: unknown) => {
+    if (error instanceof PdfTextExtractionError) {
+      return error
+    }
+    throw error
+  })
+  const localRead = {
+    durationMs: Math.round(performance.now() - started),
+    completedAt: new Date().toISOString()
+  }
+  if (reading instanceof PdfTextExtractionError) {
+    return {
+      analysis: parseInvoice(supplierId, ''),
+      layoutDrift: false,
+      pages: 0,
+      localRead,
+      diagnostic: reading.reason === 'read-failed' ? 'reader-failure' : reading.reason
+    }
+  }
+  const { text, pages, textPageCount } = reading
+  const noText = pages > 0 && textPageCount === 0
+  if (text.length <= maxAnalysisText) {
+    const analysis = parseInvoice(supplierId, text)
+    const layoutDrift = hasUnknownInvoiceColumns(supplierId, text, analysis, headers)
+    const diagnostic = noText
+      ? 'no-text'
+      : layoutDrift || (textPageCount > 0 && analysis.status === 'unavailable')
+        ? 'unrecognized-format'
+        : undefined
+    return {
+      analysis,
+      layoutDrift,
+      pages,
+      localRead,
+      ...(diagnostic && { diagnostic })
+    }
+  }
+  const end = text.lastIndexOf('\n', maxAnalysisText)
+  const analysis = parseInvoice(supplierId, text.slice(0, Math.max(0, end)))
+  return {
+    analysis: analysis.status === 'complete' ? { ...analysis, status: 'partial' } : analysis,
+    layoutDrift: false,
+    pages,
+    localRead,
+    ...(noText && { diagnostic: 'no-text' })
+  }
+}
+
+export class SupplierInvoiceAnalysisQueue {
+  private readonly pending = new Set<PegolottiLiveSupplierId>()
+  private activity: PegolottiInvoiceAnalysisActivity | null = null
+  private lifetime = new AbortController()
+  private running = false
+  private started = false
+
+  constructor(
+    private readonly storage: InvoiceStorage,
+    private readonly onSupplierChange?: (supplierId: PegolottiSupplierId) => void,
+    private readonly report?: PegolottiLogReporter,
+    private readonly parseInvoice = parseSupplierInvoice,
+    private readonly readHeaders: (id: PegolottiLiveSupplierId) => readonly string[] = () => [],
+    private readonly onActivityChange?: (activity: PegolottiInvoiceAnalysisActivity | null) => void
+  ) {}
+
+  readActivity(): PegolottiInvoiceAnalysisActivity | null {
+    return this.activity
+  }
+
+  isBusy(supplierId: PegolottiLiveSupplierId): boolean {
+    return this.pending.has(supplierId) || this.activity?.supplierId === supplierId
+  }
+
+  private setActivity(activity: PegolottiInvoiceAnalysisActivity | null): void {
+    if (this.activity === activity) {
+      return
+    }
+    this.activity = activity
+    try {
+      this.onActivityChange?.(activity)
+    } catch {
+      // An activity observer can disconnect while the queue is running.
+    }
+  }
+
+  start(supplierIds: readonly PegolottiSupplierId[]): void {
+    if (this.started) {
+      return
+    }
+    this.started = true
+    if (this.lifetime.signal.aborted) {
+      this.lifetime = new AbortController()
+    }
+    for (const id of supplierIds) {
+      this.enqueue(id)
+    }
+  }
+
+  stop(): void {
+    this.started = false
+    this.lifetime.abort()
+    this.pending.clear()
+    this.setActivity(null)
+  }
+
+  importManualInvoices(
+    supplierId: PegolottiLiveSupplierId,
+    invoices: readonly ManualSupplierInvoicePdf[],
+    expectedAccountKey?: string | null
+  ) {
+    const result = this.storage.importManualInvoices(supplierId, invoices, expectedAccountKey)
+    if (result.imported) {
+      this.onSupplierChange?.(supplierId)
+    }
+    if (invoices.length) {
+      this.enqueue(supplierId)
+    }
+    return result
+  }
+
+  enqueue(supplierId: PegolottiSupplierId): void {
+    if (isPegolottiLiveSupplierId(supplierId) && !this.lifetime.signal.aborted) {
+      this.pending.add(supplierId)
+      this.pump()
+    }
+  }
+
+  private pump(): void {
+    const { signal } = this.lifetime
+    if (this.running || !this.pending.size || signal.aborted) {
+      return
+    }
+    this.running = true
+    void Promise.resolve()
+      .then(() => this.drain(signal))
+      .finally(() => {
+        this.running = false
+        this.pump()
+      })
+  }
+
+  private async drain(signal: AbortSignal): Promise<void> {
+    for (const supplierId of this.pending) {
+      if (signal.aborted) {
+        return
+      }
+      this.pending.delete(supplierId)
+      let saved = false
+      let attempted: Omit<SupplierInvoiceAnalysisFailure, 'failedAt'> | undefined
+      try {
+        const invoiceIds = this.storage.pendingInvoiceIds(supplierId, batchSize)
+        if (!invoiceIds.length) {
+          continue
+        }
+        const batch = {
+          batchId: randomUUID(),
+          supplierId,
+          startedAt: new Date().toISOString(),
+          total: invoiceIds.length
+        }
+        let completed = 0
+        this.setActivity({ ...batch, completed })
+        for (const invoiceId of invoiceIds) {
+          if (signal.aborted) {
+            return
+          }
+          const headers = this.readHeaders(supplierId)
+          attempted = {
+            invoiceId,
+            parserProfile: headers.length ? JSON.stringify(headers) : null,
+            stage: 'document'
+          }
+          const { pdf, title } = this.storage.invoice(invoiceId, supplierId, true)
+          const sourceHash = invoiceReconstructionDigest(pdf)
+          attempted.sourceHash = sourceHash
+          attempted.stage = 'reader'
+          this.setActivity({ ...batch, completed, currentDocument: { invoiceId, title } })
+          const { analysis, layoutDrift, localRead } = await analyseSupplierInvoicePdf(
+            supplierId,
+            pdf,
+            this.parseInvoice,
+            headers
+          )
+          if (signal.aborted) {
+            return
+          }
+          if (JSON.stringify(headers) !== JSON.stringify(this.readHeaders(supplierId))) {
+            this.pending.add(supplierId)
+            break
+          }
+          attempted.stage = 'publication'
+          this.storage.saveInvoiceAnalysis(supplierId, invoiceId, analysis, sourceHash, localRead)
+          attempted = undefined
+          saved = true
+          completed += 1
+          this.setActivity({ ...batch, completed })
+          if (layoutDrift) {
+            this.report?.({
+              code: 'incompatible-response',
+              operation: 'invoice-analysis',
+              supplierId,
+              invoiceId
+            })
+          } else if (analysis.status !== 'complete') {
+            this.report?.({
+              code: 'invoice-unreadable',
+              operation: 'invoice-analysis',
+              supplierId,
+              invoiceId
+            })
+          }
+          this.onSupplierChange?.(supplierId)
+        }
+        if (invoiceIds.length === batchSize) {
+          this.pending.add(supplierId)
+        }
+      } catch {
+        this.report?.({ code: 'operation-failed', operation: 'invoice-analysis', supplierId })
+        if (!signal.aborted && attempted) {
+          try {
+            if (
+              this.storage.parkInvoiceAnalysis(supplierId, {
+                ...attempted,
+                failedAt: new Date().toISOString()
+              })
+            ) {
+              this.onSupplierChange?.(supplierId)
+            }
+          } catch {
+            // A storage outage can also prevent persisting the failure.
+          }
+        }
+        // Operational failures leave the remaining originals queued for the next start or import.
+      } finally {
+        this.setActivity(null)
+        if (saved) {
+          this.storage.reconcileRestaurantPurchases(supplierId, 'invoice-analysis')
+          if (!signal.aborted) {
+            this.onSupplierChange?.(supplierId)
+          }
+        }
+      }
+    }
+  }
+}

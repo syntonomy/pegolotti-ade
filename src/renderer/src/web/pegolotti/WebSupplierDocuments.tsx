@@ -1,0 +1,238 @@
+import { useEffect, useRef, useState } from 'react'
+import { FileText, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { PegolottiRecords } from '@/components/pegolotti/PegolottiRecords'
+import { formatPegolottiDate } from '@/components/pegolotti/pegolotti-format'
+import type {
+  PegolottiInvoice,
+  PegolottiLiveSupplierId,
+  PegolottiPrice,
+  PegolottiSupplierDirectoryEntry
+} from '../../../../shared/pegolotti'
+import type { WebRuntimeClient } from '../runtime/client/web-runtime-client'
+import { downloadSupplierInvoice } from './supplier-invoice-download'
+import { useSupplierWebRecords, type SupplierWebView } from './use-supplier-web-records'
+
+function searchable(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+}
+
+function useWebInvoice(client: WebRuntimeClient, supplierId: PegolottiLiveSupplierId) {
+  const [file, setFile] = useState<{ id: string; url: string } | null>(null)
+  const [opening, setOpening] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const inFlight = useRef<AbortController | null>(null)
+
+  useEffect(() => () => inFlight.current?.abort(), [client])
+  useEffect(() => {
+    if (file) {
+      return () => URL.revokeObjectURL(file.url)
+    }
+    return undefined
+  }, [file])
+
+  const open = (id: string): void => {
+    if (inFlight.current) {
+      return
+    }
+    const controller = new AbortController()
+    inFlight.current = controller
+    setOpening(id)
+    setError(null)
+    setFile(null)
+    void downloadSupplierInvoice(client, supplierId, id, controller.signal)
+      .then(({ pdf }) => {
+        if (!controller.signal.aborted) {
+          setFile({ id, url: URL.createObjectURL(pdf) })
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setError('Le PDF est indisponible. Réessayez depuis cette facture.')
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          inFlight.current = null
+          setOpening(null)
+        }
+      })
+  }
+  return { file, opening, error, open }
+}
+
+export default function WebSupplierDocuments({
+  client,
+  view,
+  suppliers,
+  initialSupplierId
+}: {
+  client: WebRuntimeClient
+  view: SupplierWebView
+  suppliers: readonly PegolottiSupplierDirectoryEntry[]
+  initialSupplierId?: PegolottiLiveSupplierId
+}): React.JSX.Element {
+  const [supplierId, setSupplierId] = useState(initialSupplierId)
+  const supplier = suppliers.find((entry) => entry.id === supplierId) ?? suppliers[0]
+  return (
+    <section className="@container/pego mx-auto w-full max-w-2xl space-y-4 p-4 sm:p-6">
+      {supplier && (
+        <>
+          <Select
+            value={supplier.id}
+            onValueChange={(id) => {
+              const entry = suppliers.find((supplier) => supplier.id === id)
+              if (entry) {
+                setSupplierId(entry.id)
+              }
+            }}
+          >
+            <SelectTrigger aria-label="Fournisseur" className="min-h-11">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {suppliers.map(({ id, name }) => (
+                <SelectItem key={id} value={id}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <SupplierDocuments key={supplier.id} supplier={supplier} client={client} view={view} />
+        </>
+      )}
+    </section>
+  )
+}
+
+function SupplierDocuments({
+  client,
+  view,
+  supplier
+}: {
+  client: WebRuntimeClient
+  view: SupplierWebView
+  supplier: PegolottiSupplierDirectoryEntry
+}): React.JSX.Element {
+  const { id: supplierId } = supplier
+  const { page, error, loading, refresh, loadMore } = useSupplierWebRecords(client, supplierId)
+  const [query, setQuery] = useState('')
+  const invoiceFile = useWebInvoice(client, supplierId)
+  const search = searchable(query.trim())
+  const prices: PegolottiPrice[] = (page?.prices ?? [])
+    .filter((price) => searchable(`${price.name} ${price.reference}`).includes(search))
+    .map((price) => ({ ...price, supplierId }))
+  const invoices: PegolottiInvoice[] = (page?.invoices ?? []).map((invoice) => ({
+    ...invoice,
+    supplierId
+  }))
+  const next = view === 'prices' ? page?.nextPriceOffset : page?.nextInvoiceOffset
+
+  function renderInvoiceAction(invoice: PegolottiInvoice): React.JSX.Element {
+    if (invoiceFile.file?.id === invoice.id) {
+      return (
+        <Button asChild variant="outline" className="min-h-11">
+          <a href={invoiceFile.file.url} target="_blank" rel="noopener noreferrer">
+            Ouvrir le PDF
+            <span className="sr-only"> de la facture {invoice.number}</span>
+          </a>
+        </Button>
+      )
+    }
+    return (
+      <Button
+        variant="outline"
+        className="min-h-11"
+        disabled={invoiceFile.opening !== null}
+        onClick={() => invoiceFile.open(invoice.id)}
+        aria-label={`Préparer le PDF de la facture ${invoice.number}`}
+      >
+        {invoiceFile.opening === invoice.id ? <LoadingSpinner /> : <FileText aria-hidden="true" />}
+        PDF
+      </Button>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold">
+            {view === 'prices' ? 'Suivi des prix' : 'Factures'} · {supplier.name}
+          </h1>
+          {page?.lastSyncedAt ? (
+            <p className="text-sm text-muted-foreground">
+              Dernière collecte le{' '}
+              <time dateTime={page.lastSyncedAt}>{formatPegolottiDate(page.lastSyncedAt)}</time>
+            </p>
+          ) : null}
+        </div>
+        <Button
+          variant="outline"
+          size="icon"
+          className="min-h-11 min-w-11"
+          aria-label="Actualiser"
+          disabled={loading}
+          onClick={refresh}
+        >
+          {loading ? <LoadingSpinner /> : <RefreshCw aria-hidden="true" />}
+        </Button>
+      </div>
+      {page && view === 'prices' ? (
+        <Input
+          type="search"
+          className="min-h-11 text-base"
+          aria-label="Rechercher un prix par produit ou référence"
+          placeholder="Produit ou référence"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          Impossible de lire les données de ce fournisseur. Vérifiez que Pegolotti est ouvert sur
+          l’ordinateur, puis actualisez.
+        </p>
+      ) : null}
+      {!page && loading ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Chargement…
+        </p>
+      ) : null}
+      {page ? (
+        <PegolottiRecords
+          view={view}
+          suppliers={[supplier]}
+          prices={prices}
+          invoices={invoices}
+          openInvoice={invoiceFile.open}
+          openingInvoice={invoiceFile.opening}
+          invoiceError={invoiceFile.error}
+          renderInvoiceAction={renderInvoiceAction}
+        />
+      ) : null}
+      {next != null ? (
+        <Button
+          variant="outline"
+          className="min-h-11 w-full"
+          disabled={loading}
+          onClick={() => loadMore(view, next)}
+        >
+          {view === 'prices' ? 'Charger plus de prix' : 'Charger plus de factures'}
+        </Button>
+      ) : null}
+    </div>
+  )
+}

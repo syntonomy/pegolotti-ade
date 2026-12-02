@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { rmSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { newBotRecord } from '../../bots/bot-new-record'
 
 const { loadUserSshConfigMock, sshConfigHostsToTargetsMock } = vi.hoisted(() => ({
   loadUserSshConfigMock: vi.fn(),
@@ -54,6 +55,73 @@ describe('Store', () => {
   afterEach(async () => {
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('restores only the main assistant after bots were switched off in a desktop profile', async () => {
+    let store = createStore()
+    const main = {
+      ...newBotRecord({ name: 'Assistant Pegolotti', agent: 'codex', permissionMode: 'ask' }, 1),
+      id: 'principal',
+      folder: 'assistant',
+      folderWorkspaceId: 'assistant-workspace',
+      pegolottiManagedRole: 'main-assistant' as const,
+      pegolottiBullaysReadAccess: true,
+      chatSessionId: 'discussion',
+      paused: true,
+      tidyUp: { on: true }
+    }
+    const optional = {
+      ...newBotRecord({ name: 'Achats', agent: 'codex' }, 1),
+      id: 'achats',
+      folder: 'achats',
+      folderWorkspaceId: 'achats-workspace'
+    }
+    store.saveBot(main)
+    store.saveBot(optional)
+    const { id } = store.createAutomation({
+      name: 'Relever les prix',
+      prompt: 'Relever les prix',
+      agentId: 'codex',
+      projectId: '',
+      bot: { botId: 'principal', runsIn: 'new', resultsTo: 'chat' },
+      workspaceMode: 'existing',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: Date.UTC(2026, 10, 1)
+    })
+    await store.updateSettingsAndFlush({ botsEnabled: false })
+    await closeTestStores()
+
+    store = createStore({ storageAuthority: 'runtime' })
+    expect(store.getSettings().botsEnabled).toBe(false)
+    expect(store.getBots().find((bot) => bot.id === 'principal')?.paused).toBe(true)
+    expect(store.getBots().find((bot) => bot.id === 'achats')?.paused).toBe(false)
+    await closeTestStores()
+
+    store = createStore({ pegolottiDesktop: true })
+    expect(store.getSettings().botsEnabled).toBe(true)
+    expect(store.getBots().find((bot) => bot.id === 'principal')).toMatchObject({
+      id: 'principal',
+      chatSessionId: 'discussion',
+      folderWorkspaceId: 'assistant-workspace',
+      paused: false,
+      permissionMode: 'ask',
+      pegolottiConnectorReadAccess: { bullays: true },
+      tidyUp: { on: false }
+    })
+    expect(store.getBots().find((bot) => bot.id === 'achats')?.paused).toBe(true)
+    expect(store.listAutomations().find((automation) => automation.id === id)).toMatchObject({
+      enabled: false,
+      prompt: 'Relever les prix'
+    })
+    expect((await store.updateSettingsAndFlush({ botsEnabled: false })).botsEnabled).toBe(true)
+    store.saveBot(optional)
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    store = createStore({ pegolottiDesktop: true })
+    expect(store.getBots().find((bot) => bot.id === 'achats')?.paused).toBe(false)
+    expect(store.getBots().find((bot) => bot.id === 'principal')?.chatSessionId).toBe('discussion')
   })
 
   it('saves a pasted workspace directory with leading spaces as the absolute path it names', async () => {

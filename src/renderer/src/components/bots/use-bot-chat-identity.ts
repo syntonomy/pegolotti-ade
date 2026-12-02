@@ -12,6 +12,8 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botOwnsChatSession } from '../../../../shared/bots/bot-chat-identity'
 import { selectFolderWorkspaceOnHost } from '../../store/folder-workspaces/folder-workspace-record-index'
+import { isProtectedPegolottiAssistant } from '../../../../shared/bots-switch'
+import pegolottiMark from '../pegolotti/shell/pegolotti-mark.png'
 
 export type BotChatIdentity = {
   showName?: boolean
@@ -57,7 +59,9 @@ export function useBotChatOwner(
 ) {
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(props.tabId)
   const turnBot = useBotChatIdentity(ownerWorktreeId, props.sessionId, props.target)
-  const src = useBotAvatarSrc(turnBot ?? NO_BOT_AVATAR)
+  const managed = turnBot && isProtectedPegolottiAssistant(turnBot, Boolean(window.api?.pegolotti))
+  const avatar = useBotAvatarSrc((!managed && turnBot) || NO_BOT_AVATAR)
+  const src = managed ? pegolottiMark : avatar
   // Keyed on what it shows, not the Bot object: a re-read bot is a new object, and a new identity here
   // would re-render every mounted row of the chat.
   const name = turnBot?.name ?? null

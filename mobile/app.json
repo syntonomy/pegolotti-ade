@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "Orca",
-    "slug": "orca-mobile",
+    "name": "Pegolotti ADE",
+    "slug": "pegolotti-ade-mobile",
     "version": "0.0.67",
     "orientation": "default",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/pegolotti-icon.png",
     "userInterfaceStyle": "automatic",
-    "scheme": "orca",
+    "scheme": ["pegolotti-ade-mobile", "orca"],
     "newArchEnabled": true,
     "locales": {
       "en": "./locales/en.json",
@@ -22,20 +22,20 @@
       "de": "./locales/de.json"
     },
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/pegolotti-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#111111"
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.stably.orca.mobile",
+      "bundleIdentifier": "com.pegolotti.ade.mobile",
       "buildNumber": "1",
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
-        "NSLocalNetworkUsageDescription": "Orca connects to the desktop app on your LAN.",
-        "NSMicrophoneUsageDescription": "Allow Orca to use your microphone for voice dictation, transcribed on this phone or on your paired computer.",
-        "NSPhotoLibraryUsageDescription": "Allow Orca to attach photos from your library to a terminal session on your paired desktop.",
-        "NSPhotoLibraryAddUsageDescription": "Allow Orca to save images from your sessions to Photos.",
+        "NSLocalNetworkUsageDescription": "Pegolotti ADE connects to the desktop app on your local network.",
+        "NSMicrophoneUsageDescription": "Allow Pegolotti ADE to use your microphone for voice dictation, transcribed on this phone or on your paired computer.",
+        "NSPhotoLibraryUsageDescription": "Allow Pegolotti ADE to attach photos from your library to a session on your paired desktop.",
+        "NSPhotoLibraryAddUsageDescription": "Allow Pegolotti ADE to save images from your sessions to Photos.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true,
           "NSExceptionDomains": {
@@ -83,7 +83,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/pegolotti-icon.png",
         "backgroundColor": "#111111"
       },
       "usesCleartextTraffic": true,
@@ -94,9 +94,8 @@
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT"
       ],
-      "package": "dev.orca.app",
-      "versionCode": 31,
-      "googleServicesFile": "./google-services.json"
+      "package": "com.pegolotti.ade.mobile",
+      "versionCode": 31
     },
     "plugins": [
       "expo-router",
@@ -127,22 +126,22 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
+          "image": "./assets/pegolotti-icon.png",
           "backgroundColor": "#111111"
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Orca to use the camera for QR code scanning.",
-          "microphonePermission": "Allow Orca to use your microphone for voice dictation sent to your paired desktop for transcription.",
+          "cameraPermission": "Allow Pegolotti ADE to use the camera for QR code scanning.",
+          "microphonePermission": "Allow Pegolotti ADE to use your microphone for voice dictation sent to your paired desktop for transcription.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Orca to attach photos from your library to a terminal session on your paired desktop."
+          "photosPermission": "Allow Pegolotti ADE to attach photos from your library to a session on your paired desktop."
         }
       ],
       [

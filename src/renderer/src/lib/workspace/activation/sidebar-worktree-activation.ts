@@ -9,6 +9,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { EphemeralVmWorkspaceLifecycleResult } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { ephemeralVmFailureFromError } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { readPegolottiWorkspaceToolsEnabled } from '@/app-shell/use-pegolotti-expert-mode'
 
 /** Coded failures render through the catalog; a thrown IPC error only has its message. */
 async function settleLifecycleCall(
@@ -30,6 +31,9 @@ export async function activateWorktreeFromSidebar(
   if (workspaceScope?.type === 'folder') {
     activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
       navigationIntent: 'user-open',
+      ...(typeof window !== 'undefined' && !readPegolottiWorkspaceToolsEnabled()
+        ? { providesInitialSurface: true }
+        : {}),
       ...options,
       ...(executionHostId ? { executionHostId } : {})
     })

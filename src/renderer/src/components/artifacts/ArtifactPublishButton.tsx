@@ -43,7 +43,8 @@ export function ArtifactPublishButton({
       open: boolean
       onOpenChange: (open: boolean) => void
     }
-)): React.JSX.Element {
+)): React.JSX.Element | null {
+  const canPublish = useAppStore((state) => state.orcaProfileAuthStatus?.cloudSharing === 'publish')
   const t = useTranslate()
   const [ownOpen, setOwnOpen] = useState(false)
   const open = controlledOpen ?? ownOpen
@@ -57,17 +58,16 @@ export function ArtifactPublishButton({
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const settings = useAppStore((state) => state.settings)
-  const signedIn = authStatus?.state === 'connected'
+  const signedIn = canPublish && authStatus?.state === 'connected'
   const sharingEnabled = settings?.artifactSharingEnabled === true
-  const accountKey =
-    authStatus?.state === 'connected'
-      ? JSON.stringify([
-          authStatus.activeProfileId,
-          authStatus.cloud?.userId ?? null,
-          authStatus.cloud?.cloudProfileId ?? null,
-          authStatus.cloud?.activeOrgId ?? null
-        ])
-      : null
+  const accountKey = signedIn
+    ? JSON.stringify([
+        authStatus.activeProfileId,
+        authStatus.cloud?.userId ?? null,
+        authStatus.cloud?.cloudProfileId ?? null,
+        authStatus.cloud?.activeOrgId ?? null
+      ])
+    : null
   const lookupKey = accountKey ? JSON.stringify([accountKey, sourceKey]) : null
   const currentLookup = linkLookup?.key === lookupKey ? linkLookup : null
   const checkingLink =
@@ -123,6 +123,9 @@ export function ArtifactPublishButton({
     openSettingsPage()
   }
 
+  if (!canPublish) {
+    return null
+  }
   const label = t('auto.components.artifacts.ArtifactPublishButton.a4a49da6af', 'Share as artifact')
   return (
     <Popover open={open} onOpenChange={(nextOpen) => !busy && setOpen(nextOpen)}>

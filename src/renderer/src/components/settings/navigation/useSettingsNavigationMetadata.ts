@@ -46,9 +46,21 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
 
 // Share Settings/Cmd+J visibility without Settings pane UI imports; an architecture test enforces this boundary.
-// Share Settings/Cmd+J visibility without Settings pane UI imports; an architecture test enforces this boundary.
+
+export const GUIDED_SETTINGS_SECTIONS: ReadonlySet<string> = new Set([
+  'general',
+  'accounts',
+  'appearance',
+  'notifications',
+  'shortcuts',
+  'privacy',
+  'mobile',
+  'automations'
+])
 
 export function buildSettingsNavigationMetadata(
   {
@@ -64,6 +76,9 @@ export function buildSettingsNavigationMetadata(
     mobileEmulatorCreationEnabled = !isWebClient,
     isDev = import.meta.env.DEV,
     isLinearConnected = false,
+    isPegolotti = false,
+    pegolottiGuided = false,
+    cloudSharing,
     repos,
     bots = [],
     projectGroups,
@@ -81,6 +96,9 @@ export function buildSettingsNavigationMetadata(
     mobileEmulatorCreationEnabled?: boolean
     isDev?: boolean
     isLinearConnected?: boolean
+    isPegolotti?: boolean
+    pegolottiGuided?: boolean
+    cloudSharing?: SettingsNavigationBuildOptions['cloudSharing']
     projectGroups?: readonly ProjectGroupSettingsEntry[]
     repos: readonly Repo[]
     bots?: readonly Bot[]
@@ -118,6 +136,9 @@ export function buildSettingsNavigationMetadata(
     mobileEmulatorCreationEnabled,
     isDev,
     isLinearConnected,
+    isPegolotti,
+    pegolottiGuided,
+    cloudSharing,
     repos,
     bots,
     projectGroups,
@@ -135,7 +156,12 @@ export function buildSettingsNavigationMetadata(
     // Directly above Projects, as bots sit above the projects in the sidebar.
     ...buildBotSettingsSections(options),
     ...buildProjectSettingsSections(options, reposById, t)
-  ]
+  ].filter(({ id }) => {
+    if (isPegolotti && !desktopProduct.upstreamPromotions && id === 'setup-guide') {
+      return false
+    }
+    return !pegolottiGuided || GUIDED_SETTINGS_SECTIONS.has(id)
+  })
 }
 
 export function useSettingsNavigationMetadata(): SettingsNavSection[] {
@@ -148,6 +174,9 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
   const bots = useBots(botsEnabled)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStore((state) => state.settings)
+  const isPegolotti = Boolean(window.api?.pegolotti)
+  const cloudSharing = useAppStore((state) => state.orcaProfileAuthStatus?.cloudSharing)
+  const pegolottiGuided = isPegolottiGuided(settings)
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] = useAppStore(
     useShallow((state) => {
       const policy = getClientCreationActionPolicy(state, state.activeWorktreeId)
@@ -207,6 +236,9 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
           mobileEmulatorCreationEnabled,
           isDev: import.meta.env.DEV,
           isLinearConnected,
+          isPegolotti,
+          cloudSharing,
+          pegolottiGuided,
           repos,
           bots,
           projectGroups,
@@ -230,6 +262,9 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       isLinearConnected,
+      isPegolotti,
+      cloudSharing,
+      pegolottiGuided,
       repos,
       bots,
       projectGroups,

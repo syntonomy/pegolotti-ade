@@ -148,6 +148,15 @@ export type UISlicePreferences = {
 }
 
 export type UISliceSurfaces = {
+  pegolottiAgentsView: {
+    profileId: string
+    tab: 'list' | 'world'
+    actorId: string | null
+  } | null
+  setPegolottiAgentsView: (
+    profileId: string,
+    update: { tab: 'list' | 'world' } | { actorId: string | null }
+  ) => void
   workspacePortScan: { key: string; result: WorkspacePortScanResult } | null
   workspacePortScansByKey: Record<string, WorkspacePortScanResult>
   workspacePortScanRefreshing: boolean

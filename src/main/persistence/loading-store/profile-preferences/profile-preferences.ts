@@ -42,6 +42,7 @@ type ProfilePreferencesRuntime = Pick<
   | 'githubCacheRows'
   | 'githubCacheWriteListeners'
   | 'profileMaintenancePending'
+  | 'pegolottiDesktop'
   | 'quitFlushStarted'
   | 'writesFrozen'
   | 'protectedSecrets'
@@ -66,6 +67,10 @@ export class ProfilePreferences {
 
   getSettings(): GlobalSettings {
     return this[profilePreferencesContext].runtime.state.settings
+  }
+
+  isPegolottiDesktopProfile(): boolean {
+    return this[profilePreferencesContext].runtime.pegolottiDesktop
   }
 
   onSettingsChanged(
@@ -96,13 +101,17 @@ export class ProfilePreferences {
   }
 
   async updateSettingsAndFlush(
-    updates: Partial<GlobalSettings>,
+    update: Partial<GlobalSettings> | ((current: GlobalSettings) => Partial<GlobalSettings>),
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): Promise<GlobalSettings> {
     const { runtime } = this[profilePreferencesContext]
     let changedUpdates: Partial<GlobalSettings> = {}
     await runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
+      const updates = typeof update === 'function' ? update(this.getSettings()) : update
+      if (Object.keys(updates).length === 0) {
+        return { value: undefined, persist: false }
+      }
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
       const updateKeys = new Set(Object.keys(updates))
@@ -258,6 +267,7 @@ export function getSettingsMutationOperations(
 ): SettingsMutationOperations {
   return {
     state: owner[profilePreferencesContext].runtime.state,
+    pegolottiDesktop: owner.isPegolottiDesktopProfile(),
     bumpLocalWorktreeScanGeneration,
     removeRetainedBlob: (slot) =>
       owner[profilePreferencesContext].runtime.protectedSecrets.removeRetainedBlob(slot),

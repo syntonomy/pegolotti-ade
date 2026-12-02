@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 2,
+  "execution": "data",
+  "id": "pegolotti-preparation",
+  "name": "Préparation de commande",
+  "version": "1.0.0",
+  "description": "Brouillon d’achat, répartition par fournisseur et préparation des paniers avec l’Agent Achats.",
+  "engines": { "orca": ">=1.4.246" },
+  "capabilities": []
+}

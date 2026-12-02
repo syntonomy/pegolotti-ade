@@ -63,13 +63,15 @@ export function AutomationRunIdentityCell({
 }
 
 export function AutomationRunResultCell({
-  status
+  status,
+  label
 }: {
   status: AutomationRunStatus
+  label?: string
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 justify-start">
-      <AutomationRunStatusLabel status={status} />
+      <AutomationRunStatusLabel status={status} label={label} />
     </div>
   )
 }

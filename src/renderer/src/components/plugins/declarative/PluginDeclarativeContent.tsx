@@ -65,7 +65,7 @@ export function PluginDeclarativeKeyValue({
           <dd
             data-tone={item.tone ?? 'neutral'}
             data-code={item.code === true}
-            className="m-0 min-w-0 break-words text-foreground data-[code=true]:font-mono data-[code=true]:text-xs data-[tone=accent]:text-primary data-[tone=danger]:text-destructive data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text"
+            className="m-0 min-w-0 break-words text-foreground data-[code=true]:font-mono data-[code=true]:text-xs data-[tone=accent]:text-primary-text data-[tone=danger]:text-destructive data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text"
           >
             {item.value === null ? (
               <span className="text-muted-foreground">–</span>

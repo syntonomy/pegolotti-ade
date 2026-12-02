@@ -54,6 +54,6 @@ export async function exactNameLateCollision(
     return error
   }
   return new WorktreeCreateExactNameTakenError(
-    `Branch "${args.branchName}" appeared before Orca could create it. Nothing was created.`
+    `Branch "${args.branchName}" was created by another process. Choose a different branch name.`
   )
 }

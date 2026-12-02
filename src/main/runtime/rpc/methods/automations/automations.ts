@@ -69,6 +69,15 @@ function refuseFromLookAround(callerSessionId: string | undefined, context: RpcC
   }
 }
 
+function requireSupplierAutomationOwner(context: RpcContext, automationId?: string): void {
+  if (context.caller?.kind === 'desktop' && !context.plugin) {
+    return
+  }
+  if (automationId === undefined || context.runtime.showAutomation(automationId).action) {
+    throw new InvalidArgumentError('Configurez la collecte depuis Pegolotti ADE.')
+  }
+}
+
 export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.list',
@@ -110,6 +119,9 @@ export const AUTOMATION_METHODS = [
     params: AutomationCreate,
     handler: async ({ callerSessionId, runsInDefault, waitInCallerChat, ...params }, context) => {
       refuseFromLookAround(callerSessionId, context)
+      if (params.action) {
+        requireSupplierAutomationOwner(context)
+      }
       const caller = chatOfCaller(callerSessionId, context)
       const bot =
         params.bot && (runsInDefault || (waitInCallerChat && params.once))
@@ -136,6 +148,7 @@ export const AUTOMATION_METHODS = [
     params: AutomationUpdate,
     handler: async (params, context) => {
       refuseFromLookAround(params.callerSessionId, context)
+      requireSupplierAutomationOwner(context, params.id)
       const automation = await context.runtime.updateAutomation(params.id, params.updates, {
         expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
         destination: params.destination,
@@ -150,23 +163,28 @@ export const AUTOMATION_METHODS = [
     name: 'automation.delete',
     permission: 'workspace',
     params: AutomationId,
-    handler: (params, context) =>
-      deleteAutomationRecordingCancelledWait(
+    handler: (params, context) => {
+      requireSupplierAutomationOwner(context, params.id)
+      return deleteAutomationRecordingCancelledWait(
         context.runtime,
         params.id,
         mutationOwner(params.id, params.expectedOwner, context)
       )
+    }
   }),
   defineMethod({
     name: 'automation.runNow',
     permission: 'workspace',
     params: AutomationId,
-    handler: async (params, context) => ({
-      run: await context.runtime.runAutomationNow(
-        params.id,
-        mutationOwner(params.id, params.expectedOwner, context)
-      )
-    })
+    handler: async (params, context) => {
+      requireSupplierAutomationOwner(context, params.id)
+      return {
+        run: await context.runtime.runAutomationNow(
+          params.id,
+          mutationOwner(params.id, params.expectedOwner, context)
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'automation.runs',

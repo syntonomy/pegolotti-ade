@@ -14,6 +14,8 @@ export type GpuFallbackEnvironment = {
 
 export type WindowsGpuFallbackEnvironment = GpuFallbackEnvironment & { platform: 'win32' }
 
+export type PegolottiWebGlMode = 'hardware-compatible' | 'software'
+
 export type GpuFallbackMarker = {
   schemeVersion: number
   engagedAt: number
@@ -22,6 +24,7 @@ export type GpuFallbackMarker = {
   appVersion: string
   electronVersion: string
   platform: 'win32'
+  webGlMode?: PegolottiWebGlMode
 }
 
 function markerPath(userDataPath: string): string {
@@ -31,7 +34,7 @@ function markerPath(userDataPath: string): string {
 export function readGpuFallbackMarker(userDataPath: string): GpuFallbackMarker | null {
   try {
     const parsed = JSON.parse(readFileSync(markerPath(userDataPath), 'utf-8')) as Partial<
-      Record<keyof GpuFallbackMarker, unknown>
+      Record<keyof GpuFallbackMarker | 'softwareWebGl', unknown>
     >
     if (parsed.schemeVersion !== GPU_FALLBACK_SCHEME_VERSION) {
       return null
@@ -48,6 +51,12 @@ export function readGpuFallbackMarker(userDataPath: string): GpuFallbackMarker |
     ) {
       return null
     }
+    const webGlMode =
+      parsed.webGlMode === 'hardware-compatible' || parsed.webGlMode === 'software'
+        ? parsed.webGlMode
+        : parsed.softwareWebGl === true
+          ? 'software'
+          : undefined
     return {
       schemeVersion: GPU_FALLBACK_SCHEME_VERSION,
       engagedAt: parsed.engagedAt,
@@ -55,7 +64,8 @@ export function readGpuFallbackMarker(userDataPath: string): GpuFallbackMarker |
       userConfirmed: parsed.userConfirmed,
       appVersion: parsed.appVersion,
       electronVersion: parsed.electronVersion,
-      platform: parsed.platform
+      platform: parsed.platform,
+      ...(parsed.userConfirmed && webGlMode ? { webGlMode } : {})
     }
   } catch {}
   return null
@@ -63,7 +73,7 @@ export function readGpuFallbackMarker(userDataPath: string): GpuFallbackMarker |
 
 export function writeGpuFallbackMarker(
   userDataPath: string,
-  info: { engagedAt: number; crashesInWindow: number; userConfirmed: boolean },
+  info: Pick<GpuFallbackMarker, 'engagedAt' | 'crashesInWindow' | 'userConfirmed' | 'webGlMode'>,
   environment: WindowsGpuFallbackEnvironment
 ): void {
   const marker: GpuFallbackMarker = {
@@ -73,7 +83,8 @@ export function writeGpuFallbackMarker(
     userConfirmed: info.userConfirmed,
     appVersion: environment.appVersion,
     electronVersion: environment.electronVersion,
-    platform: 'win32'
+    platform: 'win32',
+    ...(info.userConfirmed && info.webGlMode ? { webGlMode: info.webGlMode } : {})
   }
   writeFileSync(markerPath(userDataPath), JSON.stringify(marker))
 }

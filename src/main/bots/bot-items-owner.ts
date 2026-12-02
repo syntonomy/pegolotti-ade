@@ -32,6 +32,7 @@ export type BotItemOwnerStatusInput = {
   to: BotItemStatus
   reason?: string
   comment?: string
+  expectedVersion?: number
 }
 
 export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
@@ -225,6 +226,9 @@ export class BotItemsOwner extends BotItemsWrites {
     now: number
   ): BotItemOwnerOutcome {
     const item = this.requireItem(uid)
+    if (input.expectedVersion !== undefined && item.version !== input.expectedVersion) {
+      throw new BotItemError('item_changed', 'The item changed before its status could be saved.')
+    }
     const comment = input.comment?.trim()
       ? this.writeOwnerComment(item, input.comment, actor, now)
       : null

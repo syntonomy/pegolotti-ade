@@ -96,7 +96,7 @@ export function NativeChatQuestionSteps({
                 value0: i + 1
               })}
           </span>
-          {answered[i] ? <Check className="size-3 text-primary" strokeWidth={3} /> : null}
+          {answered[i] ? <Check className="size-3 text-primary-text" strokeWidth={3} /> : null}
         </button>
       ))}
     </div>

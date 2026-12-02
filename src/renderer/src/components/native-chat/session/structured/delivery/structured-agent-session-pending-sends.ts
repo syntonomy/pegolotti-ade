@@ -12,6 +12,7 @@ export type StructuredAgentSessionPendingSend = {
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
   usageLimitContinuationOfTurnItemId?: string
+  invoiceAttachmentGrantId?: string
   /** Only sending is live work; settled content stays until the host records it or the chat closes. */
   phase: 'sending' | 'recorded' | 'unconfirmed'
   /** A read past this acknowledgement supersedes the echo even when its row is off-page. */

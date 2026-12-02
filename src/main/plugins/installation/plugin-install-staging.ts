@@ -144,6 +144,7 @@ export async function installStagedPluginTree(input: {
   resolvedCommit: string | null
   identity: PluginInstallIdentity
   release?: PluginCatalogRelease
+  expectedContentHash?: string
   /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
   repairCorruptedVersion?: boolean
   blockedPluginReason?: (pluginKey: string) => string | null
@@ -160,6 +161,9 @@ export async function installStagedPluginTree(input: {
   })
   if (!sourceInspection.ok) {
     return sourceInspection
+  }
+  if (input.expectedContentHash && sourceInspection.contentHash !== input.expectedContentHash) {
+    return { ok: false, error: 'plugin content does not match the reviewed package' }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {

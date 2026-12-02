@@ -34,12 +34,14 @@ export function AutomationRunStatusDot({
 export function AutomationRunStatusLabel({
   status,
   pill = false,
-  className
+  className,
+  label
 }: {
   status: AutomationRunStatus
   /** A soft-tinted pill for the run page header. */
   pill?: boolean
   className?: string
+  label?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const tone = getToneForAutomationRunStatus(status)
@@ -54,7 +56,7 @@ export function AutomationRunStatusLabel({
       )}
     >
       <AutomationRunStatusDot status={status} />
-      {getAutomationRunStatusLabel(status, t)}
+      {label ?? getAutomationRunStatusLabel(status, t)}
     </span>
   )
 }

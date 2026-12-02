@@ -3,13 +3,12 @@ import type {
   PairingGetEndpointsParams,
   PairingProvisionRelayParams
 } from '../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
-import { callerScopeOf, devicePrincipalOf } from './pairing/device-principal'
+import { callerScopeOf, devicePrincipalOf, injectDeviceScope } from './pairing/device-principal'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
 import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
-import type { RpcRequest, RpcResponse } from '../core'
-import type { WebSocketTransport } from '../transports/websocket/ws-transport'
-import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcRequest } from '../core'
+import { isPegolottiWebSocket, type WebSocketTransport } from '../transports/websocket/ws-transport'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
@@ -18,20 +17,7 @@ import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowli
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
-
-// Stamp proven scope at transport boundary; status.get has no connection context.
-function injectDeviceScope(response: string, scope: DeviceScope): string {
-  try {
-    const parsed = JSON.parse(response) as RpcResponse
-    if (parsed.ok !== true || typeof parsed.result !== 'object' || parsed.result === null) {
-      return response
-    }
-    ;(parsed.result as Record<string, unknown>).deviceScope = scope
-    return JSON.stringify(parsed)
-  } catch {
-    return response
-  }
-}
+import { mayAccessPegolottiWeb } from './pegolotti-web-rpc-policy'
 
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
   // Relay only to configured execution hosts; unreachable targets fail, never run locally. Return null after relay/reply.
@@ -178,12 +164,26 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
       return
     }
+    const pegolottiWebPath = Boolean(ws && isPegolottiWebSocket(ws))
+    if (
+      !mayAccessPegolottiWeb(
+        device,
+        pegolottiWebPath,
+        Boolean(authenticatedSocket),
+        this.runtime,
+        request
+      )
+    ) {
+      reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'Jumelage Pegolotti requis.')))
+      return
+    }
     const principal = devicePrincipalOf(device)
     // Use authenticated scope for dispatcher permissions, never request scope.
     const callerScope = callerScopeOf(device)
 
     // Relay bypasses local dispatcher checks; admit only mobile-allowlisted methods.
-    if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
+    const phoneMethod = device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)
+    if (!pegolottiWebPath && phoneMethod) {
       // Forward desktop-negotiated capabilities to phone server sockets.
       if (authenticatedSocket && request.method === 'runtime.clientCapabilities.update') {
         this.mobileDesktopRelay?.forwardClientCapabilities(
@@ -224,7 +224,8 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
     )
     const replyForRequest =
       request.method === 'status.get'
-        ? (response: string): void => boundedReply(injectDeviceScope(response, device.scope))
+        ? (response: string): void =>
+            boundedReply(injectDeviceScope(response, device.scope, pegolottiWebPath))
         : boundedReply
 
     const connectionId = ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined

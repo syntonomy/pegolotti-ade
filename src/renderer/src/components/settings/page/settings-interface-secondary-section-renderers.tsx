@@ -20,10 +20,14 @@ export function renderAppearanceSettingsSection(
     <SettingsSection
       id="appearance"
       title={t('auto.components.settings.Settings.2b4474780a', 'Appearance')}
-      description={t(
-        'auto.components.settings.Settings.6d1a27e193',
-        'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
-      )}
+      description={
+        model.pegolottiGuided
+          ? t('settings.pegolotti.appearance.description', 'Theme, language, and text size.')
+          : t(
+              'auto.components.settings.Settings.6d1a27e193',
+              'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
+            )
+      }
       searchEntries={navigation.getSectionSearchEntries('appearance')}
     >
       {view.isSectionMounted('appearance') ? (
@@ -112,10 +116,14 @@ export function renderNotificationsSettingsSection(
     <SettingsSection
       id="notifications"
       title={t('auto.components.settings.Settings.9907545fa3', 'Notifications')}
-      description={t(
-        'auto.components.settings.Settings.7210ac09c4',
-        'Native desktop notifications for agent activity and terminal events.'
-      )}
+      description={
+        model.pegolottiGuided
+          ? t('settings.pegolotti.notifications.description', 'Notifications from your assistants.')
+          : t(
+              'auto.components.settings.Settings.7210ac09c4',
+              'Native desktop notifications for agent activity and terminal events.'
+            )
+      }
       searchEntries={navigation.getSectionSearchEntries('notifications')}
     >
       {view.isSectionMounted('notifications') ? (

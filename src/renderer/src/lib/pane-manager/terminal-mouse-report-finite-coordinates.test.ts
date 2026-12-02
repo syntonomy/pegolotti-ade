@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -38,7 +39,7 @@ afterEach(() => {
 
 it('refuses wheel reports with NaN coordinates and still encodes in-range ones', async () => {
   // Why: happy-dom has no 2D canvas; xterm's DOM renderer only needs glyph widths.
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+  spyOnCanvas2D().mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: xterm's WidthCache only calls measureText on this context.
     { measureText: () => ({ width: 10 }) } as unknown as CanvasRenderingContext2D
   )

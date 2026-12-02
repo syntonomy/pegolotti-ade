@@ -1,0 +1,147 @@
+import { RefreshCw } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { useAppStore } from '@/store'
+import type { PegolottiCatalogueProduct } from '../../../../shared/pegolotti-catalogue'
+import type {
+  PegolottiCatalogueLiveOffer as LiveOffer,
+  PegolottiCatalogueLiveOfferRequest
+} from '../../../../shared/pegolotti-catalogue-live-offer'
+import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
+import {
+  PegolottiOfferAvailability,
+  PegolottiSupplierStockDetails
+} from './PegolottiOfferAvailability'
+
+type VerifiedOffer = Extract<LiveOffer, { status: 'verified' }>
+
+const unavailable: Record<Exclude<LiveOffer['status'], 'verified'>, string> = {
+  unavailable: 'La vérification en direct est indisponible pour cette référence.',
+  'needs-login': 'Reconnecte ce fournisseur depuis Fournisseurs pour vérifier l’offre.',
+  'not-verified': 'Le portail n’a pas permis de vérifier la référence exacte.',
+  changed: 'La fiche ou son contexte a changé. Relance la vérification.',
+  busy: 'Ce fournisseur est déjà en cours de relevé. Réessaie dans un instant.',
+  'rate-limited': 'Le fournisseur limite les requêtes. Réessaie plus tard.'
+}
+
+function LiveOfferFacts({
+  offer,
+  stockInProduct
+}: {
+  offer: VerifiedOffer
+  stockInProduct: boolean
+}) {
+  const price =
+    offer.amountCents === null
+      ? 'Prix indisponible'
+      : `${formatPegolottiAmount(offer.amountCents)} ${offer.taxBasis ?? '· Base fiscale inconnue'}`
+  const stock = offer.metroPurchaseModeUnconfirmed
+    ? 'Mode de retrait ou de livraison METRO à confirmer'
+    : offer.stockPacks === null
+      ? 'Quantité livrable à confirmer'
+      : `${offer.stockPacks.toLocaleString('fr-FR')} colis disponibles`
+  return (
+    <div className="space-y-1 border-l-2 border-border pl-3" role="status">
+      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+        <span className="tabular-nums">{price}</span>
+        {!stockInProduct && (
+          <PegolottiOfferAvailability
+            availability={offer.availability}
+            stockEvidence={offer.stockEvidence}
+          />
+        )}
+      </p>
+      {!stockInProduct && <PegolottiSupplierStockDetails stockEvidence={offer.stockEvidence} />}
+      <p className="text-xs text-muted-foreground">
+        {stock}
+        {offer.packaging && ` · ${offer.packaging}`}
+      </p>
+      {(offer.fulfillment || offer.deliveryOn) && (
+        <p className="text-xs text-muted-foreground">
+          {offer.fulfillment === 'delivery'
+            ? 'Livraison'
+            : offer.fulfillment === 'pickup'
+              ? 'Retrait'
+              : 'Date annoncée'}
+          {offer.deliveryOn && ` · ${formatPegolottiDate(offer.deliveryOn)}`}
+        </p>
+      )}
+      {offer.validThrough && (
+        <p className="text-xs text-muted-foreground">
+          Valable jusqu’au {formatPegolottiDate(offer.validThrough)}
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Vérifiée le {formatPegolottiDate(offer.observedAt)}
+      </p>
+    </div>
+  )
+}
+
+export function PegolottiCatalogueLiveOffer({
+  supplierId,
+  productId,
+  read,
+  onVerified
+}: {
+  supplierId: PegolottiCatalogueProduct['supplierId']
+  productId: string
+  read: (input: PegolottiCatalogueLiveOfferRequest) => Promise<LiveOffer>
+  onVerified?: (offer: VerifiedOffer, profileId: string) => void
+}): React.JSX.Element | null {
+  const profileId = useAppStore((state) => state.activeOrcaProfileId)
+  const switching = useAppStore((state) => state.orcaProfileSwitching)
+  const mounted = useMountedRef()
+  const sequence = useRef(0)
+  const [state, setState] = useState<{ profile: string; result?: LiveOffer }>()
+  const current = state?.profile === profileId ? state : undefined
+  if (!profileId || switching) {
+    return null
+  }
+  const pending = current !== undefined && current.result === undefined
+
+  async function verify(profile: string): Promise<void> {
+    const request = ++sequence.current
+    setState({ profile })
+    const result = await read({ profileId: profile, supplierId, productId }).catch(
+      (): LiveOffer => ({ status: 'not-verified' })
+    )
+    const scope = useAppStore.getState()
+    if (
+      mounted.current &&
+      request === sequence.current &&
+      !scope.orcaProfileSwitching &&
+      scope.activeOrcaProfileId === profile
+    ) {
+      setState({ profile, result })
+      if (result.status === 'verified') {
+        onVerified?.(result, profile)
+      }
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        aria-busy={pending}
+        onClick={() => void verify(profileId)}
+      >
+        {pending ? <LoadingSpinner /> : <RefreshCw aria-hidden="true" />}
+        Vérifier l’offre en direct
+      </Button>
+      {current?.result &&
+        (current.result.status === 'verified' ? (
+          <LiveOfferFacts offer={current.result} stockInProduct={onVerified !== undefined} />
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {unavailable[current.result.status]}
+          </p>
+        ))}
+    </div>
+  )
+}

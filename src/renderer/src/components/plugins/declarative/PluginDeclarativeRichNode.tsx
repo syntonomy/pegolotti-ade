@@ -130,7 +130,7 @@ export function PluginDeclarativeRichNodeView({
       return (
         <span
           data-tone={node.props.muted ? 'muted' : (node.props.tone ?? 'neutral')}
-          className="text-foreground data-[tone=accent]:text-primary data-[tone=danger]:text-destructive data-[tone=muted]:text-muted-foreground data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text"
+          className="text-foreground data-[tone=accent]:text-primary-text data-[tone=danger]:text-destructive data-[tone=muted]:text-muted-foreground data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text"
         >
           <PluginDeclarativeRelativeTimeText at={node.props.at} format={node.props.format} />
         </span>

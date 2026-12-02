@@ -13,6 +13,7 @@ import {
   Plus,
   Rocket,
   Search,
+  ShoppingBasket,
   UserRoundCheck,
   Wrench,
   X
@@ -36,6 +37,14 @@ import {
   type BotTemplateCategory
 } from '../../../../../shared/bots/bot-templates'
 import {
+  isPegolottiBotTemplate,
+  PEGOLOTTI_CONDITIONS_TEMPLATE,
+  PEGOLOTTI_PURCHASING_TEMPLATE,
+  PEGOLOTTI_RECIPES_TEMPLATE,
+  PEGOLOTTI_STOCKS_TEMPLATE
+} from '../../../../../shared/bots/bot-template-catalog/pegolotti'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
   botTemplateGroups,
   botTemplateMatches,
   freeBotName
@@ -50,6 +59,7 @@ import { BotTemplatesEmpty } from './BotTemplatesEmpty'
 const DETAIL_COLUMN_MIN_WIDTH = 896
 
 const CATEGORY_ICONS = {
+  pegolotti: ShoppingBasket,
   coding: CodeXml,
   releases: Rocket,
   support: MessagesSquare,
@@ -75,12 +85,15 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const asked = useAppStore((state) =>
     typeof state.modalData.templateId === 'string' ? state.modalData.templateId : null
   )
+  const isPegolotti = Boolean(window.api?.pegolotti)
   const lastSelected = useAppStore((state) => state.botTemplateSelected)
   const remember = useAppStore((state) => state.selectBotTemplate)
   const botNames = useBots().map((bot) => bot.name)
   const [picked, setPicked] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<BotTemplateCategory | null>(null)
+  const [category, setCategory] = useState<BotTemplateCategory | null>(() =>
+    isPegolotti && (!asked || isPegolottiBotTemplate(asked)) ? 'pegolotti' : null
+  )
   const [inPlace, setInPlace] = useState(false)
   const [creating, setCreating] = useState<Creating | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -92,7 +105,13 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const label = (category: BotTemplateCategory) => botTemplateCategoryLabel(category, t)
   const groups = botTemplateGroups(
     (template) =>
-      (!category || template.category === category) && botTemplateMatches(template, query, label)
+      (isPegolotti || template.category !== 'pegolotti') &&
+      (template.id !== PEGOLOTTI_PURCHASING_TEMPLATE || asked === template.id) &&
+      template.id !== PEGOLOTTI_CONDITIONS_TEMPLATE &&
+      template.id !== PEGOLOTTI_STOCKS_TEMPLATE &&
+      template.id !== PEGOLOTTI_RECIPES_TEMPLATE &&
+      (!category || template.category === category) &&
+      botTemplateMatches(template, query, label)
   )
   const shown = groups.flatMap((group) => group.templates)
   const selectedId = picked ?? asked ?? lastSelected
@@ -180,7 +199,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
       >
         <div className="flex items-center gap-2 border-b border-border py-3.5 pr-4 pl-6">
           <DialogTitle className="min-w-0 flex-1">
-            {t('bots.templates.title', 'Bot templates')}
+            {isPegolotti ? 'Modèles d’agents' : t('bots.templates.title', 'Bot templates')}
           </DialogTitle>
           <Button
             variant="ghost"
@@ -191,11 +210,11 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
             }}
           >
             <Link2 className="size-4" />
-            {t('bots.templates.fromLink', 'From a link')}
+            {isPegolotti ? 'Depuis un lien' : t('bots.templates.fromLink', 'From a link')}
           </Button>
           <Button variant="outline" size="sm" onClick={() => openNewBot({ template: null })}>
             <Plus className="size-4" />
-            {t('bots.templates.blank', 'Blank bot')}
+            {isPegolotti ? 'Agent vierge' : t('bots.templates.blank', 'Blank bot')}
           </Button>
           <div className="mx-1 h-5 w-px bg-border/50" aria-hidden />
           <Tooltip>
@@ -226,8 +245,16 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                     ref={searchRef}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder={t('bots.templates.search', 'Search templates')}
-                    aria-label={t('bots.templates.search', 'Search templates')}
+                    placeholder={
+                      isPegolotti
+                        ? 'Rechercher un modèle'
+                        : t('bots.templates.search', 'Search templates')
+                    }
+                    aria-label={
+                      isPegolotti
+                        ? 'Rechercher un modèle'
+                        : t('bots.templates.search', 'Search templates')
+                    }
                     inset="leadingIcon"
                   />
                 </div>
@@ -253,9 +280,13 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                   >
                     <ToggleGroupItem value="all">
                       <LayoutGrid className="size-3" aria-hidden />
-                      {t('bots.templates.allCategories', 'All')}
+                      {isPegolotti ? 'Tous les modèles' : t('bots.templates.allCategories', 'All')}
                     </ToggleGroupItem>
-                    {BOT_TEMPLATE_CATEGORIES.map((option) => {
+                    {BOT_TEMPLATE_CATEGORIES.filter((option) =>
+                      isPegolotti
+                        ? category !== 'pegolotti' || option === 'pegolotti'
+                        : option !== 'pegolotti'
+                    ).map((option) => {
                       const Icon = CATEGORY_ICONS[option]
                       return (
                         <ToggleGroupItem key={option} value={option}>
@@ -367,6 +398,10 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
               : undefined
           }
           initialPurpose={creating.purpose}
+          initialAgent={creating.template?.category === 'pegolotti' ? 'codex' : undefined}
+          hosts={
+            creating.template?.category === 'pegolotti' ? [LOCAL_EXECUTION_HOST_ID] : undefined
+          }
           origin={
             creating.template
               ? t('bots.templates.originTemplateNamed', 'From the {{template}} template', {

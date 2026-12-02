@@ -21,6 +21,9 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants
+  if (typeof sanitizedArgs.pegolottiExpertMode !== 'boolean') {
+    delete sanitizedArgs.pegolottiExpertMode
+  }
   // Only main's assignment writes this; other telemetry fields keep their existing handling.
   if (sanitizedArgs.telemetry && 'browserExtensionsBanner' in sanitizedArgs.telemetry) {
     const { browserExtensionsBanner: _mainOwned, ...telemetry } = sanitizedArgs.telemetry

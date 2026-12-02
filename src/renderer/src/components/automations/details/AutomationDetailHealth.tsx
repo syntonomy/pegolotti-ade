@@ -9,6 +9,7 @@ import { getLocalAutomationLastRunSnapshot } from '../listing/automation-list-la
 import type { AutomationLastRunTone } from '../../../../../shared/automation-last-run'
 import { formatAutomationCost, formatAutomationTokens } from '../runs/automation-usage-model'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { formatSupplierCollectionCounts } from '../runs/supplier-collection-result'
 
 function HealthCell({
   label,
@@ -95,6 +96,10 @@ export function AutomationDetailHealth({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const supplierCollection = automation.action?.kind === 'supplier-collection'
+  const supplierCounts = latestRun?.supplierCollection
+    ? formatSupplierCollectionCounts(latestRun.supplierCollection, intlLocale)
+    : null
 
   const lastRun = getLocalAutomationLastRunSnapshot(automation, latestRun, t)
   // The snapshot uses the run's listed time (its slot), the same time the list and rows show.
@@ -154,11 +159,16 @@ export function AutomationDetailHealth({
 
   return (
     <div className="@container overflow-hidden rounded-lg border border-border/60">
-      <div className="grid grid-cols-1 gap-px bg-border/60 @[30rem]:grid-cols-3">
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-px bg-border/60',
+          supplierCollection ? '@[30rem]:grid-cols-2' : '@[30rem]:grid-cols-3'
+        )}
+      >
         <HealthCell
           label={t('auto.components.automations.AutomationDetail.a7c312430d', 'Last run')}
           value={lastRunValue}
-          detail={lastRunDetail}
+          detail={supplierCounts ?? lastRunDetail}
           tone={lastRun.tone}
           onClick={latestRun && onOpenRun ? () => onOpenRun(latestRun) : undefined}
         />
@@ -167,11 +177,13 @@ export function AutomationDetailHealth({
           value={nextRunValue}
           detail={nextRunDetail}
         />
-        <HealthCell
-          label={t('auto.components.automations.AutomationDetail.401f40ae79', 'Est. spend')}
-          value={usageValue}
-          detail={usageDetail}
-        />
+        {!supplierCollection && (
+          <HealthCell
+            label={t('auto.components.automations.AutomationDetail.401f40ae79', 'Est. spend')}
+            value={usageValue}
+            detail={usageDetail}
+          />
+        )}
       </div>
     </div>
   )

@@ -43,6 +43,7 @@ type AppearanceInterfaceSectionProps = {
   isDesktopWindows: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
+  guided?: boolean
 }
 
 export function AppearanceInterfaceSection({
@@ -53,7 +54,8 @@ export function AppearanceInterfaceSection({
   isDesktopMac,
   isDesktopWindows,
   onRequestFontSuggestions,
-  forceVisiblePrimary = false
+  forceVisiblePrimary = false,
+  guided = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
@@ -100,7 +102,10 @@ export function AppearanceInterfaceSection({
   const themeEntry = getThemeEntries()[0]
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const titlebarEntry = getTitlebarEntries()[0]
-  const typographyEntry = getTypographyEntries()[0]
+  const typographyEntry = getTypographyEntries(guided)[0]
+  const fontLabel = guided
+    ? t('settings.pegolotti.appearance.appFont', 'App font')
+    : t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')
   const zoomEntry = getZoomEntries()[0]
   const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
   const advancedEntries = [
@@ -168,32 +173,34 @@ export function AppearanceInterfaceSection({
         </SearchableSetting>
       ))}
 
-      {editorThemeSlots.map((slot) => (
-        <SearchableSetting
-          key={slot.base}
-          // The light row comes first, so it stands for both editor theme rows.
-          id={slot.base === 'light' ? APPEARANCE_EDITOR_THEME_SETTING_ID : undefined}
-          title={slot.title}
-          description={editorThemeEntry?.description}
-          keywords={editorThemeEntry?.keywords ?? []}
-          forceVisible={forceVisiblePrimary}
-        >
-          <SettingsRow
-            label={slot.title}
-            description={slot.description}
-            control={
-              <CodeEditorThemeSelect
-                base={slot.base}
+      {guided
+        ? null
+        : editorThemeSlots.map((slot) => (
+            <SearchableSetting
+              key={slot.base}
+              // The light row comes first, so it stands for both editor theme rows.
+              id={slot.base === 'light' ? APPEARANCE_EDITOR_THEME_SETTING_ID : undefined}
+              title={slot.title}
+              description={editorThemeEntry?.description}
+              keywords={editorThemeEntry?.keywords ?? []}
+              forceVisible={forceVisiblePrimary}
+            >
+              <SettingsRow
                 label={slot.title}
-                settings={settings}
-                updateSettings={updateSettings}
+                description={slot.description}
+                control={
+                  <CodeEditorThemeSelect
+                    base={slot.base}
+                    label={slot.title}
+                    settings={settings}
+                    updateSettings={updateSettings}
+                  />
+                }
               />
-            }
-          />
-        </SearchableSetting>
-      ))}
+            </SearchableSetting>
+          ))}
 
-      {pluginIconThemes.length > 0 ? (
+      {!guided && pluginIconThemes.length > 0 ? (
         <SearchableSetting
           title={iconThemeTitle}
           description={t(
@@ -260,10 +267,12 @@ export function AppearanceInterfaceSection({
             <>
               <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
               <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
-              {t(
-                'auto.components.settings.AppearancePane.ef89200c1f',
-                'when not in a terminal pane.'
-              )}
+              {guided
+                ? null
+                : t(
+                    'auto.components.settings.AppearancePane.ef89200c1f',
+                    'when not in a terminal pane.'
+                  )}
             </>
           }
           control={<UIZoomControl />}
@@ -271,13 +280,13 @@ export function AppearanceInterfaceSection({
       </SearchableSetting>
 
       <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}
+        title={fontLabel}
         description={typographyEntry?.description}
         keywords={typographyEntry?.keywords ?? ['font', 'typeface', 'typography']}
         forceVisible={forceVisiblePrimary}
       >
         <SettingsRow
-          label={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}
+          label={fontLabel}
           control={
             <FontAutocomplete
               value={settings.appFontFamily}

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
 import { createAutomationManagementActions } from './authoring/automation-management-actions'
 import { createAutomationRunActions } from './runs/automation-run-actions'
 import { createAutomationRunWorkspaceAction } from './runs/automation-run-workspace-action'
@@ -21,9 +22,15 @@ import { useAutomationRunsDashboard } from './runs/use-automation-runs-dashboard
 import { createAutomationsPageNavigation } from './automations-page-navigation'
 
 export function useAutomationsPageController() {
+  const { isPegolotti, expertMode } = usePegolottiExpertMode()
   const store = useAutomationsPageStoreState()
   const local = useAutomationsPageLocalState(store)
-  const list = useAutomationsPageListState({ store, local })
+  const list = useAutomationsPageListState({
+    store,
+    local,
+    isPegolotti,
+    localOnly: isPegolotti && !expertMode
+  })
   const destination = useAutomationsPageDestinationState({ store, local, list })
   const runsDashboard = useAutomationRunsDashboard({
     enabled: local.pageView === 'runs',

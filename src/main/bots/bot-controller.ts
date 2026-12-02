@@ -10,7 +10,11 @@ import {
 } from '../../shared/bot-avatar'
 import { type Bot, botFolderName } from '../../shared/bot-types'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
-import { BotsDisabledError, isBotsEnabled } from '../../shared/bots-switch'
+import {
+  BotsDisabledError,
+  isBotsEnabled,
+  isProtectedPegolottiAssistant
+} from '../../shared/bots-switch'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
 import {
   applyBotUpdates,
@@ -29,7 +33,10 @@ import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 
 /** Where a new bot came from, kept on its record. */
-export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
+export type BotOrigin = Partial<
+  Pick<Bot, 'sharedFrom' | 'templateId' | 'lookAround' | 'tidyUp' | 'firstRun'> &
+    Pick<Bot, 'pegolottiManagedRole'>
+>
 
 type BotStore = Required<
   Pick<
@@ -209,6 +216,9 @@ export class BotController {
       const store = this.requireStore()
       const bot = this.requireBot(store, botId)
       const updates = typeof edit === 'function' ? edit(bot) : edit
+      if (updates.paused === true) {
+        this.assertCanDisable(bot)
+      }
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBots(), updates.name, botId)
       }
@@ -283,10 +293,17 @@ export class BotController {
     })
   }
 
+  assertCanDisable(bot: Bot): void {
+    if (isProtectedPegolottiAssistant(bot, this.deps.getStore()?.isPegolottiDesktopProfile?.())) {
+      throw new Error('L’assistant principal Pegolotti ne peut pas être mis en pause ou supprimé.')
+    }
+  }
+
   delete({ botId, deleteFolder }: BotDeleteParams): Promise<{ deleted: boolean }> {
     return this.serialize(async () => {
       const store = this.requireStore()
       const bot = this.requireBot(store, botId)
+      this.assertCanDisable(bot)
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
       if (deleteFolder) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)

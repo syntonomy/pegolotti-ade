@@ -172,7 +172,10 @@ export function BotChatTreeGroup({
   chat,
   unfolded,
   onFold,
-  loadMore
+  loadMore,
+  selected,
+  onOpenConversation,
+  homeLabel
 }: {
   bot: Bot
   chat: BotChatTreeChat
@@ -180,6 +183,9 @@ export function BotChatTreeGroup({
   unfolded: boolean | null
   onFold: (open: boolean) => void
   loadMore: (chatId: string) => void
+  selected?: boolean
+  onOpenConversation?: () => void
+  homeLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const stopIndex = useBotUsageLimitStopIndex()
@@ -192,7 +198,8 @@ export function BotChatTreeGroup({
       ? CONNECTOR_SOURCE_NAMES[chat.origin]
       : null
   // A side chat has no title until its first turn.
-  const title = chat.title || t('bots.chats.untitled', 'New chat')
+  const primaryLabel = chat.origin === 'home' ? homeLabel : undefined
+  const title = primaryLabel ?? (chat.title || t('bots.chats.untitled', 'New chat'))
   const chatName = [source, title].filter(Boolean).join(' · ')
   const label = useBotChatLabel(chat, title)
   const toggleFold = (): void => {
@@ -212,14 +219,22 @@ export function BotChatTreeGroup({
   const pressRow = (event: { detail: number }): void => {
     if (event.detail <= 1) {
       openChat(bot, chat)
+      onOpenConversation?.()
     }
   }
   return (
     <div className="flex flex-col">
-      <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-1 rounded-md py-1.5 pr-2 pl-0.5 hover:bg-accent">
+      <div
+        className={cn(
+          'group/bot-chat relative flex w-full min-w-0 items-start gap-1 rounded-md py-1.5 pr-2 pl-0.5 hover:bg-accent',
+          selected !== undefined && 'py-2',
+          selected && 'bg-status-warning-background hover:bg-status-warning-background'
+        )}
+      >
         <button
           type="button"
-          aria-label={[label, chat.unread ? t('bots.chats.unread', 'Unread') : null]
+          aria-current={selected || undefined}
+          aria-label={[primaryLabel ?? label, chat.unread ? t('bots.chats.unread', 'Unread') : null]
             .filter(Boolean)
             .join(' · ')}
           className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

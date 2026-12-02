@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-connector-recipe-proof'
+import type { PegolottiConnectorId } from '../../shared/pegolotti'
+import { connectorRecipeFixture } from './connector-recipe-fixture'
+import { createDeclarativeSupplierAdapter } from './declarative-supplier-adapter'
+import {
+  verifyConnectorRecipeCart,
+  waitForConnectorRecipeChange,
+  withConnectorRecipe,
+  type ConnectorCartRecipeStep
+} from './connector-recipe-runtime'
+import type { PegolottiService } from './index'
+import { runPegolottiOdooRecipe } from './connector-odoo-recipe'
+import { verifyDeclarativeConnectorPortalPreview } from './connector-portal-preview-recipe'
+import { verifyConnectorCataloguePromotions } from './connector-catalogue-promotion-recipe'
+import { verifyConnectorDispatchOffers } from './connector-dispatch-offer-recipe'
+import { connectorCheckoutRecipe } from './connector-checkout-recipe'
+
+async function verifyCart(
+  service: PegolottiService,
+  id: PegolottiConnectorId,
+  canChangeVariant: boolean
+) {
+  const initial = [['unrelated', 'olive-oil', 4]] as const
+  const variant = {
+    action: { kind: 'set-variant', lineId: 'recipe-line', productId: 'rice-10' },
+    expected: [...initial, ['recipe-line', 'rice-10', 3]]
+  } satisfies ConnectorCartRecipeStep
+  const actions = [
+    {
+      action: { kind: 'add', productId: 'rice-5', quantity: 2 },
+      expected: [...initial, ['recipe-line', 'rice-5', 2]]
+    },
+    {
+      action: { kind: 'set-quantity', lineId: 'recipe-line', quantity: 3 },
+      expected: [...initial, ['recipe-line', 'rice-5', 3]]
+    },
+    ...(canChangeVariant ? [variant] : []),
+    { action: { kind: 'remove', lineId: 'recipe-line' }, expected: initial }
+  ] satisfies ConnectorCartRecipeStep[]
+  assert.equal(service.commerce.state(id).canChangeVariant, canChangeVariant)
+  if (!canChangeVariant) {
+    await assert.rejects(service.commerce.prepareCartChange(id, variant.action))
+  }
+  return verifyConnectorRecipeCart(service, id, initial, actions)
+}
+
+/** Only the fixed, in-memory transport can serve the candidate during acceptance. */
+export async function runPegolottiConnectorRecipe(
+  manifest: PegolottiConnectorManifest
+): Promise<PegolottiConnectorRecipeProof> {
+  const id: PegolottiConnectorId = `connector-${createHash('sha256').update(manifest.origin).digest('hex').slice(0, 16)}`
+  if (manifest.version === 2) {
+    return runPegolottiOdooRecipe(manifest, id)
+  }
+  const catalogue = manifest.prestashopCatalogue
+  const fixtureManifest = catalogue
+    ? {
+        ...manifest,
+        prestashopCatalogue: { ...catalogue, categoryPaths: catalogue.categoryPaths.slice(0, 2) }
+      }
+    : manifest
+  const fixture = connectorRecipeFixture(fixtureManifest)
+  const checkoutRecipe = connectorCheckoutRecipe(manifest)
+  const adapter = createDeclarativeSupplierAdapter(id, fixtureManifest, {
+    ...fixture.transport,
+    openCheckout: checkoutRecipe.openCheckout
+  })
+  const preview = manifest.portalPreview
+  if (preview?.kind === 'html') {
+    verifyDeclarativeConnectorPortalPreview(manifest, await adapter.verifyAccount!())
+  }
+  const invoices: PegolottiConnectorRecipeProof['invoices'] = manifest.invoiceImport ?? {
+    mode: 'portal'
+  }
+  return withConnectorRecipe(
+    adapter,
+    async (active, updates): Promise<PegolottiConnectorRecipeProof> => {
+      const first = await active.checkConnection(id)
+      assert.equal(first.suppliers[0]?.connectionStatus, 'connected')
+      assert.equal(first.suppliers[0]?.invoiceImport, invoices.mode)
+      assert.equal(first.invoices.length, invoices.mode === 'manual' ? 0 : 1)
+      if (invoices.mode === 'manual') {
+        const file = { fileName: 'Facture de recette.pdf', pdf: fixture.pdf }
+        assert.equal(active.importManualInvoices(id, [file]).imported, 1)
+        assert.equal(active.importManualInvoices(id, [file]).duplicates, 1)
+      }
+      const invoice =
+        invoices.mode === 'manual' ? (await active.snapshot()).invoices[0] : first.invoices[0]
+      assert(invoice)
+      if (invoices.mode === 'manual') {
+        assert.equal(invoice.source, 'manual')
+      } else {
+        assert.equal(invoice.number, 'F-123')
+        assert.equal(invoice.totalCents, 4431)
+      }
+      assert.deepEqual(Buffer.from(active.supplierInvoiceDocument(id, invoice.id)), fixture.pdf)
+
+      const analysis = await waitForConnectorRecipeChange(updates, () => {
+        const state = active.commerce.state(id).status
+        if (state === 'failed' || state === 'partial') {
+          throw new Error('Le catalogue de recette est incomplet.')
+        }
+        return state === 'complete'
+          ? (active.supplierInvoiceAnalysis(id, invoice.id) ?? undefined)
+          : undefined
+      })
+      assert.equal(analysis.status, 'complete')
+      assert.equal(analysis.documentType, 'invoice')
+      assert.equal(analysis.number, 'F-123')
+      assert.equal(analysis.totalHtCents, 4200)
+      assert.equal(analysis.totalTtcCents, 4431)
+      assert.deepEqual(
+        analysis.lines.map(({ reference, quantity, totalCents }) => [
+          reference,
+          quantity,
+          totalCents
+        ]),
+        [['RIZ-5', 2, 4200]]
+      )
+
+      const firstProduct = manifest.prestashopCart ? '101:5' : 'rice-5'
+      const secondProduct = manifest.prestashopCart ? '101:10' : 'rice-10'
+      const catalogue = active.commerce.list(id, '', 0, 10)
+      assert.equal(catalogue.total, 2)
+      assert.deepEqual(
+        catalogue.products
+          .map(
+            ({ id, reference, variantGroupId, packaging, amountCents, taxBasis, attributes }) => ({
+              id,
+              reference,
+              variantGroupId,
+              packaging,
+              amountCents,
+              taxBasis,
+              attributes
+            })
+          )
+          .sort((a, b) => a.reference!.localeCompare(b.reference!)),
+        [
+          {
+            id: secondProduct,
+            reference: 'RIZ-10',
+            variantGroupId: 'rice',
+            packaging: 'Sac de 10 kg',
+            amountCents: 3900,
+            taxBasis: 'HT',
+            attributes: [{ name: 'Origine', value: 'Inde' }]
+          },
+          {
+            id: firstProduct,
+            reference: 'RIZ-5',
+            variantGroupId: 'rice',
+            packaging: 'Sac de 5 kg',
+            amountCents: 2100,
+            taxBasis: 'HT',
+            attributes: [{ name: 'Origine', value: 'Inde' }]
+          }
+        ]
+      )
+      const { orders } = await active.snapshot()
+      assert.equal(orders?.length, 1)
+      const order = orders?.[0]
+      assert.equal(order?.source, manifest.orderSource)
+      const product = order?.lines[0]
+      if (manifest.orderSource === 'portal') {
+        assert.equal(order?.reference, 'BC-71')
+        assert.equal(product?.reference, 'RIZ-10')
+        assert.equal(product?.catalogueMatch?.status, 'matched')
+        assert.equal(product.catalogueMatch.productId, secondProduct)
+      } else {
+        assert.equal(order?.sourceInvoiceId, invoice.id)
+        assert.equal(product?.reference, 'RIZ-5')
+        assert.equal(product?.catalogueMatch?.status, 'matched')
+        assert.equal(product.catalogueMatch.productId, firstProduct)
+      }
+
+      const actions = fixture.prestaCart
+        ? await verifyConnectorRecipeCart(
+            active,
+            id,
+            fixture.prestaCart.initial,
+            fixture.prestaCart.steps
+          )
+        : await verifyCart(active, id, !manifest.cartVariants)
+      const checkout = await checkoutRecipe.verify(adapter)
+      await verifyConnectorCataloguePromotions(
+        active,
+        id,
+        fixture,
+        manifest.promotions,
+        firstProduct,
+        secondProduct
+      )
+      if (manifest.dispatchOffer) {
+        await verifyConnectorDispatchOffers(active.commerce, id, firstProduct, secondProduct)
+      }
+      assert(fixture.receivedAll(actions), 'La recette a détecté un appel hors contrat.')
+      return {
+        source: 'fixture',
+        session: 'verified',
+        catalogue: ['pagination', 'references', 'variants', 'packaging', 'prices', 'attributes'],
+        invoices,
+        ...(manifest.promotions && { promotions: manifest.promotions }),
+        ...(manifest.dispatchOffer && { dispatchOffer: 'recipe-verified' as const }),
+        orders: manifest.orderSource,
+        cart: ['read', ...new Set(actions)],
+        ...(checkout && { checkout }),
+        ...(manifest.cartVariants && { cartVariants: manifest.cartVariants }),
+        ...(preview && {
+          portalPreview:
+            preview.kind === 'unsupported'
+              ? { status: 'unsupported', reason: preview.reason }
+              : { status: 'recipe-verified' }
+        })
+      }
+    }
+  )
+}

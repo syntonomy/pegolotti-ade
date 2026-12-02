@@ -30,6 +30,7 @@ import {
 } from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { PEGOLOTTI_INVOICE_CHAT_ATTACHMENT_CAPABILITY } from '../../../../../../../shared/pegolotti-invoice-chat-attachment'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 // Only agentSession.send mutates; stops during earlier local/read-only work prove the request never went out.
 
@@ -112,6 +113,19 @@ export async function attemptStructuredAgentSessionSend(args: {
   let fence: number | null
   let body = entry.body
   try {
+    if (
+      entry.invoiceAttachmentGrantId &&
+      (target.kind !== 'local' ||
+        !(await structuredAgentSessionHostSupports(
+          target,
+          PEGOLOTTI_INVOICE_CHAT_ATTACHMENT_CAPABILITY
+        )))
+    ) {
+      return {
+        kind: 'not-sent',
+        parts: [{ text: 'Rouvrez le canal Factures local pour envoyer ce PDF.' }, 'notDoneSend']
+      }
+    }
     if (target.kind === 'environment') {
       await ensureRuntimeEnvironmentCompatible(target.environmentId)
     }
@@ -144,6 +158,9 @@ export async function attemptStructuredAgentSessionSend(args: {
     ...(entry.delivery ? { delivery: entry.delivery } : {}),
     ...(entry.options ? { options: entry.options } : {}),
     ...(entry.selection !== undefined ? { selection: entry.selection } : {}),
+    ...(entry.invoiceAttachmentGrantId
+      ? { invoiceAttachmentGrantId: entry.invoiceAttachmentGrantId }
+      : {}),
     ...(entry.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: entry.usageLimitContinuationOfTurnItemId }
       : {})

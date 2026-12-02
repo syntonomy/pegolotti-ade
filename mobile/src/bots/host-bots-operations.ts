@@ -34,6 +34,7 @@ export const phoneBotSchema = z.looseObject({
   cancelledWaits: BotSchema.shape.cancelledWaits,
   // The Home Chat, where Up next's Start puts its request.
   chatSessionId: BotSchema.shape.chatSessionId,
+  pegolottiManagedRole: BotSchema.shape.pegolottiManagedRole.catch(undefined),
   // Its offer cards' answers and the bots made from them, so a card reads how it ended.
   offerAnswers: BotSchema.shape.offerAnswers,
   acceptedOffers: BotSchema.shape.acceptedOffers

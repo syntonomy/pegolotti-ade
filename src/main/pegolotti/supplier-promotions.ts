@@ -1,0 +1,89 @@
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
+import { supplierFailureLog } from './supplier-failure-log'
+import type { PegolottiLogReporter } from './pegolotti-logs'
+import type { SupplierPromotionStorage } from './supplier-promotion-storage'
+
+export class SupplierPromotions {
+  private readonly running = new Map<
+    PegolottiLiveSupplierId,
+    { runId: string; startedAt: number; controller: AbortController }
+  >()
+
+  constructor(
+    readonly observations: SupplierPromotionStorage,
+    private readonly supplier: (id: PegolottiLiveSupplierId) => SupplierAdapter,
+    private readonly verify: (supplier: SupplierAdapter) => Promise<string>,
+    private readonly busy: (id: PegolottiLiveSupplierId) => boolean,
+    private readonly onChange?: (id: PegolottiLiveSupplierId) => void,
+    private readonly report?: PegolottiLogReporter
+  ) {}
+
+  isRunning(id: PegolottiLiveSupplierId): boolean {
+    return this.running.has(id)
+  }
+
+  activeRun(id: PegolottiLiveSupplierId): string | undefined {
+    return this.running.get(id)?.runId
+  }
+
+  activeRunStartedAt(id: PegolottiLiveSupplierId): number | undefined {
+    return this.running.get(id)?.startedAt
+  }
+
+  supports(id: PegolottiLiveSupplierId): boolean {
+    return typeof this.supplier(id).promotions === 'function'
+  }
+
+  stop(): void {
+    for (const { controller } of this.running.values()) {
+      controller.abort()
+    }
+  }
+
+  async run(id: PegolottiLiveSupplierId, runId: string) {
+    const previous = this.observations.receipt(id, runId)
+    if (previous) {
+      return previous
+    }
+    if (this.running.has(id) || this.busy(id)) {
+      return null
+    }
+    const supplier = this.supplier(id)
+    if (!supplier.promotions) {
+      throw new Error('Le relevé des promotions est indisponible pour ce fournisseur.')
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    this.running.set(id, { runId, startedAt: Date.now(), controller })
+    this.onChange?.(id)
+    try {
+      const account = await this.verify(supplier)
+      signal.throwIfAborted()
+      const observations = await supplier.promotions(account, signal)
+      signal.throwIfAborted()
+      this.observations.record(id, runId, observations)
+    } catch (error) {
+      if (signal.aborted) {
+        return null
+      }
+      const diagnostic = supplierFailureLog(error)
+      this.observations.record(
+        id,
+        runId,
+        error instanceof SupplierLoginRequired ? 'needs_login' : 'failed',
+        diagnostic
+      )
+      this.report?.({
+        ...diagnostic,
+        operation: 'promotions',
+        supplierId: id,
+        runId
+      })
+    } finally {
+      this.running.delete(id)
+      this.onChange?.(id)
+    }
+    return this.observations.receipt(id, runId)
+  }
+}

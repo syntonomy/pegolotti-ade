@@ -42,6 +42,8 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })
     },
     onOpenSettings: openSettingsFromSystemMenu,
+    getShowWorkspaceTools: () =>
+      !store.isPegolottiDesktopProfile() || store.getSettings().pegolottiExpertMode === true,
     toggleFocusedPageDevTools: (focused) => browserManager.toggleDevToolsOfFocusedPage(focused),
     onOpenSetupGuide: (targetWindow) => {
       recordCrashBreadcrumb('setup_guide_opened')
@@ -99,4 +101,17 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     },
     getKeybindings: () => state.keybindings?.getOverrides()
   })
+  if (store.isPegolottiDesktopProfile()) {
+    store.onSettingsChanged((updates, settings) => {
+      if (!('pegolottiExpertMode' in updates)) {
+        return
+      }
+      rebuildAppMenu()
+      if (settings.pegolottiExpertMode !== true) {
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.closeDevTools()
+        }
+      }
+    })
+  }
 }

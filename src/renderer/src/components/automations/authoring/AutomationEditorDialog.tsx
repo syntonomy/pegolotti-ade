@@ -17,6 +17,7 @@ import type {
   AutomationLaunchSetupPatch
 } from '../../../../../shared/automations/launch/automation-launch-types'
 import type {
+  Automation,
   AutomationBotTarget,
   AutomationSchedulePreset,
   AutomationWorkspaceMode
@@ -41,6 +42,8 @@ import { getAutomationPromptEditorRoot } from './AutomationEditorPromptEditor'
 import { AutomationEditorPromptSection } from './AutomationEditorPromptSection'
 import { AutomationEditorSettingsSidebar } from './AutomationEditorSettingsSidebar'
 import { getAutomationTemplates, type AutomationTemplate } from './automation-templates'
+import { usePegolottiSupplierDirectory } from '@/components/pegolotti/use-pegolotti-supplier-directory'
+import { useAutomationSupplierConnection } from './use-automation-supplier-connection'
 
 export const AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS =
   'border-input bg-input/30 shadow-xs hover:bg-accent/60 dark:bg-input/30 dark:hover:bg-input/50'
@@ -48,6 +51,7 @@ export const AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS =
 export type AutomationDraft = {
   name: string
   prompt: string
+  action?: Automation['action']
   agentId: TuiAgent
   surface?: 'chat' | 'terminal'
   /** Saved as-is; empty means none. */
@@ -89,6 +93,7 @@ function automationDraftKey(draft: AutomationDraft): string {
 
 type AutomationEditorDialogProps = {
   launchAuthority?: AutomationAuthorityRef
+  isPegolotti?: boolean
   open: boolean
   isEditing: boolean
   isSaving: boolean
@@ -122,6 +127,7 @@ type AutomationEditorDialogProps = {
 
 export function AutomationEditorDialog({
   launchAuthority,
+  isPegolotti,
   open,
   isEditing,
   isSaving,
@@ -152,6 +158,15 @@ export function AutomationEditorDialog({
   const [templateOpen, setTemplateOpen] = React.useState(false)
   const dialogContentRef = React.useRef<HTMLDivElement>(null)
   const isCreateMode = !isEditing
+  const supplierAction = draft.action?.kind === 'supplier-collection'
+  const suppliers = usePegolottiSupplierDirectory(
+    open && isPegolotti ? window.api?.pegolotti : undefined
+  )
+  const templates = getAutomationTemplates(isPegolotti, suppliers)
+  const simpleMode = isPegolotti && settings?.pegolottiExpertMode !== true
+  const supplierConnection = useAutomationSupplierConnection(
+    open && supplierAction ? draft.action?.supplierId : undefined
+  )
   const selectedDestination = isCreateMode ? createDestination : editDestination
   const hostKey =
     selectedDestination?.resolution.status === 'ready'
@@ -185,7 +200,7 @@ export function AutomationEditorDialog({
     }
   }
   const launchWorkspace = automationLaunchWorkspace(draft, destination?.resolution)
-  useChatProgramFacts(launchWorkspace, open)
+  useChatProgramFacts(launchWorkspace, open && !supplierAction && draft.bot === null)
   const routeState = useAppStore(selectAgentLaunchRouteView)
   const chatSupported = automationChatSupport(routeState, draft, launchWorkspace)
   const surface = automationDraftSurface(draft, settings, chatSupported)
@@ -233,7 +248,7 @@ export function AutomationEditorDialog({
           isEditing={isEditing}
           isCreateMode={isCreateMode}
           templateOpen={templateOpen}
-          templates={getAutomationTemplates()}
+          templates={templates}
           onTemplateOpenChange={setTemplateOpen}
           onApplyTemplate={(template) => {
             markUserEdit()
@@ -245,6 +260,10 @@ export function AutomationEditorDialog({
         <div className="flex min-h-0 flex-1 flex-row">
           <AutomationEditorPromptSection
             draft={draft}
+            isPegolotti={isPegolotti}
+            allowChangeAction={Boolean(isPegolotti && isCreateMode)}
+            templates={templates}
+            supplierConnection={supplierConnection}
             onDraftChange={handleDraftChange}
             onDismiss={() => onOpenChange(false)}
           />
@@ -262,6 +281,7 @@ export function AutomationEditorDialog({
             worktrees={worktrees}
             settings={settings}
             draft={draft}
+            simpleMode={simpleMode}
             visibleAgents={visibleAgents}
             pickerTriggerClassName={AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS}
             onProjectChange={handleProjectChange}
@@ -285,8 +305,16 @@ export function AutomationEditorDialog({
         <AutomationEditorDialogFooter
           isEditing={isEditing}
           isSaving={isSaving}
-          canSave={canSave && (surface !== 'chat' || chatSupported === true)}
-          hasProjects={repos.length > 0 || draft.bot !== null}
+          canSave={
+            canSave &&
+            (supplierAction
+              ? draft.name.trim().length > 0 &&
+                (isEditing || supplierConnection.status === 'connected')
+              : draft.bot !== null || surface !== 'chat' || chatSupported === true)
+          }
+          hasExecutionTarget={
+            supplierAction || draft.bot !== null || (!simpleMode && repos.length > 0)
+          }
           onOpenChange={onOpenChange}
           onSave={onSave}
         />

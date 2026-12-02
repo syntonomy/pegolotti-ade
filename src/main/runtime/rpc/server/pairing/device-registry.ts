@@ -173,7 +173,9 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   }
 
   listPendingDevices(scope: DeviceScope): TokenDeviceEntry[] {
-    return pendingPairingOffers(this.devices, scope, this.seenDeviceIds)
+    return pendingPairingOffers(this.devices, scope, this.seenDeviceIds).filter(
+      (offer) => offer.pegolottiWebProfileId === undefined
+    )
   }
 
   listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {

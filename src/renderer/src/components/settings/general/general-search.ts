@@ -1,4 +1,5 @@
 import { getAutomaticUpdatesSettingCopy } from '../updates/automatic-updates-copy'
+import desktopProduct from '../../../../../../resources/pegolotti/product.json'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
 import { getGeneralSubPageTitle } from './general-sub-pages'
@@ -183,7 +184,7 @@ export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-export const getGeneralUpdateSearchEntries = createLocalizedCatalog(() => [
+const getReleaseUpdateSearchEntries = createLocalizedCatalog(() => [
   ...(isWebClientLocation() ? [] : [getAutomaticUpdatesSettingCopy()]),
   {
     title: translate('auto.components.settings.general.search.0504f69ba0', 'Check for updates'),
@@ -213,14 +214,43 @@ export const getGeneralUpdateSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const getGeneralUpdateSearchEntries = createLocalizedCatalog(() =>
+  desktopProduct.releaseUpdates
+    ? getReleaseUpdateSearchEntries()
+    : [
+        {
+          title: translate('settings.general.about.title', 'About'),
+          description: desktopProduct.displayName,
+          keywords: translateSearchKeyword(
+            'auto.components.settings.general.search.9e86ccd05c',
+            'version'
+          )
+        }
+      ]
+)
+
 type GeneralPaneSearchOptions = {
   includeProjectRuntime?: boolean
+  isPegolotti?: boolean
+  pegolottiGuided?: boolean
 }
+
+export const getPegolottiExpertModeSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.pegolotti.expertMode.label', 'Expert mode'),
+  description: translate(
+    'settings.pegolotti.expertMode.description',
+    'Show advanced controls for workspaces, agents, and extensions.'
+  )
+}))
 
 export function getGeneralPaneSearchEntries(
   options: GeneralPaneSearchOptions = {}
 ): SettingsSearchEntry[] {
+  if (options.pegolottiGuided) {
+    return [getPegolottiExpertModeSearchEntry(), ...getGeneralUpdateSearchEntries()]
+  }
   return [
+    ...(options.isPegolotti ? [getPegolottiExpertModeSearchEntry()] : []),
     ...getGeneralWorkspaceSearchEntries(),
     ...getGeneralNavigationSearchEntries(),
     ...Object.values(getGeneralConfirmationSearchEntries()),

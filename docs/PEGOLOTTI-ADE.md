@@ -1,0 +1,123 @@
+# Pegolotti ADE
+
+Pegolotti ADE est un fork direct d’Orca basé sur le tag `v1.4.265` (`2b6c55665fd513b1a9271b390122f1327c0c8004`). Les agents, les conversations et les automatisations emploient les mécanismes natifs du fork. Le code métier, les écrans, les extensions et leur registre se développent et s’exécutent dans cette même application.
+
+## Navigation de bureau
+
+Le bureau ouvre la conversation native d’**Assistant Pegolotti**, l’assistant généraliste préparé au démarrage. Le chat prépare Codex en arrière-plan et propose la connexion à ChatGPT si nécessaire. Les onglets de conversation donnent accès aux échanges et permettent d’en commencer un nouveau. **Assistants** permet de créer un assistant personnalisé avec un nom et une consigne métier. **Connexions** affiche les états de Bullay’s, de l’assistant et des modules.
+
+**Mission** désigne un sujet de travail du restaurant, par exemple comparer des offres pour la carte d’hiver. Le restaurateur renseigne un nom et éventuellement un objectif. ADE crée l’espace dossier natif qui contient les fichiers de cette mission et propose d’en parler à l’assistant. Un groupe de projets natif **Missions Pegolotti** rassemble ces espaces en mode Expert. Les connexions fournisseurs et les relevés restent attachés au profil du restaurant et sont lisibles par les assistants auxquels l’utilisateur accorde l’accès.
+
+**Paramètres → Mode Expert** affiche les réglages techniques dans les mêmes écrans de conversation, d’assistants, d’espaces de travail et d’extensions. Le choix est mémorisé par profil. Les deux modes utilisent les mêmes relevés, agents, dossiers et conversations.
+
+**Automatisations** ouvre le suivi Bullay’s. La carte affiche les collectes manuelles ou planifiées, les prochaines échéances et les résultats. En mode Expert, **Automatisations d’agents** donne accès à l’éditeur et à l’historique natifs. Le suivi fournisseur reste actif tant que l’application tourne.
+
+## Démarrer la démonstration
+
+Avec Node.js 24 et Corepack, installer les versions verrouillées et lancer le bureau. Les prérequis natifs propres à chaque plateforme sont décrits dans le [guide de développement Orca](development.md).
+
+```powershell
+corepack pnpm install --frozen-lockfile
+corepack pnpm dev --worktree-profile
+```
+
+Le profil de développement est propre à ce checkout. À l’accueil, choisir **Explorer la démo**, puis **Relever maintenant** sur les fournisseurs fictifs. Un deuxième relevé affiche des écarts de prix et les factures déjà importées restent uniques. Le PDF s’ouvre depuis sa ligne. La surveillance s’active par fournisseur et conserve sa prochaine échéance.
+
+Sous Windows, après une compilation locale, cette commande ouvre directement le bureau avec un profil de développement dédié.
+
+```powershell
+$env:ORCA_DEV_USER_DATA_PATH = Join-Path $env:LOCALAPPDATA 'PegolottiADE\dev-profile'
+& .\node_modules\electron\dist\electron.exe .
+```
+
+Les deux fournisseurs portant le nom « Démo » et leurs PDF sont fictifs. La carte Bullay’s utilise le portail fournisseur et possède sa propre connexion. Cette édition est livrée sous forme de source de développement.
+
+### Extensions métier
+
+Les modules officiels livrés avec ADE sont installés au démarrage sur le profil actif. **Extensions**, dans la barre latérale, affiche leur état et ouvre leur écran. Une extension désactivée disparaît de la navigation métier et reste réactivable sur cette page. Le **Mode Expert** donne aussi accès au catalogue technique d’Orca.
+
+## Responsabilités
+
+| Composant              | Responsabilité                                                                                                                                             |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Orca                   | Cycle de vie des espaces de travail et des conversations, sessions Codex, historique et approbations.                                                      |
+| Écran Fournisseurs     | Afficher l’état des collectes, les variations, les PDF et l’accès à l’agent de chaque fournisseur.                                                         |
+| Service fournisseurs   | Valider les commandes, lancer une seule collecte active par fournisseur, planifier la surveillance et enregistrer les résultats dans SQLite.               |
+| Adaptateur fournisseur | Produire un résultat structuré en suivant le mode d’accès du fournisseur. Les adaptateurs de démonstration suivent le même point d’entrée que la collecte. |
+
+Le code métier vit dans `src/main/pegolotti`. Le bureau appelle les opérations autorisées via le pont dans `src/main/startup/pegolotti-ipc.ts`. SQLite et les PDF sont dans le dossier Pegolotti ADE du profil Orca actif. Les agents natifs sont ouverts via `src/renderer/src/lib/pegolotti-supplier-agents.ts`.
+
+## Connecteurs réels
+
+Chaque adaptateur gère les particularités d’un fournisseur. La collecte, la persistance, les reprises et la validation restent communes. **Agent Achats** lit les prix et l’historique des références Bullay’s. **Agent Factures** recherche les documents importés. Les deux peuvent lire le résumé des derniers relevés. Chaque modèle fournit une synthèse hebdomadaire dans le moteur natif, désactivée à la création. Ces outils sont réservés aux agents locaux créés depuis ces modèles. L’agent Bullay’s existant peut recevoir ou perdre cet accès explicitement depuis **Agents**.
+
+Un raccord réel doit distinguer le fournisseur, le compte ou établissement et la référence exacte du produit. Chaque prix porte la date, la devise, le conditionnement, la base HT/TTC lorsqu’elle est connue et la source. Une facture conserve son identifiant fournisseur et le PDF source. Une connexion expirée suspend la collecte et l’opérateur reprend la session.
+
+### Bullay’s
+
+Choisir **Connecter Bullay’s**, s’identifier dans le portail, puis fermer la fenêtre du fournisseur. Pegolotti vérifie le compte et lance le premier relevé. La carte Bullay’s donne ensuite accès aux prix, aux PDF et à la surveillance horaire. Le suivi se suspend si le compte doit être revérifié puis reprend après vérification.
+
+Lorsqu’un prix change entre deux relevés comparables, l’icône Pegolotti de la ligne ouvre le chat de l’Agent Veille avec une question préparée à partir des deux relevés. L’utilisateur choisit quand l’envoyer.
+
+Le compte est lié au profil ADE au premier contrôle réussi. La session Chromium est isolée par profil et stocke les cookies. Les lectures utilisent les routes observées du catalogue et des factures, vérifient le compte avant chaque collecte et conservent uniquement les PDF téléchargés et les données structurées. Les liens enregistrés ne comportent pas de jeton. Le connecteur exécute des lectures HTTPS en GET. Le catalogue utilise l’identifiant technique Odoo et le prix affiché en euros, avec la mention HT ou TTC lorsqu’elle est explicite. Un montant de facture inconnu reste inconnu. Le solde à payer ne sert pas à déterminer le total.
+
+Un relevé Bullay’s peut parcourir jusqu’à 20 pages de prix et 16 pages de factures. Les téléchargements PDF suivent la cadence du fournisseur. Les factures déjà téléchargées sont reconnues par leur identifiant fournisseur. METRO passe par la connexion intégrée et le portail documentaire de l’établissement.
+
+## Catalogue et panier fournisseur
+
+**Catalogue** suit les pages et fiches publiées pour le compte connecté. Chaque lot conserve le dernier point de reprise. Un import partiel garde les fiches du relevé précédent. Les attributs, le conditionnement, le régime fiscal, les variantes et la disponibilité proviennent des informations publiées par le fournisseur.
+
+Un connecteur peut exposer le panier du portail, l’ajout d’une référence, le retrait et la modification de la quantité. Le remplacement d’une variante est proposé si le connecteur sait confirmer cette opération. Depuis l’Assistant Pegolotti, la carte affiche le changement proposé avant son application. L’état affiché ensuite provient du panier fournisseur.
+
+Bullay’s et Halal Food Service exposent l’ajout, le retrait et la modification de la quantité. Le produit et la variante sont sélectionnés avant l’ajout. Le catalogue METRO correspond à la Halle reconnue par le portail. Ses prix peuvent dépendre du compte. Les téléchargements automatiques de ses factures utilisent le portail documentaire et la cadence propre au fournisseur. Le panier METRO reste indisponible dans Pegolotti tant que le parcours de commande du compte reste à vérifier.
+
+## Compagnon web
+
+Dans **Connexions → Compagnon web**, choisissez **Générer le lien de jumelage** puis **Ouvrir dans le navigateur** pour utiliser le serveur local du bureau. Le compagnon donne accès à l’Assistant, aux prix et PDF Bullay’s, ainsi qu’aux commandes et références du catalogue déjà enregistrées sur ce bureau. Les vues **Commandes** et **Catalogue** permettent de filtrer par fournisseur. Le poste doit rester allumé avec Pegolotti ADE ouvert.
+
+Pour jumeler un autre appareil, définissez `PEGOLOTTI_WEB_HTTPS_ORIGIN` au lancement avec une origine HTTPS joignable depuis cet appareil. Cette origine possède un certificat reconnu par le navigateur. L’installation HTTPS achemine la page `/pegolotti`, ses ressources statiques et le WebSocket `/pegolotti-rpc` vers le serveur Orca sur la boucle locale du poste, en conservant le chemin et les paramètres de la mise à niveau WebSocket. Le bouton **Pour un autre appareil** génère alors un lien et un QR code. Chaque jumelage utilise une clé d’appareil et peut être révoqué dans **Connexions**.
+
+## Stocks et Trésorerie
+
+Les comptages de Stocks, les capacités de stockage et les montants déclarés dans Trésorerie sont enregistrés dans le profil ADE actif. Un profil neuf commence avec un inventaire et un budget à renseigner. La préparation de commande lit directement les réglages disponibles dans ce profil au moment du calcul.
+
+## Carte du restaurant
+
+Dans **Carte et recettes → Ma carte**, colle le lien public Uber Eats ou Deliveroo dans **Importer une carte**. ADE utilise le connecteur de la plateforme et présente un aperçu avant **Enregistrer la carte**. Si le connecteur échoue, l’Agent Recettes ouvre le diagnostic dans le chat avec les instructions de la plateforme. Il peut présenter les éléments retrouvés dans les sources publiques et signaler si le connecteur doit être corrigé.
+
+## WhatsApp personnel
+
+Dans **Connexions → WhatsApp → Compte personnel**, choisissez **Jumeler mon compte WhatsApp**. Scannez le QR code depuis **WhatsApp → Appareils connectés → Connecter un appareil**. Ouvrez ensuite votre conversation avec vous-même et envoyez un message. L’Assistant Pegolotti répond dans le même fil tant que l’application est ouverte.
+
+Le jumelage QR, la reconnexion et le filtrage du chat personnel reprennent le mécanisme du [pont WhatsApp de Hermes](https://github.com/NousResearch/hermes-agent/blob/f681186ea35e212c575a13d056ef241bfabe6190/scripts/whatsapp-bridge/bridge.js), sous licence MIT. ADE intègre ses bibliothèques Baileys et pino et conserve la session dans le coffre système du profil actif. Le mode **API Agents** dispose de son propre onglet et de sa propre session. Le parcours personnel traite les messages texte. Si WhatsApp exige la vérification par clé d’accès, ADE affiche cet état.
+
+## Logs et maintenance
+
+**Logs** affiche les événements du profil courant. Les répétitions d’un même diagnostic sont regroupées par version, fournisseur et opération. Une entrée peut ouvrir la connexion, le catalogue ou les factures associés. Le diagnostic enregistré contient des codes structurés et des identifiants internes de relevé.
+
+En **Mode Expert**, ouvrir **Logs → Coordination de maintenance** et choisir une conversation Codex dédiée dans un espace Git de Pegolotti ADE. Les défauts à diagnostiquer ouvrent une tâche native à la demande. Cocher **Ouvrir automatiquement les tâches de maintenance** fait aussi reprendre les incidents éligibles après redémarrage. La tâche apparaît dans le journal dès son enregistrement dans l’orchestration.
+
+**Démarrer l’Agent développeur** prépare un espace Git isolé depuis le commit de la version concernée. Le projet doit disposer d’un commit source Pegolotti ADE. **Examiner le correctif** vérifie ensuite le commit livré et sa provenance. Les tests de livraison et l’installation relèvent de la chaîne de publication Windows.
+
+La distribution utilise une identité Pegolotti ADE propre. Aucun canal de mise à jour Pegolotti ADE n’est encore publié. La surveillance lorsque l’application est fermée nécessitera un processus planifié avec la même isolation par compte.
+
+## Installateur Windows pilote
+
+Utiliser une copie de travail dédiée sous Windows. La compilation écrit dans `out` de cette copie. Préparer la [chaîne de développement Windows](development.md#prerequisites) et Rust pour les lanceurs natifs. Installer ensuite les dépendances du dépôt et celles du projet mobile, puis réserver un nouveau dossier de sortie pour l’installateur.
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm --dir mobile install --frozen-lockfile
+pnpm build:win --config.directories.output=.build/pegolotti-windows-pilot
+```
+
+`build:win` prépare le bureau, les lanceurs natifs et les dépendances Electron. Pour emballer des sorties déjà prêtes dans cette même copie, utiliser `pnpm package:win --config.directories.output=.build/pegolotti-windows-pilot`. Le paquet local cible l’installateur NSIS Pegolotti, avec signature et publication désactivées pour cette commande.
+
+### Recette de migration
+
+1. Recetter l’installateur sur un Windows pilote avec un profil neuf. Vérifier le démarrage et la coexistence avec Orca, y compris les raccourcis et associations de fichiers.
+2. Faire une sauvegarde du profil `%LOCALAPPDATA%\PegolottiADE\dev-profile` après l’arrêt complet de l’ancien bureau et de ses services. Recetter une copie sous le même compte Windows et vérifier les connexions qui utilisent les secrets de ce compte. Isoler la recette des collectes en production.
+3. Ouvrir le bureau installé avec `--user-data-dir=<chemin absolu de la copie>` pour la recette. Vérifier les comptes et échéances, les PDF et commandes, les conversations, les extensions, les appareils jumelés et les points de reprise. Tester un deuxième lancement sur la même copie.
+4. Recetter une mise à niveau et un retour à la sauvegarde sur cette copie. Le profil par défaut de l’installation Windows est `%APPDATA%\Pegolotti ADE`. L’adoption des données doit s’effectuer avec un seul bureau pour le profil choisi, après vérification de la sauvegarde et du comportement de reprise.
+
+La distribution avec mises à jour nécessite une signature Windows et un canal de publication Pegolotti avec des métadonnées de version. L’installateur pilote sert à valider la migration et la compatibilité de la version précédente avant d’activer ce canal.

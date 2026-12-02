@@ -16,6 +16,7 @@ export async function applyPluginConsent(input: {
   pluginKey: PluginConsentRequest['pluginKey']
   reviewedFingerprint: PluginConsentRequest['reviewedFingerprint']
   decision: PluginConsentRequest['decision']
+  stillEligible?: () => boolean
 }): Promise<void> {
   const { store, pluginService, pluginKey } = input
   const plugin = pluginService.findValidPlugin(pluginKey)
@@ -30,6 +31,12 @@ export async function applyPluginConsent(input: {
     // Why: IPC and serve callers can bypass the renderer dialog, so main must
     // prove every declarative byte is still reviewable before enabling it.
     await verifyDeclarativePluginContent(plugin)
+    if (input.stillEligible?.() === false) {
+      return
+    }
+    if (pluginService.findValidPlugin(pluginKey) !== plugin) {
+      throw new Error(`plugin ${pluginKey} changed since its permissions were reviewed`)
+    }
   }
   const settings = store.getSettings()
   const disabled = new Set(normalizePluginIdList(settings.disabledPlugins))

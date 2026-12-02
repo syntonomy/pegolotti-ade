@@ -1,7 +1,8 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { PegolottiAssistantWorkspaceContext } from '@/components/pegolotti/pegolotti-assistant-presentation'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatMentionMenu, NativeChatPickerMenu } from '../pickers/NativeChatAutocompleteMenus'
@@ -64,6 +65,7 @@ export function NativeChatComposerField({
   onChooseMentionFile,
   onRemoveImageAttachment,
   onAttach,
+  onAttachInvoice,
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
@@ -81,6 +83,7 @@ export function NativeChatComposerField({
   workspaceFooter
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const assistantWorkspace = useContext(PegolottiAssistantWorkspaceContext)
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
   const optionCount =
@@ -153,6 +156,7 @@ export function NativeChatComposerField({
   })
   const editorPaste = useLatestHandler(onPaste)
   const attach = useLatestHandler(onAttach)
+  const attachInvoice = useLatestHandler(() => onAttachInvoice?.())
   const dictationToggle = useLatestHandler(onDictationToggle)
   const dictationHoldStart = useLatestHandler(onDictationHoldStart)
   const dictationHoldEnd = useLatestHandler(onDictationHoldEnd)
@@ -286,7 +290,7 @@ export function NativeChatComposerField({
                         )
                       : (placeholderHint ??
                         suggestion ??
-                        idleHint ??
+                        (assistantWorkspace && !afterStop ? 'Écrire un message…' : idleHint) ??
                         nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
               }
               // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six) without JavaScript measurement.
@@ -326,6 +330,7 @@ export function NativeChatComposerField({
                 isDictating={isDictating}
                 isDictationHoldMode={isDictationHoldMode}
                 onAttach={attach}
+                onAttachInvoice={onAttachInvoice ? attachInvoice : undefined}
                 onDictationToggle={dictationToggle}
                 onDictationHoldStart={dictationHoldStart}
                 onDictationHoldEnd={dictationHoldEnd}

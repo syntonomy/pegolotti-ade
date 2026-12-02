@@ -190,7 +190,7 @@ export default function PairScanScreen() {
       if (!mountedRef.current) {
         return
       }
-      router.replace(mobileOnboardingDestination(onboardingSteps, hostId))
+      router.replace(mobileOnboardingDestination(onboardingSteps))
     } catch (err) {
       const timedOut = attempt.timedOut
       const attemptIsCurrent = activePairingAttemptRef.current === attempt
@@ -267,7 +267,7 @@ export default function PairScanScreen() {
             {canAskAgain
               ? t(
                   'app.pairScan.cameraPermissionDescription',
-                  'Scan the QR code from Orca on your desktop, or paste the pairing code instead.'
+                  'Scan the QR code from Pegolotti ADE on your computer, or paste the pairing code.'
                 )
               : t(
                   'app.pairScan.cameraDisabledDescription',
@@ -326,10 +326,10 @@ export default function PairScanScreen() {
       </Pressable>
 
       <View style={styles.steps}>
-        <Step number={1} text={t('app.pairScan.openDesktopStep', 'Open Orca on your computer')} />
+        <Step number={1} text={t('app.pairScan.openDesktopStep', 'Open Pegolotti ADE')} />
         <Step
           number={2}
-          text={t('app.pairScan.openMobileSettingsStep', 'Go to Settings → Mobile')}
+          text={t('app.pairScan.openMobileSettingsStep', 'Open Tools → Mobile devices')}
         />
         <Step number={3} text={t('app.pairScan.scanCodeStep', 'Scan the QR code')} />
       </View>

@@ -291,6 +291,54 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "general": {
+      "about": {
+        "title": "À propos"
+      }
+    },
+    "pegolotti": {
+      "experience": "Pegolotti",
+      "expertMode": {
+        "label": "Mode Expert",
+        "description": "Afficher les réglages avancés des espaces de travail, des agents et des extensions.",
+        "saveError": "Impossible d’enregistrer le mode Expert."
+      },
+      "general": {
+        "description": "Version de l’application et mode Expert."
+      },
+      "chatgpt": {
+        "title": "Compte ChatGPT",
+        "description": "Connectez-vous pour utiliser l’assistant Pegolotti."
+      },
+      "diagnostics": {
+        "title": "Diagnostics",
+        "description": "Créez et consultez un fichier de diagnostic expurgé sur cet ordinateur.",
+        "ready": "Votre fichier de diagnostic est prêt à être consulté sur cet ordinateur."
+      },
+      "mobileShortcut": {
+        "title": "Afficher le raccourci Mobile",
+        "description": "Affiche Appareils mobiles dans Outils. Le jumelage est accessible dans Connexions."
+      },
+      "accounts": {
+        "description": "Pegolotti peut utiliser vos connexions existantes ou basculer entre les comptes que vous ajoutez."
+      },
+      "appearance": {
+        "appFont": "Police de l’application",
+        "description": "Thème, langue et taille du texte."
+      },
+      "notifications": {
+        "description": "Notifications de vos assistants.",
+        "finished": "Un assistant a terminé son travail.",
+        "needsInput": "Un assistant pose une question ou demande une autorisation."
+      },
+      "extensions": {
+        "title": "Extensions",
+        "description": "Les modules de démonstration utilisent des données fictives.",
+        "notInstalled": "{{names}} — installation depuis le mode Expert.",
+        "openTechnical": "Catalogue technique",
+        "openBusiness": "Extensions Pegolotti"
+      }
+    },
     "chat": {
       "permissionsAgentsLink": "Paramètres → Agents",
       "permissionsTitle": "Autorisations pour les nouveaux chats",
@@ -826,6 +874,11 @@
   },
   "menu": {
     "checkForUpdates": "Rechercher les mises à jour...",
+    "applicationAbout": "À propos de {{appName}}",
+    "applicationHide": "Masquer {{appName}}",
+    "applicationRestart": "Redémarrer {{appName}}",
+    "applicationRestarting": "Redémarrage de {{appName}}…",
+    "applicationRestartFailed": "Le redémarrage de {{appName}} a échoué.",
     "settings": "Paramètres",
     "exploreOrca": "Découvrir Orca",
     "gettingStarted": "Premiers pas avec Orca",
@@ -841,6 +894,7 @@
     "showTasksButton": "Afficher le bouton Tâches",
     "showAutomationsButton": "Afficher le bouton Automatisations",
     "showMobileButton": "Afficher le bouton Orca Mobile",
+    "showMobileShortcut": "Afficher le bouton Appareils mobiles",
     "showTitlebarAppName": "Afficher le nom de l'app dans la barre de titre",
     "view": "Affichage",
     "reload": "Recharger",
@@ -856,13 +910,16 @@
     "copy": "Copier",
     "selectAll": "Tout sélectionner",
     "quitAndStopAllSessions": "Quitter complètement...",
+    "quitAndStopAllSessionsDescription": "Arrête toutes les sessions de terminal, y compris les agents en cours. Utilisez Quitter pour les retrouver au prochain lancement.",
     "quitAndStopAllSessionsTooltip": "Arrête aussi toutes les sessions de terminal, y compris les agents en cours. Quitter simplement les laisse tourner pour qu'Orca s'y reconnecte au prochain lancement."
   },
   "tray": {
     "openOrca": "Ouvrir Orca",
+    "openApplication": "Ouvrir {{appName}}",
     "quit": "Quitter",
     "minimizeNotice": {
-      "body": "Orca continue de tourner dans la zone de notification"
+      "body": "Orca continue de tourner dans la zone de notification",
+      "applicationBody": "{{appName}} continue de tourner dans la zone de notification"
     },
     "activityWaiting": "Orca - activité en attente",
     "activityWaitingSuffix": "activité en attente"
@@ -936,7 +993,7 @@
       "1b3024bcd6": "L'espace de travail flottant a rencontré une erreur.",
       "8d1e160ed1": "Réessayez la barre latérale ou changez d'onglet pour recharger cette vue.",
       "ed6b168d00": "La barre latérale droite a rencontré une erreur.",
-      "03a14f6b5b": "Réessayez la page ou naviguez vers une autre vue Orca.",
+      "03a14f6b5b": "Réessayez ou ouvrez une autre page.",
       "b7a714db1e": "Cette page a rencontré une erreur.",
       "98d4ea2823": "Le rendu du terminal, du navigateur ou de l'éditeur a échoué dans cet espace de travail. Réessayez pour le remonter.",
       "5a9519aef0": "Le workbench de l'espace de travail a rencontré une erreur.",
@@ -1891,7 +1948,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Fonctionnement de Linear dans Orca, checklist de configuration, skill d'agent et exemples de prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Installez et gérez les plugins Orca (Alpha).",
+        "pluginsDescription": "Installez et gérez les extensions.",
         "tasksDescription": "Connectez des fournisseurs, installez le skill Linear et choisissez ce qui apparaît dans Tâches.",
         "artifactsTitle": "Artefacts",
         "artifactsDescription": "Partagez des fichiers HTML et Markdown avec votre équipe et gérez leurs liens publics.",
@@ -6166,7 +6223,7 @@
           "80611a8b10": "Recherche",
           "0c3395fd32": "Rechercher parmi les worktrees et les onglets du navigateur",
           "c86d83b5c3": "Nouveau",
-          "1b5c41caee": "Orca Mobile",
+          "1b5c41caee": "Accès mobile",
           "f323383e9a": "Automatisations",
           "e7ad3c540d": "Ouvrir les tâches Jira",
           "c39ab10000": "Ouvrir les tâches Linear",
@@ -7359,14 +7416,14 @@
           "3d245ef7d9": "Codex signale que cette connexion est périmée",
           "589eba1eee": "Réauthentification requise",
           "e74831fb6b": "Actif",
-          "b4c9450319": "Aucun compte Codex géré pour {{value0}}. Orca utilisera la connexion Codex par défaut du système de cet environnement jusqu'à ce que vous en ajoutiez un ici.",
+          "b4c9450319": "La connexion Codex par défaut de {{value0}} est utilisée. Vous pouvez ajouter un autre compte ici.",
           "93c47b333a": "Connexion requise",
           "f2a265f8c7": "Valeur par défaut du système",
           "c0a52abfc5": "Affiche les comptes pour {{value0}}. Les nouveaux comptes y sont ajoutés.",
           "94d351af4a": "Comptes",
-          "d0d53b7eb0": "Gérer le compte Codex qu'Orca utilise pour récupérer les rate limits en direct.",
-          "340d6f7a85": "Chaque compte garde son propre contexte de connexion local dans Orca. L'authentification des comptes reste sur cet appareil.",
-          "cedfab35ab": "Facultatif. Orca peut utiliser votre connexion Codex habituelle ; ajoutez des comptes seulement si vous voulez changer rapidement de compte dans Orca.",
+          "d0d53b7eb0": "Choisissez le compte Codex dont vous voulez consulter les limites d’utilisation.",
+          "340d6f7a85": "La connexion de chaque compte est enregistrée séparément sur cet appareil.",
+          "cedfab35ab": "Vous pouvez utiliser votre connexion Codex actuelle ou ajouter des comptes pour passer de l’un à l’autre.",
           "ef91cfa06b": "Codex",
           "3fe7862418": "Aucun compte Claude géré pour {{value0}}. Orca utilisera la connexion Claude par défaut du système de cet environnement jusqu'à ce que vous en ajoutiez un ici.",
           "fcc4093fc1": "Utilisez votre connexion Codex {{value0}} actuelle.",
@@ -7430,7 +7487,7 @@
           "codexSystemDefaultNeedsSignIn": "Aucune connexion Codex trouvée pour {{value0}}.",
           "codexConfigSyncMissingSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} est absent. Restaurez ce fichier pour reprendre la synchronisation.",
           "codexConfigSyncBlankSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} est vide. C'est attendu tant qu'un dossier synchronisé finit de se télécharger.",
-          "codexConfigSyncManagedHomeUnavailable": "Orca n'a pas réussi à lire les fichiers Codex de ce compte à l'instant ; les paramètres peuvent donc ne plus se synchroniser. Cela se résout généralement tout seul — un antivirus ou un outil de sauvegarde les verrouille brièvement.",
+          "codexConfigSyncManagedHomeUnavailable": "Les fichiers Codex de ce compte sont inaccessibles. Les paramètres seront synchronisés dès que les fichiers seront disponibles.",
           "codexConfigSyncUnreadableSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} n'a pas pu être lu. Vérifiez les permissions de ce fichier.",
           "d5267cce63": "). Le cookie d'authentification couvre toujours la découverte de l'espace de travail ; l'authentification seule n'est pas suffisante pour l'utilisation. L'authentification OpenCode Go est basée sur le Web et partagée sur les terminaux Windows et WSL.",
           "62ab430f94": "Collez l'en-tête Cookie complet depuis DevTools → Réseau → toute requête opencode.ai, y compris __Host-console_session (par ex.",
@@ -8281,12 +8338,12 @@
           "5e2c7a1f84": "Lorsque vous utilisez un terminal sur votre téléphone, Orca le réduit pour l'adapter à l'écran de votre téléphone. Lorsque vous fermez l'application ou si vous la quittez, cela contrôle si elle reste à la taille du téléphone (afin que les outils CLI interactifs ne soient pas redistribués) ou si elle est redimensionnée sur votre bureau. Vous pouvez toujours utiliser Restaurer ou Tout restaurer sur la bannière pour la redimensionner manuellement.",
           "codeRefreshesAutomatically": "Le code se renouvelle automatiquement. Un code copié fonctionne jusqu’à 10 minutes.",
           "legacyEncryption": "Utilise un ancien chiffrement. Mettez à jour l’app Orca sur cet appareil.",
-          "olderPairingMethod": "Utilise une ancienne méthode d’association. Mettez à jour l’app Orca sur ce téléphone.",
+          "olderPairingMethod": "Utilise une ancienne méthode d’association. Mettez à jour l’application compagnon sur ce téléphone.",
           "5f539ff331": "Appareils appairés"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "App Store",
-          "installIntro": "Installez Orca Mobile depuis",
+          "installIntro": "Installez l’application tierce compatible depuis",
           "installOutro": ", puis appairez ci-dessous.",
           "androidApkLabel": "APK Android",
           "e7a3ae8c4e": "Mobile",
@@ -11708,11 +11765,11 @@
           "localDescription": "Le téléphone doit être sur ce Wi‑Fi ou connecté via Tailscale. Aucun compte requis.",
           "retrying": "Nouvelle tentative",
           "relayCell": "Cellule relais",
-          "relaySignInDetail": "Connecte ce bureau à Orca et fait passer le téléphone par les serveurs d'Orca. Le LAN ne nécessite pas de compte."
+          "relaySignInDetail": "Connectez cet ordinateur au fournisseur du relais pour y accéder par Internet. L’appairage local fonctionne sans compte de relais."
         },
         "MobilePairingSetupSection": {
           "title": "Jumeler un téléphone",
-          "overview": "Générez un QR code, puis scannez-le dans Orca Mobile sous Jumeler le bureau.",
+          "overview": "Générez un code QR, puis scannez-le dans l’application compagnon depuis l’écran de jumelage.",
           "step1Title": "Connexion",
           "step2Title": "Adresse de cet ordinateur",
           "step2LocalDescription": "Le téléphone doit pouvoir joindre cette adresse via Tailscale ou le Wi‑Fi.",
@@ -12071,7 +12128,7 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Installez et gérez les plugins Orca (Alpha).",
+            "description": "Installez et gérez les extensions.",
             "install": "installer le plugin",
             "permissions": "permissions du plugin",
             "logs": "logs du plugin",
@@ -12300,7 +12357,7 @@
           "keywordAgent": "agent",
           "keywordRuns": "exécutions",
           "d92f253d2d": "Afficher le bouton Automatisations",
-          "9cb6e73d53": "Ouvrir Automations"
+          "9cb6e73d53": "Ouvrir les automatisations"
         },
         "AgentAwakeSetting": {
           "on": "Activé",
@@ -15269,25 +15326,25 @@
           "aa97420ba4": "Copier le lien d'installation",
           "ac1eb64952": "Android",
           "711e6f4b47": "iOS",
-          "e75647ace0": "Scannez ce QR de téléchargement avec l’appareil photo de votre téléphone. Vous avez déjà Orca Mobile ? Passez à l’étape 2 pour le QR d’association.",
-          "0d9b33299e": "Téléchargez l’app.",
+          "e75647ace0": "Scannez ce code QR avec l’appareil photo de votre téléphone pour télécharger l’application mobile tierce. Si elle est déjà installée, passez à l’appairage.",
+          "0d9b33299e": "Téléchargez l’application compatible.",
           "92ddfdfa1f": "Étape 1 sur 2",
           "ff48d9d520": "Appairer un autre appareil",
           "f9cbf4bb53": "Révoquer l'appareil",
           "34f878d04f": "Révoquer {{value0}}",
           "94829abdb1": "Appairé",
-          "266c18c105": "Ouvrez Orca Mobile pour reprendre là où vous en étiez, ou appairez un autre appareil.",
-          "5410d55d79": "Orca Mobile",
+          "266c18c105": "Ouvrez l’application compagnon sur votre téléphone ou appairez un autre appareil.",
+          "5410d55d79": "Accès mobile",
           "10d27b4cba": "Commencer",
-          "da1d5e5ed0": "Disponible sur",
+          "da1d5e5ed0": "Compatible avec",
           "ec0607bf66": "Plateformes mobiles prises en charge",
-          "b4ccce5cb7": "Pilotez Orca depuis votre téléphone. Suivez les agents, examinez les changements et lancez des tâches même loin de votre bureau.",
+          "b4ccce5cb7": "Depuis votre téléphone, suivez les agents, examinez les changements et lancez des tâches sur l’ordinateur appairé.",
           "cd4e5e816f": "Vos espaces de travail, dans votre poche.",
           "a6cffbbb0b": "Générer le code",
           "e59a252eca": "Régénérer le code",
           "d0b52871ce": "Vos téléphones sont appairés.",
           "051978a785": "Votre téléphone est appairé.",
-          "pairingQrError": "Ce code d'appairage n'a pas pu être rendu sous forme de QR code. Copiez-le plutôt dans Orca Mobile.",
+          "pairingQrError": "Le code QR n’a pas pu s’afficher. Copiez le code dans l’application compagnon.",
           "noRelayCode": "Aucun code d'appairage disponible",
           "noPairingCode": "Aucun code d'appairage disponible",
           "qrSignInRequired": "Connectez-vous pour créer un code d'appairage Relay",
@@ -15302,7 +15359,7 @@
           "androidHelp": {
             "guide": "Guide d'installation"
           },
-          "openAppAndScan": "Ouvrez Orca Mobile, appuyez sur <strong>Appairer l'ordinateur</strong> et scannez le code."
+          "openAppAndScan": "Ouvrez l’application compagnon, appuyez sur <strong>Appairer l’ordinateur</strong> et scannez le code."
         },
         "MobilePage": {
           "e17393c6a3": "Aperçu du téléphone",
@@ -15319,7 +15376,7 @@
         },
         "MobilePageToolbar": {
           "ad2284a9e2": "Fermer · Esc",
-          "9883b58693": "Fermer Orca Mobile",
+          "9883b58693": "Fermer l’accès mobile",
           "fb5f28330e": "Afficher dans la barre latérale",
           "c669abcf8f": "Masquer de la barre latérale",
           "e1c7b4a92d": "À configurer dans Réglages > Mobile.",
@@ -15345,7 +15402,7 @@
             "19c212e25e": "MacBook Pro",
             "2f1a1d10c4": "Ordinateurs",
             "af761a0c0d": "Paramètres",
-            "5d94e8ddcc": "Orca"
+            "5d94e8ddcc": "Application compagnon"
           },
           "TerminalSlide": {
             "0bb39f8fe6": "Envoyer",
@@ -15366,12 +15423,12 @@
             "a6e7cdc688": "pnpm test --filter mobile",
             "21b67dfc92": "Bash",
             "d6d1041a1c": "⎿ Diapositive pair-scan remplacée par une session de terminal",
-            "336c0e070e": "mobile/orca-mobile-sidebar-mock-v3.html",
+            "336c0e070e": "mobile/dashboard.html",
             "6d4ebd5833": "Édition",
             "fc83e0d5ef": "⎿ Lecture de 2103 lignes",
             "80cc356591": "Lecture",
             "2c10d43745": "claude",
-            "e0f98be657": "orca/feat-mobile-page",
+            "e0f98be657": "restaurant/mobile",
             "2defc05141": "dev@mac",
             "da121ba48d": "PLAN.md",
             "e4befee569": "shell",
@@ -18995,7 +19052,7 @@
       "plugins": {
         "list": {
           "PluginsSectionDescription": {
-            "openWith": "Ouvrir avec (sauf pendant la saisie dans un champ de texte d’Orca)"
+            "openWith": "Raccourci disponible en dehors des champs de saisie."
           }
         },
         "pluginInstallCount": {
@@ -23757,6 +23814,26 @@
     }
   },
   "automations": {
+    "pegolotti": {
+      "action": "Action",
+      "agentAction": "Faire travailler un assistant",
+      "awaitingLogin": "Terminez la connexion sur le portail {{supplier}}.",
+      "checking": "Vérification du compte {{supplier}}…",
+      "connect": "Ouvrir le portail {{supplier}}",
+      "connected": "Compte {{supplier}} connecté.",
+      "connectionRequired": "Connectez votre compte {{supplier}} pour activer la collecte.",
+      "frequency": "Fréquence",
+      "namePlaceholder": "Nommez votre automatisation",
+      "promptPlaceholder": "Prépare un récapitulatif des tâches de cette semaine.",
+      "supplierAction": "Relever les prix et récupérer les factures {{supplier}}",
+      "supplierActionDescription": "Relève les prix de votre compte et télécharge les nouvelles factures PDF.",
+      "supplierName": "Suivi des prix et des factures {{supplier}}",
+      "collectionName": "Relevé {{supplier}}",
+      "collectionDescription": "Relève les données disponibles via le connecteur fournisseur.",
+      "orderAction": "Relever les prix et les commandes {{supplier}}",
+      "orderActionDescription": "Relève les prix et les commandes de votre compte. Ajoutez les PDF manuellement dans Factures.",
+      "orderName": "Suivi des prix et des commandes {{supplier}}"
+    },
     "runFailures": {
       "noDispatchHost": "Aucune fenêtre Orca n’était disponible pour lancer l’automatisation.",
       "unevaluableSchedule": "Orca n’a pas pu évaluer cette automatisation et a ignoré cette occurrence.",
@@ -24248,6 +24325,10 @@
     },
     "files": {
       "tab": "Fichiers"
+    },
+    "paused": {
+      "banner": "Assistant en pause. Reprenez-le pour lui confier un nouveau travail.",
+      "resume": "Reprendre"
     },
     "upcoming": {
       "tidyNightAfter": "Chaque nuit après {{from}}, ou dès que cet ordinateur est réveillé",

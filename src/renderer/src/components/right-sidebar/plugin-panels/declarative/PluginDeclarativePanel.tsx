@@ -27,6 +27,7 @@ type PluginDeclarativePanelProps = {
   tabKey: string
   panelId: string
   title: string
+  visible?: boolean
   guest: PluginFrameGuest
   frameKey: string
   sessionToken: string | null
@@ -50,6 +51,7 @@ export function PluginDeclarativePanel({
   tabKey,
   panelId,
   title,
+  visible,
   guest,
   frameKey,
   sessionToken,
@@ -68,7 +70,7 @@ export function PluginDeclarativePanel({
   const state = usePluginDeclarativeState({
     panelId,
     sessionToken,
-    visible: sidebarOpen && windowVisible,
+    visible: (visible ?? sidebarOpen) && windowVisible,
     sendToGuest,
     hotReload
   })

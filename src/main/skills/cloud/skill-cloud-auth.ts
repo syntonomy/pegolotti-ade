@@ -3,7 +3,10 @@ import type {
   SkillCloudOptions
 } from '../../../shared/skills/sharing/skill-cloud-contract'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
-import { getOrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import {
+  CLOUD_SHARING_UNCONFIGURED,
+  getCloudSharingService
+} from '../../orca-profiles/cloud-auth/profile-cloud-sharing'
 import { runWithFreshOrcaCloudSession } from '../../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import {
   allowsArtifactCloudAuthOverride,
@@ -13,9 +16,9 @@ import {
 export async function runSkillCloudOperation<T>(input: {
   userDataPath: string
   options: SkillCloudOptions
+  allowManageOnly?: boolean
   operation(token: string, apiUrl: string): Promise<T>
 }): Promise<SkillCloudOperation<T>> {
-  const apiUrl = resolveArtifactCloudApiUrl(input.options.apiUrl)
   const active = ensureActiveOrcaProfile(input.userDataPath)
   const stamp = {
     profileId: active.profile.id,
@@ -39,20 +42,20 @@ export async function runSkillCloudOperation<T>(input: {
     if (!allowsArtifactCloudAuthOverride()) {
       throw new Error('Skill authentication overrides are available only in development builds.')
     }
-    const value = await input.operation(override, apiUrl)
+    const value = await input.operation(override, resolveArtifactCloudApiUrl(input.options.apiUrl))
     assertCurrent()
     return { status: 'ok', value }
   }
-  const config = getOrcaCloudAuthConfig()
-  if (!config.configured) {
-    return { status: 'unconfigured', message: config.setupMessage }
+  const service = getCloudSharingService(active, input.userDataPath)
+  if (!service || (service.mode === 'manage' && !input.allowManageOnly)) {
+    return { status: 'unconfigured', message: CLOUD_SHARING_UNCONFIGURED }
   }
   const result = await runWithFreshOrcaCloudSession(
-    config.config,
+    service.auth,
     active,
     input.userDataPath,
     async (session) => {
-      const value = await input.operation(session.accessToken, apiUrl)
+      const value = await input.operation(session.accessToken, service.apiUrl)
       assertCurrent()
       return value
     }

@@ -10,7 +10,11 @@ import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 // As many as Active shows; the Bots tab has the rest.
 const BOT_ROWS_SHOWN = 3
 
-/** Feed's first section: the bots that need you, then the most recent; hidden when none can be listed. */
+function isPegolottiAssistant(row: HomeBotRow): boolean {
+  return row.kind === 'bot' && row.bot.pegolottiManagedRole === 'main-assistant'
+}
+
+/** Keep each restaurant's assistant within reach of the same native bot list. */
 export const MobileHomeBots = memo(function MobileHomeBots(props: {
   rows: readonly HomeBotRow[]
   onOpen: (row: HomeBotRow) => void
@@ -21,6 +25,9 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
   if (props.rows.length === 0) {
     return null
   }
+  const previewRows = [...props.rows]
+    .sort((a, b) => Number(isPegolottiAssistant(b)) - Number(isPegolottiAssistant(a)))
+    .slice(0, BOT_ROWS_SHOWN)
   const more = props.rows.length > BOT_ROWS_SHOWN
   return (
     <>
@@ -32,11 +39,7 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
         first
       />
       <View style={homeListStyles.group}>
-        <MobileHomeBotRows
-          rows={props.rows.slice(0, BOT_ROWS_SHOWN)}
-          grouped
-          onOpen={props.onOpen}
-        />
+        <MobileHomeBotRows rows={previewRows} grouped onOpen={props.onOpen} />
       </View>
     </>
   )

@@ -39,6 +39,8 @@ type PdfViewerProps = {
   src?: string
   /** The file's size, which pdf.js needs to read `src` by range. */
   byteSize?: number
+  initialPage?: number
+  onDocumentChange?: (document: pdfjsLib.PDFDocumentProxy | null) => void
   filePath: string
   // Persist zoom only with owner-qualified identity; diff/conflict callers must not use a path-only key.
   preferenceKey?: string | null
@@ -50,7 +52,8 @@ export default function PdfViewer(props: PdfViewerProps): JSX.Element {
   const identity = JSON.stringify([
     props.filePath,
     props.preferenceKey ?? null,
-    props.scrollCacheKey ?? null
+    props.scrollCacheKey ?? null,
+    props.initialPage ?? null
   ])
   return <PdfDocumentViewer key={identity} {...props} />
 }
@@ -60,6 +63,8 @@ function PdfDocumentViewer({
   src,
   byteSize,
   filePath,
+  initialPage,
+  onDocumentChange,
   preferenceKey = null,
   scrollCacheKey = null
 }: PdfViewerProps): JSX.Element {
@@ -112,6 +117,7 @@ function PdfDocumentViewer({
           container,
           viewerDiv,
           doc,
+          initialPage,
           scrollCacheKey,
           getScalePreference: () => scalePreferenceRef.current,
           scaleBounds: SCALE_BOUNDS,
@@ -121,6 +127,7 @@ function PdfDocumentViewer({
         eventBusRef.current = session.eventBus
         findControllerRef.current = session.findController
         pdfViewerRef.current = session.viewer
+        onDocumentChange?.(doc)
         return () => {
           try {
             session.dispose()
@@ -128,6 +135,7 @@ function PdfDocumentViewer({
             eventBusRef.current = null
             findControllerRef.current = null
             pdfViewerRef.current = null
+            onDocumentChange?.(null)
             setFindOpen(false)
           }
         }
@@ -138,7 +146,14 @@ function PdfDocumentViewer({
       loaderRef.current = null
       loader.dispose()
     }
-  }, [filePath, preferenceKey, recordScalePreference, scrollCacheKey])
+  }, [
+    filePath,
+    initialPage,
+    onDocumentChange,
+    preferenceKey,
+    recordScalePreference,
+    scrollCacheKey
+  ])
 
   useEffect(() => {
     loaderRef.current?.load(src ? { url: src, length: byteSize } : { base64: cleanedContent })

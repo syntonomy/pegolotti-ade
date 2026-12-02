@@ -25,8 +25,15 @@ import {
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
 import { usageLimitAccountSources } from './usage-limit-account-usage'
+import type { CodexStructuredDynamicToolsForSession } from '../../../codex/structured/tools/codex-structured-dynamic-tool'
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
+  protected codexDynamicToolForSession?: CodexStructuredDynamicToolsForSession
+
+  configureCodexDynamicToolResolver(resolve: CodexStructuredDynamicToolsForSession): void {
+    this.codexDynamicToolForSession = resolve
+  }
+
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
   protected structuredAgentLaunchEnv(
     agent: StructuredAgentId,

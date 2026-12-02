@@ -41,6 +41,7 @@ import { assertBotPlacesUnchanged } from '../../../automations/bot-automation-pl
 import type { Bot } from '../../../../shared/bot-types'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
 import { botAutomationCreateRules, patchBotAutomationUpdate } from './runtime-automation-bot-update'
+import { createBuiltinAutomation, updateBuiltinAutomation } from './runtime-automation-action'
 import {
   assertAutomationBotAtWrite,
   botAutomationAgent,
@@ -147,6 +148,9 @@ export class RuntimeAutomationController {
       throw new Error('runtime_unavailable')
     }
     const createAutomation = store.createAutomation.bind(store)
+    if (input.action) {
+      return await createBuiltinAutomation(store, this.service, input, destination, beforeWrite)
+    }
     const bot = requireCreatableAutomationBot(store, input, this.webhooks)
     assertThreadReplies(this.takesThreadReplies, input.bot)
     const target = bot
@@ -208,6 +212,9 @@ export class RuntimeAutomationController {
     }
     const updateAutomation = store.updateAutomation.bind(store)
     const current = this.show(id)
+    if (current.action) {
+      return await updateBuiltinAutomation(store, id, updates, options)
+    }
     const patch: AutomationUpdateInput = {}
     copyRuntimeAutomationPatchValues(updates, patch)
     const targetChanged =

@@ -1,6 +1,7 @@
 import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
 import { BotAvatarTile } from '../../../bots/BotAvatar'
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
+import { PegolottiAssistantWorkspaceContext } from '@/components/pegolotti/pegolotti-assistant-presentation'
 import { ChevronRight } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -64,8 +65,9 @@ export function NativeChatWorkingStatus({
   onToggleExpanded?: () => void
   /** Controls at the line's end; the rule under the status spans them too. */
   actions?: ReactNode
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
+  const assistantWorkspace = useContext(PegolottiAssistantWorkspaceContext)
   const elapsedSeconds = useNativeChatElapsedSeconds(
     startedAt,
     workedSeconds == null && !pendingLabel
@@ -76,7 +78,17 @@ export function NativeChatWorkingStatus({
     elapsedSeconds,
     verdict
   })
-  const label = pendingLabel ?? turnStatusLabel(key, duration, t)
+  const quiet = assistantWorkspace && !pendingLabel && workedSeconds != null && key === 'workedFor'
+  if (quiet && !bot && !onToggleExpanded && !actions) {
+    return null
+  }
+  const label =
+    pendingLabel ??
+    (quiet
+      ? onToggleExpanded
+        ? 'Détail de la réponse'
+        : bot?.name
+      : turnStatusLabel(key, duration, t))
   const detailsLabel = t(
     'components.native-chat.status.toggleDetails',
     NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
@@ -105,7 +117,9 @@ export function NativeChatWorkingStatus({
   const content = (
     <>
       {identity}
-      {bot?.showName ? <span className="mr-1 text-chat-foreground">{bot.name}</span> : null}
+      {bot?.showName && !quiet ? (
+        <span className="mr-1 text-chat-foreground">{bot.name}</span>
+      ) : null}
       <span>{label}</span>
       {caret}
     </>

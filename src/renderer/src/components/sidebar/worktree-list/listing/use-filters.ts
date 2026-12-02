@@ -34,6 +34,7 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import { createSleepingSweepHiddenCheck } from './sleeping-sweep-visibility'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { guidedWorkspaceFilterState } from './use-guided-workspace-scope'
 
 export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters>
 
@@ -118,8 +119,12 @@ function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo |
   return getWorktreeExecutionHostId(worktree, repo, defaultHostId)
 }
 
-export function useSidebarWorktreeFilters() {
-  const filterState = useAppStore(useShallow(selectSidebarFilterState))
+export function useSidebarWorktreeFilters(guidedWorkspaces = false) {
+  const filterState = useAppStore(
+    useShallow((state) =>
+      guidedWorkspaces ? guidedWorkspaceFilterState : selectSidebarFilterState(state)
+    )
+  )
 
   const revealWorkspaceFilters = useCallback((worktree: Worktree) => {
     const state = useAppStore.getState()
@@ -142,7 +147,7 @@ export function useSidebarWorktreeFilters() {
 
   return {
     filterState,
-    hasFilters: sidebarHasActiveFilters(filterState),
+    hasFilters: !guidedWorkspaces && sidebarHasActiveFilters(filterState),
     clearFilters,
     revealWorkspaceFilters
   }

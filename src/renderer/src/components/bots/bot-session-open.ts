@@ -1,6 +1,7 @@
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
 import { callBotRpc } from '@/lib/bot-hosts'
+import { startBotSession } from '@/lib/bot-catalog'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
@@ -11,6 +12,10 @@ function activate(bot: Bot, sessionId: string): Promise<boolean> {
   return activateAiVaultStructuredSession({
     structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) }
   })
+}
+
+export async function startBotConversation(bot: Bot): Promise<void> {
+  await activate(bot, await startBotSession(bot, { agent: bot.agent }))
 }
 
 /** Opening a chat without a tab reveals it, which marks its thread seen; activating its open tab here

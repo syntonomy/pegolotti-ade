@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
+import { PEGOLOTTI_PAGE_COLUMN } from '@/components/pegolotti/PegolottiPageHeader'
 
 /** One column for every Automations page: the header and the body share width and gutter. */
 export const AUTOMATIONS_PAGE_CONTAINER_CLASS = 'mx-auto w-full max-w-[1080px] px-4 md:px-6'
@@ -51,15 +52,22 @@ export function AutomationsPageFrame({
   const headerRef = useRef<HTMLDivElement>(null)
   const compact = useIsNarrowerThan(headerRef, COMPACT_HEADER_WIDTH_PX)
   const pageNotice = useContext(AutomationsPageNoticeContext)
+  const isPegolotti = Boolean(window.api?.pegolotti)
+  const column = isPegolotti ? PEGOLOTTI_PAGE_COLUMN : AUTOMATIONS_PAGE_CONTAINER_CLASS
+  const gutter = isPegolotti && '[scrollbar-gutter:stable]'
   return (
     <>
       <header
-        className="shrink-0 border-b border-border/60"
-        style={{ paddingRight: 'var(--window-controls-width, 0px)' }}
+        className={cn(
+          'shrink-0 border-b border-border/60',
+          isPegolotti && 'scrollbar-sleek @container overflow-hidden border-border bg-card',
+          gutter
+        )}
+        style={isPegolotti ? undefined : { paddingRight: 'var(--window-controls-width, 0px)' }}
       >
         <div
           ref={headerRef}
-          className={cn(AUTOMATIONS_PAGE_CONTAINER_CLASS, 'flex min-h-12 items-center gap-3')}
+          className={cn(column, 'flex min-h-12 items-center gap-3', isPegolotti && 'min-h-17')}
         >
           <div className="flex min-w-0 flex-1 items-center">{nav}</div>
           {actions ? (
@@ -68,18 +76,32 @@ export function AutomationsPageFrame({
         </div>
       </header>
       {bodyScroll === 'page' ? (
-        <div className="scrollbar-sleek min-h-0 flex-1 overflow-auto">
-          <div className={cn(AUTOMATIONS_PAGE_CONTAINER_CLASS, 'pb-10')}>
+        <div
+          className={cn(
+            'scrollbar-sleek min-h-0 flex-1 overflow-auto',
+            gutter,
+            isPegolotti && '@container'
+          )}
+        >
+          <div className={cn(column, 'pb-10')}>
             {pageNotice}
             {notice}
             {children}
           </div>
         </div>
       ) : (
-        <div className={cn(AUTOMATIONS_PAGE_CONTAINER_CLASS, 'flex min-h-0 flex-1 flex-col pb-4')}>
-          {pageNotice}
-          {notice}
-          {children}
+        <div
+          className={cn(
+            'flex min-h-0 flex-1 flex-col',
+            isPegolotti && 'scrollbar-sleek @container overflow-hidden',
+            gutter
+          )}
+        >
+          <div className={cn(column, 'flex min-h-0 flex-1 flex-col pb-4')}>
+            {pageNotice}
+            {notice}
+            {children}
+          </div>
         </div>
       )}
     </>

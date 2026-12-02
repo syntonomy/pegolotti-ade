@@ -120,7 +120,12 @@ export function installMainWindowShortcutRouting(args: {
       return
     }
 
-    if (input.type === 'keyDown' && !app.isPackaged && input.code === 'F12') {
+    if (
+      input.type === 'keyDown' &&
+      !app.isPackaged &&
+      input.code === 'F12' &&
+      (!store?.isPegolottiDesktopProfile() || store.getSettings().pegolottiExpertMode === true)
+    ) {
       event.preventDefault()
       if (mainWindow.webContents.isDevToolsOpened()) {
         mainWindow.webContents.closeDevTools()

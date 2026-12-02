@@ -39,6 +39,7 @@ import type { OtherPersonTypist } from '../agent-session/journal/agent-journal-t
 import type { BotItemNoteView } from '../bots/bot-item-note'
 import type { BotContextNote } from '../bots/bot-context-note'
 import type { AutomationResultNote } from '../bots/bot-automation-result-note'
+import type { PegolottiSupplierChatResult } from '../pegolotti-supplier-chat'
 
 export const NATIVE_CHAT_SOURCES = ['transcript', 'hook', 'scrape'] as const
 export type NativeChatSource = (typeof NATIVE_CHAT_SOURCES)[number]
@@ -129,6 +130,7 @@ export type NativeChatToolResultBlock = {
   editPatch?: NativeChatEditPatch
   /** The journal item to fetch when `output` is only a head of what the tool returned. */
   fullOutputItemId?: string
+  pegolottiSupplierResult?: PegolottiSupplierChatResult
 }
 
 /** Local path or remote URL, exactly one populated; optional alt text. */
@@ -322,6 +324,8 @@ export type NativeChatMessage = AgentJournalProducerLinkage & {
   stoppedBeforeStart?: true
   /** Structured journal ordering outranks timestamps; terminal transcripts omit it and worker reads strip it. */
   journalPosition?: AgentJournalPosition
+  /** Revision of a native user's submitted journal row, for an action bound to what was shown. */
+  journalItemRevision?: number
   /** Newest absorbed tool row’s position; the folded row still sorts by its own position. */
   foldedJournalPosition?: AgentJournalPosition
   /** Private presentation row; raw host messages never publish this fold-only marker. */

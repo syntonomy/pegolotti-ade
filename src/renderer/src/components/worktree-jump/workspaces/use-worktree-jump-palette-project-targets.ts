@@ -8,7 +8,8 @@ import {
   buildCmdJActionResults,
   buildCmdJSettingsResults
 } from '@/components/cmd-j/palette-results'
-import { getCmdJQuickActions } from '@/components/cmd-j/quick-actions'
+import { getCmdJQuickActions, getCmdJSupplierActions } from '@/components/cmd-j/quick-actions'
+import { usePegolottiSupplierDirectory } from '@/components/pegolotti/use-pegolotti-supplier-directory'
 import {
   buildPluginNewFileQuickActions,
   buildPluginQuickActions
@@ -44,6 +45,7 @@ export function useWorktreeJumpPaletteProjectTargets({
   groupHostIdByGroupId,
   defaultHostId
 }: WorktreeJumpPaletteProjectTargetsInput) {
+  const suppliers = usePegolottiSupplierDirectory(window.api?.pegolotti)
   const settingsResults = useMemo(
     () => buildCmdJSettingsResults(settingsSections),
     [settingsSections]
@@ -52,10 +54,11 @@ export function useWorktreeJumpPaletteProjectTargets({
     () =>
       buildCmdJActionResults([
         ...getCmdJQuickActions(),
+        ...getCmdJSupplierActions(suppliers),
         ...buildPluginNewFileQuickActions(pluginNewFiles),
         ...buildPluginQuickActions(pluginCommands)
       ]),
-    [pluginCommands, pluginNewFiles]
+    [pluginCommands, pluginNewFiles, suppliers]
   )
   const renderableProjectRepoIds = useMemo(() => {
     const ids = new Set<string>()

@@ -9,6 +9,7 @@ import type {
 import type { AutomationEventTrigger } from '../automation-event-triggers'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import type { AutomationOnce } from '../automation-once'
+import type { PegolottiAutomatedSupplierId } from '../pegolotti'
 
 export type {
   AutomationBotResultsTo,
@@ -25,6 +26,12 @@ export type AutomationSchedulerOwner = 'local_host_service' | 'ssh_bridge' | 're
 export type AutomationMissedRunPolicy = 'run_once_within_grace'
 
 export type AutomationSchedulePreset = 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'custom'
+
+export type AutomationAction = {
+  kind: 'supplier-collection'
+  supplierId: PegolottiAutomatedSupplierId
+  scope?: 'promotions'
+}
 
 export type AutomationPrecheck = {
   command: string
@@ -44,6 +51,7 @@ export type AutomationCreator = {
 
 export type Automation = {
   id: string
+  action?: AutomationAction
   /** Optional client request key used to make cross-authority creates retry-safe. */
   creationKey?: string
   name: string
@@ -105,6 +113,7 @@ export type Automation = {
 }
 
 export type AutomationCreateInput = {
+  action?: AutomationAction
   /** Optional idempotency key; repeated creates return the original record. */
   creationKey?: string
   name: string

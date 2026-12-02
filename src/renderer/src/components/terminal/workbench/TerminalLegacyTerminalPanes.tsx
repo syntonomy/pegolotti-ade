@@ -6,9 +6,11 @@ import { shouldMountBackgroundWorktreeTab } from '../workspace-mounting/backgrou
 import type { TerminalController } from './use-terminal-controller'
 
 export function TerminalLegacyTerminalPanes({
-  controller
+  controller,
+  visible
 }: {
   controller: TerminalController
+  visible: boolean
 }): React.JSX.Element {
   const {
     activeTabId,
@@ -31,6 +33,7 @@ export function TerminalLegacyTerminalPanes({
   return (
     <div
       className={`relative flex-1 min-h-0 overflow-hidden ${
+        !visible ||
         (activeTabType === 'editor' && worktreeFiles.length > 0) ||
         (activeTabType === 'browser' && worktreeBrowserTabs.length > 0) ||
         activeTabType === 'simulator'
@@ -41,7 +44,8 @@ export function TerminalLegacyTerminalPanes({
       {workspaceSurfaces
         .filter((workspace) => mountedWorktreeIdsRef.current.has(workspace.id))
         .map((workspace) => {
-          const isVisible = activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
+          const isVisible =
+            visible && activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
           const shouldMeasureHiddenWorktree =
             !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspace.id)
           const shouldColdParkTerminalPanes =

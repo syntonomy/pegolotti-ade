@@ -3,7 +3,12 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { firstWindowsPathEnvKey, isNativeExecutable } from '../launch/cli-runtime-pairing-inputs'
 import { getFnmDefaultAliasDirectories } from './fnm-default-alias-dirs'
 import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
-import { isRunnableCommand, runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
+import {
+  isRunnableCommand,
+  runCliFsReadsAsync,
+  runCliFsReadsSync,
+  type CliFsReads
+} from './cli-fs-reads'
 import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
 
 export type ResolveCommandOptions = {
@@ -157,10 +162,6 @@ function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): Cl
   ]
 }
 
-function getCliInstallDirectories(platform: NodeJS.Platform, homePath: string): string[] {
-  return runCliFsReadsSync(cliInstallDirectories(platform, homePath))
-}
-
 /** PATH entries first; install dirs are listed only once PATH misses. Run with cli-fs-reads. */
 export function* cliCommandLookup(
   commandName: string,
@@ -208,28 +209,35 @@ export function resolveExecutableCommand(
   return isAbsolute(resolved) && isRunnableCommand(platform, resolved) ? resolved : null
 }
 
-export function resolveCliCommands(
+function* cliCommandsLookup(
   commandNames: readonly string[],
   options: ResolveCommandOptions = {}
-): Map<string, string> {
+): CliFsReads<Map<string, string>> {
   const platform = options.platform ?? process.platform
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
   const pathDirectories = splitPath(pathEnv)
   const homePath = options.homePath ?? homedir()
-  const installDirectories = getCliInstallDirectories(platform, homePath)
+  const installDirectories = yield* cliInstallDirectories(platform, homePath)
   const resolved = new Map<string, string>()
 
   for (const commandName of new Set(commandNames)) {
     const executableNames = getExecutableNames(platform, commandName)
     const pathCandidate = options.skipPathSearch
       ? undefined
-      : findFirstExecutable(platform, pathDirectories, executableNames)
+      : yield* firstRunnable(platform, pathDirectories, executableNames)
     const installCandidate =
-      pathCandidate ?? findFirstExecutable(platform, installDirectories, executableNames)
+      pathCandidate ?? (yield* firstRunnable(platform, installDirectories, executableNames))
     resolved.set(commandName, installCandidate ?? commandName)
   }
 
   return resolved
+}
+
+export function resolveCliCommands(
+  commandNames: readonly string[],
+  options?: ResolveCommandOptions
+): Promise<Map<string, string>> {
+  return runCliFsReadsAsync(cliCommandsLookup(commandNames, options))
 }
 
 export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {

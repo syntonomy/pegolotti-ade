@@ -113,7 +113,7 @@ export class PluginMarketplaceService {
   async removeSource(sourceId: string): Promise<boolean> {
     const source = (await this.store.listSources()).find((candidate) => candidate.id === sourceId)
     if (source && isOfficialMarketplaceGitSource(source.source.url)) {
-      throw new Error('the official marketplace is managed by Orca and cannot be removed')
+      throw new Error('the app manages this built-in catalog, so it cannot be removed')
     }
     const removed = await this.store.removeSource(sourceId)
     if (removed) {

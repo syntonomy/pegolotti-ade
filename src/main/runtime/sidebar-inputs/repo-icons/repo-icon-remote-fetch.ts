@@ -23,9 +23,9 @@ async function discardBody(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => {})
 }
 
-async function readCappedBody(response: Response): Promise<Uint8Array | null> {
+async function readCappedBody(response: Response, maxBytes: number): Promise<Uint8Array | null> {
   const declared = Number(response.headers.get('content-length'))
-  if (Number.isFinite(declared) && declared > REPO_ICON_FETCH_MAX_BYTES) {
+  if (Number.isFinite(declared) && declared > maxBytes) {
     await discardBody(response)
     return null
   }
@@ -41,7 +41,7 @@ async function readCappedBody(response: Response): Promise<Uint8Array | null> {
       break
     }
     total += value.byteLength
-    if (total > REPO_ICON_FETCH_MAX_BYTES) {
+    if (total > maxBytes) {
       await reader.cancel().catch(() => {})
       return null
     }
@@ -57,6 +57,22 @@ export async function fetchRemoteRepoIcon(
   timeoutMs = REPO_ICON_FETCH_TIMEOUT_MS,
   allows: (url: URL) => boolean = () => true
 ): Promise<FetchedRepoIcon | null> {
+  return fetchRemoteRasterImage(rawUrl, fetch, {
+    timeoutMs,
+    allows,
+    maxBytes: REPO_ICON_FETCH_MAX_BYTES
+  })
+}
+
+export async function fetchRemoteRasterImage(
+  rawUrl: string,
+  fetch: RepoIconFetch,
+  {
+    timeoutMs,
+    maxBytes,
+    allows
+  }: { timeoutMs: number; maxBytes: number; allows: (url: URL) => boolean }
+): Promise<FetchedRepoIcon | null> {
   const signal = AbortSignal.timeout(timeoutMs)
   const allowed = (url: URL | null): URL | null => (url && allows(url) ? url : null)
   let url = allowed(httpsUrl(rawUrl))
@@ -69,7 +85,7 @@ export async function fetchRemoteRepoIcon(
           await discardBody(response)
           return null
         }
-        const bytes = await readCappedBody(response)
+        const bytes = await readCappedBody(response, maxBytes)
         return bytes ? { mimeType: mimeType.toLowerCase(), bytes } : null
       }
       const location = response.headers.get('location')

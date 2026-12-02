@@ -69,6 +69,7 @@ export type NativeChatComposerFieldProps = {
   onChooseMentionFile: (path: string) => void
   onRemoveImageAttachment: (id: string) => void
   onAttach: () => void
+  onAttachInvoice?: () => void
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void

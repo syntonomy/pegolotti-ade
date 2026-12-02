@@ -115,7 +115,9 @@ export async function acquireTerminalArtifactGrant(
         15_000
       ))
     ) {
-      throw new Error('Update Orca on this host to keep editing files outside its workspaces.')
+      throw new Error(
+        'Update the desktop app on this host to keep editing files outside its workspaces.'
+      )
     }
     return null
   }

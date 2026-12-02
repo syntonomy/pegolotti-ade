@@ -3,11 +3,14 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import { agentSessionJournalProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { claimAgentSessionAttachmentsInTransaction } from '../agent-session-attachments/agent-session-attachment-claims'
+import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
+import { messageNamesInvoiceChatAttachment } from '../agent-session-attachments/pegolotti-invoice-attachment-proof'
 import type { JournalWriterOperation } from './journal-writer-command'
 import { AgentSessionJournalError, assertJournalFence } from './writing/journal-write-guards'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
@@ -61,6 +64,28 @@ export function applyJournalDomainSubmission(
   }
   const { input } = operation
   assertJournalFence(input.fence, Number(head.highest_fence))
+  const grant = input.invoiceAttachment?.resolved
+  if (
+    input.invoiceAttachment &&
+    (!grant ||
+      grant.expiresAt <= savedAt ||
+      grant.proof.grantId !== input.invoiceAttachment.grantId ||
+      grant.proof.sessionId !== target.sessionId ||
+      grant.proof.workspaceId !== facts.identity.workspaceId ||
+      facts.identity.hostId !== LOCAL_EXECUTION_HOST_ID ||
+      facts.identity.agent !== 'codex' ||
+      input.origin !== 'client' ||
+      input.source?.kind !== 'user' ||
+      operation.consume ||
+      input.queuedMessageId !== undefined ||
+      !messageNamesInvoiceChatAttachment(
+        agentSessionAttachmentStoreRoot(stateDirectory),
+        input.body,
+        grant.proof
+      ))
+  ) {
+    throw new Error('Le PDF joint ne correspond plus à ce message. Joignez-le à nouveau.')
+  }
   if (
     db
       .prepare(`SELECT 1 FROM journal_submission_attempts
@@ -84,6 +109,9 @@ export function applyJournalDomainSubmission(
     required: input.origin === 'client' && !operation.consume,
     now: savedAt
   })
+  if (grant && !claims.inserted.includes(grant.proof.uploadId)) {
+    throw new Error('Ce PDF a déjà été joint à un message. Joignez-le à nouveau.')
+  }
   const initial = { epoch: target.epoch, sequence: Number(head.last_sequence) }
   const result: JournalDomainSubmissionCommit<AgentJournalCursor> = {
     cursor: initial,
@@ -200,7 +228,8 @@ export function applyJournalDomainSubmission(
         scope: null,
         origin: input.origin ?? null,
         sourceKind: input.source?.kind ?? null,
-        options: input.options ?? null
+        options: input.options ?? null,
+        ...(grant && { invoiceAttachment: grant.proof })
       },
       handover: null,
       handoverPlace: null,
@@ -223,6 +252,8 @@ export function applyJournalDomainSubmission(
       hidden: false,
       ownerFence: input.fence
     })
+  } else if (grant) {
+    throw new Error('Ce message ne peut plus recevoir la pièce jointe.')
   }
   if (selected) {
     const card = {

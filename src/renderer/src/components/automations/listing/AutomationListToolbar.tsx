@@ -21,7 +21,10 @@ type AutomationListToolbarProps = {
   onSearchEnter: () => void
   listFilter: AutomationListFilter
   onListFilterChange: (filter: AutomationListFilter) => void
-  hostEntries: readonly AutomationHostCatalogEntry[]
+  hostEntries?: readonly AutomationHostCatalogEntry[]
+  currentComputer?: string
+  showAgentFilter?: boolean
+  scopedHostKey?: string | null
   onRefresh: () => void
   isRefreshing: boolean
 }
@@ -36,6 +39,9 @@ export function AutomationListToolbar({
   listFilter,
   onListFilterChange,
   hostEntries,
+  currentComputer,
+  showAgentFilter,
+  scopedHostKey,
   onRefresh,
   isRefreshing
 }: AutomationListToolbarProps): React.JSX.Element {
@@ -58,7 +64,14 @@ export function AutomationListToolbar({
           filter={listFilter}
           onChange={onListFilterChange}
           hostEntries={hostEntries}
+          showAgentFilter={showAgentFilter}
+          scopedHostKey={scopedHostKey}
         />
+        {currentComputer && (
+          <span className="self-center whitespace-nowrap text-xs text-muted-foreground">
+            {currentComputer}
+          </span>
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

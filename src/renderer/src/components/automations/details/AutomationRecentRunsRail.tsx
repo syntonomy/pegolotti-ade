@@ -16,6 +16,7 @@ import type { AutomationActionNotice } from '../hosts/automation-row-action-disp
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import { formatAutomationRunLabel } from '../runs/automation-run-identity-label'
 import { AutomationRunStatusDot } from '../runs/AutomationRunStatusDot'
+import { supplierCollectionStatusLabel } from '../runs/supplier-collection-result'
 
 const RECENT_RUN_LIMIT = 8
 
@@ -73,7 +74,11 @@ export function AutomationRecentRunsRail({
         <>
           <ul>
             {recent.map((run) => {
-              const showStatus = run.status !== 'completed'
+              const supplierLabel = run.supplierCollection
+                ? supplierCollectionStatusLabel(run.status, run.supplierCollection.status)
+                : undefined
+              const showStatus =
+                run.status !== 'completed' || run.supplierCollection?.status === 'partial'
               return (
                 <li key={run.id} className="border-b border-border/50 last:border-b-0">
                   <button
@@ -94,7 +99,7 @@ export function AutomationRecentRunsRail({
                               : 'text-muted-foreground'
                           )}
                         >
-                          {getAutomationRunStatusLabel(run.status, t)}
+                          {supplierLabel ?? getAutomationRunStatusLabel(run.status, t)}
                         </span>
                       ) : null}
                     </span>

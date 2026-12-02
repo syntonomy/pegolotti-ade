@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
 import { basename, extname, isAbsolute, posix, relative, resolve } from 'node:path'
 import { readBundledWebClientFiles } from '../../../../../shared/web-client/bundled-web-client-manifest'
+import { PEGOLOTTI_WEB_PATH } from '../../../../../shared/pegolotti-web'
 
 const STATIC_WEB_ALLOWED_PATHS = new Set(['/web-index.html'])
 const STATIC_WEB_ALLOWED_PREFIXES = ['/assets/', '/cmaps/', '/standard_fonts/', '/wasm/']
@@ -138,7 +139,7 @@ function parseStaticPathname(rawUrl: string | undefined): string | null {
   } catch {
     return null
   }
-  if (pathname === '/' || pathname === '/index.html') {
+  if (pathname === '/' || pathname === '/index.html' || pathname === PEGOLOTTI_WEB_PATH) {
     return '/web-index.html'
   }
   if (pathname.includes('\0') || pathname.includes('\\') || pathname.split('/').includes('..')) {

@@ -1,0 +1,13 @@
+{
+  "pos-runtime.mjs": {
+    "repository": "syntonomy/pegolotti-pos",
+    "revision": "c572de42f4984a5a5b89ad68aa6a084601f2647a",
+    "generatedFrom": "Pegolotti Voice Controler/vendor/pegolotti-native/resources/local-modules/syntonomy-v1/runtime.mjs",
+    "runtimeSha256": "fc3cc4271239941692c8bc20c3f99da0f29e3a4ede6f06a43aeb56f0010abca6",
+    "excerptFrom": "scripts/restaurant-pos/recipe-projection.mjs",
+    "excerptUntilExcluded": "lib/pos-context.mjs",
+    "excerptSha256": "467758f9630f3938891537f200447cdc22583c0d39baa46f6d2eeba59b866ddf",
+    "artifactSha256": "96c629b6dda2635d1d47c1c6d22623ee1e1f237bccaa1329d15168f3a7cd6a9e",
+    "adaptation": "Bootstrap stub and ESM exports around unmodified generated contents. The original runtime transport and widget are excluded."
+  }
+}

@@ -5,6 +5,8 @@
   "printWidth": 100,
   "trailingComma": "none",
   "ignorePatterns": [
+    "vendor/pegolotti-gpt/lab/*.mjs",
+    "vendor/pegolotti-gpt/pos/pos-runtime.mjs",
     "cloud/**",
     "resources/licenses/**",
     "resources/plugins/launch/*/**",

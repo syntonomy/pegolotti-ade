@@ -1,0 +1,133 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { PegolottiLogStore } from './pegolotti-logs'
+import type { SupplierAdapter } from './supplier-adapter'
+import { SupplierCommerce } from './supplier-commerce'
+import { SupplierPortalContractError } from './supplier-failure-log'
+import { SupplierStorage } from './supplier-storage'
+
+it('persists only typed diagnoses and groups repeat supplier failures after reopen', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-logs-'))
+  try {
+    const halal: SupplierAdapter = {
+      id: 'halal-food-service',
+      name: 'Halal Food Service',
+      description: '',
+      verifyAccount: async () => 'account-internal',
+      catalogue: async () => ({
+        products: [{ id: '125', name: 'Farine' }],
+        nextCursor: null,
+        incomplete: true,
+        missingProducts: 2,
+        progress: { inspected: 3, expected: 3 }
+      })
+    }
+    const metro: SupplierAdapter = {
+      id: 'metro',
+      name: 'METRO',
+      description: '',
+      verifyAccount: async () => 'account-internal',
+      catalogue: async () => {
+        throw new SupplierPortalContractError('private-response-value')
+      }
+    }
+    const products = new SupplierStorage(root, [halal, metro]).catalogueProducts
+    const start = (journal: PegolottiLogStore) =>
+      new SupplierCommerce(
+        products,
+        (id) => (id === 'metro' ? metro : halal),
+        async () => 'account-internal',
+        undefined,
+        journal.report
+      )
+    const journal = new PegolottiLogStore(root, '42.0.0')
+    const commerce = start(journal)
+    commerce.beginImport('halal-food-service')
+    commerce.beginImport('metro')
+    await vi.waitFor(() => {
+      expect(commerce.isBusy('halal-food-service')).toBe(false)
+      expect(commerce.isBusy('metro')).toBe(false)
+    })
+    expect(commerce.list('halal-food-service', '', 0, 4).products.map(({ id }) => id)).toEqual([
+      '125'
+    ])
+    expect(journal.list({ supplierId: 'halal-food-service', category: 'incident' }).items).toEqual(
+      []
+    )
+    expect(journal.list({ supplierId: 'halal-food-service' }).items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          category: 'warning',
+          code: 'product-unavailable',
+          occurrences: 2
+        })
+      ])
+    )
+    const first = journal.list({ category: 'incident' }).items[0]!
+    expect(first).toMatchObject({
+      category: 'incident',
+      code: 'incompatible-response',
+      httpStatus: null,
+      occurrences: 1
+    })
+
+    const reopened = new PegolottiLogStore(root, '42.0.0')
+    const retry = start(reopened)
+    retry.beginImport('metro')
+    await vi.waitFor(() => expect(retry.isBusy('metro')).toBe(false))
+    const incidents = reopened.list({ category: 'incident', operation: 'catalogue' }).items
+    expect(incidents).toHaveLength(1)
+    expect(incidents[0]).toMatchObject({ id: first.id, occurrences: 2, supplierId: 'metro' })
+    expect(JSON.stringify(incidents)).not.toContain('private-response-value')
+    expect(new PegolottiLogStore(join(root, 'other-profile'), '42.0.0').list({}).items).toEqual([])
+
+    const invoiceFailure = {
+      supplierId: 'metro',
+      code: 'invoice-unreadable',
+      operation: 'invoice-analysis'
+    } as const
+    reopened.report({ ...invoiceFailure, invoiceId: 'metro-invoice-1' })
+    reopened.report({ ...invoiceFailure, invoiceId: 'metro-invoice-2' })
+    const [invoiceIncident] = reopened.list({ operation: 'invoice-analysis' }).items
+    expect(reopened.list({ id: invoiceIncident.id }).items).toEqual([
+      expect.objectContaining({ occurrences: 2, lastInvoiceId: 'metro-invoice-2' })
+    ])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('filters by the last occurrence in the selected period without dropping grouped errors', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-log-period-'))
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const journal = new PegolottiLogStore(root, '42.0.0')
+    const older = {
+      code: 'temporary-unavailable',
+      operation: 'invoice-download',
+      supplierId: 'bullays'
+    } as const
+    vi.setSystemTime(new Date('2026-11-12T10:00:00.000Z'))
+    journal.report(older)
+    vi.setSystemTime(new Date('2026-11-22T10:00:00.000Z'))
+    journal.report({ ...older, supplierId: 'metro' })
+
+    expect(journal.list({ periodDays: 7 }).items.map(({ supplierId }) => supplierId)).toEqual([
+      'metro'
+    ])
+    expect(journal.list({ supplierId: 'bullays', periodDays: 7 }).items).toEqual([])
+    journal.report(older)
+    expect(journal.list({ supplierId: 'bullays', periodDays: 7 }).items).toEqual([
+      expect.objectContaining({
+        firstAt: '2026-11-12T10:00:00.000Z',
+        lastAt: '2026-11-22T10:00:00.000Z',
+        occurrences: 2
+      })
+    ])
+  } finally {
+    vi.useRealTimers()
+    await rm(root, { recursive: true, force: true })
+  }
+})

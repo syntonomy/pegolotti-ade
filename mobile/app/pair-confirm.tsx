@@ -141,7 +141,7 @@ function PairConfirmContent({ routeState }: { routeState: PairConfirmRouteState 
       if (!mountedRef.current) {
         return
       }
-      router.replace(mobileOnboardingDestination(onboardingSteps, hostId))
+      router.replace(mobileOnboardingDestination(onboardingSteps))
     } catch (err) {
       const timedOut = attempt.timedOut
       const attemptIsCurrent = activePairingAttemptRef.current === attempt

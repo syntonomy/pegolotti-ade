@@ -17,7 +17,7 @@ export async function dispatchNativeChatStructuredComposerText(
   skills: readonly AgentJournalSkillRef[] = [],
   intent: Pick<
     StructuredAgentSessionSendRequest,
-    'alternate' | 'prepareAttachments' | 'onSettled'
+    'alternate' | 'prepareAttachments' | 'onSettled' | 'invoiceAttachmentGrantId'
   > = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
@@ -30,9 +30,10 @@ export async function dispatchNativeChatStructuredComposerText(
     agentSessionInteractionCommand('codex', prompt) !== null &&
     skills.some((skill) => prompt.trimEnd() === `/${skill.name}`)
   // A sent command releases the draft now, as a pending message does; a refusal hands it back.
-  const { handled, ...command } = pickedModeSkill
-    ? { handled: false, accepted: false, error: null }
-    : await transport.dispatchCommand(prompt, onPending)
+  const { handled, ...command } =
+    pickedModeSkill || intent.invoiceAttachmentGrantId
+      ? { handled: false, accepted: false, error: null }
+      : await transport.dispatchCommand(prompt, onPending)
   // Commands already reveal at keypress; messages reveal unless admitted as queued cards.
   if (handled) {
     return { ...command, revealsTranscript: false }
@@ -50,6 +51,34 @@ export async function dispatchNativeChatStructuredComposerText(
     }
   }
   const request = { ...(skills.length > 0 ? { skills } : {}), ...intent }
+  if (intent.invoiceAttachmentGrantId) {
+    const outcome = await new Promise<boolean>((resolve, reject) => {
+      const started = transport.send(prompt, attachments, {
+        ...request,
+        callerKeepsText: true,
+        onSettled: (result) => {
+          request.onSettled?.(result)
+          resolve(result === 'recorded')
+        }
+      })
+      if (started === false) {
+        resolve(false)
+      } else if (started instanceof Promise) {
+        void started.then((accepted) => {
+          if (!accepted) {
+            resolve(false)
+          }
+        }, reject)
+      }
+    })
+    return {
+      accepted: outcome,
+      error: outcome
+        ? null
+        : 'Le PDF est resté dans le brouillon. Vérifiez l’état du canal puis réessayez.',
+      revealsTranscript: outcome
+    }
+  }
   const admission =
     Object.keys(request).length > 0
       ? transport.send(prompt, attachments, request)

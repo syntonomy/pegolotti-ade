@@ -347,10 +347,12 @@ describe('bot items store', () => {
       older.close()
 
       const store = BotItemsStore.open(path)
-      stores.push(store)
-      const made = store.events(quiet, 0, 1)[0]?.id
-
-      expect(store.viewRows([uid, quiet]).othersLast).toEqual({ [uid]: eventId, [quiet]: made })
+      try {
+        const made = store.events(quiet, 0, 1)[0]?.id
+        expect(store.viewRows([uid, quiet]).othersLast).toEqual({ [uid]: eventId, [quiet]: made })
+      } finally {
+        store.dispose()
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

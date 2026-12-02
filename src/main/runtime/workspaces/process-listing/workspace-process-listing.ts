@@ -266,6 +266,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       logger,
       ...catalogDeps,
       ...this.botStructuredSessionHostDeps(() => this.requireStore()),
+      codexDynamicToolForSession: this.codexDynamicToolForSession,
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: this.usageLimitAutoContinueHostDeps(),
       idleSweep: { idleMs: () => nativeChatIdleStopMs(this.requireStore().getSettings()) },

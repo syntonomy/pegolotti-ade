@@ -1,6 +1,9 @@
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
-import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  refuse,
+  refuseUnclassified
+} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
 import { JournalSqlScope } from './journal-sql-scope'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
@@ -18,6 +21,7 @@ import {
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalSendAdmissionResult } from './journal-send-admission'
+import { readJournalDomainSubmissionAttempt } from './journal-domain-submission-records'
 
 /** Replay, queue eligibility, byte budget and acceptance share this writer position. */
 export function applyJournalSqlSendAdmission(
@@ -70,6 +74,16 @@ export function applyJournalSqlSendAdmission(
     }
   }
   if (draft || handoff) {
+    if (input.invoiceAttachment) {
+      return empty({
+        kind: 'refused',
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          { reason: 'messageIdReused' },
+          'Ce message a déjà été envoyé.'
+        )
+      })
+    }
     return empty({
       kind: 'admitted',
       value:
@@ -85,7 +99,10 @@ export function applyJournalSqlSendAdmission(
   }
   const existing = journalDomainSubmission(scope, id)
   if (existing) {
-    return existing.payloadFingerprint !== input.payloadFingerprint
+    const oldAttachment = readJournalDomainSubmissionAttempt(db, scope, id, false)?.admission
+      .invoiceAttachment
+    return existing.payloadFingerprint !== input.payloadFingerprint ||
+      oldAttachment?.grantId !== input.invoiceAttachment?.grantId
       ? empty({
           kind: 'refused',
           refusal: refuse(
@@ -144,6 +161,15 @@ export function applyJournalSqlSendAdmission(
         'agent_session_operation_invalid',
         { reason: 'continuationSuperseded' },
         'This chat has moved on. Check the latest messages before continuing.'
+      )
+    })
+  }
+  if (input.invoiceAttachment && (queue || eligibility.work.working() || eligibility.pending)) {
+    return empty({
+      kind: 'refused',
+      refusal: refuseUnclassified(
+        'agent_session_operation_invalid',
+        'Attendez la fin du tour pour envoyer le PDF joint.'
       )
     })
   }

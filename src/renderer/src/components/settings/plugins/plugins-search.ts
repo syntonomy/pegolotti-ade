@@ -8,7 +8,7 @@ export const getPluginsPaneSearchEntries = createLocalizedCatalog((): SettingsSe
     title: translate('auto.components.settings.plugins.search.title', 'Plugins'),
     description: translate(
       'auto.components.settings.plugins.search.description',
-      'Install and manage Orca plugins (Alpha).'
+      'Install and manage extensions.'
     ),
     keywords: [
       translate('auto.components.settings.plugins.search.install', 'install plugin'),
@@ -21,14 +21,22 @@ export const getPluginsPaneSearchEntries = createLocalizedCatalog((): SettingsSe
   }
 ])
 
-export function getPluginsSectionPresentation(t: Translate = translate) {
+export function getPluginsSectionPresentation(
+  t: Translate = translate,
+  isPegolotti = false,
+  guided = false
+) {
   return {
-    title: t('auto.components.settings.PluginsSettingsSection.title', 'Plugins'),
-    badge: t('auto.components.settings.PluginsSettingsSection.alpha', 'Alpha'),
-    description: t(
-      'auto.components.settings.PluginsSettingsSection.description',
-      'Themes, languages, commands, and more.'
-    ),
+    title: isPegolotti
+      ? t('settings.pegolotti.extensions.title', 'Extensions')
+      : t('auto.components.settings.PluginsSettingsSection.title', 'Plugins'),
+    badge: guided ? undefined : t('auto.components.settings.PluginsSettingsSection.alpha', 'Alpha'),
+    description: guided
+      ? 'Ouvrez ou activez les modules de votre espace Pegolotti.'
+      : t(
+          'auto.components.settings.PluginsSettingsSection.description',
+          'Themes, languages, commands, and more.'
+        ),
     searchEntries: getPluginsPaneSearchEntries()
   }
 }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { itemBlocks } from '../../../../shared/agent-session/view/structured-agent-session-item-blocks'
 import {
   createDeferredStructuredAgentSessionEventSink,
   type StructuredAgentSessionEventSink
@@ -82,6 +83,53 @@ function pausedDeferred() {
 }
 
 describe('codex journal translation', () => {
+  it('projects a saved Pegolotti invoice result alongside its MCP text', async () => {
+    const deferred = pausedDeferred()
+    const translator = createCodexJournalTranslator({ sink: deferred.sink })
+    const target = await journalTarget(journals, root)
+    deferred.bind(target)
+    const pegolottiSupplierResult = {
+      kind: 'invoices',
+      total: 1,
+      invoices: [
+        {
+          id: 'stored-invoice-83',
+          number: 'F2026-83',
+          issuedOn: '2026-10-08',
+          totalCents: 12050,
+          currency: 'EUR'
+        }
+      ]
+    }
+    translator.handle(
+      notification('item/completed', {
+        item: {
+          type: 'mcpToolCall',
+          id: 'invoice-lookup',
+          server: 'pegolotti_ade',
+          tool: 'lister_factures_bullays',
+          status: 'completed',
+          result: {
+            content: [{ type: 'text', text: 'Une facture trouvée.' }],
+            structuredContent: { pegolottiSupplierResult }
+          }
+        }
+      })
+    )
+    await expect(deferred.lifecycleBarrier()).resolves.toEqual({ ok: true })
+
+    const items = await readTestJournalItems(target.journal)
+    expect(items.map((item) => itemBlocks(item)?.blocks.at(-1))).toEqual([
+      {
+        type: 'tool-result',
+        callId: 'invoice-lookup',
+        output: 'Une facture trouvée.',
+        isError: false,
+        pegolottiSupplierResult
+      }
+    ])
+  })
+
   it('admits authoritative item completion while the deferred sink pauses reading', async () => {
     const publishes: string[] = []
     const readingControl = { pauseReading: vi.fn(), resumeReading: vi.fn() }

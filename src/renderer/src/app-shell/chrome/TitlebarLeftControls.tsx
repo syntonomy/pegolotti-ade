@@ -1,5 +1,6 @@
-import { ArrowLeft, ArrowRight, MoreHorizontal, PanelLeft } from 'lucide-react'
+import { ArrowLeft, ArrowRight, MoreHorizontal, PanelLeft, Search } from 'lucide-react'
 import logo from '../../../../../resources/logo.svg'
+import { PegolottiBrandMark } from '@/components/pegolotti/shell/PegolottiBrandMark'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -19,8 +20,24 @@ import { hasCustomTitleBar, hasMacTrafficLights } from './app-window-chrome'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 
 /** Reuse left chrome across full-width and sidebar-width headers so controls/popovers stay consistent. */
-export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
+export function TitlebarLeftControls({
+  layout,
+  unifiedTitlebar = false,
+  showApplicationMenu = true,
+  showWorkspaceSearch = true,
+  showWorkspaceHistory = true
+}: {
+  layout: AppChromeLayout
+  unifiedTitlebar?: boolean
+  showApplicationMenu?: boolean
+  showWorkspaceSearch?: boolean
+  showWorkspaceHistory?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
+  const appName = t('auto.App.5096cbbc86', 'Orca')
+  const applicationMenuLabel = unifiedTitlebar
+    ? 'Menu Pegolotti'
+    : t('auto.App.8b0b8eb54f', 'Application menu')
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const canGoBackWorktree = useAppStore(canGoBackWorktreeHistory)
@@ -34,51 +51,78 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
     <div
       ref={layout.titlebarLeftControlsRef}
       className={`flex h-full shrink-0 items-center${
-        layout.leftTitlebarChromeLayout.isFloating ? ' w-max' : ' w-full'
+        unifiedTitlebar || layout.leftTitlebarChromeLayout.isFloating ? ' w-max' : ' w-full'
       }`}
     >
       <div className="flex h-full items-center">
         {hasMacTrafficLights && !layout.isFullScreen ? (
           <div className="titlebar-traffic-light-pad" />
-        ) : hasCustomTitleBar ? (
+        ) : hasCustomTitleBar && showApplicationMenu ? (
           /* Replace native Windows/Linux chrome with logo and application-menu access. */
           <>
-            <img src={logo} alt="" aria-hidden className="titlebar-logo" />
+            {!unifiedTitlebar && <img src={logo} alt="" aria-hidden className="titlebar-logo" />}
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  className="titlebar-icon-button"
-                  aria-label={t('auto.App.8b0b8eb54f', 'Application menu')}
+                  className={unifiedTitlebar ? 'titlebar-icon-button ml-2' : 'titlebar-icon-button'}
+                  type="button"
+                  aria-label={applicationMenuLabel}
                   onClick={() => window.api.ui.popupMenu()}
                 >
                   <MoreHorizontal size={14} />
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom" sideOffset={6}>
-                {t('auto.App.8b0b8eb54f', 'Application menu')}
+                {applicationMenuLabel}
               </TooltipContent>
             </Tooltip>
           </>
         ) : (
           <div className="pl-2" />
         )}
-        {layout.showSidebar && !hasCustomTitleBar && layout.showTitlebarAppName && (
-          <ContextMenu>
-            <ContextMenuTrigger asChild>
-              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
-                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
-              </div>
-            </ContextMenuTrigger>
-            <ContextMenuContent>
-              <ContextMenuItem
-                onSelect={() => {
-                  void updateSettings({ showTitlebarAppName: false })
-                }}
+        {unifiedTitlebar && (
+          <div className="flex shrink-0 items-center gap-1.5 px-2 text-xs font-semibold">
+            <PegolottiBrandMark className="size-4" />
+            Pegolotti
+          </div>
+        )}
+        {!unifiedTitlebar &&
+          layout.showSidebar &&
+          !hasCustomTitleBar &&
+          layout.showTitlebarAppName && (
+            <ContextMenu>
+              <ContextMenuTrigger asChild>
+                <div className="titlebar-app-name" aria-label={appName}>
+                  <span className="titlebar-app-name-main">{appName}</span>
+                </div>
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                <ContextMenuItem
+                  onSelect={() => {
+                    void updateSettings({ showTitlebarAppName: false })
+                  }}
+                >
+                  {t('auto.App.e81217c1b7', 'Hide App Name')}
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
+          )}
+        {unifiedTitlebar && showWorkspaceSearch && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                className="titlebar-icon-button"
+                type="button"
+                aria-label="Recherche globale"
+                onClick={() => useAppStore.getState().openModal('worktree-palette')}
               >
-                {t('auto.App.e81217c1b7', 'Hide App Name')}
-              </ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
+                <Search size={15} aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              Recherche globale
+            </TooltipContent>
+          </Tooltip>
         )}
         {layout.showSidebar && (
           <Tooltip>
@@ -100,7 +144,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         )}
       </div>
       {/* Show shared workspace/page history wherever its shortcut is available. */}
-      {shouldShowWorktreeHistoryControls(layout.activeView) && (
+      {showWorkspaceHistory && shouldShowWorktreeHistoryControls(layout.activeView) && (
         // Collapsed headers shrink-wrap, so ml-auto alone cannot leave a history-button gutter.
         <div className="ml-auto mr-3 flex items-center pl-2">
           <Tooltip>

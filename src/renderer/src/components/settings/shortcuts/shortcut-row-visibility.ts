@@ -16,6 +16,7 @@ import {
   type ShortcutRowsByGroup
 } from './ShortcutFilterRail'
 import type { Translate } from '../../../i18n/use-translate'
+import { isPegolottiGuidedShortcut } from './shortcuts-search'
 
 export function buildShortcutRowVisibility(
   options: {
@@ -27,6 +28,7 @@ export function buildShortcutRowVisibility(
     managedBrowserCreationEnabled: boolean
     mobileEmulatorCreationEnabled: boolean
     agentDashboardEnabled: boolean
+    pegolottiGuided?: boolean
     settingsSearchQuery: string
     shortcutQuery: string
     shortcutFilter: ShortcutFilter
@@ -43,6 +45,7 @@ export function buildShortcutRowVisibility(
     rows: group.items
       .filter(
         (item) =>
+          (!options.pegolottiGuided || isPegolottiGuidedShortcut(item.id)) &&
           (options.managedBrowserCreationEnabled ||
             (item.id !== 'tab.newBrowser' && item.id !== 'tab.newBrowserSplitRight')) &&
           (options.mobileEmulatorCreationEnabled || item.id !== 'tab.newSimulator') &&
@@ -61,12 +64,14 @@ export function buildShortcutRowVisibility(
           effective,
           modified: hasOwnBindingOverride(options.keybindings, item.id),
           warnings: options.conflictByAction.get(item.id) ?? [],
-          terminalStatus: getShortcutTerminalStatus(
-            item,
-            options.terminalShortcutPolicy,
-            effective.length > 0,
-            t
-          )
+          terminalStatus: options.pegolottiGuided
+            ? undefined
+            : getShortcutTerminalStatus(
+                item,
+                options.terminalShortcutPolicy,
+                effective.length > 0,
+                t
+              )
         }
       })
   }))

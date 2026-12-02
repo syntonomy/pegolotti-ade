@@ -60,6 +60,9 @@ export function getAutomationTargetAvailability(
   if (reselection) {
     return unavailable('host-reselection', reselection)
   }
+  if (automation.action?.kind === 'supplier-collection') {
+    return { canRunNow: true, reason: 'available', message: null }
+  }
   if (!repo) {
     return unavailable('missing-project', 'The target project is no longer available.')
   }

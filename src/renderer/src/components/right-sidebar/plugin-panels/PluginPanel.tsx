@@ -23,6 +23,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type PluginPanelProps = {
   tabKey: string
+  visible?: boolean
 }
 
 function PluginPanelMessage({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -33,7 +34,7 @@ function PluginPanelMessage({ children }: { children: React.ReactNode }): React.
   )
 }
 
-function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
+function PluginPanel({ tabKey, visible }: PluginPanelProps): React.JSX.Element {
   const t = useTranslate()
   const panels = usePluginPanels()
   const setPanelHealth = usePluginPanelsStore((state) => state.setPanelHealth)
@@ -129,6 +130,7 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
         hotReload={guest.dev === true}
         panelId={panel.id}
         title={panel.title}
+        visible={visible}
         guest={guest}
         frameKey={panelFrameKey}
         sessionToken={entry.sessionToken}

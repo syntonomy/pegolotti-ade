@@ -26,7 +26,7 @@ export const MobileHomeTasksSection = memo(function MobileHomeTasksSection(
 ) {
   const t = useMobileTranslation()
   return (
-    <HomeSection
+    <MobileHomeHostSection
       {...props}
       icon={ListTodo}
       title={t('home.sections.tasks', 'Tasks')}
@@ -36,7 +36,7 @@ export const MobileHomeTasksSection = memo(function MobileHomeTasksSection(
   )
 }, sameSection)
 
-function HomeSection(
+export function MobileHomeHostSection(
   props: HomeHostSectionProps & {
     icon: LucideIcon
     title: string

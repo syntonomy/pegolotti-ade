@@ -35,6 +35,9 @@ export function BotHostSignInButton({
       </Button>
     )
   }
+  if (window.api?.pegolotti) {
+    return null
+  }
   return (
     <Button
       onClick={() => {

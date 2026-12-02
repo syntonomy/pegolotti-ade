@@ -63,7 +63,8 @@ export type BotShareMoved = { moved: true }
 
 /** Runs a signed-in call; tests pass their own token and address. */
 export type BotCloudAuth = <T>(
-  operation: (token: string, apiUrl: string) => Promise<T>
+  operation: (token: string, apiUrl: string) => Promise<T>,
+  allowManageOnly?: boolean
 ) => Promise<SkillCloudOperation<T>>
 
 function id(value: string): string {
@@ -110,7 +111,8 @@ export class BotShareClient {
   static forProfile(userDataPath: string, options: SkillCloudOptions = {}): BotShareClient {
     return new BotShareClient({
       apiUrl: options.apiUrl,
-      auth: (operation) => runSkillCloudOperation({ userDataPath, options, operation })
+      auth: (operation, allowManageOnly) =>
+        runSkillCloudOperation({ userDataPath, options, allowManageOnly, operation })
     })
   }
 
@@ -276,7 +278,7 @@ export class BotShareClient {
         }
         throw error
       }
-    })
+    }, true)
   }
 
   listShares(): Promise<SkillCloudOperation<BotCloudOwnedShare[]>> {
@@ -287,7 +289,7 @@ export class BotShareClient {
         path: '/v1/bot-shares'
       })
       return z.array(BotCloudOwnedShareSchema).parse(result.shares)
-    })
+    }, true)
   }
 
   /** What a link serves, signed out; moved when it no longer serves `versionId`, null when stopped. */

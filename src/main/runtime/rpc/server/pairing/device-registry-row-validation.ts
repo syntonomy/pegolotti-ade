@@ -87,6 +87,10 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     lastSourceClass: NETWORK_SOURCE_CLASSES.find((value) => value === device.lastSourceClass),
     // Legacy registries held phones only; missing scope must not grant CLI powers.
     scope: device.scope === 'runtime' ? 'runtime' : 'mobile',
+    pegolottiWebProfileId:
+      device.scope === 'mobile' && typeof device.pegolottiWebProfileId === 'string'
+        ? device.pegolottiWebProfileId
+        : undefined,
     grants: validGrants(device.grants, device.scope === 'runtime' ? 'runtime' : 'mobile'),
     relayBinding: validRelayBinding(device.relayBinding, device.deviceId),
     mobilePairingConnectionMode:

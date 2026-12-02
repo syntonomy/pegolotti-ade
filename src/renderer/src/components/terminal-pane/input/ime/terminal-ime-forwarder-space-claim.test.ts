@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Claiming plain Space and clearing the textarea prevent macOS double-space period substitution (#11504); spellcheck=false alone does not. Unit tests verify those conditions, since native substitution needs real hardware. */
+import { spyOnCanvas2D } from '@/test-support/canvas-2d-spy'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installTerminalImeNativeTextForwarder } from './terminal-ime-native-text-forwarder'
@@ -52,7 +53,7 @@ describe('#11504 suppression rests on claiming space and emptying the field', ()
   beforeEach(() => {
     panes = []
     // Why: happy-dom has no canvas, and the renderer measures text on open().
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    spyOnCanvas2D().mockReturnValue({
       measureText: () => ({ width: 10 })
     } as unknown as CanvasRenderingContext2D)
   })

@@ -48,6 +48,11 @@ import {
 import { useAutomationDesktopSshRegistrations } from './use-automation-desktop-ssh-registrations'
 import { useAutomationHostCatalogSourceState } from './use-automation-host-catalog-source-state'
 
+const DESKTOP_AUTOMATIONS: AutomationHostFilter = {
+  kind: 'host',
+  host: { authority: { kind: 'desktop' }, selector: { kind: 'self' } }
+}
+
 /** Keep query and display catalogs separate: apply mirrored membership to the controller, then fold query health into display without cancelling work on every cache commit. */
 
 export type AutomationHostCatalogView = {
@@ -66,6 +71,8 @@ export type AutomationHostCatalogView = {
 }
 
 export type AutomationHostCatalogOptions = {
+  isPegolotti?: boolean
+  localOnly?: boolean
   /** Stable keys a stored automation or persisted filter still points at. */
   referencedStableKeys?: Iterable<string>
   /** Authorities whose most recent unscoped list attempt failed. */
@@ -84,12 +91,14 @@ export function useAutomationHostCatalog(
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const desktopSshGenerations = useAutomationDesktopSshRegistrations()
+  const [expertHostSelected, setExpertHostSelected] = useState(false)
+  const useDesktopDefault = options.isPegolotti && (options.localOnly || !expertHostSelected)
 
   const desktopLabel = useMemo(
     () =>
       getHostDisplayLabelOverrides(settings).get('local') ??
-      translateLocalExecutionHostLabel(undefined, t),
-    [settings, t]
+      (options.isPegolotti ? 'Ce poste' : translateLocalExecutionHostLabel(undefined, t)),
+    [options.isPegolotti, settings, t]
   )
   // The controller outlives renders; its partition callback needs current authority repo tables.
   const repoTables = useMemo(() => groupReposByAutomationAuthority(repos), [repos])
@@ -134,8 +143,12 @@ export function useAutomationHostCatalog(
     runtimeEnvironments
   })
   const hostFilter = useMemo(
-    () => foldDesktopHostFilter(automationHostFilter, sourceState.desktopAliasEnvironmentId),
-    [automationHostFilter, sourceState.desktopAliasEnvironmentId]
+    () =>
+      foldDesktopHostFilter(
+        useDesktopDefault ? DESKTOP_AUTOMATIONS : automationHostFilter,
+        sourceState.desktopAliasEnvironmentId
+      ),
+    [automationHostFilter, sourceState.desktopAliasEnvironmentId, useDesktopDefault]
   )
   const selectedStableKey = automationHostFilterStableKey(hostFilter)
   // Include the persisted selection so a removed-but-selected host remains projected until resolution decides its fate.
@@ -148,7 +161,7 @@ export function useAutomationHostCatalog(
     [options.referencedStableKeys, selectedStableKey]
   )
   const languageRevision = useUiLanguageRevision()
-  const queryCatalog = useMemo(
+  const baseCatalog = useMemo(
     () =>
       buildAutomationHostCatalog(
         buildAutomationHostCatalogSource({
@@ -161,13 +174,24 @@ export function useAutomationHostCatalog(
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- cacheVersion is the cache's change signal: orphan counts only exist in committed answers, so the catalog re-reads them when the cache moves. Ordering collates in the UI language.
     [cacheVersion, desktopLabel, orphanCount, referencedStableKeys, sourceState, languageRevision]
   )
+  const scopedCatalog = useMemo(() => {
+    if (!useDesktopDefault) {
+      return baseCatalog
+    }
+    const entries = baseCatalog.entries.filter((entry) => entry.stableKey === selectedStableKey)
+    return {
+      ...baseCatalog,
+      entries,
+      byStableKey: new Map(entries.map((entry) => [entry.stableKey, entry]))
+    }
+  }, [baseCatalog, selectedStableKey, useDesktopDefault])
 
   // Apply by complete generation/scheduler signature, not catalog identity; label/health changes must not cancel work.
   const applySignature = useMemo(
     () =>
       [
         selectedStableKey ?? '',
-        ...queryCatalog.entries.map((entry) =>
+        ...scopedCatalog.entries.map((entry) =>
           [
             automationHostCatalogEntryFingerprint(entry),
             entry.querySupport,
@@ -175,10 +199,10 @@ export function useAutomationHostCatalog(
           ].join(':')
         )
       ].join('\n'),
-    [queryCatalog, selectedStableKey]
+    [scopedCatalog, selectedStableKey]
   )
   const applyCatalog = useEffectEvent(
-    () => void controller.applyCatalog(queryCatalog, { selectedStableKey })
+    () => void controller.applyCatalog(scopedCatalog, { selectedStableKey })
   )
   useEffect(() => {
     applyCatalog()
@@ -186,12 +210,19 @@ export function useAutomationHostCatalog(
 
   const catalog = useMemo(
     () =>
-      withAutomationHostCacheHealth(queryCatalog, {
+      withAutomationHostCacheHealth(options.localOnly ? scopedCatalog : baseCatalog, {
         entry: (stableKey) => controller.cache.getByKey(stableKey),
         ...(options.failedAuthorityKeys ? { failedAuthorityKeys: options.failedAuthorityKeys } : {})
       }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- cacheVersion is the cache's change signal; the cache object itself never changes identity.
-    [cacheVersion, controller, options.failedAuthorityKeys, queryCatalog]
+    [
+      baseCatalog,
+      cacheVersion,
+      controller,
+      options.failedAuthorityKeys,
+      options.localOnly,
+      scopedCatalog
+    ]
   )
   const resolution = useMemo(
     () =>
@@ -250,16 +281,38 @@ export function useAutomationHostCatalog(
     [recoveryDeps, resolution.entry]
   )
   const refreshHosts = useCallback(() => {
-    void controller.applyCatalog(queryCatalog, { selectedStableKey, force: true })
-  }, [controller, queryCatalog, selectedStableKey])
+    void controller.applyCatalog(scopedCatalog, { selectedStableKey, force: true })
+  }, [controller, scopedCatalog, selectedStableKey])
+  const selectHost = useCallback(
+    (filter: AutomationHostFilter): void => {
+      if (!options.localOnly) {
+        if (options.isPegolotti) {
+          setExpertHostSelected(true)
+        }
+        setAutomationHostFilter(filter)
+      }
+    },
+    [options.isPegolotti, options.localOnly, setAutomationHostFilter]
+  )
 
   return {
     catalog,
     entries: catalog.entries,
     resolution,
     rows,
-    loadCounts: useMemo(() => automationHostLoadCounts(catalog), [catalog]),
-    selectHost: setAutomationHostFilter,
+    loadCounts: useMemo(
+      () =>
+        automationHostLoadCounts(
+          useDesktopDefault
+            ? {
+                ...catalog,
+                entries: catalog.entries.filter((entry) => entry.stableKey === selectedStableKey)
+              }
+            : catalog
+        ),
+      [catalog, selectedStableKey, useDesktopDefault]
+    ),
+    selectHost,
     recover,
     refreshHosts,
     notifyAuthorityChange: controller.handleAuthorityEvent

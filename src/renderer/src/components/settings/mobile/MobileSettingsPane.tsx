@@ -35,7 +35,7 @@ export function MobileSettingsPane(): React.JSX.Element {
             <p>
               {t(
                 'auto.components.settings.MobileSettingsPane.installIntro',
-                'Install Orca Mobile from the'
+                'Install the compatible third-party app from'
               )}{' '}
               <button
                 type="button"

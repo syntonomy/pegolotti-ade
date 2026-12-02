@@ -32,10 +32,16 @@ function targetFailure({
 
 /** Bot runs launch in main; other runs need a window or the headless dispatcher. */
 export function canDispatchTo(
-  launchers: { repo: boolean; bot: boolean },
+  launchers: { repo: boolean; bot: boolean; action?: boolean },
   target: AutomationRunTargetResult
 ): boolean {
-  return target.ok && 'bot' in target ? launchers.bot : launchers.repo
+  if (!target.ok) {
+    return false
+  }
+  if ('action' in target) {
+    return launchers.action === true
+  }
+  return 'bot' in target ? launchers.bot : launchers.repo
 }
 
 /** Decide refusals before creating rows so repeated skips can coalesce. */
@@ -61,6 +67,9 @@ export async function describeStoppedWslDistroRefusal(
   store: Store,
   target: Extract<AutomationRunTargetResult, { ok: true }>
 ): Promise<AutomationRunFailure | null> {
+  if ('action' in target) {
+    return null
+  }
   let wslDistro: string | undefined
   try {
     // A bot target has no project runtime; its folder path alone names a UNC distro.

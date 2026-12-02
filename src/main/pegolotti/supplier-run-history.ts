@@ -1,0 +1,90 @@
+import { z } from 'zod'
+import type {
+  PegolottiSupplierAutomation,
+  PegolottiSupplierId,
+  PegolottiSupplierRun
+} from '../../shared/pegolotti'
+import type Database from '../sqlite/sync-database'
+import type { SupplierIdentity } from './supplier-adapter'
+import { readSupplierState } from './supplier-snapshot'
+
+const runRow = z.object({
+  id: z.string(),
+  trigger: z.enum(['manual', 'scheduled']),
+  status: z.enum(['running', 'done', 'partial', 'failed', 'needs_login', 'interrupted']),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+  priceCount: z.number().nullable(),
+  priceChanges: z.number().nullable(),
+  invoiceCount: z.number().nullable(),
+  message: z.string().nullable()
+})
+
+const selectRuns = `
+  SELECT id, trigger, status, startedAt, finishedAt, priceCount, priceChanges, invoiceCount, message
+  FROM supplierRuns WHERE supplierId = ?
+`
+
+export function listSupplierRuns(
+  db: Database,
+  supplierId: PegolottiSupplierId,
+  limit: number
+): PegolottiSupplierRun[] {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error('Nombre de collectes demandé invalide.')
+  }
+  return db
+    .prepare(`${selectRuns} ORDER BY startedAt DESC, rowid DESC LIMIT ?`)
+    .all(supplierId, limit)
+    .map((row) => ({ ...runRow.parse(row), supplierId }))
+}
+
+export function readSupplierRun(
+  db: Database,
+  supplierId: PegolottiSupplierId,
+  runId: string
+): PegolottiSupplierRun | null {
+  const row = db.prepare(`${selectRuns} AND id = ?`).get(supplierId, runId)
+  return row ? { ...runRow.parse(row), supplierId } : null
+}
+
+export function readSupplierAutomationState(
+  db: Database,
+  identity: SupplierIdentity,
+  limit: number
+): PegolottiSupplierAutomation {
+  db.exec('BEGIN')
+  const row = db
+    .prepare(
+      'SELECT lastSyncedAt, nextRunAt, monitoring, status, error FROM suppliers WHERE id = ?'
+    )
+    .get(identity.id)
+  const supplier = readSupplierState(identity, row)
+  const runs = listSupplierRuns(db, identity.id, limit)
+  db.exec('COMMIT')
+  return { supplier, runs }
+}
+
+export function recoverInterruptedSupplierRuns(
+  db: Database,
+  suppliers: readonly PegolottiSupplierId[],
+  active: ReadonlySet<PegolottiSupplierId>
+): void {
+  db.exec('BEGIN IMMEDIATE')
+  const interrupted = db.prepare(`
+    UPDATE suppliers SET status = 'failed', error = ? WHERE id = ? AND status = 'running'
+  `)
+  const interruptedRuns = db.prepare(`
+    UPDATE supplierRuns SET status = 'interrupted', finishedAt = ?, message = ?
+    WHERE supplierId = ? AND status = 'running'
+  `)
+  const message = 'La dernière synchronisation a été interrompue.'
+  const finishedAt = new Date().toISOString()
+  for (const id of suppliers) {
+    if (!active.has(id)) {
+      interrupted.run(message, id)
+      interruptedRuns.run(finishedAt, message, id)
+    }
+  }
+  db.exec('COMMIT')
+}

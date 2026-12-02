@@ -18,7 +18,7 @@ import { selectFloatingVisibleTabCount } from '../../../store/workspaces/floatin
 export type FloatingWorkspacePanelState = ReturnType<typeof useFloatingWorkspacePanel>
 
 /** Persist floating-overlay state and return focus on close, including external toggle/disable requests. */
-export function useFloatingWorkspacePanel() {
+export function useFloatingWorkspacePanel(showWorkspaceTools = true) {
   const open = useAppStore((s) => s.floatingWorkspacePanelOpen)
   const setOpen = useAppStore((s) => s.setFloatingWorkspacePanelOpen)
   const tourInteractionSnapshotRef = useRef<{
@@ -82,6 +82,9 @@ export function useFloatingWorkspacePanel() {
   const setOpenWithFocus = useCallback(
     (nextOpen: SetStateAction<boolean>): void => {
       const resolvedOpen = typeof nextOpen === 'function' ? nextOpen(open) : nextOpen
+      if (resolvedOpen && !showWorkspaceTools) {
+        return
+      }
       // Telemetry updates Zustand; keep it outside the updater to avoid render-phase writes.
       if (resolvedOpen && !open) {
         tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
@@ -97,7 +100,7 @@ export function useFloatingWorkspacePanel() {
         persistFloatingTerminalPanelOpen(resolvedOpen)
       }
     },
-    [enabled, open, setOpen, rememberReturnFocus, restoreReturnFocus]
+    [enabled, open, setOpen, rememberReturnFocus, restoreReturnFocus, showWorkspaceTools]
   )
 
   const openMaximized = useCallback((): void => {
@@ -108,13 +111,13 @@ export function useFloatingWorkspacePanel() {
   // Why layout: enable-then-toggle callers dispatch a frame later, which a passive rebind can miss.
   useLayoutEffect(() => {
     const toggleFloatingTerminal = (): void => {
-      if (enabled) {
+      if (enabled && showWorkspaceTools) {
         setOpenWithFocus((current) => !current)
       }
     }
     window.addEventListener(TOGGLE_FLOATING_TERMINAL_EVENT, toggleFloatingTerminal)
     return () => window.removeEventListener(TOGGLE_FLOATING_TERMINAL_EVENT, toggleFloatingTerminal)
-  }, [enabled, setOpenWithFocus])
+  }, [enabled, setOpenWithFocus, showWorkspaceTools])
 
   useEffect(() => {
     // Only hydrated flag-off means disable; closing during settings load would discard restored open state.
@@ -124,13 +127,14 @@ export function useFloatingWorkspacePanel() {
   }, [settingsHydrated, enabled, setOpenWithFocus])
 
   const shouldMountPanel = enabled && (open || visibleTabCount > 0)
-  const showToggleButton = enabled && (triggerLocation === 'floating-button' || !statusBarVisible)
+  const showToggleButton =
+    showWorkspaceTools && enabled && (triggerLocation === 'floating-button' || !statusBarVisible)
   // Stable identity lets memoized root surfaces skip the App render each workspace switch causes.
   return useMemo(
     () => ({
       cancelReturnFocusFrame,
-      enabled,
-      open,
+      enabled: showWorkspaceTools && enabled,
+      open: showWorkspaceTools && open,
       openMaximized,
       setOpenWithFocus,
       // Retain panes’ local state while closed once the floating workspace owns tabs.
@@ -147,6 +151,7 @@ export function useFloatingWorkspacePanel() {
       setOpenWithFocus,
       shouldMountPanel,
       showToggleButton,
+      showWorkspaceTools,
       visibleTabCount
     ]
   )

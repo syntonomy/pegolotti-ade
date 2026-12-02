@@ -1,5 +1,6 @@
 import { gitGraphSupport, openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import {
+  CalendarClock,
   GitGraph,
   FileText,
   FolderPlus,
@@ -19,6 +20,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
+import type { PegolottiSupplierDirectoryEntry } from '../../../../shared/pegolotti'
 
 export type CmdJQuickActionRunResult =
   | { status: 'ok' }
@@ -77,6 +79,29 @@ export async function runBrowserWorkspaceAction(
     return { status: 'unavailable', reason: availability.reason }
   }
   return runWorkspaceAction(ctx, run)
+}
+
+export function getCmdJSupplierActions(
+  suppliers: readonly PegolottiSupplierDirectoryEntry[]
+): CmdJQuickAction[] {
+  return suppliers
+    .filter(({ collection }) => collection)
+    .map(({ id, name: supplier }) => ({
+      id: `${id}-automation`,
+      kind: 'action',
+      title: translate('automations.pegolotti.collectionName', 'Collect from {{supplier}}', {
+        supplier
+      }),
+      description: '',
+      icon: CalendarClock,
+      verbKeywords: [id, `suivi ${supplier}`, `${supplier} automation`],
+      isAvailable: () => ({ available: true }),
+      run: async () => {
+        const { openSupplierAutomation } = await import('../automations/open-supplier-automation')
+        await openSupplierAutomation(id)
+        return { status: 'ok' }
+      }
+    }))
 }
 
 // Keep context-heavy imports in Settings, where explanatory UI and failure states fit.

@@ -55,19 +55,21 @@ export function presentPdf(uri: string): Promise<void> {
   ).presentPdf(uri)
 }
 
-type ImageModule = {
+type FileActionsModule = {
   shareImage: (uri: string, mime: string) => Promise<void>
   saveImageToPhotos: (uri: string, mime: string) => Promise<void>
 }
 
 // iOS takes a file:// URI; Android takes a FileProvider content:// URI and grants the chosen app read access.
-export function shareImage(uri: string, mime: string): Promise<void> {
-  return requireNativeModule<ImageModule>('OrcaMobileWebShell').shareImage(uri, mime)
+export function shareFile(uri: string, mime: string): Promise<void> {
+  return requireNativeModule<FileActionsModule>('OrcaMobileWebShell').shareImage(uri, mime)
 }
+
+export const shareImage = shareFile
 
 // iOS asks for add-only Photos access; Android writes to Pictures/Orca. Rejects with code native_image_permission_denied when refused.
 export function saveImageToPhotos(uri: string, mime: string): Promise<void> {
-  return requireNativeModule<ImageModule>('OrcaMobileWebShell').saveImageToPhotos(uri, mime)
+  return requireNativeModule<FileActionsModule>('OrcaMobileWebShell').saveImageToPhotos(uri, mime)
 }
 
 // iOS only: starts WebKit's helper processes ahead of the first page. Later calls are no-ops.

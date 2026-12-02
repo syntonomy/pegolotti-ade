@@ -14,7 +14,9 @@ import {
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { PegolottiProductProposalAction } from '@/components/pegolotti/PegolottiProductProposalAction'
 import type { Bot } from '../../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import {
   BOT_ITEM_STATUSES,
   formatBotItemNumber,
@@ -102,6 +104,11 @@ export function BotItemHeader({
         ) : null}
       </div>
       <BotItemLinkChips bot={bot} links={item.links} chat={chatTitle} />
+      {!deleted &&
+        bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+        /^pegolotti-product-[a-f0-9]{64}$/.test(item.uid) && (
+          <PegolottiProductProposalAction key={item.uid} uid={item.uid} />
+        )}
     </div>
   )
 }

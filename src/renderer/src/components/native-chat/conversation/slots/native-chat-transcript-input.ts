@@ -25,6 +25,7 @@ export type NativeChatTranscriptSlotsInput = {
   }
   turnDiffs: ReadonlyMap<string, NativeChatTurnDiff>
   openedPullRequests?: ReadonlyMap<string, readonly NativeChatOpenedPullRequest[]>
+  showPegolottiSupplierCards?: boolean
   /** Turns the reader opened. Everything else with a duration stays folded. */
   expandedTurnKeys: ReadonlySet<string>
   isWorking: boolean
