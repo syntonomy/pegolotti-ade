@@ -126,7 +126,9 @@ La distribution avec mises à jour nécessite une signature Windows et un canal 
 
 Le workflow **Pegolotti Windows build** utilise un runner Windows x64 avec la chaîne native du projet. Une poussée sur la branche dédiée `codex/windows-distribution` lance la compilation d’un installateur pilote non signé. Le résultat reste un artefact privé du run, accompagné de son SHA256 et d’un reçu qui indique le commit source et le statut de signature. Le workflow ne publie aucune release ni application dans le Store.
 
-La signature de diffusion utilise Microsoft Artifact Signing et une identité publique validée pour Syntonomy. Configurer les variables du dépôt `PEGOLOTTI_WINDOWS_SIGNING_ENDPOINT`, `PEGOLOTTI_WINDOWS_SIGNING_ACCOUNT`, `PEGOLOTTI_WINDOWS_SIGNING_PROFILE` et `PEGOLOTTI_WINDOWS_PUBLISHER` avec les valeurs du compte Azure ; l’éditeur doit correspondre exactement au nom légal validé. Les secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` et `AZURE_CLIENT_SECRET` appartiennent à une identité Entra autorisée à signer avec ce profil.
+La signature de diffusion utilise Microsoft Artifact Signing et une identité publique validée pour Syntonomy. Configurer les variables du dépôt `PEGOLOTTI_WINDOWS_SIGNING_ENDPOINT`, `PEGOLOTTI_WINDOWS_SIGNING_ACCOUNT`, `PEGOLOTTI_WINDOWS_SIGNING_PROFILE` et `PEGOLOTTI_WINDOWS_PUBLISHER` avec les valeurs du compte Azure ; l’éditeur doit correspondre exactement au nom légal validé. Les secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` et `AZURE_SUBSCRIPTION_ID` identifient l’abonnement et une application Entra ayant le rôle **Artifact Signing Certificate Profile Signer**, limité au profil concerné. Configurer sa fédération OIDC pour le dépôt `syntonomy/pegolotti-ade` et la seule branche de livraison autorisée. Le workflow utilise `azure/login` pour ouvrir une session temporaire et ne nécessite aucun secret client permanent.
+
+Le mode `PEGOLOTTI_WINDOWS_SIGNING_AUTH=azure-cli` vérifie que la session Azure CLI utilise l’abonnement, le locataire et l’application configurés avant de signer. Le mode historique `client-secret`, choisi par défaut hors du workflow, reste disponible avec `AZURE_CLIENT_SECRET`. La connexion Azure et la signature du workflow sont réservées au lancement manuel signé ; le job commun dispose de la permission de demander un jeton OIDC, donc la fédération Entra doit rester limitée à la référence de livraison approuvée.
 
 Sur Windows, `pnpm verify:windows-release-env` vérifie la présence de cette configuration avant `pnpm build:win:release`. Le paquet signé couvre l’application, les DLL, les modules natifs et les exécutables de l’installation. Le parcours pilote `pnpm build:win` reste disponible pour la recette. Dans GitHub Actions, le mode signé doit être choisi explicitement lors d’un lancement manuel ; aucune signature ne s’exécute lors d’une simple poussée. Le lancement manuel nécessite que le workflow existe aussi sur la branche par défaut du dépôt.
 
@@ -151,10 +153,10 @@ pnpm install --frozen-lockfile
 pnpm -C mobile install --frozen-lockfile
 export APPLE_TEAM_ID="VOTRE_TEAM_ID"
 export APPLE_KEYCHAIN_PROFILE="pegolotti-notary"
-ORCA_BACKGROUND_LAUNCH=1 pnpm build:mac:release --arm64 --publish never
+ORCA_BACKGROUND_LAUNCH=1 pnpm build:mac:release --mac dmg zip --arm64 --publish never
 ```
 
-Le certificat installé dans le trousseau permet de compiler sans export `.p12`. Une compilation CI peut continuer à utiliser `CSC_LINK` et `CSC_KEY_PASSWORD`, avec `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` et `APPLE_TEAM_ID` pour la notarisation. `APPLE_KEYCHAIN` permet de préciser un trousseau de notarisation distinct. Pour construire les deux architectures, installer d’abord leurs dépendances avec `pnpm install:release` et omettre `--arm64` ; chaque architecture de diffusion doit pouvoir exécuter son contrôle natif sur le Mac de compilation.
+Le certificat installé dans le trousseau permet de compiler sans export `.p12`. Une compilation CI peut continuer à utiliser `CSC_LINK` et `CSC_KEY_PASSWORD`, avec `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` et `APPLE_TEAM_ID` pour la notarisation. `APPLE_KEYCHAIN` permet de préciser un trousseau de notarisation distinct. Les cibles `--mac dmg zip` sont explicites pour ne pas reprendre les deux architectures de la configuration par défaut. Pour construire les deux architectures, installer d’abord leurs dépendances avec `pnpm install:release` et remplacer `--arm64` par `--x64 --arm64` ; chaque architecture de diffusion doit pouvoir exécuter son contrôle natif sur le Mac de compilation.
 
 Avant diffusion, contrôler l’application produite :
 

@@ -3,13 +3,13 @@
 import { resolve } from 'node:path'
 import { runProcessSync } from '@orca/process-host'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
-import { readWindowsReleaseSigningOptions } from './windows-release-credentials.cjs'
+import { verifyWindowsReleaseEnvironment } from './verify-windows-release-env.mjs'
 
 try {
-  readWindowsReleaseSigningOptions()
   if (process.platform !== 'win32') {
     throw new Error('Build signed Windows releases on a Windows runner.')
   }
+  verifyWindowsReleaseEnvironment()
 } catch (error) {
   console.error(error.message)
   process.exit(1)

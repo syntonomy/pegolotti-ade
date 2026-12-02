@@ -281,6 +281,7 @@ module.exports = {
     '!cloud{,/**/*}',
     // Release archives and other build staging are not runtime resources.
     '!.build{,/**/*}',
+    '!dist{,/**/*}',
     // Worktree-local Vite dependency caches are development inputs.
     '!.cache/vite{,.lock}{,/**/*}',
     '!docs{,/**/*}',

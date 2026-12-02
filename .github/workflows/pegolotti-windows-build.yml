@@ -23,6 +23,9 @@ jobs:
     name: Windows x64 installer
     runs-on: windows-2022
     timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       NODE_OPTIONS: --max-old-space-size=4096
@@ -57,16 +60,25 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || !inputs.signed
         run: pnpm build:win
 
+      - name: Sign in to Azure with GitHub OIDC
+        if: github.event_name == 'workflow_dispatch' && inputs.signed
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
       - name: Build signed installer
         if: github.event_name == 'workflow_dispatch' && inputs.signed
         env:
+          PEGOLOTTI_WINDOWS_SIGNING_AUTH: azure-cli
           PEGOLOTTI_WINDOWS_SIGNING_ENDPOINT: ${{ vars.PEGOLOTTI_WINDOWS_SIGNING_ENDPOINT }}
           PEGOLOTTI_WINDOWS_SIGNING_ACCOUNT: ${{ vars.PEGOLOTTI_WINDOWS_SIGNING_ACCOUNT }}
           PEGOLOTTI_WINDOWS_SIGNING_PROFILE: ${{ vars.PEGOLOTTI_WINDOWS_SIGNING_PROFILE }}
           PEGOLOTTI_WINDOWS_PUBLISHER: ${{ vars.PEGOLOTTI_WINDOWS_PUBLISHER }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: pnpm build:win:release
 
       - name: Verify signed payload and publisher
