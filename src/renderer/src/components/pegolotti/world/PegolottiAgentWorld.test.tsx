@@ -6,7 +6,6 @@ import { PegolottiWorldStage } from './PegolottiWorldStage'
 import type { PegolottiWorldActor } from './usePegolottiWorldActors'
 import { worldHomeSupplier, worldRoleStation } from './world-role-stations'
 import type { Bot } from '../../../../../shared/bot-types'
-import { makeTestBot } from '../../../../../main/bots/bot.test-fixture'
 import { PEGOLOTTI_PURCHASING_TEMPLATE } from '../../../../../shared/bots/bot-template-catalog/pegolotti'
 import { mergeWorldOrchestratedActors } from './world-orchestrated-work'
 import type { PegolottiOrchestratedWork } from '../../../../../shared/pegolotti-orchestrated-work'
@@ -175,13 +174,34 @@ it('frames only the relevant participants across business screens without rebuil
 })
 
 it('uses the single configured supplier for a home station', () => {
-  const legacy = makeTestBot({
+  const legacy: Bot = {
+    id: 'legacy-purchasing',
     name: 'Renommé',
+    hostId: 'local',
+    folder: 'purchasing',
+    folderWorkspaceId: 'purchasing-home',
+    agent: 'codex',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    chatSessionId: null,
+    linear: null,
+    github: null,
+    createdAt: 1,
+    updatedAt: 1,
     templateId: PEGOLOTTI_PURCHASING_TEMPLATE,
     pegolottiConnectorReadAccess: { 'connector-0123456789abcdef': true }
-  })
+  }
   expect(worldHomeSupplier(legacy)).toBe('connector-0123456789abcdef')
-  expect(worldHomeSupplier({ name: 'Pegolotti · Bullay’s' } as Bot)).toBeUndefined()
+  expect(
+    worldHomeSupplier({
+      ...legacy,
+      name: 'Pegolotti · Bullay’s',
+      pegolottiConnectorReadAccess: undefined
+    })
+  ).toBeUndefined()
   expect(
     worldHomeSupplier({
       ...legacy,
