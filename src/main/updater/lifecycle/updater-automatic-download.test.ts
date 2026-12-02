@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
 import { UpdaterSetup } from './updater-setup'
 import { updaterMainWindow } from '../testing/updater-test-main-window'
+import { isAutomaticUpdatesEnabled } from '../../../shared/updater/automatic-updates'
 
 const { autoUpdater, nativeUpdater, prepareRendererForUpdate, hasInProcessTerminalSessions } =
   await vi.hoisted(async () => {
@@ -84,7 +85,7 @@ describe('automatic desktop updates', () => {
     vi.useRealTimers()
   })
 
-  it('installs an eligible background update after the renderer has saved its state', async () => {
+  it('installs a background update with no saved preference after saving renderer state', async () => {
     const updater = new UpdaterSetup()
     let finishCheckpoint!: (cancel: () => void) => void
     prepareRendererForUpdate.mockReturnValue(
@@ -95,7 +96,7 @@ describe('automatic desktop updates', () => {
     updater.setupAutoUpdater(
       updaterMainWindow(() => {}),
       {
-        getAutomaticUpdates: () => true,
+        getAutomaticUpdates: () => isAutomaticUpdatesEnabled(undefined),
         getLastUpdateCheckAt: Date.now
       }
     )
@@ -234,7 +235,7 @@ describe('automatic desktop updates', () => {
     let automaticUpdates = false
     const updater = new UpdaterSetup()
     updater.setupAutoUpdater(null, {
-      getAutomaticUpdates: () => automaticUpdates,
+      getAutomaticUpdates: () => isAutomaticUpdatesEnabled(automaticUpdates),
       getLastUpdateCheckAt: Date.now
     })
 

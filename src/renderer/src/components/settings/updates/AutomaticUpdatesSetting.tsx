@@ -9,10 +9,13 @@ import { Switch } from '../../ui/switch'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getAutomaticUpdatesSettingCopy } from './automatic-updates-copy'
+import { isAutomaticUpdatesEnabled } from '../../../../../shared/updater/automatic-updates'
 
 export function AutomaticUpdatesSetting(): React.JSX.Element {
   const t = useTranslate()
-  const enabled = useAppStore((state) => state.settings?.automaticUpdates === true)
+  const enabled = useAppStore((state) =>
+    isAutomaticUpdatesEnabled(state.settings?.automaticUpdates)
+  )
   const settingsLoaded = useAppStore((state) => state.settings !== null)
   const updateSettings = useAppStore((state) => state.updateSettingsOrThrow)
   const switchId = useId()

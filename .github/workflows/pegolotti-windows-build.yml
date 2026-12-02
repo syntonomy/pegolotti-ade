@@ -102,6 +102,9 @@ jobs:
           }
           node config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs dist/win-unpacked --mode required
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
+          node config/scripts/desktop-distribution/verify-pegolotti-release.mjs --dir dist --version $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Record installer integrity
         shell: pwsh
@@ -126,7 +129,8 @@ jobs:
             runId = $env:GITHUB_RUN_ID
           } | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath 'dist/pegolotti-ade-windows-build.json'
 
-      - name: Upload Windows installer
+      - name: Upload Windows pilot installer
+        if: github.event_name != 'workflow_dispatch' || !inputs.signed
         uses: actions/upload-artifact@v7
         with:
           name: pegolotti-ade-windows-x64-${{ env.SIGNING_MODE }}-${{ github.run_number }}
@@ -134,5 +138,20 @@ jobs:
             dist/pegolotti-ade-windows-setup.exe
             dist/pegolotti-ade-windows-setup.exe.sha256
             dist/pegolotti-ade-windows-build.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed Windows update bundle
+        if: github.event_name == 'workflow_dispatch' && inputs.signed
+        uses: actions/upload-artifact@v7
+        with:
+          name: pegolotti-ade-windows-x64-signed-${{ github.run_number }}
+          path: |
+            dist/pegolotti-ade-windows-setup.exe
+            dist/pegolotti-ade-windows-setup.exe.blockmap
+            dist/pegolotti-ade-windows-setup.exe.sha256
+            dist/pegolotti-ade-windows-build.json
+            dist/latest.yml
+            dist/win-unpacked/resources/app-update.yml
           if-no-files-found: error
           retention-days: 14

@@ -11,7 +11,7 @@ function runNsisInstall(installDirectory: string | undefined): string[] {
   NsisUpdater.prototype['doInstall'].call(
     {
       installDirectory,
-      installerPath: 'C:\\Temp\\orca-windows-setup.exe',
+      installerPath: 'C:\\Temp\\pegolotti-ade-windows-setup.exe',
       spawnLog
     },
     { isSilent: true, isForceRunAfter: true, isAdminRightsRequired: false }
@@ -33,7 +33,7 @@ function makeFolder(files: string[], directories: string[] = []): string {
   return folder
 }
 
-// Top-level files of a real 1.4.245 per-user install.
+// Top-level files of the per-user Windows desktop install.
 const INSTALLED_LAYOUT = [
   'chrome_100_percent.pak',
   'chrome_200_percent.pak',
@@ -46,10 +46,10 @@ const INSTALLED_LAYOUT = [
   'libGLESv2.dll',
   'LICENSE.electron.txt',
   'LICENSES.chromium.html',
-  'Orca.exe',
+  'PegolottiADE.exe',
   'resources.pak',
   'snapshot_blob.bin',
-  'Uninstall Orca.exe',
+  'Uninstall Pegolotti ADE.exe',
   'v8_context_snapshot.bin',
   'vk_swiftshader.dll',
   'vk_swiftshader_icd.json',
@@ -65,7 +65,10 @@ afterEach(() => {
 describe('resolveWindowsUpdateInstallDirectory', () => {
   it('installs a Windows update into the folder the installed app was moved to', () => {
     const folder = makeFolder(INSTALLED_LAYOUT, ['locales', 'resources'])
-    const installDirectory = resolveWindowsUpdateInstallDirectory('win32', join(folder, 'Orca.exe'))
+    const installDirectory = resolveWindowsUpdateInstallDirectory(
+      'win32',
+      join(folder, 'PegolottiADE.exe')
+    )
 
     expect(runNsisInstall(installDirectory)).toEqual([
       '--updated',
@@ -76,7 +79,7 @@ describe('resolveWindowsUpdateInstallDirectory', () => {
   })
 
   it.each<[string, string[], string[]]>([
-    ['an unpacked copy without the uninstaller', ['Orca.exe', 'ffmpeg.dll'], []],
+    ['an unpacked copy without the uninstaller', ['PegolottiADE.exe', 'ffmpeg.dll'], []],
     ['a folder shared with other programs', INSTALLED_LAYOUT, ['OtherApp']],
     ['a folder holding user files', [...INSTALLED_LAYOUT, 'notes.docx'], []],
     ['a folder holding a user text file', [...INSTALLED_LAYOUT, 'notes.txt'], []],
@@ -86,7 +89,10 @@ describe('resolveWindowsUpdateInstallDirectory', () => {
     ['a folder holding a user data file', [...INSTALLED_LAYOUT, 'save.bin'], []]
   ])('keeps the default install location for %s', (_label, files, directories) => {
     const folder = makeFolder(files, directories)
-    const installDirectory = resolveWindowsUpdateInstallDirectory('win32', join(folder, 'Orca.exe'))
+    const installDirectory = resolveWindowsUpdateInstallDirectory(
+      'win32',
+      join(folder, 'PegolottiADE.exe')
+    )
 
     expect(runNsisInstall(installDirectory)).toEqual(['--updated', '/S', '--force-run'])
   })
@@ -98,13 +104,16 @@ describe('resolveWindowsUpdateInstallDirectory', () => {
     for (const file of INSTALLED_LAYOUT) {
       writeFileSync(join(folder, file), '')
     }
-    const installDirectory = resolveWindowsUpdateInstallDirectory('win32', join(folder, 'Orca.exe'))
+    const installDirectory = resolveWindowsUpdateInstallDirectory(
+      'win32',
+      join(folder, 'PegolottiADE.exe')
+    )
 
     expect(runNsisInstall(installDirectory)).toEqual(['--updated', '/S', '--force-run'])
   })
 
   it('never pins a drive root', () => {
-    const installDirectory = resolveWindowsUpdateInstallDirectory('win32', 'D:\\Orca.exe')
+    const installDirectory = resolveWindowsUpdateInstallDirectory('win32', 'D:\\PegolottiADE.exe')
 
     expect(runNsisInstall(installDirectory)).toEqual(['--updated', '/S', '--force-run'])
   })
@@ -112,7 +121,7 @@ describe('resolveWindowsUpdateInstallDirectory', () => {
   it('leaves other platforms on their default install location', () => {
     const installDirectory = resolveWindowsUpdateInstallDirectory(
       'darwin',
-      '/Applications/Orca.app/Contents/MacOS/Orca'
+      '/Applications/Pegolotti ADE.app/Contents/MacOS/Pegolotti ADE'
     )
 
     expect(runNsisInstall(installDirectory)).toEqual(['--updated', '/S', '--force-run'])

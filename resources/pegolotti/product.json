@@ -7,7 +7,9 @@
   "windowsInstallerGuid": "dd5e9f31-c2f9-5b5b-b3a5-9159786c96a9",
   "devProfileDirectory": "pegolotti-orca-dev",
   "protocol": "pegolotti-ade",
-  "releaseUpdates": false,
+  "releaseUpdates": true,
+  "releaseRepository": "syntonomy/pegolotti-ade",
+  "automaticUpdatesByDefault": true,
   "upstreamPromotions": false,
   "upstreamCloudServices": false,
   "upstreamTelemetry": false

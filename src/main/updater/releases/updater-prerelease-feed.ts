@@ -1,4 +1,6 @@
 import { net } from 'electron'
+import { getVersionChannel, hasDedicatedReleaseRepo } from '../../../shared/updater/release-channel'
+import { getReleaseTagFromUrl, RELEASES_URL } from '../../../shared/updater/release-repository'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import {
   FETCH_TIMEOUT_MS,
@@ -12,12 +14,12 @@ import {
   type ReleaseDelayResult
 } from './updater-release-delay'
 
-const ATOM_FEED_URL = 'https://github.com/stablyai/orca/releases.atom'
+const ATOM_FEED_URL = `${RELEASES_URL}.atom`
 const MAX_MANIFEST_PROBE_CANDIDATES = 6
 
 // Atom includes stable and prerelease tags without channel filtering.
 const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
-const TAG_HREF_RE = /href="https:\/\/github\.com\/stablyai\/orca\/releases\/tag\/([^"]+)"/
+const TAG_HREF_RE = /href="([^"]+)"/g
 const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
 
 export function normalizeTagToVersion(tag: string): string {
@@ -48,7 +50,9 @@ async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
     const tags: ReleaseFeedTag[] = []
 
     for (const entry of body.matchAll(ENTRY_RE)) {
-      const tag = entry[1].match(TAG_HREF_RE)?.[1]
+      const tag = Array.from(entry[1].matchAll(TAG_HREF_RE), ([, url]) =>
+        getReleaseTagFromUrl(url)
+      ).find((value) => value !== null)
       if (!tag) {
         continue
       }
@@ -69,17 +73,15 @@ async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
 export async function fetchLatestStableReleaseTag(): Promise<string | null> {
   try {
     // Resolve only the release-page redirect; installer redirects continue on to signed storage URLs.
-    const latestUrl = 'https://github.com/stablyai/orca/releases/latest'
+    const latestUrl = `${RELEASES_URL}/latest`
     const response = await requestGitHubReleaseHead(latestUrl)
     if (!response?.redirectUrl || response.statusCode < 300 || response.statusCode >= 400) {
       return null
     }
-    const target = new URL(response.redirectUrl, latestUrl)
-    const match = target.pathname.match(/^\/stablyai\/orca\/releases\/tag\/([^/]+)$/)
-    if (target.origin !== 'https://github.com' || !match) {
+    const tag = getReleaseTagFromUrl(new URL(response.redirectUrl, latestUrl).href)
+    if (!tag) {
       return null
     }
-    const tag = decodeURIComponent(match[1])
     const version = normalizeTagToVersion(tag)
     if (!isValidVersion(version) || isPrereleaseVersion(version)) {
       return null
@@ -137,20 +139,24 @@ export async function fetchNewerReleaseTagsWithReadiness(
   if (!tags) {
     return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
   }
+  const releaseTags = tags.filter(({ version }) => {
+    const channel = getVersionChannel(version)
+    return channel !== null && !hasDedicatedReleaseRepo(channel)
+  })
 
-  // Perf builds require explicit opt-in, even when semver considers them newer.
+  // Dev builds stay explicit selections; perf builds also require an explicit opt-in.
   const channelCandidates =
     options.releaseFilter === 'perf'
-      ? tags.filter(({ tag }) => isPerfPrereleaseTag(tag))
+      ? releaseTags.filter(({ tag }) => isPerfPrereleaseTag(tag))
       : includePrerelease
-        ? tags.filter(({ tag }) => !isPerfPrereleaseTag(tag))
-        : tags.filter(({ version }) => !isPrereleaseVersion(version))
+        ? releaseTags.filter(({ tag }) => !isPerfPrereleaseTag(tag))
+        : releaseTags.filter(({ version }) => !isPrereleaseVersion(version))
   if (!options.minReleaseAgeMs || options.minReleaseAgeMs <= 0) {
     return resolveNewerReleaseTags(channelCandidates, currentVersion, maxTags)
   }
   const { eligible, releaseDelay } = applyReleaseDelay(
     channelCandidates,
-    tags,
+    releaseTags,
     currentVersion,
     options.minReleaseAgeMs,
     options.now ?? Date.now()

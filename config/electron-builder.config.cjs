@@ -2,6 +2,13 @@ const { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } = requ
 const { execFileSync } = require('node:child_process')
 const { join, resolve } = require('node:path')
 const desktopProduct = require('../resources/pegolotti/product.json')
+const releaseRepository = desktopProduct.releaseRepository?.split('/')
+if (
+  desktopProduct.releaseUpdates &&
+  (releaseRepository?.length !== 2 || releaseRepository.some((part) => !/^[\w.-]+$/.test(part)))
+) {
+  throw new Error('Pegolotti releaseRepository must identify a GitHub owner/repository')
+}
 const {
   MACOS_FOLDER_USAGE_DESCRIPTIONS,
   applyMacHelperFolderUsageDescriptions
@@ -120,7 +127,9 @@ const windowsReleaseSigning = isWindowsRelease ? readWindowsReleaseSigningOption
 const macReleaseTeamId = isMacRelease ? readMacReleaseCredentials().teamId : null
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
-  isMacRelease || isWinDevChannel ? undefined : process.env.ORCA_LOCAL_BUILD_VERSION
+  isMacRelease || isWindowsRelease || isWinDevChannel
+    ? undefined
+    : process.env.ORCA_LOCAL_BUILD_VERSION
 const isHourlyChannel = isMacHourly || isWinHourly
 const isDailyChannel = isMacDaily || isWinDaily
 const isAdhocChannel = isMacAdhoc || isWinAdhoc
@@ -657,6 +666,7 @@ module.exports = {
     include: resolve(__dirname, '../resources/pegolotti/installer.nsh')
   },
   mac: {
+    artifactName: 'pegolotti-ade-${version}-${arch}.${ext}',
     // Alternate rank preserves Finder’s default; one entry per extension because app-builder globs the value as a string.
     fileAssociations: [
       ...MARKDOWN_FILE_EXTENSIONS.map((ext) => ({
@@ -837,7 +847,16 @@ module.exports = {
   // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.
   // beforeBuild performs targeted rebuild then returns false to skip optional cpu-features.
   npmRebuild: true,
-  publish: null
+  publish: desktopProduct.releaseUpdates
+    ? {
+        provider: 'github',
+        owner: releaseRepository[0],
+        repo: releaseRepository[1],
+        channel: 'latest',
+        releaseType: 'draft',
+        publishAutoUpdate: true
+      }
+    : null
 }
 
 // Stamp the effective channel version where node-mode CLI code can read it.

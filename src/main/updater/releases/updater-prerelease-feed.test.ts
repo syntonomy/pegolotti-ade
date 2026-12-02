@@ -14,7 +14,7 @@ function buildAtomFeed(tags: string[], updatedAt: Record<string, string> = {}): 
   const entries = tags
     .map(
       (tag) =>
-        `<entry>${updatedAt[tag] ? `<updated>${updatedAt[tag]}</updated>` : ''}<link rel="alternate" type="text/html" href="https://github.com/stablyai/orca/releases/tag/${tag}"/><title>${tag}</title></entry>`
+        `<entry>${updatedAt[tag] ? `<updated>${updatedAt[tag]}</updated>` : ''}<link rel="alternate" type="text/html" href="https://github.com/syntonomy/pegolotti-ade/releases/tag/${tag}"/><title>${tag}</title></entry>`
     )
     .join('')
   return `<?xml version="1.0" encoding="UTF-8"?><feed>${entries}</feed>`
@@ -42,7 +42,7 @@ function respondWithAtom(
   const missingAssets = new Set(missingAssetTags)
   const unavailableManifests = new Set(unavailableManifestTags)
   netFetchMock.mockImplementation((url: string, init?: { method?: string }) => {
-    if (url === 'https://github.com/stablyai/orca/releases.atom') {
+    if (url === 'https://github.com/syntonomy/pegolotti-ade/releases.atom') {
       return Promise.resolve({
         ok: true,
         text: () => Promise.resolve(buildAtomFeed(tags, updatedAt))
@@ -122,4 +122,41 @@ describe('fetchNewerReleaseTagsWithReadiness update delay', () => {
       releasedAt: null
     })
   })
+
+  it('keeps dev builds opt-in when channels share a release repository', async () => {
+    respondWithAtom([
+      'v1.5.0-hourly.202612021200',
+      'v1.5.0-daily.202612021200',
+      'v1.5.0-adhoc.20261202120000',
+      'v1.4.3-rc.1',
+      'v1.4.2'
+    ])
+    const { fetchNewerReleaseTagsWithReadiness } = await import('./updater-prerelease-feed')
+
+    await expect(
+      fetchNewerReleaseTagsWithReadiness('1.4.1', 2, { includePrerelease: true })
+    ).resolves.toEqual({ tags: ['v1.4.3-rc.1', 'v1.4.2'], state: 'ready' })
+  })
+
+  it.each([
+    ['https://github.com/syntonomy/pegolotti-ade/releases/tag/v1.4.2', 'v1.4.2'],
+    ['https://github.com/stablyai/orca/releases/tag/v1.4.2', null],
+    ['https://github.com/syntonomy/pegolotti-ade-other/releases/tag/v1.4.2', null],
+    ['https://github.com.evil.test/syntonomy/pegolotti-ade/releases/tag/v1.4.2', null]
+  ])(
+    'resolves a stable release only within the configured repository: %s',
+    async (location, tag) => {
+      respondWithAtom([])
+      const fetch = netFetchMock.getMockImplementation()!
+      netFetchMock.mockImplementation((url: string, init?: { method?: string }) => {
+        if (url === 'https://github.com/syntonomy/pegolotti-ade/releases/latest') {
+          return Promise.resolve({ status: 302, headers: { get: () => location } })
+        }
+        return fetch(url, init)
+      })
+      const { fetchLatestStableReleaseTag } = await import('./updater-prerelease-feed')
+
+      await expect(fetchLatestStableReleaseTag()).resolves.toBe(tag)
+    }
+  )
 })

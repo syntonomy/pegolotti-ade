@@ -1,4 +1,5 @@
 import { net } from 'electron'
+import desktopProduct from '../../../../resources/pegolotti/product.json'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
 
 export type NudgeConfig = {
@@ -8,6 +9,9 @@ export type NudgeConfig = {
 }
 
 export async function fetchNudge(): Promise<NudgeConfig | null> {
+  if (!desktopProduct.upstreamPromotions) {
+    return null
+  }
   try {
     const res = await net.fetch('https://orca.dev/whats-new/nudge.json', {
       signal: AbortSignal.timeout(5000)

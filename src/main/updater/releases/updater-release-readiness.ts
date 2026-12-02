@@ -1,11 +1,11 @@
 import { net } from 'electron'
 import { parse } from 'yaml'
+import { RELEASES_DOWNLOAD_URL } from '../../../shared/updater/release-repository'
 
-const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
 export const FETCH_TIMEOUT_MS = 5000
 
 export function getReleaseDownloadUrl(tag: string): string {
-  return `${RELEASES_DOWNLOAD_BASE}/${encodeURIComponent(tag)}`
+  return `${RELEASES_DOWNLOAD_URL}/${encodeURIComponent(tag)}`
 }
 
 function getPlatformManifestName(): string {
@@ -106,8 +106,7 @@ async function getReleaseAssetReadiness(tag: string, assetName: string): Promise
   const isRelativeAsset = !/^https?:\/\//i.test(assetName)
   const isGitHubReleaseAsset =
     process.platform === 'win32' &&
-    (isRelativeAsset ||
-      /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName))
+    (isRelativeAsset || assetName.startsWith(`${RELEASES_DOWNLOAD_URL}/`))
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName

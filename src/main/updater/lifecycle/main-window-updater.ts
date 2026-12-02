@@ -12,6 +12,7 @@ import { applyProxyToElectronUpdaterSession } from './electron-updater-proxy-ses
 import { updaterErrorMessage } from './updater-coded-error'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
+import { isAutomaticUpdatesEnabled } from '../../../shared/updater/automatic-updates'
 import {
   checkForUpdatesFromMenu,
   dismissAvailableUpdate,
@@ -71,7 +72,7 @@ function buildUpdaterSetupOptions(store: Store, options?: UpdaterSetupHooks): Up
     },
     getReleaseChannelOverride: () => store.getUI().releaseChannelOverride ?? null,
     getUpdateDelayDays: () => normalizeUpdateDelayDays(store.getSettings().updateDelayDays),
-    getAutomaticUpdates: () => store.getSettings().automaticUpdates === true,
+    getAutomaticUpdates: () => isAutomaticUpdatesEnabled(store.getSettings().automaticUpdates),
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
     installMode: options?.updateInstallMode
   }

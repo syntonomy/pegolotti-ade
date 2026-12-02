@@ -107,9 +107,7 @@ export function GeneralUpdateSettingsSection({
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm">
-            {t('settings.general.about.version', 'Orca {{version}}', {
-              version: appVersion ?? '…'
-            })}
+            {desktopProduct.displayName} {appVersion ?? '…'}
           </span>
           <Button
             variant="outline"

@@ -99,7 +99,7 @@ En **Mode Expert**, ouvrir **Logs → Coordination de maintenance** et choisir u
 
 **Démarrer l’Agent développeur** prépare un espace Git isolé depuis le commit de la version concernée. Le projet doit disposer d’un commit source Pegolotti ADE. **Examiner le correctif** vérifie ensuite le commit livré et sa provenance. Les tests de livraison et l’installation relèvent de la chaîne de publication Windows.
 
-La distribution utilise une identité Pegolotti ADE propre. Aucun canal de mise à jour Pegolotti ADE n’est encore publié. La surveillance lorsque l’application est fermée nécessitera un processus planifié avec la même isolation par compte.
+La distribution utilise une identité et un dépôt de mises à jour Pegolotti ADE propres. La surveillance lorsque l’application est fermée nécessitera un processus planifié avec la même isolation par compte.
 
 ## Installateur Windows pilote
 
@@ -132,6 +132,8 @@ Le mode `PEGOLOTTI_WINDOWS_SIGNING_AUTH=azure-cli` vérifie que la session Azure
 
 Sur Windows, `pnpm verify:windows-release-env` vérifie la présence de cette configuration avant `pnpm build:win:release`. Le paquet signé couvre l’application, les DLL, les modules natifs et les exécutables de l’installation. Le parcours pilote `pnpm build:win` reste disponible pour la recette. Dans GitHub Actions, le mode signé doit être choisi explicitement lors d’un lancement manuel ; aucune signature ne s’exécute lors d’une simple poussée. Le lancement manuel nécessite que le workflow existe aussi sur la branche par défaut du dépôt.
 
+L’artefact signé contient l’installateur, son blockmap, `latest.yml`, le reçu de compilation, le SHA256 et `win-unpacked/resources/app-update.yml`. Le workflow vérifie les signatures, l’éditeur, la version, les tailles et les SHA512 avant de déposer cet ensemble. L’artefact pilote non signé contient uniquement l’installateur et ses preuves de compilation ; aucun manifeste de mise à jour n’y est joint. Aucun de ces modes ne publie automatiquement une release GitHub.
+
 Pour publier dans le Microsoft Store, créer un [compte développeur entreprise](https://storedeveloper.microsoft.com/) au nom de Syntonomy et faire vérifier la société. La voie de soumission MSI/EXE permet d’utiliser l’installateur existant après signature et exige une URL HTTPS versionnée pour le télécharger. La création du compte Store et la signature Artifact Signing sont deux démarches distinctes. Les validations de compte, la signature réelle et la soumission au Store restent nécessaires avant diffusion publique.
 
 ## Distribution macOS signée
@@ -153,10 +155,10 @@ pnpm install --frozen-lockfile
 pnpm -C mobile install --frozen-lockfile
 export APPLE_TEAM_ID="VOTRE_TEAM_ID"
 export APPLE_KEYCHAIN_PROFILE="pegolotti-notary"
-ORCA_BACKGROUND_LAUNCH=1 pnpm build:mac:release --mac dmg zip --arm64 --publish never
+ORCA_BACKGROUND_LAUNCH=1 pnpm build:mac:release --arm64 --publish never
 ```
 
-Le certificat installé dans le trousseau permet de compiler sans export `.p12`. Une compilation CI peut continuer à utiliser `CSC_LINK` et `CSC_KEY_PASSWORD`, avec `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` et `APPLE_TEAM_ID` pour la notarisation. `APPLE_KEYCHAIN` permet de préciser un trousseau de notarisation distinct. Les cibles `--mac dmg zip` sont explicites pour ne pas reprendre les deux architectures de la configuration par défaut. Pour construire les deux architectures, installer d’abord leurs dépendances avec `pnpm install:release` et remplacer `--arm64` par `--x64 --arm64` ; chaque architecture de diffusion doit pouvoir exécuter son contrôle natif sur le Mac de compilation.
+Le certificat installé dans le trousseau permet de compiler sans export `.p12`. Une compilation CI peut continuer à utiliser `CSC_LINK` et `CSC_KEY_PASSWORD`, avec `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` et `APPLE_TEAM_ID` pour la notarisation. `APPLE_KEYCHAIN` permet de préciser un trousseau de notarisation distinct. La commande construit explicitement les cibles DMG et ZIP. Pour construire les deux architectures, installer d’abord leurs dépendances avec `pnpm install:release` et remplacer `--arm64` par `--x64 --arm64` ; chaque architecture de diffusion doit pouvoir exécuter son contrôle natif sur le Mac de compilation.
 
 Avant diffusion, contrôler l’application produite :
 
@@ -166,4 +168,29 @@ xcrun stapler validate "dist/mac-arm64/Pegolotti ADE.app"
 spctl --assess --type execute --verbose "dist/mac-arm64/Pegolotti ADE.app"
 ```
 
-La livraison reste en attente tant que le certificat et les accès de notarisation ne sont pas disponibles. Le DMG local précédemment construit n’est pas transformé en version notariée par cette préparation.
+La notarisation et l’agrafage du ticket doivent être terminés avant la création du ZIP et du DMG définitifs. Un DMG extérieur non signé peut contenir l’application signée et notariée ; un DMG signé doit aussi disposer de sa propre notarisation. Le validateur ouvre les deux conteneurs et contrôle les applications qu’ils contiennent.
+
+## Mises à jour et publication GitHub
+
+Le dépôt public `syntonomy/pegolotti-ade`, déclaré dans `resources/pegolotti/product.json`, fournit les mises à jour Pegolotti. La compilation inclut `app-update.yml` dans les ressources signées. `--publish never` produit les manifests et les paquets sans les envoyer à GitHub. Les jetons de publication restent dans l’environnement de la commande ou dans la session GitHub CLI ; ils ne sont pas inclus dans l’application.
+
+La version **1.4.266** installe ce canal pour la première fois. Les versions antérieures qui ne contiennent pas `app-update.yml` nécessitent une installation manuelle de cette version. Publier des fichiers sur GitHub ne leur ajoute pas de canal. Les mises à jour suivantes utilisent une version sémantique strictement supérieure, par exemple `1.4.267`, et un tag source correspondant, `v1.4.267`. Ne pas remplacer les fichiers d’une release déjà publiée pour corriger une version.
+
+Sur macOS, publier ensemble le ZIP de mise à jour, le DMG d’installation, leurs blockmaps et `latest-mac.yml`. L’application contenue dans le ZIP et le DMG doit avoir la même signature pour chaque architecture. Après la création définitive des conteneurs, appliquer le plancher macOS au manifeste puis vérifier l’ensemble sur le Mac de compilation :
+
+```bash
+node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs .build/pegolotti-release
+APPLE_TEAM_ID="VOTRE_TEAM_ID" pnpm verify:pegolotti-release --dir .build/pegolotti-release --version 1.4.266
+```
+
+Sur Windows, conserver l’installateur signé, son blockmap, `latest.yml` et `win-unpacked/resources/app-update.yml` dans le même dossier de livraison, puis lancer `pnpm verify:pegolotti-release --dir dist --version 1.4.266` sur Windows avec `PEGOLOTTI_WINDOWS_PUBLISHER` défini. La vérification contrôle Authenticode et exige l’éditeur légal attendu dans l’installateur et dans la configuration du client. L’installateur pilote non signé ne peut pas alimenter le canal.
+
+La publication nécessite [GitHub CLI](https://cli.github.com/) authentifié avec `gh auth login`, ou un jeton `GH_TOKEN` / `GITHUB_TOKEN` fourni uniquement à la commande avec la permission d’écrire les contenus du dépôt. Le commit de livraison doit être celui de la copie de travail et disposer d’un tag déjà poussé. Les fichiers source suivis par Git doivent être propres et tous les nouveaux fichiers de livraison doivent avoir été commités ; la vérification locale reste possible avant le commit. Après la recette, préparer le brouillon :
+
+```bash
+pnpm publish:pegolotti-release --dir .build/pegolotti-release --version 1.4.266 --draft
+```
+
+La commande revalide les fichiers et les signatures natives, crée ou reprend le brouillon du tag exact, envoie seulement les fichiers référencés par les manifests et leurs blockmaps, puis compare les tailles et SHA256 retournés par GitHub. Elle refuse les fichiers supplémentaires dans le brouillon et les releases déjà publiques. Relancer la même commande sans `--draft` publie le brouillon après ces contrôles. Une sortie macOS seule est acceptée ; les fichiers Windows nécessitent une validation sur Windows. Une publication regroupant plusieurs plateformes doit conserver les validations natives de chacune avant son ouverture au public.
+
+La chaîne de publication Pegolotti accepte uniquement les versions stables `x.y.z`. Elle refuse les préversions `alpha`, `beta` et `rc`, ainsi que les suffixes `+metadata`. Le canal stable utilise `latest-mac.yml` / `latest.yml` et une release publique sans indicateur prerelease. Les brouillons restent invisibles aux applications. Le fonctionnement du canal et l’obligation du ZIP macOS sont décrits dans la [documentation electron-builder 26](https://www.electron.build/v26/docs/features/auto-update/).
