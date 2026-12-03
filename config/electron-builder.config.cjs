@@ -1,6 +1,6 @@
 const { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } = require('node:fs')
 const { execFileSync } = require('node:child_process')
-const { join, resolve } = require('node:path')
+const { join, relative, resolve, sep } = require('node:path')
 const desktopProduct = require('../resources/pegolotti/product.json')
 const {
   resolveDistributionChannel,
@@ -908,6 +908,12 @@ if (distributionChannel !== 'direct') {
     to: 'out',
     filter: ['**/*', ...outputExclusions]
   })
+  const outputSource = relative(resolve(__dirname, '..'), distributionOutput).split(sep).join('/')
+  module.exports.asarUnpack.push(
+    ...module.exports.asarUnpack
+      .filter((pattern) => pattern.startsWith('out/'))
+      .map((pattern) => `${outputSource}/${pattern.slice('out/'.length)}`)
+  )
 }
 
 // Stamp the effective channel version where node-mode CLI code can read it.
