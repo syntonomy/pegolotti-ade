@@ -257,10 +257,15 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  const cliTooOld =
+    failure?.kind === 'startFailed' &&
+    Boolean(agentCliInstallationFailureWords(failure.refusal, sayAgentSessionFailureEnglish))
   // Reword only text fully described by its fact; other host text may carry command advice.
   const factSurface =
     failure &&
+    !cliTooOld &&
     [
+      'startFailed',
       'notSignedIn',
       'savedConversationMissing',
       'pluginInputRequired',
@@ -281,13 +286,11 @@ export function NativeChatNoticeRow({
         )
       : undefined
   // The host calls itself this computer; a too-old CLI's words name the host as this reader does.
-  const cliTooOldSurface =
-    failure?.kind === 'startFailed' &&
-    agentCliInstallationFailureWords(failure.refusal, sayAgentSessionFailureEnglish)
-      ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-        )
-      : undefined
+  const cliTooOldSurface = cliTooOld
+    ? (['row', 'rejection'] as const).find(
+        (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
+      )
+    : undefined
   const text = named
     ? nativeChatOrcaStopRowText(
         orcaStop.cause,
