@@ -26,20 +26,15 @@ function ownedWindowsPublicationDebugConnections(application, child) {
   const implementation = client.toImpl(application)
   assert.equal(typeof implementation?.process, 'function')
   assert.equal(typeof implementation.context, 'function')
-  assert.equal(
-    implementation.process(),
-    child,
-    'The CDP implementation belongs to another launcher'
-  )
-  assert.equal(
-    implementation.context(),
-    client.toImpl(application.context()),
+  assert(implementation.process() === child, 'The CDP implementation belongs to another launcher')
+  assert(
+    implementation.context() === client.toImpl(application.context()),
     'The CDP context belongs to another application'
   )
   const node = implementation._nodeConnection
   const browser = implementation.context()._browser._connection
   assert(node && browser && node !== browser && node !== client && browser !== client)
-  assert.notEqual(node._transport, browser._transport)
+  assert(node._transport !== browser._transport)
   const connections = [
     { name: 'node', connection: node },
     { name: 'browser', connection: browser }
@@ -49,6 +44,11 @@ function ownedWindowsPublicationDebugConnections(application, child) {
     assert.equal(typeof connection._closed, 'boolean')
     assert.equal(typeof connection._transport?.close, 'function')
   }
+  const chrome = connections.find(({ name }) => name === 'browser')
+  chrome.transport = browser._transport
+  chrome.socket = browser._transport._ws
+  assert(chrome.socket && chrome.socket !== node._transport._ws)
+  assert.equal(typeof chrome.socket.terminate, 'function')
   return { version, connections }
 }
 
@@ -104,6 +104,16 @@ function createWindowsCloseStreamRelease(
   let recoveryResult
   const isCurrent = () =>
     !stopped.signal.aborted && watching && hasNormalWindowsCloseProof(child, diagnostics)
+  const awaitDebugClose = (name) =>
+    awaitPublicationCaptureCondition(
+      name,
+      () => {
+        stopped.signal.throwIfAborted()
+        return connections.map(({ connection }) => connection._closed)
+      },
+      (states) => states.every((closed) => closed === true),
+      1500
+    )
   const release = async () => {
     const deadline = performance.now() + 1000
     let absent = false
@@ -169,15 +179,50 @@ function createWindowsCloseStreamRelease(
           record({ kind: 'owned-cdp-close-requested', name, alreadyClosed: connection._closed })
           connection.close()
         }
-        await awaitPublicationCaptureCondition(
-          'windows-owned-cdp-close',
-          () => {
-            stopped.signal.throwIfAborted()
-            return connections.map(({ connection }) => connection._closed)
-          },
-          (states) => states.every((closed) => closed === true),
-          1500
-        )
+        try {
+          await awaitDebugClose('windows-owned-cdp-close')
+        } catch (error) {
+          if (
+            !isCurrent() ||
+            error?.message !== 'Store capture timed out: windows-owned-cdp-close (1500ms)'
+          ) {
+            throw error
+          }
+          record({ kind: 'owned-cdp-graceful-close-expired' })
+          if (connections.some(({ connection }) => !connection._closed)) {
+            const node = connections.find(({ name }) => name === 'node')
+            const chrome = connections.find(({ name }) => name === 'browser')
+            if (!node.connection._closed || chrome.connection._closed) {
+              throw error
+            }
+            assert(chrome.connection._transport === chrome.transport)
+            assert(chrome.transport._ws === chrome.socket)
+            assert.equal(typeof chrome.socket.terminate, 'function')
+            const presence = readMainPidPresence(diagnostics.mainPid)
+            diagnostics.pidLiveness = presence
+            record({
+              kind: 'main-pid-before-cdp-terminate',
+              mainPid: diagnostics.mainPid,
+              state: presence
+            })
+            if (presence !== 'absent') {
+              throw error
+            }
+            await awaitPublicationCapturePhase('windows-cdp-terminate-proof-journal', flush, 1000)
+            if (!isCurrent()) {
+              throw error
+            }
+            const confirmed = readMainPidPresence(diagnostics.mainPid)
+            diagnostics.pidLiveness = confirmed
+            if (confirmed !== 'absent') {
+              record({ kind: 'owned-cdp-terminate-denied', state: confirmed })
+              throw error
+            }
+            chrome.socket.terminate()
+            record({ kind: 'owned-browser-cdp-socket-terminated', name: 'browser' })
+          }
+          await awaitDebugClose('windows-owned-cdp-close-after-terminate')
+        }
         record({ kind: 'owned-cdp-closed', names: connections.map(({ name }) => name) })
         await awaitPublicationCapturePhase(
           'windows-original-close-after-cdp',
