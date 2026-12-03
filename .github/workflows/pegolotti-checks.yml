@@ -24,6 +24,8 @@ jobs:
     name: Global quality and Pegolotti contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      GOMEMLIMIT: 4GiB
     steps:
       - uses: actions/checkout@v6
         with:
@@ -55,7 +57,8 @@ jobs:
 
       - name: Check global quality and debt limits
         run: |
-          /usr/bin/time -v pnpm lint --maxWorkers=2 --timings
+          # Keep the two type-aware scans from competing for the runner's memory.
+          /usr/bin/time -v pnpm lint --maxWorkers=1 --timings
           pnpm check:ratchets
 
       - name: Check Pegolotti business and interface contracts
