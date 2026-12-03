@@ -16,7 +16,11 @@ import {
   closePublicationApplication,
   awaitPublicationCapturePhase
 } from './store-publication-capture-phases.mjs'
-import { qualifyPublicationCsv, seedPublicationBusiness } from './seed-store-publication.mjs'
+import {
+  qualifyPublicationCsv,
+  readPublicationBusinessPreflight,
+  seedPublicationBusiness
+} from './seed-store-publication.mjs'
 import {
   publicationSandboxSeed,
   seedSandboxPublicationSupplier
@@ -52,6 +56,11 @@ export async function captureStorePublication(spec) {
     const run = {
       locale,
       checks: {},
+      pluginChanges: [],
+      pluginChangesDropped: 0,
+      codexReadinessHistory: [],
+      rendererErrorDiagnostics: [],
+      rendererErrorDiagnosticsDropped: 0,
       applicationLaunches: 0,
       sandboxBootstrapLaunches: spec.channel === 'mac-app-store' ? 1 : 0
     }
@@ -81,12 +90,67 @@ export async function captureStorePublication(spec) {
         closeAttempted = false
         page = await step('first-window', () => application.firstWindow({ timeout: 30000 }), 35000)
         page.setDefaultTimeout(30000)
-        page.on('pageerror', (error) => rendererErrors.push(error.message))
+        const launch = run.applicationLaunches
+        page.on('pageerror', (error) => {
+          rendererErrors.push(error.message)
+          if (run.rendererErrorDiagnostics.length === 32) {
+            run.rendererErrorDiagnosticsDropped += 1
+            return
+          }
+          const diagnostic = {
+            at: new Date().toISOString(),
+            launch,
+            phase: report.lastPhase?.name ?? null,
+            stack: (error.stack ?? '')
+              .split('\n')
+              .filter((line) => /^\s+at /.test(line))
+              .slice(0, 12)
+              .map((line) => line.replace(/[?#][^\s)]*/g, '').slice(0, 512))
+          }
+          run.rendererErrorDiagnostics.push(diagnostic)
+          console.error(JSON.stringify({ event: 'pegolotti-store-renderer-error', ...diagnostic }))
+        })
         await step(
           'renderer-api-ready',
           () => page.waitForFunction(() => Boolean(window.api?.pegolotti?.snapshot)),
           35000
         )
+        await step('capture-observers', async () => {
+          await page.exposeFunction('publicationCapturePluginChanged', (change) => {
+            const event = {
+              at: new Date().toISOString(),
+              launch,
+              contentPacksChanged: change.contentPacksChanged === true
+            }
+            if (run.pluginChanges.length === 128) {
+              run.pluginChanges.shift()
+              run.pluginChangesDropped += 1
+            }
+            run.pluginChanges.push(event)
+            if (run.pluginChangesDropped === 0) {
+              console.log(JSON.stringify({ event: 'pegolotti-store-plugin-change', ...event }))
+            }
+          })
+          await page.exposeFunction('publicationCaptureCodexReadiness', (readiness) => {
+            run.codexReadiness = readiness
+            const last = run.codexReadinessHistory.at(-1)
+            if (
+              last?.launch !== launch ||
+              JSON.stringify(last.readiness) !== JSON.stringify(readiness)
+            ) {
+              if (run.codexReadinessHistory.length === 32) {
+                run.codexReadinessHistory.shift()
+              }
+              run.codexReadinessHistory.push({ at: new Date().toISOString(), launch, readiness })
+              console.log(
+                JSON.stringify({ event: 'pegolotti-store-codex-readiness', launch, readiness })
+              )
+            }
+          })
+          await page.evaluate(() => {
+            window.api.plugins.onChanged((change) => window.publicationCapturePluginChanged(change))
+          })
+        })
         await step(
           'startup-services',
           () => page.evaluate(() => window.api.app.awaitFirstWindowStartupServices()),
@@ -135,6 +199,33 @@ export async function captureStorePublication(spec) {
           15000
         )
         await step(
+          'codex-runtime-ready',
+          async () => {
+            const handle = await page.waitForFunction(
+              async () => {
+                const readiness = await window.api.pegolotti.codexReadiness()
+                await window.publicationCaptureCodexReadiness(readiness)
+                return readiness.runtime.state === 'ready' ? readiness : false
+              },
+              undefined,
+              { timeout: 120000, polling: 500 }
+            )
+            try {
+              const readiness = await handle.jsonValue()
+              if (spec.mode !== 'capture-owned') {
+                assert.equal(
+                  readiness.account,
+                  'not_signed_in',
+                  'A fresh publication profile must not reuse a Codex account'
+                )
+              }
+            } finally {
+              await handle.dispose()
+            }
+          },
+          125000
+        )
+        await step(
           'extensions-ready',
           () =>
             page.waitForFunction(() =>
@@ -174,20 +265,15 @@ export async function captureStorePublication(spec) {
         await close('preparation-close')
         await start()
       }
-      const readiness = await step(
-        'codex-readiness',
-        () => page.evaluate(() => window.api.pegolotti.codexReadiness()),
-        30000
+      run.businessPreflight = await step(
+        'business-preflight',
+        () => readPublicationBusinessPreflight(page, spec.mode !== 'capture-owned'),
+        45000
       )
       if (spec.mode !== 'capture-owned') {
-        assert.equal(
-          readiness.account,
-          'not_signed_in',
-          'A fresh profile must not reuse a Codex account'
-        )
         run.seed = await step(
           'business-seed',
-          () => seedPublicationBusiness(page, locale, spec.recipeImportFile),
+          () => seedPublicationBusiness(page, locale, spec.recipeImportFile, run.businessPreflight),
           90000
         )
         if (spec.channel === 'mac-app-store') {
@@ -285,7 +371,9 @@ export async function captureStorePublication(spec) {
                 headings: [...document.querySelectorAll('main h1')].map(
                   (element) => element.textContent
                 ),
-                snapshot: await window.api.pegolotti.snapshot()
+                snapshot: await window.api.pegolotti.snapshot(),
+                modules: await window.api.pegolotti.commercialExtensions(),
+                codexReadiness: await window.api.pegolotti.codexReadiness()
               }))
               await writeFile(snapshotPath, JSON.stringify(diagnostic, null, 2), { mode: 0o600 })
               await assertPublicationHidden(application)

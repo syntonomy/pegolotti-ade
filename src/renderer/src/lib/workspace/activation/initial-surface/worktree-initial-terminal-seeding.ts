@@ -27,6 +27,7 @@ import { applyDefaultTerminalTabs } from '@/lib/workspace/activation/initial-sur
 import { openDefaultAgentChatInEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-agent-chat'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { findPendingWorktreeCreationId } from '../../creation/pending-worktree-creation'
+import { getWorkspaceClientCreationActionPolicy } from '../../creation/surface-policy/client-creation-action-policy'
 
 function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'windows' | 'posix' {
   return getSetupRunnerCommandPlatformForPath(
@@ -216,16 +217,21 @@ export function ensureWorktreeHasInitialTerminal(
     return queuedOnExisting ? existingTerminalTabId : null
   }
 
-  const templatedTabId = applyDefaultTerminalTabs(
-    store,
-    worktreeId,
-    sequencedStartup,
-    setup,
-    issueCommand,
-    defaultTabs,
-    wrappedSetupCommandStr,
-    opts
-  )
+  const canCreateTerminal = () =>
+    getWorkspaceClientCreationActionPolicy(useAppStore.getState(), worktreeId).terminal.state ===
+    'enabled'
+  const templatedTabId = canCreateTerminal()
+    ? applyDefaultTerminalTabs(
+        store,
+        worktreeId,
+        sequencedStartup,
+        setup,
+        issueCommand,
+        defaultTabs,
+        wrappedSetupCommandStr,
+        opts
+      )
+    : null
   if (templatedTabId) {
     return templatedTabId
   }
@@ -251,6 +257,10 @@ export function ensureWorktreeHasInitialTerminal(
     if (defaultChat) {
       return defaultChat.primaryTabId
     }
+  }
+
+  if (!canCreateTerminal()) {
+    return null
   }
 
   // Activation-created PTY spawns must not count as activity and reshuffle Recent.

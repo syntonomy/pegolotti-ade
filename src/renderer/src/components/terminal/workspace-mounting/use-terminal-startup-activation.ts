@@ -11,6 +11,7 @@ import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activatio
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
+import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
 
 type TerminalStartupController = Pick<
   TerminalColdActivationController,
@@ -60,47 +61,49 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       return
     }
     let cancelled = false
-    void gateWorktreeAgentActivation(activeWorktreeId).then((outcome) => {
-      if (
-        cancelled ||
-        outcome === 'blocked' ||
-        useAppStore.getState().activeWorktreeId !== activeWorktreeId
-      ) {
-        return
-      }
-      // An in-flight reseed owns the surface but remains unmarked so leaving mid-wait allows retry on return.
-      if (outcome === 'empty' && isEmptyWorkspaceDefaultSurfacePending(activeWorktreeId)) {
-        return
-      }
-      // Only applied decisions consume the gate; canceled/blocked checks stay retryable and reruns share the in-flight promise.
-      startupActivationGateWorktreeIdsRef.current.add(activeWorktreeId)
-      if (outcome !== 'empty') {
-        return
-      }
-      // A pending or unanswered chat create, or a bot's Chat, owns the surface before its tab is published.
-      if (hasStructuredAgentLaunchInWorktree(activeWorktreeId) || isBotPage(activeWorktreeId)) {
-        return
-      }
-      // Why: the activation gate reconciles durable/live agent state first; only an actually empty, never-visited workspace receives a default shell.
-      const { renderableTabCount } = reconcileWorktreeTabModel(activeWorktreeId)
-      // Only recorded closes preserve emptiness; reread at decision time because rows can change while waiting.
-      const emptiedOnPurpose = isTerminalWorkspaceEmptiedOnPurpose(
-        useAppStore.getState(),
-        activeWorktreeId
-      )
-      if (shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose)) {
+    void gateWorktreeAgentActivation(activeWorktreeId)
+      .then((outcome) => {
         if (
-          ORCA_LAYOUT_OWNER_IS_MAIN &&
-          createInitialTerminalThroughLayoutOwner(useAppStore.getState, activeWorktreeId, () =>
-            createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
-          )
+          cancelled ||
+          outcome === 'blocked' ||
+          useAppStore.getState().activeWorktreeId !== activeWorktreeId
         ) {
           return
         }
-        // Initial default tabs must not count as user activity and reorder the sidebar; explicit New Tab still does.
-        createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
-      }
-    })
+        // An in-flight reseed owns the surface but remains unmarked so leaving mid-wait allows retry on return.
+        if (outcome === 'empty' && isEmptyWorkspaceDefaultSurfacePending(activeWorktreeId)) {
+          return
+        }
+        // Only applied decisions consume the gate; canceled/blocked checks stay retryable and reruns share the in-flight promise.
+        startupActivationGateWorktreeIdsRef.current.add(activeWorktreeId)
+        if (outcome !== 'empty') {
+          return
+        }
+        // A pending or unanswered chat create, or a bot's Chat, owns the surface before its tab is published.
+        if (hasStructuredAgentLaunchInWorktree(activeWorktreeId) || isBotPage(activeWorktreeId)) {
+          return
+        }
+        // Why: the activation gate reconciles durable/live agent state first; only an actually empty, never-visited workspace receives a default shell.
+        const { renderableTabCount } = reconcileWorktreeTabModel(activeWorktreeId)
+        // Only recorded closes preserve emptiness; reread at decision time because rows can change while waiting.
+        const emptiedOnPurpose = isTerminalWorkspaceEmptiedOnPurpose(
+          useAppStore.getState(),
+          activeWorktreeId
+        )
+        if (shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose)) {
+          if (
+            ORCA_LAYOUT_OWNER_IS_MAIN &&
+            createInitialTerminalThroughLayoutOwner(useAppStore.getState, activeWorktreeId, () =>
+              createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
+            )
+          ) {
+            return
+          }
+          // Initial default tabs must not count as user activity and reorder the sidebar; explicit New Tab still does.
+          createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
+        }
+      })
+      .catch(showClientCreationActionError)
     return () => {
       cancelled = true
     }

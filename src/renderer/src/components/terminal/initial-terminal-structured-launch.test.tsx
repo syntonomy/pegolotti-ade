@@ -9,7 +9,6 @@ import {
   claimEmptyWorkspaceDefaultSurface,
   releaseEmptyWorkspaceDefaultSurface
 } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 const mocks = vi.hoisted(() => {
   const storeTabsByWorktree: Record<string, unknown[]> = {}
@@ -176,33 +175,6 @@ function deferredGate(): (outcome: 'empty' | 'blocked') => Promise<void> {
   )
   return async (outcome) => act(async () => finishGate(outcome))
 }
-
-describe('passive terminal seeding in a bot home', () => {
-  it('leaves an empty bot home to its Chat, whose tab may not have arrived yet', async () => {
-    mocks.activeWorktreeId = folderWorkspaceKey('home-1')
-    mocks.gate.mockResolvedValue('empty')
-    root = createRoot(document.createElement('div'))
-    // The same folder seeds a shell once it is no longer a bot's home.
-    await act(async () => root?.render(<Watcher worktreeId={mocks.activeWorktreeId} />))
-    expect(mocks.createTab).toHaveBeenCalledOnce()
-
-    mocks.bots = [{ folderWorkspaceId: 'home-2' }]
-    mocks.activeWorktreeId = folderWorkspaceKey('home-2')
-    await act(async () => root?.render(<Watcher worktreeId={mocks.activeWorktreeId} />))
-    expect(mocks.gate).toHaveBeenCalledTimes(2)
-    expect(mocks.createTab).toHaveBeenCalledOnce()
-  })
-
-  it('seeds a shell in a bot home folder while bots are off', async () => {
-    mocks.bots = [{ folderWorkspaceId: 'home-1' }]
-    mocks.botsEnabled = false
-    mocks.activeWorktreeId = folderWorkspaceKey('home-1')
-    mocks.gate.mockResolvedValue('empty')
-    root = createRoot(document.createElement('div'))
-    await act(async () => root?.render(<Watcher worktreeId={mocks.activeWorktreeId} />))
-    expect(mocks.createTab).toHaveBeenCalledOnce()
-  })
-})
 
 describe('passive terminal seeding retries until a decision applies', () => {
   it('seeds once after a StrictMode double run', async () => {

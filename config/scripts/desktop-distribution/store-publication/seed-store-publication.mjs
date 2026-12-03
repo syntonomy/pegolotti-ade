@@ -7,23 +7,60 @@ const fixture = JSON.parse(
   await readFile(new URL('./store-publication-fixture.json', import.meta.url), 'utf8')
 )
 
-export async function seedPublicationBusiness(page, locale, importFile) {
+export async function readPublicationBusinessPreflight(page, requireEmpty = false) {
+  return page.evaluate(async (requireEmpty) => {
+    const api = window.api.pegolotti
+    const { activeProfileId: profileId } = await window.api.orcaProfiles.list()
+    const before = await api.snapshot()
+    const products = await api.restaurantStore.listProducts()
+    const recipes = await api.recipeArchive.recipes({ profileId, limit: 1 })
+    const stock = await api.commercialModules.read(profileId, 'stocks')
+    const pos = await api.posSandbox.read({ profileId })
+    const modules = await api.commercialExtensions()
+    if (recipes.status !== 'historical' || stock.status === 'unavailable') {
+      throw new Error('The publication profile is not readable through the business APIs')
+    }
+    if (pos.environment !== 'sandbox' || modules.some((module) => module.status !== 'active')) {
+      throw new Error('The publication modules are not ready')
+    }
+    if (requireEmpty && (before.invoices.length || before.suppliers.length)) {
+      throw new Error('Supplier data already exists in the fresh publication profile')
+    }
+    if (requireEmpty && products.length) {
+      throw new Error('Products already exist in the fresh publication profile')
+    }
+    if (requireEmpty && recipes.total !== 0) {
+      throw new Error('The publication profile is not an empty, readable recipe archive')
+    }
+    if (requireEmpty && (pos.tickets.length || pos.sessions.length || pos.payments.length)) {
+      throw new Error('The fresh publication profile already contains sandbox transactions')
+    }
+    return {
+      profileId,
+      supplierCount: before.suppliers.length,
+      invoiceCount: before.invoices.length,
+      productCount: products.length,
+      recipes: { status: recipes.status, count: recipes.total },
+      stock: { status: stock.status, revision: stock.stock?.revision ?? null },
+      pos: { environment: pos.environment, revision: pos.revision, tickets: pos.tickets.length },
+      modules: modules.map(({ id, status, verifiedFingerprint }) => ({
+        id,
+        status,
+        verifiedFingerprint
+      }))
+    }
+  }, requireEmpty)
+}
+
+export async function seedPublicationBusiness(page, locale, importFile, preflight) {
   assert.equal(fixture.fictitiousData, true)
+  assert(preflight?.profileId, 'A successful business preflight is required before seeding')
   const ids = Array.from({ length: 32 }, () => randomUUID())
   const seed = await page.evaluate(
-    async ({ fixture, locale, ids }) => {
+    async ({ fixture, locale, ids, profileId }) => {
       const api = window.api.pegolotti
-      const { activeProfileId: profileId } = await window.api.orcaProfiles.list()
-      const before = await api.snapshot()
-      if (before.invoices.length || before.suppliers.length) {
-        throw new Error('Supplier data already exists in the fresh publication profile')
-      }
-      if ((await api.restaurantStore.listProducts()).length) {
-        throw new Error('Products already exist in the fresh publication profile')
-      }
-      const previousRecipes = await api.recipeArchive.recipes({ profileId, limit: 50 })
-      if (previousRecipes.status !== 'historical' || previousRecipes.total !== 0) {
-        throw new Error('The publication profile is not an empty, readable recipe archive')
+      if ((await window.api.orcaProfiles.list()).activeProfileId !== profileId) {
+        throw new Error('The publication profile changed after its business preflight')
       }
       const products = {}
       const observations = []
@@ -137,7 +174,7 @@ export async function seedPublicationBusiness(page, locale, importFile) {
       }
       return { profileId, products: Object.values(products), observations, recipes }
     },
-    { fixture, locale, ids }
+    { fixture, locale, ids, profileId: preflight.profileId }
   )
   if (importFile) {
     const bytes = await readFile(importFile)
