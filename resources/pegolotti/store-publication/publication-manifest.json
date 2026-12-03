@@ -188,14 +188,24 @@
       "question": "Confirmez-vous aussi un tarif gratuit pour la fiche Microsoft Store ? La gratuité Apple est déjà connue."
     },
     {
+      "id": "microsoft_capabilities_submission",
+      "channels": ["microsoft"],
+      "kind": "submission_evidence",
+      "value": null,
+      "question": "Où sont conservés le manifeste du paquet final, la justification complète de chaque capacité restreinte déclarée, notamment runFullTrust, et les notes permettant à la certification de tester leurs usages ? Identifier le paquet qualifié et ses empreintes, sans présumer la décision Microsoft.",
+      "source": "microsoft_submission"
+    }
+  ],
+  "optionalFields": [
+    {
       "id": "microsoft_capabilities_approval",
       "channels": ["microsoft"],
       "kind": "store_decision",
       "value": null,
-      "question": "Microsoft a-t-il accepté les capacités restreintes du manifeste final, notamment runFullTrust, sur la base de leur justification ?"
-    }
-  ],
-  "optionalFields": [
+      "question": "Quelle décision Microsoft a-t-il rendue pendant la certification sur les capacités restreintes du manifeste final, notamment runFullTrust ?",
+      "note": "Décision attendue pendant la certification : son absence ne bloque pas la préparation de la soumission et ne vaut pas acceptation. Conserver toute décision reçue et traiter un éventuel refus avant publication.",
+      "source": "microsoft_submission"
+    },
     {
       "id": "microsoft_license_terms",
       "channels": ["microsoft"],

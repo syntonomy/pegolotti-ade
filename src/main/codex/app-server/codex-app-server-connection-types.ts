@@ -5,6 +5,8 @@ export type CodexAppServerServerRequest = {
 }
 
 export type CodexAppServerConnectionHandlers = {
+  /** Revalidate the acquisition after launch preparation and immediately before spawning. */
+  assertSpawnCurrent?: () => void
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void

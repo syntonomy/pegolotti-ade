@@ -61,7 +61,6 @@ export type CodexAppServerRpc = {
 
 const JSON_RPC_METHOD_NOT_FOUND = -32601
 const STDERR_DETAIL_MAX_CHARS = 400
-const CODEX_APP_SERVER_KILL_SITE = 'codex-app-server-session'
 
 // Only method-not-found responses prove absence rather than a transient failure.
 export function isCodexMethodNotFoundError(error: unknown): boolean {
@@ -82,28 +81,33 @@ export async function runCodexAppServerSession<T>(
   spawnImpl: CodexAppServerSpawn = spawnCodexAppServerProcess
 ): Promise<T> {
   invocation.signal?.throwIfAborted()
+  const { prepareBundledCodexToolLaunch } =
+    await import('../managed-runtime/codex-bundled-tool-policy.js')
+  const prepared = await prepareBundledCodexToolLaunch({
+    command: invocation.command,
+    args: invocation.args,
+    cwd: invocation.cwd
+  })
+  invocation.signal?.throwIfAborted()
   // Strip CODEX_HOME after the overlay so default-home grants target the real ~/.codex.
   const childEnv = resolveProviderChildEnv(invocation, processEnvWithoutAgentSession())
   const pairedEnv = invocation.cliPath
     ? withCliRuntimeOnPath(invocation.cliPath, childEnv)
     : childEnv
-  const managed = spawnManagedProviderProcess(
-    { command: invocation.command, args: invocation.args, cwd: invocation.cwd },
-    {
-      site: CODEX_APP_SERVER_KILL_SITE,
-      inheritedEnv: pairedEnv,
-      allowHost: invocation.allowHost ?? spawnImpl === spawnCodexAppServerProcess,
-      spawnImpl: (spec) =>
-        spawnImpl(spec.program, [...(spec.args ?? [])], {
-          env: spec.env,
-          cwd: spec.cwd,
-          // Preserve the bootstrap's ownership, gate and exec-status pipes.
-          stdio: spec.stdio ?? ['pipe', 'pipe', 'pipe'],
-          windowsHide: true,
-          ...(spec.detached ? { detached: true } : {})
-        })
-    }
-  )
+  const managed = spawnManagedProviderProcess(prepared.launch, {
+    site: 'codex-app-server-session',
+    inheritedEnv: pairedEnv,
+    allowHost: invocation.allowHost ?? spawnImpl === spawnCodexAppServerProcess,
+    spawnImpl: (spec) =>
+      spawnImpl(spec.program, [...(spec.args ?? [])], {
+        env: spec.env,
+        cwd: spec.cwd,
+        // Preserve the bootstrap's ownership, gate and exec-status pipes.
+        stdio: spec.stdio ?? ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+        ...(spec.detached ? { detached: true } : {})
+      })
+  })
   const { child } = managed
 
   const lifetime = new AbortController()
@@ -199,6 +203,7 @@ export async function runCodexAppServerSession<T>(
   }
 
   function notify(method: string, params?: Record<string, unknown>): void {
+    params = prepared.policy?.requestParams(method, params) ?? params
     const payload: Record<string, unknown> = { method }
     if (params !== undefined) {
       payload.params = params
@@ -215,6 +220,7 @@ export async function runCodexAppServerSession<T>(
     params?: Record<string, unknown>,
     options: { timeoutMs?: number | null } = {}
   ): Promise<unknown> {
+    params = prepared.policy?.requestParams(method, params) ?? params
     if (spawnError) {
       throw spawnError
     }
@@ -254,7 +260,6 @@ export async function runCodexAppServerSession<T>(
           `codex app-server does not support ${method}: ${response.error.message ?? 'method not found'}`
         )
       }
-      // Kept structured, so callers tell a refused request (e.g. an unknown method variant) from a failure.
       throw new CodexAppServerRequestError(
         method,
         typeof response.error.code === 'number' ? response.error.code : null,

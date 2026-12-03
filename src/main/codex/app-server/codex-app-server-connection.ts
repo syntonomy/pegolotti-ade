@@ -23,7 +23,7 @@ import type {
 } from './codex-app-server-connection-types'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
-export type CodexAppServerLaunch = ProviderProcessLaunch
+export type CodexAppServerLaunch = ProviderProcessLaunch & { signal?: AbortSignal }
 
 export const DEFAULT_CODEX_REQUEST_TIMEOUT_MS = 30_000
 
@@ -34,7 +34,13 @@ async function connectCodexAppServer(
   spawnImpl: ProviderProcessSpawner,
   initialize: boolean
 ): Promise<CodexAppServerConnection> {
-  const managed = spawnManagedProviderProcess(launch, {
+  launch.signal?.throwIfAborted()
+  const { prepareBundledCodexToolLaunch } =
+    await import('../managed-runtime/codex-bundled-tool-policy.js')
+  const prepared = await prepareBundledCodexToolLaunch(launch)
+  launch.signal?.throwIfAborted()
+  handlers.assertSpawnCurrent?.()
+  const managed = spawnManagedProviderProcess(prepared.launch, {
     spawnImpl,
     site: 'codex-app-server-teardown'
   })
@@ -130,8 +136,9 @@ async function connectCodexAppServer(
     if (managed.rootVerdict === 'exited' || terminalError) {
       return
     }
+    const protectedParams = prepared.policy?.requestParams(method, params) ?? params
     try {
-      sendLine(params === undefined ? { method } : { method, params })
+      sendLine(protectedParams === undefined ? { method } : { method, params: protectedParams })
     } catch {
       // Fire-and-forget; the next request surfaces a dead child.
     }
@@ -142,6 +149,11 @@ async function connectCodexAppServer(
     params?: Record<string, unknown>,
     options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void } = {}
   ): Promise<unknown> {
+    try {
+      params = prepared.policy?.requestParams(method, params) ?? params
+    } catch (error) {
+      return Promise.reject(error)
+    }
     if (closing) {
       return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
     }

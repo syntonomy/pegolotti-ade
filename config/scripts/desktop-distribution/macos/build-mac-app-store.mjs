@@ -21,6 +21,7 @@ import {
   sha256File,
   verifyMasBuildProofs
 } from './mas-build-environment.mjs'
+import { writeMasCodexModelCatalog } from './mas-codex-model-catalog.cjs'
 
 const root = MAS_PROJECT_ROOT
 const workspace = MAS_WORK_DIRECTORY
@@ -93,6 +94,7 @@ function writeRuntimeInputs(runtimes) {
   if (JSON.stringify(runtimeInventory(codex)) !== JSON.stringify(codexMembers)) {
     throw new Error('Codex input changed while cloning')
   }
+  writeMasCodexModelCatalog(codex, runtimes.codex.version)
   mkdirSync(join(node, 'bin'), { recursive: true })
   clone(runtimes.node.executable, join(node, 'bin/node'))
   if (sha256File(join(node, 'bin/node')) !== runtimes.node.sha256) {

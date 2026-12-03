@@ -90,7 +90,7 @@
     "identity": "Réserver la fiche puis recopier les valeurs exactes de Product identity. Ne pas substituer un identifiant Apple ou un nom d’exemple.",
     "ai": "Politique 11.16 : mention IA générative en métadonnées et Partner Center, contenu conforme et moyen de signalement au développeur.",
     "privacy": "Politique 10.5 : URL de confidentialité pour application bureau et autorisation explicite des partages de données personnelles ; retrait de permission.",
-    "capabilities": "Expliquer les capacités restreintes déclarées, notamment runFullTrust ; obtenir la décision Microsoft.",
+    "capabilities": "Avant soumission : identifier le manifeste du paquet final et préparer la justification complète de chaque capacité restreinte déclarée, notamment runFullTrust, avec les notes de test. L’envoi des paquets révèle les capacités dans Submission options ; Microsoft statue sur leur utilisation pendant la certification. Une décision encore inconnue ne bloque pas la préparation et ne vaut pas acceptation.",
     "age": "IARC produit les notes à partir du questionnaire exact de l’application ; ne pas inventer le résultat."
   }
 }

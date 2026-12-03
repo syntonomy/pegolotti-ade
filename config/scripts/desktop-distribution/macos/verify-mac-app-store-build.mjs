@@ -13,6 +13,7 @@ import { join, relative, resolve, sep } from 'node:path'
 import { runProcessSync } from '@orca/process-host'
 import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { MAC_APP_STORE_MINIMUM_SYSTEM_VERSION } from './mac-app-store-minimum-os.cjs'
+import { verifyMasCodexModelCatalog } from './mas-codex-model-catalog.cjs'
 import { parseMasPlist, validateMasProfile } from './mas-build-environment.mjs'
 
 const MACHO = new Set([
@@ -280,6 +281,10 @@ export function verifyMacAppStoreBuild({
     }
     runtimeVersions[directory] = manifest.version
   }
+  const codexModelCatalog = verifyMasCodexModelCatalog(
+    join(resources, 'codex-runtime'),
+    expectedCodexVersion
+  )
   const { files, ...nativeCompatibility } = verifyMacAppStoreNativeCompatibility({ appPath: app })
   for (const file of files) {
     const path = relative(resources, file).split(sep).join('/')
@@ -305,6 +310,7 @@ export function verifyMacAppStoreBuild({
     checkedMachOFiles: files.length,
     nativeCompatibility,
     runtimeVersions,
+    codexModelCatalog,
     checks: {
       signature: 'passed',
       provisioning: 'passed',
