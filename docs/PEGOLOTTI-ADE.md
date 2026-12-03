@@ -203,6 +203,10 @@ L’édition Store conserve les fonctions métier et les assistants natifs Pegol
 
 L’assistant local garde les outils métier et la lecture d’images accessibles au sandbox Apple. Il ne dispose pas de shell, de runner de code, de patch générique de fichiers ni de sous-agents natifs Codex. Ces limites restent actives après une reprise ou un changement de modèle et ne transforment pas le mode Demander en accès complet. Les assistants d’un hôte distant conservent les capacités de cet hôte.
 
+Dans cette édition, les outils MCP locaux se connectent par URL HTTP(S). Une commande stdio ou une commande auxiliaire d’en-têtes n’est pas disponible, même en mode expert ; elle peut être utilisée sur un hôte distant. Les outils métier intégrés et les plugins métier Pegolotti restent disponibles.
+
+Les fournisseurs de modèles qui lancent un programme local pour s’authentifier, dont les fournisseurs Codex natifs GCP et Amazon Bedrock, nécessitent un hôte distant. Un endpoint HTTP compatible sans ce programme reste utilisable localement. Les connexions Google des modules métier suivent leur parcours habituel.
+
 Les adaptations et tests de code ne remplacent pas une recette dans un vrai sandbox Apple. Aucun paquet ne doit être présenté comme prêt à publier avant cette validation. La version installée par DMG et son profil restent indépendants de cette préparation. Le conteneur Store ne récupère pas automatiquement leurs données : une migration nécessite une sélection explicite du dossier par l’utilisateur.
 
 Le contrôle de préparation est en lecture seule et ne crée aucune application :

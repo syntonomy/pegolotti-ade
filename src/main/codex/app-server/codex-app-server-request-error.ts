@@ -31,6 +31,15 @@ export function isCodexAppServerRequestError(error: unknown): error is CodexAppS
   return error instanceof Error && error.name === 'CodexAppServerRequestError'
 }
 
+/** Only method-not-found proves absence rather than a transient provider failure. */
+export function isCodexMethodNotFoundError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false
+  }
+  const { code, message } = error as { code?: unknown; message?: unknown }
+  return code === -32601 || /method not found/i.test(typeof message === 'string' ? message : '')
+}
+
 /** Missing app-server subcommand or RPC method; only this class marks capability caches unsupported. */
 export class CodexAppServerUnsupportedError extends Error {
   constructor(message: string) {

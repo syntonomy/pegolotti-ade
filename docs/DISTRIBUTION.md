@@ -16,6 +16,12 @@ Les métadonnées Electron MAS/Windows Store empêchent aussi l’activation acc
 
 L’assistant local de l’édition Mac App Store conserve les outils métier Pegolotti et la lecture d’images autorisée par le sandbox Apple. Il ne propose pas de shell, d’exécution de code, de modification générique de fichiers par patch ni de sous-agents natifs Codex. Ces outils ne peuvent pas être réactivés par les arguments ou la configuration d’une conversation. Les choix Demander, Automatique et Accès complet gardent leurs propres autorisations ; aucun passage implicite en accès complet n’est effectué. Les autres distributions et les assistants exécutés sur un hôte distant gardent leurs capacités.
 
+Les outils métier intégrés utilisent des outils dynamiques ou le relais MCP HTTP local du processus principal. Le Codex local MAS accepte les serveurs MCP HTTP(S), sans commande d’en-têtes ; il refuse les serveurs stdio, y compris depuis les réglages experts et lors du contrôle d’un outil enregistré. Les notifications exécutables, hooks, captures de shell et plugins natifs Codex sont désactivés ; les plugins métier Pegolotti restent disponibles. Les exporteurs OTel de ce moteur sont désactivés avant son lancement. Le propriétaire vérifie la configuration officielle avant une activation ou un rechargement et conserve les contrôles d’annulation avant l’envoi.
+
+Un fournisseur de modèles nécessitant une commande auxiliaire d’authentification locale n’est pas utilisable par ce moteur MAS. Cela inclut le fournisseur intégré `gcp`, qui ajoute une commande `gcloud` par défaut, et les fournisseurs natifs Amazon Bedrock dont le SDK peut lancer une commande d’identification AWS. Ces restrictions s’appliquent aussi au fournisseur conservé d’une conversation reprise. Un fournisseur HTTP compatible sans commande auxiliaire ou un hôte distant restent possibles. Les connexions Google des modules métier ont leur propre parcours.
+
+Le mode CLI `--oss` est refusé pour ce moteur local, car son initialisation peut lancer un programme LM Studio avant même la création d’une conversation. Un service de modèles déjà disponible peut être configuré comme fournisseur HTTP compatible.
+
 ## Compiler
 
 Installer Node.js 24, la version de pnpm déclarée dans `package.json`, les dépendances racine et celles de `mobile/`. Les prérequis natifs sont décrits dans [development.md](development.md). Les constructions Windows s’effectuent sur un runner Windows et les constructions Apple sur macOS.

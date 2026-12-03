@@ -2,9 +2,22 @@ import { createHash } from 'node:crypto'
 import { lstat, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
+import { parse as parseToml } from 'smol-toml'
 import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 import { parseTomlKeyPath } from '../configuration/toml/config-toml-key-path'
 import { bundledCodexExecutable, readBundledCodexRelease } from './codex-bundled-runtime'
+import {
+  assertCodexEffectiveHttpMcp,
+  assertCodexHttpMcpServer,
+  checkCodexMcpConfigValue,
+  codexRequestNeedsMcpCheck,
+  CodexBundledMcpPolicyViolation
+} from './codex-bundled-mcp-policy'
+import {
+  assertCodexCommandSettings,
+  assertCodexProviderSelection,
+  CodexBundledCommandSettingsViolation
+} from './codex-bundled-command-settings'
 
 const catalogueFile = 'pegolotti-model-catalog.json'
 const provenanceFile = 'pegolotti-model-catalog.provenance.json'
@@ -44,6 +57,8 @@ export class CodexBundledToolPolicyViolation extends Error {
 
 export type CodexBundledToolPolicy = {
   launchArgs: (args: readonly string[]) => string[]
+  needsMcpCheck: typeof codexRequestNeedsMcpCheck
+  assertMcpRequest: typeof assertCodexEffectiveHttpMcp
   requestParams: (
     method: string,
     params: Record<string, unknown> | undefined
@@ -73,22 +88,37 @@ function overlaps(left: readonly string[], right: readonly string[]): boolean {
 }
 
 function makePolicy(cataloguePath: string): CodexBundledToolPolicy {
-  const owned: Record<string, string | boolean> = {
+  const owned: Record<string, unknown> = {
     model_catalog_json: cataloguePath,
+    notify: [],
+    'features.hooks': false,
     'features.shell_tool': false,
+    'features.shell_snapshot': false,
+    'features.shell_snapshot_v2': false,
     'features.code_mode': false,
     'features.code_mode_only': false,
+    'features.plugins': false,
+    'otel.exporter': 'none',
+    'otel.trace_exporter': 'none',
+    'otel.metrics_exporter': 'none',
     'features.multi_agent': false,
     'features.multi_env_copy_file': false,
     'features.multi_agent_v2.disable_native_tools': true
   }
   const entries = Object.entries(owned).map(([key, value]) => ({ key, path: pathFor(key), value }))
   const check = (path: readonly string[], value: unknown): boolean => {
+    assertCodexCommandSettings(path, value)
+    checkCodexMcpConfigValue(path, value)
     const conflicting = entries.filter((entry) => overlaps(path, entry.path))
     if (!conflicting.length) {
       return false
     }
-    if (conflicting.some((entry) => !samePath(path, entry.path) || value !== entry.value)) {
+    if (
+      conflicting.some(
+        (entry) =>
+          !samePath(path, entry.path) || JSON.stringify(value) !== JSON.stringify(entry.value)
+      )
+    ) {
       throw new CodexBundledToolPolicyViolation()
     }
     return true
@@ -100,10 +130,15 @@ function makePolicy(cataloguePath: string): CodexBundledToolPolicy {
     check(pathFor(edit.keyPath), edit.value)
   }
   return {
+    needsMcpCheck: codexRequestNeedsMcpCheck,
+    assertMcpRequest: assertCodexEffectiveHttpMcp,
     launchArgs(args) {
       const retained: string[] = []
       for (let index = 0; index < args.length; index += 1) {
         const token = args[index]
+        if (token === '--oss' || token.startsWith('--oss=')) {
+          throw new CodexBundledCommandSettingsViolation()
+        }
         const config = token === '-c' || token === '--config'
         const inlineConfig = token.startsWith('--config=') || /^-c.+/.test(token)
         if (config || inlineConfig) {
@@ -113,10 +148,11 @@ function makePolicy(cataloguePath: string): CodexBundledToolPolicy {
             throw new CodexBundledToolPolicyViolation()
           }
           let decoded: unknown
+          const raw = value.slice(parsed.end + 1)
           try {
-            decoded = JSON.parse(value.slice(parsed.end + 1))
+            decoded = parseToml(`value = ${raw}`).value
           } catch {
-            decoded = undefined
+            decoded = raw
           }
           if (!check(parsed.segments, decoded)) {
             retained.push(...(config ? [token, value] : [token]))
@@ -149,6 +185,10 @@ function makePolicy(cataloguePath: string): CodexBundledToolPolicy {
       if (method.startsWith('command/exec') || method === 'process/spawn') {
         throw new CodexBundledToolPolicyViolation()
       }
+      // The app signs in through its managed-home CLI; these RPCs asynchronously reload MCP.
+      if (method === 'account/login/start' || method === 'account/logout') {
+        throw new CodexBundledMcpPolicyViolation()
+      }
       if (method === 'config/value/write') {
         checkWrite(params)
       } else if (method === 'config/batchWrite') {
@@ -165,6 +205,7 @@ function makePolicy(cataloguePath: string): CodexBundledToolPolicy {
         }
       }
       if (['thread/start', 'thread/resume', 'thread/fork'].includes(method)) {
+        assertCodexProviderSelection(params?.modelProvider)
         if (params?.config !== undefined && params.config !== null && !record(params.config)) {
           throw new CodexBundledToolPolicyViolation()
         }
@@ -215,13 +256,25 @@ export async function readBundledCodexToolPolicy(
 export async function prepareBundledCodexToolLaunch<T extends { command: string; args: string[] }>(
   launch: T
 ): Promise<{ launch: T; policy: CodexBundledToolPolicy | null }> {
-  if (!(process.mas || isMacAppStoreBuild)) {
+  if (!bundledCodexToolPolicyApplies(launch.command)) {
     return { launch, policy: null }
   }
   const command = launch.command === 'codex' ? bundledCodexExecutable() : launch.command
-  if (resolve(command) !== resolve(bundledCodexExecutable())) {
-    return { launch, policy: null }
-  }
   const policy = await readBundledCodexToolPolicy()
   return { launch: { ...launch, command, args: policy.launchArgs(launch.args) }, policy }
 }
+
+export function bundledCodexToolPolicyApplies(command: string): boolean {
+  return (
+    (process.mas || isMacAppStoreBuild) &&
+    (command === 'codex' || resolve(command) === resolve(bundledCodexExecutable()))
+  )
+}
+
+export function assertBundledCodexMcpTool(command: string, server: unknown): void {
+  if (bundledCodexToolPolicyApplies(command)) {
+    assertCodexHttpMcpServer(server)
+  }
+}
+
+export { guardBundledCodexRequests } from './codex-bundled-request-policy'

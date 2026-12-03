@@ -27,6 +27,7 @@ import type {
   SpawnSourceControlAgent,
   TextGenerationOperation
 } from '../source-control-text-generation-types'
+import type { CodexBundledToolPolicy } from '../../codex/managed-runtime/codex-bundled-tool-policy'
 
 const object = z.record(z.string(), z.unknown())
 const strings = z.array(z.string())
@@ -201,6 +202,7 @@ export function prepareSourceControlReadOnlyPlan(input: {
   signal: AbortSignal
   spawnAgent: SpawnSourceControlAgent
   operation?: TextGenerationOperation
+  bundledCodexPolicy?: CodexBundledToolPolicy
 }): LocalProcessExecution<CommitMessagePlan<GenerationArgument>> {
   let probeClosed = Promise.resolve()
   const probe = async (args: string[]) => {
@@ -262,15 +264,38 @@ export function prepareSourceControlReadOnlyPlan(input: {
     if (input.agentId !== 'codex') {
       return plan
     }
-    const raw = await probe([
-      ...(plan.policyProbeArgs ?? []),
-      ...codexExclusions,
-      'mcp',
-      'list',
-      '--json'
-    ])
-    const servers = z.array(z.looseObject({ name: z.string() })).parse(JSON.parse(raw.stdout))
-    const entries = servers.map((server) => `${JSON.stringify(server.name)}={enabled=false}`)
+    let names: string[]
+    if (input.bundledCodexPolicy) {
+      const { readBundledCodexGenerationMcp } =
+        await import('../../codex/managed-runtime/codex-bundled-generation-policy.js')
+      signal.throwIfAborted()
+      const metadata = readBundledCodexGenerationMcp(input.bundledCodexPolicy, {
+        command: plan.binary,
+        args: [...(plan.policyProbeArgs ?? []), ...codexExclusions],
+        cwd: target.cwd,
+        env: target.env,
+        signal
+      })
+      probeClosed = metadata.then(
+        () => undefined,
+        () => undefined
+      )
+      names = await metadata
+      signal.throwIfAborted()
+    } else {
+      const raw = await probe([
+        ...(plan.policyProbeArgs ?? []),
+        ...codexExclusions,
+        'mcp',
+        'list',
+        '--json'
+      ])
+      names = z
+        .array(z.looseObject({ name: z.string() }))
+        .parse(JSON.parse(raw.stdout))
+        .map((server) => server.name)
+    }
+    const entries = names.map((name) => `${JSON.stringify(name)}={enabled=false}`)
     return {
       ...plan,
       args: [...plan.args, ...codexExclusions, '-c', `mcp_servers={${entries.join(',')}}`]

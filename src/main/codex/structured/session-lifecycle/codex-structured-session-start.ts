@@ -140,6 +140,7 @@ export async function openCodexStructuredSession(
       connection,
       {
         ...threadLaunch,
+        assertCurrent: current,
         commandEnv,
         ...(dynamicTools.length
           ? { dynamicTools: dynamicTools.map(({ descriptor }) => descriptor) }

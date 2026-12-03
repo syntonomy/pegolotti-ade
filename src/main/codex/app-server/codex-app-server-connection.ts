@@ -35,7 +35,7 @@ async function connectCodexAppServer(
   initialize: boolean
 ): Promise<CodexAppServerConnection> {
   launch.signal?.throwIfAborted()
-  const { prepareBundledCodexToolLaunch } =
+  const { prepareBundledCodexToolLaunch, guardBundledCodexRequests } =
     await import('../managed-runtime/codex-bundled-tool-policy.js')
   const prepared = await prepareBundledCodexToolLaunch(launch)
   launch.signal?.throwIfAborted()
@@ -136,9 +136,8 @@ async function connectCodexAppServer(
     if (managed.rootVerdict === 'exited' || terminalError) {
       return
     }
-    const protectedParams = prepared.policy?.requestParams(method, params) ?? params
     try {
-      sendLine(protectedParams === undefined ? { method } : { method, params: protectedParams })
+      sendLine(params === undefined ? { method } : { method, params })
     } catch {
       // Fire-and-forget; the next request surfaces a dead child.
     }
@@ -149,11 +148,6 @@ async function connectCodexAppServer(
     params?: Record<string, unknown>,
     options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void } = {}
   ): Promise<unknown> {
-    try {
-      params = prepared.policy?.requestParams(method, params) ?? params
-    } catch (error) {
-      return Promise.reject(error)
-    }
     if (closing) {
       return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
     }
@@ -234,6 +228,7 @@ async function connectCodexAppServer(
   }
 
   const connection: CodexAppServerConnection = {
+    ...guardBundledCodexRequests(prepared.policy, launch.cwd ?? process.cwd(), { request, notify }),
     get pid() {
       return child.pid
     },
@@ -250,8 +245,6 @@ async function connectCodexAppServer(
         ? { ...result, root: 'exited' as const }
         : result
     },
-    request,
-    notify,
     respond: (id, result) => writeResponse({ id, result }),
     respondWithError: (id, code, message) => writeResponse({ id, error: { code, message } }),
     pauseReading: recordReader.pause,

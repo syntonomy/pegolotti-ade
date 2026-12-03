@@ -117,6 +117,7 @@ export function runLocalPlanForAgent(input: {
         preparation = prepareSourceControlReadOnlyPlan({
           ...input,
           plan: protectedPlan,
+          ...(bundled?.policy ? { bundledCodexPolicy: bundled.policy } : {}),
           target,
           signal
         })
