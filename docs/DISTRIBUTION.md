@@ -61,6 +61,8 @@ Ne conserver aucun certificat privé, jeton ou profil utilisateur dans Git. Les 
 
 Les workflows Orca hérités restent disponibles dans les sources, mais leurs déclenchements sont désactivés dans ce dépôt. Les workflows actifs Pegolotti valident les contrats de distribution et la qualité des changements, construisent le pilote Windows et préparent le paquet Microsoft Store sur demande.
 
+`pnpm check:distribution-regressions --base=origin/main` compare les mêmes collecteurs structurés sur la base Git et sur toutes les sources candidates, nouveaux fichiers compris. Il refuse toute hausse par fichier et par règle, même dans un fichier déjà endetté. Le worktree de comparaison et l’index temporaires sont nettoyés ; les budgets des contrôles absolus ne sont pas relevés. Ce contrôle est aussi exécuté par la CI Pegolotti.
+
 Les contrôles globaux hérités détectent aussi de la dette déjà présente dans la base `18a46ed5` : accès synchrones de modules métier, compatibilité React Compiler, localisation et règles de navigation. Un résultat ciblé réussi ne signifie pas que ces contrôles globaux sont tous réussis. Ne pas augmenter leurs budgets ou supprimer des règles pour obtenir un résultat vert. Corriger la dette dans des changements séparés et conserver les résultats complets du contrôle.
 
 Pour chaque canal, vérifier une installation neuve, une mise à niveau, le redémarrage, la conservation des données et des connexions, une conversation réelle de l’assistant, un import PDF et un export. Les chemins de travail doivent fonctionner dans un simple dossier, sans imposer un dépôt Git.

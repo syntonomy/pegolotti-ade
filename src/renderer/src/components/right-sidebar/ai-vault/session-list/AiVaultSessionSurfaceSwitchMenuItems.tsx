@@ -1,10 +1,11 @@
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { MessagesSquare, SquareTerminal } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ContextMenuItem } from '@/components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
 
@@ -31,8 +32,10 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   const t = useTranslate()
   const terminalCreationEnabled = useAppStore(
     (state) =>
-      getClientCreationActionPolicy(state, worktreeId ?? state.activeWorktreeId).terminal.state ===
-      'enabled'
+      getWorkspaceClientCreationActionPolicy(
+        state,
+        worktreeId ?? state.activeWorktreeId ?? FLOATING_TERMINAL_WORKTREE_ID
+      ).terminal.state === 'enabled'
   )
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
   return (

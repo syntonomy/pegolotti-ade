@@ -1,4 +1,4 @@
-import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { selectFloatingTerminalPanelInputs } from './floating-terminal-panel-inputs'
@@ -29,13 +29,14 @@ export function useFloatingTerminalPanelStoreState() {
   )
   const terminalCreationEnabled = useAppStore(
     (state) =>
-      getClientCreationActionPolicy(state, FLOATING_TERMINAL_WORKTREE_ID).terminal.state ===
-      'enabled'
+      getWorkspaceClientCreationActionPolicy(state, FLOATING_TERMINAL_WORKTREE_ID).terminal
+        .state === 'enabled'
   )
   const managedBrowserCreationEnabled = useAppStore(
     (state) =>
-      getClientCreationActionPolicy(state, FLOATING_TERMINAL_WORKTREE_ID)['managed-browser']
-        .state === 'enabled'
+      getWorkspaceClientCreationActionPolicy(state, FLOATING_TERMINAL_WORKTREE_ID)[
+        'managed-browser'
+      ].state === 'enabled'
   )
 
   return {

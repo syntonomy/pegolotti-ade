@@ -78,6 +78,9 @@ jobs:
       - name: Lint and code quality for changed lines
         run: pnpm check:code-quality:changed "$ORCA_CODE_QUALITY_BASE"
 
+      - name: Reject new static analysis debt across the source tree
+        run: pnpm check:distribution-regressions --base="$ORCA_CODE_QUALITY_BASE"
+
       - name: Check changed file formatting
         run: |
           set -euo pipefail

@@ -12,11 +12,7 @@
 
 ## Linked Issue
 
-_If you do not have one and are an outside contributor, your PR **will** be ignored. Refs is not sufficient. Link an actual issue_
-<!-- Link the issue this PR addresses, there should ALWAYS be one (for outside contributors) -->
-<!-- SPECIAL CASE: If you are a maintainer (member of stablyai org) AVOID opening needless issues. Only attach pre-existing ones -->
-
-Fixes #
+<!-- Link an existing issue when relevant; do not create an issue only to satisfy this template. -->
 
 ## Visual Proof
 
@@ -24,13 +20,17 @@ Fixes #
 <!-- If there is truly no visual or interaction change, write exactly: `N/A` and briefly say why. -->
 <!-- For attachments NEVER add directly to the PR files (do not commit to files), use `gh image` extension or drag + drop (works for any attachment) -->
 
+## Distribution impact
+
+<!-- State the effect on direct downloads, Mac App Store and Microsoft Store, including updates and saved data. -->
+
 ## Testing
 
 <!-- How did you verify this? Steps a reviewer can follow. Which platforms did you actually test (macOS / Linux / Windows / SSH)? -->
 
 - [ ] I manually tested these changes locally
 - [ ] Automated tests added/updated, or explained why not below
-- [ ] Every added test fails without this change and avoids the [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md)
+- [ ] Every added test fails without this change and avoids the [test anti-patterns](https://github.com/syntonomy/pegolotti-ade/blob/main/docs/agents-md-refs/test-antipatterns.md)
 
 ## Risk
 
@@ -40,7 +40,6 @@ Fixes #
 
 ## AI Disclosure
 
-<!-- DO NOT FILL IN IF YOU ARE STABLYAI TEAM MEMBER (INTERNAL CONTRIBUTOR), IGNORE SECTION: -->
 <!-- Which AI model if anyone was used, please state the details -->
 
 ## Review

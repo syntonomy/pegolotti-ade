@@ -8,6 +8,7 @@ import { resolvePnpmCliInvocation } from '../tool-invocation/pnpm-cli-invocation
 const root = resolve(import.meta.dirname, '../../..')
 const { command, prefixArgs } = resolvePnpmCliInvocation()
 const contractTests = [
+  'config/scripts/preflight/distribution-regression-check.test.mjs',
   'config/scripts/desktop-distribution/distribution-build.test.mjs',
   'config/scripts/desktop-distribution/pegolotti-release-artifacts.test.mjs',
   'config/scripts/desktop-distribution/macos',

@@ -1,6 +1,6 @@
-# Contributing to Orca
+# Contributing to Pegolotti ADE
 
-Thanks for contributing to Orca.
+Pegolotti ADE shares one codebase across direct downloads, Mac App Store and Microsoft Store. Read [the distribution guide](../docs/DISTRIBUTION.md) before changing packaging, capabilities, signatures or updates.
 
 Found a security vulnerability? Do not open a public issue or PR; report it privately as described in [`SECURITY.md`](./SECURITY.md).
 
@@ -20,7 +20,7 @@ See [`docs/development.md`](../docs/development.md) for per-OS packages, Corepac
 
 ## Branch Naming
 
-Use a clear, descriptive branch name that reflects the change, such as `fix/ctrl-backspace-delete-word`, `feat/shift-enter-newline`, or `chore/update-contributor-guide`. Avoid vague names like `test`, `misc`, or `changes`.
+Use a short-lived `codex/<subject>` branch and open a PR against `main`. Do not keep permanent branches per platform or Store. Avoid vague names like `test`, `misc`, or `changes`.
 
 ## Code Guidelines
 
@@ -66,8 +66,8 @@ Affected tests follow Vitest's static import graph, so run suites explicitly for
 
 Fill in every section of [`.github/pull_request_template.md`](./pull_request_template.md): an ELI5, what changed and why, a linked issue (required for outside contributors), a before and after (screenshots or videos) for any UI or behavior change (only if there is truly no visual or interaction change, write exactly `N/A` and briefly say why), how you tested it, the risk, and under Review a short summary from your AI coding agent covering cross-platform, SSH/remote, agent and integration compatibility, performance, UI quality, and security. Keep each PR small and focused on one topic.
 
-Version bumps, tags, and releases are maintainer-managed. Do not include release version changes unless a maintainer asks. Maintainers cut releases with the [Cut Release](https://github.com/stablyai/orca/actions/workflows/release-cut.yml) workflow.
+Version bumps, tags, and releases are maintainer-managed. Do not include release version changes unless a maintainer asks. Maintainers follow [the Pegolotti distribution guide](../docs/DISTRIBUTION.md); the inherited Orca publication workflows are disabled for this fork.
 
 ## Getting Help
 
-Ask questions on [Discord](https://discord.gg/fzjDKHxv8Q), or open an [issue](https://github.com/stablyai/orca/issues/new/choose) for bugs and feature requests.
+Open a [Pegolotti issue](https://github.com/syntonomy/pegolotti-ade/issues/new/choose) for bugs and feature requests.

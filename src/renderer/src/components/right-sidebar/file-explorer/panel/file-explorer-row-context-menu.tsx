@@ -24,7 +24,7 @@ import {
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
-import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
@@ -105,7 +105,9 @@ export function FileExplorerRowContextMenu({
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const terminalCreationEnabled = useAppStore(
     (state) =>
-      getClientCreationActionPolicy(state, state.activeWorktreeId).terminal.state === 'enabled'
+      state.activeWorktreeId !== null &&
+      getWorkspaceClientCreationActionPolicy(state, state.activeWorktreeId).terminal.state ===
+        'enabled'
   )
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')

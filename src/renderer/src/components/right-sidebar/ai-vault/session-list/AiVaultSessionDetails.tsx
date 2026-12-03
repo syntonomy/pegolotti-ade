@@ -1,3 +1,4 @@
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 
 import type React from 'react'
@@ -12,7 +13,7 @@ import {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
@@ -87,12 +88,13 @@ export function SessionInlineDetails({
   const hasResumableContent = isAiVaultSessionResumableContent(session)
   const terminalCreationEnabled = useAppStore(
     (state) =>
-      getClientCreationActionPolicy(
+      getWorkspaceClientCreationActionPolicy(
         state,
         session.structuredSession?.workspaceId ??
           resumeActions.newTab.worktreeId ??
           resumeActions.worktree.worktreeId ??
-          state.activeWorktreeId
+          state.activeWorktreeId ??
+          FLOATING_TERMINAL_WORKTREE_ID
       ).terminal.state === 'enabled'
   )
   const showResumeInNewCli = Boolean(onResumeInNewCli) && terminalCreationEnabled

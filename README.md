@@ -39,6 +39,7 @@ Utiliser des branches `codex/<sujet>` courtes et des PR vers `main`.
 ```sh
 pnpm tc
 pnpm check:distribution
+pnpm check:distribution-regressions --base=origin/main
 pnpm check:changed --base=origin/main --maxWorkers=2
 ```
 
