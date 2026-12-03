@@ -85,33 +85,53 @@ export async function seedPublicationBusiness(page, locale, importFile) {
         if (detail.status !== 'historical') {
           throw new Error('The recipe could not be created')
         }
-        for (const ingredient of detail.ingredients) {
-          const product = Object.values(products).find(
-            (item) => item.name === ingredient.referenceName
-          )
-          if (!product) {
-            throw new Error('A fictional ingredient has no declared store product')
-          }
-          await api.recipeArchive.bindIngredient({
-            profileId,
-            target: detail.target,
-            ingredientId: ingredient.id,
-            productId: product.id,
-            expectedLinkProof: null
-          })
-        }
-        detail = await api.recipeArchive.detail({ profileId, ...detail.target })
-        if (detail.status !== 'historical') {
-          throw new Error('The saved recipe is unreadable')
-        }
         detail = await api.recipeArchive.saveEdit({
           profileId,
           target: detail.target,
           expectedRevision: detail.editRevision ?? 0,
           kind: 'confirm'
         })
-        if (detail.status !== 'historical' || detail.recipeStatus !== 'confirmed') {
+        detail = await api.recipeArchive.detail({ profileId, ...detail.target })
+        if (
+          detail.status !== 'historical' ||
+          detail.kind !== 'recipe' ||
+          detail.recipeStatus !== 'confirmed'
+        ) {
           throw new Error('The fictional recipe could not be confirmed')
+        }
+        for (const ingredient of detail.ingredients) {
+          if (!ingredient.needId || !ingredient.needFingerprint || ingredient.optional) {
+            throw new Error('The confirmed fictional ingredient cannot be bound to the store')
+          }
+          const product = Object.values(products).find(
+            (item) => item.name === ingredient.referenceName
+          )
+          if (!product) {
+            throw new Error('A fictional ingredient has no declared store product')
+          }
+          const links = await api.recipeArchive.bindIngredient({
+            profileId,
+            target: detail.target,
+            ingredientId: ingredient.id,
+            productId: product.id,
+            expectedLinkProof:
+              detail.storeLinks?.find((link) => link.ingredientNeedId === ingredient.needId)
+                ?.proofDigest ?? null
+          })
+          if (
+            !links.some(
+              (link) =>
+                link.ingredientNeedId === ingredient.needId &&
+                link.productId === product.id &&
+                link.unit === product.unit
+            )
+          ) {
+            throw new Error('The confirmed fictional ingredient was not bound to its store product')
+          }
+        }
+        detail = await api.recipeArchive.detail({ profileId, ...detail.target })
+        if (detail.status !== 'historical' || detail.recipeStatus !== 'confirmed') {
+          throw new Error('The saved recipe is unreadable')
         }
         recipes.push({ name: detail.name, target: detail.target, status: detail.recipeStatus })
       }

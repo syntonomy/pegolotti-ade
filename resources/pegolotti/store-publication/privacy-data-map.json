@@ -3,7 +3,7 @@
   "reviewedOn": "2026-12-03",
   "status": "technical_inventory_not_a_certified_privacy_label",
   "scope": "Flux observés dans les sources. Leur présence effective, les réglages et les pratiques des tiers doivent être confirmés sur chaque paquet. Aucun « aucune donnée collectée » par défaut.",
-  "sourceCommit": "a0760f295e6235a070b58eef7f05a45b4e976986",
+  "sourceCommit": "2d97c99faaa11027b54d3b4d02b36512e487bc55",
   "policyUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/confidentialite/",
   "sources": ["apple_privacy", "apple_review", "microsoft_policies"],
   "flows": [

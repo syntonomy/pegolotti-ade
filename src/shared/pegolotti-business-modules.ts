@@ -82,12 +82,12 @@ const modules = [
   {
     id: 'pos',
     extensionId: 'pos',
-    pages: [{ route: 'pos', title: 'Caisse sandbox', order: 50 }]
+    pages: [{ route: 'pos', title: 'Caisse de simulation', order: 50 }]
   },
   {
     id: 'operations',
     pages: [
-      { route: 'logs', title: 'Logs', order: 110 },
+      { route: 'logs', title: 'Journal', order: 110 },
       { route: 'connections', title: 'Connexions', order: 120 },
       { route: 'formation', title: 'Formation', order: 130 }
     ]

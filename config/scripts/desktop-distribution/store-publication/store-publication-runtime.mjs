@@ -8,10 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 export const repository = fileURLToPath(new URL('../../../../', import.meta.url))
 const require = createRequire(import.meta.url)
-const {
-  verifyDistributionBuildProofs,
-  CLI_RUNTIME_RESOURCES
-} = require('../../../pegolotti-distribution-build.cjs')
+const { verifyDistributionBuildProofs } = require('../../../pegolotti-distribution-build.cjs')
 export const { _electron } = require('playwright-core')
 const markerName = '.pegolotti-publication-owner.json'
 
@@ -57,9 +54,21 @@ export async function readCaptureSpec(path) {
   assert.equal(new Set(spec.locales).size, spec.locales.length)
   if (spec.runtimeKind === 'compiled-store-preview') {
     assert.equal(spec.channel, 'microsoft-store')
-    assert(isAbsolute(spec.mainEntry) && spec.mainEntry.endsWith('.js'))
-    assert(isAbsolute(spec.compiledOutputDirectory))
+    for (const key of ['mainEntry', 'compiledOutputDirectory', 'previewPackageRoot']) {
+      assert(isAbsolute(spec[key]), `${key} must be absolute`)
+      spec[key] = await realpath(spec[key])
+    }
+    assert(spec.mainEntry.endsWith('.js'))
     assert(isInside(spec.mainEntry, spec.compiledOutputDirectory))
+    const { verifyPublicationPreview } = await import('./prepare-store-publication-preview.mjs')
+    const preview = await verifyPublicationPreview({
+      root: repository,
+      outputDirectory: spec.compiledOutputDirectory,
+      sourceCommit: spec.sourceCommit
+    })
+    assert.equal(spec.previewPackageRoot, preview.packageRoot)
+    assert.equal(spec.mainEntry, preview.mainEntry)
+    spec.previewProof = preview
     verifyDistributionBuildProofs({
       root: repository,
       channel: spec.channel,
@@ -77,6 +86,10 @@ export async function readCaptureSpec(path) {
 }
 
 export async function ownPublicationProfile(spec, locale) {
+  if (spec.channel === 'mac-app-store') {
+    const { ownSandboxPublicationProfile } = await import('./store-publication-sandbox.mjs')
+    return ownSandboxPublicationProfile(spec, locale)
+  }
   const path = join(spec.profilePath, `${locale}.noindex`)
   const marker = join(path, markerName)
   if (spec.mode === 'capture-owned') {
@@ -110,7 +123,7 @@ export function publicationLaunchOptions(spec, ownership) {
   return {
     executablePath: spec.executablePath,
     args: [
-      ...(spec.runtimeKind === 'compiled-store-preview' ? [spec.mainEntry] : []),
+      ...(spec.runtimeKind === 'compiled-store-preview' ? [spec.previewPackageRoot] : []),
       `--user-data-dir=${ownership.profilePath}`
     ],
     cwd: repository,
@@ -118,6 +131,9 @@ export function publicationLaunchOptions(spec, ownership) {
       ...env,
       ORCA_BACKGROUND_LAUNCH: '1',
       ORCA_USER_DATA_PATH: ownership.profilePath,
+      ...(spec.runtimeKind === 'compiled-store-preview'
+        ? { ORCA_DEV_USER_DATA_PATH: ownership.profilePath }
+        : {}),
       PEGOLOTTI_DISTRIBUTION: spec.channel,
       CODEX_HOME: join(ownership.profilePath, '.codex-publication'),
       XDG_CONFIG_HOME: join(ownership.profilePath, '.config'),
@@ -128,130 +144,7 @@ export function publicationLaunchOptions(spec, ownership) {
   }
 }
 
-export async function assertPublicationHidden(application) {
-  const windows = await application.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().map((window) => ({
-      visible: window.isVisible(),
-      focused: window.isFocused()
-    }))
-  )
-  assert(windows.length && windows.every((window) => !window.visible && !window.focused))
-}
-
-export async function inspectPublicationRuntime(application, spec, ownership) {
-  const runtime = await application.evaluate(
-    ({ app }, { spec, ownership, runtimeResources }) => {
-      const fs = process.getBuiltinModule('fs')
-      const path = process.getBuiltinModule('path')
-      const crypto = process.getBuiltinModule('crypto')
-      if (fs.realpathSync(app.getPath('userData')) !== ownership.profilePath) {
-        throw new Error('The application is using an unowned profile')
-      }
-      if (process.env.ORCA_BACKGROUND_LAUNCH !== '1') {
-        throw new Error('Background launch is required')
-      }
-      let mainEntry
-      if (spec.runtimeKind === 'compiled-store-preview') {
-        mainEntry = spec.mainEntry
-        if (path.resolve(process.argv[1]) !== path.resolve(mainEntry)) {
-          throw new Error('The preview did not start its verified Store entry')
-        }
-      } else {
-        const metadata = JSON.parse(
-          fs.readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8')
-        )
-        mainEntry = path.resolve(app.getAppPath(), metadata.main)
-      }
-      const output = path.dirname(path.dirname(mainEntry))
-      const proofs = {}
-      for (const target of ['main', 'preload', 'renderer', 'cli', 'shared']) {
-        const directory = path.join(output, target)
-        const proof = JSON.parse(
-          fs.readFileSync(path.join(directory, 'pegolotti-distribution-build.json'), 'utf8')
-        )
-        if (
-          proof.schemaVersion !== 1 ||
-          proof.target !== target ||
-          proof.sourceCommit !== spec.sourceCommit ||
-          proof.distribution !== spec.channel ||
-          !Object.keys(proof.files).length
-        ) {
-          throw new Error('The running application has mixed or stale distribution proofs')
-        }
-        const javascriptFiles = (directory, prefix = '') =>
-          fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-            const file = prefix ? `${prefix}/${entry.name}` : entry.name
-            return entry.isDirectory()
-              ? javascriptFiles(path.join(directory, entry.name), file)
-              : /\.(?:c?js|mjs)$/.test(file)
-                ? [file]
-                : []
-          })
-        if (
-          JSON.stringify(javascriptFiles(directory).sort()) !==
-          JSON.stringify(Object.keys(proof.files).sort())
-        ) {
-          throw new Error('The running JavaScript inventory differs from its Store proof')
-        }
-        for (const [file, hash] of Object.entries(proof.files)) {
-          if (
-            file.split('/').some((part) => !part || part === '..' || part === '.') ||
-            file.includes('\\') ||
-            path.isAbsolute(file)
-          ) {
-            throw new Error('An unsafe distribution proof path was found')
-          }
-          const actual = crypto
-            .createHash('sha256')
-            .update(fs.readFileSync(path.join(directory, file)))
-            .digest('hex')
-          if (actual !== hash) {
-            throw new Error('The running application differs from its distribution proof')
-          }
-        }
-        if (target === 'cli') {
-          if (
-            !proof.resources ||
-            JSON.stringify(Object.keys(proof.resources).sort()) !==
-              JSON.stringify([...runtimeResources].sort())
-          ) {
-            throw new Error('The running CLI resource inventory differs from its Store proof')
-          }
-          for (const file of runtimeResources) {
-            const hash = crypto
-              .createHash('sha256')
-              .update(fs.readFileSync(path.join(path.dirname(output), file)))
-              .digest('hex')
-            if (proof.resources[file] !== hash) {
-              throw new Error('The running CLI resource differs from its Store proof')
-            }
-          }
-        }
-        proofs[target] = crypto.createHash('sha256').update(JSON.stringify(proof)).digest('hex')
-      }
-      return {
-        version: app.getVersion(),
-        packaged: app.isPackaged,
-        mas: process.mas === true,
-        windowsStore: process.windowsStore === true,
-        architecture: process.arch,
-        platform: process.platform,
-        proofs
-      }
-    },
-    { spec, ownership, runtimeResources: CLI_RUNTIME_RESOURCES }
-  )
-  assert.equal(runtime.architecture, spec.architecture)
-  if (spec.runtimeKind !== 'compiled-store-preview') {
-    assert.equal(runtime.packaged, true)
-    assert.equal(runtime.version, spec.version)
-  }
-  if (spec.channel === 'mac-app-store') {
-    assert.equal(runtime.mas, true)
-  }
-  if (spec.runtimeKind === 'packaged' && spec.channel === 'microsoft-store') {
-    assert.equal(runtime.windowsStore, true)
-  }
-  await assertPublicationHidden(application)
-  return runtime
-}
+export {
+  assertPublicationHidden,
+  inspectPublicationRuntime
+} from './store-publication-runtime-proof.mjs'

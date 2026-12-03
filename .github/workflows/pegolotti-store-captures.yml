@@ -28,6 +28,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - uses: ./.github/actions/install-node-dependencies
@@ -50,11 +51,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm ensure:electron-runtime
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node config/scripts/desktop-distribution/store-publication/prepare-store-publication-preview.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Capture the real Windows renderer with fictional data
         shell: pwsh
         run: |
           $root = (Get-Location).Path
+          $sourceCommit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
           $output = Join-Path $root ".build/pegolotti-store-publication.noindex/$version/captures"
           $compiled = Join-Path $root '.build/pegolotti-distributions.noindex/microsoft-store/out'
@@ -64,12 +69,13 @@ jobs:
             fictitiousData = $true
             runtimeKind = 'compiled-store-preview'
             channel = 'microsoft-store'
-            sourceCommit = $env:GITHUB_SHA
+            sourceCommit = $sourceCommit
             version = $version
             architecture = 'x64'
             executablePath = Join-Path $root 'node_modules/electron/dist/electron.exe'
             mainEntry = Join-Path $compiled 'main/index.js'
             compiledOutputDirectory = $compiled
+            previewPackageRoot = Split-Path -Parent $compiled
             profilePath = Join-Path $env:RUNNER_TEMP 'pegolotti-publication-profile.noindex'
             outputDirectory = $output
             locales = @('fr-FR')

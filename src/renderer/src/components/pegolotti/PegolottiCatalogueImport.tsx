@@ -6,6 +6,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store'
 import type { PegolottiCatalogueState } from '../../../../shared/pegolotti-catalogue'
+import type { PegolottiConnectionStatus } from '../../../../shared/pegolotti'
 import { formatPegolottiDate } from './pegolotti-format'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -13,10 +14,12 @@ const number = new Intl.NumberFormat('fr-FR').format
 
 export function PegolottiCatalogueImportActions({
   state,
+  connectionStatus,
   running,
   onImport
 }: {
   state?: PegolottiCatalogueState
+  connectionStatus?: PegolottiConnectionStatus | null
   running: boolean
   onImport: () => void
 }): React.JSX.Element | null {
@@ -25,7 +28,10 @@ export function PegolottiCatalogueImportActions({
     return null
   }
   const { status, supplierId } = state
-  const needsConnection = status === 'failed' && state.failureReason === 'login-required'
+  const disconnectedCart =
+    state.cartAvailable && connectionStatus != null && connectionStatus !== 'connected'
+  const needsConnection =
+    disconnectedCart || (status === 'failed' && state.failureReason === 'login-required')
   const label = needsConnection
     ? 'Reconnecter le fournisseur'
     : status === 'paused' || status === 'failed'
@@ -46,7 +52,10 @@ export function PegolottiCatalogueImportActions({
   }
 
   function reconnect(): void {
-    const profileId = useAppStore.getState().activeOrcaProfileId
+    const { activeOrcaProfileId: profileId, orcaProfileSwitching } = useAppStore.getState()
+    if (!profileId || orcaProfileSwitching) {
+      return
+    }
     requestPegolottiNavigation({
       destination: 'suppliers',
       supplierId,
@@ -56,6 +65,14 @@ export function PegolottiCatalogueImportActions({
 
   return (
     <>
+      {disconnectedCart && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t(
+            'pegolotti.catalogue.cartConnectionRequired',
+            'The cart requires a supplier connection.'
+          )}
+        </p>
+      )}
       {!running && (status === 'failed' || status === 'partial') && (
         <Button variant="ghost" size="sm" onClick={openImport}>
           <History aria-hidden="true" />{' '}
@@ -66,6 +83,11 @@ export function PegolottiCatalogueImportActions({
         <Button size="sm" disabled={running} onClick={needsConnection ? reconnect : onImport}>
           {running ? <LoadingSpinner /> : <Download aria-hidden="true" />}
           {running ? t('pegolotti.catalogue.ed9972c55200', 'Importing…') : label}
+        </Button>
+      )}
+      {disconnectedCart && !state.importAvailable && (
+        <Button variant="outline" size="sm" onClick={reconnect}>
+          {t('pegolotti.desktop.34c6645f059d', 'View supplier')}
         </Button>
       )}
     </>

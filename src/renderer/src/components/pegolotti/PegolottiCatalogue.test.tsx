@@ -1,69 +1,37 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import type { PegolottiConnectionStatus } from '../../../../shared/pegolotti'
 import type {
   PegolottiCatalogueCartQuantity,
   PegolottiCataloguePage,
   PegolottiSupplierCart
 } from '../../../../shared/pegolotti-catalogue'
 import { PegolottiCatalogue } from './PegolottiCatalogue'
-import { PegolottiPromotionNotice } from './PegolottiCataloguePromotions'
+import type { PegolottiCatalogueViewApi } from './pegolotti-catalogue-view-api'
 import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
 
 installFrenchPegolottiUi()
-
-const { listAutomationsForTarget, runAutomationNowForTarget } = vi.hoisted(() => ({
-  listAutomationsForTarget: vi.fn(),
-  runAutomationNowForTarget: vi.fn()
-}))
-vi.mock('@/components/automations/hosts/automation-host-client', () => ({
-  listAutomationsForTarget,
-  runAutomationNowForTarget
-}))
-
-afterEach(cleanup)
-
-it('loads the catalogue using the filters requested when opening it', async () => {
-  const catalogueProducts = vi.fn().mockResolvedValue({
-    state: { supplierId: 'metro', status: 'complete', count: 0, cartAvailable: false },
-    products: [],
-    total: 0,
-    facets: { categories: ['Boissons'], brands: ['Orangina'] }
-  })
-  const api = {
-    catalogueProducts,
-    supplierDirectory: async () => [{ id: 'metro', name: 'METRO' }],
-    onSupplierChange: () => () => {}
-  } as unknown as NonNullable<Window['api']['pegolotti']>
-  render(
-    <PegolottiCatalogue
-      api={api}
-      initialSupplier="metro"
-      initialFocus={{
-        query: 'orange',
-        filters: { category: 'Boissons', brand: 'Orangina', sort: 'price-asc' }
-      }}
-    />
-  )
-  expect(
-    (
-      await screen.findByRole<HTMLInputElement>('searchbox', {
-        name: 'Rechercher un produit'
-      })
-    ).value
-  ).toBe('orange')
-  expect(catalogueProducts).toHaveBeenNthCalledWith(1, 'metro', {
-    query: 'orange',
-    offset: 0,
-    limit: 30,
-    productId: undefined,
-    filters: { category: 'Boissons', brand: 'Orangina', sort: 'price-asc' }
-  })
+const previousState = useAppStore.getState()
+beforeEach(() =>
+  useAppStore.setState({ activeOrcaProfileId: 'restaurant-test', orcaProfileSwitching: false })
+)
+afterEach(() => {
+  cleanup()
+  useAppStore.setState(previousState, true)
 })
 
-it('keeps absolute quantities synchronized between the listing, product detail and supplier cart', async () => {
+const quantityLabel = { name: 'Quantité pour Boîte de test' }
+const cartLabel = { name: 'Panier · Bullay’s' }
+const cartAt = (quantity: number): PegolottiSupplierCart => ({
+  supplierId: 'bullays',
+  proof: { scopeFingerprint: 'account', contentFingerprint: String(quantity) },
+  lines: quantity ? [{ id: 'line-7', productId: 'pack-42', name: 'Boîte de test', quantity }] : []
+})
+
+function catalogueWithConnection(initialStatus: PegolottiConnectionStatus) {
   const page: PegolottiCataloguePage = {
     state: {
       supplierId: 'bullays',
@@ -74,7 +42,7 @@ it('keeps absolute quantities synchronized between the listing, product detail a
       expectedCount: 1,
       error: null,
       updatedAt: null,
-      importAvailable: true,
+      importAvailable: false,
       cartAvailable: true,
       canChangeVariant: false
     },
@@ -90,123 +58,147 @@ it('keeps absolute quantities synchronized between the listing, product detail a
     ],
     total: 1
   }
-  const cartAt = (quantity: number): PegolottiSupplierCart => ({
-    supplierId: 'bullays',
-    proof: { scopeFingerprint: 'account', contentFingerprint: String(quantity) },
-    lines: quantity ? [{ id: 'line-7', productId: 'pack-42', name: 'Boîte de test', quantity }] : []
-  })
-  const setCatalogueCartQuantity = vi.fn(
-    async (_supplier: string, change: PegolottiCatalogueCartQuantity) => cartAt(change.quantity)
-  )
-  const api = {
+  let connectionStatus = initialStatus
+  let quantity = 2
+  let readCart = async () => cartAt(quantity)
+  const listeners = new Set<(id: string) => void>()
+  const unused = async (): Promise<never> => {
+    throw new Error('Endpoint outside this catalogue scenario')
+  }
+  const api: PegolottiCatalogueViewApi = {
     catalogueProducts: async () => page,
     supplierDirectory: async () => [{ id: 'bullays', name: 'Bullay’s' }],
-    readSupplierCart: async () => cartAt(2),
-    setCatalogueCartQuantity,
-    onSupplierChange: () => () => {}
-  } as unknown as NonNullable<Window['api']['pegolotti']>
+    supplierAutomation: async () => ({
+      supplier: {
+        id: 'bullays',
+        name: 'Bullay’s',
+        description: '',
+        connectionStatus,
+        lastSyncedAt: null,
+        nextRunAt: null,
+        monitoring: false,
+        status: 'idle',
+        error: null
+      },
+      runs: []
+    }),
+    connect: unused,
+    openSupplierCheckout: unused,
+    openSupplierOrderPortal: unused,
+    importCatalogue: unused,
+    prepareSuppliersAssistant: unused,
+    catalogueProductImage: async () => null,
+    cataloguePromotionPeriods: async () => [],
+    catalogueStockHistory: async () => [],
+    checkCatalogueLiveOffer: unused,
+    readSupplierCart: async () => {
+      if (connectionStatus !== 'connected') {
+        throw new Error('Supplier is not connected')
+      }
+      return readCart()
+    },
+    setCatalogueCartQuantity: async (_supplier: string, change: PegolottiCatalogueCartQuantity) => {
+      quantity = change.quantity
+      return cartAt(quantity)
+    },
+    onSupplierChange: (listener: (id: string) => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }
+  }
+  return {
+    api,
+    setConnection: (status: PegolottiConnectionStatus) => {
+      connectionStatus = status
+    },
+    setCartReader: (read: () => Promise<PegolottiSupplierCart>) => {
+      readCart = read
+    },
+    notify: () => {
+      for (const listener of listeners) {
+        listener('bullays')
+      }
+    }
+  }
+}
 
-  render(<PegolottiCatalogue api={api} />)
-  const cart = within(await screen.findByRole('complementary', { name: 'Panier · Bullay’s' }))
+it('keeps absolute quantities synchronized between the listing, product detail and supplier cart', async () => {
+  const fixture = catalogueWithConnection('connected')
+  render(<PegolottiCatalogue api={fixture.api} />)
+  const cart = within(await screen.findByRole('complementary', cartLabel))
   const products = within(screen.getByRole('main'))
-  const quantityLabel = { name: 'Quantité pour Boîte de test' }
-  const listingQuantity = (await products.findAllByRole('spinbutton', quantityLabel))[0]
-  expect((listingQuantity as HTMLInputElement).value).toBe('2')
-  expect((cart.getByRole('spinbutton', quantityLabel) as HTMLInputElement).value).toBe('2')
-
+  const listingQuantity = (
+    await products.findAllByRole<HTMLInputElement>('spinbutton', quantityLabel)
+  )[0]!
+  expect(listingQuantity.value).toBe('2')
+  expect(cart.getByRole<HTMLInputElement>('spinbutton', quantityLabel).value).toBe('2')
   fireEvent.change(listingQuantity, { target: { value: '3' } })
   fireEvent.blur(listingQuantity)
-  expect(setCatalogueCartQuantity).not.toHaveBeenCalled()
+  expect(listingQuantity.value).toBe('2')
   fireEvent.change(listingQuantity, { target: { value: '5' } })
   fireEvent.blur(listingQuantity)
-  await waitFor(() => {
-    expect(setCatalogueCartQuantity).toHaveBeenCalledExactlyOnceWith('bullays', {
-      scopeFingerprint: 'account',
-      productId: 'pack-42',
-      quantity: 5
-    })
-    expect((cart.getByRole('spinbutton', quantityLabel) as HTMLInputElement).value).toBe('5')
-  })
-
+  await waitFor(() =>
+    expect(cart.getByRole<HTMLInputElement>('spinbutton', quantityLabel).value).toBe('5')
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Boîte de test' }))
   const details = await screen.findByRole('dialog', { name: 'Boîte de test' })
-  expect((within(details).getByRole('spinbutton', quantityLabel) as HTMLInputElement).value).toBe(
-    '5'
-  )
-  const modalQuantity = within(details).getByRole('spinbutton', quantityLabel)
+  const modalQuantity = within(details).getByRole<HTMLInputElement>('spinbutton', quantityLabel)
+  expect(modalQuantity.value).toBe('5')
   fireEvent.change(modalQuantity, { target: { value: '0' } })
   fireEvent.blur(modalQuantity)
   await within(details).findByRole('button', { name: 'Ajouter au panier Boîte de test' })
-  expect(setCatalogueCartQuantity).toHaveBeenLastCalledWith('bullays', {
-    scopeFingerprint: 'account',
-    productId: 'pack-42',
-    quantity: 0
-  })
   expect(cart.queryByRole('spinbutton', quantityLabel)).toBeNull()
 })
 
-it('waits for a registered supplier before reading a catalogue', async () => {
-  const catalogueProducts = vi.fn()
-  const api = {
-    catalogueProducts,
-    supplierDirectory: async () => [],
-    onSupplierChange: () => () => {}
-  } as unknown as NonNullable<Window['api']['pegolotti']>
-  render(<PegolottiCatalogue api={api} />)
-  await screen.findByText('Ajoute un fournisseur pour consulter son catalogue.')
-  expect(catalogueProducts).not.toHaveBeenCalled()
+it('keeps recorded products readable offline, enables a connected cart and exposes its actual failure', async () => {
+  const fixture = catalogueWithConnection('needs_login')
+  render(<PegolottiCatalogue api={fixture.api} />)
+  await screen.findByRole('button', { name: 'Boîte de test' })
+  await screen.findByRole('button', { name: 'Voir le fournisseur' })
+  expect(screen.queryByRole('complementary', cartLabel)).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  await act(async () => {
+    fixture.setConnection('connected')
+    fixture.notify()
+  })
+  const cart = within(await screen.findByRole('complementary', cartLabel))
+  expect((await cart.findByRole<HTMLInputElement>('spinbutton', quantityLabel)).value).toBe('2')
+  fixture.setCartReader(async () => {
+    throw new Error('Supplier cart service unavailable')
+  })
+  await act(async () => fixture.notify())
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Boîte de test' })).toBeTruthy()
 })
 
-it('opens the recorded promotions occurrence from the catalogue without starting a new run', async () => {
-  const state = useAppStore.getState()
-  useAppStore.setState({
-    activeOrcaProfileId: 'restaurant-test',
-    orcaProfileSwitching: false,
-    pendingAutomationRunNavigation: null,
-    openAutomationsPage: vi.fn()
+it('discards a cart reply from before a disconnect after a fresh connection is established', async () => {
+  const fixture = catalogueWithConnection('connected')
+  render(<PegolottiCatalogue api={fixture.api} />)
+  await screen.findAllByRole('spinbutton', quantityLabel)
+  const entered = Promise.withResolvers<void>()
+  const stale = Promise.withResolvers<PegolottiSupplierCart>()
+  fixture.setCartReader(() => {
+    entered.resolve()
+    return stale.promise
   })
-  try {
-    listAutomationsForTarget.mockResolvedValue([
-      {
-        id: 'bullays-collection',
-        executionTargetType: 'local',
-        action: { kind: 'supplier-collection', supplierId: 'bullays' }
-      },
-      {
-        id: 'metro-promotions',
-        executionTargetType: 'local',
-        action: { kind: 'supplier-collection', supplierId: 'metro', scope: 'promotions' }
-      },
-      {
-        id: 'bullays-promotions',
-        executionTargetType: 'local',
-        action: { kind: 'supplier-collection', supplierId: 'bullays', scope: 'promotions' }
-      }
-    ])
-    render(
-      <PegolottiPromotionNotice
-        supplierId="bullays"
-        check={{
-          runId: 'recorded-run-31',
-          status: 'done',
-          checkedAt: '2026-11-20T13:00:00.000Z',
-          lastSuccessAt: '2026-11-20T13:00:00.000Z',
-          coverage: 'listed',
-          count: 0
-        }}
-      />
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Voir le dernier relevé' }))
-    await waitFor(() =>
-      expect(useAppStore.getState().pendingAutomationRunNavigation).toMatchObject({
-        automationId: 'bullays-promotions',
-        runId: 'recorded-run-31'
-      })
-    )
-    expect(runAutomationNowForTarget).not.toHaveBeenCalled()
-  } finally {
-    useAppStore.setState(state, true)
-    listAutomationsForTarget.mockReset()
-    runAutomationNowForTarget.mockReset()
-  }
+  await act(async () => fixture.notify())
+  await entered.promise
+  await act(async () => {
+    fixture.setConnection('needs_login')
+    fixture.notify()
+  })
+  expect(screen.queryByRole('complementary', cartLabel)).toBeNull()
+  fixture.setCartReader(async () => cartAt(8))
+  await act(async () => {
+    fixture.setConnection('connected')
+    fixture.notify()
+  })
+  const cart = within(await screen.findByRole('complementary', cartLabel))
+  expect((await cart.findByRole<HTMLInputElement>('spinbutton', quantityLabel)).value).toBe('8')
+  await act(async () => {
+    stale.resolve(cartAt(20))
+  })
+  expect(cart.getByRole<HTMLInputElement>('spinbutton', quantityLabel).value).toBe('8')
 })

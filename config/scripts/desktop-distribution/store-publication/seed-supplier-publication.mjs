@@ -46,6 +46,7 @@ async function main() {
         analysisStatus: report.analysisStatus,
         invoice: report.invoice.number,
         catalogueReferences: report.catalogue.length,
+        catalogueProgress: report.catalogueProgress,
         connectionEstablished: false,
         reportPath: join(profile, 'publication-supplier-seed.json')
       })

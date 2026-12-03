@@ -52,6 +52,23 @@ Le jeu de six scènes est notre objectif de livraison, distinct du minimum d’u
 
 Renseigner les captures réelles dans `screenshots` de l’overlay sous `macos/fr-FR`, `macos/en-US`, `windows/fr-FR` ou `windows/en-US`. Chaque entrée reprend `screenshotEntryTemplate` : `sceneId`, fichier, SHA-256, version, commit, canal, locale, système, méthode de capture, revue visuelle et données fictives confirmées.
 
+## Régénérer les captures après une évolution
+
+Le pilote commun est [`capture-store-publication.mjs`](../config/scripts/desktop-distribution/store-publication/capture-store-publication.mjs). Son contrat de spécification est dans [`store-publication-runtime.mjs`](../config/scripts/desktop-distribution/store-publication/store-publication-runtime.mjs). Fournir des chemins absolus, la version, le commit des cinq sorties compilées, le canal, l’architecture, `locales: ["fr-FR"]` et `theme: "light"`. Les images et reçus restent dans `.build/pegolotti-store-publication.noindex/{version}/`.
+
+```sh
+ORCA_BACKGROUND_LAUNCH=1 node config/scripts/desktop-distribution/store-publication/capture-store-publication.mjs \
+  --spec=/chemin/absolu/vers/capture-spec.json
+```
+
+Sur Mac, compiler d’abord l’édition de développement signée avec `pnpm build:mac:store --development`. Utiliser `runtimeKind: "packaged-development"`, son exécutable et l’empreinte de l’archive exacte de cette application. Cette archive de recette n’est pas le paquet `.pkg` à téléverser à Apple. Le parent `profilePath` doit être un dossier neuf nommé `*.noindex`, directement sous `~/Library/Containers/com.pegolotti.ade/Data/Library/Application Support/`.
+
+Le mode Mac `seed-and-capture` prépare le profil puis réalise les captures. `seed-only` permet de préparer les données séparément ; `capture-owned` reprend ensuite ce même profil, avec son marqueur, sa version et son commit. Le pilote utilise des instances masquées dans le sandbox pour créer et transférer les seuls fichiers fictifs possédés. Il ferme le profil avant le peuplement fournisseur et avant toute copie de base de données. Il ne modifie aucune permission de macOS. Une préparation existante n’est pas écrasée ; après une modification des sources, utiliser un nouveau profil et la nouvelle compilation.
+
+Sur Windows, le workflow [`pegolotti-store-captures.yml`](../.github/workflows/pegolotti-store-captures.yml) construit les sorties du canal et prépare une racine d’application avec `prepare-store-publication-preview.mjs`. La spécification ajoute `runtimeKind: "compiled-store-preview"`, `compiledOutputDirectory`, `mainEntry` et `previewPackageRoot`. Les cinq preuves de compilation et l’inventaire des ressources sont vérifiés avant le lancement. Le workflow enchaîne le semis public, la fermeture, le semis fournisseur puis `capture-owned`. Cette prévisualisation produit de vrais rendus Windows ; elle ne constitue ni un AppX signé, ni une installation Store, ni une qualification WACK.
+
+Les produits, comptages et recettes passent par les API publiques. Le PDF et les références fournisseur fictifs passent par les services de lecture, d’analyse et de stockage existants, hors connexion fournisseur. Le pilote ne fabrique aucune réponse d’assistant : cette scène attend une conversation réellement autorisée. Le rapport CSV et l’import de recette PDF facultatif qualifient leurs API, sans valider les sélecteurs natifs. Les captures restent des brouillons jusqu’à leur revue visuelle et leur rattachement à la livraison exacte ; la relation entre la compilation de recette et le paquet soumis doit être documentée.
+
 ## Contrôler le dossier
 
 Depuis la racine du dépôt, avec Node 24 et les dépendances installées :

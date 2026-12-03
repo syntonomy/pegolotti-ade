@@ -99,7 +99,7 @@ export async function seedPublicationSupplier(profilePath: string) {
   const fixture = connectorRecipeFixture(manifest)
   const adapter = createDeclarativeSupplierAdapter(supplierId, manifest, fixture.transport)
   const account = await adapter.verifyAccount!()
-  const scan = storage.catalogueProducts.begin(supplierId)
+  const scan = storage.catalogueProducts.begin(supplierId, adapter.catalogueSourceVersion)
   let cursor: string | null = null
   do {
     const page = await adapter.catalogue!(account, cursor)
@@ -131,6 +131,12 @@ export async function seedPublicationSupplier(profilePath: string) {
   assert(saved, 'The fictional PDF is absent from the production business read')
   const catalogue = storage.catalogueProducts.list(supplierId, '', 0, 30)
   assert.equal(catalogue.total, 2)
+  const catalogueProgress = storage.catalogueProducts.progress(
+    supplierId,
+    adapter.catalogueSourceVersion
+  )
+  assert.equal(adapter.catalogueSourceVersion, 1)
+  assert.equal(catalogueProgress.status, 'complete')
   const report = {
     schemaVersion: 1,
     sourceCommit: owner.sourceCommit,
@@ -151,6 +157,7 @@ export async function seedPublicationSupplier(profilePath: string) {
       amountCents,
       sourceUrl
     })),
+    catalogueProgress: { sourceVersion: adapter.catalogueSourceVersion, ...catalogueProgress },
     linkedStoreProductId: product.id,
     dataSource: 'Existing connector-recipe fixtures, production PDF reader/parser/storage services',
     connectionEstablished: false,

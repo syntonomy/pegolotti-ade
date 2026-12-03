@@ -1,5 +1,13 @@
-import type { PegolottiInvoice } from '../../../../shared/pegolotti'
+import {
+  isPegolottiLiveSupplierId,
+  type PegolottiInvoice,
+  type PegolottiLiveSupplierId
+} from '../../../../shared/pegolotti'
 export { pegolottiRecordSearch } from '../../../../shared/pegolotti-price-record-filters'
+
+export function pegolottiSelectedSupplierId(value: unknown): PegolottiLiveSupplierId | undefined {
+  return value !== 'all' && isPegolottiLiveSupplierId(value) ? value : undefined
+}
 
 export const priceMovementOptions = [
   ['all', 'Hausses et baisses'],

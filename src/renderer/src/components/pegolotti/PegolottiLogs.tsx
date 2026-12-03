@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useAppStore } from '@/store'
-import { isPegolottiLiveSupplierId, pegolottiSupplierName } from '../../../../shared/pegolotti'
+import { pegolottiSupplierName } from '../../../../shared/pegolotti'
 import type { PegolottiOrchestratedWork } from '../../../../shared/pegolotti-orchestrated-work'
 import {
   PEGOLOTTI_LOG_OPERATIONS,
@@ -26,6 +26,7 @@ import {
   useFocusedPegolottiIncident
 } from './world/orchestrated-work-feed'
 import { RecordSelect } from './PegolottiRecordView'
+import { pegolottiSelectedSupplierId } from './pegolotti-record-filters'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
 import {
   PegolottiMaintenanceControls,
@@ -199,7 +200,7 @@ export function PegolottiLogs({
             onChange={(value) =>
               setFilters({
                 ...filters,
-                supplierId: isPegolottiLiveSupplierId(value) ? value : undefined,
+                supplierId: pegolottiSelectedSupplierId(value),
                 offset: 0
               })
             }
