@@ -55,7 +55,7 @@ jobs:
 
       - name: Check global quality and debt limits
         run: |
-          pnpm lint --maxWorkers=2
+          /usr/bin/time -v pnpm lint --maxWorkers=2 --timings
           pnpm check:ratchets
 
       - name: Check Pegolotti business and interface contracts
