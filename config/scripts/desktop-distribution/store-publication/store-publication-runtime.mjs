@@ -64,7 +64,8 @@ export async function readCaptureSpec(path) {
     const preview = await verifyPublicationPreview({
       root: repository,
       outputDirectory: spec.compiledOutputDirectory,
-      sourceCommit: spec.sourceCommit
+      sourceCommit: spec.sourceCommit,
+      architecture: spec.architecture
     })
     assert.equal(spec.previewPackageRoot, preview.packageRoot)
     assert.equal(spec.mainEntry, preview.mainEntry)

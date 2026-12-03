@@ -29,6 +29,7 @@ export async function inspectPublicationRuntime(application, spec, ownership) {
         throw new Error('Background launch is required')
       }
       let mainEntry
+      let nativeSecurity
       if (spec.runtimeKind === 'compiled-store-preview') {
         mainEntry = spec.mainEntry
         const metadata = JSON.parse(
@@ -50,7 +51,10 @@ export async function inspectPublicationRuntime(application, spec, ownership) {
           owner.packageRoot !== spec.previewPackageRoot ||
           owner.packageSha256 !== packageHash ||
           packageHash !== spec.previewProof.packageSha256 ||
-          JSON.stringify(owner.resourceFiles) !== JSON.stringify(spec.previewProof.resourceFiles)
+          JSON.stringify(owner.resourceFiles) !== JSON.stringify(spec.previewProof.resourceFiles) ||
+          JSON.stringify(owner.nativeFiles) !== JSON.stringify(spec.previewProof.nativeFiles) ||
+          owner.nativePackageDirectory !== spec.previewProof.nativePackageDirectory ||
+          owner.architecture !== spec.architecture
         ) {
           throw new Error('The running preview package or its resource inventory changed')
         }
@@ -63,6 +67,63 @@ export async function inspectPublicationRuntime(application, spec, ownership) {
           ) {
             throw new Error('A running preview resource differs from its owned copy')
           }
+        }
+        const nativeFiles = spec.previewProof.nativeFiles
+        const nativePaths = Object.keys(nativeFiles)
+          .map((file) => {
+            const nativePath = path.join(app.getAppPath(), file)
+            const entry = fs.lstatSync(nativePath)
+            if (
+              !entry.isFile() ||
+              entry.isSymbolicLink() ||
+              crypto.createHash('sha256').update(fs.readFileSync(nativePath)).digest('hex') !==
+                nativeFiles[file]
+            ) {
+              throw new Error('A running preview native file differs from its owned copy')
+            }
+            return file.endsWith('.node') ? fs.realpathSync(nativePath) : null
+          })
+          .filter(Boolean)
+        const nativeNames = new Set(nativePaths.map((file) => path.basename(file)))
+        const nodeRequire = process.getBuiltinModule('module').createRequire(mainEntry)
+        const wrapperPath = fs.realpathSync(
+          path.join(app.getAppPath(), spec.previewProof.nativePackageDirectory, 'index.js')
+        )
+        const wrapperModule = nodeRequire.resolve('@orca/windows-security')
+        const resolvedWrapper = fs.realpathSync(wrapperModule)
+        const startupWrapper = nodeRequire.cache[wrapperModule] ? wrapperModule : null
+        if (resolvedWrapper !== wrapperPath || !startupWrapper) {
+          throw new Error('Windows startup did not use the owned preview security package')
+        }
+        const startupNative = Object.keys(nodeRequire.cache).find(
+          (file) =>
+            nativeNames.has(path.basename(file)) && nativePaths.includes(fs.realpathSync(file))
+        )
+        if (!startupNative) {
+          throw new Error('Windows startup did not load the owned preview security addon')
+        }
+        const security = nodeRequire(startupWrapper)
+        const sid = security.currentUserSid()
+        if (
+          typeof sid !== 'string' ||
+          !/^S-1-\d+(?:-\d+)+$/.test(sid) ||
+          typeof security.hasNativeExport !== 'function' ||
+          !security.hasNativeExport('clearStdHandleInheritance') ||
+          !security.hasNativeExport('spawnDetachedIsolated') ||
+          !security.hasNativeExport('isolatedSpawnBreaksAwayFromJob')
+        ) {
+          throw new Error('The preview security addon is unavailable or stale')
+        }
+        const relativeNative = path
+          .relative(app.getAppPath(), fs.realpathSync(startupNative))
+          .split(path.sep)
+          .join('/')
+        nativeSecurity = {
+          loaded: true,
+          wrapperLoaded: true,
+          userSidFormatValid: true,
+          file: relativeNative,
+          sha256: nativeFiles[relativeNative]
         }
       } else {
         const metadata = JSON.parse(
@@ -144,6 +205,7 @@ export async function inspectPublicationRuntime(application, spec, ownership) {
         windowsStore: process.windowsStore === true,
         architecture: process.arch,
         platform: process.platform,
+        nativeSecurity,
         proofs
       }
     },

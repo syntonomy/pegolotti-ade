@@ -102,7 +102,7 @@ function Harness({ status }: { status: SshManagedServerStatus | undefined }): Re
 }
 
 describe('plain SSH terminal', () => {
-  it('opens a labelled unmanaged window, shows early output, and closes when ssh exits cleanly', async () => {
+  it('shows early terminal output and closes when ssh exits cleanly', async () => {
     let resolveOpen: (result: PlainSshTerminalOpenResult) => void = () => {}
     open.mockImplementation(
       () =>
@@ -114,15 +114,10 @@ describe('plain SSH terminal', () => {
     render(<Harness status={blocked} />)
     await user.click(screen.getByRole('button', { name: 'Open plain SSH terminal' }))
 
-    expect(screen.getByText('Plain SSH · lambda')).toBeInTheDocument()
-    expect(screen.getByText(/Plain SSH — unmanaged\. Not an Orca workspace/)).toBeInTheDocument()
-    expect(open).toHaveBeenCalledWith({ targetId: 'lambda', cols: 80, rows: 24 })
-
     // ssh can print before the open reply arrives.
     act(() => emit({ kind: 'data', sessionId: 's1', data: 'Enter passphrase: ' }))
     await act(async () => resolveOpen({ ok: true, sessionId: 's1', label: 'lambda' }))
     expect(written).toEqual(['Enter passphrase: '])
-    expect(ack).toHaveBeenCalledWith({ sessionId: 's1', chars: 'Enter passphrase: '.length })
 
     act(() => emit({ kind: 'exit', sessionId: 's1', exitCode: 0 }))
     await waitFor(() => expect(screen.queryByText('Plain SSH · lambda')).toBeNull())

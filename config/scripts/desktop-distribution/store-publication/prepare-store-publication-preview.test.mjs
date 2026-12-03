@@ -32,6 +32,26 @@ async function compiledPreview() {
     '{"name":"Pegolotti ADE","packageName":"pegolotti-ade"}'
   )
   await writeFile(join(root, 'resources/plugins/launch/index.json'), '{"plugins":[]}')
+  await mkdir(join(root, 'native/windows-security/build/Release'), { recursive: true })
+  await writeFile(
+    join(root, 'native/windows-security/package.json'),
+    '{"name":"@orca/windows-security","main":"index.js"}'
+  )
+  await writeFile(
+    join(root, 'native/windows-security/index.js'),
+    'module.exports = { fixture: true }\n'
+  )
+  await writeFile(join(root, 'native/windows-security/LICENSE'), 'Native package fixture license\n')
+  const native = Buffer.alloc(96)
+  native.write('MZ', 0)
+  native.writeUInt32LE(64, 60)
+  native.write('PE\0\0', 64)
+  native.writeUInt16LE(0x8664, 68)
+  native.write('preview-native-fixture', 72)
+  await writeFile(
+    join(root, 'native/windows-security/build/Release/orca_windows_security.node'),
+    native
+  )
   prepareDistributionCliResources({ root, outputDirectory })
   for (const target of ['main', 'preload', 'renderer', 'cli', 'shared']) {
     const directory = join(outputDirectory, target)
@@ -45,7 +65,7 @@ async function compiledPreview() {
       files: ['index.js']
     })
   }
-  return { root, outputDirectory, sourceCommit }
+  return { root, outputDirectory, sourceCommit, architecture: 'x64', nativeFixture: native }
 }
 
 it('refuses changed resources, added files and stale ownership before reusing a preview', async () => {
@@ -83,4 +103,49 @@ it('preserves an existing unowned package', async () => {
   await writeFile(packagePath, 'unique unowned data')
   await expect(preparePublicationPreview(options)).rejects.toThrow('unowned preview package root')
   expect(await readFile(packagePath, 'utf8')).toBe('unique unowned data')
+})
+
+it('preserves and seals the native package wrapper, binary and license', async () => {
+  const options = await compiledPreview()
+  const preview = await preparePublicationPreview(options)
+  for (const [file, source] of Object.entries({
+    'node_modules/@orca/windows-security/index.js': Buffer.from(
+      'module.exports = { fixture: true }\n'
+    ),
+    'node_modules/@orca/windows-security/build/Release/orca_windows_security.node':
+      options.nativeFixture,
+    'node_modules/@orca/windows-security/LICENSE': Buffer.from('Native package fixture license\n')
+  })) {
+    const destination = join(preview.packageRoot, file)
+    expect(await readFile(destination)).toEqual(source)
+    await rm(destination)
+    await expect(verifyPublicationPreview(options)).rejects.toThrow()
+    await writeFile(destination, source)
+    const altered = Buffer.from(source)
+    altered[altered.length - 1] ^= 1
+    await writeFile(destination, altered)
+    await expect(verifyPublicationPreview(options)).rejects.toThrow()
+    await writeFile(destination, source)
+    await expect(verifyPublicationPreview(options)).resolves.toMatchObject({ architecture: 'x64' })
+  }
+})
+
+it('refuses an unavailable or wrong-architecture native source before claiming a preview', async () => {
+  const options = await compiledPreview()
+  const source = join(
+    options.root,
+    'native/windows-security/build/Release/orca_windows_security.node'
+  )
+  const bytes = await readFile(source)
+  await rm(source)
+  await expect(preparePublicationPreview(options)).rejects.toThrow()
+  await expect(readFile(join(options.outputDirectory, '../package.json'))).rejects.toMatchObject({
+    code: 'ENOENT'
+  })
+  bytes.writeUInt16LE(0xaa64, 68)
+  await writeFile(source, bytes)
+  await expect(preparePublicationPreview(options)).rejects.toThrow()
+  await expect(readFile(join(options.outputDirectory, '../package.json'))).rejects.toMatchObject({
+    code: 'ENOENT'
+  })
 })

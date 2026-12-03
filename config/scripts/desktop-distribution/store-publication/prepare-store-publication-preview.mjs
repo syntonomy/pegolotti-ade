@@ -4,16 +4,23 @@ import { copyFile, lstat, mkdir, readFile, readdir, realpath, writeFile } from '
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { constants } from 'node:fs'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 const { distributionOutputDirectory, verifyDistributionBuildProofs } = createRequire(
   import.meta.url
 )('../../../pegolotti-distribution-build.cjs')
+const { PE_MACHINE, readPeMachine } = createRequire(import.meta.url)(
+  '../../native-build/windows/windows-pe-machine.cjs'
+)
 const repository = fileURLToPath(new URL('../../../../', import.meta.url))
 const channel = 'microsoft-store'
 const ownerName = '.pegolotti-store-preview-owner.json'
 const resourceDirectory = 'resources/plugins'
 const productFile = 'resources/pegolotti/product.json'
+const nativePackageSource = 'native/windows-security'
+const nativePackageDirectory = 'node_modules/@orca/windows-security'
+const nativeBinary = 'build/Release/orca_windows_security.node'
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const readJson = async (path) => JSON.parse(await readFile(path, 'utf8'))
 
@@ -42,13 +49,42 @@ async function resourceInventory(root, directory = resourceDirectory) {
 async function previewInputs({
   root = repository,
   outputDirectory = distributionOutputDirectory(root, channel),
-  sourceCommit
+  sourceCommit,
+  architecture = process.arch
 } = {}) {
   root = await realpath(root)
   outputDirectory = await realpath(outputDirectory)
   assert.equal(outputDirectory, distributionOutputDirectory(root, channel))
   verifyDistributionBuildProofs({ root, outputDirectory, channel, sourceCommit })
   const packageRoot = await realpath(dirname(outputDirectory))
+  assert(['x64', 'arm64'].includes(architecture), 'Unsupported preview native architecture')
+  const sourceDirectory = join(root, nativePackageSource)
+  const licenseFiles = (await readdir(sourceDirectory)).filter((file) =>
+    /^(?:licen[cs]e|copying|notice)(?:[.-].*)?$/i.test(file)
+  )
+  const nativeSources = {}
+  const nativeFiles = {}
+  for (const file of ['package.json', 'index.js', nativeBinary, ...licenseFiles]) {
+    const source = join(sourceDirectory, file)
+    const entry = await lstat(source)
+    assert(
+      entry.isFile() && !entry.isSymbolicLink(),
+      'Preview native sources must be regular files'
+    )
+    assert.equal(
+      await realpath(source),
+      source,
+      'Preview native sources must stay inside the checkout'
+    )
+    const target = `${nativePackageDirectory}/${file}`
+    nativeSources[target] = source
+    nativeFiles[target] = hash(await readFile(source))
+  }
+  assert.equal(
+    readPeMachine(join(sourceDirectory, nativeBinary)),
+    PE_MACHINE[architecture],
+    'Preview native source architecture differs'
+  )
   const [sourcePackage, product, mainProof] = await Promise.all([
     readJson(join(root, 'package.json')),
     readJson(join(root, productFile)),
@@ -78,6 +114,10 @@ async function previewInputs({
     packageRoot,
     packageText,
     files,
+    nativeSources,
+    nativePackageDirectory,
+    nativeFiles,
+    architecture,
     sourceCommit: mainProof.sourceCommit,
     version: sourcePackage.version,
     mainEntry: join(outputDirectory, 'main/index.js'),
@@ -97,18 +137,49 @@ export async function verifyPublicationPreview(options) {
     'sourceCommit',
     'version',
     'mainEntry',
-    'packageSha256'
+    'packageSha256',
+    'architecture',
+    'nativePackageDirectory'
   ]) {
     assert.equal(owner[key], inputs[key], `The preview ownership differs: ${key}`)
   }
   assert.equal(owner.channel, channel)
   assert.equal(await readFile(join(inputs.packageRoot, 'package.json'), 'utf8'), inputs.packageText)
   assert.deepEqual(owner.resourceFiles, inputs.files, 'The preview source resources changed')
+  assert.deepEqual(owner.nativeFiles, inputs.nativeFiles, 'The preview source native files changed')
   const actual = {
     [productFile]: hash(await readFile(join(inputs.packageRoot, productFile))),
     ...(await resourceInventory(inputs.packageRoot))
   }
   assert.deepEqual(actual, inputs.files, 'The preview runtime resources changed')
+  assert.equal(
+    await realpath(join(inputs.packageRoot, nativePackageDirectory)),
+    join(inputs.packageRoot, nativePackageDirectory),
+    'Preview native package escaped its owner'
+  )
+  assert.deepEqual(
+    await resourceInventory(inputs.packageRoot, nativePackageDirectory),
+    inputs.nativeFiles,
+    'The preview runtime native files changed'
+  )
+  for (const [file, digest] of Object.entries(inputs.nativeFiles)) {
+    const nativePath = join(inputs.packageRoot, file)
+    const entry = await lstat(nativePath)
+    assert(entry.isFile() && !entry.isSymbolicLink(), 'Preview native files must be regular files')
+    assert.equal(await realpath(nativePath), nativePath, 'Preview native path escaped its owner')
+    assert.equal(
+      hash(await readFile(nativePath)),
+      digest,
+      'The preview runtime native files changed'
+    )
+    if (file.endsWith('.node')) {
+      assert.equal(
+        readPeMachine(nativePath),
+        PE_MACHINE[inputs.architecture],
+        'The preview runtime native architecture differs'
+      )
+    }
+  }
   assert.equal(
     await realpath(inputs.mainEntry),
     await realpath(join(inputs.packageRoot, 'out/main/index.js'))
@@ -120,6 +191,9 @@ export async function verifyPublicationPreview(options) {
     sourceCommit: inputs.sourceCommit,
     version: inputs.version,
     resourceFiles: inputs.files,
+    nativeFiles: inputs.nativeFiles,
+    nativePackageDirectory,
+    architecture: inputs.architecture,
     packageSha256: inputs.packageSha256
   }
 }
@@ -154,13 +228,26 @@ export async function preparePublicationPreview(options) {
     mainEntry: inputs.mainEntry,
     packageSha256: inputs.packageSha256,
     resourceFiles: inputs.files,
-    cleanupScope: ['package.json', ownerName, resourceDirectory],
+    nativeFiles: inputs.nativeFiles,
+    nativePackageDirectory,
+    architecture: inputs.architecture,
+    cleanupScope: ['package.json', ownerName, resourceDirectory, nativePackageDirectory],
     note: 'Development preview only. No AppX identity, Store installation or final-package qualification.'
   }
   await writeFile(inputs.ownerPath, `${JSON.stringify(owner, null, 2)}\n`, {
     flag: 'wx',
     mode: 0o600
   })
+  for (const [file, source] of Object.entries(inputs.nativeSources)) {
+    const destination = join(inputs.packageRoot, file)
+    await mkdir(dirname(destination), { recursive: true, mode: 0o700 })
+    assert.equal(
+      await realpath(dirname(destination)),
+      dirname(destination),
+      'Preview native destination escaped its owner'
+    )
+    await copyFile(source, destination, constants.COPYFILE_EXCL)
+  }
   for (const file of Object.keys(inputs.files).filter((file) =>
     file.startsWith(`${resourceDirectory}/`)
   )) {
