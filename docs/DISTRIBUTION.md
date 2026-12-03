@@ -37,6 +37,8 @@ Le module `config/pegolotti-distribution-build.cjs` centralise les chemins et le
 
 Les sorties finales Apple restent dans `.build/pegolotti-mas.noindex/`, et Microsoft dans `.build/pegolotti-microsoft-store.noindex/`. Les sorties de développement et les paquets finaux ne constituent pas une sauvegarde des données du restaurant.
 
+Sur macOS, les commandes directes `build:mac`, `build:mac:release` et `build:unpack` placent leurs paquets dans `.build/pegolotti-macos-direct.noindex/` par défaut, afin que Spotlight ne découvre pas les applications temporaires. Fournir ce chemin avec `--dir` aux outils de vérification et de publication. Windows et Linux conservent leur sortie directe `dist/` ; les dossiers des Stores restent distincts.
+
 ## Identités et signatures
 
 Les identifiants publics existants sont centralisés dans `resources/pegolotti/product.json`. Conserver les identifiants persistants lors d’une évolution d’interface. Une éventuelle installation simultanée de deux éditions demande une décision explicite sur leurs noms, protocoles et profils.
@@ -79,7 +81,7 @@ Pour la distribution depuis le site Pegolotti, référencer les paquets directs 
 
 Apple Store utilise App Store Connect et Microsoft Store utilise Partner Center. Les commandes de compilation ne soumettent ni ne publient une application. Compléter les captures, la confidentialité, l’IA, l’âge, les territoires et les informations de revue dans chaque fiche. Les mises à jour Store passent par une nouvelle soumission du paquet de ce canal.
 
-Le paquet Apple `1.4.266` préparé avant cette organisation reste un candidat antérieur, pas une preuve de recette des sources modifiées ensuite. Une nouvelle compilation et sa recette sont nécessaires avant la soumission de ces sources.
+Un paquet préparé avant une modification des sources ne qualifie pas les sources suivantes. Recompiler et refaire la recette du canal concerné avant sa soumission, en conservant la preuve du commit et du paquet effectivement vérifiés.
 
 Les branches `codex/<sujet>` sont temporaires. Après intégration et validation sur `main`, supprimer celles dont les commits sont déjà intégrés. Les tags gardent la provenance des livraisons. Ne pas maintenir de branche permanente « Windows », « Mac » ou « Lite ».
 
