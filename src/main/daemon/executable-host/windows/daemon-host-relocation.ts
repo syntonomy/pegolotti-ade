@@ -1,7 +1,17 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { daemonHostBuildMatchesSource } from './daemon-host-build-record'
+import {
+  currentBuildFingerprint,
+  daemonHostSourceContext,
+  daemonHostSources,
+  getDaemonHostRootDir,
+  isPackagedElectronWin32,
+  type RelocatedDaemonHost
+} from './daemon-host-source-identity'
+export { getDaemonHostRootDir } from './daemon-host-source-identity'
+export type { RelocatedDaemonHost } from './daemon-host-source-identity'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
-import { join, win32 as winPath } from 'node:path'
-import desktopProduct from '../../../../../resources/pegolotti/product.json'
+import { join } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import {
   buildDaemonHostManifest,
@@ -15,7 +25,6 @@ import {
 import {
   collectDaemonHostBuildInventory,
   daemonHostBuildInventoryMatches,
-  daemonHostBuildRuntimeMatches,
   readDaemonHostBuildMarker,
   writeDaemonHostBuildMarker
 } from './daemon-host-build-inventory'
@@ -34,41 +43,6 @@ import {
 
 // Copy the Electron runtime outside NSIS's install-directory kill zone; failures fall back to the install runtime.
 
-export type RelocatedDaemonHost = {
-  execPath: string
-  entryPath: string
-}
-
-const HOST_SUBDIR = 'daemon-host'
-const observedBuilds = new Map<string, { fingerprint: string; entrySourcePath: string }>()
-
-function observedBuildKey(sources: Pick<DaemonHostSources, 'execPath' | 'resourcesPath'>): string {
-  return JSON.stringify([
-    getAppEnvironment().getVersion(),
-    sources.execPath,
-    sources.resourcesPath,
-    process.versions.electron ?? `node-${process.versions.node}`,
-    process.arch
-  ])
-}
-
-function currentBuildFingerprint(
-  sources: DaemonHostSources,
-  sourceFingerprint: string | null
-): string | null {
-  const key = observedBuildKey(sources)
-  if (sourceFingerprint !== null) {
-    observedBuilds.set(key, {
-      fingerprint: sourceFingerprint,
-      entrySourcePath: sources.entrySourcePath
-    })
-    return sourceFingerprint
-  }
-  // Reuse the observed fingerprint after source removal; app version alone cannot select a build.
-  const observed = observedBuilds.get(key)
-  return observed?.entrySourcePath === sources.entrySourcePath ? observed.fingerprint : null
-}
-
 // Match getDaemonEntryPath() so relocation copies the same entry the install runtime would fork.
 function resolveEntrySourcePath(resourcesPath: string, observedEntryPath?: string): string {
   const unpackedRoot = join(resourcesPath, 'app.asar.unpacked')
@@ -80,36 +54,16 @@ function resolveEntrySourcePath(resourcesPath: string, observedEntryPath?: strin
   return existsSync(nested) ? nested : (observedEntryPath ?? nested)
 }
 
-/** orcad is packaged plain Node; require an Electron asar root before attempting relocation. */
-function isPackagedElectronWin32(): boolean {
-  const environment = getAppEnvironment()
-  return (
-    process.platform === 'win32' &&
-    environment.isPackaged() &&
-    environment.getAppPath().includes('app.asar')
-  )
-}
-
 function collectDaemonHostSources(): DaemonHostSources | null {
-  if (!isPackagedElectronWin32()) {
+  const context = daemonHostSourceContext()
+  if (!context) {
     return null
   }
-  const resourcesPath = process.resourcesPath
-  if (typeof resourcesPath !== 'string' || resourcesPath.length === 0) {
-    return null
-  }
-  const execPath = process.execPath
-  const appDir = winPath.dirname(execPath)
-  const observed = observedBuilds.get(observedBuildKey({ execPath, resourcesPath }))
-  const entrySourcePath = resolveEntrySourcePath(resourcesPath, observed?.entrySourcePath)
-  return {
-    appDir,
-    execPath,
-    resourcesPath,
-    entrySourcePath,
-    entryRelPath: toPosixRelative(appDir, entrySourcePath),
-    windowsProcessTreeDir: join(resourcesPath, 'node_modules', '@vscode', 'windows-process-tree')
-  }
+  return daemonHostSources(
+    context.execPath,
+    context.resourcesPath,
+    resolveEntrySourcePath(context.resourcesPath, context.observedEntryPath)
+  )
 }
 
 function processTreeRelDir(sources: DaemonHostSources): string {
@@ -120,30 +74,6 @@ function missingProcessTreeFiles(packageDir: string): boolean {
   return WINDOWS_PROCESS_TREE_REQUIRED.some(
     (relative) => !existsSync(join(packageDir, ...relative.split('/')))
   )
-}
-
-// Keep profile roots separate from legacy pruners; this profile cannot prove another profile's daemon dead.
-const PROFILE_HOST_SUBDIR = 'daemon-host-profiles'
-
-// Profiles share LOCALAPPDATA but have independent PID evidence, so each owns a separate mirror root.
-function userDataProfileKey(userDataPath: string): string {
-  const normalized = winPath.resolve(userDataPath).toLowerCase()
-  return createHash('sha256').update(normalized).digest('hex').slice(0, 16)
-}
-
-/** This profile's mirror root; the only tree its prune may reclaim. */
-export function getDaemonHostRootDir(): string {
-  const userDataPath = getAppEnvironment().getPath('userData')
-  const localAppData = process.env.LOCALAPPDATA
-  if (typeof localAppData === 'string' && localAppData.length > 0) {
-    return join(
-      localAppData,
-      desktopProduct.windowsExecutable,
-      PROFILE_HOST_SUBDIR,
-      userDataProfileKey(userDataPath)
-    )
-  }
-  return join(userDataPath, HOST_SUBDIR)
 }
 
 /** Require matching runtime and code inventory; app version alone cannot identify same-version builds. */
@@ -186,10 +116,7 @@ function findRelocatedDaemonHost(
   for (const { dest, marker } of candidates) {
     if (
       !marker ||
-      !daemonHostFitsPathBudget(sources, dest) ||
-      marker.version !== version ||
-      !daemonHostBuildRuntimeMatches(marker, sources) ||
-      marker.fingerprint !== fingerprint ||
+      !daemonHostBuildMatchesSource(marker, sources, dest, version, fingerprint) ||
       !daemonHostBuildInventoryMatches(dest, marker)
     ) {
       continue

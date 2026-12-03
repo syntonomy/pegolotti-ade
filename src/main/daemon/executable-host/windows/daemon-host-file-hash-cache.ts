@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFile, stat } from 'node:fs/promises'
 import { readFileSync, statSync } from 'node:fs'
 import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 
@@ -19,6 +20,23 @@ export function hashDaemonHostFile(path: string): string {
   const sha256 = createHash('sha256').update(readFileSync(path)).digest('hex')
   // Only cache bytes proven stable across the read; a concurrent write leaves the entry absent.
   if (statSignature(path) === before) {
+    cachedHashes.set(path, { signature: before, sha256 })
+  } else {
+    cachedHashes.delete(path)
+  }
+  return sha256
+}
+
+export async function hashDaemonHostFileAsync(path: string): Promise<string> {
+  const before = fileStatSignature(await stat(path, { bigint: true }))
+  const cached = cachedHashes.get(path)
+  if (cached?.signature === before) {
+    return cached.sha256
+  }
+  const sha256 = createHash('sha256')
+    .update(await readFile(path))
+    .digest('hex')
+  if (fileStatSignature(await stat(path, { bigint: true })) === before) {
     cachedHashes.set(path, { signature: before, sha256 })
   } else {
     cachedHashes.delete(path)

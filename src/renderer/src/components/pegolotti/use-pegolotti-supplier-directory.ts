@@ -30,7 +30,7 @@ export function usePegolottiSupplierDirectoryState(api?: Api) {
     let active = true
     let generation = 0
     const refresh = () => {
-      const current = ++generation
+      const current = (generation += 1)
       void api
         .supplierDirectory?.()
         .then((items) => {

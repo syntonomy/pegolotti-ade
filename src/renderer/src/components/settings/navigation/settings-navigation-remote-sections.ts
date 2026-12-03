@@ -58,8 +58,14 @@ export function buildRemoteSettingsSections(
       id: 'servers',
       title: t('auto.hooks.useSettingsNavigationMetadata.de0c2907a1', 'Remote Orca Servers'),
       description: isWebClient
-        ? 'Connect this browser to a saved remote server.'
-        : 'Connect to a server on another computer and work on it from here.',
+        ? translate(
+            'pegolotti.settings.82738996eb29',
+            'Connect this browser to a saved remote server.'
+          )
+        : translate(
+            'pegolotti.settings.d25af4963de8',
+            'Connect to a server on another computer and work on it from here.'
+          ),
       icon: Server,
       searchEntries: [runtimeEnvironmentsSearchEntry],
       group: 'remote'

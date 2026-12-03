@@ -9,6 +9,7 @@ import { countOrderLinesToReview, PegolottiOrders } from './PegolottiOrders'
 import { RecordSelect } from './PegolottiRecordView'
 import { pegolottiRecordSearch } from './pegolotti-record-filters'
 import { formatPegolottiDateRange } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 const pageSize = 30
 const origins = [
@@ -29,6 +30,7 @@ export function PegolottiOrdersView({
   initialOrderId?: string
   initialScreenFilters?: PegolottiAssistantViewFilters
 }): React.JSX.Element {
+  const t = useTranslate()
   const searchId = useId()
   const [supplier, setSupplier] = useState<string>(initialSupplier ?? 'all')
   const [query, setQuery] = useState(initialScreenFilters?.query ?? '')
@@ -79,7 +81,7 @@ export function PegolottiOrdersView({
       <div className="grid items-end gap-3 rounded-xl border border-border bg-card p-4 @xl/pego:grid-cols-[minmax(14rem,1fr)_minmax(10rem,15rem)_minmax(10rem,16rem)]">
         <div className="min-w-0 space-y-1.5">
           <label htmlFor={searchId} className="text-xs text-muted-foreground">
-            Rechercher
+            {t('pegolotti.orders.34e12b77437b', 'Search')}
           </label>
           <div className="relative">
             <Search
@@ -90,7 +92,7 @@ export function PegolottiOrdersView({
               id={searchId}
               type="search"
               value={query}
-              placeholder="Numéro de commande ou article"
+              placeholder={t('pegolotti.orders.0727f84a54cb', 'Order number or item')}
               className="pl-9"
               onChange={(event) => {
                 setQuery(event.target.value)
@@ -100,7 +102,7 @@ export function PegolottiOrdersView({
           </div>
         </div>
         <RecordSelect
-          label="Fournisseur"
+          label={t('pegolotti.orders.d3b30885f7fc', 'Supplier')}
           value={supplier}
           options={[['all', 'Tous les fournisseurs'], ...Array.from(supplierNames)]}
           onChange={(selected) => {
@@ -109,7 +111,7 @@ export function PegolottiOrdersView({
           }}
         />
         <RecordSelect
-          label="Source"
+          label={t('pegolotti.orders.88ac6500c0bc', 'Source')}
           value={origin}
           options={origins}
           onChange={(selected) => {
@@ -128,15 +130,20 @@ export function PegolottiOrdersView({
               setVisibleCount(pageSize)
             }}
           >
-            Articles à rapprocher · {ordersToReview.length.toLocaleString('fr-FR')}{' '}
-            {ordersToReview.length === 1 ? 'commande' : 'commandes'}
+            {t('pegolotti.orders.6fe12eec9b6d', 'Items to match ·')}{' '}
+            {ordersToReview.length.toLocaleString('fr-FR')}{' '}
+            {ordersToReview.length === 1
+              ? t('pegolotti.orders.ef13cbde638c', 'order')
+              : t('pegolotti.orders.54ba6d3de933', 'orders')}
           </Button>
           {period && (
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              aria-label={`Effacer la période ${period}`}
+              aria-label={t('pegolotti.orders.11f9b1a5d379', 'Clear period {{value0}}', {
+                value0: period
+              })}
               onClick={() => {
                 setDateRange({ from: undefined, to: undefined })
                 setVisibleCount(pageSize)
@@ -151,26 +158,31 @@ export function PegolottiOrdersView({
               variant="secondary"
               size="sm"
               className="max-w-full"
-              aria-label={`Effacer le numéro exact ${number}`}
+              aria-label={t('pegolotti.orders.7fd7365c6cc5', 'Clear exact number {{value0}}', {
+                value0: number
+              })}
               onClick={() => {
                 setNumber(undefined)
                 setVisibleCount(pageSize)
               }}
             >
-              <span className="min-w-0 truncate">N° {number}</span> <X aria-hidden="true" />
+              <span className="min-w-0 truncate">
+                {t('pegolotti.orders.58d69707ba5e', 'No.')} {number}
+              </span>{' '}
+              <X aria-hidden="true" />
             </Button>
           )}
         </div>
       </div>
       {missingFocusedOrder && (
         <p role="status" className="text-sm text-muted-foreground">
-          Cette commande n’est plus disponible dans ce profil.
+          {t('pegolotti.orders.e3846ccbfd7e', 'This order is no longer available in this profile.')}
         </p>
       )}
       {filteredOut ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <p role="status" className="text-sm text-muted-foreground">
-            Aucune commande ne correspond à ces filtres.
+            {t('pegolotti.orders.26f1eebbefa8', 'No orders match these filters.')}
           </p>
           <Button
             size="sm"
@@ -185,14 +197,16 @@ export function PegolottiOrdersView({
               setVisibleCount(pageSize)
             }}
           >
-            Effacer les filtres
+            {t('pegolotti.orders.8c9a509c4672', 'Clear filters')}
           </Button>
         </div>
       ) : (
         <>
           <p role="status" className="text-xs text-muted-foreground">
             {filtered.length.toLocaleString('fr-FR')}{' '}
-            {filtered.length === 1 ? 'commande' : 'commandes'}
+            {filtered.length === 1
+              ? t('pegolotti.orders.ef13cbde638c', 'order')
+              : t('pegolotti.orders.54ba6d3de933', 'orders')}
           </p>
           <PegolottiOrders
             orders={visibleOrders}

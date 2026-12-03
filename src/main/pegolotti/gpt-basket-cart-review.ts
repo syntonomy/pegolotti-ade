@@ -9,7 +9,7 @@ import {
   basketCartDispatchLines,
   type BasketCartApplicationStore,
   type SavedBasketCartPlan
-} from './basket-cart-application-store'
+} from './basket-cart-plan'
 import { findPegolottiDispatchCartLine, pegolottiBasketCartTargets } from './gpt-basket-cart-lines'
 import type { PegolottiService } from './index'
 import type { SupplierCommerce } from './supplier-commerce'
@@ -30,13 +30,17 @@ export function pegolottiCartFingerprint({ cart, accountProof }: CartReviewEvide
 type ReviewDependencies = {
   commerce: Pick<SupplierCommerce, 'readCartEvidence'>
   supplierName: (supplierId: PegolottiLiveSupplierId) => string
-  pending: BasketCartApplicationStore['pending']
-  isActive: () => boolean
+  pending: (
+    target: Parameters<BasketCartApplicationStore['pending']>[0]
+  ) =>
+    | ReturnType<BasketCartApplicationStore['pending']>
+    | Promise<ReturnType<BasketCartApplicationStore['pending']>>
+  isActive: () => boolean | Promise<boolean>
 }
 
 type Target = ReturnType<typeof pegolottiBasketCartTargets>[number]
 
-function reviewTarget(
+async function reviewTarget(
   cart: PegolottiSupplierCart,
   target: Target,
   offer: Pick<PegolottiCatalogueProduct, 'variant'> | undefined,
@@ -55,7 +59,7 @@ function reviewTarget(
       issue: `La quantité déjà vérifiée de « ${target.name} » a changé. Recalcule la préparation.`
     }
   }
-  const prior = pending(target)
+  const prior = await pending(target)
   if (prior && currentPacks !== prior.packs) {
     return {
       currentPacks,
@@ -73,7 +77,7 @@ export type BasketCartReviewReading = {
 export function readPegolottiBasketCartPlan(
   service: PegolottiService,
   plan: SavedBasketCartPlan,
-  isActive: () => boolean
+  isActive: () => boolean | Promise<boolean>
 ): Promise<BasketCartReviewReading> {
   return readPegolottiBasketCartReview(plan, {
     commerce: service.commerce,
@@ -96,33 +100,36 @@ export async function readPegolottiBasketCartReview(
   const observed = await Promise.all(
     [...groups].map(async ([supplierId, group]) => {
       const reading = await commerce.readCartEvidence(supplierId).catch(() => null)
-      const evidence = isActive() ? reading : null
+      const evidence = (await isActive()) ? reading : null
       let issue = evidence
         ? undefined
         : 'Le panier est indisponible. Vérifie la connexion au portail.'
-      const targets = group.map((target) => {
-        const offer = plan.offers.find(
-          ({ product }) =>
-            product.supplierId === supplierId && product.id === target.supplierProductId
-        )?.product
-        const confirmed =
-          plan.application?.confirmed.some(
-            (item) =>
-              item.supplierId === target.supplierId &&
-              item.supplierProductId === target.supplierProductId
-          ) ?? false
-        const shown = evidence && reviewTarget(evidence.cart, target, offer, pending, confirmed)
-        issue ??= shown?.issue
-        return {
-          name: target.name,
-          supplierProductId: target.supplierProductId,
-          reference: offer?.reference,
-          currentPacks: shown?.currentPacks ?? null,
-          plannedPacks: target.packs,
-          variant: offer?.variant,
-          ...(shown?.issue && { issue: shown.issue })
-        }
-      })
+      const targets = await Promise.all(
+        group.map(async (target) => {
+          const offer = plan.offers.find(
+            ({ product }) =>
+              product.supplierId === supplierId && product.id === target.supplierProductId
+          )?.product
+          const confirmed =
+            plan.application?.confirmed.some(
+              (item) =>
+                item.supplierId === target.supplierId &&
+                item.supplierProductId === target.supplierProductId
+            ) ?? false
+          const shown =
+            evidence && (await reviewTarget(evidence.cart, target, offer, pending, confirmed))
+          issue ??= shown?.issue
+          return {
+            name: target.name,
+            supplierProductId: target.supplierProductId,
+            reference: offer?.reference,
+            currentPacks: shown?.currentPacks ?? null,
+            plannedPacks: target.packs,
+            variant: offer?.variant,
+            ...(shown?.issue && { issue: shown.issue })
+          }
+        })
+      )
       return {
         fingerprint: evidence && !issue ? pegolottiCartFingerprint(evidence) : null,
         supplier: {

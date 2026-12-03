@@ -17,8 +17,9 @@ class InProcessWorker<TRequest> {
   private exited = false
 
   constructor(
-    private readonly handle: (request: TRequest) => unknown,
-    private readonly controls: InProcessWorkerControls<TRequest>
+    private readonly handle: (request: TRequest, emit: (message: unknown) => void) => unknown,
+    private readonly controls: InProcessWorkerControls<TRequest>,
+    private readonly defer: (callback: () => void) => unknown
   ) {}
 
   on(event: string, listener: (arg?: unknown) => void): this {
@@ -48,12 +49,14 @@ class InProcessWorker<TRequest> {
     if (this.controls.crashesOn(request)) {
       this.exit(1)
     } else if (!this.controls.hangsOn(request)) {
-      setImmediate(() => {
-        void Promise.resolve(this.handle(request)).then((response) => {
-          if (!this.exited) {
-            this.emit('message', response)
+      this.defer(() => {
+        void Promise.resolve(this.handle(request, (message) => this.emit('message', message))).then(
+          (response) => {
+            if (!this.exited) {
+              this.emit('message', response)
+            }
           }
-        })
+        )
       })
     }
   }
@@ -61,7 +64,7 @@ class InProcessWorker<TRequest> {
   private exit(code: number): void {
     if (!this.exited) {
       this.exited = true
-      setImmediate(() => this.emit('exit', code))
+      this.defer(() => this.emit('exit', code))
     }
   }
 
@@ -72,7 +75,10 @@ class InProcessWorker<TRequest> {
   }
 }
 
-export function inProcessWorker<TRequest>(handle: (request: TRequest) => unknown): {
+export function inProcessWorker<TRequest>(
+  handle: (request: TRequest, emit: (message: unknown) => void) => unknown,
+  defer: (callback: () => void) => unknown = setImmediate
+): {
   factory: WorkerThreadFactory
   controls: InProcessWorkerControls<TRequest>
 } {
@@ -83,7 +89,7 @@ export function inProcessWorker<TRequest>(handle: (request: TRequest) => unknown
   }
   const factory = () => {
     controls.spawned++
-    const worker = new InProcessWorker(handle, controls)
+    const worker = new InProcessWorker(handle, controls, defer)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: InProcessWorker implements every Worker member the request queue's host touches (on/off/removeAllListeners/unref/terminate/postMessage); the rest is never reached.
     return worker as unknown as Worker
   }

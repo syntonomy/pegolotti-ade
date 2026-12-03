@@ -5,6 +5,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { PEGOLOTTI_NAVIGATION_REQUEST } from '@/app-shell/pegolotti-navigation-intent'
 import { useAppStore } from '@/store'
 import { NativeChatPegolottiPriceHistoryCard } from './NativeChatPegolottiPriceHistoryCard'
+import { installFrenchPegolottiUi } from '../../pegolotti/pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 vi.mock('@/components/pegolotti/PegolottiInvoicePreview', () => ({
   PegolottiInvoicePreview: ({ invoice }: { invoice: { page?: number } | null }) =>

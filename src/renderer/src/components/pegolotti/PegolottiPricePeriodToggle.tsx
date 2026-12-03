@@ -4,6 +4,7 @@ import {
   PEGOLOTTI_PRICE_PERIODS,
   type PegolottiPricePeriod
 } from '../../../../shared/pegolotti'
+import { useTranslate } from '@/i18n/use-translate'
 
 const pricePeriods = PEGOLOTTI_PRICE_PERIODS.map(
   (days) => [String(days), days === 'all' ? 'Toutes les dates' : `${days} jours`] as const
@@ -20,6 +21,7 @@ export function PegolottiPricePeriodToggle({
   requestedLabel?: string
   onChange: (value: PegolottiPricePeriodSelection) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const periods = requestedLabel
     ? [...pricePeriods, ['requested', requestedLabel] as const]
     : pricePeriods
@@ -29,7 +31,7 @@ export function PegolottiPricePeriodToggle({
       variant="outline"
       size="sm"
       value={String(value)}
-      aria-label="Période de suivi des prix"
+      aria-label={t('pegolotti.prices.78ffacdc2007', 'Price tracking period')}
       className="max-w-full flex-wrap"
       onValueChange={(selected) => {
         const days = selected === 'all' || selected === 'requested' ? selected : Number(selected)

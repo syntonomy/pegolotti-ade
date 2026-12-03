@@ -1,7 +1,6 @@
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
 import type { SupplierDocumentOperation } from './supplier-adapter'
-import type { SupplierFailureDiagnostic } from './supplier-failure-log'
 
 export type SupplierDocumentRecoveryWait = { kind: 'login' } | { kind: 'until'; retryAt: string }
 
@@ -58,25 +57,4 @@ export function saveSupplierDocumentRecoveryWait(
       runId
     )
   }
-}
-
-export function supplierDocumentRecoveryWait(
-  { code, retryAt }: SupplierFailureDiagnostic,
-  now = Date.now()
-): SupplierDocumentRecoveryWait | null {
-  if (code === 'login-required' || code === 'portal-access-denied') {
-    return { kind: 'login' }
-  }
-  if (
-    code === 'temporary-unavailable' ||
-    code === 'pagination-inconsistent' ||
-    code === 'download-deferred'
-  ) {
-    return {
-      kind: 'until',
-      retryAt:
-        retryAt && Date.parse(retryAt) > now ? retryAt : new Date(now + 5 * 60_000).toISOString()
-    }
-  }
-  return null
 }

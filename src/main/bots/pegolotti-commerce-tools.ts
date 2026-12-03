@@ -92,10 +92,10 @@ export function registerPegolottiCatalogueSearchTool(
     ({ fournisseur, recherche, decalage, limite, produit, filtres }) =>
       read(
         fournisseur,
-        (commerce) => {
+        async (commerce) => {
           const page = produit
-            ? commerce.list(fournisseur, '', 0, 1, produit)
-            : commerce.list(
+            ? await commerce.list(fournisseur, '', 0, 1, produit)
+            : await commerce.list(
                 fournisseur,
                 recherche ?? '',
                 decalage ?? 0,

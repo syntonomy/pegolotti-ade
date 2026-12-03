@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Store } from 'lucide-react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -8,6 +9,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { PegolottiLiveSupplierId, PegolottiSupplier } from '../../../../../shared/pegolotti'
 import type { PegolottiSupplierChatResult } from '../../../../../shared/pegolotti-supplier-chat'
+import { useTranslate } from '@/i18n/use-translate'
 
 type SupplierApi = NonNullable<Window['api']['pegolotti']>
 type ConnectionAction = 'connect' | 'checkConnection'
@@ -22,6 +24,7 @@ export function NativeChatPegolottiConnectionCard({
   supplierId: PegolottiLiveSupplierId
   api: SupplierApi
 }): React.JSX.Element {
+  const t = useTranslate()
   const [supplier, setSupplier] = useState<PegolottiSupplier | null>(null)
   const [pending, setPending] = useState<ConnectionAction>()
   const [error, setError] = useState<string | null>(null)
@@ -57,25 +60,30 @@ export function NativeChatPegolottiConnectionCard({
     inFlight.current = true
     setPending(action)
     setError(null)
-    try {
-      await api[action](supplierId)
-    } catch {
-      if (mounted.current) {
-        setError(
-          action === 'connect'
-            ? `Le portail ${result.supplierName} n’a pas pu être ouvert. Réessayez.`
-            : `La connexion ${result.supplierName} n’a pas pu être vérifiée. Réessayez.`
-        )
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await api[action](supplierId)
+        } catch {
+          if (mounted.current) {
+            setError(
+              action === 'connect'
+                ? `Le portail ${result.supplierName} n’a pas pu être ouvert. Réessayez.`
+                : `La connexion ${result.supplierName} n’a pas pu être vérifiée. Réessayez.`
+            )
+          }
+        }
+      },
+      async () => {
+        if (mounted.current) {
+          await refresh()
+        }
+        inFlight.current = false
+        if (mounted.current) {
+          setPending(undefined)
+        }
       }
-    } finally {
-      if (mounted.current) {
-        await refresh()
-      }
-      inFlight.current = false
-      if (mounted.current) {
-        setPending(undefined)
-      }
-    }
+    )
   }
 
   const status = supplier?.connectionStatus ?? result.connectionStatus
@@ -112,7 +120,8 @@ export function NativeChatPegolottiConnectionCard({
         {lastSyncedAt && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
-              Dernier relevé le {formatPegolottiDate(lastSyncedAt)}
+              {t('pegolotti.assistants.59c38b8a5566', 'Last collection on')}{' '}
+              {formatPegolottiDate(lastSyncedAt)}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -120,14 +129,14 @@ export function NativeChatPegolottiConnectionCard({
                 variant="ghost"
                 onClick={() => requestPegolottiNavigation({ destination: 'invoices', supplierId })}
               >
-                Voir les factures
+                {t('pegolotti.assistants.a7ec83237db6', 'View invoices')}
               </Button>
               <Button
                 size="xs"
                 variant="ghost"
                 onClick={() => requestPegolottiNavigation({ destination: 'prices', supplierId })}
               >
-                Voir les prix
+                {t('pegolotti.assistants.9581773b3488', 'View prices')}
               </Button>
             </div>
           </div>

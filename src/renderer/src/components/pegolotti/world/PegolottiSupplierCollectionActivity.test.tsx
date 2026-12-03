@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { PegolottiSupplierWork } from '../../../../../shared/pegolotti-supplier-collection-activity'
 import { PegolottiSupplierCollectionActivity } from './PegolottiSupplierCollectionActivity'
+import { installFrenchPegolottiUi } from '../pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const desktop = vi.hoisted(() => ({
   activeOrcaProfileId: 'restaurant',

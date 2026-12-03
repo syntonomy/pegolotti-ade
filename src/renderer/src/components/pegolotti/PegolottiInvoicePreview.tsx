@@ -30,6 +30,7 @@ import {
   usePegolottiInvoiceVersions,
   type InvoiceVersionsApi
 } from './use-pegolotti-invoice-versions'
+import { useTranslate } from '@/i18n/use-translate'
 
 const PdfViewer = lazy(() => import('../editor/pdf/PdfViewer'))
 
@@ -123,6 +124,7 @@ function InvoicePreviewBody({
   onOpenProcessing: () => void
   onOpenChat?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [reviewPage, setReviewPage] = useState(invoice.page)
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null)
   const [relationPdf, setRelationPdf] = useState<{
@@ -222,9 +224,11 @@ function InvoicePreviewBody({
         )}
       {relationPdf && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2">
-          <p className="text-sm">Pièce liée · {relationPdf.target.title}</p>
+          <p className="text-sm">
+            {t('pegolotti.invoices.a21f9d00758f', 'Linked document ·')} {relationPdf.target.title}
+          </p>
           <Button variant="outline" size="sm" onClick={() => setRelationPdf(null)}>
-            Retour au PDF ouvert
+            {t('pegolotti.invoices.33c783767f27', 'Back to open PDF')}
           </Button>
         </div>
       )}
@@ -248,7 +252,7 @@ function InvoicePreviewBody({
               }
             }}
           >
-            Voir la commande reconstituée
+            {t('pegolotti.invoices.6310c91af734', 'View reconstructed order')}
           </Button>
         </div>
       )}
@@ -326,7 +330,7 @@ function InvoicePreviewBody({
         <Suspense
           fallback={
             <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground" role="status">
-              <LoadingSpinner /> Chargement du PDF…
+              <LoadingSpinner /> {t('pegolotti.invoices.32dab03b5736', 'Loading PDF…')}
             </p>
           }
         >

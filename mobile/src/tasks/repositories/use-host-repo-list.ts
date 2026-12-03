@@ -13,6 +13,7 @@ import {
   needsHostRepoListFetch,
   type HostRepoListState
 } from './host-repo-list'
+import { translate } from '../../i18n/mobile-i18n'
 
 export type HostRepoListResource<Repo> = {
   state: HostRepoListState<Repo>
@@ -89,7 +90,10 @@ export function useHostRepoList<Repo>(
         if (boundKeyRef.current === requestKey && requestIdRef.current === requestId) {
           dispatch({
             type: 'failed',
-            error: err instanceof Error ? err.message : 'Unknown error'
+            error:
+              err instanceof Error
+                ? err.message
+                : translate('mobile.tasks.31711e9382e3', 'Unknown error')
           })
         }
         throw err

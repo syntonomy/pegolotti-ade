@@ -58,7 +58,7 @@ it('delegates the saved revision to Achats and returns the verified quote receip
     description: 'Recette',
     verifyAccount: async () => 'fixture-account',
     readDispatchOffer: async (_account, product) => ({
-      product: { ...product, observedAt: new Date().toISOString() },
+      product,
       stockPacks: 3,
       vatRate: 5.5,
       availableOn: null,
@@ -89,29 +89,29 @@ it('delegates the saved revision to Achats and returns the verified quote receip
       ],
       nextCursor: null
     })
-    const product = service.restaurantStore.createProduct({ name: 'Farine', unit: 'kg' })
-    service.restaurantStore.linkOffer({
+    const product = await service.restaurantStore.createProduct({ name: 'Farine', unit: 'kg' })
+    await service.restaurantStore.linkOffer({
       productId: product.id,
       supplierId: 'metro',
       supplierProductId: 'farine-5kg',
       kind: 'exact',
       quantityPerPack: 5
     })
-    service.basketDraft.save({
+    await service.basketDraft.save({
       needs: [{ productId: product.id, quantity: 10, maximumQuantity: 10 }],
       terms: []
     })
     const prepare = pegolottiBasketCalculation(service)
     const authority = { isCurrent: () => true }
-    const readPreparation = () => {
-      const { revision, draft } = prepare.readSavedDraft(authority)
+    const readPreparation = async () => {
+      const { revision, draft } = await prepare.readSavedDraft(authority)
       return {
         revision,
         hasNeeds: draft.needs.length > 0,
-        suppliers: pegolottiBasketSuppliers(draft, service.restaurantStore)
+        suppliers: await pegolottiBasketSuppliers(draft, service.restaurantStore)
       }
     }
-    const before = readPreparation()
+    const before = await readPreparation()
     expect(before.suppliers).toEqual(['metro'])
 
     const surface = { callerKey: 'pego-test-surface' }
@@ -131,17 +131,25 @@ it('delegates the saved revision to Achats and returns the verified quote receip
     if (!caller || caller.kind === 'peer') {
       throw new Error('The fixture requires an admitted principal chat.')
     }
-    const delegate = (draftRevision = before.revision) =>
-      delegatePegolottiPurchasingPreparation(
+    const delegate = async (draftRevision = before.revision) => {
+      const revision = service.storageRevision()
+      const preparation = await readPreparation()
+      return delegatePegolottiPurchasingPreparation(
         {
           runtime,
           profileId: 'restaurant',
           isCurrentProfile: () => true,
           hasSupplier: (id) => id === 'metro',
-          readPreparation
+          readPreparation: () => {
+            if (service.storageRevision() !== revision) {
+              throw new Error('La préparation enregistrée a changé.')
+            }
+            return preparation
+          }
         },
         { caller, recipientBotId: specialist.id, requestId: 'purchasing-1', draftRevision }
       )
+    }
     await expect(delegate()).rejects.toThrow('L’Agent Achats est indisponible dans ce profil.')
     expect(db.getCurrentRunForCoordinator(caller)).toBeUndefined()
     activeBots.mockReturnValue([principal, specialist])
@@ -189,11 +197,11 @@ it('delegates the saved revision to Achats and returns the verified quote receip
     expect(quote.isError).toBeUndefined()
     const [content] = quote.content as [{ text: string }]
     const result = JSON.parse(content.text)
-    expect(service.basketDraft.receipts.read(result.receiptId, before.revision)).toEqual({
+    expect(await service.basketDraft.receipts.read(result.receiptId, before.revision)).toEqual({
       status: 'matched',
       receipt: result
     })
-    expect(service.basketDraft.carts.read()).toBeNull()
+    expect(await service.basketDraft.carts.read()).toBeNull()
 
     const report = JSON.stringify({ receiptId: result.receiptId, status: result.result.status })
     await expect(

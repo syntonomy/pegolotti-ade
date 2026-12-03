@@ -10,6 +10,7 @@ import type {
   PegolottiCatalogueProduct
 } from '../../../../shared/pegolotti-catalogue'
 import { formatPegolottiDate, pegolottiPriceSourceLabels } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Props = {
   product: Pick<PegolottiCatalogueProduct, 'id' | 'supplierId' | 'observedAt'>
@@ -18,6 +19,7 @@ type Props = {
 }
 
 export function PegolottiCataloguePriceLinks(props: Props) {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   if (props.inline) {
     return <CataloguePriceLinkContent {...props} />
@@ -33,7 +35,7 @@ export function PegolottiCataloguePriceLinks(props: Props) {
           aria-hidden="true"
           className="size-4 group-data-[state=open]/product-price:rotate-90"
         />
-        Variations de cette référence
+        {t('pegolotti.prices.ef7ccb4b3005', 'Changes for this reference')}
       </CollapsibleTrigger>
       <CollapsibleContent>{open && <CataloguePriceLinkContent {...props} />}</CollapsibleContent>
     </Collapsible>
@@ -41,6 +43,7 @@ export function PegolottiCataloguePriceLinks(props: Props) {
 }
 
 function CataloguePriceLinkContent({ product, read, inline }: Props) {
+  const t = useTranslate()
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
@@ -71,7 +74,7 @@ function CataloguePriceLinkContent({ product, read, inline }: Props) {
     return (
       <ul
         className={cn('divide-y divide-border', !inline && 'px-3 pb-2')}
-        aria-label="Variations par source"
+        aria-label={t('pegolotti.prices.0242f5b0f617', 'Changes by source')}
       >
         {links.map(({ source, observedAt, focus }) => (
           <li key={source} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
@@ -106,10 +109,10 @@ function CataloguePriceLinkContent({ product, read, inline }: Props) {
   return (
     <p role="status" className={cn('text-xs text-muted-foreground', !inline && 'px-3 pb-3')}>
       {!profileId || links === null
-        ? 'Le suivi de cette référence est indisponible.'
+        ? t('pegolotti.prices.aaaf7ccb6317', 'Tracking is unavailable for this reference.')
         : links === undefined
-          ? 'Recherche des variations…'
-          : 'Aucune variation vérifiée pour cette référence.'}
+          ? t('pegolotti.prices.4dff0e6df327', 'Searching changes…')
+          : t('pegolotti.prices.84674e94420e', 'No verified price changes for this reference.')}
     </p>
   )
 }

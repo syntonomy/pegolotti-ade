@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PegolottiInvoiceDocumentaryNet } from '../../../../shared/pegolotti-invoice-relations'
 import type { PegolottiInvoiceVersionScope } from '../../../../shared/pegolotti-invoice-versions'
 import { formatPegolottiAmount } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 function amount(cents: number, currency: string): string {
   if (currency === 'EUR') {
@@ -26,6 +27,7 @@ export function PegolottiInvoiceDocumentaryNet({
   revision: number
   includeSingle: boolean
 }) {
+  const t = useTranslate()
   const [view, setView] = useState<{
     scope: PegolottiInvoiceVersionScope
     revision: number
@@ -57,13 +59,15 @@ export function PegolottiInvoiceDocumentaryNet({
   }
   return (
     <section
-      aria-label="Net documentaire HT"
+      aria-label={t('pegolotti.invoices.c36739b67bc1', 'Document net excluding tax')}
       className="space-y-2 rounded-md border border-border p-3"
     >
-      <h3 className="text-sm font-semibold">Net documentaire HT</h3>
+      <h3 className="text-sm font-semibold">
+        {t('pegolotti.invoices.c36739b67bc1', 'Document net excluding tax')}
+      </h3>
       {result === null ? (
         <p className="text-xs text-muted-foreground" role="status">
-          Montants indisponibles.
+          {t('pegolotti.invoices.567e568302da', 'Amounts unavailable.')}
         </p>
       ) : (
         result.totals.map((total) => {
@@ -81,31 +85,35 @@ export function PegolottiInvoiceDocumentaryNet({
                   purchaseHtCents !== 0 ||
                   creditHtCents !== 0) && (
                   <>
-                    <dt>Factures courantes</dt>
+                    <dt>{t('pegolotti.invoices.88a240171563', 'Current invoices')}</dt>
                     <dd className="text-right tabular-nums">{amount(purchaseHtCents, currency)}</dd>
-                    <dt>Avoirs rattachés</dt>
+                    <dt>{t('pegolotti.invoices.6c3d80d87e6b', 'Linked credit notes')}</dt>
                     <dd className="text-right tabular-nums">
                       {amount(creditHtCents === 0 ? 0 : -creditHtCents, currency)}
                     </dd>
                   </>
                 )}
-                <dt className="font-medium">Net des pièces liées</dt>
+                <dt className="font-medium">
+                  {t('pegolotti.invoices.a705ca5a7595', 'Net of linked documents')}
+                </dt>
                 <dd className="text-right font-medium tabular-nums">
                   {netDocumentaryHtCents === null
-                    ? 'À vérifier'
+                    ? t('pegolotti.invoices.ae0afb9c5050', 'To verify')
                     : amount(netDocumentaryHtCents, currency)}
                 </dd>
               </dl>
               {unknownDocumentIds.length > 0 && (
                 <p className="text-muted-foreground">
                   {unknownDocumentIds.length}{' '}
-                  {unknownDocumentIds.length === 1 ? 'pièce à vérifier' : 'pièces à vérifier'}
+                  {unknownDocumentIds.length === 1
+                    ? t('pegolotti.invoices.7c55e503cac1', 'document to verify')
+                    : t('pegolotti.invoices.8c82b4943db8', 'documents to verify')}
                 </p>
               )}
             </div>
           ) : (
             <p className="text-xs text-muted-foreground" key="currency-unknown">
-              Devise à vérifier.
+              {t('pegolotti.invoices.f01ba725874b', 'Currency to verify.')}
             </p>
           )
         })

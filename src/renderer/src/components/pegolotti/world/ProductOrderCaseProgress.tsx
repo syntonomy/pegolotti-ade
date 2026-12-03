@@ -1,5 +1,6 @@
 import type { PegolottiProductOrderCaseProgress } from '../../../../../shared/pegolotti-product-review-activity'
 import { PegolottiProductOrderCaseQueue } from '../PegolottiProductOrderCaseQueue'
+import { useTranslate } from '@/i18n/use-translate'
 
 const number = new Intl.NumberFormat('fr-FR')
 
@@ -12,6 +13,7 @@ export function ProductOrderCaseProgress({
   profileId: string
   onOpened?: () => void
 }) {
+  const t = useTranslate()
   const {
     ordersExamined,
     ordersToCheck,
@@ -35,18 +37,23 @@ export function ProductOrderCaseProgress({
     <div className="space-y-0.5 text-xs text-muted-foreground">
       {discovered > 0 && (
         <p>
-          Dossiers de rapprochement conclus · {number.format(concluded)} sur{' '}
+          {t('pegolotti.orders.a2d6b0e46da6', 'Completed matching cases ·')}{' '}
+          {number.format(concluded)} {t('pegolotti.orders.2ed8d8f92615', 'out of')}{' '}
           {number.format(discovered)}
         </p>
       )}
       {caseDetails.length > 0 && <p>{caseDetails.join(' · ')}</p>}
       {knownOrders > 0 && (
         <p>
-          Commandes examinées · {number.format(ordersExamined)} sur {number.format(knownOrders)}
+          {t('pegolotti.orders.1a4f8673d75d', 'Reviewed orders ·')} {number.format(ordersExamined)}{' '}
+          {t('pegolotti.orders.2ed8d8f92615', 'out of')} {number.format(knownOrders)}
         </p>
       )}
       {ordersWaitingForCatalogue > 0 && (
-        <p>Commandes en attente de leur catalogue · {number.format(ordersWaitingForCatalogue)}</p>
+        <p>
+          {t('pegolotti.orders.303ccd7bfdb3', 'Orders awaiting their catalogue ·')}{' '}
+          {number.format(ordersWaitingForCatalogue)}
+        </p>
       )}
       {incomplete > 0 && (
         <PegolottiProductOrderCaseQueue

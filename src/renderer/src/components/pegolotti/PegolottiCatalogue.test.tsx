@@ -10,6 +10,9 @@ import type {
 } from '../../../../shared/pegolotti-catalogue'
 import { PegolottiCatalogue } from './PegolottiCatalogue'
 import { PegolottiPromotionNotice } from './PegolottiCataloguePromotions'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const { listAutomationsForTarget, runAutomationNowForTarget } = vi.hoisted(() => ({
   listAutomationsForTarget: vi.fn(),

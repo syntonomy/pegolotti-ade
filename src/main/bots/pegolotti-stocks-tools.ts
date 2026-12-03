@@ -11,7 +11,7 @@ import { PEGOLOTTI_MCP_NAME } from '../../shared/pegolotti-supplier-chat'
 import type { PegolottiService } from '../pegolotti'
 import { storageZonesInput } from '../pegolotti/commercial-module-input'
 import { assertPegolottiCommercialModuleWritable } from '../pegolotti/commercial-module-write'
-import { restaurantInventoryInput } from '../pegolotti/restaurant-stock-inventory'
+import { restaurantInventoryInput } from '../pegolotti/restaurant-stock-input'
 import { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
 import { servePegolottiMcpHttp } from './pegolotti-supplier-mcp-http'
 
@@ -72,8 +72,8 @@ export function registerPegolottiStocksTools(
       annotations
     },
     ({ recherche }) =>
-      read(undefined, ({ restaurantStore }) => {
-        const products = restaurantStore.listProducts(recherche)
+      read(undefined, async ({ restaurantStore }) => {
+        const products = await restaurantStore.listProducts(recherche)
         return {
           total: products.length,
           articles: products.slice(0, 12).map(({ id, name, unit }) => ({ id, name, unit }))
@@ -188,8 +188,11 @@ export function registerPegolottiStocksTools(
     (input) =>
       read(
         undefined,
-        ({ commercialModules }) => {
-          const stock = commercialModules.readInventory(input.productId, input.eventRevision + 1)
+        async ({ commercialModules }) => {
+          const stock = await commercialModules.readInventory(
+            input.productId,
+            input.eventRevision + 1
+          )
           if (!findPegolottiStockCorrectionEvent(stock, input)) {
             return { status: 'unavailable' as const }
           }

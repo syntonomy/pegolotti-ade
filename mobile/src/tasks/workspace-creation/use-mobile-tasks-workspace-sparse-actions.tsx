@@ -6,6 +6,7 @@ import {
   repoSparsePresetSaveRun,
   sshRepoStateRead
 } from '../../new-workspace/creation/mobile-workspace-source-operations'
+import { translate } from '../../i18n/mobile-i18n'
 
 export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffectsModel) {
   const {
@@ -149,7 +150,10 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
           setWorkspaceSshState({
             targetId: workspaceCreateTargetConnectionId,
             status: 'error',
-            error: err instanceof Error ? err.message : 'Failed to read SSH connection state.',
+            error:
+              err instanceof Error
+                ? err.message
+                : translate('mobile.tasks.28507b9057d3', 'Failed to read SSH connection state.'),
             reconnectAttempt: 0
           })
         }

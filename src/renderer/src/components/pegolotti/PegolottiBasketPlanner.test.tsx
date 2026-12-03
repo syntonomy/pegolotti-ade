@@ -8,6 +8,9 @@ import type {
 } from '../../../../shared/pegolotti-basket-draft-edit'
 import type { PegolottiTreasuryProjectionView } from '../../../../shared/pegolotti-treasury-projection'
 import { PegolottiBasketPlanner } from './PegolottiBasketPlanner'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const target = { profileId: 'restaurant', receiptId: '297209a2-ae77-442d-af77-880be8e16219' }
 const product = {

@@ -29,6 +29,16 @@ const updates = z.object({
 
 export type WhatsAppTextMessage = z.infer<typeof message>
 
+type WhatsAppAgentRequest =
+  | { messaging_product: 'whatsapp'; status: 'read'; message_id: string }
+  | {
+      messaging_product: 'whatsapp'
+      to: string
+      type: 'text'
+      text: { body: string }
+      context: { message_id: string }
+    }
+
 export class WhatsAppAgentHttpError extends Error {
   constructor(readonly status: number) {
     super(`Le service WhatsApp a retourné le statut ${status}.`)
@@ -36,7 +46,12 @@ export class WhatsAppAgentHttpError extends Error {
 }
 
 export function whatsAppAgentPlatform(request: typeof fetch = globalThis.fetch) {
-  function call(key: string, url: URL, signal: AbortSignal, body?: object): Promise<Response> {
+  function call(
+    key: string,
+    url: URL,
+    signal: AbortSignal,
+    body?: WhatsAppAgentRequest
+  ): Promise<Response> {
     return request(url, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
       redirect: 'error',

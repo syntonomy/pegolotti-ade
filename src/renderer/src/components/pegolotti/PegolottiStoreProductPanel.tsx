@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { Package, Pencil } from 'lucide-react'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -17,6 +18,7 @@ import {
 } from '../../../../shared/pegolotti-restaurant-store'
 import { restaurantUnitLabels } from './PegolottiStoreSelect'
 import { PegolottiDetailDialog } from './PegolottiDetailDialog'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiStoreProductPanel({
   details,
@@ -49,6 +51,7 @@ export function PegolottiStoreProductPanel({
   onCloseAutoFocus?: (event: Event) => void
   children?: ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
   const product = details?.product ?? preview
   const purchasedFrom = details?.purchasedFrom
   const title = useRef<HTMLHeadingElement>(null)
@@ -57,9 +60,21 @@ export function PegolottiStoreProductPanel({
   const [renaming, setRenaming] = useState(false)
   const [renameFailed, setRenameFailed] = useState(false)
   const tabs = [
-    { id: 'references', label: 'Références', content: references },
-    { id: 'history', label: 'Commandes', content: history },
-    { id: 'stock', label: 'Stock physique', content: stock }
+    {
+      id: 'references',
+      label: t('pegolotti.products.d8440aecd8f3', 'References'),
+      content: references
+    },
+    {
+      id: 'history',
+      label: t('pegolotti.products.eecea43830a2', 'Orders'),
+      content: history
+    },
+    {
+      id: 'stock',
+      label: t('pegolotti.products.90433b60bb39', 'Physical stock'),
+      content: stock
+    }
   ].filter(({ content }) => content != null && content !== false)
   return (
     <PegolottiDetailDialog
@@ -78,7 +93,7 @@ export function PegolottiStoreProductPanel({
           </span>
           <div className="min-w-0 space-y-1">
             <DialogTitle ref={title} tabIndex={-1} className="wrap-anywhere text-xl outline-none">
-              {product?.name ?? 'Article du magasin'}
+              {product?.name ?? t('pegolotti.products.5f19a07f6a49', 'Store item')}
             </DialogTitle>
             <DialogDescription>
               {[
@@ -95,7 +110,9 @@ export function PegolottiStoreProductPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             {quantity && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <span className="text-sm font-medium">Quantité à acheter</span>
+                <span className="text-sm font-medium">
+                  {t('pegolotti.products.2cb4a46115c7', 'Quantity to purchase')}
+                </span>
                 {quantity}
               </div>
             )}
@@ -110,7 +127,7 @@ export function PegolottiStoreProductPanel({
                     setName(product.name)
                   }}
                 >
-                  <Pencil aria-hidden="true" /> Renommer
+                  <Pencil aria-hidden="true" /> {t('pegolotti.products.52b9fda9dfe0', 'Rename')}
                 </Button>
               )}
               {actions}
@@ -128,18 +145,23 @@ export function PegolottiStoreProductPanel({
               }
               setRenaming(true)
               setRenameFailed(false)
-              try {
-                await onRename(next)
-                setName(null)
-                requestAnimationFrame(() => title.current?.focus())
-              } catch {
-                setRenameFailed(true)
-              } finally {
-                setRenaming(false)
-              }
+              await finishPegolottiAction(
+                async () => {
+                  try {
+                    await onRename(next)
+                    setName(null)
+                    requestAnimationFrame(() => title.current?.focus())
+                  } catch {
+                    setRenameFailed(true)
+                  }
+                },
+                () => {
+                  setRenaming(false)
+                }
+              )
             }}
           >
-            <Label htmlFor={nameField}>Nom de l’article</Label>
+            <Label htmlFor={nameField}>{t('pegolotti.products.8ba26e3751fa', 'Item name')}</Label>
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 id={nameField}
@@ -158,19 +180,21 @@ export function PegolottiStoreProductPanel({
                 disabled={renaming}
                 onClick={() => setName(null)}
               >
-                Annuler
+                {t('pegolotti.products.80d51e19eb6c', 'Cancel')}
               </Button>
               <Button
                 type="submit"
                 size="sm"
                 disabled={renaming || !name.trim() || name.trim() === product.name}
               >
-                {renaming ? 'Enregistrement…' : 'Enregistrer le nom'}
+                {renaming
+                  ? t('pegolotti.products.27da68991a55', 'Saving…')
+                  : t('pegolotti.products.6efa04e9d390', 'Save name')}
               </Button>
             </div>
             {renameFailed && (
               <p role="alert" className="text-sm text-destructive">
-                Le nom n’a pas pu être enregistré.
+                {t('pegolotti.products.8a099495c2bd', 'The name could not be saved.')}
               </p>
             )}
           </form>
@@ -182,16 +206,16 @@ export function PegolottiStoreProductPanel({
             <>
               <p role="alert" className="text-sm text-destructive">
                 {details
-                  ? 'La fiche n’a pas pu être actualisée.'
-                  : 'L’article n’a pas pu être chargé.'}
+                  ? t('pegolotti.products.a959cb284c4b', 'The sheet could not be refreshed.')
+                  : t('pegolotti.products.9a0b42631b10', 'The item could not be loaded.')}
               </p>
               <Button type="button" size="sm" variant="outline" onClick={onRetry}>
-                Réessayer
+                {t('pegolotti.products.d8a4d23eedbd', 'Retry')}
               </Button>
             </>
           ) : (
             <p role="status" className="text-sm text-muted-foreground">
-              Chargement de l’article…
+              {t('pegolotti.products.265192067025', 'Loading item…')}
             </p>
           )}
         </div>
@@ -201,7 +225,7 @@ export function PegolottiStoreProductPanel({
           <div className="shrink-0 overflow-x-auto border-y border-border px-3 pb-1 sm:px-5">
             <TabsList
               variant="line"
-              aria-label="Informations sur l’article"
+              aria-label={t('pegolotti.products.b93759fee1cd', 'Item information')}
               className="min-w-max justify-start"
             >
               {tabs.map(({ id, label }) => (
@@ -236,6 +260,7 @@ export function PegolottiStoreProductAlternatives({
   suppliers: readonly PegolottiSupplierDirectoryEntry[]
   onExamine: (candidate: PegolottiStoreComparisonCandidate) => void
 }) {
+  const t = useTranslate()
   if (!candidates?.length) {
     return null
   }
@@ -247,7 +272,9 @@ export function PegolottiStoreProductAlternatives({
   }
   return (
     <section className="space-y-2 border-t border-border pt-4">
-      <h3 className="text-base font-semibold">Références à comparer</h3>
+      <h3 className="text-base font-semibold">
+        {t('pegolotti.products.de54ab4b5f55', 'References to compare')}
+      </h3>
       <ul className="divide-y">
         {candidates.map((candidate) => {
           const { offer, reason, relationship } = candidate
@@ -270,7 +297,7 @@ export function PegolottiStoreProductAlternatives({
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => onExamine(candidate)}>
-                Examiner
+                {t('pegolotti.products.ead8104cfcd6', 'Review')}
               </Button>
             </li>
           )

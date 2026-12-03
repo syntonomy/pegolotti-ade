@@ -16,7 +16,10 @@ export const getPegolottiDiagnosticsSearchEntries = createLocalizedCatalog(() =>
       'settings.pegolotti.diagnostics.description',
       'Create and review a redacted diagnostic file on this computer.'
     ),
-    keywords: ['diagnostic', 'support']
+    keywords: [
+      translate('pegolotti.settings.8f2dda4ef8fb', 'diagnostics'),
+      translate('pegolotti.settings.2b11be972191', 'support')
+    ]
   }
 ])
 

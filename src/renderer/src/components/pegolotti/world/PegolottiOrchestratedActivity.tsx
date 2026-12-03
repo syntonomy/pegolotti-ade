@@ -10,6 +10,8 @@ import {
 } from '../../../../../shared/pegolotti-orchestrated-work'
 import { formatPegolottiDate } from '../pegolotti-format'
 import { orchestratedWorkLabels, orchestratedWorkTitle } from './world-orchestrated-work'
+import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 export async function openPegolottiOrchestratedWork(
   selected: PegolottiOrchestratedWork,
@@ -31,7 +33,7 @@ export async function openPegolottiOrchestratedWork(
     samePegolottiOrchestratedWork(selected, entry)
   )
   if (!work || update?.profileId !== selected.profileId) {
-    toast.error('Cette tâche n’est plus en cours.')
+    toast.error(translate('pegolotti.desktop.bd14e45b8d07', 'This task is no longer running.'))
     return
   }
   if (work.conversation) {
@@ -66,6 +68,7 @@ export function PegolottiOrchestratedActivity({
   actorName: string
   onOpened?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <ul className="divide-y divide-border">
       {work.map((entry) => (
@@ -87,7 +90,9 @@ export function PegolottiOrchestratedActivity({
             size="xs"
             onClick={() => void openPegolottiOrchestratedWork(entry, actorName, onOpened)}
           >
-            {entry.conversation ? 'Voir la conversation' : 'Voir la tâche'}{' '}
+            {entry.conversation
+              ? t('pegolotti.desktop.744beacbf132', 'View conversation')
+              : t('pegolotti.desktop.5a09a154c26d', 'View task')}{' '}
             <ArrowRight aria-hidden="true" />
           </Button>
         </li>

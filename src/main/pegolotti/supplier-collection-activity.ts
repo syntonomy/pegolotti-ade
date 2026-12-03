@@ -17,10 +17,10 @@ type Observations = Pick<
 >
 type CollectionHistory = Pick<Store, 'listAutomations' | 'listAutomationRunsByAutomation'>
 
-export function readSupplierCollectionActivity(
+export async function readSupplierCollectionActivity(
   service: Observations,
   store: CollectionHistory | null
-): PegolottiSupplierWork[] {
+): Promise<PegolottiSupplierWork[]> {
   const suppliers = service.liveSupplierIds()
   return projectSupplierActivity(service, suppliers, store, supplierDefinitions(store, suppliers))
 }
@@ -48,14 +48,16 @@ function supplierDefinitions(
   )
 }
 
-function projectSupplierActivity(
+async function projectSupplierActivity(
   service: Observations,
   suppliers: readonly PegolottiLiveSupplierId[],
   store: CollectionHistory | null,
   definitions: ReturnType<typeof supplierDefinitions>
-): PegolottiSupplierWork[] {
+): Promise<PegolottiSupplierWork[]> {
   const localRuns = new Set<string>()
-  const result = suppliers.flatMap((supplierId) => localWork(service, supplierId, localRuns))
+  const result = (
+    await Promise.all(suppliers.map((supplierId) => localWork(service, supplierId, localRuns)))
+  ).flat()
   const automationByWork = new Map<string, NonNullable<PegolottiSupplierWork['automation']>>()
   const runs = definitions.length
     ? store?.listAutomationRunsByAutomation(definitions.map(({ definition }) => definition.id))
@@ -95,11 +97,11 @@ function projectSupplierActivity(
   })
 }
 
-export function readSupplierWorkDetail(
+export async function readSupplierWorkDetail(
   service: Observations,
   store: CollectionHistory | null,
   supplierId: PegolottiLiveSupplierId
-): PegolottiSupplierWorkDetail | null {
+): Promise<PegolottiSupplierWorkDetail | null> {
   if (!service.liveSupplierIds().includes(supplierId)) {
     return null
   }
@@ -119,7 +121,7 @@ export function readSupplierWorkDetail(
           : null
     })
   }
-  const catalogue = service.commerce.state(supplierId)
+  const catalogue = await service.commerce.state(supplierId)
   return {
     supplierId,
     catalogue: {
@@ -140,10 +142,10 @@ export function readSupplierWorkDetail(
     },
     promotionCheck:
       catalogue.promotionCheck ??
-      service.commerce.promotions?.observations.latest(supplierId) ??
+      (await service.commerce.promotions?.observations.latest(supplierId)) ??
       null,
     schedules,
-    work: projectSupplierActivity(service, [supplierId], store, definitions)
+    work: await projectSupplierActivity(service, [supplierId], store, definitions)
   }
 }
 
@@ -162,11 +164,11 @@ function workKey(
   return id ? `${supplierId}:${kind}:${id}` : `${supplierId}:${kind}`
 }
 
-function localWork(
+async function localWork(
   service: Observations,
   supplierId: PegolottiLiveSupplierId,
   localRuns: Set<string>
-): PegolottiSupplierWork[] {
+): Promise<PegolottiSupplierWork[]> {
   const supplier = { supplierId, supplierName: service.supplierName(supplierId) }
   const work: PegolottiSupplierWork[] = []
   const active = service.activeSupplierCollection(supplierId)
@@ -191,7 +193,7 @@ function localWork(
       ...datedWork(service.commerce.promotions?.activeRunStartedAt?.(supplierId) ?? Number.NaN)
     })
   } else {
-    const check = service.commerce.promotions?.observations?.latest(supplierId)
+    const check = await service.commerce.promotions?.observations?.latest(supplierId)
     if (check) {
       if (check.runId) {
         localRuns.add(localRunKey(supplierId, check.runId))
@@ -206,7 +208,7 @@ function localWork(
       })
     }
   }
-  const catalogue = service.commerce.catalogueImportActivity(supplierId)
+  const catalogue = await service.commerce.catalogueImportActivity(supplierId)
   if (catalogue.status === 'running' || catalogue.status === 'paused') {
     work.push({
       ...supplier,

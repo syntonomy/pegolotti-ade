@@ -1,3 +1,8 @@
+import {
+  configureSupplierPortalBrowser,
+  type SupplierPortalLogin,
+  type SupplierPortalPolicy
+} from './supplier-portal-browser-policy'
 import { session, type BrowserWindow, type Session, type WebContents } from 'electron'
 import { createHash } from 'node:crypto'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
@@ -10,35 +15,16 @@ import {
 import { createSupplierPortalWindow } from './supplier-portal-window'
 import { SupplierLoginIdentity } from './supplier-login-identity'
 import {
-  allowsSupplierLoginStaticResource,
-  supplierIdentityScriptPolicy,
-  supplierLoginScriptPolicy,
-  supplierLoginStaticOrigins
-} from './supplier-login-static-resources'
-import {
   openSupplierCheckoutWindow,
   type SupplierCheckoutTarget
 } from './supplier-checkout-browser'
 import { openTemporarySupplierBrowser } from './supplier-preview-browser-state'
 import { prepareSupplierPreviewPage } from './supplier-portal-preview-page'
-import {
-  restrictSupplierPreviewDocument,
-  type SupplierPreviewRequestPolicy,
-  type SupplierReadOnlyPreviewOptions
+import type {
+  SupplierPreviewRequestPolicy,
+  SupplierReadOnlyPreviewOptions
 } from './supplier-portal-preview-requests'
-export type SupplierPortalPolicy = {
-  partition: string
-  name: string
-  origin: string
-  loginUrl: string
-  readUrl: (value: string) => URL | null
-  navigationOrigins?: readonly string[]
-  resourceOrigins?: readonly string[]
-  formReadPaths?: ReadonlySet<string>
-  cartUrl?: (value: string) => URL | null
-  cartFollowGetRedirects?: boolean
-  jsonPostPaths?: readonly string[]
-}
+export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 
 type PortalRequestDetails = Electron.OnBeforeRequestListenerDetails
 type PortalResourcePolicy = (url: URL, type: PortalRequestDetails['resourceType']) => boolean
@@ -50,15 +36,7 @@ export class SupplierPortalSession {
   private readonly lifetime = new AbortController()
   private requests = 0
   private readonly rejectDownload = (event: Electron.Event): void => event.preventDefault()
-  private login:
-    | {
-        window: BrowserWindow
-        onReturn: () => void
-        identity: SupplierLoginIdentity
-        staticOrigins?: ReadonlySet<string>
-        scripts?: ReturnType<typeof supplierLoginScriptPolicy>
-      }
-    | undefined
+  private login: SupplierPortalLogin | undefined
   private readonly pages = new Set<BrowserWindow>()
   private readonly readOnlyRequests = new Map<number, SupplierPreviewRequestPolicy>()
   private readonly checkoutRequests = new Map<number, ReadonlySet<string>>()
@@ -86,94 +64,18 @@ export class SupplierPortalSession {
   }
 
   private configureBrowserSession(browserSession: Session, temporary = false): void {
-    browserSession.setPermissionCheckHandler(() => false)
-    browserSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false))
-    browserSession.webRequest.onBeforeRequest((details, answer) => {
-      const login =
-        !temporary &&
-        details.webContentsId !== undefined &&
-        this.login?.window.webContents.id === details.webContentsId
-          ? this.login
-          : undefined
-      if (login && details.resourceType === 'mainFrame') {
-        login.staticOrigins = undefined
-        login.scripts = undefined
-      }
-      const checkout = this.checkoutRequests.get(details.webContentsId ?? -1)
-      if (
-        checkout &&
-        (!/^(GET|HEAD|OPTIONS)$/.test(details.method) ||
-          (details.resourceType === 'mainFrame' && !checkout.has(details.url)))
-      ) {
-        answer({ cancel: true })
-        return
-      }
-      const readOnly = details.webContentsId && this.readOnlyRequests.get(details.webContentsId)
-      if (readOnly) {
-        answer({ cancel: !readOnly.allows(details) })
-        return
-      }
-      const identityDecision = login?.identity.decideRequest(details)
-      if (identityDecision !== undefined) {
-        if (typeof identityDecision === 'boolean') {
-          answer({ cancel: !identityDecision })
-        } else {
-          void identityDecision.then(
-            (allowed) => answer({ cancel: this.login !== login || !allowed }),
-            () => answer({ cancel: true })
-          )
-        }
-        return
-      }
-      const allowed =
-        !temporary &&
-        (details.resourceType === 'mainFrame'
-          ? this.mayNavigate(details.url)
-          : this.mayNavigate(details.url) ||
-            (this.policy.resourceOrigins ?? []).some((origin) =>
-              Boolean(sameSupplierOrigin(details.url, origin))
-            ) ||
-            login?.scripts?.(details) === true ||
-            Boolean(
-              login?.staticOrigins &&
-              allowsSupplierLoginStaticResource(login.staticOrigins, details)
-            ))
-      answer({ cancel: !allowed })
-    })
-    restrictSupplierPreviewDocument(
-      browserSession.webRequest,
-      (id) => this.readOnlyRequests.get(id),
-      (details) => {
-        const login = this.login
-        if (
-          !temporary &&
-          login &&
-          details.webContentsId !== undefined &&
-          login.window.webContents.id === details.webContentsId &&
-          details.resourceType === 'mainFrame' &&
-          details.statusCode >= 200 &&
-          details.statusCode < 300 &&
-          details.responseHeaders
-        ) {
-          if (sameSupplierOrigin(details.url, this.policy.origin)) {
-            login.staticOrigins = supplierLoginStaticOrigins(details.responseHeaders)
-            login.scripts = supplierLoginScriptPolicy(details.responseHeaders, this.policy.origin)
-            login.identity.observePortal(details.responseHeaders)
-          } else {
-            const identity = login.identity.activeIdentityOrigin()
-            const document = identity && sameSupplierOrigin(details.url, identity)
-            if (document) {
-              login.staticOrigins = supplierLoginStaticOrigins(details.responseHeaders)
-              const scripts = supplierIdentityScriptPolicy(details.responseHeaders, document)
-              login.scripts = (request) =>
-                login.identity.activeIdentityOrigin() === identity && scripts(request)
-            }
-          }
-        }
-      }
+    configureSupplierPortalBrowser(
+      browserSession,
+      this.policy,
+      {
+        login: () => this.login,
+        checkoutRequests: this.checkoutRequests,
+        readOnlyRequests: this.readOnlyRequests,
+        mayNavigate: (url) => this.mayNavigate(url),
+        rejectDownload: this.rejectDownload
+      },
+      temporary
     )
-    browserSession.off('will-download', this.rejectDownload)
-    browserSession.on('will-download', this.rejectDownload)
   }
 
   private mayNavigate(url: string): boolean {
@@ -372,7 +274,7 @@ export class SupplierPortalSession {
     })
   }
 
-  private request(
+  private async request(
     initial: URL | null,
     post?: SupplierPortalPost,
     accept?: string

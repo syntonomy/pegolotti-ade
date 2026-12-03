@@ -8,6 +8,9 @@ import { createOrcaSessionId } from '../../../../../shared/agent-session/identit
 import type { PegolottiInvoiceDelegationChatResult } from '../../../../../shared/pegolotti-supplier-chat'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatPegolottiDelegationCard } from './NativeChatPegolottiDelegationCard'
+import { installFrenchPegolottiUi } from '../../pegolotti/pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const { openPegolottiConversation } = vi.hoisted(() => ({ openPegolottiConversation: vi.fn() }))
 vi.mock('@/lib/agent-session/open/open-pegolotti-conversation', () => ({

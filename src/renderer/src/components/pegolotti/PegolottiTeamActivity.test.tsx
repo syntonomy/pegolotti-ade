@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
 import type { PegolottiWorldActor } from './world/usePegolottiWorldActors'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const mock = vi.hoisted(() => ({ openConversation: vi.fn(), navigate: vi.fn(() => true) }))
 vi.mock('@/lib/agent-session/open/open-pegolotti-conversation', () => ({

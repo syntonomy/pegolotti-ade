@@ -1,3 +1,5 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import type { SupplierDatabaseRemote } from './database-worker/supplier-storage-client'
 import type {
   PegolottiStoreOfferLink,
   PegolottiStoreProductDetails
@@ -10,7 +12,7 @@ import {
 import { dispatchObservedDay } from './gpt-basket-result'
 import { collectDispatchOffers, dispatchLinkedCatalogueProducts } from './gpt-dispatch-offers'
 import { confirmedStorePackQuantity } from '../../shared/pegolotti-store-offer-packaging'
-import type { RestaurantStore } from './restaurant-store'
+
 import type { SupplierDispatchOffer } from './supplier-adapter'
 import type { SupplierCommerce } from './supplier-commerce'
 import { eligibleBasketLinks } from './basket-required-reference'
@@ -183,7 +185,7 @@ export async function confirmCurrentStoreReference(
     record?.product.unit === requiredReference.unit
       ? eligibleBasketLinks({ requiredReference }, record.offers)
       : []
-  const original = isCurrent() && store.product(selection.productId)
+  const original = isCurrent() && (await store.product(selection.productId))
   const offers = original
     ? candidates(original).flatMap((link) => (link.offer ? [link.offer] : []))
     : []
@@ -191,7 +193,7 @@ export async function confirmCurrentStoreReference(
     throw invalid()
   }
   const observations = await collectDispatchOffers(offers, commerce, isCurrent)
-  const record = isCurrent() && store.product(selection.productId)
+  const record = isCurrent() && (await store.product(selection.productId))
   if (!record) {
     throw invalid()
   }
@@ -228,7 +230,7 @@ export async function compareCurrentStoreOffers(
   isCurrent: () => boolean,
   reference?: OfferIdentity
 ): Promise<PegolottiStoreOfferComparison> {
-  const product = isCurrent() ? store.product(productId) : null
+  const product = isCurrent() ? await store.product(productId) : null
   if (!product) {
     throw new Error('Cet article n’est plus disponible dans le magasin actif.')
   }
@@ -247,7 +249,7 @@ export async function compareCurrentStoreOffers(
     commerce,
     isCurrent
   )
-  const current = isCurrent() ? store.product(productId) : null
+  const current = isCurrent() ? await store.product(productId) : null
   if (!current || current.product.unit !== product.product.unit) {
     throw new Error('L’article ou le profil a changé. Relance la comparaison.')
   }
@@ -264,3 +266,5 @@ import {
   pegolottiBasketReferenceSelectionSchema,
   type PegolottiBasketReferenceSelection
 } from '../../shared/pegolotti-basket-draft-edit'
+
+type RestaurantStore = AwaitableDatabaseMethods<SupplierDatabaseRemote<'restaurantStore'>>

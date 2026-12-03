@@ -217,7 +217,7 @@ export class PegolottiCommercialModulesStore {
         throw error
       }
     })
-    return guard ? this.readTreasury(guard.profileId) : this.read()
+    return guard ? this.readTreasury(guard.profileId) : await this.read()
   }
 
   private saveCommand<K extends ModuleKey>(

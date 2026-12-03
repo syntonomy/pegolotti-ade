@@ -28,6 +28,7 @@ import {
   formatPegolottiPriceUnit,
   formatPegolottiUnitPrice
 } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 const pageSize = 25
 const priceColumns = ['Produit', 'Fournisseur', 'Date', 'Prix', 'Variation']
@@ -75,6 +76,7 @@ function PriceRecordRow({
   priceAssistant?: PegolottiPriceAssistant
   onInspectPrice?: (price: PegolottiHistoricalPriceMovement, trigger: HTMLButtonElement) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const unit = formatPegolottiPriceUnit(price)
   const packaging = price.packaging === unit ? null : price.packaging
   const description = [price.variant, packaging, price.category].filter(Boolean).join(' · ')
@@ -85,7 +87,9 @@ function PriceRecordRow({
         {onInspectPrice && ('anchor' in price || 'document' in price || 'revision' in price) ? (
           <button
             type="button"
-            aria-label={`Historique des prix de ${price.name}`}
+            aria-label={t('pegolotti.navigation.76265c280ca1', 'Price history for {{value0}}', {
+              value0: price.name
+            })}
             aria-haspopup="dialog"
             className="inline-flex max-w-full items-center gap-1.5 rounded-sm text-left text-primary-text underline decoration-border underline-offset-3 hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring"
             onClick={(event) => onInspectPrice(price, event.currentTarget)}
@@ -97,7 +101,10 @@ function PriceRecordRow({
           <p>{price.name}</p>
         )}
         <p className="mt-0.5 text-xs font-normal text-muted-foreground">
-          {price.reference && `Réf. ${price.reference} · `}
+          {price.reference &&
+            t('pegolotti.navigation.9bee1dfbe29e', 'Ref. {{value0}} · ', {
+              value0: price.reference
+            })}
           {unit}
         </p>
         {description && <p className="text-xs font-normal text-muted-foreground">{description}</p>}
@@ -116,11 +123,15 @@ function PriceRecordRow({
           {price.taxBasis && ` ${price.taxBasis}`}
         </p>
         {isPegolottiLiveSupplierId(price.supplierId) && !price.taxBasis && (
-          <p className="text-xs font-normal text-muted-foreground">HT/TTC non précisé</p>
+          <p className="text-xs font-normal text-muted-foreground">
+            {t('pegolotti.navigation.a231ddbb9f5c', 'Tax basis unspecified')}
+          </p>
         )}
         {price.promotion && (
           <p className="text-xs font-normal text-muted-foreground">
-            {price.promotion === 'active' ? 'Promotion' : 'Hors promotion'}
+            {price.promotion === 'active'
+              ? t('pegolotti.navigation.1c1a629a0348', 'Promotion')
+              : t('pegolotti.navigation.398d0caee5c8', 'Outside promotion')}
           </p>
         )}
       </td>
@@ -142,6 +153,7 @@ function InvoiceRecordRow({
   invoice: PegolottiInvoice
   supplierName?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const invoiceTitle = formatPegolottiInvoiceTitle(invoice)
   return (
     <tr role="row" className={rowClass}>
@@ -164,7 +176,9 @@ function InvoiceRecordRow({
           </div>
         )}
         {invoice.source === 'manual' && (
-          <p className="text-xs font-normal text-muted-foreground">PDF importé</p>
+          <p className="text-xs font-normal text-muted-foreground">
+            {t('pegolotti.navigation.ce0ef079fd53', 'Imported PDF')}
+          </p>
         )}
       </th>
       <td role="cell" className={metadataClass}>
@@ -174,7 +188,7 @@ function InvoiceRecordRow({
         {invoice.issuedOn ? (
           <time dateTime={invoice.issuedOn}>{formatPegolottiDate(invoice.issuedOn)}</time>
         ) : (
-          'Date non renseignée'
+          t('pegolotti.navigation.44c3f727050d', 'Date not provided')
         )}
       </td>
       <td role="cell" className={metadataClass}>
@@ -193,7 +207,9 @@ function InvoiceRecordRow({
       </td>
       <td role="cell" className={amountClass}>
         {invoice.totalCents === null ? (
-          <span className="text-xs font-normal text-muted-foreground">Total non renseigné</span>
+          <span className="text-xs font-normal text-muted-foreground">
+            {t('pegolotti.navigation.da1b7f59ff02', 'Total not provided')}
+          </span>
         ) : (
           formatPegolottiAmount(invoice.totalCents)
         )}
@@ -208,6 +224,7 @@ function InvoiceRecordRow({
 }
 
 export function PegolottiRecordTable(props: RecordTableProps): React.JSX.Element {
+  const t = useTranslate()
   const [page, setPage] = useState(1)
   const table = useRef<HTMLTableElement>(null)
   const isPrices = props.view === 'prices'
@@ -238,7 +255,11 @@ export function PegolottiRecordTable(props: RecordTableProps): React.JSX.Element
             ref={table}
             role="table"
             tabIndex={-1}
-            aria-label={isPrices ? 'Variations de prix' : 'Factures enregistrées'}
+            aria-label={
+              isPrices
+                ? t('pegolotti.navigation.19b88b35dc21', 'Price changes')
+                : t('pegolotti.navigation.210490849f56', 'Saved invoices')
+            }
             className="block w-full text-left text-sm @4xl/records:table"
           >
             <thead
@@ -305,12 +326,12 @@ export function PegolottiRecordTable(props: RecordTableProps): React.JSX.Element
           </table>
           {pageCount > 1 && (
             <nav
-              aria-label="Pages de résultats"
+              aria-label={t('pegolotti.navigation.ca2b5a7f2e9a', 'Result pages')}
               className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3"
             >
               <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
-                {countFormat.format(start + 1)}–{countFormat.format(end)} sur{' '}
-                {countFormat.format(count)}
+                {countFormat.format(start + 1)}–{countFormat.format(end)}{' '}
+                {t('pegolotti.navigation.d7d23d3c8601', 'out of')} {countFormat.format(count)}
               </span>
               <div className="flex gap-2">
                 <Button
@@ -320,7 +341,7 @@ export function PegolottiRecordTable(props: RecordTableProps): React.JSX.Element
                   onClick={() => changePage(currentPage - 1)}
                 >
                   <ChevronLeft aria-hidden="true" />
-                  Précédent
+                  {t('pegolotti.navigation.1c48ec082aac', 'Previous')}
                 </Button>
                 <Button
                   size="sm"
@@ -328,7 +349,7 @@ export function PegolottiRecordTable(props: RecordTableProps): React.JSX.Element
                   disabled={currentPage === pageCount}
                   onClick={() => changePage(currentPage + 1)}
                 >
-                  Suivant
+                  {t('pegolotti.navigation.49fb17222d8d', 'Next')}
                   <ChevronRight aria-hidden="true" />
                 </Button>
               </div>
@@ -340,15 +361,15 @@ export function PegolottiRecordTable(props: RecordTableProps): React.JSX.Element
           <p className="text-sm text-muted-foreground">
             {props.onResetFilters
               ? isPrices
-                ? 'Aucune variation de prix pour cette sélection.'
-                : 'Aucune facture pour cette sélection.'
+                ? t('pegolotti.navigation.e2e5e0213c1a', 'No price changes for this selection.')
+                : t('pegolotti.navigation.49a335cad34a', 'No invoices for this selection.')
               : isPrices
-                ? 'Aucune variation de prix sur cette période.'
-                : 'Aucune facture enregistrée pour le moment.'}
+                ? t('pegolotti.navigation.3ef04c3b6354', 'No price changes during this period.')
+                : t('pegolotti.navigation.b4a549ebc483', 'No invoices saved yet.')}
           </p>
           {props.onResetFilters && (
             <Button variant="outline" size="sm" onClick={props.onResetFilters}>
-              Réinitialiser les filtres
+              {t('pegolotti.navigation.10ad1e9931d8', 'Reset filters')}
             </Button>
           )}
         </div>

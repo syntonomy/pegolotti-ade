@@ -4,6 +4,7 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { BotImportSource } from '../../../../shared/bots/bot-import'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { translate } from '@/i18n/i18n'
 
 export type BotImportSourcesRead =
   | { status: 'loading' }
@@ -49,7 +50,14 @@ export function botImportNudge(
   for (const app of ['openclaw', 'hermes'] as const) {
     const count = sources.find((source) => source.app === app)?.bots.length ?? 0
     if (count > 0) {
-      return { app, label: app === 'openclaw' ? 'OpenClaw' : 'Hermes', count }
+      return {
+        app,
+        label:
+          app === 'openclaw'
+            ? translate('pegolotti.assistants.945fcb40360a', 'OpenClaw')
+            : translate('pegolotti.assistants.e144a9a6d3e9', 'Hermes'),
+        count
+      }
     }
   }
   return null

@@ -1,13 +1,17 @@
-import { createHash } from 'node:crypto'
+import {
+  versionedBasketDraft as versionedDraft,
+  requireBasketDraftRevision as requireDraftRevision,
+  type SavedBasketDraft
+} from './basket-draft-revision'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import type { PegolottiBasketInput, PegolottiBasketResult } from '../../shared/pegolotti-basket'
+import type { PegolottiBasketResult } from '../../shared/pegolotti-basket'
 import {
   pegolottiBasketDraftSaveSchema,
   type PegolottiBasketDraftChange,
   type PegolottiBasketDraftQuantity
 } from '../../shared/pegolotti-basket-draft-edit'
 import type { PegolottiBasketReceipt } from '../../shared/pegolotti-basket-receipt'
-import { prepareBasketCartPlan, type BasketCartCandidate } from './basket-cart-application-store'
+import { prepareBasketCartPlan, type BasketCartCandidate } from './basket-cart-plan'
 import {
   checkedBasketNeed,
   PegolottiBasketCalculationError,
@@ -16,14 +20,12 @@ import {
 import { pegolottiBasketSuppliers } from './basket-required-reference'
 import { collectDispatchOffers, dispatchCatalogueProducts } from './gpt-dispatch-offers'
 import type { PegolottiService } from './index'
-import { PegolottiBasketInputSchema } from './plan-basket'
 import { commercialCategoriesForOffers } from './supplier-catalogue'
 
 type CalculationAuthority = { isCurrent(): boolean }
 type SavedCalculationAuthority = CalculationAuthority & {
   canReadSupplier(supplierId: PegolottiLiveSupplierId): boolean
 }
-type SavedBasketDraft = { draft: PegolottiBasketInput; revision: string }
 type SavedBasketCalculation = {
   draftRevision: string
   commercialRevision: string
@@ -38,29 +40,10 @@ type CalculationRequest = SavedBasketDraft &
 export { PegolottiBasketCalculationError } from './basket-draft-validation'
 export { pegolottiBasketSuppliers } from './basket-required-reference'
 
-function versionedDraft(input: unknown): SavedBasketDraft {
-  const parsed = PegolottiBasketInputSchema.safeParse(input)
-  if (!parsed.success) {
-    throw new PegolottiBasketCalculationError('Vérifie les quantités de la préparation.')
-  }
-  return {
-    draft: parsed.data,
-    revision: createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex')
-  }
-}
-
 function requireCurrent(isCurrent: () => boolean): void {
   if (!isCurrent()) {
     throw new PegolottiBasketCalculationError(
       'La préparation ou le profil a changé pendant le calcul.'
-    )
-  }
-}
-
-function requireDraftRevision(expected: string, saved: SavedBasketDraft): void {
-  if (expected !== saved.revision) {
-    throw new PegolottiBasketCalculationError(
-      'Cette préparation a changé. Relis le brouillon enregistré.'
     )
   }
 }
@@ -89,16 +72,16 @@ class PegolottiBasketCalculation {
     this.active = undefined
   }
 
-  readSavedDraft(authority: CalculationAuthority): SavedBasketDraft {
+  async readSavedDraft(authority: CalculationAuthority): Promise<SavedBasketDraft> {
     requireCurrent(() => authority.isCurrent())
-    return versionedDraft(this.service.basketDraft.read())
+    return versionedDraft(await this.service.basketDraft.read())
   }
 
-  proposeQuantity(
+  async proposeQuantity(
     input: PegolottiBasketDraftQuantity,
     authority: CalculationAuthority
-  ): Omit<PegolottiBasketDraftChange, 'kind' | 'profileId'> {
-    const saved = this.readSavedDraft(authority)
+  ): Promise<Omit<PegolottiBasketDraftChange, 'kind' | 'profileId'>> {
+    const saved = await this.readSavedDraft(authority)
     requireDraftRevision(input.revision, saved)
     const previous = saved.draft.needs.find(({ productId }) => productId === input.productId)
     if (!previous) {
@@ -107,7 +90,7 @@ class PegolottiBasketCalculation {
     const maximumQuantity =
       input.maximumQuantity ??
       (previous.maximumQuantity === previous.quantity ? input.quantity : previous.maximumQuantity)
-    const { name, unit } = checkedBasketNeed(
+    const { name, unit } = await checkedBasketNeed(
       { ...input, maximumQuantity },
       this.service.restaurantStore
     )
@@ -123,20 +106,25 @@ class PegolottiBasketCalculation {
     }
   }
 
-  saveDraft(
+  async saveDraft(
     input: unknown,
     authority: CalculationAuthority
-  ): SavedBasketDraft | Promise<SavedBasketDraft> {
+  ): Promise<SavedBasketDraft | Promise<SavedBasketDraft>> {
     const parsed = pegolottiBasketDraftSaveSchema.safeParse(input)
     if (!parsed.success) {
       throw new PegolottiBasketCalculationError('Vérifie les quantités de la préparation.')
     }
     const { expectedRevision, needs, referenceSelection, releasedReferences } = parsed.data
-    const saved = this.readSavedDraft(authority)
+    const saved = await this.readSavedDraft(authority)
     requireDraftRevision(expectedRevision, saved)
     if (!referenceSelection) {
       requireExistingBasketReferences(needs, saved.draft.needs, releasedReferences)
-      return this.persistDraft(versionedDraft({ ...saved.draft, needs }), saved, authority, false)
+      return await this.persistDraft(
+        versionedDraft({ ...saved.draft, needs }),
+        saved,
+        authority,
+        false
+      )
     }
     this.requireIdleCarts()
     return import('./basket-draft-reference-confirmation').then(
@@ -147,7 +135,7 @@ class PegolottiBasketCalculation {
           this.service,
           () => authority.isCurrent()
         )
-        requireDraftRevision(expectedRevision, this.readSavedDraft(authority))
+        requireDraftRevision(expectedRevision, await this.readSavedDraft(authority))
         return this.persistDraft(versionedDraft(confirmed), saved, authority, false)
       }
     )
@@ -158,16 +146,16 @@ class PegolottiBasketCalculation {
     authority: CalculationAuthority,
     expectedRevision?: string
   ): Promise<PegolottiBasketResult> {
-    const saved = this.readSavedDraft(authority)
+    const saved = await this.readSavedDraft(authority)
     if (expectedRevision !== undefined) {
       requireDraftRevision(expectedRevision, saved)
     }
     const proposed = versionedDraft(input)
     requireExistingBasketReferences(proposed.draft.needs, saved.draft.needs)
-    const next = this.persistDraft(proposed, saved, authority, true)
-    return this.calculate({ ...next, source: 'screen', authority }, (verified, plan) => {
+    const next = await this.persistDraft(proposed, saved, authority, true)
+    return this.calculate({ ...next, source: 'screen', authority }, async (verified, plan) => {
       if ('lines' in verified.result) {
-        this.recordCalculation(verified, plan)
+        await this.recordCalculation(verified, plan)
       }
       return plan ? { ...plan.result, cartPlanId: plan.id } : verified.result
     })
@@ -177,35 +165,35 @@ class PegolottiBasketCalculation {
     revision: string,
     authority: SavedCalculationAuthority
   ): Promise<PegolottiBasketReceipt> {
-    const saved = this.readSavedDraft(authority)
+    const saved = await this.readSavedDraft(authority)
     requireDraftRevision(revision, saved)
     return this.calculate({ ...saved, source: 'assistant', authority }, (verified, plan) =>
       this.recordCalculation(verified, plan)
     )
   }
 
-  private recordCalculation(verified: SavedBasketCalculation, plan?: BasketCartCandidate) {
+  private async recordCalculation(verified: SavedBasketCalculation, plan?: BasketCartCandidate) {
     const { receipts, carts } = this.service.basketDraft
-    const receipt = receipts.record(verified)
+    const receipt = await receipts.record(verified)
     if (plan) {
-      carts.save({ ...plan, receiptId: receipt.receiptId })
+      await carts.save({ ...plan, receiptId: receipt.receiptId })
     }
     return receipt
   }
 
-  private persistDraft(
+  private async persistDraft(
     next: SavedBasketDraft,
     saved: SavedBasketDraft,
     authority: CalculationAuthority,
     replacePlan: boolean
-  ): SavedBasketDraft {
+  ): Promise<SavedBasketDraft> {
     this.requireIdleCarts()
     for (const need of next.draft.needs) {
-      checkedBasketNeed(need, this.service.restaurantStore)
+      await checkedBasketNeed(need, this.service.restaurantStore)
     }
     requireCurrent(() => authority.isCurrent())
     if (replacePlan || saved.revision !== next.revision) {
-      this.service.basketDraft.save(next.draft)
+      await this.service.basketDraft.save(next.draft)
       this.invalidateCalculation()
     }
     return next
@@ -229,8 +217,8 @@ class PegolottiBasketCalculation {
       this.active === ticket && !this.applying && request.authority.isCurrent()
     this.active = ticket
     try {
-      const chosen = dispatchCatalogueProducts(draft, restaurantStore)
-      const canRead = this.supplierAccess(request)
+      const chosen = await dispatchCatalogueProducts(draft, restaurantStore)
+      const canRead = await this.supplierAccess(request)
       if (!canRead()) {
         throw new PegolottiBasketCalculationError(
           'L’Agent Achats doit avoir accès à tous les fournisseurs de cette préparation.'
@@ -247,20 +235,23 @@ class PegolottiBasketCalculation {
       ])
       const { planPegolottiBasketFromCurrentEvidence } = await import('./gpt-basket-current')
       requireCurrent(isActive)
-      if (source === 'assistant' && versionedDraft(basketDraft.read()).revision !== revision) {
+      if (
+        source === 'assistant' &&
+        versionedDraft(await basketDraft.read()).revision !== revision
+      ) {
         throw new PegolottiBasketCalculationError(
           'Cette préparation a changé. Relis le brouillon enregistré.'
         )
       }
-      requireCurrent(this.supplierAccess(request))
-      const result = planPegolottiBasketFromCurrentEvidence(
+      requireCurrent(await this.supplierAccess(request))
+      const result = await planPegolottiBasketFromCurrentEvidence(
         draft,
         restaurantStore,
         {
           commercial: commercial.apply,
           treasury: commercial.treasury,
           offers,
-          catalogueCategories: commercialCategoriesForOffers(commerce, offers),
+          catalogueCategories: await commercialCategoriesForOffers(commerce, offers),
           supplierName,
           allowCurrentPriceOnly: true
         },
@@ -271,7 +262,7 @@ class PegolottiBasketCalculation {
         result,
         offers,
         commercial,
-        (supplierId) => commerce.state(supplierId).cartAvailable,
+        (supplierId) => commerce.supportsCart(supplierId),
         (supplierId) => this.service.supportsSupplierOrderPortal(supplierId)
       )
       return finish(
@@ -289,11 +280,11 @@ class PegolottiBasketCalculation {
     }
   }
 
-  private supplierAccess(request: CalculationRequest): () => boolean {
+  private async supplierAccess(request: CalculationRequest): Promise<() => boolean> {
     if (request.source === 'screen') {
       return () => true
     }
-    const suppliers = pegolottiBasketSuppliers(request.draft, this.service.restaurantStore)
+    const suppliers = await pegolottiBasketSuppliers(request.draft, this.service.restaurantStore)
     return () => suppliers.every((supplierId) => request.authority.canReadSupplier(supplierId))
   }
 

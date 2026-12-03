@@ -12,6 +12,9 @@ import type { PegolottiOrder } from '../../../../shared/pegolotti'
 import { readPegolottiSupplierChatResult } from '../../../../shared/pegolotti-supplier-chat'
 import { PegolottiOrders } from './PegolottiOrders'
 import { PegolottiOrdersView } from './PegolottiOrdersView'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 afterEach(cleanup)
 const ordersChatOwner: NativeChatVisualOwner = {

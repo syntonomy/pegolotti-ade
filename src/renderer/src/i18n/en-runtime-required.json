@@ -1678,7 +1678,7 @@
     },
     "slack": {
       "postAs": {
-        "line": "When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
+        "line": "When you reply to a Slack thread from Pegolotti, it posts as <picker>{{name}}</picker>"
       }
     },
     "upNext": {
@@ -2793,8 +2793,6 @@
     "liveTerminals_other": "{{count}} live terminals will reconnect after restart."
   },
   "menu": {
-    "about": "About Orca",
-    "hide": "Hide Orca",
     "hideOthers": "Hide Others",
     "minimize": "Minimize",
     "quitApp": "Quit {{appName}}",
@@ -2802,6 +2800,28 @@
     "toggleFullScreen": "Toggle Full Screen",
     "unhide": "Show All",
     "zoom": "Zoom"
+  },
+  "pegolotti": {
+    "baskets": {
+      "2edbc53c9d1a_one": "{{count}} item to verify in the list.",
+      "2edbc53c9d1a_other": "{{count}} items to verify in the list.",
+      "5079e87e488a_one": "{{count}} item",
+      "5079e87e488a_other": "{{count}} items"
+    },
+    "products": {
+      "b13934e55c47_one": "{{count}} item",
+      "b13934e55c47_other": "{{count}} items"
+    },
+    "promotions": {
+      "6750eafbb40f_one": "{{count}} offer observed",
+      "6750eafbb40f_other": "{{count}} offers observed"
+    },
+    "suppliers": {
+      "discoveryOfferCount_one": "{{count}} offer",
+      "discoveryOfferCount_other": "{{count}} offers",
+      "discoveryUnreadCount_one": "{{count}} unread",
+      "discoveryUnreadCount_other": "{{count}} unread"
+    }
   },
   "pet": {
     "defaultLabels": {

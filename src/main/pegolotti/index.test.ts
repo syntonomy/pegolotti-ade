@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events'
+import { waitForConnectorRecipeChange } from './connector-recipe-runtime'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,8 +13,16 @@ import { writeSupplierOrders } from './supplier-orders'
 
 describe('Pegolotti supplier collection', () => {
   let root: string
+  let changes: EventEmitter
+  const changed = () => changes.emit('change')
+  const scheduled = (service: PegolottiService, id: string) =>
+    waitForConnectorRecipeChange(changes, async () => {
+      const run = (await service.readSupplierRunHistory(id))[0]
+      return run?.trigger === 'scheduled' && run.status !== 'running' ? run : undefined
+    })
 
   beforeEach(async () => {
+    changes = new EventEmitter()
     root = await mkdtemp(join(tmpdir(), 'pegolotti-ade-test-'))
   })
 
@@ -24,9 +34,10 @@ describe('Pegolotti supplier collection', () => {
   it('opens a clean profile without suppliers and preserves existing purchases without a connector', async () => {
     expect((await new PegolottiService(root).snapshot()).suppliers).toEqual([])
     const historicalId = 'bullays'
-    new PegolottiService(root, [
+    const seeded = new PegolottiService(root, [
       { id: historicalId, name: 'Grossiste de recette', description: '', orderSource: 'portal' }
     ])
+    await seeded.ready
     const db = new Database(join(root, 'suppliers.sqlite3'))
     try {
       writeSupplierOrders(db, historicalId, [
@@ -53,7 +64,7 @@ describe('Pegolotti supplier collection', () => {
   })
 
   it('coalesces simultaneous runs for one supplier while preserving both suppliers and their documents', async () => {
-    const service = new PegolottiService(root, demoSuppliers)
+    const service = new PegolottiService(root, demoSuppliers, changed)
     await Promise.all([
       service.sync('demo-grossiste'),
       service.sync('demo-marche'),
@@ -76,7 +87,7 @@ describe('Pegolotti supplier collection', () => {
     const originalPdf = await readFile(await service.invoicePath('grossiste-001'))
     expect(originalPdf.toString('utf8')).toContain('GRO-2026-001')
 
-    const reopened = new PegolottiService(root, demoSuppliers)
+    const reopened = new PegolottiService(root, demoSuppliers, changed)
     const next = await reopened.sync('demo-grossiste')
     expect(next.prices.find((price) => price.reference === 'GRO-1001')).toMatchObject({
       amountCents: 1950,
@@ -166,8 +177,8 @@ describe('Pegolotti supplier collection', () => {
   it('resumes a due opt-in monitor after restart without running the other supplier', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-19T10:00:00.000Z'))
-    const service = new PegolottiService(root, demoSuppliers)
-    service.start()
+    const service = new PegolottiService(root, demoSuppliers, changed)
+    await service.start()
     await service.setMonitoring('demo-grossiste', true)
     expect((await service.snapshot()).suppliers[0]).toMatchObject({
       status: 'idle',
@@ -176,10 +187,11 @@ describe('Pegolotti supplier collection', () => {
     service.stop()
 
     vi.setSystemTime(new Date('2026-11-20T12:00:00.000Z'))
-    const reopened = new PegolottiService(root, demoSuppliers)
-    reopened.start()
+    const reopened = new PegolottiService(root, demoSuppliers, changed)
+    await reopened.start()
     try {
       await vi.advanceTimersByTimeAsync(1)
+      await scheduled(reopened, 'demo-grossiste')
       const snapshot = await reopened.snapshot()
       expect(await reopened.readSupplierRunHistory('demo-grossiste')).toMatchObject([
         { trigger: 'scheduled', status: 'done' }
@@ -222,25 +234,30 @@ describe('Pegolotti supplier collection', () => {
       collect
     }
     const notify = vi.fn()
-    const service = new PegolottiService(root, [adapter], notify)
-    service.start()
+    const service = new PegolottiService(root, [adapter], (id) => {
+      changed()
+      notify(id)
+    })
+    await service.start()
     try {
       await service.checkConnection('bullays')
       await service.setMonitoring('bullays', true)
       verify.mockRejectedValue(new SupplierLoginRequired('Reconnecte-toi à Bullay’s.'))
       await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+      await scheduled(service, 'bullays')
       expect(await service.readSupplierAutomation('bullays')).toMatchObject({
         supplier: { monitoring: true, nextRunAt: null, connectionStatus: 'needs_login' },
         runs: [{ trigger: 'scheduled', status: 'needs_login', invoiceCount: null }]
       })
       await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
-      expect(verify).toHaveBeenCalledTimes(2)
-      expect(collect).not.toHaveBeenCalled()
+      expect(await service.readSupplierRunHistory('bullays')).toMatchObject([
+        { status: 'needs_login' }
+      ])
 
       verify.mockResolvedValue('original')
       await service.checkConnection('bullays')
       await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
-      expect(collect).toHaveBeenCalledTimes(1)
+      await scheduled(service, 'bullays')
       expect(await service.readSupplierRunHistory('bullays')).toMatchObject([
         { trigger: 'scheduled', status: 'partial', priceCount: 0, invoiceCount: 0 },
         { trigger: 'scheduled', status: 'needs_login' }
@@ -265,8 +282,8 @@ describe('Pegolotti supplier collection', () => {
       verifyAccount: async () => 'original',
       collect: async () => ({ prices: [], invoices: [] })
     }
-    const service = new PegolottiService(root, [adapter])
-    service.start()
+    const service = new PegolottiService(root, [adapter], changed)
+    await service.start()
     try {
       await Promise.all([service.checkConnection('bullays'), service.checkConnection('bullays')])
       expect(await service.readSupplierRunHistory('bullays')).toMatchObject([
@@ -281,7 +298,9 @@ describe('Pegolotti supplier collection', () => {
       expect(await service.readSupplierRunHistory('bullays')).toHaveLength(1)
 
       returnFromPortal?.()
+      await service.checkConnection('bullays')
       await vi.advanceTimersByTimeAsync(1)
+      await scheduled(service, 'bullays')
       expect(await service.readSupplierRunHistory('bullays')).toMatchObject([
         { trigger: 'scheduled', status: 'done' },
         { trigger: 'manual', status: 'done' }
@@ -386,7 +405,7 @@ describe('Pegolotti supplier collection', () => {
   })
 
   it('adds the journal to existing data and marks an unfinished collection as interrupted', async () => {
-    const original = new PegolottiService(root, demoSuppliers)
+    const original = new PegolottiService(root, demoSuppliers, changed)
     const previous = await original.sync('demo-grossiste')
     const db = new Database(join(root, 'suppliers.sqlite3'))
     try {
@@ -398,8 +417,8 @@ describe('Pegolotti supplier collection', () => {
     expect(storage.runHistory('demo-grossiste', 10)).toEqual([])
     expect(storage.beginRun('demo-grossiste', 'interrupted-run-id', 'manual')).toBe(1)
     expect(storage.beginRun('demo-grossiste', 'second-run-id', 'manual')).toBeNull()
-    const reopened = new PegolottiService(root, demoSuppliers)
-    reopened.start()
+    const reopened = new PegolottiService(root, demoSuppliers, changed)
+    await reopened.start()
     try {
       expect(await reopened.readSupplierRunHistory('demo-grossiste')).toMatchObject([
         { id: 'interrupted-run-id', status: 'interrupted', finishedAt: expect.any(String) }

@@ -4,7 +4,11 @@ import {
   PEGOLOTTI_RESTAURANT_MENU_MAX_BYTES,
   type PegolottiRestaurantMenu
 } from '../../shared/pegolotti-restaurant-menu'
-import { loadRestaurantMenuHtml, parseRestaurantMenuHtml } from './restaurant-menu-public'
+import {
+  countRestaurantMenuItems,
+  loadRestaurantMenuHtml,
+  parseRestaurantMenuHtml
+} from './restaurant-menu-public'
 import { restaurantMenuSource } from './restaurant-menu-source'
 
 const importLifetimeMs = 60 * 60 * 1000
@@ -40,10 +44,6 @@ function observedOptionCount(menu: PegolottiRestaurantMenu): number {
       count + category.items.reduce((n, item) => n + item.optionGroups.length, 0),
     0
   )
-}
-
-export function countRestaurantMenuItems(menu: PegolottiRestaurantMenu): number {
-  return new Set(menu.categories.flatMap(({ items }) => items.map(({ id }) => id))).size
 }
 
 function menuTransaction<T>(db: Database, write: () => T): T {
@@ -236,3 +236,5 @@ export class RestaurantMenuStore {
     return result
   }
 }
+
+export { countRestaurantMenuItems } from './restaurant-menu-public'

@@ -2,6 +2,7 @@ import { cn } from '@/lib/class-names'
 import type { PegolottiOrder, PegolottiSupplierId } from '../../../../shared/pegolotti'
 import { PegolottiInvoicePdfButton } from './PegolottiInvoicePdfButton'
 import type { OrderInvoiceError } from './use-pegolotti-invoice-opening'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type OrderInvoiceActions = {
   openingInvoice: string | null
@@ -26,6 +27,7 @@ export function PegolottiOrderInvoiceAttachments({
   >
   className?: string
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const reconstructed = order.source === 'invoice'
   const invoices = reconstructed
     ? order.sourceInvoiceId
@@ -41,10 +43,12 @@ export function PegolottiOrderInvoiceAttachments({
     <div
       className={cn('space-y-2', className)}
       role="group"
-      aria-label="Justificatifs de la commande"
+      aria-label={t('pegolotti.invoices.b1fdb53fe6e0', 'Order documents')}
     >
       <p className="text-xs text-muted-foreground">
-        {reconstructed ? 'Facture source' : 'Pièces liées à la commande du portail'}
+        {reconstructed
+          ? t('pegolotti.invoices.ac24cd2326b0', 'Source invoice')
+          : t('pegolotti.invoices.034b289e6c4a', 'Documents linked to the portal order')}
       </p>
       {invoices.length ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -55,10 +59,22 @@ export function PegolottiOrderInvoiceAttachments({
                 invoiceId={id}
                 accessibilityLabel={
                   number
-                    ? `Ouvrir le PDF ${number} de la commande ${order.reference}`
-                    : `Ouvrir le PDF original de la commande ${order.reference}`
+                    ? t(
+                        'pegolotti.invoices.f7b626fee8c4',
+                        'Open PDF {{value0}} for order {{value1}}',
+                        { value0: number, value1: order.reference }
+                      )
+                    : t(
+                        'pegolotti.invoices.b0551bd342d3',
+                        'Open original PDF for order {{value0}}',
+                        { value0: order.reference }
+                      )
                 }
-                label={number ? 'PDF' : 'PDF original'}
+                label={
+                  number
+                    ? t('pegolotti.invoices.166586c41933', 'PDF')
+                    : t('pegolotti.invoices.cca4ff21153b', 'Original PDF')
+                }
                 openingInvoice={openingInvoice}
                 onOpenInvoice={(invoiceId) => onOpenInvoice(invoiceId, undefined, order.supplierId)}
               />
@@ -66,7 +82,9 @@ export function PegolottiOrderInvoiceAttachments({
           ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">PDF source indisponible.</p>
+        <p className="text-sm text-muted-foreground">
+          {t('pegolotti.invoices.7af8bbbff471', 'Source PDF unavailable.')}
+        </p>
       )}
       {orderInvoiceError && invoices.some(({ id }) => orderInvoiceError.invoiceId === id) && (
         <p className="text-sm text-destructive" role="alert">

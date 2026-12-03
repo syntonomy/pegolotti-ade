@@ -7,6 +7,7 @@ import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
 import { PegolottiCatalogueImage } from './PegolottiCatalogueImage'
 import { PegolottiCartQuantityControl } from './PegolottiCartQuantityControl'
 import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiCatalogueProduct({
   product,
@@ -33,6 +34,7 @@ export function PegolottiCatalogueProduct({
   onSetQuantity: (absoluteQuantity: number) => void
   onOpen: (trigger: HTMLButtonElement) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const displayPrice =
     product.amountCents == null
       ? 'Prix non publié'
@@ -104,7 +106,9 @@ export function PegolottiCatalogueProduct({
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-semibold whitespace-nowrap tabular-nums">{displayPrice}</p>
           <div className="flex flex-wrap items-center gap-1">
-            {product.promotion === 'active' && <Badge variant="secondary">Promotion</Badge>}
+            {product.promotion === 'active' && (
+              <Badge variant="secondary">{t('pegolotti.products.fbeed3737eb4', 'Promotion')}</Badge>
+            )}
             {!showPromotionHistory && (
               <PegolottiOfferAvailability
                 availability={product.availability}
@@ -114,17 +118,19 @@ export function PegolottiCatalogueProduct({
           </div>
           {evidence && 'previousAmountCents' in evidence && (
             <p className="text-xs text-muted-foreground">
-              {evidence.kind === 'struck-price' ? 'Prix barré' : 'Prix avant remise indiqué'} ·{' '}
-              {formatPegolottiAmount(evidence.previousAmountCents)}
+              {evidence.kind === 'struck-price'
+                ? t('pegolotti.products.18e433553313', 'Strikethrough price')
+                : t('pegolotti.products.52f9788f2ca7', 'Stated price before discount')}{' '}
+              · {formatPegolottiAmount(evidence.previousAmountCents)}
             </p>
           )}
           {promotionDate && Number.isFinite(Date.parse(promotionDate)) && (
             <p className="text-xs text-muted-foreground">
               {latestPromotion?.source === 'invoice'
-                ? 'Facturée le '
+                ? t('pegolotti.products.9591b6905e1a', 'Invoiced on ')
                 : latestPromotion?.endedAt
-                  ? 'Fin constatée le '
-                  : 'Dernière observation le '}
+                  ? t('pegolotti.products.2bd426ec86c2', 'End observed on ')
+                  : t('pegolotti.products.c6009bd550cc', 'Last observation on ')}
               <time dateTime={promotionDate}>{formatPegolottiDate(promotionDate)}</time>
             </p>
           )}

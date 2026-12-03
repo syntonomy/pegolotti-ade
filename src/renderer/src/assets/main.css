@@ -9,6 +9,7 @@
 @import './terminal.css';
 @import './mobile-page.css';
 @import './text-shimmer.css';
+@import '../components/pegolotti/shell/pegolotti-shell.css';
 @import '../../../shared/styles/scrollbar-sleek.css';
 
 @font-face {

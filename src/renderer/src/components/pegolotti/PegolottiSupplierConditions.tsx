@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import { PegolottiDeclaredSupplierConditions } from './PegolottiDeclaredSupplierConditions'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiSupplierConditions({
   supplierId,
@@ -9,13 +10,17 @@ export function PegolottiSupplierConditions({
   supplierId: PegolottiLiveSupplierId
   onOpenChat?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
   const api = window.api?.pegolotti
   return (
-    <section aria-label="Conditions d’achat" className="space-y-3 text-sm">
-      <h3 className="font-semibold">Conditions d’achat</h3>
+    <section
+      aria-label={t('pegolotti.suppliers.2475b512c3ec', 'Purchase terms')}
+      className="space-y-3 text-sm"
+    >
+      <h3 className="font-semibold">{t('pegolotti.suppliers.2475b512c3ec', 'Purchase terms')}</h3>
       {profileId && api && onOpenChat ? (
         <PegolottiDeclaredSupplierConditions
           key={`${profileId}:${supplierId}`}
@@ -26,7 +31,10 @@ export function PegolottiSupplierConditions({
         />
       ) : (
         <p role="status" className="text-muted-foreground">
-          Les conditions de ce fournisseur sont momentanément indisponibles.
+          {t(
+            'pegolotti.suppliers.0f044732659e',
+            "This supplier's terms are temporarily unavailable."
+          )}
         </p>
       )}
     </section>

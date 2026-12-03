@@ -14,6 +14,7 @@ import {
   posSandboxChannel,
   posSandboxService
 } from '../../../../shared/pegolotti-pos-sandbox-report'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type PosSandboxTarget =
   | { kind: 'create-ticket' }
@@ -157,21 +158,28 @@ export function PosSandboxCommandFields({
   onLineCount(count: number): void
   locked: boolean
 }) {
+  const t = useTranslate()
   const [date] = useState(posSandboxToday)
   switch (target.kind) {
     case 'create-ticket':
       return (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Date" name="date" type="date" defaultValue={date} required />
+            <Field
+              label={t('pegolotti.desktop.021f563b8ac2', 'Date')}
+              name="date"
+              type="date"
+              defaultValue={date}
+              required
+            />
             <Option
-              label="Service"
+              label={t('pegolotti.desktop.d9d5592647d1', 'Service')}
               name="service"
               options={posSandboxServiceOptions}
               disabled={locked}
             />
             <Option
-              label="Canal"
+              label={t('pegolotti.desktop.371f83bbaa2f', 'Channel')}
               name="channel"
               options={posSandboxChannelOptions}
               disabled={locked}
@@ -183,10 +191,15 @@ export function PosSandboxCommandFields({
               className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-3"
             >
               <div className="sm:col-span-3">
-                <Field label="Article" name={`name-${index}`} required maxLength={160} />
+                <Field
+                  label={t('pegolotti.desktop.eb2c62f25df4', 'Item')}
+                  name={`name-${index}`}
+                  required
+                  maxLength={160}
+                />
               </div>
               <Field
-                label="Quantité"
+                label={t('pegolotti.desktop.84464374b4c1', 'Quantity')}
                 name={`quantity-${index}`}
                 type="number"
                 min={1}
@@ -195,14 +208,14 @@ export function PosSandboxCommandFields({
                 required
               />
               <Field
-                label="Prix unitaire TTC (€)"
+                label={t('pegolotti.desktop.8323d1361b3b', 'Unit price including tax (€)')}
                 name={`amount-${index}`}
                 inputMode="decimal"
                 required
                 maxLength={12}
               />
               <Field
-                label="TVA (%)"
+                label={t('pegolotti.desktop.7b0e4b2488f5', 'VAT (%)')}
                 name={`tax-${index}`}
                 inputMode="decimal"
                 required
@@ -218,7 +231,7 @@ export function PosSandboxCommandFields({
               disabled={lineCount >= 80}
               onClick={() => onLineCount(lineCount + 1)}
             >
-              Ajouter un article
+              {t('pegolotti.desktop.ce3748aa1667', 'Add item')}
             </Button>
             {lineCount > 1 && (
               <Button
@@ -227,7 +240,7 @@ export function PosSandboxCommandFields({
                 size="sm"
                 onClick={() => onLineCount(lineCount - 1)}
               >
-                Retirer le dernier article
+                {t('pegolotti.desktop.6757ce21d13a', 'Remove last item')}
               </Button>
             )}
           </div>
@@ -237,28 +250,46 @@ export function PosSandboxCommandFields({
       return (
         <>
           <Option
-            label="Moyen de paiement"
+            label={t('pegolotti.desktop.51ce9e5cda76', 'Payment method')}
             name="method"
             options={Object.entries(posSandboxPaymentLabels)}
             disabled={locked}
           />
-          <Field label="Montant (€)" name="amount" inputMode="decimal" required maxLength={12} />
-          <Field label="Pourboire (€)" name="tip" inputMode="decimal" maxLength={10} />
+          <Field
+            label={t('pegolotti.desktop.9100ea994d32', 'Amount (€)')}
+            name="amount"
+            inputMode="decimal"
+            required
+            maxLength={12}
+          />
+          <Field
+            label={t('pegolotti.desktop.b453c1b8732d', 'Tip (€)')}
+            name="tip"
+            inputMode="decimal"
+            maxLength={10}
+          />
         </>
       )
     case 'void':
-      return <Field label="Motif" name="reason" required maxLength={160} />
+      return (
+        <Field
+          label={t('pegolotti.desktop.b3906096b5ab', 'Reason')}
+          name="reason"
+          required
+          maxLength={160}
+        />
+      )
     case 'refund':
       return (
         <>
           <Option
-            label="Ligne à rembourser"
+            label={t('pegolotti.desktop.3e88913d8029', 'Line to refund')}
             name="line"
             options={target.ticket.lines.map(({ id, name }) => [id, name])}
             disabled={locked}
           />
           <Field
-            label="Quantité remboursée"
+            label={t('pegolotti.desktop.c28773484099', 'Refunded quantity')}
             name="quantity"
             type="number"
             min={1}
@@ -266,36 +297,50 @@ export function PosSandboxCommandFields({
             defaultValue={1}
             required
           />
-          <Field label="Motif" name="reason" required maxLength={160} />
+          <Field
+            label={t('pegolotti.desktop.b3906096b5ab', 'Reason')}
+            name="reason"
+            required
+            maxLength={160}
+          />
         </>
       )
     case 'move-cash':
       return (
         <>
           <Field
-            label="Montant signé (€)"
+            label={t('pegolotti.desktop.6cc10b3a41b8', 'Signed amount (€)')}
             name="amount"
             inputMode="decimal"
             required
             maxLength={12}
           />
           <p className="text-xs text-muted-foreground">
-            Saisis un montant négatif pour un retrait d’espèces.
+            {t('pegolotti.desktop.634fafe7f44f', 'Enter a negative amount for a cash withdrawal.')}
           </p>
-          <Field label="Motif" name="reason" required maxLength={160} />
+          <Field
+            label={t('pegolotti.desktop.b3906096b5ab', 'Reason')}
+            name="reason"
+            required
+            maxLength={160}
+          />
         </>
       )
     case 'close':
       return (
         <>
           <Field
-            label="Espèces comptées (€)"
+            label={t('pegolotti.desktop.1ed65975925f', 'Counted cash (€)')}
             name="counted"
             inputMode="decimal"
             required
             maxLength={12}
           />
-          <Field label="Motif si le comptage diffère" name="reason" maxLength={160} />
+          <Field
+            label={t('pegolotti.desktop.01d63a35458c', 'Reason if the count differs')}
+            name="reason"
+            maxLength={160}
+          />
         </>
       )
   }

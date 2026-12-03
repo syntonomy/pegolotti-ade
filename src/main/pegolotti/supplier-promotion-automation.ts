@@ -22,7 +22,7 @@ export async function provisionSupplierPromotionAutomation(
     !store.isPegolottiDesktopProfile() ||
     !service.liveSupplierIds().includes(supplierId) ||
     !promotions?.supports(supplierId) ||
-    promotions.observations.hasProvisionedSchedule(supplierId)
+    (await promotions.observations.hasProvisionedSchedule(supplierId))
   ) {
     return false
   }
@@ -49,7 +49,7 @@ export async function provisionSupplierPromotionAutomation(
     })
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   }
-  promotions.observations.markScheduleProvisioned(supplierId)
+  await promotions.observations.markScheduleProvisioned(supplierId)
   return create
 }
 
@@ -107,13 +107,13 @@ export async function dispatchSupplierPromotionCheck(
     : { status: 'skipped_unavailable', error: 'Le portail est utilisé par une autre collecte.' }
 }
 
-export function recoverSupplierPromotionCheck(
+export async function recoverSupplierPromotionCheck(
   service: PegolottiService,
   supplierId: PegolottiLiveSupplierId,
   runId: string
-): Result {
+): Promise<Result> {
   return promotionResult(
-    service.commerce.promotions?.observations.receipt(supplierId, runId) ?? null
+    (await service.commerce.promotions?.observations.receipt(supplierId, runId)) ?? null
   )
 }
 
@@ -132,7 +132,7 @@ export async function settleRecordedSupplierPromotionRuns(
     if (run.automationId !== automation.id || isFinalAutomationRunStatus(run.status)) {
       continue
     }
-    const receipt = observations.receipt(supplierId, run.id)
+    const receipt = await observations.receipt(supplierId, run.id)
     if (receipt) {
       store.updateAutomationRun({ runId: run.id, ...promotionResult(receipt) })
       changed = true

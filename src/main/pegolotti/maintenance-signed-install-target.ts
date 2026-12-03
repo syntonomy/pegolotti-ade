@@ -3,15 +3,15 @@ import type {
   PegolottiVerifiedSignedInstall
 } from '../../shared/pegolotti-signed-install-chat'
 import type { MaintenanceScope } from './maintenance-delivery-evidence'
-import type { MaintenanceDeliveryJournal } from './maintenance-delivery-journal'
+import type { MaintenanceDeliveryAccess } from './maintenance-delivery-access'
 
-type Journal = Pick<MaintenanceDeliveryJournal, 'read' | 'readSourceReview'>
+type Journal = Pick<MaintenanceDeliveryAccess, 'read' | 'readSourceReview'>
 
-export function readSignedReleaseSource(
+export async function readSignedReleaseSource(
   journal: Journal,
   scope: MaintenanceScope
-): PegolottiSignedReleaseSource | null {
-  const review = journal.readSourceReview(scope)
+): Promise<PegolottiSignedReleaseSource | null> {
+  const review = await journal.readSourceReview(scope)
   if (!review?.reportedCommitMatchesBase) {
     return null
   }
@@ -19,12 +19,12 @@ export function readSignedReleaseSource(
   return { ...scope, baseCommit, commit }
 }
 
-export function readVerifiedSignedInstall(
+export async function readVerifiedSignedInstall(
   journal: Journal,
   scope: MaintenanceScope,
   allowAuthorizedLaunch = false
-): PegolottiVerifiedSignedInstall | null {
-  const review = journal.readSourceReview(scope)
+): Promise<PegolottiVerifiedSignedInstall | null> {
+  const review = await journal.readSourceReview(scope)
   if (
     !review?.reportedCommitMatchesBase ||
     !review.signedVersions ||
@@ -33,7 +33,7 @@ export function readVerifiedSignedInstall(
   ) {
     return null
   }
-  const validation = journal.read(scope)?.validation
+  const validation = (await journal.read(scope))?.validation
   if (validation?.rollbackCompatibility !== 'passed' || !validation.signedProofSha256) {
     return null
   }

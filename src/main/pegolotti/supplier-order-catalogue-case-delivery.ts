@@ -186,13 +186,15 @@ export async function submitSupplierOrderCatalogueCaseDelivery(
   host: SupplierOrderCatalogueDeliveryHost,
   delivery: SupplierOrderCatalogueCaseDelivery,
   expectedRuntimeFence: number,
-  isCurrent: () => boolean
+  authority: (() => boolean) | { current(): Promise<boolean>; beforeRun(): boolean }
 ): Promise<SupplierOrderCatalogueCaseDeliveryObservation> {
-  if (!isCurrent()) {
+  const isCurrent = typeof authority === 'function' ? authority : () => authority.current()
+  const beforeRun = typeof authority === 'function' ? authority : () => authority.beforeRun()
+  if (!(await isCurrent())) {
     return { kind: 'authority-changed' }
   }
   const observed = await observeSupplierOrderCatalogueCaseDelivery(host, delivery)
-  if (!isCurrent()) {
+  if (!(await isCurrent())) {
     return { kind: 'authority-changed' }
   }
   if (observed.kind !== 'unobserved') {
@@ -211,14 +213,14 @@ export async function submitSupplierOrderCatalogueCaseDelivery(
       {
         ...envelope,
         beforeRun: () => {
-          if (!isCurrent()) {
+          if (!beforeRun()) {
             throw new Error('L’autorisation du dossier a changé avant l’envoi.')
           }
         }
       }
     )
     const settled = await observeSupplierOrderCatalogueCaseDelivery(host, delivery)
-    if (!isCurrent()) {
+    if (!(await isCurrent())) {
       return { kind: 'authority-changed' }
     }
     return settled.kind !== 'unobserved'

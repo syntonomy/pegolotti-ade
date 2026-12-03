@@ -20,6 +20,59 @@ env:
   NODE_OPTIONS: --max-old-space-size=4096
 
 jobs:
+  quality-and-business:
+    name: Global quality and Pegolotti contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOMEMLIMIT: 4GiB
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Resolve comparison commit
+        env:
+          REQUESTED_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          comparison_base="$REQUESTED_BASE"
+          if [[ -z "$comparison_base" || "$comparison_base" =~ ^0+$ ]]; then
+            comparison_base="$(git rev-parse HEAD^)"
+          fi
+          comparison_base="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$comparison_base")"
+          [[ "$comparison_base" =~ ^[0-9a-f]{40,64}$ ]]
+          git cat-file -e "${comparison_base}^{commit}"
+          printf 'ORCA_CODE_QUALITY_BASE=%s\n' "$comparison_base" >> "$GITHUB_ENV"
+
+      - name: Check global quality and debt limits
+        run: |
+          # Keep the two type-aware scans from competing for the runner's memory.
+          /usr/bin/time -v pnpm lint --maxWorkers=1 --timings
+          pnpm check:ratchets
+
+      - name: Check Pegolotti business and interface contracts
+        run: >-
+          pnpm test
+          src/main/pegolotti
+          src/main/bots/pegolotti-
+          src/main/startup/pegolotti-
+          src/renderer/src/components/pegolotti
+          src/renderer/src/components/native-chat/pegolotti
+          src/renderer/src/web/pegolotti
+          src/shared/pegolotti
+          --maxWorkers=2
+
   distribution:
     name: Distribution typecheck and contracts
     runs-on: ubuntu-24.04

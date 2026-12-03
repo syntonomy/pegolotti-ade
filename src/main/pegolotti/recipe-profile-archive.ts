@@ -8,7 +8,7 @@ import type {
   PegolottiRecipeArchiveUnavailable
 } from '../../shared/pegolotti-recipe-archive'
 import type { PegolottiService } from './index'
-import { localRecipeBinding } from './restaurant-recipe-edits'
+import { localRecipeBinding } from './restaurant-recipe-identity'
 
 export type RecipeArchiveAccess = {
   service: PegolottiService
@@ -47,7 +47,7 @@ export async function readRecipeProfileDetail<T>(
     }
   }
   assertCurrent()
-  const local = service.basketDraft.recipeEdits.local(target)
+  const local = await service.basketDraft.recipeEdits.local(target)
   if (!local) {
     return recipeArchiveUnavailable('target-unavailable')
   }
@@ -61,15 +61,15 @@ export async function readRecipeProfileDetail<T>(
   return result
 }
 
-export function readRecipeProfilePage(
+export async function readRecipeProfilePage(
   { service, matchesProfile, assertAccess }: RecipeProfileAccess,
   { cursor, limit }: Omit<PegolottiRecipeArchivePageRequest, 'profileId'>
-): PegolottiRecipeArchivePage<PegolottiRecipeArchiveSummary> {
+): Promise<PegolottiRecipeArchivePage<PegolottiRecipeArchiveSummary>> {
   if (!matchesProfile()) {
     return recipeArchiveUnavailable('profile-changed')
   }
   assertAccess()
-  const local = service.basketDraft.recipeEdits.localRecipes()
+  const local = await service.basketDraft.recipeEdits.localRecipes()
   const version = {
     manifestDigest: createHash('sha256')
       .update(JSON.stringify(local.map((recipe) => [recipe.target.recipeId, recipe.editRevision])))

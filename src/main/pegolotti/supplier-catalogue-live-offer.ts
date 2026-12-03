@@ -69,17 +69,17 @@ export async function checkSupplierCatalogueLiveOffer({
   onVerified
 }: {
   currentAdapter: () => SupplierAdapter
-  readProduct: () => PegolottiCatalogueProduct | null
-  boundAccount: () => string | undefined
+  readProduct: () => PegolottiCatalogueProduct | null | Promise<PegolottiCatalogueProduct | null>
+  boundAccount: () => string | undefined | Promise<string | undefined>
   verifyAccount: (adapter: SupplierAdapter) => Promise<string>
-  isActive: () => boolean
-  onVerified?: (product: PegolottiCatalogueProduct, accountKey: string) => void
+  isActive: () => boolean | Promise<boolean>
+  onVerified?: (product: PegolottiCatalogueProduct, accountKey: string) => void | Promise<void>
 }): Promise<PegolottiCatalogueLiveOffer> {
-  if (!isActive()) {
+  if (!(await isActive())) {
     return { status: 'changed' }
   }
   const adapter = currentAdapter()
-  const previous = readProduct()
+  const previous = await readProduct()
   if (
     !previous ||
     previous.supplierId !== adapter.id ||
@@ -88,31 +88,31 @@ export async function checkSupplierCatalogueLiveOffer({
   ) {
     return { status: 'unavailable' }
   }
-  const attached = boundAccount()
+  const attached = await boundAccount()
   if (!attached) {
     return { status: 'needs-login' }
   }
   const revision = JSON.stringify(previous)
-  const isCurrent = () =>
-    isActive() &&
+  const isCurrent = async () =>
+    (await isActive()) &&
     currentAdapter() === adapter &&
-    boundAccount() === attached &&
-    JSON.stringify(readProduct()) === revision
+    (await boundAccount()) === attached &&
+    JSON.stringify(await readProduct()) === revision
   try {
-    if ((await verifyAccount(adapter)) !== attached || !isCurrent()) {
+    if ((await verifyAccount(adapter)) !== attached || !(await isCurrent())) {
       return { status: 'changed' }
     }
     const observed = await adapter.readDispatchOffer(attached, previous)
-    if (!isCurrent()) {
+    if (!(await isCurrent())) {
       return { status: 'changed' }
     }
     if (!isSupplierDispatchObservationForProduct(previous, observed.product)) {
       return { status: 'not-verified' }
     }
-    onVerified?.(observed.product, attached)
+    await onVerified?.(observed.product, attached)
     return projectLiveOffer(observed)
   } catch (error) {
-    if (!isCurrent()) {
+    if (!(await isCurrent())) {
       return { status: 'changed' }
     }
     if (error instanceof SupplierLoginRequired) {

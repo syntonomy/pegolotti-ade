@@ -72,11 +72,11 @@ it('imports local PDFs without inventing a number or merging their provenance in
     ])
     const selected = await readManualInvoicePdfs([first, copy, invalid], () => {})
     expect(selected.rejected).toBe(1)
-    expect(upgraded.importManualInvoices('bullays', selected.invoices)).toEqual({
+    expect(await upgraded.importManualInvoices('bullays', selected.invoices)).toEqual({
       imported: 1,
       duplicates: 1
     })
-    expect(upgraded.importManualInvoices('halal-food-service', selected.invoices)).toEqual({
+    expect(await upgraded.importManualInvoices('halal-food-service', selected.invoices)).toEqual({
       imported: 1,
       duplicates: 1
     })
@@ -93,7 +93,8 @@ it('imports local PDFs without inventing a number or merging their provenance in
     })
     expect(await readFile(await reopened.invoicePath(manual.id))).toEqual(pdf)
     expect(
-      reopened.supplierMobileOverview('bullays', { priceOffset: 0, invoiceOffset: 0 }).invoices
+      (await reopened.supplierMobileOverview('bullays', { priceOffset: 0, invoiceOffset: 0 }))
+        .invoices
     ).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: manual.id, number: 'Reçu.pdf' })])
     )

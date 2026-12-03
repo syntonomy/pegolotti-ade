@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -19,6 +20,7 @@ import {
 } from '@/components/ui/sheet'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { PegolottiStorageZone } from '../../../../shared/pegolotti-commercial-modules'
+import { useTranslate } from '@/i18n/use-translate'
 
 export const pegolottiStorageUnits = [
   ['kg', 'kg'],
@@ -51,6 +53,7 @@ export function PegolottiStorageZoneEditor({
   onSave: (zone: PegolottiStorageZone, commandId: string) => Promise<void>
   onClose: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const fieldId = useId()
   const [id] = useState(() => zone?.id ?? createBrowserUuid())
   const [draft, setDraft] = useState({
@@ -81,21 +84,29 @@ export function PegolottiStorageZoneEditor({
     if (saving || !draft.name.trim() || !unit || capacityInvalid || occupiedInvalid) {
       return
     }
-    command.current ??= createBrowserUuid()
+    if (command.current == null) {
+      command.current = createBrowserUuid()
+    }
+    const commandId = command.current
     setSaving(true)
     setFailed(false)
-    try {
-      await onSave(
-        { ...zone, id, name: draft.name.trim(), capacity, occupied, unit, storageRegime },
-        command.current
-      )
-      toast.success('Zone enregistrée')
-      onClose()
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await onSave(
+            { ...zone, id, name: draft.name.trim(), capacity, occupied, unit, storageRegime },
+            commandId
+          )
+          toast.success(t('pegolotti.desktop.18b33bb221c4', 'Zone saved'))
+          onClose()
+        } catch {
+          setFailed(true)
+        }
+      },
+      () => {
+        setSaving(false)
+      }
+    )
   }
 
   return (
@@ -110,9 +121,16 @@ export function PegolottiStorageZoneEditor({
         }}
       >
         <SheetHeader className="border-b border-border pr-12">
-          <SheetTitle>{zone ? 'Modifier la zone' : 'Ajouter une zone'}</SheetTitle>
+          <SheetTitle>
+            {zone
+              ? t('pegolotti.desktop.5b3d7ef1e064', 'Edit zone')
+              : t('pegolotti.desktop.9bfca58541c6', 'Add zone')}
+          </SheetTitle>
           <SheetDescription>
-            Renseigne les mesures de l’emplacement pour le calcul des paniers.
+            {t(
+              'pegolotti.desktop.5653bbe12b01',
+              "Enter the storage location's measurements for cart calculations."
+            )}
           </SheetDescription>
         </SheetHeader>
         <form
@@ -120,7 +138,9 @@ export function PegolottiStorageZoneEditor({
           className="scrollbar-sleek min-h-0 space-y-4 overflow-auto p-4"
         >
           <div className="space-y-2">
-            <Label htmlFor={`${fieldId}-name`}>Nom de la zone</Label>
+            <Label htmlFor={`${fieldId}-name`}>
+              {t('pegolotti.desktop.4a21047d81a9', 'Zone name')}
+            </Label>
             <Input
               id={`${fieldId}-name`}
               required
@@ -131,14 +151,16 @@ export function PegolottiStorageZoneEditor({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${fieldId}-unit`}>Unité de mesure</Label>
+            <Label htmlFor={`${fieldId}-unit`}>
+              {t('pegolotti.desktop.b1ca8f355713', 'Measurement unit')}
+            </Label>
             <Select
               value={draft.unit}
               onValueChange={(value) => change('unit', value)}
               disabled={saving || !!zone?.unit}
             >
               <SelectTrigger id={`${fieldId}-unit`} className="w-full">
-                <SelectValue placeholder="Choisir une unité" />
+                <SelectValue placeholder={t('pegolotti.desktop.d9849e1c8269', 'Choose a unit')} />
               </SelectTrigger>
               <SelectContent>
                 {pegolottiStorageUnits.map(([value, label]) => (
@@ -150,7 +172,9 @@ export function PegolottiStorageZoneEditor({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${fieldId}-regime`}>Conservation</Label>
+            <Label htmlFor={`${fieldId}-regime`}>
+              {t('pegolotti.desktop.77b5f7e8fa8e', 'Storage')}
+            </Label>
             <Select
               value={draft.regime}
               onValueChange={(value) => change('regime', value)}
@@ -160,7 +184,9 @@ export function PegolottiStorageZoneEditor({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">Non renseignée</SelectItem>
+                <SelectItem value="none">
+                  {t('pegolotti.desktop.c5de7e180ebd', 'Not provided')}
+                </SelectItem>
                 {pegolottiStorageRegimes.map(([value, label]) => (
                   <SelectItem key={value} value={value}>
                     {label}
@@ -171,25 +197,29 @@ export function PegolottiStorageZoneEditor({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor={`${fieldId}-capacity`}>Capacité</Label>
+              <Label htmlFor={`${fieldId}-capacity`}>
+                {t('pegolotti.desktop.e8b1f773173c', 'Capacity')}
+              </Label>
               <Input
                 id={`${fieldId}-capacity`}
                 inputMode="decimal"
                 value={draft.capacity}
                 aria-invalid={capacityInvalid || undefined}
-                placeholder="Non renseignée"
+                placeholder={t('pegolotti.desktop.c5de7e180ebd', 'Not provided')}
                 disabled={saving}
                 onChange={(event) => change('capacity', event.target.value)}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${fieldId}-occupied`}>Occupation</Label>
+              <Label htmlFor={`${fieldId}-occupied`}>
+                {t('pegolotti.desktop.325794fd12f8', 'Occupancy')}
+              </Label>
               <Input
                 id={`${fieldId}-occupied`}
                 inputMode="decimal"
                 value={draft.occupied}
                 aria-invalid={occupiedInvalid || undefined}
-                placeholder="Non renseignée"
+                placeholder={t('pegolotti.desktop.c5de7e180ebd', 'Not provided')}
                 disabled={saving}
                 onChange={(event) => change('occupied', event.target.value)}
               />
@@ -197,19 +227,23 @@ export function PegolottiStorageZoneEditor({
           </div>
           {failed && (
             <p role="alert" className="text-sm text-destructive">
-              La zone n’a pas pu être enregistrée. Réessaie ou actualise les données si elles ont
-              changé.
+              {t(
+                'pegolotti.desktop.13599c8389cf',
+                'The zone could not be saved. Try again or refresh the data if it changed.'
+              )}
             </p>
           )}
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
-              Annuler
+              {t('pegolotti.desktop.6ce22a4ea80d', 'Cancel')}
             </Button>
             <Button
               type="submit"
               disabled={saving || !draft.name.trim() || !unit || capacityInvalid || occupiedInvalid}
             >
-              {saving ? 'Enregistrement…' : 'Enregistrer la zone'}
+              {saving
+                ? t('pegolotti.desktop.99114947caf8', 'Saving…')
+                : t('pegolotti.desktop.08b863380c32', 'Save zone')}
             </Button>
           </div>
         </form>

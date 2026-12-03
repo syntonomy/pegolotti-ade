@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
@@ -18,13 +19,18 @@ export function PegolottiExpertModeSetting({ query }: { query: string }): React.
 
   async function save(enabled: boolean): Promise<void> {
     setSaving(true)
-    try {
-      await setExpertMode(enabled)
-    } catch {
-      toast.error(t('settings.pegolotti.expertMode.saveError', 'Could not save expert mode.'))
-    } finally {
-      setSaving(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await setExpertMode(enabled)
+        } catch {
+          toast.error(t('settings.pegolotti.expertMode.saveError', 'Could not save expert mode.'))
+        }
+      },
+      () => {
+        setSaving(false)
+      }
+    )
   }
 
   return (

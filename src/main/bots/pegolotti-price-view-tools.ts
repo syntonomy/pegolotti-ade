@@ -55,10 +55,10 @@ export function registerPegolottiPriceViewTools(
       })
     },
     ({ fournisseur, periode, source, mouvement, recherche, tri, decalage, limite }) =>
-      read(fournisseur, (service) => {
+      read(fournisseur, async (service) => {
         const names = new Map(service.supplierDirectory?.().map(({ id, name }) => [id, name]))
         const selected = selectPegolottiPriceRows(
-          service.prices?.movements?.(periode, source) ?? [],
+          (await service.prices?.movements?.(periode, source)) ?? [],
           (id) =>
             isPegolottiLiveSupplierId(id) && (!fournisseur || id === fournisseur) && canRead(id),
           names,
@@ -83,7 +83,8 @@ export function registerPegolottiPriceViewTools(
     ({ fournisseur, ...query }) =>
       read(
         fournisseur,
-        (service) => service.prices?.series?.({ supplierId: fournisseur, ...query }) ?? []
+        async (service) =>
+          (await service.prices?.series?.({ supplierId: fournisseur, ...query })) ?? []
       )
   )
 }

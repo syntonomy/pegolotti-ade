@@ -123,7 +123,10 @@ export function createJiraConnectionActions(
       } catch (error) {
         return {
           ok: false as const,
-          error: error instanceof Error ? error.message : 'Connection failed'
+          error:
+            error instanceof Error
+              ? error.message
+              : translate('pegolotti.integrations.9f7767ed26c0', 'Connection failed')
         }
       }
     },
@@ -148,7 +151,13 @@ export function createJiraConnectionActions(
         }
         return result
       } catch (error) {
-        return { ok: false as const, error: error instanceof Error ? error.message : 'Test failed' }
+        return {
+          ok: false as const,
+          error:
+            error instanceof Error
+              ? error.message
+              : translate('pegolotti.integrations.b6afc259480c', 'Test failed')
+        }
       }
     },
 

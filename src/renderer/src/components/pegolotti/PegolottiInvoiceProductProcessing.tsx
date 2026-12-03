@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,7 @@ import type {
 } from '../../../../shared/pegolotti-invoice-product-processing'
 import { PegolottiChatButton } from './PegolottiChatButton'
 import { subscribeToProductReviewActivity } from './world/product-review-activity-feed'
+import { useTranslate } from '@/i18n/use-translate'
 
 const caseStatus = {
   pending: 'En attente',
@@ -104,6 +106,7 @@ function InvoiceProductReceipt({
   scope: InvoiceProductProcessingRequest
   onOpened?: () => void
 }) {
+  const t = useTranslate()
   const api = window.api?.pegolotti
   const mounted = useMountedRef()
   const [receipt, setReceipt] = useState<InvoiceProductProcessingReceipt | null | undefined>(
@@ -139,21 +142,26 @@ function InvoiceProductReceipt({
           setLoading(true)
           setNotice(null)
         }
-        try {
-          const value = await readReceiptPages(readPage, latest, current, more)
-          if (current()) {
-            latest = value
-            setReceipt(value)
+        await finishPegolottiAction(
+          async () => {
+            try {
+              const value = await readReceiptPages(readPage, latest, current, more)
+              if (current()) {
+                latest = value
+                setReceipt(value)
+              }
+            } catch {
+              if (current()) {
+                setNotice('Le suivi de ce document est indisponible.')
+              }
+            }
+          },
+          () => {
+            if (showLoading && current()) {
+              setLoading(false)
+            }
           }
-        } catch {
-          if (current()) {
-            setNotice('Le suivi de ce document est indisponible.')
-          }
-        } finally {
-          if (showLoading && current()) {
-            setLoading(false)
-          }
-        }
+        )
       })
     }
     loadMore.current = () => load(true)
@@ -187,37 +195,42 @@ function InvoiceProductReceipt({
     }
     setOpening(entry.caseId)
     setNotice(null)
-    try {
-      const target = await api.openInvoiceProductProcessing({
-        ...scope,
-        sourceHash: receipt.sourceHash,
-        analysisHash: receipt.analysisHash,
-        caseId: entry.caseId,
-        evidenceRevision: entry.evidenceRevision
-      })
-      if (current() && target) {
-        await openPegolottiConversation({
-          ...target,
-          profileId: scope.profileId,
-          displayName: 'Agent Produits',
-          target: { kind: 'local' },
-          onOpened: () => {
-            targetBotLinkItem(target.sessionId, target.itemId)
-            onOpened?.()
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const target = await api.openInvoiceProductProcessing({
+            ...scope,
+            sourceHash: receipt.sourceHash,
+            analysisHash: receipt.analysisHash,
+            caseId: entry.caseId,
+            evidenceRevision: entry.evidenceRevision
+          })
+          if (current() && target) {
+            await openPegolottiConversation({
+              ...target,
+              profileId: scope.profileId,
+              displayName: 'Agent Produits',
+              target: { kind: 'local' },
+              onOpened: () => {
+                targetBotLinkItem(target.sessionId, target.itemId)
+                onOpened?.()
+              }
+            })
+          } else if (current()) {
+            setNotice('Le message exact de ce dossier n’est pas encore vérifiable.')
           }
-        })
-      } else if (current()) {
-        setNotice('Le message exact de ce dossier n’est pas encore vérifiable.')
+        } catch {
+          if (current()) {
+            setNotice('Le message de ce dossier est indisponible.')
+          }
+        }
+      },
+      () => {
+        if (current()) {
+          setOpening(null)
+        }
       }
-    } catch {
-      if (current()) {
-        setNotice('Le message de ce dossier est indisponible.')
-      }
-    } finally {
-      if (current()) {
-        setOpening(null)
-      }
-    }
+    )
   }
 
   return (
@@ -228,10 +241,12 @@ function InvoiceProductReceipt({
     >
       <CollapsibleTrigger variant="row" className="justify-start gap-2 text-sm">
         <ChevronRight aria-hidden="true" className="size-4 group-data-[state=open]:rotate-90" />
-        Suivre le rapprochement des produits
+        {t('pegolotti.invoices.2539d1c94dc8', 'Track product matching')}
       </CollapsibleTrigger>
       <CollapsibleContent className="scrollbar-sleek max-h-56 space-y-2 overflow-y-auto px-2 pb-2 text-sm">
-        {loading && <p role="status">Lecture du suivi…</p>}
+        {loading && (
+          <p role="status">{t('pegolotti.invoices.a80dd9bc3fb4', 'Reading tracking…')}</p>
+        )}
         {notice && (
           <p role="status" className="text-muted-foreground">
             {notice}
@@ -239,17 +254,20 @@ function InvoiceProductReceipt({
         )}
         {receipt === null && !loading && (
           <p className="text-muted-foreground">
-            Aucune preuve de rapprochement n’est disponible pour ce document.
+            {t(
+              'pegolotti.invoices.59a9901a5d68',
+              'No matching evidence is available for this document.'
+            )}
           </p>
         )}
         {receipt?.status === 'waiting-for-catalogue' && (
-          <p>Le catalogue fournisseur est attendu.</p>
+          <p>{t('pegolotti.invoices.626f2faf0062', 'The supplier catalogue is awaited.')}</p>
         )}
         {receipt?.status === 'waiting-for-review' && (
-          <p>La commande attend l’examen des références.</p>
+          <p>{t('pegolotti.invoices.a915ff87c4f3', 'The order is awaiting reference review.')}</p>
         )}
         {receipt?.status === 'examined' && !receipt.entries.length && (
-          <p>Aucun dossier de produit à examiner.</p>
+          <p>{t('pegolotti.invoices.40a055d57c62', 'No product cases to review.')}</p>
         )}
         {receipt && receipt.entries.length > 0 && (
           <ul className="divide-y divide-border">
@@ -261,12 +279,13 @@ function InvoiceProductReceipt({
                 <div className="min-w-0">
                   <p className="font-medium">{entry.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    Page {entry.page} · {caseStatus[entry.status]}
+                    {t('pegolotti.invoices.2695921718c1', 'Page')} {entry.page} ·{' '}
+                    {caseStatus[entry.status]}
                   </p>
                 </div>
                 {entry.hasDelivery && (
                   <PegolottiChatButton
-                    label="Ouvrir le travail de l’Agent Produits"
+                    label={t('pegolotti.invoices.531096d80aa0', 'Open Product Agent work')}
                     disabled={opening !== null}
                     pending={opening === entry.caseId}
                     onClick={() => void follow(entry)}
@@ -278,7 +297,7 @@ function InvoiceProductReceipt({
         )}
         {receipt?.afterLine != null && (
           <Button size="xs" variant="outline" disabled={loading} onClick={() => loadMore.current()}>
-            Dossiers suivants
+            {t('pegolotti.invoices.298b9ddf277b', 'Next cases')}
           </Button>
         )}
       </CollapsibleContent>

@@ -36,6 +36,7 @@ import {
   usePegolottiStoreProposalRevision,
   useStoreProductList
 } from './use-pegolotti-store-product-filters'
+import { useTranslate } from '@/i18n/use-translate'
 
 type PegolottiApi = NonNullable<Window['api']['pegolotti']>
 type Api = Pick<
@@ -65,6 +66,7 @@ export function PegolottiRestaurantStore({
   discoveryAvailable?: boolean
   onOpenChat: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const switchingProfile = useAppStore((state) => state.orcaProfileSwitching)
   const activeProfile = switchingProfile ? null : profileId
@@ -127,10 +129,12 @@ export function PegolottiRestaurantStore({
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = api.onSupplierChange(() => {
-      timer ??= setTimeout(() => {
-        timer = undefined
-        setCatalogueRevision((value) => value + 1)
-      }, supplierRefreshDelayMs)
+      if (timer == null) {
+        timer = setTimeout(() => {
+          timer = undefined
+          setCatalogueRevision((value) => value + 1)
+        }, supplierRefreshDelayMs)
+      }
     })
     return () => {
       clearTimeout(timer)
@@ -150,9 +154,9 @@ export function PegolottiRestaurantStore({
 
   return (
     <PegolottiPage className="@container/store">
-      <PegolottiPageHeader title="Mon magasin" icon={Package}>
+      <PegolottiPageHeader title={t('pegolotti.desktop.21df5abe8b3e', 'My Store')} icon={Package}>
         <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-          <Plus aria-hidden="true" /> Nouvel article
+          <Plus aria-hidden="true" /> {t('pegolotti.desktop.dc820074ffd2', 'New item')}
         </Button>
       </PegolottiPageHeader>
       <PegolottiPageContent className="grid min-w-0 items-start gap-4 @4xl/store:grid-cols-[minmax(0,1fr)_clamp(16rem,25cqw,21rem)]">
@@ -160,8 +164,8 @@ export function PegolottiRestaurantStore({
           {selectedFocus && !currentFocus && (
             <p role="status" className="text-sm text-muted-foreground">
               {selectedFocus.proposalUid
-                ? 'Cette décision appartient à un autre profil.'
-                : 'Cet article appartient à un autre profil.'}
+                ? t('pegolotti.desktop.424307570fdc', 'This decision belongs to another profile.')
+                : t('pegolotti.desktop.54f740dde0b4', 'This item belongs to another profile.')}
             </p>
           )}
           <PegolottiStoreProducts

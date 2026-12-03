@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import type { PegolottiCatalogueProduct } from '../../../../shared/pegolotti-catalogue'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Props = {
   product: Pick<PegolottiCatalogueProduct, 'id' | 'supplierId'>
@@ -13,6 +14,7 @@ type Props = {
 }
 
 export function PegolottiCatalogueStoreLink({ product, read }: Props): React.JSX.Element | null {
+  const t = useTranslate()
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
@@ -62,7 +64,7 @@ export function PegolottiCatalogueStoreLink({ product, read }: Props): React.JSX
         }
         if (current !== storeProductId) {
           setLoaded({ scope, storeProductId: current })
-          toast.info('Le lien vers Mon magasin a changé.')
+          toast.info(t('pegolotti.catalogue.edb23afe02b8', 'The link to My Store changed.'))
           return
         }
         requestPegolottiNavigation({
@@ -71,7 +73,7 @@ export function PegolottiCatalogueStoreLink({ product, read }: Props): React.JSX
         })
       }}
     >
-      Voir dans Mon magasin <ArrowRight aria-hidden="true" />
+      {t('pegolotti.catalogue.d1f7e84a1031', 'View in My Store')} <ArrowRight aria-hidden="true" />
     </Button>
   )
 }

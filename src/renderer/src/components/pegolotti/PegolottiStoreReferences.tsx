@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { Star, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -18,6 +19,7 @@ import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
 import { PegolottiStoreOfferComparison } from './PegolottiStoreOfferComparison'
 import type { PurchaseHistoryApi } from './PegolottiStorePurchaseHistory'
 import { formatStoreQuantity } from './PegolottiStoreSelect'
+import { useTranslate } from '@/i18n/use-translate'
 
 const smallPackAmount = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 })
 
@@ -46,6 +48,7 @@ function StoreReferenceRow({
   onSetDefault: (link: PegolottiStoreOfferLink) => void
   onWithdraw: (link: PegolottiStoreOfferLink) => void
 }) {
+  const t = useTranslate()
   const offer = link.offer ?? link.offerWhenLinked
   const relationship = link.kind === 'alternative' ? 'alternative' : link.relationshipToDefault
   const supplierPackaging = offer.packaging?.trim()
@@ -75,28 +78,42 @@ function StoreReferenceRow({
               {pegolottiSupplierName(link.supplierId, suppliers)}
             </p>
             {isDefault ? (
-              <Badge variant="secondary">Référence par défaut</Badge>
+              <Badge variant="secondary">
+                {t('pegolotti.desktop.b832d22169e9', 'Default reference')}
+              </Badge>
             ) : relationship && relationship !== 'alternative' ? (
               <Badge variant="outline">{PEGOLOTTI_STORE_RELATIONSHIP_LABELS[relationship]}</Badge>
             ) : null}
           </div>
           <p className="text-sm wrap-anywhere">{offer.name}</p>
           {offer.reference && (
-            <p className="text-xs text-muted-foreground">Réf. {offer.reference}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('pegolotti.desktop.6e6092095291', 'Ref.')} {offer.reference}
+            </p>
           )}
-          {pack && <p className="text-sm font-medium">{pack} par colis</p>}
+          {pack && (
+            <p className="text-sm font-medium">
+              {pack} {t('pegolotti.desktop.878648a1ae11', 'per package')}
+            </p>
+          )}
           {otherSupplierPackaging && (
             <p className="text-xs text-muted-foreground wrap-anywhere">
-              Conditionnement fournisseur · {otherSupplierPackaging}
+              {t('pegolotti.desktop.af15e7bd99c6', 'Supplier packaging ·')} {otherSupplierPackaging}
             </p>
           )}
         </div>
         {!link.offer ? (
-          <Badge variant="secondary">Absente du catalogue</Badge>
+          <Badge variant="secondary">
+            {t('pegolotti.desktop.12d3551882f2', 'Missing from the catalogue')}
+          </Badge>
         ) : link.packagingChanged ? (
-          <Badge variant="warning">Conditionnement à vérifier</Badge>
+          <Badge variant="warning">
+            {t('pegolotti.desktop.76b5643710dc', 'Packaging to verify')}
+          </Badge>
         ) : link.quantityPerPack === null ? (
-          <Badge variant="warning">Quantité par colis à confirmer</Badge>
+          <Badge variant="warning">
+            {t('pegolotti.desktop.24f46147514d', 'Quantity per package to confirm')}
+          </Badge>
         ) : (
           <PegolottiOfferAvailability
             availability={offer.availability}
@@ -106,7 +123,8 @@ function StoreReferenceRow({
       </div>
       {relationship === 'alternative' && link.usageComment && (
         <p className="rounded-md bg-muted px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap">
-          <span className="font-medium">Conditions d’utilisation</span> · {link.usageComment}
+          <span className="font-medium">{t('pegolotti.desktop.39df526f71f4', 'Terms of use')}</span>{' '}
+          · {link.usageComment}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
@@ -133,16 +151,18 @@ function StoreReferenceRow({
               disabled={pending}
               onClick={() => onSetDefault(link)}
             >
-              <Star aria-hidden="true" /> Définir par défaut
+              <Star aria-hidden="true" /> {t('pegolotti.desktop.33cf8c1d0702', 'Set as default')}
             </Button>
           )}
           {(link.offer || relationship === 'alternative') && (
             <Button variant="ghost" size="sm" disabled={pending} onClick={() => onEdit(link)}>
-              {link.offer ? 'Modifier' : 'Modifier les conditions'}
+              {link.offer
+                ? t('pegolotti.desktop.0b05b56fda53', 'Edit')
+                : t('pegolotti.desktop.928090549565', 'Edit terms')}
             </Button>
           )}
           <Button variant="ghost" size="sm" disabled={pending} onClick={() => onWithdraw(link)}>
-            Retirer le lien
+            {t('pegolotti.desktop.5cf611034f84', 'Remove link')}
           </Button>
         </div>
       </div>
@@ -167,6 +187,7 @@ export function PegolottiStoreReferences({
   onEdit: (link: PegolottiStoreOfferLink) => void
   onUpdated: (updated: PegolottiStoreProductDetails, action: 'default' | 'withdraw') => void
 }) {
+  const t = useTranslate()
   const { compareOffers } = api.restaurantStore
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
@@ -183,21 +204,26 @@ export function PegolottiStoreReferences({
     }
     setPending(true)
     setError(undefined)
-    try {
-      const updated =
-        action === 'default'
-          ? await api.restaurantStore.setDefaultOffer(details.product.id, link.id)
-          : await api.restaurantStore.withdrawLink(details.product.id, link.id)
-      onUpdated(updated, action)
-    } catch {
-      setError(
-        action === 'default'
-          ? 'La référence par défaut n’a pas pu être modifiée.'
-          : 'Le lien n’a pas pu être retiré.'
-      )
-    } finally {
-      setPending(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const updated =
+            action === 'default'
+              ? await api.restaurantStore.setDefaultOffer(details.product.id, link.id)
+              : await api.restaurantStore.withdrawLink(details.product.id, link.id)
+          onUpdated(updated, action)
+        } catch {
+          setError(
+            action === 'default'
+              ? 'La référence par défaut n’a pas pu être modifiée.'
+              : 'Le lien n’a pas pu être retiré.'
+          )
+        }
+      },
+      () => {
+        setPending(false)
+      }
+    )
   }
 
   const row = (link: PegolottiStoreOfferLink) => (
@@ -214,9 +240,14 @@ export function PegolottiStoreReferences({
     />
   )
   return (
-    <section className="space-y-3" aria-label="Références fournisseur">
+    <section
+      className="space-y-3"
+      aria-label={t('pegolotti.desktop.3192fd810195', 'Supplier references')}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold">Références fournisseur</h3>
+        <h3 className="text-base font-semibold">
+          {t('pegolotti.desktop.3192fd810195', 'Supplier references')}
+        </h3>
         <div className="flex flex-wrap items-center gap-2 empty:hidden">
           {profileId && compareOffers && details.offers.length > 0 && (
             <PegolottiStoreOfferComparison
@@ -229,7 +260,7 @@ export function PegolottiStoreReferences({
             />
           )}
           <Button variant="outline" size="sm" disabled={pending} onClick={onLink}>
-            Lier une référence
+            {t('pegolotti.desktop.998b580dc577', 'Link a reference')}
           </Button>
         </div>
       </div>
@@ -240,23 +271,29 @@ export function PegolottiStoreReferences({
       )}
       {details.offers.length === 0 ? (
         <p className="rounded-md bg-muted px-3 py-3 text-sm text-muted-foreground">
-          Aucune référence de catalogue associée.
+          {t('pegolotti.desktop.bba828ace8c8', 'No linked catalogue references.')}
         </p>
       ) : (
         <>
           {!defaultLink && (
-            <p className="text-sm text-muted-foreground">Aucune référence par défaut.</p>
+            <p className="text-sm text-muted-foreground">
+              {t('pegolotti.desktop.932a170993a3', 'No default reference.')}
+            </p>
           )}
           {defaultLink && <ul className="space-y-2">{row(defaultLink)}</ul>}
           {references.length > 0 && (
             <div className="space-y-2 pt-2">
-              <h4 className="text-sm font-semibold">Autres références</h4>
+              <h4 className="text-sm font-semibold">
+                {t('pegolotti.desktop.cd31e496910d', 'Other references')}
+              </h4>
               <ul className="space-y-2">{references.map(row)}</ul>
             </div>
           )}
           {alternatives.length > 0 && (
             <div className="space-y-2 pt-2">
-              <h4 className="text-sm font-semibold">Alternatives autorisées</h4>
+              <h4 className="text-sm font-semibold">
+                {t('pegolotti.desktop.9ab92e862515', 'Alternatives allowed')}
+              </h4>
               <ul className="space-y-2">{alternatives.map(row)}</ul>
             </div>
           )}
@@ -264,7 +301,9 @@ export function PegolottiStoreReferences({
       )}
       {details.history.length > 0 && (
         <div className="space-y-2 border-t border-border pt-4">
-          <h4 className="text-sm font-medium">Anciens liens</h4>
+          <h4 className="text-sm font-medium">
+            {t('pegolotti.desktop.305a15b7985c', 'Old links')}
+          </h4>
           <ul className="space-y-2">
             {details.history.map((link) => (
               <li className="text-xs text-muted-foreground" key={link.id}>

@@ -15,7 +15,7 @@ it('shows an active portal consultation even when another conversation waits for
       latestPrompt: '',
       updatedAt: 10,
       status: 'working',
-      toolName: 'pegolotti_ade/consulter_portail_bullays'
+      toolName: 'pegolotti_ade/consulter_portail_connector_0123456789abcdef'
     },
     {
       sessionId: 'review',
@@ -40,7 +40,7 @@ it('shows an active portal consultation even when another conversation waits for
   )
 
   expect(activity.get(botRefKey(bot))).toMatchObject({
-    portalSupplierId: 'bullays',
+    portalSupplierId: 'connector-0123456789abcdef',
     session: { sessionId: 'portal' }
   })
 })

@@ -1,3 +1,4 @@
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
@@ -11,7 +12,7 @@ import type { PegolottiMaintenanceInspection } from '../../shared/pegolotti-main
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { provisionPegolottiMaintenanceCoordinator } from '../pegolotti/incident-orchestration'
 import { PegolottiCandidateValidation } from '../pegolotti/maintenance-candidate-validation'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { refreshPegolottiConnectorActivation } from './pegolotti-connector-activation'
@@ -119,71 +120,122 @@ export function registerPegolottiMaintenanceIpc(
       throw new Error('La coordination de maintenance se configure en mode Expert.')
     }
   }
-  ipcMain.handle('pegolotti:maintenanceSettings', (event) => {
-    requireMainWindow(event)
-    return getLogs().maintenance()
+  const access = (event: IpcMainInvokeEvent, expert: boolean) => {
+    const runtime = requireRuntime()
+    const profile = state.activeOrcaProfile
+    if (!profile) {
+      throw new Error('Le profil local est en cours de démarrage.')
+    }
+    const assertCurrent = () => {
+      if (expert) {
+        requireExpert(event)
+      } else {
+        requireMainWindow(event)
+      }
+      if (state.runtime !== runtime || state.activeOrcaProfile !== profile) {
+        throw new Error('Le profil a changé pendant cette opération.')
+      }
+    }
+    assertCurrent()
+    return { runtime, profileId: profile.profile.id, assertCurrent }
+  }
+  ipcMain.handle('pegolotti:maintenanceSettings', async (event) => {
+    const { assertCurrent } = access(event, false)
+    const result = await withPegolottiDatabaseAuthority(assertCurrent, () =>
+      getLogs().maintenance()
+    )
+    assertCurrent()
+    return result
   })
   registerPegolottiConnectorRequestIpc(requireMainWindow, requireRuntime, getLogs)
   registerPegolottiOrchestratedWorkIpc(requireMainWindow, getLogs)
-  ipcMain.handle('pegolotti:maintenanceConversations', (event) => {
-    requireExpert(event)
-    return maintenanceConversations(requireRuntime())
+  ipcMain.handle('pegolotti:maintenanceConversations', async (event) => {
+    const { runtime, assertCurrent } = access(event, true)
+    const result = await maintenanceConversations(runtime)
+    assertCurrent()
+    return result
   })
   ipcMain.handle('pegolotti:setupMaintenance', async (event, input: unknown) => {
-    requireExpert(event)
+    const { runtime, profileId, assertCurrent } = access(event, true)
     const { sessionId, workspaceId, automatic } = selection.parse(input)
-    const profileId = state.activeOrcaProfile?.profile.id
-    const runtime = requireRuntime()
     const logs = getLogs()
-    if (!profileId || !(await pegolottiWorktree(runtime, workspaceId))) {
+    let revision = logs.coordinatorRevision
+    let saving = false
+    const assertSelectionCurrent = () => {
+      assertCurrent()
+      if (logs.coordinatorRevision !== revision + (saving ? 1 : 0)) {
+        throw new Error('La coordination de maintenance a changé.')
+      }
+    }
+    if (!(await pegolottiWorktree(runtime, workspaceId))) {
       throw new Error('Choisis une conversation dans un espace Git dédié à Pegolotti.')
     }
-    const coordinator = await provisionPegolottiMaintenanceCoordinator(runtime, {
-      sessionId,
-      workspaceId
-    })
-    if (state.activeOrcaProfile?.profile.id !== profileId || state.runtime !== runtime) {
-      throw new Error('Le profil a changé pendant la configuration.')
-    }
-    const previous = logs.maintenance()
+    assertSelectionCurrent()
+    const coordinator = await provisionPegolottiMaintenanceCoordinator(
+      runtime,
+      {
+        sessionId,
+        workspaceId
+      },
+      assertSelectionCurrent
+    )
+    assertSelectionCurrent()
+    const previous = await logs.maintenance()
+    assertSelectionCurrent()
     const keepOpeningDate =
       previous.coordinator?.runId === coordinator.runId && previous.automaticSince
-    logs.saveMaintenance(
-      coordinator,
-      automatic ? keepOpeningDate || new Date().toISOString() : null
-    )
+    saving = true
+    try {
+      await withPegolottiDatabaseAuthority(assertSelectionCurrent, () =>
+        logs.saveMaintenance(
+          coordinator,
+          automatic ? keepOpeningDate || new Date().toISOString() : null
+        )
+      )
+    } finally {
+      saving = false
+    }
+    assertCurrent()
+    if (logs.coordinatorRevision !== revision + 2) {
+      throw new Error('La coordination de maintenance a changé.')
+    }
+    revision += 2
     refreshPegolottiConnectorActivation()
     publishPegolottiLogs(profileId)
     if (automatic) {
       resumePegolottiIncidentTasks(profileId, logs)
     }
-    return logs.maintenance()
+    const result = await withPegolottiDatabaseAuthority(assertSelectionCurrent, () =>
+      logs.maintenance()
+    )
+    assertSelectionCurrent()
+    return result
   })
-  const incidentContext = (event: IpcMainInvokeEvent, id: unknown) => {
-    requireMainWindow(event)
-    const profileId = state.activeOrcaProfile?.profile.id
-    if (!profileId) {
-      throw new Error('L’incident ou la coordination de maintenance est indisponible.')
-    }
-    return pegolottiMaintenanceContext(requireRuntime(), profileId, getLogs(), id)
+  const incidentContext = async (event: IpcMainInvokeEvent, id: unknown, expert = false) => {
+    const { runtime, profileId, assertCurrent } = access(event, expert)
+    return pegolottiMaintenanceContext(runtime, profileId, getLogs(), id, () => {
+      try {
+        assertCurrent()
+        return true
+      } catch {
+        return false
+      }
+    })
   }
-  ipcMain.handle('pegolotti:openMaintenanceTask', (event, id: unknown) =>
-    openPegolottiMaintenanceTask(incidentContext(event, id))
+  ipcMain.handle('pegolotti:openMaintenanceTask', async (event, id: unknown) =>
+    openPegolottiMaintenanceTask(await incidentContext(event, id))
   )
-  ipcMain.handle('pegolotti:startMaintenanceWorker', (event, id: unknown) => {
-    requireExpert(event)
-    return runPegolottiMaintenanceTask(incidentContext(event, id))
-  })
+  ipcMain.handle('pegolotti:startMaintenanceWorker', async (event, id: unknown) =>
+    runPegolottiMaintenanceTask(await incidentContext(event, id, true))
+  )
   ipcMain.handle(
     'pegolotti:inspectMaintenanceCandidate',
-    async (event, id: unknown): Promise<PegolottiMaintenanceInspection> => {
-      requireExpert(event)
-      return inspectPegolottiMaintenanceTask(incidentContext(event, id), validator)
-    }
+    async (event, id: unknown): Promise<PegolottiMaintenanceInspection> =>
+      inspectPegolottiMaintenanceTask(await incidentContext(event, id, true), validator)
   )
   registerPegolottiMaintenanceReleaseIpc(
     requireExpert,
-    incidentContext,
+    (event, id) => incidentContext(event, id, true),
     requireRuntime,
     validator,
     requireMainWindow,

@@ -110,9 +110,9 @@ function demoDeclaration(supplierId: PegolottiLiveSupplierId): DeclaredDispatchC
   }
 }
 
-export function calculatePegolottiDemoBasket(
+export async function calculatePegolottiDemoBasket(
   needs: readonly PegolottiDemoBasketNeed[]
-): PegolottiBasketResult {
+): Promise<PegolottiBasketResult> {
   const offers: SupplierDispatchOffer[] = []
   const records = new Map<string, PegolottiStoreProductDetails>()
   PEGOLOTTI_DEMO_PRODUCTS.forEach((product, index) => {
@@ -194,7 +194,7 @@ export function calculatePegolottiDemoBasket(
   const declarations = new Map(
     PEGOLOTTI_DEMO_SUPPLIERS.map((supplierId) => [supplierId, demoDeclaration(supplierId)])
   )
-  return planPegolottiBasketFromCurrentEvidence(
+  return await planPegolottiBasketFromCurrentEvidence(
     input,
     { product: (productId) => records.get(productId) ?? null },
     {

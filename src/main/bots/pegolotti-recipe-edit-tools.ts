@@ -110,9 +110,9 @@ export function registerPegolottiRecipeEditTools(
           readRecipeProfileDetail(
             recipeProfile(service, signal),
             input.target,
-            (recipe, binding, access) => ({
+            async (recipe, binding, access) => ({
               recipe,
-              storeLinks: service.basketDraft.recipeNeedBindings.bind(
+              storeLinks: await service.basketDraft.recipeNeedBindings.bind(
                 binding,
                 recipe,
                 { ...input, profileId },

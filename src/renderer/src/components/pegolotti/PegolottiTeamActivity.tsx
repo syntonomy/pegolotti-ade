@@ -24,7 +24,7 @@ import {
   openProductReviewConversation,
   productReviewEvidence,
   productReviewLabel,
-  worldActorStateLabels
+  getWorldActorStateLabels
 } from './world/world-role-activity'
 import {
   filterTeamActorActivity,
@@ -34,18 +34,33 @@ import {
   waitingWithoutConversation
 } from './pegolotti-team-activity-filters'
 
-const periods = [
-  { id: 'all', label: 'Toutes les dates' },
-  { id: '1', label: '24 dernières heures' },
-  { id: '7', label: '7 derniers jours' },
-  { id: '30', label: '30 derniers jours' }
-] as const
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiTeamActivity({
   onOpened
 }: {
   onOpened: () => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
+  const worldActorStateLabels = getWorldActorStateLabels(t)
+  const periods = [
+    {
+      id: 'all',
+      label: t('pegolotti.desktop.2e382a4d5419', 'All dates')
+    },
+    {
+      id: '1',
+      label: t('pegolotti.desktop.ca07c9eea54a', 'Last 24 hours')
+    },
+    {
+      id: '7',
+      label: t('pegolotti.desktop.44d5532a6504', 'Last 7 days')
+    },
+    {
+      id: '30',
+      label: t('pegolotti.desktop.62e398819fea', 'Last 30 days')
+    }
+  ] as const
   const [role, setRole] = useState('all')
   const [state, setState] = useState('all')
   const [supplier, setSupplier] = useState('all')
@@ -70,22 +85,26 @@ export function PegolottiTeamActivity({
 
   return (
     <section
-      aria-label="Traitements de l’équipe"
+      aria-label={t('pegolotti.desktop.f344e35b32a1', 'Team processing')}
       className="mb-3 space-y-2 rounded-md border border-border bg-card p-3"
     >
-      <h3 className="text-sm font-medium">Traitements de l’équipe</h3>
+      <h3 className="text-sm font-medium">
+        {t('pegolotti.desktop.f344e35b32a1', 'Team processing')}
+      </h3>
       <div className="grid grid-cols-2 gap-2">
         <Select value={activeRole} onValueChange={setRole}>
           <SelectTrigger
             size="sm"
             density="compact"
             className="w-full"
-            aria-label="Filtrer par assistant"
+            aria-label={t('pegolotti.desktop.854b21e85bc7', 'Filter by assistant')}
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="start">
-            <SelectItem value="all">Tous les assistants</SelectItem>
+            <SelectItem value="all">
+              {t('pegolotti.desktop.c3b91cf17da5', 'All assistants')}
+            </SelectItem>
             {actors.map((actor) => (
               <SelectItem key={actor.id} value={JSON.stringify(actor.id)}>
                 {actor.name}
@@ -98,12 +117,14 @@ export function PegolottiTeamActivity({
             size="sm"
             density="compact"
             className="w-full"
-            aria-label="Filtrer par état"
+            aria-label={t('pegolotti.desktop.0682bbd47882', 'Filter by status')}
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="start">
-            <SelectItem value="all">Tous les états</SelectItem>
+            <SelectItem value="all">
+              {t('pegolotti.desktop.d575f6403b34', 'All statuses')}
+            </SelectItem>
             {Object.entries(worldActorStateLabels).map(([id, label]) => (
               <SelectItem key={id} value={id}>
                 {label}
@@ -120,12 +141,14 @@ export function PegolottiTeamActivity({
             size="sm"
             density="compact"
             className="w-full"
-            aria-label="Filtrer par fournisseur"
+            aria-label={t('pegolotti.desktop.00be976b2255', 'Filter by supplier')}
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="start">
-            <SelectItem value="all">Tous les fournisseurs</SelectItem>
+            <SelectItem value="all">
+              {t('pegolotti.desktop.f3513cc6e593', 'All suppliers')}
+            </SelectItem>
             {suppliers.map(([id, name]) => (
               <SelectItem key={id} value={id}>
                 {name}
@@ -138,7 +161,7 @@ export function PegolottiTeamActivity({
             size="sm"
             density="compact"
             className="w-full"
-            aria-label="Filtrer par période"
+            aria-label={t('pegolotti.desktop.adbf3c9bf115', 'Filter by period')}
           >
             <SelectValue />
           </SelectTrigger>
@@ -151,10 +174,14 @@ export function PegolottiTeamActivity({
           </SelectContent>
         </Select>
       </div>
-      {dates && <p className="text-xs text-muted-foreground">Activités datées uniquement.</p>}
+      {dates && (
+        <p className="text-xs text-muted-foreground">
+          {t('pegolotti.desktop.9dced2a350f9', 'Dated activities only.')}
+        </p>
+      )}
       {visible.length === 0 && (
         <p role="status" className="text-xs text-muted-foreground">
-          Aucun traitement pour ces filtres.
+          {t('pegolotti.desktop.e292fe7bf3ba', 'No processing matches these filters.')}
         </p>
       )}
       <ul className="space-y-3">
@@ -231,7 +258,9 @@ export function PegolottiTeamActivity({
                     }
                   }}
                 >
-                  {productReview ? 'Voir la conversation' : 'Suivre les factures'}{' '}
+                  {productReview
+                    ? t('pegolotti.desktop.3800be3fb517', 'View conversation')
+                    : t('pegolotti.desktop.1607ba8215f8', 'Track invoices')}{' '}
                   <ArrowRight aria-hidden="true" />
                 </Button>
               )}
@@ -242,7 +271,8 @@ export function PegolottiTeamActivity({
                   size="xs"
                   onClick={() => openObservedWorldConversation(actor, onOpened)}
                 >
-                  Ouvrir la conversation en cours <ArrowRight aria-hidden="true" />
+                  {t('pegolotti.desktop.13a2ef8797ec', 'Open current conversation')}{' '}
+                  <ArrowRight aria-hidden="true" />
                 </Button>
               )}
             </li>

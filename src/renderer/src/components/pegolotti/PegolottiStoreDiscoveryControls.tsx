@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { Inbox } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -5,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import type { PegolottiSupplierDiscoveryApi } from '../../../../shared/pegolotti-supplier-discovery'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiStoreDiscoveryControls({
   api,
@@ -15,6 +17,7 @@ export function PegolottiStoreDiscoveryControls({
   profileId: string
   productId: string
 }) {
+  const t = useTranslate()
   const watchId = useId()
   const [product, setProduct] = useState<Awaited<ReturnType<typeof api.product>>>()
   const [saving, setSaving] = useState(false)
@@ -58,19 +61,24 @@ export function PegolottiStoreDiscoveryControls({
     }
     setSaving(true)
     setSaveFailed(false)
-    try {
-      await api.savePreference({ profileId, productId, enabled })
-      setProduct({ ...product, enabled })
-    } catch {
-      setSaveFailed(true)
-    } finally {
-      setRevision((value) => value + 1)
-      setSaving(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await api.savePreference({ profileId, productId, enabled })
+          setProduct({ ...product, enabled })
+        } catch {
+          setSaveFailed(true)
+        }
+      },
+      () => {
+        setRevision((value) => value + 1)
+        setSaving(false)
+      }
+    )
   }
 
   return (
-    <section aria-label="Recherche d’offres" className="space-y-2">
+    <section aria-label={t('pegolotti.desktop.7ca76664f67b', 'Offer search')} className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2">
           <Switch
@@ -79,7 +87,7 @@ export function PegolottiStoreDiscoveryControls({
             disabled={!product || readFailed || saving}
             onCheckedChange={(enabled) => void setEnabled(enabled)}
           />
-          <Label htmlFor={watchId}>Veille des offres</Label>
+          <Label htmlFor={watchId}>{t('pegolotti.desktop.027a91c30e77', 'Offer monitoring')}</Label>
         </div>
         <Button
           type="button"
@@ -92,13 +100,13 @@ export function PegolottiStoreDiscoveryControls({
             })
           }
         >
-          <Inbox aria-hidden="true" /> Nouvelles offres
+          <Inbox aria-hidden="true" /> {t('pegolotti.desktop.5edf1e254584', 'New offers')}
         </Button>
       </div>
       {readFailed ? (
         <div className="flex items-center gap-1.5 text-xs">
           <p role="alert" className="text-destructive">
-            État de la veille indisponible.
+            {t('pegolotti.desktop.a74f7e96e5f9', 'Monitoring status unavailable.')}
           </p>
           <Button
             type="button"
@@ -106,12 +114,12 @@ export function PegolottiStoreDiscoveryControls({
             size="xs"
             onClick={() => setRevision((value) => value + 1)}
           >
-            Réessayer
+            {t('pegolotti.desktop.3dc7e30be148', 'Retry')}
           </Button>
         </div>
       ) : saveFailed ? (
         <p role="alert" className="text-xs text-destructive">
-          La veille n’a pas pu être mise à jour.
+          {t('pegolotti.desktop.755d8d8a0d25', 'Monitoring could not be updated.')}
         </p>
       ) : null}
     </section>

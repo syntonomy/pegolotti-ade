@@ -67,7 +67,10 @@ export function CursorAccountsSection(): React.JSX.Element {
         credentialSource: null,
         planType: null,
         tokenFresh: false,
-        error: error instanceof Error ? error.message : 'Unable to read Cursor sign-in'
+        error:
+          error instanceof Error
+            ? error.message
+            : translate('pegolotti.accounts.6e2def6fcf4d', 'Unable to read Cursor sign-in')
       })
     }
   }, [])

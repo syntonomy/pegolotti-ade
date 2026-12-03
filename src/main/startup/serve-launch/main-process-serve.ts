@@ -6,7 +6,7 @@ import { buildServePairingReadiness, servePublishMode } from '../../server/serve
 import { mainProcessState as state } from '../main-process-state'
 import type { ServeOptions } from './serve-options'
 
-export function getBundledWebClientRoot(): string | undefined {
+export async function getBundledWebClientRoot(): Promise<string | undefined> {
   return findBundledWebClientRoot(app.getAppPath())
 }
 

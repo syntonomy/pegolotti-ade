@@ -83,7 +83,7 @@ export function TitlebarLeftControls({
         {unifiedTitlebar && (
           <div className="flex shrink-0 items-center gap-1.5 px-2 text-xs font-semibold">
             <PegolottiBrandMark className="size-4" />
-            Pegolotti
+            {t('pegolotti.navigation.ab7ec83a3703', 'Pegolotti')}
           </div>
         )}
         {!unifiedTitlebar &&
@@ -113,14 +113,14 @@ export function TitlebarLeftControls({
               <button
                 className="titlebar-icon-button"
                 type="button"
-                aria-label="Recherche globale"
+                aria-label={t('pegolotti.navigation.74c7b3008030', 'Global search')}
                 onClick={() => useAppStore.getState().openModal('worktree-palette')}
               >
                 <Search size={15} aria-hidden="true" />
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
-              Recherche globale
+              {t('pegolotti.navigation.74c7b3008030', 'Global search')}
             </TooltipContent>
           </Tooltip>
         )}

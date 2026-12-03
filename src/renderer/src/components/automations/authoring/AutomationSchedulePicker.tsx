@@ -141,7 +141,7 @@ export function AutomationSchedulePicker({
           ).map(([value, fallbackLabel, labelKey]) => (
             <SelectItem key={value} value={value}>
               {value === 'custom' && !allowAdvancedSchedule
-                ? 'Cadence personnalisée'
+                ? t('pegolotti.automations.7a1d587b498e', 'Custom frequency')
                 : getAutomationSchedulePresetLabel([value, fallbackLabel, labelKey], t)}
             </SelectItem>
           ))}

@@ -221,7 +221,10 @@ export function PluginInstallConsent({
           {reading && !failed ? null : (
             <span className="text-xs text-muted-foreground">
               {verifiedCommercialPackage
-                ? 'Toute modification de cette extension demande une nouvelle validation.'
+                ? t(
+                    'pegolotti.extensions.66ce9b3bc82f',
+                    'Any change to this extension requires a new validation.'
+                  )
                 : trust.worker
                   ? t(
                       'auto.components.settings.PluginInstallConsent.fullAccessUpdates',

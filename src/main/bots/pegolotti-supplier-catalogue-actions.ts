@@ -36,7 +36,8 @@ export function registerPegolottiSupplierCatalogueActions(
     ({ fournisseur, produit }) =>
       read(
         fournisseur,
-        (service) => service.commerce?.promotions?.observations.periods(fournisseur, produit) ?? []
+        async (service) =>
+          (await service.commerce?.promotions?.observations.periods(fournisseur, produit)) ?? []
       )
   )
   server.registerTool(
@@ -113,7 +114,10 @@ export function registerPegolottiSupplierCatalogueActions(
       inputSchema: { fournisseur }
     },
     ({ fournisseur }) =>
-      read(fournisseur, (service) => service.invoiceDownloads?.read(fournisseur) ?? null)
+      read(
+        fournisseur,
+        async (service) => (await service.invoiceDownloads?.read(fournisseur)) ?? null
+      )
   )
   server.registerTool(
     'regler_cadence_factures_fournisseur',

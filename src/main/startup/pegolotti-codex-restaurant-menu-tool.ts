@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { agentSessionLeaseAdmitsWriter } from '../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { findPegolottiRecipesAssistant } from '../../shared/bots/pegolotti-recipes-role'
@@ -18,14 +19,18 @@ import { RestaurantMenuReadError, restaurantMenuSource } from '../pegolotti/rest
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { publishPegolottiRestaurantMenuSaved } from './pegolotti-restaurant-menu-events'
 import { readNativeRestaurantMenu } from './pegolotti-restaurant-menu-native-reader'
 
 const descriptor = {
   name: PEGOLOTTI_COMPLETE_RESTAURANT_MENU_TOOL,
-  description:
-    'Termine uniquement l’import lancé depuis Ma carte dans cette conversation. Transmets le lien demandé, avec les observations de cette même page publique si nécessaire. Les données réellement lues s’affichent ensuite dans Ma carte.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.restaurant.menu.tool.fa92a5458a',
+      'Complete only the import started from My Menu in this conversation. Provide the requested link, with observations from that same public page if needed. The data actually read then appears in My Menu.'
+    )
+  },
   inputSchema: z.toJSONSchema(pegolottiMenuReadRequest)
 }
 
@@ -94,7 +99,7 @@ export function pegolottiCodexRestaurantMenuTool(
             }
           }
           assertCurrent()
-          const authorizationId = menu.pendingAgentImport(source.url, {
+          const authorizationId = await menu.pendingAgentImport(source.url, {
             botId: bot.id,
             sessionId: origin.sessionId
           })
@@ -104,7 +109,7 @@ export function pegolottiCodexRestaurantMenuTool(
           let preview
           try {
             preview = input.observations
-              ? menu.stage(observedRestaurantMenu(source, input.observations))
+              ? await menu.stage(observedRestaurantMenu(source, input.observations))
               : await readNativeRestaurantMenu(profileId, source, menu, assertCurrent)
           } catch (error) {
             assertCurrent()
@@ -130,7 +135,7 @@ export function pegolottiCodexRestaurantMenuTool(
               })
             }
           }
-          const saved = menu.completeAgentImport(preview.id, authorizationId, assertCurrent)
+          const saved = await menu.completeAgentImport(preview.id, authorizationId, assertCurrent)
           if (!saved) {
             return refused
           }

@@ -207,7 +207,7 @@ it('runs the native promotion collection from Veille only while the current acce
     automationId: 'promotions-metro',
     status: 'pending' as const
   }))
-  const readPromotionRun = vi.fn(() => null)
+  const readPromotionRun = vi.fn(async () => null)
   const readings = {} as ReturnType<Parameters<typeof createPegolottiSupplierMcp>[1]>
   const server = createPegolottiSupplierMcp(
     'price-watch',

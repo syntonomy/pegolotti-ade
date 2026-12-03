@@ -13,7 +13,7 @@ export class LazyWorkerThreadHost<TResponse> {
   constructor(
     private readonly options: {
       factory: WorkerThreadFactory
-      idleTeardownMs: number
+      idleTeardownMs: number | null
       onMessage: (response: TResponse) => void
       onError: (error: Error) => void
       onExit: (code: number) => void
@@ -127,7 +127,7 @@ export class LazyWorkerThreadHost<TResponse> {
 
   scheduleIdleTeardown(): void {
     this.clearIdleTimer()
-    if (!this.worker) {
+    if (!this.worker || this.options.idleTeardownMs === null) {
       return
     }
     const timer = setTimeout(() => {

@@ -8,22 +8,23 @@ import { previewGptRecipeNeeds } from './gpt-recipe-need-preview'
 import type { PegolottiService } from './index'
 import type { HistoricalRecipe } from './recipe-profile-archive'
 
-export function recipeProfilePurchaseCost(
+export async function recipeProfilePurchaseCost(
   service: PegolottiService,
   binding: string,
   recipe: HistoricalRecipe,
   request: PegolottiRecipePreparationRequest
-): PegolottiRecipeCost {
+): Promise<PegolottiRecipeCost> {
+  const statistics = await service.restaurantStore.purchaseStatistics('90')
   return recipePurchaseCost(
     previewGptRecipeNeeds(
       {
         profileId: request.profileId,
         recipe,
-        bindings: service.basketDraft.recipeNeedBindings.read(binding, recipe)
+        bindings: await service.basketDraft.recipeNeedBindings.read(binding, recipe)
       },
       request
     ),
-    () => service.restaurantStore.purchaseStatistics('90')
+    () => statistics
   )
 }
 

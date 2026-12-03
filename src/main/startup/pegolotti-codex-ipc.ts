@@ -33,9 +33,10 @@ async function readReadiness(profileId: string): Promise<PegolottiCodexReadiness
   assertActiveProfile(profileId)
   const runtime = await readPegolottiCodexRuntime(settings, env)
   assertActiveProfile(profileId)
-  const account = readPegolottiCodexAccount(env, (launchEnv) =>
+  const account = await readPegolottiCodexAccount(env, (launchEnv) =>
     accountHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)
   )
+  assertActiveProfile(profileId)
   return { profileId, runtime, account }
 }
 

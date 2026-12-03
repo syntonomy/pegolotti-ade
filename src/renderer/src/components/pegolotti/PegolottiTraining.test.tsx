@@ -7,6 +7,9 @@ import type { PegolottiSnapshot } from '../../../../shared/pegolotti'
 import type { PegolottiSupplierWork } from '../../../../shared/pegolotti-supplier-collection-activity'
 import { PegolottiTraining } from './PegolottiTraining'
 import type * as supplierCollectionFeed from './world/supplier-collection-activity-feed'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const requestNavigation = vi.hoisted(() => vi.fn(() => true))
 const collection = vi.hoisted(() => ({ work: [] as PegolottiSupplierWork[] }))

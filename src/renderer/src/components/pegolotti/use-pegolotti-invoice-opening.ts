@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { PegolottiInvoiceFocus } from '@/app-shell/pegolotti-navigation-intent'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -98,44 +99,50 @@ export function usePegolottiInvoiceOpening(
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     setOpeningInvoice(id)
     setError(null)
-    try {
-      const review =
-        knownReview ?? (reviewTarget ? await api.previewInvoiceReview?.(reviewTarget) : undefined)
-      if (!isCurrent()) {
-        return
-      }
-      const readScope = reviewTarget ?? (origin === 'invoice' ? undefined : versionScope)
-      const [content, metadata] = await Promise.all([
-        readScope
-          ? api.readInvoicePdf(id, {
-              ...readScope,
-              sourceHash: review && 'sourceHash' in review ? review.sourceHash : undefined
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          const review =
+            knownReview ??
+            (reviewTarget ? await api.previewInvoiceReview?.(reviewTarget) : undefined)
+          if (!isCurrent()) {
+            return
+          }
+          const readScope = reviewTarget ?? (origin === 'invoice' ? undefined : versionScope)
+          const [content, metadata] = await Promise.all([
+            readScope
+              ? api.readInvoicePdf(id, {
+                  ...readScope,
+                  sourceHash: review && 'sourceHash' in review ? review.sourceHash : undefined
+                })
+              : api.readInvoicePdf(id),
+            origin === 'order' && versionScope
+              ? api.invoiceRecord?.(versionScope).catch(() => null)
+              : undefined
+          ])
+          if (isCurrent()) {
+            setInvoicePreview({
+              id,
+              content,
+              page,
+              review,
+              versionScope,
+              openingId: request,
+              document: metadata ?? undefined
             })
-          : api.readInvoicePdf(id),
-        origin === 'order' && versionScope
-          ? api.invoiceRecord?.(versionScope).catch(() => null)
-          : undefined
-      ])
-      if (isCurrent()) {
-        setInvoicePreview({
-          id,
-          content,
-          page,
-          review,
-          versionScope,
-          openingId: request,
-          document: metadata ?? undefined
-        })
+          }
+        } catch {
+          if (isCurrent()) {
+            setError({ invoiceId: id, origin })
+          }
+        }
+      },
+      () => {
+        if (isCurrent()) {
+          setOpeningInvoice(null)
+        }
       }
-    } catch {
-      if (isCurrent()) {
-        setError({ invoiceId: id, origin })
-      }
-    } finally {
-      if (isCurrent()) {
-        setOpeningInvoice(null)
-      }
-    }
+    )
   }
 
   function openInvoiceReview(invoice: PegolottiInvoice): void {

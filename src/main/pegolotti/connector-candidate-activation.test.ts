@@ -23,7 +23,7 @@ import type * as workerThreadChildProcess from '../worker-thread-child-process/w
 import {
   PegolottiConnectorActivationStore,
   readActivatedPegolottiConnectors
-} from './connector-activation-store'
+} from './database-worker/connector-storage-client'
 import { followPegolottiConnectorActivations } from './connector-candidate-activation'
 import { parseConnectorCandidateManifest } from './connector-candidate-manifest'
 import {
@@ -251,9 +251,9 @@ it('activates a replacement from the native task and keeps the last working conn
     expect(readPegolottiConnectorTaskRequest(runtime, initial.task.taskId)).toMatchObject({
       requiresPortalPreview: false
     })
-    expect(readActivatedPegolottiConnectors(profileDirectory)).toEqual([])
+    expect(await readActivatedPegolottiConnectors(profileDirectory)).toEqual([])
     const previousDispatch = await deliver(initial.task.taskId, 'worker-first', manifest)
-    expect(readActivatedPegolottiConnectors(profileDirectory)).toEqual([
+    expect(await readActivatedPegolottiConnectors(profileDirectory)).toEqual([
       { id: 'connector-97850c1158aeaedb', manifest }
     ])
     await deliver(
@@ -266,25 +266,27 @@ it('activates a replacement from the native task and keeps the last working conn
       },
       { status: 'rejected', reason: 'repair-contract-changed' }
     )
-    expect(active.activeDelivery('connector-97850c1158aeaedb')?.dispatchId).toBe(previousDispatch)
+    expect((await active.activeDelivery('connector-97850c1158aeaedb'))?.dispatchId).toBe(
+      previousDispatch
+    )
     const preserved = {
       ...manifest,
       name: 'Fournisseur conservé',
       origin: 'https://conserve.example.fr'
     }
-    active.complete(
+    await active.complete(
       { taskId: 'task_preserved', dispatchId: 'dispatch_preserved', commit: baseCommit },
       preserved
     )
     activation.stop()
-    const retiring = active.activeDelivery('connector-97850c1158aeaedb')!
+    const retiring = (await active.activeDelivery('connector-97850c1158aeaedb'))!
     expect(
-      active.archiveOrigin(manifest.origin, { ...retiring, revision: retiring.revision ?? 0 })
+      await active.archiveOrigin(manifest.origin, { ...retiring, revision: retiring.revision ?? 0 })
     ).toBe(true)
-    expect(readActivatedPegolottiConnectors(profileDirectory)).toMatchObject([
+    expect(await readActivatedPegolottiConnectors(profileDirectory)).toMatchObject([
       { manifest: preserved }
     ])
-    expect(active.read(previousDispatch)?.status).toBe('activated')
+    expect((await active.read(previousDispatch))?.status).toBe('activated')
 
     activation = watch()
     const recreated = await request()
@@ -298,7 +300,7 @@ it('activates a replacement from the native task and keeps the last working conn
       requiresCheckout: true
     })
     await expect(request()).resolves.toEqual(recreated)
-    expect(readActivatedPegolottiConnectors(profileDirectory)).toMatchObject([
+    expect(await readActivatedPegolottiConnectors(profileDirectory)).toMatchObject([
       { manifest: preserved }
     ])
     const replacement = {
@@ -334,11 +336,11 @@ it('activates a replacement from the native task and keeps the last working conn
         status: 'recipe-verified'
       }
     )
-    expect(active.read(recreatedDispatch)).toMatchObject({
+    expect(await active.read(recreatedDispatch)).toMatchObject({
       portalPreview: { status: 'recipe-verified' },
       recipeProof: { checkout: replacement.checkout }
     })
-    expect(readActivatedPegolottiConnectors(profileDirectory)).toMatchObject([
+    expect(await readActivatedPegolottiConnectors(profileDirectory)).toMatchObject([
       { manifest: preserved },
       { id: 'connector-97850c1158aeaedb', manifest: replacement }
     ])
@@ -390,7 +392,7 @@ it('activates a replacement from the native task and keeps the last working conn
       { ...replacement, ...foreignPortalManualInvoiceRecipe, routes },
       { status: 'rejected', reason: 'repair-contract-changed' }
     )
-    expect(active.activeDelivery('connector-97850c1158aeaedb')).toMatchObject({
+    expect(await active.activeDelivery('connector-97850c1158aeaedb')).toMatchObject({
       dispatchId: recreatedDispatch,
       manifest: replacement
     })
@@ -405,7 +407,7 @@ it('activates a replacement from the native task and keeps the last working conn
     const repairedDispatch = await deliver(fixTask, 'worker-valid-repair', repaired, {
       status: 'recipe-verified'
     })
-    expect(active.activeDelivery('connector-97850c1158aeaedb')).toMatchObject({
+    expect(await active.activeDelivery('connector-97850c1158aeaedb')).toMatchObject({
       dispatchId: repairedDispatch,
       revision: 2,
       manifest: repaired
@@ -418,14 +420,14 @@ it('activates a replacement from the native task and keeps the last working conn
       status: 'rejected',
       reason: 'replacement-stale'
     })
-    expect(active.activeDelivery('connector-97850c1158aeaedb')).toMatchObject({
+    expect(await active.activeDelivery('connector-97850c1158aeaedb')).toMatchObject({
       dispatchId: repairedDispatch,
       manifest: repaired
     })
 
-    const retiringAgain = active.activeDelivery('connector-97850c1158aeaedb')!
+    const retiringAgain = (await active.activeDelivery('connector-97850c1158aeaedb'))!
     expect(
-      active.archiveOrigin(manifest.origin, {
+      await active.archiveOrigin(manifest.origin, {
         ...retiringAgain,
         revision: retiringAgain.revision ?? 0
       })
@@ -439,7 +441,7 @@ it('activates a replacement from the native task and keeps the last working conn
       status: 'rejected',
       reason: 'portal-preview-missing'
     })
-    expect(readActivatedPegolottiConnectors(profileDirectory)).toEqual([
+    expect(await readActivatedPegolottiConnectors(profileDirectory)).toEqual([
       { id: expect.any(String), manifest: preserved }
     ])
 
@@ -486,25 +488,28 @@ it('activates a replacement from the native task and keeps the last working conn
       }
       const { taskId } = requested.task
       await deliver(taskId, worker, manual, manualPreview, manualId)
-      const receipt = activation.status(taskId)
+      const receipt = await activation.status(taskId)
       expect(receipt).toMatchObject({ status: 'activated', supplierId: manualId, recipeProof })
       activation.stop()
       if (!firstManualTask) {
         firstManualTask = taskId
-        const retiringManual = active.activeDelivery(manualId)!
+        const retiringManual = (await active.activeDelivery(manualId))!
         expect(
-          active.archiveOrigin(manual.origin, {
+          await active.archiveOrigin(manual.origin, {
             ...retiringManual,
             revision: retiringManual.revision ?? 0
           })
         ).toBe(true)
-        expect(active.activeDelivery(manualId)).toBeNull()
+        expect(await active.activeDelivery(manualId)).toBeNull()
       } else {
         expect(taskId).not.toBe(firstManualTask)
-        expect(active.activeDelivery(manualId)).toMatchObject({ manifest: manual, revision: 1 })
+        expect(await active.activeDelivery(manualId)).toMatchObject({
+          manifest: manual,
+          revision: 1
+        })
       }
       activation = watch()
-      expect(activation.status(taskId)).toEqual(receipt)
+      expect(await activation.status(taskId)).toEqual(receipt)
     }
   } finally {
     activation?.stop()
@@ -514,4 +519,4 @@ it('activates a replacement from the native task and keeps the last working conn
       await rm(root, { recursive: true, force: true })
     }
   }
-}, 120_000)
+})

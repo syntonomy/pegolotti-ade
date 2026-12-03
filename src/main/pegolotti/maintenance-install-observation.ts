@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { launchOriginSchema, type MaintenanceReceipt } from './maintenance-delivery-evidence'
-import type { MaintenanceDeliveryJournal } from './maintenance-delivery-journal'
+import type { MaintenanceDeliveryAccess } from './maintenance-delivery-access'
 import {
   maintenanceInstallDirectory,
   maintenanceInstallInstance
@@ -36,32 +36,34 @@ async function marker<T>(
 }
 
 async function reconcile(
-  journal: MaintenanceDeliveryJournal,
+  journal: MaintenanceDeliveryAccess,
   receipt: MaintenanceReceipt,
   directory: string,
   id: string
 ): Promise<boolean> {
   if (await marker(directory, id, 'cancelled', markerSchema)) {
-    journal.cancelUnstartedInstall(receipt.scope, id)
+    await journal.cancelUnstartedInstall(receipt.scope, id)
     return true
   }
   const candidateFailed = await marker(directory, id, 'candidate-failed', markerSchema)
   const supervisionFailed = await marker(directory, id, 'supervision-failed', markerSchema)
-  let launch = journal.read(receipt.scope)?.launch
+  let launch = (await journal.read(receipt.scope))?.launch
   if (launch?.authorizationId !== id) {
     return true
   }
   if ((candidateFailed || supervisionFailed) && !launch.candidate.outcome) {
-    launch = journal.recordObservation({
-      scope: receipt.scope,
-      attemptId: launch.candidate.id,
-      outcome: { status: 'failed', reason: candidateFailed?.reason ?? 'start-failed' }
-    }).launch
+    launch = (
+      await journal.recordObservation({
+        scope: receipt.scope,
+        attemptId: launch.candidate.id,
+        outcome: { status: 'failed', reason: candidateFailed?.reason ?? 'start-failed' }
+      })
+    ).launch
   }
   const rollback = launch?.rollback
   const rollbackFailed = rollback && (await marker(directory, id, 'rollback-failed', markerSchema))
   if (rollback && (rollbackFailed || supervisionFailed) && !rollback.outcome) {
-    journal.recordObservation({
+    await journal.recordObservation({
       scope: receipt.scope,
       attemptId: rollback.id,
       outcome: { status: 'failed', reason: rollbackFailed?.reason ?? 'start-failed' }
@@ -85,7 +87,7 @@ async function reconcile(
   if (!ready) {
     return false
   }
-  journal.recordObservation({
+  await journal.recordObservation({
     scope: receipt.scope,
     attemptId: attempt.id,
     outcome: {
@@ -101,16 +103,16 @@ async function reconcile(
 }
 
 export async function observePegolottiInstallStartup(
-  journal: MaintenanceDeliveryJournal,
+  journal: MaintenanceDeliveryAccess,
   profileId: string,
   isCurrent: () => boolean
 ): Promise<boolean> {
   if (process.platform !== 'win32' || !app.isPackaged || !isCurrent()) {
     return false
   }
-  const receipt = journal.readActive(profileId)
+  const receipt = await journal.readActive(profileId)
   const id = receipt?.launch?.authorizationId
-  if (!receipt || !id || !z.uuid().safeParse(id).success) {
+  if (!isCurrent() || !receipt || !id || !z.uuid().safeParse(id).success) {
     return false
   }
   const directory = maintenanceInstallDirectory(id)

@@ -5,6 +5,7 @@ import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import type { PegolottiBasketSupplierQuote } from '../../../../shared/pegolotti-basket'
 import type { PegolottiBasketCartReview as Review } from '../../../../shared/pegolotti-basket-carts'
 import { formatPegolottiAmount } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiBasketCartReview({
   review,
@@ -19,11 +20,16 @@ export function PegolottiBasketCartReview({
   disabled: boolean
   onVerify: (supplierId: PegolottiLiveSupplierId, checked: boolean) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const reviewId = useId()
   return (
-    <section aria-label="Paniers à vérifier" className="space-y-3" aria-live="polite">
+    <section
+      aria-label={t('pegolotti.baskets.a71a5524489b', 'Carts to verify')}
+      className="space-y-3"
+      aria-live="polite"
+    >
       {review.suppliers.map(
-        ({ supplierId, supplierName, establishment, existing, targets, issue }) => {
+        ({ supplierId, supplierName, establishment, existing, targets: productLines, issue }) => {
           const quote = quotes.find((entry) => entry.supplierId === supplierId)
           const plannedAmounts =
             quote &&
@@ -35,7 +41,7 @@ export function PegolottiBasketCartReview({
             ] as const)
           const kept =
             existing?.lines.filter(
-              (line) => !targets.some((target) => target.supplierProductId === line.productId)
+              (line) => !productLines.some((target) => target.supplierProductId === line.productId)
             ) ?? []
           return (
             <div key={supplierId} className="space-y-2 rounded-lg border border-border p-3">
@@ -43,11 +49,12 @@ export function PegolottiBasketCartReview({
                 <h4 className="font-semibold">{supplierName}</h4>
                 {existing && (
                   <p className="text-xs text-muted-foreground">
-                    Compte vérifié{establishment ? ` · ${establishment}` : ''}
+                    {t('pegolotti.baskets.7ec56b6928c2', 'Verified account')}
+                    {establishment ? ` · ${establishment}` : ''}
                   </p>
                 )}
               </div>
-              {issue && !targets.some((target) => target.issue === issue) && (
+              {issue && !productLines.some((target) => target.issue === issue) && (
                 <p role="alert" className="text-destructive">
                   {issue}
                 </p>
@@ -58,14 +65,18 @@ export function PegolottiBasketCartReview({
                     <div key={label}>
                       <dt className="text-muted-foreground">{label}</dt>
                       <dd className="font-medium tabular-nums">
-                        {cents === null ? 'Non renseigné' : `${formatPegolottiAmount(cents)} HT`}
+                        {cents === null
+                          ? t('pegolotti.baskets.bb79d599a35c', 'Not provided')
+                          : t('pegolotti.baskets.acfe93ef4b40', '{{value0}} excluding tax', {
+                              value0: formatPegolottiAmount(cents)
+                            })}
                       </dd>
                     </div>
                   ))}
                 </dl>
               )}
               <dl className="space-y-1.5">
-                {targets.map(
+                {productLines.map(
                   ({
                     supplierProductId,
                     name,
@@ -84,12 +95,13 @@ export function PegolottiBasketCartReview({
                         {variant ? ` · ${variant}` : ''}
                         {reference && (
                           <span className="block text-xs text-muted-foreground">
-                            Réf. {reference}
+                            {t('pegolotti.baskets.7d5174513261', 'Ref.')} {reference}
                           </span>
                         )}
                       </dt>
                       <dd className="font-medium tabular-nums">
-                        {currentPacks ?? '—'} → {plannedPacks} colis
+                        {currentPacks ?? '—'} → {plannedPacks}{' '}
+                        {t('pegolotti.baskets.3d746c2e9037', 'packages')}
                       </dd>
                       {lineIssue && (
                         <dd role="alert" className="w-full text-xs text-destructive">
@@ -103,7 +115,8 @@ export function PegolottiBasketCartReview({
               {kept.length > 0 && (
                 <details>
                   <summary className="cursor-pointer text-muted-foreground">
-                    Articles conservés ({kept.length})
+                    {t('pegolotti.baskets.e482cd20f6c0', 'Saved items (')}
+                    {kept.length})
                   </summary>
                   <ul className="mt-1 space-y-1.5">
                     {kept.map((line, index) => (
@@ -117,10 +130,11 @@ export function PegolottiBasketCartReview({
               )}
               {existing?.totalCents != null && (
                 <p className="text-muted-foreground">
-                  Total actuel sur le portail · {formatPegolottiAmount(existing.totalCents)}
+                  {t('pegolotti.baskets.e6707f0beb94', 'Current portal total ·')}{' '}
+                  {formatPegolottiAmount(existing.totalCents)}
                 </p>
               )}
-              {review.confirmation && existing && !issue && targets.length > 0 && (
+              {review.confirmation && existing && !issue && productLines.length > 0 && (
                 <Label htmlFor={`${reviewId}-${supplierId}`} className="w-fit py-1">
                   <Checkbox
                     id={`${reviewId}-${supplierId}`}
@@ -128,7 +142,7 @@ export function PegolottiBasketCartReview({
                     disabled={disabled}
                     onCheckedChange={(checked) => onVerify(supplierId, checked === true)}
                   />
-                  J’ai vérifié le panier {supplierName}
+                  {t('pegolotti.baskets.1e83250ab72a', 'I checked the cart')} {supplierName}
                 </Label>
               )}
             </div>

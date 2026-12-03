@@ -22,8 +22,12 @@ export async function preparePegolottiCommercialAccess(
   expectedProfileId?: string
 ): Promise<() => boolean> {
   const profileId = expectedProfileId ?? requirePegolottiActiveProfile()
+  const profile = state.activeOrcaProfile
   const { store, pluginService } = state
-  const isCurrent = () => state.store === store && state.activeOrcaProfile?.profile.id === profileId
+  const isCurrent = () =>
+    state.store === store &&
+    state.activeOrcaProfile === profile &&
+    profile?.profile.id === profileId
   function assertProfile(): void {
     if (!store || !isCurrent()) {
       throw new Error('Le profil Pegolotti a changé.')

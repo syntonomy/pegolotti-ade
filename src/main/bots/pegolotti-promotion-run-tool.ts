@@ -12,7 +12,7 @@ import type { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
 export type ReadPegolottiPromotionRun = (
   supplierId: PegolottiLiveSupplierId,
   runId?: string
-) => PegolottiPromotionRunCard | null
+) => Promise<PegolottiPromotionRunCard | null>
 export type StartPegolottiPromotionRun = (
   supplierId: PegolottiLiveSupplierId,
   signal: AbortSignal
@@ -38,8 +38,8 @@ export function registerPegolottiPromotionRunTool<Service>(
     ({ fournisseur, releve }) =>
       read(
         fournisseur,
-        () =>
-          readPromotionRun(fournisseur, releve) ??
+        async () =>
+          (await readPromotionRun(fournisseur, releve)) ??
           'Aucune occurrence de promotion disponible pour ce fournisseur et cette demande.',
         (result) => (typeof result === 'string' ? undefined : result)
       )
@@ -59,7 +59,7 @@ export function registerPegolottiPromotionRunTool<Service>(
           async () => {
             const run = await startPromotionRun(fournisseur, signal)
             return run
-              ? { run, detail: readPromotionRun(fournisseur, run.id) }
+              ? { run, detail: await readPromotionRun(fournisseur, run.id) }
               : { status: 'unavailable', message: 'Aucun relevé de promotions n’est configuré.' }
           },
           (result) => ('detail' in result ? result.detail : undefined)

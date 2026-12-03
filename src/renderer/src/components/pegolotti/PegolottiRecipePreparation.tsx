@@ -1,3 +1,5 @@
+import { PegolottiRecipeIssues, CostEstimate, storeQuantity } from './PegolottiRecipeCostEstimate'
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useId, useRef, useState } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 import { Button } from '@/components/ui/button'
@@ -8,90 +10,12 @@ import type {
   PegolottiRecipeArchiveApi,
   PegolottiRecipeArchiveDetail,
   PegolottiRecipeCost,
-  PegolottiRecipeDraftPreview,
-  PegolottiRecipePreparationIssue
+  PegolottiRecipeDraftPreview
 } from '../../../../shared/pegolotti-recipe-archive'
-import type { PegolottiStoreUnit } from '../../../../shared/pegolotti-restaurant-store'
+
 import type { PegolottiRecipePreparationFocus } from '../../../../shared/pegolotti-recipe-chat'
-import { formatPegolottiAmount, formatPegolottiStockQuantity } from './pegolotti-format'
-import { restaurantUnitLabels } from './PegolottiStoreSelect'
 
-const issueMessages: Record<PegolottiRecipePreparationIssue['reason'], string> = {
-  'wrong-target': 'Relis la version actuelle de la fiche.',
-  'invalid-portions': 'Le nombre de portions de départ doit être documenté.',
-  'unconfirmed-recipe': 'La fiche doit être confirmée.',
-  'missing-ingredients': 'Aucun ingrédient renseigné.',
-  'optional-ingredient': 'Ingrédient facultatif à préciser dans la fiche.',
-  'sub-preparation-unsupported': 'Le besoin de cette sous-préparation doit être précisé.',
-  'unconfirmed-quantity': 'Quantité ou unité à confirmer.',
-  'unconfirmed-loss': 'Pertes à confirmer.',
-  'missing-store-link': 'Article du magasin à confirmer.',
-  'ambiguous-store-link': 'L’article du magasin doit être confirmé.',
-  'unit-conversion-unsupported': 'L’unité du magasin est incompatible.',
-  'quantity-outside-draft': 'La quantité dépasse la capacité d’une ligne.',
-  'draft-capacity': 'La préparation peut contenir jusqu’à 40 articles.'
-}
-
-function storeQuantity(value: number, unit: PegolottiStoreUnit): string {
-  const label = unit === 'piece' && value > 1 ? 'pièces' : restaurantUnitLabels[unit]
-  return `${formatPegolottiStockQuantity(value)} ${label}`
-}
-
-export function PegolottiRecipeIssues({
-  issues,
-  detail
-}: {
-  issues: PegolottiRecipePreparationIssue[]
-  detail: Extract<PegolottiRecipeArchiveDetail, { status: 'historical' }>
-}) {
-  return (
-    <ul className="space-y-1 text-muted-foreground" aria-label="Besoins à préciser">
-      {issues.map(({ ingredientId, reason }) => {
-        const name = detail.ingredients.find(({ id }) => id === ingredientId)?.referenceName
-        return (
-          <li key={`${ingredientId}:${reason}`}>
-            {name && `${name} · `}
-            {issueMessages[reason]}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-function CostEstimate({
-  cost,
-  detail
-}: {
-  cost: PegolottiRecipeCost
-  detail: Extract<PegolottiRecipeArchiveDetail, { status: 'historical' }>
-}) {
-  if (cost.status === 'blocked') {
-    return <PegolottiRecipeIssues issues={cost.issues} detail={detail} />
-  }
-  if (cost.status === 'unavailable') {
-    return <p role="alert">Le coût est indisponible. Relis la fiche.</p>
-  }
-  const { amountHtCents, portionHtCents, missingProducts } = cost
-  return (
-    <div className="space-y-1" role="status">
-      {amountHtCents !== null && portionHtCents !== null ? (
-        <p className="font-medium tabular-nums">
-          {formatPegolottiAmount(amountHtCents)} HT · {formatPegolottiAmount(portionHtCents)} HT par
-          portion
-        </p>
-      ) : (
-        <p>Le coût total reste à confirmer.</p>
-      )}
-      <p className="text-muted-foreground">Estimation d’après les achats des 90 derniers jours.</p>
-      {missingProducts.length > 0 && (
-        <p className="text-muted-foreground">
-          Prix HT ou quantités d’achat à confirmer pour {missingProducts.join(', ')}.
-        </p>
-      )}
-    </div>
-  )
-}
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiRecipePreparation({
   api,
@@ -104,6 +28,7 @@ export function PegolottiRecipePreparation({
   detail: Extract<PegolottiRecipeArchiveDetail, { status: 'historical' }>
   initialPreparation?: PegolottiRecipePreparationFocus
 }) {
+  const t = useTranslate()
   const portionsId = useId()
   const roundingId = useId()
   const section = useRef<HTMLElement>(null)
@@ -155,13 +80,18 @@ export function PegolottiRecipePreparation({
     setPreview(undefined)
     setRoundingAccepted(false)
     setBusy('preview')
-    try {
-      setPreview(await api.previewNeeds(request))
-    } catch {
-      setFailure('preview')
-    } finally {
-      setBusy(undefined)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          setPreview(await api.previewNeeds(request))
+        } catch {
+          setFailure('preview')
+        }
+      },
+      () => {
+        setBusy(undefined)
+      }
+    )
   }
 
   async function confirm(): Promise<void> {
@@ -170,34 +100,44 @@ export function PegolottiRecipePreparation({
     }
     setBusy('save')
     setFailure(undefined)
-    try {
-      setSaved(
-        await api.confirmNeeds({
-          ...preview.recipe,
-          expectedDraftRevision: preview.draftRevision,
-          previewDigest: preview.previewDigest,
-          roundingAccepted
-        })
-      )
-    } catch {
-      setFailure('save')
-      setPreview(undefined)
-    } finally {
-      setBusy(undefined)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          setSaved(
+            await api.confirmNeeds({
+              ...preview.recipe,
+              expectedDraftRevision: preview.draftRevision,
+              previewDigest: preview.previewDigest,
+              roundingAccepted
+            })
+          )
+        } catch {
+          setFailure('save')
+          setPreview(undefined)
+        }
+      },
+      () => {
+        setBusy(undefined)
+      }
+    )
   }
 
   async function estimate(): Promise<void> {
     setBusy('cost')
     setFailure(undefined)
     setCost(undefined)
-    try {
-      setCost(await api.estimateCost(request))
-    } catch {
-      setFailure('cost')
-    } finally {
-      setBusy(undefined)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          setCost(await api.estimateCost(request))
+        } catch {
+          setFailure('cost')
+        }
+      },
+      () => {
+        setBusy(undefined)
+      }
+    )
   }
 
   function openDraft(revision: string): void {
@@ -214,7 +154,7 @@ export function PegolottiRecipePreparation({
       aria-labelledby={`${portionsId}-heading`}
     >
       <h2 className="font-semibold" id={`${portionsId}-heading`}>
-        Préparer les achats de cette fiche
+        {t('pegolotti.baskets.13ef7edbb660', 'Prepare purchases for this sheet')}
       </h2>
       <form
         className="flex flex-wrap items-end gap-2"
@@ -226,7 +166,9 @@ export function PegolottiRecipePreparation({
         }}
       >
         <div className="space-y-1">
-          <Label htmlFor={portionsId}>Portions souhaitées</Label>
+          <Label htmlFor={portionsId}>
+            {t('pegolotti.baskets.cc4bb01f3994', 'Requested portions')}
+          </Label>
           <Input
             id={portionsId}
             required
@@ -247,7 +189,7 @@ export function PegolottiRecipePreparation({
           />
         </div>
         <Button type="submit" size="sm" variant="outline" disabled={Boolean(busy)}>
-          Aperçu des besoins
+          {t('pegolotti.baskets.5b1d6a7c2b70', 'Requirements preview')}
         </Button>
         <Button
           type="button"
@@ -256,22 +198,43 @@ export function PegolottiRecipePreparation({
           disabled={Boolean(busy) || !(request.portions > 0 && request.portions <= 100_000)}
           onClick={() => void estimate()}
         >
-          {busy === 'cost' ? 'Calcul du coût…' : 'Estimer le coût HT'}
+          {busy === 'cost'
+            ? t('pegolotti.baskets.a60f3040fcc2', 'Calculating cost…')
+            : t('pegolotti.baskets.11143bd5e458', 'Estimate cost excluding tax')}
         </Button>
       </form>
-      {busy === 'preview' && <p role="status">Lecture des besoins…</p>}
+      {busy === 'preview' && (
+        <p role="status">{t('pegolotti.baskets.36df822d9c08', 'Reading requirements…')}</p>
+      )}
       {failure === 'cost' && (
-        <p role="alert">Le coût est indisponible. Réessaie depuis la fiche.</p>
+        <p role="alert">
+          {t(
+            'pegolotti.baskets.75c80685e30d',
+            'The cost is unavailable. Try again from the sheet.'
+          )}
+        </p>
       )}
       {cost && <CostEstimate cost={cost} detail={detail} />}
       {failure === 'preview' && (
-        <p role="alert">L’aperçu est indisponible. Réessaie depuis la fiche.</p>
+        <p role="alert">
+          {t(
+            'pegolotti.baskets.70146b38ce6e',
+            'The preview is unavailable. Try again from the sheet.'
+          )}
+        </p>
       )}
       {failure === 'save' && (
-        <p role="alert">La préparation a changé ou est indisponible. Relance l’aperçu.</p>
+        <p role="alert">
+          {t(
+            'pegolotti.baskets.4c033271836e',
+            'Order preparation changed or is unavailable. Reload the preview.'
+          )}
+        </p>
       )}
       {preview?.status === 'unavailable' && (
-        <p role="alert">La fiche est indisponible. Rouvre-la pour réessayer.</p>
+        <p role="alert">
+          {t('pegolotti.baskets.7b90f7ca1650', 'The sheet is unavailable. Reopen it to try again.')}
+        </p>
       )}
       {preview?.status === 'blocked' && (
         <PegolottiRecipeIssues issues={preview.issues} detail={detail} />
@@ -282,10 +245,16 @@ export function PegolottiRecipePreparation({
             preview.recipe.portions === initialPreparation.portions &&
             preview.previewDigest !== initialPreparation.previewDigest && (
               <p role="status">
-                L’aperçu a changé depuis le chat. Vérifie les quantités ci-dessous.
+                {t(
+                  'pegolotti.baskets.82e0458df418',
+                  'The preview changed since the chat. Check the quantities below.'
+                )}
               </p>
             )}
-          <ul className="divide-y divide-border" aria-label="Besoins de la fiche">
+          <ul
+            className="divide-y divide-border"
+            aria-label={t('pegolotti.baskets.1f0e232cfc85', 'Sheet requirements')}
+          >
             {preview.lines.map((line) => (
               <li key={line.productId} className="flex flex-wrap justify-between gap-1 py-2">
                 <span>{line.productName}</span>
@@ -294,10 +263,13 @@ export function PegolottiRecipePreparation({
                   {line.existingQuantity !== undefined && (
                     <>
                       {' '}
-                      · {storeQuantity(line.existingQuantity, line.unit)} déjà dans la préparation
+                      · {storeQuantity(line.existingQuantity, line.unit)}{' '}
+                      {t('pegolotti.baskets.d29edfdbeb37', 'already in order preparation')}
                     </>
                   )}
-                  {!line.alreadyInDraft && line.roundedUp && ' · Arrondi supérieur'}
+                  {!line.alreadyInDraft &&
+                    line.roundedUp &&
+                    t('pegolotti.baskets.51f2efe45b28', ' · Rounded up')}
                 </span>
               </li>
             ))}
@@ -310,7 +282,9 @@ export function PegolottiRecipePreparation({
                 disabled={Boolean(busy)}
                 onCheckedChange={(value) => setRoundingAccepted(value === true)}
               />
-              <Label htmlFor={roundingId}>J’accepte les quantités arrondies.</Label>
+              <Label htmlFor={roundingId}>
+                {t('pegolotti.baskets.3dc8a4858069', 'I accept the rounded quantities.')}
+              </Label>
             </div>
           )}
           {hasAdditions ? (
@@ -320,7 +294,9 @@ export function PegolottiRecipePreparation({
               disabled={Boolean(busy) || (preview.requiresRoundingReview && !roundingAccepted)}
               onClick={() => void confirm()}
             >
-              {busy === 'save' ? 'Enregistrement…' : 'Ajouter les besoins à la préparation'}
+              {busy === 'save'
+                ? t('pegolotti.baskets.bec38157efe6', 'Saving…')
+                : t('pegolotti.baskets.6319640eb910', 'Add requirements to order preparation')}
             </Button>
           ) : (
             <Button
@@ -329,7 +305,7 @@ export function PegolottiRecipePreparation({
               variant="outline"
               onClick={() => openDraft(preview.draftRevision)}
             >
-              Voir la préparation de commande
+              {t('pegolotti.baskets.0e9508e81604', 'View order preparation')}
             </Button>
           )}
         </div>
@@ -337,7 +313,11 @@ export function PegolottiRecipePreparation({
       {saved && (
         <div className="flex flex-wrap items-center gap-2">
           <p role="status">
-            {saved.added === 1 ? '1 besoin ajouté.' : `${saved.added} besoins ajoutés.`}
+            {saved.added === 1
+              ? t('pegolotti.baskets.287273b8ae06', '1 requirement added.')
+              : t('pegolotti.baskets.e835905ea96d', '{{value0}} requirements added.', {
+                  value0: saved.added
+                })}
           </p>
           <Button
             type="button"
@@ -345,10 +325,12 @@ export function PegolottiRecipePreparation({
             variant="outline"
             onClick={() => openDraft(saved.revision)}
           >
-            Voir la préparation de commande
+            {t('pegolotti.baskets.0e9508e81604', 'View order preparation')}
           </Button>
         </div>
       )}
     </section>
   )
 }
+
+export { PegolottiRecipeIssues } from './PegolottiRecipeCostEstimate'

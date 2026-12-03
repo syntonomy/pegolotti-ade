@@ -1,3 +1,5 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import { withoutPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import { randomUUID } from 'node:crypto'
 import {
   isPegolottiLiveSupplierId,
@@ -13,21 +15,23 @@ import type { PegolottiInvoiceReviewDiagnostic } from '../../shared/pegolotti-in
 import { PdfTextExtractionError, pdfTextViaWorker } from '../google/google-pdf-text-client'
 import { hasUnknownInvoiceColumns, parseSupplierInvoice } from './supplier-invoice-parser'
 import type { ManualSupplierInvoicePdf } from './manual-supplier-invoices'
-import type { SupplierStorage } from './supplier-storage'
+import type { SupplierStorage } from './database-worker/supplier-storage-client'
 import type { PegolottiLogReporter } from './pegolotti-logs'
-import { invoiceReconstructionDigest } from './supplier-invoice-reconstruction-proof'
+import { invoiceReconstructionDigest } from './supplier-invoice-reconstruction-digest'
 import type { SupplierInvoiceAnalysisFailure } from './supplier-invoice-analysis-backlog'
 
 const batchSize = 12
 const maxAnalysisText = 250_000
-type InvoiceStorage = Pick<
-  SupplierStorage,
-  | 'importManualInvoices'
-  | 'invoice'
-  | 'pendingInvoiceIds'
-  | 'parkInvoiceAnalysis'
-  | 'reconcileRestaurantPurchases'
-  | 'saveInvoiceAnalysis'
+type InvoiceStorage = AwaitableDatabaseMethods<
+  Pick<
+    SupplierStorage,
+    | 'importManualInvoices'
+    | 'invoice'
+    | 'pendingInvoiceIds'
+    | 'parkInvoiceAnalysis'
+    | 'reconcileRestaurantPurchases'
+    | 'saveInvoiceAnalysis'
+  >
 >
 
 export async function analyseSupplierInvoicePdf(
@@ -97,6 +101,7 @@ export class SupplierInvoiceAnalysisQueue {
   private lifetime = new AbortController()
   private running = false
   private started = false
+  private currentSupplier?: PegolottiLiveSupplierId
 
   constructor(
     private readonly storage: InvoiceStorage,
@@ -112,7 +117,7 @@ export class SupplierInvoiceAnalysisQueue {
   }
 
   isBusy(supplierId: PegolottiLiveSupplierId): boolean {
-    return this.pending.has(supplierId) || this.activity?.supplierId === supplierId
+    return this.pending.has(supplierId) || this.currentSupplier === supplierId
   }
 
   private setActivity(activity: PegolottiInvoiceAnalysisActivity | null): void {
@@ -144,15 +149,16 @@ export class SupplierInvoiceAnalysisQueue {
     this.started = false
     this.lifetime.abort()
     this.pending.clear()
+    this.currentSupplier = undefined
     this.setActivity(null)
   }
 
-  importManualInvoices(
+  async importManualInvoices(
     supplierId: PegolottiLiveSupplierId,
     invoices: readonly ManualSupplierInvoicePdf[],
     expectedAccountKey?: string | null
   ) {
-    const result = this.storage.importManualInvoices(supplierId, invoices, expectedAccountKey)
+    const result = await this.storage.importManualInvoices(supplierId, invoices, expectedAccountKey)
     if (result.imported) {
       this.onSupplierChange?.(supplierId)
     }
@@ -165,7 +171,7 @@ export class SupplierInvoiceAnalysisQueue {
   enqueue(supplierId: PegolottiSupplierId): void {
     if (isPegolottiLiveSupplierId(supplierId) && !this.lifetime.signal.aborted) {
       this.pending.add(supplierId)
-      this.pump()
+      withoutPegolottiDatabaseAuthority(() => this.pump())
     }
   }
 
@@ -188,11 +194,15 @@ export class SupplierInvoiceAnalysisQueue {
       if (signal.aborted) {
         return
       }
+      this.currentSupplier = supplierId
       this.pending.delete(supplierId)
       let saved = false
       let attempted: Omit<SupplierInvoiceAnalysisFailure, 'failedAt'> | undefined
       try {
-        const invoiceIds = this.storage.pendingInvoiceIds(supplierId, batchSize)
+        const invoiceIds = await this.storage.pendingInvoiceIds(supplierId, batchSize)
+        if (signal.aborted) {
+          return
+        }
         if (!invoiceIds.length) {
           continue
         }
@@ -214,7 +224,7 @@ export class SupplierInvoiceAnalysisQueue {
             parserProfile: headers.length ? JSON.stringify(headers) : null,
             stage: 'document'
           }
-          const { pdf, title } = this.storage.invoice(invoiceId, supplierId, true)
+          const { pdf, title } = await this.storage.invoice(invoiceId, supplierId, true)
           const sourceHash = invoiceReconstructionDigest(pdf)
           attempted.sourceHash = sourceHash
           attempted.stage = 'reader'
@@ -233,7 +243,13 @@ export class SupplierInvoiceAnalysisQueue {
             break
           }
           attempted.stage = 'publication'
-          this.storage.saveInvoiceAnalysis(supplierId, invoiceId, analysis, sourceHash, localRead)
+          await this.storage.saveInvoiceAnalysis(
+            supplierId,
+            invoiceId,
+            analysis,
+            sourceHash,
+            localRead
+          )
           attempted = undefined
           saved = true
           completed += 1
@@ -263,7 +279,7 @@ export class SupplierInvoiceAnalysisQueue {
         if (!signal.aborted && attempted) {
           try {
             if (
-              this.storage.parkInvoiceAnalysis(supplierId, {
+              await this.storage.parkInvoiceAnalysis(supplierId, {
                 ...attempted,
                 failedAt: new Date().toISOString()
               })
@@ -276,13 +292,14 @@ export class SupplierInvoiceAnalysisQueue {
         }
         // Operational failures leave the remaining originals queued for the next start or import.
       } finally {
-        this.setActivity(null)
         if (saved) {
-          this.storage.reconcileRestaurantPurchases(supplierId, 'invoice-analysis')
+          await this.storage.reconcileRestaurantPurchases(supplierId, 'invoice-analysis')
           if (!signal.aborted) {
             this.onSupplierChange?.(supplierId)
           }
         }
+        this.currentSupplier = undefined
+        this.setActivity(null)
       }
     }
   }

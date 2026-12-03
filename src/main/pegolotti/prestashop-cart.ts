@@ -210,7 +210,7 @@ export function createPrestaShopCart(
           form.set('qty', String(Math.abs(delta)))
         }
       }
-      authorizeWrite?.()
+      await authorizeWrite?.()
       await apply(target, form)
       const after = await read(account)
       const unchanged = before.cart.lines.filter(({ id }) => id !== lineId)

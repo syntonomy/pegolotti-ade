@@ -155,7 +155,10 @@ export async function readTaskListRows(
       console.warn(`[mobile tasks] failed to fetch ${provider} work items`, repo.id, err)
       return {
         items: [] as TaskItem[],
-        error: err instanceof Error ? err.message : 'Failed to load GitLab tasks'
+        error:
+          err instanceof Error
+            ? err.message
+            : translate('mobile.tasks.f9eccec5baa5', 'Failed to load GitLab tasks')
       }
     }
   })

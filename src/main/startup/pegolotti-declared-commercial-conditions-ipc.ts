@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
   declaredCommercialConfirmation,
@@ -60,7 +61,7 @@ export function registerPegolottiDeclaredCommercialConditionsIpc(
       }
       assertCurrent()
       if (
-        service.declaredCommercialConditions.read(request.supplierId).revision !==
+        (await service.declaredCommercialConditions.read(request.supplierId)).revision !==
         request.expectedRevision
       ) {
         throw new Error(
@@ -69,7 +70,10 @@ export function registerPegolottiDeclaredCommercialConditionsIpc(
       }
       const choice = await showSingleFlightOpenDialog(
         {
-          title: 'Importer un contrat fournisseur',
+          title: translateMain(
+            'pegolotti.startup.pegolotti.declared.commercial.conditions.ipc.6fa414c51b',
+            'Import a supplier agreement'
+          ),
           properties: ['openFile'],
           filters: [{ name: 'Contrat PDF ou texte', extensions: ['pdf', 'txt'] }]
         },
@@ -87,7 +91,7 @@ export function registerPegolottiDeclaredCommercialConditionsIpc(
       }
       return {
         status: 'imported',
-        view: service.declaredCommercialConditions.importContract(
+        view: await service.declaredCommercialConditions.importContract(
           request.supplierId,
           request.expectedRevision,
           reading

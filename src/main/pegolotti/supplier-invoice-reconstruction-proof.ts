@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
@@ -16,9 +15,8 @@ export type InvoiceReconstructionProof = {
   pages: (number | null)[]
 }
 
-export function invoiceReconstructionDigest(value: string | Uint8Array): string {
-  return createHash('sha256').update(value).digest('hex')
-}
+import { invoiceReconstructionDigest } from './supplier-invoice-reconstruction-digest'
+export { invoiceReconstructionDigest } from './supplier-invoice-reconstruction-digest'
 
 export function initializeInvoiceReconstructionProofs(db: Database): void {
   db.exec(`

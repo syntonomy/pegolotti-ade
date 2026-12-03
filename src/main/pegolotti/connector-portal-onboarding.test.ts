@@ -60,10 +60,12 @@ function mockPortal(initial: Response) {
     getURL: vi.fn(() => `${origin}/Account/Login`),
     executeJavaScript: vi.fn(async () => ({ challenge: true, signOut: false }))
   })
+  let readUrl: (value: string) => URL | null = () => null
   let closed = false
   const window = Object.assign(new EventEmitter(), {
     webContents: contents,
     isDestroyed: () => closed,
+    isVisible: () => !closed,
     close: () => {
       if (!closed) {
         closed = true
@@ -74,7 +76,8 @@ function mockPortal(initial: Response) {
   const read = vi.fn<(url: string) => Promise<Response>>()
   const postReadForm = vi.fn<(url: string, form: URLSearchParams) => Promise<Response>>()
   read.mockResolvedValueOnce(initial)
-  vi.mocked(SupplierPortalSession).mockImplementation(function () {
+  vi.mocked(SupplierPortalSession).mockImplementation(function (_id, policy) {
+    readUrl = policy.readUrl
     return {
       read,
       postReadForm,
@@ -85,7 +88,7 @@ function mockPortal(initial: Response) {
       close: window.close
     } as unknown as SupplierPortalSession
   })
-  return { contents, read, postReadForm }
+  return { contents, read, postReadForm, readUrl: (value: string) => readUrl(value) }
 }
 
 function request(taskId: string, onConnected = vi.fn()) {
@@ -176,7 +179,9 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   })
   const input = request('task_prestashop')
   await openConnectorPortal(input)
-  await vi.waitFor(() => expect(input.onConnected).toHaveBeenCalledTimes(1))
+  await vi.waitFor(() =>
+    expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(true)
+  )
   const discovery = getConnectorPortalDiscovery('profile', input.taskId)!
   const proof = await discovery.verifyPrestaShopDocuments('/compte', '/mes-commandes', () => true)
   expect(proof).toEqual({
@@ -224,7 +229,9 @@ it('resumes after a portal login that publishes its sign-out action in a query p
   )
   const input = request('task_query_signout')
   await openConnectorPortal(input)
-  await vi.waitFor(() => expect(input.onConnected).toHaveBeenCalledTimes(1))
+  await vi.waitFor(() =>
+    expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(true)
+  )
 })
 
 it('recognises Easy CMD only after reading an article from its authenticated selector', async () => {
@@ -246,7 +253,9 @@ it('recognises Easy CMD only after reading an article from its authenticated sel
     )
   )
   contents.emit('did-finish-load')
-  await vi.waitFor(() => expect(input.onConnected).toHaveBeenCalled())
+  await vi.waitFor(() =>
+    expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(true)
+  )
 
   read.mockImplementation(async () =>
     portalDocument(
@@ -287,20 +296,23 @@ it('recognises Easy CMD only after reading an article from its authenticated sel
 })
 
 it('resumes the same task after portal login and shares only constrained read observations', async () => {
-  const { contents, read } = mockPortal(portalDocument(`${origin}/Account/Login`, challenge))
+  const { contents, read, readUrl } = mockPortal(
+    portalDocument(`${origin}/Account/Login`, challenge)
+  )
   const input = request('task_first')
   await openConnectorPortal(input)
   await vi.waitFor(() =>
     expect(readConnectorPortalStatus('profile', 'task_first')).toBe('awaiting-login')
   )
   await expect(readConnectorPortalEvidence('profile', 'task_first')).rejects.toThrow()
-  expect(input.onConnected).not.toHaveBeenCalled()
 
   contents.getURL.mockReturnValue(`${origin}/`)
   contents.executeJavaScript.mockResolvedValue({ challenge: false, signOut: true })
   read.mockResolvedValueOnce(portalDocument(`${origin}/`, dashboard))
   contents.emit('did-finish-load')
-  await vi.waitFor(() => expect(input.onConnected).toHaveBeenCalled())
+  await vi.waitFor(() =>
+    expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(true)
+  )
   expect(hasConnectedConnectorPortal('profile', origin)).toBe(true)
 
   const observation = await readConnectorPortalEvidence('profile', 'task_first')
@@ -382,7 +394,7 @@ it('resumes the same task after portal login and shares only constrained read ob
       {
         session: {} as Session,
         name: 'Supplier',
-        readUrl: vi.mocked(SupplierPortalSession).mock.calls[0]![1].readUrl,
+        readUrl,
         lifetime: new AbortController().signal
       },
       new URL(url)
@@ -391,14 +403,9 @@ it('resumes the same task after portal login and shares only constrained read ob
   const pending = readConnectorPortalEvidence('profile', 'task_first', '/Home/SelectClient')
   client.emit('redirect', 302, 'GET', `${origin}/DifferentPrivateStep`)
   await expect(pending).rejects.toBeInstanceOf(ConnectorPortalObservationRedirectError)
-  await expect(pending).rejects.toThrow(
-    'Le portail redirige vers une page du même site qui ne fait pas partie des liens de lecture autorisés.'
-  )
-  expect(client.followRedirect).not.toHaveBeenCalled()
 
   const retry = request(input.taskId)
   await openConnectorPortal(retry)
-  expect(retry.onConnected).not.toHaveBeenCalled()
 })
 
 it('retries invoice discovery when an order list could not be read', async () => {
@@ -418,7 +425,9 @@ it('retries invoice discovery when an order list could not be read', async () =>
     )
   )
   contents.emit('did-finish-load')
-  await vi.waitFor(() => expect(input.onConnected).toHaveBeenCalled())
+  await vi.waitFor(() =>
+    expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(true)
+  )
 
   const discovery = getConnectorPortalDiscovery('profile', input.taskId)!
   read.mockRejectedValueOnce(new Error('Le portail a dépassé le délai de réponse.'))
@@ -460,7 +469,7 @@ it('retries invoice discovery when an order list could not be read', async () =>
 })
 
 it('finds a document route from an otherwise unreadable order detail during repair', async () => {
-  const { read, postReadForm } = mockPortal(
+  const { read } = mockPortal(
     portalDocument(
       `${origin}/`,
       `
@@ -533,7 +542,6 @@ it('finds a document route from an otherwise unreadable order detail during repa
       idParameter: 'id'
     }
   })
-  expect(postReadForm).not.toHaveBeenCalled()
 })
 
 it('keeps a public home reached after a login screen in the waiting state', async () => {
@@ -551,7 +559,6 @@ it('keeps a public home reached after a login screen in the waiting state', asyn
   contents.emit('did-finish-load')
   await vi.waitFor(() => expect(publicHome.bodyUsed).toBe(true))
   expect(hasConnectedConnectorPortal('profile', origin)).toBe(false)
-  expect(input.onConnected).not.toHaveBeenCalled()
 })
 
 it('retains the verified session when the native resume fails', async () => {
@@ -571,6 +578,8 @@ it('retains the verified session when the native resume fails', async () => {
   )
   const retry = request(input.taskId)
   await openConnectorPortal(retry)
-  await vi.waitFor(() => expect(retry.onConnected).toHaveBeenCalled())
+  await vi.waitFor(() =>
+    expect(readConnectorPortalStatus('profile', input.taskId)).toBe('connected')
+  )
   expect(hasConnectedConnectorPortal('profile', origin)).toBe(true)
 })

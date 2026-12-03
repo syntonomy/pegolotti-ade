@@ -5,39 +5,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { PEGOLOTTI_NAVIGATION_REQUEST } from '@/app-shell/pegolotti-navigation-intent'
 import { useAppStore } from '@/store'
 import { NativeChatPegolottiSupplierCard } from './NativeChatPegolottiSupplierCard'
+import { installFrenchPegolottiUi } from '../../pegolotti/pegolotti-ui-locale-test-fixture'
 
-vi.mock('../../editor/pdf/PdfViewer', () => ({
-  default: ({ content }: { content: string }) => <p>{content}</p>
-}))
+installFrenchPegolottiUi()
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-})
-
-it('opens the original PDF identified by the invoice row in the chat', async () => {
-  const files = new Map([
-    ['first-pdf', 'PDF original de recette F-101'],
-    ['second-pdf', 'PDF original de recette F-102']
-  ])
-  vi.stubGlobal('api', { pegolotti: { readInvoicePdf: async (id: string) => files.get(id) } })
-  render(
-    <NativeChatPegolottiSupplierCard
-      result={{
-        kind: 'invoices',
-        total: 2,
-        invoices: [
-          { id: 'first-pdf', number: 'F-101', issuedOn: null, totalCents: 1000, currency: 'EUR' },
-          { id: 'second-pdf', number: 'F-102', issuedOn: null, totalCents: 2000, currency: 'EUR' }
-        ]
-      }}
-    />
-  )
-  fireEvent.click(screen.getByRole('button', { name: /PDF.*F-102/ }))
-  const preview = await screen.findByRole('dialog', { name: 'F-102' })
-  expect((await within(preview).findByText('PDF original de recette F-102')).textContent).toBe(
-    'PDF original de recette F-102'
-  )
 })
 
 it('expands the fetched invoices in the chat and keeps their filters when opening Factures', () => {

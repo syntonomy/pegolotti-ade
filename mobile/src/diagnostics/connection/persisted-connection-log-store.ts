@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createConnectionLogStore } from './connection-log-buffer'
 import type { ConnectionLogEntry } from './connection-log-types'
+import { translate } from '../../i18n/mobile-i18n'
 
 const STORAGE_PREFIX = 'orca.mobile.connection-log.v1.'
 const clientSessionId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
@@ -39,7 +40,10 @@ export function recordConnectionRevival(
     ts: now,
     level: 'info',
     code: reason === 'app-resume' ? 'app-resumed' : 'network-changed',
-    message: reason === 'app-resume' ? 'App returned to foreground' : 'Network changed',
+    message:
+      reason === 'app-resume'
+        ? translate('mobile.diagnostics.0a8c21371704', 'App returned to foreground')
+        : translate('mobile.diagnostics.fb49ee22e5aa', 'Network changed'),
     detail: 'Connection recovery notified'
   })
 }

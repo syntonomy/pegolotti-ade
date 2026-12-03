@@ -51,7 +51,7 @@ export function registerPegolottiCatalogueIpc(
     const { query, offset, limit, productId, filters } = listing.parse(input)
     return commerce.list(supplierId.parse(id), query, offset, limit, productId, filters)
   })
-  ipcMain.handle('pegolotti:cataloguePromotionPeriods', (event, input: unknown) => {
+  ipcMain.handle('pegolotti:cataloguePromotionPeriods', async (event, input: unknown) => {
     const {
       profileId: requestedProfile,
       supplierId: supplier,
@@ -64,9 +64,9 @@ export function registerPegolottiCatalogueIpc(
     ) {
       return null
     }
-    return service.commerce.promotions?.observations.periods(supplier, productId) ?? []
+    return (await service.commerce.promotions?.observations.periods(supplier, productId)) ?? []
   })
-  ipcMain.handle('pegolotti:cataloguePriceLinks', (event, input: unknown) => {
+  ipcMain.handle('pegolotti:cataloguePriceLinks', async (event, input: unknown) => {
     const {
       profileId: requestedProfile,
       supplierId: supplier,
@@ -79,8 +79,8 @@ export function registerPegolottiCatalogueIpc(
     ) {
       return null
     }
-    const product = service.commerce.product(supplier, productId)
-    return product ? service.prices.catalogueLinks(requestedProfile, product) : null
+    const product = await service.commerce.product(supplier, productId)
+    return product ? await service.prices.catalogueLinks(requestedProfile, product) : null
   })
   ipcMain.handle('pegolotti:catalogueStockHistory', (event, input: unknown) => {
     const scope = catalogueProductScope.parse(input)
@@ -93,16 +93,16 @@ export function registerPegolottiCatalogueIpc(
     }
     return service.commerce.stockHistory(scope.supplierId, scope.productId)
   })
-  ipcMain.handle('pegolotti:catalogueRelatedProducts', (event, input: unknown) => {
+  ipcMain.handle('pegolotti:catalogueRelatedProducts', async (event, input: unknown) => {
     const scope = catalogueProductScope.parse(input)
     const service = fromMainWindow(event, false)
     const supplierIds = service.liveSupplierIds()
     return scope.profileId === requirePegolottiActiveProfile() &&
       supplierIds.includes(scope.supplierId)
-      ? service.commerce.relatedProducts(scope.supplierId, scope.productId, supplierIds)
+      ? await service.commerce.relatedProducts(scope.supplierId, scope.productId, supplierIds)
       : null
   })
-  ipcMain.handle('pegolotti:catalogueStoreTarget', (event, input: unknown) => {
+  ipcMain.handle('pegolotti:catalogueStoreTarget', async (event, input: unknown) => {
     const {
       profileId: requestedProfile,
       supplierId: supplier,
@@ -110,17 +110,20 @@ export function registerPegolottiCatalogueIpc(
     } = catalogueProductScope.parse(input)
     const service = fromMainWindow(event, false)
     return requestedProfile === requirePegolottiActiveProfile()
-      ? service.restaurantStore.catalogueProductTarget(supplier, productId)
+      ? await service.restaurantStore.catalogueProductTarget(supplier, productId)
       : null
   })
-  ipcMain.handle('pegolotti:catalogueProductImage', (event, id: unknown, productId: unknown) => {
-    const commerce = fromMainWindow(event).commerce
-    const supplier = supplierId.parse(id)
-    const product = commerce.product(supplier, productIdSchema.parse(productId))
-    return product
-      ? readSupplierCatalogueImage(product, commerce.catalogueImageOrigin(supplier))
-      : null
-  })
+  ipcMain.handle(
+    'pegolotti:catalogueProductImage',
+    async (event, id: unknown, productId: unknown) => {
+      const commerce = fromMainWindow(event).commerce
+      const supplier = supplierId.parse(id)
+      const product = await commerce.product(supplier, productIdSchema.parse(productId))
+      return product
+        ? await readSupplierCatalogueImage(product, commerce.catalogueImageOrigin(supplier))
+        : null
+    }
+  )
   ipcMain.handle('pegolotti:checkCatalogueLiveOffer', (event, input: unknown) => {
     const {
       profileId: requestedProfile,

@@ -50,7 +50,7 @@ vi.mock('./pegolotti-codex-principal-origin', () => ({
     })
   })
 }))
-vi.mock('./pegolotti-ipc', () => ({
+vi.mock('./pegolotti-profile-service', () => ({
   getPegolottiServiceForProfile: () => ({ liveSupplierIds: () => ['metro'] })
 }))
 vi.mock('./pegolotti-commercial-extension-access', () => ({

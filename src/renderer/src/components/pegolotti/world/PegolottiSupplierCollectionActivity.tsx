@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import type { PegolottiSupplierWork } from '../../../../../shared/pegolotti-supplier-collection-activity'
 import { formatPegolottiDate, formatPegolottiPromotionCheck } from '../pegolotti-format'
 import { openSupplierWork, supplierWorkLabel, supplierWorkPhase } from './world-supplier-work'
+import { useTranslate } from '@/i18n/use-translate'
 
 const formatter = new Intl.NumberFormat('fr-FR')
 
@@ -27,8 +28,12 @@ export function PegolottiSupplierCollectionActivity({
   work: readonly PegolottiSupplierWork[]
   onOpened?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
-    <ul aria-label="Relevés fournisseurs" className="space-y-2">
+    <ul
+      aria-label={t('pegolotti.suppliers.42d2de253901', 'Supplier collections')}
+      className="space-y-2"
+    >
       {work.map((item) => {
         const title = supplierWorkLabel(item)
         return (
@@ -53,7 +58,8 @@ export function PegolottiSupplierCollectionActivity({
               )}
               {item.nextRunAt && (
                 <p className="text-muted-foreground">
-                  Prochain passage le {formatPegolottiDate(item.nextRunAt)}
+                  {t('pegolotti.suppliers.bdc579663a59', 'Next run on')}{' '}
+                  {formatPegolottiDate(item.nextRunAt)}
                 </p>
               )}
             </div>
@@ -61,10 +67,12 @@ export function PegolottiSupplierCollectionActivity({
               type="button"
               variant="ghost"
               size="xs"
-              aria-label={`Ouvrir · ${title}`}
+              aria-label={t('pegolotti.suppliers.cebb27b6c68a', 'Open · {{value0}}', {
+                value0: title
+              })}
               onClick={() => void openSupplierWork(profileId, item, onOpened)}
             >
-              Ouvrir <ArrowRight aria-hidden="true" />
+              {t('pegolotti.suppliers.f3e418b8fea7', 'Open')} <ArrowRight aria-hidden="true" />
             </Button>
           </li>
         )

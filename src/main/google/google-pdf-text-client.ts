@@ -1,5 +1,4 @@
 // A PDF's text, read by a worker thread so the host's main thread stays free.
-import { existsSync } from 'node:fs'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
@@ -20,9 +19,6 @@ const IDLE_TEARDOWN_MS = 60_000
 
 function createWorker(): Worker {
   const path = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME)
-  if (!existsSync(path)) {
-    throw new Error(`PDF text worker entry not found: ${path}`)
-  }
   return spawnWorkerThread(path, { name: 'orca-google-pdf-text' })
 }
 

@@ -9,11 +9,11 @@ import { normalizeRuntimePathForComparison } from '../../shared/file-access/cros
 import { nativeChatShellEnvironmentPolicy } from '../../shared/native-chat/settings/native-chat-shell-environment'
 import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
 import { checkAgentCliVersion } from '../agent-launch/preflight/agent-cli-version-probe'
-import { readStoredCodexCredentialState } from '../codex-accounts/credentials/managed-codex-auth-readiness'
+import { readStoredCodexCredentialStateAsync } from '../codex-accounts/credentials/managed-codex-auth-readiness'
 import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
 import { readCodexCliVersion } from '../codex/structured/launch/codex-cli-installation-error'
 import { peekManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
-import { resolveStructuredAgentCommand } from '../native-chat/agent-launch/structured-agent-command-resolution'
+import { resolveStructuredAgentCommandAsync } from '../native-chat/agent-launch/structured-agent-command-resolution'
 import { structuredAgentSettingsEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import {
   hostShellEnvironment,
@@ -39,7 +39,7 @@ export async function readPegolottiCodexRuntime(
     return { ...unavailablePegolottiCodexRuntime, source: 'external' }
   }
   try {
-    const { command, prefixArgs } = resolveStructuredAgentCommand(
+    const { command, prefixArgs } = await resolveStructuredAgentCommandAsync(
       'codex',
       settings,
       { pathEnv: env.PATH ?? env.Path, homePath: env.HOME ?? env.USERPROFILE },
@@ -80,10 +80,10 @@ export async function readPegolottiCodexRuntime(
   }
 }
 
-export function readPegolottiCodexAccount(
+export async function readPegolottiCodexAccount(
   env: Record<string, string>,
   readLaunchHome: (env: NodeJS.ProcessEnv) => string | null
-): PegolottiCodexReadiness['account'] {
+): Promise<PegolottiCodexReadiness['account']> {
   if (env.OPENAI_API_KEY?.trim()) {
     return 'signed_in'
   }
@@ -92,13 +92,14 @@ export function readPegolottiCodexAccount(
     if (!isAbsolute(home) || /^[\\/]{2}/.test(home)) {
       return 'unknown'
     }
-    switch (readStoredCodexCredentialState(join(home, 'auth.json'))) {
+    switch (await readStoredCodexCredentialStateAsync(join(home, 'auth.json'))) {
       case 'present':
         return 'signed_in'
       case 'missing':
       case 'no-credential':
         return 'not_signed_in'
-      default:
+      case 'incomplete':
+      case 'unreadable':
         return 'unknown'
     }
   } catch {

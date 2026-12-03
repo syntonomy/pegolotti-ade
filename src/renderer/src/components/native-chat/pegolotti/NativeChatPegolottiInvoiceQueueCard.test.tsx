@@ -11,6 +11,9 @@ import {
   type NativeChatVisualOwner
 } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatPegolottiInvoiceQueueCard } from './NativeChatPegolottiInvoiceQueueCard'
+import { installFrenchPegolottiUi } from '../../pegolotti/pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const supplier = {
   id: 'halal-food-service',

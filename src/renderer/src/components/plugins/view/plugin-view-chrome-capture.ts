@@ -5,6 +5,7 @@ import type {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
+import { translate } from '@/i18n/i18n'
 
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -42,8 +43,11 @@ export async function captureChrome(
       code: 'chrome_hidden',
       message:
         region === 'status-bar'
-          ? 'The status bar is hidden; turn on Appearance > Show Status Bar, then shoot again.'
-          : 'The window has no area to capture.'
+          ? translate(
+              'pegolotti.extensions.130e7581cd1c',
+              'The status bar is hidden; turn on Appearance > Show Status Bar, then shoot again.'
+            )
+          : translate('pegolotti.extensions.d9e064e34a5b', 'The window has no area to capture.')
     }
   }
   const dark = document.documentElement.classList.contains('dark')

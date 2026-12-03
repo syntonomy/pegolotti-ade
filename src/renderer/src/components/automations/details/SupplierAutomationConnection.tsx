@@ -10,6 +10,7 @@ import {
   type PegolottiSupplier
 } from '../../../../../shared/pegolotti'
 import { SupplierInvoiceCadence } from './SupplierInvoiceCadence'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function SupplierAutomationConnection({
   supplierId,
@@ -18,6 +19,7 @@ export function SupplierAutomationConnection({
   supplierId: PegolottiLiveSupplierId
   promotions?: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const api = window.api?.pegolotti
   const { expertMode } = usePegolottiExpertMode()
   const [supplier, setSupplier] = useState<PegolottiSupplier | null>()
@@ -28,7 +30,7 @@ export function SupplierAutomationConnection({
     }
     let current = 0
     async function read(): Promise<void> {
-      const request = ++current
+      const request = (current += 1)
       try {
         const snapshot = await api?.supplierAutomation(supplierId)
         if (request === current) {
@@ -76,10 +78,19 @@ export function SupplierAutomationConnection({
       </div>
       <p className="text-sm text-muted-foreground">
         {promotions
-          ? 'Relève les promotions du portail quand Pegolotti est ouvert. Les résultats apparaissent dans Catalogue.'
+          ? t(
+              'pegolotti.suppliers.2cdc3a229726',
+              'Collect promotions from the portal while Pegolotti is open. Results appear in Catalogue.'
+            )
           : invoiceImport === 'manual'
-            ? 'Relève les données du portail. Les factures PDF s’importent manuellement dans Factures.'
-            : 'Relève les données disponibles via le connecteur quand Pegolotti est ouvert.'}
+            ? t(
+                'pegolotti.suppliers.3eb8a39f39ab',
+                'Collect data from the portal. Import invoice PDFs manually into Invoices.'
+              )
+            : t(
+                'pegolotti.suppliers.1abec439ac01',
+                'Collect available data through the connector while Pegolotti is open.'
+              )}
       </p>
       {!promotions && api?.invoiceCadence && invoiceImport === 'portal' && (
         <SupplierInvoiceCadence api={api} supplierId={supplierId} expertMode={expertMode} />
@@ -90,7 +101,7 @@ export function SupplierAutomationConnection({
           size="sm"
           onClick={() => requestPegolottiNavigation({ destination: 'suppliers' })}
         >
-          Ouvrir les fournisseurs
+          {t('pegolotti.suppliers.24820d0786e2', 'Open suppliers')}
         </Button>
       )}
     </section>

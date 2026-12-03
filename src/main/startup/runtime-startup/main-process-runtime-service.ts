@@ -1,3 +1,4 @@
+import { guardPegolottiCodexTool } from '../pegolotti-codex-tool-authority'
 import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker,
@@ -62,7 +63,7 @@ import { pegolottiCodexCatalogueTool } from '../pegolotti-codex-catalogue-tool'
 import { pegolottiCodexStockTool } from '../pegolotti-codex-stock-tool'
 import { pegolottiCodexAttachedInvoiceTool } from '../pegolotti-codex-attached-invoice-tool'
 import { pegolottiCodexConnectorTool } from '../pegolotti-codex-connector-tool'
-import { currentPegolottiLogs } from '../pegolotti-logs-ipc'
+import { currentPegolottiLogs } from '../pegolotti-profile-logs'
 import { pegolottiCodexPurchasingTool } from '../pegolotti-codex-purchasing-tool'
 import { pegolottiCodexBusinessDelegation } from '../pegolotti-codex-business-delegation'
 import { pegolottiCodexConnectorLifecycleTool } from '../pegolotti-codex-connector-lifecycle-tool'
@@ -174,23 +175,29 @@ export function initializeMainProcessRuntime(): OrcaRuntimeService {
     const signedInstall = pegolottiCodexSignedInstallTool(runtime, currentPegolottiLogs)
     const maintenanceTools = pegolottiCodexMaintenanceTools(runtime, currentPegolottiLogs)
     const productCaseTool = pegolottiRuntimeProductCaseTool(runtime)
-    runtime.configureCodexDynamicToolResolver((origin) =>
-      [
-        invoiceTool(origin),
-        restaurantMenuTool(origin),
-        ordersTool(origin),
-        catalogueTool(origin),
-        stockTool(origin),
-        pegolottiCodexAttachedInvoiceTool(origin),
-        connectorTool(origin),
-        connectorPortalTool(origin),
-        purchasingTool(origin),
-        businessDelegation(origin),
-        connectorLifecycle(origin),
-        signedInstall(origin),
-        ...maintenanceTools(origin),
-        productCaseTool(origin)
-      ].filter((tool) => tool !== undefined)
+    runtime.configureCodexDynamicToolResolver(async (origin) =>
+      (
+        await Promise.all(
+          [
+            invoiceTool,
+            restaurantMenuTool,
+            ordersTool,
+            catalogueTool,
+            stockTool,
+            pegolottiCodexAttachedInvoiceTool,
+            connectorTool,
+            connectorPortalTool,
+            purchasingTool,
+            businessDelegation,
+            connectorLifecycle,
+            signedInstall,
+            maintenanceTools,
+            productCaseTool
+          ].map(async (resolve) => resolve(origin))
+        )
+      )
+        .flatMap((tool) => tool ?? [])
+        .map((tool) => guardPegolottiCodexTool(tool, origin, runtime))
     )
   }
   providePairedDesktopComputerName(() => runtime.readMachineName())

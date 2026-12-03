@@ -1,20 +1,12 @@
-import { app } from 'electron'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import product from '../../../resources/pegolotti/product.json'
 
 export const LEGACY_ARTIFACTS_API_URL = 'https://share.onorca.dev'
 
-function isPackaged(): boolean {
-  try {
-    return app?.isPackaged === true
-  } catch {
-    return false
-  }
-}
-
 export function resolveArtifactCloudApiUrl(
   override?: string,
   env: NodeJS.ProcessEnv = process.env,
-  packaged = isPackaged()
+  packaged = getAppEnvironment().isPackaged()
 ): string {
   const configured = getConfiguredArtifactCloudApiUrl(env, packaged)
   const candidate = override?.trim() || configured
@@ -40,7 +32,7 @@ export function resolveArtifactCloudApiUrl(
 
 export function getConfiguredArtifactCloudApiUrl(
   env: NodeJS.ProcessEnv = process.env,
-  packaged = isPackaged()
+  packaged = getAppEnvironment().isPackaged()
 ): string | null {
   const candidate =
     env.PEGOLOTTI_SHARING_API_URL?.trim() ||
@@ -67,7 +59,7 @@ export function getConfiguredArtifactCloudApiUrl(
 
 export function allowsArtifactCloudAuthOverride(
   env: NodeJS.ProcessEnv = process.env,
-  packaged = isPackaged()
+  packaged = getAppEnvironment().isPackaged()
 ): boolean {
   return env.NODE_ENV !== 'production' && !packaged
 }

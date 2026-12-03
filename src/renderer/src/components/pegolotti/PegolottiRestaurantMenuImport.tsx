@@ -1,3 +1,7 @@
+import {
+  finishPegolottiAction,
+  failPegolottiAction
+} from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { Download, ExternalLink } from 'lucide-react'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
@@ -20,6 +24,7 @@ import { useAppStore } from '@/store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { PegolottiRestaurantMenuApi } from '../../../../shared/pegolotti-restaurant-menu'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiRestaurantMenuImport({
   api,
@@ -30,6 +35,7 @@ export function PegolottiRestaurantMenuImport({
   profileId: string
   initialUrl?: string
 }) {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState(initialUrl ?? '')
   const [busy, setBusy] = useState<'import' | 'portal'>()
@@ -67,18 +73,28 @@ export function PegolottiRestaurantMenuImport({
     pending.current = true
     setBusy('portal')
     setError(undefined)
-    try {
-      await api.openSource({ profileId, url: setup.url })
-    } catch {
-      if (isCurrent()) {
-        setError({ message: 'Le portail n’a pas pu s’ouvrir. Réessaie.' })
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await api.openSource({ profileId, url: setup.url })
+        } catch {
+          if (isCurrent()) {
+            setError({
+              message: t(
+                'pegolotti.menu.a83e27a9a4e8',
+                'The portal could not be opened. Try again.'
+              )
+            })
+          }
+        }
+      },
+      () => {
+        pending.current = false
+        if (mounted.current) {
+          setBusy(undefined)
+        }
       }
-    } finally {
-      pending.current = false
-      if (mounted.current) {
-        setBusy(undefined)
-      }
-    }
+    )
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -89,65 +105,78 @@ export function PegolottiRestaurantMenuImport({
     pending.current = true
     setBusy('import')
     setError(undefined)
-    try {
-      const result = await api.startImport({ profileId, url: url.trim() })
-      if (!isCurrent()) {
-        return
-      }
-      if (result.status === 'invalid-link') {
-        setSetup(undefined)
-        setError({
-          message: 'Copie le lien de la page du restaurant sur Uber Eats ou Deliveroo.',
-          invalidLink: true
-        })
-        return
-      }
-      if (result.status === 'setup-required') {
-        setSetup({ url: result.url, message: result.message })
-        return
-      }
-      if (result.status === 'unavailable') {
-        setError({ message: result.message })
-        return
-      }
-      if (result.status === 'imported') {
-        setOpen(false)
-        resetForm()
-        if (result.kept) {
-          toast.info('La carte déjà importée a été conservée.')
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          const result = await api.startImport({ profileId, url: url.trim() })
+          if (!isCurrent()) {
+            return
+          }
+          if (result.status === 'invalid-link') {
+            setSetup(undefined)
+            setError({
+              message: t(
+                'pegolotti.menu.1151d900f2c9',
+                "Copy the restaurant's Uber Eats or Deliveroo page link."
+              ),
+              invalidLink: true
+            })
+            return
+          }
+          if (result.status === 'setup-required') {
+            setSetup({ url: result.url, message: result.message })
+            return
+          }
+          if (result.status === 'unavailable') {
+            setError({ message: result.message })
+            return
+          }
+          if (result.status === 'imported') {
+            setOpen(false)
+            resetForm()
+            if (result.kept) {
+              toast.info(
+                t('pegolotti.menu.ff7a7746c654', 'The previously imported menu was preserved.')
+              )
+            }
+            return
+          }
+          const { bot } = result
+          if (
+            bot.pegolottiManagedRole !== 'recipes' ||
+            bot.hostId !== LOCAL_EXECUTION_HOST_ID ||
+            !bot.chatSessionId
+          ) {
+            failPegolottiAction('Conversation indisponible')
+          }
+          setOpen(false)
+          resetForm()
+          await openPegolottiConversation({
+            profileId,
+            sessionId: bot.chatSessionId,
+            worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+            displayName: 'Agent Recettes',
+            surface: 'recipes',
+            target: { kind: 'local' }
+          })
+        } catch {
+          if (isCurrent()) {
+            setError({
+              message: t(
+                'pegolotti.menu.0ceb268978b8',
+                'The menu could not be imported. Try again.'
+              )
+            })
+          }
         }
-        return
+      },
+      () => {
+        pending.current = false
+        if (mounted.current) {
+          setBusy(undefined)
+        }
       }
-      const { bot } = result
-      if (
-        bot.pegolottiManagedRole !== 'recipes' ||
-        bot.hostId !== LOCAL_EXECUTION_HOST_ID ||
-        !bot.chatSessionId
-      ) {
-        throw new Error('Conversation indisponible')
-      }
-      setOpen(false)
-      resetForm()
-      await openPegolottiConversation({
-        profileId,
-        sessionId: bot.chatSessionId,
-        worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
-        displayName: 'Agent Recettes',
-        surface: 'recipes',
-        target: { kind: 'local' }
-      })
-    } catch {
-      if (isCurrent()) {
-        setError({
-          message: 'La carte n’a pas pu être importée. Réessaie.'
-        })
-      }
-    } finally {
-      pending.current = false
-      if (mounted.current) {
-        setBusy(undefined)
-      }
-    }
+    )
   }
 
   return (
@@ -159,14 +188,20 @@ export function PegolottiRestaurantMenuImport({
           size={initialUrl ? 'sm' : 'default'}
           disabled={Boolean(busy)}
         >
-          <Download aria-hidden="true" /> {initialUrl ? 'Réimporter' : 'Importer une carte'}
+          <Download aria-hidden="true" />{' '}
+          {initialUrl
+            ? t('pegolotti.menu.fd439378afcc', 'Re-import')
+            : t('pegolotti.menu.a1aa3befdfe2', 'Import a menu')}
         </Button>
       </DialogTrigger>
       <DialogContent busy={Boolean(busy)} scrollable phoneSheet className="sm:max-w-xl">
         <DialogHeader className="pr-6">
-          <DialogTitle>Importer une carte</DialogTitle>
+          <DialogTitle>{t('pegolotti.menu.a1aa3befdfe2', 'Import a menu')}</DialogTitle>
           <DialogDescription>
-            Colle le lien du restaurant sur Uber Eats ou Deliveroo.
+            {t(
+              'pegolotti.menu.8309011749d5',
+              "Paste the restaurant's Uber Eats or Deliveroo link."
+            )}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -175,14 +210,14 @@ export function PegolottiRestaurantMenuImport({
           className="space-y-4"
         >
           <div className="space-y-1.5">
-            <Label htmlFor={fieldId}>Lien du restaurant</Label>
+            <Label htmlFor={fieldId}>{t('pegolotti.menu.592a7a7f804d', 'Restaurant link')}</Label>
             <Input
               id={fieldId}
               type="url"
               required
               maxLength={2048}
               disabled={Boolean(busy)}
-              placeholder="https://…"
+              placeholder={t('pegolotti.menu.04de8f78d650', 'https://…')}
               value={url}
               aria-invalid={error?.invalidLink}
               aria-describedby={error ? `${fieldId}-error` : undefined}
@@ -206,7 +241,7 @@ export function PegolottiRestaurantMenuImport({
                 onClick={() => void openSetupPortal()}
               >
                 {busy === 'portal' ? <LoadingSpinner /> : <ExternalLink aria-hidden="true" />}
-                Ouvrir le portail
+                {t('pegolotti.menu.2b5729289513', 'Open portal')}
               </Button>
             </div>
           )}
@@ -222,11 +257,13 @@ export function PegolottiRestaurantMenuImport({
               disabled={Boolean(busy)}
               onClick={() => changeOpen(false)}
             >
-              Annuler
+              {t('pegolotti.menu.07b0e7edd450', 'Cancel')}
             </Button>
             <Button type="submit" disabled={Boolean(busy) || !url.trim()}>
               {busy === 'import' && <LoadingSpinner />}
-              {busy === 'import' ? 'Importation…' : 'Importer'}
+              {busy === 'import'
+                ? t('pegolotti.menu.0d2be0c09fd8', 'Importing…')
+                : t('pegolotti.menu.52fdd62de63c', 'Import')}
             </Button>
           </DialogFooter>
         </form>

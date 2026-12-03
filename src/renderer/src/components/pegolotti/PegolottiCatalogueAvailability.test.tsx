@@ -11,6 +11,9 @@ import {
   PegolottiCatalogueProductDialog,
   type CatalogueVerifiedOffer
 } from './PegolottiCatalogueProductDialog'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 function ProductDialog(
   props: Omit<ComponentProps<typeof PegolottiCatalogueProductDialog>, 'onOfferVerified'>

@@ -6,9 +6,11 @@ export async function readPegolottiProfileCommercialEvidence(
   now = new Date()
 ) {
   const declarations = service.declaredCommercialConditions
-    ? service
-        .liveSupplierIds()
-        .map((supplierId) => service.declaredCommercialConditions.dispatchFor(supplierId, now))
+    ? await Promise.all(
+        service
+          .liveSupplierIds()
+          .map((supplierId) => service.declaredCommercialConditions.dispatchFor(supplierId, now))
+      )
     : []
   const readSettings = service.commercialModules.readSettings()
   const prepareAccess = service.prepareCommercialAccess

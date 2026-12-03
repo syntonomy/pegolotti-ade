@@ -4,6 +4,7 @@ import {
 } from '@/components/pegolotti/PegolottiInvoiceDelegationAction'
 import { Badge } from '@/components/ui/badge'
 import type { PegolottiInvoiceDelegationActivity as InvoiceDelegation } from '../../../../../shared/pegolotti-invoice-delegation-link'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiInvoiceDelegationActivity({
   activity,
@@ -14,11 +15,14 @@ export function PegolottiInvoiceDelegationActivity({
   recipientName: string
   onOpened?: () => void
 }) {
+  const t = useTranslate()
   const { hasIssue, label } = pegolottiDelegationStatus(activity)
   return (
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
-        <span>Suivi des factures · {activity.supplierName}</span>
+        <span>
+          {t('pegolotti.invoices.0a6d2c2b6e7f', 'Invoice tracking ·')} {activity.supplierName}
+        </span>
         <Badge variant={hasIssue ? 'warning' : 'secondary'}>{label}</Badge>
       </div>
       <PegolottiInvoiceDelegationAction

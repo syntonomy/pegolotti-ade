@@ -7,6 +7,9 @@ import type { PegolottiSupplier } from '../../../../shared/pegolotti'
 import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
 import type { PegolottiSupplierWorkDetail } from '../../../../shared/pegolotti-supplier-collection-activity'
 import { PegolottiSupplierWorkSection } from './PegolottiSupplierWorkSection'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 afterEach(() => {
   cleanup()

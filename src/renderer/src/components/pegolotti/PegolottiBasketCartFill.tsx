@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { ShoppingBasket } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,7 @@ import {
   PegolottiPreparedCheckoutActions,
   type PegolottiPreparedCheckoutApi
 } from './PegolottiPreparedCheckoutActions'
+import { useTranslate } from '@/i18n/use-translate'
 
 type VerifiedCartReview = {
   scopeKey: string
@@ -52,6 +54,7 @@ export function PegolottiBasketCartFill({
   children?: ReactNode
   className?: string
 }) {
+  const t = useTranslate()
   const cartPlanId = result?.cartPlanId
   const scopeKey = JSON.stringify([profileId, cartPlanId])
   const [busy, setBusy] = useState<'review' | 'fill'>()
@@ -110,18 +113,23 @@ export function PegolottiBasketCartFill({
     onBusyChange?.(true)
     setFailed(false)
     setReviewed(undefined)
-    try {
-      if (action === 'review') {
-        setReviewed({ scopeKey, view: await preview(scope), verified: new Set() })
-      } else if (confirmation) {
-        setApplication(await apply({ ...scope, confirmationId: confirmation.id }))
+    await finishPegolottiAction(
+      async () => {
+        try {
+          if (action === 'review') {
+            setReviewed({ scopeKey, view: await preview(scope), verified: new Set() })
+          } else if (confirmation) {
+            setApplication(await apply({ ...scope, confirmationId: confirmation.id }))
+          }
+        } catch {
+          setFailed(true)
+        }
+      },
+      () => {
+        setBusy(undefined)
+        onBusyChange?.(false)
       }
-    } catch {
-      setFailed(true)
-    } finally {
-      setBusy(undefined)
-      onBusyChange?.(false)
-    }
+    )
   }
 
   const confirmed = application?.confirmed ?? []
@@ -147,10 +155,10 @@ export function PegolottiBasketCartFill({
           >
             {busy === 'review' ? <LoadingSpinner /> : <ShoppingBasket aria-hidden="true" />}
             {busy === 'review'
-              ? 'Lecture des paniers…'
+              ? t('pegolotti.baskets.7827bd1b0ecb', 'Reading carts…')
               : review
-                ? 'Relire les paniers'
-                : 'Vérifier les paniers'}
+                ? t('pegolotti.baskets.3457bbe8e26c', 'Review carts')
+                : t('pegolotti.baskets.a9925aa2ae91', 'Verify carts')}
           </Button>
         )}
         {(review?.confirmation || busy === 'fill') && (
@@ -161,17 +169,20 @@ export function PegolottiBasketCartFill({
           >
             {busy === 'fill' ? <LoadingSpinner /> : <ShoppingBasket aria-hidden="true" />}
             {busy === 'fill'
-              ? 'Remplissage en cours…'
+              ? t('pegolotti.baskets.7f0d824af2a6', 'Filling…')
               : application?.status === 'partial'
-                ? 'Confirmer la reprise'
-                : 'Confirmer le remplissage'}
+                ? t('pegolotti.baskets.f9f789dcdca7', 'Confirm resumption')
+                : t('pegolotti.baskets.d2b852569b89', 'Confirm filling')}
           </Button>
         )}
       </div>
       {openOrderPortal && directOrders.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">
-            Reprends les références et les quantités de la préparation sur le portail fournisseur.
+            {t(
+              'pegolotti.baskets.ab5cb5c21aa8',
+              'Use the order preparation references and quantities on the supplier portal.'
+            )}
           </p>
           <div className="flex flex-wrap items-start gap-2">
             {directOrders.map(({ id, name }) => (
@@ -189,19 +200,23 @@ export function PegolottiBasketCartFill({
       )}
       {unsupported.length > 0 && (
         <p role="status" className="text-muted-foreground">
-          Remplissage indisponible chez{' '}
+          {t('pegolotti.baskets.ddbaf851fe34', 'Filling unavailable at')}{' '}
           {unsupported.map((id) => pegolottiSupplierName(id, directory)).join(', ')}.
         </p>
       )}
       {canFill && (
         <p className="text-xs text-muted-foreground">
-          Les prix et les conditions sont revérifiés à la confirmation. Tu valides les commandes sur
-          les portails fournisseurs.
+          {t(
+            'pegolotti.baskets.cadd1f4c2224',
+            'Prices and terms are checked again at confirmation. You confirm orders on supplier portals.'
+          )}
         </p>
       )}
       {confirmed.length > 0 && (
         <div role="status" className="space-y-1">
-          <p className="text-status-success">Quantités vérifiées sur les portails</p>
+          <p className="text-status-success">
+            {t('pegolotti.baskets.004ab869d9f1', 'Quantities verified on the portals')}
+          </p>
           <ul className="space-y-1 text-xs">
             {confirmed.map(({ supplierId, supplierProductId, packs }) => {
               const line = result?.lines.find(
@@ -211,7 +226,7 @@ export function PegolottiBasketCartFill({
               return (
                 <li key={JSON.stringify([supplierId, supplierProductId])}>
                   {pegolottiSupplierName(supplierId)} · {line?.offerName ?? supplierProductId} ·{' '}
-                  {packs.toLocaleString('fr-FR')} colis
+                  {packs.toLocaleString('fr-FR')} {t('pegolotti.baskets.ee26a8d120ad', 'packages')}
                 </li>
               )
             })}
@@ -230,7 +245,10 @@ export function PegolottiBasketCartFill({
       )}
       {expired && application?.status !== 'completed' && (
         <p role="status" className="text-muted-foreground">
-          Ce calcul a expiré. Recalcule les paniers pour vérifier les prix et conditions du jour.
+          {t(
+            'pegolotti.baskets.17501d38e681',
+            "This calculation has expired. Recalculate the carts to check today's prices and terms."
+          )}
         </p>
       )}
       {application?.issue && (
@@ -240,8 +258,10 @@ export function PegolottiBasketCartFill({
       )}
       {failed && (
         <p role="alert" className="text-destructive">
-          Les paniers n’ont pas pu être vérifiés. Recalcule la préparation si la vérification a
-          expiré.
+          {t(
+            'pegolotti.baskets.d9cd2c7a3343',
+            'The carts could not be verified. Recalculate order preparation if verification expired.'
+          )}
         </p>
       )}
     </footer>

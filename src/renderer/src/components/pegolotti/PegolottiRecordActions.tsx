@@ -18,6 +18,7 @@ import {
   formatPegolottiInvoiceTitle,
   formatPegolottiUnitPrice
 } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 export const invoiceAnalysisLabels: Record<
   NonNullable<PegolottiInvoice['analysisStatus']>,
@@ -53,8 +54,13 @@ export function InvoiceDocumentState({ state }: { state: PegolottiInvoice['docum
 }
 
 export function PriceMovement({ price }: { price: PegolottiPriceRow }): React.JSX.Element {
+  const t = useTranslate()
   if (price.previousAmountCents === null) {
-    return <span className="text-xs text-muted-foreground">Premier relevé</span>
+    return (
+      <span className="text-xs text-muted-foreground">
+        {t('pegolotti.desktop.018a82319afc', 'First collection')}
+      </span>
+    )
   }
 
   const [amount, previousAmount] =
@@ -63,7 +69,11 @@ export function PriceMovement({ price }: { price: PegolottiPriceRow }): React.JS
       : [price.amountCents, price.previousAmountCents]
   const delta = amount - previousAmount
   if (delta === 0) {
-    return <span className="text-xs text-muted-foreground">Stable</span>
+    return (
+      <span className="text-xs text-muted-foreground">
+        {t('pegolotti.desktop.6725006bdce1', 'Stable')}
+      </span>
+    )
   }
 
   const Icon = delta > 0 ? ArrowUpRight : ArrowDownRight
@@ -72,7 +82,11 @@ export function PriceMovement({ price }: { price: PegolottiPriceRow }): React.JS
       className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium tabular-nums ${delta > 0 ? 'bg-destructive/10 text-destructive' : 'bg-status-success-background text-status-success'}`}
     >
       <Icon aria-hidden="true" className="size-3.5" />
-      <span className="sr-only">{delta > 0 ? 'Hausse de ' : 'Baisse de '}</span>
+      <span className="sr-only">
+        {delta > 0
+          ? t('pegolotti.desktop.be58f1aea40b', 'Increase of ')
+          : t('pegolotti.desktop.d24bea4bacf4', 'Decrease of ')}
+      </span>
       {'amountMicros' in price
         ? formatPegolottiUnitPrice(delta, true)
         : formatPegolottiAmount(delta, true)}
@@ -95,6 +109,7 @@ export function ExplainPriceVariation({
   price: PegolottiPriceRow
   priceAssistant?: PegolottiPriceAssistant
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const { previousAmountCents, supplierId } = price
   if (
     !priceAssistant ||
@@ -110,7 +125,7 @@ export function ExplainPriceVariation({
   if ('open' in priceAssistant) {
     return (
       <PegolottiChatButton
-        label="Parler de cette variation"
+        label={t('pegolotti.desktop.87bac389c3ee', 'Discuss this change')}
         onClick={() => priceAssistant.open({ ...price, previousAmountCents })}
       />
     )
@@ -170,6 +185,7 @@ export function InvoiceActions({
   onReviewInvoice,
   renderInvoiceAction
 }: PegolottiInvoiceActions & { invoice: PegolottiInvoice }): React.JSX.Element {
+  const t = useTranslate()
   const invoiceTitle = formatPegolottiInvoiceTitle(invoice)
   const review =
     onReviewInvoice && isPegolottiInvoiceReviewable(invoice.analysisStatus)
@@ -182,15 +198,21 @@ export function InvoiceActions({
           variant="ghost"
           size="xs"
           disabled={openingInvoice !== null}
-          aria-label={`Relire la facture ${invoiceTitle}`}
+          aria-label={t('pegolotti.desktop.a97fdd653c79', 'Review invoice {{value0}}', {
+            value0: invoiceTitle
+          })}
           onClick={() => review(invoice)}
         >
-          {openingInvoice === invoice.id ? 'Relecture en cours…' : 'Relire la facture'}
+          {openingInvoice === invoice.id
+            ? t('pegolotti.desktop.58cc16fd0ea1', 'Reviewing…')
+            : t('pegolotti.desktop.2ce27865694e', 'Review invoice')}
         </Button>
       ) : (
         onInspectInvoice && (
           <PegolottiChatButton
-            label={`Vérifier la facture ${invoiceTitle}`}
+            label={t('pegolotti.desktop.e6fc25a2ee74', 'Verify invoice {{value0}}', {
+              value0: invoiceTitle
+            })}
             onClick={() => onInspectInvoice(invoice)}
           />
         )
@@ -200,7 +222,9 @@ export function InvoiceActions({
       ) : (
         <PegolottiInvoicePdfButton
           invoiceId={invoice.id}
-          accessibilityLabel={`Ouvrir le PDF de la facture ${invoiceTitle}`}
+          accessibilityLabel={t('pegolotti.desktop.50012293e014', 'Open invoice PDF {{value0}}', {
+            value0: invoiceTitle
+          })}
           openingInvoice={openingInvoice}
           onOpenInvoice={openInvoice}
         />

@@ -25,7 +25,7 @@ export async function editSavedBasketDraftArticle(
   authority: { isCurrent: () => boolean }
 ) {
   const calculation = pegolottiBasketCalculation(service)
-  const current = calculation.readSavedDraft(authority)
+  const current = await calculation.readSavedDraft(authority)
   const existing = current.draft.needs.find(({ productId }) => productId === input.productId)
   const { action, revision, productId } = input
   if (revision !== current.revision) {
@@ -55,7 +55,7 @@ export async function editSavedBasketDraftArticle(
     authority
   )
   return {
-    article: service.restaurantStore.product(productId)?.product.name ?? 'Article',
+    article: (await service.restaurantStore.product(productId))?.product.name ?? 'Article',
     action,
     quantite: next?.quantity,
     quantiteMaximale: next?.maximumQuantity,

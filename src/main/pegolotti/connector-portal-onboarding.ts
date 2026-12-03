@@ -12,6 +12,7 @@ import {
   isConnectorSignInPath
 } from './connector-portal-route-policy'
 import { createConnectorPortalDiscovery } from './connector-portal-discovery'
+import { watchConnectorPortalLogin } from './connector-portal-login-watch'
 import { sameSupplierOrigin } from './supplier-portal-session'
 export { readConnectorDocumentDiagnosisPortal } from './connector-document-observation'
 
@@ -90,7 +91,7 @@ function notifyConnected(entry: ConnectorPortalEntry): void {
     })
 }
 
-function checkConnection(entry: ConnectorPortalEntry, page: string | null, signOut: boolean) {
+async function checkConnection(entry: ConnectorPortalEntry, page: string | null, signOut: boolean) {
   if (!current(entry) || hasVerifiedSession(entry) || entry.checking) {
     return entry.checking
   }
@@ -182,18 +183,9 @@ function observeLogin(entry: ConnectorPortalEntry, window: BrowserWindow): void 
       sampling = false
     }
   }
-  const inspect = () => void observe()
-  contents.on('did-finish-load', inspect)
-  contents.on('did-navigate-in-page', inspect)
-  const timer = setInterval(inspect, 900)
-  timer.unref()
+  watchConnectorPortalLogin(window, observe, () => hasVerifiedSession(entry))
   window.once('closed', () => {
-    clearInterval(timer)
     entry.login = undefined
-    if (!contents.isDestroyed()) {
-      contents.off('did-finish-load', inspect)
-      contents.off('did-navigate-in-page', inspect)
-    }
     if (current(entry) && !hasVerifiedSession(entry) && !entry.checking) {
       if (entry.sawChallenge) {
         void checkConnection(entry, null, false)

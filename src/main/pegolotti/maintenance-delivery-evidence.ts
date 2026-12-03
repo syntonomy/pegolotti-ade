@@ -128,7 +128,7 @@ export function maintenanceDeliveryStage(
         return 'restored'
       case 'failed':
         return 'recovery-needed'
-      default:
+      case undefined:
         return 'rollback-pending'
     }
   }

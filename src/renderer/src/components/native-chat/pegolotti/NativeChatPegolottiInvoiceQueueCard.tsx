@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useRef, useState } from 'react'
 import { ReceiptText } from 'lucide-react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -16,6 +17,7 @@ import type {
 } from '../../../../../shared/pegolotti'
 import type { PegolottiInvoiceQueueCard } from '../../../../../shared/pegolotti-invoice-queue-card'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useTranslate } from '@/i18n/use-translate'
 
 type InvoiceQueueApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -38,6 +40,7 @@ export function NativeChatPegolottiInvoiceQueueCard({
   result: PegolottiInvoiceQueueCard
   api: InvoiceQueueApi
 }): React.JSX.Element {
+  const t = useTranslate()
   const { supplierId, supplierName, profileId } = result
   const owner = useNativeChatVisualOwner()
   const active = useAppStore(
@@ -68,7 +71,7 @@ export function NativeChatPegolottiInvoiceQueueCard({
     let current = true
     let revision = 0
     const refresh = () => {
-      const reading = ++revision
+      const reading = (revision += 1)
       void api.supplierInvoiceAnalysisProgress(supplierId).then(
         (progress) => {
           const state = useAppStore.getState()
@@ -104,25 +107,30 @@ export function NativeChatPegolottiInvoiceQueueCard({
     pending.current = true
     setImporting(true)
     setFailed(false)
-    try {
-      const operation = await api.importInvoices(supplierId, { profileId })
-      if (current() && !operation.cancelled) {
-        setReceipt(operation)
-        const progress = await api.supplierInvoiceAnalysisProgress(supplierId).catch(() => null)
-        if (current() && progress?.supplierId === supplierId) {
-          setUpdated(progress)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const operation = await api.importInvoices(supplierId, { profileId })
+          if (current() && !operation.cancelled) {
+            setReceipt(operation)
+            const progress = await api.supplierInvoiceAnalysisProgress(supplierId).catch(() => null)
+            if (current() && progress?.supplierId === supplierId) {
+              setUpdated(progress)
+            }
+          }
+        } catch {
+          if (current()) {
+            setFailed(true)
+          }
+        }
+      },
+      () => {
+        pending.current = false
+        if (mounted.current) {
+          setImporting(false)
         }
       }
-    } catch {
-      if (current()) {
-        setFailed(true)
-      }
-    } finally {
-      pending.current = false
-      if (mounted.current) {
-        setImporting(false)
-      }
-    }
+    )
   }
 
   return (
@@ -130,7 +138,7 @@ export function NativeChatPegolottiInvoiceQueueCard({
       <CardHeader className="flex items-center gap-2.5 border-b px-4 py-3">
         <ReceiptText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <h2 className="text-sm font-semibold wrap-anywhere">
-          Analyse des factures · {supplierName}
+          {t('pegolotti.invoices.27c5fa560278', 'Invoice analysis ·')} {supplierName}
         </h2>
       </CardHeader>
       <CardContent className="space-y-3 px-4 py-3">
@@ -154,7 +162,7 @@ export function NativeChatPegolottiInvoiceQueueCard({
                 }
               }}
             >
-              Voir les factures de {supplierName}
+              {t('pegolotti.invoices.63e2f0c2d83f', 'View invoices for')} {supplierName}
             </Button>
           </div>
         )}
@@ -172,7 +180,11 @@ export function NativeChatPegolottiInvoiceQueueCard({
         )}
         {active && failed && (
           <p role="alert" className="text-xs text-destructive">
-            L’import de {supplierName} est indisponible. Vérifie le fournisseur dans Factures.
+            {t('pegolotti.invoices.53f9ac5a9eff', 'The import of')} {supplierName}{' '}
+            {t(
+              'pegolotti.invoices.9d3871552258',
+              'is unavailable. Check the supplier in Invoices.'
+            )}
           </p>
         )}
       </CardContent>

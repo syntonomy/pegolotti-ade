@@ -66,10 +66,10 @@ export type MainProcessRuntimeLaunchOptions = {
 }
 
 /** Construct the runtime RPC server with serve-specific bind and port exposure settings. */
-function installRuntimeRpc(
+async function installRuntimeRpc(
   runtime: RuntimeService,
   serveOptions: ReturnType<typeof getServeOptions> | null
-): OrcaRuntimeRpcServer {
+): Promise<OrcaRuntimeRpcServer> {
   // Migrate pairing credentials from late-resolved userData before switching to the canonical path.
   migrateMobilePairingDataToCanonicalUserDataPath(app.getPath('userData'))
   // Use OS-assigned ports for concurrent E2E Electron instances to avoid EADDRINUSE.
@@ -112,7 +112,7 @@ function installRuntimeRpc(
           requirePinnedWsPort: true
         }
       : {}),
-    webClientRoot: getBundledWebClientRoot()
+    webClientRoot: await getBundledWebClientRoot()
   })
   state.runtimeRpc = runtimeRpc
   runtime.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
@@ -287,7 +287,7 @@ export async function initializeMainProcessRuntimeLaunch(
   }
   state.serveOptions = serveOptions
   installCloudSessionShutdownFlush()
-  const runtimeRpc = installRuntimeRpc(runtime, serveOptions)
+  const runtimeRpc = await installRuntimeRpc(runtime, serveOptions)
   installMainProcessConnectorCloud(serveOptions !== null)
   const shellPathReady = shellPathHydration.whenReady()
   // Publish the same shell-PATH generation to renderer Git and terminal startup barriers.

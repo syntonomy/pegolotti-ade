@@ -1,6 +1,7 @@
+import { archivedConnectorIdentity } from './archived-supplier-adapter'
+export { archivedConnectorIdentity } from './archived-supplier-adapter'
 import type { PegolottiActiveConnectorVersion } from '../../shared/pegolotti-connector-lifecycle'
 import type Database from '../sqlite/sync-database'
-import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import {
   connectorManifestId,
   readStoredConnectorManifest,
@@ -8,7 +9,6 @@ import {
 } from './connector-activation-record'
 import { connectorActivationSchema } from './connector-activation-schema'
 import { preservesConnectorRepairContract } from './connector-candidate-manifest'
-import type { SupplierAdapter } from './supplier-adapter'
 
 export function archiveConnectorDelivery(
   db: Database,
@@ -63,28 +63,6 @@ export function archivedConnectorIdentities(db: Database) {
       const archived = manifest && manifest.origin === origin && archivedConnectorIdentity(manifest)
       return archived ? [archived] : []
     })
-}
-
-export function archivedConnectorIdentity(manifest: ConnectorDeliveryManifest) {
-  const { origin } = manifest
-  const id = connectorManifestId(manifest)
-  const orderSource = manifest.version === 4 ? 'portal' : manifest.orderSource
-  const invoiceImport =
-    manifest.version === 4
-      ? 'manual'
-      : manifest.version === 1
-        ? (manifest.invoiceImport?.mode ?? 'portal')
-        : 'portal'
-  const adapter: SupplierAdapter = {
-    id,
-    name: manifest.name,
-    description: 'Historique du fournisseur',
-    connectorArchived: true,
-    invoiceImport,
-    orderSource,
-    orderHistory: orderSource === 'portal'
-  }
-  return { id, origin, adapter }
 }
 
 export function readPreviousConnectorDelivery(db: Database, active: ActiveConnectorDelivery) {

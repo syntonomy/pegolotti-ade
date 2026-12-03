@@ -14,13 +14,13 @@ export async function openInvoiceProductProcessingLink(
   if (!scope) {
     return null
   }
-  const read = () => {
-    const delivery = scope.readDelivery(ref)
+  const read = async () => {
+    const delivery = await scope.readDelivery(ref)
     if (!delivery) {
       return null
     }
     const cases = service.orderCatalogueCases
-    const proof = cases.invoiceDocuments.proof(request)
+    const proof = await cases.invoiceDocuments.proof(request)
     if (
       !proof ||
       proof.sourceHash !== request.sourceHash ||
@@ -28,7 +28,7 @@ export async function openInvoiceProductProcessingLink(
     ) {
       return null
     }
-    const orderCase = cases.read(ref)
+    const orderCase = await cases.read(ref)
     if (!orderCase || orderCase.orderId !== proof.orderId || orderCase.source.kind !== 'invoice') {
       return null
     }
@@ -42,7 +42,7 @@ export async function openInvoiceProductProcessingLink(
     }
     return { proof, page, orderCase, delivery }
   }
-  const before = read()
+  const before = await read()
   if (!before) {
     return null
   }
@@ -53,7 +53,7 @@ export async function openInvoiceProductProcessingLink(
       operationIds: [operationId],
       withoutToolOutput: true
     })
-    const current = read()
+    const current = await read()
     if (current?.delivery.operationId !== operationId || current.delivery.sessionId !== sessionId) {
       return null
     }

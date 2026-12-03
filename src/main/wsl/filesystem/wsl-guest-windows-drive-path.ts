@@ -1,7 +1,9 @@
 // WSL-host orcad must ignore Windows CLI shims; identify mounts by type because the automount root is configurable.
 import { existsSync, readFileSync } from 'node:fs'
+import { access, readFile } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 const WINDOWS_DRIVE_MOUNT_TYPES = new Set(['drvfs', '9p', 'virtiofs'])
 
@@ -85,6 +87,31 @@ export function readGuestWindowsDriveMounts(): readonly string[] {
   return mounts
 }
 
+export async function readGuestWindowsDriveMountsAsync(): Promise<readonly string[]> {
+  if (cachedGuestMounts) {
+    return cachedGuestMounts
+  }
+  let mounts: string[] = []
+  if (process.platform === 'linux' && process.env[ORCAD_WSL_HOST_ENV] === '1') {
+    const guest = Boolean(process.env.WSL_DISTRO_NAME?.trim() || process.env.WSL_INTEROP?.trim())
+    const interop =
+      guest ||
+      (await access('/proc/sys/fs/binfmt_misc/WSLInterop').then(
+        () => true,
+        () => false
+      ))
+    if (interop) {
+      try {
+        mounts = parseWindowsDriveMountPoints(await readFile('/proc/mounts', 'utf8'))
+      } catch {
+        // Keep the original PATH when the mount table cannot be read.
+      }
+    }
+  }
+  cachedGuestMounts = mounts
+  return mounts
+}
+
 /** Stand in for /proc/mounts so call-site tests can model a Windows drive; null re-reads. */
 export function _setGuestWindowsDriveMountsForTests(mounts: readonly string[] | null): void {
   cachedGuestMounts = mounts
@@ -94,6 +121,13 @@ export function _setGuestWindowsDriveMountsForTests(mounts: readonly string[] | 
 export function guestNativePathEnv(
   pathEnv: string | null | undefined,
   mounts: readonly string[] = readGuestWindowsDriveMounts()
+): string | null | undefined {
+  return guestNativePathEnvFromMounts(pathEnv, mounts)
+}
+
+export function guestNativePathEnvFromMounts(
+  pathEnv: string | null | undefined,
+  mounts: readonly string[]
 ): string | null | undefined {
   if (mounts.length === 0) {
     return pathEnv
@@ -124,17 +158,66 @@ export function resolveGuestNativeProgram(
   resolve: typeof resolveCliCommand = resolveCliCommand,
   mounts: readonly string[] = readGuestWindowsDriveMounts()
 ): string | null {
-  if (mounts.length === 0) {
-    return resolve(command, options)
+  const lookup = guestNativeProgramLookup(options, mounts)
+  let step = lookup.next()
+  while (!step.done) {
+    step = lookup.next(
+      step.value.kind === 'native'
+        ? resolve(command, step.value.options)
+        : hasWindowsDriveCopy(command, options, resolve, mounts)
+    )
   }
-  const native = resolve(command, {
-    ...options,
-    pathEnv: guestNativePathEnv(options.pathEnv, mounts)
-  })
-  if (isAbsolute(native)) {
+  return step.value
+}
+
+type GuestNativeProgramRead = {
+  kind: 'native' | 'windows-copy'
+  options: NonNullable<Parameters<typeof resolveCliCommand>[1]>
+}
+
+function* guestNativeProgramLookup(
+  options: NonNullable<Parameters<typeof resolveCliCommand>[1]>,
+  mounts: readonly string[]
+): Generator<GuestNativeProgramRead, string | null, string | boolean> {
+  const native = yield {
+    kind: 'native',
+    options:
+      mounts.length === 0
+        ? options
+        : {
+            ...options,
+            pathEnv: guestNativePathEnvFromMounts(options.pathEnv, mounts)
+          }
+  }
+  if (typeof native !== 'string') {
+    throw new Error('The native program lookup did not return a command')
+  }
+  if (mounts.length === 0 || isAbsolute(native)) {
     return native
   }
-  return hasWindowsDriveCopy(command, options, resolve, mounts) ? null : native
+  const windowsOnly = yield { kind: 'windows-copy', options }
+  if (typeof windowsOnly !== 'boolean') {
+    throw new Error('The Windows-drive lookup did not return a verdict')
+  }
+  return windowsOnly ? null : native
+}
+
+export async function resolveGuestNativeProgramAsync(
+  command: string,
+  options: NonNullable<Parameters<typeof resolveCliCommand>[1]>,
+  resolve: typeof resolveCliCommandAsync = resolveCliCommandAsync,
+  mounts?: readonly string[]
+): Promise<string | null> {
+  const lookup = guestNativeProgramLookup(
+    options,
+    mounts ?? (await readGuestWindowsDriveMountsAsync())
+  )
+  let step = lookup.next()
+  while (!step.done) {
+    const resolved = await resolve(command, step.value.options)
+    step = lookup.next(step.value.kind === 'windows-copy' ? isAbsolute(resolved) : resolved)
+  }
+  return step.value
 }
 
 function hasWindowsDriveCopy(

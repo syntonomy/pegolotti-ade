@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import type {
 } from '../../../../../shared/pegolotti-purchasing-access'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatPegolottiBasketCard } from './NativeChatPegolottiBasketCard'
+import { useTranslate } from '@/i18n/use-translate'
 
 type PurchasingActions = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -25,6 +27,7 @@ export function NativeChatPegolottiPurchasingAccessCard({
   proposal: PegolottiPurchasingAccessCard
   api: PurchasingActions
 }): React.JSX.Element {
+  const t = useTranslate()
   const { profileId, proposalId } = proposal
   const owner = useNativeChatVisualOwner()
   const mounted = useMountedRef()
@@ -54,20 +57,25 @@ export function NativeChatPegolottiPurchasingAccessCard({
     }
     setIssue(undefined)
     setBusy(true)
-    try {
-      const result = await api.approvePurchasingAccess({ profileId, proposalId })
-      if (mounted.current) {
-        setResolved(result)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const result = await api.approvePurchasingAccess({ profileId, proposalId })
+          if (mounted.current) {
+            setResolved(result)
+          }
+        } catch {
+          if (mounted.current) {
+            setIssue('La proposition est indisponible. Relance le calcul dans le chat.')
+          }
+        }
+      },
+      () => {
+        if (mounted.current) {
+          setBusy(false)
+        }
       }
-    } catch {
-      if (mounted.current) {
-        setIssue('La proposition est indisponible. Relance le calcul dans le chat.')
-      }
-    } finally {
-      if (mounted.current) {
-        setBusy(false)
-      }
-    }
+    )
   }
 
   if (resolved?.status === 'calculated') {
@@ -79,15 +87,24 @@ export function NativeChatPegolottiPurchasingAccessCard({
       <Card className="gap-0 border-border py-0 shadow-none">
         <CardHeader className="flex items-center gap-2.5 border-b border-border px-4 py-3">
           <KeyRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">Accès fournisseur de l’Agent Achats</h2>
+          <h2 className="text-sm font-semibold">
+            {t('pegolotti.assistants.bb8c274599d7', 'Purchasing Agent supplier access')}
+          </h2>
         </CardHeader>
         <CardContent className="space-y-2 px-4 py-3">
           <div className="text-sm text-muted-foreground">
             {resolved?.status === 'granted' ? (
-              <p role="status">Accès accordés. {resolved.issue}</p>
+              <p role="status">
+                {t('pegolotti.assistants.de7c2ddc8b0d', 'Access granted.')} {resolved.issue}
+              </p>
             ) : (
               <>
-                <p>L’Agent Achats a besoin d’un accès durable en lecture pour ce calcul.</p>
+                <p>
+                  {t(
+                    'pegolotti.assistants.4cb6a2583b73',
+                    'The Purchasing Agent needs persistent read access for this calculation.'
+                  )}
+                </p>
                 <ul className="mt-1 list-inside list-disc">
                   {proposal.suppliers.map(({ supplierId, supplierName }) => (
                     <li key={supplierId}>{supplierName}</li>
@@ -99,7 +116,9 @@ export function NativeChatPegolottiPurchasingAccessCard({
           {mayApprove && !resolved && (
             <Button type="button" size="sm" disabled={busy} onClick={() => void approve()}>
               {busy && <LoadingSpinner />}
-              {busy ? 'Reprise du calcul…' : 'Autoriser la lecture et reprendre le calcul'}
+              {busy
+                ? t('pegolotti.assistants.644804ed81dd', 'Resuming calculation…')
+                : t('pegolotti.assistants.9d8883d64c7e', 'Allow reading and resume calculation')}
             </Button>
           )}
           {issue && (

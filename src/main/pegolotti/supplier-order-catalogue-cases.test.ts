@@ -399,10 +399,18 @@ it('finds new portal orders after restart and offers only the authorised current
     expect(store.orderCatalogueCases.readReceipt(ref!)).toBeNull()
 
     let authorized = true
+    const readings = {
+      orderCatalogueCases: {
+        read: async (...args: Parameters<typeof store.orderCatalogueCases.read>) =>
+          store.orderCatalogueCases.read(...args),
+        readEvidence: async (...args: Parameters<typeof store.orderCatalogueCases.readEvidence>) =>
+          store.orderCatalogueCases.readEvidence(...args)
+      }
+    }
     registerPegolottiOrderCatalogueCaseTool(
       server,
       pegolottiToolReader(
-        () => store,
+        () => readings,
         (supplier) => supplier === supplierId && authorized
       )
     )

@@ -40,9 +40,9 @@ it('creates and revises a local recipe without an archive and adds its confirmed
   }
   try {
     const edits = service.basketDraft.recipeEdits
-    const created = edits.create(input, profile.assertAccess)
-    expect(edits.create(input, profile.assertAccess).target).toEqual(created.target)
-    expect(() => edits.create({ ...input, portions: 8 }, profile.assertAccess)).toThrow(
+    const created = await edits.create(input, profile.assertAccess)
+    expect((await edits.create(input, profile.assertAccess)).target).toEqual(created.target)
+    await expect(edits.create({ ...input, portions: 8 }, profile.assertAccess)).rejects.toThrow(
       'correspond déjà à une autre fiche'
     )
     expect(await readRecipeProfilePage(profile, { limit: 12 })).toMatchObject({
@@ -59,22 +59,22 @@ it('creates and revises a local recipe without an archive and adds its confirmed
     })
     const target = created.target
     const ingredientId = created.ingredients[0].id
-    const product = service.restaurantStore.createProduct({
+    const product = await service.restaurantStore.createProduct({
       name: 'Farine de sarrasin',
       unit: 'kg'
     })
-    await readRecipeProfileDetail(profile, target, (_recipe, binding, access, original) => {
+    await readRecipeProfileDetail(profile, target, async (_recipe, binding, access, original) => {
       const { assertCurrent } = access
       const edit = { profileId, target }
-      expect(() =>
+      await expect(
         edits.save(
           binding,
           original,
           { ...edit, kind: 'confirm', expectedRevision: 0 },
           assertCurrent
         )
-      ).toThrow('ne permettent pas sa confirmation')
-      edits.save(
+      ).rejects.toThrow('ne permettent pas sa confirmation')
+      await edits.save(
         binding,
         original,
         {
@@ -87,13 +87,13 @@ it('creates and revises a local recipe without an archive and adds its confirmed
         },
         assertCurrent
       )
-      const confirmed = edits.save(
+      const confirmed = await edits.save(
         binding,
         original,
         { ...edit, kind: 'confirm', expectedRevision: 1 },
         assertCurrent
       )
-      service.basketDraft.recipeNeedBindings.bind(
+      await service.basketDraft.recipeNeedBindings.bind(
         binding,
         confirmed,
         { ...edit, ingredientId, productId: product.id, expectedLinkProof: null },
@@ -101,23 +101,31 @@ it('creates and revises a local recipe without an archive and adds its confirmed
         assertCurrent
       )
     })
-    const result = await readRecipeProfileDetail(profile, target, (recipe, binding, access) => {
-      expect(recipe).toMatchObject({ origin: 'local', recipeStatus: 'confirmed', editRevision: 2 })
-      const source = recipeDraftSource(profileId, recipe, binding, access)
-      const request = { profileId, target, portions: 12 }
-      const preview = previewRecipeBasketDraft(source, request)
-      if (preview.status !== 'preview') {
-        throw new Error('Les besoins de la fiche locale doivent pouvoir être préparés.')
+    const result = await readRecipeProfileDetail(
+      profile,
+      target,
+      async (recipe, binding, access) => {
+        expect(recipe).toMatchObject({
+          origin: 'local',
+          recipeStatus: 'confirmed',
+          editRevision: 2
+        })
+        const source = recipeDraftSource(profileId, recipe, binding, access)
+        const request = { profileId, target, portions: 12 }
+        const preview = await previewRecipeBasketDraft(source, request)
+        if (preview.status !== 'preview') {
+          throw new Error('Les besoins de la fiche locale doivent pouvoir être préparés.')
+        }
+        return confirmRecipeBasketDraft(source, {
+          ...request,
+          expectedDraftRevision: preview.draftRevision,
+          previewDigest: preview.previewDigest,
+          roundingAccepted: false
+        })
       }
-      return confirmRecipeBasketDraft(source, {
-        ...request,
-        expectedDraftRevision: preview.draftRevision,
-        previewDigest: preview.previewDigest,
-        roundingAccepted: false
-      })
-    })
+    )
     expect(result).toMatchObject({ added: 1 })
-    expect(service.basketDraft.read()).toEqual({
+    expect(await service.basketDraft.read()).toEqual({
       needs: [{ productId: product.id, quantity: 0.6, maximumQuantity: 0.6 }],
       terms: []
     })
@@ -142,8 +150,8 @@ it('prepares an import in the Recettes chat while keeping unknowns and creates o
       pages: 2,
       contentBase64: Buffer.from('%PDF-1.7\n%%EOF\n').toString('base64')
     } as const
-    const source = edits.stageImport(input, () => {})
-    expect(edits.stageImport(input, () => {})).toEqual(source)
+    const source = await edits.stageImport(input, () => {})
+    expect(await edits.stageImport(input, () => {})).toEqual(source)
     const draft = {
       name: 'Galettes',
       portions: null,
@@ -169,7 +177,7 @@ it('prepares an import in the Recettes chat while keeping unknowns and creates o
         })
       ).structuredContent
     ).toBeUndefined()
-    expect(edits.localRecipes()).toEqual([])
+    expect(await edits.localRecipes()).toEqual([])
     const command: PegolottiCreateRecipe = {
       ...draft,
       ingredients: [...draft.ingredients],
@@ -192,7 +200,7 @@ it('prepares an import in the Recettes chat while keeping unknowns and creates o
       name: 'Galettes',
       editRevision: 0
     })
-    const [created] = edits.localRecipes()
+    const [created] = await edits.localRecipes()
     expect(created).toMatchObject({
       declaredPortions: null,
       recipeStatus: 'draft',
@@ -206,7 +214,7 @@ it('prepares an import in the Recettes chat while keeping unknowns and creates o
         }
       ]
     })
-    expect(edits.create(command, () => {}).target).toEqual(created.target)
+    expect((await edits.create(command, () => {})).target).toEqual(created.target)
     const change = {
       name: PEGOLOTTI_UPDATE_RECIPE_PORTIONS_TOOL,
       arguments: { target: created.target, expectedRevision: 0, portions: 4 }
@@ -217,7 +225,7 @@ it('prepares an import in the Recettes chat while keeping unknowns and creates o
     expect(
       await client.callTool({ ...change, arguments: { ...change.arguments, portions: 8 } })
     ).toHaveProperty('isError', true)
-    expect(edits.local(created.target)?.recipe.declaredPortions).toBe(4)
+    expect((await edits.local(created.target))?.recipe.declaredPortions).toBe(4)
   } finally {
     await client.close()
     await server.close()

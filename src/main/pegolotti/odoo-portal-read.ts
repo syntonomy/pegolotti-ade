@@ -5,7 +5,7 @@ import type { OdooSupplierSession } from './odoo-supplier-session'
 import { odooUrl, frontendAccount, parseHtml, type OdooWebsitePortal } from './odoo-html'
 import type { SupplierPortalSession } from './supplier-portal-session'
 import { SupplierLoginRequired } from './supplier-adapter'
-import { readVerifiedCatalogueSourceAbsence } from './supplier-catalogue-source-status'
+import { readVerifiedCatalogueSourceAbsence } from './supplier-catalogue-source-evidence'
 import { SupplierPortalHttpError } from './supplier-failure-log'
 
 export type OdooTransport = Pick<SupplierPortalSession, 'openLogin' | 'read'> &

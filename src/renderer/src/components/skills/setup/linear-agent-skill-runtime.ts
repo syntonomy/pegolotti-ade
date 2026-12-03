@@ -33,7 +33,10 @@ export function getLinearPromptAgentRuntime(
     // This prompt opens a local terminal; remote hosts need separate skill setup even when local discovery uses WSL.
     return {
       runtime: 'host',
-      label: currentPlatform === 'win32' ? 'Windows' : 'This device'
+      label:
+        currentPlatform === 'win32'
+          ? translate('pegolotti.skills.5b77948a8c13', 'Windows')
+          : translate('pegolotti.skills.cf162bf46bad', 'This device')
     }
   }
   const resolvedProjectRuntime = getProjectAgentRuntime(projectRuntime, currentPlatform, t)
@@ -47,13 +50,16 @@ export function getLinearPromptAgentRuntime(
       runtime: 'wsl',
       wslDistro: selectedDistro,
       label: selectedDistro
-        ? `WSL ${selectedDistro}`
+        ? translate('pegolotti.skills.b0dcb0542462', 'WSL {{value0}}', { value0: selectedDistro })
         : t('auto.components.sidebar.LinearAgentSkillSetupPrompt.wslLabel', 'WSL default')
     }
   }
   return {
     runtime: 'host',
-    label: currentPlatform === 'win32' ? 'Windows' : 'This device'
+    label:
+      currentPlatform === 'win32'
+        ? translate('pegolotti.skills.5b77948a8c13', 'Windows')
+        : translate('pegolotti.skills.cf162bf46bad', 'This device')
   }
 }
 
@@ -74,7 +80,10 @@ function getProjectAgentRuntime(
   }
   return {
     runtime: 'host',
-    label: currentPlatform === 'win32' ? 'Windows' : 'This device'
+    label:
+      currentPlatform === 'win32'
+        ? translate('pegolotti.skills.5b77948a8c13', 'Windows')
+        : translate('pegolotti.skills.cf162bf46bad', 'This device')
   }
 }
 
@@ -83,7 +92,7 @@ function getWslAgentRuntime(distro: string | null, t: Translate = translate): Lo
     runtime: 'wsl',
     wslDistro: distro,
     label: distro
-      ? `WSL ${distro}`
+      ? translate('pegolotti.skills.b0dcb0542462', 'WSL {{value0}}', { value0: distro })
       : t('auto.components.sidebar.LinearAgentSkillSetupPrompt.wslLabel', 'WSL default')
   }
 }

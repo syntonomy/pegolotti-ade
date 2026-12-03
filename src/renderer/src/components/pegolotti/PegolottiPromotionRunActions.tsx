@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useRef, useState } from 'react'
 import {
   AUTOMATIONS_CHANGED_EVENT,
@@ -21,6 +22,7 @@ import {
 } from '../../../../shared/automations/history/automation-run'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
+import { useTranslate } from '@/i18n/use-translate'
 
 const local = { kind: 'local' } as const
 
@@ -52,6 +54,7 @@ export function PegolottiPromotionRunActions({
   profileId: string
   lastRunId?: string
 }) {
+  const t = useTranslate()
   const mounted = useMountedRef()
   const pending = useRef(false)
   const [starting, setStarting] = useState(false)
@@ -66,7 +69,7 @@ export function PegolottiPromotionRunActions({
     let active = true
     let revision = 0
     const update = async () => {
-      const current = ++revision
+      const current = (revision += 1)
       const runs = await listRecentAutomationRunsForTarget(local, automationId, 5).catch(() => null)
       const latest = runs?.find((entry) => entry.id === id && entry.automationId === automationId)
       if (active && current === revision && latest && profileIsCurrent(profileId)) {
@@ -95,36 +98,42 @@ export function PegolottiPromotionRunActions({
     pending.current = true
     setStarting(true)
     setError(null)
-    try {
-      const automation = await findLocalSupplierAutomation(supplierId, 'promotions')
-      if (!current()) {
-        return
-      }
-      if (
-        !automation ||
-        (automation.runContext?.hostId && automation.runContext.hostId !== LOCAL_EXECUTION_HOST_ID)
-      ) {
-        setError('Aucun relevé de promotions n’est configuré pour ce fournisseur.')
-        return
-      }
-      const started = await runAutomationNowForTarget(automation, local)
-      if (current()) {
-        if (started.automationId !== automation.id) {
-          setError('Ce passage ne correspond pas au relevé de ce fournisseur.')
-        } else {
-          setRun(started)
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          const automation = await findLocalSupplierAutomation(supplierId, 'promotions')
+          if (!current()) {
+            return
+          }
+          if (
+            !automation ||
+            (automation.runContext?.hostId &&
+              automation.runContext.hostId !== LOCAL_EXECUTION_HOST_ID)
+          ) {
+            setError('Aucun relevé de promotions n’est configuré pour ce fournisseur.')
+            return
+          }
+          const started = await runAutomationNowForTarget(automation, local)
+          if (current()) {
+            if (started.automationId !== automation.id) {
+              setError('Ce passage ne correspond pas au relevé de ce fournisseur.')
+            } else {
+              setRun(started)
+            }
+          }
+        } catch {
+          if (current()) {
+            setError('Impossible de demander le relevé des promotions.')
+          }
+        }
+      },
+      () => {
+        pending.current = false
+        if (current()) {
+          setStarting(false)
         }
       }
-    } catch {
-      if (current()) {
-        setError('Impossible de demander le relevé des promotions.')
-      }
-    } finally {
-      pending.current = false
-      if (current()) {
-        setStarting(false)
-      }
-    }
+    )
   }
 
   function followRun(runId: string): void {
@@ -153,11 +162,15 @@ export function PegolottiPromotionRunActions({
           onClick={() => void start()}
         >
           {busy && <LoadingSpinner />}
-          {busy ? 'Relevé demandé…' : 'Relever maintenant'}
+          {busy
+            ? t('pegolotti.promotions.d2b69e554f6f', 'Collection requested…')
+            : t('pegolotti.promotions.3f4d58c7f833', 'Collect now')}
         </Button>
         {visibleRunId && (
           <Button type="button" variant="ghost" size="sm" onClick={() => followRun(visibleRunId)}>
-            {run ? 'Voir ce relevé' : 'Voir le dernier relevé'}
+            {run
+              ? t('pegolotti.promotions.5e092cdfdbc8', 'View this collection')
+              : t('pegolotti.promotions.d5e135d4403a', 'View latest collection')}
           </Button>
         )}
       </div>

@@ -64,7 +64,7 @@ export function usePegolottiCommercialModules(enabled: boolean) {
     let current = true
     let request = 0
     const load = () => {
-      const id = ++request
+      const id = (request += 1)
       const isCurrent = () => current && id === request
       void list().then(
         (modules) => isCurrent() && setResult({ profileId, modules }),

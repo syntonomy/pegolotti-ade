@@ -95,14 +95,15 @@ export async function launchPegolottiDiscoverySearch(
   watchOnly = false
 ): Promise<Bot> {
   const { runtime, bot, assertAgent } = await discoveryAgent(profileId, assertCurrent)
+  const revision = service.storageRevision()
+  const product = await service.supplierDiscovery.product(productId)
   const assertSearch = () => {
     assertAgent()
-    if (watchOnly && !service.supplierDiscovery.product(productId).enabled) {
-      throw new Error('La veille de cet article est désactivée.')
+    if (service.storageRevision() !== revision || (watchOnly && !product.enabled)) {
+      throw new Error('Cet article ou ses préférences de recherche ont changé.')
     }
   }
   assertSearch()
-  const product = service.supplierDiscovery.product(productId)
   const unit = { piece: 'pièce', kg: 'kg', l: 'L' }[product.unit]
   const text = [
     `${watchOnly ? 'Recherche de veille' : 'Recherche'} des fournisseurs et des alternatives pour l’article ${JSON.stringify(product.name)} (${unit}).`,
@@ -153,19 +154,19 @@ export function savePegolottiDiscoveryPreference(
   return runKeyedSerializedOperation(preferenceWrites, profileId, async () => {
     assertCurrent()
     const discovery = service.supplierDiscovery
-    const changed = discovery.product(productId).enabled !== enabled
+    const changed = (await discovery.product(productId)).enabled !== enabled
     if (changed && enabled) {
       await configureDiscoverySchedule(profileId, true, assertCurrent)
       assertCurrent()
     }
-    discovery.savePreference(productId, enabled, notes)
+    await discovery.savePreference(productId, enabled, notes)
     if (changed && enabled) {
       void launchPegolottiDiscoverySearch(profileId, productId, service, assertCurrent, true).catch(
         (error: unknown) => {
           console.warn('[pegolotti] Première recherche fournisseur indisponible.', error)
         }
       )
-    } else if (changed && !discovery.hasWatch()) {
+    } else if (changed && !(await discovery.hasWatch())) {
       await configureDiscoverySchedule(profileId, false, assertCurrent)
     }
   })
@@ -178,7 +179,7 @@ export function resumePegolottiDiscoveryWatch(profileId: string, service: Pegolo
   }
   void runKeyedSerializedOperation(preferenceWrites, profileId, async () => {
     if (
-      !service.supplierDiscovery.hasWatch() &&
+      !(await service.supplierDiscovery.hasWatch()) &&
       !store
         .listAutomations()
         .some((entry) => entry.enabled && entry.creationKey?.startsWith(scheduleKey))
@@ -193,7 +194,11 @@ export function resumePegolottiDiscoveryWatch(profileId: string, service: Pegolo
       }
     }
     assertCurrent()
-    await configureDiscoverySchedule(profileId, service.supplierDiscovery.hasWatch(), assertCurrent)
+    await configureDiscoverySchedule(
+      profileId,
+      await service.supplierDiscovery.hasWatch(),
+      assertCurrent
+    )
   }).catch((error: unknown) => {
     console.warn('[pegolotti] Veille des offres fournisseurs indisponible.', error)
   })

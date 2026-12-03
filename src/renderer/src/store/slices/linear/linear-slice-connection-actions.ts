@@ -23,6 +23,7 @@ import {
   removeLinearAccountWorkspaces,
   readLinearAccountStatus
 } from './linear-slice-status-actions'
+import { translate } from '@/i18n/i18n'
 
 export function createLinearConnectionActions(
   set: LinearSliceSet,
@@ -64,7 +65,13 @@ export function createLinearConnectionActions(
         }
         return result
       } catch (error) {
-        return { ok: false as const, error: error instanceof Error ? error.message : 'Test failed' }
+        return {
+          ok: false as const,
+          error:
+            error instanceof Error
+              ? error.message
+              : translate('pegolotti.integrations.4290ddac02a1', 'Test failed')
+        }
       }
     },
     connectLinear: async (apiKey) => {
@@ -85,7 +92,10 @@ export function createLinearConnectionActions(
       } catch (error) {
         return {
           ok: false as const,
-          error: error instanceof Error ? error.message : 'Connection failed'
+          error:
+            error instanceof Error
+              ? error.message
+              : translate('pegolotti.integrations.cbcf43b98de9', 'Connection failed')
         }
       }
     },

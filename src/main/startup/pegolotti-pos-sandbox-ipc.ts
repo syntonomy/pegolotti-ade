@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import * as z from 'zod'
 import {
@@ -68,18 +69,31 @@ export function registerPegolottiPosSandboxIpc(): void {
         return {
           status: 'refused',
           reason: 'invalid',
-          message: 'Vérifie les valeurs de la simulation.'
+          message: translateMain(
+            'pegolotti.startup.pegolotti.pos.sandbox.ipc.65d699bb1e',
+            'Check the simulation values.'
+          )
         }
       }
       if (request.profileId !== requirePegolottiActiveProfile()) {
-        return { status: 'refused', reason: 'scope', message: 'Le profil Pegolotti a changé.' }
+        return {
+          status: 'refused',
+          reason: 'scope',
+          message: translateMain(
+            'pegolotti.startup.pegolotti.pos.sandbox.ipc.4d826688bc',
+            'The Pegolotti profile changed.'
+          )
+        }
       }
       const local = await sandbox(event, request.profileId).catch(() => null)
       if (!local) {
         return {
           status: 'refused',
           reason: 'scope',
-          message: 'Réouvre la caisse sandbox depuis Extensions.'
+          message: translateMain(
+            'pegolotti.startup.pegolotti.pos.sandbox.ipc.e2541d1c2d',
+            'Reopen sandbox checkout from Extensions.'
+          )
         }
       }
       try {

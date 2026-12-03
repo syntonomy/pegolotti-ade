@@ -216,7 +216,7 @@ describe.skipIf(skip)('orca serve on orcad', () => {
     writeFileSync(join(appRoot, 'out', 'web', WEB_CLIENT_INDEX_FILENAME), '<title>orca web</title>')
     const args = orcadServeArgs(
       { json: true, port: '0' },
-      findBundledWebClientRoot(appRoot),
+      await findBundledWebClientRoot(appRoot),
       '127.0.0.1'
     )
     try {

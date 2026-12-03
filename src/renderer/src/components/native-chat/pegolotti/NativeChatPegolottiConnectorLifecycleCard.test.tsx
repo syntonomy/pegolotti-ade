@@ -5,6 +5,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { PegolottiConnectorLifecycleChatCard } from '../../../../../shared/pegolotti-connector-lifecycle-chat'
 import { NativeChatPegolottiConnectorLifecycleCard } from './NativeChatPegolottiConnectorLifecycleCard'
+import { installFrenchPegolottiUi } from '../../pegolotti/pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 vi.mock('@/app-shell/use-pegolotti-expert-mode', () => ({
   usePegolottiExpertMode: () => ({ expertMode: true })

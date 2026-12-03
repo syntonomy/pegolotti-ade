@@ -9,6 +9,7 @@ import type {
   PegolottiBasketResult
 } from '../../../../shared/pegolotti-basket'
 import { pegolottiSupplierName } from '../../../../shared/pegolotti'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Issue = NonNullable<PegolottiBasketEngine['issues']>[number]
 
@@ -55,11 +56,15 @@ export function PegolottiBasketIssueList({
   issues: readonly Issue[]
   profileId?: string
 }) {
+  const t = useTranslate()
   if (!issues.length) {
     return null
   }
   return (
-    <ul className="space-y-2 text-sm" aria-label="Points à résoudre">
+    <ul
+      className="space-y-2 text-sm"
+      aria-label={t('pegolotti.baskets.e98b141813a9', 'Issues to resolve')}
+    >
       {issues.map((issue, index) => {
         const action = profileId && issueAction(issue, profileId)
         return (

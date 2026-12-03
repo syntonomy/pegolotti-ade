@@ -11,6 +11,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { translate } from '@/i18n/i18n'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
 export function GrokAccountsSection(): React.JSX.Element {
@@ -32,7 +33,10 @@ export function GrokAccountsSection(): React.JSX.Element {
         email: null,
         teamId: null,
         tokenFresh: false,
-        error: error instanceof Error ? error.message : 'Unable to read Grok sign-in'
+        error:
+          error instanceof Error
+            ? error.message
+            : translate('pegolotti.accounts.eab65d790e57', 'Unable to read Grok sign-in')
       })
     } finally {
       setLoading(false)

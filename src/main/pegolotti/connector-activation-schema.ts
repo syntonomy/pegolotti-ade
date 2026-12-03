@@ -1,8 +1,9 @@
+import { withPegolottiRequestDatabase } from './database-worker/pegolotti-request-database'
 import { existsSync } from 'node:fs'
-import Database from '../sqlite/sync-database'
+import type Database from '../sqlite/sync-database'
 import { join } from 'node:path'
 import { connectorDocumentRecoveriesSchema } from './connector-document-recoveries'
-import { connectorRegistryTableExists } from './connector-activation-record'
+import { connectorRegistryTableExists } from './connector-registry-table'
 
 export const connectorDeliveriesTable = 'pegolottiConnectorDeliveries'
 export const connectorSchedulePausesTable = 'pegolottiConnectorSchedulePauses'
@@ -17,12 +18,9 @@ export function withRegistryTable<T>(
   if (!existsSync(path)) {
     return fallback
   }
-  const db = new Database(path, { readonly, timeout: 1000 })
-  try {
-    return connectorRegistryTableExists(db, table) ? operation(db) : fallback
-  } finally {
-    db.close()
-  }
+  return withPegolottiRequestDatabase(path, { readonly, timeout: 1000 }, (db) =>
+    connectorRegistryTableExists(db, table) ? operation(db) : fallback
+  )
 }
 
 export function connectorRegistryPath(profileDirectory: string): string {

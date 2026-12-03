@@ -4,16 +4,10 @@ import type {
   PegolottiInvoiceAnalysisFailureStage
 } from '../../shared/pegolotti-invoice-analysis-activity'
 import type Database from '../sqlite/sync-database'
-import type { SupplierIdentity } from './supplier-adapter'
 import { invoiceReconstructionDigest } from './supplier-invoice-reconstruction-proof'
 
-export function invoiceParserVersion(supplierId: PegolottiLiveSupplierId): number {
-  return supplierId === 'metro' ? 7 : 5
-}
-
-export function invoiceParserProfile(supplier?: SupplierIdentity): string | null {
-  return supplier?.invoiceLineHeaders?.length ? JSON.stringify(supplier.invoiceLineHeaders) : null
-}
+import { invoiceParserVersion } from './supplier-invoice-parser-profile'
+export { invoiceParserVersion, invoiceParserProfile } from './supplier-invoice-parser-profile'
 
 // The former parser recorded weight as the price and price as the package size.
 const reversedMetroWeight = `

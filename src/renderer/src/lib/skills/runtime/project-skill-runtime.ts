@@ -37,7 +37,10 @@ export function getProjectAgentSkillRuntime(
 
   return {
     runtime: 'host',
-    label: currentPlatform === 'win32' ? 'Windows' : 'This device'
+    label:
+      currentPlatform === 'win32'
+        ? translate('pegolotti.skills.7a0e427f22c1', 'Windows')
+        : translate('pegolotti.skills.8d71066feb7a', 'This device')
   }
 }
 
@@ -92,6 +95,8 @@ function getWslAgentSkillRuntime(
   return {
     runtime: 'wsl',
     wslDistro: distro,
-    label: distro ? `WSL ${distro}` : t('auto.lib.projectSkillRuntime.wslDefault', 'WSL default')
+    label: distro
+      ? translate('pegolotti.skills.1e5aace593f0', 'WSL {{value0}}', { value0: distro })
+      : t('auto.lib.projectSkillRuntime.wslDefault', 'WSL default')
   }
 }

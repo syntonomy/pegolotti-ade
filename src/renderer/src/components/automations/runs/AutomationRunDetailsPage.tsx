@@ -1,3 +1,4 @@
+import { AutomationRunSection as RunSection } from './AutomationRunSection'
 import React, { useEffect, useRef } from 'react'
 import { ChevronDown, ChevronUp, ExternalLink, KeyRound, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -18,7 +19,6 @@ import { pendingAutomationSetupReview } from '../authoring/automation-setup-revi
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
 import type { SelectedAutomationRunHistoryOutcome } from './use-selected-automation-run-history'
 import {
-  AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
   AutomationRunErrorNotice,
   AutomationRunSetupSkippedNotice,
   formatAutomationDateTime,
@@ -39,30 +39,6 @@ import {
 } from './automation-run-identity-label'
 import { AutomationsPageFrame, AutomationsPageTitle } from '../AutomationsPageFrame'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-
-function RunSection({
-  title,
-  children,
-  className
-}: {
-  title: string
-  children: React.ReactNode
-  className?: string
-}): React.JSX.Element {
-  return (
-    <section className={cn('min-w-0 rounded-lg border border-border/60', className)}>
-      <h3
-        className={cn(
-          'border-b border-border/60 px-4 py-2.5 text-muted-foreground',
-          AUTOMATION_EDITOR_SECTION_LABEL_CLASS
-        )}
-      >
-        {title}
-      </h3>
-      <div className="px-4 py-3">{children}</div>
-    </section>
-  )
-}
 
 export function AutomationRunDetailsPage({
   nav,
@@ -120,7 +96,7 @@ export function AutomationRunDetailsPage({
   const startedLate =
     startedAt !== null && Math.abs(startedAt - run.scheduledFor) >= RUN_START_DRIFT_LABEL_MS
   const agentLabel = automation ? getAgentLabel(automation.agentId) : undefined
-  const errorText = automationRunErrorText(run, agentLabel)
+  const errorText = automationRunErrorText(run, agentLabel, t)
   // Why: a failed run's reason has its own banner; Output shows only what the agent printed.
   const content = getAutomationRunContent(failed ? { ...run, error: null } : run, t)
   // Without the automation, the run can't be checked against its approval.
@@ -293,7 +269,10 @@ export function AutomationRunDetailsPage({
             <span className="min-w-0 flex-1">
               {errorText ??
                 (supplierCollection
-                  ? 'Renouvelez la connexion au fournisseur pour relancer le relevé.'
+                  ? t(
+                      'pegolotti.automations.ac79157bb022',
+                      'Renew the supplier connection to restart collection.'
+                    )
                   : t(
                       'auto.components.automations.runIdentity.needsCredentials',
                       '{{host}} needs credentials to reconnect, so this run did not start.',
@@ -304,7 +283,7 @@ export function AutomationRunDetailsPage({
               <Button type="button" variant="outline" size="xs" onClick={onSignIn}>
                 <KeyRound className="size-3.5" />
                 {supplierCollection
-                  ? 'Ouvrir la fiche du fournisseur'
+                  ? t('pegolotti.automations.d5faf7849921', 'Open supplier sheet')
                   : t('auto.components.automations.runIdentity.signIn', 'Sign in to {{host}}', {
                       host: hostLabel
                     })}
@@ -353,7 +332,7 @@ export function AutomationRunDetailsPage({
             <RunSection
               title={
                 supplierCollection
-                  ? 'Résultat du relevé'
+                  ? t('pegolotti.automations.23441962c490', 'Collection result')
                   : t('auto.components.automations.runIdentity.output', 'Output')
               }
             >

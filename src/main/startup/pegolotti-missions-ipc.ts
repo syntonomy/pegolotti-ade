@@ -12,7 +12,7 @@ import { readPegolottiMissionHistory } from '../pegolotti/mission-history'
 import { createMission, missionFromWorkspace, missionWorkspaces } from '../pegolotti/missions'
 import { mainProcessState as state } from './main-process-state'
 import { readPegolottiConnectorCoordinators } from './pegolotti-connector-activation'
-import { currentPegolottiLogs } from './pegolotti-logs-ipc'
+import { currentPegolottiLogs } from './pegolotti-profile-logs'
 
 const missionInput = z.object({
   title: z.string().trim().min(1).max(PEGOLOTTI_MISSION_TITLE_MAX),

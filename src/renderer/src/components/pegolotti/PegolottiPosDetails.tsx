@@ -6,6 +6,7 @@ import type {
   PegolottiPosSandboxTicket
 } from '../../../../shared/pegolotti-pos-sandbox'
 import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 type PosPayment = PegolottiPosSandboxSnapshot['payments'][number]
 type CashEntry = { id: string; at: string; amountCents: number }
@@ -47,6 +48,7 @@ function CashEntries({
   entries: readonly (CashEntry | PosPayment)[]
   signed?: boolean
 }) {
+  const t = useTranslate()
   return (
     <div className="space-y-1">
       <h3 className="font-medium">{title}</h3>
@@ -65,13 +67,17 @@ function CashEntries({
                 {formatPosAmount(entry.amountCents, signed)}
                 {'tipCents' in entry &&
                   entry.tipCents > 0 &&
-                  ` · Pourboire ${formatPosAmount(entry.tipCents)}`}
+                  t('pegolotti.desktop.e671bac6128c', ' · Tip {{value0}}', {
+                    value0: formatPosAmount(entry.tipCents)
+                  })}
               </span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-muted-foreground">Aucun mouvement enregistré.</p>
+        <p className="text-muted-foreground">
+          {t('pegolotti.desktop.ba9fda2a15a1', 'No movements saved.')}
+        </p>
       )}
     </div>
   )
@@ -100,18 +106,21 @@ type TicketPresentation = PegolottiPosSandboxTicket & {
 }
 
 export function PegolottiPosTicketDetail({ ticket }: { ticket: TicketPresentation }) {
+  const t = useTranslate()
   return (
     <>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Ticket {ticket.number}</CardTitle>
+          <CardTitle>
+            {t('pegolotti.desktop.d1f40fe46339', 'Receipt')} {ticket.number}
+          </CardTitle>
           <div className="flex flex-wrap gap-2">
             <Badge variant="outline">{posTicketStatuses[ticket.status]}</Badge>
-            <Badge variant="secondary">Sandbox</Badge>
+            <Badge variant="secondary">{t('pegolotti.desktop.09835649d051', 'Sandbox')}</Badge>
           </div>
         </div>
         <CardDescription>
-          {dateTime(ticket.occurredAt)} · Simulation locale
+          {dateTime(ticket.occurredAt)} {t('pegolotti.desktop.a6ffe2aae837', '· Local simulation')}
           {ticket.channel && ` · ${ticket.channel}`}
           {ticket.service && ` · ${ticket.service}`}
         </CardDescription>
@@ -119,20 +128,41 @@ export function PegolottiPosTicketDetail({ ticket }: { ticket: TicketPresentatio
       <CardContent className="space-y-4 text-sm">
         <MoneyFacts
           rows={[
-            { label: 'Total TTC', amount: ticket.ttcCents },
-            { label: 'Total HT', amount: ticket.htCents },
-            { label: 'TVA', amount: ticket.taxCents },
-            { label: 'Remise', amount: ticket.discountCents }
+            {
+              label: t('pegolotti.desktop.78c4e723a567', 'Total including tax'),
+              amount: ticket.ttcCents
+            },
+            {
+              label: t('pegolotti.desktop.a12e2946b91d', 'Total excluding tax'),
+              amount: ticket.htCents
+            },
+            {
+              label: t('pegolotti.desktop.fc39f49023e2', 'VAT'),
+              amount: ticket.taxCents
+            },
+            {
+              label: t('pegolotti.desktop.6e7c9ebcb403', 'Discount'),
+              amount: ticket.discountCents
+            }
           ]}
         />
-        {ticket.voidReason && <p>Motif d’annulation · {ticket.voidReason}</p>}
+        {ticket.voidReason && (
+          <p>
+            {t('pegolotti.desktop.f5b6a84ca2cb', 'Cancellation reason ·')} {ticket.voidReason}
+          </p>
+        )}
         <section className="space-y-2">
-          <h3 className="font-medium">Lignes du ticket</h3>
+          <h3 className="font-medium">{t('pegolotti.desktop.3e52afc38b1e', 'Receipt lines')}</h3>
           {ticket.lines.length === 0 ? (
-            <p className="text-muted-foreground">Aucune ligne enregistrée.</p>
+            <p className="text-muted-foreground">
+              {t('pegolotti.desktop.9e023cd90bbb', 'No lines saved.')}
+            </p>
           ) : (
             <div className="scrollbar-sleek overflow-x-auto">
-              <table className="w-full text-left" aria-label="Lignes fiscales du ticket">
+              <table
+                className="w-full text-left"
+                aria-label={t('pegolotti.desktop.07125ba70708', 'Receipt tax lines')}
+              >
                 <thead className="border-b border-border bg-muted text-xs text-muted-foreground">
                   <tr>
                     {['Article', 'Qté', 'Unitaire TTC', 'TVA', 'Total HT', 'Total TTC'].map(
@@ -156,7 +186,7 @@ export function PegolottiPosTicketDetail({ ticket }: { ticket: TicketPresentatio
                       </td>
                       <td className="p-2 whitespace-nowrap tabular-nums">
                         {line.taxRateBps === null
-                          ? 'Taux non renseigné'
+                          ? t('pegolotti.desktop.cb42ed7a2093', 'Rate not provided')
                           : taxRate.format(line.taxRateBps / 10_000)}
                         <span className="block text-xs text-muted-foreground">
                           {formatPosAmount(line.taxCents)}
@@ -175,8 +205,14 @@ export function PegolottiPosTicketDetail({ ticket }: { ticket: TicketPresentatio
             </div>
           )}
         </section>
-        <CashEntries title="Encaissements" entries={ticket.payments} />
-        <CashEntries title="Remboursements" entries={ticket.refunds} />
+        <CashEntries
+          title={t('pegolotti.desktop.a207a294cfd1', 'Receipts')}
+          entries={ticket.payments}
+        />
+        <CashEntries
+          title={t('pegolotti.desktop.77c19a93c397', 'Refunds')}
+          entries={ticket.refunds}
+        />
       </CardContent>
     </>
   )
@@ -191,35 +227,67 @@ export function PegolottiPosClosedSession({
     cashMovements: CashEntry[]
   }
 }) {
+  const t = useTranslate()
   return (
     <>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Clôture du {formatPegolottiDate(session.day)}</CardTitle>
-          <Badge variant="secondary">Sandbox</Badge>
+          <CardTitle>
+            {t('pegolotti.desktop.c6078e2d19c0', 'Closing on')} {formatPegolottiDate(session.day)}
+          </CardTitle>
+          <Badge variant="secondary">{t('pegolotti.desktop.09835649d051', 'Sandbox')}</Badge>
         </div>
         <CardDescription>
           {session.terminal} · {dateTime(session.closedAt)}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        <p className="text-muted-foreground">Ouverture · {dateTime(session.openedAt)}</p>
+        <p className="text-muted-foreground">
+          {t('pegolotti.desktop.171dcdefc3b1', 'Opening ·')} {dateTime(session.openedAt)}
+        </p>
         <MoneyFacts
           rows={[
-            { label: 'Fond de caisse', amount: session.openingCents },
-            { label: 'Espèces attendues', amount: session.expectedCents },
-            { label: 'Espèces comptées', amount: session.countedCents },
-            { label: 'Écart', amount: session.varianceCents, signed: true }
+            {
+              label: t('pegolotti.desktop.12a9a775f5c6', 'Cash float'),
+              amount: session.openingCents
+            },
+            {
+              label: t('pegolotti.desktop.aa100f54bac7', 'Expected cash'),
+              amount: session.expectedCents
+            },
+            {
+              label: t('pegolotti.desktop.9c6283fb2039', 'Counted cash'),
+              amount: session.countedCents
+            },
+            {
+              label: t('pegolotti.desktop.6ce710e80f9c', 'Discrepancy'),
+              amount: session.varianceCents,
+              signed: true
+            }
           ]}
         />
-        {session.reason && <p>Motif de l’écart · {session.reason}</p>}
+        {session.reason && (
+          <p>
+            {t('pegolotti.desktop.1360812ee914', 'Discrepancy reason ·')} {session.reason}
+          </p>
+        )}
         <section
-          aria-label="Justificatifs de clôture"
+          aria-label={t('pegolotti.desktop.e71a49799f08', 'Closing documents')}
           className="space-y-3 border-t border-border pt-3"
         >
-          <CashEntries title="Paiements en espèces" entries={session.cashPayments} />
-          <CashEntries title="Remboursements en espèces" entries={session.cashRefunds} />
-          <CashEntries title="Mouvements d’espèces" entries={session.cashMovements} signed />
+          <CashEntries
+            title={t('pegolotti.desktop.3d2787e1f8db', 'Cash payments')}
+            entries={session.cashPayments}
+          />
+          <CashEntries
+            title={t('pegolotti.desktop.3958a2f28e37', 'Cash refunds')}
+            entries={session.cashRefunds}
+          />
+          <CashEntries
+            title={t('pegolotti.desktop.70bd3c7083ec', 'Cash movements')}
+            entries={session.cashMovements}
+            signed
+          />
         </section>
       </CardContent>
     </>

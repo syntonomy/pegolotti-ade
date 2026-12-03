@@ -17,7 +17,7 @@ import {
 import {
   manualSupplierInvoiceId,
   readManualInvoicePdfs
-} from '../pegolotti/manual-supplier-invoices'
+} from '../pegolotti/manual-supplier-invoice-pdfs'
 import type { PegolottiService } from '../pegolotti'
 import { parseAgentSessionAttachmentStorePath } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { mainProcessState as state } from './main-process-state'
@@ -165,7 +165,7 @@ export function registerPegolottiInvoiceChatImportIpc(serviceForProfile: Profile
           accountRevision: accountRevision(
             source.profileId,
             id,
-            scope.service.invoiceWorkflow.manualImportAccountKey(id)
+            await scope.service.invoiceWorkflow.manualImportAccountKey(id)
           )
         })
       }
@@ -188,7 +188,7 @@ export function registerPegolottiInvoiceChatImportIpc(serviceForProfile: Profile
       if (!scope.supplierAuthorized(supplierId)) {
         throw new Error('Ce fournisseur n’est pas accessible à l’Agent Factures.')
       }
-      const accountKey = scope.service.invoiceWorkflow.manualImportAccountKey(supplierId)
+      const accountKey = await scope.service.invoiceWorkflow.manualImportAccountKey(supplierId)
       if (accountRevision(source.profileId, supplierId, accountKey) !== expected) {
         throw new Error(
           'Le compte associé au fournisseur a changé. Vérifiez le choix puis réessayez.'
@@ -196,7 +196,7 @@ export function registerPegolottiInvoiceChatImportIpc(serviceForProfile: Profile
       }
       scope.assertCurrent()
       const invoiceId = manualSupplierInvoiceId(supplierId, source.sourceHash)
-      const receipt = scope.service.importManualInvoices(supplierId, [pdf], accountKey)
+      const receipt = await scope.service.importManualInvoices(supplierId, [pdf], accountKey)
       return {
         profileId: source.profileId,
         supplierId,

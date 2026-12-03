@@ -30,13 +30,13 @@ export function registerPegolottiDiscoveryTools(
       annotations: readOnly
     },
     ({ article, suivis_uniquement, offset = 0 }) =>
-      read(undefined, (service) => {
+      read(undefined, async (service) => {
         const query = foldCatalogueText(article ?? '')
         const products = suivis_uniquement
-          ? service.supplierDiscovery
-              .watchedProducts()
-              .filter((product) => foldCatalogueText(product.name).includes(query))
-          : service.supplierDiscovery.listSearchProducts(article ?? '')
+          ? (await service.supplierDiscovery.watchedProducts()).filter((product) =>
+              foldCatalogueText(product.name).includes(query)
+            )
+          : await service.supplierDiscovery.listSearchProducts(article ?? '')
         return { articles: products.slice(offset, offset + 30), total: products.length }
       })
   )
@@ -49,9 +49,9 @@ export function registerPegolottiDiscoveryTools(
       annotations: readOnly
     },
     ({ productId }) =>
-      read(undefined, (service) => {
-        const article = service.supplierDiscovery.product(productId)
-        const details = service.restaurantStore.product(productId)
+      read(undefined, async (service) => {
+        const article = await service.supplierDiscovery.product(productId)
+        const details = await service.restaurantStore.product(productId)
         const link = details?.offers.find(({ id }) => id === details.defaultOfferLinkId)
         const reference = link?.offer ?? link?.offerWhenLinked
         return {
@@ -67,7 +67,7 @@ export function registerPegolottiDiscoveryTools(
               variante: reference.variant
             }
           }),
-          offres: service.supplierDiscovery.offers(productId).slice(0, 20)
+          offres: (await service.supplierDiscovery.offers(productId)).slice(0, 20)
         }
       })
   )

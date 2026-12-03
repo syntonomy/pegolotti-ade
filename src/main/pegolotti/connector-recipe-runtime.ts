@@ -10,16 +10,16 @@ import { PegolottiService } from './index'
 
 export function waitForConnectorRecipeChange<T>(
   updates: EventEmitter,
-  check: () => T | undefined
+  check: () => T | undefined | Promise<T | undefined>
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
       clearTimeout(deadline)
       updates.off('change', inspect)
     }
-    const inspect = () => {
+    const inspectCurrent = async () => {
       try {
-        const result = check()
+        const result = await check()
         if (result !== undefined) {
           cleanup()
           resolve(result)
@@ -29,12 +29,15 @@ export function waitForConnectorRecipeChange<T>(
         reject(error)
       }
     }
+    const inspect = (): void => {
+      void inspectCurrent()
+    }
     const deadline = setTimeout(() => {
       cleanup()
       reject(new Error('La collecte de recette n’a pas abouti.'))
     }, 30_000)
     updates.on('change', inspect)
-    inspect()
+    void inspect()
   })
 }
 
@@ -47,7 +50,7 @@ export async function withConnectorRecipe<Result>(
   let service: PegolottiService | undefined
   try {
     service = new PegolottiService(root, [adapter], () => updates.emit('change'))
-    service.start()
+    await service.start()
     return await verify(service, updates)
   } finally {
     service?.stop()

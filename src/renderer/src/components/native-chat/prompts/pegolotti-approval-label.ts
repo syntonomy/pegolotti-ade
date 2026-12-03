@@ -23,7 +23,7 @@ function labelForField(key: string): string {
 }
 
 function describeValue(value: unknown, label = '', depth = 0): string[] {
-  if (depth > 5 || value === null) {
+  if (depth > 5 || value == null) {
     return []
   }
   if (Array.isArray(value)) {
@@ -39,7 +39,7 @@ function describeValue(value: unknown, label = '', depth = 0): string[] {
   if (typeof value === 'string' && technicalValue.test(value)) {
     return []
   }
-  const shown = typeof value === 'boolean' ? (value ? 'Oui' : 'Non') : value
+  const shown = typeof value === 'boolean' ? (value ? 'Oui' : 'Non') : String(value)
   return label ? [`${label} · ${shown}`] : []
 }
 

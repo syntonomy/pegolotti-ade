@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -22,7 +23,7 @@ import {
 } from './pegolotti-assistant-provisioning'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 const roles = {
   fournisseurs: { role: 'suppliers', prepare: prepareSuppliersAssistant },
@@ -46,8 +47,12 @@ const inputSchema = z.strictObject({
 
 const descriptor = {
   name: 'confier_action_pegolotti',
-  description:
-    'Confie une demande métier à l’assistant spécialisé. Utilise cet outil pour reprendre une action d’un écran dans la conversation principale. Choisis recherche_fournisseurs pour chercher sur le web de nouvelles sources ou alternatives pour un article de Mon magasin. Choisis le métier et cite les fournisseurs identifiés quand la demande les concerne. Conserve précisément la demande du restaurateur, ses quantités et ses limites. La confirmation éventuelle arrive dans la conversation du spécialiste.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.business.delegation.0eefe58ae0',
+      "Delegate a business request to the specialist assistant. Use this tool to continue an action from a screen in the main conversation. Choose recherche_fournisseurs to search the web for new sources or alternatives for an item in My Store. Choose the business area and cite identified suppliers when the request concerns them. Preserve the restaurant owner's exact request, quantities and limits. Any confirmation takes place in the specialist's conversation."
+    )
+  },
   inputSchema: z.toJSONSchema(inputSchema)
 }
 

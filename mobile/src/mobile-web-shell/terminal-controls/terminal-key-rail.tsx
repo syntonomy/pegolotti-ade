@@ -173,7 +173,12 @@ export function TerminalKeyRail({
       const latch = toolbar?.modifiers[id] ?? 'off'
       return {
         id,
-        label: id === 'ctrl' ? 'Ctrl' : id === 'alt' ? 'Alt' : 'Shift',
+        label:
+          id === 'ctrl'
+            ? t('mobile.terminal.79a4c51000a3', 'Ctrl')
+            : id === 'alt'
+              ? t('mobile.terminal.3018616c5c9e', 'Alt')
+              : t('mobile.terminal.5e1311fd6db5', 'Shift'),
         accessibilityLabel:
           id === 'ctrl'
             ? t('session.accessoryKeys.control', 'Control')

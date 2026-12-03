@@ -1,3 +1,4 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { ExternalLink } from 'lucide-react'
 import { useRef } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -29,6 +30,7 @@ import {
   PegolottiSupplierStockDetails
 } from './PegolottiOfferAvailability'
 import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Api = NonNullable<Window['api']['pegolotti']>
 export type CatalogueVerifiedOffer = Extract<PegolottiCatalogueLiveOffer, { status: 'verified' }>
@@ -57,6 +59,7 @@ type Props = {
 }
 
 function ProductCharacteristics({ product }: { product: Product }): React.JSX.Element {
+  const t = useTranslate()
   const evidence = readPegolottiCatalogueAttributes(product)
   const properties = [
     { name: 'Référence', value: product.reference },
@@ -96,13 +99,18 @@ function ProductCharacteristics({ product }: { product: Product }): React.JSX.El
       )}
       {evidence.length > 0 && (
         <section className="space-y-2 border-t border-border pt-3">
-          <h3 className="font-medium">Caractéristiques comparables</h3>
+          <h3 className="font-medium">
+            {t('pegolotti.products.f5ee3f89e837', 'Comparable specifications')}
+          </h3>
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
             {evidence.map(({ key, status, value, sources }) => (
               <div key={key} className="min-w-0">
                 <dt className="text-xs text-muted-foreground">{PEGOLOTTI_ATTRIBUTE_LABELS[key]}</dt>
                 <dd className="wrap-anywhere">
-                  {value ?? (status === 'conflict' ? 'Valeurs contradictoires' : 'À préciser')}
+                  {value ??
+                    (status === 'conflict'
+                      ? t('pegolotti.products.3bb1cace4c95', 'Conflicting values')
+                      : t('pegolotti.products.38232e9ff56e', 'To specify'))}
                   {status !== 'observed' && (
                     <span className="block text-xs text-muted-foreground">
                       {sources.map((source) => `${source.name} · ${source.value}`).join(' / ')}
@@ -115,7 +123,9 @@ function ProductCharacteristics({ product }: { product: Product }): React.JSX.El
         </section>
       )}
       {!product.description && !properties.length && !evidence.length && (
-        <p className="text-muted-foreground">Aucune caractéristique renseignée.</p>
+        <p className="text-muted-foreground">
+          {t('pegolotti.products.d89401a4cc24', 'No specifications provided.')}
+        </p>
       )}
     </div>
   )
@@ -144,6 +154,7 @@ export function PegolottiCatalogueProductDialog({
   onClose,
   onCloseAutoFocus
 }: Props): React.JSX.Element {
+  const t = useTranslate()
   const title = useRef<HTMLHeadingElement>(null)
   const offerKey = JSON.stringify([
     product.supplierId,
@@ -230,18 +241,24 @@ export function PegolottiCatalogueProductDialog({
                   />
                 )}
                 {product.promotion === 'active' && (
-                  <Badge variant="secondary">Promotion observée</Badge>
+                  <Badge variant="secondary">
+                    {t('pegolotti.products.f4fa0bd69ad0', 'Observed promotion')}
+                  </Badge>
                 )}
               </div>
               {recordedPrice && (
-                <p className="text-xs text-muted-foreground">Dernier relevé · {recordedPrice}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t('pegolotti.products.8c068fe29e31', 'Last collection ·')} {recordedPrice}
+                </p>
               )}
               {packaging && (
                 <p className="wrap-anywhere text-sm text-muted-foreground">{packaging}</p>
               )}
               {Number.isFinite(Date.parse(offer.observedAt)) && (
                 <p className="text-xs text-muted-foreground">
-                  {live ? 'Offre vérifiée le ' : 'Fiche relevée le '}
+                  {live
+                    ? t('pegolotti.products.6a409b21e104', 'Offer verified on ')
+                    : t('pegolotti.products.475eda329dfb', 'Sheet collected on ')}
                   <time dateTime={offer.observedAt}>{formatPegolottiDate(offer.observedAt)}</time>
                 </p>
               )}
@@ -266,15 +283,18 @@ export function PegolottiCatalogueProductDialog({
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2 empty:hidden">
-              {product.sourceUrl && window.api?.shell?.openUrl && (
+              {product.sourceUrl && (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  aria-label="Voir la fiche fournisseur"
-                  onClick={() => void window.api.shell.openUrl(product.sourceUrl!)}
+                  aria-label={t('pegolotti.products.8c5046c4dd54', 'View supplier sheet')}
+                  onClick={(event) =>
+                    product.sourceUrl && openAppHttpLink(product.sourceUrl, { event })
+                  }
                 >
-                  <ExternalLink aria-hidden="true" /> Fiche fournisseur
+                  <ExternalLink aria-hidden="true" />{' '}
+                  {t('pegolotti.products.8ba3210bd5f2', 'Supplier sheet')}
                 </Button>
               )}
               {readStoreTarget && (
@@ -300,14 +320,32 @@ export function PegolottiCatalogueProductDialog({
           <div className="overflow-x-auto border-y border-border px-3 pb-1 sm:px-5">
             <TabsList
               variant="line"
-              aria-label="Informations sur le produit"
+              aria-label={t('pegolotti.products.b53cbe78ae4f', 'Product information')}
               className="min-w-max justify-start"
             >
-              <TabsTrigger value="characteristics">Caractéristiques</TabsTrigger>
-              {relatedProducts && <TabsTrigger value="references">Références liées</TabsTrigger>}
-              {readPriceLinks && <TabsTrigger value="prices">Prix</TabsTrigger>}
-              {stockTab && <TabsTrigger value="stock">Stock</TabsTrigger>}
-              {promotionTab && <TabsTrigger value="promotions">Promotions</TabsTrigger>}
+              <TabsTrigger value="characteristics">
+                {t('pegolotti.products.1c7ec8e388fd', 'Specifications')}
+              </TabsTrigger>
+              {relatedProducts && (
+                <TabsTrigger value="references">
+                  {t('pegolotti.products.3146e215eee8', 'Linked references')}
+                </TabsTrigger>
+              )}
+              {readPriceLinks && (
+                <TabsTrigger value="prices">
+                  {t('pegolotti.products.3133043b96b3', 'Price')}
+                </TabsTrigger>
+              )}
+              {stockTab && (
+                <TabsTrigger value="stock">
+                  {t('pegolotti.products.fe10705e3849', 'Stock')}
+                </TabsTrigger>
+              )}
+              {promotionTab && (
+                <TabsTrigger value="promotions">
+                  {t('pegolotti.products.5f3328bf4449', 'Promotions')}
+                </TabsTrigger>
+              )}
             </TabsList>
           </div>
           <TabsContent value="characteristics" className="px-4 py-4 text-sm sm:px-6">
@@ -346,7 +384,7 @@ export function PegolottiCatalogueProductDialog({
                   <PegolottiPromotionPeriods periods={product.promotionPeriods} inline />
                 ) : (
                   <p className="text-muted-foreground">
-                    Aucune période promotionnelle enregistrée.
+                    {t('pegolotti.products.9407cdf43eae', 'No promotional periods saved.')}
                   </p>
                 )
               ) : (

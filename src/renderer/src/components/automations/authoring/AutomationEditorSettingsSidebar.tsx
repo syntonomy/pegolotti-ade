@@ -117,7 +117,7 @@ export function AutomationEditorSettingsSidebar({
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
       label={
         simpleMode
-          ? 'Assistant'
+          ? t('pegolotti.automations.7e3825a8c6bb', 'Assistant')
           : offeredBots.length > 0
             ? t('automations.botTarget.fieldLabel', 'Bot or project')
             : t('auto.components.automations.AutomationEditorDialog.02d351877e', 'Project')
@@ -133,7 +133,7 @@ export function AutomationEditorSettingsSidebar({
         }}
         placeholder={
           simpleMode
-            ? 'Choisir un assistant'
+            ? t('pegolotti.automations.d1c66bc8fd27', 'Choose an assistant')
             : offeredBots.length > 0
               ? t('automations.botTarget.fieldPlaceholder', 'Select bot or project')
               : t('auto.components.automations.AutomationEditorDialog.0d17f4ca8f', 'Select project')

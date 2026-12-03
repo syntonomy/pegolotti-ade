@@ -12,6 +12,7 @@ import {
   flushUnsavedOrcaCloudSessions,
   orcaCloudSessionKey,
   readOrcaCloudSession,
+  readOrcaCloudSessionSnapshot,
   saveOrcaCloudSession,
   type OrcaCloudSession,
   type OrcaCloudSessionReadResult
@@ -81,6 +82,21 @@ export function readCloudSession(
     return { status: 'missing', persistence: 'none' }
   }
   return readOrcaCloudSession(profileId, userDataPath)
+}
+
+export async function readCloudSessionSnapshot(
+  profileId: string,
+  userDataPath: string
+): Promise<OrcaCloudSessionReadResult> {
+  const owner = ownerOf(profileId, userDataPath)
+  const generation = owner.generation
+  if (owner.signedOut) {
+    return { status: 'missing', persistence: 'none' }
+  }
+  const session = await readOrcaCloudSessionSnapshot(profileId, userDataPath)
+  return owner.signedOut || owner.generation !== generation
+    ? { status: 'missing', persistence: 'none' }
+    : session
 }
 
 /** Take before requests whose replies mutate the session. */

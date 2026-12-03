@@ -25,6 +25,7 @@ import {
 } from '../../../../shared/pegolotti-web-records'
 import type { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import { callPegolottiWeb } from './pegolotti-web-rpc'
+import { useTranslate } from '@/i18n/use-translate'
 
 type View = 'orders' | 'catalogue'
 type Page =
@@ -45,6 +46,7 @@ function OrderRow({
   order: PegolottiWebOrders['rows'][number]
   supplierName: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const date = order.date && Number.isFinite(Date.parse(order.date)) ? order.date : null
   return (
     <li className="space-y-2 p-4">
@@ -64,14 +66,17 @@ function OrderRow({
       </div>
       <p className="text-sm text-muted-foreground">
         {order.source === 'invoice'
-          ? 'Reconstituée depuis la facture'
-          : 'Historique du fournisseur'}
+          ? t('pegolotti.suppliers.a3183b0cf65b', 'Reconstructed from the invoice')
+          : t('pegolotti.suppliers.2e576f702966', 'Supplier history')}
         {order.status ? ` · ${order.status}` : ''}
       </p>
       {order.lines.length ? (
         <details>
           <summary className="cursor-pointer rounded-md py-2 text-sm font-medium">
-            {order.lineCount} {order.lineCount === 1 ? 'article' : 'articles'}
+            {order.lineCount}{' '}
+            {order.lineCount === 1
+              ? t('pegolotti.suppliers.5222f7a879a2', 'item')
+              : t('pegolotti.suppliers.926a34640252', 'items')}
           </summary>
           <ul className="divide-y rounded-md border">
             {order.lines.map((line, index) => (
@@ -90,12 +95,15 @@ function OrderRow({
           </ul>
           {order.lineCount > order.lines.length ? (
             <p className="pt-2 text-xs text-muted-foreground">
-              {order.lines.length} premiers articles. Retrouvez le détail sur l’ordinateur.
+              {order.lines.length}{' '}
+              {t('pegolotti.suppliers.fadb0d453f6d', 'first items. View details on the computer.')}
             </p>
           ) : null}
         </details>
       ) : order.detailsStatus === 'unavailable' ? (
-        <p className="text-sm text-muted-foreground">Détail des articles indisponible</p>
+        <p className="text-sm text-muted-foreground">
+          {t('pegolotti.suppliers.1ea9b91f34bf', 'Item details unavailable')}
+        </p>
       ) : null}
     </li>
   )
@@ -106,6 +114,7 @@ function ProductRow({
 }: {
   product: PegolottiWebCatalogue['rows'][number]
 }): React.JSX.Element {
+  const t = useTranslate()
   const details = [product.brand, product.category, product.packaging, product.variant].filter(
     Boolean
   )
@@ -120,12 +129,16 @@ function ProductRow({
           <p className="text-sm text-muted-foreground">{details.join(' · ')}</p>
         ) : null}
         {product.reference ? (
-          <p className="text-sm text-muted-foreground">Réf. {product.reference}</p>
+          <p className="text-sm text-muted-foreground">
+            {t('pegolotti.suppliers.8a58754d8afb', 'Ref.')} {product.reference}
+          </p>
         ) : null}
       </div>
       <div className="max-w-[45%] shrink-0 text-right text-sm">
         {product.amountCents == null ? (
-          <p className="text-muted-foreground">Prix indisponible</p>
+          <p className="text-muted-foreground">
+            {t('pegolotti.suppliers.5373c5988990', 'Price unavailable')}
+          </p>
         ) : (
           <p className="font-medium tabular-nums">
             {[formatPegolottiAmount(product.amountCents), product.taxBasis]
@@ -136,12 +149,20 @@ function ProductRow({
             ) : null}
           </p>
         )}
-        {product.promotion === 'active' ? <p className="text-muted-foreground">Promotion</p> : null}
+        {product.promotion === 'active' ? (
+          <p className="text-muted-foreground">
+            {t('pegolotti.suppliers.32633bc54585', 'Promotion')}
+          </p>
+        ) : null}
         {product.availability === 'unavailable' ? (
-          <p className="text-muted-foreground">Indisponible</p>
+          <p className="text-muted-foreground">
+            {t('pegolotti.suppliers.9c7a20e7c6e8', 'Unavailable')}
+          </p>
         ) : null}
         {observedAt ? (
-          <p className="text-xs text-muted-foreground">Relevé le {observedAt}</p>
+          <p className="text-xs text-muted-foreground">
+            {t('pegolotti.suppliers.77ff4dc9e721', 'Collected on')} {observedAt}
+          </p>
         ) : null}
       </div>
     </li>
@@ -159,7 +180,8 @@ export default function WebSupplierRecords({
   suppliers: readonly PegolottiSupplierDirectoryEntry[]
   initialSupplierId?: PegolottiLiveSupplierId
 }): React.JSX.Element {
-  const [selectedSupplier, selectSupplier] = useState<PegolottiLiveSupplierId | 'all' | null>(
+  const t = useTranslate()
+  const [selectedSupplier, selectSupplier] = useState<PegolottiLiveSupplierId | null>(
     initialSupplierId ?? null
   )
   const supplier =
@@ -227,12 +249,16 @@ export default function WebSupplierRecords({
   return (
     <section ref={top} className="mx-auto w-full max-w-2xl space-y-4 p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3">
-        <h1 className="text-lg font-semibold">{view === 'orders' ? 'Commandes' : 'Catalogue'}</h1>
+        <h1 className="text-lg font-semibold">
+          {view === 'orders'
+            ? t('pegolotti.suppliers.f7f1b8e21af2', 'Orders')
+            : t('pegolotti.suppliers.abb27d554fcb', 'Catalogue')}
+        </h1>
         <Button
           variant="outline"
           size="icon"
           className="min-h-11 min-w-11"
-          aria-label="Actualiser"
+          aria-label={t('pegolotti.suppliers.89e044c6c5de', 'Refresh')}
           disabled={loading}
           onClick={() => setRevision((value) => value + 1)}
         >
@@ -252,11 +278,18 @@ export default function WebSupplierRecords({
           }
         }}
       >
-        <SelectTrigger className="min-h-11 w-full" aria-label="Fournisseur">
+        <SelectTrigger
+          className="min-h-11 w-full"
+          aria-label={t('pegolotti.suppliers.7db2e133d6cf', 'Supplier')}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {view === 'orders' ? <SelectItem value="all">Tous les fournisseurs</SelectItem> : null}
+          {view === 'orders' ? (
+            <SelectItem value="all">
+              {t('pegolotti.suppliers.363a421c15a7', 'All suppliers')}
+            </SelectItem>
+          ) : null}
           {suppliers.map(({ id, name }) => (
             <SelectItem key={id} value={id}>
               {name}
@@ -274,32 +307,38 @@ export default function WebSupplierRecords({
           }}
         >
           <Input
-            aria-label="Produit ou référence"
+            aria-label={t('pegolotti.suppliers.4817418c2248', 'Product or reference')}
             type="search"
-            placeholder="Produit ou référence"
+            placeholder={t('pegolotti.suppliers.4817418c2248', 'Product or reference')}
             maxLength={120}
             value={input}
             onChange={(event) => setInput(event.target.value)}
             className="min-h-11 text-base"
           />
           <Button type="submit" variant="secondary" className="min-h-11">
-            Chercher
+            {t('pegolotti.suppliers.c89d2974097f', 'Search')}
           </Button>
         </form>
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
-          Lecture impossible. Vérifiez que Pegolotti est ouvert sur l’ordinateur, puis actualisez.
+          {t(
+            'pegolotti.suppliers.4597936ec0ae',
+            'Could not read data. Check that Pegolotti is open on the computer, then refresh.'
+          )}
         </p>
       ) : null}
       {loading ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Chargement…
+          {t('pegolotti.suppliers.d195afd7e4b1', 'Loading…')}
         </p>
       ) : null}
       {page?.view === 'catalogue' && page.data.total > 0 ? (
         <p className="text-sm text-muted-foreground">
-          {quantityFormat.format(page.data.total)} {page.data.total === 1 ? 'produit' : 'produits'}
+          {quantityFormat.format(page.data.total)}{' '}
+          {page.data.total === 1
+            ? t('pegolotti.suppliers.c1629be31fb4', 'product')
+            : t('pegolotti.suppliers.12c884125769', 'products')}
         </p>
       ) : null}
       {page?.data.rows.length ? (
@@ -317,19 +356,22 @@ export default function WebSupplierRecords({
       ) : page ? (
         <p className="rounded-lg border p-4 text-sm text-muted-foreground">
           {view === 'orders'
-            ? 'Aucune commande enregistrée.'
-            : 'Aucun produit correspondant dans le catalogue enregistré.'}
+            ? t('pegolotti.suppliers.4bc2918ee918', 'No orders saved.')
+            : t('pegolotti.suppliers.aa98e2662ae6', 'No matching products in the saved catalogue.')}
         </p>
       ) : null}
       {offset > 0 || next != null ? (
-        <nav aria-label="Pages de résultats" className="flex justify-between gap-3">
+        <nav
+          aria-label={t('pegolotti.suppliers.9207be27443c', 'Result pages')}
+          className="flex justify-between gap-3"
+        >
           <Button
             variant="outline"
             className="min-h-11"
             disabled={loading || offset === 0}
             onClick={() => goTo(Math.max(0, offset - PEGOLOTTI_WEB_RECORD_PAGE_SIZE))}
           >
-            Précédent
+            {t('pegolotti.suppliers.c430538c0f0c', 'Previous')}
           </Button>
           <Button
             variant="outline"
@@ -341,7 +383,7 @@ export default function WebSupplierRecords({
               }
             }}
           >
-            Suivant
+            {t('pegolotti.suppliers.d8a1f7e3f623', 'Next')}
           </Button>
         </nav>
       ) : null}

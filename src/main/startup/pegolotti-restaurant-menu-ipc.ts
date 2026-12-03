@@ -75,7 +75,7 @@ export function registerPegolottiRestaurantMenuIpc(
         let failure: RestaurantMenuReadError
         try {
           const preview = await readNativeRestaurantMenu(profileId, source, menu, assertCurrent)
-          const saved = menu.saveImport(preview.id, assertCurrent)
+          const saved = await menu.saveImport(preview.id, assertCurrent)
           menuBrowser.close()
           publishPegolottiRestaurantMenuSaved(profileId, saved.menu.id)
           return { status: 'imported', ...saved }
@@ -117,7 +117,11 @@ export function registerPegolottiRestaurantMenuIpc(
           const platform = source.platform === 'uber-eats' ? 'Uber Eats' : 'Deliveroo'
           const skill = `pegolotti-importer-${source.platform}`
           const text = `Importe la carte ${platform} de mon restaurant depuis ${source.url}.`
-          importId = menu.beginAgentImport(source.url, { botId: bot.id, sessionId }, assertAgent)
+          importId = await menu.beginAgentImport(
+            source.url,
+            { botId: bot.id, sessionId },
+            assertAgent
+          )
           pegolottiChatDraftContexts.register({
             sessionId,
             text,
@@ -138,7 +142,7 @@ export function registerPegolottiRestaurantMenuIpc(
           return { status: 'agent', bot: { ...bot, chatSessionId: sessionId } }
         } catch {
           if (importId) {
-            menu.cancelAgentImport(importId)
+            await menu.cancelAgentImport(importId)
           }
           assertCurrent()
           return { status: 'unavailable', message: failure.message }
@@ -148,8 +152,8 @@ export function registerPegolottiRestaurantMenuIpc(
   })
   ipcMain.handle('pegolotti:restaurantMenu:save', (event, input: unknown) => {
     const { profileId, previewId } = pegolottiMenuSaveRequest.parse(input)
-    return withMenu(event, profileId, (menu, assertCurrent) => {
-      const saved = menu.save(previewId, assertCurrent)
+    return withMenu(event, profileId, async (menu, assertCurrent) => {
+      const saved = await menu.save(previewId, assertCurrent)
       menuBrowser.close()
       publishPegolottiRestaurantMenuSaved(profileId, saved.id)
       return saved

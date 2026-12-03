@@ -5,15 +5,17 @@ import type {
   CodexStructuredDynamicToolOrigin
 } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readPegolottiConnectorCoordinator } from '../pegolotti/connector-authoring-registration'
-import { samePegolottiCoordinator } from '../pegolotti/orchestrated-work'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import {
+  connectorStorageRevision,
+  readPegolottiConnectorCoordinator
+} from '../pegolotti/database-worker/connector-storage-client'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readActingSessionRecord } from '../runtime/rpc/orchestration/callers/orchestration-session-caller'
 import { mainProcessState as state } from './main-process-state'
 import { pegolottiConnectorDirectoryForProfile } from './pegolotti-connector-activation'
 
-export function pegolottiCodexMaintenanceOrigin(
+export async function pegolottiCodexMaintenanceOrigin(
   runtime: OrcaRuntimeService,
   getLogs: () => PegolottiLogStore,
   origin: CodexStructuredDynamicToolOrigin
@@ -33,17 +35,27 @@ export function pegolottiCodexMaintenanceOrigin(
   ) {
     return
   }
-  const readConnector = () =>
-    readPegolottiConnectorCoordinator(pegolottiConnectorDirectoryForProfile(profileId))
-  const readMaintenance = () => getLogs().maintenance().coordinator
-  const own = (candidate: ReturnType<typeof readMaintenance>) =>
+  const logs = getLogs()
+  const directory = pegolottiConnectorDirectoryForProfile(profileId)
+  const connectorRevision = connectorStorageRevision(directory)
+  const maintenanceRevision = logs.coordinatorRevision
+  const own = (candidate: Awaited<ReturnType<typeof readPegolottiConnectorCoordinator>>) =>
     candidate?.sessionId === origin.sessionId && candidate.workspaceId === origin.workspaceId
       ? candidate
       : null
-  const connector = own(readConnector())
-  const reader = connector ? readConnector : readMaintenance
-  const coordinator = connector ?? own(readMaintenance())
-  if (!coordinator) {
+  const connector = own(await readPegolottiConnectorCoordinator(directory))
+  const coordinator = connector ?? own((await logs.maintenance()).coordinator)
+  const sourceIsCurrent = () =>
+    connector
+      ? connectorStorageRevision(directory) === connectorRevision
+      : logs.coordinatorRevision === maintenanceRevision
+  if (
+    !coordinator ||
+    !sourceIsCurrent() ||
+    state.runtime !== runtime ||
+    state.activeOrcaProfile !== profile ||
+    host !== getStructuredAgentSessionHost()
+  ) {
     return
   }
   return {
@@ -64,17 +76,29 @@ export function pegolottiCodexMaintenanceOrigin(
         }
         const current = host?.deps.store.getRecord(origin.sessionId)
         return Boolean(
-          current?.location.workspaceId === origin.workspaceId &&
+          current?.provider === 'codex' &&
+          isNativeLocalLocation(current.location) &&
+          current.location.workspaceKind === 'git-worktree' &&
+          current.location.workspaceId === origin.workspaceId &&
           current.lease.runtimeFence === origin.fence &&
           agentSessionLeaseAdmitsWriter(current.lease) &&
-          samePegolottiCoordinator(coordinator, reader())
+          sourceIsCurrent()
         )
       }
       return {
         isCurrent,
         async caller() {
-          await readActingSessionRecord(runtime, origin.sessionId, 'orchestration.dispatch')
-          return isCurrent()
+          const acting = await readActingSessionRecord(
+            runtime,
+            origin.sessionId,
+            'orchestration.dispatch'
+          )
+          return (
+            isCurrent() &&
+            acting.record.location.workspaceId === origin.workspaceId &&
+            acting.record.lease.runtimeFence === origin.fence &&
+            agentSessionLeaseAdmitsWriter(acting.record.lease)
+          )
         }
       }
     }

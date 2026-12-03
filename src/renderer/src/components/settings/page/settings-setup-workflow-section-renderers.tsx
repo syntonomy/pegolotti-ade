@@ -140,12 +140,14 @@ export function renderMobileSettingsSection(
     <SettingsSection
       id="mobile"
       title={
-        isPegolotti ? 'Compagnon web' : t('auto.components.settings.Settings.c40dadaac8', 'Mobile')
+        isPegolotti
+          ? translate('pegolotti.settings.673c7c672d60', 'Web companion')
+          : t('auto.components.settings.Settings.c40dadaac8', 'Mobile')
       }
       badge={isPegolotti ? undefined : 'Beta'}
       description={
         isPegolotti
-          ? 'Jumeler ou retirer un appareil dans Connexions.'
+          ? translate('pegolotti.settings.022f9d7299fc', 'Pair or remove a device in Connections.')
           : t(
               'auto.components.settings.Settings.c6c01ac209',
               'Control terminals and agents from your phone.'
@@ -160,7 +162,7 @@ export function renderMobileSettingsSection(
               variant="outline"
               onClick={() => requestPegolottiNavigation({ destination: 'mobile' })}
             >
-              Ouvrir le jumelage
+              {translate('pegolotti.settings.6198ee28b227', 'Open pairing')}
             </Button>
           </SettingsGroup>
         ) : (

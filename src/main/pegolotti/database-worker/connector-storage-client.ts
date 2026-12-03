@@ -1,0 +1,92 @@
+import type { PegolottiConnectorActivationStore as ConnectorStore } from '../connector-activation-store'
+import type { PegolottiMaintenanceCoordinator } from '../incident-orchestration'
+import { PegolottiDatabaseClient, PEGOLOTTI_DATABASE_OPERATIONS } from './pegolotti-database-client'
+import type { AsyncDatabaseMethods } from './pegolotti-database-protocol'
+
+const clients = new Map<string, PegolottiDatabaseClient>()
+const revisions = new Map<string, number>()
+export function connectorStorageRevision(root: string): number {
+  return revisions.get(root) ?? 0
+}
+function invalidateRevision(root: string): void {
+  revisions.set(root, connectorStorageRevision(root) + 1)
+}
+function clientFor(root: string): PegolottiDatabaseClient {
+  let client = clients.get(root)
+  if (!client) {
+    client = new PegolottiDatabaseClient({ root }, undefined, undefined, 60_000, () =>
+      invalidateRevision(root)
+    )
+    clients.set(root, client)
+  }
+  return client
+}
+
+type Remote = AsyncDatabaseMethods<
+  ConnectorStore,
+  (typeof PEGOLOTTI_DATABASE_OPERATIONS.connectors)[number]
+>
+export class PegolottiConnectorActivationStore {
+  readonly revision: () => number
+  readonly activated: Remote['activated']
+  readonly read: Remote['read']
+  readonly activeDelivery: Remote['activeDelivery']
+  readonly archived: Remote['archived']
+  readonly archiveOrigin: Remote['archiveOrigin']
+  readonly previousDelivery: Remote['previousDelivery']
+  readonly readSchedulePause: Remote['readSchedulePause']
+  readonly completeScheduleResume: Remote['completeScheduleResume']
+  readonly revisionForOrigin: Remote['revisionForOrigin']
+  readonly complete: Remote['complete']
+  constructor(root: string) {
+    this.revision = () => connectorStorageRevision(root)
+    const remote = clientFor(root).methods<ConnectorStore, keyof Remote>(
+      'connectors',
+      PEGOLOTTI_DATABASE_OPERATIONS.connectors
+    )
+    this.activated = remote.activated
+    this.read = remote.read
+    this.activeDelivery = remote.activeDelivery
+    this.archived = remote.archived
+    this.archiveOrigin = remote.archiveOrigin
+    this.previousDelivery = remote.previousDelivery
+    this.readSchedulePause = remote.readSchedulePause
+    this.completeScheduleResume = remote.completeScheduleResume
+    this.revisionForOrigin = remote.revisionForOrigin
+    this.complete = remote.complete
+  }
+}
+
+export function readActivatedPegolottiConnectors(root: string) {
+  return new PegolottiConnectorActivationStore(root).activated()
+}
+export function reservePegolottiConnectorSession(root: string): Promise<string> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker registration operation returns the validated session id from the original store.
+  return clientFor(root).call('connectorRegistration', 'reserve', []) as Promise<string>
+}
+export function readPegolottiConnectorCoordinator(
+  root: string
+): Promise<PegolottiMaintenanceCoordinator | null> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker registration operation returns the original store's parsed coordinator.
+  return clientFor(root).call(
+    'connectorRegistration',
+    'read',
+    []
+  ) as Promise<PegolottiMaintenanceCoordinator | null>
+}
+export async function savePegolottiConnectorCoordinator(
+  root: string,
+  coordinator: PegolottiMaintenanceCoordinator
+): Promise<void> {
+  await clientFor(root).call('connectorRegistration', 'save', [coordinator])
+}
+export function disposePegolottiConnectorStorage(root: string): void {
+  const client = clients.get(root)
+  if (client) {
+    client.dispose()
+  } else {
+    invalidateRevision(root)
+  }
+  clients.delete(root)
+}
+export type { ActivatedPegolottiConnector } from '../connector-activation-store'

@@ -11,6 +11,7 @@ import type {
 import { PegolottiCartQuantityControl } from './PegolottiCartQuantityControl'
 import { PegolottiSupplierCheckoutButton } from './PegolottiSupplierCheckoutButton'
 import { formatPegolottiAmount } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Line = Cart['lines'][number]
 function SupplierCartLine({
@@ -24,6 +25,7 @@ function SupplierCartLine({
   pending: boolean
   onChange: (quantity: number) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <li className="space-y-2.5 px-3 py-3">
       <div className="flex items-start gap-2.5">
@@ -58,7 +60,9 @@ function SupplierCartLine({
           size="icon-sm"
           variant="ghost"
           className="text-muted-foreground hover:text-destructive"
-          aria-label={`Retirer ${line.name} du panier`}
+          aria-label={t('pegolotti.suppliers.68a6b774acdd', 'Remove {{value0}} from cart', {
+            value0: line.name
+          })}
           disabled={disabled}
           onClick={() => onChange(0)}
         >
@@ -94,6 +98,7 @@ export function PegolottiSupplierCart({
   openCheckout: () => Promise<PegolottiSupplierCheckoutResult>
   className?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const headingId = useId()
 
   return (
@@ -102,13 +107,15 @@ export function PegolottiSupplierCart({
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2.5">
           <h2 id={headingId} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
             <ShoppingBasket aria-hidden="true" className="size-4 shrink-0" />
-            <span className="wrap-anywhere">Panier · {supplierName}</span>
+            <span className="wrap-anywhere">
+              {t('pegolotti.suppliers.b0a62de0adca', 'Cart ·')} {supplierName}
+            </span>
           </h2>
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Actualiser le panier fournisseur"
+            aria-label={t('pegolotti.suppliers.b064074e5559', 'Refresh supplier cart')}
             disabled={pending || checkingOut}
             onClick={onRefresh}
           >
@@ -138,18 +145,21 @@ export function PegolottiSupplierCart({
               <p role="status" className="px-3 py-4 text-sm text-muted-foreground">
                 {pending
                   ? cart
-                    ? 'Mise à jour du panier…'
-                    : 'Lecture du panier…'
+                    ? t('pegolotti.suppliers.59edcb1afe2b', 'Updating cart…')
+                    : t('pegolotti.suppliers.e96538a5970c', 'Reading cart…')
                   : cart
-                    ? 'Le panier est vide.'
-                    : 'Le panier sera affiché après sa lecture.'}
+                    ? t('pegolotti.suppliers.59063b34a47e', 'The cart is empty.')
+                    : t(
+                        'pegolotti.suppliers.73d81e35c91e',
+                        'The cart will be displayed after it is read.'
+                      )}
               </p>
             )
           )}
         </div>
         {cart?.totalCents != null && (
           <dl className="flex shrink-0 flex-wrap items-baseline justify-between gap-2 border-t border-border px-3 py-2.5 text-sm">
-            <dt>Total fournisseur</dt>
+            <dt>{t('pegolotti.suppliers.ff3a266afeb5', 'Supplier total')}</dt>
             <dd className="font-semibold tabular-nums">{formatPegolottiAmount(cart.totalCents)}</dd>
           </dl>
         )}
@@ -163,12 +173,15 @@ export function PegolottiSupplierCart({
               />
             ) : (
               <p className="text-xs text-muted-foreground">
-                Ouverture du paiement indisponible pour ce fournisseur.
+                {t(
+                  'pegolotti.suppliers.a2fee71b5794',
+                  'Opening payment is unavailable for this supplier.'
+                )}
               </p>
             )}
             {checkoutAvailable && !cart.proof && (
               <p className="mt-1 text-xs text-muted-foreground">
-                Actualise le panier pour accéder au paiement.
+                {t('pegolotti.suppliers.c69f4f17b425', 'Refresh the cart to proceed to payment.')}
               </p>
             )}
           </div>

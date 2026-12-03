@@ -28,9 +28,9 @@ export class SupplierOnboarding {
       : await this.snapshot()
     if (
       this.isCurrent(supplier) &&
-      this.connections.read(supplier.id).connectionStatus === 'connected'
+      (await this.connections.read(supplier.id)).connectionStatus === 'connected'
     ) {
-      this.commerce.beginFirstImport(supplier, account)
+      await this.commerce.beginFirstImport(supplier, account)
     }
     return snapshot
   }

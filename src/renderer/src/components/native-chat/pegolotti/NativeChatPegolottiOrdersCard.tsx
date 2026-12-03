@@ -11,6 +11,7 @@ import { useAppStore } from '@/store'
 import type { PegolottiSupplierChatResult } from '../../../../../shared/pegolotti-supplier-chat'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { PEGOLOTTI_CHAT_LIST_LIMIT } from './native-chat-pegolotti-supplier-results'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function NativeChatPegolottiOrdersCard({
   result,
@@ -19,6 +20,7 @@ export function NativeChatPegolottiOrdersCard({
   result: Extract<PegolottiSupplierChatResult, { kind: 'orders' }>
   api: Pick<NonNullable<Window['api']['pegolotti']>, 'readInvoicePdf'>
 }): React.JSX.Element {
+  const t = useTranslate()
   const owner = useNativeChatVisualOwner()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const switching = useAppStore((state) => state.orcaProfileSwitching)
@@ -44,13 +46,20 @@ export function NativeChatPegolottiOrdersCard({
         <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
           <ClipboardList aria-hidden="true" className="size-4" />
         </span>
-        <h2 className="min-w-0 text-sm font-semibold">Commandes · {result.supplierName}</h2>
+        <h2 className="min-w-0 text-sm font-semibold">
+          {t('pegolotti.orders.2ac054ad341b', 'Orders ·')} {result.supplierName}
+        </h2>
       </CardHeader>
       <CardContent className="space-y-2 px-4 py-3">
         {!visibleOrders.length ? (
-          <p className="text-sm text-muted-foreground">Aucune commande trouvée.</p>
+          <p className="text-sm text-muted-foreground">
+            {t('pegolotti.orders.1d277607b755', 'No orders found.')}
+          </p>
         ) : (
-          <ul className="divide-y divide-border" aria-label="Commandes enregistrées">
+          <ul
+            className="divide-y divide-border"
+            aria-label={t('pegolotti.orders.2beba95315be', 'Saved orders')}
+          >
             {visibleOrders.map((order) => {
               const date = order.orderedOn ?? order.sourceInvoiceIssuedOn
               return (
@@ -62,10 +71,10 @@ export function NativeChatPegolottiOrdersCard({
                     <p className="text-sm font-medium break-all">{order.reference}</p>
                     <p className="text-xs text-muted-foreground">
                       {order.source === 'invoice'
-                        ? 'Reconstituée depuis une facture'
+                        ? t('pegolotti.orders.33a5fd6d21c8', 'Reconstructed from an invoice')
                         : order.source === 'portal'
-                          ? 'Commande du portail'
-                          : 'Origine non renseignée'}
+                          ? t('pegolotti.orders.017807bf4422', 'Portal order')
+                          : t('pegolotti.orders.e6b74550492e', 'Origin not provided')}
                       {date && (
                         <>
                           {' '}
@@ -84,7 +93,9 @@ export function NativeChatPegolottiOrdersCard({
                       <Button
                         variant="outline"
                         size="xs"
-                        aria-label={`Ouvrir la commande ${order.reference}`}
+                        aria-label={t('pegolotti.orders.72579ea3f98c', 'Open order {{value0}}', {
+                          value0: order.reference
+                        })}
                         onClick={() =>
                           requestPegolottiNavigation({
                             destination: 'orders',
@@ -94,7 +105,8 @@ export function NativeChatPegolottiOrdersCard({
                           })
                         }
                       >
-                        Ouvrir <ArrowRight aria-hidden="true" />
+                        {t('pegolotti.orders.2caa880a68fc', 'Open')}{' '}
+                        <ArrowRight aria-hidden="true" />
                       </Button>
                     )}
                   </div>
@@ -128,7 +140,11 @@ export function NativeChatPegolottiOrdersCard({
               aria-expanded={showAll}
               onClick={() => setShowAll((expanded) => !expanded)}
             >
-              {showAll ? 'Afficher moins' : `Afficher ${orders.length} commandes`}
+              {showAll
+                ? t('pegolotti.orders.c8a5b80ab250', 'Show less')
+                : t('pegolotti.orders.285e574469cf', 'Show {{value0}} orders', {
+                    value0: orders.length
+                  })}
             </Button>
           )}
           {canNavigate && total > orders.length && (
@@ -139,14 +155,15 @@ export function NativeChatPegolottiOrdersCard({
                 requestPegolottiNavigation({ destination: 'orders', supplierId, filters })
               }
             >
-              Voir les {total.toLocaleString('fr-FR')} commandes <ArrowRight aria-hidden="true" />
+              {t('pegolotti.orders.02dbd4eb5298', 'View the')} {total.toLocaleString('fr-FR')}{' '}
+              {t('pegolotti.orders.5f6b6ea44726', 'orders')} <ArrowRight aria-hidden="true" />
             </Button>
           )}
         </div>
       </CardContent>
       <PegolottiInvoicePreview
         invoice={invoicePreview}
-        title="Facture PDF"
+        title={t('pegolotti.orders.a7bdc645ba12', 'Invoice PDF')}
         api={{}}
         onClose={closeInvoicePreview}
         onRestoreFocus={restoreInvoiceFocus}

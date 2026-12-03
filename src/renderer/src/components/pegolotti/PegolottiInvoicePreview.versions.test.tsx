@@ -6,6 +6,9 @@ import { useAppStore } from '@/store'
 import { PegolottiInvoicePreview } from './PegolottiInvoicePreview'
 import { usePegolottiInvoiceOpening } from './use-pegolotti-invoice-opening'
 import type { InvoiceVersionsApi } from './use-pegolotti-invoice-versions'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 vi.mock('../editor/pdf/PdfViewer', () => ({
   default: ({ content, initialPage }: { content: string; initialPage?: number }) => (

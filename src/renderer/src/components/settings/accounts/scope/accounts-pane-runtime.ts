@@ -88,7 +88,7 @@ export function getSelectedAccountRuntime(
       runtime: 'wsl',
       wslDistro: selectedDistro,
       label: selectedDistro
-        ? `WSL ${selectedDistro}`
+        ? translate('pegolotti.accounts.97fc661dcf56', 'WSL {{value0}}', { value0: selectedDistro })
         : t('auto.components.settings.AccountsPane.2358ac71d2', 'WSL default')
     }
   }

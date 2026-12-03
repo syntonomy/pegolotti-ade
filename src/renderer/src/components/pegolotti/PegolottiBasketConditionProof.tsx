@@ -12,6 +12,7 @@ import {
   formatPegolottiDate,
   formatPegolottiDeclaredAnnualRebate
 } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 const names: Record<PegolottiAppliedCommercialRule['kind'], string> = {
   fee: 'Frais',
@@ -38,12 +39,16 @@ function totalContribution(rule: PegolottiAppliedCommercialRule): string | undef
 }
 
 function Citation({ citation }: { citation: PegolottiCommercialCitation }): React.JSX.Element {
+  const t = useTranslate()
   if (citation.kind === 'invoice_report') {
     return (
       <>
         {citation.period
-          ? `Rapport de factures du ${formatPegolottiDate(citation.period.start)} au ${formatPegolottiDate(citation.period.end)}`
-          : 'Rapport de factures'}
+          ? t('pegolotti.baskets.11dbc6000abe', 'Invoice report from {{value0}} to {{value1}}', {
+              value0: formatPegolottiDate(citation.period.start),
+              value1: formatPegolottiDate(citation.period.end)
+            })
+          : t('pegolotti.baskets.082bddfd8c73', 'Invoice report')}
       </>
     )
   }
@@ -62,7 +67,9 @@ function Citation({ citation }: { citation: PegolottiCommercialCitation }): Reac
   return (
     <>
       {documentLabels ??
-        (citation.kind === 'agreement' ? 'Accord fournisseur' : 'Conditions de l’offre')}{' '}
+        (citation.kind === 'agreement'
+          ? t('pegolotti.baskets.a8e89e440028', 'Supplier agreement')
+          : t('pegolotti.baskets.1e7b34565c0d', 'Offer terms'))}{' '}
       · <q>{citation.excerpt}</q>
     </>
   )
@@ -77,15 +84,30 @@ export function PegolottiBasketConditionProof({
   lines: readonly PegolottiBasketLine[]
   declaration?: PegolottiBasketSupplierQuote['declaredConditions']
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <details className="border-t border-border pt-2">
-      <summary className="cursor-pointer font-medium">Conditions appliquées</summary>
+      <summary className="cursor-pointer font-medium">
+        {t('pegolotti.baskets.1de36d904c5e', 'Applied terms')}
+      </summary>
       <p className="mt-2 text-muted-foreground">
         {declaration
-          ? `${declaration.example ? 'Exemple fictif' : 'Conditions confirmées'} · Révision ${declaration.revision} du ${formatPegolottiDate(declaration.updatedAt)}`
-          : `Accord version ${proof?.agreementVersion}`}
-        {proof?.effectiveFrom && ` · Depuis le ${formatPegolottiDate(proof.effectiveFrom)}`}
-        {proof?.effectiveUntil && ` · Jusqu’au ${formatPegolottiDate(proof.effectiveUntil)}`}
+          ? t('pegolotti.baskets.e0db723724ec', '{{value0}} · Revision {{value1}} on {{value2}}', {
+              value0: declaration.example ? 'Exemple fictif' : 'Conditions confirmées',
+              value1: declaration.revision,
+              value2: formatPegolottiDate(declaration.updatedAt)
+            })
+          : t('pegolotti.baskets.31d25ee1c7f7', 'Agreement version {{value0}}', {
+              value0: proof?.agreementVersion
+            })}
+        {proof?.effectiveFrom &&
+          t('pegolotti.baskets.1fb79b9231c7', ' · Since {{value0}}', {
+            value0: formatPegolottiDate(proof.effectiveFrom)
+          })}
+        {proof?.effectiveUntil &&
+          t('pegolotti.baskets.18c2787cb860', ' · Until {{value0}}', {
+            value0: formatPegolottiDate(proof.effectiveUntil)
+          })}
         {proof?.contractSource && ` · ${proof.contractSource.fileName}`}
       </p>
       {declaration?.summary && (
@@ -113,21 +135,27 @@ export function PegolottiBasketConditionProof({
                 </span>
                 {rule.kind !== 'minimum' && (
                   <span className="tabular-nums">
-                    {formatPegolottiAmount(rule.amountHtEur * 100)} HT
+                    {formatPegolottiAmount(rule.amountHtEur * 100)}{' '}
+                    {t('pegolotti.baskets.325fe23fc937', 'Excl. tax')}
                   </span>
                 )}
                 {rule.minimumHtEur !== undefined && (
                   <span className="tabular-nums">
-                    Seuil {formatPegolottiAmount(rule.minimumHtEur * 100)} HT atteint
+                    {t('pegolotti.baskets.a79bb3254da0', 'Threshold')}{' '}
+                    {formatPegolottiAmount(rule.minimumHtEur * 100)}{' '}
+                    {t('pegolotti.baskets.75f7549d1566', 'Excl. tax reached')}
                   </span>
                 )}
               </div>
               <p className="text-muted-foreground">
-                {rule.basis === 'gross' ? 'Assiette brute HT' : 'Assiette nette HT'}
+                {rule.basis === 'gross'
+                  ? t('pegolotti.baskets.bc2d8d7dc91c', 'Gross base excluding tax')
+                  : t('pegolotti.baskets.d2dd34d43261', 'Net base excluding tax')}
                 {rule.basisHtEur !== undefined &&
                   ` · ${formatPegolottiAmount(rule.basisHtEur * 100)}`}
                 {rule.ratePercent ? ` · ${rate.format(rule.ratePercent)} %` : ''}
-                {rule.stacking === 'exclusive' && ' · Règle retenue dans son groupe exclusif'}
+                {rule.stacking === 'exclusive' &&
+                  t('pegolotti.baskets.0d347d0c04c1', ' · Rule selected in its exclusive group')}
                 {contribution && ` · ${contribution}`}
               </p>
               <ul className="space-y-1 text-muted-foreground">

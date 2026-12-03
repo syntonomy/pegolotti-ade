@@ -33,12 +33,16 @@ function fontOptions(t: Translate): PickerOption<NativeChatFont>[] {
     {
       value: 'system',
       label: t('settings.nativeChatText.fontSystem', 'System'),
-      subtitle: IOS ? 'SF Pro' : 'Roboto'
+      subtitle: IOS
+        ? t('mobile.settings.64d634a44c5b', 'SF Pro')
+        : t('mobile.settings.153ef0a658dd', 'Roboto')
     },
     {
       value: 'serif',
       label: t('settings.nativeChatText.fontSerif', 'Serif'),
-      subtitle: IOS ? 'New York' : 'Noto Serif'
+      subtitle: IOS
+        ? t('mobile.settings.42178c3711ce', 'New York')
+        : t('mobile.settings.8f889f0327a3', 'Noto Serif')
     },
     {
       value: 'mono',

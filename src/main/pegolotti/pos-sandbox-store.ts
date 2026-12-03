@@ -1,3 +1,4 @@
+import { withPegolottiRequestDatabase } from './database-worker/pegolotti-request-database'
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, lstatSync, mkdirSync, openSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -12,7 +13,7 @@ import {
   getOrcaProfileDirectory,
   getOrcaProfilesDirectory
 } from '../orca-profiles/profile-storage-paths'
-import Database from '../sqlite/sync-database'
+import type Database from '../sqlite/sync-database'
 
 const applicationId = 0x50505342
 const schemaVersion = 1
@@ -87,13 +88,10 @@ function resolveDatabase(scope: PosSandboxScope, write: boolean): string | null 
   const draft = join(dirname(file), `pos-sandbox-${randomUUID()}.sqlite3.tmp`)
   closeSync(openSync(draft, 'wx', 0o600))
   try {
-    const db = new Database(draft, { fileMustExist: true })
-    try {
+    withPegolottiRequestDatabase(draft, { fileMustExist: true }, (db) => {
       db.exec(`PRAGMA application_id = ${applicationId}; PRAGMA user_version = ${schemaVersion}`)
       db.exec(migration)
-    } finally {
-      db.close()
-    }
+    })
     scope.assertAccess()
     publishFileWithoutOverwrite(draft, file)
   } finally {
@@ -155,25 +153,29 @@ export function openPosSandboxStore(
     if (!path) {
       return null
     }
-    const db = new Database(path, { readonly: !write, fileMustExist: true, timeout: 1_000 })
-    try {
-      db.exec('PRAGMA trusted_schema = OFF')
-      if (write) {
-        db.exec('BEGIN IMMEDIATE')
+    return withPegolottiRequestDatabase(
+      path,
+      { readonly: !write, fileMustExist: true, timeout: 1_000 },
+      (db) => {
+        try {
+          db.exec('PRAGMA trusted_schema = OFF')
+          if (write) {
+            db.exec('BEGIN IMMEDIATE')
+          }
+          verifyDatabase(db, owner)
+          scope.assertAccess()
+          const result = access(db)
+          if (write) {
+            db.exec('COMMIT')
+          }
+          return result
+        } finally {
+          if (db.isTransaction) {
+            db.exec('ROLLBACK')
+          }
+        }
       }
-      verifyDatabase(db, owner)
-      scope.assertAccess()
-      const result = access(db)
-      if (write) {
-        db.exec('COMMIT')
-      }
-      return result
-    } finally {
-      if (db.isTransaction) {
-        db.exec('ROLLBACK')
-      }
-      db.close()
-    }
+    )
   }
 
   class SandboxStatement implements PosStatement {

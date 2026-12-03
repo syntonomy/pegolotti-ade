@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useState } from 'react'
 import { ArrowRight, Workflow } from 'lucide-react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -23,33 +24,7 @@ import type {
 } from '../../../../../shared/pegolotti-supplier-chat'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 
-const presentation = {
-  'basket-delegation': {
-    role: 'Agent Achats',
-    title: 'Calcul de la préparation de commande',
-    evidence: 'Ouvrir la préparation'
-  },
-  'catalogue-delegation': {
-    role: 'Agent Fournisseurs',
-    title: 'Recherche catalogue',
-    evidence: 'Voir le catalogue'
-  },
-  'order-delegation': {
-    role: 'Agent Commandes',
-    title: 'Suivi des commandes',
-    evidence: 'Voir les commandes'
-  },
-  'invoice-delegation': {
-    role: 'Agent Factures',
-    title: 'Suivi des factures',
-    evidence: 'Voir les factures'
-  },
-  'stock-delegation': {
-    role: 'Agent Stocks',
-    title: 'Suivi du stock',
-    evidence: 'Voir le stock de l’article'
-  }
-}
+import { useTranslate } from '@/i18n/use-translate'
 
 export function NativeChatPegolottiDelegationCard({
   result
@@ -61,6 +36,34 @@ export function NativeChatPegolottiDelegationCard({
     | PegolottiPurchasingDelegationChatResult
     | PegolottiStockDelegationChatResult
 }): React.JSX.Element {
+  const t = useTranslate()
+  const presentation = {
+    'basket-delegation': {
+      role: 'Agent Achats',
+      title: t('pegolotti.assistants.56358cd6e4e1', 'Order preparation calculation'),
+      evidence: 'Ouvrir la préparation'
+    },
+    'catalogue-delegation': {
+      role: 'Agent Fournisseurs',
+      title: t('pegolotti.assistants.003002c51dcd', 'Catalogue search'),
+      evidence: 'Voir le catalogue'
+    },
+    'order-delegation': {
+      role: 'Agent Commandes',
+      title: t('pegolotti.assistants.627111c5d9c0', 'Order tracking'),
+      evidence: 'Voir les commandes'
+    },
+    'invoice-delegation': {
+      role: 'Agent Factures',
+      title: t('pegolotti.assistants.5b954d956478', 'Invoice tracking'),
+      evidence: 'Voir les factures'
+    },
+    'stock-delegation': {
+      role: 'Agent Stocks',
+      title: t('pegolotti.assistants.9ad4d9cac6c8', 'Stock tracking'),
+      evidence: 'Voir le stock de l’article'
+    }
+  }
   const owner = useNativeChatVisualOwner()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const switchingProfile = useAppStore((state) => state.orcaProfileSwitching)
@@ -148,23 +151,28 @@ export function NativeChatPegolottiDelegationCard({
     }
     setOpening(true)
     setUnavailable(false)
-    try {
-      await openPegolottiConversation({
-        profileId,
-        sessionId: result.recipientSessionId,
-        worktreeId: live?.worktreeId,
-        target: owner.target,
-        displayName: recipient
-      })
-    } catch {
-      if (mounted.current) {
-        setUnavailable(true)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await openPegolottiConversation({
+            profileId,
+            sessionId: result.recipientSessionId,
+            worktreeId: live?.worktreeId,
+            target: owner.target,
+            displayName: recipient
+          })
+        } catch {
+          if (mounted.current) {
+            setUnavailable(true)
+          }
+        }
+      },
+      () => {
+        if (mounted.current) {
+          setOpening(false)
+        }
       }
-    } finally {
-      if (mounted.current) {
-        setOpening(false)
-      }
-    }
+    )
   }
 
   function openEvidence(): void {
@@ -230,7 +238,8 @@ export function NativeChatPegolottiDelegationCard({
                 disabled={opening}
                 onClick={() => void openConversation()}
               >
-                Ouvrir la conversation <ArrowRight aria-hidden="true" />
+                {t('pegolotti.assistants.b778090cda51', 'Open conversation')}{' '}
+                <ArrowRight aria-hidden="true" />
               </Button>
             ))}
         </div>
@@ -250,20 +259,22 @@ export function NativeChatPegolottiDelegationCard({
         )}
         {unavailable && (
           <p role="status" className="text-xs text-muted-foreground">
-            La conversation est indisponible.
+            {t('pegolotti.assistants.c29362129e0b', 'The conversation is unavailable.')}
           </p>
         )}
         {expertMode && (
           <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer">Références de la tâche</summary>
+            <summary className="cursor-pointer">
+              {t('pegolotti.assistants.a512fec47049', 'Task references')}
+            </summary>
             <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 break-all">
-              <dt>Exécution</dt>
+              <dt>{t('pegolotti.assistants.7f72b9eef9fd', 'Execution')}</dt>
               <dd>{result.runId}</dd>
-              <dt>Tâche</dt>
+              <dt>{t('pegolotti.assistants.0863b716bbd7', 'Task')}</dt>
               <dd>{result.taskId}</dd>
               {result.dispatchId && (
                 <>
-                  <dt>Affectation</dt>
+                  <dt>{t('pegolotti.assistants.293c090d3a4f', 'Assignment')}</dt>
                   <dd>
                     {result.dispatchId} · {live?.dispatchStatus ?? result.dispatchStatus}
                   </dd>

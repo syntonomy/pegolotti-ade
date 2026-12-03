@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiCommercialEffectDate({
   date,
@@ -17,11 +18,12 @@ export function PegolottiCommercialEffectDate({
   disabled: boolean
   onChange: (date: string) => void
 }) {
+  const t = useTranslate()
   const id = useId()
   const hintId = useId()
   return (
     <div className="space-y-1">
-      <Label htmlFor={id}>Date de prise d’effet</Label>
+      <Label htmlFor={id}>{t('pegolotti.desktop.9ed08eddcb67', 'Effective date')}</Label>
       <Input
         id={id}
         type="date"
@@ -34,10 +36,19 @@ export function PegolottiCommercialEffectDate({
       />
       <p id={hintId} className="text-xs text-muted-foreground">
         {replacesScheduled
-          ? 'Des règles sont déjà prévues à cette date. Leur version restera dans l’historique.'
+          ? t(
+              'pegolotti.desktop.3e381d75c931',
+              'Rules are already planned for this date. Their version will remain in the history.'
+            )
           : fixed
-            ? 'Cette date détermine l’accord de référence utilisé pour préparer l’avenant.'
-            : 'Sans date choisie, les règles s’appliquent dès la confirmation.'}
+            ? t(
+                'pegolotti.desktop.6c5a4de928e0',
+                'This date determines the reference agreement used to prepare the amendment.'
+              )
+            : t(
+                'pegolotti.desktop.bf4ccd4a4a12',
+                'Without a selected date, rules apply upon confirmation.'
+              )}
       </p>
     </div>
   )

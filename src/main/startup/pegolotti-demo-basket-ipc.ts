@@ -51,7 +51,7 @@ export function registerPegolottiDemoBasketIpc(): void {
       throw new Error('Le profil de la démonstration a changé.')
     }
     plans.delete(profile)
-    const result = calculatePegolottiDemoBasket(needs)
+    const result = await calculatePegolottiDemoBasket(needs)
     if (!('suppliers' in result)) {
       return result
     }

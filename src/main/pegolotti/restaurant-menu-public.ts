@@ -1,5 +1,6 @@
 import {
   PEGOLOTTI_RESTAURANT_MENU_MAX_BYTES,
+  type PegolottiRestaurantMenu,
   type PegolottiRestaurantMenuCategory,
   type PegolottiRestaurantMenuItem,
   type PegolottiRestaurantMenuOptionGroup
@@ -256,4 +257,8 @@ export async function loadRestaurantMenuHtml(source: RestaurantMenuSource): Prom
   } finally {
     await reader.cancel().catch(() => {})
   }
+}
+
+export function countRestaurantMenuItems(menu: PegolottiRestaurantMenu): number {
+  return new Set(menu.categories.flatMap(({ items }) => items.map(({ id }) => id))).size
 }

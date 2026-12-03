@@ -53,8 +53,11 @@ it('allows a paired browser to read only the documents of its profile and reques
     await service.sync(secondId)
     const manualPdf = Buffer.from('%PDF-1.4\n%%EOF\n')
     expect(
-      service.importManualInvoices(secondId, [{ fileName: 'facture-10.pdf', pdf: manualPdf }])
-        .imported
+      await (
+        await service.importManualInvoices(secondId, [
+          { fileName: 'facture-10.pdf', pdf: manualPdf }
+        ])
+      ).imported
     ).toBe(1)
     const manualInvoice = (await service.snapshot()).invoices.find(
       ({ supplierId }) => supplierId === secondId

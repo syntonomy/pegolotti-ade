@@ -1,6 +1,6 @@
+import { projectStorePreparation } from './pegolotti-store-preparation-edits'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import {
-  projectStorePreparation,
   StorePreparationDraft,
   type StorePreparationApi
 } from './pegolotti-store-preparation-draft'
@@ -19,7 +19,12 @@ export function usePegolottiStorePreparation(api: StorePreparationApi, profileId
     [api, profileId]
   )
   useEffect(() => (model ? model.start() : undefined), [model])
-  const { draft, edits, saving, error } = useSyncExternalStore(
+  const {
+    draft,
+    edits,
+    saving,
+    errorKind: error
+  } = useSyncExternalStore(
     model ? model.subscribe : subscribeEmpty,
     model ? model.getSnapshot : readEmpty
   )

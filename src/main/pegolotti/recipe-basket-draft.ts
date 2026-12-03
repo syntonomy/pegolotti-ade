@@ -37,13 +37,13 @@ export function recipeDraftSource(
   }
 }
 
-export function previewRecipeBasketDraft(
+export async function previewRecipeBasketDraft(
   { profileId, archiveBinding, recipe, service, isCurrent }: Source,
   request: PegolottiRecipePreparationRequest
-): PegolottiRecipeDraftPreview {
+): Promise<PegolottiRecipeDraftPreview> {
   const calculation = pegolottiBasketCalculation(service)
-  const saved = calculation.readSavedDraft({ isCurrent })
-  const bindings = service.basketDraft.recipeNeedBindings.read(archiveBinding, recipe)
+  const saved = await calculation.readSavedDraft({ isCurrent })
+  const bindings = await service.basketDraft.recipeNeedBindings.read(archiveBinding, recipe)
   const projected = previewGptRecipeNeeds({ profileId, recipe, bindings }, request)
   if (projected.status !== 'preview') {
     return projected
@@ -88,7 +88,7 @@ export async function confirmRecipeBasketDraft(
     ...request
   }: PegolottiRecipeDraftConfirmation
 ): Promise<{ added: number; revision: string }> {
-  const preview = previewRecipeBasketDraft(source, request)
+  const preview = await previewRecipeBasketDraft(source, request)
   if (
     preview.status !== 'preview' ||
     preview.draftRevision !== expectedDraftRevision ||
@@ -103,7 +103,7 @@ export async function confirmRecipeBasketDraft(
     alreadyInDraft ? [] : [{ productId, quantity: draftQuantity, maximumQuantity: draftQuantity }]
   )
   const calculation = pegolottiBasketCalculation(source.service)
-  const saved = calculation.readSavedDraft(source)
+  const saved = await calculation.readSavedDraft(source)
   const updated = await calculation.saveDraft(
     {
       profileId: source.profileId,

@@ -9,6 +9,9 @@ import {
   type NativeChatVisualOwner
 } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatPegolottiInvoiceReviewCard } from './NativeChatPegolottiInvoiceReviewCard'
+import { installFrenchPegolottiUi } from '../../pegolotti/pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 vi.mock('@/components/editor/pdf/PdfViewer', () => ({
   default: ({ content, initialPage }: { content: string; initialPage?: number }) => (

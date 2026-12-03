@@ -7,13 +7,13 @@ import { copyFile, lstat, mkdir, realpath, statfs, unlink, writeFile } from 'nod
 import { dirname, join, relative } from 'node:path'
 import { getDistributionChannel } from '../../shared/distribution/distribution-policy'
 import { setTimeout as delay } from 'node:timers/promises'
-import { getRelocatedDaemonHost } from '../daemon/executable-host/windows/daemon-host-relocation'
+import { getRelocatedDaemonHostAsync } from '../daemon/executable-host/windows/daemon-host-async-lookup'
 import { lstat as nativeLstat, open as openNativeFile } from '../filesystem/asar-transparent-fs'
 import { mainProcessState as state } from '../startup/main-process-state'
 import { preserveStateBeforeUpdateRestart } from '../updater/update-restart-preservation'
 import { prepareRendererForUpdate } from '../window/renderer-relays/native-unload-coordinator'
 import type { MaintenanceSourceReview } from './maintenance-delivery-evidence'
-import type { MaintenanceDeliveryJournal } from './maintenance-delivery-journal'
+import type { MaintenanceDeliveryAccess } from './maintenance-delivery-access'
 import { verifyPegolottiReleaseFolder } from './maintenance-release-publisher'
 import {
   dedicatedInstallDirectory,
@@ -48,7 +48,7 @@ export async function startPegolottiSignedInstall(input: {
   directory: string
   publisher: KeyObject
   review: MaintenanceSourceReview
-  journal: MaintenanceDeliveryJournal
+  journal: MaintenanceDeliveryAccess
   window: BrowserWindow
   isCurrent: () => boolean
   hasActiveWork: () => boolean
@@ -59,7 +59,7 @@ export async function startPegolottiSignedInstall(input: {
   if (process.platform !== 'win32' || !app.isPackaged) {
     throw new Error('L’installation supervisée est disponible sur la version Windows installée.')
   }
-  if (preparing || input.journal.readActive(input.review.scope.profileId)) {
+  if (preparing) {
     throw new Error('Une livraison est déjà en cours pour ce profil.')
   }
   preparing = true
@@ -70,8 +70,11 @@ export async function startPegolottiSignedInstall(input: {
   let authorized = false
   let launched = false
   try {
+    if (await input.journal.readActive(input.review.scope.profileId)) {
+      throw new Error('Une livraison est déjà en cours pour ce profil.')
+    }
     const installDirectory = await dedicatedInstallDirectory()
-    const supervisorHost = getRelocatedDaemonHost()
+    const supervisorHost = await getRelocatedDaemonHostAsync()
     if (!installDirectory || !supervisorHost || input.hasActiveWork()) {
       throw new Error('Vérifie l’installation Windows et attends la fin des travaux en cours.')
     }
@@ -81,13 +84,13 @@ export async function startPegolottiSignedInstall(input: {
       platform: process.platform,
       architecture: process.arch
     })
-    const stored = input.journal.read(scope)
+    const stored = await input.journal.read(scope)
     if (
       sourceProof.status !== 'attested' ||
       !sourceProof.archives ||
       sourceProof.proof.validation.rollbackCompatibility !== 'passed' ||
       !stored ||
-      input.journal.readSourceReview(scope)?.delivery !== 'verified' ||
+      (await input.journal.readSourceReview(scope))?.delivery !== 'verified' ||
       stored.validation.signedProofSha256 !== sourceProof.proof.validation.signedProofSha256 ||
       sourceProof.archives.incumbent !==
         (await digestRegularFile(join(process.resourcesPath, 'app.asar')))
@@ -95,6 +98,9 @@ export async function startPegolottiSignedInstall(input: {
       throw new Error(
         'Le dossier signé doit attester les deux archives et la compatibilité du profil après retour.'
       )
+    }
+    if (!input.isCurrent() || input.hasActiveWork()) {
+      throw new Error('Le profil ou ses travaux ont changé pendant la préparation.')
     }
     const choice = await dialog.showMessageBox(input.window, {
       type: 'warning',
@@ -107,6 +113,9 @@ export async function startPegolottiSignedInstall(input: {
     })
     if (choice.response !== 1) {
       return 'cancelled'
+    }
+    if (!input.isCurrent() || input.hasActiveWork()) {
+      throw new Error('Le profil ou ses travaux ont changé pendant la confirmation.')
     }
     const source = await realpath(input.directory)
     const entries = await Promise.all(packageFiles.map((name) => lstat(join(source, name))))
@@ -174,7 +183,7 @@ export async function startPegolottiSignedInstall(input: {
       }),
       { flag: 'wx' }
     )
-    input.journal.authorize(scope, id, {
+    await input.journal.authorize(scope, id, {
       profileId: scope.profileId,
       processId: process.pid,
       instanceId: maintenanceInstallInstance
@@ -184,8 +193,12 @@ export async function startPegolottiSignedInstall(input: {
     delete env.NODE_OPTIONS
     delete env.NODE_REPL_EXTERNAL_MODULE
     delete env.PEGOLOTTI_INSTALL_PROBE
+    const supervisorExecutable = await isolatedMaintenanceExecutable(supervisorHost.execPath)
+    if (!input.isCurrent() || input.hasActiveWork()) {
+      throw new Error('Le profil ou ses travaux ont changé avant le lancement.')
+    }
     const child = spawnDetachedWithoutInheritance({
-      program: await isolatedMaintenanceExecutable(supervisorHost.execPath),
+      program: supervisorExecutable,
       args: [
         join(process.resourcesPath, 'pegolotti-update', 'maintenance-install-supervisor.cjs'),
         target
@@ -216,6 +229,9 @@ export async function startPegolottiSignedInstall(input: {
         'L’inscription de Pegolotti a changé dans Windows ou une autre instance est ouverte.'
       )
     }
+    if (!input.isCurrent() || input.hasActiveWork()) {
+      throw new Error('Le profil ou ses travaux ont changé avant le redémarrage.')
+    }
     await writeFile(join(target, 'commit.json'), JSON.stringify({ id }), { flag: 'wx' })
     launched = true
     releaseRenderer()
@@ -226,7 +242,14 @@ export async function startPegolottiSignedInstall(input: {
     releaseRenderer?.()
     if (!launched) {
       if (authorized) {
-        input.journal.cancelUnstartedInstall(scope, id)
+        await writeFile(join(target, 'cancelled.json'), JSON.stringify({ id }), {
+          flag: 'wx'
+        }).catch(() => {})
+        try {
+          await input.journal.cancelUnstartedInstall(scope, id)
+        } catch {
+          // Startup reconciles the cancellation marker after profile authority has returned.
+        }
       }
       await Promise.all(
         [...packageFiles, 'plan.json'].map((name) => unlink(join(target, name)).catch(() => {}))

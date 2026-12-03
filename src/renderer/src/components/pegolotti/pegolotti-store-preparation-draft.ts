@@ -1,92 +1,29 @@
-import { useAppStore } from '@/store'
-import type { PegolottiBasketNeed } from '../../../../shared/pegolotti-basket'
-import type { PegolottiBasketDraftState } from '../../../../shared/pegolotti-basket-carts'
 import {
-  PEGOLOTTI_BASKET_MAX_NEEDS,
-  pegolottiBasketDraftSaveSchema,
-  pegolottiBasketNeedSchema
-} from '../../../../shared/pegolotti-basket-draft-edit'
+  projectStorePreparation,
+  storePreparationNeedsByProduct,
+  sameStorePreparationQuantity,
+  storePreparationEditQuantity,
+  storePreparationConflicts,
+  type StorePreparationEdits
+} from './pegolotti-store-preparation-edits'
+import { useAppStore } from '@/store'
+import type { PegolottiBasketDraftState } from '../../../../shared/pegolotti-basket-carts'
+import { pegolottiBasketDraftSaveSchema } from '../../../../shared/pegolotti-basket-draft-edit'
 import type { PegolottiStoreUnit } from '../../../../shared/pegolotti-restaurant-store'
 
 type NativeApi = NonNullable<Window['api']['pegolotti']>
 export type StorePreparationApi = Pick<NativeApi, 'basketDraft' | 'saveBasketDraft'> &
   Partial<Pick<NativeApi, 'onBasketDraftChange'>>
 type SavedDraft = Awaited<ReturnType<StorePreparationApi['saveBasketDraft']>>
-type NeedQuantity = Pick<PegolottiBasketNeed, 'quantity'> & { packQuantity?: number }
-type Edit = {
-  value: string
-  unit: PegolottiStoreUnit
-  packQuantity?: number
-  original: NeedQuantity
-}
-type Edits = ReadonlyMap<string, Edit>
 type ErrorKind = 'load' | 'save' | 'conflict'
 type Snapshot = {
   draft?: PegolottiBasketDraftState
-  edits: Edits
+  edits: StorePreparationEdits
   saving: boolean
-  error?: ErrorKind
+  errorKind?: ErrorKind
 }
 
-const quantitySchema = pegolottiBasketNeedSchema.shape.quantity
 const saveDelayMs = 180
-
-function needsByProduct(draft: PegolottiBasketDraftState) {
-  return new Map(draft.needs.map((need) => [need.productId, need]))
-}
-
-function sameQuantity(a: NeedQuantity | undefined, b: NeedQuantity): boolean {
-  return (a?.quantity ?? 0) === b.quantity && a?.packQuantity === b.packQuantity
-}
-
-function editedQuantity(edit: Edit): NeedQuantity {
-  const quantity = Number(edit.value)
-  return { quantity, packQuantity: quantity === 0 ? undefined : edit.packQuantity }
-}
-
-function conflicts(draft: PegolottiBasketDraftState, edits: Edits): string[] {
-  const known = needsByProduct(draft)
-  return [...edits].flatMap(([id, edit]) => {
-    const need = known.get(id)
-    return !sameQuantity(need, edit.original) && !sameQuantity(need, editedQuantity(edit))
-      ? [id]
-      : []
-  })
-}
-
-export function projectStorePreparation(draft: Snapshot['draft'], edits: Edits) {
-  const needs = new Map<string, PegolottiBasketNeed>(
-    draft?.needs.map((need) => [need.productId, need])
-  )
-  const invalid = new Set<string>()
-  for (const [productId, { value, unit, packQuantity }] of edits) {
-    const quantity = Number(value)
-    if (quantity === 0) {
-      needs.delete(productId)
-    } else if (
-      !quantitySchema.safeParse(quantity).success ||
-      (unit === 'piece' && !Number.isInteger(quantity))
-    ) {
-      invalid.add(productId)
-    } else {
-      const previous = needs.get(productId)
-      const maximumQuantity =
-        previous && previous.maximumQuantity !== previous.quantity
-          ? Math.max(quantity, previous.maximumQuantity)
-          : quantity
-      const need = { ...previous, productId, quantity, maximumQuantity, packQuantity }
-      if (packQuantity === undefined) {
-        delete need.packQuantity
-      }
-      needs.set(productId, need)
-    }
-  }
-  return {
-    needs: [...needs.values()],
-    invalid,
-    tooMany: needs.size > PEGOLOTTI_BASKET_MAX_NEEDS
-  }
-}
 
 export class StorePreparationDraft {
   private snapshot: Snapshot = { edits: new Map(), saving: false }
@@ -138,7 +75,7 @@ export class StorePreparationDraft {
       if (!this.write) {
         this.readVersion += 1
       }
-      if (!this.snapshot.error) {
+      if (!this.snapshot.errorKind) {
         void this.save()
       }
     }
@@ -155,20 +92,22 @@ export class StorePreparationDraft {
         return false
       }
       const edits = new Map(this.snapshot.edits)
-      if (resolveConflict && this.snapshot.error === 'conflict') {
-        for (const id of conflicts(draft, edits)) {
+      if (resolveConflict && this.snapshot.errorKind === 'conflict') {
+        for (const id of storePreparationConflicts(draft, edits)) {
           edits.delete(id)
         }
       }
       this.set({
         draft,
         edits,
-        ...(resolveConflict || !this.snapshot.draft ? { error: undefined } : {})
+        ...(resolveConflict || !this.snapshot.draft ? { errorKind: undefined } : {})
       })
       return true
     } catch {
       if (this.current() && version === this.readVersion && !this.snapshot.draft) {
-        this.set({ error: 'load' })
+        this.set({
+          errorKind: 'load'
+        })
       }
       return false
     }
@@ -188,22 +127,22 @@ export class StorePreparationDraft {
     unit: PegolottiStoreUnit,
     packQuantity?: number
   ): void => {
-    const { draft, edits, error } = this.snapshot
+    const { draft, edits, errorKind } = this.snapshot
     if (!draft || !this.current()) {
       return
     }
     const existing = edits.get(productId)
     const saved = draft.needs.find((need) => need.productId === productId)
-    const original = (error !== 'conflict' ? existing?.original : undefined) ??
+    const original = (errorKind !== 'conflict' ? existing?.original : undefined) ??
       saved ?? { quantity: 0 }
     const edit = { value, unit, packQuantity, original }
     const next = new Map(edits)
-    if (!this.write && sameQuantity(saved, editedQuantity(edit))) {
+    if (!this.write && sameStorePreparationQuantity(saved, storePreparationEditQuantity(edit))) {
       next.delete(productId)
     } else {
       next.set(productId, edit)
     }
-    this.set({ edits: next, ...(next.size ? {} : { error: undefined }) })
+    this.set({ edits: next, ...(next.size ? {} : { errorKind: undefined }) })
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.save(), saveDelayMs)
   }
@@ -255,34 +194,40 @@ export class StorePreparationDraft {
       if (!saved || !this.current()) {
         return false
       }
-      const known = needsByProduct(saved)
+      const known = storePreparationNeedsByProduct(saved)
       const remaining = new Map(this.snapshot.edits)
       for (const [id, edit] of edits) {
         const updated = remaining.get(id)
         const need = known.get(id)
-        if (updated === edit || (updated && sameQuantity(need, editedQuantity(updated)))) {
+        if (
+          updated === edit ||
+          (updated && sameStorePreparationQuantity(need, storePreparationEditQuantity(updated)))
+        ) {
           remaining.delete(id)
         } else if (updated) {
           remaining.set(id, { ...updated, original: need ?? { quantity: 0 } })
         }
       }
       this.readVersion += 1
-      this.set({ draft: saved, edits: remaining, error: undefined })
+      this.set({ draft: saved, edits: remaining, errorKind: undefined })
     }
     return this.current()
   }
 
   private async persistBatch(
     draft: PegolottiBasketDraftState,
-    edits: Edits,
+    edits: StorePreparationEdits,
     allowRebase = true
   ): Promise<PegolottiBasketDraftState | undefined> {
     const { needs, invalid, tooMany } = projectStorePreparation(draft, edits)
     if (invalid.size || tooMany) {
       return
     }
-    if (conflicts(draft, edits).length) {
-      this.set({ draft, error: 'conflict' })
+    if (storePreparationConflicts(draft, edits).length) {
+      this.set({
+        draft,
+        errorKind: 'conflict'
+      })
       return
     }
     const request = pegolottiBasketDraftSaveSchema.safeParse({
@@ -291,7 +236,9 @@ export class StorePreparationDraft {
       needs
     })
     if (!request.success) {
-      this.set({ error: 'save' })
+      this.set({
+        errorKind: 'save'
+      })
       return
     }
     try {
@@ -307,7 +254,9 @@ export class StorePreparationDraft {
         return this.persistBatch(latest, edits, false)
       }
       if (this.current()) {
-        this.set({ error: 'save' })
+        this.set({
+          errorKind: 'save'
+        })
       }
     }
     return undefined

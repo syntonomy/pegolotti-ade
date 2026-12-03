@@ -5,12 +5,14 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useAppStore } from '@/store'
 import type { PegolottiRestaurantMenuImportCard } from '../../../../../shared/pegolotti-restaurant-menu'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function NativeChatPegolottiRestaurantMenuCard({
   result
 }: {
   result: PegolottiRestaurantMenuImportCard
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const { profileId, previewId, itemCount, coverage, kept } = result
   const current = useAppStore(
     (state) => state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching
@@ -45,13 +47,16 @@ export function NativeChatPegolottiRestaurantMenuCard({
           <p className="text-sm font-medium wrap-anywhere">{result.restaurantName}</p>
           <p className="text-xs text-muted-foreground">
             {kept
-              ? 'Carte existante conservée'
+              ? t('pegolotti.menu.a25d0565ead8', 'Existing menu preserved')
               : `${dishes} ${action}${itemCount === 1 ? '' : 's'}`}
-            {!kept && coverage === 'partial' && ' · Carte partielle'}
+            {!kept && coverage === 'partial' && t('pegolotti.menu.7115c6fd3c78', ' · Partial menu')}
           </p>
           {status === 'error' && (
             <p role="alert" className="mt-1 text-xs text-destructive">
-              L’aperçu n’a pas pu être enregistré. Relance l’import dans Ma carte.
+              {t(
+                'pegolotti.menu.93f0a6fb3a84',
+                'The preview could not be saved. Restart the import in My Menu.'
+              )}
             </p>
           )}
         </div>
@@ -62,10 +67,10 @@ export function NativeChatPegolottiRestaurantMenuCard({
           disabled={status === 'saving'}
         >
           {saved
-            ? 'Ouvrir Ma carte'
+            ? t('pegolotti.menu.60faf7c5ba60', 'Open My Menu')
             : status === 'saving'
-              ? 'Enregistrement…'
-              : 'Enregistrer la carte'}
+              ? t('pegolotti.menu.587e36ef08e5', 'Saving…')
+              : t('pegolotti.menu.9f8753cf6ee3', 'Save menu')}
         </Button>
       </CardContent>
     </Card>

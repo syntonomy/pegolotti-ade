@@ -19,6 +19,7 @@ import {
   sshRepoConnectRun,
   sshRepoStateRead
 } from '../../new-workspace/creation/mobile-workspace-source-operations'
+import { translate } from '../../i18n/mobile-i18n'
 
 export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsModel) {
   const {
@@ -70,7 +71,10 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
       setWorkspaceSshState({
         targetId: workspaceCreateTargetConnectionId,
         status: 'error',
-        error: err instanceof Error ? err.message : 'Failed to connect to SSH repository.',
+        error:
+          err instanceof Error
+            ? err.message
+            : translate('mobile.tasks.0cb5ead8a107', 'Failed to connect to SSH repository.'),
         reconnectAttempt: 0
       })
     } finally {

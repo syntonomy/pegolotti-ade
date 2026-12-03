@@ -3,12 +3,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { firstWindowsPathEnvKey, isNativeExecutable } from '../launch/cli-runtime-pairing-inputs'
 import { getFnmDefaultAliasDirectories } from './fnm-default-alias-dirs'
 import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
-import {
-  isRunnableCommand,
-  runCliFsReadsAsync,
-  runCliFsReadsSync,
-  type CliFsReads
-} from './cli-fs-reads'
+import { runCliFsReadsAsync, runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
 
 export type ResolveCommandOptions = {
@@ -189,24 +184,33 @@ export function resolveCliCommand(
 }
 
 /** Resolve a literal override without falling back to an unverified command name. */
-export function resolveExecutableCommand(
+export function* executableCommandLookup(
   command: string,
   options: ResolveCommandOptions = {}
-): string | null {
+): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
   const expanded =
     command.startsWith('~/') || command.startsWith('~\\')
       ? join(options.homePath ?? homedir(), command.slice(2))
       : command
   if (isAbsolute(expanded)) {
-    return isRunnableCommand(platform, expanded) ? expanded : null
+    return (yield { kind: 'runnable', platform, path: expanded }) ? expanded : null
   }
   // Relative paths depend on the workspace, which a session-less catalog cannot name.
   if (expanded.includes('/') || expanded.includes('\\')) {
     return null
   }
-  const resolved = resolveCliCommand(expanded, options)
-  return isAbsolute(resolved) && isRunnableCommand(platform, resolved) ? resolved : null
+  const resolved = yield* cliCommandLookup(expanded, options)
+  return isAbsolute(resolved) && (yield { kind: 'runnable', platform, path: resolved })
+    ? resolved
+    : null
+}
+
+export function resolveExecutableCommand(
+  command: string,
+  options: ResolveCommandOptions = {}
+): string | null {
+  return runCliFsReadsSync(executableCommandLookup(command, options))
 }
 
 function* cliCommandsLookup(

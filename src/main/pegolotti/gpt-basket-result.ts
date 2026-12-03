@@ -44,7 +44,8 @@ export function displayDispatchQuantity(
     case 'l':
     case 'piece':
       return { quantity, unit }
-    default:
+    case 'm':
+    case 'sale_unit':
       return null
   }
 }

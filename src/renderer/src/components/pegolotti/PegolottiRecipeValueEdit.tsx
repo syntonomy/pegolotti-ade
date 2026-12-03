@@ -13,6 +13,7 @@ import type {
   PegolottiRecipeArchiveUnit,
   PegolottiRecipeEdit
 } from '../../../../shared/pegolotti-recipe-archive'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Unit = Exclude<PegolottiRecipeArchiveUnit, 'unknown'>
 export type RecipeValue =
@@ -35,6 +36,7 @@ export function PegolottiRecipeValueEdit({
   disabled: boolean
   onSave: (change: RecipeValue) => Promise<boolean>
 }): React.JSX.Element {
+  const t = useTranslate()
   const inputId = useId()
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')
@@ -51,7 +53,13 @@ export function PegolottiRecipeValueEdit({
         size="xs"
         variant="outline"
         disabled={disabled}
-        aria-label={ingredient?.name ? `Modifier la quantité de ${ingredient.name}` : undefined}
+        aria-label={
+          ingredient?.name
+            ? t('pegolotti.menu.0d04769ba8de', 'Edit quantity for {{value0}}', {
+                value0: ingredient.name
+              })
+            : undefined
+        }
         onClick={() => {
           setAmount(String(value ?? ''))
           setUnit(ingredient?.unit === 'unknown' ? undefined : ingredient?.unit)
@@ -61,9 +69,9 @@ export function PegolottiRecipeValueEdit({
       >
         {ingredient
           ? value === null
-            ? 'Renseigner la quantité'
-            : 'Modifier la quantité'
-          : 'Modifier les portions'}
+            ? t('pegolotti.menu.256dd1083979', 'Enter quantity')
+            : t('pegolotti.menu.b31b51d41a35', 'Edit quantity')
+          : t('pegolotti.menu.df00d937de36', 'Edit portions')}
       </Button>
     )
   }
@@ -88,7 +96,9 @@ export function PegolottiRecipeValueEdit({
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">
           <Label htmlFor={inputId}>
-            {ingredient ? 'Quantité dans la fiche' : 'Portions de la fiche'}
+            {ingredient
+              ? t('pegolotti.menu.04d947fc60d3', 'Quantity in the sheet')
+              : t('pegolotti.menu.64d375f61ddf', 'Sheet portions')}
           </Label>
           <Input
             id={inputId}
@@ -104,14 +114,14 @@ export function PegolottiRecipeValueEdit({
         </div>
         {ingredient?.unit === 'unknown' && (
           <div className="space-y-1">
-            <Label htmlFor={`${inputId}-unit`}>Unité</Label>
+            <Label htmlFor={`${inputId}-unit`}>{t('pegolotti.menu.7cc97d65bc77', 'Unit')}</Label>
             <Select
               value={unit ?? ''}
               onValueChange={(next) => setUnit(next as Unit)}
               disabled={disabled}
             >
               <SelectTrigger id={`${inputId}-unit`} size="sm" className="min-w-24">
-                <SelectValue placeholder="Choisir" />
+                <SelectValue placeholder={t('pegolotti.menu.bfcd4e99e7bb', 'Choose')} />
               </SelectTrigger>
               <SelectContent>
                 {Object.entries(units).map(([key, label]) => (
@@ -124,7 +134,7 @@ export function PegolottiRecipeValueEdit({
           </div>
         )}
         <Button type="submit" size="sm" disabled={disabled || !actionable}>
-          Confirmer
+          {t('pegolotti.menu.ebf867e572f8', 'Confirm')}
         </Button>
         <Button
           type="button"
@@ -133,12 +143,12 @@ export function PegolottiRecipeValueEdit({
           disabled={disabled}
           onClick={() => setOpen(false)}
         >
-          Annuler
+          {t('pegolotti.menu.ed16599b6b00', 'Cancel')}
         </Button>
       </div>
       {failed && (
         <p role="alert" className="text-muted-foreground">
-          La valeur est indisponible. Réessaie.
+          {t('pegolotti.menu.208d9a7954e6', 'The value is unavailable. Try again.')}
         </p>
       )}
     </form>

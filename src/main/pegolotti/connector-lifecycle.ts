@@ -1,3 +1,4 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import type {
   PegolottiArchiveConnectorRequest,
   PegolottiArchiveConnectorResult,
@@ -9,13 +10,13 @@ import type {
 import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { Store } from '../persistence/loading-store/store'
 import { generateId } from '../runtime/orchestration/db/generated-id'
-import type { PegolottiConnectorActivationStore } from './connector-activation-store'
+import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import {
   connectorScheduleIsBusy,
   connectorSchedules,
   pauseConnectorSchedules
 } from './connector-native-schedules'
-import { archivedConnectorIdentity } from './connector-retirement'
+import { archivedConnectorIdentity } from './archived-supplier-adapter'
 import { runPegolottiConnectorRecipe } from './connector-recipe'
 import type { followSupplierConnectorDeployments } from './supplier-connector-deployments'
 
@@ -24,13 +25,13 @@ type Deployment = Pick<
   'canArchive' | 'retire'
 >
 
-export function readConnectorLifecycle(
-  registry: PegolottiConnectorActivationStore,
+export async function readConnectorLifecycle(
+  registry: AwaitableDatabaseMethods<Omit<PegolottiConnectorActivationStore, 'revision'>>,
   { supplierId }: PegolottiConnectorLifecycleScope
-): PegolottiConnectorLifecycle | null {
-  const active = registry.activeDelivery(supplierId)
+): Promise<PegolottiConnectorLifecycle | null> {
+  const active = await registry.activeDelivery(supplierId)
   if (active) {
-    const previous = registry.previousDelivery(active)
+    const previous = await registry.previousDelivery(active)
     return {
       status: 'active',
       version: {
@@ -41,12 +42,12 @@ export function readConnectorLifecycle(
       ...(previous && { previous: { dispatchId: previous.dispatchId, commit: previous.commit } })
     }
   }
-  const archived = registry.archived().find(({ id }) => id === supplierId)
+  const archived = (await registry.archived()).find(({ id }) => id === supplierId)
   return archived ? { status: 'archived', origin: archived.origin } : null
 }
 
 export async function restoreActiveConnector(
-  registry: PegolottiConnectorActivationStore,
+  registry: AwaitableDatabaseMethods<Omit<PegolottiConnectorActivationStore, 'revision'>>,
   store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
   deployment: Pick<ReturnType<typeof followSupplierConnectorDeployments>, 'canArchive' | 'refresh'>,
   request: PegolottiRestoreConnectorRequest,
@@ -54,7 +55,7 @@ export async function restoreActiveConnector(
   isUpdatingSchedule: () => boolean
 ): Promise<PegolottiRestoreConnectorResult> {
   const { supplierId, dispatchId, commit, revision, previousDispatchId } = request
-  const active = registry.activeDelivery(supplierId)
+  const active = await registry.activeDelivery(supplierId)
   if (
     !isCurrent() ||
     !active ||
@@ -64,7 +65,7 @@ export async function restoreActiveConnector(
   ) {
     return 'changed'
   }
-  const previous = registry.previousDelivery(active)
+  const previous = await registry.previousDelivery(active)
   if (previous?.dispatchId !== previousDispatchId) {
     return 'changed'
   }
@@ -90,7 +91,7 @@ export async function restoreActiveConnector(
   if (busy()) {
     return 'busy'
   }
-  const result = registry.complete(
+  const result = await registry.complete(
     {
       taskId: previous.taskId,
       dispatchId: generateId('ctx'),
@@ -103,12 +104,12 @@ export async function restoreActiveConnector(
   if (result.status !== 'activated') {
     return 'changed'
   }
-  deployment.refresh()
+  await deployment.refresh()
   return 'restored'
 }
 
 export async function archiveActiveConnector(
-  registry: PegolottiConnectorActivationStore,
+  registry: AwaitableDatabaseMethods<Omit<PegolottiConnectorActivationStore, 'revision'>>,
   store: Store,
   deployment: Deployment,
   request: PegolottiArchiveConnectorRequest,
@@ -116,7 +117,7 @@ export async function archiveActiveConnector(
   onScheduleChange: () => void
 ): Promise<PegolottiArchiveConnectorResult> {
   const { supplierId, dispatchId, commit, revision } = request
-  const active = registry.activeDelivery(supplierId)
+  const active = await registry.activeDelivery(supplierId)
   const historical = active && archivedConnectorIdentity(active.manifest)
   if (
     !active ||
@@ -139,15 +140,15 @@ export async function archiveActiveConnector(
     return 'busy'
   }
   if (
-    !registry.archiveOrigin(
+    !(await registry.archiveOrigin(
       historical.origin,
       request,
       schedules.filter(({ enabled }) => enabled).map(({ id }) => id)
-    )
+    ))
   ) {
     return 'changed'
   }
-  deployment.retire(supplierId, historical.adapter)
+  await deployment.retire(supplierId, historical.adapter)
   if (pauseConnectorSchedules(store, [supplierId])) {
     onScheduleChange()
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false }).catch(() => {

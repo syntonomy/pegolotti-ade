@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
 import { pegolottiProductProposalOffers } from '../bots/pegolotti-product-proposals'
-import { supplierOrderCatalogueInsufficientEvidenceSchema } from '../pegolotti/supplier-order-catalogue-case-results'
+import { supplierOrderCatalogueInsufficientEvidenceSchema } from '../pegolotti/supplier-order-catalogue-case-result-contract'
 import type { SupplierOrderCatalogueCaseRef } from '../pegolotti/supplier-order-catalogue-cases'
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/)

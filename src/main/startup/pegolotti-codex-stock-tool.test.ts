@@ -18,7 +18,7 @@ vi.mock('./pegolotti-codex-principal-origin', () => ({
 vi.mock('./pegolotti-commercial-extension-access', () => ({
   requirePegolottiCommercialAccess: fixtures.access
 }))
-vi.mock('./pegolotti-ipc', () => ({ getPegolottiServiceForProfile: fixtures.service }))
+vi.mock('./pegolotti-profile-service', () => ({ getPegolottiServiceForProfile: fixtures.service }))
 vi.mock('./pegolotti-assistant-provisioning', () => ({ prepareStocksAssistant: fixtures.prepare }))
 vi.mock('../bots/bot-chat-session', () => ({
   runtimeBotChats: () => ({ ensure: fixtures.ensure })

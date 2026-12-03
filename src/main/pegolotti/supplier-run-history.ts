@@ -88,3 +88,19 @@ export function recoverInterruptedSupplierRuns(
   }
   db.exec('COMMIT')
 }
+
+export function supplierRunHistoryReader(
+  withDatabase: <T>(operation: (db: Database) => T) => T,
+  supplierIds: () => readonly PegolottiSupplierId[]
+) {
+  return {
+    runHistory: (supplierId: PegolottiSupplierId, limit: number) =>
+      withDatabase((db) => listSupplierRuns(db, supplierId, limit)),
+    run: (supplierId: PegolottiSupplierId, runId: string) =>
+      withDatabase((db) => readSupplierRun(db, supplierId, runId)),
+    readSupplierAutomation: (identity: SupplierIdentity, limit: number) =>
+      withDatabase((db) => readSupplierAutomationState(db, identity, limit)),
+    recoverInterrupted: (active: ReadonlySet<PegolottiSupplierId>): void =>
+      withDatabase((db) => recoverInterruptedSupplierRuns(db, supplierIds(), active))
+  }
+}

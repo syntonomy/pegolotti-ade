@@ -4,7 +4,7 @@ import {
   type ConnectorRequestRevisions
 } from './connector-request-selection'
 
-it('opens a new attempt when the user corrects the entry URL of a failed portal', () => {
+it('opens a new attempt when the user corrects the entry URL of a failed portal', async () => {
   const taskId = 'task_e30a42047d91'
   const db = {
     getTask: (id: string) =>
@@ -24,7 +24,7 @@ it('opens a new attempt when the user corrects the entry URL of a failed portal'
   const store: ConnectorRequestRevisions = { revisionForOrigin: () => 0, read: () => null }
 
   expect(
-    nextConnectorRequestTask(
+    await nextConnectorRequestTask(
       runtime,
       'https://supplier.example',
       'run_demo',
@@ -33,7 +33,7 @@ it('opens a new attempt when the user corrects the entry URL of a failed portal'
     )
   ).toEqual({ id: 'task_b2eee59031ff', revision: 1 })
   expect(
-    nextConnectorRequestTask(
+    await nextConnectorRequestTask(
       runtime,
       'https://supplier.example',
       'run_demo',

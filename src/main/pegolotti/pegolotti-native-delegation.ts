@@ -8,10 +8,8 @@ import { TaskCreateParams } from '../../shared/rpc-contract/orchestration/orches
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { OrchestrationSessionCaller } from '../runtime/orchestration/addressing/orchestration-caller-identity'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
-import { runLifecycleWriteTransaction } from '../runtime/orchestration/db/lifecycle-write-transaction-runner'
 import type { DispatchContextRow, TaskRow } from '../runtime/orchestration/db/orchestration-records'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
-import { taskCreateAccess } from '../runtime/rpc/methods/orchestration/access/run-access-rules'
 import { chatTaskOperationId } from '../runtime/rpc/methods/orchestration/chat-task-delivery'
 import { createOrchestrationTask } from '../runtime/rpc/methods/orchestration/messaging/create-orchestration-task'
 import { createBoundRun } from '../runtime/rpc/methods/orchestration/runs/runs'
@@ -21,7 +19,7 @@ export type PegolottiNativeDelegationScope = {
   runtime: OrcaRuntimeService
   profileId: string
   isCurrentProfile: () => boolean
-  recordAssignment?: (assignment: PegolottiNativeDelegationAssignment) => void
+  recordAssignment?: (assignment: PegolottiNativeDelegationAssignment) => void | Promise<void>
 }
 
 export type PegolottiNativeDelegationAssignment = {
@@ -98,37 +96,28 @@ function prepareTask(
   caller: OrchestrationSessionCaller,
   taskId: string,
   marker: string,
-  action: DelegationTask
+  action: DelegationTask,
+  assertCurrent: () => void
 ): TaskRow {
   const db = runtime.getOrchestrationDb()
   const existing = db.getTask(taskId)
-  if (existing) {
-    if (
-      !existing.spec.startsWith(`${marker}\n`) ||
-      !db.getCoordinatedRun(caller, existing.run_id)
-    ) {
-      throw new OrchestrationError('request_mismatch', 'Cette demande référence une autre tâche.')
-    }
-    return existing
-  }
-  const run =
-    db.getCurrentRunForCoordinator(caller) ??
-    createBoundRun(runtime, caller, caller.address, action.objective)
+  const runId =
+    existing?.run_id ??
+    (
+      db.getCurrentRunForCoordinator(caller) ??
+      createBoundRun(runtime, caller, caller.address, action.objective)
+    ).id
   const ctx = { runtime, orchestrationCaller: caller }
   const params = TaskCreateParams.parse({
     spec: [marker, ...action.instructions].join('\n'),
     taskTitle: action.title,
     callerTerminalHandle: caller.address,
-    run: run.id
+    run: runId
   })
-  return runLifecycleWriteTransaction(db.db, 'pegolotti_native_delegation', () =>
-    createOrchestrationTask(
-      params,
-      ctx,
-      taskCreateAccess({ params, ctx, caller: caller.address }),
-      taskId
-    )
-  )
+  return createOrchestrationTask(params, ctx, {
+    stableTask: { id: taskId, specPrefix: marker },
+    assertCurrent
+  })
 }
 
 export async function delegatePegolottiNativeTask(
@@ -186,7 +175,14 @@ export async function delegatePegolottiNativeTask(
   validate()
   const key = digest([action.key, scope.profileId, source.sessionId, request.requestId])
   const marker = `${action.marker} · ${digest([key, action.subject, recipient.id, to.orcaSessionId])}`
-  const task = prepareTask(runtime, request.caller, `task_${key.slice(0, 12)}`, marker, action)
+  const task = prepareTask(
+    runtime,
+    request.caller,
+    `task_${key.slice(0, 12)}`,
+    marker,
+    action,
+    validate
+  )
   const db = runtime.getOrchestrationDb()
   const receipt = (): PegolottiNativeDelegationReceipt => {
     const saved = db.getTask(task.id)
@@ -210,7 +206,9 @@ export async function delegatePegolottiNativeTask(
       recipientSessionId: target.sessionId
     }
   }
-  const record = (value: PegolottiNativeDelegationReceipt): PegolottiNativeDelegationReceipt => {
+  const record = async (
+    value: PegolottiNativeDelegationReceipt
+  ): Promise<PegolottiNativeDelegationReceipt> => {
     if (!scope.recordAssignment || !value.dispatchId) {
       return value
     }
@@ -218,7 +216,8 @@ export async function delegatePegolottiNativeTask(
     if (!dispatch || dispatch.task_id !== task.id || dispatch.run_id !== task.run_id) {
       throw new Error('L’affectation native de la tâche a changé.')
     }
-    scope.recordAssignment({
+    validate()
+    await scope.recordAssignment({
       profileId: scope.profileId,
       runId: task.run_id,
       taskId: task.id,
@@ -233,6 +232,7 @@ export async function delegatePegolottiNativeTask(
       recipientSessionId: target.sessionId,
       recipientWorktreeId: target.record.location.workspaceId
     })
+    validate()
     return value
   }
   const prior = receipt()

@@ -39,8 +39,9 @@ export async function bootstrapPegolottiCommercialExtensions(
       }
     }
   }
+  const extensions = await readPegolottiCommercialExtensions(plugins, launchRoot)
   const verified = new Map(
-    (await readPegolottiCommercialExtensions(plugins, launchRoot))
+    extensions
       .filter(({ status }) => status === 'pending' || status === 'active')
       .map(({ pluginKey, verifiedFingerprint }) => [pluginKey, verifiedFingerprint])
   )

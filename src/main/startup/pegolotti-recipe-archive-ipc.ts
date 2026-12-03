@@ -34,7 +34,7 @@ import {
   type RecipeArchiveAccess,
   type RecipeProfileAccess
 } from '../pegolotti/recipe-profile-archive'
-import { localRecipeBinding } from '../pegolotti/restaurant-recipe-edits'
+import { localRecipeBinding } from '../pegolotti/restaurant-recipe-identity'
 import { recipeConfirmationIssues } from '../pegolotti/gpt-recipe-need-preview'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
@@ -51,10 +51,14 @@ const editRequest = z.discriminatedUnion('kind', [
 ])
 const confirmRequest = pegolottiRecipeConfirmNeedsInput.extend({ profileId })
 
-function withStoreLinks(recipe: HistoricalRecipe, binding: string, service: PegolottiService) {
+async function withStoreLinks(
+  recipe: HistoricalRecipe,
+  binding: string,
+  service: PegolottiService
+) {
   return {
     ...recipe,
-    storeLinks: service.basketDraft.recipeNeedBindings.read(binding, recipe),
+    storeLinks: await service.basketDraft.recipeNeedBindings.read(binding, recipe),
     ...(recipe.kind === 'recipe' &&
       recipe.recipeStatus === 'draft' && {
         confirmationIssues: recipeConfirmationIssues(recipe)
@@ -113,17 +117,20 @@ export function registerPegolottiRecipeArchiveIpc(
   })
   ipcMain.handle('pegolotti:recipeArchive:create', (event, input: unknown) => {
     const request = pegolottiCreateRecipeSchema.parse(input)
-    return withProfile(event, request.profileId, ({ service, matchesProfile, assertAccess }) =>
-      withStoreLinks(
-        service.basketDraft.recipeEdits.create(request, () => {
-          assertAccess()
-          if (!matchesProfile()) {
-            throw new Error('Le profil Pegolotti a changé.')
-          }
-        }),
-        localRecipeBinding,
-        service
-      )
+    return withProfile(
+      event,
+      request.profileId,
+      async ({ service, matchesProfile, assertAccess }) =>
+        withStoreLinks(
+          await service.basketDraft.recipeEdits.create(request, () => {
+            assertAccess()
+            if (!matchesProfile()) {
+              throw new Error('Le profil Pegolotti a changé.')
+            }
+          }),
+          localRecipeBinding,
+          service
+        )
     )
   })
   ipcMain.handle('pegolotti:recipeArchive:stageImport', (event, input: unknown) => {
@@ -150,9 +157,9 @@ export function registerPegolottiRecipeArchiveIpc(
       event,
       request.profileId,
       request.target,
-      (_recipe, binding, { service, assertCurrent }, original) =>
+      async (_recipe, binding, { service, assertCurrent }, original) =>
         withStoreLinks(
-          service.basketDraft.recipeEdits.save(binding, original, request, assertCurrent),
+          await service.basketDraft.recipeEdits.save(binding, original, request, assertCurrent),
           binding,
           service
         )

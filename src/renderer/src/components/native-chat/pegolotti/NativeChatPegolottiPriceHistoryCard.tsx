@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { useAppStore } from '@/store'
 import type { PegolottiPriceDocument } from '../../../../../shared/pegolotti'
 import type { PegolottiSupplierChatResult } from '../../../../../shared/pegolotti-supplier-chat'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function NativeChatPegolottiPriceHistoryCard({
   result,
@@ -22,6 +23,7 @@ export function NativeChatPegolottiPriceHistoryCard({
   result: Extract<PegolottiSupplierChatResult, { kind: 'price-history' | 'document-price-history' }>
   api: Pick<NonNullable<Window['api']['pegolotti']>, 'readInvoicePdf'> & InvoiceVersionsApi
 }): React.JSX.Element {
+  const t = useTranslate()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const invoiceActions = usePegolottiInvoiceOpening(api)
   const { supplierId, supplierName } = result
@@ -138,12 +140,16 @@ export function NativeChatPegolottiPriceHistoryCard({
           ))}
         </dl>
         {points.length === 1 && (
-          <p className="text-xs text-muted-foreground">Aucun relevé antérieur comparable.</p>
+          <p className="text-xs text-muted-foreground">
+            {t('pegolotti.prices.4007e0670205', 'No comparable earlier collection.')}
+          </p>
         )}
         {portalPrice?.incompatible && (
           <p className="text-xs text-muted-foreground">
-            Des relevés antérieurs diffèrent par leur format, leur variante, leur unité ou leur base
-            fiscale.
+            {t(
+              'pegolotti.prices.3de0e6771d59',
+              'Earlier collections differ in format, variant, unit or tax basis.'
+            )}
           </p>
         )}
         {invoiceActions.invoiceError && (
@@ -153,14 +159,15 @@ export function NativeChatPegolottiPriceHistoryCard({
         )}
         {points.length > 1 && profileId && (
           <Button size="xs" variant="ghost" onClick={openProof}>
-            Voir dans Suivi des prix <ArrowRight aria-hidden="true" />
+            {t('pegolotti.prices.331aab5a1b09', 'View in Price Tracking')}{' '}
+            <ArrowRight aria-hidden="true" />
           </Button>
         )}
       </CardContent>
       {source === 'invoice' && (
         <PegolottiInvoicePreview
           invoice={preview}
-          title={previewTitle ?? 'Facture PDF'}
+          title={previewTitle ?? t('pegolotti.prices.c046371dffc8', 'Invoice PDF')}
           api={api}
           onClose={invoiceActions.closeInvoicePreview}
           onRestoreFocus={invoiceActions.restoreInvoiceFocus}

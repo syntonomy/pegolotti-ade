@@ -1,4 +1,4 @@
-import { isSupplierPdf, SUPPLIER_PDF_MAX_BYTES } from './supplier-invoice-file'
+import { isSupplierPdf, SUPPLIER_PDF_MAX_BYTES } from './supplier-invoice-pdf'
 
 export async function readSupplierPortalPdf(
   response: Response,

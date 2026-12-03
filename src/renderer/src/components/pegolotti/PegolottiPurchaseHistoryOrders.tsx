@@ -1,17 +1,8 @@
-import {
-  ArrowUpRight,
-  ChevronDown,
-  ChevronRight,
-  Equal,
-  Package,
-  Search,
-  Shuffle,
-  Star,
-  Tag
-} from 'lucide-react'
+import { PurchaseReferenceMarkers, PurchaseOrderLines } from './PegolottiPurchaseOrderLines'
+import { ArrowUpRight, ChevronDown, ChevronRight, Search } from 'lucide-react'
 import { Fragment, useId, useState } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
-import { Badge } from '@/components/ui/badge'
+
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -20,138 +11,23 @@ import {
   pegolottiSupplierName,
   type PegolottiSupplierDirectoryEntry
 } from '../../../../shared/pegolotti'
-import type {
-  PegolottiPurchaseEvidence,
-  PegolottiPurchaseEvidenceLine
-} from '../../../../shared/pegolotti-purchase-statistics'
+import type { PegolottiPurchaseEvidence } from '../../../../shared/pegolotti-purchase-statistics'
 import {
   pegolottiRecordSearch,
   pegolottiRecordWithinDates
 } from '../../../../shared/pegolotti-price-record-filters'
-import {
-  PEGOLOTTI_STORE_RELATIONSHIP_LABELS,
-  type PegolottiStoreUnit
-} from '../../../../shared/pegolotti-restaurant-store'
+import type { PegolottiStoreUnit } from '../../../../shared/pegolotti-restaurant-store'
 import {
   formatPegolottiAmount,
   formatPegolottiDate,
-  formatPegolottiDateRange,
-  formatPegolottiUnitPrice
+  formatPegolottiDateRange
 } from './pegolotti-format'
-import {
-  formatPurchaseQuantity,
-  purchaseOrderCount,
-  purchaseQuantities
-} from './pegolotti-purchase-history-format'
+import { formatPurchaseQuantity, purchaseOrderCount } from './pegolotti-purchase-history-format'
 import type { PurchaseHistoryBucketSelection } from './pegolotti-purchase-history-series'
 
+import { useTranslate } from '@/i18n/use-translate'
+
 const pageSize = 20
-const referenceMarkers = {
-  default: { icon: Star, label: 'Par défaut à l’achat' },
-  identique: { icon: Equal, label: PEGOLOTTI_STORE_RELATIONSHIP_LABELS.identique },
-  autre_conditionnement: {
-    icon: Package,
-    label: PEGOLOTTI_STORE_RELATIONSHIP_LABELS.autre_conditionnement
-  },
-  alternative: { icon: Shuffle, label: PEGOLOTTI_STORE_RELATIONSHIP_LABELS.alternative }
-}
-
-function PurchaseReferenceMarkers({ line }: { line: PegolottiPurchaseEvidenceLine }) {
-  const marker = line.referenceRelation ? referenceMarkers[line.referenceRelation] : undefined
-  const Icon = marker?.icon
-  return (
-    <div className="flex flex-wrap gap-1 empty:hidden">
-      {marker && Icon && (
-        <Badge variant="outline">
-          <Icon aria-hidden="true" /> {marker.label}
-        </Badge>
-      )}
-      {line.promotion && (
-        <Badge variant="secondary">
-          <Tag aria-hidden="true" /> Promo
-        </Badge>
-      )}
-    </div>
-  )
-}
-
-function PurchaseOrderLines({
-  order,
-  unit,
-  suppliers
-}: {
-  order: PegolottiPurchaseEvidence
-  unit: PegolottiStoreUnit
-  suppliers: readonly PegolottiSupplierDirectoryEntry[]
-}) {
-  return (
-    <ul aria-label="Lignes documentées de la commande" className="divide-y divide-border">
-      {order.lines?.map((line) => (
-        <li
-          key={line.lineNumber}
-          className="grid gap-2 py-2 sm:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]"
-        >
-          <div className="min-w-0">
-            <p className="font-medium wrap-anywhere">{line.name}</p>
-            <p className="text-xs text-muted-foreground">
-              {[
-                line.reference && `Réf. ${line.reference}`,
-                line.printedPackQuantity && `Colisage imprimé ${line.printedPackQuantity}`
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-            {line.defaultReference && (
-              <p className="mt-1 text-xs text-muted-foreground wrap-anywhere">
-                <span className="font-medium">Référence par défaut à l’achat</span>
-                <br />
-                {[
-                  line.defaultReference.name,
-                  pegolottiSupplierName(line.defaultReference.supplierId, suppliers),
-                  line.defaultReference.reference && `Réf. ${line.defaultReference.reference}`
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            )}
-          </div>
-          <div className="tabular-nums">
-            <p className="text-xs text-muted-foreground">Quantité documentée</p>
-            <p>
-              {line.orderedQuantity === null
-                ? '—'
-                : purchaseQuantities.format(line.orderedQuantity)}
-            </p>
-            {line.orderedQuantity !== null && (
-              <p className="text-xs text-muted-foreground">
-                {line.billingUnit || 'Unité non libellée'}
-              </p>
-            )}
-            {line.storeQuantity !== null && (
-              <p className="text-xs text-muted-foreground">
-                Magasin · {formatPurchaseQuantity(line.storeQuantity, unit)}
-              </p>
-            )}
-          </div>
-          <div className="tabular-nums">
-            <p className="text-xs text-muted-foreground">Prix unitaire du document</p>
-            <p>
-              {line.unitPriceMicros === null
-                ? '—'
-                : [formatPegolottiUnitPrice(line.unitPriceMicros), line.taxBasis]
-                    .filter(Boolean)
-                    .join(' ')}
-            </p>
-          </div>
-          <div className="tabular-nums">
-            <p className="text-xs text-muted-foreground">Montant HT</p>
-            <p>{line.amountHtCents === null ? '—' : formatPegolottiAmount(line.amountHtCents)}</p>
-          </div>
-        </li>
-      ))}
-    </ul>
-  )
-}
 
 export function PegolottiPurchaseHistoryOrders({
   orders,
@@ -168,6 +44,7 @@ export function PegolottiPurchaseHistoryOrders({
   bucket: PurchaseHistoryBucketSelection | null
   onClearBucket: () => void
 }) {
+  const t = useTranslate()
   const [query, setQuery] = useState('')
   const [opened, setOpened] = useState<string | null>(null)
   const searchId = useId()
@@ -186,11 +63,14 @@ export function PegolottiPurchaseHistoryOrders({
   const visible = results.slice(0, visibleCount)
 
   return (
-    <section className="min-w-0 space-y-3" aria-label="Commandes de l’article">
+    <section
+      className="min-w-0 space-y-3"
+      aria-label={t('pegolotti.orders.d1594fc903a3', 'Item orders')}
+    >
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="min-w-0 space-y-1.5 sm:max-w-sm sm:flex-1">
           <Label htmlFor={searchId} className="text-xs text-muted-foreground">
-            Rechercher une commande
+            {t('pegolotti.orders.73504ac585ae', 'Search for an order')}
           </Label>
           <div className="relative">
             <Search
@@ -200,7 +80,7 @@ export function PegolottiPurchaseHistoryOrders({
             <Input
               id={searchId}
               type="search"
-              placeholder="Commande, référence ou libellé"
+              placeholder={t('pegolotti.orders.e4fca08811e9', 'Order, reference or description')}
               className="pl-9"
               value={query}
               onChange={(event) => {
@@ -221,7 +101,7 @@ export function PegolottiPurchaseHistoryOrders({
                 setVisibleCount(pageSize)
               }}
             >
-              Toute la période choisie
+              {t('pegolotti.orders.3617cce79e27', 'Entire selected period')}
             </Button>
           </div>
         )}
@@ -232,28 +112,34 @@ export function PegolottiPurchaseHistoryOrders({
             <p className="font-medium">{purchaseOrderCount(results.length)}</p>
             {visible.some((order) => order.lines?.some((line) => !line.defaultReference)) && (
               <p className="text-xs text-muted-foreground">
-                Référence par défaut de l’époque inconnue pour certaines commandes.
+                {t(
+                  'pegolotti.orders.afe7578c2189',
+                  'The default purchase reference at the time is unknown for some orders.'
+                )}
               </p>
             )}
           </div>
           <div className="scrollbar-sleek overflow-x-auto rounded-lg border border-border">
-            <table aria-label="Commandes de l’article" className="w-full text-left text-sm">
+            <table
+              aria-label={t('pegolotti.orders.d1594fc903a3', 'Item orders')}
+              className="w-full text-left text-sm"
+            >
               <thead className="bg-muted text-xs text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-medium">
-                    Date
+                    {t('pegolotti.orders.bc8eb4dacb3d', 'Date')}
                   </th>
                   <th scope="col" className="px-3 py-2 font-medium">
-                    Fournisseur et référence
+                    {t('pegolotti.orders.5dc96eac63ca', 'Supplier and reference')}
                   </th>
                   <th scope="col" className="px-3 py-2 font-medium">
-                    Commande
+                    {t('pegolotti.orders.37ba2e342f13', 'Order')}
                   </th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">
-                    Quantité magasin
+                    {t('pegolotti.orders.624df7ee5b06', 'Store quantity')}
                   </th>
                   <th scope="col" className="px-3 py-2 text-right font-medium whitespace-nowrap">
-                    Montant HT
+                    {t('pegolotti.orders.37f1a32cab32', 'Amount excluding tax')}
                   </th>
                 </tr>
               </thead>
@@ -270,7 +156,7 @@ export function PegolottiPurchaseHistoryOrders({
                               {formatPegolottiDate(order.date.slice(0, 10))}
                             </time>
                           ) : (
-                            'Date inconnue'
+                            t('pegolotti.orders.2f770b9938aa', 'Unknown date')
                           )}
                         </td>
                         <td className="px-3 py-2">
@@ -278,11 +164,21 @@ export function PegolottiPurchaseHistoryOrders({
                             {pegolottiSupplierName(order.supplierId, suppliers)}
                           </p>
                           {!!order.lines?.length && (
-                            <ul className="mt-1 space-y-1.5" aria-label="Références achetées">
+                            <ul
+                              className="mt-1 space-y-1.5"
+                              aria-label={t(
+                                'pegolotti.orders.5cb3ba627869',
+                                'Purchased references'
+                              )}
+                            >
                               {order.lines.map((line) => (
                                 <li key={line.lineNumber} className="space-y-1">
                                   <p className="text-xs text-muted-foreground wrap-anywhere">
-                                    {line.reference ? `Réf. ${line.reference}` : line.name}
+                                    {line.reference
+                                      ? t('pegolotti.orders.f0e22c7b47bb', 'Ref. {{value0}}', {
+                                          value0: line.reference
+                                        })
+                                      : line.name}
                                   </p>
                                   <PurchaseReferenceMarkers line={line} />
                                 </li>
@@ -310,11 +206,14 @@ export function PegolottiPurchaseHistoryOrders({
                               }
                             }}
                           >
-                            {order.orderReference ?? 'Voir la commande'}
+                            {order.orderReference ??
+                              t('pegolotti.orders.e7534cb3399e', 'View order')}
                             <ArrowUpRight aria-hidden="true" />
                           </Button>
                           {order.orderProvenance === 'reconstructed' && (
-                            <p className="text-xs text-muted-foreground">Reconstituée</p>
+                            <p className="text-xs text-muted-foreground">
+                              {t('pegolotti.orders.a608b402d5d4', 'Reconstructed')}
+                            </p>
                           )}
                           {!!order.lines?.length && (
                             <Button
@@ -326,7 +225,9 @@ export function PegolottiPurchaseHistoryOrders({
                               onClick={() => setOpened(expanded ? null : order.id)}
                             >
                               <Chevron aria-hidden="true" />
-                              {expanded ? 'Masquer les lignes' : 'Afficher les lignes'}
+                              {expanded
+                                ? t('pegolotti.orders.58fc6804b998', 'Hide lines')
+                                : t('pegolotti.orders.a34bdbb7452f', 'Show lines')}
                             </Button>
                           )}
                         </td>
@@ -336,7 +237,9 @@ export function PegolottiPurchaseHistoryOrders({
                             : formatPurchaseQuantity(order.quantity, unit)}
                           {order.quantity !== null &&
                             order.lines?.some((line) => line.storeQuantity === null) && (
-                              <p className="text-xs text-muted-foreground">Partielle</p>
+                              <p className="text-xs text-muted-foreground">
+                                {t('pegolotti.orders.28266c5df9e1', 'Partial')}
+                              </p>
                             )}
                         </td>
                         <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
@@ -345,7 +248,9 @@ export function PegolottiPurchaseHistoryOrders({
                             : formatPegolottiAmount(order.amountHtCents)}
                           {order.amountHtCents !== null &&
                             order.lines?.some((line) => line.amountHtCents === null) && (
-                              <p className="text-xs text-muted-foreground">Partiel</p>
+                              <p className="text-xs text-muted-foreground">
+                                {t('pegolotti.orders.4a9d882f79ca', 'Partial')}
+                              </p>
                             )}
                         </td>
                       </tr>
@@ -369,13 +274,13 @@ export function PegolottiPurchaseHistoryOrders({
               variant="outline"
               onClick={() => setVisibleCount((count) => count + pageSize)}
             >
-              Afficher plus de commandes
+              {t('pegolotti.orders.c73151bb8469', 'Show more orders')}
             </Button>
           )}
         </>
       ) : (
         <p className="text-sm text-muted-foreground">
-          Aucune commande ne correspond à cette sélection.
+          {t('pegolotti.orders.bdb334aa9811', 'No orders match this selection.')}
         </p>
       )}
     </section>

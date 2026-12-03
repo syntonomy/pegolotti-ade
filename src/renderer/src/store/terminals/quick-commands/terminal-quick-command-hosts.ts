@@ -250,7 +250,10 @@ export const createTerminalQuickCommandHostsSlice: StateCreator<
         updateEntry(set, trimmed, (entry) => ({
           commands: entry?.commands ?? [],
           connectionGeneration,
-          error: error instanceof Error ? error.message : 'Failed to load quick commands.',
+          error:
+            error instanceof Error
+              ? error.message
+              : translate('pegolotti.terminal.09eff68fd4f6', 'Failed to load quick commands.'),
           loading: false,
           ready: entry?.ready ?? false,
           supported: entry?.supported ?? null

@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
@@ -7,6 +8,7 @@ import type { PegolottiBasketResult } from '../../../../shared/pegolotti-basket'
 import type { PegolottiSupplierCheckoutResult } from '../../../../shared/pegolotti-catalogue'
 import { PegolottiSupplierCheckoutButton } from './PegolottiSupplierCheckoutButton'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Api = NonNullable<Window['api']['pegolotti']>
 export type PegolottiPreparedCheckoutApi = Partial<
@@ -35,6 +37,7 @@ export function PegolottiPreparedCheckoutActions({
   disabled: boolean
   onBusyChange?: (busy: boolean) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const directory = usePegolottiSupplierDirectory(api)
   const mounted = useMountedRef()
   const busy = useRef(false)
@@ -65,37 +68,43 @@ export function PegolottiPreparedCheckoutActions({
     busy.current = true
     setOpening(supplierId)
     onBusyChange?.(true)
-    try {
-      const current = await readSupplierCart(supplierId)
-      if (!isCurrent() || current.supplierId !== supplierId || !current.proof) {
-        throw new Error('Impossible de vérifier le panier dans ce profil.')
+    return await finishPegolottiAction(
+      async () => {
+        const current = await readSupplierCart(supplierId)
+        if (!isCurrent() || current.supplierId !== supplierId || !current.proof) {
+          throw new Error('Impossible de vérifier le panier dans ce profil.')
+        }
+        const verified = application.confirmed.filter((item) => item.supplierId === supplierId)
+        if (
+          !verified.every(({ supplierProductId, packs }) => {
+            const lines = current.lines.filter((line) => line.productId === supplierProductId)
+            return lines.length === 1 && lines[0]?.quantity === packs
+          })
+        ) {
+          throw new Error(
+            'Le panier fournisseur a changé. Vérifie son contenu dans le catalogue avant de continuer.'
+          )
+        }
+        return await openSupplierCheckout({ profileId, supplierId, proof: current.proof })
+      },
+      () => {
+        busy.current = false
+        if (mounted.current) {
+          setOpening(undefined)
+        }
+        onBusyChange?.(false)
       }
-      const verified = application.confirmed.filter((item) => item.supplierId === supplierId)
-      if (
-        !verified.every(({ supplierProductId, packs }) => {
-          const lines = current.lines.filter((line) => line.productId === supplierProductId)
-          return lines.length === 1 && lines[0]?.quantity === packs
-        })
-      ) {
-        throw new Error(
-          'Le panier fournisseur a changé. Vérifie son contenu dans le catalogue avant de continuer.'
-        )
-      }
-      return await openSupplierCheckout({ profileId, supplierId, proof: current.proof })
-    } finally {
-      busy.current = false
-      if (mounted.current) {
-        setOpening(undefined)
-      }
-      onBusyChange?.(false)
-    }
+    )
   }
 
   if (!readySuppliers.length || !api.openSupplierCheckout || !api.readSupplierCart) {
     return null
   }
   return (
-    <ul className="space-y-2" aria-label="Paiement des paniers fournisseurs">
+    <ul
+      className="space-y-2"
+      aria-label={t('pegolotti.desktop.862edfef0cf6', 'Supplier cart payment')}
+    >
       {readySuppliers.map(({ supplierId, supplierName }) => {
         const name = supplierName ?? pegolottiSupplierName(supplierId, directory)
         const available = directory.some(({ id, checkout }) => id === supplierId && checkout)
@@ -110,7 +119,7 @@ export function PegolottiPreparedCheckoutActions({
               />
             ) : (
               <span className="py-1 text-xs text-muted-foreground">
-                Ouverture du paiement indisponible.
+                {t('pegolotti.desktop.48500771e489', 'Opening payment is unavailable.')}
               </span>
             )}
           </li>

@@ -11,6 +11,7 @@ import { useBots, useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
+import { useTranslate } from '@/i18n/use-translate'
 
 const BotActivityPanel = lazy(() => import('../bots/BotActivityPanel'))
 
@@ -19,16 +20,20 @@ function assistantValue(assistant: BotRef): string {
 }
 
 function DecisionAssistantOption({ assistant }: { assistant: Bot }) {
+  const t = useTranslate()
   const count = useListedBotItemsNeedingOwner(assistant)
   return (
     <SelectItem value={assistantValue(assistant)}>
       {assistant.name}
-      {count ? ` · ${count} à traiter` : ''}
+      {count
+        ? t('pegolotti.desktop.c519d60ad1b2', ' · {{value0}} to process', { value0: count })
+        : ''}
     </SelectItem>
   )
 }
 
 export function PegolottiTeamDecisions({ current }: { current: Bot }) {
+  const t = useTranslate()
   const switching = useAppStore((state) => state.orcaProfileSwitching)
   const bots = useBots(!switching)
   const [selection, setSelection] = useState(() => assistantValue(current))
@@ -46,7 +51,11 @@ export function PegolottiTeamDecisions({ current }: { current: Bot }) {
     <>
       <div className="border-b border-border px-3 pb-3">
         <Select value={selectedKey} onValueChange={setSelection}>
-          <SelectTrigger size="sm" className="w-full" aria-label="Assistant responsable">
+          <SelectTrigger
+            size="sm"
+            className="w-full"
+            aria-label={t('pegolotti.desktop.b2df88175465', 'Responsible assistant')}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="start">

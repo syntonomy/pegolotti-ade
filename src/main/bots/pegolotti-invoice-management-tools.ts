@@ -70,7 +70,7 @@ export function registerPegolottiInvoiceManagementTools(
         if (!invoiceVersions) {
           throw new Error('Les versions de facture sont indisponibles.')
         }
-        const pdf = invoiceVersions.readPdf(fournisseur, facture, version)
+        const pdf = await invoiceVersions.readPdf(fournisseur, facture, version)
         return { facture, version, ...(await readSupplierPdfText(pdf)) }
       })
   )
@@ -88,13 +88,13 @@ export function registerPegolottiInvoiceManagementTools(
     ({ fournisseur, facture, type, recherche = '' }) =>
       read(
         fournisseur,
-        ({ invoiceWorkflow }) =>
-          invoiceWorkflow?.relationTargets?.({
+        async ({ invoiceWorkflow }) =>
+          (await invoiceWorkflow?.relationTargets?.({
             supplierId: fournisseur,
             invoiceId: facture,
             kind: type,
             search: recherche
-          }) ?? null
+          })) ?? null
       )
   )
   server.registerTool(
@@ -108,7 +108,8 @@ export function registerPegolottiInvoiceManagementTools(
     ({ fournisseur, facture }) =>
       read(
         fournisseur,
-        ({ invoiceWorkflow }) => invoiceWorkflow?.documentaryNet?.(fournisseur, facture) ?? null
+        async ({ invoiceWorkflow }) =>
+          (await invoiceWorkflow?.documentaryNet?.(fournisseur, facture)) ?? null
       )
   )
   registerPegolottiDocumentProductProcessingTool(server, read, profileId)
@@ -123,11 +124,11 @@ export function registerPegolottiInvoiceManagementTools(
         annotations: { ...writes, idempotentHint: true }
       },
       ({ fournisseur }) =>
-        read(fournisseur, ({ invoiceWorkflow }, isCurrent) => {
+        read(fournisseur, async ({ invoiceWorkflow }, isCurrent) => {
           if (!isCurrent() || !allowWrites() || !invoiceWorkflow?.resumeAnalysis) {
             throw new Error('La reprise est indisponible.')
           }
-          return { reprise: invoiceWorkflow.resumeAnalysis(fournisseur) }
+          return { reprise: await invoiceWorkflow.resumeAnalysis(fournisseur) }
         })
     )
   }
@@ -153,13 +154,13 @@ export function registerPegolottiDocumentProductProcessingTool(
     ({ fournisseur, document, apres_ligne }) =>
       read(
         fournisseur,
-        ({ orderCatalogueCases }) =>
-          orderCatalogueCases?.invoiceDocuments?.receipt({
+        async ({ orderCatalogueCases }) =>
+          (await orderCatalogueCases?.invoiceDocuments?.receipt({
             profileId,
             supplierId: fournisseur,
             document,
             afterLine: apres_ligne
-          }) ?? null
+          })) ?? null
       )
   )
 }

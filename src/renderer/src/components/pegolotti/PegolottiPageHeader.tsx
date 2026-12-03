@@ -4,6 +4,7 @@ import { Box } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { PegolottiBusinessWorkspace } from './pegolotti-business-workspace'
+import { useTranslate } from '@/i18n/use-translate'
 
 export const PEGOLOTTI_PAGE_COLUMN = 'mx-auto w-full max-w-7xl px-4 @lg:px-8'
 
@@ -37,6 +38,7 @@ export function PegolottiPageHeader({
   compact?: boolean
   children?: ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
   const openWorld = useContext(PegolottiBusinessWorkspace)?.openWorld
   return (
     <header className="shrink-0 border-b border-border bg-card text-card-foreground">
@@ -60,7 +62,7 @@ export function PegolottiPageHeader({
           <div className="flex flex-wrap items-center gap-2">
             {openWorld && (
               <Button type="button" variant="outline" onClick={openWorld}>
-                <Box aria-hidden="true" /> Vue 3D
+                <Box aria-hidden="true" /> {t('pegolotti.desktop.2e189bf6eefe', '3D view')}
               </Button>
             )}
             {children}

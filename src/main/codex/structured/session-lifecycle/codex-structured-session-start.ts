@@ -118,10 +118,15 @@ export async function openCodexStructuredSession(
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
   const toolOrigin = { sessionId, workspaceId: input.identity.workspaceId, fence: input.fence }
-  const resolvedTools =
-    !launch.readOnly && input.identity.hostId === LOCAL_EXECUTION_HOST_ID
-      ? deps.dynamicToolForSession?.(toolOrigin)
-      : undefined
+  const resolvedTools = await waitForPromiseWithSignal(
+    Promise.resolve(
+      !launch.readOnly && input.identity.hostId === LOCAL_EXECUTION_HOST_ID
+        ? deps.dynamicToolForSession?.(toolOrigin)
+        : undefined
+    ),
+    openInput.signal
+  )
+  current()
   const dynamicTools = resolvedTools
     ? 'descriptor' in resolvedTools
       ? [resolvedTools]

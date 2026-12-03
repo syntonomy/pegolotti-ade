@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import type { PegolottiSupplierWorkDetail } from '../../../../shared/pegolotti-supplier-collection-activity'
 import { formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 type CatalogueImport = PegolottiSupplierWorkDetail['catalogue']
 
@@ -28,6 +29,7 @@ function CatalogueDiagnostic({
   profileId: string
   runId?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const [logId, setLogId] = useState<string>()
   const logs = window.api?.pegolotti?.logs
   useEffect(() => {
@@ -64,7 +66,9 @@ function CatalogueDiagnostic({
         }
       }}
     >
-      {logId ? 'Voir le diagnostic' : 'Ouvrir Logs'}
+      {logId
+        ? t('pegolotti.catalogue.cabf38520694', 'View diagnostics')
+        : t('pegolotti.catalogue.348d722044e1', 'Open Logs')}
     </Button>
   )
 }
@@ -80,6 +84,7 @@ export function PegolottiCatalogueImportReceipt({
   profileId: string | null
   onOpenCatalogue: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const partial = catalogue?.status === 'partial'
   const interrupted = catalogue?.status === 'paused' || catalogue?.status === 'failed'
   const issue = partial
@@ -117,12 +122,15 @@ export function PegolottiCatalogueImportReceipt({
       )}
       {retryAt && Number.isFinite(Date.parse(retryAt)) && (
         <p className="text-xs text-muted-foreground">
-          Prochain essai possible le <time dateTime={retryAt}>{formatPegolottiDate(retryAt)}</time>
+          {t('pegolotti.catalogue.252464aadbc0', 'Next possible attempt on')}{' '}
+          <time dateTime={retryAt}>{formatPegolottiDate(retryAt)}</time>
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onOpenCatalogue}>
-          {interrupted ? 'Reprendre dans le catalogue' : 'Ouvrir le catalogue'}
+          {interrupted
+            ? t('pegolotti.catalogue.38f2d5607380', 'Resume in catalogue')
+            : t('pegolotti.catalogue.de8e7abfe11b', 'Open catalogue')}
         </Button>
         {(partial || interrupted) && profileId && window.api?.pegolotti?.logs && (
           <CatalogueDiagnostic

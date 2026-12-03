@@ -31,7 +31,8 @@ export function isVisibleStoreProduct(row: SqliteRow): boolean {
   if (row.mergedInto) {
     return false
   }
-  const projected = typeof row.searchName === 'string' && row.searchName.endsWith(`\u001f${row.id}`)
+  const projected =
+    typeof row.searchName === 'string' && row.searchName.endsWith(`\u001f${String(row.id)}`)
   return !projected || isSupplierMerchandiseLine(String(row.name))
 }
 

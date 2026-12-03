@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -17,6 +18,7 @@ import type {
 import type { PegolottiInvoiceVersionScope } from '../../../../shared/pegolotti-invoice-versions'
 import { formatPegolottiDate } from './pegolotti-format'
 import { PegolottiInvoiceDocumentaryNet } from './PegolottiInvoiceDocumentaryNet'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type InvoiceRelationsApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -54,6 +56,7 @@ export function PegolottiInvoiceRelations({
   onViewTarget: (target: PegolottiInvoiceRelationTarget, hash: string) => Promise<void>
   prefill?: PegolottiInvoiceRelationPlan
 }): React.JSX.Element {
+  const t = useTranslate()
   const credit =
     prefill?.request.kind === 'credit' ||
     documentState === 'credit-to-link' ||
@@ -119,14 +122,19 @@ export function PegolottiInvoiceRelations({
     setReceipt(null)
     setPending(true)
     const request = { ...scope, kind, targetId: target.id, action }
-    try {
-      const proof = await api.previewInvoiceRelation(request)
-      setPlan({ target, request, proof })
-    } catch (error) {
-      setError(relationError(error, 'Ce rattachement n’a pas pu être vérifié.'))
-    } finally {
-      setPending(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const proof = await api.previewInvoiceRelation(request)
+          setPlan({ target, request, proof })
+        } catch (error) {
+          setError(relationError(error, 'Ce rattachement n’a pas pu être vérifié.'))
+        }
+      },
+      () => {
+        setPending(false)
+      }
+    )
   }
 
   async function confirm() {
@@ -135,40 +143,50 @@ export function PegolottiInvoiceRelations({
     }
     setError(null)
     setPending(true)
-    try {
-      const reason = evidence.trim()
-      if (submission.current?.plan !== plan || submission.current.evidence !== reason) {
-        submission.current = { plan, evidence: reason, commandId: createBrowserUuid() }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const reason = evidence.trim()
+          if (submission.current?.plan !== plan || submission.current.evidence !== reason) {
+            submission.current = { plan, evidence: reason, commandId: createBrowserUuid() }
+          }
+          await api.confirmInvoiceRelation({
+            ...plan.request,
+            ...plan.proof,
+            commandId: submission.current.commandId,
+            evidence: reason
+          })
+          setReceipt(
+            plan.request.action === 'withdraw' ? 'Rattachement retiré.' : 'Rattachement enregistré.'
+          )
+          setPlan(null)
+          setEvidence('')
+          setRevision((revision) => revision + 1)
+        } catch (error) {
+          setError(relationError(error, 'Le rattachement n’a pas pu être enregistré.'))
+        }
+      },
+      () => {
+        setPending(false)
       }
-      await api.confirmInvoiceRelation({
-        ...plan.request,
-        ...plan.proof,
-        commandId: submission.current.commandId,
-        evidence: reason
-      })
-      setReceipt(
-        plan.request.action === 'withdraw' ? 'Rattachement retiré.' : 'Rattachement enregistré.'
-      )
-      setPlan(null)
-      setEvidence('')
-      setRevision((revision) => revision + 1)
-    } catch (error) {
-      setError(relationError(error, 'Le rattachement n’a pas pu être enregistré.'))
-    } finally {
-      setPending(false)
-    }
+    )
   }
 
   async function viewProof(plan: PegolottiInvoiceRelationPlan) {
     setError(null)
     setPending(true)
-    try {
-      await onViewTarget(plan.target, plan.proof.target.hash)
-    } catch (error) {
-      setError(relationError(error, 'Le PDF de la pièce liée est indisponible.'))
-    } finally {
-      setPending(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await onViewTarget(plan.target, plan.proof.target.hash)
+        } catch (error) {
+          setError(relationError(error, 'Le PDF de la pièce liée est indisponible.'))
+        }
+      },
+      () => {
+        setPending(false)
+      }
+    )
   }
 
   const Chevron = expanded ? ChevronDown : ChevronRight
@@ -182,12 +200,15 @@ export function PegolottiInvoiceRelations({
         aria-controls={panelId}
         onClick={() => setExpanded(!expanded)}
       >
-        <Chevron aria-hidden="true" /> Pièces liées
+        <Chevron aria-hidden="true" /> {t('pegolotti.invoices.7e41c4b5aad4', 'Linked documents')}
       </Button>
       {expanded && (
         <div className="space-y-3 px-2 py-2" id={panelId}>
           {credit && (
-            <div className="flex flex-wrap gap-2" aria-label="Type de rattachement">
+            <div
+              className="flex flex-wrap gap-2"
+              aria-label={t('pegolotti.invoices.778fa518bf66', 'Association type')}
+            >
               <Button
                 size="sm"
                 variant={kind === 'credit' ? 'secondary' : 'outline'}
@@ -195,7 +216,7 @@ export function PegolottiInvoiceRelations({
                 disabled={pending}
                 onClick={() => changeKind('credit')}
               >
-                Avoir
+                {t('pegolotti.invoices.e0525406c8d7', 'Credit note')}
               </Button>
               <Button
                 size="sm"
@@ -204,21 +225,24 @@ export function PegolottiInvoiceRelations({
                 disabled={pending}
                 onClick={() => changeKind('replacement')}
               >
-                Rectificatif
+                {t('pegolotti.invoices.368f0ec2b4af', 'Correction document')}
               </Button>
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2">
             {targets?.linkedTarget && (
               <>
-                <span className="text-sm">Pièce liée · {targets.linkedTarget.title}</span>
+                <span className="text-sm">
+                  {t('pegolotti.invoices.f8baa9dc9db4', 'Linked document ·')}{' '}
+                  {targets.linkedTarget.title}
+                </span>
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={pending}
                   onClick={() => void review(targets.linkedTarget!, 'withdraw')}
                 >
-                  Retirer le lien
+                  {t('pegolotti.invoices.08d119c1e81a', 'Remove link')}
                 </Button>
               </>
             )}
@@ -226,15 +250,15 @@ export function PegolottiInvoiceRelations({
               <PopoverTrigger asChild>
                 <Button size="sm" variant="outline" disabled={pending}>
                   {kind === 'credit'
-                    ? 'Choisir la facture de l’avoir'
-                    : 'Choisir la pièce remplacée'}
+                    ? t('pegolotti.invoices.ed2a2d9d901a', "Choose the credit note's invoice")
+                    : t('pegolotti.invoices.6b7c0e1d77b1', 'Choose the replaced document')}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-80 p-0" align="start">
                 <Command shouldFilter={false}>
                   <CommandInput
-                    aria-label="Rechercher une pièce"
-                    placeholder="Numéro ou nom du PDF"
+                    aria-label={t('pegolotti.invoices.24de9387c435', 'Search for a document')}
+                    placeholder={t('pegolotti.invoices.8449ad1ef0df', 'PDF number or name')}
                     value={search}
                     onValueChange={(value) => {
                       setSearch(value)
@@ -244,7 +268,9 @@ export function PegolottiInvoiceRelations({
                   <CommandList>
                     {!targets?.items.length ? (
                       <p className="px-3 py-2 text-sm text-muted-foreground">
-                        {targets ? 'Aucune pièce trouvée' : 'Recherche…'}
+                        {targets
+                          ? t('pegolotti.invoices.7a58a84c9775', 'No documents found')
+                          : t('pegolotti.invoices.7110907c0bac', 'Searching…')}
                       </p>
                     ) : (
                       targets.items.map((target) => (
@@ -277,8 +303,10 @@ export function PegolottiInvoiceRelations({
             >
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm">
-                  {plan.request.action === 'withdraw' ? 'Retrait du lien' : 'Rattachement'} ·{' '}
-                  {plan.target.title}
+                  {plan.request.action === 'withdraw'
+                    ? t('pegolotti.invoices.094e9b72dad0', 'Link removal')
+                    : t('pegolotti.invoices.92cffddc9d18', 'Association')}{' '}
+                  · {plan.target.title}
                 </p>
                 <Button
                   type="button"
@@ -287,10 +315,12 @@ export function PegolottiInvoiceRelations({
                   disabled={pending}
                   onClick={() => void viewProof(plan)}
                 >
-                  Voir le PDF de cette pièce
+                  {t('pegolotti.invoices.b8bac246f5e8', 'View PDF for this document')}
                 </Button>
               </div>
-              <Label htmlFor={reasonId}>Motif ou mention sur le PDF</Label>
+              <Label htmlFor={reasonId}>
+                {t('pegolotti.invoices.fef5de86f40f', 'Reason or note on the PDF')}
+              </Label>
               <Textarea
                 id={reasonId}
                 maxLength={2000}
@@ -300,7 +330,9 @@ export function PegolottiInvoiceRelations({
                 onChange={(event) => setEvidence(event.target.value)}
               />
               <Button type="submit" size="sm" disabled={pending || evidence.trim().length < 3}>
-                {plan.request.action === 'withdraw' ? 'Confirmer le retrait' : 'Confirmer le lien'}
+                {plan.request.action === 'withdraw'
+                  ? t('pegolotti.invoices.db5f730f72e8', 'Confirm removal')
+                  : t('pegolotti.invoices.4419ab3f8f2d', 'Confirm link')}
               </Button>
             </form>
           )}

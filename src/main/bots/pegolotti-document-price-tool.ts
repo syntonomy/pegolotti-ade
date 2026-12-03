@@ -28,8 +28,11 @@ export function registerPegolottiDocumentPriceTool(
     ({ fournisseur, ...anchor }) =>
       read(
         fournisseur,
-        (service) => {
-          const movement = service.prices?.documentMovement({ ...anchor, supplierId: fournisseur })
+        async (service) => {
+          const movement = await service.prices?.documentMovement({
+            ...anchor,
+            supplierId: fournisseur
+          })
           if (!movement) {
             return 'Aucune variation comparable établie pour cette ligne.'
           }

@@ -11,6 +11,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { PegolottiStoreProduct } from '../../../../shared/pegolotti-restaurant-store'
 import { restaurantUnitLabels } from './PegolottiStoreSelect'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiStoreArticlePicker({
   listProducts,
@@ -31,6 +32,7 @@ export function PegolottiStoreArticlePicker({
   icon?: LucideIcon
   showUnit?: boolean
 }) {
+  const t = useTranslate()
   const [query, setQuery] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [result, setResult] = useState<{
@@ -82,17 +84,17 @@ export function PegolottiStoreArticlePicker({
         <Command shouldFilter={false}>
           <CommandInput
             aria-label={searchLabel}
-            placeholder="Rechercher un article du magasin"
+            placeholder={t('pegolotti.desktop.8759142411a3', 'Search for a store item')}
             value={query}
             onValueChange={setQuery}
           />
           <CommandList className="max-h-52">
             <CommandEmpty>
               {!current
-                ? 'Chargement des articles…'
+                ? t('pegolotti.desktop.5bdbfaa1bfb7', 'Loading items…')
                 : current.products === null
-                  ? 'Le magasin est momentanément indisponible.'
-                  : 'Aucun article disponible pour cette recherche.'}
+                  ? t('pegolotti.desktop.5c5e58e8545d', 'The store is temporarily unavailable.')
+                  : t('pegolotti.desktop.c381a0de5990', 'No items available for this search.')}
             </CommandEmpty>
             {available.map((product) => (
               <CommandItem

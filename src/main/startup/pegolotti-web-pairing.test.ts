@@ -41,7 +41,7 @@ function readOffer(url: string) {
 
 it('uses the native listener locally and opts into HTTPS only for an explicit destination', async () => {
   vi.stubEnv('PEGOLOTTI_WEB_HTTPS_ORIGIN', 'https://companion.example.test')
-  expect(getPegolottiWebPairingAvailability()).toEqual({ local: true, otherDevice: true })
+  expect(await getPegolottiWebPairingAvailability()).toEqual({ local: true, otherDevice: true })
 
   const local = await createPegolottiWebPairing()
   expect(readOffer(local.url)).toMatchObject({
@@ -73,7 +73,7 @@ it.each([
 ])('refuses to mint another-device credentials for %j', async (origin) => {
   vi.stubEnv('PEGOLOTTI_WEB_ORIGIN', 'https://old-pilot.example.test')
   vi.stubEnv('PEGOLOTTI_WEB_HTTPS_ORIGIN', origin)
-  expect(getPegolottiWebPairingAvailability()).toEqual({ local: true, otherDevice: false })
+  expect(await getPegolottiWebPairingAvailability()).toEqual({ local: true, otherDevice: false })
   await expect(createPegolottiWebPairing('other-device')).rejects.toThrow()
   expect(addDevice).not.toHaveBeenCalled()
 })

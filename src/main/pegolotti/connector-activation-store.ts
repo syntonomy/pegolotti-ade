@@ -1,3 +1,4 @@
+import type Database from '../sqlite/sync-database'
 import { mkdirSync } from 'node:fs'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
@@ -5,7 +6,7 @@ import type {
   PegolottiConnectorRejection
 } from '../../shared/pegolotti-maintenance-validation'
 import type { PegolottiActiveConnectorVersion } from '../../shared/pegolotti-connector-lifecycle'
-import Database from '../sqlite/sync-database'
+import { withPegolottiRequestDatabase } from './database-worker/pegolotti-request-database'
 import {
   connectorDeliveryManifestSchema,
   type ConnectorDeliveryManifest
@@ -69,6 +70,10 @@ export class PegolottiConnectorActivationStore {
 
   constructor(private readonly profileDirectory: string) {
     this.path = connectorRegistryPath(profileDirectory)
+  }
+
+  activated(): ActivatedPegolottiConnector[] {
+    return readActivatedPegolottiConnectors(this.profileDirectory)
   }
 
   read(dispatchId: string): PegolottiConnectorReceipt | null {
@@ -160,72 +165,72 @@ export class PegolottiConnectorActivationStore {
     proof?: ConnectorActivationProof
   ): PegolottiConnectorReceipt {
     mkdirSync(this.profileDirectory, { recursive: true, mode: 0o700 })
-    const db = new Database(this.path, { timeout: 1000 })
-    try {
-      db.exec(connectorActivationSchema)
-      db.exec('BEGIN IMMEDIATE')
-      const prior = readConnectorReceipt(
-        db
-          .prepare('SELECT * FROM pegolottiConnectorDeliveries WHERE dispatchId = ?')
-          .get(candidate.dispatchId)
-      )
-      if (prior) {
-        return prior
-      }
-      const manifest =
-        typeof result === 'string' ? null : connectorDeliveryManifestSchema.parse(result)
-      const active =
-        manifest &&
-        db
-          .prepare(`SELECT dispatchId FROM pegolottiConnectorDeliveries
+    return withPegolottiRequestDatabase(this.path, { timeout: 1000 }, (db) => {
+      try {
+        db.exec(connectorActivationSchema)
+        db.exec('BEGIN IMMEDIATE')
+        const prior = readConnectorReceipt(
+          db
+            .prepare('SELECT * FROM pegolottiConnectorDeliveries WHERE dispatchId = ?')
+            .get(candidate.dispatchId)
+        )
+        if (prior) {
+          return prior
+        }
+        const manifest =
+          typeof result === 'string' ? null : connectorDeliveryManifestSchema.parse(result)
+        const active =
+          manifest &&
+          db
+            .prepare(`SELECT dispatchId FROM pegolottiConnectorDeliveries
             WHERE origin = ? AND status = 'activated'`)
-          .get(manifest.origin)
-      const staleReplacement =
-        candidate.replacesDispatchId && active?.dispatchId !== candidate.replacesDispatchId
-      const reason =
-        typeof result === 'string'
-          ? result
-          : (connectorActivationRejection(result, candidate, proof) ??
-            (staleReplacement
-              ? 'replacement-stale'
-              : active && !candidate.replacesDispatchId
-                ? 'origin-conflict'
-                : null))
-      if (!reason && candidate.replacesDispatchId) {
-        db.prepare(`UPDATE pegolottiConnectorDeliveries SET status = 'archived'
+            .get(manifest.origin)
+        const staleReplacement =
+          candidate.replacesDispatchId && active?.dispatchId !== candidate.replacesDispatchId
+        const reason =
+          typeof result === 'string'
+            ? result
+            : (connectorActivationRejection(result, candidate, proof) ??
+              (staleReplacement
+                ? 'replacement-stale'
+                : active && !candidate.replacesDispatchId
+                  ? 'origin-conflict'
+                  : null))
+        if (!reason && candidate.replacesDispatchId) {
+          db.prepare(`UPDATE pegolottiConnectorDeliveries SET status = 'archived'
           WHERE dispatchId = ? AND status = 'activated'`).run(candidate.replacesDispatchId)
-      }
-      ensureConnectorRecipeProofColumn(db)
-      db.prepare(`INSERT INTO pegolottiConnectorDeliveries
+        }
+        ensureConnectorRecipeProofColumn(db)
+        db.prepare(`INSERT INTO pegolottiConnectorDeliveries
         (dispatchId, taskId, commitHash, status, reason, origin, manifest, recipeProof)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
-        candidate.dispatchId,
-        candidate.taskId,
-        candidate.commit,
-        reason ? 'rejected' : 'activated',
-        reason,
-        reason ? null : manifest!.origin,
-        reason ? null : JSON.stringify(manifest),
-        reason || !proof ? null : JSON.stringify(proof)
-      )
-      if (!reason && candidate.replacesDispatchId) {
-        recordConnectorDocumentRecoveries(
-          db,
           candidate.dispatchId,
-          candidate.replacesDispatchId,
-          candidate.documentRecovery
+          candidate.taskId,
+          candidate.commit,
+          reason ? 'rejected' : 'activated',
+          reason,
+          reason ? null : manifest!.origin,
+          reason ? null : JSON.stringify(manifest),
+          reason || !proof ? null : JSON.stringify(proof)
         )
+        if (!reason && candidate.replacesDispatchId) {
+          recordConnectorDocumentRecoveries(
+            db,
+            candidate.dispatchId,
+            candidate.replacesDispatchId,
+            candidate.documentRecovery
+          )
+        }
+        db.exec('COMMIT')
+        return reason
+          ? { status: 'rejected', reason }
+          : activatedReceipt(manifest!, candidate.commit, proof)
+      } finally {
+        if (db.isTransaction) {
+          db.exec('ROLLBACK')
+        }
       }
-      db.exec('COMMIT')
-      return reason
-        ? { status: 'rejected', reason }
-        : activatedReceipt(manifest!, candidate.commit, proof)
-    } finally {
-      if (db.isTransaction) {
-        db.exec('ROLLBACK')
-      }
-      db.close()
-    }
+    })
   }
 }
 

@@ -28,7 +28,7 @@ function nativeRun(
   return { id, automationId, status } as AutomationRun
 }
 
-it('projects simultaneous native collection work and keeps a METRO slot distinct from its persisted backfill', () => {
+it('projects simultaneous native collection work and keeps a METRO slot distinct from its persisted backfill', async () => {
   const metro: PegolottiMetroInvoiceBackfill = {
     jobId: 'bulk-1',
     status: 'running',
@@ -85,7 +85,7 @@ it('projects simultaneous native collection work and keeps a METRO slot distinct
     )
   }
 
-  expect(readSupplierCollectionActivity(service, store)).toEqual([
+  expect(await readSupplierCollectionActivity(service, store)).toEqual([
     {
       key: 'metro:metro-backfill:bulk-1',
       supplierId: 'metro',
@@ -130,16 +130,18 @@ it('projects simultaneous native collection work and keeps a METRO slot distinct
     }
   ])
   activeMetro = true
-  expect(readSupplierCollectionActivity(service, null)[0]).toMatchObject({ phase: 'running' })
+  expect((await readSupplierCollectionActivity(service, null))[0]).toMatchObject({
+    phase: 'running'
+  })
   metro.status = 'complete'
   metro.saved = 12
-  expect(readSupplierCollectionActivity(service, null)[0]).toMatchObject({
+  expect((await readSupplierCollectionActivity(service, null))[0]).toMatchObject({
     phase: 'complete',
     progress: { count: 12 }
   })
 })
 
-it('projects only the selected supplier’s stored coverage and native schedule facts', () => {
+it('projects only the selected supplier’s stored coverage and native schedule facts', async () => {
   const promotionCheck = {
     status: 'done',
     checkedAt: '2026-11-19T06:00:00.000Z',
@@ -215,7 +217,7 @@ it('projects only the selected supplier’s stored coverage and native schedule 
         ['other-host', [nativeRun('ssh-promo', 'other-host', 'pending')]]
       ])
   }
-  expect(readSupplierWorkDetail(service, store, 'halal-food-service')).toEqual({
+  expect(await readSupplierWorkDetail(service, store, 'halal-food-service')).toEqual({
     supplierId: 'halal-food-service',
     catalogue,
     promotionCheck,
@@ -244,5 +246,5 @@ it('projects only the selected supplier’s stored coverage and native schedule 
       }
     ]
   })
-  expect(readSupplierWorkDetail(service, store, 'metro')).toBeNull()
+  expect(await readSupplierWorkDetail(service, store, 'metro')).toBeNull()
 })

@@ -1,7 +1,8 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import type { SupplierDatabaseRemote } from './database-worker/supplier-storage-client'
 import type { PegolottiBasketNeed } from '../../shared/pegolotti-basket'
 import type { PegolottiStoreUnit } from '../../shared/pegolotti-restaurant-store'
 import { matchesBasketPackQuantity, sameBasketReference } from './basket-required-reference'
-import type { RestaurantStore } from './restaurant-store'
 
 export class PegolottiBasketCalculationError extends Error {}
 
@@ -39,11 +40,11 @@ export function basketPackBlocker(
     : null
 }
 
-export function checkedBasketNeed(
+export async function checkedBasketNeed(
   { productId, quantity, maximumQuantity, packQuantity, requiredReference }: PegolottiBasketNeed,
   store: Pick<RestaurantStore, 'product'>
 ) {
-  const product = store.product(productId)?.product
+  const product = (await store.product(productId))?.product
   if (!product) {
     throw new PegolottiBasketCalculationError('Cet article est indisponible dans Mon magasin.')
   }
@@ -98,3 +99,5 @@ export function requireExistingBasketReferences(
     )
   }
 }
+
+type RestaurantStore = AwaitableDatabaseMethods<SupplierDatabaseRemote<'restaurantStore'>>

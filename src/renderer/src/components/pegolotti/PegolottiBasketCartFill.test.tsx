@@ -8,6 +8,9 @@ import type {
 } from '../../../../shared/pegolotti-basket-carts'
 import { PegolottiBasketCartFill } from './PegolottiBasketCartFill'
 import type { PegolottiPreparedCheckoutApi } from './PegolottiPreparedCheckoutActions'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 afterEach(cleanup)
 
@@ -15,7 +18,7 @@ it('requires each supplier to be checked again when the carts are reread', async
   const scope = { profileId: 'restaurant', planId: '0d9581d2-1db0-497b-bcf4-be252135a096' }
   const confirmation = {
     id: '96afabd7-ac05-4e4d-9e5b-ae95185d8512',
-    expiresAt: Date.now() + 60_000
+    expiresAt: 4_102_444_800_000
   }
   const row = {
     supplierId: 'metro' as const,

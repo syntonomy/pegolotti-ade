@@ -27,6 +27,7 @@ it('serves browser-only pages from the correct supplier and leaves portal links 
     { id: 'demo-grossiste', name: 'Demo', orderSource: 'portal', description: '' }
   ])
   try {
+    await service.ready
     const db = new Database(join(root, 'suppliers.sqlite3'))
     try {
       const order: SupplierOrder = {

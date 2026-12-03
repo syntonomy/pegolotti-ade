@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
@@ -78,20 +79,25 @@ export function usePegolottiInvoiceVersions(
       mounted.current && request === documentRequest.current && profileIsCurrent(scope)
     setOpening(true)
     setDocumentFailed(false)
-    try {
-      const content = await readInvoiceVersionPdf({ ...scope, versionId: document.id })
-      if (isCurrent()) {
-        setVersion({ document, content })
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const content = await readInvoiceVersionPdf({ ...scope, versionId: document.id })
+          if (isCurrent()) {
+            setVersion({ document, content })
+          }
+        } catch {
+          if (isCurrent()) {
+            setDocumentFailed(true)
+          }
+        }
+      },
+      () => {
+        if (isCurrent()) {
+          setOpening(false)
+        }
       }
-    } catch {
-      if (isCurrent()) {
-        setDocumentFailed(true)
-      }
-    } finally {
-      if (isCurrent()) {
-        setOpening(false)
-      }
-    }
+    )
   }
 
   const nextBefore = page?.nextBefore

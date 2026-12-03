@@ -7,6 +7,8 @@ import { useAppStore } from '@/store'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import type { PegolottiLog } from '../../../../shared/pegolotti-logs'
 import { formatPegolottiDate } from './pegolotti-format'
+import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 type NextAction = {
   text?: string
@@ -15,23 +17,43 @@ type NextAction = {
 
 function recordLink(
   operation: PegolottiLog['operation'],
-  supplierId: PegolottiLiveSupplierId
+  supplierId: PegolottiLiveSupplierId,
+  t: Translate = translate
 ): NextAction['link'] {
   switch (operation) {
     case 'catalogue':
-      return { label: 'Voir le catalogue', target: { destination: 'catalogue', supplierId } }
+      return {
+        label: t('pegolotti.desktop.5d8f90f1d990', 'View catalogue'),
+        target: { destination: 'catalogue', supplierId }
+      }
     case 'orders':
-      return { label: 'Voir les commandes', target: { destination: 'orders', supplierId } }
+      return {
+        label: t('pegolotti.desktop.e19019a3a2bd', 'View orders'),
+        target: { destination: 'orders', supplierId }
+      }
     case 'invoice-list':
     case 'invoice-analysis':
     case 'invoice-download':
-      return { label: 'Voir les factures', target: { destination: 'invoices', supplierId } }
-    default:
-      return { label: 'Voir le fournisseur', target: { destination: 'suppliers', supplierId } }
+      return {
+        label: t('pegolotti.desktop.67763a5fc8c3', 'View invoices'),
+        target: { destination: 'invoices', supplierId }
+      }
+    case 'connection':
+    case 'promotions':
+    case 'collection':
+    case 'startup':
+      return {
+        label: t('pegolotti.desktop.34c6645f059d', 'View supplier'),
+        target: { destination: 'suppliers', supplierId }
+      }
   }
 }
 
-function nextAction(log: PegolottiLog, profileId: string): NextAction | null {
+function nextAction(
+  log: PegolottiLog,
+  profileId: string,
+  t: Translate = translate
+): NextAction | null {
   const { supplierId, lastInvoiceId } = log
   if (!supplierId) {
     return null
@@ -41,12 +63,12 @@ function nextAction(log: PegolottiLog, profileId: string): NextAction | null {
       if (log.operation === 'catalogue') {
         return {
           link: {
-            label: 'Voir le dernier import',
+            label: t('pegolotti.desktop.85f23a04090c', 'View latest import'),
             target: { destination: 'suppliers', supplierId, importsFocus: { profileId } }
           }
         }
       }
-      return { link: recordLink(log.operation, supplierId) }
+      return { link: recordLink(log.operation, supplierId, t) }
     case 'login-required':
     case 'portal-access-denied':
       return {
@@ -55,7 +77,7 @@ function nextAction(log: PegolottiLog, profileId: string): NextAction | null {
             ? 'Reconnecte le compte fournisseur pour reprendre le relevé.'
             : 'Vérifie que ton compte fournisseur a accès à cette opération.',
         link: {
-          label: 'Ouvrir la connexion fournisseur',
+          label: t('pegolotti.desktop.4e80e2afcbab', 'Open supplier connection'),
           target: { destination: 'suppliers', supplierId }
         }
       }
@@ -76,7 +98,7 @@ function nextAction(log: PegolottiLog, profileId: string): NextAction | null {
         text: 'Relis la facture pour vérifier les lignes extraites.',
         link: lastInvoiceId
           ? {
-              label: 'Relire le PDF concerné',
+              label: t('pegolotti.desktop.5861476d7fb5', 'Review relevant PDF'),
               target: {
                 destination: 'invoices',
                 supplierId,
@@ -84,7 +106,7 @@ function nextAction(log: PegolottiLog, profileId: string): NextAction | null {
               }
             }
           : {
-              label: 'Voir les factures du fournisseur',
+              label: t('pegolotti.desktop.b41c292e709b', 'View supplier invoices'),
               target: { destination: 'invoices', supplierId }
             }
       }
@@ -95,16 +117,20 @@ function nextAction(log: PegolottiLog, profileId: string): NextAction | null {
             ? 'Consulte la tâche de l’Agent Connecteurs pour suivre la réparation.'
             : 'Consulte le diagnostic du connecteur.'
       }
-    default:
-      return { link: recordLink(log.operation, supplierId) }
+    case 'product-unavailable':
+    case 'operation-failed':
+    case 'pagination-inconsistent':
+    case 'startup-failed':
+      return { link: recordLink(log.operation, supplierId, t) }
   }
 }
 
 export function PegolottiLogNextAction({ log }: { log: PegolottiLog }): React.JSX.Element | null {
+  const t = useTranslate()
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
-  const action = profileId && nextAction(log, profileId)
+  const action = profileId && nextAction(log, profileId, t)
   if (!action) {
     return null
   }

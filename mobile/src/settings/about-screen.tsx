@@ -49,7 +49,7 @@ export default function AboutScreen({
     <SettingsScreen title={t('settings.aboutScreen.title', 'About')} onBack={onBack}>
       <View style={styles.brand}>
         <PegolottiLogo size={28} />
-        <Text style={styles.brandName}>Pegolotti ADE</Text>
+        <Text style={styles.brandName}>{t('common.productName', 'Pegolotti ADE')}</Text>
         <Text style={styles.brandSub}>
           {t('settings.aboutScreen.tagline', 'Mobile companion for your restaurant')}
         </Text>

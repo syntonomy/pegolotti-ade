@@ -31,7 +31,7 @@ export async function confirmBasketDraftReference(
     )
   }
   const packQuantity = next.packQuantity ?? previous?.packQuantity
-  checkedBasketNeed({ ...next, packQuantity }, restaurantStore)
+  await checkedBasketNeed({ ...next, packQuantity }, restaurantStore)
   const requiredReference = await confirmCurrentStoreReference(
     referenceSelection,
     next,

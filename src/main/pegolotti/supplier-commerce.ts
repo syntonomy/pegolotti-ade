@@ -1,5 +1,11 @@
-import { createHash } from 'node:crypto'
-import { setTimeout as delay } from 'node:timers/promises'
+import { scanSupplierCatalogue } from './supplier-catalogue-import'
+import type {
+  SupplierStorageClient,
+  SupplierDatabaseRemote
+} from './database-worker/supplier-storage-client'
+import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-evidence'
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import { withoutPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiCatalogueFilters,
@@ -7,20 +13,17 @@ import type {
   PegolottiCatalogueProduct,
   PegolottiCatalogueState
 } from '../../shared/pegolotti-catalogue'
-import type { SupplierCatalogueProducts } from './supplier-catalogue-products'
+
 import type { PegolottiCatalogueLiveOffer } from '../../shared/pegolotti-catalogue-live-offer'
 import { checkSupplierCatalogueLiveOffer } from './supplier-catalogue-live-offer'
-import { supplierCatalogueState } from './supplier-catalogue-state'
-import type { SupplierPromotionStorage } from './supplier-promotion-storage'
+import { supplierCatalogueState } from './supplier-catalogue-view'
+
 import { SupplierPromotions } from './supplier-promotions'
-import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
+import type { SupplierAdapter } from './supplier-adapter'
 import { readSupplierDispatchOffers } from './gpt-dispatch-offers'
 import type { PegolottiLogReporter } from './pegolotti-logs'
-import { SupplierPaginationError, supplierFailureLog } from './supplier-failure-log'
 import { SupplierCarts } from './supplier-carts'
 
-const pageSpacingMs = 750
-const maxCataloguePages = 20_000
 export class SupplierCommerce {
   private readonly importing = new Map<PegolottiLiveSupplierId, AbortController>()
   private readonly checkingOffers = new Set<PegolottiLiveSupplierId>()
@@ -42,7 +45,9 @@ export class SupplierCommerce {
     private readonly report?: PegolottiLogReporter,
     promotionStorage?: SupplierPromotionStorage,
     collectionRunning?: (id: PegolottiLiveSupplierId) => boolean,
-    private readonly boundAccount?: (id: PegolottiLiveSupplierId) => string | undefined
+    private readonly boundAccount?: (
+      id: PegolottiLiveSupplierId
+    ) => string | undefined | Promise<string | undefined>
   ) {
     this.carts = new SupplierCarts(
       products,
@@ -69,6 +74,8 @@ export class SupplierCommerce {
     }
   }
 
+  readonly supportsCart = (id: PegolottiLiveSupplierId): boolean => Boolean(this.adapter(id).cart)
+
   readonly catalogueRunning = (id: PegolottiLiveSupplierId) => this.importing.has(id)
   readonly isBusy = (id: PegolottiLiveSupplierId): boolean =>
     this.catalogueRunning(id) ||
@@ -87,7 +94,7 @@ export class SupplierCommerce {
     }
   }
 
-  readonly state = (supplierId: PegolottiLiveSupplierId): PegolottiCatalogueState =>
+  readonly state = (supplierId: PegolottiLiveSupplierId): Promise<PegolottiCatalogueState> =>
     supplierCatalogueState(
       supplierId,
       this.adapter(supplierId),
@@ -99,24 +106,30 @@ export class SupplierCommerce {
   readonly catalogueImportActivity = (id: PegolottiLiveSupplierId) =>
     this.products.importProgress(id, this.adapter(id), this.importing.has(id))
 
-  list(
+  async list(
     supplierId: PegolottiLiveSupplierId,
     query: string,
     offset: number,
     limit: number,
     productId?: string,
     filters?: PegolottiCatalogueFilters
-  ): PegolottiCataloguePage {
-    const state = this.state(supplierId)
+  ): Promise<PegolottiCataloguePage> {
+    const state = await this.state(supplierId)
     if (productId !== undefined) {
-      const product = this.product(supplierId, productId)
+      const product = await this.product(supplierId, productId)
       return { state, products: product ? [product] : [], total: product ? 1 : 0 }
     }
     const promotional =
       filters?.promotionHistory || (filters?.promotionOnly && state.promotionCheck?.lastSuccessAt)
         ? this.promotions?.observations
         : undefined
-    const page = (promotional ?? this.products).list(supplierId, query, offset, limit, filters)
+    const page = await (promotional ?? this.products).list(
+      supplierId,
+      query,
+      offset,
+      limit,
+      filters
+    )
     return { state, ...page }
   }
 
@@ -138,9 +151,9 @@ export class SupplierCommerce {
   async checkLiveOffer(
     supplierId: PegolottiLiveSupplierId,
     productId: string,
-    isActive: () => boolean
+    isActive: () => boolean | Promise<boolean>
   ): Promise<PegolottiCatalogueLiveOffer> {
-    if (!isActive()) {
+    if (!(await isActive())) {
       return { status: 'changed' }
     }
     if (this.checkingOffers.has(supplierId) || this.isBusy(supplierId)) {
@@ -165,7 +178,7 @@ export class SupplierCommerce {
   readonly readDispatchOffers = (
     supplierId: PegolottiLiveSupplierId,
     products: readonly PegolottiCatalogueProduct[],
-    isActive: () => boolean
+    isActive: () => boolean | Promise<boolean>
   ) => {
     const adapter = this.adapter(supplierId)
     return readSupplierDispatchOffers(
@@ -173,14 +186,14 @@ export class SupplierCommerce {
       products,
       () => this.account(adapter),
       this.products,
-      () => isActive() && this.adapter(supplierId) === adapter
+      async () => (await isActive()) && this.adapter(supplierId) === adapter
     )
   }
 
-  beginImport(
+  async beginImport(
     supplierId: PegolottiLiveSupplierId,
     verifiedAccount?: string
-  ): PegolottiCatalogueState {
+  ): Promise<PegolottiCatalogueState> {
     const supplier = this.adapter(supplierId)
     if (!supplier.catalogue || !supplier.verifyAccount) {
       throw new Error('La collecte de ce catalogue est indisponible.')
@@ -189,30 +202,47 @@ export class SupplierCommerce {
       throw new Error('Le relevé des promotions de ce fournisseur est déjà en cours.')
     }
     if (!this.importing.has(supplierId)) {
-      const checkpoint = this.products.begin(supplierId, supplier.catalogueSourceVersion)
       const controller = new AbortController()
       this.importing.set(supplierId, controller)
       this.onChange?.(supplierId)
-      void this.scan(
-        supplierId,
-        supplier,
-        supplier.catalogue,
-        checkpoint,
-        controller.signal,
-        verifiedAccount
-      )
-        .finally(() => {
-          this.importing.delete(supplierId)
-          this.onChange?.(supplierId)
+      try {
+        const checkpoint = await this.products.begin(supplierId, supplier.catalogueSourceVersion)
+        const catalogue = supplier.catalogue
+        withoutPegolottiDatabaseAuthority(() => {
+          void scanSupplierCatalogue({
+            supplierId,
+            supplier,
+            catalogue,
+            checkpoint,
+            signal: controller.signal,
+            verifiedAccount,
+            products: this.products,
+            account: this.account,
+            state: this.state,
+            onChange: this.onChange,
+            report: this.report
+          })
+            .finally(() => {
+              this.importing.delete(supplierId)
+              this.onChange?.(supplierId)
+            })
+            .catch(() =>
+              console.warn('[pegolotti] Impossible de conserver le résultat du catalogue.')
+            )
         })
-        .catch(() => console.warn('[pegolotti] Impossible de conserver le résultat du catalogue.'))
+      } catch (error) {
+        this.importing.delete(supplierId)
+        this.onChange?.(supplierId)
+        throw error
+      }
     }
+
     return this.state(supplierId)
   }
 
-  beginFirstImport(supplier: SupplierAdapter, verifiedAccount?: string): void {
+  async beginFirstImport(supplier: SupplierAdapter, verifiedAccount?: string): Promise<void> {
     if (supplier.catalogue && isPegolottiLiveSupplierId(supplier.id)) {
-      const current = this.state(supplier.id)
+      const current = await this.state(supplier.id)
       const legacyPartial =
         current.status === 'partial' &&
         !current.partialReason &&
@@ -221,12 +251,12 @@ export class SupplierCommerce {
             current.expectedCount > 0 &&
             current.inspectedCount === current.expectedCount))
       if (current.status === 'idle' || current.status === 'paused' || legacyPartial) {
-        this.beginImport(supplier.id, verifiedAccount)
+        await this.beginImport(supplier.id, verifiedAccount)
       }
     }
   }
 
-  refreshStock(supplier: SupplierAdapter, accountKey: string): void {
+  async refreshStock(supplier: SupplierAdapter, accountKey: string): Promise<void> {
     const { id } = supplier
     if (
       supplier.catalogue &&
@@ -235,88 +265,19 @@ export class SupplierCommerce {
       this.adapter(id) === supplier &&
       !this.isBusy(id) &&
       !this.checkingOffers.has(id) &&
-      this.products.canRefreshStock(id, accountKey, supplier.catalogueSourceVersion ?? 0)
+      (await this.products.canRefreshStock(id, accountKey, supplier.catalogueSourceVersion ?? 0))
     ) {
-      this.beginImport(id, accountKey)
-    }
-  }
-
-  private async scan(
-    supplierId: PegolottiLiveSupplierId,
-    supplier: SupplierAdapter,
-    catalogue: NonNullable<SupplierAdapter['catalogue']>,
-    checkpoint: { scanId: string; cursor: string | null },
-    signal: AbortSignal,
-    verifiedAccount?: string
-  ): Promise<void> {
-    const { scanId } = checkpoint
-    let cursor = checkpoint.cursor
-    const visited = new Set<string>()
-    const cursorHash = (value: string) => createHash('sha256').update(value).digest('base64url')
-    try {
-      const key = verifiedAccount ?? (await this.account(supplier))
-      const sources = this.products.sourceStatus(supplierId, key)
-      for (let pageNumber = 0; pageNumber < maxCataloguePages; pageNumber += 1) {
-        signal.throwIfAborted()
-        if (cursor !== null) {
-          visited.add(cursorHash(cursor))
-        }
-        const page = await catalogue(key, cursor, sources)
-        signal.throwIfAborted()
-        if (page.nextCursor !== null && visited.has(cursorHash(page.nextCursor))) {
-          throw new SupplierPaginationError('Le portail répète la même page du catalogue.')
-        }
-        this.products.commitPage(supplierId, scanId, page, key, supplier.catalogueStockPublished)
-        if (page.missingProducts) {
-          this.report?.({
-            code: 'product-unavailable',
-            operation: 'catalogue',
-            supplierId,
-            runId: scanId,
-            occurrences: page.missingProducts
-          })
-        }
-        this.onChange?.(supplierId)
-        cursor = page.nextCursor
-        if (cursor === null) {
-          const result = this.state(supplierId)
-          if (result.status === 'partial') {
-            this.report?.({
-              code:
-                result.partialReason === 'unrecognized-format'
-                  ? 'incompatible-response'
-                  : 'partial-coverage',
-              operation: 'catalogue',
-              supplierId,
-              runId: scanId
-            })
-          }
-          return
-        }
-        await delay(pageSpacingMs, undefined, { signal })
-      }
-      throw new Error('Le relevé a atteint sa limite de pages. Relancez-le pour reprendre.')
-    } catch (error) {
-      const diagnostic = signal.aborted ? undefined : supplierFailureLog(error)
-      this.products.mark(
-        supplierId,
-        scanId,
-        signal.aborted ? 'paused' : 'failed',
-        signal.aborted
-          ? null
-          : error instanceof SupplierLoginRequired
-            ? error.message
-            : 'La lecture du catalogue a été interrompue. Tu peux reprendre l’import.',
-        diagnostic
-      )
-      if (diagnostic) {
-        this.report?.({
-          ...diagnostic,
-          operation: 'catalogue',
-          supplierId,
-          runId: scanId
-        })
-      }
+      await this.beginImport(id, accountKey)
     }
   }
 }
+
+export type SupplierCatalogueProducts = AwaitableDatabaseMethods<
+  Omit<SupplierStorageClient['catalogueProducts'], 'sourceStatus'>
+> & {
+  sourceStatus(
+    supplierId: PegolottiLiveSupplierId,
+    accountKey: string
+  ): SupplierCatalogueSourceStatus
+}
+type SupplierPromotionStorage = AwaitableDatabaseMethods<SupplierDatabaseRemote<'promotions'>>

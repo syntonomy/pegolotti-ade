@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { ChevronRight } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -6,7 +7,7 @@ import {
 } from '@/app-shell/pegolotti-navigation-intent'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { useMountedRef } from '@/hooks/useMountedRef'
+import { useMountedGuard } from '@/hooks/useMountedRef'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { openPegolottiConversation } from '@/lib/agent-session/open/open-pegolotti-conversation'
 import { useAppStore } from '@/store'
@@ -17,6 +18,7 @@ import type {
   ProductOrderCaseOrderScope
 } from '../../../../shared/pegolotti-product-order-case-list'
 import { PegolottiChatButton } from './PegolottiChatButton'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Api = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -62,6 +64,7 @@ export function PegolottiPortalOrderCaseQueue({
 }
 
 export function PegolottiProductOrderCaseQueue(props: QueueProps) {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const api = window.api?.pegolotti
   if (!api?.listIncompleteProductOrderCases || !api.openProductOrderCase) {
@@ -77,8 +80,8 @@ export function PegolottiProductOrderCaseQueue(props: QueueProps) {
       <CollapsibleTrigger variant="summary" className="justify-start">
         <ChevronRight aria-hidden="true" className="size-4 group-data-[state=open]:rotate-90" />
         {props.order
-          ? 'Rapprochements de cette commande à examiner'
-          : 'Rapprochements de commandes sans conclusion'}
+          ? t('pegolotti.orders.74f00d0ef4d7', 'Matches for this order to review')
+          : t('pegolotti.orders.467e7fc7eac5', 'Unresolved order matches')}
       </CollapsibleTrigger>
       <CollapsibleContent>
         {open && <ProductOrderCaseList key={props.profileId} api={api} {...props} />}
@@ -94,7 +97,8 @@ function ProductOrderCaseList({
   onExamOpened,
   onOrderOpened
 }: QueueProps & { api: Api }) {
-  const mounted = useMountedRef()
+  const t = useTranslate()
+  const mounted = useMountedGuard()
   const pending = useRef(false)
   const [page, setPage] = useState<ProductOrderCaseListPage | null>(null)
   const [reading, setReading] = useState(false)
@@ -106,9 +110,7 @@ function ProductOrderCaseList({
 
   const current = useCallback(() => {
     const profile = useAppStore.getState()
-    return (
-      mounted.current && profile.activeOrcaProfileId === profileId && !profile.orcaProfileSwitching
-    )
+    return mounted() && profile.activeOrcaProfileId === profileId && !profile.orcaProfileSwitching
   }, [mounted, profileId])
 
   const read = useCallback(
@@ -119,31 +121,36 @@ function ProductOrderCaseList({
       pending.current = true
       setReading(true)
       setReadingError(false)
-      try {
-        const next = await api.listIncompleteProductOrderCases({
-          profileId,
-          after,
-          ...(supplierId && orderId && { order: { supplierId, orderId } })
-        })
-        if (current() && next) {
-          setPage((prior) =>
-            after && prior && prior.botId === next.botId
-              ? { ...next, entries: [...prior.entries, ...next.entries] }
-              : next
-          )
-        } else if (current()) {
-          setReadingError(true)
+      await finishPegolottiAction(
+        async () => {
+          try {
+            const next = await api.listIncompleteProductOrderCases({
+              profileId,
+              after,
+              ...(supplierId && orderId && { order: { supplierId, orderId } })
+            })
+            if (current() && next) {
+              setPage((prior) =>
+                after && prior && prior.botId === next.botId
+                  ? { ...next, entries: [...prior.entries, ...next.entries] }
+                  : next
+              )
+            } else if (current()) {
+              setReadingError(true)
+            }
+          } catch {
+            if (current()) {
+              setReadingError(true)
+            }
+          }
+        },
+        () => {
+          pending.current = false
+          if (current()) {
+            setReading(false)
+          }
         }
-      } catch {
-        if (current()) {
-          setReadingError(true)
-        }
-      } finally {
-        pending.current = false
-        if (current()) {
-          setReading(false)
-        }
-      }
+      )
     },
     [api, current, orderId, profileId, supplierId]
   )
@@ -159,7 +166,10 @@ function ProductOrderCaseList({
     if (requestPegolottiNavigation(request)) {
       onOrderOpened?.()
     } else {
-      setNotice({ caseId, message: 'Cette source est indisponible dans ce profil.' })
+      setNotice({
+        caseId,
+        message: t('pegolotti.orders.c2dedb11fc60', 'This source is unavailable in this profile.')
+      })
     }
   }
 
@@ -167,58 +177,83 @@ function ProductOrderCaseList({
     if (!current() || !page?.botId || opening) {
       return
     }
+    const botId = page.botId
     setOpening(entry.caseId)
     setNotice(null)
-    try {
-      const { supplierId, caseId, evidenceRevision } = entry
-      const target = await api.openProductOrderCase({
-        profileId,
-        botId: page.botId,
-        supplierId,
-        caseId,
-        evidenceRevision,
-        ...(orderId && { orderId })
-      })
-      if (current() && target) {
-        await openPegolottiConversation({
-          ...target,
-          profileId,
-          displayName: 'Agent Produits',
-          target: { kind: 'local' },
-          onOpened: () => {
-            targetBotLinkItem(target.sessionId, target.itemId)
-            onExamOpened?.()
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const { supplierId, caseId, evidenceRevision } = entry
+          const target = await api.openProductOrderCase({
+            profileId,
+            botId,
+            supplierId,
+            caseId,
+            evidenceRevision,
+            ...(orderId && { orderId })
+          })
+          if (current() && target) {
+            await openPegolottiConversation({
+              ...target,
+              profileId,
+              displayName: 'Agent Produits',
+              target: { kind: 'local' },
+              onOpened: () => {
+                targetBotLinkItem(target.sessionId, target.itemId)
+                onExamOpened?.()
+              }
+            })
+          } else if (current()) {
+            setNotice({
+              caseId: entry.caseId,
+              message: orderId
+                ? t(
+                    'pegolotti.assistants.f2add38af0a6',
+                    'The exact message for this case can no longer be verified. Refresh cases.'
+                  )
+                : t(
+                    'pegolotti.assistants.c663a943de0b',
+                    'The exact message for this case can no longer be verified. View the source order.'
+                  )
+            })
           }
-        })
-      } else if (current()) {
-        setNotice({
-          caseId: entry.caseId,
-          message: orderId
-            ? 'Le message exact de ce dossier n’est plus vérifiable. Actualisez les dossiers.'
-            : 'Le message exact de ce dossier n’est plus vérifiable. Consultez la commande source.'
-        })
+        } catch {
+          if (current()) {
+            setNotice({
+              caseId: entry.caseId,
+              message: t('pegolotti.orders.af5923aa630f', 'The case message is unavailable.')
+            })
+          }
+        }
+      },
+      () => {
+        if (current()) {
+          setOpening(null)
+        }
       }
-    } catch {
-      if (current()) {
-        setNotice({ caseId: entry.caseId, message: 'Le message du dossier est indisponible.' })
-      }
-    } finally {
-      if (current()) {
-        setOpening(null)
-      }
-    }
+    )
   }
 
   return (
     <div className="space-y-2 px-2.5 pb-2.5 text-sm">
-      {!page && reading && <p role="status">Chargement des dossiers…</p>}
-      {readingError && <p role="status">Impossible de lire les dossiers de l’Agent Produits.</p>}
-      {page?.botId === null && <p>Agent Produits indisponible dans ce profil.</p>}
+      {!page && reading && (
+        <p role="status">{t('pegolotti.orders.f9ec3d733a3a', 'Loading cases…')}</p>
+      )}
+      {readingError && (
+        <p role="status">
+          {t('pegolotti.orders.39a6bc0d1691', "Could not read the Product Agent's cases.")}
+        </p>
+      )}
+      {page?.botId === null && (
+        <p>
+          {t('pegolotti.orders.f71966baf631', 'The Product Agent is unavailable in this profile.')}
+        </p>
+      )}
       {page?.botId && page.entries.length === 0 && (
         <p>
           {orderId
-            ? 'Aucun dossier sans conclusion pour cette commande.'
-            : 'Aucun dossier sans conclusion.'}
+            ? t('pegolotti.orders.1e91ade0b13c', 'No unresolved cases for this order.')
+            : t('pegolotti.orders.c59bc26217db', 'No unresolved cases.')}
         </p>
       )}
       {page && page.entries.length > 0 && (
@@ -227,9 +262,13 @@ function ProductOrderCaseList({
             <li key={entry.caseId} className="space-y-1 py-2">
               <p className="break-words font-medium text-foreground">{entry.name}</p>
               <p className="break-words text-xs text-muted-foreground">
-                {entry.supplierName ?? 'Fournisseur'} · {entry.orderReference} · Ligne{' '}
+                {entry.supplierName ?? t('pegolotti.orders.b3101b4566d6', 'Supplier')} ·{' '}
+                {entry.orderReference} {t('pegolotti.orders.ad809421ce7c', '· Line')}{' '}
                 {entry.lineNumber}
-                {entry.reference && ` · Réf. ${entry.reference}`}
+                {entry.reference &&
+                  t('pegolotti.orders.a6371b8f70ae', ' · Ref. {{value0}}', {
+                    value0: entry.reference
+                  })}
               </p>
               <p className="text-xs text-muted-foreground">
                 {entry.matchReason && `${matchReasons[entry.matchReason]} `}
@@ -249,7 +288,7 @@ function ProductOrderCaseList({
                       })
                     }
                   >
-                    Voir la commande
+                    {t('pegolotti.orders.a61cb070d24f', 'View order')}
                   </Button>
                 )}
                 {entry.invoice && (
@@ -268,7 +307,7 @@ function ProductOrderCaseList({
                       }
                     }}
                   >
-                    Facture · page {entry.invoice.page}
+                    {t('pegolotti.orders.b714506d3f15', 'Invoice · page')} {entry.invoice.page}
                   </Button>
                 )}
                 {entry.articleId && (
@@ -285,12 +324,12 @@ function ProductOrderCaseList({
                       }
                     }}
                   >
-                    Voir dans Mon magasin
+                    {t('pegolotti.orders.542b6bd15bce', 'View in My Store')}
                   </Button>
                 )}
                 {entry.reason === 'turn-without-result' && (
                   <PegolottiChatButton
-                    label="Voir l’examen de l’agent"
+                    label={t('pegolotti.orders.d3e1ac0d7b02', 'View agent review')}
                     disabled={opening !== null}
                     pending={opening === entry.caseId}
                     onClick={() => void openExam(entry)}
@@ -340,7 +379,7 @@ function ProductOrderCaseList({
             disabled={reading}
             onClick={() => void read()}
           >
-            Actualiser
+            {t('pegolotti.orders.968353640149', 'Refresh')}
           </Button>
         )}
         {page?.nextCursor && (
@@ -351,7 +390,7 @@ function ProductOrderCaseList({
             disabled={reading}
             onClick={() => void read(page.nextCursor ?? undefined)}
           >
-            Afficher la suite
+            {t('pegolotti.orders.a51afff96496', 'Show more')}
           </Button>
         )}
       </div>

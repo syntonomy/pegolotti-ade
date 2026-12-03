@@ -17,6 +17,7 @@ import {
   formatPegolottiInvoiceTitle
 } from './pegolotti-format'
 import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
+import { useTranslate } from '@/i18n/use-translate'
 
 const countFormat = new Intl.NumberFormat('fr-FR')
 const recordPresentation = {
@@ -39,6 +40,7 @@ export function SupplierCataloguePreview({
 }: {
   supplierId: PegolottiLiveSupplierId
 }): React.JSX.Element {
+  const t = useTranslate()
   const api = window.api?.pegolotti
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
@@ -56,7 +58,7 @@ export function SupplierCataloguePreview({
     let active = true
     let revision = 0
     const refresh = () => {
-      const request = ++revision
+      const request = (revision += 1)
       const receive = (products: PegolottiCatalogueProduct[] | null) => {
         const current = useAppStore.getState()
         if (
@@ -95,34 +97,41 @@ export function SupplierCataloguePreview({
       : undefined
 
   return (
-    <section aria-label="Catalogue du fournisseur" className="space-y-4">
+    <section
+      aria-label={t('pegolotti.suppliers.38f8e629b0b7', 'Supplier catalogue')}
+      className="space-y-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">Aperçu des articles</h3>
+        <h3 className="font-semibold">{t('pegolotti.suppliers.81bc07b46068', 'Item preview')}</h3>
         <Button
           type="button"
           size="sm"
           variant="outline"
           onClick={() => requestPegolottiNavigation({ destination: 'catalogue', supplierId })}
         >
-          Voir le catalogue <ArrowRight aria-hidden="true" />
+          {t('pegolotti.suppliers.30356cd2db73', 'View catalogue')}{' '}
+          <ArrowRight aria-hidden="true" />
         </Button>
       </div>
       {products?.length ? (
         <div className="overflow-x-auto rounded-md border border-border">
-          <table className="w-full text-sm" aria-label="Aperçu du catalogue fournisseur">
+          <table
+            className="w-full text-sm"
+            aria-label={t('pegolotti.suppliers.31b5e88f3301', 'Supplier catalogue preview')}
+          >
             <thead className="bg-muted text-left text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2 font-semibold">
-                  Article
+                  {t('pegolotti.suppliers.a26ad40a46b6', 'Item')}
                 </th>
                 <th scope="col" className="px-3 py-2 font-semibold">
-                  Colisage
+                  {t('pegolotti.suppliers.a776904d9fd2', 'Pack size')}
                 </th>
                 <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap">
-                  Prix relevé
+                  {t('pegolotti.suppliers.0675e6d5ed5a', 'Collected price')}
                 </th>
                 <th scope="col" className="px-3 py-2 font-semibold">
-                  Disponibilité
+                  {t('pegolotti.suppliers.276666d01689', 'Availability')}
                 </th>
               </tr>
             </thead>
@@ -153,10 +162,10 @@ export function SupplierCataloguePreview({
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
           {products === null || !profileId || !api?.catalogueProducts
-            ? 'L’aperçu du catalogue est indisponible.'
+            ? t('pegolotti.suppliers.f2e89f323446', 'The catalogue preview is unavailable.')
             : products
-              ? 'Aucune fiche produit enregistrée.'
-              : 'Chargement du catalogue…'}
+              ? t('pegolotti.suppliers.92e5f3b1cf4b', 'No product sheets saved.')
+              : t('pegolotti.suppliers.da68e8fed3d0', 'Loading catalogue…')}
         </p>
       )}
     </section>
@@ -177,6 +186,7 @@ export function PegolottiSupplierOverview({
   invoiceCount: number
   onOpenTab: (tab: SupplierDataTab) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const tabs = [
     {
       id: 'catalogue',
@@ -203,7 +213,7 @@ export function PegolottiSupplierOverview({
     <div className="@container/supplier space-y-4">
       {isPegolottiLiveSupplierId(supplier.id) && (
         <ul
-          aria-label="Données du fournisseur"
+          aria-label={t('pegolotti.suppliers.dca6b1e214e2', 'Supplier data')}
           className="grid gap-2 @xl/supplier:auto-cols-fr @xl/supplier:grid-flow-col"
         >
           {tabs
@@ -234,7 +244,7 @@ export function PegolottiSupplierOverview({
       {supplier.lastSyncedAt && Number.isFinite(Date.parse(supplier.lastSyncedAt)) && (
         <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <History aria-hidden="true" className="size-4" />
-          Dernier relevé le{' '}
+          {t('pegolotti.suppliers.72f59f6736df', 'Last collection on')}{' '}
           <time dateTime={supplier.lastSyncedAt}>{formatPegolottiDate(supplier.lastSyncedAt)}</time>
         </p>
       )}
@@ -255,6 +265,7 @@ export function PegolottiSupplierRecordPreview({
   orderSource?: PegolottiSupplier['orderSource']
   records?: readonly (PegolottiSupplierOrderPreview | PegolottiInvoice)[]
 }): React.JSX.Element {
+  const t = useTranslate()
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
@@ -312,15 +323,20 @@ export function PegolottiSupplierRecordPreview({
   }
 
   return (
-    <section aria-label={`${name} du fournisseur`} className="space-y-4">
+    <section
+      aria-label={t('pegolotti.suppliers.7c64ab90abe4', '{{value0}} from the supplier', {
+        value0: name
+      })}
+      className="space-y-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
           <h3 className="font-semibold tabular-nums">{label(count)}</h3>
           {record === 'orders' && orderSource && count > 0 && (
             <p className="text-xs text-muted-foreground">
               {orderSource === 'invoice'
-                ? 'Commandes reconstituées depuis les factures.'
-                : 'Commandes relevées sur le portail.'}
+                ? t('pegolotti.suppliers.a9e2af5a6a33', 'Orders reconstructed from invoices.')
+                : t('pegolotti.suppliers.7f6797982af9', 'Orders collected from the portal.')}
             </p>
           )}
         </div>
@@ -335,7 +351,7 @@ export function PegolottiSupplierRecordPreview({
       </div>
       {recent && recent.length > 0 && (
         <ul
-          aria-label={`${name} récentes`}
+          aria-label={t('pegolotti.suppliers.cc8e00e67cf5', '{{value0}} recent', { value0: name })}
           className="divide-y divide-border rounded-md border border-border"
         >
           {recent.map(({ id, title, date, totalCents }) => (

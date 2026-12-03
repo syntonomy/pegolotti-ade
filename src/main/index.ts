@@ -233,7 +233,7 @@ if (preflightReady) {
         handleMacAppActivation
       })
       if (!state.isServeMode && !isOrcadSidecarLaunch()) {
-        startPegolottiMonitoring()
+        await startPegolottiMonitoring()
         startPegolottiAssistants()
       }
     } catch (error) {

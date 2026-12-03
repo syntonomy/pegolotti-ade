@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
 import { pegolottiCartQuantity } from '../../shared/pegolotti-cart-schema'
-import { supplierOrderLineSchema } from './supplier-orders'
+import { supplierOrderLineSchema } from './supplier-order-lines'
 import { readReportedStockQuantity, readSupplierStockFlag } from './supplier-stock-evidence'
 
 export const declarativeSupplierReference = z

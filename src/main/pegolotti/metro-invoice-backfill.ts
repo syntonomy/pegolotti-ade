@@ -1,10 +1,14 @@
+import { MetroInvoiceBackfillState } from './metro-invoice-backfill-state'
+import { backfillPacing, firstBackfillAcceleration } from './metro-invoice-backfill-pacing'
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import { withoutPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import { randomUUID } from 'node:crypto'
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
 import type {
   MetroBackfillInterval,
   PegolottiMetroInvoiceBackfill
 } from '../../shared/pegolotti-metro-invoice-backfill'
-import type { MetroInvoiceBackfillStore } from './metro-invoice-backfill-store'
+import type { SupplierDatabaseRemote } from './database-worker/supplier-storage-client'
 import type { SupplierInvoiceBackfillResult } from './supplier-collection'
 import type { SupplierInvoiceDownloads } from './supplier-invoice-downloads'
 
@@ -13,51 +17,45 @@ type Gate = ReturnType<SupplierInvoiceDownloads['readMetroBackfill']>
 type CollectionResult = { outcome: SupplierInvoiceBackfillResult; downloaded: number }
 const temporaryDelayMs = 5 * 60_000
 const maxConsecutiveFailures = 3
-const firstAcceleration = 8
-
-function backfillPacing(consecutiveSuccesses: number): {
-  consecutiveSuccesses: number
-  intervalSeconds: MetroBackfillInterval
-} {
-  let intervalSeconds: MetroBackfillInterval = 18
-  if (consecutiveSuccesses >= 40) {
-    intervalSeconds = 6
-  } else if (consecutiveSuccesses >= 20) {
-    intervalSeconds = 8
-  } else if (consecutiveSuccesses >= firstAcceleration) {
-    intervalSeconds = 12
-  }
-  return { consecutiveSuccesses, intervalSeconds }
-}
 
 export class MetroInvoiceBackfill {
+  readonly ready: Promise<void>
+  private readonly state: MetroInvoiceBackfillState
   private enabled = false
   private running = false
   private timer?: ReturnType<typeof setTimeout>
 
   constructor(
-    private readonly store: MetroInvoiceBackfillStore,
+    store: AwaitableDatabaseMethods<SupplierDatabaseRemote<'metroInvoiceBackfill'>>,
     private readonly gate: (intervalSeconds: MetroBackfillInterval) => Gate,
-    private readonly canStart: () => boolean,
+    private readonly canStart: () => boolean | Promise<boolean>,
     private readonly collect: (
       jobId: string,
       intervalSeconds: MetroBackfillInterval
     ) => Promise<CollectionResult | null>,
     private readonly onChange?: () => void
-  ) {}
+  ) {
+    this.state = new MetroInvoiceBackfillState(store, this.onChange)
+    this.ready = this.state.ready
+  }
 
-  readonly read = (): State | null => this.store.read()
+  readonly read = (): State | null => this.state.read()
 
   readonly isActive = (id: PegolottiSupplierId): boolean =>
     id === 'metro' && this.read()?.status === 'running'
 
-  start(): State {
-    if (!this.canStart()) {
+  start(): Promise<State> {
+    return this.state.command(() => this.startCurrent())
+  }
+
+  private async startCurrent(): Promise<State> {
+    await this.ready
+    if (!(await this.canStart())) {
       throw new Error('Le rattrapage exige une connexion METRO déjà associée à ce profil.')
     }
     const previous = this.read()
     if (previous?.status === 'running') {
-      const active = this.restorePacing(previous)
+      const active = await this.restorePacing(previous)
       this.schedule()
       return active
     }
@@ -69,7 +67,7 @@ export class MetroInvoiceBackfill {
       startedAt: now,
       updatedAt: now,
       finishedAt: null,
-      nextRunAt: this.gate(pacing.intervalSeconds).nextDownloadAt ?? now,
+      nextRunAt: (await this.gate(pacing.intervalSeconds)).nextDownloadAt ?? now,
       expected: null,
       saved: null,
       remaining: null,
@@ -80,31 +78,42 @@ export class MetroInvoiceBackfill {
       consecutiveFailures: 0,
       ...pacing
     }
-    this.store.start(state)
-    this.onChange?.()
+    await this.state.start(state)
     this.schedule()
     return state
   }
 
-  cancel(): State | null {
+  cancel(): Promise<State | null> {
+    return this.state.command(() => this.cancelCurrent())
+  }
+
+  private async cancelCurrent(): Promise<State | null> {
+    await this.ready
     const state = this.read()
     if (state?.status !== 'running') {
       return state
     }
     const cancelled = finish(state, 'cancelled')
-    const recorded = this.record(cancelled)
+    const recorded = await this.record(cancelled)
     clearTimeout(this.timer)
     return recorded
   }
 
-  activate(): void {
+  async activate(): Promise<void> {
     if (!this.enabled) {
       this.enabled = true
-      const state = this.read()
-      if (state?.status === 'running') {
-        this.restorePacing(state)
-      }
-      this.schedule()
+      await withoutPegolottiDatabaseAuthority(() =>
+        this.ready.then(async () => {
+          if (!this.enabled) {
+            return
+          }
+          const state = this.read()
+          if (state?.status === 'running') {
+            await this.restorePacing(state)
+          }
+          this.schedule()
+        })
+      ).catch(() => this.retryStorage())
     }
   }
 
@@ -113,21 +122,17 @@ export class MetroInvoiceBackfill {
     clearTimeout(this.timer)
   }
 
-  private restorePacing(state: State): State {
+  private async restorePacing(state: State): Promise<State> {
     if (state.consecutiveSuccesses !== undefined) {
       return state
     }
     const healthy = !state.consecutiveFailures && !state.reason && !state.httpStatus
-    const seed = healthy ? Math.min(firstAcceleration, state.downloaded) : 0
+    const seed = healthy ? Math.min(firstBackfillAcceleration, state.downloaded) : 0
     return this.record({ ...state, ...backfillPacing(seed) })
   }
 
-  private record(state: State): State {
-    const current = { ...state, updatedAt: state.finishedAt ?? new Date().toISOString() }
-    if (this.store.update(current)) {
-      this.onChange?.()
-    }
-    return current
+  private record(state: State): Promise<State> {
+    return this.state.record(state)
   }
 
   private schedule(): void {
@@ -167,18 +172,18 @@ export class MetroInvoiceBackfill {
     this.running = true
     try {
       const intervalSeconds = state.intervalSeconds ?? 18
-      const gate = this.gate(intervalSeconds)
+      const gate = await this.gate(intervalSeconds)
       const next = gate.nextDownloadAt
       if (next && Date.parse(next) > Date.now()) {
-        this.record({ ...state, nextRunAt: next })
+        await this.record({ ...state, nextRunAt: next })
         return
       }
       const result = await this.collect(state.jobId, intervalSeconds)
       const current = this.read()
       if (this.enabled && current?.jobId === state.jobId && current.status === 'running') {
-        this.record(
+        await this.record(
           result
-            ? this.afterCollection(current, result)
+            ? await this.afterCollection(current, result)
             : { ...current, nextRunAt: new Date(Date.now() + 5000).toISOString() }
         )
       }
@@ -188,7 +193,10 @@ export class MetroInvoiceBackfill {
     }
   }
 
-  private afterCollection(state: State, { outcome, downloaded }: CollectionResult): State {
+  private async afterCollection(
+    state: State,
+    { outcome, downloaded }: CollectionResult
+  ): Promise<State> {
     if (outcome.kind === 'failed') {
       const { code, httpStatus, retryAt } = outcome.failure
       if (httpStatus === 403 || httpStatus === 429) {
@@ -242,12 +250,12 @@ export class MetroInvoiceBackfill {
       ...pacing,
       consecutiveFailures: failures,
       nextRunAt:
-        this.gate(pacing.intervalSeconds).nextDownloadAt ??
+        (await this.gate(pacing.intervalSeconds)).nextDownloadAt ??
         new Date(Date.now() + 1000).toISOString()
     }
   }
 
-  private retryTemporary(state: State, retryAt?: string): State {
+  private async retryTemporary(state: State, retryAt?: string): Promise<State> {
     const failures = state.consecutiveFailures + 1
     const pacing = backfillPacing(0)
     const next: State = {
@@ -262,7 +270,7 @@ export class MetroInvoiceBackfill {
     return {
       ...next,
       nextRunAt:
-        [retryAt, this.gate(pacing.intervalSeconds).portalPauseUntil]
+        [retryAt, (await this.gate(pacing.intervalSeconds)).portalPauseUntil]
           .filter((deadline): deadline is string => Boolean(deadline))
           .sort()
           .at(-1) ?? new Date(Date.now() + temporaryDelayMs).toISOString()

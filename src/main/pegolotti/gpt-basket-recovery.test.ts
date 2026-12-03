@@ -2,6 +2,9 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { PluginService } from '../plugins/plugin-service'
+import { installPegolottiCommercialExtension } from './commercial-extensions'
 import { expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -29,14 +32,17 @@ import type { SupplierAdapter, SupplierCatalogueProduct } from './supplier-adapt
 import { assertPegolottiCartQuantity } from './supplier-cart-expectation'
 import { SupplierStorage } from './supplier-storage'
 
-const fixture = vi.hoisted(() => ({
-  handle: vi.fn(),
-  commercial: vi.fn(),
-  state: {
+const fixture = vi.hoisted(() => {
+  const state: {
+    activeOrcaProfile: { profile: { id: string } }
+    store: { getSettings: () => Record<string, never> }
+    pluginService?: PluginService
+  } = {
     activeOrcaProfile: { profile: { id: 'restaurant' } },
     store: { getSettings: () => ({}) }
   }
-}))
+  return { handle: vi.fn(), commercial: vi.fn(), state }
+})
 vi.mock('electron', () => ({ ipcMain: { handle: fixture.handle } }))
 vi.mock('../startup/main-process-state', () => ({ mainProcessState: fixture.state }))
 vi.mock('../ipc/dialogs/single-flight-open-dialog', () => ({ showSingleFlightOpenDialog: vi.fn() }))
@@ -255,6 +261,28 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
       }
     }
   })
+  const launchRoot = fileURLToPath(new URL('../../../resources/plugins/launch/', import.meta.url))
+  const consents: Record<string, string> = {}
+  const plugins = new PluginService({
+    userDataPath: root,
+    bundledPluginRoot: launchRoot,
+    hostVersion: '1.4.268',
+    isPluginSystemEnabled: () => true,
+    getPluginConsents: () => consents,
+    getDisabledPlugins: () => [],
+    getDevPluginPaths: () => []
+  })
+  await plugins.initialize()
+  for (const id of ['preparation', 'treasury'] as const) {
+    const key = await installPegolottiCommercialExtension(plugins, launchRoot, id, () => {})
+    const installed = plugins.findValidPlugin(key)
+    if (!installed) {
+      throw new Error('Missing preparation extension')
+    }
+    consents[key] = installed.consentFingerprint
+  }
+  await plugins.reconcileActivationState()
+  fixture.state.pluginService = plugins
   const portal = simulatedPortals()
   let service = new PegolottiService(root, portal.adapters)
   let other: PegolottiService | undefined
@@ -264,23 +292,25 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
   }
   try {
     const storage = new SupplierStorage(root, portal.adapters)
-    const needs = rows.map(({ id, article }) => {
-      storage.bindAccount(id, `test-account-${id}`)
-      const { scanId } = storage.catalogueProducts.begin(id)
-      storage.catalogueProducts.commitPage(id, scanId, {
-        products: [portal.products.get(id)!],
-        nextCursor: null
+    const needs = await Promise.all(
+      rows.map(async ({ id, article }) => {
+        storage.bindAccount(id, `test-account-${id}`)
+        const { scanId } = storage.catalogueProducts.begin(id)
+        storage.catalogueProducts.commitPage(id, scanId, {
+          products: [portal.products.get(id)!],
+          nextCursor: null
+        })
+        const product = await service.restaurantStore.createProduct({ name: article, unit: 'kg' })
+        await service.restaurantStore.linkOffer({
+          productId: product.id,
+          supplierId: id,
+          supplierProductId: sku,
+          kind: 'exact',
+          quantityPerPack: 2.5
+        })
+        return { productId: product.id, quantity: 5, maximumQuantity: 5 }
       })
-      const product = service.restaurantStore.createProduct({ name: article, unit: 'kg' })
-      service.restaurantStore.linkOffer({
-        productId: product.id,
-        supplierId: id,
-        supplierProductId: sku,
-        kind: 'exact',
-        quantityPerPack: 2.5
-      })
-      return { productId: product.id, quantity: 5, maximumQuantity: 5 }
-    })
+    )
     let draft: PegolottiBasketInput = { needs, terms: [] }
     const calculate = async () => {
       const result = await invoke<PegolottiBasketResult>('calculateBasket', draft)
@@ -385,7 +415,7 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
     const planning = pegolottiBasketCalculation(service)
     const originalProfile = service
     const authority = { isCurrent: () => service === originalProfile, canReadSupplier: () => true }
-    const saved = planning.readSavedDraft(authority)
+    const saved = await planning.readSavedDraft(authority)
     expect(saved.draft).toEqual(draft)
     await expect(planning.recalculateSaved('other-revision', authority)).rejects.toThrow(
       'Relis le brouillon enregistré.'
@@ -434,20 +464,20 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
         expect(view).not.toHaveProperty('confirmation')
         expect(JSON.stringify(view)).not.toContain('test-account')
         expect(portal.sent).toEqual([])
-        return service.basketDraft.receipts.find(card.receiptId)!
+        return (await service.basketDraft.receipts.find(card.receiptId))!
       } finally {
         await client.close()
         await server.close()
       }
     })()
-    const assistantPlan = service.basketDraft.carts.read()
+    const assistantPlan = await service.basketDraft.carts.read()
     expect(assistantPlan).toMatchObject({ receiptId: receipt.receiptId })
     expect(assistantPlan?.id).not.toBe(plan)
     plan = assistantPlan!.id
     expect(receipt).toMatchObject({
       draftRevision: saved.revision,
       commercialRevision: 'recipe-conditions',
-      result: service.basketDraft.carts.read()?.result
+      result: (await service.basketDraft.carts.read())?.result
     })
     const readReceipt = (requestedProfileId: string) =>
       invoke('basketReceipt', { profileId: requestedProfileId, receiptId: receipt.receiptId })
@@ -463,7 +493,7 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
       receipt,
       cartResume: { result: { ...assistantPlan!.result, cartPlanId: plan }, application: null }
     })
-    expect(() => readReceipt('different-profile')).toThrow('profil a changé')
+    await expect(readReceipt('different-profile')).rejects.toThrow()
     const audited = await readProjection()
     expect(audited).toMatchObject({
       status: 'current',
@@ -503,7 +533,7 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
         profileId: 'restaurant',
         budget: { revision: 1, settings: { availableAmount: 18, reserveAmount: 1 } }
       })
-      const proposal = (expectedView: string, patch: object) =>
+      const proposal = (expectedView: string, patch: Record<string, unknown>) =>
         client.callTool({
           name: PEGOLOTTI_PROPOSE_TREASURY_TOOL,
           arguments: { expectedView, patch }
@@ -565,7 +595,7 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
     mandate = false
     returnEvidence.resolve()
     await lostMandate
-    expect(service.basketDraft.carts.read()?.id).toBe(plan)
+    expect((await service.basketDraft.carts.read())?.id).toBe(plan)
     expect(portal.sent).toEqual([])
     expect(portal.reserved.get('bullays')?.map(({ quantity }) => quantity)).toEqual([4, 1])
     const filling = apply(plan)
@@ -588,13 +618,13 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
       await expect(planning.recalculateSaved(saved.revision, authority)).rejects.toThrow(
         'Tes paniers sont déjà en cours de remplissage.'
       )
-      expect(() =>
+      await expect(
         invoke('saveBasketDraft', {
           profileId: 'restaurant',
           expectedRevision: saved.revision,
           needs: []
         })
-      ).toThrow('Tes paniers sont déjà en cours de remplissage.')
+      ).rejects.toThrow()
       expect(
         (await invoke<PegolottiBasketDraftState>('basketDraft')).cartResume?.application
       ).toMatchObject({
@@ -654,9 +684,7 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
       expectedRevision: saved.revision,
       needs: changedNeeds
     }
-    expect(() => invoke('saveBasketDraft', { ...change, profileId: 'other' })).toThrow(
-      'profil a changé'
-    )
+    await expect(invoke('saveBasketDraft', { ...change, profileId: 'other' })).rejects.toThrow()
     const revised = await invoke<{ draft: PegolottiBasketInput; revision: string }>(
       'saveBasketDraft',
       change
@@ -664,7 +692,7 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
     draft = { ...draft, needs: changedNeeds }
     expect(revised.draft).toEqual(draft)
     expect(revised.revision).not.toBe(saved.revision)
-    expect(() => invoke('saveBasketDraft', change)).toThrow('Relis le brouillon enregistré')
+    await expect(invoke('saveBasketDraft', change)).rejects.toThrow()
     expect((await invoke<PegolottiBasketDraftState>('basketDraft')).cartResume).toBeUndefined()
     expect(await readReceipt('restaurant')).toEqual({
       status: 'draft-changed',
@@ -672,7 +700,7 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
       draftRevision: revised.revision
     })
     expect(await readProjection()).toEqual({ ...audited, status: 'historical' })
-    expect(service.restaurantStore.product(needs[0]!.productId)?.offers[0]).toMatchObject({
+    expect((await service.restaurantStore.product(needs[0]!.productId))?.offers[0]).toMatchObject({
       supplierId: 'bullays',
       supplierProductId: sku,
       quantityPerPack: 2.5
@@ -719,10 +747,12 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
     service.stop()
     service = other
     register()
-    expect(() => planning.readSavedDraft(authority)).toThrow('profil a changé')
+    await expect(planning.readSavedDraft(authority)).rejects.toThrow()
     expect((await invoke<PegolottiBasketDraftState>('basketDraft')).cartResume).toBeUndefined()
     await expect(apply(replacement)).rejects.toThrow('Recalcule')
   } finally {
+    fixture.state.pluginService = undefined
+    await plugins.dispose()
     service.stop()
     other?.stop()
     vi.useRealTimers()

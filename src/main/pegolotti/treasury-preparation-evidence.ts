@@ -2,14 +2,14 @@ import type { PegolottiCommercialModules } from '../../shared/pegolotti-commerci
 import { pegolottiBasketCalculation } from './basket-calculation'
 import type { PegolottiService } from './index'
 
-export function readTreasuryPreparationEvidence(
+export async function readTreasuryPreparationEvidence(
   service: PegolottiService,
   profileId: string,
   assertActive: () => void
-): PegolottiCommercialModules['treasuryPreparation'] {
+): Promise<PegolottiCommercialModules['treasuryPreparation']> {
   assertActive()
   const { basketDraft } = service
-  const quote = basketDraft.carts.read()?.result
+  const quote = (await basketDraft.carts.read())?.result
   if (quote?.treasuryProjection) {
     return {
       kind: 'saved-quote',
@@ -17,12 +17,12 @@ export function readTreasuryPreparationEvidence(
       projection: quote.treasuryProjection
     }
   }
-  const { revision } = pegolottiBasketCalculation(service).readSavedDraft({
+  const { revision } = await pegolottiBasketCalculation(service).readSavedDraft({
     isCurrent: () => {
       assertActive()
       return true
     }
   })
-  const receiptId = basketDraft.receipts.latestTreasuryReceiptId(revision)
+  const receiptId = await basketDraft.receipts.latestTreasuryReceiptId(revision)
   return receiptId ? { kind: 'receipt', target: { profileId, receiptId } } : undefined
 }

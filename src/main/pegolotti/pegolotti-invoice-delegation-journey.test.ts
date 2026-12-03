@@ -60,10 +60,13 @@ async function readLocalProgress() {
   const server = new McpServer({ name: PEGOLOTTI_MCP_NAME, version: '1.0.0' })
   const service = {
     snapshot: async () => storage.snapshot(),
-    supplierInvoiceDocument: (id: PegolottiSupplierId, invoice: string) =>
+    supplierInvoiceDocument: async (id: PegolottiSupplierId, invoice: string) =>
       storage.invoice(invoice, id).pdf,
-    supplierInvoiceAnalysis: storage.invoiceAnalysis,
-    supplierInvoiceAnalysisProgress: storage.invoiceAnalysisProgress
+    supplierInvoiceAnalysis: async (...args: Parameters<typeof storage.invoiceAnalysis>) =>
+      storage.invoiceAnalysis(...args),
+    supplierInvoiceAnalysisProgress: async (
+      ...args: Parameters<typeof storage.invoiceAnalysisProgress>
+    ) => storage.invoiceAnalysisProgress(...args)
   }
   const read = pegolottiToolReader(
     () => service,

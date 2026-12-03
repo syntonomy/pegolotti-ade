@@ -6,7 +6,7 @@ import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worke
 
 export type WorkerThreadRequestQueueOptions<TRequest> = {
   factory: WorkerThreadFactory
-  idleTeardownMs: number
+  idleTeardownMs: number | null
   /** Consecutive deaths after which the remaining queue is failed rather than respawned. */
   maxConsecutiveDeaths: number
   /** Omit for an unbounded queue. */

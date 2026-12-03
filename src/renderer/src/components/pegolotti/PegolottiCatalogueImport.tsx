@@ -7,6 +7,7 @@ import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store'
 import type { PegolottiCatalogueState } from '../../../../shared/pegolotti-catalogue'
 import { formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 const number = new Intl.NumberFormat('fr-FR').format
 
@@ -19,6 +20,7 @@ export function PegolottiCatalogueImportActions({
   running: boolean
   onImport: () => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   if (!state) {
     return null
   }
@@ -56,13 +58,14 @@ export function PegolottiCatalogueImportActions({
     <>
       {!running && (status === 'failed' || status === 'partial') && (
         <Button variant="ghost" size="sm" onClick={openImport}>
-          <History aria-hidden="true" /> Voir le dernier import
+          <History aria-hidden="true" />{' '}
+          {t('pegolotti.catalogue.48a836810869', 'View latest import')}
         </Button>
       )}
       {state.importAvailable && (
         <Button size="sm" disabled={running} onClick={needsConnection ? reconnect : onImport}>
           {running ? <LoadingSpinner /> : <Download aria-hidden="true" />}
-          {running ? 'Import en cours…' : label}
+          {running ? t('pegolotti.catalogue.ed9972c55200', 'Importing…') : label}
         </Button>
       )}
     </>
@@ -76,6 +79,7 @@ export function PegolottiCatalogueImport({
   state?: PegolottiCatalogueState
   starting: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
   if (!starting && state?.status !== 'running') {
     return null
   }
@@ -102,30 +106,38 @@ export function PegolottiCatalogueImport({
     <Card size="sm" className="gap-3 border-border p-4">
       <div role="status" className="space-y-2 text-sm">
         <h2 className="flex items-center gap-2 font-semibold">
-          <LoadingSpinner /> Import en cours
+          <LoadingSpinner /> {t('pegolotti.catalogue.fb0354ed506c', 'Import in progress')}
         </h2>
-        <p className="text-muted-foreground">Collecte automatique Pegolotti</p>
+        <p className="text-muted-foreground">
+          {t('pegolotti.catalogue.4321ccec9636', 'Automatic Pegolotti collection')}
+        </p>
         {batches === 0 ? (
           <p className="text-muted-foreground">
-            Vérification de la connexion et préparation du relevé…
+            {t('pegolotti.catalogue.9daa1e23a284', 'Checking connection and preparing collection…')}
           </p>
         ) : (
           <div className="space-y-1 tabular-nums">
             <p>
               {measured &&
                 `${number(inspected)} ${unit}${inspected > 1 ? 's examinées' : ' examinée'}${total === null ? '' : ` sur ${number(total)}`} · `}
-              {number(batches)} {batches > 1 ? 'lots traités' : 'lot traité'}
+              {number(batches)}{' '}
+              {batches > 1
+                ? t('pegolotti.catalogue.559cdb028fe4', 'batches processed')
+                : t('pegolotti.catalogue.1dc10796fc19', 'batch processed')}
               {percent !== null && ` · ${percent} %`}
             </p>
             {percent !== null && (
-              <Progress aria-label="Part du catalogue examinée" value={percent} />
+              <Progress
+                aria-label={t('pegolotti.catalogue.5ba0a53d6757', 'Catalogue coverage reviewed')}
+                value={percent}
+              />
             )}
             {counts.length > 0 && <p className="text-muted-foreground">{counts.join(' · ')}</p>}
           </div>
         )}
         {active?.updatedAt && (
           <p className="text-xs text-muted-foreground">
-            Dernière activité le{' '}
+            {t('pegolotti.catalogue.f7044f15c348', 'Last activity on')}{' '}
             <time dateTime={active.updatedAt}>{formatPegolottiDate(active.updatedAt)}</time>
           </p>
         )}

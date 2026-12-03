@@ -1,88 +1,26 @@
+import {
+  connectorRecipeCatalogue,
+  invoiceId,
+  existingLine,
+  portalOrder,
+  cartChanges
+} from './connector-recipe-catalogue'
 import { isDeepStrictEqual } from 'node:util'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiCartChange, PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type { PegolottiConnectorRecipeSamples } from '../../shared/pegolotti-connector-recipe-samples'
 import { connectorRecipeInvoicePdf } from './connector-recipe-pdf'
 import type { DeclarativeSupplierTransport } from './declarative-supplier-adapter'
-import {
-  prestaShopCartRecipe,
-  prestaShopRecipeReferences
-} from './connector-prestashop-cart-recipe'
+import { prestaShopCartRecipe } from './connector-prestashop-cart-recipe'
 import { withPrestaShopCartProductId } from './prestashop-cart'
-
-const firstVariant = {
-  id: 'rice-5',
-  name: 'Riz basmati',
-  reference: 'RIZ-5',
-  category: 'Épicerie',
-  packaging: 'Sac de 5 kg',
-  unit: 'sac',
-  variant: '5 kg',
-  variantGroupId: 'rice',
-  amountCents: 2100,
-  taxBasis: 'HT',
-  availability: 'available',
-  attributes: [{ name: 'Origine', value: 'Inde' }]
-} as const
-
-const secondVariant = {
-  ...firstVariant,
-  id: 'rice-10',
-  reference: 'RIZ-10',
-  packaging: 'Sac de 10 kg',
-  variant: '10 kg',
-  amountCents: 3900
-} as const
-
-const invoiceId = 'invoice-123'
-
-const existingLine = {
-  id: 'unrelated',
-  productId: 'olive-oil',
-  name: 'Huile d’olive',
-  quantity: 4
-}
-
-function portalOrder() {
-  return {
-    id: 'order-71',
-    reference: 'BC-71',
-    orderedOn: '2026-10-19',
-    status: 'livrée',
-    totalCents: 8230,
-    currency: 'EUR',
-    detailsStatus: 'available',
-    lines: [
-      {
-        name: 'Riz basmati 10 kg',
-        reference: 'RIZ-10',
-        quantity: 2,
-        unitPriceCents: 3900,
-        totalCents: 7800,
-        taxBasis: 'HT'
-      }
-    ]
-  }
-}
-
-const cartChanges = [
-  { kind: 'add', productId: 'rice-5', quantity: 2 },
-  { kind: 'set-quantity', lineId: 'recipe-line', quantity: 3 },
-  { kind: 'set-variant', lineId: 'recipe-line', productId: 'rice-10' },
-  { kind: 'remove', lineId: 'recipe-line' }
-] as const satisfies readonly PegolottiCartChange[]
 
 export function connectorRecipeFixture(
   manifest: Extract<PegolottiConnectorManifest, { version: 1 }>
 ) {
   const pdf = connectorRecipeInvoicePdf()
   const { routes, recipe, prestashopCatalogue } = manifest
-  const first = manifest.prestashopCart
-    ? { ...firstVariant, ...prestaShopRecipeReferences[0] }
-    : firstVariant
-  const second = manifest.prestashopCart
-    ? { ...secondVariant, ...prestaShopRecipeReferences[1] }
-    : secondVariant
+  const { first, second, nextCatalogueProducts, defaultDispatchOffer } =
+    connectorRecipeCatalogue(manifest)
   const nextCursor = manifest.prestashopCart || prestashopCatalogue ? '2' : 'second'
   const catalogueNext = `${routes.catalogue}?${new URLSearchParams({
     [manifest.queryParameters?.catalogueCursor ?? 'cursor']: nextCursor
@@ -134,25 +72,6 @@ export function connectorRecipeFixture(
     'writes' | 'promotionChecks' | 'dispatchOffers'
   >
   type Endpoint = Exclude<Sample, 'catalogueFirst' | 'catalogueNext'> | 'catalogue'
-
-  function standardNextCatalogueProducts() {
-    if (!promotionSource) {
-      return [second]
-    }
-    if (promotionCheck === 'partial') {
-      return []
-    }
-    if (promotionCheck === 'settled' && promotionSource.coverage === 'listed') {
-      return [
-        {
-          id: manifest.prestashopCart ? '901' : 'olive-oil',
-          name: 'Huile d’olive',
-          promotion: 'inactive'
-        }
-      ]
-    }
-    return [{ ...second, promotion: promotionCheck ? 'inactive' : 'active' }]
-  }
 
   function serve(path: string, acceptsJson: boolean): Response {
     reads.add(path)
@@ -227,29 +146,7 @@ export function connectorRecipeFixture(
     if (quoteIndex !== -1) {
       return serialize(
         'offer',
-        recipe
-          ? recipe.dispatchOffers?.[quoteIndex]
-          : quoteIndex === 0
-            ? {
-                product: { ...first, amountCents: 2300 },
-                currency: 'EUR',
-                priceBasis: 'pack',
-                vatRate: 5.5,
-                stockPacks: 6,
-                availableOn: '2026-10-21',
-                deliveryOn: '2026-10-22',
-                validThrough: '2026-10-23'
-              }
-            : {
-                product: {
-                  ...second,
-                  amountCents: null,
-                  taxBasis: null,
-                  availability: null
-                },
-                currency: 'EUR',
-                priceBasis: 'pack'
-              }
+        recipe ? recipe.dispatchOffers?.[quoteIndex] : defaultDispatchOffer(quoteIndex)
       )
     }
     const response = (key: Sample, endpoint: Endpoint, standard: unknown) => {
@@ -276,7 +173,7 @@ export function connectorRecipeFixture(
         })
       case catalogueNext:
         return response('catalogueNext', 'catalogue', {
-          products: standardNextCatalogueProducts(),
+          products: nextCatalogueProducts(promotionCheck),
           nextCursor: null
         })
       case routes.orders:
@@ -290,7 +187,7 @@ export function connectorRecipeFixture(
       default:
         return prestashopCatalogue?.categoryPaths.includes(path)
           ? response('catalogueNext', 'catalogue', {
-              products: standardNextCatalogueProducts(),
+              products: nextCatalogueProducts(promotionCheck),
               nextCursor: null
             })
           : refuse()

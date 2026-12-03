@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePegolottiSupplierRecords } from './use-pegolotti-supplier-records'
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
+import { useCallback, useRef, useState } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { useMountedRef } from '@/hooks/useMountedRef'
+import { useMountedGuard } from '@/hooks/useMountedRef'
 import type { PegolottiInvoiceFocus } from '@/app-shell/pegolotti-navigation-intent'
 import {
   isPegolottiAutomatedSupplierId,
@@ -13,11 +15,8 @@ import {
   type PegolottiSupplier,
   type PegolottiSupplierId
 } from '../../../../shared/pegolotti'
-import type {
-  PegolottiSupplierRecords,
-  PegolottiSupplierRecordsView
-} from '../../../../shared/pegolotti-supplier-records'
-import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
+import type { PegolottiSupplierRecordsView } from '../../../../shared/pegolotti-supplier-records'
+
 import type { PegolottiInvoiceFilters } from '../../../../shared/pegolotti-invoice-record-filters'
 import type { PegolottiAssistantViewFilters } from '../../../../shared/pegolotti-assistant-view'
 import type { PegolottiConnectorRequestCard } from '../../../../shared/pegolotti-connector-request-card'
@@ -35,6 +34,7 @@ import { PegolottiConnectorRequest } from './PegolottiConnectorRequest'
 import { PegolottiConnectorLifecycle } from './PegolottiConnectorLifecycle'
 import { usePegolottiInvoiceOpening } from './use-pegolotti-invoice-opening'
 import { formatPegolottiInvoiceTitle } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 const actionErrorMessages: Record<SupplierAction, string> = {
   sync: 'La synchronisation a échoué. Réessayez.',
@@ -81,14 +81,11 @@ export function PegolottiHome({
   onOpenChat: () => void
   onOpenSupplierAgent: (id: PegolottiSupplierId, name: string) => Promise<void>
 }): React.JSX.Element {
-  const [recordsState, setRecordsState] = useState<{
-    data: PegolottiSupplierRecords
-    refreshedDay: string
-    revision: number
-  } | null>(null)
-  const records = recordsState?.data
-  const [metroBackfill, setMetroBackfill] = useState<PegolottiMetroInvoiceBackfill | null>(null)
-  const [loadError, setLoadError] = useState(false)
+  const t = useTranslate()
+  const { recordsState, records, metroBackfill, loadError, refresh } = usePegolottiSupplierRecords(
+    api,
+    view
+  )
   const [pending, setPending] = useState<Partial<Record<PegolottiSupplierId, SupplierAction>>>({})
   const invoices = records?.view === 'invoices' ? records.invoices : undefined
   const {
@@ -103,8 +100,7 @@ export function PegolottiHome({
     restoreInvoiceFocus
   } = usePegolottiInvoiceOpening(api, initialInvoiceFocus, initialSupplier, invoices)
   const supplierActions = useRef(new Set<PegolottiSupplierId>())
-  const mounted = useMountedRef()
-  const latestRefresh = useRef(0)
+  const mounted = useMountedGuard()
   const suppliers = records?.suppliers.filter(({ id }) => isPegolottiLiveSupplierId(id)) ?? []
   const supplierNames = new Map(suppliers.map((supplier) => [supplier.id, supplier.name]))
   const previewInvoice =
@@ -120,56 +116,11 @@ export function PegolottiHome({
         ? [{ id, name, disabled: Boolean(pending[id]) }]
         : []
   )
-  const showMetroBackfill = view === 'suppliers' || view === 'invoices'
   const loadPriceFocus = useCallback(
     (focus: PegolottiPriceFocus) =>
       'source' in focus ? api.documentPriceMovement(focus) : api.portalPriceMovement(focus),
     [api]
   )
-  const refresh = useCallback(async () => {
-    const request = ++latestRefresh.current
-    const [recordsResult, backfillResult] = await Promise.allSettled([
-      api.supplierRecords(view),
-      showMetroBackfill ? api.metroInvoiceBackfill?.() : null
-    ])
-    if (!mounted.current || request !== latestRefresh.current) {
-      return
-    }
-    if (recordsResult.status === 'fulfilled') {
-      setRecordsState({
-        data: recordsResult.value,
-        refreshedDay: new Date().toDateString(),
-        revision: request
-      })
-      setLoadError(false)
-    } else {
-      setLoadError(true)
-    }
-    setMetroBackfill(backfillResult.status === 'fulfilled' ? (backfillResult.value ?? null) : null)
-  }, [api, mounted, showMetroBackfill, view])
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const refreshVisible = (): void => {
-      if (document.visibilityState === 'visible') {
-        void refresh()
-      }
-    }
-    void refresh()
-    const unsubscribe = api.onSupplierChange(() => {
-      timer ??= setTimeout(() => {
-        timer = undefined
-        refreshVisible()
-      }, 200)
-    })
-    document.addEventListener('visibilitychange', refreshVisible)
-    return () => {
-      clearTimeout(timer)
-      unsubscribe()
-      document.removeEventListener('visibilitychange', refreshVisible)
-    }
-  }, [api, refresh])
-
   async function runSupplierAction(
     id: PegolottiSupplierId,
     action: SupplierAction,
@@ -180,21 +131,26 @@ export function PegolottiHome({
     }
     supplierActions.current.add(id)
     setPending((current) => ({ ...current, [id]: action }))
-    try {
-      await run()
-    } catch {
-      if (mounted.current) {
-        toast.error(actionErrorMessages[action], { closeButton: true })
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await run()
+        } catch {
+          if (mounted()) {
+            toast.error(actionErrorMessages[action], { closeButton: true })
+          }
+        }
+      },
+      async () => {
+        if (mounted()) {
+          await refresh()
+        }
+        supplierActions.current.delete(id)
+        if (mounted()) {
+          setPending((current) => ({ ...current, [id]: undefined }))
+        }
       }
-    } finally {
-      if (mounted.current) {
-        await refresh()
-      }
-      supplierActions.current.delete(id)
-      if (mounted.current) {
-        setPending((current) => ({ ...current, [id]: undefined }))
-      }
-    }
+    )
   }
 
   function importInvoices(id: PegolottiLiveSupplierId): void {
@@ -299,17 +255,18 @@ export function PegolottiHome({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/25 px-3 py-2.5">
             <p className="flex items-center gap-2 text-sm text-destructive" role="alert">
               <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
-              Le suivi fournisseurs est momentanément indisponible.
+              {t('pegolotti.desktop.31876d85b2ad', 'Supplier tracking is temporarily unavailable.')}
             </p>
             <Button variant="outline" size="sm" onClick={() => void refresh()}>
-              Réessayer
+              {t('pegolotti.desktop.d93f8a38cdd4', 'Retry')}
             </Button>
           </div>
         )}
 
         {!records && !loadError && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-            <LoadingSpinner className="size-4" /> Chargement des fournisseurs…
+            <LoadingSpinner className="size-4" />{' '}
+            {t('pegolotti.desktop.3bcb57a0fc56', 'Loading suppliers…')}
           </p>
         )}
 
@@ -318,7 +275,10 @@ export function PegolottiHome({
         )}
         {focusedInvoiceUnavailable && (
           <p role="status" className="text-sm text-muted-foreground">
-            La facture liée à cette activité est indisponible.
+            {t(
+              'pegolotti.desktop.7fb239e32867',
+              'The invoice linked to this activity is unavailable.'
+            )}
           </p>
         )}
 
@@ -386,7 +346,11 @@ export function PegolottiHome({
       <PegolottiInvoicePreview
         invoice={invoicePreview}
         document={previewInvoice ?? undefined}
-        title={previewInvoice ? formatPegolottiInvoiceTitle(previewInvoice) : 'Facture PDF'}
+        title={
+          previewInvoice
+            ? formatPegolottiInvoiceTitle(previewInvoice)
+            : t('pegolotti.desktop.527c5e8755c6', 'Invoice PDF')
+        }
         api={api}
         readReconstructedOrderId={view === 'invoices' ? api.reconstructedOrderId : undefined}
         onOpenChat={onOpenChat}

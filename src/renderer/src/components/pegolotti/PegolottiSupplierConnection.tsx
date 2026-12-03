@@ -9,29 +9,7 @@ import type { PegolottiSupplierPortalBusy } from '../../../../shared/pegolotti-s
 import type { SupplierAction } from './PegolottiSupplierCard'
 import { supplierPortalBusyLabel, supplierPortalBusyProgress } from './pegolotti-portal-busy-copy'
 
-const connectionLabels: Record<PegolottiConnectionStatus, { title: string; detail: string }> = {
-  needs_login: {
-    title: 'Connexion requise',
-    detail: 'Identifiez-vous sur le portail du fournisseur.'
-  },
-  awaiting_login: {
-    title: 'Connexion dans le portail',
-    detail:
-      'Identifiez-vous dans la fenêtre du fournisseur, puis fermez-la pour vérifier la session.'
-  },
-  checking: {
-    title: 'Vérification en cours',
-    detail: 'Pegolotti vérifie la session du portail.'
-  },
-  connected: {
-    title: 'Session vérifiée',
-    detail: ''
-  },
-  failed: {
-    title: 'Connexion à vérifier',
-    detail: 'Rouvrez le portail fournisseur ou réessayez de vérifier la connexion.'
-  }
-}
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiSupplierConnection({
   supplierName,
@@ -64,6 +42,30 @@ export function PegolottiSupplierConnection({
   onViewCatalogue?: () => void
   onViewImports?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const connectionLabels: Record<PegolottiConnectionStatus, { title: string; detail: string }> = {
+    needs_login: {
+      title: t('pegolotti.suppliers.336468a1417c', 'Sign-in required'),
+      detail: 'Identifiez-vous sur le portail du fournisseur.'
+    },
+    awaiting_login: {
+      title: t('pegolotti.suppliers.966f39918f79', 'Signing in to the portal'),
+      detail:
+        'Identifiez-vous dans la fenêtre du fournisseur, puis fermez-la pour vérifier la session.'
+    },
+    checking: {
+      title: t('pegolotti.suppliers.7578ead5f001', 'Verification in progress'),
+      detail: 'Pegolotti vérifie la session du portail.'
+    },
+    connected: {
+      title: t('pegolotti.suppliers.bfce1f056f79', 'Verified session'),
+      detail: ''
+    },
+    failed: {
+      title: t('pegolotti.suppliers.978206d98a47', 'Sign-in to verify'),
+      detail: 'Rouvrez le portail fournisseur ou réessayez de vérifier la connexion.'
+    }
+  }
   const connected = status === 'connected'
   const awaiting = status === 'awaiting_login'
   const opening = pending === 'connect'
@@ -91,13 +93,19 @@ export function PegolottiSupplierConnection({
       }
     : firstRunInProgress
       ? {
-          title: 'Premier relevé en cours',
+          title: t('pegolotti.suppliers.bdd858493bea', 'First collection in progress'),
           detail: 'Pegolotti lit les données disponibles sur le portail.'
         }
       : opening
-        ? { title: 'Ouverture du portail', detail: `La fenêtre ${supplierName} s’ouvre.` }
+        ? {
+            title: t('pegolotti.suppliers.8434c5d8fffd', 'Opening portal'),
+            detail: `La fenêtre ${supplierName} s’ouvre.`
+          }
         : connected && inHeader
-          ? { title: 'Connecté', detail: '' }
+          ? {
+              title: t('pegolotti.suppliers.b6249e55f7aa', 'Connected'),
+              detail: ''
+            }
           : connectionLabels[checking ? 'checking' : status]
   const progress = !inHeader && portalBusy && supplierPortalBusyProgress(portalBusy)
   const importing =
@@ -133,7 +141,10 @@ export function PegolottiSupplierConnection({
             {!busy &&
               status === 'needs_login' &&
               !hasCollected &&
-              ' Le premier relevé démarre après vérification.'}
+              t(
+                'pegolotti.suppliers.a778e8265670',
+                ' The first collection starts after verification.'
+              )}
           </p>
         )}
         {progress && <p className="text-xs tabular-nums text-muted-foreground">{progress}</p>}
@@ -149,7 +160,7 @@ export function PegolottiSupplierConnection({
       <div className="flex flex-wrap items-center gap-2">
         {portalBusy?.kind === 'catalogue' && onViewCatalogue && (
           <Button type="button" size="sm" variant="outline" onClick={onViewCatalogue}>
-            Suivre l’import du catalogue
+            {t('pegolotti.suppliers.2f059ea45d3d', 'Track catalogue import')}
           </Button>
         )}
         <Button
@@ -161,12 +172,16 @@ export function PegolottiSupplierConnection({
         >
           <KeyRound aria-hidden="true" />
           {connected
-            ? 'Ouvrir le portail'
+            ? t('pegolotti.suppliers.30a3c7ca30e1', 'Open portal')
             : awaiting
-              ? 'Revenir au portail'
+              ? t('pegolotti.suppliers.3c7efee37337', 'Return to portal')
               : hasCollected
-                ? `Reconnecter ${supplierName}`
-                : `Connecter ${supplierName}`}
+                ? t('pegolotti.suppliers.b65c2af9b7e9', 'Reconnect {{value0}}', {
+                    value0: supplierName
+                  })
+                : t('pegolotti.suppliers.72673d04bc1d', 'Connect {{value0}}', {
+                    value0: supplierName
+                  })}
         </Button>
         {(awaiting || status === 'failed' || (!connected && hasCollected)) && (
           <Button
@@ -177,12 +192,14 @@ export function PegolottiSupplierConnection({
             onClick={disabled ? undefined : onCheckConnection}
           >
             <RefreshCw aria-hidden="true" />
-            {awaiting ? 'J’ai terminé, vérifier' : 'Vérifier la connexion'}
+            {awaiting
+              ? t('pegolotti.suppliers.2a67bb9c726d', "I'm done, verify")
+              : t('pegolotti.suppliers.f06c377d81e8', 'Check connection')}
           </Button>
         )}
         {inHeader && importing && onViewImports && (
           <Button type="button" size="sm" variant="ghost" onClick={onViewImports}>
-            Suivre l’import
+            {t('pegolotti.suppliers.ba8ab745871a', 'Track import')}
           </Button>
         )}
       </div>

@@ -1,11 +1,11 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { makePersonalWhatsAppSocket, type Connection } from './whatsapp-personal-connection'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type * as BaileysModule from '@whiskeysockets/baileys'
-import pino from 'pino'
 import type { PegolottiWhatsAppPersonalStatus } from '../../shared/pegolotti-whatsapp'
 import type { SecretStore } from '../../shared/secure-storage/secret-store'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { writeFileAtomicallyAsync } from '../filesystem/atomic-file-publication'
 import { encodeMobilePairingQr } from '../runtime/rpc/server/pairing/mobile-pairing-qr'
 import { openWhatsAppPersonalAuth } from './whatsapp-personal-auth'
 import type { WhatsAppAssistantAnswer } from './whatsapp-assistant-channel'
@@ -16,22 +16,10 @@ import {
 } from './whatsapp-personal-message'
 
 type Baileys = typeof BaileysModule
-type Socket = ReturnType<Baileys['makeWASocket']>
-type Connection = {
-  abort: AbortController
-  auth: ReturnType<typeof openWhatsAppPersonalAuth>
-  socket?: Socket
-  since: number
-  seen: Set<string>
-  queue: Promise<void>
-  sessionId: string | null
-  linked: boolean
-  version?: Awaited<ReturnType<Baileys['fetchLatestBaileysVersion']>>['version']
-}
-
-const logger = pino({ level: 'silent' })
 
 export class WhatsAppPersonalChannel {
+  private revision = 0
+  private conversationWrites = Promise.resolve()
   private status: PegolottiWhatsAppPersonalStatus = { state: 'disconnected' }
   private startToken: AbortController | undefined
   private connection: Connection | undefined
@@ -47,10 +35,15 @@ export class WhatsAppPersonalChannel {
     return this.status
   }
 
-  start(): void {
-    if (existsSync(this.authPath)) {
-      void this.open(false)
+  async start(): Promise<void> {
+    const revision = this.revision
+    if (this.disconnecting) {
+      await this.disconnecting
     }
+    if (revision !== this.revision) {
+      return
+    }
+    await this.open(false)
   }
 
   async pair(assertCurrent: () => void): Promise<PegolottiWhatsAppPersonalStatus> {
@@ -60,10 +53,11 @@ export class WhatsAppPersonalChannel {
   }
 
   stop(): void {
+    this.revision++
     this.detach()?.socket?.end(undefined)
   }
 
-  disconnect(): Promise<PegolottiWhatsAppPersonalStatus> {
+  async disconnect(): Promise<PegolottiWhatsAppPersonalStatus> {
     if (!this.disconnecting) {
       this.disconnecting = this.unlink().finally(() => {
         this.disconnecting = undefined
@@ -92,7 +86,7 @@ export class WhatsAppPersonalChannel {
   private async unlink(): Promise<PegolottiWhatsAppPersonalStatus> {
     const connection = this.detach()
     try {
-      this.clearStoredSession(connection?.auth)
+      await this.clearStoredSession(connection?.auth)
       if (connection?.socket && connection.auth.state.creds.me?.id) {
         await Promise.race([
           connection.socket.logout(),
@@ -107,13 +101,10 @@ export class WhatsAppPersonalChannel {
     }
   }
 
-  private clearStoredSession(auth?: Connection['auth']): void {
-    if (auth) {
-      auth.clear()
-    } else {
-      rmSync(this.authPath, { force: true })
-    }
-    rmSync(this.conversationPath, { force: true })
+  private async clearStoredSession(auth?: Connection['auth']): Promise<void> {
+    await (auth ? auth.clear() : rm(this.authPath, { force: true }))
+    await this.conversationWrites
+    await rm(this.conversationPath, { force: true })
   }
 
   private async open(interactive: boolean): Promise<PegolottiWhatsAppPersonalStatus> {
@@ -129,16 +120,29 @@ export class WhatsAppPersonalChannel {
     try {
       const baileys = await import('@whiskeysockets/baileys')
       abort.signal.throwIfAborted()
-      const auth = openWhatsAppPersonalAuth(this.authPath, this.secrets, baileys)
+      const auth = await openWhatsAppPersonalAuth(this.authPath, this.secrets, baileys)
+      if (abort.signal.aborted) {
+        auth.close()
+        return this.status
+      }
       if (!interactive && !auth.state.creds.me?.id) {
         auth.close()
         this.stop()
         return (this.status = { state: 'disconnected' })
       }
       let sessionId: string | null = null
-      if (auth.state.creds.me?.id && existsSync(this.conversationPath)) {
-        sessionId = readFileSync(this.conversationPath, 'utf8').trim() || null
+      if (auth.state.creds.me?.id) {
+        sessionId = await readFile(this.conversationPath, 'utf8').then(
+          (text) => text.trim() || null,
+          (error: unknown) => {
+            if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+              return null
+            }
+            throw error
+          }
+        )
       }
+      abort.signal.throwIfAborted()
       const connection: Connection = {
         abort,
         auth,
@@ -175,25 +179,12 @@ export class WhatsAppPersonalChannel {
       if (abort.signal.aborted) {
         return
       }
-      const socket = baileys.makeWASocket({
-        ...(connection.version ? { version: connection.version } : {}),
-        auth: auth.state,
-        logger,
-        browser: ['Pegolotti', 'Chrome', '120.0'],
-        syncFullHistory: false,
-        shouldSyncHistoryMessage: () => false,
-        markOnlineOnConnect: false,
-        getMessage: async () => ({ conversation: '' })
-      })
+      const socket = makePersonalWhatsAppSocket(baileys, connection)
       connection.socket = socket
       const active = () => !abort.signal.aborted && connection.socket === socket
       socket.ev.on('creds.update', () => {
         if (active()) {
-          try {
-            auth.saveCreds()
-          } catch {
-            this.fail(abort)
-          }
+          void auth.saveCreds().catch(() => this.fail(abort))
         }
       })
       socket.ws.on('CB:notification', (node) => {
@@ -208,48 +199,45 @@ export class WhatsAppPersonalChannel {
         }
       })
       socket.ev.on('connection.update', (update) => {
-        if (!active()) {
-          return
-        }
-        if (update.connection === 'open') {
-          connection.linked = true
-          this.status = { state: 'connected' }
-        } else if (update.connection === 'close') {
-          connection.socket = undefined
-          const reason = (
-            update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined
-          )?.output?.statusCode
-          if (reason === baileys.DisconnectReason.loggedOut) {
-            this.stop()
-            try {
-              this.clearStoredSession(auth)
-              this.status = { state: 'disconnected' }
-            } catch {
-              this.status = { state: 'error' }
-            }
-          } else if (reason === baileys.DisconnectReason.connectionReplaced) {
-            this.fail(abort)
-          } else {
-            this.status = { state: 'connecting' }
-            const wait = reason === baileys.DisconnectReason.restartRequired ? 1000 : 3000
-            void delay(wait, undefined, { signal: abort.signal, ref: false }).then(
-              () => this.connect(connection, baileys),
-              () => undefined
-            )
+        const handle = async () => {
+          if (!active()) {
+            return
           }
-        } else if (update.qr) {
-          const qr = update.qr
-          this.status = { state: 'pairing' }
-          void encodeMobilePairingQr(qr).then((image) => {
-            if (active() && this.status.state === 'pairing') {
-              if (image.ok) {
-                this.status = { state: 'pairing', qrDataUrl: image.qrDataUrl }
-              } else {
-                this.fail(abort)
-              }
+          if (update.connection === 'open') {
+            connection.linked = true
+            this.status = { state: 'connected' }
+          } else if (update.connection === 'close') {
+            connection.socket = undefined
+            const reason = (
+              update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined
+            )?.output?.statusCode
+            if (reason === baileys.DisconnectReason.loggedOut) {
+              await this.disconnect()
+            } else if (reason === baileys.DisconnectReason.connectionReplaced) {
+              this.fail(abort)
+            } else {
+              this.status = { state: 'connecting' }
+              const wait = reason === baileys.DisconnectReason.restartRequired ? 1000 : 3000
+              void delay(wait, undefined, { signal: abort.signal, ref: false }).then(
+                () => this.connect(connection, baileys),
+                () => undefined
+              )
             }
-          })
+          } else if (update.qr) {
+            const qr = update.qr
+            this.status = { state: 'pairing' }
+            void encodeMobilePairingQr(qr).then((image) => {
+              if (active() && this.status.state === 'pairing') {
+                if (image.ok) {
+                  this.status = { state: 'pairing', qrDataUrl: image.qrDataUrl }
+                } else {
+                  this.fail(abort)
+                }
+              }
+            })
+          }
         }
+        void handle().catch(() => this.fail(abort))
       })
       socket.ev.on('messages.upsert', ({ messages, type }) => {
         if (!active() || (type !== 'notify' && type !== 'append')) {
@@ -292,9 +280,17 @@ export class WhatsAppPersonalChannel {
         conversationName: 'WhatsApp personnel',
         sessionId: connection.sessionId,
         signal,
-        rememberSession: (id) => {
+        rememberSession: async (id) => {
           signal.throwIfAborted()
-          writeFileAtomically(this.conversationPath, id, { mode: 0o600 })
+          const saving = this.conversationWrites.then(() =>
+            writeFileAtomicallyAsync(this.conversationPath, id, {
+              mode: 0o600,
+              assertCurrent: () => signal.throwIfAborted()
+            })
+          )
+          this.conversationWrites = saving.catch(() => undefined)
+          await saving
+          signal.throwIfAborted()
           connection.sessionId = id
         }
       })

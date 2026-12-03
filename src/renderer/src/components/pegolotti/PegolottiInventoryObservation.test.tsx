@@ -4,6 +4,9 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, expect, it, vi } from 'vitest'
 import type { PegolottiInventoryView } from '../../../../shared/pegolotti-commercial-modules'
 import { PegolottiInventoryObservation } from './PegolottiInventoryObservation'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 afterEach(cleanup)
 

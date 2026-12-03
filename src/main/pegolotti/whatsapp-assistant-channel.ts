@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
+import { delayUnlessAborted } from '../../shared/concurrency/abort-aware-delay'
 import { z } from 'zod'
 import type { PegolottiWhatsAppStatus } from '../../shared/pegolotti-whatsapp'
 import type { SecretStore } from '../../shared/secure-storage/secret-store'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { writeFileAtomicallyAsync } from '../filesystem/atomic-file-publication'
 import { WhatsAppAgentHttpError, whatsAppAgentPlatform } from './whatsapp-agent-platform'
 
 const stateSchema = z.object({
@@ -20,7 +20,7 @@ export type WhatsAppAssistantAnswer = (input: {
   sessionId: string | null
   text: string
   signal: AbortSignal
-  rememberSession: (id: string) => void
+  rememberSession: (id: string) => Promise<void>
   conversationName?: string
 }) => Promise<string | null>
 
@@ -34,6 +34,9 @@ const validKey = z
 
 export class WhatsAppAssistantChannel {
   private controller: AbortController | null = null
+  private revision = 0
+  private writes = Promise.resolve()
+  private disconnecting?: Promise<PegolottiWhatsAppStatus>
   private status: PegolottiWhatsAppStatus = 'disconnected'
 
   constructor(
@@ -47,15 +50,33 @@ export class WhatsAppAssistantChannel {
     return this.status
   }
 
-  start(): void {
+  async start(): Promise<void> {
+    const revision = this.revision
+    if (this.disconnecting) {
+      await this.disconnecting
+    }
+    if (revision !== this.revision) {
+      return
+    }
     if (this.controller) {
       return
     }
+    const controller = new AbortController()
+    this.controller = controller
     try {
-      const state = stateSchema.parse(JSON.parse(readFileSync(this.path, 'utf8')))
+      const state = stateSchema.parse(JSON.parse(await readFile(this.path, 'utf8')))
+      controller.signal.throwIfAborted()
       this.assertKeychain()
-      this.listen(state, this.secrets.decryptString(Buffer.from(state.sealedKey, 'base64')))
+      this.listen(
+        state,
+        this.secrets.decryptString(Buffer.from(state.sealedKey, 'base64')),
+        controller
+      )
     } catch (error) {
+      if (this.controller !== controller) {
+        return
+      }
+      this.controller = null
       this.status =
         (error as NodeJS.ErrnoException).code === 'ENOENT'
           ? 'disconnected'
@@ -69,6 +90,12 @@ export class WhatsAppAssistantChannel {
       throw new Error('Saisissez la clé fournie dans votre discussion WhatsApp Agents.')
     }
     this.assertKeychain()
+    if (this.disconnecting) {
+      await this.disconnecting
+    }
+    if (!isCurrent()) {
+      throw new Error('Le profil Pegolotti a changé.')
+    }
     this.stop()
     const controller = new AbortController()
     this.controller = controller
@@ -76,7 +103,7 @@ export class WhatsAppAssistantChannel {
     try {
       const connectedAfter = Math.ceil(Date.now() / 1000)
       const probe = await this.platform.poll(parsed.data, null, signal, true)
-      await delay(Math.max(0, connectedAfter * 1000 - Date.now()), undefined, { signal })
+      await delayUnlessAborted(Math.max(0, connectedAfter * 1000 - Date.now()), signal)
       signal.throwIfAborted()
       if (!isCurrent()) {
         throw new Error('Le profil Pegolotti a changé.')
@@ -90,14 +117,15 @@ export class WhatsAppAssistantChannel {
         sessionId: null,
         handled: []
       }
-      mkdirSync(dirname(this.path), { recursive: true })
-      this.save(state)
-      this.listen(state, parsed.data)
+      await mkdir(dirname(this.path), { recursive: true })
+      await this.save(state, signal)
+      signal.throwIfAborted()
+      this.listen(state, parsed.data, controller)
       return this.status
     } catch (error) {
       if (this.controller === controller) {
         this.stop()
-        this.start()
+        await this.start()
       }
       if (keyRejected(error)) {
         throw new Error(
@@ -108,14 +136,23 @@ export class WhatsAppAssistantChannel {
     }
   }
 
-  disconnect(): PegolottiWhatsAppStatus {
-    rmSync(this.path, { force: true })
-    this.stop()
-    this.status = 'disconnected'
-    return this.status
+  async disconnect(): Promise<PegolottiWhatsAppStatus> {
+    if (!this.disconnecting) {
+      this.stop()
+      this.disconnecting = (async () => {
+        await this.writes
+        await rm(this.path, { force: true })
+        this.status = 'disconnected'
+        return this.status
+      })().finally(() => {
+        this.disconnecting = undefined
+      })
+    }
+    return this.disconnecting
   }
 
   stop(): void {
+    this.revision++
     this.controller?.abort()
     this.controller = null
   }
@@ -126,15 +163,21 @@ export class WhatsAppAssistantChannel {
     }
   }
 
-  private listen(state: ChannelState, key: string): void {
-    const controller = new AbortController()
+  private listen(state: ChannelState, key: string, controller: AbortController): void {
     this.controller = controller
     this.status = 'listening'
     void this.poll(state, key, controller.signal)
   }
 
-  private save(state: ChannelState): void {
-    writeFileAtomically(this.path, JSON.stringify(state), { mode: 0o600 })
+  private save(state: ChannelState, signal: AbortSignal): Promise<void> {
+    const saving = this.writes.then(() =>
+      writeFileAtomicallyAsync(this.path, JSON.stringify(state), {
+        mode: 0o600,
+        assertCurrent: () => signal.throwIfAborted()
+      })
+    )
+    this.writes = saving.catch(() => undefined)
+    return saving
   }
 
   private async poll(state: ChannelState, key: string, signal: AbortSignal): Promise<void> {
@@ -159,7 +202,7 @@ export class WhatsAppAssistantChannel {
             const creator = await this.platform.verifyCreator(key, message, signal)
             signal.throwIfAborted()
             if (!creator) {
-              await delay(pollSpacingMs, undefined, { signal })
+              await delayUnlessAborted(pollSpacingMs, signal)
               continue
             }
           }
@@ -169,7 +212,7 @@ export class WhatsAppAssistantChannel {
             handled: [...state.handled.slice(-99), message.id]
           }
           // Commit before the turn and send. An interrupted delivery must never post a second reply.
-          this.save(received)
+          await this.save(received, signal)
           state = received
           this.status = 'working'
           try {
@@ -177,10 +220,10 @@ export class WhatsAppAssistantChannel {
               sessionId: state.sessionId,
               text: message.text.body,
               signal: AbortSignal.any([signal, AbortSignal.timeout(replyDeadlineMs)]),
-              rememberSession: (id) => {
+              rememberSession: async (id) => {
                 signal.throwIfAborted()
                 const linked = { ...state, sessionId: id }
-                this.save(linked)
+                await this.save(linked, signal)
                 state = linked
               }
             })
@@ -189,7 +232,7 @@ export class WhatsAppAssistantChannel {
               await this.platform.reply(key, message, reply, signal)
               signal.throwIfAborted()
               this.status = 'listening'
-              await delay(pollSpacingMs, undefined, { signal })
+              await delayUnlessAborted(pollSpacingMs, signal)
             } else {
               this.status = 'message_failed'
             }
@@ -202,7 +245,7 @@ export class WhatsAppAssistantChannel {
         }
         if (updates.offset !== null && updates.offset !== state.offset) {
           const advanced = { ...state, offset: updates.offset }
-          this.save(advanced)
+          await this.save(advanced, signal)
           state = advanced
         }
         waitMs = pollSpacingMs
@@ -217,7 +260,7 @@ export class WhatsAppAssistantChannel {
         this.status = 'temporarily_unavailable'
         waitMs = Math.min(waitMs * 2, 60_000)
       }
-      await delay(waitMs, undefined, { signal }).catch(() => undefined)
+      await delayUnlessAborted(waitMs, signal)
     }
   }
 }

@@ -8,6 +8,7 @@ export const UNIT_INCLUDE = [
   'src/**/*.test.ts',
   'src/**/*.test.tsx',
   'config/scripts/**/*.test.ts',
+  'config/build-plugins/**/*.test.ts',
   'config/scripts/**/*.test.mjs',
   'tests/tools/**/*.test.mjs',
   'tests/e2e/**/*.unit.test.ts'
@@ -21,7 +22,8 @@ export const UNIT_SETUP_FILES = [
   'config/scripts/test-runtime/environment/vitest-host-ports-setup.ts',
   'config/scripts/test-runtime/environment/vitest-caller-identity-env-setup.ts',
   'config/scripts/test-runtime/environment/vitest-inherited-git-env-setup.ts',
-  'config/scripts/test-runtime/environment/vitest-orcad-feature-readiness-reset.ts'
+  'config/scripts/test-runtime/environment/vitest-orcad-feature-readiness-reset.ts',
+  'config/scripts/test-runtime/environment/vitest-pegolotti-database-worker.ts'
 ]
 
 export const UNIT_EXCLUDE = [

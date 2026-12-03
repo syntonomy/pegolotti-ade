@@ -55,6 +55,7 @@ vi.mock('./BotAgentLaunchPicker', () => ({
 }))
 
 import { NewBotDialog } from './NewBotDialog'
+import { withFrenchPegolottiUi } from '../pegolotti/pegolotti-ui-locale-test-fixture'
 
 afterEach(() => {
   cleanup()
@@ -84,28 +85,32 @@ const created: Bot = {
 }
 
 it('creates a guided assistant through the shared dialog when there is no detected agent', async () => {
-  const assistant: Bot = { ...created, name: 'Suivi des achats', agent: 'codex' }
-  const createAssistant = vi.fn(async () => assistant)
-  const onOpenChange = vi.fn()
-  vi.stubGlobal('api', { ...window.api, pegolotti: { createAssistant } })
-  mocks.agentChoices.mockReturnValue([])
-  render(
-    <TooltipProvider>
-      <NewBotDialog open presentation="pegolotti-simple" onOpenChange={onOpenChange} />
-    </TooltipProvider>
-  )
+  await withFrenchPegolottiUi(async () => {
+    const assistant: Bot = { ...created, name: 'Suivi des achats', agent: 'codex' }
+    const createAssistant = vi.fn(async () => assistant)
+    const onOpenChange = vi.fn()
+    vi.stubGlobal('api', { ...window.api, pegolotti: { createAssistant } })
+    mocks.agentChoices.mockReturnValue([])
+    render(
+      <TooltipProvider>
+        <NewBotDialog open presentation="pegolotti-simple" onOpenChange={onOpenChange} />
+      </TooltipProvider>
+    )
 
-  fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Suivi des achats' } })
-  fireEvent.change(screen.getByLabelText('Mission'), { target: { value: 'Comparer les tarifs.' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Créer l’assistant' }))
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Suivi des achats' } })
+    fireEvent.change(screen.getByLabelText('Mission'), {
+      target: { value: 'Comparer les tarifs.' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Créer l’assistant' }))
 
-  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false, assistant))
-  expect(createAssistant).toHaveBeenCalledExactlyOnceWith({
-    name: 'Suivi des achats',
-    instructions: 'Comparer les tarifs.'
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false, assistant))
+    expect(createAssistant).toHaveBeenCalledExactlyOnceWith({
+      name: 'Suivi des achats',
+      instructions: 'Comparer les tarifs.'
+    })
+    expect(mocks.createBot).not.toHaveBeenCalled()
+    expect(mocks.openBotHomeTab).not.toHaveBeenCalled()
   })
-  expect(mocks.createBot).not.toHaveBeenCalled()
-  expect(mocks.openBotHomeTab).not.toHaveBeenCalled()
 })
 
 function renderDialog() {

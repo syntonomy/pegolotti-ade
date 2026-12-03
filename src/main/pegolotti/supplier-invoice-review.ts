@@ -1,3 +1,4 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type {
@@ -18,13 +19,13 @@ import {
   type PegolottiInvoiceReview,
   type PegolottiInvoiceReviewTarget
 } from '../../shared/pegolotti-invoice-review'
-import { invoiceParserProfile, invoiceParserVersion } from './supplier-invoice-analysis-store'
+import { invoiceParserProfile, invoiceParserVersion } from './supplier-invoice-parser-profile'
 import { PdfTextReaderUnavailableError } from '../google/google-pdf-text-client'
 import {
   supplierInvoiceCorrectionCandidateHash,
   supplierInvoiceProofLines
-} from './supplier-invoice-correction'
-import type { SupplierStorage } from './supplier-storage'
+} from './supplier-invoice-correction-proof'
+import type { SupplierStorage } from './database-worker/supplier-storage-client'
 import {
   analyseSupplierInvoicePdf,
   SupplierInvoiceAnalysisQueue
@@ -34,14 +35,16 @@ import { parseSupplierInvoice } from './supplier-invoice-parser'
 import { unavailable } from './supplier-invoice-text'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 
-type PreviewReading = Pick<SupplierStorage, 'invoice' | 'invoiceAnalysisReference'>
+type PreviewReading = AwaitableDatabaseMethods<
+  Pick<SupplierStorage, 'invoice' | 'invoiceAnalysisReference'>
+>
 type Analyse = (
   pdf: Uint8Array
 ) => Promise<Omit<Awaited<ReturnType<typeof analyseSupplierInvoicePdf>>, 'localRead'>>
 type SupplierReader = (id: PegolottiLiveSupplierId) => SupplierAdapter | undefined
 
 export function supplierInvoiceWorkflow(
-  storage: SupplierStorage,
+  storage: InvoiceWorkflowStorage,
   supplier: SupplierReader,
   {
     onSupplierChange,
@@ -63,10 +66,10 @@ export function supplierInvoiceWorkflow(
   )
   return {
     analysis,
-    backlogFocus(supplierIds: readonly PegolottiLiveSupplierId[]) {
+    async backlogFocus(supplierIds: readonly PegolottiLiveSupplierId[]) {
       let focus: PegolottiInvoiceAnalysisBacklogFocus | undefined
       for (const supplierId of supplierIds) {
-        const backlog = storage.invoiceAnalysisBacklog(supplierId)
+        const backlog = await storage.invoiceAnalysisBacklog(supplierId)
         if (backlog?.parked) {
           return { supplierId, ...backlog }
         }
@@ -76,11 +79,11 @@ export function supplierInvoiceWorkflow(
       }
       return focus
     },
-    resumeAnalysis(supplierId: PegolottiLiveSupplierId): boolean {
+    async resumeAnalysis(supplierId: PegolottiLiveSupplierId): Promise<boolean> {
       if (
         !supplier(supplierId) ||
         analysis.isBusy(supplierId) ||
-        !storage.invoiceAnalysisBacklog(supplierId)?.parked
+        !(await storage.invoiceAnalysisBacklog(supplierId))?.parked
       ) {
         return false
       }
@@ -92,21 +95,23 @@ export function supplierInvoiceWorkflow(
     manualImportAccountKey: storage.invoiceImportAccountKey,
     documentaryNet: storage.invoiceRelations.documentaryNet,
     orderReview: storage.invoiceRelations.orderReview,
-    confirmOrder(command: Parameters<SupplierStorage['invoiceRelations']['confirmOrder']>[0]) {
-      const receipt = storage.invoiceRelations.confirmOrder(command)
-      storage.restaurantStore.invalidatePurchases()
+    async confirmOrder(
+      command: Parameters<SupplierStorage['invoiceRelations']['confirmOrder']>[0]
+    ) {
+      const receipt = await storage.invoiceRelations.confirmOrder(command)
+      await storage.restaurantStore.invalidatePurchases()
       onSupplierChange?.(command.supplierId)
       return receipt
     },
     relationTargets: storage.invoiceRelations.targets,
     previewRelation: storage.invoiceRelations.preview,
-    confirmRelation(
+    async confirmRelation(
       command: Parameters<SupplierStorage['invoiceRelations']['confirm']>[0],
       assertCurrent: () => void
     ) {
       assertCurrent()
-      const receipt = storage.invoiceRelations.confirm(command)
-      storage.restaurantStore.invalidatePurchases()
+      const receipt = await storage.invoiceRelations.confirm(command)
+      await storage.restaurantStore.invalidatePurchases()
       onSupplierChange?.(command.supplierId)
       return receipt
     }
@@ -143,7 +148,7 @@ export function supplierInvoiceReviewer(
 }
 
 export function supplierInvoiceConfirmer(
-  storage: Pick<SupplierStorage, 'invoice' | 'invoiceCorrections' | 'restaurantStore'>,
+  storage: Pick<InvoiceWorkflowStorage, 'invoice' | 'invoiceCorrections' | 'restaurantStore'>,
   activeAdapter: SupplierReader,
   onPublished?: (id: PegolottiLiveSupplierId) => void
 ): (
@@ -152,7 +157,7 @@ export function supplierInvoiceConfirmer(
 ) => Promise<PegolottiInvoiceCorrectionReceipt> {
   return async (command, assertCurrent) => {
     assertCurrent()
-    const receipt = storage.invoiceCorrections.receipt(command)
+    const receipt = await storage.invoiceCorrections.receipt(command)
     if (receipt) {
       return receipt
     }
@@ -161,7 +166,7 @@ export function supplierInvoiceConfirmer(
     if (!adapter) {
       throw new Error('Ce fournisseur n’est plus disponible.')
     }
-    const { pdf } = storage.invoice(invoiceId, supplierId)
+    const { pdf } = await storage.invoice(invoiceId, supplierId)
     if (invoiceReviewDigest(pdf) !== command.sourceHash) {
       throw new Error('Le PDF a changé. Relancez la relecture.')
     }
@@ -176,8 +181,8 @@ export function supplierInvoiceConfirmer(
       parserVersion: invoiceParserVersion(supplierId),
       parserProfile: invoiceParserProfile(adapter)
     }
-    const result = storage.invoiceCorrections.confirm(command, candidate, adapter.orderSource)
-    storage.restaurantStore.invalidatePurchases()
+    const result = await storage.invoiceCorrections.confirm(command, candidate, adapter.orderSource)
+    await storage.restaurantStore.invalidatePurchases()
     onPublished?.(supplierId)
     return result
   }
@@ -196,8 +201,8 @@ export async function previewSupplierInvoiceReview(
 ): Promise<PegolottiInvoiceReview> {
   const { supplierId, invoiceId } = target
   const base = { kind: 'invoice-review', supplierId, invoiceId } as const
-  const pdf = storage.invoice(invoiceId, supplierId).pdf
-  const saved = storage.invoiceAnalysisReference(supplierId, invoiceId)
+  const pdf = (await storage.invoice(invoiceId, supplierId)).pdf
+  const saved = await storage.invoiceAnalysisReference(supplierId, invoiceId)
   const recorded = saved && (JSON.parse(saved.result) as PegolottiInvoiceAnalysis)
   if (!saved || (recorded?.status !== 'partial' && recorded?.status !== 'unavailable')) {
     return { ...base, status: 'ineligible' }
@@ -211,11 +216,11 @@ export async function previewSupplierInvoiceReview(
   })
   if (
     !isCurrent() ||
-    !isDeepStrictEqual(saved, storage.invoiceAnalysisReference(supplierId, invoiceId))
+    !isDeepStrictEqual(saved, await storage.invoiceAnalysisReference(supplierId, invoiceId))
   ) {
     return { ...base, status: 'stale' }
   }
-  const currentPdf = storage.invoice(invoiceId, supplierId).pdf
+  const currentPdf = (await storage.invoice(invoiceId, supplierId)).pdf
   if (invoiceReviewDigest(currentPdf) !== sourceHash) {
     return { ...base, status: 'stale' }
   }
@@ -263,3 +268,23 @@ export async function previewSupplierInvoiceReview(
     confirmation
   }
 }
+
+type InvoiceWorkflowStorage = PreviewReading &
+  AwaitableDatabaseMethods<
+    Pick<
+      SupplierStorage,
+      | 'importManualInvoices'
+      | 'pendingInvoiceIds'
+      | 'parkInvoiceAnalysis'
+      | 'reconcileRestaurantPurchases'
+      | 'saveInvoiceAnalysis'
+      | 'invoiceAnalysisBacklog'
+      | 'invoiceImportAccountKey'
+    >
+  > & {
+    invoiceCorrections: AwaitableDatabaseMethods<SupplierStorage['invoiceCorrections']>
+    invoiceRelations: AwaitableDatabaseMethods<SupplierStorage['invoiceRelations']>
+    restaurantStore: AwaitableDatabaseMethods<
+      Pick<SupplierStorage['restaurantStore'], 'invalidatePurchases'>
+    >
+  }

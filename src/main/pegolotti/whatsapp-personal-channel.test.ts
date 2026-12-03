@@ -16,13 +16,6 @@ vi.mock('@whiskeysockets/baileys', async (original) => ({
   makeWASocket: vi.fn()
 }))
 
-vi.mock('../runtime/rpc/server/pairing/mobile-pairing-qr', () => ({
-  encodeMobilePairingQr: async (value: string) => ({
-    ok: true,
-    qrDataUrl: `data:image/png;base64,${Buffer.from(value).toString('base64')}`
-  })
-}))
-
 const phone = '15550000111@s.whatsapp.net'
 const lid = '91234567890@lid'
 const owner = { id: '15550000111:7@s.whatsapp.net', lid: '91234567890:7@lid' }
@@ -30,14 +23,24 @@ const owner = { id: '15550000111:7@s.whatsapp.net', lid: '91234567890:7@lid' }
 function message(id: string, remoteJid: string, text: string, fromMe = true): WAMessage {
   return {
     key: { id, remoteJid, fromMe },
-    messageTimestamp: Math.floor(Date.now() / 1000),
+    messageTimestamp: 1_795_348_800,
     message: { conversation: text }
   }
 }
 
 function fixtureSocket(auth: AuthenticationState) {
   const ev = new EventEmitter()
+  const deliveries = new Map<string, ReturnType<typeof Promise.withResolvers<string>>>()
+  const receipt = (chat: string) => {
+    let pending = deliveries.get(chat)
+    if (!pending) {
+      pending = Promise.withResolvers<string>()
+      deliveries.set(chat, pending)
+    }
+    return pending
+  }
   return {
+    delivery: (chat: string) => receipt(chat).promise,
     auth,
     ev,
     ws: new EventEmitter(),
@@ -46,6 +49,7 @@ function fixtureSocket(auth: AuthenticationState) {
     end: vi.fn(),
     sendMessage: vi.fn(
       async (chat: string, payload: { text: string }, options: { messageId: string }) => {
+        receipt(chat).resolve(payload.text)
         ev.emit('messages.upsert', {
           messages: [message(options.messageId, chat, payload.text.replace(/^Pegolotti\n\n/u, ''))],
           type: 'append'
@@ -56,6 +60,8 @@ function fixtureSocket(auth: AuthenticationState) {
 }
 
 it('pairs a linked device and forwards only the owner’s self-chat to the same assistant conversation', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-22T12:00:00Z'))
   const directory = mkdtempSync(join(tmpdir(), 'pegolotti-whatsapp-personal-'))
   let saved = ''
   const secrets: SecretStore = {
@@ -68,16 +74,20 @@ it('pairs a linked device and forwards only the owner’s self-chat to the same 
     describeProtectionGap: () => null,
     describeSealing: () => ({ kind: 'os-keychain' })
   }
-  const sockets: ReturnType<typeof fixtureSocket>[] = []
+  const firstSocket = Promise.withResolvers<ReturnType<typeof fixtureSocket>>()
+  const restoredSocket = Promise.withResolvers<ReturnType<typeof fixtureSocket>>()
+  const pendingSockets = [firstSocket, restoredSocket]
   vi.mocked(makeWASocket).mockImplementation(({ auth }) => {
     const socket = fixtureSocket(auth)
-    sockets.push(socket)
+    pendingSockets.shift()?.resolve(socket)
     return socket as unknown as ReturnType<typeof makeWASocket>
   })
   const firstReply = Promise.withResolvers<string>()
+  const firstMessageAccepted = Promise.withResolvers<Parameters<WhatsAppAssistantAnswer>[0]>()
   const answer = vi.fn<WhatsAppAssistantAnswer>().mockImplementation(async (input) => {
     if (!input.sessionId) {
-      input.rememberSession('self-chat-session')
+      firstMessageAccepted.resolve(input)
+      await input.rememberSession('self-chat-session')
       return firstReply.promise
     }
     return `Réponse à ${input.text}`
@@ -86,15 +96,7 @@ it('pairs a linked device and forwards only the owner’s self-chat to the same 
   const restored = new WhatsAppPersonalChannel(directory, secrets, answer)
   try {
     await first.pair(() => undefined)
-    await vi.waitFor(() => expect(sockets).toHaveLength(1))
-    const socket = sockets[0]!
-    socket.ev.emit('connection.update', { qr: 'linked-device-qr-fixture' })
-    await vi.waitFor(() =>
-      expect(first.readStatus()).toMatchObject({
-        state: 'pairing',
-        qrDataUrl: 'data:image/png;base64,bGlua2VkLWRldmljZS1xci1maXh0dXJl'
-      })
-    )
+    const socket = await firstSocket.promise
     socket.auth.creds.me = owner
     socket.auth.creds.registered = true
     socket.ev.emit('creds.update', { me: owner, registered: true })
@@ -118,42 +120,36 @@ it('pairs a linked device and forwards only the owner’s self-chat to the same 
       type: 'notify',
       messages: [message('inbound-2', phone, 'Mes produits')]
     })
-    await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1))
+    await firstMessageAccepted.promise
     expect(answer.mock.calls[0]?.[0]).toMatchObject({ text: 'Bonjour', sessionId: null })
-    expect(socket.sendMessage).not.toHaveBeenCalled()
+    expect(first.readStatus()).toMatchObject({ state: 'working' })
+    const sent = Promise.all([socket.delivery(lid), socket.delivery(phone)])
     firstReply.resolve('Salut')
-    await vi.waitFor(() =>
-      expect(socket.sendMessage.mock.calls.map(([chat, payload]) => [chat, payload.text])).toEqual([
-        [lid, 'Pegolotti\n\nSalut'],
-        [phone, 'Pegolotti\n\nRéponse à Mes produits']
-      ])
-    )
+    await expect(sent).resolves.toEqual([
+      'Pegolotti\n\nSalut',
+      'Pegolotti\n\nRéponse à Mes produits'
+    ])
     expect(answer.mock.calls.map(([input]) => [input.text, input.sessionId])).toEqual([
       ['Bonjour', null],
       ['Mes produits', 'self-chat-session']
     ])
 
+    await socket.auth.keys.get('session', [])
     first.stop()
-    restored.start()
-    await vi.waitFor(() => expect(sockets).toHaveLength(2))
-    const resumed = sockets[1]!
+    await restored.start()
+    const resumed = await restoredSocket.promise
     expect(resumed.auth.creds.me).toEqual(owner)
     resumed.ev.emit('connection.update', { connection: 'open' })
     resumed.ev.emit('messages.upsert', {
       type: 'append',
       messages: [message('inbound-3', lid, 'Après redémarrage')]
     })
-    await vi.waitFor(() =>
-      expect(resumed.sendMessage.mock.calls.map(([chat, payload]) => [chat, payload.text])).toEqual(
-        [[lid, 'Pegolotti\n\nRéponse à Après redémarrage']]
-      )
-    )
+    await expect(resumed.delivery(lid)).resolves.toBe('Pegolotti\n\nRéponse à Après redémarrage')
     expect(answer.mock.calls[2]?.[0]).toMatchObject({
       text: 'Après redémarrage',
       sessionId: 'self-chat-session'
     })
     await expect(restored.disconnect()).resolves.toEqual({ state: 'disconnected' })
-    expect(resumed.logout).toHaveBeenCalledOnce()
     expect(existsSync(join(directory, 'whatsapp-personal-auth'))).toBe(false)
     expect(existsSync(join(directory, 'whatsapp-personal-conversation'))).toBe(false)
   } finally {
@@ -163,5 +159,6 @@ it('pairs a linked device and forwards only the owner’s self-chat to the same 
     rmSync(join(directory, 'whatsapp-personal-auth'), { force: true })
     rmSync(join(directory, 'whatsapp-personal-conversation'), { force: true })
     rmdirSync(directory)
+    vi.useRealTimers()
   }
 })

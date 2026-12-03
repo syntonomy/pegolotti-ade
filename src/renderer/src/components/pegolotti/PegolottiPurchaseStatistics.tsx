@@ -28,6 +28,7 @@ import {
 } from './PegolottiStorePurchaseHistory'
 import { purchaseHistoryPeriods } from './pegolotti-purchase-history-format'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
+import { useTranslate } from '@/i18n/use-translate'
 
 const rankings = [
   ['frequency', 'Nombre de commandes'],
@@ -62,6 +63,7 @@ export function PegolottiPurchaseStatistics({
   api: Api
   profileId: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const suppliers = usePegolottiSupplierDirectory(api)
   const searchId = useId()
   const [period, setPeriod] = useState<PegolottiPurchasePeriod>('30')
@@ -109,12 +111,15 @@ export function PegolottiPurchaseStatistics({
 
   return (
     <PegolottiPage>
-      <PegolottiPageHeader title="Statistiques d’achat" icon={ChartColumn} />
+      <PegolottiPageHeader
+        title={t('pegolotti.desktop.89b9788a7846', 'Purchase statistics')}
+        icon={ChartColumn}
+      />
       <PegolottiPageContent className="space-y-4">
         <div className="grid items-end gap-3 rounded-xl border border-border bg-card p-4 @lg/pego:grid-cols-2 @3xl/pego:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <div className="min-w-0 space-y-1.5">
             <label htmlFor={searchId} className="text-xs text-muted-foreground">
-              Rechercher
+              {t('pegolotti.desktop.2242cc87432a', 'Search')}
             </label>
             <div className="relative">
               <Search
@@ -124,7 +129,7 @@ export function PegolottiPurchaseStatistics({
               <Input
                 id={searchId}
                 type="search"
-                placeholder="Nom de l’article"
+                placeholder={t('pegolotti.desktop.28f14840ed59', 'Item name')}
                 value={query}
                 className="pl-9"
                 onChange={(event) => {
@@ -135,7 +140,7 @@ export function PegolottiPurchaseStatistics({
             </div>
           </div>
           <RecordSelect
-            label="Fournisseur"
+            label={t('pegolotti.desktop.ef50be5cea33', 'Supplier')}
             value={supplierId ?? 'all'}
             options={[
               ['all', 'Tous les fournisseurs'],
@@ -147,7 +152,7 @@ export function PegolottiPurchaseStatistics({
             }}
           />
           <RecordSelect
-            label="Période"
+            label={t('pegolotti.desktop.d1c653bc0573', 'Period')}
             options={purchaseHistoryPeriods}
             value={period}
             onChange={(value) => {
@@ -158,7 +163,7 @@ export function PegolottiPurchaseStatistics({
             }}
           />
           <RecordSelect
-            label="Classement"
+            label={t('pegolotti.desktop.ceccbe6e940f', 'Ranking')}
             options={rankings}
             value={ranking}
             onChange={(value) => {
@@ -172,12 +177,12 @@ export function PegolottiPurchaseStatistics({
         </div>
         {!current ? (
           <p role="status" className="text-sm text-muted-foreground">
-            Chargement des commandes…
+            {t('pegolotti.desktop.0790dbc156d3', 'Loading orders…')}
           </p>
         ) : !data ? (
           <div className="flex flex-wrap items-center gap-3">
             <p role="alert" className="text-sm text-destructive">
-              Les statistiques n’ont pas pu être chargées.
+              {t('pegolotti.desktop.8dfc1e0978b3', 'Statistics could not be loaded.')}
             </p>
             <Button
               variant="outline"
@@ -187,7 +192,7 @@ export function PegolottiPurchaseStatistics({
                 setRetry((value) => value + 1)
               }}
             >
-              Réessayer
+              {t('pegolotti.desktop.6d7745605a5b', 'Retry')}
             </Button>
           </div>
         ) : (
@@ -202,9 +207,13 @@ export function PegolottiPurchaseStatistics({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground">
                     {visible.length < products.length &&
-                      `${visible.length.toLocaleString('fr-FR')} sur `}
+                      t('pegolotti.desktop.d67ac37eb2b0', '{{value0}} out of ', {
+                        value0: visible.length.toLocaleString('fr-FR')
+                      })}
                     {products.length.toLocaleString('fr-FR')}{' '}
-                    {products.length === 1 ? 'article' : 'articles'}
+                    {products.length === 1
+                      ? t('pegolotti.desktop.01e76b37b9f3', 'item')
+                      : t('pegolotti.desktop.d07e862224ee', 'items')}
                   </p>
                   {visible.length < products.length && (
                     <Button
@@ -213,22 +222,27 @@ export function PegolottiPurchaseStatistics({
                       variant="outline"
                       onClick={() => setVisibleCount((count) => count + pageSize)}
                     >
-                      Afficher plus d’articles
+                      {t('pegolotti.desktop.bcd231c4144a', 'Show more items')}
                     </Button>
                   )}
                 </div>
                 {showNotes && (
                   <p className="text-xs text-muted-foreground">
-                    Les valeurs partielles couvrent les lignes renseignées. Un tiret indique une
-                    quantité ou un montant inconnu.
+                    {t(
+                      'pegolotti.desktop.09359307fe31',
+                      'Partial values cover the completed lines. A dash indicates an unknown quantity or amount.'
+                    )}
                   </p>
                 )}
               </>
             ) : (
               <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
                 {data.products.length
-                  ? 'Aucun article ne correspond aux filtres.'
-                  : 'Aucune commande de cette période n’est reliée à un article du magasin.'}
+                  ? t('pegolotti.desktop.d817d00bb6b4', 'No items match the filters.')
+                  : t(
+                      'pegolotti.desktop.93f28bad0b20',
+                      'No orders in this period are linked to a store item.'
+                    )}
               </p>
             )}
           </>
@@ -247,7 +261,7 @@ export function PegolottiPurchaseStatistics({
           }}
         >
           <DialogHeader className="border-b border-border pr-7 pb-3 text-left">
-            <DialogTitle>Historique des commandes</DialogTitle>
+            <DialogTitle>{t('pegolotti.desktop.97f04e3b8d1d', 'Order history')}</DialogTitle>
             <DialogDescription className="wrap-anywhere">{detail.product.name}</DialogDescription>
           </DialogHeader>
           <PegolottiStorePurchaseHistory

@@ -40,7 +40,7 @@ async function verifyCart(
     ...(canChangeVariant ? [variant] : []),
     { action: { kind: 'remove', lineId: 'recipe-line' }, expected: initial }
   ] satisfies ConnectorCartRecipeStep[]
-  assert.equal(service.commerce.state(id).canChangeVariant, canChangeVariant)
+  assert.equal((await service.commerce.state(id)).canChangeVariant, canChangeVariant)
   if (!canChangeVariant) {
     await assert.rejects(service.commerce.prepareCartChange(id, variant.action))
   }
@@ -84,8 +84,8 @@ export async function runPegolottiConnectorRecipe(
       assert.equal(first.invoices.length, invoices.mode === 'manual' ? 0 : 1)
       if (invoices.mode === 'manual') {
         const file = { fileName: 'Facture de recette.pdf', pdf: fixture.pdf }
-        assert.equal(active.importManualInvoices(id, [file]).imported, 1)
-        assert.equal(active.importManualInvoices(id, [file]).duplicates, 1)
+        assert.equal((await active.importManualInvoices(id, [file])).imported, 1)
+        assert.equal((await active.importManualInvoices(id, [file])).duplicates, 1)
       }
       const invoice =
         invoices.mode === 'manual' ? (await active.snapshot()).invoices[0] : first.invoices[0]
@@ -96,15 +96,18 @@ export async function runPegolottiConnectorRecipe(
         assert.equal(invoice.number, 'F-123')
         assert.equal(invoice.totalCents, 4431)
       }
-      assert.deepEqual(Buffer.from(active.supplierInvoiceDocument(id, invoice.id)), fixture.pdf)
+      assert.deepEqual(
+        Buffer.from(await active.supplierInvoiceDocument(id, invoice.id)),
+        fixture.pdf
+      )
 
-      const analysis = await waitForConnectorRecipeChange(updates, () => {
-        const state = active.commerce.state(id).status
+      const analysis = await waitForConnectorRecipeChange(updates, async () => {
+        const state = (await active.commerce.state(id)).status
         if (state === 'failed' || state === 'partial') {
           throw new Error('Le catalogue de recette est incomplet.')
         }
         return state === 'complete'
-          ? (active.supplierInvoiceAnalysis(id, invoice.id) ?? undefined)
+          ? ((await active.supplierInvoiceAnalysis(id, invoice.id)) ?? undefined)
           : undefined
       })
       assert.equal(analysis.status, 'complete')
@@ -123,7 +126,7 @@ export async function runPegolottiConnectorRecipe(
 
       const firstProduct = manifest.prestashopCart ? '101:5' : 'rice-5'
       const secondProduct = manifest.prestashopCart ? '101:10' : 'rice-10'
-      const catalogue = active.commerce.list(id, '', 0, 10)
+      const catalogue = await active.commerce.list(id, '', 0, 10)
       assert.equal(catalogue.total, 2)
       assert.deepEqual(
         catalogue.products

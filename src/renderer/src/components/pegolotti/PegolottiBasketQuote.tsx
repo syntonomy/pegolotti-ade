@@ -10,6 +10,7 @@ import { PegolottiBasketOfferEvidence } from './PegolottiBasketOfferEvidence'
 import { PegolottiBasketIssueList } from './PegolottiBasketIssues'
 import { PegolottiBasketStockLinks } from './PegolottiBasketStockLinks'
 import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 function amountLabel(value: number | null): string {
   return value === null ? 'inconnu' : formatPegolottiAmount(value)
@@ -33,6 +34,7 @@ export function PegolottiBasketQuote({
   compactIssues?: boolean
   profileId?: string
 } & Omit<React.ComponentProps<typeof PegolottiBasketOfferEvidence>, 'engine'>) {
+  const t = useTranslate()
   const { engine } = result
   function conditionsButton(supplierId: PegolottiLiveSupplierId, name: string) {
     if (!profileId || demoCartStatus) {
@@ -43,7 +45,9 @@ export function PegolottiBasketQuote({
         type="button"
         variant="outline"
         size="xs"
-        aria-label={`Conditions d’achat de ${name}`}
+        aria-label={t('pegolotti.baskets.61145b2ca077', 'Purchase terms for {{value0}}', {
+          value0: name
+        })}
         onClick={() => {
           if (
             requestPegolottiNavigation({
@@ -56,7 +60,7 @@ export function PegolottiBasketQuote({
           }
         }}
       >
-        Conditions d’achat <ArrowRight aria-hidden="true" />
+        {t('pegolotti.baskets.7a78bbbd25b4', 'Purchase terms')} <ArrowRight aria-hidden="true" />
       </Button>
     )
   }
@@ -68,8 +72,11 @@ export function PegolottiBasketQuote({
         <div className="space-y-3 p-4 text-sm" role="status">
           <p className="font-medium">
             {productCount
-              ? `${productCount} article${productCount === 1 ? '' : 's'} à vérifier dans la liste.`
-              : 'La répartition demande une vérification.'}
+              ? t('pegolotti.baskets.2edbc53c9d1a', '{{count}} items to verify in the list.', {
+                  count: productCount,
+                  defaultValue_one: '{{count}} item to verify in the list.'
+                })
+              : t('pegolotti.baskets.45ad19c31caa', 'The allocation needs verification.')}
           </p>
           <PegolottiBasketIssueList
             issues={engine.issues.filter(({ productId }) => !productId)}
@@ -78,7 +85,9 @@ export function PegolottiBasketQuote({
           <PegolottiBasketStockLinks profileId={profileId} targets={engine.stockTargets} />
           {engine.offerEvidence?.length ? (
             <details className="space-y-2">
-              <summary className="cursor-pointer text-muted-foreground">Offres consultées</summary>
+              <summary className="cursor-pointer text-muted-foreground">
+                {t('pegolotti.baskets.c8482b87e021', 'Viewed offers')}
+              </summary>
               <PegolottiBasketOfferEvidence engine={engine} {...referenceActions} />
             </details>
           ) : null}
@@ -104,10 +113,12 @@ export function PegolottiBasketQuote({
           />
           <span>
             {result.status === 'incomplete'
-              ? `Informations manquantes${labels ? ` pour ${labels}` : ''}`
+              ? t('pegolotti.baskets.85930377d24e', 'Missing information{{value0}}', {
+                  value0: labels ? ` pour ${labels}` : ''
+                })
               : result.status === 'search-limited'
-                ? 'La recherche a atteint sa limite'
-                : 'Aucun panier admissible'}
+                ? t('pegolotti.baskets.c5d5e27db275', 'The search reached its limit')
+                : t('pegolotti.baskets.3386d5d16537', 'No eligible carts')}
           </span>
         </p>
         {reasons.length > 0 && (
@@ -144,19 +155,25 @@ export function PegolottiBasketQuote({
     <div className="space-y-4 p-4 text-sm" aria-live="polite">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold tabular-nums">
-          Montant fournisseur {formatPegolottiAmount(result.payableCents)} HT
+          {t('pegolotti.baskets.80bc13966518', 'Supplier amount')}{' '}
+          {formatPegolottiAmount(result.payableCents)}{' '}
+          {t('pegolotti.baskets.73e942f03b8d', 'Excl. tax')}
         </p>
         <Badge variant="secondary">
           {result.status === 'optimal'
             ? engine?.referenceScope?.length
-              ? 'Optimum sur ce périmètre'
-              : 'Optimum prouvé'
-            : 'Meilleur panier trouvé'}
+              ? t('pegolotti.baskets.2fc575387156', 'Optimum within this scope')
+              : t('pegolotti.baskets.a69ce4f1adc6', 'Proven optimum')
+            : t('pegolotti.baskets.88d670d14648', 'Best cart found')}
         </Badge>
       </div>
       {showPayableTtc && result.directCashTtcCents != null && (
         <dl className="flex items-baseline justify-between gap-2 rounded-md bg-muted p-2.5">
-          <dt>{demoCartStatus ? 'Total simulé TTC' : 'Total à payer TTC'}</dt>
+          <dt>
+            {demoCartStatus
+              ? t('pegolotti.baskets.4999189e2d60', 'Simulated total including tax')
+              : t('pegolotti.baskets.4595c5ad2e34', 'Total to pay including tax')}
+          </dt>
           <dd className="font-semibold tabular-nums">
             {formatPegolottiAmount(result.directCashTtcCents)}
           </dd>
@@ -164,23 +181,30 @@ export function PegolottiBasketQuote({
       )}
       {result.engine && (
         <p className="text-muted-foreground">
-          Sources du
+          {t('pegolotti.baskets.09d76aeef977', 'Sources from')}
           {formatPegolottiDate(result.engine.asOf)}
-          {!result.engine.searchComplete && ' · Recherche bornée'}
+          {!result.engine.searchComplete &&
+            t('pegolotti.baskets.3fc2c9fb0f75', ' · Bounded search')}
         </p>
       )}
       {engine?.offerEvidence?.length || engine?.referenceScope?.length ? (
         <details className="space-y-2">
-          <summary className="cursor-pointer text-muted-foreground">Offres consultées</summary>
+          <summary className="cursor-pointer text-muted-foreground">
+            {t('pegolotti.baskets.c8482b87e021', 'Viewed offers')}
+          </summary>
           <PegolottiBasketOfferEvidence engine={engine} {...referenceActions} />
         </details>
       ) : null}
       {result.pricingBasis === 'declared-current-purchase' && (
-        <p className="text-muted-foreground">Comparaison des montants d’achat immédiat.</p>
+        <p className="text-muted-foreground">
+          {t('pegolotti.baskets.e6908f3583c3', 'Comparison of immediate purchase amounts.')}
+        </p>
       )}
       {result.economicCostHtCents != null && (
         <dl className="flex items-baseline justify-between gap-2 rounded-md bg-muted p-2.5">
-          <dt className="text-muted-foreground">Coût économique HT</dt>
+          <dt className="text-muted-foreground">
+            {t('pegolotti.baskets.236907c66b28', 'Economic cost excluding tax')}
+          </dt>
           <dd className="font-medium tabular-nums">
             {formatPegolottiAmount(result.economicCostHtCents)}
           </dd>
@@ -194,26 +218,43 @@ export function PegolottiBasketQuote({
               {supplier.supplierName ?? pegolottiSupplierName(supplier.supplierId)}
               {demoCartStatus && (
                 <Badge variant="outline">
-                  {demoCartStatus === 'filled' ? 'Rempli' : 'Préparé'}
+                  {demoCartStatus === 'filled'
+                    ? t('pegolotti.baskets.037ea4e7148f', 'Filled')
+                    : t('pegolotti.baskets.35844820df07', 'Prepared')}
                 </Badge>
               )}
             </span>
             <span className="font-semibold tabular-nums">
-              {formatPegolottiAmount(supplier.payableCents)} HT
+              {formatPegolottiAmount(supplier.payableCents)}{' '}
+              {t('pegolotti.baskets.73e942f03b8d', 'Excl. tax')}
             </span>
           </div>
           <p className="text-muted-foreground">
-            Produits {amountLabel(supplier.subtotalCents)} · Livraison{' '}
-            {amountLabel(supplier.deliveryCents)} · Remise immédiate{' '}
+            {t('pegolotti.baskets.bda2bbf16cec', 'Products')} {amountLabel(supplier.subtotalCents)}{' '}
+            {t('pegolotti.baskets.24897b290e0b', '· Delivery')}{' '}
+            {amountLabel(supplier.deliveryCents)}{' '}
+            {t('pegolotti.baskets.c3bdab2821a9', '· Immediate discount')}{' '}
             {amountLabel(supplier.discountCents)}
           </p>
           {supplier.declaredConditions && (
             <p className="text-muted-foreground">
               {supplier.declaredConditions.annualRebate === 'none'
-                ? 'Aucune ristourne annuelle prévue'
+                ? t('pegolotti.baskets.a2304399faee', 'No annual rebate planned')
                 : supplier.declaredConditions.annualRebateDetails
-                  ? `Ristourne annuelle estimée pour ce panier ${formatPegolottiAmount(supplier.declaredConditions.annualRebateDetails.estimatedIncrementHtEur * 100)} HT${supplier.declaredConditions.annualRebateDetails.includedInEconomic ? ' · Incluse dans le coût économique' : ' · Hors du coût économique'}`
-                  : 'Ristourne annuelle en attente de données confirmées'}
+                  ? t(
+                      'pegolotti.baskets.85b5711e94c2',
+                      'Estimated annual rebate for this cart {{value0}} excluding tax{{value1}}',
+                      {
+                        value0: formatPegolottiAmount(
+                          supplier.declaredConditions.annualRebateDetails.estimatedIncrementHtEur *
+                            100
+                        ),
+                        value1: supplier.declaredConditions.annualRebateDetails.includedInEconomic
+                          ? ' · Incluse dans le coût économique'
+                          : ' · Hors du coût économique'
+                      }
+                    )
+                  : t('pegolotti.baskets.9f511ef0361e', 'Annual rebate awaiting confirmed data')}
             </p>
           )}
           <ul className="space-y-1">
@@ -227,12 +268,13 @@ export function PegolottiBasketQuote({
                       {line.quantity.toLocaleString('fr-FR', { maximumFractionDigits: 6 })}{' '}
                       {line.unit === 'piece'
                         ? line.quantity === 1
-                          ? 'unité'
-                          : 'unités'
+                          ? t('pegolotti.baskets.f1578b4f38af', 'unit')
+                          : t('pegolotti.baskets.84c48e5ffe4e', 'units')
                         : line.unit}
                     </span>
                     <span className="tabular-nums">
-                      {formatPegolottiAmount(line.subtotalCents)} HT
+                      {formatPegolottiAmount(line.subtotalCents)}{' '}
+                      {t('pegolotti.baskets.73e942f03b8d', 'Excl. tax')}
                     </span>
                   </div>
                   {(line.supplierReference || line.packText || line.alternative) && (
@@ -247,19 +289,29 @@ export function PegolottiBasketQuote({
                     </p>
                   )}
                   {demoCartStatus && !line.supplierReference && (
-                    <span className="text-muted-foreground"> · Réf. {line.supplierProductId}</span>
+                    <span className="text-muted-foreground">
+                      {' '}
+                      {t('pegolotti.baskets.341f940974a0', '· Ref.')} {line.supplierProductId}
+                    </span>
                   )}
                   {line.datedDeliveryPrice && (
                     <p className="text-muted-foreground">
-                      {demoCartStatus ? 'Tarif de démonstration' : 'Tarif vérifié'} pour la
-                      livraison du {formatPegolottiDate(line.datedDeliveryPrice.date)} ·{' '}
+                      {demoCartStatus
+                        ? t('pegolotti.baskets.c4dd64a5d77e', 'Demo price')
+                        : t('pegolotti.baskets.c77af025dc14', 'Verified price')}{' '}
+                      {t('pegolotti.baskets.43fedfeef55f', 'for delivery on')}{' '}
+                      {formatPegolottiDate(line.datedDeliveryPrice.date)} ·{' '}
                       {line.datedDeliveryPrice.establishment}
                     </p>
                   )}
                   {line.currentPriceOnly && (
                     <p className="text-muted-foreground">
-                      Prix vérifié{engine?.asOf && ` le ${formatPegolottiDate(engine.asOf)}`} · Date
-                      de réception non communiquée
+                      {t('pegolotti.baskets.d4b139584891', 'Verified price')}
+                      {engine?.asOf &&
+                        t('pegolotti.baskets.cd747095480a', ' on {{value0}}', {
+                          value0: formatPegolottiDate(engine.asOf)
+                        })}{' '}
+                      {t('pegolotti.baskets.f16d23860130', '· Receipt date not provided')}
                     </p>
                   )}
                 </li>
@@ -284,17 +336,23 @@ export function PegolottiBasketQuote({
             <Store aria-hidden="true" className="size-4 text-muted-foreground" />
             {pegolottiSupplierName(supplierId)}
           </p>
-          <p className="text-muted-foreground">Panier vide</p>
+          <p className="text-muted-foreground">
+            {t('pegolotti.baskets.a2f669df903c', 'Empty cart')}
+          </p>
         </div>
       ))}
       {result.deferredCreditCents > 0 && (
         <p className="text-muted-foreground">
-          Crédit différé estimé {formatPegolottiAmount(result.deferredCreditCents)} HT
+          {t('pegolotti.baskets.be7294d57602', 'Estimated deferred credit')}{' '}
+          {formatPegolottiAmount(result.deferredCreditCents)}{' '}
+          {t('pegolotti.baskets.73e942f03b8d', 'Excl. tax')}
         </p>
       )}
       {(result.incrementalRebateCents ?? 0) > 0 && (
         <p className="text-muted-foreground">
-          Remise de fin d’année estimée {formatPegolottiAmount(result.incrementalRebateCents!)} HT
+          {t('pegolotti.baskets.5a587a939d73', 'Estimated year-end rebate')}{' '}
+          {formatPegolottiAmount(result.incrementalRebateCents!)}{' '}
+          {t('pegolotti.baskets.73e942f03b8d', 'Excl. tax')}
         </p>
       )}
       <PegolottiBasketStockLinks

@@ -1,5 +1,19 @@
 // A template's detail: what it is, what its bot posts, what it does first, and what it comes with. Its
 // header (picture, name, line, Use template…) stays pinned; the rest scrolls under it.
+// A template's detail: what it is, what its bot posts, what it does first, and what it comes with. Its
+// header (picture, name, line, Use template…) stays pinned; the rest scrolls under it.
+// A template's detail: what it is, what its bot posts, what it does first, and what it comes with. Its
+// header (picture, name, line, Use template…) stays pinned; the rest scrolls under it.
+// A template's detail: what it is, what its bot posts, what it does first, and what it comes with. Its
+// header (picture, name, line, Use template…) stays pinned; the rest scrolls under it.
+// A template's detail: what it is, what its bot posts, what it does first, and what it comes with. Its
+// header (picture, name, line, Use template…) stays pinned; the rest scrolls under it.
+// A template's detail: what it is, what its bot posts, what it does first, and what it comes with. Its
+// header (picture, name, line, Use template…) stays pinned; the rest scrolls under it.
+// A template's detail: what it is, what its bot posts, what it does first, and what it comes with. Its
+// header (picture, name, line, Use template…) stays pinned; the rest scrolls under it.
+// A template's detail: what it is, what its bot posts, what it does first, and what it comes with. Its
+// header (picture, name, line, Use template…) stays pinned; the rest scrolls under it.
 import { useState } from 'react'
 import { BadgeCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -47,13 +61,15 @@ export function BotTemplateDetail({
               <span>{botTemplateCategoryLabel(template.category, t)}</span>
               <span className="inline-flex items-center gap-1">
                 <span aria-hidden="true">·</span>
-                {pegolotti ? 'par Pegolotti' : t('bots.templates.publisher', 'by Orca')}
+                {pegolotti
+                  ? t('pegolotti.assistants.8b9cbbd2d3df', 'by Pegolotti')
+                  : t('bots.templates.publisher', 'by Orca')}
                 <BadgeCheck
                   className="size-3.5 shrink-0 text-callout-note"
                   role="img"
                   aria-label={
                     pegolotti
-                      ? 'Modèle officiel Pegolotti'
+                      ? t('pegolotti.assistants.20dd60d34468', 'Official Pegolotti template')
                       : t('bots.templates.official', 'Official Orca template')
                   }
                 />
@@ -63,7 +79,9 @@ export function BotTemplateDetail({
         </div>
         <p className="text-sm text-foreground">{template.line}</p>
         <Button type="button" onClick={onUse}>
-          {pegolotti ? 'Utiliser ce modèle…' : t('bots.templates.useTemplate', 'Use template…')}
+          {pegolotti
+            ? t('pegolotti.assistants.6386b433e09f', 'Use this template…')
+            : t('bots.templates.useTemplate', 'Use template…')}
         </Button>
       </div>
       <div
@@ -76,7 +94,9 @@ export function BotTemplateDetail({
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <BotTemplateMascot template={template} className="size-4 rounded" />
             <span className="font-medium text-foreground">{template.name}</span>
-            {pegolotti ? 'dans sa conversation' : t('bots.templates.inItsChat', 'in its chat')}
+            {pegolotti
+              ? t('pegolotti.assistants.0fadfcfeb611', 'in its conversation')
+              : t('bots.templates.inItsChat', 'in its chat')}
           </p>
           {template.example.map((line) => (
             <p key={line} className="mt-1.5 text-sm text-foreground">
@@ -86,15 +106,22 @@ export function BotTemplateDetail({
         </div>
         <section>
           <h3 className={SECTION_TITLE}>
-            {pegolotti ? 'Premier échange' : t('bots.templates.firstChat', 'What it does first')}
+            {pegolotti
+              ? t('pegolotti.assistants.a54ec0ea32b3', 'First exchange')
+              : t('bots.templates.firstChat', 'What it does first')}
           </h3>
           <p className="text-sm text-foreground">{template.firstChat}</p>
         </section>
         {pegolotti ? (
           <section>
-            <h3 className={SECTION_TITLE}>Accès aux fournisseurs</h3>
+            <h3 className={SECTION_TITLE}>
+              {t('pegolotti.assistants.bd8e851f6e6d', 'Supplier access')}
+            </h3>
             <p className="text-sm text-foreground">
-              Lecture des données enregistrées dans Pegolotti sur cet ordinateur.
+              {t(
+                'pegolotti.assistants.2c5179f91183',
+                'Reading data saved in Pegolotti on this computer.'
+              )}
             </p>
           </section>
         ) : null}
@@ -107,7 +134,9 @@ export function BotTemplateDetail({
         {!pegolotti || template.schedules.length > 0 ? (
           <section>
             {pegolotti ? (
-              <h3 className={SECTION_TITLE}>Synthèse planifiée</h3>
+              <h3 className={SECTION_TITLE}>
+                {t('pegolotti.assistants.0717a340f49b', 'Scheduled summary')}
+              </h3>
             ) : (
               <BotTemplateComesWithHeading />
             )}

@@ -101,12 +101,12 @@ it('merges a concurrent change on another article and reloads an explicit same-a
       { productId: boxes, quantity: 4, maximumQuantity: 4 }
     ])
     expect(await session.save()).toBe(false)
-    expect(session.getSnapshot().error).toBe('conflict')
+    expect(session.getSnapshot().errorKind).toBe('conflict')
     expect((await api.basketDraft()).needs.map(({ quantity }) => quantity)).toEqual([3, 4])
     session.refresh()
     await vi.waitFor(async () => {
       expect((await api.basketDraft()).needs.map(({ quantity }) => quantity)).toEqual([3, 2])
-      expect(session.getSnapshot().error).toBeUndefined()
+      expect(session.getSnapshot().errorKind).toBeUndefined()
     })
   } finally {
     stop()

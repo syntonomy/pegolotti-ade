@@ -68,7 +68,7 @@ export function registerPegolottiTreasuryTools(
     },
     () =>
       read(undefined, async (service) => {
-        const evidence = readTreasuryPreparationEvidence(service, profileId, () => {
+        const evidence = await readTreasuryPreparationEvidence(service, profileId, () => {
           if (getService() !== service) {
             throw new Error('Le profil Pegolotti a changé.')
           }
@@ -77,7 +77,7 @@ export function registerPegolottiTreasuryTools(
           return readProjection(service, evidence.target.receiptId)
         }
         if (evidence?.kind === 'saved-quote') {
-          const quote = service.basketDraft.carts.read()?.result
+          const quote = (await service.basketDraft.carts.read())?.result
           if (quote && quote.lines.every(({ supplierId }) => canReadSupplier(supplierId))) {
             return evidence
           }

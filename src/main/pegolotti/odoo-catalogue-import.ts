@@ -10,7 +10,7 @@ import {
 } from './odoo-portal-read'
 import { odooCombination, odooCombinationCount, resolveOdooVariant } from './odoo-variants'
 import type { SupplierCataloguePage, SupplierCatalogueProduct } from './supplier-adapter'
-import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
+import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-evidence'
 import { SupplierPortalContractError, SupplierPortalHttpError } from './supplier-failure-log'
 
 const requestsPerPage = 12
@@ -72,7 +72,7 @@ export async function readOdooCataloguePage(
   })
   for (let index = offset; index < offering.products.length; index++) {
     const url = offering.products[index]!
-    const source = sources?.check(url.href)
+    const source = await sources?.check(url.href)
     if (source === 'wait') {
       incomplete = true
       continue
@@ -86,7 +86,7 @@ export async function readOdooCataloguePage(
     if (response.kind === 'unavailable') {
       incomplete = true
       missingProducts += 1
-      sources?.unavailable(response.proof)
+      await sources?.unavailable(response.proof)
       continue
     }
     const detail = parseOdooProduct(response.root, url, portal)
@@ -95,7 +95,7 @@ export async function readOdooCataloguePage(
       continue
     }
     if (source === 'retry') {
-      sources?.available(url.href)
+      await sources?.available(url.href)
     }
     const { product, groups } = detail
     const combinationCount = odooCombinationCount(groups)

@@ -35,7 +35,9 @@ function fontOptions(t: Translate): PickerOption<TerminalFontId>[] {
   return [
     {
       value: 'system',
-      label: ios ? 'SF Mono' : t('app.terminalSettings.systemMono', 'System mono'),
+      label: ios
+        ? t('mobile.terminal.c937e53391ae', 'SF Mono')
+        : t('app.terminalSettings.systemMono', 'System mono'),
       subtitle: t('app.terminalSettings.defaultFont', 'Default'),
       section: onDevice
     },

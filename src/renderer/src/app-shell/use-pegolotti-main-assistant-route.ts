@@ -38,6 +38,7 @@ export function usePegolottiMainAssistantRoute(
       ? state.activeWorktreeId
       : null
   )
+  const activeScope = useAppStore(activeAssistantScope)
   const bot = useBotForWorkspace(worktreeId)
   const sessionId = useAppStore((state) =>
     bot?.pegolottiManagedRole === 'main-assistant'
@@ -133,7 +134,7 @@ export function usePegolottiMainAssistantRoute(
     assistantWorkArea:
       mainAssistantPageOpen &&
       workArea &&
-      workArea.scope === activeAssistantScope(useAppStore.getState()) &&
+      workArea.scope === activeScope &&
       allowsPegolottiCommercialRoute(workArea.route.surface, commercialAccess)
         ? workArea.route
         : undefined

@@ -36,21 +36,24 @@ export async function runPegolottiOdooRecipe(
       const invoice = first.invoices[0]!
       assert.equal(invoice.number, 'F-123')
       assert.equal(invoice.totalCents, 4431)
-      assert.deepEqual(Buffer.from(service.supplierInvoiceDocument(id, invoice.id)), fixture.pdf)
+      assert.deepEqual(
+        Buffer.from(await service.supplierInvoiceDocument(id, invoice.id)),
+        fixture.pdf
+      )
 
-      const analysis = await waitForConnectorRecipeChange(updates, () => {
-        const state = service.commerce.state(id).status
+      const analysis = await waitForConnectorRecipeChange(updates, async () => {
+        const state = (await service.commerce.state(id)).status
         if (state === 'failed' || state === 'partial') {
           throw new Error('Le catalogue Odoo de recette est incomplet.')
         }
         return state === 'complete'
-          ? (service.supplierInvoiceAnalysis(id, invoice.id) ?? undefined)
+          ? ((await service.supplierInvoiceAnalysis(id, invoice.id)) ?? undefined)
           : undefined
       })
       assert.equal(analysis.status, 'complete')
       assert.deepEqual([analysis.totalHtCents, analysis.totalTtcCents], [4200, 4431])
 
-      const products = service.commerce.list(id, '', 0, 10).products
+      const products = (await service.commerce.list(id, '', 0, 10)).products
       assert.deepEqual(
         products
           .map(({ id: product, reference, amountCents, taxBasis }) => [

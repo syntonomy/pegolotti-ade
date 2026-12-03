@@ -36,6 +36,7 @@ import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
+import { translate } from '@/i18n/i18n'
 
 /** Persist generation in a store record so the composer can resume after tab switches. */
 export function useSourceControlPullRequestGeneration({
@@ -197,7 +198,12 @@ export function useSourceControlPullRequestGeneration({
               record,
               requestId,
               error:
-                error instanceof Error ? error.message : 'Failed to generate pull request details'
+                error instanceof Error
+                  ? error.message
+                  : translate(
+                      'pegolotti.reviews.45788e3a563b',
+                      'Failed to generate pull request details'
+                    )
             })
           )
         }
@@ -250,7 +256,13 @@ export function useSourceControlPullRequestGeneration({
         return {
           ...current,
           status: 'failed',
-          error: error instanceof Error ? error.message : 'Failed to stop pull request generation',
+          error:
+            error instanceof Error
+              ? error.message
+              : translate(
+                  'pegolotti.reviews.a5ed018e48ae',
+                  'Failed to stop pull request generation'
+                ),
           hydrated: false
         }
       })

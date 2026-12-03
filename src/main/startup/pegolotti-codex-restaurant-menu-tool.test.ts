@@ -25,7 +25,9 @@ vi.mock('./main-process-state', () => ({ mainProcessState: fixtures.state }))
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => host
 }))
-vi.mock('./pegolotti-ipc', () => ({ getPegolottiServiceForProfile: fixtures.getService }))
+vi.mock('./pegolotti-profile-service', () => ({
+  getPegolottiServiceForProfile: fixtures.getService
+}))
 vi.mock('./pegolotti-commercial-extension-access', () => ({
   requirePegolottiCommercialAccess: async () => () => undefined
 }))

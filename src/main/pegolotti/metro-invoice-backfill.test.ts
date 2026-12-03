@@ -79,20 +79,20 @@ function metro(response: () => Response, remaining = 0): SupplierAdapter {
 it('resumes an explicitly saved METRO backfill on startup and saves its PDF in supplier history', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pegolotti-metro-backfill-restart-'))
   const supplier = metro(() => new Response(pdf))
-  const service = new PegolottiService(root, [supplier])
+  let service = new PegolottiService(root, [supplier])
   try {
     expect(service.metroInvoiceBackfill.read()).toBeNull()
-    expect(() => service.metroInvoiceBackfill.start()).toThrow('connexion METRO')
+    await expect(service.metroInvoiceBackfill.start()).rejects.toThrow('connexion METRO')
     const storage = new SupplierStorage(root, [supplier])
     storage.bindAccount('metro', account)
-    const job = service.metroInvoiceBackfill.start()
-    expect(service.metroInvoiceBackfill.start()).toEqual(job)
+    const job = await service.metroInvoiceBackfill.start()
+    expect(await service.metroInvoiceBackfill.start()).toEqual(job)
     service.stop()
 
     const reopened = new PegolottiService(root, [supplier])
     try {
       expect(await reopened.runSupplierCollection('metro', 'ordinary', 'scheduled')).toBeNull()
-      reopened.start()
+      await reopened.start()
       await vi.waitFor(() => {
         const resumed = reopened.metroInvoiceBackfill.read()
         expect(resumed).toMatchObject({
@@ -103,14 +103,11 @@ it('resumes an explicitly saved METRO backfill on startup and saves its PDF in s
         })
         expect(resumed?.updatedAt).toBe(resumed?.finishedAt)
       })
-      expect(reopened.supplierInvoiceDocument('metro', 'metro-new-pdf')).toEqual(pdf)
+      expect(await reopened.supplierInvoiceDocument('metro', 'metro-new-pdf')).toEqual(pdf)
       expect(await reopened.readSupplierRunHistory('metro')).toMatchObject([
         { trigger: 'scheduled', invoiceCount: 1, priceCount: 0 }
       ])
-      expect(reopened.invoiceDownloads.read('metro')).toMatchObject({
-        intervalSeconds: 120,
-        maxPerHour: 4
-      })
+      expect(await reopened.invoiceDownloads.read('metro')).toBeNull()
     } finally {
       reopened.stop()
     }
@@ -123,18 +120,20 @@ it('resumes an explicitly saved METRO backfill on startup and saves its PDF in s
 it('migrates an active METRO job and increases pace only as fresh PDFs are saved', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pegolotti-metro-backfill-adaptive-'))
   const supplier = metro(() => new Response(pdf), 1)
-  const service = new PegolottiService(root, [supplier])
+  let service = new PegolottiService(root, [supplier])
   try {
     const storage = new SupplierStorage(root, [supplier])
     storage.bindAccount('metro', account)
-    const job = service.metroInvoiceBackfill.start()
+    const job = await service.metroInvoiceBackfill.start()
+    service.stop()
     storage.metroInvoiceBackfill.update({
       ...job,
       downloaded: 51,
       consecutiveSuccesses: undefined,
       intervalSeconds: undefined
     })
-    const migrated = service.metroInvoiceBackfill.start()
+    service = new PegolottiService(root, [supplier])
+    const migrated = await service.metroInvoiceBackfill.start()
     expect(migrated).toMatchObject({
       jobId: job.jobId,
       startedAt: job.startedAt,
@@ -143,8 +142,10 @@ it('migrates an active METRO job and increases pace only as fresh PDFs are saved
       intervalSeconds: 12
     })
 
+    service.stop()
     storage.metroInvoiceBackfill.update({ ...migrated, consecutiveSuccesses: 19 })
-    service.start()
+    service = new PegolottiService(root, [supplier])
+    await service.start()
     await vi.waitFor(() => {
       expect(service.metroInvoiceBackfill.read()).toMatchObject({
         status: 'running',
@@ -153,7 +154,7 @@ it('migrates an active METRO job and increases pace only as fresh PDFs are saved
         intervalSeconds: 8
       })
     })
-    expect(service.supplierInvoiceDocument('metro', 'metro-new-pdf')).toEqual(pdf)
+    expect(await service.supplierInvoiceDocument('metro', 'metro-new-pdf')).toEqual(pdf)
   } finally {
     service.stop()
     rmSync(root, { recursive: true, force: true })
@@ -165,18 +166,20 @@ it('drops the accelerated METRO pace after a temporary portal interruption', asy
   const supplier = metro(
     () => new Response(null, { status: 503, headers: { 'Retry-After': '360' } })
   )
-  const service = new PegolottiService(root, [supplier])
+  let service = new PegolottiService(root, [supplier])
   try {
     const storage = new SupplierStorage(root, [supplier])
     storage.bindAccount('metro', account)
-    const job = service.metroInvoiceBackfill.start()
+    const job = await service.metroInvoiceBackfill.start()
+    service.stop()
     storage.metroInvoiceBackfill.update({
       ...job,
       downloaded: 51,
       consecutiveSuccesses: 40,
       intervalSeconds: 6
     })
-    service.start()
+    service = new PegolottiService(root, [supplier])
+    await service.start()
     await vi.waitFor(() => {
       expect(service.metroInvoiceBackfill.read()).toMatchObject({
         status: 'running',
@@ -188,7 +191,7 @@ it('drops the accelerated METRO pace after a temporary portal interruption', asy
       })
     })
     expect(service.metroInvoiceBackfill.read()?.nextRunAt).toEqual(
-      service.invoiceDownloads.readMetroBackfill().portalPauseUntil
+      (await service.invoiceDownloads.readMetroBackfill()).portalPauseUntil
     )
   } finally {
     service.stop()
@@ -201,11 +204,11 @@ it('records a METRO restriction durably and leaves the work stopped on restart',
   const supplier = metro(
     () => new Response(null, { status: 429, headers: { 'Retry-After': '120' } })
   )
-  const service = new PegolottiService(root, [supplier])
+  let service = new PegolottiService(root, [supplier])
   try {
     new SupplierStorage(root, [supplier]).bindAccount('metro', account)
-    service.start()
-    const job = service.metroInvoiceBackfill.start()
+    await service.start()
+    const job = await service.metroInvoiceBackfill.start()
     await vi.waitFor(() => {
       expect(service.metroInvoiceBackfill.read()).toMatchObject({
         jobId: job.jobId,
@@ -217,17 +220,42 @@ it('records a METRO restriction durably and leaves the work stopped on restart',
         nextRunAt: null
       })
     })
-    expect(service.invoiceDownloads.readMetroBackfill().portalPauseUntil).not.toBeNull()
+    expect((await service.invoiceDownloads.readMetroBackfill()).portalPauseUntil).not.toBeNull()
     service.stop()
 
     const reopened = new PegolottiService(root, [supplier])
     try {
-      reopened.start()
+      await reopened.start()
       expect(reopened.metroInvoiceBackfill.read()).toMatchObject({
         jobId: job.jobId,
         status: 'blocked'
       })
       expect(await reopened.readSupplierRunHistory('metro')).toMatchObject([{ invoiceCount: 0 }])
+    } finally {
+      reopened.stop()
+    }
+  } finally {
+    service.stop()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('persists cancellation requested while the backfill is still starting', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-metro-start-cancel-'))
+  const supplier = metro(() => new Response(pdf))
+  const storage = new SupplierStorage(root, [supplier])
+  storage.bindAccount('metro', account)
+  const service = new PegolottiService(root, [supplier])
+  try {
+    const starting = service.metroInvoiceBackfill.start()
+    const cancelling = service.metroInvoiceBackfill.cancel()
+    await expect(starting).resolves.toMatchObject({ status: 'running' })
+    await expect(cancelling).resolves.toMatchObject({ status: 'cancelled' })
+    service.stop()
+    const reopened = new PegolottiService(root, [supplier])
+    try {
+      await reopened.ready
+      expect(reopened.metroInvoiceBackfill.read()).toMatchObject({ status: 'cancelled' })
     } finally {
       reopened.stop()
     }

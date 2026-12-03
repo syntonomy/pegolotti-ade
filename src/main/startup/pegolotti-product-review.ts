@@ -3,7 +3,7 @@ import { requireStructuredHost, runtimeBotChats } from '../bots/bot-chat-session
 import { watchBotTurnEnds } from '../bots/bot-run-turn-watch'
 import { mainProcessState as state } from './main-process-state'
 import { prepareProductsAssistant } from './pegolotti-assistant-provisioning'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { runPegolottiProductOrderCase } from './pegolotti-product-case-runtime'
 import { watchPegolottiProductReviewActivity } from './pegolotti-product-review-activity'
 
@@ -77,7 +77,7 @@ function pegolottiProductReview(profileId: string) {
       return
     }
     const review = service.restaurantStore.productReview
-    const delivery = review.delivery(bot.id, suppliers)
+    const delivery = await review.delivery(bot.id, suppliers)
     if (!delivery || !current() || state.runtime !== runtime || bot.paused) {
       return
     }
@@ -117,7 +117,7 @@ function pegolottiProductReview(profileId: string) {
           return
         }
         receipt = { sessionId, clientMessageId: outcome.clientMessageId, fingerprint }
-        review.dispatched(delivery, receipt)
+        await review.dispatched(delivery, receipt)
       }
       const completion = await watchPegolottiProductReviewActivity(
         watch,
@@ -133,9 +133,9 @@ function pegolottiProductReview(profileId: string) {
         return
       }
       if ('outcome' in completion && completion.outcome === 'success') {
-        review.acknowledge(delivery)
+        await review.acknowledge(delivery)
       } else {
-        review.interrupted(delivery)
+        await review.interrupted(delivery)
         scheduleRetry(delivery.revision)
       }
     } finally {

@@ -13,7 +13,7 @@ const host = vi.hoisted(() => ({
 vi.mock('./pegolotti-codex-principal-origin', () => ({
   pegolottiPrincipalToolOrigin: host.principal
 }))
-vi.mock('./pegolotti-ipc', () => ({
+vi.mock('./pegolotti-profile-service', () => ({
   getPegolottiServiceForProfile: () => ({ supplierDirectory: host.directory })
 }))
 vi.mock('./pegolotti-connector-activation', () => ({

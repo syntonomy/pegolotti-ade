@@ -14,7 +14,8 @@ import { PegolottiService } from './index'
 import type { SupplierAdapter, SupplierCollection } from './supplier-adapter'
 import { SupplierStorage } from './supplier-storage'
 
-it('replays only METRO documents once for the attached account using the normal PDF cadence', async () => {
+it('replays only the activated supplier documents once for the attached account using the normal PDF cadence', async () => {
+  const supplierId = 'connector-0123456789abcdef'
   const root = mkdtempSync(join(tmpdir(), 'pegolotti-metro-document-recovery-'))
   const pdf = Buffer.from('%PDF-1.7\n%%EOF')
   const verifyAccount = vi.fn(async () => 'restaurant-attached')
@@ -22,7 +23,7 @@ it('replays only METRO documents once for the attached account using the normal 
     throw new Error('The repair must only read documents')
   })
   const supplier: SupplierAdapter = {
-    id: 'metro',
+    id: supplierId,
     name: 'METRO',
     description: '',
     invoiceImport: 'portal',
@@ -50,29 +51,31 @@ it('replays only METRO documents once for the attached account using the normal 
   const service = new PegolottiService(root, [supplier])
   const runId = 'repair-metro-invoice-list'
   try {
-    expect(await service.resumeSupplierDocuments('metro', runId, 'invoice-list')).toBe('settled')
+    expect(await service.resumeSupplierDocuments(supplierId, runId, 'invoice-list')).toBe('settled')
     expect(verifyAccount).not.toHaveBeenCalled()
     const storage = new SupplierStorage(root, [supplier])
-    storage.bindAccount('metro', 'restaurant-attached')
+    storage.bindAccount(supplierId, 'restaurant-attached')
     const ordinaryDeadline = '2099-01-01T00:00:00.000Z'
-    storage.setMonitoring('metro', true, ordinaryDeadline)
+    storage.setMonitoring(supplierId, true, ordinaryDeadline)
 
-    expect(await service.resumeSupplierDocuments('metro', runId, 'invoice-list')).toBe('settled')
-    expect(await service.readSupplierRun('metro', runId)).toMatchObject({
+    expect(await service.resumeSupplierDocuments(supplierId, runId, 'invoice-list')).toBe('settled')
+    expect(await service.readSupplierRun(supplierId, runId)).toMatchObject({
       status: 'done',
       invoiceCount: 1,
       priceCount: 0
     })
-    expect(service.supplierInvoiceDocument('metro', 'metro-document-1')).toEqual(
+    expect(await service.supplierInvoiceDocument(supplierId, 'metro-document-1')).toEqual(
       new Uint8Array(pdf)
     )
-    expect(service.invoiceDownloads.read('metro')?.nextDownloadAt).not.toBeNull()
-    expect(storage.scheduled()).toEqual([{ id: 'metro', nextRunAt: ordinaryDeadline }])
+    expect((await service.invoiceDownloads.read(supplierId))?.nextDownloadAt).not.toBeNull()
+    expect(storage.scheduled()).toEqual([{ id: supplierId, nextRunAt: ordinaryDeadline }])
     service.stop()
 
     const reopened = new PegolottiService(root, [supplier])
     try {
-      expect(await reopened.resumeSupplierDocuments('metro', runId, 'invoice-list')).toBe('settled')
+      expect(await reopened.resumeSupplierDocuments(supplierId, runId, 'invoice-list')).toBe(
+        'settled'
+      )
       expect(verifyAccount).toHaveBeenCalledTimes(1)
       expect(collect).not.toHaveBeenCalled()
     } finally {
@@ -103,7 +106,7 @@ it('waits for an ordinary METRO run before retrying one interrupted recovery', a
     const storage = new SupplierStorage(root, [supplier])
     storage.bindAccount('metro', 'restaurant-attached')
     storage.beginRun('metro', runId, 'scheduled', false)
-    service.recoverInterruptedCollections()
+    await service.recoverInterruptedCollections()
 
     const ongoing = service.runSupplierCollection('metro', 'ordinary', 'scheduled')
     expect(await service.resumeSupplierDocuments('metro', runId, 'invoice-list')).toBe('retry')
@@ -191,7 +194,7 @@ it('replays the repaired document route only for a newly installed declarative c
     })
     const { invoices } = await service.snapshot()
     expect(invoices).toMatchObject([{ supplierId: id, number: 'F-123' }])
-    expect(service.supplierInvoiceDocument(id, invoices[0]!.id)).toEqual(Uint8Array.from(pdf))
+    expect(await service.supplierInvoiceDocument(id, invoices[0]!.id)).toEqual(Uint8Array.from(pdf))
   } finally {
     service.stop()
     rmSync(root, { recursive: true, force: true })
@@ -245,7 +248,7 @@ it('restores PDFs from a newly installed Odoo connector with invoice-derived ord
       status: 'done',
       invoiceCount: 1
     })
-    expect(service.supplierInvoiceDocument(id, `${id}-123`)).toEqual(Uint8Array.from(pdf))
+    expect(await service.supplierInvoiceDocument(id, `${id}-123`)).toEqual(Uint8Array.from(pdf))
   } finally {
     service.stop()
     rmSync(root, { recursive: true, force: true })

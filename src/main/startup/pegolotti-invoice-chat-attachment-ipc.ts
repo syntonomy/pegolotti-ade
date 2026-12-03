@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { createHash } from 'node:crypto'
 import { ipcMain } from 'electron'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
@@ -13,7 +14,7 @@ import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-att
 import { parseAgentSessionAttachmentStorePath } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { issueInvoiceChatAttachmentGrant } from '../native-chat/agent-session-attachments/pegolotti-invoice-attachment-grants'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readManualInvoicePdfs } from '../pegolotti/manual-supplier-invoices'
+import { readManualInvoicePdfs } from '../pegolotti/manual-supplier-invoice-pdfs'
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiMainWindow } from './pegolotti-main-window'
 
@@ -85,7 +86,10 @@ export function registerPegolottiInvoiceChatAttachmentIpc(): void {
       }
       const selected = await showSingleFlightOpenDialog(
         {
-          title: 'Joindre une facture PDF',
+          title: translateMain(
+            'pegolotti.startup.pegolotti.invoice.chat.attachment.ipc.939db5452c',
+            'Attach an invoice PDF'
+          ),
           properties: ['openFile'],
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
         },

@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useState } from 'react'
 import { FileUp } from 'lucide-react'
 import type { PegolottiCommercialConditionsApi } from '../../../../../preload/api/pegolotti-commercial-conditions-api'
@@ -7,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useTranslate } from '@/i18n/use-translate'
 
 const importFailure = {
   'password-required': 'Le PDF est protégé par un mot de passe.',
@@ -22,6 +24,7 @@ export function NativeChatPegolottiCommercialContractCard({
   result: PegolottiCommercialContractImportCard
   importContract: NonNullable<PegolottiCommercialConditionsApi['importDeclaredCommercialContract']>
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const { profileId, supplierId, expectedRevision, supplierName } = result
   const isCurrentProfile = (state: ReturnType<typeof useAppStore.getState>) =>
     state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching
@@ -42,38 +45,48 @@ export function NativeChatPegolottiCommercialContractCard({
     }
     setPending(true)
     setNotice(undefined)
-    try {
-      const outcome = await importContract({ profileId, supplierId, expectedRevision })
-      if (!active() || outcome.status === 'cancelled') {
-        return
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          const outcome = await importContract({ profileId, supplierId, expectedRevision })
+          if (!active() || outcome.status === 'cancelled') {
+            return
+          }
+          if (outcome.status === 'imported') {
+            setImported(true)
+          } else {
+            setNotice(importFailure[outcome.status])
+          }
+        } catch {
+          if (active()) {
+            setNotice('L’import est indisponible. Demande à l’agent de relire les conditions.')
+          }
+        }
+      },
+      () => {
+        if (mounted.current) {
+          setPending(false)
+        }
       }
-      if (outcome.status === 'imported') {
-        setImported(true)
-      } else {
-        setNotice(importFailure[outcome.status])
-      }
-    } catch {
-      if (active()) {
-        setNotice('L’import est indisponible. Demande à l’agent de relire les conditions.')
-      }
-    } finally {
-      if (mounted.current) {
-        setPending(false)
-      }
-    }
+    )
   }
 
   return (
     <Card className="gap-0 border-border py-0 shadow-none">
       <CardContent className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <p className="text-sm font-medium">Contrat de {supplierName}</p>
+        <p className="text-sm font-medium">
+          {t('pegolotti.assistants.895f6021c8ba', 'Agreement for')} {supplierName}
+        </p>
         {imported ? (
           <p role="status" className="text-sm">
-            Contrat importé comme brouillon.
+            {t('pegolotti.assistants.a771046e4848', 'Agreement imported as a draft.')}
           </p>
         ) : (
           <Button size="xs" variant="outline" disabled={pending} onClick={() => void choose()}>
-            <FileUp aria-hidden="true" /> {pending ? 'Lecture…' : 'Choisir le contrat'}
+            <FileUp aria-hidden="true" />{' '}
+            {pending
+              ? t('pegolotti.assistants.6cd5459e2358', 'Reading…')
+              : t('pegolotti.assistants.0fc63c085240', 'Choose agreement')}
           </Button>
         )}
         {notice && (

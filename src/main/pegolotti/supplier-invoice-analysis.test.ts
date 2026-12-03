@@ -207,7 +207,7 @@ it('retains a published reanalysis on local failure and resumes the exact stored
     interrupted.analysis.stop()
 
     expect(reopened.pendingInvoiceIds(supplier.id, 2)).toEqual([firstId, secondId])
-    expect(resumed.backlogFocus([supplier.id])).toMatchObject({
+    expect(await resumed.backlogFocus([supplier.id])).toMatchObject({
       supplierId: supplier.id,
       waiting: 1,
       reprocessing: 0,
@@ -228,8 +228,8 @@ it('retains a published reanalysis on local failure and resumes the exact stored
     worker.read
       .mockResolvedValueOnce({ text: currentText, pages: 1, textPageCount: 1 })
       .mockRejectedValueOnce(new PdfTextExtractionError('Protected fixture', 'password-required'))
-    expect(resumed.resumeAnalysis(supplier.id)).toBe(true)
-    expect(resumed.resumeAnalysis(supplier.id)).toBe(false)
+    expect(await resumed.resumeAnalysis(supplier.id)).toBe(true)
+    expect(await resumed.resumeAnalysis(supplier.id)).toBe(false)
     await vi.waitFor(() => expect(resumed.analysis.isBusy(supplier.id)).toBe(false))
 
     expect(reopened.invoiceAnalysisProgress(supplier.id)).toEqual({
@@ -242,7 +242,7 @@ it('retains a published reanalysis on local failure and resumes the exact stored
       reconstructedOrders: 1,
       lastLocalRead: { durationMs: expect.any(Number), completedAt: expect.any(String) }
     })
-    expect(resumed.backlogFocus([supplier.id])).toBeUndefined()
+    expect(await resumed.backlogFocus([supplier.id])).toBeUndefined()
     expect(reopened.snapshot().orders).toEqual([
       expect.objectContaining({ sourceInvoiceId: firstId })
     ])

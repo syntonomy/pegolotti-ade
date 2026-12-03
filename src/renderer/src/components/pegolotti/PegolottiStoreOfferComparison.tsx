@@ -30,6 +30,7 @@ import {
 } from './pegolotti-format'
 import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
 import { restaurantUnitLabels } from './PegolottiStoreSelect'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Reading = { status: 'loading' | 'unavailable' } | { status: 'ready'; comparison: Comparison }
 
@@ -46,6 +47,7 @@ export function PegolottiStoreOfferComparison({
   read: (target: PegolottiStoreOfferComparisonTarget) => Promise<Comparison>
   singleReference?: boolean
 }) {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [reading, setReading] = useState<Reading>({ status: 'loading' })
   const mounted = useMountedRef()
@@ -83,33 +85,43 @@ export function PegolottiStoreOfferComparison({
           <ListEnd aria-hidden="true" /> {title}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-auto sm:max-w-5xl">
+      <DialogContent scrollable className="max-h-[85vh] sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {product.name}
             {reading.status === 'ready' && (
-              <> · Comparaison du {formatPegolottiDate(reading.comparison.asOf)}</>
+              <>
+                {' '}
+                {t('pegolotti.desktop.b30f0c3ae1ab', '· Comparison on')}{' '}
+                {formatPegolottiDate(reading.comparison.asOf)}
+              </>
             )}
           </DialogDescription>
         </DialogHeader>
-        {reading.status === 'loading' && <p role="status">Vérification des offres en cours…</p>}
+        {reading.status === 'loading' && (
+          <p role="status">{t('pegolotti.desktop.c46b2831e106', 'Checking offers…')}</p>
+        )}
         {reading.status === 'unavailable' && (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p role="status">Comparaison indisponible pour cet article.</p>
+            <p role="status">
+              {t('pegolotti.desktop.377a862ce4da', 'Comparison unavailable for this item.')}
+            </p>
             <Button type="button" variant="outline" onClick={() => void compare()}>
-              Réessayer
+              {t('pegolotti.desktop.6ba020e7a88d', 'Retry')}
             </Button>
           </div>
         )}
         {reading.status === 'ready' && reading.comparison.rows.length === 0 && (
-          <p role="status">Aucune référence active à comparer.</p>
+          <p role="status">
+            {t('pegolotti.desktop.b4cd84a3993b', 'No active references to compare.')}
+          </p>
         )}
         {reading.status === 'ready' && reading.comparison.rows.length > 0 && (
           <div className="scrollbar-sleek overflow-x-auto">
             <table
               className="w-full whitespace-nowrap text-left text-sm"
-              aria-label="Références comparées"
+              aria-label={t('pegolotti.desktop.a17f0388d732', 'Compared references')}
             >
               <thead className="border-b border-border bg-muted text-xs text-muted-foreground">
                 <tr>
@@ -134,11 +146,16 @@ export function PegolottiStoreOfferComparison({
                       <p className="text-xs text-muted-foreground">
                         {pegolottiSupplierName(offer.supplierId, suppliers)} ·{' '}
                         {offer.defaultReference
-                          ? 'Référence par défaut'
+                          ? t('pegolotti.desktop.4b8b76b831e6', 'Default reference')
                           : offer.relationship
                             ? PEGOLOTTI_STORE_RELATIONSHIP_LABELS[offer.relationship]
-                            : 'Référence approuvée'}
-                        {offer.reference && <> · Réf. {offer.reference}</>}
+                            : t('pegolotti.desktop.52e7fd1bc3c6', 'Approved reference')}
+                        {offer.reference && (
+                          <>
+                            {' '}
+                            {t('pegolotti.desktop.8e1e320cb347', '· Ref.')} {offer.reference}
+                          </>
+                        )}
                       </p>
                       {offer.usageComment && (
                         <p className="mt-1 text-xs text-muted-foreground">{offer.usageComment}</p>
@@ -157,7 +174,8 @@ export function PegolottiStoreOfferComparison({
                           })
                         }}
                       >
-                        Fiche catalogue <ArrowRight aria-hidden="true" />
+                        {t('pegolotti.desktop.cf68655d77ef', 'Catalogue sheet')}{' '}
+                        <ArrowRight aria-hidden="true" />
                       </Button>
                       {offer.selection && (
                         <Button
@@ -177,32 +195,35 @@ export function PegolottiStoreOfferComparison({
                             }
                           }}
                         >
-                          Utiliser cette référence
+                          {t('pegolotti.desktop.8623e5f5a34a', 'Use this reference')}
                         </Button>
                       )}
                     </th>
                     <td className="min-w-28 px-4 py-2 whitespace-normal">
-                      {offer.packaging ?? 'À vérifier'}
+                      {offer.packaging ?? t('pegolotti.desktop.869850b5cc13', 'To verify')}
                       {offer.packQuantity !== null && (
                         <p className="text-xs text-muted-foreground tabular-nums">
-                          {offer.packQuantity.toLocaleString('fr-FR')} {unit} par unité vendue
+                          {offer.packQuantity.toLocaleString('fr-FR')} {unit}{' '}
+                          {t('pegolotti.desktop.7130875baa81', 'per unit sold')}
                         </p>
                       )}
                     </td>
                     <td className="px-4 py-2 tabular-nums">
                       {offer.observedAmountCents === null
-                        ? 'Inconnu'
+                        ? t('pegolotti.desktop.e35b4abe384e', 'Unknown')
                         : formatPegolottiAmount(offer.observedAmountCents)}{' '}
                       {offer.taxBasis}
                       <p className="text-xs text-muted-foreground">
                         {Number.isFinite(Date.parse(offer.observedAt))
                           ? formatPegolottiDate(offer.observedAt)
-                          : 'Date non renseignée'}
+                          : t('pegolotti.desktop.5cf178302bdc', 'Date not provided')}
                       </p>
                     </td>
                     <td className="px-4 py-2 tabular-nums">
                       {offer.unitPrice === null ? (
-                        <span className="text-muted-foreground">À vérifier</span>
+                        <span className="text-muted-foreground">
+                          {t('pegolotti.desktop.869850b5cc13', 'To verify')}
+                        </span>
                       ) : (
                         `${formatPegolottiUnitPrice(offer.unitPrice * 1_000_000)} ${offer.taxBasis}`
                       )}
@@ -216,7 +237,10 @@ export function PegolottiStoreOfferComparison({
                       )}
                       {offer.kind === 'alternative' && (
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Autorise les alternatives dans le besoin pour inclure cette référence.
+                          {t(
+                            'pegolotti.desktop.c6083d63534e',
+                            'Allow alternatives in the requirement to include this reference.'
+                          )}
                         </p>
                       )}
                     </td>

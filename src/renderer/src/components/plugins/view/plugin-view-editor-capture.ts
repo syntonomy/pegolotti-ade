@@ -12,6 +12,7 @@ import { flushEditorFrames } from '@/components/editor/save/flush/editor-pending
 import { useAppStore } from '@/store'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
+import { translate } from '@/i18n/i18n'
 
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -125,7 +126,9 @@ export async function captureOpenEditor(
       ok: false,
       code: 'editor_failed',
       message:
-        frame === 'error' ? 'The editor could not be loaded.' : 'The editor stopped responding.'
+        frame === 'error'
+          ? translate('pegolotti.extensions.4b96320bc967', 'The editor could not be loaded.')
+          : translate('pegolotti.extensions.cf6153d6d253', 'The editor stopped responding.')
     }
   }
   const subscription = load.met

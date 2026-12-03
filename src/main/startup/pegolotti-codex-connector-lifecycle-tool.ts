@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import {
   PEGOLOTTI_PREPARE_CONNECTOR_LIFECYCLE_TOOL,
@@ -11,12 +12,16 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 const descriptor = {
   name: PEGOLOTTI_PREPARE_CONNECTOR_LIFECYCLE_TOOL,
-  description:
-    'Prépare la confirmation native pour archiver le connecteur d’un fournisseur ou le restaurer. Indique le nom exact du fournisseur. Pour un connecteur archivé, la restauration relance la recette d’installation. Pour un connecteur actif, elle vérifie et rétablit sa version précédente. Aucun changement ne se produit avant la confirmation du restaurateur. Présente le résultat avec le nom du fournisseur, sans identifiant technique.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.connector.lifecycle.tool.c4406180b3',
+      "Prepare native confirmation to archive or restore a supplier's connector. Specify the exact supplier name. For an archived connector, restoration reruns the installation checks. For an active connector, it verifies and restores the previous version. Nothing changes before the restaurant owner confirms. Present the result with the supplier name, without technical identifiers."
+    )
+  },
   inputSchema: z.toJSONSchema(pegolottiConnectorLifecycleChatInput)
 }
 
@@ -57,7 +62,7 @@ export function pegolottiCodexConnectorLifecycleTool(
               .supplierDirectory()
               .map(({ id, name }) => [id, name])
           )
-          for (const { id, adapter } of registry.archived()) {
+          for (const { id, adapter } of await registry.archived()) {
             suppliers.set(id, adapter.name)
           }
           const { action, fournisseur } = input.data
@@ -70,7 +75,7 @@ export function pegolottiCodexConnectorLifecycleTool(
             return refused('Précise le nom exact du fournisseur dans la liste Fournisseurs.')
           }
           const [supplierId, supplierName] = match
-          const expected = readConnectorLifecycle(registry, { profileId, supplierId })
+          const expected = await readConnectorLifecycle(registry, { profileId, supplierId })
           if (!expected) {
             return refused('Ce connecteur est indisponible.')
           }
