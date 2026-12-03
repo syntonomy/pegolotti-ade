@@ -29573,6 +29573,10 @@
     }
   },
   "pegolotti": {
+    "voiceCleanup": {
+      "description": "AI cleanup uses {{agent}} to correct dictated text before inserting it in Pegolotti.",
+      "destination": "The provider configured for {{agent}}. Its identity must be verified and you must authorize this provider before any text is sent."
+    },
     "aiConsent": {
       "account": "Configure the Codex account",
       "title": "Sharing with an AI provider",

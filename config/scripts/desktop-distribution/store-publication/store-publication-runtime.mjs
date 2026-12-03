@@ -8,7 +8,10 @@ import { fileURLToPath } from 'node:url'
 
 export const repository = fileURLToPath(new URL('../../../../', import.meta.url))
 const require = createRequire(import.meta.url)
-const { verifyDistributionBuildProofs } = require('../../../pegolotti-distribution-build.cjs')
+const {
+  verifyDistributionBuildProofs,
+  CLI_RUNTIME_RESOURCES
+} = require('../../../pegolotti-distribution-build.cjs')
 export const { _electron } = require('playwright-core')
 const markerName = '.pegolotti-publication-owner.json'
 
@@ -47,6 +50,8 @@ export async function readCaptureSpec(path) {
     ['seed-only', 'seed-and-capture', 'capture-owned'].includes(spec.mode ?? 'seed-and-capture')
   )
   spec.mode ??= 'seed-and-capture'
+  spec.theme ??= 'light'
+  assert(['light', 'dark'].includes(spec.theme))
   spec.locales ??= ['fr-FR']
   assert(spec.locales.length && spec.locales.every((locale) => ['fr-FR', 'en-US'].includes(locale)))
   assert.equal(new Set(spec.locales).size, spec.locales.length)
@@ -135,7 +140,7 @@ export async function assertPublicationHidden(application) {
 
 export async function inspectPublicationRuntime(application, spec, ownership) {
   const runtime = await application.evaluate(
-    ({ app }, { spec, ownership }) => {
+    ({ app }, { spec, ownership, runtimeResources }) => {
       const fs = process.getBuiltinModule('fs')
       const path = process.getBuiltinModule('path')
       const crypto = process.getBuiltinModule('crypto')
@@ -204,6 +209,24 @@ export async function inspectPublicationRuntime(application, spec, ownership) {
             throw new Error('The running application differs from its distribution proof')
           }
         }
+        if (target === 'cli') {
+          if (
+            !proof.resources ||
+            JSON.stringify(Object.keys(proof.resources).sort()) !==
+              JSON.stringify([...runtimeResources].sort())
+          ) {
+            throw new Error('The running CLI resource inventory differs from its Store proof')
+          }
+          for (const file of runtimeResources) {
+            const hash = crypto
+              .createHash('sha256')
+              .update(fs.readFileSync(path.join(path.dirname(output), file)))
+              .digest('hex')
+            if (proof.resources[file] !== hash) {
+              throw new Error('The running CLI resource differs from its Store proof')
+            }
+          }
+        }
         proofs[target] = crypto.createHash('sha256').update(JSON.stringify(proof)).digest('hex')
       }
       return {
@@ -216,7 +239,7 @@ export async function inspectPublicationRuntime(application, spec, ownership) {
         proofs
       }
     },
-    { spec, ownership }
+    { spec, ownership, runtimeResources: CLI_RUNTIME_RESOURCES }
   )
   assert.equal(runtime.architecture, spec.architecture)
   if (spec.runtimeKind !== 'compiled-store-preview') {

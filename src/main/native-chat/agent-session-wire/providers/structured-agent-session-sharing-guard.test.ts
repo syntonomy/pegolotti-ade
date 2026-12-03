@@ -1,4 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  StructuredAgentSessionSharingGuard,
+  type AgentSessionSharingAuthorization
+} from './structured-agent-session-sharing-guard'
 import { StructuredAgentSessionAdapterRouter } from './structured-agent-session-adapter-router'
 import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
 import { claudeAndCodexAgents } from './testing/structured-agent-session-adapter-router.test-fixture'
@@ -27,6 +34,36 @@ const acquire = {
   },
   fence: 1,
   spawnToken: 'owned-provider'
+}
+
+const sinkDirectories: string[] = []
+
+afterEach(async () => {
+  await Promise.all(
+    sinkDirectories.splice(0).map((path) => rm(path, { recursive: true, force: true }))
+  )
+})
+
+async function delayedAuthorization() {
+  const directory = await mkdtemp(join(tmpdir(), 'pegolotti-stopped-transmission-'))
+  sinkDirectories.push(directory)
+  const sink = join(directory, 'provider-input.txt')
+  const approval = Promise.withResolvers<AgentSessionSharingAuthorization>()
+  const guard = new StructuredAgentSessionSharingGuard(
+    {
+      authorize: () => approval.promise,
+      subscribe: () => () => {}
+    },
+    async () => true,
+    () => {}
+  )
+  return {
+    guard,
+    sink,
+    deliver: () => writeFile(sink, 'Fictional restaurant context for the provider'),
+    authorize: () =>
+      approval.resolve({ assertCurrent: () => {}, destinationKey: 'destination-one' })
+  }
 }
 
 function fixture() {
@@ -155,5 +192,25 @@ describe('Pegolotti provider transmission consent', () => {
     await expect(send()).rejects.toThrow('pegolotti_ai_sharing_destination_changed')
     expect(delivered).toEqual([])
     await router.closeAll()
+  })
+
+  it('prevents an independent generation stopped between approval and lease registration', async () => {
+    const { guard, sink, authorize, deliver } = await delayedAuthorization()
+    const generation = guard.independent({ agent: 'codex' }, deliver)
+    const refusal = expect(generation).rejects.toThrow('pegolotti_ai_sharing_stopped')
+    authorize()
+    queueMicrotask(() => guard.stop())
+    await refusal
+    await expect(readFile(sink, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('prevents an acquisition stopped before its approved lease is registered', async () => {
+    const { guard, sink, authorize, deliver } = await delayedAuthorization()
+    const starting = guard.acquire({ agent: 'codex', sessionId: 'private-chat' }).then(deliver)
+    const refusal = expect(starting).rejects.toThrow('pegolotti_ai_sharing_stopped')
+    authorize()
+    queueMicrotask(() => guard.stop())
+    await refusal
+    await expect(readFile(sink, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
   })
 })

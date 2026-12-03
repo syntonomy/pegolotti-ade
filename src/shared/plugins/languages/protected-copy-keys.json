@@ -1392,6 +1392,8 @@
     "pegolotti.connectors.f9fc2058433c",
     "pegolotti.extensions.66ce9b3bc82f",
     "pegolotti.extensions.d09c068383aa",
+    "pegolotti.voiceCleanup.description",
+    "pegolotti.voiceCleanup.destination",
     "plugins.actionConfirmation.automationInWorkspace",
     "plugins.actionConfirmation.automationNewWorkspaces",
     "plugins.actionConfirmation.cancel",

@@ -23,6 +23,7 @@ export async function captureStorePublication(spec) {
     runtimeKind: spec.runtimeKind,
     version: spec.version,
     sourceCommit: spec.sourceCommit,
+    theme: spec.theme,
     packageQualified: false,
     artifact: spec.artifactPath ? { path: spec.artifactPath, sha256: spec.artifactSha256 } : null,
     screenshots: {},
@@ -53,10 +54,10 @@ export async function captureStorePublication(spec) {
       page.on('pageerror', (error) => rendererErrors.push(error.message))
       await page.waitForFunction(() => Boolean(window.api?.pegolotti?.snapshot))
       await page.evaluate(() => window.api.app.awaitFirstWindowStartupServices())
-      await page.evaluate(
-        (uiLanguage) => window.api.settings.set({ uiLanguage }),
-        locale === 'fr-FR' ? 'fr' : 'en'
-      )
+      await page.evaluate((settings) => window.api.settings.set(settings), {
+        uiLanguage: locale === 'fr-FR' ? 'fr' : 'en',
+        theme: spec.theme
+      })
       await page.waitForFunction(
         async (uiLanguage) => (await window.api.settings.get()).uiLanguage === uiLanguage,
         locale === 'fr-FR' ? 'fr' : 'en'

@@ -20943,6 +20943,23 @@
         "gpu": {
           "description": "Désactivez-le si la dictée fige votre ordinateur."
         },
+        "cleanup": {
+          "consent": {
+            "goesToKnown": "{{company}}, via {{agent}} sur cet ordinateur. L’utilisation est comptabilisée dans votre forfait {{plan}}.",
+            "goesToAgent": "Le service auquel {{agent}} sur cet ordinateur est configuré pour envoyer les demandes.",
+            "sentLabel": "Transmis",
+            "sent": "Le texte dicté, votre vocabulaire et vos consignes.",
+            "notSentLabel": "Non transmis",
+            "notSent": "L’audio, les fichiers et le contenu de l’écran.",
+            "goesToLabel": "Destinataire",
+            "waitLabel": "Délai",
+            "wait": "Le texte est inséré quelques secondes plus tard.",
+            "title": "Activer le nettoyage par IA ?",
+            "description": "Après chaque dictée, Orca envoie le texte à {{agent}} pour le corriger avant son insertion.",
+            "cancel": "Annuler",
+            "confirm": "Activer"
+          }
+        },
         "keepLoaded": {
           "label": "Garder le modèle chargé",
           "description": "La dictée démarre aussitôt tant qu’il est chargé.",
@@ -24397,6 +24414,10 @@
     "sendReport": "Envoyer le rapport"
   },
   "pegolotti": {
+    "voiceCleanup": {
+      "description": "Le nettoyage par IA utilise {{agent}} pour corriger le texte dicté avant son insertion dans Pegolotti.",
+      "destination": "Le fournisseur configuré pour {{agent}}. Son identité doit être vérifiée et votre autorisation pour ce fournisseur reste requise avant tout envoi."
+    },
     "aiConsent": {
       "account": "Configurer le compte Codex",
       "title": "Partage avec un fournisseur d’IA",

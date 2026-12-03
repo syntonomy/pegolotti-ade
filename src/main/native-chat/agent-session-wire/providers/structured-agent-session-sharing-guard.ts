@@ -38,17 +38,17 @@ export type AgentSessionSharingLease = AgentSessionSharingAuthorization & {
   signal: AbortSignal
 }
 
-const unrestricted: AgentSessionSharingLease = {
-  assertCurrent: () => {},
-  signal: new AbortController().signal
-}
-
 export class StructuredAgentSessionSharingGuard {
   private readonly sessions = new Map<string, AgentSessionSharingLease>()
   private readonly background = new Set<AgentSessionSharingLease>()
   private readonly controllers = new WeakMap<AgentSessionSharingLease, AbortController>()
   private readonly unsubscribe: (() => void) | undefined
   private stopped = false
+  private readonly unrestrictedController = new AbortController()
+  private readonly unrestricted: AgentSessionSharingLease = {
+    assertCurrent: () => this.assertRunning(),
+    signal: this.unrestrictedController.signal
+  }
 
   constructor(
     private readonly policy: AgentSessionSharingPolicy | undefined,
@@ -64,12 +64,14 @@ export class StructuredAgentSessionSharingGuard {
     if (previous) {
       this.controllers.get(previous)?.abort(new Error('pegolotti_ai_sharing_acquisition_replaced'))
     }
+    lease.assertCurrent()
     this.sessions.set(context.sessionId, lease)
     return lease
   }
 
   session(sessionId: string): AgentSessionSharingLease {
-    const lease = this.policy ? this.sessions.get(sessionId) : unrestricted
+    this.assertRunning()
+    const lease = this.policy ? this.sessions.get(sessionId) : this.unrestricted
     if (!lease) {
       throw new Error('pegolotti_ai_sharing_consent_required')
     }
@@ -101,9 +103,9 @@ export class StructuredAgentSessionSharingGuard {
     run: (lease: AgentSessionSharingLease) => Promise<T> | T
   ): Promise<T> {
     const lease = await this.authorize(context)
+    lease.assertCurrent()
     this.background.add(lease)
     try {
-      lease.assertCurrent()
       return await run(lease)
     } finally {
       this.background.delete(lease)
@@ -120,6 +122,7 @@ export class StructuredAgentSessionSharingGuard {
 
   stop(): void {
     this.stopped = true
+    this.unrestrictedController.abort(new Error('pegolotti_ai_sharing_stopped'))
     this.unsubscribe?.()
     for (const lease of [...this.sessions.values(), ...this.background]) {
       this.controllers.get(lease)?.abort(new Error('pegolotti_ai_sharing_stopped'))
@@ -127,28 +130,31 @@ export class StructuredAgentSessionSharingGuard {
   }
 
   private async authorize(context: AgentSessionSharingContext): Promise<AgentSessionSharingLease> {
-    if (this.stopped) {
-      throw new Error('pegolotti_ai_sharing_stopped')
-    }
+    this.assertRunning()
     if (!this.policy) {
-      return unrestricted
+      return this.unrestricted
     }
     const authorization = await this.policy.authorize(context)
-    if (this.stopped) {
-      throw new Error('pegolotti_ai_sharing_stopped')
-    }
+    this.assertRunning()
     authorization.assertCurrent()
     const controller = new AbortController()
     const lease = {
       destinationKey: authorization.destinationKey,
       signal: controller.signal,
       assertCurrent: () => {
+        this.assertRunning()
         controller.signal.throwIfAborted()
         authorization.assertCurrent()
       }
     }
     this.controllers.set(lease, controller)
     return lease
+  }
+
+  private assertRunning(): void {
+    if (this.stopped) {
+      throw new Error('pegolotti_ai_sharing_stopped')
+    }
   }
 
   private reconcile(): void {

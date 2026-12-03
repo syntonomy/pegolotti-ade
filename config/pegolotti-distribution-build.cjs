@@ -1,11 +1,19 @@
 const { createHash } = require('node:crypto')
 const { execFileSync } = require('node:child_process')
-const { lstatSync, readFileSync, readdirSync, writeFileSync } = require('node:fs')
-const { join, resolve } = require('node:path')
+const {
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync
+} = require('node:fs')
+const { dirname, join, resolve } = require('node:path')
 
 const CHANNELS = new Set(['direct', 'mac-app-store', 'microsoft-store'])
 const DISTRIBUTION_BUILD_PROOF = 'pegolotti-distribution-build.json'
 const SHA256 = /^[a-f0-9]{64}$/
+const CLI_RUNTIME_RESOURCES = ['resources/pegolotti/product.json']
 
 function resolveDistributionChannel(environment = process.env) {
   const channel =
@@ -36,6 +44,18 @@ function sha256File(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
 
+function prepareDistributionCliResources({ root, outputDirectory }) {
+  for (const file of CLI_RUNTIME_RESOURCES) {
+    const source = resolve(root, file)
+    const destination = resolve(outputDirectory, '..', file)
+    sha256File(source)
+    if (source !== destination) {
+      mkdirSync(dirname(destination), { recursive: true })
+      copyFileSync(source, destination)
+    }
+  }
+}
+
 function writeDistributionBuildProof({ directory, target, sourceCommit, channel, files }) {
   writeFileSync(
     join(directory, DISTRIBUTION_BUILD_PROOF),
@@ -44,7 +64,17 @@ function writeDistributionBuildProof({ directory, target, sourceCommit, channel,
       target,
       sourceCommit,
       distribution: channel,
-      files: Object.fromEntries(files.map((file) => [file, sha256File(join(directory, file))]))
+      files: Object.fromEntries(files.map((file) => [file, sha256File(join(directory, file))])),
+      ...(target === 'cli'
+        ? {
+            resources: Object.fromEntries(
+              CLI_RUNTIME_RESOURCES.map((file) => [
+                file,
+                sha256File(resolve(directory, '../..', file))
+              ])
+            )
+          }
+        : {})
     })
   )
 }
@@ -108,6 +138,30 @@ function verifyDistributionBuildProofs({
         throw new Error(`The compiled ${target} payload differs from its ${channel} build proof`)
       }
     }
+    if (target === 'cli') {
+      if (
+        !proof.resources ||
+        JSON.stringify(Object.keys(proof.resources).sort()) !==
+          JSON.stringify([...CLI_RUNTIME_RESOURCES].sort())
+      ) {
+        throw new Error('The compiled CLI runtime resources differ from their build proof')
+      }
+      for (const file of CLI_RUNTIME_RESOURCES) {
+        const hash = proof.resources[file]
+        try {
+          if (
+            typeof hash !== 'string' ||
+            !SHA256.test(hash) ||
+            sha256File(resolve(outputDirectory, '..', file)) !== hash ||
+            sha256File(resolve(root, file)) !== hash
+          ) {
+            throw new Error('Runtime resource changed')
+          }
+        } catch {
+          throw new Error(`The compiled CLI runtime resource differs from its source: ${file}`)
+        }
+      }
+    }
   }
 }
 
@@ -128,8 +182,10 @@ function assertDistributionPackagingTarget(channel, electronPlatformName, target
 
 module.exports = {
   DISTRIBUTION_BUILD_PROOF,
+  CLI_RUNTIME_RESOURCES,
   resolveDistributionChannel,
   distributionOutputDirectory,
+  prepareDistributionCliResources,
   writeDistributionBuildProof,
   javascriptOutputFiles,
   verifyDistributionBuildProofs,
