@@ -14,7 +14,8 @@ import { capturePublicationScenes } from './store-publication-scenes.mjs'
 import {
   createPublicationCapturePhases,
   closePublicationApplication,
-  awaitPublicationCapturePhase
+  awaitPublicationCapturePhase,
+  awaitPublicationCaptureCondition
 } from './store-publication-capture-phases.mjs'
 import {
   qualifyPublicationCsv,
@@ -179,9 +180,11 @@ export async function captureStorePublication(spec) {
         await step(
           'language-ready',
           () =>
-            page.waitForFunction(
-              async (uiLanguage) => (await window.api.settings.get()).uiLanguage === uiLanguage,
-              preferences.uiLanguage
+            awaitPublicationCaptureCondition(
+              'language-ready',
+              () => page.evaluate(async () => (await window.api.settings.get()).uiLanguage),
+              (language) => language === preferences.uiLanguage,
+              30000
             ),
           35000
         )
@@ -201,26 +204,23 @@ export async function captureStorePublication(spec) {
         await step(
           'codex-runtime-ready',
           async () => {
-            const handle = await page.waitForFunction(
-              async () => {
-                const readiness = await window.api.pegolotti.codexReadiness()
-                await window.publicationCaptureCodexReadiness(readiness)
-                return readiness.runtime.state === 'ready' ? readiness : false
-              },
-              undefined,
-              { timeout: 120000, polling: 500 }
+            const readiness = await awaitPublicationCaptureCondition(
+              'codex-runtime-ready',
+              () =>
+                page.evaluate(async () => {
+                  const readiness = await window.api.pegolotti.codexReadiness()
+                  await window.publicationCaptureCodexReadiness(readiness)
+                  return readiness
+                }),
+              (readiness) => readiness.runtime.state === 'ready',
+              120000
             )
-            try {
-              const readiness = await handle.jsonValue()
-              if (spec.mode !== 'capture-owned') {
-                assert.equal(
-                  readiness.account,
-                  'not_signed_in',
-                  'A fresh publication profile must not reuse a Codex account'
-                )
-              }
-            } finally {
-              await handle.dispose()
+            if (spec.mode !== 'capture-owned') {
+              assert.equal(
+                readiness.account,
+                'not_signed_in',
+                'A fresh publication profile must not reuse a Codex account'
+              )
             }
           },
           125000
@@ -228,35 +228,40 @@ export async function captureStorePublication(spec) {
         await step(
           'extensions-ready',
           () =>
-            page.waitForFunction(() =>
-              window.api.pegolotti
-                .commercialExtensions()
-                .then(
-                  (modules) =>
-                    ['stocks', 'recipes', 'pos'].every((id) =>
-                      modules.some((module) => module.id === id && module.status === 'active')
-                    ) && modules.every((module) => module.status === 'active')
-                )
+            awaitPublicationCaptureCondition(
+              'extensions-ready',
+              () => page.evaluate(() => window.api.pegolotti.commercialExtensions()),
+              (modules) =>
+                ['stocks', 'recipes', 'pos'].every((id) =>
+                  modules.some((module) => module.id === id && module.status === 'active')
+                ) && modules.every((module) => module.status === 'active'),
+              30000
             ),
           35000
         )
         await step(
           'recipe-api-ready',
           () =>
-            page.waitForFunction(async () => {
-              const { activeProfileId: profileId } = await window.api.orcaProfiles.list()
-              try {
-                return (
-                  (await window.api.pegolotti.recipeArchive.recipes({ profileId, limit: 1 }))
-                    .status === 'historical'
-                )
-              } catch (error) {
-                if (String(error).includes('Activez cette extension')) {
-                  return false
-                }
-                throw error
-              }
-            }),
+            awaitPublicationCaptureCondition(
+              'recipe-api-ready',
+              () =>
+                page.evaluate(async () => {
+                  const { activeProfileId: profileId } = await window.api.orcaProfiles.list()
+                  try {
+                    return (
+                      (await window.api.pegolotti.recipeArchive.recipes({ profileId, limit: 1 }))
+                        .status === 'historical'
+                    )
+                  } catch (error) {
+                    if (String(error).includes('Activez cette extension')) {
+                      return false
+                    }
+                    throw error
+                  }
+                }),
+              (ready) => ready === true,
+              30000
+            ),
           35000
         )
       }

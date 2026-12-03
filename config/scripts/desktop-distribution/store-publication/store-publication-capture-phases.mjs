@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
+import { setTimeout as wait } from 'node:timers/promises'
+
+const captureTimeout = (name, timeoutMs) =>
+  new Error(`Store capture timed out: ${name} (${timeoutMs}ms)`)
 
 export async function awaitPublicationCapturePhase(name, operation, timeoutMs = 45000) {
   let timeout
@@ -7,14 +11,42 @@ export async function awaitPublicationCapturePhase(name, operation, timeoutMs = 
     return await Promise.race([
       Promise.resolve().then(operation),
       new Promise((_, reject) => {
-        timeout = setTimeout(
-          () => reject(new Error(`Store capture timed out: ${name} (${timeoutMs}ms)`)),
-          timeoutMs
-        )
+        timeout = setTimeout(() => reject(captureTimeout(name, timeoutMs)), timeoutMs)
       })
     ])
   } finally {
     clearTimeout(timeout)
+  }
+}
+
+export async function awaitPublicationCaptureCondition(name, read, isReady, timeoutMs = 45000) {
+  const stop = new AbortController()
+  const deadline = performance.now() + timeoutMs
+  const assertCurrent = () => {
+    if (stop.signal.aborted || performance.now() >= deadline) {
+      throw captureTimeout(name, timeoutMs)
+    }
+  }
+  try {
+    return await awaitPublicationCapturePhase(
+      name,
+      async () => {
+        while (true) {
+          assertCurrent()
+          const value = await read()
+          assertCurrent()
+          if (isReady(value) === true) {
+            return value
+          }
+          await wait(Math.min(500, Math.max(1, deadline - performance.now())), undefined, {
+            signal: stop.signal
+          })
+        }
+      },
+      timeoutMs
+    )
+  } finally {
+    stop.abort()
   }
 }
 
