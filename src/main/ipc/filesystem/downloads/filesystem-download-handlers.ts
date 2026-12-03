@@ -5,13 +5,14 @@ import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-er
 import { sanitizeLocalDownloadFilename } from './local-download-filename'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
+import { retainMacSecurityScopedDialogSelection } from '../../../filesystem/macos-security-scoped-bookmarks'
 import {
   cleanupLocalTransferPath,
   decodeDownloadedFileContent,
   DOWNLOAD_SESSION_TTL_MS,
   inspectDownloadDestination,
   promoteDownloadedFile,
-  createSiblingTransferPath,
+  createDownloadTransferPath,
   type DownloadFileResult
 } from './filesystem-download-promotion'
 
@@ -20,6 +21,27 @@ function validateRequiredString(value: unknown, label: string): string {
     throw new Error(`${label} is required`)
   }
   return value
+}
+
+async function pickDownloadDestination(
+  suggestedName: string,
+  parentWindow?: BrowserWindow
+): Promise<Electron.SaveDialogReturnValue> {
+  const options = {
+    defaultPath: suggestedName,
+    ...(process.mas ? { securityScopedBookmarks: true } : {})
+  }
+  const result = parentWindow
+    ? await dialog.showSaveDialog(parentWindow, options)
+    : await dialog.showSaveDialog(options)
+  if (process.mas && !result.canceled && result.filePath) {
+    await retainMacSecurityScopedDialogSelection({
+      canceled: false,
+      filePaths: [result.filePath],
+      bookmarks: result.bookmark ? [result.bookmark] : []
+    })
+  }
+  return result
 }
 
 export function registerFilesystemDownloadHandlers(context: FilesystemHandlerContext): void {
@@ -58,16 +80,14 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
       const content = args.content
       const encoding = args?.encoding === 'base64' ? 'base64' : 'utf8'
       const parentWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined
-      const dialogResult = parentWindow
-        ? await dialog.showSaveDialog(parentWindow, { defaultPath: suggestedName })
-        : await dialog.showSaveDialog({ defaultPath: suggestedName })
+      const dialogResult = await pickDownloadDestination(suggestedName, parentWindow)
       if (dialogResult.canceled || !dialogResult.filePath) {
         return { canceled: true }
       }
 
       const destinationPath = dialogResult.filePath
       const { existed } = await inspectDownloadDestination(destinationPath)
-      const tempPath = createSiblingTransferPath(destinationPath, 'download')
+      const tempPath = createDownloadTransferPath(destinationPath)
       let promoted = false
       try {
         await writeFile(tempPath, decodeDownloadedFileContent(content, encoding))
@@ -112,9 +132,7 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
       let handle: Awaited<ReturnType<typeof open>> | null = null
       try {
         const parentWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined
-        const dialogResult = parentWindow
-          ? await dialog.showSaveDialog(parentWindow, { defaultPath: suggestedName })
-          : await dialog.showSaveDialog({ defaultPath: suggestedName })
+        const dialogResult = await pickDownloadDestination(suggestedName, parentWindow)
         if (lifetime.signal.aborted || dialogResult.canceled || !dialogResult.filePath) {
           return { canceled: true }
         }
@@ -124,7 +142,7 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
         if (lifetime.signal.aborted) {
           return { canceled: true }
         }
-        tempPath = createSiblingTransferPath(destinationPath, 'download')
+        tempPath = createDownloadTransferPath(destinationPath)
         handle = await open(tempPath, 'wx')
         if (lifetime.signal.aborted) {
           return { canceled: true }

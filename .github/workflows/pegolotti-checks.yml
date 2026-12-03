@@ -1,0 +1,85 @@
+name: Pegolotti distribution checks
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pegolotti-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  NODE_OPTIONS: --max-old-space-size=4096
+
+jobs:
+  distribution:
+    name: Distribution typecheck and contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Check distribution types and behavior
+        run: pnpm check:distribution
+
+  changed-quality:
+    name: Changed lint, code quality and formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout comparison history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Resolve comparison commit
+        env:
+          REQUESTED_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          comparison_base="$REQUESTED_BASE"
+          if [[ -z "$comparison_base" || "$comparison_base" =~ ^0+$ ]]; then
+            comparison_base="$(git rev-parse HEAD^)"
+          fi
+          comparison_base="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$comparison_base")"
+          [[ "$comparison_base" =~ ^[0-9a-f]{40,64}$ ]]
+          git cat-file -e "${comparison_base}^{commit}"
+          printf 'ORCA_CODE_QUALITY_BASE=%s\n' "$comparison_base" >> "$GITHUB_ENV"
+
+      - name: Lint and code quality for changed lines
+        run: pnpm check:code-quality:changed "$ORCA_CODE_QUALITY_BASE"
+
+      - name: Check changed file formatting
+        run: |
+          set -euo pipefail
+          git diff --name-only --diff-filter=ACMR -z "$ORCA_CODE_QUALITY_BASE" HEAD -- |
+            xargs -0 -r pnpm exec oxfmt --check --no-error-on-unmatched-pattern --

@@ -3,6 +3,8 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ContextMenuItem } from '@/components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
 
@@ -14,6 +16,7 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   chatPending,
   onResumeInNewChat,
   onResumeInNewCli,
+  worktreeId,
   cliPending = false
 }: {
   action: 'resume' | 'switch'
@@ -22,9 +25,15 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   chatPending?: boolean
   onResumeInNewChat?: (event: Event) => void
   onResumeInNewCli?: (event: Event) => void
+  worktreeId?: string | null
   cliPending?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const terminalCreationEnabled = useAppStore(
+    (state) =>
+      getClientCreationActionPolicy(state, worktreeId ?? state.activeWorktreeId).terminal.state ===
+      'enabled'
+  )
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
   return (
     <>
@@ -46,7 +55,7 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
               )}
         </Item>
       ) : null}
-      {onResumeInNewCli ? (
+      {onResumeInNewCli && terminalCreationEnabled ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Item onSelect={onResumeInNewCli} disabled={cliPending} aria-busy={cliPending}>

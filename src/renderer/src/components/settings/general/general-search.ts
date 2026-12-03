@@ -1,5 +1,6 @@
 import { getAutomaticUpdatesSettingCopy } from '../updates/automatic-updates-copy'
 import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import { releaseUpdatesEnabled } from '../../../../../shared/updater/release-update-policy'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
 import { getGeneralSubPageTitle } from './general-sub-pages'
@@ -215,7 +216,7 @@ const getReleaseUpdateSearchEntries = createLocalizedCatalog(() => [
 ])
 
 export const getGeneralUpdateSearchEntries = createLocalizedCatalog(() =>
-  desktopProduct.releaseUpdates
+  releaseUpdatesEnabled
     ? getReleaseUpdateSearchEntries()
     : [
         {

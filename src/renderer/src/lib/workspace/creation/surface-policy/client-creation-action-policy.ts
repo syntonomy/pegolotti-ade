@@ -9,6 +9,12 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { getConnectionIdFromState } from '../../ownership/connection-owner-resolution'
+import { localInteractiveTerminalAvailable } from '../../../../../../shared/terminal/runtime-policy/local-interactive-terminal'
+import {
+  MAC_APP_STORE_TERMINAL_UNAVAILABLE_MESSAGE,
+  TERMINAL_PTY_DEGRADATION_CAPABILITY
+} from '../../../../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 
 export const MANAGED_BROWSER_UNAVAILABLE_MESSAGE =
   "Managed browser tabs are unavailable because this web client's paired runtime does not support browser streaming."
@@ -21,7 +27,7 @@ export const LOCAL_BROWSER_UNAVAILABLE_MESSAGE =
 export const MOBILE_EMULATOR_UNAVAILABLE_MESSAGE =
   'Mobile Emulator is unavailable in the web client.'
 
-export type ClientCreationAction = 'managed-browser' | 'mobile-emulator'
+export type ClientCreationAction = 'managed-browser' | 'mobile-emulator' | 'terminal'
 export type ClientCreationActionProvider = 'local-client' | 'paired-runtime'
 
 export type ClientCreationActionAvailability =
@@ -35,7 +41,11 @@ export type ClientCreationActionPolicy = Record<
 
 export function resolveClientCreationActionPolicy(args: {
   surface: 'electron' | 'paired-web'
-  runtimeStatus: Pick<RuntimeStatus, 'capabilities' | 'hostPlatform'> | null
+  runtimeStatus:
+    | (Pick<RuntimeStatus, 'capabilities' | 'hostPlatform'> &
+        Partial<Pick<RuntimeStatus, 'degradations'>>)
+    | null
+  localExecution?: boolean
   floatingWorkspace?: boolean
   /** The runtime places its pages on this desktop (see runtimeHostsPagesOnThisDesktop). */
   runtimeHostsPagesOnThisDesktop?: boolean
@@ -43,9 +53,21 @@ export function resolveClientCreationActionPolicy(args: {
   const browserStreamingAvailable = args.runtimeStatus?.capabilities?.includes(
     BROWSER_SCREENCAST_RUNTIME_CAPABILITY
   )
+  const terminalDegradation = args.runtimeStatus?.degradations?.find(
+    (entry) => entry.capability === TERMINAL_PTY_DEGRADATION_CAPABILITY
+  )
+  const terminal: ClientCreationActionAvailability = terminalDegradation
+    ? { state: 'hidden', reason: terminalDegradation.message }
+    : args.localExecution === true && !localInteractiveTerminalAvailable
+      ? { state: 'hidden', reason: MAC_APP_STORE_TERMINAL_UNAVAILABLE_MESSAGE }
+      : {
+          state: 'enabled',
+          provider: args.localExecution === true ? 'local-client' : 'paired-runtime'
+        }
 
   if (args.surface === 'electron') {
     return {
+      terminal,
       'managed-browser': {
         state: 'enabled',
         provider:
@@ -58,6 +80,7 @@ export function resolveClientCreationActionPolicy(args: {
   }
 
   return {
+    terminal,
     'managed-browser': args.floatingWorkspace
       ? { state: 'hidden', reason: FLOATING_BROWSER_UNAVAILABLE_MESSAGE }
       : browserStreamingAvailable
@@ -89,14 +112,16 @@ export function getWorkspaceClientCreationActionPolicy(
   return creationPolicyForRuntime(
     state,
     floatingWorkspace ? null : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
-    floatingWorkspace
+    floatingWorkspace,
+    getConnectionIdFromState(state, worktreeId)
   )
 }
 
 function creationPolicyForRuntime(
   state: AppState,
   runtimeEnvironmentId: string | null,
-  floatingWorkspace: boolean
+  floatingWorkspace: boolean,
+  connectionId: string | null | undefined = null
 ): ClientCreationActionPolicy {
   const runtimeStatus = runtimeEnvironmentId
     ? (state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status ?? null)
@@ -105,6 +130,8 @@ function creationPolicyForRuntime(
   return resolveClientCreationActionPolicy({
     surface: isPairedWebClientWindow() ? 'paired-web' : 'electron',
     runtimeStatus,
+    localExecution:
+      !isPairedWebClientWindow() && runtimeEnvironmentId === null && connectionId === null,
     floatingWorkspace,
     runtimeHostsPagesOnThisDesktop:
       runtimeEnvironmentId !== null && runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId)

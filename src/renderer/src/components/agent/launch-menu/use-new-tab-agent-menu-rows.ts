@@ -27,10 +27,8 @@ import {
   hostStructuredAgentsCatalogUnlearned as catalogUnlearned
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent-availability'
-import {
-  buildNewTabAgentMenuRows,
-  type HostChatAnswer
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import type { HostChatAnswer } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { buildAgentMenuRowsOnHost } from '@/lib/agent-session/launch/routing/agent-menu-native-surfaces'
 import { hostChatAnswer } from '@/lib/agent-session/launch/routing/new-tab-agent-menu-rows'
 import {
   readLocalRuntimeCapabilityObservation,
@@ -234,7 +232,7 @@ export function useAgentMenuObservation(
   const executionHostId = unresolvedTarget
     ? undefined
     : ExecutionHost.parseExecutionHostId(facts.executionHostId)?.id
-  const rows = buildNewTabAgentMenuRows({
+  const rows = buildAgentMenuRowsOnHost(executionHostId, {
     settings,
     detectedOnHost: detection.detectedIds,
     chatAgents,
@@ -243,7 +241,7 @@ export function useAgentMenuObservation(
     hostChatAnswer: answerFor,
     offerAgentSetup: options?.offerAgentSetup,
     hostPlatform: facts.hostPlatform
-  }).map((row) => ({ ...row, executionHostId }))
+  })
   const model: NewTabAgentMenuModel = loading
     ? {
         state: 'loading',

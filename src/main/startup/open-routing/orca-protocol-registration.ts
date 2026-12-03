@@ -1,5 +1,6 @@
 import type { App } from 'electron'
 import desktopProduct from '../../../../resources/pegolotti/product.json'
+import { getDistributionChannel } from '../../../shared/distribution/distribution-policy'
 
 /**
  * Registers the product protocol with Windows, which NSIS installs leave unregistered. macOS reads it from
@@ -10,7 +11,12 @@ export function registerDesktopProtocolClient(
   app: Pick<App, 'isPackaged' | 'isDefaultProtocolClient' | 'setAsDefaultProtocolClient'>,
   options: { platform: NodeJS.Platform; desktopLaunch: boolean }
 ): boolean {
-  if (options.platform !== 'win32' || !app.isPackaged || !options.desktopLaunch) {
+  if (
+    options.platform !== 'win32' ||
+    !app.isPackaged ||
+    !options.desktopLaunch ||
+    getDistributionChannel() === 'microsoft-store'
+  ) {
     return false
   }
   if (app.isDefaultProtocolClient(desktopProduct.protocol)) {

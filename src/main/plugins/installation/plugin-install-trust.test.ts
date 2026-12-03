@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import {
   installBundledPlugin,
@@ -9,6 +9,13 @@ import {
   readPluginLockfile
 } from './plugin-install'
 import { pluginInstallTrustError } from './plugin-install-trust'
+
+const distribution = vi.hoisted(() => ({ store: false }))
+vi.mock('../../../shared/mac-app-store', () => ({
+  get isMacAppStoreBuild() {
+    return distribution.store
+  }
+}))
 
 const roots: string[] = []
 
@@ -35,10 +42,24 @@ async function writePlugin(root: string, publisher: string, id: string): Promise
 }
 
 afterEach(async () => {
+  distribution.store = false
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
 describe('plugin install trust', () => {
+  it('refuses to publish additional executable extensions in the App Store edition', async () => {
+    distribution.store = true
+    const sourcePath = await tempRoot('pegolotti-store-plugin-')
+    const pluginsDir = await tempRoot('pegolotti-store-installs-')
+    await writePlugin(sourcePath, 'community', 'extra-tools')
+    const result = await installPluginFromLocalPath({
+      pluginsDir,
+      sourcePath,
+      hostVersion: '1.4.0'
+    })
+    expect(result.ok).toBe(false)
+    expect((await readPluginLockfile(pluginsDir)).plugins).toEqual({})
+  })
   const official = 'https://github.com/stablyai/orca-plugins.git'
   const marketplace = (url: string, plugin: string): PluginInstallSource => ({
     kind: 'marketplace',

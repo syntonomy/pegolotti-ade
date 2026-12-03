@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { constants } from 'node:fs'
 import { copyFile, lstat, mkdir, realpath, statfs, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
+import { getDistributionChannel } from '../../shared/distribution/distribution-policy'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getRelocatedDaemonHost } from '../daemon/executable-host/windows/daemon-host-relocation'
 import { lstat as nativeLstat, open as openNativeFile } from '../filesystem/asar-transparent-fs'
@@ -52,6 +53,9 @@ export async function startPegolottiSignedInstall(input: {
   isCurrent: () => boolean
   hasActiveWork: () => boolean
 }): Promise<'started' | 'cancelled'> {
+  if (getDistributionChannel() !== 'direct') {
+    throw new Error('Les mises à jour de cette édition sont gérées par son Store.')
+  }
   if (process.platform !== 'win32' || !app.isPackaged) {
     throw new Error('L’installation supervisée est disponible sur la version Windows installée.')
   }

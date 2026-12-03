@@ -1,3 +1,4 @@
+import { assertLocalInteractiveTerminalAvailable } from '../../../../shared/terminal/runtime-policy/local-interactive-terminal'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -28,6 +29,7 @@ import {
 export async function prepareRuntimePtySpawn(
   ctx: RuntimePtySpawnState
 ): Promise<PtySpawnResult | null> {
+  assertLocalInteractiveTerminalAvailable()
   const args = ctx.args
   if (!ctx.preAdoptedStablePane) {
     const admission = ctx.deps.assertWorkspaceAcceptsNewPty(

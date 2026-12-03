@@ -1,3 +1,4 @@
+import { isMacAppStoreBuild } from '../../shared/mac-app-store'
 // Serialize release changes per runtime; rename commits installation, so later cancellation cannot undo it.
 // Removal runs only inside the host ownership fence, never beside installation.
 
@@ -15,6 +16,11 @@ import {
   type ManagedRuntime
 } from './managed-runtime-release'
 import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import {
+  assertManagedRuntimeAccess,
+  BundledRuntimeInstallation,
+  type ManagedRuntimeInstalledFacts as InstalledFacts
+} from './bundled-runtime-installation'
 
 const DEADLINE_MS = 45 * 60_000
 const AUTO_UPDATE_RETRY_MS = 60 * 60_000
@@ -36,7 +42,6 @@ export function onManagedRuntimeReleasesChanged(listener: () => void): () => voi
   releaseChangeListeners.add(listener)
   return () => releaseChangeListeners.delete(listener)
 }
-type InstalledFacts = Omit<ManagedRuntimeInstallState, 'agent' | 'revision' | 'operation'>
 
 const unavailableText = (label: string): string =>
   `${label} is not available on ${process.platform} ${process.arch}.`
@@ -49,6 +54,7 @@ export class ManagedRuntimeInstallation {
   private facts: { phase: string; read: Promise<InstalledFacts> } | null = null
   /** One attempt per release per hour, so a failing update isn't redownloaded on every use. */
   private lastAutoUpdate: { version: string; at: number } | null = null
+  private readonly bundled: BundledRuntimeInstallation | null
 
   constructor(
     private readonly agent: string,
@@ -56,15 +62,20 @@ export class ManagedRuntimeInstallation {
     private readonly deps: ManagedRuntimeInstallationDeps
   ) {
     this.root = runtime.root(deps.dataDirectory)
-    this.mutation = this.reclaim()
+    this.bundled = runtime.bundled
+      ? new BundledRuntimeInstallation(runtime.bundled, deps.onRelease)
+      : null
+    this.mutation =
+      runtime.bundled || process.mas || isMacAppStoreBuild ? Promise.resolve() : this.reclaim()
   }
 
   /** Reread disk/PATH on fresh reads or phase changes, never byte-progress updates. */
   async status(fresh = true): Promise<ManagedRuntimeInstallState> {
+    assertManagedRuntimeAccess(this.runtime, 'read')
     const { value: operation, revision } = this.state.get()
     const phase = `${operation?.id}:${operation?.phase}`
     let facts = this.facts
-    if (fresh && this.runtime.refreshPin) {
+    if (fresh && !this.runtime.bundled && this.runtime.refreshPin) {
       await this.runtime.refreshPin().catch((error: unknown) => {
         console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
       })
@@ -94,6 +105,9 @@ export class ManagedRuntimeInstallation {
   }
 
   private async readInstalledFacts(): Promise<InstalledFacts> {
+    if (this.bundled) {
+      return this.bundled.status()
+    }
     const pin = this.runtime.pin()
     const { release, broken, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
     if (!unreadable) {
@@ -119,7 +133,13 @@ export class ManagedRuntimeInstallation {
 
   /** Bring Orca's own copy to the latest release; never installs one nobody asked for or touches a user's own. */
   async updateIfBehind(): Promise<void> {
-    if (!this.runtime.refreshPin || this.running) {
+    if (
+      process.mas ||
+      isMacAppStoreBuild ||
+      this.runtime.bundled ||
+      !this.runtime.refreshPin ||
+      this.running
+    ) {
       return
     }
     const state = await this.status()
@@ -145,6 +165,7 @@ export class ManagedRuntimeInstallation {
 
   /** Join installs; canceled work must finish cleanup before another begins. */
   install(): ManagedRuntimeOperation {
+    assertManagedRuntimeAccess(this.runtime, 'write')
     const { label } = this.runtime
     const pin = this.runtime.pin()
     // A runtime that follows its latest release looks it up when the install runs.
@@ -174,6 +195,7 @@ export class ManagedRuntimeInstallation {
   }
 
   remove(): ManagedRuntimeOperation {
+    assertManagedRuntimeAccess(this.runtime, 'write')
     const current = this.state.get().value
     if (this.running && current?.kind === 'remove') {
       return current

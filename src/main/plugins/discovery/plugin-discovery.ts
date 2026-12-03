@@ -28,6 +28,8 @@ import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { readPluginCurrentPointer } from '../installation/plugin-current-pointer'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { pluginDevChangeCount } from '../development/plugin-dev-revision'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
+import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 
 const INSTALLED_PLUGIN_DISCOVERY_CONCURRENCY = 8
 
@@ -266,14 +268,18 @@ export async function discoverPlugins(options: {
   } catch {
     // A missing plugins dir just means no plugins are installed yet.
   }
+  const lock = isMacAppStoreBuild ? await readPluginLockfile(options.pluginsDir) : null
   const installedEntries = entries.filter(
-    (entry) => entry.isDirectory() && isQualifiedPluginKey(entry.name)
+    (entry) =>
+      entry.isDirectory() &&
+      isQualifiedPluginKey(entry.name) &&
+      (!isMacAppStoreBuild || lock?.plugins[entry.name]?.source.kind === 'bundled')
   )
   // Bound parallel immutable-manifest reads to avoid exhausting file handles.
   discovered.push(
     ...(await readInstalledPlugins(options.pluginsDir, installedEntries, options.hostVersion))
   )
-  for (const devPath of options.devPluginPaths) {
+  for (const devPath of isMacAppStoreBuild ? [] : options.devPluginPaths) {
     // Why read the count first: a save during the read bumps it again and schedules another refresh.
     const devChangeCount = pluginDevChangeCount(devPath)
     const plugin = {

@@ -63,13 +63,14 @@ export function SplitPaneLanding({
   )
   const worktreePath = useFileListWorktree(worktreeId)?.path ?? null
   // Why: paired web clients without host streaming hide these, as the tab bar's + menu does.
-  const [browserEnabled, emulatorEnabled] = useAppStore(
+  const [browserEnabled, emulatorEnabled, terminalEnabled] = useAppStore(
     useShallow((state) => {
       const policy = getWorkspaceClientCreationActionPolicy(state, worktreeId)
       return [
         policy['managed-browser'].state === 'enabled',
         state.settings?.mobileEmulatorEnabled !== false &&
-          policy['mobile-emulator'].state === 'enabled'
+          policy['mobile-emulator'].state === 'enabled',
+        policy.terminal.state === 'enabled'
       ] as const
     })
   )
@@ -79,6 +80,9 @@ export function SplitPaneLanding({
   const emulatorShortcut = useOptionalShortcutLabel('tab.newSimulator')
 
   const openTerminal = (): void => {
+    if (!ensureClientCreationActionAllowed(worktreeId, 'terminal')) {
+      return
+    }
     void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId).catch(
       showClientCreationActionError
     )
@@ -110,13 +114,15 @@ export function SplitPaneLanding({
   }
 
   const actions: LandingAction[] = [
-    {
-      id: 'terminal',
-      icon: TerminalSquare,
-      label: t('components.tabGroup.splitPaneLanding.terminal', 'Terminal'),
-      shortcut: terminalShortcut,
-      onSelect: openTerminal
-    },
+    terminalEnabled
+      ? {
+          id: 'terminal',
+          icon: TerminalSquare,
+          label: t('components.tabGroup.splitPaneLanding.terminal', 'Terminal'),
+          shortcut: terminalShortcut,
+          onSelect: openTerminal
+        }
+      : null,
     browserEnabled
       ? {
           id: 'browser',

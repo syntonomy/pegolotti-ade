@@ -1,0 +1,108 @@
+name: Pegolotti Microsoft Store package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pegolotti-microsoft-store-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  appx:
+    name: Prepare Microsoft Store AppX x64
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      PEGOLOTTI_DISTRIBUTION: microsoft-store
+      PEGOLOTTI_MS_STORE_IDENTITY_NAME: ${{ vars.PEGOLOTTI_MS_STORE_IDENTITY_NAME }}
+      PEGOLOTTI_MS_STORE_PUBLISHER: ${{ vars.PEGOLOTTI_MS_STORE_PUBLISHER }}
+      PEGOLOTTI_MS_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.PEGOLOTTI_MS_STORE_PUBLISHER_DISPLAY_NAME }}
+      PEGOLOTTI_MS_STORE_APPLICATION_ID: ${{ vars.PEGOLOTTI_MS_STORE_APPLICATION_ID }}
+      PEGOLOTTI_MS_STORE_VERSION: ${{ vars.PEGOLOTTI_MS_STORE_VERSION }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Require reserved Partner Center identity
+        shell: pwsh
+        run: |
+          $required = @(
+            'PEGOLOTTI_MS_STORE_IDENTITY_NAME',
+            'PEGOLOTTI_MS_STORE_PUBLISHER',
+            'PEGOLOTTI_MS_STORE_PUBLISHER_DISPLAY_NAME'
+          )
+          $missing = @($required | Where-Object {
+            [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_))
+          })
+          if ($missing.Count -gt 0) {
+            throw "Reserve the app in Partner Center, then configure repository variables: $($missing -join ', ')."
+          }
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Validate Microsoft Store configuration
+        run: pnpm prepare:win:store
+
+      - name: Prepare Windows native toolchain
+        shell: pwsh
+        run: |
+          python --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup target add x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build AppX for Store-managed updates
+        run: pnpm build:win:store
+
+      - name: Record package provenance and integrity
+        shell: pwsh
+        run: |
+          $output = '.build/pegolotti-microsoft-store.noindex'
+          $packages = @(Get-ChildItem -LiteralPath $output -Filter '*.appx' -File)
+          if ($packages.Count -ne 1) {
+            throw "Expected exactly one AppX package, found $($packages.Count)."
+          }
+          $package = $packages[0]
+          $hash = (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($package.Name)" | Set-Content -Encoding utf8 -LiteralPath "$($package.FullName).sha256"
+          [ordered]@{
+            product = 'Pegolotti ADE'
+            distribution = 'microsoft-store'
+            architecture = 'x64'
+            identityName = $env:PEGOLOTTI_MS_STORE_IDENTITY_NAME
+            publisher = $env:PEGOLOTTI_MS_STORE_PUBLISHER
+            sourceCommit = $env:GITHUB_SHA
+            runId = $env:GITHUB_RUN_ID
+            file = $package.Name
+            sha256 = $hash
+            submission = 'not-submitted'
+          } | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath "$output/pegolotti-microsoft-store-build.json"
+
+      - name: Upload package for Partner Center review
+        uses: actions/upload-artifact@v7
+        with:
+          name: pegolotti-microsoft-store-x64-${{ github.run_number }}
+          path: |
+            .build/pegolotti-microsoft-store.noindex/*.appx
+            .build/pegolotti-microsoft-store.noindex/*.appx.sha256
+            .build/pegolotti-microsoft-store.noindex/pegolotti-microsoft-store-build.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

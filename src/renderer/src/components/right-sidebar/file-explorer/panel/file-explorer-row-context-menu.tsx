@@ -24,6 +24,7 @@ import {
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
+import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
@@ -102,6 +103,10 @@ export function FileExplorerRowContextMenu({
   const t = useTranslate()
   const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const terminalCreationEnabled = useAppStore(
+    (state) =>
+      getClientCreationActionPolicy(state, state.activeWorktreeId).terminal.state === 'enabled'
+  )
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
@@ -198,7 +203,7 @@ export function FileExplorerRowContextMenu({
           {t('auto.components.right.sidebar.FileExplorerRow.1bb9be455c', 'Add as Project...')}
         </ContextMenuItem>
       )}
-      {shouldShowOpenInTerminalAction(node) && (
+      {terminalCreationEnabled && shouldShowOpenInTerminalAction(node) && (
         <ContextMenuItem onSelect={onOpenInTerminal}>
           <SquareTerminal />
           {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}

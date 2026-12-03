@@ -26,6 +26,7 @@ import {
 import { reactPluginOptions } from './config/build-plugins/react-compiler'
 import { BUNDLED_MAIN_DEPENDENCIES } from './config/build-plugins/bundled-main-dependencies'
 import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
+import { createDistributionBuildProof } from './config/build-plugins/distribution-build-proof'
 
 // Official CI alone injects ORCA_BUILD_IDENTITY (stable|rc) and ORCA_POSTHOG_WRITE_KEY secrets; other builds substitute literal null.
 // Compile-time substitution gates telemetry at module load without runtime env fallback; declarations live in src/types/build-constants.d.ts.
@@ -65,6 +66,12 @@ function createDarkBuildMarkerPlugin(): Plugin {
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
+const { resolveDistributionChannel, distributionOutputDirectory } = createRequire(import.meta.url)(
+  './config/pegolotti-distribution-build.cjs'
+)
+const distributionChannel: string = resolveDistributionChannel()
+const distributionOutput: string = distributionOutputDirectory(process.cwd(), distributionChannel)
+const PEGOLOTTI_DISTRIBUTION_LITERAL = JSON.stringify(distributionChannel)
 
 function createStartupDiagnosticsBanner(chunkName: string): string {
   return `
@@ -186,6 +193,7 @@ export const electronViteConfig: UserConfig = {
     // A Vite `pre` plugin: Rollup-level plugins only see ids Vite's resolver leaves unresolved.
     plugins: [createSucraseUnusedTransformersPlugin()],
     build: {
+      outDir: resolve(distributionOutput, 'main'),
       // Use Rolldown’s in-process oxc minifier; esbuild mode depends on an undeclared hoisted package.
       minify: MAIN_MINIFY,
       // Hidden maps omit sourceMappingURL because packaging strips them; release CI uploads maps for crash decoding.
@@ -219,6 +227,7 @@ export const electronViteConfig: UserConfig = {
           createInheritedOrcaIdentityFirstGuardPlugin(),
           createProcessHostDevRebuildPlugin(),
           createDarkBuildMarkerPlugin(),
+          createDistributionBuildProof('main', JSON.parse(ORCA_BUILD_COMMIT_LITERAL)),
           createSandboxedScriptBundlesPlugin(),
           createMainLocaleSubsetPlugin()
         ]
@@ -229,6 +238,7 @@ export const electronViteConfig: UserConfig = {
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      PEGOLOTTI_DISTRIBUTION: PEGOLOTTI_DISTRIBUTION_LITERAL,
       ...DARK_BUILD_DEFINES
     },
     // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
@@ -242,7 +252,12 @@ export const electronViteConfig: UserConfig = {
     }
   },
   preload: {
+    define: {
+      PEGOLOTTI_DISTRIBUTION: PEGOLOTTI_DISTRIBUTION_LITERAL
+    },
+    plugins: [createDistributionBuildProof('preload', JSON.parse(ORCA_BUILD_COMMIT_LITERAL))],
     build: {
+      outDir: resolve(distributionOutput, 'preload'),
       externalizeDeps: false,
       rollupOptions: { output: ONE_BYTE_UNMINIFIED_OUTPUT }
     }
@@ -252,6 +267,7 @@ export const electronViteConfig: UserConfig = {
     cacheDir: resolve('.cache/vite/renderer'),
     define: {
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      PEGOLOTTI_DISTRIBUTION: PEGOLOTTI_DISTRIBUTION_LITERAL,
       ...DARK_BUILD_DEFINES
     },
     resolve: {
@@ -269,6 +285,7 @@ export const electronViteConfig: UserConfig = {
       react(reactPluginOptions()),
       tailwindcss(),
       createPdfjsViewerAssetsPlugin(),
+      createDistributionBuildProof('renderer', JSON.parse(ORCA_BUILD_COMMIT_LITERAL)),
       createViteCacheRetentionPlugin()
     ],
     worker: {
@@ -278,6 +295,7 @@ export const electronViteConfig: UserConfig = {
       }
     },
     build: {
+      outDir: resolve(distributionOutput, 'renderer'),
       manifest: true,
       reportCompressedSize: false,
       chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,

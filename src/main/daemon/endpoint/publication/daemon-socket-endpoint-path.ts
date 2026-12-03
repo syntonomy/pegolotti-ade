@@ -1,7 +1,9 @@
 /** Relocate overlong Unix socket paths; token, PID record and history stay under userData (#17840). */
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { posix } from 'node:path'
+import { isMacAppStoreBuild } from '../../../../shared/mac-app-store'
 import { unixSocketPathFits } from '../../../../shared/network/unix-socket-path-limit'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { PRIVATE_DIR_MODE } from './daemon-private-file-modes'
@@ -9,9 +11,19 @@ import { PRIVATE_DIR_MODE } from './daemon-private-file-modes'
 // Keep the fallback path independent of user-directory length.
 export const SHORT_DAEMON_SOCKET_DIR_PREFIX = '/tmp/.orca-daemon-'
 
-export function shortDaemonSocketDir(runtimeDir: string, uid: number): string {
+function shortDaemonSocketRoot(uid: number, platform: NodeJS.Platform = process.platform): string {
+  return platform === 'darwin' && isMacAppStoreBuild
+    ? posix.join(tmpdir(), `.orca-${uid}`)
+    : `${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}`
+}
+
+export function shortDaemonSocketDir(
+  runtimeDir: string,
+  uid: number,
+  platform: NodeJS.Platform = process.platform
+): string {
   const runtimeHash = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)
-  return `${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}/${runtimeHash}`
+  return posix.join(shortDaemonSocketRoot(uid, platform), runtimeHash)
 }
 
 export function resolveDaemonUnixSocketPath(
@@ -27,7 +39,11 @@ export function resolveDaemonUnixSocketPath(
   ) {
     return preferred
   }
-  return posix.join(shortDaemonSocketDir(runtimeDir, uid), socketName)
+  const relocated = posix.join(shortDaemonSocketDir(runtimeDir, uid, platform), socketName)
+  if (platform === 'darwin' && isMacAppStoreBuild && !unixSocketPathFits(relocated, 'darwin')) {
+    throw new Error('The Mac App Store temporary directory cannot fit a local Unix socket path')
+  }
+  return relocated
 }
 
 /** Refuse untrusted directories without repairing their permissions. */
@@ -50,7 +66,11 @@ export function ensureDaemonSocketDir(
   socketPath: string,
   uid: number | undefined = process.getuid?.()
 ): void {
-  if (uid === undefined || !socketPath.startsWith(`${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}/`)) {
+  if (
+    uid === undefined ||
+    (!socketPath.startsWith(`${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}/`) &&
+      !socketPath.startsWith(`${shortDaemonSocketRoot(uid)}/`))
+  ) {
     return
   }
   const runtimeDir = posix.dirname(socketPath)

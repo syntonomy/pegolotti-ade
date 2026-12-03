@@ -1,5 +1,6 @@
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
 import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import { releaseUpdatesEnabled } from '../../../../../shared/updater/release-update-policy'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
@@ -71,7 +72,7 @@ export function GeneralUpdateSettingsSection({
     void window.api.updater.quitAndInstall().catch(console.error)
   }
 
-  if (!desktopProduct.releaseUpdates) {
+  if (!releaseUpdatesEnabled) {
     return (
       <SettingsGroup title={t('settings.general.about.title', 'About')}>
         <p className="py-3 text-sm">

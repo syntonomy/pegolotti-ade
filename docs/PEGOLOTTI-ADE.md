@@ -30,7 +30,7 @@ $env:ORCA_DEV_USER_DATA_PATH = Join-Path $env:LOCALAPPDATA 'PegolottiADE\dev-pro
 & .\node_modules\electron\dist\electron.exe .
 ```
 
-Les deux fournisseurs portant le nom « Démo » et leurs PDF sont fictifs. La carte Bullay’s utilise le portail fournisseur et possède sa propre connexion. Cette édition est livrée sous forme de source de développement.
+Les deux fournisseurs portant le nom « Démo » et leurs PDF sont fictifs. La carte Bullay’s utilise le portail fournisseur et possède sa propre connexion. Les sources restent disponibles pour le développement ; les versions signées publiées sont accessibles dans les releases Pegolotti.
 
 ### Extensions métier
 
@@ -124,7 +124,9 @@ La distribution avec mises à jour nécessite une signature Windows et un canal 
 
 ## Compilation et signature Windows avec GitHub Actions
 
-Le workflow **Pegolotti Windows build** utilise un runner Windows x64 avec la chaîne native du projet. Une poussée sur la branche dédiée `codex/windows-distribution` lance la compilation d’un installateur pilote non signé. Le résultat reste un artefact privé du run, accompagné de son SHA256 et d’un reçu qui indique le commit source et le statut de signature. Le workflow ne publie aucune release ni application dans le Store.
+Le [guide de distribution](DISTRIBUTION.md) définit les trois canaux et leurs mises à jour.
+
+Le workflow **Pegolotti Windows build** utilise un runner Windows x64 avec la chaîne native du projet. Une poussée sur `main` touchant les sources du bureau lance la compilation d’un installateur pilote non signé. Le résultat reste un artefact privé du run, accompagné de son SHA256 et d’un reçu qui indique le commit source et le statut de signature. Le workflow ne publie aucune release ni application dans le Store.
 
 La signature de diffusion utilise Microsoft Artifact Signing et une identité publique validée pour Syntonomy. Configurer les variables du dépôt `PEGOLOTTI_WINDOWS_SIGNING_ENDPOINT`, `PEGOLOTTI_WINDOWS_SIGNING_ACCOUNT`, `PEGOLOTTI_WINDOWS_SIGNING_PROFILE` et `PEGOLOTTI_WINDOWS_PUBLISHER` avec les valeurs du compte Azure ; l’éditeur doit correspondre exactement au nom légal validé. Les secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` et `AZURE_SUBSCRIPTION_ID` identifient l’abonnement et une application Entra ayant le rôle **Artifact Signing Certificate Profile Signer**, limité au profil concerné. Configurer sa fédération OIDC pour le dépôt `syntonomy/pegolotti-ade` et la seule branche de livraison autorisée. Le workflow utilise `azure/login` pour ouvrir une session temporaire et ne nécessite aucun secret client permanent.
 
@@ -134,7 +136,7 @@ Sur Windows, `pnpm verify:windows-release-env` vérifie la présence de cette co
 
 L’artefact signé contient l’installateur, son blockmap, `latest.yml`, le reçu de compilation, le SHA256 et `win-unpacked/resources/app-update.yml`. Le workflow vérifie les signatures, l’éditeur, la version, les tailles et les SHA512 avant de déposer cet ensemble. L’artefact pilote non signé contient uniquement l’installateur et ses preuves de compilation ; aucun manifeste de mise à jour n’y est joint. Aucun de ces modes ne publie automatiquement une release GitHub.
 
-Pour publier dans le Microsoft Store, créer un [compte développeur entreprise](https://storedeveloper.microsoft.com/) au nom de Syntonomy et faire vérifier la société. La voie de soumission MSI/EXE permet d’utiliser l’installateur existant après signature et exige une URL HTTPS versionnée pour le télécharger. La création du compte Store et la signature Artifact Signing sont deux démarches distinctes. Les validations de compte, la signature réelle et la soumission au Store restent nécessaires avant diffusion publique.
+Pour publier dans le Microsoft Store, créer un [compte développeur entreprise](https://storedeveloper.microsoft.com/) au nom de Syntonomy et faire vérifier la société. Le canal Microsoft Store utilise un paquet AppX avec mises à jour natives du Store. Les identifiants Package/Identity/Name et Package/Identity/Publisher viennent exclusivement de la fiche Partner Center. Le parcours de préparation est `pnpm prepare:win:store`, puis `pnpm build:win:store` sur Windows. La création du compte Store et la signature Artifact Signing sont deux démarches distinctes. Les validations de compte, la signature réelle et la soumission au Store restent nécessaires avant diffusion publique.
 
 ## Distribution macOS signée
 
@@ -194,3 +196,29 @@ pnpm publish:pegolotti-release --dir .build/pegolotti-release --version 1.4.266 
 La commande revalide les fichiers et les signatures natives, crée ou reprend le brouillon du tag exact, envoie seulement les fichiers référencés par les manifests et leurs blockmaps, puis compare les tailles et SHA256 retournés par GitHub. Elle refuse les fichiers supplémentaires dans le brouillon et les releases déjà publiques. Relancer la même commande sans `--draft` publie le brouillon après ces contrôles. Une sortie macOS seule est acceptée ; les fichiers Windows nécessitent une validation sur Windows. Une publication regroupant plusieurs plateformes doit conserver les validations natives de chacune avant son ouverture au public.
 
 La chaîne de publication Pegolotti accepte uniquement les versions stables `x.y.z`. Elle refuse les préversions `alpha`, `beta` et `rc`, ainsi que les suffixes `+metadata`. Le canal stable utilise `latest-mac.yml` / `latest.yml` et une release publique sans indicateur prerelease. Les brouillons restent invisibles aux applications. Le fonctionnement du canal et l’obligation du ZIP macOS sont décrits dans la [documentation electron-builder 26](https://www.electron.build/v26/docs/features/auto-update/).
+
+## Édition Mac App Store
+
+L’édition Store conserve les fonctions métier et les assistants natifs Pegolotti, sans contrôle des autres applications du Mac. Elle utilise Electron MAS, des entitlements App Sandbox séparés, Codex et Node embarqués et un plancher macOS 15.0, défini dans `config/scripts/desktop-distribution/macos/mac-app-store-minimum-os.cjs`. Les autres moteurs et les extensions exécutables externes ne sont pas téléchargés ; les extensions intégrées restent disponibles et les mises à jour passent par le Store. Le sandbox refuse les terminaux interactifs : les assistants utilisent le protocole natif Codex sur leurs flux standard. Les fichiers choisis par l’utilisateur utilisent des bookmarks persistants ; les exports limitent leurs écritures au fichier explicitement sélectionné.
+
+Les adaptations et tests de code ne remplacent pas une recette dans un vrai sandbox Apple. Aucun paquet ne doit être présenté comme prêt à publier avant cette validation. La version installée par DMG et son profil restent indépendants de cette préparation. Le conteneur Store ne récupère pas automatiquement leurs données : une migration nécessite une sélection explicite du dossier par l’utilisateur.
+
+Le contrôle de préparation est en lecture seule et ne crée aucune application :
+
+```bash
+APPLE_TEAM_ID=LVSUKMHV87 pnpm prepare:mac:store --development
+```
+
+La recette locale nécessite un certificat **Apple Development**, sa clé privée et un profil macOS de développement incluant ce Mac. Sur Apple silicon, enregistrer le **Provisioning UDID**, et non le Hardware UUID. Définir `PEGOLOTTI_MAS_PROVISIONING_PROFILE` avec ce profil, puis :
+
+```bash
+APPLE_TEAM_ID=LVSUKMHV87 pnpm build:mac:store --development
+```
+
+La commande refuse de créer des compilations ou des copies si la signature ou les moteurs sont invalides. Elle utilise une seule sortie `.build/pegolotti-mas.noindex`, nettoie ses entrées temporaires et ne remplace jamais l’application installée. Une sortie déjà présente doit être validée puis nettoyée avant de recommencer. Les preuves SHA256 des entrées main, preload, renderer et CLI empêchent de réutiliser accidentellement du JavaScript de distribution directe.
+
+Pour une distribution, utiliser un certificat **Apple Distribution**, un certificat **Mac Installer Distribution**, leurs clés privées et un profil Mac App Store pour `com.pegolotti.ade`, puis relancer les mêmes commandes sans `--development`. Le certificat Developer ID du DMG ne convient pas à ce parcours. Les commandes ne publient rien ; l’envoi à App Store Connect s’effectue ensuite avec Transporter.
+
+La recette doit couvrir un redémarrage, la sélection puis la restauration d’un dossier, l’import d’une facture PDF, un export remplaçant un fichier, la connexion de l’assistant et une action métier utilisant ses outils intégrés. Vérifier le refus explicite des terminaux interactifs et l’absence de téléchargement d’exécutables ou de contrôle du bureau. Les essais natifs doivent aussi confirmer le refus d’accès à un fichier extérieur au sandbox, son héritage par Node et le fonctionnement de la CLI sur le socket privé autorisé. Une sonde IPC hors écran ne certifie pas à elle seule toutes les fonctions métier ni les dialogues de sélection macOS.
+
+La fiche initiale [Pegolotti ADE dans App Store Connect](https://appstoreconnect.apple.com/apps/6842300087/distribution) est configurée en français avec un tarif gratuit. Les pages [d’assistance](https://pegolotti-assistance.pegolotti.chatgpt.site/support/) et [de confidentialité](https://pegolotti-assistance.pegolotti.chatgpt.site/confidentialite/) sont publiées et leurs adresses enregistrées dans la fiche. Avant soumission, compléter les captures de cette édition, la classification d’âge, les coordonnées de vérification, les territoires et les déclarations de données. Ces déclarations doivent tenir compte des informations envoyées aux fournisseurs d’assistants lors des actions autorisées ; ne pas déclarer « aucune donnée collectée » par défaut. Références : [règles Apple](https://developer.apple.com/app-store/review/guidelines/), [guide MAS Electron](https://www.electronjs.org/docs/latest/tutorial/mac-app-store-submission-guide/), [enregistrement d’un appareil](https://developer.apple.com/help/account/devices/register-a-single-device/).

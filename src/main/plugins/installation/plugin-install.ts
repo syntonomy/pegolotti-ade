@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { access, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -35,6 +34,7 @@ import {
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 
 export type { PluginInstallResult } from './plugin-install-staging'
 
@@ -56,7 +56,12 @@ export async function installPluginFromLocalPath(input: {
   blockedPluginReason?: (pluginKey: string) => string | null
 }): Promise<PluginInstallResult> {
   return serializePluginMutation(input.pluginsDir, async () => {
-    if (!existsSync(join(input.sourcePath, PLUGIN_MANIFEST_FILENAME))) {
+    if (
+      !(await access(join(input.sourcePath, PLUGIN_MANIFEST_FILENAME)).then(
+        () => true,
+        () => false
+      ))
+    ) {
       return { ok: false, error: `no ${PLUGIN_MANIFEST_FILENAME} found in ${input.sourcePath}` }
     }
     const identity = input.expected
@@ -86,12 +91,13 @@ export async function installBundledPlugin(input: {
   sourcePath: string
   hostVersion: string
   expectedPluginKey: string
+  expectedContentHash?: string
   blockedPluginReason?: (pluginKey: string) => string | null
 }): Promise<PluginInstallResult> {
   return serializePluginMutation(input.pluginsDir, async () => {
     const locked = (await readPluginLockfile(input.pluginsDir)).plugins[input.expectedPluginKey]
     // Why inside the queue: a catalog install that just finished must not be downgraded.
-    if (locked && locked.source.kind !== 'bundled') {
+    if (locked && locked.source.kind !== 'bundled' && !isMacAppStoreBuild) {
       return { ok: false, error: 'a catalog install of this plugin is kept' }
     }
     return installStagedPluginTree({
@@ -101,6 +107,7 @@ export async function installBundledPlugin(input: {
       source: { kind: 'bundled', bundleId: input.expectedPluginKey },
       resolvedCommit: null,
       identity: { pluginKey: input.expectedPluginKey },
+      expectedContentHash: input.expectedContentHash,
       repairCorruptedVersion: true,
       blockedPluginReason: input.blockedPluginReason
     })

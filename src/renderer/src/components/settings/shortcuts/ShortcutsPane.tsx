@@ -45,15 +45,17 @@ export function ShortcutsPane(): React.JSX.Element {
     saveBindings,
     captureBinding: captureBindingAt
   } = useKeybindingActionEditor()
-  const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] = useAppStore(
-    useShallow((state) => {
-      const policy = getClientCreationActionPolicy(state, state.activeWorktreeId)
-      return [
-        policy['managed-browser'].state === 'enabled',
-        policy['mobile-emulator'].state === 'enabled'
-      ] as const
-    })
-  )
+  const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled, terminalCreationEnabled] =
+    useAppStore(
+      useShallow((state) => {
+        const policy = getClientCreationActionPolicy(state, state.activeWorktreeId)
+        return [
+          policy['managed-browser'].state === 'enabled',
+          policy['mobile-emulator'].state === 'enabled',
+          policy.terminal.state === 'enabled'
+        ] as const
+      })
+    )
   const agentDashboardEnabled = useAppStore(
     (state) => state.settings?.experimentalAgentDashboardPopout === true
   )
@@ -78,6 +80,7 @@ export function ShortcutsPane(): React.JSX.Element {
           terminalShortcutPolicy,
           platform,
           managedBrowserCreationEnabled,
+          terminalCreationEnabled,
           mobileEmulatorCreationEnabled,
           agentDashboardEnabled,
           pegolottiGuided,
@@ -93,6 +96,7 @@ export function ShortcutsPane(): React.JSX.Element {
       groups,
       keybindings,
       managedBrowserCreationEnabled,
+      terminalCreationEnabled,
       mobileEmulatorCreationEnabled,
       pegolottiGuided,
       platform,
@@ -146,7 +150,9 @@ export function ShortcutsPane(): React.JSX.Element {
   }
 
   const showPolicy =
-    !pegolottiGuided && matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
+    !pegolottiGuided &&
+    terminalCreationEnabled &&
+    matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden">

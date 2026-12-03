@@ -1,3 +1,4 @@
+import { isMacAppStoreBuild } from '../../shared/mac-app-store'
 // Verify/start in staging, then publish by rename; commit precedes cleanup so later failures cannot undo installation.
 
 import { randomUUID } from 'node:crypto'
@@ -50,6 +51,9 @@ export type RuntimeReleaseInstall = {
 }
 
 export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promise<void> {
+  if (process.mas || isMacAppStoreBuild) {
+    throw new Error('Additional runtimes cannot be installed in this Mac App Store edition.')
+  }
   const { agent, root, pin, signal, publish } = input
   const { label } = input.runtime
   const folder = join(root, pin.version)

@@ -1,3 +1,4 @@
+import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { refuseAgentTabLaunch, refuseUnavailableAgentTabLaunch } from './launch-agent-tab-refusal'
 import {
   launchNewTabPromptThroughHost,
@@ -145,6 +146,15 @@ function openAgentInNewTab(
     return structured
   }
 
+  const terminalAvailability = getClientCreationActionPolicy(store, worktreeId).terminal
+  if (terminalAvailability.state !== 'enabled') {
+    return refuseAgentTabLaunch(
+      args,
+      terminalAvailability.reason,
+      () => toast.error(terminalAvailability.reason),
+      notifyFailure
+    )
+  }
   const executionContext = resolveAgentLaunchExecutionContext(store, {
     worktreeId,
     launchPlatform,

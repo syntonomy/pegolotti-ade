@@ -16,6 +16,7 @@ import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-s
 import { validateComputerSidecarPasteText } from '../action-contracts/computer-sidecar-paste-validation'
 import { RuntimeClientError } from '../runtime-client-error'
 import { getForkedChildEntryPath } from '../../worker-threads/forked-child-entry-path'
+import { assertComputerControlAvailable } from '../computer-provider-unavailable-message'
 
 // Bundled beside orcad.js on servers and under out/main on desktop.
 export const COMPUTER_SIDECAR_ENTRY_FILENAME = 'computer-sidecar.js'
@@ -109,6 +110,7 @@ export function resetComputerSidecarForTest(): void {
 }
 
 function getComputerSidecar(): ComputerSidecarProcess {
+  assertComputerControlAvailable()
   if (!sidecar) {
     sidecar = new ComputerSidecarProcess(getForkedChildEntryPath(COMPUTER_SIDECAR_ENTRY_FILENAME))
   }

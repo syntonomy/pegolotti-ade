@@ -80,6 +80,7 @@ export function renderTabBarSurface(
     resolvedGroupId,
     mobileEmulatorEnabled,
     managedBrowserCreationEnabled,
+    terminalCreationEnabled,
     mobileEmulatorCreationEnabled,
     workspaceHasSimulatorTab,
     showMobileEmulatorIntroCallout,
@@ -286,10 +287,14 @@ export function renderTabBarSurface(
                   // A bot's or group's home offers its agents only through its chats, above.
                   hideAgents={bot !== null || botGroup !== null}
                   onLaunchAgentOption={launchAgentFromNewTabEntry}
-                  onOpenDefaultTerminal={() => {
-                    queueNewActiveTerminalFocusAfterNewTabMenuClose()
-                    onNewTerminalTab()
-                  }}
+                  onOpenDefaultTerminal={
+                    terminalCreationEnabled
+                      ? () => {
+                          queueNewActiveTerminalFocusAfterNewTabMenuClose()
+                          onNewTerminalTab()
+                        }
+                      : undefined
+                  }
                   onOpenEntry={onOpenEntry}
                   onQueryChange={setCreateMenuQuery}
                   onQueueSwitchFocus={queueFocusAfterNewTabMenuClose}
@@ -317,6 +322,7 @@ export function renderTabBarSurface(
                 terminalOnly={terminalOnly}
                 mobileEmulatorEnabled={mobileEmulatorEnabled}
                 managedBrowserCreationEnabled={managedBrowserCreationEnabled}
+                terminalCreationEnabled={terminalCreationEnabled}
                 mobileEmulatorCreationEnabled={mobileEmulatorCreationEnabled}
                 workspaceHasSimulatorTab={workspaceHasSimulatorTab}
                 showMobileEmulatorIntroCallout={showMobileEmulatorIntroCallout}

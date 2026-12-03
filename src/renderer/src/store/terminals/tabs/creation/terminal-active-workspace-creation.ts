@@ -7,6 +7,7 @@ import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/w
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
+import { assertClientCreationActionAvailable } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 
 export function createActiveWorkspaceTerminalActions(
   _set: TerminalStoreSet,
@@ -29,6 +30,7 @@ export async function openNewTerminalTabInWorkspace(
   split?: TabSplitTarget
 ): Promise<void> {
   const state = get()
+  assertClientCreationActionAvailable(state, worktreeId, 'terminal')
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID || workspaceScope?.type === 'folder'

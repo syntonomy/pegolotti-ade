@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ContextMenuSeparator } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
+import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { AI_VAULT_AGENTS } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { AiVaultSessionSurfaceSwitchMenuItems } from '../../right-sidebar/ai-vault/session-list/AiVaultSessionSurfaceSwitchMenuItems'
 import {
@@ -31,7 +32,10 @@ export function NativeChatCliForkMenuItems({
     chat ? { executionHostScope: chat.request.executionHostScope, sessionId: chat.sessionId } : null
   )
   const agent = AI_VAULT_AGENTS.find((candidate) => candidate === nativeChat.agent)
-  if (!chat || !agent) {
+  const terminalCreationEnabled = useAppStore(
+    (state) => getClientCreationActionPolicy(state, tab.worktreeId).terminal.state === 'enabled'
+  )
+  if (!chat || !agent || !terminalCreationEnabled) {
     return null
   }
   const Separator = menuKind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
@@ -40,6 +44,7 @@ export function NativeChatCliForkMenuItems({
       {leadingSeparator ? <Separator /> : null}
       <AiVaultSessionSurfaceSwitchMenuItems
         action="switch"
+        worktreeId={tab.worktreeId}
         menuKind={menuKind}
         tooltipSide="right"
         cliPending={pending}

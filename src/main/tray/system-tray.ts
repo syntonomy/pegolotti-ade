@@ -1,5 +1,6 @@
 import { Menu, Tray, nativeImage, nativeTheme, type NativeImage } from 'electron'
 import desktopProduct from '../../../resources/pegolotti/product.json'
+import { releaseUpdatesEnabled } from '../../shared/updater/release-update-policy'
 import menuBarIconPath from '../../../resources/tray/orca-menu-barTemplate.png?asset&asarUnpack'
 import menuBarIconRetinaPath from '../../../resources/tray/orca-menu-barTemplate@2x.png?asset&asarUnpack'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
@@ -264,7 +265,7 @@ function buildTrayMenu(opts: SystemTrayOptions): Menu {
             label: translateMain('menu.settings', 'Settings'),
             click: safeMenuAction(() => opts.onOpenSettings())
           },
-          ...(desktopProduct.releaseUpdates
+          ...(releaseUpdatesEnabled
             ? [
                 {
                   label: translateMain('menu.checkForUpdates', 'Check for Updates...'),

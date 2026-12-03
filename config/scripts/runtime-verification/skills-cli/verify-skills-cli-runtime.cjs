@@ -257,7 +257,11 @@ function verifySkillsCliRuntime(outDir, artifactRoot = dirname(outDir), options 
 
 if (require.main === module) {
   try {
-    const result = verifySkillsCliRuntime(process.argv[2] ?? 'out')
+    const root = resolve(__dirname, '../../../..')
+    const { distributionOutputDirectory } = require('../../../pegolotti-distribution-build.cjs')
+    const result = process.argv[2]
+      ? verifySkillsCliRuntime(process.argv[2])
+      : verifySkillsCliRuntime(distributionOutputDirectory(root), root)
     console.log(
       `[verify-skills-cli-runtime] ${result.closureFiles} closure files and ` +
         `${result.commands} commands passed`

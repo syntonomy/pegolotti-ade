@@ -27,6 +27,11 @@ export function useFloatingTerminalPanelStoreState() {
   const generatedTabTitlesEnabled = useAppStore(
     (state) => state.settings?.tabAutoGenerateTitle === true
   )
+  const terminalCreationEnabled = useAppStore(
+    (state) =>
+      getClientCreationActionPolicy(state, FLOATING_TERMINAL_WORKTREE_ID).terminal.state ===
+      'enabled'
+  )
   const managedBrowserCreationEnabled = useAppStore(
     (state) =>
       getClientCreationActionPolicy(state, FLOATING_TERMINAL_WORKTREE_ID)['managed-browser']
@@ -58,7 +63,8 @@ export function useFloatingTerminalPanelStoreState() {
     cwd,
     setFloatingWorkspacePath,
     generatedTabTitlesEnabled,
-    managedBrowserCreationEnabled
+    managedBrowserCreationEnabled,
+    terminalCreationEnabled
   }
 }
 

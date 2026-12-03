@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner'
 import logo from '../../../../../../resources/logo.svg'
 import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import { releaseUpdatesEnabled } from '../../../../../shared/updater/release-update-policy'
 import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -308,7 +309,7 @@ export function SidebarSettingsHelpMenu(): React.JSX.Element {
                 </DropdownMenuItem>
               </>
             )}
-            {desktopProduct.releaseUpdates && (
+            {releaseUpdatesEnabled && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

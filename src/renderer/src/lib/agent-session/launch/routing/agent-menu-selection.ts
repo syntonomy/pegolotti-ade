@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { usesLocalNativeAgentMenu } from './agent-menu-native-surfaces'
 import type { AgentLaunchSurface } from './agent-session-launch-plan'
 import type { AgentLaunchRoute } from './agent-launch-routing'
 import type {
@@ -36,19 +37,28 @@ export function resolveAgentMenuSelection(input: {
   terminalWaiting?: boolean
 } {
   const { agent, surface, answer } = input
+  const nativeOnly = usesLocalNativeAgentMenu(input.executionHostId)
+  if (nativeOnly && surface === 'terminal') {
+    return { ready: false, cli: false }
+  }
   if (agent === null) {
     return { ready: true, cli: false }
   }
   const wantsChat =
     surface === 'chat' ||
     (surface !== 'terminal' &&
-      (input.preferredSurface === 'chat' || nativeChatPreferenceFor(input.settings, agent)))
+      ((nativeOnly && agent === 'codex') ||
+        input.preferredSurface === 'chat' ||
+        nativeChatPreferenceFor(input.settings, agent)))
   const canBeChat = ['yes', 'not-yet-known', 'not-on-host'].includes(answer)
   const pending =
     (surface !== 'terminal' && input.settings == null) ||
     (wantsChat && canBeChat && input.chatPending)
   const route =
     wantsChat && !pending && answer === 'yes' ? 'structured-native-chat' : 'terminal-tui'
+  if (nativeOnly && route === 'terminal-tui') {
+    return { ready: false, cli: false }
+  }
   return {
     ready: input.inventoryReady && !pending && !(input.cliMissing && route === 'terminal-tui'),
     cli: !pending && !input.plain && route === 'terminal-tui',

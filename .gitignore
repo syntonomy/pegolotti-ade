@@ -37,6 +37,10 @@ native/windows-security/build/
 native/windows-security/bin/
 .build/windows-security/
 /.build/pegolotti-macos-*/
+/.build/pegolotti-mas.noindex/
+/.build/pegolotti-distributions.noindex/
+/.build/pegolotti-microsoft-store.noindex/
+/.build/pegolotti-validation.noindex/
 
 .pnpm-store/
 package-lock.json
@@ -104,6 +108,7 @@ docs/**
 !docs/STYLEGUIDE.md
 !docs/development.md
 !docs/PEGOLOTTI-ADE.md
+!docs/DISTRIBUTION.md
 !docs/styleguide/
 !docs/styleguide/**
 !docs/agents-md-refs/

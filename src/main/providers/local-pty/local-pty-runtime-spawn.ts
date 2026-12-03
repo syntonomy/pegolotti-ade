@@ -1,3 +1,4 @@
+import { assertLocalInteractiveTerminalAvailable } from '../../../shared/terminal/runtime-policy/local-interactive-terminal'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import {
   spawnShellWithFallback,
@@ -12,6 +13,7 @@ type LocalPtySpawn = (
 
 /** Degraded daemon routing loads node-pty lazily, as the daemon does. */
 export async function loadLocalPtyRuntimeSpawn(): Promise<LocalPtySpawn> {
+  assertLocalInteractiveTerminalAvailable()
   const pty = await import('node-pty').catch((error: unknown) => {
     reportNodePtyLoadFailure(error)
     throw error

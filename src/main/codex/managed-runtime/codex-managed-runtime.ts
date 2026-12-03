@@ -1,3 +1,4 @@
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 // Orca's own Codex follows Codex's latest GitHub release, installed as the same package Codex's own installer uses.
 
 import { join } from 'node:path'
@@ -7,6 +8,13 @@ import type { ManagedRuntime, ManagedRuntimePin } from '../../node-runtime/manag
 import { followLatestRelease } from '../../node-runtime/managed-runtime-latest-release'
 import { requireRuntimeAnswersVersion } from '../../node-runtime/managed-runtime-version-check'
 import { parseCodexCliVersion } from '../../../shared/agent-launch/startup/codex-cli-installation'
+import {
+  CODEX_BUNDLED_RUNTIME,
+  codexManagedExecutable,
+  codexPackageExecutables
+} from './codex-bundled-runtime'
+
+export { codexManagedExecutable } from './codex-bundled-runtime'
 
 // Why GitHub: the release carries the package, its checksum list and sizes in one lookup.
 const LATEST_RELEASE = 'https://api.github.com/repos/openai/codex/releases/latest'
@@ -40,22 +48,6 @@ export function codexManagedTarget(
           ? 'pc-windows-msvc'
           : null
   return cpu && os ? `${cpu}-${os}` : null
-}
-
-/** What a whole package needs, matching Codex's own installer's completeness check. */
-function codexPackageExecutables(platform: NodeJS.Platform = process.platform): string[] {
-  const exe = platform === 'win32' ? '.exe' : ''
-  const required = [`bin/codex${exe}`, `bin/codex-code-mode-host${exe}`, `codex-path/rg${exe}`]
-  if (platform === 'linux') {
-    required.push('codex-resources/bwrap')
-  }
-  if (platform === 'win32') {
-    required.push(
-      'codex-resources/codex-command-runner.exe',
-      'codex-resources/codex-windows-sandbox-setup.exe'
-    )
-  }
-  return required
 }
 
 async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin | null> {
@@ -105,15 +97,12 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   }
 }
 
-/** The executable inside a Codex release folder; Codex finds its helpers beside it. */
-export function codexManagedExecutable(folder: string): string {
-  return join(folder, 'bin', process.platform === 'win32' ? 'codex.exe' : 'codex')
-}
-
 export const CODEX_MANAGED_RUNTIME: ManagedRuntime = {
   label: 'Codex',
   root: (dataDirectory) => join(dataDirectory, 'agent-runtimes', 'codex'),
-  ...followLatestRelease(fetchLatestPin),
+  ...(process.mas || isMacAppStoreBuild
+    ? { pin: () => null, bundled: CODEX_BUNDLED_RUNTIME }
+    : followLatestRelease(fetchLatestPin)),
   validate: (folder, pin, signal) =>
     requireRuntimeAnswersVersion(
       codexManagedExecutable(folder),

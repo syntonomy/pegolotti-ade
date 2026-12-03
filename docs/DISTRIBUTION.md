@@ -1,0 +1,84 @@
+# Distribution de Pegolotti ADE
+
+## Une base commune, trois canaux
+
+`main` contient le code commun. Les interfaces, les schémas de données et les modules métier évoluent dans les mêmes fichiers pour toutes les distributions. Une branche par système ou par Store ne doit pas devenir une seconde base de produit.
+
+| Canal           | Sélection de compilation                           | Capacités                                        | Mise à jour                    |
+| --------------- | -------------------------------------------------- | ------------------------------------------------ | ------------------------------ |
+| Direct          | `PEGOLOTTI_DISTRIBUTION=direct`, valeur par défaut | Fonctions standard de la plateforme              | Paquets et manifests Pegolotti |
+| Mac App Store   | `PEGOLOTTI_DISTRIBUTION=mac-app-store`             | Lite, sandbox Apple, moteurs et modules intégrés | Apple exclusivement            |
+| Microsoft Store | `PEGOLOTTI_DISTRIBUTION=microsoft-store`           | Bureau Windows full trust, capacités standard    | Microsoft exclusivement        |
+
+La politique d’exécution est dans `src/shared/distribution/distribution-policy.ts`. Le code spécifique au sandbox Apple utilise `isMacAppStoreBuild`. Une nouvelle restriction ne doit pas être appliquée aux deux Stores simplement parce qu’ils sont des Stores. Les clients mobiles et les hôtes distants conservent leurs propres capacités ; ne pas déduire celles d’un hôte distant du canal du client.
+
+Les métadonnées Electron MAS/Windows Store empêchent aussi l’activation accidentelle de l’updater direct. L’installation de maintenance externe est indisponible sur les deux canaux Store. Sous Windows Store, le manifeste porte les protocoles et l’identité de l’application ; Windows conserve son AUMID natif.
+
+## Compiler
+
+Installer Node.js 24, la version de pnpm déclarée dans `package.json`, les dépendances racine et celles de `mobile/`. Les prérequis natifs sont décrits dans [development.md](development.md). Les constructions Windows s’effectuent sur un runner Windows et les constructions Apple sur macOS.
+
+| Résultat                         | Commande                             |
+| -------------------------------- | ------------------------------------ |
+| Direct Mac, développement local  | `pnpm build:mac`                     |
+| Direct Mac, signé et notarié     | `pnpm build:mac:release`             |
+| Direct Windows, pilote non signé | `pnpm build:win`                     |
+| Direct Windows, signé            | `pnpm build:win:release`             |
+| Direct Linux                     | `pnpm build:linux`                   |
+| Préparation Apple Store          | `pnpm prepare:mac:store`             |
+| Apple Store, recette sandbox     | `pnpm build:mac:store --development` |
+| Apple Store, distribution        | `pnpm build:mac:store`               |
+| Préparation Microsoft Store      | `pnpm prepare:win:store`             |
+| Microsoft Store                  | `pnpm build:win:store`               |
+
+Les scripts Store fixent le canal avant de compiler. Ne pas modifier le profil utilisateur ou les variables de l’application installée pour changer son édition.
+
+Le module `config/pegolotti-distribution-build.cjs` centralise les chemins et les contrôles de provenance. Le canal direct garde `out/` pour la compatibilité des outils de développement. Les canaux Store utilisent `.build/pegolotti-distributions.noindex/<canal>/out/`. Chaque lot JavaScript porte une preuve du canal, du commit et de ses empreintes ; l’empaquetage vérifie ces preuves avant de préparer les composants natifs. Un paquet direct ne doit pas accepter des fichiers compilés pour un Store, ni l’inverse.
+
+Les sorties finales Apple restent dans `.build/pegolotti-mas.noindex/`, et Microsoft dans `.build/pegolotti-microsoft-store.noindex/`. Les sorties de développement et les paquets finaux ne constituent pas une sauvegarde des données du restaurant.
+
+## Identités et signatures
+
+Les identifiants publics existants sont centralisés dans `resources/pegolotti/product.json`. Conserver les identifiants persistants lors d’une évolution d’interface. Une éventuelle installation simultanée de deux éditions demande une décision explicite sur leurs noms, protocoles et profils.
+
+Pour la distribution directe Mac, utiliser un certificat Developer ID Application et la notarisation. Pour Apple Store, utiliser Apple Distribution, Mac Installer Distribution et un profil associé à l’application. La procédure détaillée est dans [PEGOLOTTI-ADE.md](PEGOLOTTI-ADE.md#édition-mac-app-store). Une signature Developer ID ne remplace pas la signature Store.
+
+Pour Microsoft Store, réserver d’abord la fiche dans Partner Center et fournir ces variables au runner :
+
+- `PEGOLOTTI_MS_STORE_IDENTITY_NAME` : `Package/Identity/Name` exact.
+- `PEGOLOTTI_MS_STORE_PUBLISHER` : `Package/Identity/Publisher` exact.
+- `PEGOLOTTI_MS_STORE_PUBLISHER_DISPLAY_NAME` : nom d’éditeur affiché.
+
+La préparation refuse les valeurs absentes. Aucune identité de démonstration ne doit être publiée. `PEGOLOTTI_MS_STORE_APPLICATION_ID` permet de préciser l’identifiant local de l’application ; sa valeur par défaut est `PegolottiADE`. Le numéro de paquet est `major.minor.patch.0` : Microsoft réserve le dernier composant. `PEGOLOTTI_MS_STORE_VERSION` permet une valeur explicite validée.
+
+Le paquet Windows utilise la cible AppX supportée par electron-builder 26. Les logos du manifeste sont dans `resources/pegolotti/microsoft-store-assets/appx/`. L’installateur NSIS et son superviseur de maintenance ne font pas partie de cette distribution. Microsoft signe et distribue le paquet soumis ; la signature Artifact Signing de l’installateur direct est une chaîne distincte.
+
+Ne conserver aucun certificat privé, jeton ou profil utilisateur dans Git. Les secrets CI et le trousseau du poste de compilation portent les accès de signature.
+
+## Valider avant une publication
+
+`pnpm check:distribution` vérifie le typage et les comportements des chaînes de distribution. Exécuter également `pnpm check:changed --base=origin/main --maxWorkers=2` après la dernière modification et avant chaque poussée.
+
+Les workflows Orca hérités restent disponibles dans les sources, mais leurs déclenchements sont désactivés dans ce dépôt. Les workflows actifs Pegolotti valident les contrats de distribution et la qualité des changements, construisent le pilote Windows et préparent le paquet Microsoft Store sur demande.
+
+Les contrôles globaux hérités détectent aussi de la dette déjà présente dans la base `18a46ed5` : accès synchrones de modules métier, compatibilité React Compiler, localisation et règles de navigation. Un résultat ciblé réussi ne signifie pas que ces contrôles globaux sont tous réussis. Ne pas augmenter leurs budgets ou supprimer des règles pour obtenir un résultat vert. Corriger la dette dans des changements séparés et conserver les résultats complets du contrôle.
+
+Pour chaque canal, vérifier une installation neuve, une mise à niveau, le redémarrage, la conservation des données et des connexions, une conversation réelle de l’assistant, un import PDF et un export. Les chemins de travail doivent fonctionner dans un simple dossier, sans imposer un dépôt Git.
+
+Pour Apple Store, vérifier aussi les refus du sandbox, la sélection puis la restauration d’un dossier, les accès des processus embarqués et l’absence de téléchargement d’exécutables. Une sonde IPC sans inférence et avec des données métier vides ne remplace pas ces parcours.
+
+Pour Microsoft Store, vérifier le package sur Windows, ses protocoles et associations, son profil, le daemon, les fichiers externes et la désinstallation ; exécuter le Windows App Certification Kit avant soumission.
+
+Les preuves de recette doivent identifier le commit, le canal, la version, l’architecture et l’empreinte du paquet testé. Les journaux ne doivent pas contenir de secrets ni de documents réels du restaurant.
+
+## Publier et maintenir
+
+Pour la distribution depuis le site Pegolotti, référencer les paquets directs des releases GitHub. Les liens de téléchargement publics doivent correspondre à une version et une architecture vérifiées. Le ZIP et les manifests de mise à jour Mac accompagnent le DMG ; Windows direct conserve son installateur signé et son manifeste. Ne jamais remplacer les fichiers d’une release publique.
+
+Apple Store utilise App Store Connect et Microsoft Store utilise Partner Center. Les commandes de compilation ne soumettent ni ne publient une application. Compléter les captures, la confidentialité, l’IA, l’âge, les territoires et les informations de revue dans chaque fiche. Les mises à jour Store passent par une nouvelle soumission du paquet de ce canal.
+
+Le paquet Apple `1.4.266` préparé avant cette organisation reste un candidat antérieur, pas une preuve de recette des sources modifiées ensuite. Une nouvelle compilation et sa recette sont nécessaires avant la soumission de ces sources.
+
+Les branches `codex/<sujet>` sont temporaires. Après intégration et validation sur `main`, supprimer celles dont les commits sont déjà intégrés. Les tags gardent la provenance des livraisons. Ne pas maintenir de branche permanente « Windows », « Mac » ou « Lite ».
+
+Après une livraison validée, garder une seule application dans `/Applications`, un seul secours compact dans un dossier `.noindex`, et les paquets utiles identifiés. Supprimer uniquement les sorties reproductibles et les doublons créés pour la livraison ; préserver le profil habituel et les données uniques.

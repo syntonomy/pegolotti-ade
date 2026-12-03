@@ -26,6 +26,7 @@ export function buildShortcutRowVisibility(
     terminalShortcutPolicy: TerminalShortcutPolicy
     platform: NodeJS.Platform
     managedBrowserCreationEnabled: boolean
+    terminalCreationEnabled?: boolean
     mobileEmulatorCreationEnabled: boolean
     agentDashboardEnabled: boolean
     pegolottiGuided?: boolean
@@ -46,6 +47,7 @@ export function buildShortcutRowVisibility(
       .filter(
         (item) =>
           (!options.pegolottiGuided || isPegolottiGuidedShortcut(item.id)) &&
+          (options.terminalCreationEnabled !== false || item.id !== 'tab.newTerminal') &&
           (options.managedBrowserCreationEnabled ||
             (item.id !== 'tab.newBrowser' && item.id !== 'tab.newBrowserSplitRight')) &&
           (options.mobileEmulatorCreationEnabled || item.id !== 'tab.newSimulator') &&

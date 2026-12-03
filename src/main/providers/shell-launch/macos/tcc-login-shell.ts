@@ -1,3 +1,4 @@
+import { localInteractiveTerminalAvailable } from '../../../../shared/terminal/runtime-policy/local-interactive-terminal'
 import { runProcess } from '@orca/process-host'
 import { existsSync } from 'node:fs'
 import { userInfo } from 'node:os'
@@ -30,9 +31,9 @@ let loginPreflightCacheEpoch = 0
 let loginSessionProbeInFlight = false
 let loginSessionAcceptedInProcess = false
 
-function isDisabledByEnv(): boolean {
+function isLoginSessionDisabled(): boolean {
   const value = process.env[DISABLE_ENV_VAR]
-  return value === '1' || value === 'true'
+  return !localInteractiveTerminalAvailable || value === '1' || value === 'true'
 }
 
 function loginPreflightRetryDelayMs(failureCount: number): number {
@@ -165,7 +166,7 @@ function loginPreflightSucceeds(
 /** Await asynchronously to keep main responsive; null means no probe ran.
  * Rejections expire; accepted state changes through the health watch. Return outcomes for detached-daemon telemetry. */
 export async function prepareMacosTccLoginShell(): Promise<LoginPreflightOutcome | null> {
-  if (process.platform !== 'darwin' || isDisabledByEnv()) {
+  if (process.platform !== 'darwin' || isLoginSessionDisabled()) {
     return null
   }
   expireStaleRejectedVerdict()
@@ -210,7 +211,7 @@ export function resetMacosLoginShellPreflightForTests(): void {
 export async function probeMacosLoginSessionAlive(
   signal?: AbortSignal
 ): Promise<LoginPreflightOutcome | null> {
-  if (process.platform !== 'darwin' || isDisabledByEnv() || !existsSync(MACOS_LOGIN_PATH)) {
+  if (process.platform !== 'darwin' || isLoginSessionDisabled() || !existsSync(MACOS_LOGIN_PATH)) {
     return null
   }
   let username: string
@@ -267,7 +268,7 @@ export function wrapShellSpawnForMacosTccAttribution(
   if (process.platform !== 'darwin') {
     return { file, args }
   }
-  if (file === MACOS_LOGIN_PATH || isDisabledByEnv()) {
+  if (file === MACOS_LOGIN_PATH || isLoginSessionDisabled()) {
     return { file, args }
   }
   if (!existsSync(MACOS_LOGIN_PATH)) {

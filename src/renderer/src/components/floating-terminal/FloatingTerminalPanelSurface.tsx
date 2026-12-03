@@ -58,6 +58,7 @@ export function renderFloatingTerminalPanelSurface(
     toggleMaximized,
     hasVisibleFloatingTabs,
     managedBrowserCreationEnabled,
+    terminalCreationEnabled,
     cwd,
     panelViewportSettled,
     focusPanelForShortcuts,
@@ -149,7 +150,7 @@ export function renderFloatingTerminalPanelSurface(
                   onSetCustomTitle={setTabCustomTitle}
                   onSetTabColor={setTabColor}
                   onTogglePaneExpand={(tabId) =>
-                    setTabPaneExpanded(tabId, expandedPaneByTabId[tabId] !== true)
+                    setTabPaneExpanded(tabId, !expandedPaneByTabId[tabId])
                   }
                   editorFiles={model.editorItems}
                   browserTabs={model.browserItems}
@@ -248,6 +249,7 @@ export function renderFloatingTerminalPanelSurface(
                   onOpenMarkdown={openFloatingMarkdownTab}
                   onNewBrowser={createFloatingBrowserTab}
                   showNewBrowser={managedBrowserCreationEnabled}
+                  showNewTerminal={terminalCreationEnabled}
                   onClose={() => onOpenChange(false)}
                   onFocusPanel={focusPanelForShortcuts}
                   newTerminalShortcut={newTerminalShortcut}

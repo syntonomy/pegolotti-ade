@@ -123,6 +123,7 @@ export function SessionActionMenuItems({
       ) : null}
       <AiVaultSessionSurfaceSwitchMenuItems
         action="resume"
+        worktreeId={jumpWorkspaceId}
         menuKind={menuKind}
         tooltipSide={menuKind === 'context' ? 'right' : 'left'}
         onResumeInNewChat={onResumeInNewChat}

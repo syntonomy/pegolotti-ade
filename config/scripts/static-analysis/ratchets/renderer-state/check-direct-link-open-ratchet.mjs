@@ -31,7 +31,7 @@ function isScannedPath(rel) {
   )
 }
 
-function collectDirectLinkOpenCounts(root = process.cwd()) {
+export function collectDirectLinkOpenCounts(root = process.cwd()) {
   const counts = new Map()
   for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
     const count = source.replace(COMMENT, ' ').match(DIRECT_OPEN)?.length ?? 0

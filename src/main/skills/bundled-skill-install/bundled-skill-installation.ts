@@ -10,6 +10,7 @@ import {
 } from './bundled-skill-plan-execution'
 import { nativeBundledSkillFilesystem } from './bundled-skill-filesystem'
 import { buildBundledSkillPlan } from './bundled-skill-plan'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 
 export type BundledSkillServiceInput = Omit<BundledSkillExecuteInput, 'filesystem' | 'sources'> &
   Partial<Pick<BundledSkillExecuteInput, 'filesystem' | 'sources'>>
@@ -18,7 +19,11 @@ function withDefaults(input: BundledSkillServiceInput): BundledSkillExecuteInput
   return {
     ...input,
     filesystem: input.filesystem ?? nativeBundledSkillFilesystem,
-    sources: input.sources ?? BUNDLED_SKILL_SOURCES
+    sources:
+      input.sources ??
+      (isMacAppStoreBuild
+        ? BUNDLED_SKILL_SOURCES.filter((source) => source.name !== 'orca-computer-use')
+        : BUNDLED_SKILL_SOURCES)
   }
 }
 

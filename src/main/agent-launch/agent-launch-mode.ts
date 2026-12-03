@@ -24,6 +24,10 @@ import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/age
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 import {
+  assertLocalInteractiveTerminalAvailable,
+  localInteractiveTerminalAvailable
+} from '../../shared/terminal/runtime-policy/local-interactive-terminal'
+import {
   withWslHostChatRecovery,
   type WslHostChatSettingsSource
 } from './agent-launch-wsl-host-recovery'
@@ -112,7 +116,11 @@ export function decideAgentLaunchMode(args: {
   const vocabulary = args.vocabulary ?? DEFAULT_LAUNCH_VOCABULARY
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unrecognized agent name is handled rather than trusted; the registered-agent check rejects it and the launch downgrades to a terminal.
   const agent = placement.agent as TuiAgent
+  const bundledCodexChat = !localInteractiveTerminalAvailable && !placement.on && agent === 'codex'
   if (surface === 'terminal' && !args.terminalOnly) {
+    if (!placement.on) {
+      assertLocalInteractiveTerminalAvailable()
+    }
     return {
       mode: 'terminal',
       preferred: 'terminal',
@@ -123,9 +131,16 @@ export function decideAgentLaunchMode(args: {
   const blocked = (reason: AgentLaunchDowngradeReason): AgentLaunchModeReceipt =>
     unavailableLaunchMode(reason, vocabulary, surface === 'chat', {
       agent,
-      phase: 'before-effects'
+      phase: 'before-effects',
+      ...(placement.on ? { on: placement.on } : {})
     })
-  if (args.terminalOnly || (surface !== 'chat' && !nativeChatPreferenceFor(settings, agent))) {
+  if (
+    args.terminalOnly ||
+    (surface !== 'chat' && !bundledCodexChat && !nativeChatPreferenceFor(settings, agent))
+  ) {
+    if (!placement.on) {
+      assertLocalInteractiveTerminalAvailable()
+    }
     return {
       mode: 'terminal',
       preferred: 'terminal',
@@ -166,7 +181,9 @@ export function decideAgentLaunchMode(args: {
         mode: 'structured',
         preferred: 'structured',
         reason: 'user_default',
-        detail: `Started ${vocabulary.structured}, the default for new agent tabs in your settings.`
+        detail: bundledCodexChat
+          ? 'Started the included Codex assistant.'
+          : `Started ${vocabulary.structured}, the default for new agent tabs in your settings.`
       }
 }
 
@@ -264,6 +281,7 @@ export function downgradeAgentLaunchModeForStructuredRefusal(
 /** Phase is derived from successful materialization, never from a support lookup's availability. */
 export type AgentLaunchModeSettlement = {
   phase: 'before-effects' | 'created-workspace'
+  on?: string
   agent?: TuiAgent
   workspacePath?: string
   cwd?: string
@@ -286,6 +304,9 @@ function unavailableLaunchMode(
   context?: AgentLaunchModeSettlement,
   conclusive = true
 ): AgentLaunchModeReceipt {
+  if (!context?.on) {
+    assertLocalInteractiveTerminalAvailable()
+  }
   if (requested && conclusive && context?.phase === 'before-effects') {
     throw new AgentLaunchSurfaceUnavailableError(
       `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
@@ -309,29 +330,5 @@ function downgraded(
   }
 }
 
-export function warnStructuredLaunchDowngrade(
-  agent: string,
-  receipt: AgentLaunchModeReceipt
-): void {
-  if (receipt.mode === 'terminal' && receipt.preferred === 'structured') {
-    console.warn(`[agent-launch] ${agent} opened a terminal: ${receipt.reason}`)
-  }
-}
-
-/** A desktop stamp supplies its resolved preference for the launched agent; other callers read the host’s settings. */
-export function readAgentLaunchModeSettings(
-  runtime: { requireStore(): { getSettings(): AgentLaunchModeSettings | null } },
-  caller?: { agent?: string; nativeChatDefault?: boolean }
-): AgentLaunchModeSettings | null {
-  if (caller?.nativeChatDefault !== undefined) {
-    return caller.agent === undefined
-      ? {}
-      : { nativeChatProviders: { [caller.agent]: caller.nativeChatDefault } }
-  }
-  try {
-    return runtime.requireStore().getSettings()
-  } catch (error) {
-    console.warn('[agent-launch] could not resolve chat preference', error)
-    return null
-  }
-}
+export { warnStructuredLaunchDowngrade } from './agent-launch-warnings'
+export { readAgentLaunchModeSettings } from './agent-launch-mode-settings'

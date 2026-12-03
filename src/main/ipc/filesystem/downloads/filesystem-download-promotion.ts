@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { rename, rm, stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { copyFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
@@ -10,6 +12,12 @@ export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 
 export function createSiblingTransferPath(destinationPath: string, suffix: string): string {
   // Keep staging beside destination so promotion rename stays on one volume.
   return join(dirname(destinationPath), `.${randomUUID()}.${suffix}`)
+}
+
+export function createDownloadTransferPath(destinationPath: string): string {
+  return process.mas
+    ? join(getAppEnvironment().getPath('temp'), `${randomUUID()}.download`)
+    : createSiblingTransferPath(destinationPath, 'download')
 }
 
 export async function cleanupLocalTransferPath(filePath: string | null): Promise<void> {
@@ -54,21 +62,41 @@ export async function promoteDownloadedFile(
   destinationExisted: boolean
 ): Promise<void> {
   if (!destinationExisted) {
+    if (process.mas) {
+      await copyFile(tempPath, destinationPath, constants.COPYFILE_EXCL)
+      await cleanupLocalTransferPath(tempPath)
+      return
+    }
     await assertDestinationStillUnclaimed(destinationPath)
     await rename(tempPath, destinationPath)
     return
   }
 
-  const backupPath = createSiblingTransferPath(destinationPath, 'backup')
+  const fileGrantOnly = process.mas === true
+  const backupPath = fileGrantOnly
+    ? join(getAppEnvironment().getPath('temp'), `${randomUUID()}.backup`)
+    : createSiblingTransferPath(destinationPath, 'backup')
   let backupCreated = false
   try {
-    await rename(destinationPath, backupPath)
+    await (fileGrantOnly
+      ? copyFile(destinationPath, backupPath, constants.COPYFILE_EXCL)
+      : rename(destinationPath, backupPath))
     backupCreated = true
-    await rename(tempPath, destinationPath)
+    if (fileGrantOnly) {
+      await copyFile(tempPath, destinationPath)
+      await cleanupLocalTransferPath(tempPath)
+    } else {
+      await rename(tempPath, destinationPath)
+    }
     await cleanupLocalTransferPath(backupPath)
   } catch (error) {
     if (backupCreated) {
-      await rename(backupPath, destinationPath).catch(() => {})
+      if (fileGrantOnly) {
+        await copyFile(backupPath, destinationPath)
+        await cleanupLocalTransferPath(backupPath)
+      } else {
+        await rename(backupPath, destinationPath).catch(() => {})
+      }
     }
     throw error
   }

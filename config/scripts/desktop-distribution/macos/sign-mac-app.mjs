@@ -1,4 +1,22 @@
+import { closeSync, lstatSync, openSync, readSync } from 'node:fs'
 import { createRequire } from 'node:module'
+
+const MACHO_MAGICS = new Set([
+  0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca
+])
+
+function ignoreMasDataFile(filePath) {
+  if (!lstatSync(filePath).isFile()) {
+    return false
+  }
+  const descriptor = openSync(filePath, 'r')
+  const header = Buffer.alloc(4)
+  try {
+    return readSync(descriptor, header, 0, 4, 0) !== 4 || !MACHO_MAGICS.has(header.readUInt32BE())
+  } finally {
+    closeSync(descriptor)
+  }
+}
 
 // serve-sim launches these with `simctl spawn`, whose DYLD_ROOT_PATH the hardened runtime drops (#40509).
 const IOS_SIMULATOR_HELPER_PATHS = [
@@ -8,18 +26,41 @@ const IOS_SIMULATOR_HELPER_PATHS = [
 const IOS_SIMULATOR_HELPER_ENTITLEMENTS = ['com.apple.security.cs.allow-dyld-environment-variables']
 
 export function signMacApp(options, { sign, retry }) {
-  const optionsForFile = (filePath, context) => {
-    const fileOptions = options.optionsForFile?.(filePath, context)
-    return IOS_SIMULATOR_HELPER_PATHS.some((helperPath) => filePath.endsWith(helperPath))
-      ? { ...fileOptions, entitlements: IOS_SIMULATOR_HELPER_ENTITLEMENTS }
-      : fileOptions
-  }
+  const ignore =
+    options.platform === 'mas'
+      ? [
+          ...(Array.isArray(options.ignore)
+            ? options.ignore
+            : options.ignore
+              ? [options.ignore]
+              : []),
+          ignoreMasDataFile
+        ]
+      : options.ignore
+  const optionsForFile =
+    options.platform === 'darwin'
+      ? (filePath, context) => {
+          const fileOptions = options.optionsForFile?.(filePath, context)
+          return IOS_SIMULATOR_HELPER_PATHS.some((helperPath) => filePath.endsWith(helperPath))
+            ? { ...fileOptions, entitlements: IOS_SIMULATOR_HELPER_ENTITLEMENTS }
+            : fileOptions
+        }
+      : options.optionsForFile
   // A custom signer bypasses electron-builder's retry wrapper.
-  return retry(() => sign({ ...options, optionsForFile, batchCodesignCalls: true }), {
-    retries: 3,
-    interval: 5000,
-    backoff: 5000
-  })
+  return retry(
+    () =>
+      sign({
+        ...options,
+        ...(options.platform === 'mas' ? { ignore } : {}),
+        optionsForFile,
+        batchCodesignCalls: true
+      }),
+    {
+      retries: 3,
+      interval: 5000,
+      backoff: 5000
+    }
+  )
 }
 
 export default async function sign(options) {

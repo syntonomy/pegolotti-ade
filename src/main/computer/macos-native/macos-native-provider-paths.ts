@@ -1,7 +1,11 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 
 export function resolveMacOSComputerUseAppPath(): string | null {
+  if (isMacAppStoreBuild || process.mas) {
+    return null
+  }
   const override = process.env.ORCA_COMPUTER_MACOS_HELPER_APP_PATH
   if (override && existsSync(override)) {
     return override

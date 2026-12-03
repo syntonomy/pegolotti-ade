@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import {
   cpSync,
   existsSync,
@@ -12,8 +13,13 @@ import {
 import { dirname, join, posix, resolve, sep } from 'node:path'
 import { transform } from 'esbuild'
 
-const rendererOutput = resolve('out/renderer')
-const webOutput = resolve('out/web')
+const { distributionOutputDirectory } = createRequire(import.meta.url)(
+  '../../../pegolotti-distribution-build.cjs'
+)
+
+const outputDirectory = distributionOutputDirectory()
+const rendererOutput = join(outputDirectory, 'renderer')
+const webOutput = join(outputDirectory, 'web')
 const stagingOutput = resolve(dirname(webOutput), `.web-projection-${process.pid}`)
 const manifestPath = join(rendererOutput, '.vite', 'manifest.json')
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))

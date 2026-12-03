@@ -1,8 +1,13 @@
+import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 
-export const RENDERER_BUILD_DIR = path.join('out', 'renderer')
+const { distributionOutputDirectory } = createRequire(import.meta.url)(
+  '../../../pegolotti-distribution-build.cjs'
+)
+
+export const RENDERER_BUILD_DIR = path.join(distributionOutputDirectory(), 'renderer')
 
 // Entry/modulepreload closure is fetched/evaluated before first paint and costs every launch regardless of feature use.
 export function readRendererBootGraph(rendererDir) {
@@ -95,7 +100,7 @@ function inspectBootChunks(chunks, payloads) {
 }
 
 export function verifyRendererBootGraph(root = process.cwd()) {
-  const rendererDir = path.join(root, RENDERER_BUILD_DIR)
+  const rendererDir = path.join(distributionOutputDirectory(root), 'renderer')
   const { chunks, totalBytes } = readRendererBootGraph(rendererDir)
   const { violations, twoByteChunks, nodeOnlyChunks } = inspectBootChunks(
     chunks,

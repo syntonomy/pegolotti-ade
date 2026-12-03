@@ -4,7 +4,7 @@ import { rebuildAppMenu } from '../menu/register-app-menu'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
@@ -44,6 +44,7 @@ import {
 import { getWindowsAdministratorStatus } from '../windows/windows-administrator-status'
 import { getMacosUpgradeSupport } from '../macos-update-requirement/macos-upgrade-support'
 import { resolveWslMappedDrivePath } from '../wsl/filesystem/wsl-mapped-drive-share'
+import { showSingleFlightOpenDialog } from './dialogs/single-flight-open-dialog'
 
 import type { ReconnectFactsFor } from '../persistence/window-save-view'
 
@@ -65,9 +66,7 @@ async function pickFloatingMarkdownDocument(
     filters: [{ name: 'Markdown', extensions: ['md', 'mdx', 'markdown'] }]
   } satisfies Electron.OpenDialogOptions
   const parentWindow = BrowserWindow.fromWebContents(event.sender)
-  const result = parentWindow
-    ? await dialog.showOpenDialog(parentWindow, options)
-    : await dialog.showOpenDialog(options)
+  const result = await showSingleFlightOpenDialog(options, parentWindow)
   if (result.canceled || result.filePaths.length === 0) {
     return null
   }
@@ -87,9 +86,7 @@ async function pickFloatingWorkspaceDirectory(
     // Creation belongs to explicit file actions; this picker selects existing directories.
     properties: ['openDirectory']
   } satisfies Electron.OpenDialogOptions
-  const result = parentWindow
-    ? await dialog.showOpenDialog(parentWindow, options)
-    : await dialog.showOpenDialog(options)
+  const result = await showSingleFlightOpenDialog(options, parentWindow)
   if (result.canceled || result.filePaths.length === 0) {
     return null
   }

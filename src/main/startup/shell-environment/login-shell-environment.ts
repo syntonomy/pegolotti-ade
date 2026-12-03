@@ -8,6 +8,7 @@ import {
 } from './hydrate-shell-path'
 import { shellProbeDetached } from './shell-path-probe'
 import { bindShellProbeLifetime } from './shell-probe-lifetime'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 
 const START_MARKER = '__ORCA_LOGIN_SHELL_ENV_START__'
 const END_MARKER = '__ORCA_LOGIN_SHELL_ENV_END__'
@@ -191,6 +192,9 @@ export type ResolveLoginShellEnvironmentOptions = {
 export function captureLoginShellEnvironment(
   options: ResolveLoginShellEnvironmentOptions = {}
 ): Promise<LoginShellEnvironmentCapture> {
+  if (process.mas || isMacAppStoreBuild) {
+    return Promise.resolve({ status: 'fallback', env: processEnvironment() })
+  }
   const shell =
     options.shellOverride !== undefined ? options.shellOverride : resolveProfileLoadingShell()
   const fallback = options.shellOverride === undefined ? resolveProfileLoadingFallbackShell() : null

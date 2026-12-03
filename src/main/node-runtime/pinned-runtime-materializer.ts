@@ -1,13 +1,15 @@
+import { isMacAppStoreBuild } from '../../shared/mac-app-store'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { chmod, link, mkdir, rm } from 'node:fs/promises'
+import { resolveBundledNodeRuntime } from './bundled-node-runtime'
 import { basename, join } from 'node:path'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
+import { downloadVerifiedArchive, extractRuntimeArchive } from './runtime-archive-download'
 import {
-  downloadVerifiedArchive,
-  extractRuntimeArchive,
-  ReleaseMismatchError
-} from './runtime-archive-download'
+  DesktopDownloadUnreachableError,
+  unreachableArchiveError
+} from './runtime-download-reachability'
 import { findOrcadCachePath } from './orcad-cache-path'
 import { orcadNodeRuntimeExecutable } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { nodeDistMirrorUrl } from '../../shared/node-runtime/node-dist-mirror'
@@ -20,6 +22,8 @@ import {
   type NodeRuntimeTarget
 } from '../../shared/node-runtime/node-runtime-pin'
 import { errorMessage } from '../../shared/errors/error-message'
+
+export { DesktopDownloadUnreachableError } from './runtime-download-reachability'
 
 export type PinnedRuntimeMaterializeOptions = {
   fetcher?: MainHttpClient['fetch']
@@ -56,6 +60,11 @@ export async function materializeVerifiedRuntimeArchive(
   cacheDir: string,
   options: PinnedRuntimeMaterializeOptions
 ): Promise<string> {
+  if (process.mas || isMacAppStoreBuild) {
+    throw new Error(
+      'Runtime archives cannot be downloaded or installed in this Mac App Store edition.'
+    )
+  }
   options.signal?.throwIfAborted()
   await mkdir(cacheDir, { recursive: true })
   const name = archiveName(archive)
@@ -94,45 +103,13 @@ export async function materializeVerifiedRuntimeArchive(
   }
 }
 
-/** Attribute download failures to this computer and expose the hash-verified offline cache path. */
-function unreachableArchiveError(
-  archive: PinnedRuntimeArchive,
-  cachePath: string,
-  error: unknown,
-  signal: AbortSignal | undefined
-): unknown {
-  const localFailure = error instanceof Error && 'code' in error && typeof error.code === 'string'
-  if (signal?.aborted || error instanceof ReleaseMismatchError || localFailure) {
-    return error
-  }
-  const cause = errorMessage(error)
-  return new DesktopDownloadUnreachableError(
-    `This computer couldn't download ${archive.label} from ${archive.url} (${cause}). ` +
-      `Orca uploads ${archive.label} to the host from this computer, so the host doesn't need ` +
-      `internet access, but this computer must reach that address once. Check this computer's ` +
-      `network connection or proxy and connect again, set a mirror in Settings > Advanced > ` +
-      `Network > Node.js download mirror, or download that file on another machine ` +
-      `and copy it to ${cachePath}`,
-    `${archive.url}: ${cause}`,
-    error
-  )
-}
-
-export class DesktopDownloadUnreachableError extends Error {
-  constructor(
-    message: string,
-    readonly reason: string,
-    cause: unknown
-  ) {
-    super(message, { cause })
-    this.name = 'DesktopDownloadUnreachableError'
-  }
-}
-
 export async function materializeCachedRuntimeExecutable(
   runtime: PinnedRuntimeExecutable,
   options: PinnedRuntimeMaterializeOptions
 ): Promise<string> {
+  if (process.mas || isMacAppStoreBuild) {
+    throw new Error('Additional executables cannot be installed in this Mac App Store edition.')
+  }
   options.signal?.throwIfAborted()
   const cached = await findOrcadCachePath(
     runtime.cachePath,
@@ -261,6 +238,11 @@ export function materializeNodeRuntimeArchive(
   cacheRoot: string,
   options: PinnedRuntimeMaterializeOptions
 ): Promise<string> {
+  if (process.mas || isMacAppStoreBuild) {
+    return Promise.reject(
+      new Error('Node archives cannot be installed on other hosts from this Mac App Store edition.')
+    )
+  }
   return withNodeDistMirror(target, options, (archive, download) =>
     materializeVerifiedRuntimeArchive(archive, nodeRuntimeArchiveDir(cacheRoot), download)
   )
@@ -280,6 +262,14 @@ export function materializeCachedNodeRuntime(
   cacheRoot: string,
   options: PinnedRuntimeMaterializeOptions
 ): Promise<string> {
+  if (process.mas || isMacAppStoreBuild) {
+    if (target !== `darwin-${process.arch}`) {
+      return Promise.reject(
+        new Error('This Mac App Store edition only runs its bundled local Node runtime.')
+      )
+    }
+    return resolveBundledNodeRuntime(options.signal)
+  }
   const asset = pinnedNodeRuntimeAsset(target)
   const executableName = basename(orcadNodeRuntimeExecutable(target))
   return withNodeDistMirror(target, options, (archive, download) =>

@@ -1,3 +1,4 @@
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, resolve as resolvePath } from 'node:path'
@@ -26,6 +27,7 @@ import {
   peekManagedAgentCommand,
   prefersManagedPegolottiCodex
 } from '../../managed-agent-cli/managed-agent-cli-registry'
+import { bundledCodexExecutable } from '../../codex/managed-runtime/codex-bundled-runtime'
 
 export type StructuredAgentResolutionOperation = {
   deadline?: number
@@ -93,6 +95,15 @@ export function resolveStructuredAgentCommand(
   options: CommandOptions = {},
   stock: { command?: string; resolve?: typeof resolveCliCommand; readOnly?: boolean } = {}
 ): StructuredAgentCommand {
+  if (process.mas || isMacAppStoreBuild) {
+    if (agent !== 'codex') {
+      throw new AgentSessionPreSpawnError(
+        `${agent} is not bundled with this Mac App Store edition. Use the included Codex assistant.`,
+        { reason: 'agentCommandNotRunnable' }
+      )
+    }
+    return { command: bundledCodexExecutable(), prefixArgs: [] }
+  }
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
     const getManagedCommand = stock.readOnly ? peekManagedAgentCommand : managedAgentCommand
     if (agent === 'codex' && !stock.command && prefersManagedPegolottiCodex(settings)) {

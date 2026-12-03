@@ -1,3 +1,4 @@
+import { assertLocalInteractiveTerminalAvailable } from '../../shared/terminal/runtime-policy/local-interactive-terminal'
 // Signing a bot's own tool in: the agent's CLI names the page to open and waits on its own localhost
 // callback, which a browser on another computer can't reach, so the address it ended on can be pasted back.
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -202,6 +203,7 @@ async function claudeLogin(
   servers: readonly BotToolServer[],
   name: string
 ): Promise<{ authorizationUrl: string | null; finished: Promise<boolean> }> {
+  assertLocalInteractiveTerminalAvailable()
   const folder = await claudeSignInFolder(cli, servers)
   // Windows has no sh for the helper, so Claude opens the browser there itself.
   const capture = process.platform !== 'win32'

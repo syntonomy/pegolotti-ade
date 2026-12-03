@@ -47,6 +47,25 @@ afterEach(() => {
   shell.nextSaved = []
 })
 
+it('uses only the host process environment for MAS assistants', async () => {
+  vi.stubGlobal('process', {
+    ...process,
+    mas: true,
+    env: { ...process.env, PATH: '/host/bin', MAS_SOURCE: 'host' }
+  })
+  const environment = createStructuredAgentEnvironmentResolvers({
+    resolveEnvironment: async () => {
+      throw new Error('An external shell environment must not be captured')
+    },
+    resolveShellEnvironmentPolicy: () => ({ inheritAll: true, names: [] }),
+    resolveAgentLaunchEnv: () => ({ PATH: '/external/bin', UNTRUSTED: 'overlay' })
+  })
+
+  const resolved = await environment.resolveAgentEnvironment('codex')
+  expect(resolved).toMatchObject({ PATH: '/host/bin', MAS_SOURCE: 'host' })
+  expect(resolved).not.toHaveProperty('UNTRUSTED')
+})
+
 function rig(overlay?: Record<string, string>) {
   const record = {
     ...agentSessionRecordFixture(),

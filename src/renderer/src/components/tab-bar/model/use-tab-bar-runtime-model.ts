@@ -75,6 +75,7 @@ export type TabBarRuntimeModel = {
   toggleTabViewMode: (tabId: string) => void
   nativeChatTranscriptIsLocalReadable: boolean
   managedBrowserCreationEnabled: boolean
+  terminalCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
 } & TabBarAgentProjections
 
@@ -208,15 +209,17 @@ export function useTabBarRuntimeModel({
     () => unifiedTabs.some((tab) => tab.contentType === 'simulator'),
     [unifiedTabs]
   )
-  const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] = useAppStore(
-    useShallow((state) => {
-      const policy = getClientCreationActionPolicy(state, worktreeId)
-      return [
-        policy['managed-browser'].state === 'enabled',
-        policy['mobile-emulator'].state === 'enabled'
-      ] as const
-    })
-  )
+  const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled, terminalCreationEnabled] =
+    useAppStore(
+      useShallow((state) => {
+        const policy = getClientCreationActionPolicy(state, worktreeId)
+        return [
+          policy['managed-browser'].state === 'enabled',
+          policy['mobile-emulator'].state === 'enabled',
+          policy.terminal.state === 'enabled'
+        ] as const
+      })
+    )
   // Why: tab-wide launch/title hints are safe only before split; gate the view-mode toggle to the active leaf's agent.
   const toggleTabViewMode = useAppStore((s) => s.toggleTabViewMode)
   // Why: every retained TabBar observes the same hot maps; one selector shares their projections.
@@ -249,6 +252,7 @@ export function useTabBarRuntimeModel({
     nativeChatTabWideFallbackUnsafeTabsById,
     nativeChatTranscriptIsLocalReadable,
     managedBrowserCreationEnabled,
-    mobileEmulatorCreationEnabled
+    mobileEmulatorCreationEnabled,
+    terminalCreationEnabled
   }
 }

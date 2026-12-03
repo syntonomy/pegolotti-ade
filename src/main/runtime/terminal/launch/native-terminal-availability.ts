@@ -1,3 +1,4 @@
+import { localInteractiveTerminalAvailable } from '../../../../shared/terminal/runtime-policy/local-interactive-terminal'
 import {
   type RuntimeTerminalUnavailableReason,
   terminalUnavailableMessage,
@@ -22,7 +23,9 @@ export function setRuntimeTerminalUnavailableCause(
 }
 
 export function runtimeTerminalDegradation(): RuntimeDegradation | null {
-  const cause = unavailableCause
+  const cause: RuntimeTerminalUnavailableCause | null = localInteractiveTerminalAvailable
+    ? unavailableCause
+    : { reason: 'sandbox_restricted' as const }
   if (!cause) {
     return null
   }

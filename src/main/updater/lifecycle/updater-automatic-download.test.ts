@@ -247,4 +247,38 @@ describe('automatic desktop updates', () => {
     updater.applyAutomaticUpdatesSetting()
     expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.1.0' })
   })
+
+  it.each(['mas', 'windowsStore'] as const)(
+    'leaves %s updates to its Store even when direct updates are requested',
+    async (storeProperty) => {
+      const descriptor = Object.getOwnPropertyDescriptor(process, storeProperty)
+      Object.defineProperty(process, storeProperty, { configurable: true, value: true })
+      try {
+        const updater = new UpdaterSetup(true)
+        updater.setupAutoUpdater(null, {
+          getAutomaticUpdates: () => true,
+          getLastUpdateCheckAt: Date.now
+        })
+        updater.checkForUpdates()
+        updater.checkForUpdatesFromMenu()
+        updater.downloadUpdate()
+        updater.applyAutomaticUpdatesSetting()
+        updater.quitAndInstall()
+        await vi.advanceTimersByTimeAsync(0)
+
+        expect(updater.getUpdateStatus()).toEqual({ state: 'not-available', userInitiated: true })
+        expect(updater.getRemoteServerUpdateSupport()).toEqual({
+          installMode: 'interactive',
+          automatic: false,
+          reason: 'updater-unavailable'
+        })
+      } finally {
+        if (descriptor) {
+          Object.defineProperty(process, storeProperty, descriptor)
+        } else {
+          Reflect.deleteProperty(process, storeProperty)
+        }
+      }
+    }
+  )
 })

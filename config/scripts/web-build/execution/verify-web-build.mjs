@@ -1,7 +1,12 @@
+import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-const indexPath = resolve('out/web/web-index.html')
+const { distributionOutputDirectory } = createRequire(import.meta.url)(
+  '../../../pegolotti-distribution-build.cjs'
+)
+
+const indexPath = resolve(distributionOutputDirectory(), 'web/web-index.html')
 const html = await readFile(indexPath, 'utf8')
 
 const absoluteAssetReference = /\b(?:src|href)=["']\/assets\//.exec(html)

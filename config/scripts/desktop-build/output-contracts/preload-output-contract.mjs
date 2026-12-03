@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,6 +7,10 @@ import * as timers from 'node:timers'
 import * as url from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { verifySandboxPreloadImports } from './sandbox-preload-imports.mjs'
+
+const { distributionOutputDirectory } = createRequire(import.meta.url)(
+  '../../../pegolotti-distribution-build.cjs'
+)
 
 export async function verifyPreloadSource(source) {
   const exposed = new Map()
@@ -85,7 +90,7 @@ export async function verifyPreloadSource(source) {
 }
 
 export async function verifyPreloadOutput(root = process.cwd()) {
-  const directory = path.join(root, 'out', 'preload')
+  const directory = path.join(distributionOutputDirectory(root), 'preload')
   const scripts = fs
     .readdirSync(directory, { recursive: true })
     .filter((name) => /\.(?:c?js|mjs)$/.test(name))

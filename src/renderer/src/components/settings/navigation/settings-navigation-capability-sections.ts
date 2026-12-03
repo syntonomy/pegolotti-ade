@@ -30,6 +30,7 @@ import {
   UserCog
 } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import { isMacAppStoreBuild } from '../../../../../shared/mac-app-store'
 
 export function buildCapabilitySettingsSections(
   {
@@ -111,17 +112,21 @@ export function buildCapabilitySettingsSections(
       : []),
     ...(showDesktopOnlySettings
       ? [
-          {
-            id: 'computer-use',
-            title: t('auto.hooks.useSettingsNavigationMetadata.b35e92364b', 'Computer Use'),
-            description: t(
-              'auto.hooks.useSettingsNavigationMetadata.0059bd17f3',
-              'Enable agents to control any app on your computer.'
-            ),
-            icon: MousePointerClick,
-            searchEntries: getComputerUsePaneSearchEntries(),
-            group: 'capabilities'
-          },
+          ...(!isMacAppStoreBuild
+            ? [
+                {
+                  id: 'computer-use',
+                  title: t('auto.hooks.useSettingsNavigationMetadata.b35e92364b', 'Computer Use'),
+                  description: t(
+                    'auto.hooks.useSettingsNavigationMetadata.0059bd17f3',
+                    'Enable agents to control any app on your computer.'
+                  ),
+                  icon: MousePointerClick,
+                  searchEntries: getComputerUsePaneSearchEntries(),
+                  group: 'capabilities'
+                }
+              ]
+            : []),
           {
             id: 'voice',
             title: t('auto.hooks.useSettingsNavigationMetadata.6a50cdcd7c', 'Voice'),

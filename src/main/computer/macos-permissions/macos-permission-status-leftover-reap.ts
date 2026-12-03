@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 
 // Older builds launched probes through LaunchServices, which could leave one suspended forever.
 const LEFTOVER_PROBE =
@@ -14,7 +15,12 @@ export function leftoverPermissionStatusPath(parentPid: number, command: string)
 }
 
 export async function reapLeftoverMacOSPermissionStatusHelpers(): Promise<void> {
-  if (process.platform !== 'darwin' || typeof process.getuid !== 'function') {
+  if (
+    isMacAppStoreBuild ||
+    process.mas ||
+    process.platform !== 'darwin' ||
+    typeof process.getuid !== 'function'
+  ) {
     return
   }
   const listing = await runProcess({

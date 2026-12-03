@@ -1,3 +1,4 @@
+import { assertLocalInteractiveTerminalAvailable } from '../../../shared/terminal/runtime-policy/local-interactive-terminal'
 import { basename, isAbsolute, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
 import type * as pty from 'node-pty'
@@ -177,6 +178,7 @@ export type PtyExecutableSpawnParams = Pick<
 
 /** One executable with an argv array, no shell and no fallback; throws when it can't start. */
 export function spawnPtyExecutable(params: PtyExecutableSpawnParams): pty.IPty {
+  assertLocalInteractiveTerminalAvailable()
   const { file, args, termName = 'xterm-256color', cols, rows, cwd, env, ptySpawn } = params
   return ptySpawn(file, args, {
     name: termName,

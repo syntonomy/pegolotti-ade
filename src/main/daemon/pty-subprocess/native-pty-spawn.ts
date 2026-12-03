@@ -1,3 +1,4 @@
+import { assertLocalInteractiveTerminalAvailable } from '../../../shared/terminal/runtime-policy/local-interactive-terminal'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import type { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
@@ -59,6 +60,7 @@ export async function spawnNativeDaemonPty(args: {
   assertCreateAllowed?: () => void
   onMacosTccSpawnStrategy?: (strategy: 'wrapped' | 'direct') => void
 }): Promise<SpawnedDaemonPty> {
+  assertLocalInteractiveTerminalAvailable()
   let reportsChildExitStatus = true
   let unpublishedOwner: DaemonPtyPhysicalOwner | undefined
   const spawnOnce = async (

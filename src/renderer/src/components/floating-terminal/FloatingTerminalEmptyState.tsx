@@ -10,6 +10,7 @@ type FloatingTerminalEmptyStateProps = {
   onOpenMarkdown: () => void
   onNewBrowser: () => void
   showNewBrowser: boolean
+  showNewTerminal?: boolean
   onClose: () => void
   onFocusPanel: () => void
   newTerminalShortcut: ShortcutKeyComboDetails
@@ -25,6 +26,7 @@ export function FloatingTerminalEmptyState({
   onOpenMarkdown,
   onNewBrowser,
   showNewBrowser,
+  showNewTerminal = true,
   onClose,
   onFocusPanel,
   newTerminalShortcut,
@@ -42,22 +44,24 @@ export function FloatingTerminalEmptyState({
       onPointerDown={onFocusPanel}
     >
       <div className="flex w-[360px] flex-col items-center gap-1.5" data-floating-terminal-no-drag>
-        <Button
-          type="button"
-          variant="ghost"
-          className="grid h-8 w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2.5 rounded-md px-3 py-0 text-sm font-normal text-foreground hover:bg-muted/40 hover:text-foreground"
-          data-contextual-tour-target="floating-workspace-new-terminal"
-          onClick={onNewTerminal}
-        >
-          <TerminalSquare className="size-3.5 opacity-90" />
-          <span className="truncate text-left leading-none">
-            {t(
-              'auto.components.floating.terminal.FloatingTerminalPanel.3215fc73e9',
-              'New Terminal'
-            )}
-          </span>
-          <FloatingEmptyStateShortcut shortcut={newTerminalShortcut} />
-        </Button>
+        {showNewTerminal ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="grid h-8 w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2.5 rounded-md px-3 py-0 text-sm font-normal text-foreground hover:bg-muted/40 hover:text-foreground"
+            data-contextual-tour-target="floating-workspace-new-terminal"
+            onClick={onNewTerminal}
+          >
+            <TerminalSquare className="size-3.5 opacity-90" />
+            <span className="truncate text-left leading-none">
+              {t(
+                'auto.components.floating.terminal.FloatingTerminalPanel.3215fc73e9',
+                'New Terminal'
+              )}
+            </span>
+            <FloatingEmptyStateShortcut shortcut={newTerminalShortcut} />
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="ghost"

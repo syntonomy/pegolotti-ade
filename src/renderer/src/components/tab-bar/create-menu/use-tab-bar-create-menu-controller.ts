@@ -27,6 +27,7 @@ export function useTabBarCreateMenuController({
   showAgentLaunchItems = true,
   mobileEmulatorEnabled,
   managedBrowserCreationEnabled,
+  terminalCreationEnabled = true,
   mobileEmulatorCreationEnabled,
   workspaceHasSimulatorTab,
   showWindowsShellMenu,
@@ -48,6 +49,7 @@ export function useTabBarCreateMenuController({
   showAgentLaunchItems?: boolean
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
+  terminalCreationEnabled?: boolean
   mobileEmulatorCreationEnabled: boolean
   workspaceHasSimulatorTab: boolean
   showWindowsShellMenu: boolean
@@ -158,6 +160,7 @@ export function useTabBarCreateMenuController({
     () =>
       buildTabCreateMenuOptions({
         terminalOnly,
+        hasNewTerminal: terminalCreationEnabled,
         windowsShellEntries,
         hasNewBrowser: !terminalOnly && managedBrowserCreationEnabled,
         hasNewMarkdown: !terminalOnly && Boolean(onNewFileTab),
@@ -172,6 +175,7 @@ export function useTabBarCreateMenuController({
     [
       mobileEmulatorEnabled,
       managedBrowserCreationEnabled,
+      terminalCreationEnabled,
       mobileEmulatorCreationEnabled,
       onNewFileTab,
       onNewSimulatorTab,
@@ -184,11 +188,14 @@ export function useTabBarCreateMenuController({
   const handleSelectCreateMenuOption = (option: TabCreateMenuOption): void => {
     switch (option.kind) {
       case 'new-terminal':
+        if (!terminalCreationEnabled) {
+          break
+        }
         queueNewActiveTerminalFocusAfterNewTabMenuClose()
         onNewTerminalTab()
         break
       case 'new-terminal-shell':
-        if (!onNewTerminalWithShell || !option.shell) {
+        if (!terminalCreationEnabled || !onNewTerminalWithShell || !option.shell) {
           break
         }
         queueNewActiveTerminalFocusAfterNewTabMenuClose()

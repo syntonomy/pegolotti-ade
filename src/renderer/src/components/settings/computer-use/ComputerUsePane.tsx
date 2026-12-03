@@ -12,6 +12,7 @@ import { Badge } from '../../ui/badge'
 import { ComputerUseSkillSetupPanel } from './ComputerUseSkillSetupPanel'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { COMPUTER_USE_SETTINGS_TARGET_ID } from './computer-use-search'
+import { isMacAppStoreBuild } from '../../../../../shared/mac-app-store'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -385,12 +386,14 @@ export function ComputerUsePane(): React.JSX.Element {
         </SettingsGroup>
       ) : null}
 
-      <SettingsGroup id={isMac ? undefined : COMPUTER_USE_SETTINGS_TARGET_ID}>
-        {/* The inline panel adds pt-1.5 of its own; this evens the top inset with the bottom. */}
-        <div className="pb-4 pt-2.5">
-          <ComputerUseSkillSetupPanel />
-        </div>
-      </SettingsGroup>
+      {!isMacAppStoreBuild && (
+        <SettingsGroup id={isMac ? undefined : COMPUTER_USE_SETTINGS_TARGET_ID}>
+          {/* The inline panel adds pt-1.5 of its own; this evens the top inset with the bottom. */}
+          <div className="pb-4 pt-2.5">
+            <ComputerUseSkillSetupPanel />
+          </div>
+        </SettingsGroup>
+      )}
     </div>
   )
 }

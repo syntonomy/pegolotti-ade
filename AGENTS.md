@@ -32,9 +32,25 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 - Use the `$electron` skill and Playwright CDP for rendered Orca UI checks. Do not use computer-use for Orca UI validation.
 - Screenshot presentational components without Electron: `pnpm fixtures:shot <id>` ([fixtures](docs/agents-md-refs/component-fixtures.md)).
 
+# Canaux de distribution Pegolotti
+
+- Utiliser une base `main` commune et des branches `codex/<sujet>` temporaires ; aucune branche permanente par OS ou Store.
+- Lire `docs/DISTRIBUTION.md` avant de modifier la compilation, les signatures, les mises à jour ou les capacités d’une édition.
+- Garder `PEGOLOTTI_DISTRIBUTION` cohérent dans main, preload, renderer et CLI. Ne pas appliquer les restrictions Apple à Windows par défaut.
+- Les mises à jour et les installations de maintenance externes sont désactivées dans les deux Stores ; leurs mises à jour passent par le Store natif.
+- Ne pas empaqueter des sorties d’un autre canal ; les gardes de provenance font partie de la livraison.
+
 # Livraison de Pegolotti
 
 Pour chaque correction de Pegolotti destinée au bureau, installer la compilation validée dans l’emplacement utilisé par le lanceur habituel. Fermer proprement l’instance Pegolotti, vérifier le parcours corrigé hors écran sur le profil habituel, puis rouvrir le bureau et confirmer qu’il répond sur la nouvelle compilation avant de terminer.
+
+## Espace disque et copies locales
+
+- Conserver une seule application Pegolotti installée dans `/Applications`. Les compilations temporaires doivent rester dans un dossier `.noindex`.
+- Après une livraison validée et publiée, supprimer les sorties de compilation, archives de test et téléchargements en doublon créés pour cette livraison. Vérifier les fichiers publiés avant ce nettoyage.
+- Conserver au maximum une version de secours compacte dans un dossier `.noindex`, sans autre bundle `.app` découvert par Spotlight. Remplacer le secours précédent après validation du nouveau.
+- Ne jamais supprimer le profil habituel, ses données ou des sauvegardes contenant des données uniques pour libérer de l’espace. Écarter les copies de test des enregistrements LaunchServices, sans réinitialiser globalement macOS.
+- En fin de livraison, vérifier les copies restantes et indiquer le nettoyage effectué. Ne pas accumuler une nouvelle sauvegarde complète à chaque tentative.
 
 # Code Style
 

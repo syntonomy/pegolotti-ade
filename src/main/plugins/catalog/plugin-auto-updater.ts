@@ -1,4 +1,5 @@
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 import { pluginUpdateGrowsAccess } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type {
   PluginAutoUpdateState,
@@ -81,7 +82,7 @@ export class PluginAutoUpdater {
   }
 
   syncPeriodicRun(enabled: boolean, intervalMs = PLUGIN_AUTO_UPDATE_INTERVAL_MS): void {
-    if (!enabled) {
+    if (!enabled || isMacAppStoreBuild) {
       this.dispose()
       return
     }
@@ -102,7 +103,7 @@ export class PluginAutoUpdater {
   }
 
   private async performRun(): Promise<void> {
-    if (!this.options.isEnabled()) {
+    if (isMacAppStoreBuild || !this.options.isEnabled()) {
       return
     }
     // Why before the refresh: a pass that starts exactly one hold later must see the hold as over.

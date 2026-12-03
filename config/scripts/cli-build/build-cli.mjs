@@ -1,8 +1,9 @@
 import { availableParallelism } from 'node:os'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runProcess } from '@orca/process-host'
+import { runProcess, runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../tool-invocation/process-failure-message.mjs'
 import { isDirectInvocation } from '../tool-invocation/script-entry-detection.mjs'
 import { supportsTsrs } from '../typecheck/project-execution/tsrs-typecheck-compiler.mjs'
@@ -13,12 +14,49 @@ import {
   selectTypecheckCompiler
 } from '../typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
 
+const {
+  resolveDistributionChannel,
+  distributionOutputDirectory,
+  javascriptOutputFiles,
+  writeDistributionBuildProof
+} = createRequire(import.meta.url)('../../pegolotti-distribution-build.cjs')
+
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const CONFIG = 'config/tsconfig.build.cli.json'
 
+function stampDistributionCliPolicy(root, outDir) {
+  const commit = runProcessSync({
+    program: 'git',
+    args: ['-C', root, 'rev-parse', 'HEAD'],
+    timeoutMs: 2000,
+    maxOutputBytes: 4096
+  })
+  const sourceCommit = commit.stdout.trim()
+  if (commit.code !== 0 || !/^[a-f0-9]{40}$/.test(sourceCommit)) {
+    throw new Error('CLI emission requires its source commit identity')
+  }
+  const channel = resolveDistributionChannel()
+  const path = resolve(root, outDir, 'shared/distribution/distribution-policy.js')
+  const source = readFileSync(path, 'utf8')
+  if (!source.includes('PEGOLOTTI_DISTRIBUTION')) {
+    throw new Error('CLI emission is missing its distribution policy')
+  }
+  writeFileSync(path, source.replaceAll('PEGOLOTTI_DISTRIBUTION', JSON.stringify(channel)))
+  for (const target of ['cli', 'shared']) {
+    const directory = resolve(root, outDir, target)
+    writeDistributionBuildProof({
+      directory,
+      target,
+      sourceCommit,
+      channel,
+      files: javascriptOutputFiles(directory)
+    })
+  }
+}
+
 export async function buildCli({
   root = ROOT,
-  outDir = 'out',
+  outDir = distributionOutputDirectory(root),
   check = runTypecheckProjects,
   execute = runProcess,
   compiler = process.env.ORCA_CLI_BUILD_COMPILER ?? 'bun',
@@ -49,6 +87,7 @@ export async function buildCli({
     if (result.code !== 0) {
       throw new Error(`CLI compilation failed: ${describeProcessFailure(result)}`)
     }
+    stampDistributionCliPolicy(root, outDir)
     return
   }
   const selection = selectTypecheckCompiler('bun', {
@@ -77,6 +116,7 @@ export async function buildCli({
   if (result.code !== 0) {
     throw new Error(`CLI emission failed: ${describeProcessFailure(result)}`)
   }
+  stampDistributionCliPolicy(root, outDir)
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {

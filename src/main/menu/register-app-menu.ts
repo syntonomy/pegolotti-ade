@@ -1,5 +1,6 @@
 import { BrowserWindow, Menu, app } from 'electron'
 import desktopProduct from '../../../resources/pegolotti/product.json'
+import { releaseUpdatesEnabled } from '../../shared/updater/release-update-policy'
 import { formatKeybindingList } from '../../shared/keybindings/formatting'
 import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'
 import type { KeybindingActionId, KeybindingOverrides } from '../../shared/keybindings/types'
@@ -128,13 +129,12 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       appName: desktopProduct.displayName
     })
   }
-  const releaseUpdateItems = desktopProduct.releaseUpdates ? [checkForUpdatesItem] : []
 
   const macAppMenu: Electron.MenuItemConstructorOptions = {
     label: options.appMenuLabel ?? app.name,
     submenu: [
       aboutItem,
-      ...releaseUpdateItems,
+      ...(releaseUpdatesEnabled ? [checkForUpdatesItem] : []),
       settingsItem,
       { type: 'separator' },
       labeledAppMenuRole('services', 'menu.services', 'Services'),
@@ -304,7 +304,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
         : ([
             { type: 'separator' },
             aboutItem,
-            ...releaseUpdateItems
+            ...(releaseUpdatesEnabled ? [checkForUpdatesItem] : [])
           ] satisfies Electron.MenuItemConstructorOptions[]))
     ]
   }

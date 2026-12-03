@@ -2,6 +2,9 @@ export const TERMINAL_UNAVAILABLE_ERROR_CODE = 'terminal_unavailable' as const
 
 export const TERMINAL_PTY_DEGRADATION_CAPABILITY = 'terminal.pty.v1' as const
 
+export const MAC_APP_STORE_TERMINAL_UNAVAILABLE_MESSAGE =
+  'Interactive terminals are unavailable in the Mac App Store edition. Use the included Codex assistant.'
+
 export const TERMINAL_PERSISTENCE_UNAVAILABLE_CODE = 'terminal_persistence_unavailable' as const
 
 export const TERMINAL_PERSISTENCE_DEGRADATION_CAPABILITY = 'terminal.persistence.v1' as const
@@ -25,6 +28,7 @@ export type RuntimeBrowserUnavailableReason =
 /** PTY failure reasons are open to clients: render message, never switch exhaustively.
  * Probe native-loader failures out of process because incompatible binaries can terminate the host. */
 export type RuntimeTerminalUnavailableReason =
+  | 'sandbox_restricted'
   | 'dependency_missing'
   | 'toolchain_missing'
   | 'libc_floor'
@@ -53,6 +57,7 @@ export type RuntimeDegradation = {
 }
 
 const TERMINAL_UNAVAILABLE_MESSAGES: Record<RuntimeTerminalUnavailableReason, string> = {
+  sandbox_restricted: MAC_APP_STORE_TERMINAL_UNAVAILABLE_MESSAGE,
   dependency_missing:
     'Terminals are unavailable on this host: node-pty has no native binary for this platform. Install or rebuild it, or deploy a build that ships a prebuilt binary for this platform.',
   toolchain_missing:

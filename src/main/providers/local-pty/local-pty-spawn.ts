@@ -1,3 +1,4 @@
+import { assertLocalInteractiveTerminalAvailable } from '../../../shared/terminal/runtime-policy/local-interactive-terminal'
 import { randomUUID } from 'node:crypto'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
@@ -34,6 +35,7 @@ export async function spawnLocalPty(
   args: PtySpawnOptions,
   getOptions: () => LocalPtyProviderOptions
 ): Promise<PtySpawnResult> {
+  assertLocalInteractiveTerminalAvailable()
   const reattachId = normalizeLocalCallerSessionId(args.sessionId, args.attachOnly === true)
   if (reattachId) {
     const pendingShutdown = ptyShutdownOperations.get(reattachId)

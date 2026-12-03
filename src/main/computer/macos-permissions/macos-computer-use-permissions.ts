@@ -10,6 +10,7 @@ import { readMacosBundleId, resetMacosTccPermission } from '../../macos-permissi
 import { resolveMacOSComputerUseAppPath } from '../macos-native/macos-native-provider-paths'
 import { resolveComputerUseHelperUnavailableReason } from './macos-computer-use-permission-status'
 import { computerUsePermissionStatusGate } from './macos-computer-use-permission-status-gate'
+import { assertComputerControlAvailable } from '../computer-provider-unavailable-message'
 import type {
   ComputerUsePermissionId,
   ComputerUsePermissionResetResult,
@@ -159,6 +160,7 @@ async function openComputerUsePermissionsAsync(
   seq: number,
   generation: number
 ): Promise<ComputerUsePermissionSetupResult> {
+  assertComputerControlAvailable()
   if (process.platform !== 'darwin') {
     return {
       platform: process.platform,
@@ -258,6 +260,7 @@ export function resetComputerUsePermissions(): Promise<ComputerUsePermissionRese
 }
 
 async function resetComputerUsePermissionsAsync(): Promise<ComputerUsePermissionResetResult> {
+  assertComputerControlAvailable()
   if (process.platform !== 'darwin') {
     return {
       platform: process.platform,

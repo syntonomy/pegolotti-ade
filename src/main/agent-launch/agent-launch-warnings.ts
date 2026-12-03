@@ -1,5 +1,17 @@
-import type { AgentLaunchIntent } from '../../shared/agent-launch/contracts/agent-launch-intent'
+import type {
+  AgentLaunchIntent,
+  AgentLaunchModeReceipt
+} from '../../shared/agent-launch/contracts/agent-launch-intent'
 import { STRUCTURED_ACCOUNT_ENV_IGNORED_WARNING } from '../../shared/agent-launch/startup/agent-launch-account-env'
+
+export function warnStructuredLaunchDowngrade(
+  agent: string,
+  receipt: AgentLaunchModeReceipt
+): void {
+  if (receipt.mode === 'terminal' && receipt.preferred === 'structured') {
+    console.warn(`[agent-launch] ${agent} opened a terminal: ${receipt.reason}`)
+  }
+}
 
 export function combineLaunchWarnings(
   create: string | undefined,

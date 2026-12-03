@@ -15,22 +15,13 @@ import {
   type ValidDiscoveredPlugin
 } from '../plugins/discovery/plugin-discovery'
 import { readPluginInstallProvenance } from '../plugins/installation/plugin-install-provenance'
-import { installPluginFromLocalPath } from '../plugins/installation/plugin-install'
+import {
+  installBundledPlugin,
+  installPluginFromLocalPath
+} from '../plugins/installation/plugin-install'
 import type { PluginService } from '../plugins/plugin-service'
-
-async function officialSource(launchRoot: string, id: PegolottiCommercialExtensionId) {
-  const path = join('pegolotti-commercial', id)
-  const root = await realpath(launchRoot).catch(() => null)
-  if (!root) {
-    return null
-  }
-  const source = await realpath(join(root, path)).catch(() => null)
-  if (!source || relative(root, source) !== path) {
-    return null
-  }
-  const tree = await hashPluginTree(source)
-  return tree.ok && tree.hash === released[id].contentHash ? source : null
-}
+import { officialCommercialExtensionSource } from './commercial-extension-source'
+import { isMacAppStoreBuild } from '../../shared/mac-app-store'
 
 async function commercialExtensionStatus(
   plugins: PluginService,
@@ -38,7 +29,7 @@ async function commercialExtensionStatus(
   id: PegolottiCommercialExtensionId
 ): Promise<Pick<PegolottiCommercialExtension, 'status' | 'verifiedFingerprint'>> {
   const release = released[id]
-  const source = await officialSource(launchRoot, id)
+  const source = await officialCommercialExtensionSource(launchRoot, id)
   if (
     !source ||
     !plugins.options.isPluginSystemEnabled() ||
@@ -100,8 +91,9 @@ async function verifiesPublishedModule(
     provenance?.pluginKey !== release.pluginKey ||
     provenance.version !== release.manifest.version ||
     provenance.contentHash !== release.contentHash ||
-    provenance.source.kind !== 'local-path' ||
-    relative(source, provenance.source.path) !== ''
+    !(isMacAppStoreBuild
+      ? provenance.source.kind === 'bundled' && provenance.source.bundleId === release.pluginKey
+      : provenance.source.kind === 'local-path' && relative(source, provenance.source.path) === '')
   ) {
     return false
   }
@@ -151,7 +143,7 @@ export async function installPegolottiCommercialExtension(
   assertProfile: () => void
 ): Promise<string> {
   await plugins.whenReady()
-  const source = await officialSource(launchRoot, id)
+  const source = await officialCommercialExtensionSource(launchRoot, id)
   assertProfile()
   if (!source || !plugins.options.isPluginSystemEnabled()) {
     throw new Error('Cette extension Pegolotti est indisponible dans la version actuelle.')
@@ -166,13 +158,20 @@ export async function installPegolottiCommercialExtension(
     throw new Error('La provenance de l’extension installée diffère. Retire-la avant de continuer.')
   }
   assertProfile()
-  const result = await installPluginFromLocalPath({
+  const input = {
     pluginsDir: getUserPluginsDir(plugins.options.userDataPath),
     sourcePath: source,
     hostVersion: plugins.options.hostVersion,
-    blockedPluginReason: (key) => plugins.options.getPluginKillListEntry?.(key)?.reason ?? null,
-    expected: { pluginKey, contentHash }
-  })
+    blockedPluginReason: (key: string) =>
+      plugins.options.getPluginKillListEntry?.(key)?.reason ?? null
+  }
+  const result = isMacAppStoreBuild
+    ? await installBundledPlugin({
+        ...input,
+        expectedPluginKey: pluginKey,
+        expectedContentHash: contentHash
+      })
+    : await installPluginFromLocalPath({ ...input, expected: { pluginKey, contentHash } })
   assertProfile()
   if (!result.ok) {
     throw new Error(result.error)

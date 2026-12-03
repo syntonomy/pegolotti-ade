@@ -29,6 +29,7 @@ export function TabBarStaticCreateMenu({
   terminalOnly,
   mobileEmulatorEnabled,
   managedBrowserCreationEnabled,
+  terminalCreationEnabled = true,
   mobileEmulatorCreationEnabled,
   workspaceHasSimulatorTab,
   showMobileEmulatorIntroCallout,
@@ -43,6 +44,7 @@ export function TabBarStaticCreateMenu({
   terminalOnly: boolean
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
+  terminalCreationEnabled?: boolean
   mobileEmulatorCreationEnabled: boolean
   workspaceHasSimulatorTab: boolean
   showMobileEmulatorIntroCallout: boolean
@@ -66,8 +68,9 @@ export function TabBarStaticCreateMenu({
   const pluginNewFiles = usePluginNewFiles()
   const simulatorAvailable = !terminalOnly && mobileEmulatorEnabled && mobileEmulatorCreationEnabled
 
-  const terminalItems: TabBarCreateRowItem[] =
-    windowsShellEntries && onNewTerminalWithShell
+  const terminalItems: TabBarCreateRowItem[] = !terminalCreationEnabled
+    ? []
+    : windowsShellEntries && onNewTerminalWithShell
       ? windowsShellEntries.map((entry, index) => ({
           // Why: the first entry is the default shell, which New Terminal's shortcut opens.
           id: index === 0 ? CREATE_ROW_TERMINAL_ID : `${CREATE_ROW_TERMINAL_ID}:${entry.shell}`,

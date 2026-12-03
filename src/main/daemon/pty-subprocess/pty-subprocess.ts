@@ -1,3 +1,4 @@
+import { assertLocalInteractiveTerminalAvailable } from '../../../shared/terminal/runtime-policy/local-interactive-terminal'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
@@ -65,6 +66,7 @@ export async function checkPtySpawnHealth(): Promise<void> {
 
 /** Plan first so validation uses the host or WSL cwd that spawn will actually use. */
 export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<SubprocessHandle> {
+  assertLocalInteractiveTerminalAvailable()
   const work = new TerminalCreationWork()
   try {
     const size = normalizePtySize(opts.cols, opts.rows)

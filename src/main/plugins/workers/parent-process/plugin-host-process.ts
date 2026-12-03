@@ -26,6 +26,8 @@ import {
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
+import { isMacAppStoreBuild } from '../../../../shared/mac-app-store'
+import { resolveBundledNodeRuntime } from '../../../node-runtime/bundled-node-runtime'
 
 const PLUGIN_WORKER_SHUTDOWN_GRACE_MS = 2_000
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
@@ -51,6 +53,7 @@ export async function startPluginWorker(
   const tag = `[plugin:${pluginId}]`
 
   const child: ChildProcess = fork(entryPath, [], {
+    ...(isMacAppStoreBuild ? { execPath: await resolveBundledNodeRuntime() } : {}),
     // Scrub shell-exported secrets; ELECTRON_RUN_AS_NODE runs the Electron binary as Node.
     env: buildPluginWorkerEnv(),
     // Parent inspector/loader flags must not execute inside third-party workers.

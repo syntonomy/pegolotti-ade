@@ -3,7 +3,16 @@ name: Pegolotti Windows build
 on:
   push:
     branches:
-      - codex/windows-distribution
+      - main
+    paths:
+      - src/**
+      - native/**
+      - config/**
+      - resources/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/pegolotti-windows-build.yml
   workflow_dispatch:
     inputs:
       signed:

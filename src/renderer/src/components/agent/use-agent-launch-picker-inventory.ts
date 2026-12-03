@@ -46,10 +46,8 @@ import {
   agentPickerChoiceSeeds,
   type AgentPickerDefaultSettings
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
-import {
-  agentPickerEntriesFromRows,
-  type AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerEntriesOnHost } from '@/lib/agent-session/launch/routing/agent-menu-native-surfaces'
 
 export { useAgentPickerInventoryEntries, type AgentPickerInventorySource }
 export function useAgentLaunchPickerInventory(
@@ -214,7 +212,8 @@ export function useAgentLaunchPickerInventorySource(
   )
   const build = (defaults: AgentPickerDefaultSettings | null | undefined) =>
     model.state === 'settled'
-      ? agentPickerEntriesFromRows(
+      ? agentPickerEntriesOnHost(
+          executionHostId,
           model.rows,
           model.detection.detectedIds ?? [],
           (agent) => agentPickerChoiceSeeds(agent, defaults),

@@ -68,7 +68,10 @@ function collectLaneFiles(directory, basename) {
 }
 
 export function defaultEntryPoints(root = ROOT) {
-  return [...ENTRY_POINTS, ...collectStructuredChatEntryPoints(root)]
+  return [
+    ...ENTRY_POINTS.map((file) => path.join(root, path.relative(ROOT, file))),
+    ...collectStructuredChatEntryPoints(root)
+  ]
 }
 
 // Native addons and electron cannot be bundled; externalising them is what the
@@ -95,8 +98,8 @@ const externalNativeAddons = {
 }
 
 // Why `plugins`: lets a test add an Electron import to a real file in memory, never on disk.
-export async function collectElectronImporters(entryPoints, { plugins = [] } = {}) {
-  const workspace = createWorkspaceSourceResolver(ROOT)
+export async function collectElectronImporters(entryPoints, { plugins = [], root = ROOT } = {}) {
+  const workspace = createWorkspaceSourceResolver(root)
   const workspaceSources = {
     name: 'runtime-workspace-sources',
     setup(pluginBuild) {
@@ -112,22 +115,22 @@ export async function collectElectronImporters(entryPoints, { plugins = [] } = {
       contents: entryPoints
         .map(
           (entry, index) =>
-            `export * as entry_${index} from ${JSON.stringify(path.resolve(ROOT, entry))}`
+            `export * as entry_${index} from ${JSON.stringify(path.resolve(root, entry))}`
         )
         .join('\n'),
-      resolveDir: ROOT,
+      resolveDir: root,
       loader: 'ts',
       sourcefile: 'runtime-electron-ratchet-entry.ts'
     },
     bundle: true,
     write: false,
-    outdir: path.join(ROOT, 'runtime-electron-ratchet-metafile-only'),
+    outdir: path.join(root, 'runtime-electron-ratchet-metafile-only'),
     platform: 'node',
     target: 'node20',
     format: 'cjs',
     external: EXTERNAL,
     metafile: true,
-    absWorkingDir: ROOT,
+    absWorkingDir: root,
     logLevel: 'silent',
     plugins: [externalNativeAddons, workspaceSources, ...plugins]
   })
@@ -136,7 +139,7 @@ export async function collectElectronImporters(entryPoints, { plugins = [] } = {
     for (const imported of info.imports ?? []) {
       // Subpaths (electron/main) are as unavailable under plain Node as the bare module.
       if (imported.path === 'electron' || imported.path.startsWith('electron/')) {
-        importers.add(path.relative(ROOT, path.resolve(ROOT, file)).split(path.sep).join('/'))
+        importers.add(path.relative(root, path.resolve(root, file)).split(path.sep).join('/'))
       }
     }
   }

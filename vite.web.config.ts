@@ -1,4 +1,5 @@
 import { markdownParserAliases } from './config/build-plugins/markdown-parser-exports'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -11,6 +12,11 @@ import {
 } from './config/build-plugins/rollup-warning-filter'
 import { reactPluginOptions } from './config/build-plugins/react-compiler'
 import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
+
+const { resolveDistributionChannel, distributionOutputDirectory } = createRequire(import.meta.url)(
+  './config/pegolotti-distribution-build.cjs'
+)
+const distributionChannel: string = resolveDistributionChannel()
 
 export default defineConfig(({ mode }) => ({
   root: resolve('src/renderer'),
@@ -25,7 +31,8 @@ export default defineConfig(({ mode }) => ({
   ],
   define: {
     ORCA_FEATURE_WALL_ENABLED: 'true',
-    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit())
+    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
+    PEGOLOTTI_DISTRIBUTION: JSON.stringify(distributionChannel)
   },
   resolve: {
     alias: {
@@ -39,7 +46,7 @@ export default defineConfig(({ mode }) => ({
     }
   },
   build: {
-    outDir: resolve('out/web'),
+    outDir: resolve(distributionOutputDirectory(), 'web'),
     emptyOutDir: true,
     reportCompressedSize: false,
     chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,

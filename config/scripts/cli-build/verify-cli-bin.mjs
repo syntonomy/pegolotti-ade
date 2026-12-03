@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 
+import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { resolveBuildSourceCommit } from '../build-identity/build-source-commit.mjs'
+
+const { distributionOutputDirectory } = createRequire(import.meta.url)(
+  '../../pegolotti-distribution-build.cjs'
+)
 
 // Packager restamps channel version after compilation; compiled CLI’s commit pins official skill installs.
 function buildOutPackageJson(version, commit) {
@@ -29,7 +34,8 @@ export function verifyPackageCliBin({
     throw new Error('package.json must declare bin.orca')
   }
 
-  const binPath = path.resolve(projectDir, binTarget)
+  const outputDirectory = distributionOutputDirectory(projectDir)
+  const binPath = path.resolve(outputDirectory, path.relative('out', binTarget))
   const stats = statSync(binPath)
   if (!stats.isFile()) {
     throw new Error(`bin.orca target is not a file: ${binTarget}`)
@@ -43,7 +49,7 @@ export function verifyPackageCliBin({
     throw new Error(`bin.orca target must start with a Node shebang: ${binTarget}`)
   }
 
-  const outPackageJsonPath = path.join(projectDir, 'out', 'package.json')
+  const outPackageJsonPath = path.join(outputDirectory, 'package.json')
   if (fixPackageJson) {
     mkdirSync(path.dirname(outPackageJsonPath), { recursive: true })
     writeFileSync(

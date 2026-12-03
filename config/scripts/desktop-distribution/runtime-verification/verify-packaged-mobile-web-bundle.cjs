@@ -5,8 +5,10 @@ const { brotliDecompressSync } = require('node:zlib')
 
 const { darkBuildMarkerFileNames } = require('../../../dark-build-switches.cjs')
 
+const { distributionOutputDirectory } = require('../../../pegolotti-distribution-build.cjs')
+
 const projectDir = resolve(__dirname, '../../..', '..')
-const MOBILE_WEB_BUNDLE_DIR = join(projectDir, 'out', 'mobile-web')
+const MOBILE_WEB_BUNDLE_DIR = join(distributionOutputDirectory(projectDir), 'mobile-web')
 const REMEDY = 'Run pnpm build:mobile-web (build:desktop and build:release already do).'
 const ENTRYPOINT = 'index.html'
 const SHA256_PATTERN = /^[0-9a-f]{64}$/

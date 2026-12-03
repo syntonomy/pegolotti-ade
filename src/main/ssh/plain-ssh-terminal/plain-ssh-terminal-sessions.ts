@@ -1,3 +1,4 @@
+import { assertLocalInteractiveTerminalAvailable } from '../../../shared/terminal/runtime-policy/local-interactive-terminal'
 /** Offer one ephemeral unmanaged SSH session per blocked-migration host; no workspace persistence, agent/status or connected-host state. End on SSH exit, window close/reload or app quit. */
 import { randomUUID } from 'node:crypto'
 import type * as pty from 'node-pty'
@@ -108,6 +109,7 @@ export async function openPlainSshTerminal(
   request: { targetId: unknown; cols: unknown; rows: unknown; owner: number },
   sink: PlainSshTerminalSink
 ): Promise<PlainSshTerminalOpenResult> {
+  assertLocalInteractiveTerminalAvailable()
   const targetId = typeof request.targetId === 'string' ? request.targetId : ''
   const target = targetId ? deps.getTarget(targetId) : undefined
   // Internal server-owned SSH hops are not user hosts.

@@ -23,6 +23,8 @@ import { configureMacShipItScheduling } from '../mac-install/macos-shipit-schedu
 import { handleElectronUpdaterProxyLogin } from './electron-updater-proxy-session'
 import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
 import { RELEASES_URL } from '../../../shared/updater/release-repository'
+import { releaseUpdatesEnabled } from '../../../shared/updater/release-update-policy'
+import { getDistributionChannel } from '../../../shared/distribution/distribution-policy'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 
 export type UpdaterSetupOptions = {
@@ -42,8 +44,11 @@ export type UpdaterSetupOptions = {
 }
 
 export class UpdaterSetup extends UpdaterDownloadInstall {
-  constructor(private readonly releaseUpdates = true) {
+  private readonly releaseUpdates: boolean
+
+  constructor(releaseUpdates = releaseUpdatesEnabled) {
     super()
+    this.releaseUpdates = releaseUpdates && getDistributionChannel() === 'direct'
   }
 
   checkForUpdates(): void {

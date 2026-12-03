@@ -62,6 +62,10 @@ export async function initDaemonPtyProvider(
   signal?: AbortSignal,
   options: DaemonLaunchPolicy = {}
 ): Promise<void> {
+  if (process.mas) {
+    // App-bound PTYs inherit newly selected folder access and stop with the Store app.
+    return
+  }
   logDaemonMilestone('daemon-init-start')
   // Exercise startup-gate timeout by making daemon init deterministically outlast it.
   const e2eInitDelayMs = Number(process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS)

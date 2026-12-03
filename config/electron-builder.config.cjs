@@ -2,6 +2,17 @@ const { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } = requ
 const { execFileSync } = require('node:child_process')
 const { join, resolve } = require('node:path')
 const desktopProduct = require('../resources/pegolotti/product.json')
+const {
+  resolveDistributionChannel,
+  distributionOutputDirectory,
+  verifyDistributionBuildProofs,
+  assertDistributionPackagingTarget
+} = require('./pegolotti-distribution-build.cjs')
+const distributionChannel = resolveDistributionChannel()
+const distributionOutput = distributionOutputDirectory(
+  resolve(__dirname, '..'),
+  distributionChannel
+)
 const releaseRepository = desktopProduct.releaseRepository?.split('/')
 if (
   desktopProduct.releaseUpdates &&
@@ -122,12 +133,16 @@ const isWinDaily = process.env.ORCA_WIN_DAILY === '1'
 const isWinAdhoc = process.env.ORCA_WIN_ADHOC === '1'
 const isWinDevChannel = isWinHourly || isWinDaily || isWinAdhoc
 const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacDaily || isMacAdhoc
+const isMacAppStore = distributionChannel === 'mac-app-store'
+if (isMacAppStore && isMacRelease) {
+  throw new Error('Mac App Store and Developer ID release modes must be built separately')
+}
 const isWindowsRelease = process.env.PEGOLOTTI_WINDOWS_RELEASE === '1'
 const windowsReleaseSigning = isWindowsRelease ? readWindowsReleaseSigningOptions() : null
 const macReleaseTeamId = isMacRelease ? readMacReleaseCredentials().teamId : null
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
-  isMacRelease || isWindowsRelease || isWinDevChannel
+  isMacRelease || isMacAppStore || isWindowsRelease || isWinDevChannel
     ? undefined
     : process.env.ORCA_LOCAL_BUILD_VERSION
 const isHourlyChannel = isMacHourly || isWinHourly
@@ -268,6 +283,7 @@ module.exports = {
   extraMetadata: {
     name: desktopProduct.packageName,
     productName: desktopProduct.name,
+    pegolottiDistribution: distributionChannel,
     description: 'Environnement de travail pour les achats et les fournisseurs Pegolotti',
     ...(desktopVersion ? { version: desktopVersion } : {})
   },
@@ -419,18 +435,29 @@ module.exports = {
     orcadTemplateDir = join(__dirname, '..', orcadTemplateExtraResource.from),
     ensureProviderExec = ensureBundledProviderExec
   ) => {
+    assertDistributionPackagingTarget(
+      distributionChannel,
+      context.electronPlatformName,
+      context.targets
+    )
+    verifyDistributionBuildProofs({
+      channel: distributionChannel,
+      outputDirectory: distributionOutput
+    })
+    const platform =
+      context.electronPlatformName === 'mas' ? 'darwin' : context.electronPlatformName
     // The template is the server every SSH host gets, so a dark test template must never ship.
-    assertNotDarkBuild([join(__dirname, '..', 'out', 'main'), mobileWebBundleDir, orcadTemplateDir])
-    assertPackagedNativeVariantsInstalled(context.electronPlatformName, context.arch)
+    assertNotDarkBuild([join(distributionOutput, 'main'), mobileWebBundleDir, orcadTemplateDir])
+    assertPackagedNativeVariantsInstalled(platform, context.arch)
     assertBundledRipgrepInstalled()
     assertProcessHostOutputBuilt()
     assertOrcadTemplateBuilt()
     assertMobileWebBundleBuilt(mobileWebBundleDir)
-    if (context.electronPlatformName === 'linux') {
+    if (platform === 'linux') {
       ensureWaylandClipboard(context.arch)
     }
-    if (context.electronPlatformName !== 'win32') {
-      ensureProviderExec(context.electronPlatformName, context.arch)
+    if (platform !== 'win32') {
+      ensureProviderExec(platform, context.arch)
     }
     return import('./scripts/native-build/build-journal-file-lock.mjs').then(
       ({ buildJournalFileLock }) => {
@@ -444,8 +471,10 @@ module.exports = {
     )
   },
   afterPack: async (context) => {
+    const platform =
+      context.electronPlatformName === 'mas' ? 'darwin' : context.electronPlatformName
     const resourcesDir =
-      context.electronPlatformName === 'darwin'
+      platform === 'darwin'
         ? join(
             context.appOutDir,
             `${context.packager.appInfo.productFilename}.app`,
@@ -460,11 +489,13 @@ module.exports = {
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
     }
-    if (context.electronPlatformName === 'darwin') {
-      applyMacHelperFolderUsageDescriptions(
-        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
-        context.packager.appInfo.productFilename
-      )
+    if (platform === 'darwin') {
+      if (!isMacAppStore) {
+        applyMacHelperFolderUsageDescriptions(
+          join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
+          context.packager.appInfo.productFilename
+        )
+      }
       // Before signing, so the signature seals the rewritten executable.
       giveMacExecutableUniqueUuid(
         join(
@@ -477,8 +508,10 @@ module.exports = {
         context.packager.appInfo.id
       )
       const architecture = macSliceArch(context.arch, 'local-build compatibility')
-      const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)
-      await signMacStandaloneHelper(schedulingAddon, 'ShipIt scheduling', context.packager)
+      if (!isMacAppStore) {
+        const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)
+        await signMacStandaloneHelper(schedulingAddon, 'ShipIt scheduling', context.packager)
+      }
       const menuDeadKeyAddon = buildMacNativeAddon(
         resourcesDir,
         architecture,
@@ -504,11 +537,11 @@ module.exports = {
     copyPackagedTranscribeCpp(
       readPackage,
       resourcesDir,
-      context.electronPlatformName,
+      platform,
       normalizeElectronArchitecture(context.arch)
     )
-    prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
-    assertNoWindowsExecutablesInRuntimeNodeModules(resourcesDir, context.electronPlatformName)
+    prunePackagedRuntimeNodeModules(resourcesDir, platform, context.arch)
+    assertNoWindowsExecutablesInRuntimeNodeModules(resourcesDir, platform)
     // Gate native glibc floor after pruning foreign CPU variants; GLIBC_2.34 once broke Ubuntu 20.04 startup (#9902).
     let appImageNodeRuntime = null
     if (context.electronPlatformName === 'linux') {
@@ -531,14 +564,14 @@ module.exports = {
       verifyPackagedWindowsAgentHook(resourcesDir, context.arch)
     }
     verifySkillsCliRuntime(join(resourcesDir, 'app.asar.unpacked', 'out'), resourcesDir, {
-      executeCommands: canExecuteTargetArch
+      executeCommands: canExecuteTargetArch && !isMacAppStore
     })
     if (!canExecuteTargetArch) {
       console.log(
         `[verify-skills-cli-runtime] skipped command probes on cross-arch slice (target ${context.arch}, host ${process.arch})`
       )
     }
-    if (canExecuteTargetArch) {
+    if (canExecuteTargetArch && !isMacAppStore) {
       verifyPackagedDaemonEntryBoots(resourcesDir)
       if (appImageNodeRuntime) {
         await verifyAppImageNodeRuntimeServesPty(resourcesDir, appImageNodeRuntime)
@@ -547,7 +580,7 @@ module.exports = {
       // Cross-arch smoke cannot run, but missing unpacked entry is always a packaging error.
       assertPackagedDaemonEntryExists(resourcesDir)
       console.log(
-        `[verify-packaged-daemon-entry] skipped boot on cross-arch slice (target ${context.arch}, host ${process.arch})`
+        `[verify-packaged-daemon-entry] skipped direct daemon boot (target ${context.arch}, host ${process.arch}, MAS ${isMacAppStore})`
       )
     }
     // Validate real electron-builder output so broken extraResources mappings fail before shipping.
@@ -563,7 +596,7 @@ module.exports = {
       // Upstream executable bits vary (notably darwin-x64); restore them so packaged execFile works.
       chmodSync(join(resourcesDir, filename), 0o755)
       // The orcad template hashes this exact file next, so app signing must not rewrite it later.
-      if (context.electronPlatformName === 'darwin') {
+      if (platform === 'darwin') {
         await signMacStandaloneHelper(
           join(resourcesDir, filename),
           filename,
@@ -573,18 +606,23 @@ module.exports = {
       }
     }
     await finalizePackagedOrcadTemplate(resourcesDir, {
-      platform: context.electronPlatformName,
+      platform,
       signMacBinary: (path) =>
         signMacStandaloneHelper(path, 'orcad template binary', context.packager)
     })
     chmodUnixCliLaunchers(resourcesDir, context.electronPlatformName)
-    if (context.electronPlatformName === 'darwin') {
+    if (platform === 'darwin') {
       await signMacStandaloneHelper(
         join(resourcesDir, 'bin', 'journal-file-lock'),
         'journal file lock',
         context.packager
       )
-      await signMacComputerUseHelper(join(resourcesDir, 'Orca Computer Use.app'), context.packager)
+      if (!isMacAppStore) {
+        await signMacComputerUseHelper(
+          join(resourcesDir, 'Orca Computer Use.app'),
+          context.packager
+        )
+      }
       await signMacStandaloneHelper(
         join(resourcesDir, '..', 'MacOS', 'orca-notification-status'),
         'orca-notification-status',
@@ -605,7 +643,9 @@ module.exports = {
         'orca-provider-exec',
         context.packager
       )
-      await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
+      if (!isMacAppStore) {
+        await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
+      }
     }
   },
   win: {
@@ -859,6 +899,17 @@ module.exports = {
     : null
 }
 
+if (distributionChannel !== 'direct') {
+  const outputExclusions = module.exports.files
+    .filter((entry) => typeof entry === 'string' && entry.startsWith('!out/'))
+    .map((entry) => `!${entry.slice('!out/'.length)}`)
+  module.exports.files.push('!out{,/**/*}', {
+    from: distributionOutput,
+    to: 'out',
+    filter: ['**/*', ...outputExclusions]
+  })
+}
+
 // Stamp the effective channel version where node-mode CLI code can read it.
 function stampPackagedCliVersion(resourcesDir, version) {
   const packageJsonPath = join(resourcesDir, 'app.asar.unpacked', 'out', 'package.json')
@@ -955,6 +1006,27 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
     if (isMacRelease) {
       throw new Error(`Missing ${helperName} helper at ${helperPath}`)
     }
+    return
+  }
+  if (isMacAppStore) {
+    const identity = process.env.PEGOLOTTI_MAS_APPLICATION_IDENTITY
+    if (!/^[A-Fa-f0-9]{40}$/.test(identity ?? '')) {
+      throw new Error('A verified Mac App Store application signing identity is required')
+    }
+    execFileSync(
+      'codesign',
+      [
+        '--force',
+        '--sign',
+        identity,
+        '--timestamp',
+        '--entitlements',
+        resolve(__dirname, '../resources/build/entitlements.mas.inherit.plist'),
+        helperPath
+      ],
+      { stdio: 'inherit' }
+    )
+    execFileSync('codesign', ['--verify', '--strict', helperPath], { stdio: 'inherit' })
     return
   }
   const codeSigningInfo =

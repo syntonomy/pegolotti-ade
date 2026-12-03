@@ -11,6 +11,11 @@ import { retireBundledPlugin } from '../installation/plugin-removal'
 import { inspectPluginInstallTree } from '../installation/plugin-install-staging'
 import { readPluginCurrentPointer } from '../installation/plugin-current-pointer'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
+import {
+  commercialExtensionIdForPluginKey,
+  officialCommercialExtensionSource
+} from '../../pegolotti/commercial-extension-source'
 
 export const BUNDLED_PLUGIN_INDEX_FILENAME = 'bundled-plugins.json'
 const BUNDLED_PLUGIN_INDEX_MAX_BYTES = 64 * 1024
@@ -94,6 +99,10 @@ async function readBundledPluginIndex(
 
 /** Whether this release ships the plugin; false when the index can't be read. */
 export async function isBundledPluginKey(root: string, pluginKey: string): Promise<boolean> {
+  const commercialId = isMacAppStoreBuild ? commercialExtensionIdForPluginKey(pluginKey) : undefined
+  if (commercialId) {
+    return (await officialCommercialExtensionSource(root, commercialId)) !== null
+  }
   if (!hasOfficialPluginPublisher(pluginKey)) {
     return false
   }
@@ -148,7 +157,7 @@ export async function bootstrapBundledPlugins(options: {
   for (const entry of index.plugins) {
     const locked = lock.plugins[entry.pluginKey]
     // Why: a catalog install or update of the same plugin is the user's choice; never downgrade it.
-    if (locked && locked.source.kind !== 'bundled') {
+    if (locked && locked.source.kind !== 'bundled' && !isMacAppStoreBuild) {
       continue
     }
     if (
@@ -178,6 +187,7 @@ export async function bootstrapBundledPlugins(options: {
         sourcePath,
         hostVersion: options.hostVersion,
         expectedPluginKey: entry.pluginKey,
+        expectedContentHash: entry.contentHash,
         blockedPluginReason: options.blockedPluginReason
       })
       if (!installed.ok) {
@@ -194,7 +204,11 @@ export async function bootstrapBundledPlugins(options: {
   // Why: a release that drops a bundled plugin must not leave it installed but unremovable.
   const shipped = new Set(index.plugins.map((entry) => entry.pluginKey))
   for (const [pluginKey, locked] of Object.entries(lock.plugins)) {
-    if (locked.source.kind !== 'bundled' || shipped.has(pluginKey)) {
+    if (
+      locked.source.kind !== 'bundled' ||
+      shipped.has(pluginKey) ||
+      (isMacAppStoreBuild && (await isBundledPluginKey(options.root, pluginKey)))
+    ) {
       continue
     }
     try {

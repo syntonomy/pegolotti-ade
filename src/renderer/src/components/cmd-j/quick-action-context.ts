@@ -38,6 +38,7 @@ export type CmdJQuickActionContext = {
   sshStatus: SshConnectionStatus | null
   runtimeMode: 'local-desktop' | 'paired-web'
   managedBrowserCreationEnabled?: boolean
+  terminalCreationEnabled?: boolean
   activeGroupId: string | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
   openBrowserUrl: (groupId: string, url: string) => Promise<void>
@@ -126,6 +127,15 @@ export function getWorkspaceScopedActionAvailability(
   return { available: true }
 }
 
+export function getTerminalWorkspaceActionAvailability(
+  ctx: CmdJQuickActionContext
+): CmdJQuickActionAvailability {
+  if (ctx.terminalCreationEnabled === false) {
+    return { available: false, reason: 'client-action-unsupported' }
+  }
+  return getWorkspaceScopedActionAvailability(ctx)
+}
+
 export function getBrowserWorkspaceActionAvailability(
   ctx: CmdJQuickActionContext
 ): CmdJQuickActionAvailability {
@@ -177,9 +187,9 @@ export function buildCmdJQuickActionContext(args: {
     args.state.settings?.activeRuntimeEnvironmentId?.trim()
       ? 'paired-web'
       : 'local-desktop'
-  const managedBrowserCreationEnabled =
-    getClientCreationActionPolicy(args.state, activeWorktreeId)['managed-browser'].state ===
-    'enabled'
+  const creationPolicy = getClientCreationActionPolicy(args.state, activeWorktreeId)
+  const managedBrowserCreationEnabled = creationPolicy['managed-browser'].state === 'enabled'
+  const terminalCreationEnabled = creationPolicy.terminal.state === 'enabled'
   const activeChatTarget =
     args.state.activeView === 'terminal'
       ? resolveActiveNativeChatSplitTarget(args.state, activeWorktreeId, activeGroupId)
@@ -193,6 +203,7 @@ export function buildCmdJQuickActionContext(args: {
     sshStatus: getActiveWorktreeSshStatus(args.state, activeWorktree),
     runtimeMode,
     managedBrowserCreationEnabled,
+    terminalCreationEnabled,
     activeGroupId,
     openNewBrowserTab: args.openNewBrowserTab,
     openBrowserUrl: args.openBrowserUrl,

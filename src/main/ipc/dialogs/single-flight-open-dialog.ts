@@ -1,5 +1,6 @@
 import type { BrowserWindow, OpenDialogOptions, OpenDialogReturnValue } from 'electron'
 import { dialog } from 'electron'
+import { retainMacSecurityScopedDialogSelection } from '../../filesystem/macos-security-scoped-bookmarks'
 
 const CANCELED: OpenDialogReturnValue = { canceled: true, filePaths: [] }
 
@@ -18,9 +19,12 @@ export async function showSingleFlightOpenDialog(
   }
   openDialogInFlight = true
   try {
-    return parentWindow && !parentWindow.isDestroyed()
-      ? await dialog.showOpenDialog(parentWindow, options)
-      : await dialog.showOpenDialog(options)
+    const selectionOptions = process.mas ? { ...options, securityScopedBookmarks: true } : options
+    const result =
+      parentWindow && !parentWindow.isDestroyed()
+        ? await dialog.showOpenDialog(parentWindow, selectionOptions)
+        : await dialog.showOpenDialog(selectionOptions)
+    return await retainMacSecurityScopedDialogSelection(result)
   } finally {
     openDialogInFlight = false
   }

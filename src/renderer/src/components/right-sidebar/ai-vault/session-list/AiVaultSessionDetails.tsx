@@ -1,15 +1,7 @@
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 
 import type React from 'react'
-import {
-  FileJson,
-  Folder,
-  FolderGit2,
-  MessageSquare,
-  MessageSquarePlus,
-  Play,
-  SquareTerminal
-} from 'lucide-react'
+import { FileJson, Folder, FolderGit2, MessageSquare, MessageSquarePlus, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -20,6 +12,7 @@ import {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
@@ -27,7 +20,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { FirstPromptCard } from './ai-vault-first-prompt-card'
-import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
+import { ResumeInNewTerminalButton } from './AiVaultResumeInNewTerminalButton'
 import {
   sessionDetailConversationTurns,
   sessionPromptPreview
@@ -92,6 +85,17 @@ export function SessionInlineDetails({
   // Zero-turn sessions cannot resume meaningful content; show not-saved status instead.
   const referenceSession = isAntigravityReferenceSession(session)
   const hasResumableContent = isAiVaultSessionResumableContent(session)
+  const terminalCreationEnabled = useAppStore(
+    (state) =>
+      getClientCreationActionPolicy(
+        state,
+        session.structuredSession?.workspaceId ??
+          resumeActions.newTab.worktreeId ??
+          resumeActions.worktree.worktreeId ??
+          state.activeWorktreeId
+      ).terminal.state === 'enabled'
+  )
+  const showResumeInNewCli = Boolean(onResumeInNewCli) && terminalCreationEnabled
   const showResumeInWorktree = hasResumableContent && Boolean(resumeActions.worktree.worktreeId)
   const showResumeInNewTab =
     hasResumableContent &&
@@ -129,7 +133,7 @@ export function SessionInlineDetails({
         showResumeInNewTab ||
         onContinueInNewSession ||
         onResumeInNewChat ||
-        onResumeInNewCli ||
+        showResumeInNewCli ||
         onOpenLog) ? (
         <div className="flex flex-wrap items-center gap-1.5 border-b border-sidebar-border/80 bg-sidebar-accent/15 px-3 py-2">
           {chatFirst ? resumeInNewChatButton : null}
@@ -175,31 +179,8 @@ export function SessionInlineDetails({
             </Button>
           ) : null}
           {chatFirst ? null : resumeInNewChatButton}
-          {onResumeInNewCli ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="xs"
-                  draggable={false}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onResumeInNewCli()
-                  }}
-                  className="h-7 shrink-0 px-2.5 text-[11px]"
-                >
-                  <SquareTerminal className="size-3.5" />
-                  {t(
-                    'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
-                    'Resume in New Terminal'
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                <ResumeInNewCliTooltipText />
-              </TooltipContent>
-            </Tooltip>
+          {onResumeInNewCli && showResumeInNewCli ? (
+            <ResumeInNewTerminalButton onResume={onResumeInNewCli} />
           ) : null}
           {onContinueInNewSession ? (
             <Button

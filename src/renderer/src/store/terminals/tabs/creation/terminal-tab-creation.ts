@@ -37,6 +37,7 @@ import { applyRecordOperations } from './terminal-companion-record-operations'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
 import type { AppState } from '../../../types'
+import { assertClientCreationActionAvailable } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 
 export function createTerminalTabCreationActions(
   set: TerminalStoreSet,
@@ -45,6 +46,9 @@ export function createTerminalTabCreationActions(
 ): Pick<TerminalSlice, 'createTab'> {
   return {
     createTab: (worktreeId, targetGroupId, shellOverride, options) => {
+      if (!options?.mirroredHostTab && !options?.initialPtyId) {
+        assertClientCreationActionAvailable(get(), worktreeId, 'terminal')
+      }
       let tab!: TerminalTab
       const split = options?.split
       const splitGroupId = split ? createBrowserUuid() : undefined

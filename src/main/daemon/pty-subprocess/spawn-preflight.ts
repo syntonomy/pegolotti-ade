@@ -1,4 +1,8 @@
 import type * as pty from 'node-pty'
+import {
+  assertLocalInteractiveTerminalAvailable,
+  localInteractiveTerminalAvailable
+} from '../../../shared/terminal/runtime-policy/local-interactive-terminal'
 import { statSync } from 'node:fs'
 import { release } from 'node:os'
 import { getCmdExePath } from '../../../shared/shell/launch/windows-batch-spawn'
@@ -168,6 +172,7 @@ export function formatPtySpawnError(err: unknown, shellPath: string, spawnCwd: s
 export async function runPtySpawnHealthProbe(
   timeoutMs = PTY_SPAWN_HEALTH_TIMEOUT_MS
 ): Promise<void> {
+  assertLocalInteractiveTerminalAvailable()
   if ((await checkDaemonAsyncIo()).state === 'stalled') {
     throw new DaemonProtocolError(
       'Terminal daemon asynchronous I/O is stalled; restart the terminal daemon.'
@@ -237,7 +242,7 @@ export async function runPtySpawnHealthProbe(
 }
 
 export function preflightPtySpawnHealth(): boolean {
-  if (process.platform === 'win32') {
+  if (!localInteractiveTerminalAvailable || process.platform === 'win32') {
     return false
   }
   ensureNodePtySpawnHelperExecutable()

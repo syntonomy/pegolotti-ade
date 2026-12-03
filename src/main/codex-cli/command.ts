@@ -1,8 +1,14 @@
+import { isMacAppStoreBuild } from '../../shared/mac-app-store'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { resolveGuestNativeProgram } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { WINDOWS_ONLY_AGENT_CLI_DIR } from './windows-only-agent-cli'
 import { isAbsolute } from 'node:path'
+import {
+  bundledCodexExecutable,
+  codexManagedExecutable,
+  readBundledCodexRelease
+} from '../codex/managed-runtime/codex-bundled-runtime'
 import {
   managedAgentCommand,
   type ManagedAgentCliId
@@ -29,6 +35,12 @@ export function resolveGuestNativeAgentCommand(
   options: ResolveCommandOptions = {},
   mounts?: readonly string[]
 ): string {
+  if (process.mas || isMacAppStoreBuild) {
+    if (name !== 'codex') {
+      throw new Error(`${name} is not a bundled agent in this Mac App Store edition.`)
+    }
+    return bundledCodexExecutable()
+  }
   return (
     resolveGuestNativeProgram(name, options, resolveCliCommand, mounts) ??
     `${WINDOWS_ONLY_AGENT_CLI_DIR}/${name}`
@@ -48,6 +60,9 @@ export function resolveCodexCommand(options: ResolveCommandOptions = {}): string
 
 /** Per-spawn lookup (#35565): only Windows' per-candidate stats are slow enough to move off the event loop. */
 export async function resolveCodexCommandForSpawn(): Promise<string> {
+  if (process.mas || isMacAppStoreBuild) {
+    return codexManagedExecutable((await readBundledCodexRelease()).folder)
+  }
   // win32 has no WSL drive mounts, so the guest-native skip would be a no-op there.
   return process.platform === 'win32'
     ? orUseManagedCopy('codex', await resolveCliCommandAsync('codex'))

@@ -9,6 +9,8 @@ import {
   resolveMacOSComputerUseExecutablePath
 } from '../macos-native/macos-native-provider-paths'
 import { RuntimeClientError } from '../runtime-client-error'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
+import { computerProviderUnavailableMessage } from '../computer-provider-unavailable-message'
 
 // Covers both settled TCC reads (up to ~2 s each, run in parallel) with room for a slow spawn.
 const PERMISSION_STATUS_HELPER_TIMEOUT_MS = 10_000
@@ -27,6 +29,17 @@ export function getComputerUsePermissionStatus(
 async function getComputerUsePermissionStatusAsync(
   onHelperSpawn: () => void
 ): Promise<ComputerUsePermissionStatusResult> {
+  if (isMacAppStoreBuild || process.mas) {
+    return {
+      platform: process.platform,
+      helperAppPath: null,
+      helperUnavailableReason: computerProviderUnavailableMessage(process.platform),
+      permissions: [
+        { id: 'accessibility', status: 'unsupported' },
+        { id: 'screenshots', status: 'unsupported' }
+      ]
+    }
+  }
   if (process.platform !== 'darwin') {
     return {
       platform: process.platform,

@@ -13,6 +13,7 @@ import {
 import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
 import { materializePluginGitTree, type PluginGitBytesRunner } from './plugin-git-tree'
+import { isMacAppStoreBuild } from '../../../shared/mac-app-store'
 
 const PLUGIN_GIT_TIMEOUT_MS = 120_000
 // Why headroom over the tree cap: a depth-1 pack of incompressible files carries per-object overhead.
@@ -178,6 +179,11 @@ export async function checkoutPluginGitSource(input: {
   workingDirectory: string
   maxDownloadBytes?: number
 }): Promise<string> {
+  if (isMacAppStoreBuild) {
+    throw new Error(
+      'This Mac App Store edition receives extensions only through App Store updates.'
+    )
+  }
   await mkdir(input.destination, { recursive: true })
   if ((await readdir(input.destination)).length > 0) {
     throw new Error('plugin Git destination must be empty')

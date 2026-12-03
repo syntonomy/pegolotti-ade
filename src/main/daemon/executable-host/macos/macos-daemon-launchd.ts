@@ -134,6 +134,7 @@ export async function launchMacDaemonFromStableBundle(
   // GUI login-session watching excludes serve mode.
   if (
     process.platform !== 'darwin' ||
+    process.mas ||
     !options.macosLoginSessionWatch ||
     !getAppEnvironment().isPackaged()
   ) {

@@ -1,4 +1,19 @@
+import { isMacAppStoreBuild } from '../../shared/mac-app-store'
+import { RuntimeClientError } from './runtime-client-error'
+
+export function assertComputerControlAvailable(): void {
+  if (isMacAppStoreBuild || process.mas) {
+    throw new RuntimeClientError(
+      'unsupported_capability',
+      computerProviderUnavailableMessage(process.platform)
+    )
+  }
+}
+
 export function computerProviderUnavailableMessage(platform: NodeJS.Platform): string {
+  if (isMacAppStoreBuild || process.mas) {
+    return 'Control of other applications is unavailable in the Mac App Store edition.'
+  }
   if (platform === 'darwin') {
     return [
       'computer-use has no native provider for darwin because Orca Computer Use.app was not found or this macOS version is unsupported.',

@@ -67,6 +67,9 @@ export function useFloatingTerminalCreateActions({
 
   const createFloatingTerminalTab = useCallback(
     (shellOverride?: string) => {
+      if (!ensureClientCreationActionAllowed(FLOATING_TERMINAL_WORKTREE_ID, 'terminal')) {
+        return
+      }
       const tabId = createBrowserUuid()
       createTab(FLOATING_TERMINAL_WORKTREE_ID, activeGroup?.id, shellOverride, { id: tabId })
       focusTerminalTabSurface(tabId)

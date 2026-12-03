@@ -1,4 +1,5 @@
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { isMacAppStoreBuild } from '../../../../shared/mac-app-store'
 import {
   loginShellEnvironmentRevision,
   resolveLoginShellEnvironment
@@ -62,13 +63,16 @@ export function structuredAgentBaseEnvironment(input: {
   platform?: NodeJS.Platform
 }): Record<string, string> {
   const platform = input.platform ?? process.platform
-  const base = input.policy.inheritAll
-    ? definedEnv(input.shellEnv)
-    : overlayEnvironmentVariables(
-        definedEnv(input.processEnv ?? process.env),
-        pickShellVariables(input.shellEnv, input.policy.names, platform),
-        platform
-      )
+  const base =
+    process.mas || isMacAppStoreBuild
+      ? definedEnv(process.env)
+      : input.policy.inheritAll
+        ? definedEnv(input.shellEnv)
+        : overlayEnvironmentVariables(
+            definedEnv(input.processEnv ?? process.env),
+            pickShellVariables(input.shellEnv, input.policy.names, platform),
+            platform
+          )
   // The user's per-agent overlay, applied later, owns any deliberate session values.
   stripInheritedAgentSessionEnv(base, { platform })
   return base
@@ -79,6 +83,9 @@ const SHELL_ENVIRONMENT_TTL_MS = 10_000
 
 /** Serve cached shell env immediately and refresh after TTL; Windows retains a loaded profile, retrying failures, and overlays saved installer PATH on reads. */
 export async function hostShellEnvironment(cachedOnly = false): Promise<NodeJS.ProcessEnv> {
+  if (process.mas || isMacAppStoreBuild) {
+    return { ...process.env }
+  }
   const windows = process.platform === 'win32'
   const env = await resolveLoginShellEnvironment({
     cachedOnly,
@@ -109,6 +116,9 @@ export function hostShellEnvironmentRevision(): number {
 
 /** After a missing-program lookup, await a capture (Windows: saved PATH read) started no earlier than askedAt; the shell timeout bounds it. */
 export async function refreshHostAgentBaseEnvironmentAfterMiss(askedAt: number): Promise<void> {
+  if (process.mas || isMacAppStoreBuild) {
+    return
+  }
   await (
     process.platform === 'win32'
       ? readPersistedWindowsPathSegmentsAsync({ forceRefresh: true, startedAfter: askedAt })
@@ -134,6 +144,9 @@ export async function captureHostShellEnvironment<T>(
   beforeCapture?: () => Promise<T>,
   startedAfter?: number
 ): Promise<T | undefined> {
+  if (process.mas || isMacAppStoreBuild) {
+    return beforeCapture?.()
+  }
   const cachedShell = resolveLoginShellEnvironment({ cachedOnly: true })
   const cachedPath = cachedPersistedWindowsPathSegments()
   const comparisons = [...servingEnvironmentCaptures].map((capture) => ({
@@ -209,7 +222,8 @@ export function createStructuredAgentEnvironmentResolvers(
   bindCatalogSources: (agents: readonly string[]) => () => void
 } {
   // Start capture with the runtime so the first chat rarely waits for the shell profile.
-  const injected = sources.resolveEnvironment?.()
+  const appStore = process.mas || isMacAppStoreBuild
+  const injected = appStore ? Promise.resolve({ ...process.env }) : sources.resolveEnvironment?.()
   const shellEnvironment = injected ? () => injected : hostShellEnvironment
   if (!injected && sources.prewarm !== false) {
     void hostShellEnvironment().catch(() => {})
@@ -266,11 +280,13 @@ export function createStructuredAgentEnvironmentResolvers(
     },
     resolveBaseEnvironment: resolveBase,
     resolveAgentEnvironment: async (agent, cachedOnly) =>
-      overlayEnvironmentVariables(
-        await resolveBase(cachedOnly),
-        sources.resolveAgentLaunchEnv?.(agent),
-        process.platform
-      )
+      appStore
+        ? resolveBase(cachedOnly)
+        : overlayEnvironmentVariables(
+            await resolveBase(cachedOnly),
+            sources.resolveAgentLaunchEnv?.(agent),
+            process.platform
+          )
   }
 }
 

@@ -15,6 +15,7 @@ import type { CmdJQuickActionAvailability, CmdJQuickActionContext } from './quic
 import {
   getCurrentWorkspaceActionAvailability,
   getBrowserWorkspaceActionAvailability,
+  getTerminalWorkspaceActionAvailability,
   getWorkspaceScopedActionAvailability
 } from './quick-action-context'
 import { translate } from '@/i18n/i18n'
@@ -68,6 +69,16 @@ export async function runWorkspaceAction(
   }
   await run(ctx.activeGroupId)
   return { status: 'ok' }
+}
+
+async function runTerminalWorkspaceAction(
+  ctx: CmdJQuickActionContext
+): Promise<CmdJQuickActionRunResult> {
+  const availability = getTerminalWorkspaceActionAvailability(ctx)
+  if (!availability.available) {
+    return { status: 'unavailable', reason: availability.reason }
+  }
+  return runWorkspaceAction(ctx, ctx.openNewTerminalTab)
 }
 
 export async function runBrowserWorkspaceAction(
@@ -198,8 +209,8 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       translate('auto.components.cmd.j.quick.actions.verbs.newShell', 'new shell'),
       translate('auto.components.cmd.j.quick.actions.verbs.terminalTab', 'terminal tab')
     ],
-    isAvailable: workspaceActionAvailability,
-    run: (ctx) => runWorkspaceAction(ctx, ctx.openNewTerminalTab)
+    isAvailable: getTerminalWorkspaceActionAvailability,
+    run: runTerminalWorkspaceAction
   },
   ...getNativeChatSplitQuickActions(),
   {
