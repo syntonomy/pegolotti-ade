@@ -288,7 +288,11 @@ module.exports = {
     ...(desktopVersion ? { version: desktopVersion } : {})
   },
   directories: {
-    buildResources: 'resources/build'
+    buildResources: 'resources/build',
+    output:
+      process.platform === 'darwin' && distributionChannel === 'direct'
+        ? '.build/pegolotti-macos-direct.noindex'
+        : undefined
   },
   files: [
     '!**/.vscode/*',
