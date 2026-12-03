@@ -1,7 +1,7 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiChatDraft } from '../../shared/pegolotti-chat-draft'
 import { prepareConditionsAssistant } from './pegolotti-assistant-provisioning'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 export async function prepareCommercialConditionsAssistant(
   profileId: string,
@@ -10,18 +10,18 @@ export async function prepareCommercialConditionsAssistant(
   amendment = false
 ) {
   const service = getPegolottiServiceForProfile(profileId)
-  const assertCurrent = () => {
+  const assertCurrent = async () => {
     if (
       getPegolottiServiceForProfile(profileId) !== service ||
       !service.liveSupplierIds().includes(supplierId) ||
-      service.declaredCommercialConditions.read(supplierId).revision !== revision
+      (await service.declaredCommercialConditions.read(supplierId)).revision !== revision
     ) {
       throw new Error('Le fournisseur, la déclaration ou le profil a changé.')
     }
   }
-  assertCurrent()
+  await assertCurrent()
   const bot = await prepareConditionsAssistant(profileId)
-  assertCurrent()
+  await assertCurrent()
   if (bot.paused || bot.agent !== 'codex' || bot.permissionMode !== 'ask') {
     throw new Error('L’Agent Conditions doit être disponible avec sa configuration Codex.')
   }

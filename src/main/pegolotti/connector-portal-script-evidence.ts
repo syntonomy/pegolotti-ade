@@ -124,6 +124,7 @@ function requestMethod(value: string | undefined): ConnectorPortalScriptRoute['m
     case 'HEAD':
     case 'OPTIONS':
       return method
+    case undefined:
     default:
       return 'UNKNOWN'
   }

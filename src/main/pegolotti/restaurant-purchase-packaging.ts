@@ -2,7 +2,7 @@ import type { PegolottiOrderLine } from '../../shared/pegolotti'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type { PegolottiStoreUnit } from '../../shared/pegolotti-restaurant-store'
 import { foldCatalogueText } from './supplier-catalogue'
-import { packagingEvidence } from './supplier-document-prices'
+import { packagingEvidence } from './supplier-document-price-evidence'
 
 const measureFactors = {
   kg: ['kg', 1],

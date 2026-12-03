@@ -22,6 +22,7 @@ import {
 } from './PegolottiSupplierOverview'
 import { PegolottiSupplierWorkSection } from './PegolottiSupplierWorkSection'
 import { PegolottiBusinessWorkspace } from './pegolotti-business-workspace'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type SupplierAction = 'sync' | 'agent' | 'connect' | 'checkConnection' | 'importInvoices'
 
@@ -58,6 +59,7 @@ export function PegolottiSupplierCard({
   onOpenChat?: () => void
   onOpenAgent?: () => Promise<void>
 }): React.JSX.Element {
+  const t = useTranslate()
   const [tab, setTab] = useState(
     openConditions ? 'conditions' : openImports ? 'imports' : 'overview'
   )
@@ -80,15 +82,39 @@ export function PegolottiSupplierCard({
   const collectionError =
     supplier.error && supplier.error !== supplier.connectionError ? supplier.error : undefined
   const tabs = [
-    { value: 'overview', label: 'Aperçu', available: true },
-    { value: 'catalogue', label: 'Catalogue', available: hasCatalogue },
-    { value: 'orders', label: 'Commandes', available: Boolean(supplierId) },
-    { value: 'invoices', label: 'Factures', available: Boolean(supplierId) },
-    { value: 'imports', label: 'Imports', available: active },
-    { value: 'conditions', label: 'Conditions', available: active },
+    {
+      value: 'overview',
+      label: t('pegolotti.suppliers.f4e41074bed2', 'Preview'),
+      available: true
+    },
+    {
+      value: 'catalogue',
+      label: t('pegolotti.suppliers.573311e313a4', 'Catalogue'),
+      available: hasCatalogue
+    },
+    {
+      value: 'orders',
+      label: t('pegolotti.suppliers.3cfde4e64c78', 'Orders'),
+      available: Boolean(supplierId)
+    },
+    {
+      value: 'invoices',
+      label: t('pegolotti.suppliers.c52d21fa9178', 'Invoices'),
+      available: Boolean(supplierId)
+    },
+    {
+      value: 'imports',
+      label: t('pegolotti.suppliers.6129fdda1678', 'Imports'),
+      available: active
+    },
+    {
+      value: 'conditions',
+      label: t('pegolotti.suppliers.d522dc65b47f', 'Terms'),
+      available: active
+    },
     {
       value: 'settings',
-      label: 'Paramètres',
+      label: t('pegolotti.suppliers.5ea38511dacd', 'Settings'),
       available: active && Boolean(connector || expertMode)
     }
   ].filter(({ available }) => available)
@@ -125,17 +151,17 @@ export function PegolottiSupplierCard({
         ) : (
           <Badge variant="outline">
             {archived
-              ? 'Retiré'
+              ? t('pegolotti.suppliers.eb930ee556a4', 'Removed')
               : supplier.invoiceImport === 'manual'
-                ? 'Import manuel'
-                : 'Portail indisponible'}
+                ? t('pegolotti.suppliers.b45589c0180a', 'Manual import')
+                : t('pegolotti.suppliers.2c25886d83e2', 'Portal unavailable')}
           </Badge>
         )}
       </CardHeader>
       <Tabs value={selected} onValueChange={setTab} className="min-w-0 gap-0">
         <TabsList
           variant="line"
-          aria-label="Fiche du fournisseur"
+          aria-label={t('pegolotti.suppliers.a2462e30bc39', 'Supplier sheet')}
           className="h-auto w-full flex-row! flex-wrap justify-start gap-x-2 gap-y-0 border-b border-border px-4 py-0 @md/pego:px-5"
         >
           {tabs.map(({ value, label }) => (
@@ -163,7 +189,7 @@ export function PegolottiSupplierCard({
                 variant="outline"
                 onClick={() => workspace.openSupplierWorld({ supplierId, name })}
               >
-                <Box aria-hidden="true" /> Vue 3D
+                <Box aria-hidden="true" /> {t('pegolotti.suppliers.accef4ef4e9f', '3D view')}
               </Button>
             )}
             {active && onOpenChat && api?.prepareSuppliersAssistant && (
@@ -211,13 +237,17 @@ export function PegolottiSupplierCard({
           <>
             <TabsContent value="imports" className={panelClass}>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="font-semibold">Imports et relevés</h3>
+                <h3 className="font-semibold">
+                  {t('pegolotti.suppliers.17d48847c2bd', 'Imports and collections')}
+                </h3>
                 <div className="flex flex-wrap items-center gap-2 empty:hidden">
                   {invoiceImport}
                   {(connection === 'connected' || collecting) && (
                     <Button size="sm" disabled={syncDisabled} onClick={onSync}>
                       {collecting ? <LoadingSpinner /> : <RefreshCw aria-hidden="true" />}
-                      {collecting ? 'Relevé en cours…' : 'Lancer un relevé'}
+                      {collecting
+                        ? t('pegolotti.suppliers.cf099851afa0', 'Collecting…')
+                        : t('pegolotti.suppliers.a73854fe6930', 'Start a collection')}
                     </Button>
                   )}
                 </div>
@@ -241,7 +271,7 @@ export function PegolottiSupplierCard({
                       aria-hidden="true"
                       className="size-4 text-muted-foreground group-data-[state=open]:rotate-90"
                     />
-                    Cadence des téléchargements PDF
+                    {t('pegolotti.suppliers.789c70927cea', 'PDF download frequency')}
                   </CollapsibleTrigger>
                   <CollapsibleContent className="px-3 pb-3">
                     <SupplierInvoiceCadence
@@ -262,13 +292,17 @@ export function PegolottiSupplierCard({
             <TabsContent value="settings" className={panelClass}>
               {connector && (
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
-                  <dt className="font-medium">Photos du catalogue</dt>
+                  <dt className="font-medium">
+                    {t('pegolotti.suppliers.29329eb6a62c', 'Catalogue photos')}
+                  </dt>
                   <dd className="text-muted-foreground">
                     {connector.photos === 'published'
-                      ? 'Selon les fiches publiées'
-                      : 'Indisponibles'}
+                      ? t('pegolotti.suppliers.27816c2f3c31', 'According to published sheets')
+                      : t('pegolotti.suppliers.0d2e88a81dc4', 'Unavailable')}
                   </dd>
-                  <dt className="font-medium">Panier fournisseur</dt>
+                  <dt className="font-medium">
+                    {t('pegolotti.suppliers.e9979ec12b8a', 'Supplier cart')}
+                  </dt>
                   <dd className="text-muted-foreground">
                     {
                       {
@@ -280,7 +314,9 @@ export function PegolottiSupplierCard({
                   </dd>
                   {supplier.portalPreview && (
                     <>
-                      <dt className="font-medium">Portail en direct</dt>
+                      <dt className="font-medium">
+                        {t('pegolotti.suppliers.20d8f5d42815', 'Live portal')}
+                      </dt>
                       <dd className="text-muted-foreground">
                         {
                           {
@@ -299,7 +335,7 @@ export function PegolottiSupplierCard({
                 {connectorLifecycle}
                 {onOpenAgent && (
                   <PegolottiChatButton
-                    label="Ouvrir l’Agent Veille"
+                    label={t('pegolotti.suppliers.5057c2591584', 'Open Monitoring Agent')}
                     disabled={Boolean(pending)}
                     pending={pending === 'agent'}
                     onClick={() => void onOpenAgent()}

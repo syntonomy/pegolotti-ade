@@ -1,5 +1,7 @@
+import { pegolottiMaintenanceDeliveryProof } from './pegolotti-maintenance-delivery-proof'
+import type { MaintenanceContext } from './pegolotti-maintenance-operations'
+import { translateMain } from '../i18n/main-i18n'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import type { PegolottiLog, PegolottiMaintenanceCoordinator } from '../../shared/pegolotti-logs'
 import {
   pegolottiBuildSourceRef,
   type PegolottiSignedReleaseInstall
@@ -24,23 +26,15 @@ import {
   sameSignedReleaseSource,
   sameVerifiedSignedInstall
 } from '../pegolotti/maintenance-signed-install-target'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 export function registerPegolottiMaintenanceReleaseIpc(
   requireExpert: (event: IpcMainInvokeEvent) => void,
-  incidentContext: (
-    event: IpcMainInvokeEvent,
-    id: unknown
-  ) => {
-    incident: PegolottiLog
-    coordinator: PegolottiMaintenanceCoordinator
-    profileId: string
-    logs: PegolottiLogStore
-  },
+  incidentContext: (event: IpcMainInvokeEvent, id: unknown) => Promise<MaintenanceContext>,
   requireRuntime: () => OrcaRuntimeService,
   validator: PegolottiCandidateValidation,
   requireMainWindow: (event: IpcMainInvokeEvent) => void,
@@ -64,7 +58,10 @@ export function registerPegolottiMaintenanceReleaseIpc(
     if (expectedTarget !== undefined && !(expectedInstall || expectedSource)) {
       return { status: 'refused', reason: 'source-changed' }
     }
-    const { incident, coordinator, profileId, logs } = incidentContext(event, id)
+    const context = await incidentContext(event, id)
+    context.assertCurrent()
+    requireExpert(event)
+    const { incident, coordinator, profileId, delivery } = context
     const runtime = requireRuntime()
     const publisher = readPegolottiReleasePublisher()
     if (!publisher) {
@@ -78,20 +75,20 @@ export function registerPegolottiMaintenanceReleaseIpc(
     const scope = worker
       ? { profileId, incidentId: incident.id, taskId: worker.taskId, dispatchId: worker.dispatchId }
       : null
-    const journal = logs.maintenanceDelivery
-    const matchesTarget = (allowAuthorizedLaunch: boolean): boolean => {
+    const journal = delivery.journal
+    const matchesTarget = async (allowAuthorizedLaunch: boolean): Promise<boolean> => {
       if (!scope) {
         return false
       }
       if (expectedInstall) {
         return sameVerifiedSignedInstall(
           expectedInstall,
-          readVerifiedSignedInstall(journal, scope, allowAuthorizedLaunch)
+          await readVerifiedSignedInstall(journal, scope, allowAuthorizedLaunch)
         )
       }
       return (
         !expectedSource ||
-        sameSignedReleaseSource(expectedSource, readSignedReleaseSource(journal, scope))
+        sameSignedReleaseSource(expectedSource, await readSignedReleaseSource(journal, scope))
       )
     }
     const isCurrent = (): boolean => {
@@ -100,7 +97,7 @@ export function registerPegolottiMaintenanceReleaseIpc(
         state.isQuitting ||
         state.activeOrcaProfile?.profile.id !== profileId ||
         state.store?.getSettings().pegolottiExpertMode !== true ||
-        logs.maintenance().coordinator?.runId !== coordinator.runId
+        !context.isCurrent()
       ) {
         return false
       }
@@ -111,14 +108,13 @@ export function registerPegolottiMaintenanceReleaseIpc(
         current.taskId === worker.taskId &&
         current.runId === coordinator.runId &&
         current.status === 'completed' &&
-        current.workerState === 'succeeded' &&
-        matchesTarget(true)
+        current.workerState === 'succeeded'
       )
     }
     if (
       !scope ||
       !isCurrent() ||
-      !matchesTarget(false) ||
+      !(await matchesTarget(false)) ||
       readPegolottiConnectorRepairTask(runtime, coordinator, incident)
     ) {
       return { status: 'refused', reason: 'source-changed' }
@@ -128,10 +124,16 @@ export function registerPegolottiMaintenanceReleaseIpc(
       return { status: 'refused', reason: 'source-changed' }
     }
     const picked = await dialog.showOpenDialog(window, {
-      title: 'Choisir le dossier de la version signée',
+      title: translateMain(
+        'pegolotti.startup.pegolotti.maintenance.release.ipc.9ac26b41a0',
+        'Choose the signed version folder'
+      ),
       properties: ['openDirectory']
     })
     const directory = picked.filePaths[0]
+    if (!isCurrent()) {
+      return { status: 'refused', reason: 'source-changed' }
+    }
     if (picked.canceled || !directory) {
       return { status: 'cancelled' }
     }
@@ -144,7 +146,11 @@ export function registerPegolottiMaintenanceReleaseIpc(
       journal,
       isCurrent
     })
-    if (result.status !== 'desktop-source-reviewed' || !isCurrent() || !matchesTarget(false)) {
+    if (
+      result.status !== 'desktop-source-reviewed' ||
+      !isCurrent() ||
+      !(await matchesTarget(false))
+    ) {
       return { status: 'refused', reason: 'source-changed' }
     }
     const incidentCommit = pegolottiBuildSourceRef(incident.build)
@@ -183,9 +189,15 @@ export function registerPegolottiMaintenanceReleaseIpc(
             error instanceof Error
               ? error.message.replace(
                   /^[A-Z]+:[^\n]*$/,
-                  'Le dossier de mise à jour est indisponible.'
+                  translateMain(
+                    'pegolotti.startup.maintenanceInstall.folderUnavailable',
+                    'The update folder is unavailable.'
+                  )
                 )
-              : 'L’installation n’a pas pu démarrer.'
+              : translateMain(
+                  'pegolotti.startup.maintenanceInstall.startFailed',
+                  'The installation could not start.'
+                )
         }
       }
     }
@@ -201,7 +213,7 @@ export function registerPegolottiMaintenanceReleaseIpc(
     })
     if (imported.status === 'recorded') {
       publishPegolottiLogs(profileId)
-      const installation = expectedSource ? readVerifiedSignedInstall(journal, scope) : null
+      const installation = expectedSource ? await readVerifiedSignedInstall(journal, scope) : null
       if (installation) {
         return { ...imported, installation }
       }
@@ -216,10 +228,23 @@ export function registerPegolottiMaintenanceReleaseIpc(
   )
   ipcMain.handle('pegolotti:reportReleaseStartup', async (event, expectedProfile: unknown) => {
     requireMainWindow(event)
-    const profileId = state.activeOrcaProfile?.profile.id
+    const profile = state.activeOrcaProfile
+    const profileId = profile?.profile.id
     const runtime = state.runtime
-    const isCurrent = () =>
-      state.runtime === runtime && state.activeOrcaProfile?.profile.id === profileId
+    const isCurrent = () => {
+      try {
+        requireMainWindow(event)
+        return (
+          state.runtime === runtime &&
+          state.activeOrcaProfile === profile &&
+          !state.isQuitting &&
+          !event.sender.isDestroyed() &&
+          !event.sender.isCrashed()
+        )
+      } catch {
+        return false
+      }
+    }
     if (
       !profileId ||
       profileId !== expectedProfile ||
@@ -230,7 +255,8 @@ export function registerPegolottiMaintenanceReleaseIpc(
     ) {
       return
     }
-    if (await observePegolottiInstallStartup(getLogs().maintenanceDelivery, profileId, isCurrent)) {
+    const delivery = pegolottiMaintenanceDeliveryProof(getLogs(), isCurrent)
+    if (await observePegolottiInstallStartup(delivery.journal, profileId, isCurrent)) {
       publishPegolottiLogs(profileId)
     }
   })

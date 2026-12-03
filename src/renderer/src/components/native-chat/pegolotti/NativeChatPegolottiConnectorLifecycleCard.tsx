@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useAppStore } from '@/store'
 import { useState } from 'react'
 import type { PegolottiConnectorLifecycleChatCard } from '../../../../../shared/pegolotti-connector-lifecycle-chat'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Api = Parameters<typeof PegolottiConnectorLifecycle>[0]['api']
 
@@ -14,6 +15,7 @@ export function NativeChatPegolottiConnectorLifecycleCard({
   result: PegolottiConnectorLifecycleChatCard
   api: Api
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const visible = useAppStore(
     ({ activeOrcaProfileId, orcaProfileSwitching }) =>
       !orcaProfileSwitching && activeOrcaProfileId === result.profileId
@@ -31,7 +33,9 @@ export function NativeChatPegolottiConnectorLifecycleCard({
         <h2 className="text-sm font-semibold wrap-anywhere">{result.supplierName}</h2>
         {outcome ? (
           <p role="status" className="text-sm">
-            {outcome === 'archived' ? 'Connecteur archivé.' : 'Version précédente rétablie.'}
+            {outcome === 'archived'
+              ? t('pegolotti.connectors.fe09452509cb', 'Connector archived.')
+              : t('pegolotti.connectors.d476c9010588', 'Previous version restored.')}
           </p>
         ) : canOpen ? (
           <PegolottiConnectorLifecycle
@@ -47,7 +51,10 @@ export function NativeChatPegolottiConnectorLifecycleCard({
           />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Le retour à une version précédente est disponible en mode Expert.
+            {t(
+              'pegolotti.connectors.324f5dfd0b7d',
+              'Restoring a previous version is available in Expert mode.'
+            )}
           </p>
         )}
       </CardContent>

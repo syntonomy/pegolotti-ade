@@ -15,7 +15,7 @@ export function usePegolottiDiscoveryUnread(enabled: boolean): number {
     let active = true
     let last = 0
     const load = () => {
-      const sequence = ++last
+      const sequence = (last += 1)
       void api.inbox(profileId).then(
         ({ unreadCount }) => {
           if (active && sequence === last) {

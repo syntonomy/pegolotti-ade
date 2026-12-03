@@ -19,6 +19,7 @@ import type {
   PegolottiCatalogueFilters,
   PegolottiCataloguePage
 } from '../../../../shared/pegolotti-catalogue'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type PegolottiCatalogueView = 'list' | 'gallery'
 
@@ -91,6 +92,7 @@ export function PegolottiCatalogueToolbar({
   onViewChange: (view: PegolottiCatalogueView) => void
   onShowAll?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-3">
       <ToggleGroup
@@ -98,7 +100,7 @@ export function PegolottiCatalogueToolbar({
         variant="outline"
         size="sm"
         className="w-fit max-w-full flex-wrap"
-        aria-label="Produits du catalogue"
+        aria-label={t('pegolotti.catalogue.f908f6f196fb', 'Catalogue products')}
         value={filters.promotionHistory ? 'history' : filters.promotionOnly ? 'promotions' : 'all'}
         onValueChange={(value) => {
           if (value === 'all' || value === 'promotions' || value === 'history') {
@@ -114,19 +116,19 @@ export function PegolottiCatalogueToolbar({
           value="all"
           className="data-[state=on]:bg-foreground data-[state=on]:text-background"
         >
-          Tous les produits
+          {t('pegolotti.catalogue.71574e3ed9b9', 'All products')}
         </ToggleGroupItem>
         <ToggleGroupItem
           value="promotions"
           className="data-[state=on]:bg-foreground data-[state=on]:text-background"
         >
-          Promotions
+          {t('pegolotti.catalogue.81939c934b7c', 'Promotions')}
         </ToggleGroupItem>
         <ToggleGroupItem
           value="history"
           className="data-[state=on]:bg-foreground data-[state=on]:text-background"
         >
-          Historique des promotions
+          {t('pegolotti.catalogue.8acbcb611eb6', 'Promotion history')}
         </ToggleGroupItem>
       </ToggleGroup>
       <div className="flex flex-wrap gap-2">
@@ -134,7 +136,7 @@ export function PegolottiCatalogueToolbar({
           value={supplier}
           onValueChange={(value) => isPegolottiLiveSupplierId(value) && chooseSupplier(value)}
         >
-          <SelectTrigger aria-label="Fournisseur du catalogue">
+          <SelectTrigger aria-label={t('pegolotti.catalogue.cc1dc2325649', 'Catalogue supplier')}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper">
@@ -152,8 +154,8 @@ export function PegolottiCatalogueToolbar({
           />
           <Input
             type="search"
-            aria-label="Rechercher un produit"
-            placeholder="Produit, référence ou catégorie"
+            aria-label={t('pegolotti.catalogue.eee0ddb39e77', 'Search for a product')}
+            placeholder={t('pegolotti.catalogue.6e1dd7126088', 'Product, reference or category')}
             value={query}
             maxLength={200}
             className="pl-9"
@@ -162,13 +164,13 @@ export function PegolottiCatalogueToolbar({
         </div>
         {onShowAll && (
           <Button variant="outline" onClick={onShowAll}>
-            Voir tout le catalogue
+            {t('pegolotti.catalogue.609385628a6c', 'View entire catalogue')}
           </Button>
         )}
         <ToggleGroup
           type="single"
           value={view}
-          aria-label="Présentation du catalogue"
+          aria-label={t('pegolotti.catalogue.298853a28d10', 'Catalogue presentation')}
           variant="outline"
           onValueChange={(value) => {
             if (value === 'list' || value === 'gallery') {
@@ -177,10 +179,10 @@ export function PegolottiCatalogueToolbar({
           }}
         >
           <ToggleGroupItem value="list">
-            <List aria-hidden="true" /> Liste
+            <List aria-hidden="true" /> {t('pegolotti.catalogue.da444b874510', 'List')}
           </ToggleGroupItem>
           <ToggleGroupItem value="gallery">
-            <LayoutGrid aria-hidden="true" /> Galerie
+            <LayoutGrid aria-hidden="true" /> {t('pegolotti.catalogue.4d464a2f081a', 'Gallery')}
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
@@ -188,7 +190,7 @@ export function PegolottiCatalogueToolbar({
         <div className="flex flex-wrap items-center gap-2">
           {(facets.categories.length > 0 || filters.category) && (
             <CatalogueFacet
-              label="Catégorie"
+              label={t('pegolotti.catalogue.0d9a581636f8', 'Category')}
               all="Toutes les catégories"
               values={facets.categories}
               value={filters.category}
@@ -197,7 +199,7 @@ export function PegolottiCatalogueToolbar({
           )}
           {(facets.brands.length > 0 || filters.brand) && (
             <CatalogueFacet
-              label="Marque"
+              label={t('pegolotti.catalogue.310d13faa370', 'Brand')}
               all="Toutes les marques"
               values={facets.brands}
               value={filters.brand}
@@ -214,14 +216,22 @@ export function PegolottiCatalogueToolbar({
               })
             }
           >
-            <SelectTrigger aria-label="Disponibilité">
+            <SelectTrigger aria-label={t('pegolotti.catalogue.345a36b01c37', 'Availability')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Toutes les disponibilités</SelectItem>
-              <SelectItem value="available">Disponibles</SelectItem>
-              <SelectItem value="unavailable">Indisponibles</SelectItem>
-              <SelectItem value="unknown">Disponibilité inconnue</SelectItem>
+              <SelectItem value="all">
+                {t('pegolotti.catalogue.9964428f68c0', 'All availability')}
+              </SelectItem>
+              <SelectItem value="available">
+                {t('pegolotti.catalogue.70639a62c425', 'Available')}
+              </SelectItem>
+              <SelectItem value="unavailable">
+                {t('pegolotti.catalogue.8f73f2bf0b33', 'Unavailable')}
+              </SelectItem>
+              <SelectItem value="unknown">
+                {t('pegolotti.catalogue.459182a6134d', 'Unknown availability')}
+              </SelectItem>
             </SelectContent>
           </Select>
           <Select
@@ -230,7 +240,7 @@ export function PegolottiCatalogueToolbar({
               onFiltersChange({ ...filters, sort: value as PegolottiCatalogueFilters['sort'] })
             }
           >
-            <SelectTrigger aria-label="Trier les produits">
+            <SelectTrigger aria-label={t('pegolotti.catalogue.a51715733fa0', 'Sort products')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

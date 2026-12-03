@@ -4,6 +4,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import type { PegolottiPrice } from '../../../../shared/pegolotti'
 import { PegolottiRecords } from './PegolottiRecords'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 afterEach(cleanup)
 

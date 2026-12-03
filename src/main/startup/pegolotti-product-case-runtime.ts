@@ -20,14 +20,14 @@ import type { SupplierOrderCatalogueCaseResult } from '../pegolotti/supplier-ord
 import {
   OrderCatalogueProposalRefused,
   validateOrderCatalogueProposalOffers
-} from '../pegolotti/supplier-order-catalogue-proposal-evidence'
+} from '../pegolotti/order-catalogue-publication-refusal'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import {
   pegolottiCodexProductCaseTool,
   type PegolottiProductCaseConclusionHandler
 } from './pegolotti-codex-product-case-tool'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import {
   publishPegolottiOrderCaseProgress,
   watchPegolottiProductReviewActivity
@@ -50,10 +50,7 @@ function createReview(
     isCurrentProfile: () => isCurrent(runtime, profileId),
     cases,
     host,
-    activeManagedSession: () =>
-      cases.ownsReviewSession(destination.botId, destination.workspaceId, destination.sessionId)
-        ? destination
-        : null,
+    activeManagedSession: () => destination,
     listBots: () => runtime.bots.list(),
     hasSupplier: (id) => service.liveSupplierIds().includes(id),
     readNativeSession: (id) => host.deps.store.getRecord(id),
@@ -65,7 +62,7 @@ function createReview(
 }
 
 export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
-  return pegolottiCodexProductCaseTool((origin) => {
+  return pegolottiCodexProductCaseTool(async (origin) => {
     const profileId = state.activeOrcaProfile?.profile.id
     const host = getStructuredAgentSessionHost()
     const bot = botOfHomeWorkspace(runtime.bots.list(), origin.workspaceId)
@@ -83,7 +80,11 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
     }
     const service = getPegolottiServiceForProfile(profileId)
     if (
-      !service.orderCatalogueCases.ownsReviewSession(bot.id, origin.workspaceId, origin.sessionId)
+      !(await service.orderCatalogueCases.ownsReviewSession(
+        bot.id,
+        origin.workspaceId,
+        origin.sessionId
+      ))
     ) {
       return undefined
     }
@@ -109,11 +110,11 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
       if (!chosen || !canRead(ref.supplierId)) {
         return { success: false, text: 'Ce dossier a changé ou son tour n’est plus actif.' }
       }
-      if (!review.recordPublicationAttempt(chosen.destination, call)) {
+      if (!(await review.recordPublicationAttempt(chosen.destination, call))) {
         return { success: false, text: 'Cette tentative de conclusion n’est plus disponible.' }
       }
-      const refuse = (refusal: OrderCatalogueProposalRefused['refusal']) => {
-        review.recordPublicationAttempt(chosen.destination, call, refusal)
+      const refuse = async (refusal: OrderCatalogueProposalRefused['refusal']) => {
+        await review.recordPublicationAttempt(chosen.destination, call, refusal)
         return { success: false as const, text: JSON.stringify(refusal) }
       }
       let result: SupplierOrderCatalogueCaseResult
@@ -133,10 +134,10 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
         if (refusal) {
           return refuse(refusal)
         }
-        const mayWrite = (id: PegolottiLiveSupplierId) =>
+        const mayWrite = async (id: PegolottiLiveSupplierId) =>
           !call.signal.aborted &&
           canRead(id) &&
-          service.orderCatalogueCases.isCurrentDelivery(ref, chosen.destination.operationId)
+          (await service.orderCatalogueCases.isCurrentDelivery(ref, chosen.destination.operationId))
         try {
           const saved = await savePegolottiProductProposal(
             {
@@ -144,15 +145,15 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
               chatId: origin.sessionId,
               items: runtime.botItems.store(),
               service,
-              canRead: mayWrite,
+              canRead: (id) => !call.signal.aborted && canRead(id),
               protectExistingProposal:
                 chosen.destination.retryOf !== undefined ||
                 chosen.evidence.previousWorkRevision !== null,
-              beforeProposalWrite: () => {
-                if (!mayWrite(ref.supplierId)) {
+              beforeProposalWrite: async () => {
+                if (!(await mayWrite(ref.supplierId))) {
                   throw new Error('Le tour ou ses autorisations ont changé.')
                 }
-                const current = service.orderCatalogueCases.read(ref)
+                const current = await service.orderCatalogueCases.read(ref)
                 if (current?.articleId !== articleId) {
                   throw new Error('L’article de ce dossier a changé.')
                 }
@@ -203,10 +204,10 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
         return Boolean(
           chosen &&
           canRead(ref.supplierId) &&
-          review.recordPublicationAttempt(chosen.destination, call, {
+          (await review.recordPublicationAttempt(chosen.destination, call, {
             kind: 'refused-before-publication',
             stage: 'invalid-conclusion-arguments'
-          })
+          }))
         )
       }
     }
@@ -221,7 +222,7 @@ export async function runPegolottiProductOrderCase(
   suppliers: readonly PegolottiLiveSupplierId[],
   retryAfter: string | null = null
 ): Promise<{ handled: boolean; more: boolean; retryAfter: string | null }> {
-  const publish = () => {
+  const publish = async () => {
     if (isCurrent(runtime, profileId)) {
       const current = runtime.bots.list().find(({ id }) => id === bot.id)
       const scope = current
@@ -229,12 +230,12 @@ export async function runPegolottiProductOrderCase(
         : []
       publishPegolottiOrderCaseProgress(
         profileId,
-        service.orderCatalogueCases.progress(bot.id, scope)
+        await service.orderCatalogueCases.progress(bot.id, scope)
       )
     }
   }
   if (!suppliers.length || !isCurrent(runtime, profileId)) {
-    publish()
+    await publish()
     return { handled: false, more: false, retryAfter: null }
   }
   const host = await requireStructuredHost(runtime)
@@ -243,15 +244,15 @@ export async function runPegolottiProductOrderCase(
   }
   const cases = service.orderCatalogueCases
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const sessionId = cases.latestReviewSession(bot.id, workspaceId) ?? randomUUID()
+  const sessionId = (await cases.latestReviewSession(bot.id, workspaceId)) ?? randomUUID()
   const initial = { botId: bot.id, workspaceId, sessionId }
   const initialReview = createReview(runtime, profileId, service, host, initial)
-  const reserved = initialReview.reserve(suppliers, initial)
+  const reserved = await initialReview.reserve(suppliers, initial)
   const retry =
     reserved.delivery || reserved.more
       ? null
       : await initialReview.reserveRetry(suppliers, initial, retryAfter)
-  publish()
+  await publish()
   const delivery = reserved.delivery ?? retry?.delivery
   if (!delivery || !isCurrent(runtime, profileId)) {
     return {
@@ -292,7 +293,7 @@ export async function runPegolottiProductOrderCase(
     watch.dispose()
   }
   const result = await review.settle(delivery.ref)
-  publish()
+  await publish()
   return {
     handled: true,
     more: result.kind === 'recorded' || result.kind === 'incomplete',

@@ -3,6 +3,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PegolottiProductProposalAction } from './PegolottiProductProposalAction'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const { profile, navigate } = vi.hoisted(() => ({
   profile: { activeOrcaProfileId: 'restaurant' },

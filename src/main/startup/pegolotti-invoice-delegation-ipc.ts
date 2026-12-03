@@ -77,7 +77,7 @@ export function publishPegolottiInvoiceDelegationRecorded(profileId: string): vo
 }
 
 export function registerPegolottiInvoiceDelegationIpc(serviceForProfile: ProfileService): void {
-  ipcMain.handle('pegolotti:nativeDelegationStatus', (event, input: unknown) => {
+  ipcMain.handle('pegolotti:nativeDelegationStatus', async (event, input: unknown) => {
     requirePegolottiMainWindow(event)
     const request = pegolottiNativeDelegationStatusRequest.parse(input)
     const profileId = requirePegolottiActiveProfile()
@@ -87,7 +87,7 @@ export function registerPegolottiInvoiceDelegationIpc(serviceForProfile: Profile
     }
     if (request.kind === 'invoice-delegation') {
       const scope = readDelegationScope(profileId, serviceForProfile)
-      const binding = scope?.service.invoiceDelegations.read(request)
+      const binding = await scope?.service.invoiceDelegations.read(request)
       if (
         !binding ||
         binding.senderSessionId !== request.senderSessionId ||
@@ -101,11 +101,11 @@ export function registerPegolottiInvoiceDelegationIpc(serviceForProfile: Profile
   })
   ipcMain.handle(
     'pegolotti:invoiceDelegationActivity',
-    (event): PegolottiInvoiceDelegationActivityUpdate => {
+    async (event): Promise<PegolottiInvoiceDelegationActivityUpdate> => {
       requirePegolottiMainWindow(event)
       const profileId = requirePegolottiActiveProfile()
       const scope = readDelegationScope(profileId, serviceForProfile)
-      const binding = scope?.service.invoiceDelegations.latest(profileId)
+      const binding = await scope?.service.invoiceDelegations.latest(profileId)
       const projection = binding && scope?.read(binding, true)
       if (!projection || !scope || !binding) {
         return { profileId, activity: null }
@@ -136,7 +136,7 @@ export function registerPegolottiInvoiceDelegationIpc(serviceForProfile: Profile
       requirePegolottiMainWindow(event)
       const request = pegolottiInvoiceDelegationLinkRequest.parse(input)
       const scope = readDelegationScope(request.profileId, serviceForProfile)
-      const binding = scope?.service.invoiceDelegations.read(request)
+      const binding = await scope?.service.invoiceDelegations.read(request)
       if (
         !scope ||
         !binding ||
@@ -166,7 +166,7 @@ export function registerPegolottiInvoiceDelegationIpc(serviceForProfile: Profile
       const items = (await Promise.all([...itemIds].map((id) => reads.item(id)))).flatMap((item) =>
         item ? [item] : []
       )
-      const currentBinding = scope.service.invoiceDelegations.read(request)
+      const currentBinding = await scope.service.invoiceDelegations.read(request)
       if (!currentBinding || currentBinding.operationId !== binding.operationId) {
         return null
       }

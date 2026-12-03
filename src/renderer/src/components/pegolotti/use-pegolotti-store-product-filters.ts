@@ -101,10 +101,12 @@ export function usePegolottiStoreProposalRevision(profileId: string | null): num
     let timer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = onBotsChanged(
       () => {
-        timer ??= setTimeout(() => {
-          timer = undefined
-          setRevision((value) => value + 1)
-        }, 250)
+        if (timer == null) {
+          timer = setTimeout(() => {
+            timer = undefined
+            setRevision((value) => value + 1)
+          }, 250)
+        }
       },
       LOCAL_EXECUTION_HOST_ID,
       { kinds: ['items'] }

@@ -5,7 +5,7 @@ import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue
 import { pegolottiStoreProductCard } from '../../shared/pegolotti-store-product-card'
 import { pegolottiLiveSupplierIdSchema as fournisseur } from '../../shared/pegolotti-supplier-id-schema'
 import type { PegolottiService } from '../pegolotti'
-import { normalizeSupplierGtin } from '../pegolotti/supplier-catalogue-gtins'
+import { normalizeSupplierGtin } from '../pegolotti/supplier-product-gtins'
 import {
   registerPegolottiProductManagementTools,
   type PegolottiProductManagementReadings,
@@ -80,13 +80,13 @@ export function registerPegolottiProductTools(
       inputSchema: { limite, decalage: z.number().int().min(0).max(100_000).optional() }
     },
     ({ limite: limit = 10, decalage: offset = 0 }) =>
-      read(undefined, (service) => {
+      read(undefined, async (service) => {
         const { restaurantStore } = service
         if (!restaurantStore) {
           throw new Error('Mon magasin est indisponible.')
         }
         const suppliers = (service.supplierDirectory?.() ?? []).map(({ id }) => id).filter(canRead)
-        const products = restaurantStore.productReview.articles(suppliers, offset, limit + 1)
+        const products = await restaurantStore.productReview.articles(suppliers, offset, limit + 1)
         return {
           fournisseursAutorises: suppliers,
           articles: products.slice(0, limit).map(({ id, name, unit }) => ({ id, name, unit })),
@@ -103,11 +103,11 @@ export function registerPegolottiProductTools(
       inputSchema: { recherche: recherche.optional(), limite }
     },
     ({ recherche: query, limite: limit = 10 }) =>
-      read(undefined, ({ restaurantStore }) => {
+      read(undefined, async ({ restaurantStore }) => {
         if (!restaurantStore) {
           throw new Error('Mon magasin est indisponible.')
         }
-        const products = restaurantStore.listProducts(query)
+        const products = await restaurantStore.listProducts(query)
         return {
           articles: products.slice(0, limit).map(({ id, name, unit }) => ({ id, name, unit })),
           listeTronquee: products.length > limit
@@ -125,11 +125,11 @@ export function registerPegolottiProductTools(
     ({ article, fournisseur: supplier }) =>
       read(
         supplier,
-        ({ restaurantStore }) => {
+        async ({ restaurantStore }) => {
           if (!restaurantStore) {
             throw new Error('Mon magasin est indisponible.')
           }
-          const details = restaurantStore.product(article)
+          const details = await restaurantStore.product(article)
           if (!details) {
             return { article: null }
           }
@@ -143,7 +143,9 @@ export function registerPegolottiProductTools(
               unit: details.product.unit
             },
             fournisseursAchetes: details.purchasedFrom?.filter(canRead) ?? [],
-            ...(scope?.productReview && { propositions: scope.productReview.pending(article) }),
+            ...(scope?.productReview && {
+              propositions: await scope.productReview.pending(article)
+            }),
             references: offers.slice(0, 12).map((link) => ({
               id: link.id,
               kind: link.kind,
@@ -173,11 +175,11 @@ export function registerPegolottiProductTools(
       }
     },
     ({ fournisseur: supplier, recherche: query, limite: limit = 10, decalage: offset = 0 }) =>
-      read(supplier, ({ commerce }) => {
+      read(supplier, async ({ commerce }) => {
         if (!commerce) {
           throw new Error('Le catalogue est indisponible.')
         }
-        const { state, products, total } = commerce.list(supplier, query, offset, limit)
+        const { state, products, total } = await commerce.list(supplier, query, offset, limit)
         return {
           fournisseur: supplier,
           couvertureCatalogue: state.status,

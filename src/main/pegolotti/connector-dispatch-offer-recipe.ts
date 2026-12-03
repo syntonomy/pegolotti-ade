@@ -8,7 +8,7 @@ export async function verifyConnectorDispatchOffers(
   firstProduct = 'rice-5',
   secondProduct = 'rice-10'
 ): Promise<void> {
-  const products = commerce.list(id, '', 0, 10).products
+  const products = (await commerce.list(id, '', 0, 10)).products
   const quotes = await commerce.readDispatchOffers(id, products, () => true)
   const full = quotes.find(({ product }) => product.id === firstProduct)
   assert(full)
@@ -30,7 +30,7 @@ export async function verifyConnectorDispatchOffers(
   assert.equal(unknown.availableOn, null)
   assert.equal(unknown.deliveryOn, null)
   assert.equal(unknown.validThrough, null)
-  const after = commerce.list(id, '', 0, 10).products
+  const after = (await commerce.list(id, '', 0, 10)).products
   assert.equal(after.find(({ id: productId }) => productId === firstProduct)?.amountCents, 2300)
   assert.equal(after.find(({ id: productId }) => productId === secondProduct)?.amountCents, 3900)
 }

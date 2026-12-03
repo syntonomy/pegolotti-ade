@@ -6,7 +6,7 @@ import {
   sessionBelongsToIssuer,
   sessionBelongsToProfile
 } from '../cloud-session/profile-cloud-session-identity'
-import { getCloudSharingService } from './profile-cloud-sharing'
+import { getCloudSharingServiceForSession } from './profile-cloud-sharing'
 
 export function getOrcaProfileAuthStatusFromProfile(
   active: ActiveOrcaProfileState,
@@ -16,8 +16,9 @@ export function getOrcaProfileAuthStatusFromProfile(
   const devAuthEnabled = isOrcaCloudDevAuthEnabled()
   const configured = configState.configured || devAuthEnabled
   const cloud = active.profile.cloud
-  const cloudSharing = getCloudSharingService(active, userDataPath)?.mode
-  if (!cloud) {
+  const session = cloud ? readCloudSession(active.profile.id, userDataPath) : null
+  const cloudSharing = getCloudSharingServiceForSession(active, session ?? undefined)?.mode
+  if (!cloud || !session) {
     return {
       activeProfileId: active.profile.id,
       configured,
@@ -28,7 +29,6 @@ export function getOrcaProfileAuthStatusFromProfile(
     }
   }
 
-  const session = readCloudSession(active.profile.id, userDataPath)
   if (!configured) {
     return {
       activeProfileId: active.profile.id,

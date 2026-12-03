@@ -21,8 +21,9 @@ import {
   openInvoiceBatch,
   openObservedWorldConversation,
   openProductReviewConversation,
-  worldActorStateLabels
+  getWorldActorStateLabels
 } from './world-role-activity'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type { PegolottiWorldScope } from './world-role-stations'
 
@@ -41,6 +42,8 @@ export default function PegolottiAgentWorld({
   scope?: PegolottiWorldScope
   conversation?: BotIdentity & { sessionId?: string }
 }): React.JSX.Element {
+  const t = useTranslate()
+  const worldActorStateLabels = getWorldActorStateLabels(t)
   const [section, setSection] = useState<HTMLElement | null>(null)
   const [visible, setVisible] = useState(false)
   const [started, setStarted] = useState(false)
@@ -57,17 +60,19 @@ export default function PegolottiAgentWorld({
     localSelection && localSelection.focusKey === focusKey
       ? localSelection.actorId
       : focusedActor?.id
+  const scopeRole = scope?.role
+  const scopeSupplierId = scope?.supplierId
   const participants = useMemo(
     () =>
-      scope?.role || scope?.supplierId
+      scopeRole || scopeSupplierId
         ? actors.filter(
             (entry) =>
-              (!scope.role || entry.station?.role === scope.role) &&
-              (!scope.supplierId ||
-                (entry.worksite?.supplierId ?? entry.homeSupplierId) === scope.supplierId)
+              (!scopeRole || entry.station?.role === scopeRole) &&
+              (!scopeSupplierId ||
+                (entry.worksite?.supplierId ?? entry.homeSupplierId) === scopeSupplierId)
           )
         : [],
-    [actors, scope?.role, scope?.supplierId]
+    [actors, scopeRole, scopeSupplierId]
   )
   const actor = scope
     ? (participants.find((entry) => entry.id === focusedActor?.id) ??
@@ -167,7 +172,9 @@ export default function PegolottiAgentWorld({
       // Keep the character selected so the user can retry.
     }
     if (current()) {
-      toast.error('La conversation de cet assistant n’a pas pu s’ouvrir.')
+      toast.error(
+        t('pegolotti.assistants.87a769167826', "This assistant's conversation could not be opened.")
+      )
     }
   }
 
@@ -202,17 +209,23 @@ export default function PegolottiAgentWorld({
     if (browser.openPage?.()) {
       onOpenWorkspace?.()
     } else {
-      toast.error('L’onglet de cet assistant n’est plus disponible.')
+      toast.error(
+        t('pegolotti.assistants.d781634c2a7c', "This assistant's tab is no longer available.")
+      )
     }
   }
 
   return (
-    <section ref={setSection} aria-label="Activité 3D" className="min-w-0 space-y-3">
+    <section
+      ref={setSection}
+      aria-label={t('pegolotti.assistants.ab54ca13a961', '3D activity')}
+      className="min-w-0 space-y-3"
+    >
       <header className="flex flex-wrap items-end gap-x-4 gap-y-2">
         {!contextual && (
           <div className="min-w-36 flex-1">
             <RecordSelect
-              label="Suivre dans la scène"
+              label={t('pegolotti.assistants.bf400cf54ef0', 'Track in scene')}
               value={actor?.id ?? overview}
               onChange={selectActor}
               options={[
@@ -250,7 +263,9 @@ export default function PegolottiAgentWorld({
         )}
       </Card>
       {contextual && started && !actor && (
-        <p className="text-sm text-muted-foreground">Aucun assistant dans cet espace.</p>
+        <p className="text-sm text-muted-foreground">
+          {t('pegolotti.assistants.304762678073', 'No assistants in this workspace.')}
+        </p>
       )}
       {actor && (
         <PegolottiWorldActorActivity

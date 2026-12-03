@@ -6,11 +6,6 @@ import type { SecretStore } from '../../shared/secure-storage/secret-store'
 import { WhatsAppAssistantChannel } from './whatsapp-assistant-channel'
 import { whatsAppAgentPlatform } from './whatsapp-agent-platform'
 
-vi.mock('node:timers/promises', async (original) => ({
-  ...(await original<typeof import('node:timers/promises')>()),
-  setTimeout: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-}))
-
 it('only admits the WhatsApp creator and does not resend a replayed update after restart', async () => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-11-22T12:00:00Z'))
@@ -26,7 +21,7 @@ it('only admits the WhatsApp creator and does not resend a replayed update after
   const answer = vi.fn<ConstructorParameters<typeof WhatsAppAssistantChannel>[2]>(
     async ({ sessionId, text, rememberSession }) => {
       if (!sessionId) {
-        rememberSession('private-session')
+        await rememberSession('private-session')
       }
       return `Réponse à ${text}`
     }
@@ -50,6 +45,8 @@ it('only admits the WhatsApp creator and does not resend a replayed update after
       next_offset: 1287
     })
   const outgoing: unknown[] = []
+  const firstSent = Promise.withResolvers<void>()
+  const secondSent = Promise.withResolvers<void>()
   const initial = vi
     .fn()
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -71,6 +68,12 @@ it('only admits the WhatsApp creator and does not resend a replayed update after
             : Response.json({ success: true })
         case '/agent/v1/messages':
           outgoing.push(body)
+          if (body.context.message_id === creator.id) {
+            firstSent.resolve()
+          }
+          if (body.context.message_id === next.id) {
+            secondSent.resolve()
+          }
           return Response.json({ messages: [{ id: 'wamid.reply' }] })
         default:
           throw new Error('Route inattendue')
@@ -84,14 +87,14 @@ it('only admits the WhatsApp creator and does not resend a replayed update after
     await vi.advanceTimersByTimeAsync(1)
     await expect(connection).resolves.toBe('listening')
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(answer).toHaveBeenCalledTimes(1)
+    await firstSent.promise
     expect(readFileSync(path, 'utf8')).not.toContain('fixture-key')
     first.stop()
-    second.start()
+    await second.start()
     await vi.advanceTimersByTimeAsync(5_000)
     expect(initial.mock.calls[0]).toEqual([null])
     expect(initial.mock.calls[1]).toEqual(['0'])
-    expect(answer).toHaveBeenCalledTimes(2)
+    await secondSent.promise
     expect(answer.mock.calls[1]?.[0]).toMatchObject({
       sessionId: 'private-session',
       text: 'Mes produits'
@@ -112,7 +115,7 @@ it('only admits the WhatsApp creator and does not resend a replayed update after
         context: { message_id: 'wamid.second' }
       }
     ])
-    expect(second.disconnect()).toBe('disconnected')
+    expect(await second.disconnect()).toBe('disconnected')
   } finally {
     first.stop()
     second.stop()

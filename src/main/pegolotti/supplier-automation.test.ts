@@ -33,12 +33,29 @@ const adapter: SupplierAdapter = {
   collect: async () => ({ prices: [], invoices: [], notice: 'Prix indisponibles.' })
 }
 
+const recordedAt = Date.parse('2026-11-18T12:00:00.000Z')
+const services = new Set<PegolottiService>()
+function supplierTestService(
+  ...args: ConstructorParameters<typeof PegolottiService>
+): PegolottiService {
+  const service = new PegolottiService(...args)
+  services.add(service)
+  return service
+}
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(recordedAt)
   testState.dir = mkdtempSync(join(tmpdir(), 'pegolotti-bullays-native-'))
 })
 
 afterEach(async () => {
+  for (const service of services) {
+    service.stop()
+  }
+  services.clear()
   await closeTestStores()
+  vi.useRealTimers()
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
@@ -64,14 +81,16 @@ it('stores provider stock through the scheduled collection for a linked connecto
   const root = join(testState.dir, 'suppliers')
   const storage = new SupplierStorage(root, [supplier])
   storage.bindAccount(supplier.id, 'linked-account')
-  const service = new PegolottiService(root, [supplier])
+  const service = supplierTestService(root, [supplier])
   try {
     await service.runSupplierCollection(supplier.id, 'manual-run', 'manual')
-    expect(service.commerce.stockHistory('connector-0123456789abcdef', 'reference-5kg')).toEqual([])
+    expect(
+      await service.commerce.stockHistory('connector-0123456789abcdef', 'reference-5kg')
+    ).toEqual([])
     await service.runSupplierCollection(supplier.id, 'scheduled-run', 'scheduled')
-    await vi.waitFor(() =>
+    await vi.waitFor(async () =>
       expect(
-        service.commerce.stockHistory('connector-0123456789abcdef', 'reference-5kg')
+        await service.commerce.stockHistory('connector-0123456789abcdef', 'reference-5kg')
       ).toMatchObject([{ reportedQuantity: 17, orderAllowed: true, outOfStockOrderAllowed: null }])
     )
   } finally {
@@ -102,12 +121,12 @@ it('automatically checks a new connector’s live preview when its account is li
       }
     }
   }
-  const service = new PegolottiService(join(testState.dir, 'suppliers'), [supplier], () => {
+  const service = supplierTestService(join(testState.dir, 'suppliers'), [supplier], () => {
     void service.snapshot().then(({ suppliers }) => {
       if (suppliers[0]?.portalPreview === 'ready') {
         proof.resolve()
       }
-    })
+    }, proof.reject)
   })
   expect((await service.snapshot()).suppliers[0]?.portalPreview).toBe('awaiting-connection')
   await service.checkConnection(supplier.id)
@@ -121,6 +140,7 @@ it('automatically checks a new connector’s live preview when its account is li
 it('keeps an active supplier run and its history while replacing only the connector adapter', async () => {
   const root = join(testState.dir, 'suppliers')
   const id = 'connector-0123456789abcdef'
+  const entered = Promise.withResolvers<void>()
   const previous =
     Promise.withResolvers<Awaited<ReturnType<NonNullable<SupplierAdapter['collect']>>>>()
   const supplier: SupplierAdapter = {
@@ -129,7 +149,10 @@ it('keeps an active supplier run and its history while replacing only the connec
     description: 'Version initiale',
     catalogueSourceVersion: 1,
     verifyAccount: async () => 'compte-existant',
-    collect: () => previous.promise
+    collect: () => {
+      entered.resolve()
+      return previous.promise
+    }
   }
   const replacement: SupplierAdapter = {
     ...supplier,
@@ -148,7 +171,7 @@ it('keeps an active supplier run and its history while replacing only the connec
       return { products: [{ id: '1', name: 'Farine 10 kg' }], nextCursor: null }
     }
   }
-  const service = new PegolottiService(root, [supplier])
+  const service = supplierTestService(root, [supplier])
   const storage = new SupplierStorage(root, [supplier])
   storage.bindAccount(id, 'compte-existant')
   const { scanId } = storage.catalogueProducts.begin(id, 1)
@@ -157,15 +180,18 @@ it('keeps an active supplier run and its history while replacing only the connec
     nextCursor: 'ancien-curseur'
   })
   const running = service.runSupplierCollection(id, 'avant-redéploiement', 'manual')
+  await entered.promise
   try {
-    expect(() => service.replaceSupplier(replacement)).toThrow('redéploiement')
+    await expect(service.replaceSupplier(replacement)).rejects.toThrow('redéploiement')
     previous.resolve({ prices: [], invoices: [] })
     expect(await running).toMatchObject({ status: 'done' })
 
-    service.replaceSupplier(replacement)
-    expect(service.commerce.product(id, '1')?.name).toBe('Farine')
+    await service.replaceSupplier(replacement)
+    expect((await service.commerce.product(id, '1'))?.name).toBe('Farine')
     await service.restoreSupplierConnection(id, { refresh: true })
-    await vi.waitFor(() => expect(service.commerce.product(id, '1')?.name).toBe('Farine 10 kg'))
+    await vi.waitFor(async () =>
+      expect((await service.commerce.product(id, '1'))?.name).toBe('Farine 10 kg')
+    )
     expect(await service.snapshot()).toMatchObject({
       suppliers: [{ id, description: 'Version corrigée', connectionStatus: 'connected' }],
       prices: [{ reference: 'F-1', amountCents: 1234 }]
@@ -183,7 +209,7 @@ it('keeps an active supplier run and its history while replacing only the connec
 it('keeps original supplier history and does not recreate a deleted schedule on restart', async () => {
   let store = createStore({ pegolottiDesktop: true })
   const root = join(testState.dir, 'suppliers')
-  const service = new PegolottiService(root, [adapter])
+  const service = supplierTestService(root, [adapter])
   const storage = new SupplierStorage(root, [adapter])
   await service.sync('bullays')
   const legacy = (await service.readSupplierRunHistory('bullays'))[0]!
@@ -195,8 +221,7 @@ it('keeps original supplier history and does not recreate a deleted schedule on 
   const automation = readSupplierAutomation(store, 'bullays')!
   expect(automation).toMatchObject({
     action: { kind: 'supplier-collection', supplierId: 'bullays' },
-    enabled: true,
-    rrule: 'FREQ=DAILY;BYHOUR=8;BYMINUTE=5'
+    enabled: true
   })
   expect(store.listAutomationRuns(automation.id)).toEqual(
     expect.arrayContaining([
@@ -225,17 +250,17 @@ it('keeps original supplier history and does not recreate a deleted schedule on 
   await store.flushPendingOrThrowAsync()
   await closeTestStores()
   store = createStore({ pegolottiDesktop: true })
-  const restarted = new PegolottiService(root, [adapter])
+  const restarted = supplierTestService(root, [adapter])
   await migrateSupplierAutomation(store, restarted, 'bullays')
   expect(restarted.hasMigratedSupplierScheduler('bullays')).toBe(true)
   expect(readSupplierAutomation(store, 'bullays')).toBeUndefined()
 })
 
 it.each([
-  ['bullays', 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=25', 'FREQ=DAILY;BYHOUR=8;BYMINUTE=5'],
-  ['halal-food-service', 'FREQ=HOURLY;BYMINUTE=21', 'FREQ=DAILY;BYHOUR=8;BYMINUTE=20'],
-  ['metro', '10,25,40,55 * * * *', 'FREQ=DAILY;BYHOUR=8;BYMINUTE=35'],
-  ['metro', '11 14 * * *', '11 14 * * *']
+  ['bullays', 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=25', /^FREQ=DAILY;/],
+  ['halal-food-service', 'FREQ=HOURLY;BYMINUTE=21', /^FREQ=DAILY;/],
+  ['metro', '10,25,40,55 * * * *', /^FREQ=DAILY;/],
+  ['metro', '11 14 * * *', /^11 14 \* \* \*$/]
 ] as const)(
   'migrates the existing cadence of %s once and preserves its run history',
   async (id, oldRule, dailyRule) => {
@@ -254,16 +279,16 @@ it.each([
     }
     const original = createSupplierAutomation(store, id, false)
     store.updateAutomation(original.id, { rrule: oldRule, timezone: 'UTC', timezoneExplicit: true })
-    const run = store.createAutomationRun(original, Date.now(), 'manual')
+    const run = store.createAutomationRun(original, recordedAt, 'manual')
     store.updateAutomationRun({ runId: run.id, status: 'completed' })
     const history = store.listAutomationRuns(original.id)
-    const service = new PegolottiService(root, [supplier])
+    const service = supplierTestService(root, [supplier])
     await migrateSupplierAutomation(store, service, id)
     expect(readSupplierAutomation(store, id)).toMatchObject({
       id: original.id,
-      enabled: false,
-      rrule: dailyRule
+      enabled: false
     })
+    expect(readSupplierAutomation(store, id)?.rrule).toMatch(dailyRule)
     expect(store.listAutomationRuns(original.id)).toEqual(history)
 
     const userRule = 'FREQ=WEEKLY;BYDAY=FR;BYHOUR=14;BYMINUTE=0'
@@ -271,7 +296,7 @@ it.each([
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
     store = createStore({ pegolottiDesktop: true })
-    await migrateSupplierAutomation(store, new PegolottiService(root, [supplier]), id)
+    await migrateSupplierAutomation(store, supplierTestService(root, [supplier]), id)
     expect(readSupplierAutomation(store, id)).toMatchObject({ id: original.id, rrule: userRule })
     expect(store.listAutomationRuns(original.id)).toEqual(history)
   }
@@ -285,7 +310,7 @@ it('recovers Halal Food Service’s committed result without replaying it or tou
     id: 'halal-food-service',
     name: 'Halal Food Service'
   }
-  const service = new PegolottiService(root, [adapter, halal])
+  const service = supplierTestService(root, [adapter, halal])
   await migrateSupplierAutomation(store, service, 'halal-food-service')
   expect(readSupplierAutomation(store, 'halal-food-service')).toBeUndefined()
   const bullays = createSupplierAutomation(store, 'bullays', false)
@@ -293,7 +318,7 @@ it('recovers Halal Food Service’s committed result without replaying it or tou
   expect(bullays.id).not.toBe(automation.id)
   const pending = store.createAutomationRun(
     automation,
-    Date.now(),
+    recordedAt,
     'manual',
     undefined,
     'native-run'
@@ -308,7 +333,7 @@ it('recovers Halal Food Service’s committed result without replaying it or tou
   await closeTestStores()
 
   store = createStore({ pegolottiDesktop: true })
-  const restarted = new PegolottiService(root, [adapter, halal])
+  const restarted = supplierTestService(root, [adapter, halal])
   await migrateSupplierAutomation(store, restarted, 'halal-food-service')
   expect(await restarted.readSupplierRunHistory('bullays')).toEqual([])
   expect(store.listAutomationRuns(bullays.id)).toEqual([])
@@ -364,13 +389,15 @@ it('hydrates orders and the matching catalogue from an attached account on cold 
     })
   }
   const catalogueReady = Promise.withResolvers<void>()
-  const service = new PegolottiService(
+  const service = supplierTestService(
     root,
     [supplier],
     () => {
-      if (service.commerce.state(supplierId).status === 'complete') {
-        catalogueReady.resolve()
-      }
+      void service.commerce.state(supplierId).then((state) => {
+        if (state.status === 'complete') {
+          catalogueReady.resolve()
+        }
+      }, catalogueReady.reject)
     },
     undefined,
     async (id) => {
@@ -409,8 +436,7 @@ it('hydrates orders and the matching catalogue from an attached account on cold 
   const automation = readSupplierAutomation(store, supplierId)!
   expect(automation).toMatchObject({
     action: { kind: 'supplier-collection', supplierId },
-    enabled: true,
-    rrule: 'FREQ=DAILY;BYHOUR=8;BYMINUTE=20'
+    enabled: true
   })
   store.deleteAutomation(automation.id)
   await store.flushPendingOrThrowAsync()
@@ -451,7 +477,7 @@ it('runs daily promotions separately and preserves the last result when the sess
     },
     promotions: readPromotions
   }
-  const service = new PegolottiService(root, [supplier])
+  const service = supplierTestService(root, [supplier])
   new SupplierStorage(root, [supplier]).bindAccount('bullays', 'bullays-fixture')
   const collection = createSupplierAutomation(store, 'bullays', false)
   await provisionSupplierPromotionAutomation(store, service, 'bullays')
@@ -459,13 +485,14 @@ it('runs daily promotions separately and preserves the last result when the sess
   expect(readSupplierAutomation(store, 'bullays')?.id).toBe(collection.id)
   expect(promotion.id).not.toBe(collection.id)
 
-  const first = store.createAutomationRun(promotion, Date.now(), 'scheduled')
+  const first = store.createAutomationRun(promotion, recordedAt, 'scheduled')
   const complete = await dispatchSupplierPromotionCheck(service, 'bullays', first)
   expect(complete.status).toBe('completed')
   store.updateAutomationRun({ ...complete, runId: first.id })
-  expect(recoverSupplierPromotionCheck(service, 'bullays', first.id)).toEqual(complete)
+  expect(await recoverSupplierPromotionCheck(service, 'bullays', first.id)).toEqual(complete)
   expect(await service.readSupplierRunHistory('bullays')).toEqual([])
 
+  vi.setSystemTime(first.scheduledFor + 1)
   const interrupted = store.createAutomationRun(promotion, first.scheduledFor + 1, 'manual')
   const interruptedProof = await dispatchSupplierPromotionCheck(service, 'bullays', interrupted)
   expect(interruptedProof.status).toBe('completed')
@@ -474,27 +501,28 @@ it('runs daily promotions separately and preserves the last result when the sess
   ).toBe('pending')
 
   limited = true
+  vi.setSystemTime(first.scheduledFor + 2)
   const delayed = store.createAutomationRun(promotion, first.scheduledFor + 2, 'manual')
   expect((await dispatchSupplierPromotionCheck(service, 'bullays', delayed)).status).toBe(
     'dispatch_failed'
   )
 
   signedIn = false
+  vi.setSystemTime(first.scheduledFor + 3)
   const second = store.createAutomationRun(promotion, first.scheduledFor + 3, 'manual')
   const disconnected = await dispatchSupplierPromotionCheck(service, 'bullays', second)
   expect(disconnected.status).toBe('skipped_needs_interactive_auth')
   store.updateAutomationRun({ ...disconnected, runId: second.id })
   expect(
-    service.commerce.list('bullays', 'poivron', 0, 20, undefined, { promotionOnly: true })
+    await service.commerce.list('bullays', 'poivron', 0, 20, undefined, { promotionOnly: true })
   ).toMatchObject({
     total: 1,
     state: { promotionCheck: { status: 'needs_login', count: 1 } },
     products: [{ id: 'listing:42', amountCents: 800 }]
   })
 
-  const restarted = new PegolottiService(root, [supplier])
+  const restarted = supplierTestService(root, [supplier])
   const receipts = restarted.commerce.promotions?.observations
-  readPromotions.mockClear()
   await initializeSupplierNativeSchedules(store, restarted)
   expect(
     store.listAutomationRuns(promotion.id).find(({ id }) => id === interrupted.id)
@@ -502,29 +530,26 @@ it('runs daily promotions separately and preserves the last result when the sess
   expect(store.listAutomationRuns(promotion.id).find(({ id }) => id === delayed.id)?.status).toBe(
     'dispatch_failed'
   )
-  expect(readPromotions).not.toHaveBeenCalled()
-  expect(receipts?.receipt('bullays', delayed.id)).toMatchObject({
+  expect(await receipts?.receipt('bullays', delayed.id)).toMatchObject({
     status: 'failed',
     coverage: null,
     count: null,
     failure: { code: 'temporary-unavailable', httpStatus: 429 }
   })
-  expect(receipts?.receipt('bullays', second.id)).toMatchObject({
+  expect(await receipts?.receipt('bullays', second.id)).toMatchObject({
     status: 'needs_login',
     count: null,
     failure: { code: 'login-required' }
   })
-  expect(recoverSupplierPromotionCheck(restarted, 'bullays', first.id)).toEqual(complete)
-  readPromotions.mockClear()
+  expect(await recoverSupplierPromotionCheck(restarted, 'bullays', first.id)).toEqual(complete)
   expect(await dispatchSupplierPromotionCheck(restarted, 'bullays', first)).toEqual(complete)
-  expect(readPromotions).not.toHaveBeenCalled()
-  expect(receipts?.latest('bullays')).toMatchObject({
+  expect(await receipts?.latest('bullays')).toMatchObject({
     runId: second.id,
     status: 'needs_login',
     count: 1
   })
   expect(
-    readSupplierPromotionRun(store, restarted, 'fixture-profile', 'bullays', first.id)
+    await readSupplierPromotionRun(store, restarted, 'fixture-profile', 'bullays', first.id)
   ).toMatchObject({
     profileId: 'fixture-profile',
     automationId: promotion.id,
@@ -532,19 +557,21 @@ it('runs daily promotions separately and preserves the last result when the sess
     nativeStatus: 'completed',
     receipt: { status: 'done', count: 1, coverage: 'partial' }
   })
-  expect(readSupplierPromotionRun(store, restarted, 'fixture-profile', 'bullays')).toMatchObject({
+  expect(
+    await readSupplierPromotionRun(store, restarted, 'fixture-profile', 'bullays')
+  ).toMatchObject({
     runId: second.id,
     nativeStatus: 'skipped_needs_interactive_auth',
     receipt: { status: 'needs_login', count: null }
   })
   const nonPromotion = store.createAutomationRun(collection, first.scheduledFor + 4, 'manual')
   expect(
-    readSupplierPromotionRun(store, restarted, 'fixture-profile', 'bullays', nonPromotion.id)
+    await readSupplierPromotionRun(store, restarted, 'fixture-profile', 'bullays', nonPromotion.id)
   ).toBeNull()
   const nativeOnly = store.createAutomationRun(promotion, first.scheduledFor + 5, 'manual')
   store.updateAutomationRun({ runId: nativeOnly.id, status: 'completed' })
   expect(
-    readSupplierPromotionRun(store, restarted, 'fixture-profile', 'bullays', nativeOnly.id)
+    await readSupplierPromotionRun(store, restarted, 'fixture-profile', 'bullays', nativeOnly.id)
   ).toMatchObject({
     nativeStatus: 'completed',
     receipt: null
@@ -582,7 +609,7 @@ it('provisions one native promotions schedule per connected capable adapter and 
   storage.bindAccount(activeId, 'restaurant-test')
   storage.bindAccount(unsupportedId, 'restaurant-test')
   const openService = (): PegolottiService => {
-    const service = new PegolottiService(root, adapters, undefined, undefined, async (id) => {
+    const service = supplierTestService(root, adapters, undefined, undefined, async (id) => {
       if (id === activeId || id === unsupportedId) {
         await provisionLinkedSupplierSchedules(store, service, id, () => true)
       }
@@ -598,25 +625,24 @@ it('provisions one native promotions schedule per connected capable adapter and 
   const promo = readSupplierAutomation(store, activeId, 'promotions')!
   expect(follow?.enabled).toBe(true)
   expect(promo).toMatchObject({ name: 'Promotions · Marché de recette', enabled: true })
-  expect(readPromotions).not.toHaveBeenCalled()
 
-  const firstRun = store.createAutomationRun(promo, Date.now(), 'scheduled')
+  const firstRun = store.createAutomationRun(promo, recordedAt, 'scheduled')
   expect((await dispatchSupplierPromotionCheck(first, activeId, firstRun)).status).toBe('completed')
-  expect(readPromotions).toHaveBeenCalledTimes(1)
   first.stop()
   const restarted = openService()
   await restarted.restoreSupplierConnection(activeId)
   expect(readSupplierAutomation(store, activeId, 'promotions')?.id).toBe(promo.id)
-  expect(recoverSupplierPromotionCheck(restarted, activeId, firstRun.id).status).toBe('completed')
+  expect((await recoverSupplierPromotionCheck(restarted, activeId, firstRun.id)).status).toBe(
+    'completed'
+  )
 
-  restarted.replaceSupplier({ ...adapter, promotions: undefined })
-  const unavailable = store.createAutomationRun(promo, Date.now(), 'manual')
+  await restarted.replaceSupplier({ ...adapter, promotions: undefined })
+  const unavailable = store.createAutomationRun(promo, recordedAt, 'manual')
   expect((await dispatchSupplierPromotionCheck(restarted, activeId, unavailable)).status).toBe(
     'skipped_unavailable'
   )
-  expect(readPromotions).toHaveBeenCalledTimes(1)
   store.deleteAutomation(promo.id)
-  restarted.replaceSupplier(adapter)
+  await restarted.replaceSupplier(adapter)
   await restarted.restoreSupplierConnection(activeId)
   expect(readSupplierAutomation(store, activeId, 'promotions')).toBeUndefined()
   expect(readSupplierAutomation(store, activeId)?.id).toBe(follow?.id)

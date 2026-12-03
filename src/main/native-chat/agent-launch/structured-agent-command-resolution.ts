@@ -19,7 +19,10 @@ import {
 } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   guestNativePathEnv,
-  resolveGuestNativeProgram
+  resolveGuestNativeProgram,
+  guestNativePathEnvFromMounts,
+  readGuestWindowsDriveMountsAsync,
+  resolveGuestNativeProgramAsync
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import {
   isManagedAgentCli,
@@ -28,6 +31,10 @@ import {
   prefersManagedPegolottiCodex
 } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { bundledCodexExecutable } from '../../codex/managed-runtime/codex-bundled-runtime'
+import {
+  type resolveCliCommandAsync,
+  resolveExecutableCommandAsync
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 export type StructuredAgentResolutionOperation = {
   deadline?: number
@@ -53,21 +60,22 @@ export type StructuredAgentCommandSettings = Partial<
 type CommandSettings = StructuredAgentCommandSettings
 type CommandOptions = NonNullable<Parameters<typeof resolveExecutableCommand>[1]>
 
-function resolveOverride(
+function* resolveOverride(
   agent: TuiAgent,
   settings: CommandSettings | null | undefined,
   options: CommandOptions
-) {
+): Generator<StructuredAgentCommandRead, StructuredAgentCommand | null, string | null> {
   const plan = structuredAgentCommandPlan(
     settings?.agentCmdOverrides?.[agent] ?? '',
     options.platform ?? process.platform
   )
   const overlay = settings?.agentDefaultEnv?.[agent]
   const command = plan
-    ? resolveExecutableCommand(plan.program, {
-        ...options,
-        pathEnv: guestNativePathEnv(options.pathEnv ?? overlay?.PATH ?? overlay?.Path)
-      })
+    ? yield {
+        kind: 'executable',
+        command: plan.program,
+        options: { ...options, pathEnv: options.pathEnv ?? overlay?.PATH ?? overlay?.Path }
+      }
     : null
   return command && plan
     ? {
@@ -89,12 +97,12 @@ function spawnableOn(platform: NodeJS.Platform, command: string): boolean {
 export type StructuredAgentCommand = { command: string; prefixArgs: string[] }
 
 /** Read live settings on every lookup; invalid explicit commands must refuse instead of launching stock CLI. */
-export function resolveStructuredAgentCommand(
+function* structuredAgentCommandLookup(
   agent: TuiAgent,
   settings: CommandSettings,
   options: CommandOptions = {},
-  stock: { command?: string; resolve?: typeof resolveCliCommand; readOnly?: boolean } = {}
-): StructuredAgentCommand {
+  stock: { command?: string; readOnly?: boolean } = {}
+): Generator<StructuredAgentCommandRead, StructuredAgentCommand, string | null> {
   if (process.mas || isMacAppStoreBuild) {
     if (agent !== 'codex') {
       throw new AgentSessionPreSpawnError(
@@ -114,7 +122,7 @@ export function resolveStructuredAgentCommand(
     }
     // WSL PATH may contain drive-mounted Windows shims after native entries.
     const command = stock.command ?? agent
-    const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
+    const resolved = yield { kind: 'program', command, options }
     // Expert and unconfigured clients keep the user's install first.
     const managed =
       isManagedAgentCli(agent) && !stock.command && (resolved === null || !isAbsolute(resolved))
@@ -131,13 +139,66 @@ export function resolveStructuredAgentCommand(
     }
     return { command: resolved, prefixArgs: [] }
   }
-  const invocation = resolveOverride(agent, settings, options)
+  const invocation = yield* resolveOverride(agent, settings, options)
   if (!invocation || !spawnableOn(options.platform ?? process.platform, invocation.command)) {
     throw new AgentSessionPreSpawnError(`the ${agent} Command setting is not a runnable program`, {
       reason: 'agentCommandNotRunnable'
     })
   }
   return invocation
+}
+
+type StructuredAgentCommandRead = {
+  kind: 'program' | 'executable'
+  command: string
+  options: CommandOptions
+}
+
+export function resolveStructuredAgentCommand(
+  agent: TuiAgent,
+  settings: CommandSettings,
+  options: CommandOptions = {},
+  stock: { command?: string; resolve?: typeof resolveCliCommand; readOnly?: boolean } = {}
+): StructuredAgentCommand {
+  const lookup = structuredAgentCommandLookup(agent, settings, options, stock)
+  let step = lookup.next()
+  while (!step.done) {
+    const read = step.value
+    const command =
+      read.kind === 'program'
+        ? resolveGuestNativeProgram(read.command, read.options, stock.resolve)
+        : resolveExecutableCommand(read.command, {
+            ...read.options,
+            pathEnv: guestNativePathEnv(read.options.pathEnv)
+          })
+    step = lookup.next(command)
+  }
+  return step.value
+}
+
+export async function resolveStructuredAgentCommandAsync(
+  agent: TuiAgent,
+  settings: CommandSettings,
+  options: CommandOptions = {},
+  stock: { command?: string; resolve?: typeof resolveCliCommandAsync; readOnly?: boolean } = {}
+): Promise<StructuredAgentCommand> {
+  const lookup = structuredAgentCommandLookup(agent, settings, options, stock)
+  let step = lookup.next()
+  while (!step.done) {
+    const read = step.value
+    const command =
+      read.kind === 'program'
+        ? await resolveGuestNativeProgramAsync(read.command, read.options, stock.resolve)
+        : await resolveExecutableCommandAsync(read.command, {
+            ...read.options,
+            pathEnv: guestNativePathEnvFromMounts(
+              read.options.pathEnv,
+              await readGuestWindowsDriveMountsAsync()
+            )
+          })
+    step = lookup.next(command)
+  }
+  return step.value
 }
 
 export type ProgramSearch<T> = {

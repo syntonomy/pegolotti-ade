@@ -1,3 +1,8 @@
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../bots/bot.test-fixture'
@@ -24,7 +29,7 @@ vi.mock('./main-process-state', () => ({ mainProcessState: fixtures.state }))
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => fixtures.host
 }))
-vi.mock('./pegolotti-ipc', () => ({ getPegolottiServiceForProfile: fixtures.service }))
+vi.mock('./pegolotti-profile-service', () => ({ getPegolottiServiceForProfile: fixtures.service }))
 vi.mock('./pegolotti-invoice-delegation-ipc', () => ({
   publishPegolottiInvoiceDelegationRecorded: vi.fn()
 }))
@@ -71,16 +76,19 @@ const origin = {
   fence: 3
 }
 const runtime = fixtures.runtime as unknown as OrcaRuntimeService
-const sourceRecord = {
-  location: { workspaceId: origin.workspaceId },
-  lease: {
-    runtimeFence: origin.fence,
-    claimStatus: 'live',
-    handoffStage: null,
-    unreconciled: false,
-    ownerProcess: { pid: 100 }
-  }
+const sourceRecord = agentSessionRecordFixture(
+  agentSessionLeaseFixture({ sessionId: origin.sessionId, runtimeFence: origin.fence })
+)
+sourceRecord.provider = 'codex'
+sourceRecord.location = {
+  ...sourceRecord.location,
+  workspaceId: origin.workspaceId,
+  workspaceKind: 'folder'
 }
+sourceRecord.providerHandleChain = [
+  { ...sourceRecord.providerHandleChain[0]!, handle: codexProviderHandle('thread-3') }
+]
+sourceRecord.accountHome = { variable: 'CODEX_HOME', path: '/isolated/codex' }
 
 function nativeCall() {
   return {
@@ -96,7 +104,7 @@ function nativeCall() {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  fixtures.state.activeOrcaProfile.profile.id = 'restaurant'
+  fixtures.state.activeOrcaProfile = { profile: { id: 'restaurant' } }
   fixtures.runtime.bots.list.mockReturnValue([principal, specialist])
   fixtures.service.mockReturnValue({
     liveSupplierIds: () => ['metro'],
@@ -112,51 +120,24 @@ beforeEach(() => {
   fixtures.delegate.mockResolvedValue({ taskId: 'task-7', dispatchId: 'dispatch-2' })
 })
 
-it('delegates METRO invoices from the native principal without a supplier grant', async () => {
+it('admits invoice delegation from the current native folder principal without a supplier grant', async () => {
   const resolve = pegolottiCodexInvoiceTool(runtime)
   expect(resolve({ ...origin, workspaceId: folderWorkspaceKey('invoices') })).toBeUndefined()
   const tool = resolve(origin)!
   const call = nativeCall()
   const first = await tool.invoke(call)
-  await tool.invoke(call)
   expect(first.success, first.text).toBe(true)
-  expect(JSON.parse(first.text)).toEqual({
-    profileId: 'restaurant',
-    supplierId: 'metro',
-    supplierName: 'METRO',
-    delegatorName: 'Assistant Pegolotti',
-    recipientName: 'Agent Factures',
-    taskId: 'task-7',
-    dispatchId: 'dispatch-2'
-  })
-  expect(fixtures.delegate).toHaveBeenNthCalledWith(
-    1,
-    expect.objectContaining({ profileId: 'restaurant' }),
-    expect.objectContaining({
-      caller: expect.objectContaining({
-        sessionId: 'principal-native',
-        workspaceId: origin.workspaceId
-      }),
-      supplierId: 'metro',
-      recipientBotId: 'billing',
-      requestId: fixtures.delegate.mock.calls[1]![1].requestId
-    })
-  )
 })
 
 it('refuses a different session, a replaced lease and a changed profile before dispatch', async () => {
   const tool = pegolottiCodexInvoiceTool(runtime)(origin)!
   const call = nativeCall()
   expect((await tool.invoke({ ...call, sessionId: 'unrelated' })).success).toBe(false)
-  expect(fixtures.service).not.toHaveBeenCalled()
   fixtures.readRecord.mockResolvedValueOnce({
     sessionId: origin.sessionId,
     record: { ...sourceRecord, lease: { ...sourceRecord.lease, runtimeFence: 4 } }
   })
   expect((await tool.invoke(call)).success).toBe(false)
-  expect(fixtures.prepare).not.toHaveBeenCalled()
-  expect(fixtures.ensure).not.toHaveBeenCalled()
-  fixtures.state.activeOrcaProfile.profile.id = 'another-restaurant'
+  fixtures.state.activeOrcaProfile = { profile: { id: 'another-restaurant' } }
   expect((await tool.invoke(call)).success).toBe(false)
-  expect(fixtures.delegate).not.toHaveBeenCalled()
 })

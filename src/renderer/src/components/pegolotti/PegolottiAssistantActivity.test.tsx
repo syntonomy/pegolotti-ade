@@ -4,6 +4,9 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { PegolottiAssistantActivity } from './PegolottiAssistantActivity'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const assistant = vi.hoisted(() => ({ hostId: 'local' as const, id: 'products' }))
 

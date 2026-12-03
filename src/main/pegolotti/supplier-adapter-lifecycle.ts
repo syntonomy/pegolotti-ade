@@ -1,4 +1,9 @@
-import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import {
+  isPegolottiLiveSupplierId,
+  type PegolottiLiveSupplierId,
+  type PegolottiSupplierId
+} from '../../shared/pegolotti'
+import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { SupplierAdapter } from './supplier-adapter'
 
 type Replacement = { documentRepair: boolean }
@@ -13,49 +18,90 @@ export function supplierAdapterLifecycle({
   reschedule
 }: {
   adapters: () => SupplierAdapter[]
-  persist: (adapter: SupplierAdapter) => void
+  persist: (adapter: SupplierAdapter) => Promise<void>
   busy: (id: PegolottiLiveSupplierId) => boolean
   analyzing: (id: PegolottiLiveSupplierId) => boolean
   afterReplacement: (id: PegolottiLiveSupplierId, archived: boolean, options?: Replacement) => void
   afterReactivation: (adapter: SupplierAdapter) => void
-  reschedule: () => void
+  reschedule: () => Promise<void>
 }) {
-  const canReplaceSupplier = (id: PegolottiLiveSupplierId) => !busy(id)
+  const changing = new Set<PegolottiSupplierId>()
+  const isChangingSupplier = (id: PegolottiSupplierId): boolean => changing.has(id)
+  const canReplaceSupplier = (id: PegolottiLiveSupplierId) => !changing.has(id) && !busy(id)
   const canArchiveSupplier = (id: PegolottiLiveSupplierId) =>
     canReplaceSupplier(id) && !analyzing(id)
-  const replaceSupplier = (adapter: SupplierAdapter, options?: Replacement) => {
+
+  async function replace(
+    adapter: SupplierAdapter,
+    options?: Replacement,
+    archiving = false
+  ): Promise<void> {
     const suppliers = adapters()
     const { id } = adapter
     const index = suppliers.findIndex((supplier) => supplier.id === id)
-    if (index === -1 || !isPegolottiLiveSupplierId(id) || !canReplaceSupplier(id)) {
+    if (
+      index === -1 ||
+      !isPegolottiLiveSupplierId(id) ||
+      !canReplaceSupplier(id) ||
+      (archiving && analyzing(id))
+    ) {
       throw new Error('Ce connecteur est indisponible pour le redéploiement.')
     }
-    persist(adapter)
-    suppliers[index] = adapter
-    afterReplacement(id, adapter.connectorArchived === true, options)
+    const previous = suppliers[index]
+    const assertCurrent = () => {
+      if (suppliers[index] !== previous || busy(id) || (archiving && analyzing(id))) {
+        throw new Error('Le connecteur a changé pendant le redéploiement.')
+      }
+    }
+    changing.add(id)
+    try {
+      await withPegolottiDatabaseAuthority(assertCurrent, () => persist(adapter))
+      assertCurrent()
+      suppliers[index] = adapter
+      afterReplacement(id, adapter.connectorArchived === true, options)
+    } finally {
+      changing.delete(id)
+    }
   }
   return {
+    isChangingSupplier,
     canReplaceSupplier,
     canArchiveSupplier,
-    replaceSupplier,
-    registerSupplier(adapter: SupplierAdapter): boolean {
+    replaceSupplier: (adapter: SupplierAdapter, options?: Replacement) => replace(adapter, options),
+    async registerSupplier(adapter: SupplierAdapter): Promise<boolean> {
       const suppliers = adapters()
-      const index = suppliers.findIndex(({ id }) => id === adapter.id)
-      if (index !== -1 && !suppliers[index]?.connectorArchived) {
+      const { id } = adapter
+      const index = suppliers.findIndex((supplier) => supplier.id === id)
+      const previous = suppliers[index]
+      if (previous && !previous.connectorArchived) {
         return false
       }
-      persist(adapter)
-      if (index === -1) {
-        suppliers.push(adapter)
-      } else {
-        suppliers[index] = adapter
-        afterReactivation(adapter)
+      if (changing.has(id)) {
+        throw new Error('Ce connecteur est en cours de redéploiement.')
       }
-      return true
+      const assertCurrent = () => {
+        if (suppliers[index] !== previous || (isPegolottiLiveSupplierId(id) && busy(id))) {
+          throw new Error('Le connecteur a changé pendant son rattachement.')
+        }
+      }
+      changing.add(id)
+      try {
+        await withPegolottiDatabaseAuthority(assertCurrent, () => persist(adapter))
+        assertCurrent()
+        if (index === -1) {
+          suppliers.push(adapter)
+        } else {
+          suppliers[index] = adapter
+          afterReactivation(adapter)
+        }
+        return true
+      } finally {
+        changing.delete(id)
+      }
     },
-    archiveSupplier(adapter: SupplierAdapter): void {
-      replaceSupplier(adapter)
-      reschedule()
+    async archiveSupplier(adapter: SupplierAdapter): Promise<void> {
+      await replace(adapter, undefined, true)
+      await reschedule()
     }
   }
 }

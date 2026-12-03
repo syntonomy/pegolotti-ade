@@ -3,6 +3,7 @@ import type {
   ConnectionLogEmitter,
   ConnectionLogLevel
 } from './connection-log-types'
+import { translate } from '../../i18n/mobile-i18n'
 
 // Allow ordinary scheduling delays before treating a deadline as suspended.
 const SUSPENSION_SLACK_MS = 60_000
@@ -43,7 +44,10 @@ export function describeSocketDeadline(input: SocketDeadlineInput): SocketDeadli
       suspended: true,
       level: 'warn',
       code: 'suspended-dial',
-      title: input.kind === 'connect' ? 'WebSocket connect interrupted' : 'Handshake interrupted',
+      title:
+        input.kind === 'connect'
+          ? translate('mobile.diagnostics.6a7b53085a1c', 'WebSocket connect interrupted')
+          : translate('mobile.diagnostics.b0f893fcd712', 'Handshake interrupted'),
       detail: `Connection deadline delayed for ${formatSuspendedElapsed(elapsedMs)}; app may have been suspended. Connection state unknown, re-dialing`,
       consoleMessage: `[net] ${input.kind} deadline delivery delayed`,
       consoleFields

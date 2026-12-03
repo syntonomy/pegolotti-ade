@@ -27,6 +27,7 @@ import {
   type RestaurantMenuProduct
 } from './PegolottiRestaurantMenuProduct'
 import { usePegolottiRecordRead } from './usePegolottiRecordRead'
+import { useTranslate } from '@/i18n/use-translate'
 
 type MenuItem = { key: string; product: RestaurantMenuProduct; category: string }
 const PAGE_SIZE = 24
@@ -46,6 +47,7 @@ function RestaurantMenuItems({
   initialQuery?: string
   initialCategory?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const requestedCategory =
     initialCategory &&
     menu.categories.find(
@@ -99,8 +101,8 @@ function RestaurantMenuItems({
           />
           <Input
             type="search"
-            aria-label="Rechercher sur la carte"
-            placeholder="Rechercher un plat, une boisson…"
+            aria-label={t('pegolotti.menu.0e828465cde9', 'Search the menu')}
+            placeholder={t('pegolotti.menu.f34038f92ce2', 'Search for a dish, a drink…')}
             value={query}
             className="pl-9"
             onChange={(event) => {
@@ -116,11 +118,16 @@ function RestaurantMenuItems({
             setLimit(PAGE_SIZE)
           }}
         >
-          <SelectTrigger aria-label="Catégorie" className="max-w-full">
+          <SelectTrigger
+            aria-label={t('pegolotti.menu.154d05f240c1', 'Category')}
+            className="max-w-full"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Toutes les catégories</SelectItem>
+            <SelectItem value="all">
+              {t('pegolotti.menu.8314d572850b', 'All categories')}
+            </SelectItem>
             {missingCategory && <SelectItem value="requested">{missingCategory}</SelectItem>}
             {menu.categories.map((category) => (
               <SelectItem key={category.id} value={`category:${category.id}`}>
@@ -130,7 +137,10 @@ function RestaurantMenuItems({
           </SelectContent>
         </Select>
         <p role="status" className="text-xs whitespace-nowrap text-muted-foreground">
-          {items.length} {items.length === 1 ? 'article' : 'articles'}
+          {items.length}{' '}
+          {items.length === 1
+            ? t('pegolotti.menu.cda0f50be0f0', 'item')
+            : t('pegolotti.menu.86483b5714bc', 'items')}
         </p>
       </div>
       {items.length ? (
@@ -165,7 +175,7 @@ function RestaurantMenuItems({
                       )}
                       {product.optionGroups.length > 0 && (
                         <span className="mt-auto pt-1 text-xs text-muted-foreground">
-                          Avec options
+                          {t('pegolotti.menu.9d59d8bfde25', 'With options')}
                         </span>
                       )}
                     </span>
@@ -177,12 +187,12 @@ function RestaurantMenuItems({
         </ul>
       ) : (
         <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-          Aucun article ne correspond à ces filtres.
+          {t('pegolotti.menu.372e12b038e8', 'No items match these filters.')}
         </p>
       )}
       {items.length > limit && (
         <Button type="button" variant="outline" onClick={() => setLimit(limit + PAGE_SIZE)}>
-          Afficher plus d’articles
+          {t('pegolotti.menu.e592707d3d5d', 'Show more items')}
         </Button>
       )}
       {selected && (
@@ -221,6 +231,7 @@ export function PegolottiRestaurantMenu({
   initialQuery?: string
   initialCategory?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const [retry, setRetry] = useState(0)
   const [selection, setSelection] = useState<{ revision: number; id: string }>()
   const menus = usePegolottiRecordRead(list, profileId, revision + retry)
@@ -228,7 +239,7 @@ export function PegolottiRestaurantMenu({
   if (!menus) {
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-        <LoadingSpinner className="size-4" /> Lecture de la carte…
+        <LoadingSpinner className="size-4" /> {t('pegolotti.menu.4c229e9c68af', 'Reading menu…')}
       </p>
     )
   }
@@ -236,10 +247,10 @@ export function PegolottiRestaurantMenu({
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
         <p role="alert" className="text-sm text-destructive">
-          Les cartes n’ont pas pu être lues.
+          {t('pegolotti.menu.76f80f8a4f38', 'The menus could not be read.')}
         </p>
         <Button type="button" variant="outline" size="sm" onClick={() => setRetry(retry + 1)}>
-          Réessayer
+          {t('pegolotti.menu.8f512172e675', 'Retry')}
         </Button>
       </div>
     )
@@ -250,9 +261,12 @@ export function PegolottiRestaurantMenu({
     return (
       <Card className="items-center gap-2 px-4 py-10 text-center">
         <Utensils aria-hidden="true" className="size-7 text-muted-foreground" />
-        <h2 className="font-semibold">Aucune carte importée</h2>
+        <h2 className="font-semibold">{t('pegolotti.menu.4d2752b20e18', 'No menu imported')}</h2>
         <p className="text-sm text-muted-foreground">
-          Importe le lien de ton restaurant sur Uber Eats ou Deliveroo.
+          {t(
+            'pegolotti.menu.2534757f8fbf',
+            "Import your restaurant's Uber Eats or Deliveroo link."
+          )}
         </p>
       </Card>
     )
@@ -267,16 +281,22 @@ export function PegolottiRestaurantMenu({
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold wrap-anywhere">{menu.restaurantName}</h2>
-            {partial && <Badge variant="outline">Carte partielle</Badge>}
+            {partial && (
+              <Badge variant="outline">{t('pegolotti.menu.115bdd87e020', 'Partial menu')}</Badge>
+            )}
           </div>
           <p className="text-xs text-muted-foreground">
-            {platform} · Relevée le {formatPegolottiDate(menu.capturedAt)}
+            {platform} {t('pegolotti.menu.31e4389bd6b1', '· Collected on')}{' '}
+            {formatPegolottiDate(menu.capturedAt)}
           </p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {menus.length > 1 && (
             <Select value={menu.id} onValueChange={(id) => setSelection({ revision, id })}>
-              <SelectTrigger aria-label="Carte importée" className="max-w-full">
+              <SelectTrigger
+                aria-label={t('pegolotti.menu.0a1c0f4bc8e8', 'Menu imported')}
+                className="max-w-full"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -290,7 +310,7 @@ export function PegolottiRestaurantMenu({
           )}
           <RestaurantMenuSourceButton
             url={menu.url}
-            label="Voir la source"
+            label={t('pegolotti.menu.e061ca05dcd9', 'View source')}
             openSource={openSource}
           />
           {partial && importApi && (
@@ -305,7 +325,9 @@ export function PegolottiRestaurantMenu({
       </div>
       {partial && menu.notices.length > 0 && (
         <details className="rounded-md border border-border bg-card px-3 py-2 text-sm">
-          <summary className="cursor-pointer">Détails de la couverture</summary>
+          <summary className="cursor-pointer">
+            {t('pegolotti.menu.aa47af20ea73', 'Coverage details')}
+          </summary>
           <ul className="mt-2 space-y-1 text-muted-foreground">
             {menu.notices.map((notice, index) => (
               <li key={index}>{notice}</li>

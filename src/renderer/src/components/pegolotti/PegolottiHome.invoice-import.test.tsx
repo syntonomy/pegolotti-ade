@@ -6,6 +6,9 @@ import { useAppStore } from '@/store'
 import type { PegolottiInvoice } from '../../../../shared/pegolotti'
 import type { PegolottiSupplierRecords } from '../../../../shared/pegolotti-supplier-records'
 import { PegolottiHome } from './PegolottiHome'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 afterEach(cleanup)
 

@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/pegolotti-basket'
 import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
 import { restaurantUnitLabels } from './PegolottiStoreSelect'
+import { useTranslate } from '@/i18n/use-translate'
 
 type ReferenceSelection = NonNullable<PegolottiBasketReferenceEvidence['selection']>
 
@@ -21,11 +22,14 @@ export function PegolottiBasketOfferEvidence({
   onCatalogueOpened?: () => void
   showCatalogueLinks?: boolean
 }) {
+  const t = useTranslate()
   return (
     <>
       {engine?.referenceScope?.length ? (
         <div className="rounded-lg border border-border bg-background p-3">
-          <p className="font-semibold">Références imposées dans ce calcul</p>
+          <p className="font-semibold">
+            {t('pegolotti.baskets.b20061eeb894', 'Required references in this calculation')}
+          </p>
           <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
             {engine.referenceScope.map(({ productId, productName, supplierName, reference }) => (
               <li key={productId} className="wrap-anywhere">
@@ -46,9 +50,12 @@ export function PegolottiBasketOfferEvidence({
                   {row.supplierName} · {row.offerName}
                 </p>
                 <p className="text-muted-foreground wrap-anywhere">
-                  Réf. {row.reference ?? row.supplierProductId}
+                  {t('pegolotti.baskets.a0ae872dfa50', 'Ref.')}{' '}
+                  {row.reference ?? row.supplierProductId}
                   {row.variant ? ` · ${row.variant}` : ''}
-                  {row.defaultReference ? ' · Référence par défaut' : ''}
+                  {row.defaultReference
+                    ? t('pegolotti.baskets.cd09b326245b', ' · Default reference')
+                    : ''}
                 </p>
                 {row.usageComment && (
                   <p className="mt-1 text-muted-foreground">{row.usageComment}</p>
@@ -56,16 +63,18 @@ export function PegolottiBasketOfferEvidence({
                 {row.reason && <p className="mt-1">{row.reason}</p>}
                 {row.datedDeliveryPrice && (
                   <p className="text-muted-foreground">
-                    Tarif vérifié pour la livraison du{' '}
+                    {t('pegolotti.baskets.5628cd93caa9', 'Verified price for delivery on')}{' '}
                     {formatPegolottiDate(row.datedDeliveryPrice.date)} ·{' '}
                     {row.datedDeliveryPrice.establishment}
                   </p>
                 )}
                 {row.quote && (
                   <p className="mt-1 text-muted-foreground">
-                    {formatPegolottiAmount(row.quote.amountCents)} {row.quote.taxBasis} pour{' '}
+                    {formatPegolottiAmount(row.quote.amountCents)} {row.quote.taxBasis}{' '}
+                    {t('pegolotti.baskets.0c19081feaac', 'for')}{' '}
                     {row.quote.packQuantity.toLocaleString('fr-FR')}{' '}
-                    {restaurantUnitLabels[row.quote.unit]} par colis
+                    {restaurantUnitLabels[row.quote.unit]}{' '}
+                    {t('pegolotti.baskets.4dbba1988e73', 'per package')}
                   </p>
                 )}
                 {(showCatalogueLinks || (row.selection && onChooseReference)) && (
@@ -75,7 +84,11 @@ export function PegolottiBasketOfferEvidence({
                         type="button"
                         size="xs"
                         variant="outline"
-                        aria-label={`Vérifier la fiche ${row.supplierName} · ${row.offerName}`}
+                        aria-label={t(
+                          'pegolotti.baskets.f77e1ea3d035',
+                          'Verify sheet {{value0}} · {{value1}}',
+                          { value0: row.supplierName, value1: row.offerName }
+                        )}
                         onClick={() => {
                           if (
                             requestPegolottiNavigation({
@@ -88,17 +101,22 @@ export function PegolottiBasketOfferEvidence({
                           }
                         }}
                       >
-                        Vérifier la fiche <ArrowRight aria-hidden="true" />
+                        {t('pegolotti.baskets.fa169f67ad4f', 'Verify sheet')}{' '}
+                        <ArrowRight aria-hidden="true" />
                       </Button>
                     )}
                     {row.selection && onChooseReference && (
                       <Button
                         type="button"
                         size="xs"
-                        aria-label={`Choisir la référence ${row.supplierName} · ${row.offerName}`}
+                        aria-label={t(
+                          'pegolotti.baskets.e4ae2ebe4521',
+                          'Choose reference {{value0}} · {{value1}}',
+                          { value0: row.supplierName, value1: row.offerName }
+                        )}
                         onClick={() => row.selection && onChooseReference(row.selection)}
                       >
-                        Choisir cette référence
+                        {t('pegolotti.baskets.f33afb27ddcb', 'Choose this reference')}
                       </Button>
                     )}
                   </div>
@@ -108,8 +126,10 @@ export function PegolottiBasketOfferEvidence({
           </ul>
           {onChooseReference && references.some(({ selection }) => selection) && (
             <p className="mt-1 text-muted-foreground">
-              Le choix limite le calcul de cet article à cette référence. Vérifie la quantité et
-              enregistre la préparation pour confirmer ton choix.
+              {t(
+                'pegolotti.baskets.2242402e5e06',
+                'This choice limits the calculation for this item to this reference. Check the quantity and save order preparation to confirm your choice.'
+              )}
             </p>
           )}
         </section>

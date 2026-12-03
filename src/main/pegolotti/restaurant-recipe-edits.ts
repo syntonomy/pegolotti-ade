@@ -30,9 +30,8 @@ type Edits = {
   confirmedAt?: string
 }
 
-export const localRecipeBinding = createHash('sha256')
-  .update('pegolotti-local-recipes')
-  .digest('hex')
+import { localRecipeBinding } from './restaurant-recipe-identity'
+export { localRecipeBinding } from './restaurant-recipe-identity'
 
 export function initializeRestaurantRecipeEdits(db: Database): void {
   db.exec(`CREATE TABLE IF NOT EXISTS restaurantRecipeEdits (

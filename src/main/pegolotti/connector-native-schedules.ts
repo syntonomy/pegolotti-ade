@@ -2,7 +2,7 @@ import { isFinalAutomationRunStatus } from '../../shared/automations/history/aut
 import type { PegolottiConnectorId, PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { Store } from '../persistence/loading-store/store'
 import type { PegolottiService } from './index'
-import type { PegolottiConnectorActivationStore } from './connector-activation-store'
+import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 
 export function connectorSchedules(
   store: Pick<Store, 'listAutomations'>,
@@ -44,12 +44,12 @@ export async function resumeConnectorSchedules(
   registry: PegolottiConnectorActivationStore,
   current: () => boolean
 ): Promise<boolean> {
-  const delivery = registry.activeDelivery(id)
+  const delivery = await registry.activeDelivery(id)
   if (!current() || !delivery) {
     return false
   }
   const origin = delivery.manifest.origin
-  const pending = registry.readSchedulePause(origin)
+  const pending = await registry.readSchedulePause(origin)
   if (!pending) {
     return false
   }
@@ -68,8 +68,8 @@ export async function resumeConnectorSchedules(
   if (changed) {
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   }
-  if (current() && registry.activeDelivery(id)?.dispatchId === delivery.dispatchId) {
-    registry.completeScheduleResume(origin, pending.dispatchId)
+  if (current() && (await registry.activeDelivery(id))?.dispatchId === delivery.dispatchId) {
+    await registry.completeScheduleResume(origin, pending.dispatchId)
   }
   return changed
 }

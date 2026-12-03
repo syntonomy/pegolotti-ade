@@ -24,6 +24,7 @@ import {
   type PegolottiPriceAssistant
 } from './PegolottiRecordActions'
 import { PegolottiRecordTable } from './PegolottiRecordTable'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiRecords({
   suppliers,
@@ -57,6 +58,7 @@ export function PegolottiRecords({
   onResetFilters?: () => void
   view?: 'overview' | 'prices' | 'invoices'
 } & PegolottiInvoiceActions): React.JSX.Element {
+  const t = useTranslate()
   const pricesHeading = useId()
   const invoicesHeading = useId()
   if (layout === 'table' && view !== 'overview') {
@@ -129,20 +131,26 @@ export function PegolottiRecords({
                 className={isSearchResult ? 'text-sm font-semibold' : 'text-base font-semibold'}
               >
                 {widget && hasPriceMovement
-                  ? 'Variations de prix'
+                  ? t('pegolotti.desktop.cc21d064b07a', 'Price changes')
                   : resultSupplierName
-                    ? `Prix · ${resultSupplierName}`
-                    : 'Derniers prix relevés'}
+                    ? t('pegolotti.desktop.cd64f577608f', 'Price · {{value0}}', {
+                        value0: resultSupplierName
+                      })
+                    : t('pegolotti.desktop.f5e8003128cf', 'Latest collected prices')}
               </h2>
               {isSearchResult && resultTotal > prices.length && (
                 <p className="ml-auto text-xs text-muted-foreground">
-                  {prices.length} sur {resultTotal} résultats
+                  {prices.length} {t('pegolotti.desktop.b50dceff3de7', 'out of')} {resultTotal}{' '}
+                  {t('pegolotti.desktop.6eb60c1fdf80', 'results')}
                 </p>
               )}
             </div>
             {hasFirstSupplierReading && !isSearchResult && (
               <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground @md/pego:px-5">
-                Une variation apparaît après deux relevés comparables pour la même référence.
+                {t(
+                  'pegolotti.desktop.38b3189371e6',
+                  'A change appears after two comparable collections for the same reference.'
+                )}
               </p>
             )}
             {prices.length ? (
@@ -155,8 +163,8 @@ export function PegolottiRecords({
                     <div className="min-w-0">
                       <p className="break-words text-sm font-medium">{price.name}</p>
                       <p className="mt-0.5 break-words text-xs leading-relaxed text-muted-foreground">
-                        {supplierNames.get(price.supplierId)} · {price.unit} · Réf.{' '}
-                        {price.reference}
+                        {supplierNames.get(price.supplierId)} · {price.unit}{' '}
+                        {t('pegolotti.desktop.c756525fa222', '· Ref.')} {price.reference}
                       </p>
                       {(price.variant ||
                         price.category ||
@@ -172,7 +180,7 @@ export function PegolottiRecords({
                         </p>
                       )}
                       <p className="text-xs text-muted-foreground">
-                        Le{' '}
+                        {t('pegolotti.desktop.ff4f8209ea79', 'On')}{' '}
                         <time dateTime={price.observedAt}>
                           {formatPegolottiDate(price.observedAt)}
                         </time>
@@ -184,11 +192,15 @@ export function PegolottiRecords({
                         {price.taxBasis && ` ${price.taxBasis}`}
                       </p>
                       {isPegolottiLiveSupplierId(price.supplierId) && !price.taxBasis && (
-                        <p className="text-xs text-muted-foreground">HT/TTC non précisé</p>
+                        <p className="text-xs text-muted-foreground">
+                          {t('pegolotti.desktop.56c414c3b63e', 'Tax basis unspecified')}
+                        </p>
                       )}
                       {price.promotion && (
                         <p className="text-xs text-muted-foreground">
-                          {price.promotion === 'active' ? 'Promotion' : 'Hors promotion'}
+                          {price.promotion === 'active'
+                            ? t('pegolotti.desktop.d9c2edfd219b', 'Promotion')
+                            : t('pegolotti.desktop.4f5e2125f353', 'Outside promotion')}
                         </p>
                       )}
                       <div className="flex flex-wrap items-center justify-end gap-1">
@@ -202,8 +214,8 @@ export function PegolottiRecords({
             ) : (
               <p className="px-4 py-5 text-sm text-muted-foreground @md/pego:px-5">
                 {isSearchResult
-                  ? 'Aucun prix ne correspond à cette recherche.'
-                  : 'Aucun prix relevé pour le moment.'}
+                  ? t('pegolotti.desktop.20449646743a', 'No prices match this search.')
+                  : t('pegolotti.desktop.4f5d273ccc27', 'No prices collected yet.')}
               </p>
             )}
           </section>
@@ -229,7 +241,11 @@ export function PegolottiRecords({
                   id={invoicesHeading}
                   className={isSearchResult ? 'text-sm font-semibold' : 'text-base font-semibold'}
                 >
-                  {resultSupplierName ? `Factures · ${resultSupplierName}` : 'Factures récupérées'}
+                  {resultSupplierName
+                    ? t('pegolotti.desktop.49141f07e942', 'Invoices · {{value0}}', {
+                        value0: resultSupplierName
+                      })
+                    : t('pegolotti.desktop.0f7d002775d8', 'Retrieved invoices')}
                 </h2>
                 {resultSubtitle && (
                   <p className="wrap-anywhere text-xs text-muted-foreground">{resultSubtitle}</p>
@@ -237,7 +253,8 @@ export function PegolottiRecords({
               </div>
               {isSearchResult && resultTotal > invoices.length && (
                 <p className="ml-auto shrink-0 text-xs text-muted-foreground">
-                  {invoices.length} sur {resultTotal} résultats
+                  {invoices.length} {t('pegolotti.desktop.b50dceff3de7', 'out of')} {resultTotal}{' '}
+                  {t('pegolotti.desktop.6eb60c1fdf80', 'results')}
                 </p>
               )}
             </div>
@@ -262,13 +279,15 @@ export function PegolottiRecords({
                         <p className="break-words text-sm font-medium">{invoiceTitle}</p>
                         <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                           {supplierNames.get(invoice.supplierId)}
-                          {invoice.source === 'manual' && ' · PDF importé'} ·{' '}
+                          {invoice.source === 'manual' &&
+                            t('pegolotti.desktop.dd48457c3954', ' · Imported PDF')}{' '}
+                          ·{' '}
                           {invoice.issuedOn ? (
                             <time dateTime={invoice.issuedOn}>
                               {formatPegolottiDate(invoice.issuedOn)}
                             </time>
                           ) : (
-                            'Date non renseignée'
+                            t('pegolotti.desktop.a6f62c308e90', 'Date not provided')
                           )}
                         </p>
                         {invoice.analysisStatus && (
@@ -284,7 +303,9 @@ export function PegolottiRecords({
                       </div>
                       <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                         {invoice.totalCents === null ? (
-                          <span className="text-xs text-muted-foreground">Total non renseigné</span>
+                          <span className="text-xs text-muted-foreground">
+                            {t('pegolotti.desktop.a6dc7a4512d0', 'Total not provided')}
+                          </span>
                         ) : (
                           <span className="text-sm font-medium tabular-nums">
                             {formatPegolottiAmount(invoice.totalCents)}
@@ -306,8 +327,8 @@ export function PegolottiRecords({
             ) : (
               <p className="px-4 py-5 text-sm text-muted-foreground @md/pego:px-5">
                 {isSearchResult
-                  ? 'Aucune facture ne correspond à cette recherche.'
-                  : 'Aucun PDF de facture enregistré pour le moment.'}
+                  ? t('pegolotti.desktop.e0039a774ed5', 'No invoices match this search.')
+                  : t('pegolotti.desktop.b926f0f5abfa', 'No invoice PDFs saved yet.')}
               </p>
             )}
           </section>

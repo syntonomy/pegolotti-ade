@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { useAppStore } from '@/store'
 import type { PegolottiInvoiceReviewChatResult } from '../../../../../shared/pegolotti-supplier-chat'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useTranslate } from '@/i18n/use-translate'
 
 type InvoiceApi = NonNullable<Window['api']['pegolotti']>
 type InvoiceReviewCardApi = InvoiceVersionsApi &
@@ -21,6 +22,7 @@ export function NativeChatPegolottiInvoiceReviewCard({
   review: PegolottiInvoiceReviewChatResult
   api: InvoiceReviewCardApi
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const owner = useNativeChatVisualOwner()
   const active = useAppStore(
     (state) => state.activeOrcaProfileId === review.profileId && !state.orcaProfileSwitching
@@ -60,12 +62,16 @@ export function NativeChatPegolottiInvoiceReviewCard({
         />
         {!review.profileId && (
           <p className="text-xs text-muted-foreground">
-            Relance la relecture depuis Factures pour vérifier le PDF associé.
+            {t(
+              'pegolotti.invoices.5c7bd78f32a6',
+              'Restart the review from Invoices to check the linked PDF.'
+            )}
           </p>
         )}
         {invoiceError && (
           <p role="alert" className="text-xs text-destructive">
-            {invoiceError} Relance la relecture depuis Factures.
+            {invoiceError}{' '}
+            {t('pegolotti.invoices.059ea68691bd', 'Restart the review from Invoices.')}
           </p>
         )}
         {proof && (
@@ -75,7 +81,9 @@ export function NativeChatPegolottiInvoiceReviewCard({
             disabled={openingInvoice !== null}
             onClick={() => openOriginal(proof.lines[0]?.page)}
           >
-            {review.status === 'proposal' ? 'Vérifier sur le PDF' : 'Ouvrir le PDF'}
+            {review.status === 'proposal'
+              ? t('pegolotti.invoices.209d2ee88ac5', 'Verify on PDF')
+              : t('pegolotti.invoices.e08ef562bfdf', 'Open PDF')}
           </Button>
         )}
       </CardContent>

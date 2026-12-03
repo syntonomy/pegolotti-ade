@@ -26,6 +26,19 @@
   },
   "overrides": [
     {
+      "files": [
+        "src/main/pegolotti/**/*.ts",
+        "src/main/startup/pegolotti-*.ts",
+        "src/main/bots/pegolotti-*.ts"
+      ],
+      "rules": {
+        "typescript/no-misused-promises": [
+          "error",
+          { "checksConditionals": true, "checksSpreads": true, "checksVoidReturn": true }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.*", "**/*.spec.*"],
       "rules": {
         "typescript/await-thenable": "off"

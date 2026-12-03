@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { BotNameSchema } from '../../shared/bot-types'
-import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { getPegolottiBusinessPage } from '../../shared/pegolotti-business-modules'
 import { savePegolottiProductProposal } from '../bots/pegolotti-product-proposals'
@@ -20,10 +20,13 @@ import { servePegolottiRecipeTools } from '../bots/pegolotti-recipe-tools'
 import { servePegolottiDiscoveryTools } from '../bots/pegolotti-discovery-tools'
 import { servePegolottiTreasuryTools } from '../bots/pegolotti-treasury-tools'
 import { mainProcessState as state } from './main-process-state'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import {
+  getPegolottiServiceForProfile,
+  preparePegolottiServiceForProfile
+} from './pegolotti-profile-service'
 import { authorizePegolottiAgentTool } from './pegolotti-agent-tool-access'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
-import { setSupplierReadAccess } from './pegolotti-supplier-read-access'
+import { registerPegolottiSupplierReadAccessIpc } from './pegolotti-supplier-read-access'
 import {
   startPegolottiPromotionRunForAgent,
   supplierCollectionOperationsForAgent
@@ -59,6 +62,7 @@ const assistantRequest = z.object({
 })
 
 export function registerPegolottiAgentTools(): void {
+  registerPegolottiSupplierReadAccessIpc()
   registerPegolottiPurchasingAccessIpc()
   registerPegolottiChatDraftIpc()
   registerPegolottiPriceAssistantIpc()
@@ -122,6 +126,8 @@ export function registerPegolottiAgentTools(): void {
         }
         return current
       }
+      await preparePegolottiServiceForProfile(currentAgent().profileId)
+      currentAgent()
       const getService = () => getPegolottiServiceForProfile(currentAgent().profileId)
       const canRead = (id: PegolottiLiveSupplierId, readService = getService) =>
         hasPegolottiSupplierReadAccess(currentAgent().bot, id) &&
@@ -172,14 +178,14 @@ export function registerPegolottiAgentTools(): void {
           return servePegolottiRecipeTools(req, res, commercialService, scope.profileId)
         }
         return scope.tools === 'treasury'
-          ? servePegolottiTreasuryTools(
+          ? await servePegolottiTreasuryTools(
               req,
               res,
               commercialService,
               (id) => canRead(id, commercialService),
               scope.profileId
             )
-          : servePegolottiStocksTools(req, res, commercialService, scope.profileId)
+          : await servePegolottiStocksTools(req, res, commercialService, scope.profileId)
       }
       if (scope.tools === 'conditions') {
         return servePegolottiMcpHttp(req, res, () => {
@@ -270,33 +276,20 @@ export function registerPegolottiAgentTools(): void {
                   canRead
                 })
               : undefined,
-          readPromotionRun: (supplierId, runId) => {
+          readPromotionRun: async (supplierId, runId) => {
             const service = getService()
             return state.store
-              ? readSupplierPromotionRun(state.store, service, scope.profileId, supplierId, runId)
+              ? await readSupplierPromotionRun(
+                  state.store,
+                  service,
+                  scope.profileId,
+                  supplierId,
+                  runId
+                )
               : null
           }
         }
       )
     }
   })
-  ipcMain.handle(
-    'pegolotti:setSupplierAgentAccess',
-    async (event, botId: unknown, enabled: unknown, supplierId: unknown) => {
-      assertMainWindow(event)
-      if (
-        typeof botId !== 'string' ||
-        botId.length > 128 ||
-        typeof enabled !== 'boolean' ||
-        !isPegolottiLiveSupplierId(supplierId)
-      ) {
-        throw new Error('Agent fournisseur invalide.')
-      }
-      const profileId = state.activeOrcaProfile?.profile.id
-      if (!profileId) {
-        throw new Error('Le profil Pegolotti est en cours de démarrage.')
-      }
-      await setSupplierReadAccess(profileId, botId, supplierId, enabled)
-    }
-  )
 }

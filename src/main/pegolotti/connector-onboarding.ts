@@ -6,7 +6,7 @@ import {
 import type { PegolottiLog } from '../../shared/pegolotti-logs'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isGeneratedId } from '../runtime/orchestration/db/generated-id'
-import type { PegolottiConnectorActivationStore } from './connector-activation-store'
+import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import {
   checkoutConnectorProtocol,
   connectorMarkerPrefix,
@@ -156,7 +156,7 @@ export async function requestPegolottiConnector(
 ): Promise<PegolottiConnectorRequestResult> {
   const { name, origin, portal } = validatePegolottiConnectorRequest(input)
   const marker = `${connectorMarkerPrefix}${origin}`
-  const { id, revision } = nextConnectorRequestTask(
+  const { id, revision } = await nextConnectorRequestTask(
     runtime,
     origin,
     coordinator.runId,
@@ -188,7 +188,7 @@ export async function requestPegolottiConnector(
   )
   return options?.waitForPortal
     ? { task, agent: 'waiting' }
-    : startConnectorTask(runtime, coordinator, task, build, isCurrent)
+    : await startConnectorTask(runtime, coordinator, task, build, isCurrent)
 }
 
 export function readPegolottiConnectorRepairTask(
@@ -224,14 +224,17 @@ export async function requestPegolottiConnectorRepair(
   coordinator: PegolottiMaintenanceCoordinator,
   log: PegolottiLog,
   isCurrent: () => boolean,
-  store: Pick<PegolottiConnectorActivationStore, 'activeDelivery'>
+  store: Pick<PegolottiConnectorActivationStore, 'activeDelivery' | 'revision'>
 ): Promise<PegolottiConnectorRequestResult | null> {
   if (!repairableConnectorIncident(log) || !isCurrent()) {
     return null
   }
-  const active = store.activeDelivery(log.supplierId)
+  const revision = store.revision()
+  const active = await store.activeDelivery(log.supplierId)
   if (
     !active ||
+    store.revision() !== revision ||
+    !isCurrent() ||
     (active.manifest.version === 4
       ? !isConnectorDocumentDiagnosis(active.dispatchId, log.operation)
       : !isGeneratedId(active.dispatchId, 'ctx'))
@@ -276,7 +279,7 @@ export async function requestPegolottiConnectorRepair(
       ].join('\n')
     },
     () => {
-      if (!isCurrent() || store.activeDelivery(log.supplierId)?.dispatchId !== active.dispatchId) {
+      if (!isCurrent() || store.revision() !== revision) {
         throw new Error('Le connecteur actif a changé pendant la demande.')
       }
     }

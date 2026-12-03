@@ -19,18 +19,15 @@ import {
 } from '../../../../shared/pegolotti-missions'
 import { WorkerActivityRow } from '../bots/WorkerActivityRow'
 
+import { useTranslate } from '@/i18n/use-translate'
+
 const stateLabels: Record<PegolottiMissionHistoryState, string> = {
   open: 'Ouvert',
   completed: 'Terminé',
   failed: 'Échec',
   stopped: 'Interrompu'
 }
-const periods = [
-  { value: 'all', label: 'Toutes les dates' },
-  { value: '1', label: '24 dernières heures' },
-  { value: '7', label: '7 derniers jours' },
-  { value: '30', label: '30 derniers jours' }
-]
+
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
 
 function MissionHistoryRow({
@@ -44,6 +41,7 @@ function MissionHistoryRow({
   expertMode: boolean
   onOpened: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const { worker, workerConversation, originConversation, specialist, coordinator } = entry
   const destination = workerConversation ?? originConversation
   const distinctOrigin =
@@ -78,13 +76,17 @@ function MissionHistoryRow({
             <span className="block">
               {stateLabels[entry.state]}
               {Number.isFinite(entry.at) && ` · ${dateFormat.format(entry.at)}`}
-              {!workerConversation && originConversation && ' · Fil d’origine'}
+              {!workerConversation &&
+                originConversation &&
+                t('pegolotti.desktop.760fb0d0f7a0', ' · Original thread')}
             </span>
             {worker?.summary && (
               <span className="block wrap-anywhere whitespace-pre-wrap">{worker.summary}</span>
             )}
             {expertMode && worker && (
-              <span className="block wrap-anywhere">Tâche {worker.taskId}</span>
+              <span className="block wrap-anywhere">
+                {t('pegolotti.desktop.9eee99a198cc', 'Task')} {worker.taskId}
+              </span>
             )}
           </span>
         }
@@ -96,7 +98,7 @@ function MissionHistoryRow({
           className="ml-6"
           onClick={() => void openPegolottiConversation({ ...distinctOrigin, profileId, onOpened })}
         >
-          Fil d’origine
+          {t('pegolotti.desktop.6c0c0e0b31e0', 'Original thread')}
         </Button>
       )}
     </li>
@@ -112,6 +114,25 @@ export function PegolottiMissionHistory({
   expertMode: boolean
   onOpened: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const periods = [
+    {
+      value: 'all',
+      label: t('pegolotti.desktop.c640695ad22b', 'All dates')
+    },
+    {
+      value: '1',
+      label: t('pegolotti.desktop.aa22a5f5a468', 'Last 24 hours')
+    },
+    {
+      value: '7',
+      label: t('pegolotti.desktop.47d09e2d8651', 'Last 7 days')
+    },
+    {
+      value: '30',
+      label: t('pegolotti.desktop.8b3117b9c6e7', 'Last 30 days')
+    }
+  ]
   const [ownerId, setOwnerId] = useState('all')
   const [state, setState] = useState('all')
   const [period, setPeriod] = useState('all')
@@ -134,10 +155,12 @@ export function PegolottiMissionHistory({
     }
     let refresh: number | undefined
     const stop = window.api.runtime?.onOrchestrationSessionWorkersChanged?.(() => {
-      refresh ??= window.setTimeout(() => {
-        refresh = undefined
-        setRevision((value) => value + 1)
-      }, 300)
+      if (refresh == null) {
+        refresh = window.setTimeout(() => {
+          refresh = undefined
+          setRevision((value) => value + 1)
+        }, 300)
+      }
     })
     return () => {
       window.clearTimeout(refresh)
@@ -194,8 +217,8 @@ export function PegolottiMissionHistory({
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <Input
-            aria-label="Rechercher un travail"
-            placeholder="Rechercher un travail…"
+            aria-label={t('pegolotti.desktop.9a288d1be1ad', 'Search for work')}
+            placeholder={t('pegolotti.desktop.6de64f2ff811', 'Search for work…')}
             value={search}
             maxLength={100}
             onChange={(event) => changeFilter(setSearch, event.target.value)}
@@ -204,7 +227,7 @@ export function PegolottiMissionHistory({
             variant="outline"
             size="icon"
             className="shrink-0"
-            aria-label="Actualiser l’historique"
+            aria-label={t('pegolotti.desktop.380f136f23fe', 'Refresh history')}
             onClick={() => setRevision((value) => value + 1)}
           >
             <RefreshCw aria-hidden="true" />
@@ -212,11 +235,16 @@ export function PegolottiMissionHistory({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Select value={ownerId} onValueChange={(value) => changeFilter(setOwnerId, value)}>
-            <SelectTrigger className="col-span-2 w-full" aria-label="Assistant ou mission">
+            <SelectTrigger
+              className="col-span-2 w-full"
+              aria-label={t('pegolotti.desktop.fedc42a96602', 'Assistant or task')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Tous les assistants et missions</SelectItem>
+              <SelectItem value="all">
+                {t('pegolotti.desktop.79279074c570', 'All assistants and tasks')}
+              </SelectItem>
               {owners.map((owner) => (
                 <SelectItem key={owner.id} value={owner.id}>
                   {owner.label}
@@ -225,11 +253,16 @@ export function PegolottiMissionHistory({
             </SelectContent>
           </Select>
           <Select value={state} onValueChange={(value) => changeFilter(setState, value)}>
-            <SelectTrigger className="w-full" aria-label="État du travail">
+            <SelectTrigger
+              className="w-full"
+              aria-label={t('pegolotti.desktop.1d46df9dd7ff', 'Work status')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Tous les états</SelectItem>
+              <SelectItem value="all">
+                {t('pegolotti.desktop.97f1a9a48fac', 'All statuses')}
+              </SelectItem>
               {PEGOLOTTI_MISSION_HISTORY_STATES.map((value) => (
                 <SelectItem key={value} value={value}>
                   {stateLabels[value]}
@@ -238,7 +271,10 @@ export function PegolottiMissionHistory({
             </SelectContent>
           </Select>
           <Select value={period} onValueChange={(value) => changeFilter(setPeriod, value)}>
-            <SelectTrigger className="w-full" aria-label="Période des travaux">
+            <SelectTrigger
+              className="w-full"
+              aria-label={t('pegolotti.desktop.0d3ba2d50a5b', 'Work period')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -253,18 +289,21 @@ export function PegolottiMissionHistory({
       </div>
       {page === undefined ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Chargement de l’historique…
+          {t('pegolotti.desktop.48a53ee7cef4', 'Loading history…')}
         </p>
       ) : page === null ? (
         <p role="alert" className="text-sm text-destructive">
-          Impossible de charger l’historique.
+          {t('pegolotti.desktop.d7a6e8bd5947', 'Could not load history.')}
         </p>
       ) : page.entries.length === 0 ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Aucun travail enregistré avec ces filtres.
+          {t('pegolotti.desktop.61c3608a9290', 'No saved work matches these filters.')}
         </p>
       ) : (
-        <ul className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto" aria-label="Travaux">
+        <ul
+          className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
+          aria-label={t('pegolotti.desktop.bf2fa6584707', 'Work')}
+        >
           {page.entries.map((entry) => (
             <MissionHistoryRow
               key={entry.id}
@@ -277,7 +316,10 @@ export function PegolottiMissionHistory({
         </ul>
       )}
       {(cursors.length > 0 || (page && page.next !== null)) && (
-        <nav className="mt-auto flex justify-between gap-2" aria-label="Pages de l’historique">
+        <nav
+          className="mt-auto flex justify-between gap-2"
+          aria-label={t('pegolotti.desktop.c24c58f6cec3', 'History pages')}
+        >
           <Button
             variant="outline"
             size="sm"
@@ -285,7 +327,7 @@ export function PegolottiMissionHistory({
             onClick={() => setCursors((previous) => previous.slice(0, -1))}
           >
             <ArrowLeft aria-hidden="true" />
-            Précédent
+            {t('pegolotti.desktop.912a1c2f2a19', 'Previous')}
           </Button>
           <Button
             variant="outline"
@@ -298,7 +340,7 @@ export function PegolottiMissionHistory({
               }
             }}
           >
-            Suivant
+            {t('pegolotti.desktop.556581e61d0d', 'Next')}
             <ArrowRight aria-hidden="true" />
           </Button>
         </nav>

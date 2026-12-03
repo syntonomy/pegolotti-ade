@@ -1,58 +1,12 @@
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
 
+import {
+  supplierCatalogueSourceUrl,
+  type SupplierCatalogueSourceStatus
+} from './supplier-catalogue-source-evidence'
+
 const day = 24 * 60 * 60 * 1000
-
-export type VerifiedCatalogueSourceAbsence = Readonly<{
-  sourceUrl: string
-  accountKey: string
-  status: 404 | 410
-}>
-
-export type SupplierCatalogueSourceStatus = {
-  check(sourceUrl: string): 'first' | 'wait' | 'retry'
-  unavailable(proof: VerifiedCatalogueSourceAbsence): void
-  available(sourceUrl: string): void
-}
-
-export function supplierCatalogueSourceUrl(value: string | null | undefined): string | null {
-  if (!value) {
-    return null
-  }
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:' || url.username || url.password) {
-      return null
-    }
-    url.search = ''
-    url.hash = ''
-    return url.href
-  } catch {
-    return null
-  }
-}
-
-export async function readVerifiedCatalogueSourceAbsence(
-  response: Response,
-  requested: URL | null,
-  expectedAccount: string | undefined,
-  readAccount: (html: string) => string | null
-): Promise<VerifiedCatalogueSourceAbsence | null> {
-  const { status } = response
-  if (
-    !requested ||
-    !expectedAccount ||
-    response.redirected ||
-    response.url !== requested.href ||
-    supplierCatalogueSourceUrl(requested.href) !== requested.href ||
-    (status !== 404 && status !== 410) ||
-    !response.headers.get('content-type')?.toLowerCase().startsWith('text/html')
-  ) {
-    return null
-  }
-  const accountKey = readAccount(await response.text())
-  return accountKey === expectedAccount ? { sourceUrl: requested.href, accountKey, status } : null
-}
 
 export function initializeSupplierCatalogueSourceStatus(db: Database): void {
   db.exec(`
@@ -159,3 +113,12 @@ export function supplierCatalogueSourceStatus(
     }
   }
 }
+
+export {
+  supplierCatalogueSourceUrl,
+  readVerifiedCatalogueSourceAbsence
+} from './supplier-catalogue-source-evidence'
+export type {
+  SupplierCatalogueSourceStatus,
+  VerifiedCatalogueSourceAbsence
+} from './supplier-catalogue-source-evidence'

@@ -1,9 +1,10 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { PEGOLOTTI_REQUEST_CONNECTOR_TOOL } from '../../shared/pegolotti-connector-checklist'
 import type { PegolottiConnectorRequestCard } from '../../shared/pegolotti-connector-request-card'
-import type { CodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
+import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { connectorRequestInput } from '../pegolotti/connector-request-input'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
 import { pegolottiCodexMaintenanceOrigin } from './pegolotti-codex-maintenance-origin'
@@ -11,8 +12,12 @@ import { requestPegolottiConnectorInProfile } from './pegolotti-connector-reques
 
 const descriptor = {
   name: PEGOLOTTI_REQUEST_CONNECTOR_TOOL,
-  description:
-    'À la demande explicite du restaurateur, confie l’intégration d’un nouveau fournisseur à l’Agent Connecteurs. Demande uniquement le nom et l’adresse HTTPS officielle du portail. Renvoie la tâche existante ou créée. ADE ouvre le portail officiel pour la connexion et lance automatiquement l’agent dès que la session est vérifiée.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.connector.tool.39a878bf1d',
+      "At the restaurant owner's explicit request, delegate integration of a new supplier to the Connector Agent. Ask only for the name and official HTTPS portal address. Return the existing or created task. ADE opens the official portal for sign-in and automatically starts the agent once the session is verified."
+    )
+  },
   inputSchema: z.toJSONSchema(connectorRequestInput)
 }
 
@@ -23,12 +28,12 @@ function refused(text: string): { success: false; text: string } {
 export function pegolottiCodexConnectorTool(
   runtime: OrcaRuntimeService,
   getLogs: () => PegolottiLogStore
-): CodexStructuredDynamicToolResolver {
-  return (origin) => {
+): AsyncCodexStructuredDynamicToolResolver {
+  return async (origin) => {
     const principal = pegolottiPrincipalToolOrigin(runtime, origin)
     const coordinator = principal
       ? undefined
-      : pegolottiCodexMaintenanceOrigin(runtime, getLogs, origin)
+      : await pegolottiCodexMaintenanceOrigin(runtime, getLogs, origin)
     const scope = principal ?? (coordinator?.role === 'connectors' ? coordinator : undefined)
     if (!scope) {
       return undefined

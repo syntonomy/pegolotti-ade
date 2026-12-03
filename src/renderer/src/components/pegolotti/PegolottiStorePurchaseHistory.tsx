@@ -31,6 +31,7 @@ import {
   type PurchaseHistoryBucketSelection,
   type PurchaseHistoryRange
 } from './pegolotti-purchase-history-series'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type PurchaseHistoryApi = Pick<NonNullable<Window['api']['pegolotti']>, 'restaurantStore'>
 
@@ -65,6 +66,7 @@ function PurchaseHistoryContents({
   initialSupplier?: PegolottiLiveSupplierId
   analysis: boolean
 }) {
+  const t = useTranslate()
   const [period, setPeriod] = useState<DetailPeriod>(initialPeriod)
   const [supplier, setSupplier] = useState(initialSupplier)
   const [custom, setCustom] = useState<PurchaseHistoryRange>({ from: '', through: '' })
@@ -172,7 +174,7 @@ function PurchaseHistoryContents({
       <div className="space-y-2 rounded-lg border border-border bg-card p-3">
         <div className="grid items-end gap-2 sm:grid-cols-2">
           <RecordSelect
-            label="Période"
+            label={t('pegolotti.desktop.d5cb881761df', 'Period')}
             value={period}
             options={detailPeriods}
             onChange={(value) => {
@@ -183,7 +185,7 @@ function PurchaseHistoryContents({
             }}
           />
           <RecordSelect
-            label="Fournisseur"
+            label={t('pegolotti.desktop.f0c3c57fc38e', 'Supplier')}
             value={supplier ?? 'all'}
             options={[['all', 'Tous les fournisseurs'], ...supplierOptions]}
             onChange={(value) => {
@@ -195,7 +197,7 @@ function PurchaseHistoryContents({
             <>
               <div className="min-w-0 space-y-1.5">
                 <Label htmlFor={fromId} className="text-xs text-muted-foreground">
-                  Date de début
+                  {t('pegolotti.desktop.62361ceb23a9', 'Start date')}
                 </Label>
                 <Input
                   id={fromId}
@@ -210,7 +212,7 @@ function PurchaseHistoryContents({
               </div>
               <div className="min-w-0 space-y-1.5">
                 <Label htmlFor={toId} className="text-xs text-muted-foreground">
-                  Date de fin
+                  {t('pegolotti.desktop.5e4471bd214c', 'End date')}
                 </Label>
                 <Input
                   id={toId}
@@ -234,7 +236,7 @@ function PurchaseHistoryContents({
         )}
         {!ready && (
           <p className="text-xs text-muted-foreground" role="status">
-            Renseigne une date de début et une date de fin valides.
+            {t('pegolotti.desktop.2753e9261298', 'Enter valid start and end dates.')}
           </p>
         )}
       </div>
@@ -243,14 +245,18 @@ function PurchaseHistoryContents({
           analysis && summary ? (
             <Tabs value={tab} onValueChange={setTab} className="gap-3">
               <TabsList
-                aria-label="Vues de l’historique"
+                aria-label={t('pegolotti.desktop.41d085dc3c13', 'History views')}
                 variant="line"
                 className="max-w-full border-b border-border"
               >
-                <TabsTrigger value="summary">Synthèse</TabsTrigger>
-                <TabsTrigger value="suppliers">Fournisseurs</TabsTrigger>
+                <TabsTrigger value="summary">
+                  {t('pegolotti.desktop.c3ca2507f734', 'Summary')}
+                </TabsTrigger>
+                <TabsTrigger value="suppliers">
+                  {t('pegolotti.desktop.9523ffd26a59', 'Suppliers')}
+                </TabsTrigger>
                 <TabsTrigger value="orders" ref={ordersTab}>
-                  Commandes
+                  {t('pegolotti.desktop.6dfdcd88542e', 'Orders')}
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="summary">
@@ -281,7 +287,7 @@ function PurchaseHistoryContents({
           )
         ) : (
           <p className="text-muted-foreground">
-            Aucune commande ne correspond à cette période et à ce fournisseur.
+            {t('pegolotti.desktop.9f227bbff161', 'No orders match this period and supplier.')}
           </p>
         ))}
     </>
@@ -307,6 +313,7 @@ export function PegolottiStorePurchaseHistory({
   supplierId?: PegolottiLiveSupplierId
   analysis?: boolean
 }) {
+  const t = useTranslate()
   const [retry, setRetry] = useState(0)
   const request = JSON.stringify([profileId, productId, revision, retry])
   const [response, setResponse] = useState<{
@@ -328,13 +335,13 @@ export function PegolottiStorePurchaseHistory({
   const result = response?.request === request ? response.products : undefined
   return (
     <section
-      aria-label="Historique des commandes de l’article"
+      aria-label={t('pegolotti.desktop.adf292160014', 'Item order history')}
       className="@container/purchase-history min-w-0 space-y-3 text-sm"
     >
       {result === null ? (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-destructive">
-            Impossible de charger les commandes.
+            {t('pegolotti.desktop.3745c08b1195', 'Could not load orders.')}
           </p>
           <Button
             type="button"
@@ -342,15 +349,17 @@ export function PegolottiStorePurchaseHistory({
             variant="outline"
             onClick={() => setRetry((value) => value + 1)}
           >
-            Réessayer
+            {t('pegolotti.desktop.8304626bce25', 'Retry')}
           </Button>
         </div>
       ) : result === undefined ? (
         <p role="status" className="text-muted-foreground">
-          Chargement des commandes…
+          {t('pegolotti.desktop.3c5750ff3142', 'Loading orders…')}
         </p>
       ) : !result[0] ? (
-        <p className="text-muted-foreground">Aucune commande reliée à cet article.</p>
+        <p className="text-muted-foreground">
+          {t('pegolotti.desktop.38afa2aa1bf7', 'No orders linked to this item.')}
+        </p>
       ) : (
         <PurchaseHistoryContents
           key={JSON.stringify([profileId, productId, period, supplierId])}

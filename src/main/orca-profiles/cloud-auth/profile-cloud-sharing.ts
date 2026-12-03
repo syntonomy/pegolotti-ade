@@ -2,7 +2,8 @@ import {
   getConfiguredArtifactCloudApiUrl,
   LEGACY_ARTIFACTS_API_URL
 } from '../../artifacts/artifact-cloud-config'
-import { readCloudSession } from '../cloud-session/profile-cloud-session-owner'
+import { readCloudSessionSnapshot } from '../cloud-session/profile-cloud-session-owner'
+import type { OrcaCloudSessionReadResult } from '../cloud-session/profile-cloud-session-store'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
 import {
@@ -19,9 +20,9 @@ type CloudSharingService = {
 
 export const CLOUD_SHARING_UNCONFIGURED = 'Public sharing is not configured for this build.'
 
-export function getCloudSharingService(
+export function getCloudSharingServiceForSession(
   active: ActiveOrcaProfileState,
-  userDataPath: string
+  record?: OrcaCloudSessionReadResult
 ): CloudSharingService | null {
   const configured = getOrcaCloudAuthConfig()
   const apiUrl = getConfiguredArtifactCloudApiUrl()
@@ -33,10 +34,9 @@ export function getCloudSharingService(
   }
 
   const legacy = getLegacyCloudAuthConfig()
-  const record = readCloudSession(active.profile.id, userDataPath)
   if (
     legacy &&
-    record.status === 'found' &&
+    record?.status === 'found' &&
     record.persistence === 'encrypted' &&
     (!record.session.issuer || record.session.issuer === legacy.apiBaseUrl) &&
     sessionBelongsToProfile(record.session, active.profile.cloud)
@@ -44,4 +44,18 @@ export function getCloudSharingService(
     return { mode: 'manage', auth: legacy, apiUrl: LEGACY_ARTIFACTS_API_URL }
   }
   return null
+}
+
+export async function getCloudSharingService(
+  active: ActiveOrcaProfileState,
+  userDataPath: string
+): Promise<CloudSharingService | null> {
+  const configured = getCloudSharingServiceForSession(active)
+  if (configured || !active.profile.cloud || getOrcaCloudAuthConfig().configured) {
+    return configured
+  }
+  return getCloudSharingServiceForSession(
+    active,
+    await readCloudSessionSnapshot(active.profile.id, userDataPath)
+  )
 }

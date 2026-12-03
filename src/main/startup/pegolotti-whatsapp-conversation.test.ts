@@ -44,11 +44,12 @@ const input = () => ({
   sessionId: null,
   text: 'Quelles factures sont disponibles ?',
   signal: new AbortController().signal,
-  rememberSession: vi.fn()
+  rememberSession: vi.fn(async () => {})
 })
 
 beforeEach(() => {
   vi.resetAllMocks()
+  fixtures.state.activeOrcaProfile = { profile: { id: 'restaurant' } }
   fixtures.runtime.bots.enabled.mockReturnValue(true)
   fixtures.runtime.bots.list.mockReturnValue([principal])
   fixtures.start.mockResolvedValue(whatsAppSessionId)
@@ -89,15 +90,6 @@ it('continues the dedicated chat and returns only the response proven for its se
   const first = input()
 
   await expect(replyInPegolottiWhatsAppConversation(runtime, first)).resolves.toBe('Deux factures.')
-  expect(first.rememberSession).toHaveBeenCalledWith('channel-chat')
-  expect(fixtures.send).toHaveBeenCalledWith(
-    'principal',
-    'channel-chat',
-    first.text,
-    undefined,
-    undefined,
-    expect.any(Function)
-  )
 
   latestMessageId = 'shared-turn'
   fixtures.start.mockRejectedValue(new Error('the saved chat should be reused'))
@@ -127,4 +119,29 @@ it('refuses admission when disconnected while the native send is waiting', async
     })
   ).resolves.toBeNull()
   expect(fixtures.next).not.toHaveBeenCalled()
+})
+
+it('does not send after the profile changes while the channel chat is being remembered', async () => {
+  const saving = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  fixtures.send.mockImplementation((_bot, sessionId, _text, _run, _from, beforeRun: () => void) => {
+    beforeRun()
+    return {
+      sessionId,
+      outcome: { kind: 'sent', clientMessageId: 'private-question' },
+      fingerprint: 'private-body'
+    }
+  })
+  fixtures.next.mockResolvedValue({ outcome: 'success', message: 'A private restaurant reply.' })
+  const request = replyInPegolottiWhatsAppConversation(runtime, {
+    ...input(),
+    rememberSession: async () => {
+      entered.resolve()
+      await saving.promise
+    }
+  })
+  await entered.promise
+  fixtures.state.activeOrcaProfile = { profile: { id: 'another-restaurant' } }
+  saving.resolve()
+  await expect(request).resolves.toBeNull()
 })

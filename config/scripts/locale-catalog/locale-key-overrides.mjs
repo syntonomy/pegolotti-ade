@@ -17,11 +17,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   // noun "Doublon" has the same problem.
   'auto.components.right.sidebar.FileExplorerRow.0fec99bfd7': { zh: '创建副本', fr: 'Dupliquer' },
   'menu.reportCrash': { ko: '크래시 신고...', zh: '报告崩溃...', ja: 'クラッシュを報告...' },
-  'menu.showMobileButton': {
-    ko: 'Orca 모바일 버튼 표시',
-    zh: '显示 Orca Mobile 按钮',
-    ja: 'Orca Mobile ボタンを表示'
-  },
+
   'menu.toggleLeftSidebar': {
     ko: '왼쪽 사이드바 표시/숨기기',
     zh: '显示/隐藏左侧边栏',
@@ -192,11 +188,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: 'Discord',
     ja: 'Discord'
   },
-  'auto.components.sidebar.SidebarSettingsHelpMenu.ad3d3ed7f1': {
-    ko: 'Orca 재시작',
-    zh: '重启 Orca',
-    ja: 'Orca を再起動'
-  },
+
   'auto.components.sidebar.workspace.status.5f9ca31a84': {
     ko: '대기 중',
     zh: '等待中',

@@ -39,6 +39,7 @@ import {
 } from './mobile-task-list-operations'
 import { githubWorkItemSearchRead } from '../providers/mobile-task-source-search-operations'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
+import { translate } from '../../i18n/mobile-i18n'
 
 export type ProviderLoadActionsInput = Pick<
   RuntimeHydrationModel,
@@ -198,7 +199,10 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
             return {
               items: [] as Array<Extract<TaskItem, { provider: 'github' }>>,
               repoId: repo.id,
-              error: err instanceof Error ? err.message : 'Failed to load GitHub tasks'
+              error:
+                err instanceof Error
+                  ? err.message
+                  : translate('mobile.tasks.98fe9ef057fc', 'Failed to load GitHub tasks')
             }
           }
         }

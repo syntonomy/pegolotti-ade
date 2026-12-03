@@ -8,7 +8,7 @@ import {
   projectPegolottiOrchestratedWork,
   samePegolottiCoordinator
 } from '../pegolotti/orchestrated-work'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { readSessionWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
 import { mainProcessState as state } from './main-process-state'
 import { readPegolottiConnectorCoordinators } from './pegolotti-connector-activation'
@@ -29,7 +29,7 @@ export function registerPegolottiOrchestratedWorkIpc(
         return { profileId, activity: null }
       }
       const logs = getLogs()
-      const coordinators = readPegolottiConnectorCoordinators(profileId, logs)
+      const coordinators = await readPegolottiConnectorCoordinators(profileId, logs)
       const coordinatorSessionIds = [...new Set(coordinators.map(({ sessionId }) => sessionId))]
       const sessions = await Promise.all(
         coordinatorSessionIds.map(
@@ -39,8 +39,8 @@ export function registerPegolottiOrchestratedWorkIpc(
       if (state.runtime !== runtime || state.activeOrcaProfile !== profile) {
         return { profileId, activity: null }
       }
-      const current = readPegolottiConnectorCoordinators(profileId, logs)
-      const maintenance = logs.maintenance().coordinator
+      const current = await readPegolottiConnectorCoordinators(profileId, logs)
+      const maintenance = (await logs.maintenance()).coordinator
       const workers = new Map(sessions)
       const work = new Map<string, PegolottiOrchestratedWork>()
       for (const coordinator of current) {
@@ -48,7 +48,7 @@ export function registerPegolottiOrchestratedWorkIpc(
           continue
         }
         for (const worker of workers.get(coordinator.sessionId) ?? []) {
-          const entry = projectPegolottiOrchestratedWork(
+          const entry = await projectPegolottiOrchestratedWork(
             {
               profileId,
               runtime,
@@ -62,6 +62,10 @@ export function registerPegolottiOrchestratedWorkIpc(
             work.set(entry.dispatchId, entry)
           }
         }
+      }
+      requireMainWindow(event)
+      if (state.runtime !== runtime || state.activeOrcaProfile !== profile) {
+        return { profileId, activity: null }
       }
       return {
         profileId,

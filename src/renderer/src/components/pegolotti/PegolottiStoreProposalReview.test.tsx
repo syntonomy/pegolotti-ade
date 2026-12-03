@@ -4,6 +4,9 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, expect, it, vi } from 'vitest'
 import type { PegolottiStoreProposalReview as Review } from '../../../../shared/pegolotti-restaurant-store'
 import { PegolottiStoreProposalReview } from './PegolottiStoreProposalReview'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const profile = vi.hoisted(() => ({ activeOrcaProfileId: 'restaurant' }))
 vi.mock('@/store', () => ({

@@ -106,8 +106,8 @@ it('keeps the selected commercial proof on the saved receipt without live cart a
   expect(historicalReading?.result).not.toHaveProperty('cartPlanId')
 })
 
-it('exposes the GPT discount and shipping rule from the confirmed fictitious declaration', () => {
-  const result = calculatePegolottiDemoBasket([
+it('exposes the GPT discount and shipping rule from the confirmed fictitious declaration', async () => {
+  const result = await calculatePegolottiDemoBasket([
     { productId: PEGOLOTTI_DEMO_PRODUCTS[0].id, quantity: 5 }
   ])
 

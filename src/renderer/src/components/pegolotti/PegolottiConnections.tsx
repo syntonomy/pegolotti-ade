@@ -12,6 +12,7 @@ import { formatPegolottiDate } from './pegolotti-format'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
 import { PegolottiWebPairingCard } from './PegolottiWebPairingCard'
 import { PegolottiWhatsAppCard } from './PegolottiWhatsAppCard'
+import { useTranslate } from '@/i18n/use-translate'
 
 type ConnectionSummary =
   | { state: 'loading' | 'unavailable' }
@@ -50,13 +51,14 @@ export function PegolottiConnections({
   onOpenAgentConnections?: () => void
   mobileFocusRequest?: number
 }): React.JSX.Element {
+  const t = useTranslate()
   const [summary, setSummary] = useState<ConnectionSummary>({ state: 'loading' })
 
   useEffect(() => {
     let active = true
     let generation = 0
     function refresh(): void {
-      const request = ++generation
+      const request = (generation += 1)
       void api.supplierRecords('connections').then(
         ({ suppliers }) => {
           if (active && request === generation) {
@@ -85,7 +87,7 @@ export function PegolottiConnections({
 
   return (
     <PegolottiPage>
-      <PegolottiPageHeader title="Connexions" icon={Plug} />
+      <PegolottiPageHeader title={t('pegolotti.desktop.322e67682761', 'Connections')} icon={Plug} />
       <PegolottiPageContent className="grid items-start gap-5 @4xl/pego:grid-cols-2">
         <PegolottiWebPairingCard api={api} focusRequest={mobileFocusRequest} />
         <PegolottiWhatsAppCard channel={api.whatsApp} />
@@ -93,17 +95,20 @@ export function PegolottiConnections({
         <section aria-labelledby="pegolotti-connection-suppliers" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="pegolotti-connection-suppliers" className="text-base font-semibold">
-              Fournisseurs
+              {t('pegolotti.desktop.88292fade977', 'Suppliers')}
             </h2>
             <Button size="sm" variant="outline" onClick={onOpenSuppliers}>
-              Gérer les fournisseurs <ArrowRight aria-hidden="true" />
+              {t('pegolotti.desktop.b3ffff2d2029', 'Manage suppliers')}{' '}
+              <ArrowRight aria-hidden="true" />
             </Button>
           </div>
           <Card size="list">
             <CardContent className="divide-y divide-border px-4">
               {entries.length === 0 && (
                 <p role="status" className="py-3 text-sm text-muted-foreground">
-                  {summary.state === 'ready' ? 'Aucun fournisseur ajouté.' : statusLabel(summary)}
+                  {summary.state === 'ready'
+                    ? t('pegolotti.desktop.b9d05af97e79', 'No suppliers added.')
+                    : statusLabel(summary)}
                 </p>
               )}
               {entries.map(({ id, name, lastSyncedAt, connectionStatus }) => (
@@ -114,7 +119,8 @@ export function PegolottiConnections({
                       <h3 className="text-sm font-medium">{name}</h3>
                       {lastSyncedAt && (
                         <p className="text-xs text-muted-foreground">
-                          Dernier relevé le {formatPegolottiDate(lastSyncedAt)}
+                          {t('pegolotti.desktop.30e1945600ec', 'Last collection on')}{' '}
+                          {formatPegolottiDate(lastSyncedAt)}
                         </p>
                       )}
                     </div>
@@ -138,7 +144,7 @@ export function PegolottiConnections({
 
         <section aria-labelledby="pegolotti-connection-assistant" className="space-y-3">
           <h2 id="pegolotti-connection-assistant" className="text-base font-semibold">
-            Assistant
+            {t('pegolotti.desktop.04b97db23846', 'Assistant')}
           </h2>
           <Card size="sm">
             <CardContent className="flex flex-wrap items-center justify-between gap-4 px-4">
@@ -146,10 +152,13 @@ export function PegolottiConnections({
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground">
                   <MessageCircle aria-hidden="true" className="size-4" />
                 </span>
-                <h3 className="self-center text-sm font-semibold">Compte ChatGPT</h3>
+                <h3 className="self-center text-sm font-semibold">
+                  {t('pegolotti.desktop.8f335eefcebc', 'ChatGPT account')}
+                </h3>
               </div>
               <Button size="sm" variant="outline" onClick={onOpenAccountSettings}>
-                Gérer le compte <ArrowRight aria-hidden="true" />
+                {t('pegolotti.desktop.0e24af26dd7f', 'Manage account')}{' '}
+                <ArrowRight aria-hidden="true" />
               </Button>
             </CardContent>
           </Card>
@@ -157,17 +166,19 @@ export function PegolottiConnections({
 
         <section aria-labelledby="pegolotti-connection-modules" className="space-y-3">
           <h2 id="pegolotti-connection-modules" className="text-base font-semibold">
-            Extensions et intégrations
+            {t('pegolotti.desktop.d53dc9943af8', 'Extensions and integrations')}
           </h2>
           <Card size="list">
             <CardContent className="divide-y divide-border px-4">
               <div className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="flex items-center gap-3">
                   <Blocks aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                  <h3 className="text-sm font-medium">Extensions de l’espace de travail</h3>
+                  <h3 className="text-sm font-medium">
+                    {t('pegolotti.desktop.5ebfcfdc5604', 'Workspace extensions')}
+                  </h3>
                 </div>
                 <Button size="sm" variant="outline" onClick={onOpenPlugins}>
-                  Catalogue des extensions
+                  {t('pegolotti.desktop.e5bbef2f82ac', 'Extension catalogue')}
                   <ArrowRight aria-hidden="true" />
                 </Button>
               </div>
@@ -175,10 +186,12 @@ export function PegolottiConnections({
                 <div className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="flex items-center gap-3">
                     <Plug aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    <h3 className="text-sm font-medium">Services accessibles aux agents</h3>
+                    <h3 className="text-sm font-medium">
+                      {t('pegolotti.desktop.de59040f142e', 'Services available to agents')}
+                    </h3>
                   </div>
                   <Button size="sm" variant="outline" onClick={onOpenAgentConnections}>
-                    Intégrations d’agent
+                    {t('pegolotti.desktop.c763b6e2f7cd', 'Agent integrations')}
                     <ArrowRight aria-hidden="true" />
                   </Button>
                 </div>

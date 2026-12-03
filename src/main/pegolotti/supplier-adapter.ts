@@ -11,7 +11,7 @@ import {
 } from '../../shared/pegolotti'
 import type { SupplierPdfDownload } from './supplier-invoice-downloads'
 import type { PegolottiCartExpectation } from './supplier-cart-expectation'
-import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
+import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-evidence'
 import type { SupplierPortalPreview } from './supplier-catalogue-preview'
 import type {
   PegolottiCartChange,
@@ -75,7 +75,12 @@ export type SupplierDocumentCollection = Pick<
 >
 export type SupplierDocumentOperation = 'invoice-list' | 'orders'
 
-export class SupplierLoginRequired extends Error {}
+export class SupplierLoginRequired extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SupplierLoginRequired'
+  }
+}
 
 export type SupplierCollectionContext = {
   accountKey: string | null
@@ -174,7 +179,7 @@ export type SupplierAdapter = SupplierIdentity & {
       change: PegolottiCartChange,
       product?: SupplierCatalogueProduct,
       expected?: PegolottiCartExpectation,
-      authorizeWrite?: () => void
+      authorizeWrite?: () => void | Promise<void>
     ): Promise<PegolottiSupplierCart>
     canChangeVariant?: boolean
   }

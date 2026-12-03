@@ -6,6 +6,7 @@ import {
   isPegolottiCatalogueQuantityValid,
   PEGOLOTTI_CART_MAX_QUANTITY
 } from '../../../../shared/pegolotti-cart-schema'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Props = {
   label: string
@@ -37,7 +38,7 @@ export function PegolottiCartQuantityControl({
   initialQuantity: defaultQuantity,
   decimalComma = false,
   editableWhenEmpty = false,
-  groupLabel = `Quantité dans le panier pour ${label}`,
+  groupLabel,
   wholeUnits = false,
   disabled = false,
   pending = false,
@@ -48,7 +49,9 @@ export function PegolottiCartQuantityControl({
   addVariant = 'outline',
   onChange
 }: Props): React.JSX.Element {
+  const t = useTranslate()
   const [draft, setDraft] = useState<string | null>(null)
+  const resolvedGroupLabel = groupLabel ?? `Quantité dans le panier pour ${label}`
   const locked = disabled || pending
   const step = quantityStep || 1
   const minimum = minQuantity || step
@@ -122,7 +125,7 @@ export function PegolottiCartQuantityControl({
   return (
     <div
       role="group"
-      aria-label={groupLabel}
+      aria-label={resolvedGroupLabel}
       aria-busy={pending || undefined}
       className="inline-flex h-8 max-w-full shrink-0 items-center rounded-md border border-border bg-background text-foreground"
     >
@@ -130,7 +133,9 @@ export function PegolottiCartQuantityControl({
         type="button"
         variant="ghost"
         size="icon-xs"
-        aria-label={`Diminuer la quantité pour ${label}`}
+        aria-label={t('pegolotti.desktop.e333cd51b820', 'Decrease quantity for {{value0}}', {
+          value0: label
+        })}
         disabled={locked || !isAllowed(previousQuantity)}
         onMouseDown={keepDraftForStep}
         onClick={() => changeQuantity(previousQuantity)}
@@ -144,7 +149,9 @@ export function PegolottiCartQuantityControl({
         aria-valuemax={decimalComma ? PEGOLOTTI_CART_MAX_QUANTITY : undefined}
         aria-valuenow={decimalComma ? (validDraft ? draftQuantity : quantity) : undefined}
         inputMode={wholeUnits ? 'numeric' : 'decimal'}
-        aria-label={`Quantité pour ${label}`}
+        aria-label={t('pegolotti.desktop.049e5bb0c4a0', 'Quantity for {{value0}}', {
+          value0: label
+        })}
         aria-invalid={draft !== null && !validDraft}
         min={allowRemove ? 0 : minimum}
         max={PEGOLOTTI_CART_MAX_QUANTITY}
@@ -172,7 +179,9 @@ export function PegolottiCartQuantityControl({
         type="button"
         variant="ghost"
         size="icon-xs"
-        aria-label={`Augmenter la quantité pour ${label}`}
+        aria-label={t('pegolotti.desktop.eb849b1f67c1', 'Increase quantity for {{value0}}', {
+          value0: label
+        })}
         disabled={locked || !isAllowed(nextQuantity)}
         onMouseDown={keepDraftForStep}
         onClick={() => changeQuantity(nextQuantity)}

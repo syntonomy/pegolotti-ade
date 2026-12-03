@@ -170,9 +170,9 @@ async function prepareDocumentAssistant(
   return prepareAssistantOnce(profileId, role, async () => {
     return (
       findPegolottiDocumentAssistant(runtime.bots.list(), role) ??
-      createPegolottiTemplateAssistant(profileId, runtime, PEGOLOTTI_DOCUMENT_ROLES[role], {
+      (await createPegolottiTemplateAssistant(profileId, runtime, PEGOLOTTI_DOCUMENT_ROLES[role], {
         pegolottiManagedRole: role
-      })
+      }))
     )
   })
 }
@@ -251,11 +251,11 @@ export async function prepareMainAssistant(): Promise<Bot> {
       .find((entry) => entry.pegolottiManagedRole === 'main-assistant')
     return (
       existing ??
-      createPegolottiAssistant({
+      (await createPegolottiAssistant({
         name: 'Assistant Pegolotti',
         instructions: mainAssistantInstructions,
         role: 'main-assistant'
-      })
+      }))
     )
   })
 }
@@ -309,8 +309,8 @@ export async function preparePriceWatchAssistant(profileId: string): Promise<Bot
         .find(
           (bot) => bot.pegolottiManagedRole === 'price-watch' && isPegolottiPriceWatchAssistant(bot)
         ) ??
-      createPegolottiTemplateAssistant(profileId, runtime, PEGOLOTTI_PRICE_WATCH_TEMPLATE, {
+      (await createPegolottiTemplateAssistant(profileId, runtime, PEGOLOTTI_PRICE_WATCH_TEMPLATE, {
         pegolottiManagedRole: 'price-watch'
-      })
+      }))
   )
 }

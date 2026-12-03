@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { activeProviderContext } from '../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { agentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -15,8 +16,12 @@ import { invoiceChatAttachmentOwnerSchema } from '../../shared/pegolotti-invoice
 const inputSchema = z.strictObject({})
 const descriptor = {
   name: PEGOLOTTI_PREPARE_ATTACHED_INVOICE_TOOL,
-  description:
-    'Prépare le choix du fournisseur pour le PDF de facture joint au message actuel. La personne confirme l’import dans Pegolotti.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.attached.invoice.tool.46937e62b3',
+      'Prepare supplier selection for the invoice PDF attached to the current message. The person confirms the import in Pegolotti.'
+    )
+  },
   inputSchema: z.toJSONSchema(inputSchema)
 }
 const missingAttachment = {

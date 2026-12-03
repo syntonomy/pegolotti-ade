@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import type { PegolottiTreasuryBudgetView } from '../../../../shared/pegolotti-treasury-budget'
 import { PegolottiTreasury } from './PegolottiTreasury'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 afterEach(cleanup)
 

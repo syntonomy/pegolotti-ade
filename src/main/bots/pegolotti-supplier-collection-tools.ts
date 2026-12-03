@@ -95,10 +95,10 @@ export function registerPegolottiSupplierStatusTools(
       inputSchema: { fournisseur: pegolottiLiveSupplierIdSchema.optional() },
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
-    ({ fournisseur }) =>
+    async ({ fournisseur }) =>
       fournisseur
-        ? read(fournisseur, (service) => readSupplierStatus(service, fournisseur))
-        : read(undefined, (service) => authorizedSuppliers(service, canRead))
+        ? await read(fournisseur, (service) => readSupplierStatus(service, fournisseur))
+        : await read(undefined, (service) => authorizedSuppliers(service, canRead))
   )
 }
 

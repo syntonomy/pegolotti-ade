@@ -1,0 +1,55 @@
+import type {
+  SupplierStorageClient,
+  SupplierDatabaseRemote
+} from './database-worker/supplier-storage-client'
+import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-evidence'
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { PegolottiCatalogueState } from '../../shared/pegolotti-catalogue'
+import type { SupplierAdapter } from './supplier-adapter'
+
+export function supplierCatalogueImportStatus(
+  status: PegolottiCatalogueState['status'],
+  importing: boolean
+): PegolottiCatalogueState['status'] {
+  return status === 'running' && !importing ? 'paused' : status
+}
+
+export async function supplierCatalogueState(
+  supplierId: PegolottiLiveSupplierId,
+  supplier: SupplierAdapter,
+  products: SupplierCatalogueProducts,
+  importing: boolean,
+  promotions?: SupplierPromotionStorage
+): Promise<PegolottiCatalogueState> {
+  const saved = await products.progress(supplierId, supplier.catalogueSourceVersion)
+  return {
+    ...saved,
+    supplierId,
+    status: supplierCatalogueImportStatus(saved.status, importing),
+    importAvailable: Boolean(supplier.catalogue),
+    cartAvailable: Boolean(supplier.cart),
+    canChangeVariant: supplier.cart?.canChangeVariant === true,
+    ...(supplier.readDispatchOffer &&
+      !supplier.connectorArchived && { liveOfferAvailable: true as const }),
+    ...(supplier.promotions
+      ? { promotionCheck: (await promotions?.latest(supplierId)) ?? null }
+      : {}),
+    promotionCoverage:
+      supplier.catalogueMetadata?.promotions === 'product-indicator'
+        ? saved.count > 0
+          ? 'partial'
+          : 'unknown'
+        : 'unavailable'
+  }
+}
+
+type SupplierCatalogueProducts = AwaitableDatabaseMethods<
+  Omit<SupplierStorageClient['catalogueProducts'], 'sourceStatus'>
+> & {
+  sourceStatus(
+    supplierId: PegolottiLiveSupplierId,
+    accountKey: string
+  ): SupplierCatalogueSourceStatus
+}
+type SupplierPromotionStorage = AwaitableDatabaseMethods<SupplierDatabaseRemote<'promotions'>>

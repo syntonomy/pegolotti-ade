@@ -11,7 +11,7 @@ import {
   basketCartDispatchLines,
   type BasketCartTarget,
   type SavedBasketCartPlan
-} from '../pegolotti/basket-cart-application-store'
+} from '../pegolotti/basket-cart-plan'
 import { pegolottiBasketCalculation } from '../pegolotti/basket-calculation'
 import { pegolottiBasketCartTargets } from '../pegolotti/gpt-basket-cart-lines'
 import { mainProcessState as state } from './main-process-state'
@@ -28,11 +28,11 @@ const interrupted: PegolottiBasketCartApplication = {
   confirmed: []
 }
 
-function readActivity(
+async function readActivity(
   profileId: string,
   service: PegolottiService
-): PegolottiBasketCartActivityUpdate {
-  const plan = service.basketDraft.carts.read()
+): Promise<PegolottiBasketCartActivityUpdate> {
+  const plan = await service.basketDraft.carts.read()
   const observation = observations.get(service)
   const observedAt =
     observation && observation.planId === plan?.id ? observation.observedAt : undefined
@@ -84,28 +84,37 @@ function readActivity(
 export function registerPegolottiBasketCartActivityIpc(
   get: (event: IpcMainInvokeEvent) => PegolottiService
 ): void {
-  ipcMain.handle(PEGOLOTTI_BASKET_CART_ACTIVITY_CHANNEL, (event) => {
+  ipcMain.handle(PEGOLOTTI_BASKET_CART_ACTIVITY_CHANNEL, async (event) => {
     const service = get(event)
-    return readActivity(requirePegolottiActiveProfile(), service)
+    const result = await readActivity(requirePegolottiActiveProfile(), service)
+    if (get(event) !== service) {
+      throw new Error('Le profil a changé pendant la lecture des paniers.')
+    }
+    return result
   })
 }
 
-function publishPegolottiBasketCartActivity(
+async function publishPegolottiBasketCartActivity(
   profileId: string,
   service: PegolottiService,
   plan: SavedBasketCartPlan,
   currentStep?: SupplierStep
-): void {
+): Promise<void> {
   observations.set(service, { planId: plan.id, observedAt: Date.now(), currentStep })
   const window = state.mainWindow
+  const profile = state.activeOrcaProfile
   if (!window || window.isDestroyed() || state.activeOrcaProfile?.profile.id !== profileId) {
     return
   }
   try {
-    window.webContents.send(
-      PEGOLOTTI_BASKET_CART_ACTIVITY_CHANGED,
-      readActivity(profileId, service)
-    )
+    const activity = await readActivity(profileId, service)
+    if (
+      state.activeOrcaProfile === profile &&
+      state.mainWindow === window &&
+      !window.isDestroyed()
+    ) {
+      window.webContents.send(PEGOLOTTI_BASKET_CART_ACTIVITY_CHANGED, activity)
+    }
   } catch (error) {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
       console.warn('[pegolotti] État des paniers non transmis.', error)
@@ -126,19 +135,19 @@ export function observePegolottiBasketCartApplication(
   return {
     publish,
     closePreview: portal.close,
-    onSupplierStep: (step: SupplierStep) => {
+    onSupplierStep: async (step: SupplierStep) => {
       currentStep = step
       portal.follow(step.supplierId)
-      publish()
+      await publish()
     },
     pending: (target: BasketCartTarget) => carts.pending(target),
-    reserveWrite: (target: BasketCartTarget) => {
-      carts.reserveWrite(plan.id, target)
-      publish()
+    reserveWrite: async (target: BasketCartTarget) => {
+      await carts.reserveWrite(plan.id, target)
+      await publish()
     },
-    recordVerified: (proofs: BasketCartTarget[], observed: BasketCartTarget) => {
-      carts.recordVerified(plan.id, proofs, observed)
-      publish()
+    recordVerified: async (proofs: BasketCartTarget[], observed: BasketCartTarget) => {
+      await carts.recordVerified(plan.id, proofs, observed)
+      await publish()
     }
   }
 }

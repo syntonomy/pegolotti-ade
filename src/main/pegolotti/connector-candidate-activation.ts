@@ -1,3 +1,9 @@
+import { createEasyCmdTaskActivation } from './connector-easycmd-task-activation'
+import { samePegolottiCoordinator as sameCoordinator } from './orchestrated-work'
+import {
+  withPegolottiDatabaseAuthority,
+  withoutPegolottiDatabaseAuthority
+} from './database-worker/pegolotti-database-authority'
 import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type {
   PegolottiConnectorActivationStatus,
@@ -13,45 +19,33 @@ import {
   verifyConnectorCandidateRecipe,
   type ConnectorDocumentVerification
 } from './connector-candidate-recipe'
-import {
-  isSupplierDocumentOperation,
-  pegolottiConnectorIdForOrigin
-} from './connector-activation-record'
-import type { PegolottiConnectorActivationStore } from './connector-activation-store'
-import {
-  easyCmdActivationKey,
-  easyCmdActivationVersion,
-  verifyEasyCmdActivation,
-  type EasyCmdActivationDiscovery
-} from './connector-easycmd-activation'
+import { isSupplierDocumentOperation } from './connector-activation-record'
+import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
+import { easyCmdActivationKey } from './connector-easycmd-activation'
 import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
 import { PegolottiCandidateValidation } from './maintenance-candidate-validation'
 
+type CoordinatorValue = PegolottiMaintenanceCoordinator | PegolottiMaintenanceCoordinator[] | null
+
 type ActivationRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'showManagedWorktree'>
 type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
-
-function sameCoordinator(
-  left: PegolottiMaintenanceCoordinator,
-  right: PegolottiMaintenanceCoordinator | null
-): boolean {
-  return (
-    left.runId === right?.runId &&
-    left.workspaceId === right.workspaceId &&
-    left.sessionId === right.sessionId
-  )
-}
 
 export function followPegolottiConnectorActivations({
   runtime,
   store,
   coordinator,
+  coordinatorRevision,
   verifyPrestaShopDocuments,
   onReceipt
 }: {
   runtime: ActivationRuntime
-  store: Pick<PegolottiConnectorActivationStore, 'read' | 'complete' | 'activeDelivery'>
-  coordinator: () => PegolottiMaintenanceCoordinator | PegolottiMaintenanceCoordinator[] | null
+  store: Pick<
+    PegolottiConnectorActivationStore,
+    'read' | 'complete' | 'activeDelivery' | 'revision'
+  >
+  coordinator: () => CoordinatorValue | Promise<CoordinatorValue>
+  coordinatorRevision?: () => number
   verifyPrestaShopDocuments?: ConnectorDocumentVerification
   onReceipt: (receipt: PegolottiConnectorReceipt) => void
 }) {
@@ -64,92 +58,73 @@ export function followPegolottiConnectorActivations({
   let running = false
   let stopped = false
 
-  function coordinators(): PegolottiMaintenanceCoordinator[] {
-    const current = coordinator()
-    return Array.isArray(current) ? current : current ? [current] : []
+  let coordinatorSnapshot: PegolottiMaintenanceCoordinator[] = []
+  let snapshotRevision: number | undefined
+  let asynchronousCoordinator = false
+
+  async function loadCoordinators(): Promise<void> {
+    const revision = coordinatorRevision?.()
+    const pending = coordinator()
+    asynchronousCoordinator = pending instanceof Promise
+    if (asynchronousCoordinator && !coordinatorRevision) {
+      throw new Error('La lecture des coordinateurs exige une preuve de version.')
+    }
+    const current = await pending
+    if (stopped || coordinatorRevision?.() !== revision) {
+      return
+    }
+    coordinatorSnapshot = Array.isArray(current) ? current : current ? [current] : []
+    snapshotRevision = revision
   }
 
-  const forRun = (runId: string) => coordinators().find((entry) => entry.runId === runId) ?? null
+  function coordinators(ownMutation = false): PegolottiMaintenanceCoordinator[] {
+    if (asynchronousCoordinator) {
+      const revision = coordinatorRevision?.()
+      return snapshotRevision !== undefined &&
+        (revision === snapshotRevision || (ownMutation && revision === snapshotRevision + 1))
+        ? coordinatorSnapshot
+        : []
+    }
+    const current = coordinator()
+    return current instanceof Promise
+      ? []
+      : Array.isArray(current)
+        ? current
+        : current
+          ? [current]
+          : []
+  }
 
-  const bundledReceipt = (taskId: string) => {
-    const receipt = store.read(easyCmdActivationKey(taskId))
+  const forRun = (runId: string, ownMutation = false) =>
+    coordinators(ownMutation).find((entry) => entry.runId === runId) ?? null
+
+  const bundledReceipt = async (taskId: string) => {
+    const receipt = await store.read(easyCmdActivationKey(taskId))
     return receipt?.status === 'activated' && receipt.portalProof ? receipt : null
   }
 
-  async function activateEasyCmd(
-    taskId: string,
-    workerDispatchId: string,
-    discovery: EasyCmdActivationDiscovery,
-    isCurrent: () => boolean
-  ): Promise<boolean> {
-    const request = readPegolottiConnectorTaskRequest(runtime, taskId)
-    const expected = request && forRun(request.runId)
-    if (!request || request.repair || !expected) {
-      return false
-    }
-    const currentRequest = () => {
-      if (stopped || !isCurrent() || !sameCoordinator(expected, forRun(expected.runId))) {
-        return false
-      }
-      const latest = readPegolottiConnectorTaskRequest(runtime, taskId)
-      const worker = db.getDispatchContext(taskId)
-      return (
-        latest?.runId === request.runId &&
-        latest.origin === request.origin &&
-        latest.name === request.name &&
-        latest.status === 'dispatched' &&
-        !latest.repair &&
-        worker?.id === workerDispatchId &&
-        worker.status === 'dispatched' &&
-        worker.run_id === expected.runId &&
-        worker.creator_orca_session_id === expected.sessionId &&
-        !worker.capability_revoked_at
-      )
-    }
-    if (!currentRequest() || checkingEasyCmd.has(taskId)) {
-      return false
-    }
-    const dispatchId = easyCmdActivationKey(taskId)
-    const supplierId = pegolottiConnectorIdForOrigin(request.origin)
-    const active = store.activeDelivery(supplierId)
-    if (active) {
-      return active.dispatchId === dispatchId && bundledReceipt(taskId) !== null
-    }
-    checkingEasyCmd.add(taskId)
-    let receipt: PegolottiConnectorReceipt
-    try {
-      const verified = await verifyEasyCmdActivation(request, discovery, currentRequest)
-      if (!verified || !currentRequest()) {
-        return false
-      }
-      receipt = store.complete(
-        { taskId, dispatchId, commit: easyCmdActivationVersion(verified.manifest) },
-        verified.manifest,
-        verified.proof
-      )
-    } catch {
-      return false
-    } finally {
-      checkingEasyCmd.delete(taskId)
-      wake()
-    }
-    if (receipt.status !== 'activated') {
-      return false
-    }
-    onReceipt(receipt)
-    return true
-  }
+  const activateEasyCmd = createEasyCmdTaskActivation({
+    runtime,
+    store,
+    loadCoordinators,
+    coordinatorForRun: forRun,
+    isStopped: () => stopped,
+    checking: checkingEasyCmd,
+    bundledReceipt,
+    onReceipt,
+    onSettled: wake
+  })
 
   function current(
     expected: PegolottiMaintenanceCoordinator,
     request: ConnectorRequest,
-    dispatchId: string
+    dispatchId: string,
+    ownMutation = false
   ): boolean {
     if (
       stopped ||
-      !sameCoordinator(expected, forRun(expected.runId)) ||
-      checkingEasyCmd.has(request.taskId) ||
-      bundledReceipt(request.taskId)
+      !sameCoordinator(expected, forRun(expected.runId, ownMutation)) ||
+      checkingEasyCmd.has(request.taskId)
     ) {
       return false
     }
@@ -167,8 +142,18 @@ export function followPegolottiConnectorActivations({
   ): Promise<void> {
     validating = request.taskId
     try {
+      const revision = store.revision()
+      if (await bundledReceipt(request.taskId)) {
+        return
+      }
+      const isCurrent = (ownMutation = false) =>
+        current(expected, request, dispatchId, ownMutation) &&
+        (store.revision() === revision || (ownMutation && store.revision() === revision + 1))
+      if (!isCurrent()) {
+        return
+      }
       const candidate = await validator.inspectConnector(runtime, expected, request.taskId)
-      if (candidate.status !== 'checks-required' || !current(expected, request, dispatchId)) {
+      if (candidate.status !== 'checks-required' || !isCurrent()) {
         return
       }
       const blob = await readPegolottiConnectorCandidateBlob(
@@ -177,16 +162,16 @@ export function followPegolottiConnectorActivations({
         request.taskId,
         candidate
       )
-      if (!current(expected, request, dispatchId)) {
+      if (!isCurrent()) {
         return
       }
-      let result = inspectConnectorCandidateManifest(blob, request, store)
+      let result = await inspectConnectorCandidateManifest(blob, request, store)
       let recipeProof: PegolottiConnectorRecipeProof | undefined
       if (typeof result !== 'string') {
         const verdict = await verifyConnectorCandidateRecipe(
           result,
           request.taskId,
-          () => current(expected, request, dispatchId),
+          () => isCurrent(),
           request.repair ? async () => true : verifyPrestaShopDocuments
         )
         if (verdict === undefined) {
@@ -198,22 +183,30 @@ export function followPegolottiConnectorActivations({
           recipeProof = verdict
         }
       }
-      if (!current(expected, request, dispatchId)) {
+      if (!isCurrent()) {
         return
       }
       const operation = request.repair?.operation
-      const receipt = store.complete(
-        {
-          taskId: request.taskId,
-          dispatchId,
-          commit: candidate.commit,
-          ...(request.repair && {
-            replacesDispatchId: request.repair.replacesDispatchId,
-            ...(isSupplierDocumentOperation(operation) && { documentRecovery: operation })
-          })
+      const receipt = await withPegolottiDatabaseAuthority(
+        () => {
+          if (!isCurrent(true)) {
+            throw new Error('L’autorisation du connecteur a changé avant son activation.')
+          }
         },
-        result,
-        recipeProof
+        () =>
+          store.complete(
+            {
+              taskId: request.taskId,
+              dispatchId,
+              commit: candidate.commit,
+              ...(request.repair && {
+                replacesDispatchId: request.repair.replacesDispatchId,
+                ...(isSupplierDocumentOperation(operation) && { documentRecovery: operation })
+              })
+            },
+            result,
+            recipeProof
+          )
       )
       settled.add(dispatchId)
       onReceipt(receipt)
@@ -238,7 +231,7 @@ export function followPegolottiConnectorActivations({
       ) {
         continue
       }
-      if (store.read(dispatch.id) || bundledReceipt(task.id)) {
+      if ((await store.read(dispatch.id)) || (await bundledReceipt(task.id))) {
         settled.add(dispatch.id)
         continue
       }
@@ -251,6 +244,7 @@ export function followPegolottiConnectorActivations({
   }
 
   async function drain(): Promise<void> {
+    await loadCoordinators()
     for (const expected of coordinators()) {
       await drainRun(expected)
     }
@@ -267,7 +261,7 @@ export function followPegolottiConnectorActivations({
     queueMicrotask(() => {
       scheduled = false
       running = true
-      void drain()
+      void withoutPegolottiDatabaseAuthority(() => drain())
         .catch(() => console.warn('[pegolotti] La recette des connecteurs a été interrompue.'))
         .finally(() => {
           running = false
@@ -293,12 +287,13 @@ export function followPegolottiConnectorActivations({
       stopped = true
       unsubscribe()
     },
-    status(taskId: string): PegolottiConnectorActivationStatus | null {
+    async status(taskId: string): Promise<PegolottiConnectorActivationStatus | null> {
+      await loadCoordinators()
       const request = readPegolottiConnectorTaskRequest(runtime, taskId)
       if (stopped || !request || !forRun(request.runId)) {
         return null
       }
-      const receipt = bundledReceipt(taskId)
+      const receipt = await bundledReceipt(taskId)
       if (receipt) {
         return receipt
       }
@@ -306,7 +301,7 @@ export function followPegolottiConnectorActivations({
         return { status: 'validating' }
       }
       const dispatch = db.getDispatchContext(taskId)
-      return dispatch ? store.read(dispatch.id) : null
+      return dispatch ? await store.read(dispatch.id) : null
     }
   }
 }

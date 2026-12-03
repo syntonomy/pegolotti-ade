@@ -6,11 +6,11 @@ import type {
   PegolottiStoreProductDetails
 } from '../../shared/pegolotti-restaurant-store'
 import Database from '../sqlite/sync-database'
-import { pegolottiBasketCalculation, pegolottiBasketSuppliers } from './basket-calculation'
+import { pegolottiBasketSuppliers } from './basket-calculation'
 import { initializePegolottiBasketDraft, PegolottiBasketDraft } from './basket-draft'
 import { planPegolottiBasketFromCurrentEvidence } from './gpt-basket-current'
+import { checkedBasketNeed } from './basket-draft-validation'
 import { dispatchCatalogueProducts } from './gpt-dispatch-offers'
-import type { PegolottiService } from './index'
 
 const day = '2026-11-20'
 const now = new Date(`${day}T12:00:00Z`)
@@ -63,30 +63,25 @@ it('persists a package size and compares suppliers within that size', async () =
       history: []
     }
     const restaurantStore = { product: (id: string) => (id === productId ? details : null) }
-    const calculation = pegolottiBasketCalculation({
-      basketDraft,
-      restaurantStore
-    } as PegolottiService)
-    const authority = { isCurrent: () => true }
     const initialNeed = { productId, quantity: 2, maximumQuantity: 2 }
     basketDraft.save({ needs: [initialNeed], terms: [] })
-    const flexible = calculation.readSavedDraft(authority)
+    const flexible = { draft: basketDraft.read() }
     expect(flexible.draft.needs).toStrictEqual([initialNeed])
-    expect(pegolottiBasketSuppliers(flexible.draft, restaurantStore)).toEqual([
+    expect(await pegolottiBasketSuppliers(flexible.draft, restaurantStore)).toEqual([
       'bullays',
       'metro',
       'halal-food-service'
     ])
 
     const preferred = { ...initialNeed, packQuantity: 1 }
-    const saved = await calculation.saveDraft(
-      { profileId: 'restaurant', expectedRevision: flexible.revision, needs: [preferred] },
-      authority
-    )
-    expect(saved.revision).not.toBe(flexible.revision)
-    expect(calculation.readSavedDraft(authority).draft.needs).toStrictEqual([preferred])
+    await checkedBasketNeed(preferred, restaurantStore)
+    basketDraft.save({ ...flexible.draft, needs: [preferred] })
+    const saved = { draft: basketDraft.read() }
+    expect(saved.draft.needs).toStrictEqual([preferred])
     expect(
-      dispatchCatalogueProducts(saved.draft, restaurantStore).map(({ supplierId }) => supplierId)
+      (await dispatchCatalogueProducts(saved.draft, restaurantStore)).map(
+        ({ supplierId }) => supplierId
+      )
     ).toEqual(['metro', 'halal-food-service'])
 
     const offers = links.map(({ offerWhenLinked }) => ({
@@ -117,8 +112,8 @@ it('persists a package size and compares suppliers within that size', async () =
         now
       )
 
-    plan(1)
-    for (const missing of [plan(0.75), plan(1, 1.8, 1.9)]) {
+    await plan(1)
+    for (const missing of await Promise.all([plan(0.75), plan(1, 1.8, 1.9)])) {
       expect(missing).toMatchObject({
         status: 'incomplete',
         productIds: [productId],

@@ -1,3 +1,5 @@
+import { commitSupplierCataloguePage } from './supplier-catalogue-page-commit'
+import type { VerifiedCatalogueSourceAbsence } from './supplier-catalogue-source-evidence'
 import { randomUUID } from 'node:crypto'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
@@ -7,17 +9,11 @@ import type {
 } from '../../shared/pegolotti-catalogue'
 import type Database from '../sqlite/sync-database'
 import {
-  commitCatalogueImportProgress,
   readCatalogueImportProgress,
   supplierCatalogueImportStatus
 } from './supplier-catalogue-state'
-import { foldCatalogueText } from './supplier-catalogue'
 import type { SupplierAdapter, SupplierCataloguePage } from './supplier-adapter'
-import { catalogueGtinWriter } from './supplier-catalogue-gtins'
-import {
-  normalizeCatalogueIdentity,
-  readCatalogueIdentityRelations
-} from './supplier-catalogue-identity'
+import { readCatalogueIdentityRelations } from './supplier-catalogue-identity'
 import {
   readSupplierCatalogueFacets,
   readSupplierCataloguePage,
@@ -30,37 +26,14 @@ import {
   readSupplierStockHistory,
   supplierStockWriter
 } from './supplier-stock-history'
-import {
-  supplierCatalogueSourceStatus,
-  supplierCatalogueSourceUrl
-} from './supplier-catalogue-source-status'
+import { supplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
 
 export { initializeSupplierCatalogueProducts } from './supplier-catalogue-state'
 
 const maxCursorBytes = 96 * 1024
-const maxProductBytes = 64 * 1024
 type CatalogueFacets = NonNullable<PegolottiCataloguePage['facets']>
 function timestamp(): string {
   return new Date().toISOString()
-}
-
-function listingUrl(value: string | null | undefined): string | null | undefined {
-  return value ? supplierCatalogueSourceUrl(value) : value
-}
-
-function searchable(product: PegolottiCatalogueProduct): string {
-  return foldCatalogueText(
-    [
-      product.name,
-      product.reference,
-      product.brand,
-      product.category,
-      product.variant,
-      product.packaging
-    ]
-      .filter(Boolean)
-      .join(' ')
-  )
 }
 
 export class SupplierCatalogueProducts {
@@ -73,6 +46,22 @@ export class SupplierCatalogueProducts {
 
   sourceStatus(supplierId: PegolottiLiveSupplierId, accountKey: string) {
     return supplierCatalogueSourceStatus(this.withDatabase, supplierId, accountKey)
+  }
+
+  checkSource(supplierId: PegolottiLiveSupplierId, accountKey: string, value: string) {
+    return this.sourceStatus(supplierId, accountKey).check(value)
+  }
+
+  recordSourceUnavailable(
+    supplierId: PegolottiLiveSupplierId,
+    accountKey: string,
+    proof: VerifiedCatalogueSourceAbsence
+  ) {
+    return this.sourceStatus(supplierId, accountKey).unavailable(proof)
+  }
+
+  recordSourceAvailable(supplierId: PegolottiLiveSupplierId, accountKey: string, value: string) {
+    return this.sourceStatus(supplierId, accountKey).available(value)
   }
 
   progress(supplierId: PegolottiLiveSupplierId, sourceVersion = 0) {
@@ -246,60 +235,9 @@ export class SupplierCatalogueProducts {
     if (page.nextCursor !== null && Buffer.byteLength(page.nextCursor) > maxCursorBytes) {
       throw new Error('Pagination du catalogue trop volumineuse.')
     }
-    this.withDatabase((db) => {
-      db.exec('BEGIN IMMEDIATE')
-      try {
-        const now = timestamp()
-        const save = db.prepare(`
-          INSERT INTO supplierCatalogueProducts(supplierId,id,scanId,label,keywords,document)
-          VALUES (?,?,?,?,?,?) ON CONFLICT(supplierId,id) DO UPDATE
-          SET scanId=excluded.scanId,label=excluded.label,keywords=excluded.keywords,document=excluded.document
-        `)
-        const saveGtins = catalogueGtinWriter(db)
-        const saveStock = supplierStockWriter(db, supplierId, accountKey)
-        let rejectedProducts = false
-        for (const item of page.products) {
-          const product: PegolottiCatalogueProduct = {
-            ...item,
-            supplierId,
-            observedAt: now,
-            identity: normalizeCatalogueIdentity(item.identity),
-            sourceUrl: listingUrl(item.sourceUrl),
-            imageUrl: listingUrl(item.imageUrl)
-          }
-          const document = JSON.stringify(product)
-          if (
-            !product.id ||
-            product.id.length > 240 ||
-            !product.name ||
-            Buffer.byteLength(document) > maxProductBytes
-          ) {
-            rejectedProducts = true
-            continue
-          }
-          save.run(
-            supplierId,
-            product.id,
-            scanId,
-            foldCatalogueText(product.name),
-            searchable(product),
-            document
-          )
-          saveGtins(product)
-          saveStock(product, now)
-        }
-        commitCatalogueImportProgress(db, supplierId, scanId, page, rejectedProducts, now)
-        if (checksStock && page.nextCursor === null) {
-          db.prepare(
-            'UPDATE supplierCatalogueImports SET stockChecked = 1 WHERE supplierId = ?'
-          ).run(supplierId)
-        }
-        db.exec('COMMIT')
-      } catch (error) {
-        db.exec('ROLLBACK')
-        throw error
-      }
-    })
+    this.withDatabase((db) =>
+      commitSupplierCataloguePage(db, supplierId, scanId, page, accountKey, checksStock)
+    )
     this.facets.delete(supplierId)
     if (page.nextCursor === null) {
       this.onSettled?.(supplierId)

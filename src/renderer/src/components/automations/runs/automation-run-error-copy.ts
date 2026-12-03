@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
   type AutomationRunFailureCode
@@ -105,49 +106,50 @@ function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailure
 const BLOCKED_AGENT_ERROR = /^Automation agent is blocked: ([a-z0-9-]+)\.?$/
 
 // Why: the reason is an internal detector id; people need to know what the agent is waiting for.
-function blockedAgentText(reason: string, agentLabel: string | undefined): string {
+function blockedAgentText(
+  reason: string,
+  agentLabel: string | undefined,
+  t: Translate = translate
+): string {
   const kind = reason.replace(/^(agent|codex)-/, '')
   switch (kind) {
     case 'trust-workspace':
       return agentLabel
-        ? translate(
+        ? t(
             'automations.runFailures.blocked.trustWorkspaceNamed',
             '{{agent}} is waiting for you to trust this folder.',
             { agent: agentLabel }
           )
-        : translate(
+        : t(
             'automations.runFailures.blocked.trustWorkspace',
             'The agent is waiting for you to trust this folder.'
           )
     case 'update-prompt':
-      return translate(
+      return t(
         'automations.runFailures.blocked.update',
         'The agent is waiting for you to answer an update prompt.'
       )
     case 'cwd-prompt':
-      return translate(
+      return t(
         'automations.runFailures.blocked.folder',
         'The agent is asking which folder to work in.'
       )
     case 'model-migration-prompt':
-      return translate(
+      return t(
         'automations.runFailures.blocked.model',
         'The agent is asking you to choose a model.'
       )
     case 'hooks-review-prompt':
-      return translate('automations.runFailures.hooksReviewBlocked', EN.hooksReviewBlocked)
+      return t('automations.runFailures.hooksReviewBlocked', EN.hooksReviewBlocked)
     case 'approval-prompt':
-      return translate(
+      return t(
         'automations.runFailures.blocked.approval',
         'The agent is waiting for you to approve an action.'
       )
     case 'sign-in-prompt':
-      return translate(
-        'automations.runFailures.blocked.signIn',
-        'The agent is waiting for you to sign in.'
-      )
+      return t('automations.runFailures.blocked.signIn', 'The agent is waiting for you to sign in.')
     default:
-      return translate(
+      return t(
         'automations.runFailures.blocked.prompt',
         'The agent stopped at a prompt that needs your answer.'
       )
@@ -158,14 +160,15 @@ function blockedAgentText(reason: string, agentLabel: string | undefined): strin
 export function automationRunErrorText(
   run: Pick<AutomationRun, 'error' | 'errorCode' | 'errorParams'>,
   /** Names the agent in prompts it is waiting on, e.g. "Claude". */
-  agentLabel?: string
+  agentLabel?: string,
+  t?: Translate
 ): string | null {
   if (run.error === null) {
     return null
   }
   if (!isAutomationRunFailureCode(run.errorCode)) {
     const blocked = BLOCKED_AGENT_ERROR.exec(run.error)
-    return blocked ? blockedAgentText(blocked[1], agentLabel) : run.error
+    return blocked ? blockedAgentText(blocked[1], agentLabel, t) : run.error
   }
   return COPY[run.errorCode](run.errorParams) ?? run.error
 }

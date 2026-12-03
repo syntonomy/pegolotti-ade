@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,6 +21,7 @@ import {
   requestedCommand,
   type PosSandboxTarget
 } from './PegolottiPosSandboxFields'
+import { useTranslate } from '@/i18n/use-translate'
 
 const actionTitle: Record<PosSandboxTarget['kind'], string> = {
   'create-ticket': 'Créer un ticket simulé',
@@ -47,6 +49,7 @@ export function PegolottiPosSandboxCommand({
   onApplied(snapshot: PegolottiPosSandboxSnapshot): void
   reload(): void
 }) {
+  const t = useTranslate()
   const [lineCount, setLineCount] = useState(1)
   const [busy, setBusy] = useState(false)
   const [uncertain, setUncertain] = useState<PegolottiPosSandboxCommandRequest | null>(null)
@@ -61,20 +64,25 @@ export function PegolottiPosSandboxCommand({
     inFlight.current = true
     setBusy(true)
     setRefusal(null)
-    try {
-      const result = await apply(request)
-      setUncertain(null)
-      if (result.status === 'applied') {
-        onApplied(result.snapshot)
-      } else {
-        setRefusal({ message: result.message, reload: result.reason !== 'invalid' })
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const result = await apply(request)
+          setUncertain(null)
+          if (result.status === 'applied') {
+            onApplied(result.snapshot)
+          } else {
+            setRefusal({ message: result.message, reload: result.reason !== 'invalid' })
+          }
+        } catch {
+          setUncertain(request)
+        }
+      },
+      () => {
+        inFlight.current = false
+        setBusy(false)
       }
-    } catch {
-      setUncertain(request)
-    } finally {
-      inFlight.current = false
-      setBusy(false)
-    }
+    )
   }
 
   function submit(event: FormEvent<HTMLFormElement>): void {
@@ -93,7 +101,10 @@ export function PegolottiPosSandboxCommand({
       void send(request.data)
     } else {
       setRefusal({
-        message: 'Vérifie les quantités, les montants en euros et le taux de TVA.',
+        message: t(
+          'pegolotti.desktop.d9f8ea097ade',
+          'Check quantities, amounts in euros and VAT rate.'
+        ),
         reload: false
       })
     }
@@ -113,8 +124,13 @@ export function PegolottiPosSandboxCommand({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {'ticket' in target
-              ? `${target.ticket.number} · Sandbox`
-              : 'Les opérations restent dans la caisse sandbox locale.'}
+              ? t('pegolotti.desktop.b5eec6e84704', '{{value0}} · Sandbox', {
+                  value0: target.ticket.number
+                })
+              : t(
+                  'pegolotti.desktop.8eaeca27f21a',
+                  'Operations remain in the local sandbox checkout.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={submit}>
@@ -131,8 +147,10 @@ export function PegolottiPosSandboxCommand({
           </fieldset>
           {uncertain && (
             <p role="alert" className="text-sm text-destructive">
-              La réponse est indisponible. Réessaie la même opération ou relis la caisse avant une
-              nouvelle saisie.
+              {t(
+                'pegolotti.desktop.ff181dfd308c',
+                'The response is unavailable. Try the same operation again or reread checkout before entering new data.'
+              )}
             </p>
           )}
           {refusal && (
@@ -148,16 +166,16 @@ export function PegolottiPosSandboxCommand({
                 onClick={reload}
                 disabled={busy}
               >
-                Relire la caisse
+                {t('pegolotti.desktop.90f22802b1df', 'Reread checkout')}
               </Button>
             ) : (
               <Button type="button" variant="ghost" onClick={close} disabled={busy}>
-                Annuler
+                {t('pegolotti.desktop.235922beb910', 'Cancel')}
               </Button>
             )}
             {uncertain && (
               <Button type="button" disabled={busy} onClick={() => void send(uncertain)}>
-                Réessayer la même opération
+                {t('pegolotti.desktop.6e4cb330abb0', 'Retry the same operation')}
               </Button>
             )}
             {!uncertain && !refusal?.reload && (

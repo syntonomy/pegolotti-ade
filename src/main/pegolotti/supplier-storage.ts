@@ -1,15 +1,18 @@
+import { withPegolottiRequestDatabase } from './database-worker/pegolotti-request-database'
+import { SupplierMonitoringStore } from './supplier-monitoring-store'
+import { initializeSupplierStorage } from './supplier-storage-schema'
+import { publishSupplierInvoice } from './supplier-invoice-file'
+import { encodeSupplierPdf } from './supplier-invoice-pdf'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import Database from '../sqlite/sync-database'
+import type Database from '../sqlite/sync-database'
 import { PegolottiBasketDraft } from './basket-draft'
 import { PegolottiCommercialModulesStore } from './commercial-module-store'
 import {
   isPegolottiLiveSupplierId,
   type PegolottiLiveSupplierId,
   type PegolottiSnapshot,
-  type PegolottiSupplierAutomation,
-  type PegolottiSupplierId,
-  type PegolottiSupplierRun
+  type PegolottiSupplierId
 } from '../../shared/pegolotti'
 import type { SupplierCollection, SupplierIdentity } from './supplier-adapter'
 import { bindSupplierAccount, readBoundSupplierAccount } from './supplier-account-binding'
@@ -19,62 +22,59 @@ import type {
   PegolottiSupplierOverview,
   PegolottiMobileInvoicePdfChunk
 } from '../../shared/pegolotti-mobile'
-import {
-  listSupplierRuns,
-  readSupplierAutomationState,
-  readSupplierRun,
-  recoverInterruptedSupplierRuns
-} from './supplier-run-history'
+import { supplierRunHistoryReader } from './supplier-run-history'
 import { supplierRunTransactions } from './supplier-run-transactions'
 import {
   readSupplierCollectionReferences,
   writeSupplierCollection
 } from './supplier-collection-result'
-import { initializeSupplierSchema } from './supplier-schema'
-import { SupplierInvoiceDownloads } from './supplier-invoice-downloads'
+import { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import { supplierInvoiceDelegationAssignments } from './pegolotti-invoice-delegation-store'
 import { MetroInvoiceBackfillStore } from './metro-invoice-backfill-store'
-import { initializeSupplierOrderSchema, readConfiguredSupplierOrders } from './supplier-orders'
+import { readConfiguredSupplierOrders } from './supplier-orders'
 import { readReconstructedOrderId } from './supplier-order-queries'
+import { SupplierOrderCatalogueCases } from './supplier-order-catalogue-cases'
 import {
-  initializeSupplierOrderCatalogueCases,
-  SupplierOrderCatalogueCases
-} from './supplier-order-catalogue-cases'
-import {
-  initializeSupplierInvoiceAnalysisSchema,
   readStoredSupplierInvoice,
   supplierInvoiceAnalysisStore
 } from './supplier-invoice-analysis-store'
 import { SupplierInvoiceCorrections } from './supplier-invoice-correction'
 import { supplierInvoiceVersionReader } from './supplier-invoice-versions'
 import { supplierInvoiceRelationStore } from './supplier-invoice-relation-store'
-import {
-  readHistoricalSupplierIdentities,
-  readSupplierId,
-  readSupplierInvoices,
-  readSupplierSnapshot
-} from './supplier-snapshot'
+import { readSupplierInvoices, readSupplierSnapshot } from './supplier-snapshot'
 import { readSupplierRecords } from './supplier-records'
 import type { PegolottiSupplierRecordsScope } from '../../shared/pegolotti-supplier-records'
 import {
   readSupplierMobileInvoicePdf,
   readSupplierMobileOverview
 } from './supplier-mobile-overview'
-import { readSupplierCatalogue } from './supplier-catalogue'
+import { readSupplierCatalogue } from './stored-supplier-catalogue'
 import { SupplierPriceHistory } from './supplier-price-history'
 import { SupplierCatalogueProducts } from './supplier-catalogue-products'
 import { SupplierPromotionStorage } from './supplier-promotion-storage'
 import { attachRestaurantOrderArticles } from './restaurant-order-articles'
-import { initializeRestaurantStoreSchema, RestaurantStore } from './restaurant-store'
-import { initializeRestaurantMenu, RestaurantMenuStore } from './restaurant-menu-store'
-import { initializeSupplierDiscovery, SupplierDiscovery } from './supplier-discovery'
+import { RestaurantStore } from './restaurant-store'
+import { RestaurantMenuStore } from './restaurant-menu-store'
+import { SupplierDiscovery } from './supplier-discovery'
 import { supplierManualInvoiceStorage } from './manual-supplier-invoices'
-import {
-  DeclaredCommercialConditions,
-  initializeDeclaredCommercialConditions
-} from './declared-commercial-conditions'
+import { DeclaredCommercialConditions } from './declared-commercial-conditions'
 
 export class SupplierStorage {
+  private readonly history = supplierRunHistoryReader(this.withDatabase.bind(this), () => this.ids)
+  readonly runHistory = this.history.runHistory
+  readonly run = this.history.run
+  readonly readSupplierAutomation = this.history.readSupplierAutomation
+  readonly recoverInterrupted = this.history.recoverInterrupted
+  private readonly monitoring = new SupplierMonitoringStore(
+    this.withDatabase.bind(this),
+    () => this.ids
+  )
+  readonly setMonitoring = this.monitoring.setMonitoring.bind(this.monitoring)
+  readonly usesNativeScheduler = this.monitoring.usesNativeScheduler.bind(this.monitoring)
+  readonly usesDailyScheduleCadence = this.monitoring.usesDailyScheduleCadence.bind(this.monitoring)
+  readonly markNativeScheduler = this.monitoring.markNativeScheduler.bind(this.monitoring)
+  readonly resumeMonitoring = this.monitoring.resumeMonitoring.bind(this.monitoring)
+  readonly scheduled = this.monitoring.scheduled.bind(this.monitoring)
   private readonly runs = supplierRunTransactions(this.withDatabase.bind(this))
   readonly beginRun = this.runs.begin
   readonly failRun = this.runs.fail
@@ -108,7 +108,7 @@ export class SupplierStorage {
     this.reconcileRestaurantPurchases(id, 'catalogue')
   )
   readonly promotions = new SupplierPromotionStorage(this.withDatabase.bind(this))
-  readonly invoiceDownloads = new SupplierInvoiceDownloads(this.withDatabase.bind(this))
+  readonly invoiceDownloads = new SupplierInvoiceDownloadCadenceStore(this.withDatabase.bind(this))
   readonly metroInvoiceBackfill = new MetroInvoiceBackfillStore(this.withDatabase.bind(this))
   readonly prices: SupplierPriceHistory
   private readonly dbPath: string
@@ -117,7 +117,7 @@ export class SupplierStorage {
   readonly historicalSuppliers: readonly SupplierIdentity[]
 
   constructor(
-    root: string,
+    private readonly root: string,
     suppliers: readonly SupplierIdentity[],
     private readonly report?: PegolottiLogReporter,
     onSupplierChange?: (supplierId: PegolottiSupplierId) => void
@@ -135,24 +135,26 @@ export class SupplierStorage {
     mkdirSync(root, { recursive: true, mode: 0o700 })
     this.dbPath = join(root, 'suppliers.sqlite3')
     this.historicalSuppliers = this.withDatabase((db) => {
-      initializeSupplierSchema(db)
-      initializeSupplierOrderSchema(db)
-      const historical = readHistoricalSupplierIdentities(db, suppliers)
-      this.suppliers.push(...historical)
-      this.ids.push(...historical.map(({ id }) => id))
-      initializeSupplierInvoiceAnalysisSchema(db, suppliers)
-      this.invoiceDelegations.initialize(db)
-      initializeRestaurantStoreSchema(db)
-      initializeRestaurantMenu(db)
-      initializeSupplierDiscovery(db)
-      initializeDeclaredCommercialConditions(db)
-      initializeSupplierOrderCatalogueCases(db)
-      const seed = db.prepare('INSERT OR IGNORE INTO suppliers (id) VALUES (?)')
-      for (const { id } of suppliers) {
-        seed.run(id)
-      }
-      return historical
+      return initializeSupplierStorage(db, suppliers, this.invoiceDelegations.initialize)
     })
+    this.suppliers.push(...this.historicalSuppliers)
+    this.ids.push(...this.historicalSuppliers.map(({ id }) => id))
+  }
+
+  invoicePath(id: string): string {
+    return publishSupplierInvoice(this.root, this.invoice(id))
+  }
+
+  readInvoicePdf(id: string): string {
+    return encodeSupplierPdf(this.invoice(id).pdf)
+  }
+
+  metadata() {
+    return {
+      historicalSuppliers: this.historicalSuppliers,
+      nativeSchedulers: this.ids.filter((id) => this.usesNativeScheduler(id)),
+      dailyScheduleCadences: this.ids.filter((id) => this.usesDailyScheduleCadence(id))
+    }
   }
 
   setSupplierIdentity(identity: SupplierIdentity): void {
@@ -234,18 +236,6 @@ export class SupplierStorage {
     return this.withDatabase((db) => readSupplierCatalogue(db, this.ids, supplierId, query, limit))
   }
 
-  runHistory(supplierId: PegolottiSupplierId, limit: number): PegolottiSupplierRun[] {
-    return this.withDatabase((db) => listSupplierRuns(db, supplierId, limit))
-  }
-
-  run(supplierId: PegolottiSupplierId, runId: string): PegolottiSupplierRun | null {
-    return this.withDatabase((db) => readSupplierRun(db, supplierId, runId))
-  }
-
-  readSupplierAutomation(identity: SupplierIdentity, limit: number): PegolottiSupplierAutomation {
-    return this.withDatabase((db) => readSupplierAutomationState(db, identity, limit))
-  }
-
   readonly invoice = (id: string, supplierId?: PegolottiSupplierId, includeTitle = false) =>
     this.withDatabase((db) => readStoredSupplierInvoice(db, id, this.ids, supplierId, includeTitle))
 
@@ -269,40 +259,6 @@ export class SupplierStorage {
   readonly parkInvoiceAnalysis = this.invoiceAnalyses.park
   readonly saveInvoiceAnalysis = this.invoiceAnalyses.save
 
-  setMonitoring(id: PegolottiSupplierId, enabled: boolean, nextRunAt: string): void {
-    const monitoring = enabled ? 1 : 0
-    this.withDatabase((db) =>
-      db
-        .prepare(`
-      UPDATE suppliers SET monitoring = ?, nextRunAt =
-        CASE WHEN ? THEN COALESCE(nextRunAt, ?) ELSE NULL END WHERE id = ?
-    `)
-        .run(monitoring, monitoring, nextRunAt, id)
-    )
-  }
-
-  usesNativeScheduler(id: PegolottiSupplierId): boolean {
-    const query = 'SELECT 1 FROM supplierSchedulerMigrations WHERE supplierId = ?'
-    return this.withDatabase((db) => Boolean(db.prepare(query).get(id)))
-  }
-
-  usesDailyScheduleCadence(id: PegolottiSupplierId): boolean {
-    const query =
-      'SELECT 1 FROM supplierSchedulerMigrations WHERE supplierId = ? AND dailyCadence = 1'
-    return this.withDatabase((db) => Boolean(db.prepare(query).get(id)))
-  }
-
-  markNativeScheduler(id: PegolottiSupplierId): void {
-    this.withDatabase((db) =>
-      db
-        .prepare(`
-        INSERT INTO supplierSchedulerMigrations (supplierId, dailyCadence) VALUES (?, 1)
-        ON CONFLICT(supplierId) DO UPDATE SET dailyCadence = 1
-      `)
-        .run(id)
-    )
-  }
-
   readonly boundAccount = (id: PegolottiSupplierId) =>
     this.withDatabase((db) => readBoundSupplierAccount(db, id))
 
@@ -315,16 +271,6 @@ export class SupplierStorage {
 
   readonly collectionReferences = (supplier: SupplierIdentity) =>
     this.withDatabase((db) => readSupplierCollectionReferences(db, supplier))
-
-  resumeMonitoring(id: PegolottiSupplierId, nextRunAt: string): void {
-    this.withDatabase((db) =>
-      db
-        .prepare(`
-      UPDATE suppliers SET nextRunAt = ? WHERE id = ? AND monitoring = 1 AND nextRunAt IS NULL
-    `)
-        .run(nextRunAt, id)
-    )
-  }
 
   completeRun(
     id: PegolottiSupplierId,
@@ -363,30 +309,7 @@ export class SupplierStorage {
     }
   }
 
-  readonly recoverInterrupted = (active: ReadonlySet<PegolottiSupplierId>): void =>
-    this.withDatabase((db) => recoverInterruptedSupplierRuns(db, this.ids, active))
-
-  scheduled(): { id: PegolottiSupplierId; nextRunAt: string }[] {
-    return this.withDatabase((db) =>
-      db
-        .prepare(`
-      SELECT id, nextRunAt FROM suppliers WHERE monitoring = 1 AND status <> 'running'
-        AND nextRunAt IS NOT NULL AND id IN (${this.ids.map(() => '?').join(', ')}) ORDER BY nextRunAt
-    `)
-        .all(...this.ids)
-        .map(({ id, nextRunAt }) => ({
-          id: readSupplierId(id, this.ids),
-          nextRunAt: String(nextRunAt)
-        }))
-    )
-  }
-
   private withDatabase<T>(operation: (db: Database) => T): T {
-    const db = new Database(this.dbPath, { timeout: 3000 })
-    try {
-      return operation(db)
-    } finally {
-      db.close()
-    }
+    return withPegolottiRequestDatabase(this.dbPath, { timeout: 3000 }, operation)
   }
 }

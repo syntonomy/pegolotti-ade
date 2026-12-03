@@ -15,6 +15,7 @@ import type { PegolottiNavigation, PegolottiSurfaceProps } from './pegolotti-sur
 import { PegolottiWorkspaceViews } from './PegolottiWorkspaceViews'
 import { allowsPegolottiCommercialRoute } from './use-pegolotti-commercial-modules'
 import { usePegolottiAssistantViewResults } from './use-pegolotti-assistant-view-results'
+import { useTranslate } from '@/i18n/use-translate'
 
 const keepConversation = () => {}
 
@@ -25,6 +26,7 @@ export function PegolottiAssistantWorkArea({
   api: PegolottiSurfaceProps['api']
   navigation: PegolottiNavigation
 }): React.JSX.Element {
+  const t = useTranslate()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const conversation = navigation.mainAssistantConversation
   usePegolottiAssistantViewResults(profileId, conversation?.hostId, conversation?.sessionId)
@@ -68,11 +70,13 @@ export function PegolottiAssistantWorkArea({
 
   return (
     <section
-      aria-label="Espace de travail"
+      aria-label={t('pegolotti.assistants.4eecdf9d94d0', 'Workspace')}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 py-3">
-        <span className="text-sm font-medium">Espace de travail</span>
+        <span className="text-sm font-medium">
+          {t('pegolotti.assistants.4eecdf9d94d0', 'Workspace')}
+        </span>
         <Select
           value={screen?.route ?? ''}
           onValueChange={(route) => {
@@ -82,8 +86,12 @@ export function PegolottiAssistantWorkArea({
             }
           }}
         >
-          <SelectTrigger aria-label="Choisir un écran" size="sm" className="max-w-full">
-            <SelectValue placeholder="Choisir un écran" />
+          <SelectTrigger
+            aria-label={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')}
+            size="sm"
+            className="max-w-full"
+          >
+            <SelectValue placeholder={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')} />
           </SelectTrigger>
           <SelectContent>
             {PEGOLOTTI_BUSINESS_PAGES.filter(({ route }) => available(route)).map(
@@ -110,7 +118,10 @@ export function PegolottiAssistantWorkArea({
           />
         ) : (
           <p className="m-auto max-w-sm px-6 text-center text-sm text-muted-foreground">
-            Choisis un écran ou demande à l’assistant d’en ouvrir un.
+            {t(
+              'pegolotti.assistants.f520b4eef5ec',
+              'Choose a screen or ask the assistant to open one.'
+            )}
           </p>
         )}
       </div>

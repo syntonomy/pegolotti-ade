@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -18,6 +19,7 @@ import type {
   PegolottiInvoiceOrderReview
 } from '../../../../shared/pegolotti-invoice-order-decision'
 import { formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiInvoiceOrderDecision({
   scope,
@@ -26,6 +28,7 @@ export function PegolottiInvoiceOrderDecision({
   scope: PegolottiInvoiceOrderDecisionScope
   onOpenOrder: () => void
 }) {
+  const t = useTranslate()
   const { profileId, supplierId, invoiceId } = scope
   const api = window.api?.pegolotti
   const [attempt, retry] = useState(0)
@@ -72,37 +75,42 @@ export function PegolottiInvoiceOrderDecision({
     }
     setSaving(true)
     setError(null)
-    try {
-      const decision = await api.confirmInvoiceOrder({
-        ...scope,
-        orderId,
-        proof: review.proof,
-        expectedDecision: review.expectedDecision,
-        reason
-      })
-      if (isCurrent()) {
-        setReview({
-          ...review,
-          expectedDecision: decision.sequence,
-          confirmed: decision,
-          previous:
-            review.confirmed && review.confirmed.sequence !== decision.sequence
-              ? [review.confirmed, ...review.previous]
-              : review.previous
-        })
-        setReason('')
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const decision = await api.confirmInvoiceOrder({
+            ...scope,
+            orderId,
+            proof: review.proof,
+            expectedDecision: review.expectedDecision,
+            reason
+          })
+          if (isCurrent()) {
+            setReview({
+              ...review,
+              expectedDecision: decision.sequence,
+              confirmed: decision,
+              previous:
+                review.confirmed && review.confirmed.sequence !== decision.sequence
+                  ? [review.confirmed, ...review.previous]
+                  : review.previous
+            })
+            setReason('')
+          }
+        } catch {
+          if (isCurrent()) {
+            setError(
+              'Le rapprochement n’a pas été enregistré. Actualise les références avant de réessayer.'
+            )
+          }
+        }
+      },
+      () => {
+        if (isCurrent()) {
+          setSaving(false)
+        }
       }
-    } catch {
-      if (isCurrent()) {
-        setError(
-          'Le rapprochement n’a pas été enregistré. Actualise les références avant de réessayer.'
-        )
-      }
-    } finally {
-      if (isCurrent()) {
-        setSaving(false)
-      }
-    }
+    )
   }
 
   if (!review && !error) {
@@ -113,7 +121,9 @@ export function PegolottiInvoiceOrderDecision({
     <Collapsible className="group shrink-0 border-b border-border px-4 py-2">
       <CollapsibleTrigger variant="summary" className="justify-start">
         <ChevronRight aria-hidden="true" className="size-4 group-data-[state=open]:rotate-90" />
-        {confirmed ? 'Rapprochement de commande confirmé' : 'Commande à identifier'}
+        {confirmed
+          ? t('pegolotti.invoices.142e246b143e', 'Order match confirmed')
+          : t('pegolotti.invoices.a330e6565a51', 'Order to identify')}
       </CollapsibleTrigger>
       <CollapsibleContent className="scrollbar-sleek max-h-[32vh] space-y-3 overflow-y-auto px-2.5 pb-2 text-sm">
         {error && (
@@ -122,19 +132,21 @@ export function PegolottiInvoiceOrderDecision({
               {error}
             </p>
             <Button type="button" size="xs" variant="outline" onClick={() => retry(attempt + 1)}>
-              Actualiser
+              {t('pegolotti.invoices.664edeb87f27', 'Refresh')}
             </Button>
           </div>
         )}
         {review && (
           <>
             <p className="text-muted-foreground">
-              Références trouvées dans les pièces liées · {review.references.join(', ')}
+              {t('pegolotti.invoices.096e9018a595', 'References found in linked documents ·')}{' '}
+              {review.references.join(', ')}
             </p>
             {confirmed && (
               <p role="status">
-                Rattachée à {confirmed.reference} le {formatPegolottiDate(confirmed.confirmedAt)}.{' '}
-                {confirmed.reason}
+                {t('pegolotti.invoices.76d61f82b089', 'Linked to')} {confirmed.reference}{' '}
+                {t('pegolotti.invoices.4f45bbce740d', 'on')}{' '}
+                {formatPegolottiDate(confirmed.confirmedAt)}. {confirmed.reason}
                 <Button
                   variant="link"
                   size="xs"
@@ -151,7 +163,7 @@ export function PegolottiInvoiceOrderDecision({
                     }
                   }}
                 >
-                  Ouvrir la commande
+                  {t('pegolotti.invoices.17f0e3c5d086', 'Open order')}
                 </Button>
               </p>
             )}
@@ -162,10 +174,12 @@ export function PegolottiInvoiceOrderDecision({
                 void confirm()
               }}
             >
-              <Label id={choiceLabel}>Commande du portail</Label>
+              <Label id={choiceLabel}>{t('pegolotti.invoices.e2c4fa0068c7', 'Portal order')}</Label>
               <Select value={orderId} onValueChange={setOrderId} disabled={saving}>
                 <SelectTrigger aria-labelledby={choiceLabel}>
-                  <SelectValue placeholder="Choisir une commande" />
+                  <SelectValue
+                    placeholder={t('pegolotti.invoices.c3e4b3d77e20', 'Choose an order')}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {review.orders.map((order) => (
@@ -179,7 +193,9 @@ export function PegolottiInvoiceOrderDecision({
                   ))}
                 </SelectContent>
               </Select>
-              <Label htmlFor={reasonInput}>Motif du rattachement</Label>
+              <Label htmlFor={reasonInput}>
+                {t('pegolotti.invoices.b2c67f9c8eae', 'Association reason')}
+              </Label>
               <Textarea
                 id={reasonInput}
                 value={reason}
@@ -193,12 +209,14 @@ export function PegolottiInvoiceOrderDecision({
                 size="sm"
                 disabled={!orderId || reason.trim().length < 3 || saving || Boolean(error)}
               >
-                {confirmed ? 'Confirmer la correction' : 'Confirmer le rattachement'}
+                {confirmed
+                  ? t('pegolotti.invoices.74cbad5d3b9a', 'Confirm correction')
+                  : t('pegolotti.invoices.6796df693053', 'Confirm association')}
               </Button>
             </form>
             {review.previous.length > 0 && (
               <details className="text-muted-foreground">
-                <summary>Décisions précédentes</summary>
+                <summary>{t('pegolotti.invoices.6124bedf9396', 'Previous decisions')}</summary>
                 <ul className="space-y-1 pt-1">
                   {review.previous.map((decision) => (
                     <li key={decision.sequence}>

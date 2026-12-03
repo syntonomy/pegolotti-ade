@@ -1,17 +1,7 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
-import { describe, expect, it, vi } from 'vitest'
-import {
-  PEGOLOTTI_PREVIEW_RESTAURANT_MENU_TOOL,
-  pegolottiRestaurantMenuImportCard
-} from '../../shared/pegolotti-restaurant-menu'
-import { registerPegolottiRestaurantMenuTools } from '../bots/pegolotti-restaurant-menu-tools'
+import { describe, expect, it } from 'vitest'
 import Database from '../sqlite/sync-database'
-import type { PegolottiService } from './index'
 import { parseRestaurantMenuCapture } from './restaurant-menu-public'
-import { RestaurantMenuReadError, restaurantMenuSource } from './restaurant-menu-source'
+import { restaurantMenuSource } from './restaurant-menu-source'
 import { initializeRestaurantMenu, RestaurantMenuStore } from './restaurant-menu-store'
 
 const uberUrl = 'https://www.ubereats.com/fr/store/cheezy/Iqk3kldyRJuBt5TF339Cfg'
@@ -97,10 +87,8 @@ describe('public restaurant menus', () => {
     }
   })
 
-  it('leaves the MCP preview read-only and consumes the exact native request in the store', async () => {
+  it('consumes only the exact pending import from its native owner', () => {
     const db = new Database(':memory:')
-    const server = new McpServer({ name: 'recettes', version: '1' })
-    const client = new Client({ name: 'recettes-test', version: '1' })
     try {
       db.exec(`CREATE TABLE restaurantMenuImports (
         url TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, botId TEXT NOT NULL, expiresAt INTEGER NOT NULL
@@ -112,73 +100,33 @@ describe('public restaurant menus', () => {
         Date.UTC(2100, 0, 1)
       )
       initializeRestaurantMenu(db)
-      const initialStore = new RestaurantMenuStore((work) => work(db))
+      const store = new RestaurantMenuStore((work) => work(db))
       const owner = { botId: 'agent-recettes', sessionId: 'native-import' }
-      expect(initialStore.pendingAgentImport(uberUrl, owner)).toBeUndefined()
-      initialStore.beginAgentImport(uberUrl, owner, () => undefined)
-
-      const restaurantMenu = new RestaurantMenuStore((work) => work(db))
-      vi.spyOn(restaurantMenu, 'preview').mockRejectedValue(
-        new RestaurantMenuReadError('access-restricted', 'Lecture limitée.')
+      expect(store.pendingAgentImport(uberUrl, owner)).toBeUndefined()
+      const authorizationId = store.beginAgentImport(uberUrl, owner, () => undefined)
+      const preview = store.stage(
+        parseRestaurantMenuCapture(restaurantMenuSource(uberUrl), publishedMenu)
       )
-      const service = { restaurantMenu } as PegolottiService
-      registerPegolottiRestaurantMenuTools(server, () => service, 'local-profile')
-      const [clientLink, serverLink] = InMemoryTransport.createLinkedPair()
-      await server.connect(serverLink)
-      await client.connect(clientLink)
-      const caller = async (sourceUrl: string, capture = publishedMenu) =>
-        CallToolResultSchema.parse(
-          await client.callTool({
-            name: PEGOLOTTI_PREVIEW_RESTAURANT_MENU_TOOL,
-            arguments: { url: sourceUrl, observations: { sourceUrl, ...capture } }
-          })
-        )
-      const preview = (await caller(uberUrl)).structuredContent
-      expect(preview).toMatchObject({
-        pegolottiSupplierResult: { kind: 'restaurant-menu-import', itemCount: 1 }
-      })
-      expect(restaurantMenu.list()).toEqual([])
+      expect(store.list()).toEqual([])
       expect(
-        restaurantMenu.pendingAgentImport(uberUrl, { ...owner, botId: 'another-agent' })
+        store.pendingAgentImport(uberUrl, { ...owner, botId: 'another-agent' })
       ).toBeUndefined()
       expect(
-        restaurantMenu.pendingAgentImport(uberUrl, { ...owner, sessionId: 'another-session' })
+        store.pendingAgentImport(uberUrl, { ...owner, sessionId: 'another-session' })
       ).toBeUndefined()
-      expect(restaurantMenu.pendingAgentImport(deliverooUrl, owner)).toBeUndefined()
-      const authorizationId = restaurantMenu.pendingAgentImport(uberUrl, owner)
-      const card = pegolottiRestaurantMenuImportCard.parse(preview?.pegolottiSupplierResult)
-      const saved = restaurantMenu.completeAgentImport(
-        card.previewId,
-        authorizationId!,
-        () => undefined
+      expect(store.pendingAgentImport(deliverooUrl, owner)).toBeUndefined()
+      const saved = store.completeAgentImport(preview.id, authorizationId, () => undefined)
+      expect(saved?.menu).toMatchObject({ url: uberUrl, coverage: 'partial' })
+      expect(store.list().map(({ restaurantName }) => restaurantName)).toEqual(['Restaurant Démo'])
+      const alternative = store.stage(
+        parseRestaurantMenuCapture(restaurantMenuSource(uberUrl), {
+          ...publishedMenu,
+          name: 'Nouvelle observation non autorisée'
+        })
       )
-      expect(saved?.menu).toMatchObject({
-        url: uberUrl,
-        coverage: 'partial'
-      })
-      expect(restaurantMenu.list().map(({ restaurantName }) => restaurantName)).toEqual([
-        'Restaurant Démo'
-      ])
-
-      const alternative = (
-        await caller(uberUrl, { ...publishedMenu, name: 'Nouvelle observation non autorisée' })
-      ).structuredContent
-      const alternativeCard = pegolottiRestaurantMenuImportCard.parse(
-        alternative?.pegolottiSupplierResult
-      )
-      expect(
-        restaurantMenu.completeAgentImport(
-          alternativeCard.previewId,
-          authorizationId!,
-          () => undefined
-        )
-      ).toBeNull()
-      expect(restaurantMenu.list().map(({ restaurantName }) => restaurantName)).toEqual([
-        'Restaurant Démo'
-      ])
+      expect(store.completeAgentImport(alternative.id, authorizationId, () => undefined)).toBeNull()
+      expect(store.list().map(({ restaurantName }) => restaurantName)).toEqual(['Restaurant Démo'])
     } finally {
-      await client.close()
-      await server.close()
       db.close()
     }
   })

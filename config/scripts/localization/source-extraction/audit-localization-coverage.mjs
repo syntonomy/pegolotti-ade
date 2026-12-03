@@ -238,12 +238,19 @@ function isRenderedJsxExpression(node) {
 }
 
 function nearestObjectPropertyName(node) {
+  let child = node
   let current = node.parent
   while (current) {
     if (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) {
       return propertyNameText(current.name)
     }
-    if (ts.isObjectLiteralExpression(current) || ts.isArrayLiteralExpression(current)) {
+    if (
+      ts.isObjectLiteralExpression(current) ||
+      ts.isArrayLiteralExpression(current) ||
+      ts.isParenthesizedExpression(current) ||
+      (ts.isConditionalExpression(current) && current.condition !== child)
+    ) {
+      child = current
       current = current.parent
       continue
     }
@@ -352,6 +359,13 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
   }
 
   const objectPropertyName = nearestObjectPropertyName(node)
+  if (
+    objectPropertyName === 'error' &&
+    ts.isStringLiteralLike(node) &&
+    /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(node.text)
+  ) {
+    return undefined
+  }
   if (objectPropertyName && !isVisibleObjectKey(objectPropertyName, includeNativeDialogFields)) {
     return undefined
   }

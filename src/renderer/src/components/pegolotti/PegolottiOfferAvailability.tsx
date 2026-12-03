@@ -1,6 +1,7 @@
 import { Check, CircleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import type { PegolottiCatalogueProduct } from '../../../../shared/pegolotti-catalogue'
+import { useTranslate } from '@/i18n/use-translate'
 
 const wholeNumber = new Intl.NumberFormat('fr-FR')
 
@@ -8,13 +9,20 @@ export function PegolottiOfferAvailability({
   availability,
   stockEvidence
 }: Pick<PegolottiCatalogueProduct, 'availability' | 'stockEvidence'>) {
+  const t = useTranslate()
   if (availability !== 'unavailable' && stockEvidence?.orderAllowed === true) {
     const quantity = stockEvidence.reportedQuantity
     if (stockEvidence.outOfStockOrderAllowed === true && quantity !== null && quantity <= 0) {
-      return <Badge variant="secondary">Commandable hors stock</Badge>
+      return (
+        <Badge variant="secondary">
+          {t('pegolotti.desktop.d4a9b0f08652', 'Can be ordered when out of stock')}
+        </Badge>
+      )
     }
     if (availability !== 'available' && quantity === null) {
-      return <Badge variant="secondary">Commande autorisée</Badge>
+      return (
+        <Badge variant="secondary">{t('pegolotti.desktop.ab87f85321a1', 'Order allowed')}</Badge>
+      )
     }
   }
   if (availability === 'available') {
@@ -23,18 +31,18 @@ export function PegolottiOfferAvailability({
         variant="outline"
         className="border-status-success-border bg-status-success-background text-status-success"
       >
-        <Check aria-hidden="true" /> Disponible
+        <Check aria-hidden="true" /> {t('pegolotti.desktop.8a8525d47145', 'Available')}
       </Badge>
     )
   }
   if (availability === 'unavailable') {
     return (
       <Badge variant="warning">
-        <CircleAlert aria-hidden="true" /> Indisponible
+        <CircleAlert aria-hidden="true" /> {t('pegolotti.desktop.53b286bfd1c4', 'Unavailable')}
       </Badge>
     )
   }
-  return <Badge variant="secondary">À vérifier</Badge>
+  return <Badge variant="secondary">{t('pegolotti.desktop.b0b415d24033', 'To verify')}</Badge>
 }
 
 export function PegolottiSupplierStockDetails({

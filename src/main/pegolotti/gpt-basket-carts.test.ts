@@ -506,7 +506,7 @@ it('fills three carts from approved store references that have never appeared in
     deliveryOn: '2026-11-23',
     validThrough: '2026-11-25'
   }))
-  const result = planPegolottiBasketFromCurrentEvidence(
+  const result = await planPegolottiBasketFromCurrentEvidence(
     input,
     test.dependencies.store,
     { commercial, offers, treasury: budget() },
@@ -558,14 +558,14 @@ it('fills three carts from approved store references that have never appeared in
     stock: { ...stock, zones: [{ ...stock.zones![0]!, capacity: 16 }] },
     treasury
   }
-  expect(calculate()).toMatchObject({
+  expect(await calculate()).toMatchObject({
     status: 'infeasible',
     engine: { stockTargets: [{ kind: 'zone', zoneId: 'room', name: 'Réserve' }] }
   })
   controls = { stock, treasury: { ...treasury, reserveAmount: 2 } }
-  expect(calculate()).toMatchObject({ status: 'infeasible' })
+  expect(await calculate()).toMatchObject({ status: 'infeasible' })
   controls = { stock, treasury: { ...treasury, availableAmount: 17.499 } }
-  expect(calculate()).toMatchObject({
+  expect(await calculate()).toMatchObject({
     status: 'infeasible',
     treasuryProjection: {
       status: 'not-calculated',
@@ -573,12 +573,12 @@ it('fills three carts from approved store references that have never appeared in
     }
   })
   controls = { stock, treasury: { ...treasury, availableAmount: 0 } }
-  expect(calculate()).toMatchObject({
+  expect(await calculate()).toMatchObject({
     status: 'infeasible',
     treasuryProjection: { status: 'not-calculated', budget: { settings: { availableAmount: 0 } } }
   })
   controls = { stock, treasury: { ...treasury, availableAmount: null } }
-  expect(calculate()).toMatchObject({
+  expect(await calculate()).toMatchObject({
     status: 'incomplete',
     treasuryProjection: {
       status: 'available-unknown',
@@ -589,9 +589,9 @@ it('fills three carts from approved store references that have never appeared in
     stock: { ...stock, offerFootprints: stock.offerFootprints?.slice(1) },
     treasury
   }
-  expect(calculate()).toMatchObject({ status: 'incomplete' })
+  expect(await calculate()).toMatchObject({ status: 'incomplete' })
   controls = { stock, treasury }
-  const currentPriceResult = planPegolottiBasketFromCurrentEvidence(
+  const currentPriceResult = await planPegolottiBasketFromCurrentEvidence(
     input,
     test.dependencies.store,
     {
@@ -659,7 +659,7 @@ it('fills three carts from approved store references that have never appeared in
     }
   }
   expect(
-    planPegolottiBasketFromCurrentEvidence(
+    await planPegolottiBasketFromCurrentEvidence(
       { ...input, needs: [firstNeed] },
       withAnotherReference,
       { commercial, offers: [offers[0]!], treasury: budget() },
@@ -694,7 +694,7 @@ it('fills three carts from approved store references that have never appeared in
       : []
   })
   expect(
-    planPegolottiBasketFromCurrentEvidence(
+    await planPegolottiBasketFromCurrentEvidence(
       input,
       test.dependencies.store,
       { commercial: missingMetroConditions, offers: missingAvailability },

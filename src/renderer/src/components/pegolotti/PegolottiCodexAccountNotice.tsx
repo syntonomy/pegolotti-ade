@@ -3,8 +3,10 @@ import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-int
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import type { PegolottiCodexReadiness } from '../../../../shared/pegolotti-codex-readiness'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiCodexAccountNotice({ profileId }: { profileId: string | null }) {
+  const t = useTranslate()
   const settingsOpen = useAppStore((state) => state.activeView === 'settings')
   const [readiness, setReadiness] = useState<PegolottiCodexReadiness | null>(null)
 
@@ -15,7 +17,7 @@ export function PegolottiCodexAccountNotice({ profileId }: { profileId: string |
     }
     let revision = 0
     const read = () => {
-      const attempt = ++revision
+      const attempt = (revision += 1)
       void api.codexReadiness().then(
         (result) => {
           const current = useAppStore.getState()
@@ -54,7 +56,12 @@ export function PegolottiCodexAccountNotice({ profileId }: { profileId: string |
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 text-sm">
-      <p>Connectez votre compte ChatGPT pour discuter avec l’assistant.</p>
+      <p>
+        {t(
+          'pegolotti.desktop.a1ad5be21735',
+          'Connect your ChatGPT account to talk to the assistant.'
+        )}
+      </p>
       <Button
         type="button"
         size="sm"
@@ -71,7 +78,7 @@ export function PegolottiCodexAccountNotice({ profileId }: { profileId: string |
           }
         }}
       >
-        Connecter mon compte ChatGPT
+        {t('pegolotti.desktop.3513cc9001fb', 'Connect my ChatGPT account')}
       </Button>
     </div>
   )

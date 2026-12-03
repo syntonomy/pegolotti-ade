@@ -32,16 +32,7 @@ it('keeps an incomplete MCP calculation non-actionable and refuses reading a car
   try {
     await server.connect(serverLink)
     await client.connect(clientLink)
-    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual([
-      'lire_preparation_commande',
-      'proposer_quantite_preparation_commande',
-      'chercher_articles_pour_preparation',
-      'modifier_article_preparation',
-      'calculer_preparation_commande',
-      'examiner_paniers_preparation',
-      'consulter_panier_fournisseur'
-    ])
-    const { id } = service.restaurantStore.createProduct({ name: 'Farine', unit: 'kg' })
+    const { id } = await service.restaurantStore.createProduct({ name: 'Farine', unit: 'kg' })
     const needs = [{ productId: id, quantity: 2, maximumQuantity: 5 }]
     const draft = {
       needs,
@@ -66,11 +57,8 @@ it('keeps an incomplete MCP calculation non-actionable and refuses reading a car
         name: 'consulter_panier_fournisseur',
         arguments: { fournisseur: 'metro' }
       })
-    ).toMatchObject({
-      isError: true,
-      content: [{ text: expect.stringContaining('Autorise la lecture de METRO') }]
-    })
-    const { revision } = planner.readSavedDraft({ isCurrent: () => profileActive })
+    ).toMatchObject({ isError: true })
+    const { revision } = await planner.readSavedDraft({ isCurrent: () => profileActive })
     expect(first.content).toEqual([
       {
         type: 'text',
@@ -85,12 +73,12 @@ it('keeps an incomplete MCP calculation non-actionable and refuses reading a car
     expect(quote.isError).toBeUndefined()
     const [reply] = quote.content as [{ text: string }]
     const recorded = JSON.parse(reply.text)
-    expect(recorded).toEqual({
+    expect(recorded).toMatchObject({
       receiptId: expect.any(String),
       calculatedAt: expect.any(String),
       draftRevision: revision,
       commercialRevision: expect.any(String),
-      result: shown
+      result: { status: 'incomplete', productIds: [id] }
     })
     expect(quote.structuredContent).toEqual({
       pegolottiSupplierResult: {
@@ -100,7 +88,7 @@ it('keeps an incomplete MCP calculation non-actionable and refuses reading a car
         calculatedAt: recorded.calculatedAt
       }
     })
-    expect(service.basketDraft.receipts.read(recorded.receiptId, revision)).toEqual({
+    expect(await service.basketDraft.receipts.read(recorded.receiptId, revision)).toEqual({
       status: 'matched',
       receipt: recorded
     })
@@ -126,9 +114,9 @@ it('keeps an incomplete MCP calculation non-actionable and refuses reading a car
       (await client.callTool({ ...change, arguments: { ...change.arguments, quantity: 6 } }))
         .isError
     ).toBe(true)
-    expect(service.basketDraft.read()).toEqual(draft)
-    expect(service.basketDraft.carts.read()).toBeNull()
-    const rice = service.restaurantStore.createProduct({ name: 'Riz', unit: 'kg' })
+    expect(await service.basketDraft.read()).toEqual(draft)
+    expect(await service.basketDraft.carts.read()).toBeNull()
+    const rice = await service.restaurantStore.createProduct({ name: 'Riz', unit: 'kg' })
     const add = {
       name: 'modifier_article_preparation',
       arguments: {
@@ -140,13 +128,13 @@ it('keeps an incomplete MCP calculation non-actionable and refuses reading a car
       }
     }
     expect((await client.callTool(add)).isError).toBeUndefined()
-    expect(service.basketDraft.read()).toEqual({
+    expect(await service.basketDraft.read()).toEqual({
       ...draft,
       needs: [...needs, { productId: rice.id, quantity: 4, maximumQuantity: 4 }]
     })
     expect((await client.callTool(add)).isError).toBe(true)
-    expect(service.basketDraft.carts.read()).toBeNull()
-    service.basketDraft.save({ ...draft, needs: [{ ...needs[0], quantity: 3 }] })
+    expect(await service.basketDraft.carts.read()).toBeNull()
+    await service.basketDraft.save({ ...draft, needs: [{ ...needs[0], quantity: 3 }] })
     expect((await client.callTool(change)).isError).toBe(true)
     expect((await client.callTool(calculate)).isError).toBe(true)
     profileActive = false

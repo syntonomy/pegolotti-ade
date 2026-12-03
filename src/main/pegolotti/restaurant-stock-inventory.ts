@@ -17,23 +17,12 @@ const identity = z.object({
 
 const microsPerUnit = 1_000_000
 const clockToleranceMs = 120_000
-const eventKind = z.enum(['inventory', 'receipt', 'consumption', 'loss', 'correction'])
-
-export const restaurantInventoryInput = z.strictObject({
-  productId: z.string().min(1).max(240),
-  identity: z.hash('sha256'),
-  expectedRevision: z.int().nonnegative(),
-  commandId: z.uuid(),
-  kind: eventKind.default('inventory'),
-  quantity: z.number().min(-1_000_000).max(1_000_000),
-  unit: z.enum(['kg', 'g', 'l', 'ml', 'piece']),
-  correctsEventId: z.uuid().nullable().optional(),
-  occurredAt: z.iso.datetime({ offset: true }),
-  confirmedByUser: z.literal(true),
-  attestation: z.string().trim().min(2).max(500)
-})
-
-type InventoryInput = z.input<typeof restaurantInventoryInput>
+import {
+  restaurantInventoryInput,
+  restaurantStockEventKind as eventKind,
+  type RestaurantInventoryInput as InventoryInput
+} from './restaurant-stock-input'
+export { restaurantInventoryInput } from './restaurant-stock-input'
 
 const eventReceipt = z.object({
   commandId: z.uuid(),

@@ -25,7 +25,11 @@ type WorkContext = {
   coordinator: PegolottiMaintenanceCoordinator
   profileId: string
   canReadMaintenance: boolean
-  logs: Pick<PegolottiLogStore, 'get'>
+  logs: {
+    get: (
+      id: string
+    ) => ReturnType<PegolottiLogStore['get']> | Promise<ReturnType<PegolottiLogStore['get']>>
+  }
 }
 
 export function samePegolottiCoordinator(
@@ -51,7 +55,9 @@ function workerState(worker: OrchestrationSessionWorker): PegolottiOrchestratedW
     case 'waiting':
     case 'blocked':
       return worker.activity
-    default:
+    case 'done':
+    case 'unknown':
+    case undefined:
       return 'live'
   }
 }
@@ -73,10 +79,10 @@ function workerConversation(worker: OrchestrationSessionWorker) {
   return { sessionId: worker.chatSessionId, worktreeId: worker.worktreeId }
 }
 
-export function projectPegolottiOrchestratedWork(
+export async function projectPegolottiOrchestratedWork(
   context: WorkContext,
   worker: OrchestrationSessionWorker
-): PegolottiOrchestratedWork | null {
+): Promise<PegolottiOrchestratedWork | null> {
   const { runtime, coordinator, logs, profileId, canReadMaintenance } = context
   if (
     worker.runId !== coordinator.runId ||
@@ -133,7 +139,7 @@ export function projectPegolottiOrchestratedWork(
     return null
   }
   const incidentId = request?.repair?.incidentId ?? pegolottiIncidentIdForTask(task)
-  const incident = incidentId ? logs.get(incidentId) : null
+  const incident = incidentId ? await logs.get(incidentId) : null
   if (
     !incident ||
     incident.category !== 'incident' ||

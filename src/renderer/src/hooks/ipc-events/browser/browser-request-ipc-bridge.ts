@@ -127,7 +127,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
       } catch (err) {
         window.api.ui.replyTabCreate({
           requestId: data.requestId,
-          error: err instanceof Error ? err.message : 'Tab creation failed'
+          error:
+            err instanceof Error
+              ? err.message
+              : translate('pegolotti.browser.93e440525fa5', 'Tab creation failed')
         })
       }
     })
@@ -170,7 +173,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
       } catch (err) {
         window.api.ui.replyTabSetProfile({
           requestId: data.requestId,
-          error: err instanceof Error ? err.message : 'Tab profile update failed'
+          error:
+            err instanceof Error
+              ? err.message
+              : translate('pegolotti.browser.e69a916d9e6a', 'Tab profile update failed')
         })
       }
     })
@@ -274,7 +280,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
       } catch (err) {
         window.api.ui.replyTabClose({
           requestId: data.requestId,
-          error: err instanceof Error ? err.message : 'Tab close failed'
+          error:
+            err instanceof Error
+              ? err.message
+              : translate('pegolotti.browser.41290eab3d92', 'Tab close failed')
         })
       }
     })

@@ -40,10 +40,10 @@ export function registerPegolottiProductOrderCaseIpc(
   })
 }
 
-function readPegolottiProductOrderCases(
+async function readPegolottiProductOrderCases(
   service: PegolottiService,
   request: ProductOrderCaseListRequest
-): ProductOrderCaseListPage | null {
+): Promise<ProductOrderCaseListPage | null> {
   if (state.activeOrcaProfile?.profile.id !== request.profileId) {
     return null
   }
@@ -56,7 +56,7 @@ function readPegolottiProductOrderCases(
   const suppliers = service
     .liveSupplierIds()
     .filter((id) => hasPegolottiSupplierReadAccess(bot, id))
-  const page = service.orderCatalogueCases.reviews.incomplete(
+  const page = await service.orderCatalogueCases.reviews.incomplete(
     bot.id,
     suppliers,
     request.after,
@@ -82,9 +82,9 @@ export function productCaseLinkScope(
   if (!profile || profile.profile.id !== profileId || !runtime || !host) {
     return null
   }
-  const readDelivery = (
+  const readDelivery = async (
     ref: SupplierOrderCatalogueCaseRef
-  ): SupplierOrderCatalogueCaseDelivery | null => {
+  ): Promise<SupplierOrderCatalogueCaseDelivery | null> => {
     if (
       state.activeOrcaProfile !== profile ||
       state.runtime !== runtime ||
@@ -95,7 +95,7 @@ export function productCaseLinkScope(
       return null
     }
     const cases = service.orderCatalogueCases
-    const delivery = cases.readDelivery(ref)
+    const delivery = await cases.readDelivery(ref)
     if (!delivery || !isOrcaSessionId(delivery.sessionId)) {
       return null
     }
@@ -113,7 +113,7 @@ export function productCaseLinkScope(
       recipient.location.workspaceId === delivery.workspaceId &&
       recipient.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
       recipient.location.wslDistro === null &&
-      cases.ownsReviewSession(bot.id, delivery.workspaceId, delivery.sessionId)
+      (await cases.ownsReviewSession(bot.id, delivery.workspaceId, delivery.sessionId))
       ? delivery
       : null
   }
@@ -131,12 +131,12 @@ async function openPegolottiProductOrderCase(
   }
   const { supplierId, caseId, evidenceRevision } = request
   const ref = { supplierId, caseId, evidenceRevision }
-  const matchesOrderCase = () => {
-    const entry = service.orderCatalogueCases.read(ref)
+  const matchesOrderCase = async () => {
+    const entry = await service.orderCatalogueCases.read(ref)
     return entry && (!request.orderId || entry.orderId === request.orderId)
   }
-  const delivery = scope.readDelivery(ref)
-  if (delivery?.botId !== request.botId || !matchesOrderCase()) {
+  const delivery = await scope.readDelivery(ref)
+  if (delivery?.botId !== request.botId || !(await matchesOrderCase())) {
     return null
   }
   try {
@@ -145,12 +145,12 @@ async function openPegolottiProductOrderCase(
       operationIds: [delivery.operationId],
       withoutToolOutput: true
     })
-    const current = scope.readDelivery(ref)
+    const current = await scope.readDelivery(ref)
     if (
       current?.operationId !== delivery.operationId ||
       current.sessionId !== delivery.sessionId ||
       current.botId !== delivery.botId ||
-      !matchesOrderCase()
+      !(await matchesOrderCase())
     ) {
       return null
     }

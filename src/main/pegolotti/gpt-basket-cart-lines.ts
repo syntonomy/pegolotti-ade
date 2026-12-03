@@ -4,7 +4,7 @@ import type {
   PegolottiCatalogueProduct,
   PegolottiSupplierCart
 } from '../../shared/pegolotti-catalogue'
-import type { BasketCartTarget } from './basket-cart-application-store'
+import type { BasketCartTarget } from './basket-cart-plan'
 import { assertPegolottiCartLineVariant } from './supplier-cart-expectation'
 
 export type BasketDispatchCartTarget = BasketCartTarget & {

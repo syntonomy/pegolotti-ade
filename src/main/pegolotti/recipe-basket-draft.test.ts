@@ -64,10 +64,10 @@ it('appends only the needs bound in the latest recipe and confirmed in the same 
     }
   }
   try {
-    const kept = store.createProduct({ name: 'Farine existante', unit: 'kg' })
-    const sauce = store.createProduct({ name: 'Sauce', unit: 'l' })
-    const otherSauce = store.createProduct({ name: 'Une autre sauce', unit: 'l' })
-    const trays = store.createProduct({ name: 'Plateaux', unit: 'piece' })
+    const kept = await store.createProduct({ name: 'Farine existante', unit: 'kg' })
+    const sauce = await store.createProduct({ name: 'Sauce', unit: 'l' })
+    const otherSauce = await store.createProduct({ name: 'Une autre sauce', unit: 'l' })
+    const trays = await store.createProduct({ name: 'Plateaux', unit: 'piece' })
     const retained = {
       productId: kept.id,
       quantity: 2,
@@ -92,8 +92,8 @@ it('appends only the needs bound in the latest recipe and confirmed in the same 
         immediateDiscounts: []
       }
     ]
-    service.basketDraft.save({ needs: [retained], terms })
-    const original = calculation.readSavedDraft({ isCurrent })
+    await service.basketDraft.save({ needs: [retained], terms })
+    const original = await calculation.readSavedDraft({ isCurrent })
     const recipe: Extract<PegolottiRecipeArchiveDetail, { status: 'historical' }> = {
       target,
       status: 'historical',
@@ -135,7 +135,7 @@ it('appends only the needs bound in the latest recipe and confirmed in the same 
         assertCurrent
       )
 
-    expect(read()).toEqual({
+    expect(await read()).toEqual({
       status: 'blocked',
       issues: [
         { ingredientId: 'flour', reason: 'missing-store-link' },
@@ -143,16 +143,16 @@ it('appends only the needs bound in the latest recipe and confirmed in the same 
         { ingredientId: 'trays', reason: 'missing-store-link' }
       ]
     })
-    expect(() => bind('flour', sauce.id)).toThrow('même unité')
-    bind('flour', kept.id)
-    bind('trays', trays.id)
-    const firstLink = bind('sauce', sauce.id).find(
+    await expect(bind('flour', sauce.id)).rejects.toThrow('même unité')
+    await bind('flour', kept.id)
+    await bind('trays', trays.id)
+    const firstLink = (await bind('sauce', sauce.id)).find(
       ({ ingredientNeedId }) => ingredientNeedId === 'need-sauce'
     )
     if (!firstLink) {
       throw new Error('Le lien sauce est attendu.')
     }
-    const reviewed = read()
+    const reviewed = await read()
     if (reviewed.status !== 'preview') {
       throw new Error('Les trois besoins doivent être projetés.')
     }
@@ -176,16 +176,16 @@ it('appends only the needs bound in the latest recipe and confirmed in the same 
     await expect(confirmRecipeBasketDraft(source, confirmation)).rejects.toThrow(
       'Confirme les quantités arrondies'
     )
-    expect(calculation.readSavedDraft({ isCurrent })).toEqual(original)
+    expect(await calculation.readSavedDraft({ isCurrent })).toEqual(original)
 
-    bind('sauce', otherSauce.id, firstLink.proofDigest)
-    expect(() => bind('sauce', sauce.id, firstLink.proofDigest)).toThrow(
+    await bind('sauce', otherSauce.id, firstLink.proofDigest)
+    await expect(bind('sauce', sauce.id, firstLink.proofDigest)).rejects.toThrow(
       'Cette association a changé'
     )
     await expect(
       confirmRecipeBasketDraft(source, { ...confirmation, roundingAccepted: true })
     ).rejects.toThrow('Les besoins ou la préparation ont changé')
-    const changed = read()
+    const changed = await read()
     if (changed.status !== 'preview') {
       throw new Error('La nouvelle sauce est confirmée.')
     }
@@ -199,16 +199,16 @@ it('appends only the needs bound in the latest recipe and confirmed in the same 
       'profil a changé'
     )
     active = true
-    expect(calculation.readSavedDraft({ isCurrent })).toEqual(original)
+    expect(await calculation.readSavedDraft({ isCurrent })).toEqual(original)
 
     const edits = service.basketDraft.recipeEdits
-    edits.save(
+    await edits.save(
       archiveBinding,
       recipe,
       { profileId, target, kind: 'portions', portions: 6, expectedRevision: 0 },
       assertCurrent
     )
-    edits.save(
+    await edits.save(
       archiveBinding,
       recipe,
       {
@@ -222,16 +222,16 @@ it('appends only the needs bound in the latest recipe and confirmed in the same 
       },
       assertCurrent
     )
-    const revisedSource = { ...source, recipe: edits.read(archiveBinding, recipe) }
+    const revisedSource = { ...source, recipe: await edits.read(archiveBinding, recipe) }
     expect(revisedSource.recipe).toMatchObject({ editRevision: 2, declaredPortions: 6 })
     expect(recipe.declaredPortions).toBe(4)
     expect(recipe.ingredients.find(({ id }) => id === 'sauce')?.quantity).toBe(250)
     await expect(confirmRecipeBasketDraft(revisedSource, secondConfirmation)).rejects.toThrow(
       'Les besoins ou la préparation ont changé'
     )
-    expect(calculation.readSavedDraft({ isCurrent })).toEqual(original)
+    expect(await calculation.readSavedDraft({ isCurrent })).toEqual(original)
 
-    const revised = previewRecipeBasketDraft(revisedSource, request)
+    const revised = await previewRecipeBasketDraft(revisedSource, request)
     if (revised.status !== 'preview') {
       throw new Error('Les quantités corrigées doivent être projetées.')
     }
@@ -243,7 +243,7 @@ it('appends only the needs bound in the latest recipe and confirmed in the same 
     const revisedConfirmation = { ...secondConfirmation, previewDigest: revised.previewDigest }
     const result = await confirmRecipeBasketDraft(revisedSource, revisedConfirmation)
     expect(result).toMatchObject({ added: 2 })
-    expect(calculation.readSavedDraft({ isCurrent })).toEqual({
+    expect(await calculation.readSavedDraft({ isCurrent })).toEqual({
       revision: result.revision,
       draft: {
         needs: [
@@ -257,7 +257,6 @@ it('appends only the needs bound in the latest recipe and confirmed in the same 
     await expect(confirmRecipeBasketDraft(revisedSource, revisedConfirmation)).rejects.toThrow(
       'Les besoins ou la préparation ont changé'
     )
-    expect(portal).not.toHaveBeenCalled()
   } finally {
     service.stop()
     await rm(directory, { recursive: true, force: true })

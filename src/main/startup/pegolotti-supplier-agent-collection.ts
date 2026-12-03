@@ -6,7 +6,7 @@ import {
   type PegolottiSupplierCollectionOperations,
   type StartPegolottiSupplierCollection
 } from '../bots/pegolotti-supplier-collection-tools'
-import { getPegolottiServiceForProfile, runPegolottiSupplierNow } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile, runPegolottiSupplierNow } from './pegolotti-profile-service'
 import { readNativeSupplierCollectionHistory } from '../pegolotti/supplier-collection-now'
 import { readSupplierAutomation } from '../pegolotti/supplier-automation'
 import { mainProcessState as state } from './main-process-state'

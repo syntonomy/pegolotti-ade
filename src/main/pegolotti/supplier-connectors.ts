@@ -1,3 +1,4 @@
+import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { createOdooSupplierAdapter } from './odoo-supplier-adapter'
 import { createOdooSupplierSession } from './odoo-supplier-session'
@@ -5,7 +6,7 @@ import {
   readActivatedPegolottiConnectors,
   PegolottiConnectorActivationStore,
   type ActivatedPegolottiConnector
-} from './connector-activation-store'
+} from './database-worker/connector-storage-client'
 import { connectorManifestId } from './connector-activation-record'
 import { createDeclarativeSupplierAdapter } from './declarative-supplier-adapter'
 import { createDeclarativeSupplierSession } from './declarative-supplier-session'
@@ -18,12 +19,12 @@ import { hasConnectedConnectorPortal, releaseConnectorPortal } from './connector
 type ActiveConnector = { signature: string; session: SupplierPortalSession }
 export type SupplierConnectorRegistration = {
   canReplace: (id: PegolottiLiveSupplierId) => boolean
-  register: (adapter: SupplierAdapter, replacing: boolean, documentRepair: boolean) => void
+  register: (adapter: SupplierAdapter, replacing: boolean, documentRepair: boolean) => Promise<void>
 }
 
-export function openPegolottiSupplierConnectors(profileId: string, directory: string) {
-  const manifestEntries = readActivatedPegolottiConnectors(directory)
-  const historical = new PegolottiConnectorActivationStore(directory).archived()
+export async function openPegolottiSupplierConnectors(profileId: string, directory: string) {
+  const manifestEntries = await readActivatedPegolottiConnectors(directory)
+  const historical = await new PegolottiConnectorActivationStore(directory).archived()
   const sessions = new Set<{ close: () => void }>()
   const active = new Map<PegolottiLiveSupplierId, ActiveConnector>()
   const adapters: SupplierAdapter[] = []
@@ -35,10 +36,10 @@ export function openPegolottiSupplierConnectors(profileId: string, directory: st
     }
     sessions.clear()
   }
-  const attach = (
+  const attach = async (
     { id, manifest, revision = 0, documentRepair }: ActivatedPegolottiConnector,
     apply?: SupplierConnectorRegistration
-  ): 'unchanged' | 'waiting' | 'registered' | 'replaced' => {
+  ): Promise<'unchanged' | 'waiting' | 'registered' | 'replaced'> => {
     if (closed || id !== connectorManifestId(manifest)) {
       throw new Error('Le fournisseur n’est pas disponible dans ce registre.')
     }
@@ -71,7 +72,15 @@ export function openPegolottiSupplierConnectors(profileId: string, directory: st
         connector: describeSupplierConnector(adapter),
         catalogueSourceVersion: manifest.version + 2 * revision
       }
-      apply?.register(adapter, Boolean(existing), Boolean(documentRepair))
+      const assertCurrent = () => {
+        if (closed || active.get(id) !== existing) {
+          throw new Error('Le registre fournisseur a changé pendant son rattachement.')
+        }
+      }
+      await withPegolottiDatabaseAuthority(assertCurrent, () =>
+        apply?.register(adapter, Boolean(existing), Boolean(documentRepair))
+      )
+      assertCurrent()
       sessions.add(candidate)
       active.set(id, { signature, session: candidate })
       if (existing) {
@@ -111,7 +120,9 @@ export function openPegolottiSupplierConnectors(profileId: string, directory: st
     existing.session.close()
   }
   try {
-    manifestEntries.forEach((entry) => attach(entry))
+    for (const entry of manifestEntries) {
+      await attach(entry)
+    }
     return {
       adapters: [
         ...adapters,

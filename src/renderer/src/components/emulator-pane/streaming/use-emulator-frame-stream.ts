@@ -112,7 +112,10 @@ export function useEmulatorFrameStream(
         }
         clearFirstFrameTimer()
         setState({
-          error: error instanceof Error ? error.message : 'Stream disconnected',
+          error:
+            error instanceof Error
+              ? error.message
+              : translate('pegolotti.emulator.ce1ac44459a0', 'Stream disconnected'),
           frameUrl: null,
           streamIdentity
         })

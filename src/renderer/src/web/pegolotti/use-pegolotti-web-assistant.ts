@@ -109,7 +109,7 @@ export function usePegolottiWebAssistant(client: WebRuntimeClient, readOnlySessi
       if (!signal.aborted && retryTimer === undefined) {
         retryTimer = setTimeout(() => {
           retryTimer = undefined
-          generation++
+          generation += 1
           subscription?.unsubscribe()
           subscription = undefined
           void connectWhenAvailable()

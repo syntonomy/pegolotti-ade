@@ -161,8 +161,9 @@ it('keeps one scoped invoice assignment per native dispatch and refuses it after
     const { scope, request } = await delegationFixture()
     const nativeScope = {
       ...scope,
-      recordAssignment: (assignment: Parameters<typeof assignments.record>[1]) =>
+      recordAssignment: (assignment: Parameters<typeof assignments.record>[1]) => {
         assignments.record('metro', assignment)
+      }
     }
     const first = await delegatePegolottiInvoiceProgress(nativeScope, request)
     const second = await delegatePegolottiInvoiceProgress(nativeScope, request)

@@ -1,7 +1,9 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { KeyRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { PegolottiConnectorPortalStatus } from '../../../../shared/pegolotti-connector-checklist'
+import { useTranslate } from '@/i18n/use-translate'
 
 const portalStatusText: Record<PegolottiConnectorPortalStatus, string> = {
   opening: 'Ouverture du portail fournisseur…',
@@ -14,6 +16,7 @@ const portalStatusText: Record<PegolottiConnectorPortalStatus, string> = {
 }
 
 export function PegolottiConnectorPortal({ taskId }: { taskId: string }): React.JSX.Element | null {
+  const t = useTranslate()
   const api = window.api?.pegolotti
   const [status, setStatus] = useState<PegolottiConnectorPortalStatus>()
   const [error, setError] = useState(false)
@@ -26,16 +29,19 @@ export function PegolottiConnectorPortal({ taskId }: { taskId: string }): React.
     let disposed = false
     let timer: ReturnType<typeof setTimeout>
     const update = async () => {
-      try {
-        const next = await api.readConnectorPortalStatus(taskId)
-        if (!disposed) {
-          setStatus(next)
+      await finishPegolottiAction(
+        async () => {
+          const next = await api.readConnectorPortalStatus(taskId)
+          if (!disposed) {
+            setStatus(next)
+          }
+        },
+        () => {
+          if (!disposed) {
+            timer = setTimeout(() => void update().catch(() => undefined), 1500)
+          }
         }
-      } finally {
-        if (!disposed) {
-          timer = setTimeout(() => void update().catch(() => undefined), 1500)
-        }
-      }
+      )
     }
     void update().catch(() => undefined)
     return () => {
@@ -51,13 +57,18 @@ export function PegolottiConnectorPortal({ taskId }: { taskId: string }): React.
   async function reopen() {
     setError(false)
     setOpening(true)
-    try {
-      await api?.openConnectorPortal(taskId)
-    } catch {
-      setError(true)
-    } finally {
-      setOpening(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await api?.openConnectorPortal(taskId)
+        } catch {
+          setError(true)
+        }
+      },
+      () => {
+        setOpening(false)
+      }
+    )
   }
 
   const text = opening ? portalStatusText.opening : status && portalStatusText[status]
@@ -78,7 +89,7 @@ export function PegolottiConnectorPortal({ taskId }: { taskId: string }): React.
       )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          Le portail n’a pas pu être ouvert.
+          {t('pegolotti.connectors.e867d6706a18', 'The portal could not be opened.')}
         </p>
       )}
       {canOpen && (

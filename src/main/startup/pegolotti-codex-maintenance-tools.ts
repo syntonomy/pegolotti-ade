@@ -1,3 +1,4 @@
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { z } from 'zod'
 import { PEGOLOTTI_LOG_OPERATIONS, PEGOLOTTI_LOG_PERIOD_DAYS } from '../../shared/pegolotti-logs'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
@@ -8,7 +9,7 @@ import type {
 } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { readConnectorLifecycle } from '../pegolotti/connector-lifecycle'
 import { PegolottiCandidateValidation } from '../pegolotti/maintenance-candidate-validation'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { pegolottiCodexMaintenanceOrigin } from './pegolotti-codex-maintenance-origin'
@@ -46,7 +47,7 @@ function operationTool<S extends z.ZodType>(
   name: string,
   description: string,
   schema: S,
-  run: (input: z.infer<S>, isCurrent: Current) => unknown | Promise<unknown>,
+  run: (input: z.infer<S>, isCurrent: Current) => unknown,
   expertOnly = false
 ): CodexStructuredDynamicTool {
   return {
@@ -69,7 +70,14 @@ function operationTool<S extends z.ZodType>(
         if (!isCurrent() || !(await caller()) || !isCurrent()) {
           return { success: false, text: stale }
         }
-        const result = await run(parsed.data, isCurrent)
+        const result = await withPegolottiDatabaseAuthority(
+          () => {
+            if (!isCurrent()) {
+              throw new Error(stale)
+            }
+          },
+          () => run(parsed.data, isCurrent)
+        )
         return isCurrent()
           ? { success: true, text: JSON.stringify(result) }
           : { success: false, text: stale }
@@ -90,11 +98,13 @@ export function pegolottiCodexMaintenanceTools(
   getLogs: () => PegolottiLogStore
 ) {
   const validator = new PegolottiCandidateValidation()
-  return (origin: CodexStructuredDynamicToolOrigin): readonly CodexStructuredDynamicTool[] => {
+  return async (
+    origin: CodexStructuredDynamicToolOrigin
+  ): Promise<readonly CodexStructuredDynamicTool[]> => {
     const principal = pegolottiPrincipalToolOrigin(runtime, origin)
     const coordinator = principal
       ? undefined
-      : pegolottiCodexMaintenanceOrigin(runtime, getLogs, origin)
+      : await pegolottiCodexMaintenanceOrigin(runtime, getLogs, origin)
     const scope = principal ?? coordinator
     if (!scope) {
       return []
@@ -123,11 +133,14 @@ export function pegolottiCodexMaintenanceTools(
           'consulter_version_connecteur',
           'Indique si le connecteur est actif ou archivé et si une version précédente est disponible.',
           connectorSupplier,
-          ({ fournisseur }) => {
-            const version = readConnectorLifecycle(pegolottiConnectorStoreForProfile(profileId), {
-              profileId,
-              supplierId: fournisseur
-            })
+          async ({ fournisseur }) => {
+            const version = await readConnectorLifecycle(
+              pegolottiConnectorStoreForProfile(profileId),
+              {
+                profileId,
+                supplierId: fournisseur
+              }
+            )
             return version
               ? {
                   status: version.status,
@@ -147,8 +160,8 @@ export function pegolottiCodexMaintenanceTools(
           'consulter_incidents_pegolotti',
           'Retrouve les incidents de maintenance dans Logs par fournisseur, opération ou période. Résume les incidents en langage courant.',
           incidentQuery,
-          (filters) => {
-            const { items, hasMore } = getLogs().list({ ...filters, category: 'incident' })
+          async (filters) => {
+            const { items, hasMore } = await getLogs().list({ ...filters, category: 'incident' })
             return {
               hasMore,
               incidents: items.map(
@@ -170,14 +183,16 @@ export function pegolottiCodexMaintenanceTools(
           'ouvrir_tache_incident',
           'Ouvre la tâche native d’un incident précis retrouvé dans Logs. Réutilise la tâche déjà ouverte.',
           incidentTarget,
-          async ({ incident }, current) => openPegolottiMaintenanceTask(context(incident, current))
+          async ({ incident }, current) =>
+            openPegolottiMaintenanceTask(await context(incident, current))
         ),
         operationTool(
           scope,
           'lancer_diagnostic_incident',
           'À la demande explicite du restaurateur, démarre la tâche de diagnostic dans l’espace autorisé, comme le bouton de Logs en mode Expert. Les mises à jour suivent le parcours signé habituel.',
           incidentTarget,
-          async ({ incident }, current) => runPegolottiMaintenanceTask(context(incident, current)),
+          async ({ incident }, current) =>
+            runPegolottiMaintenanceTask(await context(incident, current)),
           true
         ),
         operationTool(
@@ -186,7 +201,7 @@ export function pegolottiCodexMaintenanceTools(
           'Inspecte le correctif candidat de la tâche exacte, avec la même vérification que Logs en mode Expert.',
           incidentTarget,
           async ({ incident }, current) =>
-            inspectPegolottiMaintenanceTask(context(incident, current), validator),
+            inspectPegolottiMaintenanceTask(await context(incident, current), validator),
           true
         )
       )

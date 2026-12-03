@@ -1,3 +1,5 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import type { SupplierDatabaseRemote } from './database-worker/supplier-storage-client'
 import { pegolottiSupplierName, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiBasketResult } from '../../shared/pegolotti-basket'
 import type {
@@ -10,7 +12,7 @@ import type {
   PegolottiCatalogueProduct,
   PegolottiSupplierCart
 } from '../../shared/pegolotti-catalogue'
-import { basketCartDispatchLines, type BasketCartTarget } from './basket-cart-application-store'
+import { basketCartDispatchLines, type BasketCartTarget } from './basket-cart-plan'
 import {
   dispatchCartTargetKey as targetKey,
   findPegolottiDispatchCartLine,
@@ -21,30 +23,29 @@ import {
 } from './gpt-basket-cart-lines'
 import { confirmedDispatchOffer, verifiedCartDispatchOffer } from './gpt-dispatch-offers'
 import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
-import type { RestaurantStore } from './restaurant-store'
+
 import type { SupplierDispatchOffer } from './supplier-adapter'
 import { assertPegolottiCartQuantity, cartRetainsLines } from './supplier-cart-expectation'
 import type { SupplierCommerce } from './supplier-commerce'
 
 type CartWriteJournal = {
   confirmed: PegolottiBasketCartApplication['confirmed']
-  pending(target: BasketCartTarget): BasketCartTarget | null
-  reserveWrite(target: BasketCartTarget): void
+  pending(target: BasketCartTarget): BasketCartTarget | null | Promise<BasketCartTarget | null>
+  reserveWrite(target: BasketCartTarget): void | Promise<void>
   recordVerified(
     confirmed: PegolottiBasketCartApplication['confirmed'],
     observed: BasketCartTarget
-  ): void
+  ): void | Promise<void>
 }
 type CartDependencies = {
-  commerce: Pick<
-    SupplierCommerce,
-    'product' | 'readCart' | 'prepareCartChange' | 'confirmCartChange'
+  commerce: AwaitableDatabaseMethods<
+    Pick<SupplierCommerce, 'product' | 'readCart' | 'prepareCartChange' | 'confirmCartChange'>
   >
   store: Pick<RestaurantStore, 'product'>
   confirmedOffers?: readonly SupplierDispatchOffer[]
-  isActive?: () => boolean
+  isActive?: () => boolean | Promise<boolean>
   journal?: CartWriteJournal
-  onSupplierStep?: (step: Omit<PegolottiBasketCartStep, 'supplierName'>) => void
+  onSupplierStep?: (step: Omit<PegolottiBasketCartStep, 'supplierName'>) => void | Promise<void>
   reviewedQuantity?: (target: BasketCartTarget) => number | null
   reviewedCart?: (supplierId: PegolottiLiveSupplierId) => PegolottiSupplierCart | null
 }
@@ -66,10 +67,10 @@ export async function applyPegolottiGptBasketCarts(
     ...(supplierId !== undefined && { supplierId }),
     issue
   })
-  const isActive = () => dependencies.isActive?.() !== false
+  const isActive = async () => (await dependencies.isActive?.()) !== false
   const asOf = gptDispatchCivilDate(now)
   if (
-    !isActive() ||
+    !(await isActive()) ||
     !('lines' in result) ||
     !result.lines.length ||
     result.engine?.source !== 'current' ||
@@ -85,11 +86,15 @@ export async function applyPegolottiGptBasketCarts(
   const targeted = new Set(targets.map(targetKey))
   const offers = new Map<string, PegolottiCatalogueProduct>()
   for (const target of targets) {
-    const offer = commerce.product(target.supplierId, target.supplierProductId)
+    const offer = await commerce.product(target.supplierId, target.supplierProductId)
     if (
       !offer ||
       !isPegolottiCatalogueQuantityValid(target.packs, offer) ||
-      !target.lines.every((line) => verifiedCartDispatchOffer(dependencies, line, asOf))
+      !(
+        await Promise.all(
+          target.lines.map((line) => verifiedCartDispatchOffer(dependencies, line, asOf))
+        )
+      ).every(Boolean)
     ) {
       return stopped(
         `Vérifie le prix et le conditionnement de « ${target.name} » dans le catalogue.`,
@@ -99,26 +104,26 @@ export async function applyPegolottiGptBasketCarts(
     offers.set(targetKey(target), offer)
   }
 
-  const verifyObservation = (target: Target, packs: number): void => {
+  const verifyObservation = async (target: Target, packs: number): Promise<void> => {
     const { supplierId, supplierProductId } = target
     const observed = { supplierId, supplierProductId, packs }
     if (packs === target.packs) {
       proofs.set(targetKey(target), observed)
     }
-    journal?.recordVerified([...proofs.values()], observed)
+    await journal?.recordVerified([...proofs.values()], observed)
   }
-  const requireEarlierWrites = (target: Target, quantity: number): void => {
+  const requireEarlierWrites = async (target: Target, quantity: number): Promise<void> => {
     if (dependencies.reviewedQuantity && dependencies.reviewedQuantity(target) !== quantity) {
       throw new Error('Le panier a changé depuis sa vérification. Relis son contenu.')
     }
-    const prior = journal?.pending(target)
+    const prior = await journal?.pending(target)
     if (prior) {
       if (quantity !== prior.packs) {
         throw new Error(
           `Vérifie « ${target.name} » sur le portail. Pegolotti attend la confirmation de ${prior.packs} colis avant une nouvelle modification.`
         )
       }
-      verifyObservation(target, prior.packs)
+      await verifyObservation(target, prior.packs)
     }
     if (proofs.has(targetKey(target)) && quantity !== target.packs) {
       throw new Error(
@@ -142,13 +147,13 @@ export async function applyPegolottiGptBasketCarts(
     )
   for (const target of targets) {
     const { supplierId } = target
-    if (!isActive()) {
+    if (!(await isActive())) {
       return stopped('Le profil actif a changé pendant la préparation.')
     }
     let evidence = carts.get(supplierId)
     if (!evidence) {
       try {
-        dependencies.onSupplierStep?.({ supplierId, operation: 'read-cart' })
+        await dependencies.onSupplierStep?.({ supplierId, operation: 'read-cart' })
         const latest = await commerce.readCart(supplierId)
         const reviewed = dependencies.reviewedCart ? dependencies.reviewedCart(supplierId) : latest
         const retained = unrelatedDispatchCartLines(reviewed, supplierId, targeted)
@@ -168,21 +173,21 @@ export async function applyPegolottiGptBasketCarts(
       const quantity =
         findPegolottiDispatchCartLine(evidence.latest, target, offers.get(targetKey(target)))
           ?.quantity ?? 0
-      if (!isActive()) {
+      if (!(await isActive())) {
         return stopped('Le profil actif a changé pendant la préparation.')
       }
-      requireEarlierWrites(target, quantity)
+      await requireEarlierWrites(target, quantity)
     } catch (error) {
-      return stopped((error as Error).message, supplierId, journal?.pending(target) != null)
+      return stopped((error as Error).message, supplierId, (await journal?.pending(target)) != null)
     }
   }
 
   let sent = false
-  const quantityUnverified = (target: Target) =>
+  const quantityUnverified = async (target: Target) =>
     stopped(
       `La quantité de « ${target.name} » reste à vérifier dans le panier ${supplierName(target.supplierId)}.`,
       target.supplierId,
-      sent || journal?.pending(target) != null
+      sent || (await journal?.pending(target)) != null
     )
   for (const target of targets) {
     const { supplierId, supplierProductId, packs, lines } = target
@@ -193,10 +198,16 @@ export async function applyPegolottiGptBasketCarts(
       quantity: packs
     }
     try {
-      if (!isActive()) {
+      if (!(await isActive())) {
         throw new Error('Le profil actif a changé pendant la préparation.')
       }
-      if (!lines.every((line) => verifiedCartDispatchOffer(dependencies, line, asOf))) {
+      if (
+        !(
+          await Promise.all(
+            lines.map((line) => verifiedCartDispatchOffer(dependencies, line, asOf))
+          )
+        ).every(Boolean)
+      ) {
         throw new Error('Le prix ou le conditionnement a changé depuis le calcul.')
       }
       const evidence = carts.get(supplierId)!
@@ -205,18 +216,18 @@ export async function applyPegolottiGptBasketCarts(
         operation: 'read-cart' as const,
         productName: target.name
       }
-      dependencies.onSupplierStep?.(readStep)
+      await dependencies.onSupplierStep?.(readStep)
       let current = await commerce.readCart(supplierId)
       const line = findPegolottiDispatchCartLine(current, target, offer)
-      if (!isActive()) {
+      if (!(await isActive())) {
         throw new Error('Le profil actif a changé pendant la préparation.')
       }
       if (!cartRetainsLines(current, evidence.retained)) {
         return existingLinesChanged(supplierId, sent)
       }
-      requireEarlierWrites(target, line?.quantity ?? 0)
+      await requireEarlierWrites(target, line?.quantity ?? 0)
       if (line?.quantity !== packs) {
-        dependencies.onSupplierStep?.({
+        await dependencies.onSupplierStep?.({
           ...readStep,
           operation: 'update-cart'
         })
@@ -232,32 +243,32 @@ export async function applyPegolottiGptBasketCarts(
           ...quoteContext,
           quantity: line?.quantity ?? 0
         })
-        if (!isActive()) {
+        if (!(await isActive())) {
           throw new Error('Le profil actif a changé pendant la préparation.')
         }
         sent ||= !journal
         try {
-          await commerce.confirmCartChange(prepared.intentId, () => {
-            if (!isActive()) {
+          await commerce.confirmCartChange(prepared.intentId, async () => {
+            if (!(await isActive())) {
               throw new Error('Le profil actif a changé pendant la préparation.')
             }
-            journal?.reserveWrite({ supplierId, supplierProductId, packs })
+            await journal?.reserveWrite({ supplierId, supplierProductId, packs })
             sent = true
           })
         } catch {
           // Le portail peut accepter la modification avant une interruption de la réponse.
         }
-        if (!isActive()) {
+        if (!(await isActive())) {
           throw new Error('Le profil actif a changé pendant la préparation.')
         }
-        dependencies.onSupplierStep?.(readStep)
+        await dependencies.onSupplierStep?.(readStep)
         current = await commerce.readCart(supplierId)
         assertPegolottiCartQuantity(current, expected)
       }
-      if (!isActive()) {
+      if (!(await isActive())) {
         throw new Error('Le profil actif a changé pendant la préparation.')
       }
-      verifyObservation(target, packs)
+      await verifyObservation(target, packs)
       if (!cartRetainsLines(current, evidence.retained)) {
         return existingLinesChanged(supplierId, sent)
       }
@@ -275,6 +286,8 @@ export async function applyPegolottiGptBasketCarts(
       )
   )
   return unverified
-    ? quantityUnverified(unverified)
+    ? await quantityUnverified(unverified)
     : { status: 'completed', confirmed: [...proofs.values()] }
 }
+
+type RestaurantStore = AwaitableDatabaseMethods<SupplierDatabaseRemote<'restaurantStore'>>

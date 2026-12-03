@@ -1,9 +1,11 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, ExternalLink, Monitor } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { useMountedRef } from '@/hooks/useMountedRef'
+import { useMountedGuard } from '@/hooks/useMountedRef'
 import { useMobilePairingDevicePolling } from '@/components/mobile/pairing/mobile-pairing-device-polling'
 import { MobilePairedDevicesSection } from '@/components/settings/mobile/pairing/MobilePairedDevicesSection'
 import type {
@@ -12,6 +14,7 @@ import type {
   PegolottiWebPairingAvailability,
   PegolottiWebPairingTarget
 } from '../../../../shared/pegolotti-web'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiWebPairingCard({
   api,
@@ -20,6 +23,7 @@ export function PegolottiWebPairingCard({
   api: NonNullable<Window['api']['pegolotti']>
   focusRequest?: number
 }): React.JSX.Element {
+  const t = useTranslate()
   const [available, setAvailable] = useState<PegolottiWebPairingAvailability | null>(null)
   const [pairing, setPairing] = useState<
     | (PegolottiWebPairing & { target: PegolottiWebPairingTarget; deviceCountAtQr: number | null })
@@ -33,18 +37,18 @@ export function PegolottiWebPairingCard({
   const [error, setError] = useState<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const listRequest = useRef(0)
-  const mounted = useMountedRef()
+  const mounted = useMountedGuard()
 
   const refreshDevices = useCallback(async (): Promise<void> => {
     const request = ++listRequest.current
     try {
       const list = await api.listWebDevices()
-      if (mounted.current && request === listRequest.current) {
+      if (mounted() && request === listRequest.current) {
         setDevices(list)
         setDeviceListError(false)
       }
     } catch {
-      if (mounted.current && request === listRequest.current) {
+      if (mounted() && request === listRequest.current) {
         setDeviceListError(true)
       }
     }
@@ -104,14 +108,19 @@ export function PegolottiWebPairingCard({
     setNotice(null)
     setError(null)
     setPairing(null)
-    try {
-      const offer = await api.createWebPairing(target)
-      setPairing({ ...offer, target, deviceCountAtQr: devices?.length ?? null })
-    } catch {
-      setError('Le lien de jumelage n’a pas pu être généré. Réessayez.')
-    } finally {
-      setPendingTarget(null)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const offer = await api.createWebPairing(target)
+          setPairing({ ...offer, target, deviceCountAtQr: devices?.length ?? null })
+        } catch {
+          setError('Le lien de jumelage n’a pas pu être généré. Réessayez.')
+        }
+      },
+      () => {
+        setPendingTarget(null)
+      }
+    )
   }
 
   async function copyLink(url: string): Promise<void> {
@@ -127,7 +136,7 @@ export function PegolottiWebPairingCard({
   async function openLink(url: string): Promise<void> {
     setError(null)
     try {
-      await window.api.shell.openUrl(url)
+      openAppHttpLink(url, { destination: 'system' })
     } catch {
       setError('Le navigateur n’a pas pu être ouvert. Vous pouvez copier le lien.')
     }
@@ -137,20 +146,25 @@ export function PegolottiWebPairingCard({
     setRevokingDeviceId(deviceId)
     setNotice(null)
     setError(null)
-    try {
-      if (!(await api.revokeWebDevice(deviceId))) {
-        setError('Cet appareil n’a pas pu être retiré.')
-        await refreshDevices()
-        return
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          if (!(await api.revokeWebDevice(deviceId))) {
+            setError('Cet appareil n’a pas pu être retiré.')
+            await refreshDevices()
+            return
+          }
+          setDevices((current) => current?.filter((device) => device.deviceId !== deviceId) ?? null)
+          setNotice('Appareil retiré.')
+          await refreshDevices()
+        } catch {
+          setError('Cet appareil n’a pas pu être retiré. Réessayez.')
+        }
+      },
+      () => {
+        setRevokingDeviceId(null)
       }
-      setDevices((current) => current?.filter((device) => device.deviceId !== deviceId) ?? null)
-      setNotice('Appareil retiré.')
-      await refreshDevices()
-    } catch {
-      setError('Cet appareil n’a pas pu être retiré. Réessayez.')
-    } finally {
-      setRevokingDeviceId(null)
-    }
+    )
   }
 
   return (
@@ -161,7 +175,7 @@ export function PegolottiWebPairingCard({
         tabIndex={-1}
         className="text-base font-semibold"
       >
-        Compagnon web
+        {t('pegolotti.pairing.eeb9ba5e4c07', 'Web companion')}
       </h2>
       <Card size="sm">
         <CardContent className="space-y-3 px-4">
@@ -172,9 +186,14 @@ export function PegolottiWebPairingCard({
                   <Monitor aria-hidden="true" className="size-4" />
                 </span>
                 <div className="space-y-1">
-                  <h3 className="text-sm font-semibold">Pegolotti dans votre navigateur</h3>
+                  <h3 className="text-sm font-semibold">
+                    {t('pegolotti.pairing.612477623499', 'Pegolotti in your browser')}
+                  </h3>
                   <p className="text-sm text-muted-foreground">
-                    Retrouvez l’Assistant et vos données d’achat dans un navigateur compatible.
+                    {t(
+                      'pegolotti.pairing.8db82def1160',
+                      'Access the Assistant and your purchase data in a compatible browser.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -186,7 +205,7 @@ export function PegolottiWebPairingCard({
                     disabled={pendingTarget !== null}
                   >
                     {pendingTarget === 'local' && <LoadingSpinner />}
-                    Générer le lien de jumelage
+                    {t('pegolotti.pairing.349e6a76ee9e', 'Generate pairing link')}
                   </Button>
                 )}
                 {available.otherDevice && (
@@ -197,7 +216,7 @@ export function PegolottiWebPairingCard({
                     disabled={pendingTarget !== null}
                   >
                     {pendingTarget === 'other-device' && <LoadingSpinner />}
-                    Pour un autre appareil
+                    {t('pegolotti.pairing.38166baba927', 'For another device')}
                   </Button>
                 )}
               </div>
@@ -205,8 +224,11 @@ export function PegolottiWebPairingCard({
           ) : (
             <p className="text-sm text-muted-foreground" role="status">
               {available === null
-                ? 'Vérification de l’accès web…'
-                : 'Le serveur web local de Pegolotti est indisponible.'}
+                ? t('pegolotti.pairing.872382f4f738', 'Checking web access…')
+                : t(
+                    'pegolotti.pairing.69195c6ca80a',
+                    'The local Pegolotti web server is unavailable.'
+                  )}
             </p>
           )}
           {pairing ? (
@@ -215,25 +237,25 @@ export function PegolottiWebPairingCard({
                 <img
                   src={pairing.qrDataUrl}
                   className="size-40 max-w-full rounded-md border bg-background object-contain p-2"
-                  alt="Code QR de jumelage Pegolotti"
+                  alt={t('pegolotti.pairing.5a004e3526b6', 'Pegolotti pairing QR code')}
                 />
               )}
               <div className="space-y-2">
                 {pairing.target === 'other-device' && (
                   <p className="text-sm text-muted-foreground">
-                    Ouvrez ce lien depuis l’appareil à jumeler.
+                    {t('pegolotti.pairing.6b92a097f2a0', 'Open this link on the device to pair.')}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
                   {pairing.target === 'local' && (
                     <Button size="sm" variant="outline" onClick={() => void openLink(pairing.url)}>
                       <ExternalLink aria-hidden="true" />
-                      Ouvrir dans le navigateur
+                      {t('pegolotti.pairing.b7677e2986e1', 'Open in browser')}
                     </Button>
                   )}
                   <Button size="sm" variant="outline" onClick={() => void copyLink(pairing.url)}>
                     <Copy aria-hidden="true" />
-                    Copier le lien
+                    {t('pegolotti.pairing.8db9c885bec9', 'Copy link')}
                   </Button>
                 </div>
               </div>
@@ -250,7 +272,7 @@ export function PegolottiWebPairingCard({
             )}
             {devices === null && !deviceListError && (
               <p className="text-sm text-muted-foreground" role="status">
-                Chargement des appareils…
+                {t('pegolotti.pairing.4611135a12c0', 'Loading devices…')}
               </p>
             )}
             {deviceListError && (
@@ -258,9 +280,9 @@ export function PegolottiWebPairingCard({
                 className="flex flex-wrap items-center gap-2 text-sm text-destructive"
                 role="alert"
               >
-                Impossible de lire les appareils jumelés.
+                {t('pegolotti.pairing.fbeb7c92f657', 'Could not read paired devices.')}
                 <Button variant="outline" size="sm" onClick={() => void refreshDevices()}>
-                  Réessayer
+                  {t('pegolotti.pairing.6a9673e7738b', 'Retry')}
                 </Button>
               </div>
             )}

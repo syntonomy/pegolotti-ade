@@ -19,6 +19,7 @@ import { pegolottiRecordSearch } from './pegolotti-record-filters'
 import { PegolottiInventoryObservation } from './PegolottiInventoryObservation'
 import { PegolottiStoreArticlePicker } from './PegolottiStoreArticlePicker'
 import { pegolottiStorageUnits } from './PegolottiStorageZoneEditor'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type StockInventoryActions = {
   api: Pick<PegolottiCommercialModulesApi, 'readInventory' | 'recordInventory'>
@@ -43,6 +44,7 @@ export function PegolottiPhysicalStock({
   renderAssistant?: (productId: string, name: string) => ReactNode
   profileId: string
 }) {
+  const t = useTranslate()
   const searchId = useId()
   const selectionHeading = useRef<HTMLHeadingElement>(null)
   const [query, setQuery] = useState(initialQuery)
@@ -58,16 +60,25 @@ export function PegolottiPhysicalStock({
     <Card className="gap-0 py-0">
       <div className="flex flex-wrap items-end justify-between gap-4 p-4 @lg/pego:p-5">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold">Inventaire du magasin</h2>
+          <h2 className="text-base font-semibold">
+            {t('pegolotti.stocks.acdeb6bcc7b0', 'Store inventory')}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Soldes des articles d’après les comptages et les mouvements enregistrés.
+            {t(
+              'pegolotti.stocks.8c964ca15dd3',
+              'Item balances based on saved counts and movements.'
+            )}
           </p>
         </div>
         {inventory && (
           <PegolottiStoreArticlePicker
             listProducts={inventory.listProducts}
             onSelect={setSelected}
-            label={selected ? 'Changer d’article' : 'Choisir un article du magasin'}
+            label={
+              selected
+                ? t('pegolotti.stocks.4470bad964c0', 'Change item')
+                : t('pegolotti.stocks.9e76b3edb387', 'Choose a store item')
+            }
             searchLabel="Rechercher un article à inventorier"
             icon={Search}
             showUnit
@@ -99,7 +110,7 @@ export function PegolottiPhysicalStock({
       {!!stocks?.length && (
         <div className="border-t border-border px-4 py-3 @lg/pego:px-5">
           <Label htmlFor={searchId} className="sr-only">
-            Rechercher dans l’inventaire
+            {t('pegolotti.stocks.fdcb9a0b703f', 'Search inventory')}
           </Label>
           <div className="relative w-full max-w-xs">
             <Search
@@ -111,7 +122,7 @@ export function PegolottiPhysicalStock({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Rechercher dans l’inventaire"
+              placeholder={t('pegolotti.stocks.fdcb9a0b703f', 'Search inventory')}
               className="pl-9"
             />
           </div>
@@ -129,12 +140,14 @@ export function PegolottiPhysicalStock({
                 {stock.origin && (
                   <p className="text-xs text-muted-foreground">
                     {stock.origin === 'local-observation'
-                      ? 'Registre du magasin'
-                      : 'Inventaire importé'}
+                      ? t('pegolotti.stocks.a31806ef3f8a', 'Store register')
+                      : t('pegolotti.stocks.6269f3478f95', 'Inventory imported')}
                   </p>
                 )}
                 {stock.identityStatus === 'unlinked' && (
-                  <p className="text-xs text-muted-foreground">Article GPT à associer au magasin</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('pegolotti.stocks.b956a4f758ae', 'GPT item to match to the store')}
+                  </p>
                 )}
                 {stock.observedAt && (
                   <p className="text-xs text-muted-foreground">
@@ -151,8 +164,8 @@ export function PegolottiPhysicalStock({
                 ) : (
                   <Badge variant={stock.status === 'invalid_balance' ? 'warning' : 'secondary'}>
                     {stock.status === 'invalid_balance'
-                      ? 'Solde à vérifier'
-                      : 'Inventaire manquant'}
+                      ? t('pegolotti.stocks.a10c61a99a9d', 'Balance to verify')
+                      : t('pegolotti.stocks.c87d2924a76e', 'Missing inventory')}
                   </Badge>
                 )}
                 {inventory &&
@@ -162,13 +175,17 @@ export function PegolottiPhysicalStock({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      aria-label={`Ouvrir le registre de ${stock.name}`}
+                      aria-label={t(
+                        'pegolotti.stocks.fd58c0378f98',
+                        'Open register for {{value0}}',
+                        { value0: stock.name }
+                      )}
                       onClick={() => {
                         setSelected({ id: stock.productId, name: stock.name })
                         requestAnimationFrame(() => selectionHeading.current?.focus())
                       }}
                     >
-                      Ouvrir le registre
+                      {t('pegolotti.stocks.b2dab04ff7dd', 'Open register')}
                     </Button>
                   )}
               </div>
@@ -181,8 +198,8 @@ export function PegolottiPhysicalStock({
           className="border-t border-border px-4 py-4 text-sm text-muted-foreground @lg/pego:px-5"
         >
           {stocks?.length
-            ? 'Aucun article ne correspond à la recherche.'
-            : 'Aucun inventaire physique n’est enregistré.'}
+            ? t('pegolotti.stocks.774fd8eb8f86', 'No items match the search.')
+            : t('pegolotti.stocks.18d94de369cb', 'No physical inventory saved.')}
         </p>
       )}
     </Card>

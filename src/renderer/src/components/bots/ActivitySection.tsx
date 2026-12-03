@@ -1,13 +1,14 @@
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { AttentionDot } from './AttentionDot'
 
 /** "Workers · 2 running"; with none running, just "Workers". */
-export function workersHeading(running: number): string {
-  const heading = translate('bots.activity.workers', 'Workers')
+export function workersHeading(running: number, t: Translate = translate): string {
+  const heading = t('bots.activity.workers', 'Workers')
   return running === 0
     ? heading
-    : `${heading} · ${translate('bots.activity.running', '{{value0}} running', { value0: running })}`
+    : `${heading} · ${t('bots.activity.running', '{{value0}} running', { value0: running })}`
 }
 
 export function ActivitySection({

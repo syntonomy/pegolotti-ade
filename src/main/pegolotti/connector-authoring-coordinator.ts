@@ -5,7 +5,7 @@ import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/s
 import {
   reservePegolottiConnectorSession,
   savePegolottiConnectorCoordinator
-} from './connector-authoring-registration'
+} from './database-worker/connector-storage-client'
 import { preparePegolottiConnectorAuthoringSource } from './connector-authoring-source'
 import {
   provisionPegolottiMaintenanceCoordinator,
@@ -24,7 +24,7 @@ async function prepareCoordinator(
   assertCurrent: () => void
 ): Promise<PegolottiMaintenanceCoordinator> {
   assertCurrent()
-  const sessionId = reservePegolottiConnectorSession(profileDirectory)
+  const sessionId = await reservePegolottiConnectorSession(profileDirectory)
   const { workspaceId, ...connectorSource } = await preparePegolottiConnectorAuthoringSource(
     runtime,
     profileDirectory,
@@ -63,11 +63,11 @@ async function prepareCoordinator(
     assertCurrent
   )
   assertCurrent()
-  savePegolottiConnectorCoordinator(profileDirectory, coordinator)
+  await savePegolottiConnectorCoordinator(profileDirectory, coordinator)
   return coordinator
 }
 
-export function preparePegolottiConnectorCoordinator(
+export async function preparePegolottiConnectorCoordinator(
   runtime: OrcaRuntimeService,
   profileId: string,
   profileDirectory: string,

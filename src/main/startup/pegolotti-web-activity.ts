@@ -11,14 +11,14 @@ export async function readPegolottiWebActivity(
   readService: () => PegolottiService
 ): Promise<PegolottiWebActivity> {
   const service = readService()
-  const metro = await service.metroInvoiceBackfill.read()
+  const metro = service.metroInvoiceBackfill.read()
   if (readService() !== service) {
     throw new Error('Le profil Pegolotti a changé.')
   }
   const batch = service.invoiceAnalysisActivity()
   const review = readPegolottiProductReviewActivity(profileId).orderCases
   const seen = new Set<string>()
-  const supplierWork = readSupplierCollectionActivity(service, state.store).flatMap(
+  const supplierWork = (await readSupplierCollectionActivity(service, state.store)).flatMap(
     ({ supplierId, supplierName, kind, phase, progress }) => {
       const key = `${supplierId}:${kind}`
       if (
@@ -34,14 +34,28 @@ export async function readPegolottiWebActivity(
     }
   )
   const promotions = service.commerce.promotions?.observations
-  const promotionResults =
-    promotions &&
-    service.liveSupplierIds().flatMap((supplierId) => {
-      const check = promotions.latest(supplierId)
-      return check
-        ? [{ supplierId, supplierName: service.supplierName(supplierId).slice(0, 160), check }]
-        : []
-    })
+  const promotionResults = promotions
+    ? (
+        await Promise.all(
+          service.liveSupplierIds().map(async (supplierId) => {
+            const check = await promotions.latest(supplierId)
+            return check
+              ? [
+                  {
+                    supplierId,
+                    supplierName: service.supplierName(supplierId).slice(0, 160),
+                    check
+                  }
+                ]
+              : []
+          })
+        )
+      ).flat()
+    : undefined
+  if (readService() !== service) {
+    throw new Error('Le profil Pegolotti a changé pendant la lecture de l’activité.')
+  }
+
   return {
     metro: metro && pegolottiMetroInvoiceProgressSchema.parse(metro),
     supplierWork,

@@ -51,7 +51,8 @@ function provenanceBadge(
   if (props.verifiedCommercialPackage) {
     return (
       <Badge variant="secondary" className="gap-1">
-        <BadgeCheck className="size-3.5" /> Fourni avec Pegolotti
+        <BadgeCheck className="size-3.5" />{' '}
+        {translate('pegolotti.extensions.d09c068383aa', 'Included with Pegolotti')}
       </Badge>
     )
   }

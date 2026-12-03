@@ -5,9 +5,9 @@ import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-i
 import { pegolottiDocumentPriceFocusSchema } from '../../shared/pegolotti-document-price-proof'
 import { portalPriceComparison } from '../bots/pegolotti-price-variation'
 import type { PegolottiService } from '../pegolotti'
-import { encodeSupplierPdf } from '../pegolotti/supplier-invoice-file'
+import { encodeSupplierPdf } from '../pegolotti/supplier-invoice-pdf'
 import { invoiceReviewDigest } from '../pegolotti/supplier-invoice-review'
-import type { PegolottiInvoiceAnalysisUpdate } from '../../shared/pegolotti-invoice-analysis-activity'
+import { readPegolottiInvoiceAnalysisUpdate } from './pegolotti-invoice-analysis-activity'
 import {
   pegolottiInvoiceReviewRequestSchema,
   pegolottiInvoiceReviewSourceSchema
@@ -72,17 +72,6 @@ function assertInvoiceVersionProfile(scope: Pick<PegolottiInvoiceVersionScope, '
   }
 }
 
-export function readPegolottiInvoiceAnalysisUpdate(
-  service: PegolottiService,
-  profileId: string,
-  activity = service.invoiceAnalysisActivity()
-): PegolottiInvoiceAnalysisUpdate {
-  const backlog = activity
-    ? undefined
-    : service.invoiceWorkflow.backlogFocus(service.liveSupplierIds())
-  return { profileId, activity, ...(backlog && { backlog }) }
-}
-
 export function registerPegolottiPurchaseRecordsIpc(
   fromMainWindow: (event: IpcMainInvokeEvent, start?: boolean) => PegolottiService
 ): void {
@@ -108,7 +97,7 @@ export function registerPegolottiPurchaseRecordsIpc(
       pegolottiLiveSupplierIdSchema.parse(supplierId)
     )
   )
-  ipcMain.handle('pegolotti:resumeSupplierInvoiceAnalysis', (event, input: unknown) => {
+  ipcMain.handle('pegolotti:resumeSupplierInvoiceAnalysis', async (event, input: unknown) => {
     const service = fromMainWindow(event, false)
     const scope = z
       .strictObject({
@@ -119,7 +108,7 @@ export function registerPegolottiPurchaseRecordsIpc(
     assertInvoiceVersionProfile(scope)
     return (
       service.liveSupplierIds().includes(scope.supplierId) &&
-      service.invoiceWorkflow.resumeAnalysis(scope.supplierId)
+      (await service.invoiceWorkflow.resumeAnalysis(scope.supplierId))
     )
   })
   ipcMain.handle('pegolotti:productReviewActivity', (event) => {
@@ -146,7 +135,7 @@ export function registerPegolottiPurchaseRecordsIpc(
     if (profileId !== state.activeOrcaProfile?.profile.id) {
       return null
     }
-    const timeline = service.prices.timelineMovement({
+    const timeline = await service.prices.timelineMovement({
       supplierId,
       source: 'portal',
       reference,
@@ -164,11 +153,12 @@ export function registerPegolottiPurchaseRecordsIpc(
       ? { ...comparison.current, previousAmountCents: comparison.previous.amountCents }
       : null
   })
-  ipcMain.handle('pegolotti:documentPriceMovement', (event, input: unknown) => {
+  ipcMain.handle('pegolotti:documentPriceMovement', async (event, input: unknown) => {
     const service = fromMainWindow(event, false)
     const focus = pegolottiDocumentPriceFocusSchema.parse(input)
     return focus.profileId === state.activeOrcaProfile?.profile.id
-      ? (service.prices.timelineMovement(focus) ?? service.prices.documentMovement(focus))
+      ? ((await service.prices.timelineMovement(focus)) ??
+          (await service.prices.documentMovement(focus)))
       : null
   })
   ipcMain.handle('pegolotti:openInvoice', async (event, id: unknown) => {
@@ -177,7 +167,7 @@ export function registerPegolottiPurchaseRecordsIpc(
       throw new Error('Le PDF n’a pas pu être ouvert.')
     }
   })
-  ipcMain.handle('pegolotti:readInvoicePdf', (event, rawId: unknown, rawScope?: unknown) => {
+  ipcMain.handle('pegolotti:readInvoicePdf', async (event, rawId: unknown, rawScope?: unknown) => {
     const service = fromMainWindow(event, rawScope === undefined)
     const id = invoiceId(rawId)
     if (rawScope === undefined) {
@@ -187,7 +177,7 @@ export function registerPegolottiPurchaseRecordsIpc(
     if (scope.invoiceId !== id || scope.profileId !== state.activeOrcaProfile?.profile.id) {
       throw new Error('Cette facture est indisponible dans le profil actif.')
     }
-    const pdf = service.supplierInvoiceDocument(scope.supplierId, id)
+    const pdf = await service.supplierInvoiceDocument(scope.supplierId, id)
     if (scope.sourceHash && invoiceReviewDigest(pdf) !== scope.sourceHash) {
       throw new Error('Le PDF a changé. Relancez la relecture.')
     }
@@ -199,12 +189,12 @@ export function registerPegolottiPurchaseRecordsIpc(
     assertInvoiceVersionProfile(scope)
     return service.invoiceVersions.list(scope.supplierId, scope.invoiceId, scope.before)
   })
-  ipcMain.handle('pegolotti:readInvoiceVersionPdf', (event, input: unknown) => {
+  ipcMain.handle('pegolotti:readInvoiceVersionPdf', async (event, input: unknown) => {
     const service = fromMainWindow(event, false)
     const scope = pegolottiInvoiceVersionDocumentRequestSchema.parse(input)
     assertInvoiceVersionProfile(scope)
     return encodeSupplierPdf(
-      service.invoiceVersions.readPdf(scope.supplierId, scope.invoiceId, scope.versionId)
+      await service.invoiceVersions.readPdf(scope.supplierId, scope.invoiceId, scope.versionId)
     )
   })
   ipcMain.handle('pegolotti:previewInvoiceReview', async (event, input: unknown) => {
@@ -230,11 +220,11 @@ export function registerPegolottiPurchaseRecordsIpc(
     assertInvoiceVersionProfile(scope)
     return service.invoiceWorkflow.documentaryNet(scope.supplierId, scope.invoiceId)
   })
-  ipcMain.handle('pegolotti:invoiceProductProcessing', (event, input: unknown) => {
+  ipcMain.handle('pegolotti:invoiceProductProcessing', async (event, input: unknown) => {
     const service = fromMainWindow(event, false)
     const request = invoiceProductProcessingRequest.parse(input)
     return request.profileId === state.activeOrcaProfile?.profile.id
-      ? service.orderCatalogueCases.invoiceDocuments.receipt(request)
+      ? await service.orderCatalogueCases.invoiceDocuments.receipt(request)
       : null
   })
   ipcMain.handle('pegolotti:openInvoiceProductProcessing', (event, input: unknown) => {
@@ -294,13 +284,4 @@ export function registerPegolottiPurchaseRecordsIpc(
     }
     return service.invoiceWorkflow.confirm(command, assertCurrent)
   })
-}
-
-export function publishPegolottiInvoiceAnalysisActivity(
-  update: PegolottiInvoiceAnalysisUpdate
-): void {
-  const window = state.mainWindow
-  if (window && !window.isDestroyed() && state.activeOrcaProfile?.profile.id === update.profileId) {
-    window.webContents.send('pegolotti:invoiceAnalysisActivityChanged', update)
-  }
 }

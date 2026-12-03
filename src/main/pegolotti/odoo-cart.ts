@@ -218,7 +218,7 @@ export function createOdooCart(
         if (expected) {
           assertPegolottiCartQuantity((await readCart(accountKey)).cart, expected)
         }
-        authorizeWrite?.()
+        await authorizeWrite?.()
         await sendOdooRpc(transport, 'cartAdd', payload)
         const after = (await readCart(accountKey)).cart
         if (
@@ -240,7 +240,7 @@ export function createOdooCart(
       if (line.quantity === quantity) {
         return before.cart
       }
-      authorizeWrite?.()
+      await authorizeWrite?.()
       await sendOdooRpc(transport, 'cartUpdate', {
         line_id: odooId(line.id),
         product_id: odooId(line.productId),

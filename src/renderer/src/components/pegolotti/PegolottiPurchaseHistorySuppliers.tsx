@@ -15,6 +15,7 @@ import {
 } from './pegolotti-format'
 import { purchaseOrderCount, purchaseQuantities } from './pegolotti-purchase-history-format'
 import { formatPurchaseUnitRate } from './PegolottiPurchaseHistorySummary'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Summary = ReturnType<typeof summarizePurchaseHistory>
 const shareFormat = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 })
@@ -50,32 +51,38 @@ export function PegolottiPurchaseHistorySuppliers({
   unit: PegolottiStoreUnit
   suppliers: readonly PegolottiSupplierDirectoryEntry[]
 }) {
+  const t = useTranslate()
   const bySpend = summary.suppliers.toSorted(
     (a, b) => (b.amountHtCents ?? -1) - (a.amountHtCents ?? -1) || b.orderCount - a.orderCount
   )
   const total = summary.amountHtCents ?? 0
   return (
     <div className="space-y-4">
-      <section className="space-y-2" aria-label="Répartition des achats">
-        <h3 className="font-semibold">Répartition des achats</h3>
+      <section
+        className="space-y-2"
+        aria-label={t('pegolotti.suppliers.c5faa5b83560', 'Purchase allocation')}
+      >
+        <h3 className="font-semibold">
+          {t('pegolotti.suppliers.c5faa5b83560', 'Purchase allocation')}
+        </h3>
         <div className="scrollbar-sleek overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left text-sm">
             <thead className="bg-muted text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Fournisseur
+                  {t('pegolotti.suppliers.045cc2d94eae', 'Supplier')}
                 </th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Commandes
+                  {t('pegolotti.suppliers.17045cc7b00f', 'Orders')}
                 </th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Dépense HT documentée
+                  {t('pegolotti.suppliers.654b628efce8', 'Documented spending excluding tax')}
                 </th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Part du montant documenté
+                  {t('pegolotti.suppliers.7631c69aec15', 'Share of documented amount')}
                 </th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Prix moyen HT pondéré
+                  {t('pegolotti.suppliers.3c128ba5ca4d', 'Weighted average price excluding tax')}
                 </th>
               </tr>
             </thead>
@@ -86,7 +93,8 @@ export function PegolottiPurchaseHistorySuppliers({
                     {pegolottiSupplierName(row.supplierId, suppliers)}
                     {row.cadence.lastDate && (
                       <p className="text-xs font-normal text-muted-foreground">
-                        Dernière le {formatPegolottiDate(row.cadence.lastDate)}
+                        {t('pegolotti.suppliers.2c5b47e9683f', 'Latest on')}{' '}
+                        {formatPegolottiDate(row.cadence.lastDate)}
                       </p>
                     )}
                   </th>
@@ -97,7 +105,9 @@ export function PegolottiPurchaseHistorySuppliers({
                     {row.amountHtCents === null ? '—' : formatPegolottiAmount(row.amountHtCents)}
                     {row.amountCoverage.known > 0 &&
                       row.amountCoverage.known < row.amountCoverage.total && (
-                        <p className="text-xs text-muted-foreground">Partiel</p>
+                        <p className="text-xs text-muted-foreground">
+                          {t('pegolotti.suppliers.6b01ff5cadfc', 'Partial')}
+                        </p>
                       )}
                   </td>
                   <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
@@ -116,8 +126,13 @@ export function PegolottiPurchaseHistorySuppliers({
           </table>
         </div>
       </section>
-      <section className="space-y-2" aria-label="Tarifs par référence fournisseur">
-        <h3 className="font-semibold">Tarifs HT par référence fournisseur</h3>
+      <section
+        className="space-y-2"
+        aria-label={t('pegolotti.suppliers.c71f612a3c57', 'Prices by supplier reference')}
+      >
+        <h3 className="font-semibold">
+          {t('pegolotti.suppliers.ab967e935f48', 'Prices excluding tax by supplier reference')}
+        </h3>
         {prices.length ? (
           <>
             <div className="scrollbar-sleek overflow-x-auto rounded-lg border border-border">
@@ -125,19 +140,22 @@ export function PegolottiPurchaseHistorySuppliers({
                 <thead className="bg-muted text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" className="px-3 py-2 font-medium">
-                      Référence
+                      {t('pegolotti.suppliers.691620a060c9', 'Reference')}
                     </th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">
-                      Dernier tarif
+                      {t('pegolotti.suppliers.4355523d4c03', 'Latest price')}
                     </th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">
-                      Tarif précédent différent
+                      {t('pegolotti.suppliers.e4da66a79dfe', 'Different previous price')}
                     </th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">
-                      Prix moyen HT pondéré
+                      {t(
+                        'pegolotti.suppliers.3c128ba5ca4d',
+                        'Weighted average price excluding tax'
+                      )}
                     </th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">
-                      Minimum et maximum
+                      {t('pegolotti.suppliers.c4de123d44c1', 'Minimum and maximum')}
                     </th>
                   </tr>
                 </thead>
@@ -156,13 +174,19 @@ export function PegolottiPurchaseHistorySuppliers({
                       <th scope="row" className="px-3 py-2 font-medium">
                         <p className="wrap-anywhere">{price.name}</p>
                         <p className="text-xs font-normal text-muted-foreground">
-                          {pegolottiSupplierName(price.supplierId, suppliers)} · Réf.{' '}
-                          {price.reference} · {purchaseOrderCount(price.orderCount)}
+                          {pegolottiSupplierName(price.supplierId, suppliers)}{' '}
+                          {t('pegolotti.suppliers.95838bde8125', '· Ref.')} {price.reference} ·{' '}
+                          {purchaseOrderCount(price.orderCount)}
                         </p>
                         <p className="text-xs font-normal text-muted-foreground">
-                          {price.billingUnit ?? 'Unité non libellée'}
+                          {price.billingUnit ??
+                            t('pegolotti.suppliers.21f43bdb3d4b', 'Unlabelled unit')}
                           {price.printedPackQuantity &&
-                            ` · Colisage imprimé ${price.printedPackQuantity}`}
+                            t(
+                              'pegolotti.suppliers.ff7a017389ed',
+                              ' · Printed pack size {{value0}}',
+                              { value0: price.printedPackQuantity }
+                            )}
                         </p>
                       </th>
                       <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
@@ -198,7 +222,9 @@ export function PegolottiPurchaseHistorySuppliers({
                             )}
                         {price.knownQuantity !== null && (
                           <p className="text-xs text-muted-foreground">
-                            Sur {purchaseQuantities.format(price.knownQuantity)} unités documentées
+                            {t('pegolotti.suppliers.c0090b974b5b', 'Out of')}{' '}
+                            {purchaseQuantities.format(price.knownQuantity)}{' '}
+                            {t('pegolotti.suppliers.769f3a5d9508', 'documented units')}
                           </p>
                         )}
                       </td>
@@ -212,13 +238,18 @@ export function PegolottiPurchaseHistorySuppliers({
               </table>
             </div>
             <p className="text-xs text-muted-foreground">
-              Chaque ligne compare la même référence, le même libellé et le même conditionnement
-              chez un fournisseur. Les tarifs peuvent inclure les promotions appliquées.
+              {t(
+                'pegolotti.suppliers.0972d744bcae',
+                'Each line compares the same reference, description and packaging from one supplier. Prices may include applied promotions.'
+              )}
             </p>
           </>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Aucun tarif HT comparable par référence sur cette période.
+            {t(
+              'pegolotti.suppliers.7046c1abacc8',
+              'No comparable price excluding tax per reference during this period.'
+            )}
           </p>
         )}
       </section>

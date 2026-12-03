@@ -1,3 +1,5 @@
+import { PegolottiBasketNeeds } from './PegolottiBasketNeeds'
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useState, type FormEvent } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 import { Button } from '@/components/ui/button'
@@ -23,17 +25,18 @@ import {
 } from './PegolottiBasketDispatchPanel'
 import { PegolottiBasketTreasuryProof } from './PegolottiBasketTreasuryProof'
 import { PegolottiBasketPlannerFooter } from './PegolottiBasketPlannerFooter'
-import { PegolottiBasketNeedPicker } from './PegolottiBasketNeedPicker'
-import { PegolottiBasketNeedRow, type BasketNeedDraft } from './PegolottiBasketNeedRow'
+
+import type { BasketNeedDraft } from './PegolottiBasketNeedRow'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
 import { PegolottiPage, PegolottiPageContent } from './PegolottiPageHeader'
-import { PegolottiBasketIssueList, basketIssuesForProduct } from './PegolottiBasketIssues'
+
 import { restaurantUnitLabels } from './PegolottiStoreSelect'
 import {
   presentBasketNeed,
   readBasketPlannerDraft,
   saveBasketNeed
 } from './pegolotti-basket-planner-draft'
+import { useTranslate } from '@/i18n/use-translate'
 
 type BasketApi = NonNullable<Window['api']['pegolotti']>
 type BasketPlannerProps = {
@@ -60,6 +63,7 @@ function BasketForm({
   onOpenChat,
   onBackToStore
 }: BasketPlannerProps & { api: BasketApi; profileId: string }) {
+  const t = useTranslate()
   const draftChange = draftRequest?.kind === 'basket-draft-open' ? undefined : draftRequest
   const [needs, setNeeds] = useState<BasketNeedDraft[]>([])
   const [revision, setRevision] = useState('')
@@ -181,16 +185,21 @@ function BasketForm({
     setReceipt(undefined)
     setResult(null)
     setSaveState(undefined)
-    try {
-      const saved = await persist()
-      setResult(
-        await api.calculateBasket(saved.draft, { profileId, expectedRevision: saved.revision })
-      )
-    } catch {
-      setFailed(true)
-    } finally {
-      setBusy(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const saved = await persist()
+          setResult(
+            await api.calculateBasket(saved.draft, { profileId, expectedRevision: saved.revision })
+          )
+        } catch {
+          setFailed(true)
+        }
+      },
+      () => {
+        setBusy(false)
+      }
+    )
   }
 
   const quote = result && 'suppliers' in result ? result : null
@@ -254,88 +263,80 @@ function BasketForm({
             <PegolottiPageContent className="space-y-4">
               {remoteChange && (
                 <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm">
-                  <p role="status">Les quantités enregistrées ont changé ailleurs.</p>
+                  <p role="status">
+                    {t('pegolotti.baskets.9d4677d375ec', 'Saved quantities changed elsewhere.')}
+                  </p>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => setReload((value) => value + 1)}
                   >
-                    {dirty ? 'Reprendre les quantités enregistrées' : 'Relire le brouillon'}
+                    {dirty
+                      ? t('pegolotti.baskets.afec844a327d', 'Use saved quantities')
+                      : t('pegolotti.baskets.33e2807c7987', 'Review draft')}
                   </Button>
                 </div>
               )}
               {proposal && draftChange && (
                 <p role="status" className="border-b border-border px-5 py-3 text-sm">
                   {proposal === 'obsolete'
-                    ? 'Cette proposition ne correspond plus au brouillon. Voici la préparation actuelle.'
+                    ? t(
+                        'pegolotti.baskets.1858447d6134',
+                        'This proposal no longer matches the draft. Here is the current order preparation.'
+                      )
                     : draftChange.kind === 'basket-draft-reference'
                       ? draftChange.dispatchRevision
-                        ? 'Vérifie la quantité et le plafond, puis enregistre pour limiter le calcul de cet article à cette référence.'
-                        : 'Vérifie la quantité et le plafond avant d’enregistrer la référence choisie.'
-                      : `${draftChange.productName} · ${draftChange.previousQuantity.toLocaleString('fr-FR')} → ${draftChange.quantity.toLocaleString('fr-FR')} ${restaurantUnitLabels[draftChange.unit]}. Vérifie la quantité et le plafond avant d’enregistrer.`}
+                        ? t(
+                            'pegolotti.baskets.b9c4d034050a',
+                            "Check the quantity and limit, then save to limit this item's calculation to this reference."
+                          )
+                        : t(
+                            'pegolotti.baskets.713913f97c69',
+                            'Check the quantity and limit before saving the selected reference.'
+                          )
+                      : t(
+                          'pegolotti.baskets.223a3df2063e',
+                          '{{value0}} · {{value1}} → {{value2}} {{value3}}. Check the quantity and limit before saving.',
+                          {
+                            value0: draftChange.productName,
+                            value1: draftChange.previousQuantity.toLocaleString('fr-FR'),
+                            value2: draftChange.quantity.toLocaleString('fr-FR'),
+                            value3: restaurantUnitLabels[draftChange.unit]
+                          }
+                        )}
                 </p>
               )}
               <div className="grid items-start gap-4 @4xl/basket:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-                <fieldset
+                <PegolottiBasketNeeds
+                  needs={needs}
+                  products={selectedProducts}
+                  result={result}
+                  profileId={profileId}
                   disabled={working}
-                  className="min-w-0 rounded-xl border border-border bg-card"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-                    <h2 className="text-base font-semibold">Articles à commander</h2>
-                    <PegolottiBasketNeedPicker
-                      key={String(working)}
-                      needs={needs}
-                      listProducts={api.restaurantStore.listProducts}
-                      disabled={working || Boolean(referenceSelection)}
-                      onSelect={(product) => {
-                        setSelectedProducts((current) => [...current, product])
-                        setNeeds((current) => [
-                          ...current,
-                          {
-                            productId: product.id,
-                            quantity: '1',
-                            maximum: '1',
-                            acceptAlternatives: false
-                          }
-                        ])
-                        edit()
-                      }}
-                    />
-                  </div>
-                  {needs.length ? (
-                    <ul className="divide-y divide-border">
-                      {needs.map((need) => (
-                        <PegolottiBasketNeedRow
-                          key={need.productId}
-                          product={selectedProducts.find(({ id }) => id === need.productId)}
-                          need={need}
-                          issue={
-                            <PegolottiBasketIssueList
-                              issues={basketIssuesForProduct(result, need.productId)}
-                              profileId={profileId}
-                            />
-                          }
-                          editingDisabled={Boolean(
-                            referenceSelection && referenceSelection.productId !== need.productId
-                          )}
-                          reviewingReference={Boolean(referenceSelection)}
-                          onUpdate={(patch) => update(need.productId, patch)}
-                          onRemove={() => {
-                            setNeeds((current) =>
-                              current.filter(({ productId }) => productId !== need.productId)
-                            )
-                            edit()
-                          }}
-                        />
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="p-4 text-sm text-muted-foreground">
-                      Sélectionne les articles dans ton magasin.
-                    </p>
-                  )}
-                </fieldset>
+                  referenceSelection={referenceSelection}
+                  listProducts={api.restaurantStore.listProducts}
+                  onSelect={(product) => {
+                    setSelectedProducts((current) => [...current, product])
+                    setNeeds((current) => [
+                      ...current,
+                      {
+                        productId: product.id,
+                        quantity: '1',
+                        maximum: '1',
+                        acceptAlternatives: false
+                      }
+                    ])
+                    edit()
+                  }}
+                  onUpdate={update}
+                  onRemove={(removedProductId) => {
+                    setNeeds((current) =>
+                      current.filter(({ productId }) => productId !== removedProductId)
+                    )
+                    edit()
+                  }}
+                />
                 <section aria-labelledby="pegolotti-basket-dispatch" className="min-w-0 space-y-3">
                   <PegolottiBasketDispatchPanel
                     receipt={receipt}
@@ -402,7 +403,7 @@ function BasketForm({
             reviewingProposal={proposal === 'review'}
             hasNeeds={needs.length > 0}
             onSave={() => void save()}
-            className="max-h-[min(55dvh,34rem)] shrink-0 overflow-y-auto"
+            className="scrollbar-sleek max-h-[min(55dvh,34rem)] shrink-0 overflow-y-auto"
           />
         </form>
       )}

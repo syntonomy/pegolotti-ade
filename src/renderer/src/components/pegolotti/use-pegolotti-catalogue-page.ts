@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useState } from 'react'
 import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
@@ -44,40 +45,45 @@ export function usePegolottiCataloguePage(
         return
       }
       loading = true
-      try {
-        const next = await api.catalogueProducts(supplier, {
-          query,
-          offset,
-          limit,
-          productId,
-          filters
-        })
-        if (current) {
-          const lastPage = Math.floor(Math.max(0, next.total - 1) / limit) * limit
-          if (offset > lastPage) {
-            setOffset(lastPage)
-          } else {
-            setPage((previous) => ({
-              ...next,
-              mode: catalogueMode(filters),
-              facets: structuralValuesEqual(previous?.facets, next.facets)
-                ? previous?.facets
-                : next.facets
-            }))
-            setLoadError(false)
+      await finishPegolottiAction(
+        async () => {
+          try {
+            const next = await api.catalogueProducts(supplier, {
+              query,
+              offset,
+              limit,
+              productId,
+              filters
+            })
+            if (current) {
+              const lastPage = Math.floor(Math.max(0, next.total - 1) / limit) * limit
+              if (offset > lastPage) {
+                setOffset(lastPage)
+              } else {
+                setPage((previous) => ({
+                  ...next,
+                  mode: catalogueMode(filters),
+                  facets: structuralValuesEqual(previous?.facets, next.facets)
+                    ? previous?.facets
+                    : next.facets
+                }))
+                setLoadError(false)
+              }
+            }
+          } catch {
+            if (current) {
+              setLoadError(true)
+            }
+          }
+        },
+        () => {
+          loading = false
+          if (current && reloadRequested) {
+            reloadRequested = false
+            void update()
           }
         }
-      } catch {
-        if (current) {
-          setLoadError(true)
-        }
-      } finally {
-        loading = false
-        if (current && reloadRequested) {
-          reloadRequested = false
-          void update()
-        }
-      }
+      )
     }
     const unsubscribe = api.onSupplierChange((id) => {
       if (id === supplier && refreshTimer === undefined) {

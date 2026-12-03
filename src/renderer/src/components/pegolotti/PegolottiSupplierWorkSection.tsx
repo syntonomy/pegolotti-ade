@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useSupplierWorkDetail } from './use-supplier-work-detail'
+
 import { toast } from 'sonner'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 import { openSupplierAutomation } from '@/components/automations/open-supplier-automation'
@@ -9,8 +10,7 @@ import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti
 import {
   supplierWorkKindLabel,
   supplierWorkPhase,
-  type PegolottiSupplierWork,
-  type PegolottiSupplierWorkDetail
+  type PegolottiSupplierWork
 } from '../../../../shared/pegolotti-supplier-collection-activity'
 import { PegolottiCatalogueImportReceipt } from './PegolottiCatalogueImportReceipt'
 import {
@@ -26,8 +26,8 @@ import {
   supplierImportDate as observedDate
 } from './PegolottiSupplierImportRow'
 import { formatPegolottiPromotionCheck } from './pegolotti-format'
-import { shareProfileActivityFeed } from './world/profile-activity-feed'
-import { supplierCollectionActivitySource } from './world/supplier-collection-activity-feed'
+
+import { useTranslate } from '@/i18n/use-translate'
 
 const number = new Intl.NumberFormat('fr-FR').format
 const catalogueStatus = {
@@ -47,31 +47,6 @@ const orderSources = {
   portal: 'Historique du portail',
   invoice: 'Depuis les factures',
   unavailable: 'Collecte indisponible'
-}
-
-function useSupplierWorkDetail(supplierId: PegolottiLiveSupplierId) {
-  const profileId = useAppStore((state) => state.activeOrcaProfileId)
-  const [latest, setLatest] = useState<{
-    profileId: string
-    detail: PegolottiSupplierWorkDetail | null
-  }>()
-  useEffect(() => {
-    const api = window.api?.pegolotti
-    if (!profileId || !api?.supplierWorkDetail) {
-      return
-    }
-    const subscribe = shareProfileActivityFeed(() =>
-      supplierCollectionActivitySource(() => api.supplierWorkDetail(supplierId), supplierId)
-    )
-    return subscribe(profileId, (detail) => setLatest({ profileId, detail }))
-  }, [supplierId, profileId])
-  return {
-    profileId,
-    detail:
-      latest?.profileId === profileId && latest?.detail?.supplierId === supplierId
-        ? latest.detail
-        : null
-  }
 }
 
 function fraction(count: number | null, total: number | null): string | undefined {
@@ -119,6 +94,7 @@ export function PegolottiSupplierWorkSection({
   invoiceRevision?: number
   collectionError?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const { profileId, detail } = useSupplierWorkDetail(supplierId)
   const loadInvoiceAnalysis = window.api?.pegolotti?.supplierInvoiceAnalysisProgress
   const invoiceAnalysis = usePegolottiInvoiceAnalysisProgress(
@@ -181,10 +157,13 @@ export function PegolottiSupplierWorkSection({
   }
 
   return (
-    <section aria-label="Suivi des imports" className="space-y-4">
+    <section
+      aria-label={t('pegolotti.suppliers.ff86ecf02696', 'Import tracking')}
+      className="space-y-4"
+    >
       <div className="overflow-hidden divide-y divide-border rounded-lg border border-border">
         <SupplierImportRow
-          title="Catalogue"
+          title={t('pegolotti.suppliers.1dddba89af76', 'Catalogue')}
           summary={catalogueSummary}
           status={
             supplier.connector?.catalogue === 'unavailable'
@@ -207,7 +186,7 @@ export function PegolottiSupplierWorkSection({
           />
         </SupplierImportRow>
         <SupplierImportRow
-          title="Import des factures"
+          title={t('pegolotti.suppliers.60a4db914225', 'Invoice import')}
           status={invoiceStatus}
           summary={invoiceSummary}
           observedAt={
@@ -228,20 +207,20 @@ export function PegolottiSupplierWorkSection({
           {metroBackfill && <PegolottiMetroInvoiceProgress backfill={metroBackfill} detailsOnly />}
           {invoiceCount > 0 && (
             <Button variant="outline" size="sm" onClick={() => open('invoices')}>
-              Voir les factures
+              {t('pegolotti.suppliers.d0573090227e', 'View invoices')}
             </Button>
           )}
           {invoiceCount === 0 && !metroBackfill && (
             <p className="text-sm text-muted-foreground">
               {invoiceSource === 'manual'
-                ? 'Ajoute les PDF du fournisseur avec Importer des PDF.'
-                : 'Aucun PDF enregistré.'}
+                ? t('pegolotti.suppliers.bc94ed68e6e6', "Add the supplier's PDFs with Import PDFs.")
+                : t('pegolotti.suppliers.9b1a17c6530f', 'No PDFs saved.')}
             </p>
           )}
         </SupplierImportRow>
         {loadInvoiceAnalysis && (
           <SupplierImportRow
-            title="Analyse des factures"
+            title={t('pegolotti.suppliers.3811eaf4d33d', 'Invoice analysis')}
             summary={invoiceAnalysisSummary}
             status={
               reading
@@ -260,7 +239,7 @@ export function PegolottiSupplierWorkSection({
           </SupplierImportRow>
         )}
         <SupplierImportRow
-          title="Commandes"
+          title={t('pegolotti.suppliers.4d6c493cf6e9', 'Orders')}
           status={
             orderWork ? supplierWorkPhase(orderWork) : orderSource && orderSources[orderSource]
           }
@@ -270,27 +249,30 @@ export function PegolottiSupplierWorkSection({
           {orderCount > 0 ? (
             <>
               <p className="text-sm text-muted-foreground">
-                {number(detailedOrderCount)} avec des lignes disponibles
+                {number(detailedOrderCount)}{' '}
+                {t('pegolotti.suppliers.95a716bfea9b', 'with available lines')}
               </p>
               <Button variant="outline" size="sm" onClick={() => open('orders')}>
-                Voir les commandes
+                {t('pegolotti.suppliers.a0bac35634e2', 'View orders')}
               </Button>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">Aucune commande enregistrée.</p>
+            <p className="text-sm text-muted-foreground">
+              {t('pegolotti.suppliers.5801d5b6eff2', 'No orders saved.')}
+            </p>
           )}
         </SupplierImportRow>
         <SupplierImportRow
-          title="Prix du portail"
+          title={t('pegolotti.suppliers.a2d003c77454', 'Portal price')}
           summary={`${number(priceCount)} ${priceCount === 1 ? 'prix enregistré' : 'prix enregistrés'}`}
           observedAt={priceObservedAt}
         >
           <Button variant="outline" size="sm" onClick={() => open('prices')}>
-            Ouvrir le suivi des prix
+            {t('pegolotti.suppliers.bea83959c365', 'Open price tracking')}
           </Button>
         </SupplierImportRow>
         <SupplierImportRow
-          title="Promotions"
+          title={t('pegolotti.suppliers.f7ed47ecff70', 'Promotions')}
           status={
             promotionWork
               ? supplierWorkPhase(promotionWork)
@@ -314,16 +296,18 @@ export function PegolottiSupplierWorkSection({
         >
           {promotion?.status !== 'done' && (
             <p className="text-sm text-muted-foreground">
-              {promotion ? formatPegolottiPromotionCheck(promotion) : 'Aucun relevé enregistré.'}
+              {promotion
+                ? formatPegolottiPromotionCheck(promotion)
+                : t('pegolotti.suppliers.4dcfd18c71fc', 'No collections saved.')}
             </p>
           )}
           <Button variant="outline" size="sm" onClick={() => open('catalogue', true)}>
-            Voir les promotions
+            {t('pegolotti.suppliers.d62bfb5ad36f', 'View promotions')}
           </Button>
         </SupplierImportRow>
         {(collectionWork || collectionError) && (
           <SupplierImportRow
-            title="Relevé fournisseur"
+            title={t('pegolotti.suppliers.87057af93c1e', 'Supplier collection')}
             status={
               collectionWork
                 ? supplierWorkPhase(collectionWork)
@@ -336,13 +320,14 @@ export function PegolottiSupplierWorkSection({
           >
             {collectionWork?.phase === 'queued' && observedDate(collectionWork.scheduledFor) && (
               <p className="text-sm text-muted-foreground">
-                Passage prévu le {observedDate(collectionWork.scheduledFor)}
+                {t('pegolotti.suppliers.7f062a8c74a8', 'Run scheduled for')}{' '}
+                {observedDate(collectionWork.scheduledFor)}
               </p>
             )}
             {!collectionWork && collectionError && <p className="text-sm">{collectionError}</p>}
             {collectionWork && collectionWork.phase !== 'queued' && (
               <p className="text-sm text-muted-foreground">
-                Le relevé utilise le portail fournisseur.
+                {t('pegolotti.suppliers.840a9e667383', 'The collection uses the supplier portal.')}
               </p>
             )}
           </SupplierImportRow>
@@ -350,7 +335,9 @@ export function PegolottiSupplierWorkSection({
       </div>
       {detail?.schedules.length ? (
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold">Automatisations</h3>
+          <h3 className="text-sm font-semibold">
+            {t('pegolotti.suppliers.1f510c369eba', 'Automations')}
+          </h3>
           <ul className="divide-y divide-border rounded-lg border border-border">
             {detail.schedules.map(({ automationId, kind, enabled, nextRunAt }) => {
               const planned = observedDate(nextRunAt)
@@ -363,17 +350,23 @@ export function PegolottiSupplierWorkSection({
                     <p className="font-medium">{supplierWorkKindLabel(kind)}</p>
                     <p className="text-xs text-muted-foreground">
                       {planned
-                        ? `Prochain passage le ${planned}`
+                        ? t('pegolotti.suppliers.c1a721550d71', 'Next run on {{value0}}', {
+                            value0: planned
+                          })
                         : enabled
-                          ? 'Horaire à venir indisponible'
-                          : 'En pause'}
+                          ? t('pegolotti.suppliers.1bb0a50500e9', 'Upcoming schedule unavailable')
+                          : t('pegolotti.suppliers.21f7479df323', 'Paused')}
                     </p>
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label={`Ouvrir l’automatisation · ${supplierWorkKindLabel(kind)}`}
+                    aria-label={t(
+                      'pegolotti.suppliers.aaa03b19eb9f',
+                      'Open automation · {{value0}}',
+                      { value0: supplierWorkKindLabel(kind) }
+                    )}
                     onClick={() => {
                       if (profileId && isCurrentProfile()) {
                         void openSupplierAutomation(
@@ -382,13 +375,18 @@ export function PegolottiSupplierWorkSection({
                           { profileId, automationId }
                         ).then((opened) => {
                           if (!opened && isCurrentProfile()) {
-                            toast.error('Cette automatisation n’est plus disponible.')
+                            toast.error(
+                              t(
+                                'pegolotti.suppliers.224d6bd9ba7c',
+                                'This automation is no longer available.'
+                              )
+                            )
                           }
                         })
                       }
                     }}
                   >
-                    Gérer
+                    {t('pegolotti.suppliers.452cc61815b1', 'Manage')}
                   </Button>
                 </li>
               )

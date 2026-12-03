@@ -36,9 +36,18 @@ export type CodexStructuredDynamicToolResolver = (
   origin: CodexStructuredDynamicToolOrigin
 ) => CodexStructuredDynamicTool | undefined
 
+export type AsyncCodexStructuredDynamicToolResolver = (
+  origin: CodexStructuredDynamicToolOrigin
+) => Promise<CodexStructuredDynamicTool | undefined>
+
+type ResolvedSessionTools =
+  | CodexStructuredDynamicTool
+  | readonly CodexStructuredDynamicTool[]
+  | undefined
+
 export type CodexStructuredDynamicToolsForSession = (
   origin: CodexStructuredDynamicToolOrigin
-) => CodexStructuredDynamicTool | readonly CodexStructuredDynamicTool[] | undefined
+) => ResolvedSessionTools | Promise<ResolvedSessionTools>
 
 const providerId = z
   .string()

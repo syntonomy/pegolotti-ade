@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import type { PegolottiBusinessRoute } from '../../../../shared/pegolotti-business-modules'
 import type { PegolottiCommercialModuleSnapshot } from '@/app-shell/use-pegolotti-commercial-modules'
 import { PegolottiPage, PegolottiPageContent } from './PegolottiPageHeader'
+import { useTranslate } from '@/i18n/use-translate'
 
 function openShortcutSettings(): void {
   const store = useAppStore.getState()
@@ -20,6 +21,7 @@ export function PegolottiExtensions({
   onOpenModule: (route: PegolottiBusinessRoute) => void
   commercial?: PegolottiCommercialModuleSnapshot
 }): React.JSX.Element {
+  const t = useTranslate()
   const settings = useAppStore((state) => state.settings)
   const updateSettings = useAppStore((state) => state.updateSettingsOrThrow)
 
@@ -38,7 +40,8 @@ export function PegolottiExtensions({
           />
         ) : (
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-            <LoadingSpinner className="size-4" /> Chargement des extensions…
+            <LoadingSpinner className="size-4" />{' '}
+            {t('pegolotti.extensions.6a7f66dbcb05', 'Loading extensions…')}
           </p>
         )}
       </PegolottiPageContent>

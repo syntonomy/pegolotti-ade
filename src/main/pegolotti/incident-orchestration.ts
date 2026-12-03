@@ -12,9 +12,7 @@ import { TaskCreateParams } from '../../shared/rpc-contract/orchestration/orches
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { OrchestrationSessionCaller } from '../runtime/orchestration/addressing/orchestration-caller-identity'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
-import { runLifecycleWriteTransaction } from '../runtime/orchestration/db/lifecycle-write-transaction-runner'
 import type { TaskRow, WorkerDispatchRow } from '../runtime/orchestration/db/orchestration-records'
-import { taskCreateAccess } from '../runtime/rpc/methods/orchestration/access/run-access-rules'
 import { createOrchestrationTask } from '../runtime/rpc/methods/orchestration/messaging/create-orchestration-task'
 import { createBoundRun } from '../runtime/rpc/methods/orchestration/runs/runs'
 import { readActingSessionRecord } from '../runtime/rpc/orchestration/callers/orchestration-session-caller'
@@ -188,19 +186,12 @@ export async function queuePegolottiMaintenanceTask(
     callerTerminalHandle: caller.address,
     run: coordinator.runId
   })
-  const db = runtime.getOrchestrationDb()
-  return runLifecycleWriteTransaction(db.db, 'pegolotti_maintenance_task', () => {
-    assertCurrent()
-    const grant = taskCreateAccess({ params, ctx, caller: caller.address })
-    if (grant.run.objective !== objective(coordinator)) {
-      throw new Error('La conversation ne coordonne plus le suivi de maintenance.')
-    }
-    const task = db.getTask(request.id) ?? createOrchestrationTask(params, ctx, grant, request.id)
-    if (!task.spec.startsWith(`${request.marker}\n`) || task.run_id !== grant.run.id) {
-      throw new Error('Une autre tâche utilise déjà cette référence de maintenance.')
-    }
-    return { runId: task.run_id, taskId: task.id, status: task.status }
+  const task = createOrchestrationTask(params, ctx, {
+    stableTask: { id: request.id, specPrefix: request.marker },
+    requiredRunObjective: objective(coordinator),
+    assertCurrent
   })
+  return { runId: task.run_id, taskId: task.id, status: task.status }
 }
 
 export function readPegolottiIncidentWorker(

@@ -9,6 +9,7 @@ import type { PegolottiBasketRequiredReference } from '../../../../shared/pegolo
 import type { PegolottiStoreProduct } from '../../../../shared/pegolotti-restaurant-store'
 import { PegolottiCartQuantityControl } from './PegolottiCartQuantityControl'
 import { formatStoreQuantity, restaurantUnitLabels } from './PegolottiStoreSelect'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type BasketNeedDraft = {
   productId: string
@@ -37,6 +38,7 @@ export function PegolottiBasketNeedRow({
   editingDisabled?: boolean
   reviewingReference?: boolean
 }) {
+  const t = useTranslate()
   const unit = product && restaurantUnitLabels[product.unit]
   const wholeUnits = product?.unit === 'piece'
   const step = wholeUnits ? 1 : 0.001
@@ -85,7 +87,9 @@ export function PegolottiBasketNeedRow({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Options pour ${name}`}
+                aria-label={t('pegolotti.baskets.57f72a15a31e', 'Options for {{value0}}', {
+                  value0: name
+                })}
               >
                 <SlidersHorizontal aria-hidden="true" />
               </Button>
@@ -94,7 +98,11 @@ export function PegolottiBasketNeedRow({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Retirer ${name} de la préparation`}
+              aria-label={t(
+                'pegolotti.baskets.7492767a146a',
+                'Remove {{value0}} from order preparation',
+                { value0: name }
+              )}
               disabled={reviewingReference || editingDisabled}
               onClick={onRemove}
             >
@@ -106,7 +114,8 @@ export function PegolottiBasketNeedRow({
         {product && need.packQuantity !== undefined && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
             <p className="text-sm font-medium">
-              Colis de {formatStoreQuantity(need.packQuantity, product.unit)}
+              {t('pegolotti.baskets.bf706cc8f97d', 'Pack of')}{' '}
+              {formatStoreQuantity(need.packQuantity, product.unit)}
             </p>
             {!reviewingReference && (
               <Button
@@ -116,7 +125,7 @@ export function PegolottiBasketNeedRow({
                 disabled={editingDisabled}
                 onClick={() => onUpdate({ packQuantity: undefined })}
               >
-                Passer en quantité libre
+                {t('pegolotti.baskets.703f2a00d047', 'Switch to custom quantity')}
               </Button>
             )}
           </div>
@@ -125,11 +134,12 @@ export function PegolottiBasketNeedRow({
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
             <div>
               <p className="text-sm font-medium">
-                Référence imposée · {need.requiredReference.offerName}
+                {t('pegolotti.baskets.4d790a08209a', 'Required reference ·')}{' '}
+                {need.requiredReference.offerName}
               </p>
               <p className="text-xs text-muted-foreground">
-                {need.requiredReference.quantityPerPack.toLocaleString('fr-FR')} {unit} par unité
-                vendue
+                {need.requiredReference.quantityPerPack.toLocaleString('fr-FR')} {unit}{' '}
+                {t('pegolotti.baskets.4e208cdebd0f', 'per unit sold')}
               </p>
             </div>
             {!reviewingReference && (
@@ -139,14 +149,16 @@ export function PegolottiBasketNeedRow({
                 variant="ghost"
                 onClick={() => onUpdate({ requiredReference: undefined, releaseReference: true })}
               >
-                Libérer le choix
+                {t('pegolotti.baskets.32afe01cc169', 'Clear selection')}
               </Button>
             )}
           </div>
         )}
         <CollapsibleContent className="space-y-3 rounded-md bg-muted/40 px-3 py-2.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <Label htmlFor={`max-${need.productId}`}>Quantité maximale acceptée</Label>
+            <Label htmlFor={`max-${need.productId}`}>
+              {t('pegolotti.baskets.1483a9a9a4db', 'Maximum accepted quantity')}
+            </Label>
             <Input
               id={`max-${need.productId}`}
               type="number"
@@ -169,7 +181,7 @@ export function PegolottiBasketNeedRow({
                 onCheckedChange={(checked) => onUpdate({ acceptAlternatives: checked === true })}
               />
               <Label htmlFor={`alternatives-${need.productId}`}>
-                Inclure les alternatives approuvées
+                {t('pegolotti.baskets.a36fd5cd5d09', 'Include approved alternatives')}
               </Label>
             </div>
           )}

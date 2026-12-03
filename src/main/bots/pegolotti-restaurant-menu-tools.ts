@@ -8,8 +8,10 @@ import {
   type PegolottiRestaurantMenuImportCard
 } from '../../shared/pegolotti-restaurant-menu'
 import type { PegolottiService } from '../pegolotti'
-import { countRestaurantMenuItems } from '../pegolotti/restaurant-menu-store'
-import { parseRestaurantMenuCapture } from '../pegolotti/restaurant-menu-public'
+import {
+  countRestaurantMenuItems,
+  parseRestaurantMenuCapture
+} from '../pegolotti/restaurant-menu-public'
 import {
   RestaurantMenuReadError,
   restaurantMenuPreview,
@@ -73,7 +75,7 @@ export function registerPegolottiRestaurantMenuTools(
       inputSchema: z.strictObject({}),
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
-    () => read(undefined, ({ restaurantMenu }) => restaurantMenu.list().map(summary))
+    () => read(undefined, async ({ restaurantMenu }) => (await restaurantMenu.list()).map(summary))
   )
   server.registerTool(
     PEGOLOTTI_PREVIEW_RESTAURANT_MENU_TOOL,
@@ -124,7 +126,7 @@ export function registerPegolottiRestaurantMenuTools(
               { kind: 'restaurant-menu-source', profileId, url, reason: error.code }
             )
           }
-          menu = service.restaurantMenu.stage(observedRestaurantMenu(source, observations))
+          menu = await service.restaurantMenu.stage(observedRestaurantMenu(source, observations))
         }
         assertCurrent()
         return pegolottiToolResult(

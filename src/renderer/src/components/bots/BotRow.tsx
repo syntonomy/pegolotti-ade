@@ -236,6 +236,7 @@ function BotSupplierAccessMenu({
   bot: Bot
   offline: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const suppliers = usePegolottiSupplierDirectory(api)
   const permission = isPegolottiSuppliersAssistant(bot)
     ? 'Autoriser la lecture et les relevés de'
@@ -256,7 +257,8 @@ function BotSupplierAccessMenu({
             }}
           >
             <Store className="size-3.5" />
-            {enabled ? 'Retirer l’accès à' : permission} {name}
+            {enabled ? t('pegolotti.assistants.37ee504f6e6e', 'Revoke access to') : permission}{' '}
+            {name}
           </ContextMenuItem>
         ) : null
       })}

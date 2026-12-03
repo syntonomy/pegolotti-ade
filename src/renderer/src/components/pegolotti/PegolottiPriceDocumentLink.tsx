@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/pegolotti'
 import { PegolottiInvoicePdfButton } from './PegolottiInvoicePdfButton'
 import type { PegolottiInvoiceActions } from './PegolottiRecordActions'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiPriceDocumentLink({
   source,
@@ -22,6 +23,7 @@ export function PegolottiPriceDocumentLink({
   supplierId: PegolottiSupplierId
   document: PegolottiPriceDocument
 } & PegolottiInvoiceActions): React.JSX.Element {
+  const t = useTranslate()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const current = () => {
     const state = useAppStore.getState()
@@ -31,14 +33,24 @@ export function PegolottiPriceDocumentLink({
   return (
     <div className="space-y-1 wrap-anywhere">
       <p className="text-xs text-muted-foreground">
-        {document.label} · ligne {document.line}
+        {document.label} {t('pegolotti.prices.ceaad48dcb1e', '· line')} {document.line}
       </p>
       {source === 'invoice' ? (
         <PegolottiInvoicePdfButton
           invoiceId={document.id}
           openingInvoice={openingInvoice}
-          accessibilityLabel={`Ouvrir le PDF de la facture ${document.label}${document.page ? ` page ${document.page}` : ''}`}
-          label={document.page ? `PDF · page ${document.page}` : 'PDF'}
+          accessibilityLabel={t(
+            'pegolotti.prices.84097177b6e1',
+            'Open invoice PDF {{value0}}{{value1}}',
+            { value0: document.label, value1: document.page ? ` page ${document.page}` : '' }
+          )}
+          label={
+            document.page
+              ? t('pegolotti.prices.f8b4a9e3e442', 'PDF · page {{value0}}', {
+                  value0: document.page
+                })
+              : t('pegolotti.prices.fd27eedef299', 'PDF')
+          }
           onOpenInvoice={(id) => {
             if (current()) {
               openInvoice(id, document.page)
@@ -50,7 +62,9 @@ export function PegolottiPriceDocumentLink({
           type="button"
           size="xs"
           variant="outline"
-          aria-label={`Ouvrir la commande ${document.label}`}
+          aria-label={t('pegolotti.prices.1b7a3776e1c3', 'Open order {{value0}}', {
+            value0: document.label
+          })}
           onClick={() => {
             if (profileId && current() && isPegolottiLiveSupplierId(supplierId)) {
               requestPegolottiNavigation({
@@ -61,7 +75,7 @@ export function PegolottiPriceDocumentLink({
             }
           }}
         >
-          Commande <MoveUpRight aria-hidden="true" />
+          {t('pegolotti.prices.ba135a3fd768', 'Order')} <MoveUpRight aria-hidden="true" />
         </Button>
       )}
     </div>

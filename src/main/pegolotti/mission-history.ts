@@ -109,7 +109,9 @@ export async function readPegolottiMissionHistory(
   runtime: OrcaRuntimeService,
   directory: string,
   query: PegolottiMissionHistoryQuery,
-  readCoordinators: () => readonly PegolottiMaintenanceCoordinator[],
+  readCoordinators: () =>
+    | readonly PegolottiMaintenanceCoordinator[]
+    | Promise<readonly PegolottiMaintenanceCoordinator[]>,
   assertCurrentProfile: () => void
 ): Promise<PegolottiMissionHistoryPage> {
   await runtime.ensureStructuredAgentSessionHost()
@@ -119,7 +121,9 @@ export async function readPegolottiMissionHistory(
     return { entries: [], owners: [], next: null }
   }
   const db = runtime.getOrchestrationDb()
-  const coordinators = readCoordinators().filter((coordinator) => {
+  const coordinatorSnapshot = await readCoordinators()
+  assertCurrentProfile()
+  const coordinators = coordinatorSnapshot.filter((coordinator) => {
     const record = store.getRecord(coordinator.sessionId)
     const run = db.getRun(coordinator.runId)
     return (

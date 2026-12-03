@@ -22,7 +22,7 @@ import {
   readSupplierInvoiceAnalysisBacklog,
   type SupplierInvoiceAnalysisFailure
 } from './supplier-invoice-analysis-backlog'
-export { readStoredSupplierInvoice } from './supplier-invoice-file'
+export { readStoredSupplierInvoice } from './stored-supplier-invoice'
 import {
   initializeSupplierInvoiceCorrections,
   supplierInvoiceHasConfirmedLines

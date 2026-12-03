@@ -10,6 +10,7 @@ import type {
 } from '../../../../shared/pegolotti-catalogue'
 import { PEGOLOTTI_STORE_RELATIONSHIP_LABELS } from '../../../../shared/pegolotti-restaurant-store'
 import { formatPegolottiAmount } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Api = NonNullable<Window['api']['pegolotti']>
 type RelatedProduct = Pick<PegolottiCatalogueProduct, 'id' | 'supplierId'>
@@ -25,6 +26,7 @@ export function PegolottiCatalogueRelatedProducts({
   supplierName: (supplierId: PegolottiLiveSupplierId) => string
   onOpenReference: (offer: RelatedProduct) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const [relations, setRelations] = useState<PegolottiCatalogueRelation[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -52,14 +54,20 @@ export function PegolottiCatalogueRelatedProducts({
   }, [profileId, supplierId, id, read])
 
   if (failed) {
-    return <p role="status">Impossible de consulter les références liées.</p>
+    return (
+      <p role="status">
+        {t('pegolotti.products.0fdd86fed2b7', 'Could not read linked references.')}
+      </p>
+    )
   }
   if (!relations) {
     return null
   }
   if (!relations.length) {
     return (
-      <p className="text-muted-foreground">Aucune référence liée par les données fournisseur.</p>
+      <p className="text-muted-foreground">
+        {t('pegolotti.products.3feb79a59cf4', 'No references linked by supplier data.')}
+      </p>
     )
   }
   return (

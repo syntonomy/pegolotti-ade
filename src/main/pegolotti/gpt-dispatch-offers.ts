@@ -1,3 +1,8 @@
+import type {
+  SupplierStorageClient,
+  SupplierDatabaseRemote
+} from './database-worker/supplier-storage-client'
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiBasketInput, PegolottiBasketLine } from '../../shared/pegolotti-basket'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
@@ -6,9 +11,9 @@ import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-s
 import { eligibleBasketLinks } from './basket-required-reference'
 import { dispatchLineMatchesOfferPrice, sameDispatchOfferPrice } from './gpt-basket-offer-price'
 import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
-import type { RestaurantStore } from './restaurant-store'
+
 import type { SupplierAdapter, SupplierDispatchOffer } from './supplier-adapter'
-import type { SupplierCatalogueProducts } from './supplier-catalogue-products'
+
 import type { SupplierCommerce } from './supplier-commerce'
 
 type DispatchOfferSources = {
@@ -35,13 +40,13 @@ export function confirmedDispatchOffer(
   )
 }
 
-export function verifiedCartDispatchOffer(
+export async function verifiedCartDispatchOffer(
   { commerce, store, confirmedOffers }: DispatchOfferSources,
   line: PegolottiBasketLine,
   asOf: string
-): PegolottiCatalogueProduct | null {
-  const offer = commerce.product(line.supplierId, line.supplierProductId)
-  const product = store.product(line.productId)
+): Promise<PegolottiCatalogueProduct | null> {
+  const offer = await commerce.product(line.supplierId, line.supplierProductId)
+  const product = await store.product(line.productId)
   const links = product?.offers.filter(
     ({ supplierId, supplierProductId }) =>
       supplierId === line.supplierId && supplierProductId === line.supplierProductId
@@ -79,21 +84,22 @@ export async function readSupplierDispatchOffers(
   candidates: readonly PegolottiCatalogueProduct[],
   resolveAccount: () => Promise<string>,
   catalogue: Pick<SupplierCatalogueProducts, 'recordDispatchObservation'>,
-  isActive: () => boolean
+  isActive: () => boolean | Promise<boolean>
 ): Promise<SupplierDispatchOffer[]> {
-  if (!adapter.readDispatchOffer || !isActive()) {
+  if (!adapter.readDispatchOffer || !(await isActive())) {
     return []
   }
   const account = await resolveAccount()
   const observations: SupplierDispatchOffer[] = []
   for (const candidate of candidates) {
-    if (!isActive()) {
+    if (!(await isActive())) {
       break
     }
     try {
       const observation = await adapter.readDispatchOffer(account, candidate)
       const product =
-        isActive() && catalogue.recordDispatchObservation(candidate, observation.product, account)
+        (await isActive()) &&
+        (await catalogue.recordDispatchObservation(candidate, observation.product, account))
       if (product) {
         observations.push({ ...observation, product })
       }
@@ -104,20 +110,24 @@ export async function readSupplierDispatchOffers(
   return observations
 }
 
-export function dispatchCatalogueProducts(
+export async function dispatchCatalogueProducts(
   input: PegolottiBasketInput,
   store: Pick<RestaurantStore, 'product'>
-): PegolottiCatalogueProduct[] {
-  return input.needs.flatMap((need) => {
-    const record = store.product(need.productId)
-    if (
-      !record ||
-      (need.requiredReference && need.requiredReference.unit !== record.product.unit)
-    ) {
-      return []
-    }
-    return dispatchLinkedCatalogueProducts(eligibleBasketLinks(need, record.offers), true)
-  })
+): Promise<PegolottiCatalogueProduct[]> {
+  return (
+    await Promise.all(
+      input.needs.map(async (need) => {
+        const record = await store.product(need.productId)
+        if (
+          !record ||
+          (need.requiredReference && need.requiredReference.unit !== record.product.unit)
+        ) {
+          return []
+        }
+        return dispatchLinkedCatalogueProducts(eligibleBasketLinks(need, record.offers), true)
+      })
+    )
+  ).flat()
 }
 
 export function dispatchLinkedCatalogueProducts(
@@ -137,7 +147,7 @@ export function dispatchLinkedCatalogueProducts(
 export async function collectDispatchOffers(
   candidates: readonly PegolottiCatalogueProduct[],
   commerce: Pick<SupplierCommerce, 'readDispatchOffers'>,
-  isActive: () => boolean
+  isActive: () => boolean | Promise<boolean>
 ): Promise<SupplierDispatchOffer[]> {
   const groups = new Map<PegolottiLiveSupplierId, Map<string, PegolottiCatalogueProduct>>()
   for (const product of candidates) {
@@ -191,3 +201,8 @@ export function allDispatchLinesAvailable(
       isPegolottiCatalogueQuantityValid(packs, product)
   )
 }
+
+type SupplierCatalogueProducts = AwaitableDatabaseMethods<
+  SupplierStorageClient['catalogueProducts']
+>
+type RestaurantStore = AwaitableDatabaseMethods<SupplierDatabaseRemote<'restaurantStore'>>

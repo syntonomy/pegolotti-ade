@@ -219,14 +219,14 @@ it('restores a compatible previous connector under a new revision and rejects st
       revision: 1,
       previousDispatchId: initial.dispatchId
     }
-    expect(readConnectorLifecycle(registry, scope)).toEqual({
+    expect(await readConnectorLifecycle(registry, scope)).toEqual({
       status: 'active',
       version: { dispatchId: 'repair-delivery', commit: 'b'.repeat(40), revision: 1 },
       previous: { dispatchId: 'first-delivery', commit: 'a'.repeat(40) }
     })
 
     const store = { listAutomations: () => [], listAutomationRuns: () => [] }
-    const deployment = { canArchive: () => true, refresh: () => {} }
+    const deployment = { canArchive: () => true, refresh: async () => {} }
     const restore = () =>
       restoreActiveConnector(
         registry,

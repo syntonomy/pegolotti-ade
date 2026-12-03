@@ -4,6 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import PegolottiWebAssistant from './PegolottiWebAssistant'
+import { installFrenchPegolottiUi } from '../../components/pegolotti/pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const mock = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('./pegolotti-web-rpc', () => ({ callPegolottiWeb: mock.rpc }))

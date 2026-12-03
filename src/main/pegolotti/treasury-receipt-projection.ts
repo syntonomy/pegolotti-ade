@@ -14,8 +14,10 @@ export type TreasuryReceiptAuthority = {
 )
 
 type TreasuryReceiptSources = {
-  findReceipt(receiptId: string): PegolottiBasketReceipt | null
-  readDraftRevision(): string
+  findReceipt(
+    receiptId: string
+  ): PegolottiBasketReceipt | null | Promise<PegolottiBasketReceipt | null>
+  readDraftRevision(): string | Promise<string>
   readCommercialRevision(): Promise<string>
 }
 
@@ -49,7 +51,7 @@ export async function readPegolottiTreasuryReceiptProjection(
     }
   }
   assertCurrent()
-  const receipt = sources.findReceipt(target.receiptId)
+  const receipt = await sources.findReceipt(target.receiptId)
   assertCurrent()
   const projection = receipt?.result.treasuryProjection
   if (!receipt || receipt.receiptId !== target.receiptId || !projection) {
@@ -65,12 +67,13 @@ export async function readPegolottiTreasuryReceiptProjection(
   if (!allowed()) {
     return { status: 'unavailable' }
   }
-  const draftRevision = sources.readDraftRevision()
+  const draftRevision = await sources.readDraftRevision()
   const revision =
     draftRevision === receipt.draftRevision ? await sources.readCommercialRevision() : null
   assertCurrent()
   const current =
-    revision === receipt.commercialRevision && sources.readDraftRevision() === receipt.draftRevision
+    revision === receipt.commercialRevision &&
+    (await sources.readDraftRevision()) === receipt.draftRevision
   assertCurrent()
   if (!allowed()) {
     return { status: 'unavailable' }

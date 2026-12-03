@@ -1,6 +1,6 @@
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import type Database from '../sqlite/sync-database'
-import { connectorRegistryTableExists } from './connector-activation-record'
+import { connectorRegistryTableExists } from './connector-registry-table'
 import type { SupplierDocumentOperation } from './supplier-adapter'
 
 const documentRecoveriesTable = 'pegolottiConnectorDocumentRecoveries'

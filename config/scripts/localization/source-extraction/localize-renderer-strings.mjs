@@ -9,7 +9,7 @@ import ts from 'typescript-api'
 
 import { collectLocalizationCandidates } from './audit-localization-coverage.mjs'
 
-const TRANSLATE_IMPORT = "import { translate } from '@/i18n/i18n'\n"
+const DEFAULT_TRANSLATE_MODULE = '@/i18n/i18n'
 
 function keySegment(value) {
   return value
@@ -18,9 +18,9 @@ function keySegment(value) {
     .replace(/(^\.+|\.+$)/g, '')
 }
 
-function keyForCandidate(candidate) {
+function keyForCandidate(candidate, translation) {
   const withoutPrefix = candidate.filePath.replace(/^src\/renderer\/src\//, '')
-  const source = `${candidate.filePath}:${candidate.text}`
+  const source = `${candidate.filePath}:${translation.fallback}`
   const hash = createHash('sha1').update(source).digest('hex').slice(0, 10)
   return `auto.${keySegment(withoutPrefix)}.${hash}`
 }
@@ -32,7 +32,11 @@ function setCatalogValue(catalog, key, value) {
     current[part] ??= {}
     current = current[part]
   }
-  current[parts.at(-1)] = value
+  const name = parts.at(-1)
+  if (current[name] !== undefined && current[name] !== value) {
+    throw new Error(`Localization message ID collision: ${key}`)
+  }
+  current[name] = value
 }
 
 function translateCall(key, value, options) {
@@ -57,7 +61,12 @@ function editForCandidate(candidate, key, translation, sourceFile) {
   const call = translateCall(key, translation.fallback, translation.options)
   const node = findNodeByRange(sourceFile, candidate.start, candidate.end)
   if (candidate.kind === 'jsx-text') {
-    return { start: candidate.start, end: candidate.end, text: `{${call}}` }
+    const spacing = (value) => (value ? `{${JSON.stringify(value)}}` : '')
+    return {
+      start: node.getFullStart(),
+      end: candidate.end,
+      text: `${spacing(translation.leading)}{${call}}${spacing(translation.trailing)}`
+    }
   }
   if (candidate.kind === 'jsx-expression') {
     return { start: candidate.start, end: candidate.end, text: call }
@@ -95,12 +104,34 @@ function findNodeByRange(sourceFile, start, end) {
   return match
 }
 
+function jsxVisibleText(raw) {
+  const emitted = ts.transpileModule(`const text = <span>${raw}</span>`, {
+    fileName: 'localized-text.tsx',
+    compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ESNext }
+  }).outputText
+  const source = ts.createSourceFile('localized-text.js', emitted, ts.ScriptTarget.Latest, true)
+  const declaration = source.statements.find(ts.isVariableStatement)
+  const value = declaration?.declarationList.declarations[0]?.initializer?.arguments?.[2]
+  if (!value || !ts.isStringLiteralLike(value)) {
+    throw new Error('JSX text did not produce a string child.')
+  }
+  return value.text
+}
+
 function translationForCandidate(candidate, sourceFile) {
+  const node = findNodeByRange(sourceFile, candidate.start, candidate.end)
   if (!candidate.dynamic) {
-    return { fallback: candidate.text }
+    if (node && ts.isJsxText(node)) {
+      const visible = jsxVisibleText(node.text)
+      return {
+        fallback: visible.trim(),
+        leading: visible.match(/^\s*/)[0],
+        trailing: visible.match(/\s*$/)[0]
+      }
+    }
+    return { fallback: node && ts.isStringLiteralLike(node) ? node.text : candidate.text }
   }
 
-  const node = findNodeByRange(sourceFile, candidate.start, candidate.end)
   if (!node || !ts.isTemplateExpression(node)) {
     return null
   }
@@ -120,23 +151,40 @@ function translationForCandidate(candidate, sourceFile) {
   return { fallback, options: optionSource }
 }
 
-function hasTranslateImport(sourceText) {
-  return /import\s*\{[^}]*\btranslate\b[^}]*\}\s*from\s*['"]@\/i18n\/i18n['"]/.test(sourceText)
+function hasTranslateImport(sourceText, importSpecifier) {
+  const source = ts.createSourceFile(
+    'localized-source.tsx',
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true
+  )
+  return source.statements.some(
+    (statement) =>
+      ts.isImportDeclaration(statement) &&
+      ts.isStringLiteralLike(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text === importSpecifier &&
+      !statement.importClause?.isTypeOnly &&
+      statement.importClause?.namedBindings &&
+      ts.isNamedImports(statement.importClause.namedBindings) &&
+      statement.importClause.namedBindings.elements.some(
+        (element) => !element.isTypeOnly && element.name.text === 'translate'
+      )
+  )
 }
 
-function addTranslateImport(sourceText) {
-  if (hasTranslateImport(sourceText)) {
+function addTranslateImport(sourceText, importSpecifier) {
+  if (hasTranslateImport(sourceText, importSpecifier)) {
     return sourceText
   }
 
   const importMatches = [...sourceText.matchAll(/^import[\s\S]*?from\s*['"][^'"]+['"]\n/gm)]
   if (importMatches.length === 0) {
-    return `${TRANSLATE_IMPORT}${sourceText}`
+    return `import { translate } from ${JSON.stringify(importSpecifier)}\n${sourceText}`
   }
 
   const lastImport = importMatches.at(-1)
   const insertAt = (lastImport.index ?? 0) + lastImport[0].length
-  return `${sourceText.slice(0, insertAt)}${TRANSLATE_IMPORT}${sourceText.slice(insertAt)}`
+  return `${sourceText.slice(0, insertAt)}import { translate } from ${JSON.stringify(importSpecifier)}\n${sourceText.slice(insertAt)}`
 }
 
 function uniqueCandidates(candidates) {
@@ -154,7 +202,7 @@ function uniqueCandidates(candidates) {
   return unique
 }
 
-function applyReplacements(filePath, sourceText, candidates, catalog) {
+function applyReplacements(filePath, sourceText, candidates, catalog, importSpecifier) {
   const sourceFile = ts.createSourceFile(
     filePath,
     sourceText,
@@ -172,22 +220,28 @@ function applyReplacements(filePath, sourceText, candidates, catalog) {
 
   let nextSource = sourceText
   for (const { candidate, translation } of replacements) {
-    const key = keyForCandidate(candidate)
+    const key = keyForCandidate(candidate, translation)
     setCatalogValue(catalog, key, translation.fallback)
     const edit = editForCandidate(candidate, key, translation, sourceFile)
     nextSource = `${nextSource.slice(0, edit.start)}${edit.text}${nextSource.slice(edit.end)}`
   }
 
-  return replacements.length > 0 ? addTranslateImport(nextSource) : nextSource
+  return replacements.length > 0 ? addTranslateImport(nextSource, importSpecifier) : nextSource
 }
 
-async function localizeFile(root, filePath, catalog) {
+export async function localizeFile(root, filePath, catalog, options = {}) {
   const sourceText = await fs.readFile(filePath, 'utf8')
-  const candidates = collectLocalizationCandidates(filePath, sourceText, root)
+  const candidates = options.candidates ?? collectLocalizationCandidates(filePath, sourceText, root)
   if (candidates.length === 0) {
     return 0
   }
-  const nextSource = applyReplacements(filePath, sourceText, candidates, catalog)
+  const nextSource = applyReplacements(
+    filePath,
+    sourceText,
+    candidates,
+    catalog,
+    options.importSpecifier ?? DEFAULT_TRANSLATE_MODULE
+  )
   if (nextSource !== sourceText) {
     await fs.writeFile(filePath, nextSource)
   }

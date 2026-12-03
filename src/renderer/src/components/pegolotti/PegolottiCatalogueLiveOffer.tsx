@@ -14,6 +14,7 @@ import {
   PegolottiOfferAvailability,
   PegolottiSupplierStockDetails
 } from './PegolottiOfferAvailability'
+import { useTranslate } from '@/i18n/use-translate'
 
 type VerifiedOffer = Extract<LiveOffer, { status: 'verified' }>
 
@@ -33,6 +34,7 @@ function LiveOfferFacts({
   offer: VerifiedOffer
   stockInProduct: boolean
 }) {
+  const t = useTranslate()
   const price =
     offer.amountCents === null
       ? 'Prix indisponible'
@@ -61,20 +63,22 @@ function LiveOfferFacts({
       {(offer.fulfillment || offer.deliveryOn) && (
         <p className="text-xs text-muted-foreground">
           {offer.fulfillment === 'delivery'
-            ? 'Livraison'
+            ? t('pegolotti.catalogue.1fbb01d4b2a4', 'Delivery')
             : offer.fulfillment === 'pickup'
-              ? 'Retrait'
-              : 'Date annoncée'}
+              ? t('pegolotti.catalogue.423d6a94396a', 'Withdrawal')
+              : t('pegolotti.catalogue.ea4c23996ba4', 'Stated date')}
           {offer.deliveryOn && ` · ${formatPegolottiDate(offer.deliveryOn)}`}
         </p>
       )}
       {offer.validThrough && (
         <p className="text-xs text-muted-foreground">
-          Valable jusqu’au {formatPegolottiDate(offer.validThrough)}
+          {t('pegolotti.catalogue.2102cfd9bcd1', 'Valid until')}{' '}
+          {formatPegolottiDate(offer.validThrough)}
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        Vérifiée le {formatPegolottiDate(offer.observedAt)}
+        {t('pegolotti.catalogue.1ed4b30f9168', 'Verified on')}{' '}
+        {formatPegolottiDate(offer.observedAt)}
       </p>
     </div>
   )
@@ -91,6 +95,7 @@ export function PegolottiCatalogueLiveOffer({
   read: (input: PegolottiCatalogueLiveOfferRequest) => Promise<LiveOffer>
   onVerified?: (offer: VerifiedOffer, profileId: string) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const switching = useAppStore((state) => state.orcaProfileSwitching)
   const mounted = useMountedRef()
@@ -132,7 +137,7 @@ export function PegolottiCatalogueLiveOffer({
         onClick={() => void verify(profileId)}
       >
         {pending ? <LoadingSpinner /> : <RefreshCw aria-hidden="true" />}
-        Vérifier l’offre en direct
+        {t('pegolotti.catalogue.46c3e9a5f4a6', 'Verify live offer')}
       </Button>
       {current?.result &&
         (current.result.status === 'verified' ? (

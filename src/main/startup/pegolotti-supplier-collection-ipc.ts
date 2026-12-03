@@ -22,19 +22,19 @@ export function registerPegolottiSupplierCollectionIpc(
 ): void {
   ipcMain.handle(
     'pegolotti:supplierCollectionActivity',
-    (event): PegolottiSupplierCollectionActivityUpdate => {
+    async (event): Promise<PegolottiSupplierCollectionActivityUpdate> => {
       requirePegolottiMainWindow(event)
       const profileId = requirePegolottiActiveProfile()
       const service = readService(profileId)
       return {
         profileId,
-        activity: service ? readSupplierCollectionActivity(service, state.store) : null
+        activity: service ? await readSupplierCollectionActivity(service, state.store) : null
       }
     }
   )
   ipcMain.handle(
     'pegolotti:supplierWorkDetail',
-    (event, id: unknown): PegolottiSupplierWorkDetailUpdate => {
+    async (event, id: unknown): Promise<PegolottiSupplierWorkDetailUpdate> => {
       requirePegolottiMainWindow(event)
       if (!isPegolottiLiveSupplierId(id)) {
         throw new Error('Fournisseur inconnu.')
@@ -43,7 +43,7 @@ export function registerPegolottiSupplierCollectionIpc(
       const service = readService(profileId)
       return {
         profileId,
-        activity: service ? readSupplierWorkDetail(service, state.store, id) : null
+        activity: service ? await readSupplierWorkDetail(service, state.store, id) : null
       }
     }
   )

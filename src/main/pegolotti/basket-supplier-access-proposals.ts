@@ -17,12 +17,12 @@ type Proposal = {
 const active = new WeakMap<PegolottiService, BoundedMap<string, Proposal>>()
 const lifetimeMs = 10 * 60_000
 
-export function suppliersForBasketRevision(
+export async function suppliersForBasketRevision(
   service: PegolottiService,
   revision: string,
   isCurrent: () => boolean
-): PegolottiLiveSupplierId[] {
-  const current = pegolottiBasketCalculation(service).readSavedDraft({ isCurrent })
+): Promise<PegolottiLiveSupplierId[]> {
+  const current = await pegolottiBasketCalculation(service).readSavedDraft({ isCurrent })
   if (current.revision !== revision) {
     throw new PegolottiBasketCalculationError(
       'Cette préparation a changé. Relis le brouillon enregistré.'
@@ -31,12 +31,12 @@ export function suppliersForBasketRevision(
   return pegolottiBasketSuppliers(current.draft, service.restaurantStore)
 }
 
-export function proposeBasketSupplierAccess(
+export async function proposeBasketSupplierAccess(
   service: PegolottiService,
   request: { profileId: string; botId: string; revision: string },
   authority: { isCurrent: () => boolean; canReadSupplier: (id: PegolottiLiveSupplierId) => boolean }
-): PegolottiPurchasingAccessCard | null {
-  const required = suppliersForBasketRevision(service, request.revision, authority.isCurrent)
+): Promise<PegolottiPurchasingAccessCard | null> {
+  const required = await suppliersForBasketRevision(service, request.revision, authority.isCurrent)
   const missing = required.filter((id) => !authority.canReadSupplier(id))
   if (!missing.length) {
     return null
@@ -64,11 +64,11 @@ export function proposeBasketSupplierAccess(
   return card
 }
 
-export function takeBasketSupplierAccess(
+export async function takeBasketSupplierAccess(
   service: PegolottiService,
   approval: PegolottiPurchasingAccessApproval,
   isCurrent: () => boolean
-): { botId: string; revision: string; supplierIds: PegolottiLiveSupplierId[] } {
+): Promise<{ botId: string; revision: string; supplierIds: PegolottiLiveSupplierId[] }> {
   const proposals = active.get(service)
   const proposal = proposals?.get(approval.proposalId)
   if (
@@ -78,7 +78,7 @@ export function takeBasketSupplierAccess(
   ) {
     throw new Error('Cette proposition a expiré. Relance le calcul dans le chat.')
   }
-  const required = suppliersForBasketRevision(service, proposal.card.draftRevision, isCurrent)
+  const required = await suppliersForBasketRevision(service, proposal.card.draftRevision, isCurrent)
   const supplierIds = proposal.card.suppliers.map(({ supplierId }) => supplierId)
   if (supplierIds.some((id) => !required.includes(id))) {
     throw new Error(

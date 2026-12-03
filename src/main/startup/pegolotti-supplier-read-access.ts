@@ -1,13 +1,15 @@
+import { ipcMain } from 'electron'
+import { requirePegolottiMainWindow as assertMainWindow } from './pegolotti-main-window'
 import type { Bot } from '../../shared/bot-types'
 import { PEGOLOTTI_PRODUCTS_TEMPLATE } from '../../shared/bots/bot-template-catalog/pegolotti'
 import {
   canSetPegolottiSupplierReadAccess,
   hasPegolottiSupplierReadAccess
 } from '../../shared/bots/pegolotti-supplier-access'
-import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { advanceBotToolsEpoch } from '../bots/bot-tools-revision'
 import { mainProcessState as state } from './main-process-state'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { requestPegolottiProductReview } from './pegolotti-product-review'
 
 export async function setSupplierReadAccess(
@@ -70,4 +72,26 @@ export async function setSupplierReadAccessFor(
     requestPegolottiProductReview(profileId)
   }
   return updated
+}
+
+export function registerPegolottiSupplierReadAccessIpc(): void {
+  ipcMain.handle(
+    'pegolotti:setSupplierAgentAccess',
+    async (event, botId: unknown, enabled: unknown, supplierId: unknown) => {
+      assertMainWindow(event)
+      if (
+        typeof botId !== 'string' ||
+        botId.length > 128 ||
+        typeof enabled !== 'boolean' ||
+        !isPegolottiLiveSupplierId(supplierId)
+      ) {
+        throw new Error('Agent fournisseur invalide.')
+      }
+      const profileId = state.activeOrcaProfile?.profile.id
+      if (!profileId) {
+        throw new Error('Le profil Pegolotti est en cours de démarrage.')
+      }
+      await setSupplierReadAccess(profileId, botId, supplierId, enabled)
+    }
+  )
 }

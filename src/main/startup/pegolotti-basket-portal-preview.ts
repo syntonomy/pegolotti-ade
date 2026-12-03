@@ -31,6 +31,7 @@ export function observeBasketPortal(
       close()
       try {
         const runtime = state.runtime
+        const profile = state.activeOrcaProfile
         if (!runtime?.bots.enabled() || !isActive()) {
           return
         }
@@ -48,6 +49,7 @@ export function observeBasketPortal(
           isCurrent: () =>
             supplierId === next &&
             state.runtime === runtime &&
+            state.activeOrcaProfile === profile &&
             state.activeOrcaProfile?.profile.id === profileId &&
             findPegolottiPurchasingAssistant(runtime.bots.list())?.id === bot.id &&
             isActive(),

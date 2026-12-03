@@ -7,7 +7,7 @@ import {
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import type { MaintenanceSourceReview } from './maintenance-delivery-evidence'
-import type { MaintenanceDeliveryJournal } from './maintenance-delivery-journal'
+import type { MaintenanceDeliveryAccess } from './maintenance-delivery-access'
 import {
   MAX_PROOF_BYTES,
   MAX_SIGNATURE_BYTES,
@@ -117,7 +117,7 @@ export async function importPegolottiSignedRelease(input: {
   runningVersion: string
   platform: NodeJS.Platform
   architecture: NodeJS.Architecture
-  journal: MaintenanceDeliveryJournal
+  journal: MaintenanceDeliveryAccess
   isCurrent: () => boolean
 }): Promise<PegolottiSignedReleaseImport> {
   const result = await verifyPegolottiReleaseFolder(input)
@@ -128,8 +128,8 @@ export async function importPegolottiSignedRelease(input: {
     return { status: 'refused', reason: 'source-changed' }
   }
   try {
-    input.journal.recordValidation(result.proof.request, result.proof)
-    const review = input.journal.readSourceReview(input.review.scope)
+    await input.journal.recordValidation(result.proof.request, result.proof)
+    const review = await input.journal.readSourceReview(input.review.scope)
     return review ? { status: 'recorded', review } : { status: 'refused', reason: 'source-changed' }
   } catch {
     return { status: 'refused', reason: 'source-changed' }

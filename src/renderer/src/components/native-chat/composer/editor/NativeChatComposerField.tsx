@@ -290,7 +290,9 @@ export function NativeChatComposerField({
                         )
                       : (placeholderHint ??
                         suggestion ??
-                        (assistantWorkspace && !afterStop ? 'Écrire un message…' : idleHint) ??
+                        (assistantWorkspace && !afterStop
+                          ? t('pegolotti.assistants.5c41682d1353', 'Write a message…')
+                          : idleHint) ??
                         nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
               }
               // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six) without JavaScript measurement.

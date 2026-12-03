@@ -65,8 +65,8 @@ export async function readSupplierInvoiceText(
   supplier: PegolottiLiveSupplierId,
   id: string
 ) {
-  const pdf = service.supplierInvoiceDocument(supplier, id)
-  const analyse = service.supplierInvoiceAnalysis(supplier, id)
+  const pdf = await service.supplierInvoiceDocument(supplier, id)
+  const analyse = await service.supplierInvoiceAnalysis(supplier, id)
   return { id, analyse, ...(await readSupplierPdfText(pdf)) }
 }
 

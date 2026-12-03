@@ -59,8 +59,8 @@ export function enqueueHistoricalSupplierOrderCatalogueChanges(db: Database): vo
       singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
       revision INTEGER NOT NULL DEFAULT 1
     );
-    BEGIN IMMEDIATE;
   `)
+  db.exec('BEGIN IMMEDIATE')
   try {
     if (
       !db

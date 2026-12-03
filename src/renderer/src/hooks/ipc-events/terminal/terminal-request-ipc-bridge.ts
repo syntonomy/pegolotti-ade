@@ -125,7 +125,10 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
       } catch (err) {
         window.api.ui.replyTerminalCreate({
           requestId: data.requestId,
-          error: err instanceof Error ? err.message : 'Terminal creation failed'
+          error:
+            err instanceof Error
+              ? err.message
+              : translate('pegolotti.terminal.c5a76b2eddd7', 'Terminal creation failed')
         })
       }
     })

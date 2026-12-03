@@ -6,12 +6,52 @@ import {
 } from './file-content-observation'
 import { randomUUID } from 'node:crypto'
 import { linkSync, rmSync, writeFileSync } from 'node:fs'
+import { rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { grantDirAcl } from '../windows/windows-directory-acl'
+import { grantDirAcl, grantDirAclAsync } from '../windows/windows-directory-acl'
 import { isPermissionError } from './permission-errors'
 import { nodeFileContentsEqualSync } from '../../shared/file-content/node-file-content-equality'
-import { renameFileWithWindowsRetry } from '../../shared/file-write/windows-retry-file-operations'
+import {
+  renameFileWithWindowsRetry,
+  renameFileWithWindowsRetryAsync
+} from '../../shared/file-write/windows-retry-file-operations'
 import { assertGuardedFileCurrent, recordGuardedPublication } from './concurrent-file-edit-guard'
+
+export async function writeFileAtomicallyAsync(
+  targetPath: string,
+  contents: string | Uint8Array,
+  options?: { mode?: number; assertCurrent?: () => void }
+): Promise<void> {
+  const stillCurrent = (): boolean => {
+    options?.assertCurrent?.()
+    assertGuardedFileCurrent(targetPath)
+    return true
+  }
+  const publish = async (): Promise<void> => {
+    const temporary = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      stillCurrent()
+      await writeFile(temporary, contents, { encoding: 'utf-8', mode: options?.mode })
+      await renameFileWithWindowsRetryAsync(temporary, targetPath, stillCurrent)
+      observeFilePublication(targetPath, contents)
+    } finally {
+      await rm(temporary, { force: true })
+    }
+  }
+  try {
+    await publish()
+  } catch (error) {
+    if (!isPermissionError(error) || process.platform !== 'win32') {
+      throw error
+    }
+    try {
+      await grantDirAclAsync(dirname(targetPath))
+      await publish()
+    } catch {
+      throw error
+    }
+  }
+}
 
 export function writeFileAtomically(
   targetPath: string,

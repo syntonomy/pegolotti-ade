@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Download } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,6 +22,7 @@ import {
   posSandboxToday
 } from './PegolottiPosSandboxFields'
 import { usePegolottiRecordRead } from './usePegolottiRecordRead'
+import { useTranslate } from '@/i18n/use-translate'
 
 const taxRate = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 2 })
 const channelOptions = [['all', 'Tous les canaux'], ...posSandboxChannelOptions] as const
@@ -52,20 +54,24 @@ function ReportTotals({ report }: { report: Report }): React.JSX.Element {
 }
 
 function ReportBreakdown({ report }: { report: Report }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
       {report.taxRows.length > 0 && (
-        <table className="w-full text-sm" aria-label="TVA par taux">
+        <table
+          className="w-full text-sm"
+          aria-label={t('pegolotti.desktop.e21048705832', 'VAT by rate')}
+        >
           <thead className="border-b border-border bg-muted text-xs text-muted-foreground">
             <tr>
               <th scope="col" className="p-2 text-left font-medium">
-                Taux de TVA
+                {t('pegolotti.desktop.f9719790605a', 'VAT rate')}
               </th>
               <th scope="col" className="p-2 text-right font-medium">
-                Base HT
+                {t('pegolotti.desktop.51d6c62c2a5a', 'Base excluding tax')}
               </th>
               <th scope="col" className="p-2 text-right font-medium">
-                TVA
+                {t('pegolotti.desktop.298ea859f4e7', 'VAT')}
               </th>
             </tr>
           </thead>
@@ -84,12 +90,12 @@ function ReportBreakdown({ report }: { report: Report }): React.JSX.Element {
       )}
       <ReportPeriodRows
         axis="Jour"
-        title="Ventes nettes par jour"
+        title={t('pegolotti.desktop.84840f2c7543', 'Net sales per day')}
         rows={report.daily.map(({ date, netTtcCents }) => [formatPegolottiDate(date), netTtcCents])}
       />
       <ReportPeriodRows
         axis="Heure de Paris"
-        title="Ventes nettes par heure"
+        title={t('pegolotti.desktop.6e14f8d6cbe9', 'Net sales per hour')}
         rows={report.hourly.map(({ hour, netTtcCents }) => [`${hour} h`, netTtcCents])}
       />
     </div>
@@ -105,6 +111,7 @@ function ReportPeriodRows({
   title: string
   rows: readonly (readonly [string, number])[]
 }): React.JSX.Element | null {
+  const t = useTranslate()
   if (rows.length === 0) {
     return null
   }
@@ -117,7 +124,7 @@ function ReportPeriodRows({
               {axis}
             </th>
             <th scope="col" className="p-2 text-right font-medium">
-              Ventes nettes TTC
+              {t('pegolotti.desktop.511ffee8b32d', 'Net sales including tax')}
             </th>
           </tr>
         </thead>
@@ -143,6 +150,7 @@ export function PegolottiPosSandboxReport({
   api: PegolottiPosSandboxApi
   profileId: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const [filters, setFilters] = useState<PegolottiPosSandboxReportFilters>(() => {
     const day = posSandboxToday()
     return { from: day, to: day }
@@ -176,41 +184,49 @@ export function PegolottiPosSandboxReport({
   async function exportCsv(displayed: Report): Promise<void> {
     setError(undefined)
     setExportPending(true)
-    try {
-      const file = await api.exportCsv({
-        profileId,
-        filters: displayed.filters,
-        expectedRevision: displayed.revision
-      })
-      const { activeOrcaProfileId, orcaProfileSwitching } = useAppStore.getState()
-      if (!mounted.current || orcaProfileSwitching || activeOrcaProfileId !== profileId) {
-        return
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          const file = await api.exportCsv({
+            profileId,
+            filters: displayed.filters,
+            expectedRevision: displayed.revision
+          })
+          const { activeOrcaProfileId, orcaProfileSwitching } = useAppStore.getState()
+          if (!mounted.current || orcaProfileSwitching || activeOrcaProfileId !== profileId) {
+            return
+          }
+          if (file.status === 'stale') {
+            setError('La caisse a changé. Actualise le rapport avant d’exporter.')
+            return
+          }
+          const saved = await window.api.fs.saveDownloadedFile({
+            suggestedName: file.suggestedName,
+            content: file.csv,
+            encoding: 'utf8'
+          })
+          if (mounted.current && !saved.canceled) {
+            toast.success(t('pegolotti.desktop.c282b09be811', 'Simulated receipts exported'))
+          }
+        } catch {
+          if (mounted.current) {
+            setError('L’export CSV est indisponible. Réessaie.')
+          }
+        }
+      },
+      () => {
+        if (mounted.current) {
+          setExportPending(false)
+        }
       }
-      if (file.status === 'stale') {
-        setError('La caisse a changé. Actualise le rapport avant d’exporter.')
-        return
-      }
-      const saved = await window.api.fs.saveDownloadedFile({
-        suggestedName: file.suggestedName,
-        content: file.csv,
-        encoding: 'utf8'
-      })
-      if (mounted.current && !saved.canceled) {
-        toast.success('Tickets simulés exportés')
-      }
-    } catch {
-      if (mounted.current) {
-        setError('L’export CSV est indisponible. Réessaie.')
-      }
-    } finally {
-      if (mounted.current) {
-        setExportPending(false)
-      }
-    }
+    )
   }
 
   return (
-    <section aria-label="Rapports de simulation" className="space-y-4">
+    <section
+      aria-label={t('pegolotti.desktop.34679116d387', 'Simulation reports')}
+      className="space-y-4"
+    >
       <Card>
         <CardContent>
           <form onSubmit={filter}>
@@ -219,7 +235,7 @@ export function PegolottiPosSandboxReport({
               className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]"
             >
               <PosSandboxField
-                label="Du"
+                label={t('pegolotti.desktop.90df4302c2ed', 'From')}
                 name="from"
                 type="date"
                 defaultValue={filters.from}
@@ -227,7 +243,7 @@ export function PegolottiPosSandboxReport({
                 aria-invalid={invalidDates}
               />
               <PosSandboxField
-                label="Au"
+                label={t('pegolotti.desktop.2c7363501d48', 'To')}
                 name="to"
                 type="date"
                 defaultValue={filters.to}
@@ -235,22 +251,25 @@ export function PegolottiPosSandboxReport({
                 aria-invalid={invalidDates}
               />
               <PosSandboxOption
-                label="Canal"
+                label={t('pegolotti.desktop.120c050fe843', 'Channel')}
                 name="channel"
                 options={channelOptions}
                 disabled={exportPending}
               />
               <PosSandboxOption
-                label="Service"
+                label={t('pegolotti.desktop.986c3bc76570', 'Service')}
                 name="service"
                 options={serviceOptions}
                 disabled={exportPending}
               />
-              <Button type="submit">Actualiser le rapport</Button>
+              <Button type="submit">{t('pegolotti.desktop.5a29241e6f65', 'Refresh report')}</Button>
             </fieldset>
             {invalidDates && (
               <p role="alert" className="mt-3 text-sm text-destructive">
-                Choisis une date de fin égale ou postérieure à la date de début.
+                {t(
+                  'pegolotti.desktop.0318ab32145a',
+                  'Choose an end date on or after the start date.'
+                )}
               </p>
             )}
           </form>
@@ -264,20 +283,20 @@ export function PegolottiPosSandboxReport({
       {!report ? (
         <p role="status" className="text-sm text-muted-foreground">
           {loaded
-            ? 'Le rapport de simulation est indisponible.'
-            : 'Lecture du rapport de simulation…'}
+            ? t('pegolotti.desktop.39c40be4c59d', 'The simulation report is unavailable.')
+            : t('pegolotti.desktop.dbe988a1f590', 'Reading simulation report…')}
         </p>
       ) : (
         <Card>
           <CardHeader className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <CardTitle>Rapport de simulation</CardTitle>
+              <CardTitle>{t('pegolotti.desktop.7484bd93716e', 'Simulation report')}</CardTitle>
               <CardDescription className="mt-1">
                 {formatPegolottiDate(report.filters.from)} –{' '}
                 {formatPegolottiDate(report.filters.to)}
                 {report.filters.channel && ` · ${report.filters.channel}`}
-                {report.filters.service && ` · ${report.filters.service}`} · Révision{' '}
-                {report.revision}
+                {report.filters.service && ` · ${report.filters.service}`}{' '}
+                {t('pegolotti.desktop.9c47dcba61fd', '· Revision')} {report.revision}
               </CardDescription>
             </div>
             <Button
@@ -286,14 +305,18 @@ export function PegolottiPosSandboxReport({
               disabled={exportPending}
               onClick={() => void exportCsv(report)}
             >
-              <Download aria-hidden="true" /> Exporter les tickets CSV
+              <Download aria-hidden="true" />{' '}
+              {t('pegolotti.desktop.e902a45607a5', 'Export receipts as CSV')}
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              {report.ticketCount.toLocaleString('fr-FR')} tickets comptabilisés ·{' '}
-              {report.covers.toLocaleString('fr-FR')} couverts ·{' '}
-              {report.csvRowCount.toLocaleString('fr-FR')} lignes de tickets dans le CSV
+              {report.ticketCount.toLocaleString('fr-FR')}{' '}
+              {t('pegolotti.desktop.44674a740697', 'receipts counted ·')}{' '}
+              {report.covers.toLocaleString('fr-FR')}{' '}
+              {t('pegolotti.desktop.9e11aa15a4b7', 'covered ·')}{' '}
+              {report.csvRowCount.toLocaleString('fr-FR')}{' '}
+              {t('pegolotti.desktop.17f6670f98cb', 'receipt lines in the CSV')}
             </p>
             <ReportTotals report={report} />
             <ReportBreakdown report={report} />

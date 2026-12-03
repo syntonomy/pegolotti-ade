@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Progress } from '@/components/ui/progress'
 import { formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function supplierImportDate(value: string | number | null | undefined): string | undefined {
   if (typeof value === 'number') {
@@ -30,6 +31,7 @@ export function PegolottiSupplierImportRow({
   observedAt?: string | number | null
   children: ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
   const observed = supplierImportDate(observedAt)
   return (
     <Collapsible className="@container/import-row px-2 py-1">
@@ -63,7 +65,9 @@ export function PegolottiSupplierImportRow({
         <Progress
           className="mx-2.5 mb-2 h-1.5 w-auto"
           value={progress}
-          aria-label={`Progression · ${title}`}
+          aria-label={t('pegolotti.suppliers.62cfac9881c0', 'Progress · {{value0}}', {
+            value0: title
+          })}
           aria-valuetext={summary}
         />
       )}

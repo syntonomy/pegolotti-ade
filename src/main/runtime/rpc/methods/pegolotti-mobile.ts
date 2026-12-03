@@ -191,8 +191,8 @@ export const PEGOLOTTI_MOBILE_METHODS = [
     name: 'pegolotti.web.orders',
     permission: 'workspace',
     params: PegolottiWebOrdersParams,
-    handler: ({ supplierId, offset }, context): PegolottiWebOrders => {
-      const orders = webSupplierAccess(context, supplierId).mobileOrders(
+    handler: async ({ supplierId, offset }, context): Promise<PegolottiWebOrders> => {
+      const orders = await webSupplierAccess(context, supplierId).mobileOrders(
         supplierId,
         offset,
         pageSize + 1
@@ -207,8 +207,8 @@ export const PEGOLOTTI_MOBILE_METHODS = [
     name: 'pegolotti.web.catalogue',
     permission: 'workspace',
     params: PegolottiWebCatalogueParams,
-    handler: ({ supplierId, query, offset }, context): PegolottiWebCatalogue => {
-      const { products, total } = webSupplierAccess(context, supplierId).commerce.list(
+    handler: async ({ supplierId, query, offset }, context): Promise<PegolottiWebCatalogue> => {
+      const { products, total } = await webSupplierAccess(context, supplierId).commerce.list(
         supplierId,
         query,
         offset,

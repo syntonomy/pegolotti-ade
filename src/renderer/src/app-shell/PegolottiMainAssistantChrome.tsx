@@ -4,6 +4,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import { PegolottiAssistantWorkArea } from './PegolottiAssistantWorkArea'
 import type { PegolottiNavigation, PegolottiSurfaceProps } from './pegolotti-surface-props'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiMainAssistantPaneSwitch({
   showingInterface,
@@ -12,10 +13,11 @@ export function PegolottiMainAssistantPaneSwitch({
   showingInterface: boolean
   onChange: (showInterface: boolean) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div
       role="group"
-      aria-label="Vue de l’Assistant Pegolotti"
+      aria-label={t('pegolotti.assistants.9514b88a14ec', 'Pegolotti Assistant view')}
       className="flex shrink-0 gap-1 border-b border-border bg-card px-3 py-2"
     >
       <Button
@@ -26,7 +28,7 @@ export function PegolottiMainAssistantPaneSwitch({
         onClick={() => onChange(false)}
       >
         <MessageCircle aria-hidden="true" />
-        Conversation
+        {t('pegolotti.assistants.2c7223c5f3bf', 'Conversation')}
       </Button>
       <Button
         type="button"
@@ -36,7 +38,7 @@ export function PegolottiMainAssistantPaneSwitch({
         onClick={() => onChange(true)}
       >
         <LayoutPanelTop aria-hidden="true" />
-        Espace de travail
+        {t('pegolotti.assistants.31f5f6bb5bc2', 'Workspace')}
       </Button>
     </div>
   )
@@ -49,16 +51,19 @@ function PegolottiMainAssistantLoading({
   opening: boolean
   onOpen: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <section className="flex min-w-0 flex-[2] flex-col items-center justify-center gap-3 p-6 text-center">
-      <h1 className="text-lg font-semibold">Assistant Pegolotti</h1>
+      <h1 className="text-lg font-semibold">
+        {t('pegolotti.assistants.91fa7e3470b4', 'Pegolotti assistant')}
+      </h1>
       {opening ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-          <LoadingSpinner /> Ouverture de la conversation…
+          <LoadingSpinner /> {t('pegolotti.assistants.b643152c33f2', 'Opening conversation…')}
         </p>
       ) : (
         <Button type="button" variant="outline" onClick={onOpen}>
-          Ouvrir la conversation
+          {t('pegolotti.assistants.a10ba3cd5939', 'Open conversation')}
         </Button>
       )}
     </section>

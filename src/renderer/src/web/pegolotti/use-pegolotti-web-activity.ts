@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useState } from 'react'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
@@ -67,20 +68,25 @@ export function usePegolottiWebActivity(client: WebRuntimeClient, enabled: boole
       const denied = (code: string) => code === 'unauthorized' || code === 'forbidden'
 
       async function readOlderDesktop() {
-        try {
-          const snapshot = await status()
-          update(snapshot.activity ?? null, false)
-        } catch (error) {
-          const revoked = error instanceof RuntimeRpcCallError && denied(error.code)
-          unavailable(revoked)
-          if (revoked) {
-            controller.abort()
+        await finishPegolottiAction(
+          async () => {
+            try {
+              const snapshot = await status()
+              update(snapshot.activity ?? null, false)
+            } catch (error) {
+              const revoked = error instanceof RuntimeRpcCallError && denied(error.code)
+              unavailable(revoked)
+              if (revoked) {
+                controller.abort()
+              }
+            }
+          },
+          () => {
+            if (!signal.aborted) {
+              timer = setTimeout(() => void readOlderDesktop(), 4000)
+            }
           }
-        } finally {
-          if (!signal.aborted) {
-            timer = setTimeout(() => void readOlderDesktop(), 4000)
-          }
-        }
+        )
       }
 
       async function connect() {
@@ -149,7 +155,7 @@ export function usePegolottiWebActivity(client: WebRuntimeClient, enabled: boole
         if (!signal.aborted && timer === undefined) {
           timer = setTimeout(() => {
             timer = undefined
-            generation++
+            generation += 1
             subscription?.unsubscribe()
             subscription = undefined
             void connectWhenAvailable()
@@ -168,7 +174,6 @@ export function usePegolottiWebActivity(client: WebRuntimeClient, enabled: boole
           }
         }
       }
-      setView({ client, ...loading })
       void connectWhenAvailable()
     }
     document.addEventListener('visibilitychange', followVisibility)

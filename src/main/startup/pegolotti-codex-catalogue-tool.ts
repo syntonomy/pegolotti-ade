@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import {
@@ -10,12 +11,16 @@ import { delegatePegolottiCatalogueSearch } from '../pegolotti/pegolotti-catalog
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { prepareSuppliersAssistant } from './pegolotti-assistant-provisioning'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 const descriptor = {
   name: PEGOLOTTI_DELEGATE_CATALOGUE_SEARCH_TOOL,
-  description:
-    'Confie à l’Agent Fournisseurs la recherche de produits par nom ou référence dans un catalogue enregistré. Le rapport cite la disponibilité relevée, le prix daté et le format vus dans Catalogue.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.catalogue.tool.23470a7c30',
+      'Delegate the search for products by name or reference in a saved catalogue to the Supplier Agent. The report cites the collected availability, dated price and format seen in Catalogue.'
+    )
+  },
   inputSchema: z.toJSONSchema(pegolottiCatalogueSearchInput)
 }
 

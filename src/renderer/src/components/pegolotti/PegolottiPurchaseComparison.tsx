@@ -5,6 +5,7 @@ import type { PegolottiPurchaseStatistics as Statistics } from '../../../../shar
 import type { PegolottiStoreProduct } from '../../../../shared/pegolotti-restaurant-store'
 import { formatPurchaseQuantity } from './pegolotti-purchase-history-format'
 import { formatPegolottiAmount } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiPurchaseOverview({ data }: { data: Statistics }) {
   const amounts = data.products.flatMap(({ amountHtCents }) =>
@@ -45,13 +46,17 @@ export function PegolottiPurchaseComparison({
   products: Statistics['products']
   onOpen: (product: PegolottiStoreProduct, trigger: HTMLButtonElement) => void
 }) {
+  const t = useTranslate()
   return (
     <div className="scrollbar-sleek overflow-x-auto rounded-xl border border-border bg-card">
-      <table aria-label="Comparaison des articles achetés" className="w-full text-left text-sm">
+      <table
+        aria-label={t('pegolotti.desktop.acd9148e9def', 'Purchased item comparison')}
+        className="w-full text-left text-sm"
+      >
         <thead className="bg-muted text-xs text-muted-foreground">
           <tr>
             <th scope="col" className="px-4 py-2.5 font-medium">
-              Article
+              {t('pegolotti.desktop.6a54c54f1e9e', 'Item')}
             </th>
             {['Commandes', 'Quantité', 'Montant HT'].map((label) => (
               <th
@@ -90,13 +95,17 @@ export function PegolottiPurchaseComparison({
                   ? '—'
                   : formatPurchaseQuantity(row.quantity, row.product.unit)}
                 {row.quantity !== null && row.quantityUnknown > 0 && (
-                  <small className="block text-xs text-muted-foreground">Partielle</small>
+                  <small className="block text-xs text-muted-foreground">
+                    {t('pegolotti.desktop.0403532de724', 'Partial')}
+                  </small>
                 )}
               </td>
               <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
                 {row.amountHtCents === null ? '—' : formatPegolottiAmount(row.amountHtCents)}
                 {row.amountHtCents !== null && row.amountHtUnknown > 0 && (
-                  <small className="block text-xs font-normal text-muted-foreground">Partiel</small>
+                  <small className="block text-xs font-normal text-muted-foreground">
+                    {t('pegolotti.desktop.20e760bf0d03', 'Partial')}
+                  </small>
                 )}
               </td>
             </tr>

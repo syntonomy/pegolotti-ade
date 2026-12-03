@@ -15,6 +15,7 @@ import {
 } from './PegolottiPosDetails'
 import { PegolottiPosSandboxCommand } from './PegolottiPosSandboxCommand'
 import type { PosSandboxTarget } from './PegolottiPosSandboxFields'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiPosSandbox({
   api,
@@ -23,6 +24,7 @@ export function PegolottiPosSandbox({
   api: PegolottiPosSandboxApi
   profileId: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const [snapshot, setSnapshot] = useState<PegolottiPosSandboxSnapshot>()
   const [failed, setFailed] = useState(false)
   const [reloadVersion, setReloadVersion] = useState(0)
@@ -73,11 +75,13 @@ export function PegolottiPosSandbox({
     return (
       <div className="flex flex-wrap items-center gap-3">
         <p role="status" className="text-sm text-muted-foreground">
-          {failed ? 'La caisse sandbox est indisponible.' : 'Lecture de la caisse sandbox…'}
+          {failed
+            ? t('pegolotti.desktop.83bd4d69d859', 'Sandbox checkout is unavailable.')
+            : t('pegolotti.desktop.c45156114a95', 'Reading sandbox checkout…')}
         </p>
         {failed && (
           <Button type="button" variant="outline" size="sm" onClick={reload}>
-            Relire la caisse
+            {t('pegolotti.desktop.e18413472589', 'Reread checkout')}
           </Button>
         )}
       </div>
@@ -93,13 +97,20 @@ export function PegolottiPosSandbox({
   const statusAllowsPayment = ticket?.status === 'open' || ticket?.status === 'partial'
 
   return (
-    <section aria-label="Simulation de caisse" className="space-y-4">
+    <section
+      aria-label={t('pegolotti.desktop.0b8741d8d840', 'Checkout simulation')}
+      className="space-y-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Les tickets et règlements simulés restent sur ce poste.
+          {t(
+            'pegolotti.desktop.1c7fb0f5ca98',
+            'Simulated receipts and payments remain on this computer.'
+          )}
         </p>
         <Button type="button" onClick={() => setCommand({ kind: 'create-ticket' })}>
-          <Plus aria-hidden="true" /> Créer un ticket simulé
+          <Plus aria-hidden="true" />{' '}
+          {t('pegolotti.desktop.0db92283a419', 'Create a simulated receipt')}
         </Button>
       </div>
       {notice && (
@@ -110,11 +121,11 @@ export function PegolottiPosSandbox({
       <div className="grid items-start gap-4 @xl/pego:grid-cols-[minmax(15rem,2fr)_minmax(0,4fr)]">
         <Card className="min-w-0 gap-0 py-0">
           <CardHeader className="border-b border-border py-3">
-            <CardTitle>Tickets simulés</CardTitle>
+            <CardTitle>{t('pegolotti.desktop.2835b396280f', 'Simulated receipts')}</CardTitle>
           </CardHeader>
           {tickets.length === 0 ? (
             <CardContent className="py-3 text-sm text-muted-foreground">
-              Aucun ticket simulé.
+              {t('pegolotti.desktop.354581fbb3f0', 'No simulated receipts.')}
             </CardContent>
           ) : (
             <ul className="scrollbar-sleek max-h-72 divide-y divide-border overflow-y-auto">
@@ -132,7 +143,10 @@ export function PegolottiPosSandbox({
                   >
                     <span className="min-w-0">
                       <span className="block truncate font-medium">
-                        {item.lines[0]?.name ?? `Ticket ${item.number}`}
+                        {item.lines[0]?.name ??
+                          t('pegolotti.desktop.e29203b4e021', 'Receipt {{value0}}', {
+                            value0: item.number
+                          })}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {formatPegolottiDate(item.date)} · {posTicketStatuses[item.status]}
@@ -159,7 +173,7 @@ export function PegolottiPosSandbox({
                     variant="outline"
                     onClick={() => setCommand({ kind: 'pay', ticket })}
                   >
-                    Simuler un paiement
+                    {t('pegolotti.desktop.59276ac85fdf', 'Simulate a payment')}
                   </Button>
                 )}
                 {payments.length > 0 && (
@@ -169,7 +183,7 @@ export function PegolottiPosSandbox({
                     variant="outline"
                     onClick={() => setCommand({ kind: 'refund', ticket })}
                   >
-                    Simuler un remboursement
+                    {t('pegolotti.desktop.f1a6bb2b3341', 'Simulate a refund')}
                   </Button>
                 )}
                 {!payments.length && statusAllowsPayment && (
@@ -179,7 +193,7 @@ export function PegolottiPosSandbox({
                     variant="ghost"
                     onClick={() => setCommand({ kind: 'void', ticket })}
                   >
-                    Annuler le ticket simulé
+                    {t('pegolotti.desktop.bef788930dd3', 'Cancel simulated receipt')}
                   </Button>
                 )}
               </CardContent>
@@ -191,7 +205,7 @@ export function PegolottiPosSandbox({
         <div className="grid items-start gap-4 @xl/pego:grid-cols-[minmax(15rem,2fr)_minmax(0,4fr)]">
           <Card className="min-w-0 gap-0 py-0">
             <CardHeader className="border-b border-border py-3">
-              <CardTitle>Sessions simulées</CardTitle>
+              <CardTitle>{t('pegolotti.desktop.f2f51910a56a', 'Simulated sessions')}</CardTitle>
             </CardHeader>
             <ul className="scrollbar-sleek max-h-48 divide-y divide-border overflow-y-auto">
               {sessions.map((item) => (
@@ -205,7 +219,9 @@ export function PegolottiPosSandbox({
                   >
                     <span>{formatPegolottiDate(item.day)}</span>
                     <span className="text-xs text-muted-foreground">
-                      {item.status === 'open' ? 'Ouverte' : 'Clôturée'}
+                      {item.status === 'open'
+                        ? t('pegolotti.desktop.ed5fe27aa72d', 'Open')
+                        : t('pegolotti.desktop.27122277282f', 'Closed')}
                     </span>
                   </Button>
                 </li>
@@ -240,7 +256,10 @@ export function PegolottiPosSandbox({
           ) : (
             <Card className="min-w-0">
               <CardHeader>
-                <CardTitle>Session du {formatPegolottiDate(session.day)}</CardTitle>
+                <CardTitle>
+                  {t('pegolotti.desktop.bd16e197df0a', 'Session on')}{' '}
+                  {formatPegolottiDate(session.day)}
+                </CardTitle>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2">
                 <Button
@@ -249,7 +268,7 @@ export function PegolottiPosSandbox({
                   variant="outline"
                   onClick={() => setCommand({ kind: 'move-cash', sessionId: session.id })}
                 >
-                  Simuler un mouvement d’espèces
+                  {t('pegolotti.desktop.b8543c386ff5', 'Simulate a cash movement')}
                 </Button>
                 <Button
                   type="button"
@@ -257,7 +276,7 @@ export function PegolottiPosSandbox({
                   variant="outline"
                   onClick={() => setCommand({ kind: 'close', sessionId: session.id })}
                 >
-                  Clôturer la caisse simulée
+                  {t('pegolotti.desktop.a78eeabe8bc0', 'Close simulated checkout')}
                 </Button>
               </CardContent>
             </Card>

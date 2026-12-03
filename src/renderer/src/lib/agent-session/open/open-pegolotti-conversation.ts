@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { openDesktopStructuredSession } from './activate-ai-vault-structured-session'
+import { translate } from '@/i18n/i18n'
 
 export async function openPegolottiConversation({
   profileId,
@@ -33,7 +34,10 @@ export async function openPegolottiConversation({
     const state = useAppStore.getState()
     return state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching
   }
-  const unavailable = () => toast.error('Cette conversation n’est plus disponible.')
+  const unavailable = () =>
+    toast.error(
+      translate('pegolotti.assistants.6b0f33c99e80', 'This conversation is no longer available.')
+    )
   if (!isCurrent()) {
     return
   }

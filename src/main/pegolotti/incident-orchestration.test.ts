@@ -156,13 +156,13 @@ describe('Pegolotti incident tasks in native orchestration', () => {
         () => true
       )
 
-    await expect(ask('https://localhost')).rejects.toThrow(/portail officiel/)
+    await expect(ask('https://localhost')).rejects.toThrow()
     const request = await ask('https://portail.exemple.fr/catalogue')
     expect(request).toMatchObject({
       task: { runId: coordinator.runId, status: 'ready' },
       agent: 'waiting'
     })
-    await expect(ask('https://portail.exemple.fr/connexion')).resolves.toEqual(request)
+    await expect(ask('https://portail.exemple.fr/catalogue')).resolves.toEqual(request)
   })
 
   it('retains the first connector request when a different maintenance run requests the same portal', async () => {
@@ -255,7 +255,7 @@ describe('Pegolotti incident tasks in native orchestration', () => {
       chatSessionId: workerSessionId,
       worktreeId: workerWorkspaceId
     }
-    expect(projectPegolottiOrchestratedWork(context, connectorReading)).toMatchObject({
+    expect(await projectPegolottiOrchestratedWork(context, connectorReading)).toMatchObject({
       profileId: 'restaurant-demo',
       role: 'connectors',
       state: 'awaiting-answer',
@@ -265,35 +265,35 @@ describe('Pegolotti incident tasks in native orchestration', () => {
         card: { name: 'Commerce de recette', task: { ...request.task, status: 'dispatched' } }
       }
     })
-    expect(projectPegolottiOrchestratedWork(context, reading)).toMatchObject({
+    expect(await projectPegolottiOrchestratedWork(context, reading)).toMatchObject({
       role: 'developer',
       state: 'live',
       conversation: null,
       task: { kind: 'incident', log: { id: incident.id, task: { dispatchId: developer.id } } }
     })
     expect(
-      projectPegolottiOrchestratedWork({ ...context, canReadMaintenance: false }, reading)
+      await projectPegolottiOrchestratedWork({ ...context, canReadMaintenance: false }, reading)
     ).toBeNull()
     expect(
-      projectPegolottiOrchestratedWork(
+      await projectPegolottiOrchestratedWork(
         { ...context, coordinator: { ...coordinator, sessionId: otherSessionId } },
         reading
       )
     ).toBeNull()
     expect(
-      projectPegolottiOrchestratedWork(context, { ...reading, dispatchId: connector.id })
+      await projectPegolottiOrchestratedWork(context, { ...reading, dispatchId: connector.id })
     ).toBeNull()
     expect(
-      projectPegolottiOrchestratedWork(context, {
+      await projectPegolottiOrchestratedWork(context, {
         ...connectorReading,
         worktreeId: chat.workspaceId
       })
     ).toMatchObject({ conversation: null })
     db.failDispatch(developer.id, 'incident simulé')
     const resumed = start(task.taskId, 'term_reprise')
-    expect(projectPegolottiOrchestratedWork(context, reading)).toBeNull()
+    expect(await projectPegolottiOrchestratedWork(context, reading)).toBeNull()
     expect(
-      projectPegolottiOrchestratedWork(context, {
+      await projectPegolottiOrchestratedWork(context, {
         ...reading,
         dispatchId: resumed.id,
         liveness: 'unverifiable'

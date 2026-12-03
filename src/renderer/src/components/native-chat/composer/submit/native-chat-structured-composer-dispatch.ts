@@ -9,6 +9,7 @@ import type { StructuredAgentSessionCommandOutcome } from '../../../../../../sha
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
+import { translate } from '@/i18n/i18n'
 
 export async function dispatchNativeChatStructuredComposerText(
   transport: NativeChatStructuredComposerTransport,
@@ -75,7 +76,10 @@ export async function dispatchNativeChatStructuredComposerText(
       accepted: outcome,
       error: outcome
         ? null
-        : 'Le PDF est resté dans le brouillon. Vérifiez l’état du canal puis réessayez.',
+        : translate(
+            'pegolotti.assistants.027cf69faeed',
+            'The PDF remained in the draft. Check the channel status, then try again.'
+          ),
       revealsTranscript: outcome
     }
   }

@@ -8,6 +8,9 @@ import { useAppStore } from '@/store'
 import type { InvoiceProductProcessingReceipt } from '../../../../shared/pegolotti-invoice-product-processing'
 import type { PegolottiProductReviewActivityUpdate } from '../../../../shared/pegolotti-product-review-activity'
 import { PegolottiInvoiceProductProcessing } from './PegolottiInvoiceProductProcessing'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const { openPegolottiConversation } = vi.hoisted(() => ({ openPegolottiConversation: vi.fn() }))
 vi.mock('@/lib/agent-session/open/open-pegolotti-conversation', () => ({

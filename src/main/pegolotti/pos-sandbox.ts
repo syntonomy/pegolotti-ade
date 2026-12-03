@@ -10,7 +10,8 @@ import {
   type PegolottiPosSandboxReport
 } from '../../shared/pegolotti-pos-sandbox-report'
 import { projectPosSandboxCsv, projectPosSandboxReport } from './pos-sandbox-report'
-import { openPosSandboxStore, type PosSandboxScope } from './pos-sandbox-store'
+import type { PosSandboxScope } from './pos-sandbox-store'
+import { openPosSandboxExecutor } from './database-worker/pos-sandbox-client'
 import { readPosSandboxSnapshot } from './pos-sandbox-snapshot'
 
 function money(cents: number, taxBasis: 'TTC' | null = null) {
@@ -18,7 +19,7 @@ function money(cents: number, taxBasis: 'TTC' | null = null) {
 }
 
 function executeCommand(
-  execute: ReturnType<typeof openPosSandboxStore>,
+  execute: ReturnType<typeof openPosSandboxExecutor>,
   { revision, commandId, command }: PegolottiPosSandboxCommandRequest
 ): Promise<unknown> {
   const request = { revision, commandId }
@@ -95,7 +96,7 @@ function executeCommand(
 }
 
 export function openPegolottiPosSandbox(scope: PosSandboxScope) {
-  const execute = openPosSandboxStore(scope)
+  const execute = openPosSandboxExecutor(scope)
   function assertProfile(profileId: string): void {
     if (profileId !== scope.profileId) {
       throw new Error('Le profil Pegolotti a changé.')

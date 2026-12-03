@@ -29,7 +29,7 @@ export function SidebarWorktreeListEmptyState({
           {discoveryCompleted && (
             <span>
               {guidedWorkspaces
-                ? 'Aucune mission'
+                ? t('pegolotti.navigation.7f9cef626e02', 'No task')
                 : t('auto.components.sidebar.WorktreeList.b7acbf038b', 'No workspaces found')}
             </span>
           )}

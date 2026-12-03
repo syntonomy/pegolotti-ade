@@ -6,7 +6,7 @@ import { automationRunErrorText } from './automation-run-error-copy'
 
 export function getAutomationRunContent(run: AutomationRun, t: Translate = translate): string {
   return getSharedAutomationRunContent(
-    { ...run, error: automationRunErrorText(run) },
+    { ...run, error: automationRunErrorText(run, undefined, t) },
     t('auto.components.automations.runContent.noOutput', 'No output.')
   )
 }

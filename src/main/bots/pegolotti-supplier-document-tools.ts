@@ -75,8 +75,8 @@ function registerPegolottiInvoiceRelationTool(
     ({ fournisseur, facture, pieceLiee, type, action }) =>
       read(
         fournisseur,
-        (service) => {
-          const proof = service.invoiceWorkflow?.previewRelation?.({
+        async (service) => {
+          const proof = await service.invoiceWorkflow?.previewRelation?.({
             supplierId: fournisseur,
             kind: type,
             invoiceId: facture,
@@ -152,7 +152,7 @@ export function registerPegolottiSupplierDocumentTools(
       read(
         fournisseur,
         async (service) => {
-          const progress = service.supplierInvoiceAnalysisProgress(fournisseur)
+          const progress = await service.supplierInvoiceAnalysisProgress(fournisseur)
           if (!profileId || !service.readSupplierAutomation) {
             return progress
           }
@@ -229,12 +229,12 @@ export function registerPegolottiSupplierDocumentTools(
       },
       annotations
     },
-    ({ fournisseur, id, numero }) =>
+    async ({ fournisseur, id, numero }) =>
       id
-        ? document(fournisseur, id)
+        ? await document(fournisseur, id)
         : numero
-          ? documentByNumber(fournisseur, numero)
-          : read(fournisseur, () => ({ etat: 'numero_facture_requis' }))
+          ? await documentByNumber(fournisseur, numero)
+          : await read(fournisseur, () => ({ etat: 'numero_facture_requis' }))
   )
 }
 

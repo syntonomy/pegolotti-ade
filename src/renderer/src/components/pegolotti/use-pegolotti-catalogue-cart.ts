@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -8,6 +9,7 @@ import type {
   PegolottiSupplierCart,
   PegolottiSupplierCheckoutResult
 } from '../../../../shared/pegolotti-catalogue'
+import { translate } from '@/i18n/i18n'
 
 type Api = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -51,34 +53,44 @@ export function usePegolottiCatalogueCart(
       setPending(true)
       setTarget(change)
       setError(null)
-      try {
-        const next = change
-          ? await api.setCatalogueCartQuantity(supplier, { ...change, scopeFingerprint })
-          : await api.readSupplierCart(supplier)
-        if (isCurrent()) {
-          snapshot.current = next
-          setCart(next)
-        }
-      } catch {
-        if (isCurrent()) {
-          snapshot.current = null
-          setCart(null)
-          setError(
-            change
-              ? 'La quantité n’a pas pu être vérifiée. Actualise le panier avant de réessayer.'
-              : 'Panier indisponible. Vérifie la connexion au fournisseur, puis réessaie.'
-          )
-          if (change) {
-            toast.error('La quantité n’a pas pu être vérifiée.')
+      await finishPegolottiAction(
+        async () => {
+          try {
+            const next = change
+              ? await api.setCatalogueCartQuantity(supplier, { ...change, scopeFingerprint })
+              : await api.readSupplierCart(supplier)
+            if (isCurrent()) {
+              snapshot.current = next
+              setCart(next)
+            }
+          } catch {
+            if (isCurrent()) {
+              snapshot.current = null
+              setCart(null)
+              setError(
+                change
+                  ? 'La quantité n’a pas pu être vérifiée. Actualise le panier avant de réessayer.'
+                  : 'Panier indisponible. Vérifie la connexion au fournisseur, puis réessaie.'
+              )
+              if (change) {
+                toast.error(
+                  translate(
+                    'pegolotti.catalogue.ec50cf28081b',
+                    'The quantity could not be verified.'
+                  )
+                )
+              }
+            }
+          }
+        },
+        () => {
+          busy.current = false
+          if (mounted.current) {
+            setPending(false)
+            setTarget(undefined)
           }
         }
-      } finally {
-        busy.current = false
-        if (mounted.current) {
-          setPending(false)
-          setTarget(undefined)
-        }
-      }
+      )
     },
     [api, enabled, mounted, supplier]
   )
@@ -115,20 +127,24 @@ export function usePegolottiCatalogueCart(
     ) {
       throw new Error('Actualise le panier fournisseur avant de continuer.')
     }
+    const proof = current.proof
     busy.current = true
     setCheckingOut(true)
-    try {
-      return await api.openSupplierCheckout({
-        profileId: activeOrcaProfileId,
-        supplierId: supplier,
-        proof: current.proof
-      })
-    } finally {
-      busy.current = false
-      if (mounted.current) {
-        setCheckingOut(false)
+    return await finishPegolottiAction(
+      async () => {
+        return await api.openSupplierCheckout({
+          profileId: activeOrcaProfileId,
+          supplierId: supplier,
+          proof
+        })
+      },
+      () => {
+        busy.current = false
+        if (mounted.current) {
+          setCheckingOut(false)
+        }
       }
-    }
+    )
   }
 
   return {

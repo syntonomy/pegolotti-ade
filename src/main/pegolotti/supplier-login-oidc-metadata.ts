@@ -28,10 +28,10 @@ export function readSupplierLoginOidcMetadata(
   request: URL,
   contents: unknown
 ): SupplierLoginOidcMetadata | null {
-  if (!contents || typeof contents !== 'object') {
+  if (!isOidcMetadataObject(contents)) {
     return null
   }
-  const field = (name: string) => Reflect.get(contents, name) as unknown
+  const field = (name: string) => contents[name]
   const declaredIssuer = field('issuer')
   const issuer = typeof declaredIssuer === 'string' ? URL.parse(declaredIssuer) : null
   const expectedIssuer = supplierLoginIssuerFromDiscovery(request)
@@ -92,6 +92,10 @@ export function readSupplierLoginOidcMetadata(
     sessionFrames,
     responseTypes
   }
+}
+
+function isOidcMetadataObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 export async function fetchSupplierLoginOidcMetadata(

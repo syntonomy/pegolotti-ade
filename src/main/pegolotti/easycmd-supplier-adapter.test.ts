@@ -6,7 +6,7 @@ import {
 
 const origin = 'https://supplier.example'
 
-function response(path: string, content: string | object): Response {
+function response(path: string, content: string | Record<string, unknown>): Response {
   const result =
     typeof content === 'string'
       ? new Response(content, { headers: { 'content-type': 'text/html' } })

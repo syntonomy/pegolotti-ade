@@ -44,15 +44,15 @@ it('persists only typed diagnoses and groups repeat supplier failures after reop
       )
     const journal = new PegolottiLogStore(root, '42.0.0')
     const commerce = start(journal)
-    commerce.beginImport('halal-food-service')
-    commerce.beginImport('metro')
+    await commerce.beginImport('halal-food-service')
+    await commerce.beginImport('metro')
     await vi.waitFor(() => {
       expect(commerce.isBusy('halal-food-service')).toBe(false)
       expect(commerce.isBusy('metro')).toBe(false)
     })
-    expect(commerce.list('halal-food-service', '', 0, 4).products.map(({ id }) => id)).toEqual([
-      '125'
-    ])
+    expect(
+      (await commerce.list('halal-food-service', '', 0, 4)).products.map(({ id }) => id)
+    ).toEqual(['125'])
     expect(journal.list({ supplierId: 'halal-food-service', category: 'incident' }).items).toEqual(
       []
     )
@@ -75,7 +75,7 @@ it('persists only typed diagnoses and groups repeat supplier failures after reop
 
     const reopened = new PegolottiLogStore(root, '42.0.0')
     const retry = start(reopened)
-    retry.beginImport('metro')
+    await retry.beginImport('metro')
     await vi.waitFor(() => expect(retry.isBusy('metro')).toBe(false))
     const incidents = reopened.list({ category: 'incident', operation: 'catalogue' }).items
     expect(incidents).toHaveLength(1)

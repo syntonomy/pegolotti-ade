@@ -47,7 +47,7 @@ export function getSelectedAgentRuntime(
       runtime: 'wsl',
       wslDistro: selectedDistro,
       label: selectedDistro
-        ? `WSL ${selectedDistro}`
+        ? translate('pegolotti.skills.7344ce1c9c15', 'WSL {{value0}}', { value0: selectedDistro })
         : t('auto.components.settings.CliSkillRuntimeSetup.c47127f222', 'WSL default')
     }
   }

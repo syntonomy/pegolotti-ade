@@ -5,10 +5,7 @@ import {
   type PegolottiBasketCartApplication,
   type PegolottiBasketCartReviewRequest
 } from '../../shared/pegolotti-basket-carts'
-import {
-  canDispatchBasketCartPlan,
-  type SavedBasketCartPlan
-} from '../pegolotti/basket-cart-application-store'
+import { canDispatchBasketCartPlan, type SavedBasketCartPlan } from '../pegolotti/basket-cart-plan'
 import {
   PEGOLOTTI_BASKET_DRAFT_CHANGED,
   pegolottiBasketDraftSaveSchema,
@@ -94,7 +91,7 @@ export function registerPegolottiBasketIpc(
     const canAccess = await preparationAccess(event, service, scope.profileId)
     const calculation = pegolottiBasketCalculation(service)
     const { carts } = service.basketDraft
-    const plan = carts.read()
+    const plan = await carts.read()
     if (
       state.activeOrcaProfile?.profile.id !== scope.profileId ||
       !plan ||
@@ -104,16 +101,17 @@ export function registerPegolottiBasketIpc(
     ) {
       throw new Error('Recalcule la préparation pour confirmer les paniers à remplir.')
     }
-    const isActive = () => Date.now() < plan.expiresAt && canAccess() && carts.current(plan.id)
+    const isCurrent = () => Date.now() < plan.expiresAt && canAccess()
+    const isActive = async () => isCurrent() && (await carts.current(plan.id)) && isCurrent()
     const readCartReview = () => readPegolottiBasketCartPlan(service, plan, isActive)
-    return { service, calculation, carts, plan, isActive, readCartReview }
+    return { service, calculation, carts, plan, isCurrent, isActive, readCartReview }
   }
-  ipcMain.handle('pegolotti:basketDraft', (event) => {
+  ipcMain.handle('pegolotti:basketDraft', async (event) => {
     const service = get(event)
-    const { draft, revision } = pegolottiBasketCalculation(service).readSavedDraft({
+    const { draft, revision } = await pegolottiBasketCalculation(service).readSavedDraft({
       isCurrent: () => isSameProfile(event, service)
     })
-    const plan = service.basketDraft.carts.read()
+    const plan = await service.basketDraft.carts.read()
     return plan
       ? {
           ...draft,
@@ -135,12 +133,12 @@ export function registerPegolottiBasketIpc(
     const { profileId, receiptId } = pegolottiBasketReceiptTargetSchema.parse(input)
     await requirePegolottiCommercialAccess('preparation', profileId)
     assertActive(event, service)
-    const { draft, revision } = pegolottiBasketCalculation(service).readSavedDraft({
+    const { draft, revision } = await pegolottiBasketCalculation(service).readSavedDraft({
       isCurrent: () =>
         state.activeOrcaProfile?.profile.id === profileId && isSameProfile(event, service)
     })
-    const receipt = service.basketDraft.receipts.read(receiptId, revision)
-    const plan = service.basketDraft.carts.read()
+    const receipt = await service.basketDraft.receipts.read(receiptId, revision)
+    const plan = await service.basketDraft.carts.read()
     return {
       ...receipt,
       draft,
@@ -164,50 +162,53 @@ export function registerPegolottiBasketIpc(
   ipcMain.handle('pegolotti:previewBasketCarts', async (event, input: unknown) => {
     const scope = pegolottiBasketCartReviewRequestSchema.parse(input)
     const { carts, plan, isActive, readCartReview } = await cartPlan(event, scope)
-    const issueReview = carts.beginReview()
+    const token = await carts.beginReviewToken()
     const { view, fingerprints } = await readCartReview()
-    if (!isActive()) {
+    if (!(await isActive())) {
       throw new Error('La préparation ou le profil a changé. Vérifie de nouveau les paniers.')
     }
     return {
       ...view,
-      ...(fingerprints && { confirmation: issueReview(scope, plan.expiresAt, fingerprints) })
+      ...(fingerprints && {
+        confirmation: await carts.issueReview(token, scope, plan.expiresAt, fingerprints)
+      })
     }
   })
   ipcMain.handle('pegolotti:applyBasketCarts', async (event, input: unknown) => {
     const scope = pegolottiBasketCartConfirmationSchema.parse(input)
-    const { service, calculation, carts, plan, isActive, readCartReview } = await cartPlan(
-      event,
-      scope
-    )
-    const approved = carts.consumeReview(scope)
+    const { service, calculation, carts, plan, isCurrent, isActive, readCartReview } =
+      await cartPlan(event, scope)
+    const approved = await carts.consumeReview(scope)
     const confirmed = plan.application?.confirmed ?? []
     if (plan.application?.status === 'completed') {
       return plan.application
     }
-    const save = (outcome: PegolottiBasketCartApplication) => {
-      carts.saveApplication(plan.id, outcome)
+    const save = async (outcome: PegolottiBasketCartApplication) => {
+      await carts.saveApplication(plan.id, outcome)
       return outcome
     }
     const blocked = (issue: string) =>
       save({ status: confirmed.length ? 'partial' : 'blocked', confirmed, issue })
     const { publish, onSupplierStep, closePreview, ...journal } =
-      observePegolottiBasketCartApplication(scope.profileId, service, plan, isActive)
+      observePegolottiBasketCartApplication(scope.profileId, service, plan, isCurrent)
     calculation.beginApplication()
-    publish()
+    await publish()
     try {
       const { applyPegolottiGptBasketCarts } = await import('../pegolotti/gpt-basket-carts')
       assertActive(event, service)
-      const products = plan.result.lines.flatMap(({ supplierId, supplierProductId }) => {
-        const product = service.commerce.product(supplierId, supplierProductId)
-        return product ? [product] : []
-      })
+      const products = (
+        await Promise.all(
+          plan.result.lines.map(async ({ supplierId, supplierProductId }) =>
+            service.commerce.product(supplierId, supplierProductId)
+          )
+        )
+      ).flatMap((product) => (product ? [product] : []))
       const confirmations = await collectDispatchOffers(products, service.commerce, isActive)
       if (
-        !isActive() ||
+        !(await isActive()) ||
         !allDispatchLinesAvailable(plan.result.lines, confirmations, plan.offers)
       ) {
-        return blocked(
+        return await blocked(
           'Les prix, disponibilités ou délais du panier ont changé. Recalcule la préparation.'
         )
       }
@@ -215,27 +216,27 @@ export function registerPegolottiBasketIpc(
         await import('../pegolotti/gpt-basket-profile-evidence')
       const commercial = await readPegolottiProfileCommercialEvidence(service)
       const moduleBlocker = commercial.moduleBlockers()[0]
-      if (moduleBlocker || !isActive() || commercial.revision !== plan.commercialRevision) {
-        return blocked(
+      if (moduleBlocker || !(await isActive()) || commercial.revision !== plan.commercialRevision) {
+        return await blocked(
           moduleBlocker ??
             'Les conditions d’achat, les stocks ou la trésorerie ont changé. Recalcule la préparation.'
         )
       }
       const current = await readCartReview()
-      const isPlanCurrent = () => isActive() && !commercial.moduleBlockers().length
+      const isPlanCurrent = async () => (await isActive()) && !commercial.moduleBlockers().length
       if (
-        !isPlanCurrent() ||
+        !(await isPlanCurrent()) ||
         current.fingerprints?.size !== approved.size ||
         [...approved].some(
           ([supplierId, fingerprint]) => current.fingerprints?.get(supplierId) !== fingerprint
         )
       ) {
-        return blocked(
+        return await blocked(
           commercial.moduleBlockers()[0] ??
             'Un panier ou son compte a changé. Vérifie de nouveau les paniers avant de confirmer.'
         )
       }
-      return save(
+      return await save(
         await applyPegolottiGptBasketCarts(plan.result, {
           commerce: service.commerce,
           store: service.restaurantStore,
@@ -256,7 +257,7 @@ export function registerPegolottiBasketIpc(
     } finally {
       closePreview()
       calculation.endApplication()
-      publish()
+      await publish()
     }
   })
 }

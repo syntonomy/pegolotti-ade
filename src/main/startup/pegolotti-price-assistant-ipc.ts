@@ -9,7 +9,7 @@ import {
   pegolottiTimelinePriceVariationDraft
 } from '../bots/pegolotti-price-variation'
 import { preparePriceWatchAssistant } from './pegolotti-assistant-provisioning'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { requirePegolottiMainWindow as assertMainWindow } from './pegolotti-main-window'
 
 const variationRequest = z.union([
@@ -37,10 +37,10 @@ export function registerPegolottiPriceAssistantIpc(): void {
     const evidence = args.data
     const timeline =
       'documentId' in evidence
-        ? service.prices.timelineMovement(evidence)
+        ? await service.prices.timelineMovement(evidence)
         : evidence.revision === undefined
           ? null
-          : service.prices.timelineMovement({
+          : await service.prices.timelineMovement({
               supplierId,
               source: 'portal',
               reference: evidence.reference,
@@ -50,7 +50,7 @@ export function registerPegolottiPriceAssistantIpc(): void {
     if (timeline) {
       draft = pegolottiTimelinePriceVariationDraft(timeline, supplierName)
     } else if ('documentId' in args.data) {
-      const price = service.prices.documentMovement(args.data)
+      const price = await service.prices.documentMovement(args.data)
       draft = price ? pegolottiDocumentPriceVariationDraft(price, supplierName) : null
     } else {
       draft = pegolottiPriceVariationDraft(

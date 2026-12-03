@@ -236,10 +236,13 @@ export function buildSetupSettingsSections(
           {
             id: 'mobile',
             title: isPegolotti
-              ? 'Compagnon web'
+              ? translate('pegolotti.settings.e472ddae317a', 'Web companion')
               : t('auto.hooks.useSettingsNavigationMetadata.1cd25673df', 'Mobile'),
             description: isPegolotti
-              ? 'Jumeler ou retirer un appareil dans Connexions.'
+              ? translate(
+                  'pegolotti.settings.c0e6a4cde874',
+                  'Pair or remove a device in Connections.'
+                )
               : t(
                   'auto.hooks.useSettingsNavigationMetadata.95a1886d94',
                   'Control terminals and agents from your phone.'
@@ -248,9 +251,17 @@ export function buildSetupSettingsSections(
             searchEntries: isPegolotti
               ? [
                   {
-                    title: 'Jumelage Pegolotti',
-                    description: 'Accéder à Pegolotti depuis un navigateur sur cet ordinateur.',
-                    keywords: ['web', 'navigateur', 'jumelage', 'appareils']
+                    title: translate('pegolotti.settings.70b76b47fb97', 'Pegolotti pairing'),
+                    description: translate(
+                      'pegolotti.settings.4fe798787972',
+                      'Access Pegolotti from a browser on this computer.'
+                    ),
+                    keywords: [
+                      translate('pegolotti.settings.f0e0e4d2ed8f', 'web'),
+                      translate('pegolotti.settings.ca66eadbde81', 'browser'),
+                      translate('pegolotti.settings.749717e3c282', 'pairing'),
+                      translate('pegolotti.settings.7f7b9e928b7f', 'devices')
+                    ]
                   }
                 ]
               : getMobileSettingsPaneSearchEntries(),

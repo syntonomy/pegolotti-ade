@@ -586,7 +586,6 @@
     "showStatusBar": "Mostrar barra de estado",
     "showTasksButton": "Botón Mostrar tareas",
     "showAutomationsButton": "Botón Mostrar automatizaciones",
-    "showMobileButton": "Mostrar botón móvil de Orca",
     "showTitlebarAppName": "Mostrar el nombre de la aplicación de la barra de título",
     "view": "Vista",
     "reload": "Recargar",
@@ -601,16 +600,10 @@
     "paste": "Pegar",
     "copy": "Copiar",
     "selectAll": "Seleccionar todo",
-    "quitAndStopAllSessions": "Salir por completo...",
-    "quitAndStopAllSessionsTooltip": "También detiene todas las sesiones de terminal, incluidos los agentes en ejecución. Salir sin más las mantiene activas para que Orca se vuelva a conectar en el próximo inicio."
+    "quitAndStopAllSessions": "Salir por completo..."
   },
   "tray": {
-    "openOrca": "Abrir Orca",
     "quit": "Salir",
-    "minimizeNotice": {
-      "body": "Orca sigue ejecutándose en la bandeja del sistema"
-    },
-    "activityWaiting": "Orca: actividad en espera",
     "activityWaitingSuffix": "activity waiting"
   },
   "worktreeJumpPalette": {
@@ -722,7 +715,6 @@
         "cb4d287238": "Nombre del servidor",
         "3affe7de3a": "Pega una URL de emparejamiento de un servidor Orca accesible desde este navegador.",
         "e3bcd082ac": "Conectar con Orca",
-        "mobileScopeRejected": "Este código QR solo da acceso limitado para móvil. Para usar la app web completa, abre el enlace para navegador desde Ajustes → Servidores remotos de Orca → Comparte este servidor Orca → Nuevo enlace.",
         "replaceSavedServer": "Este enlace se conecta a un servidor distinto de \"{{name}}\" ({{endpoint}}). Conéctate solo si confías en la dirección de abajo.",
         "keepSavedServer": "Mantener servidor guardado"
       },
@@ -1626,7 +1618,6 @@
         "linearTitle": "Linear",
         "linearDescription": "Cómo funciona Linear en Orca, lista de configuración, habilidad del agente y ejemplos de prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Instala y administra plugins de Orca (Alpha).",
         "tasksDescription": "Conecta proveedores, instala la habilidad de Linear y elige qué aparece en Tareas.",
         "artifactsTitle": "Artefactos",
         "artifactsDescription": "Comparte archivos HTML y Markdown con tu equipo y gestiona sus enlaces públicos.",
@@ -5908,7 +5899,6 @@
           "selectedProjects_many": "{{count}} proyectos"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "Reiniciar Orca",
           "29c56f30ee": "Buscar actualizaciones",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
@@ -5918,8 +5908,6 @@
           "4cf5b868d7": "Enviar comentarios",
           "a428c25998": "Ajustes",
           "2991a0106c": "Ayuda",
-          "4e8f5710d3": "No se pudo reiniciar Orca.",
-          "5161eef55d": "Reiniciando Orca...",
           "f8a2c91d4e": "Milestones",
           "b7e4d2a19c": "Onboarding",
           "c4f8e1b72a": "X"
@@ -7090,14 +7078,10 @@
           "3d245ef7d9": "Codex informó que este inicio de sesión no está actualizado",
           "589eba1eee": "Necesita volver a autenticarse",
           "e74831fb6b": "Activo",
-          "b4c9450319": "No hay cuentas de Codex gestionadas para {{value0}}. Orca usará el login predeterminado de Codex del sistema de ese entorno hasta que agregues una aquí.",
           "93c47b333a": "Necesita iniciar sesión",
           "f2a265f8c7": "Predeterminado del sistema",
           "c0a52abfc5": "Mostrando cuentas para {{value0}}. Las nuevas cuentas se agregan allí.",
           "94d351af4a": "Cuentas",
-          "d0d53b7eb0": "Administra qué cuenta de Codex usa Orca para obtener rate limits en vivo.",
-          "340d6f7a85": "Cada cuenta mantiene su propio contexto de login local en Orca. La autenticación de la cuenta permanece en este dispositivo.",
-          "cedfab35ab": "Opcional. Orca puede usar tu login normal de Codex; agrega cuentas solo si quieres cambiar rápido en Orca.",
           "ef91cfa06b": "Codex",
           "3fe7862418": "No hay cuentas de Claude gestionadas para {{value0}}. Orca usará el login predeterminado de Claude del sistema de ese entorno hasta que agregues una aquí.",
           "fcc4093fc1": "Usa tu login actual de Codex de {{value0}}.",
@@ -7161,7 +7145,6 @@
           "codexSystemDefaultNeedsSignIn": "No se encontró ningún inicio de sesión de Codex para {{value0}}.",
           "codexConfigSyncMissingSource": "Codex todavía usa la configuración que sincronizó por última vez porque falta {{value0}}. Restaure ese archivo para reanudar la sincronización.",
           "codexConfigSyncBlankSource": "Codex todavía usa la configuración que sincronizó por última vez porque {{value0}} está vacío. Esto es de esperar mientras termina de descargarse una carpeta sincronizada.",
-          "codexConfigSyncManagedHomeUnavailable": "Orca no pudo leer los archivos de Codex de esta cuenta en este momento, por lo que es posible que la configuración no se esté sincronizando. Normalmente se resuelve solo: un antivirus o una herramienta de copia de seguridad puede bloquearlos brevemente.",
           "codexConfigSyncUnreadableSource": "Codex todavía usa la configuración que sincronizó por última vez porque no se pudo leer {{value0}}. Verifique los permisos de ese archivo.",
           "opencodeGo": {
             "apiKey": {
@@ -7284,7 +7267,6 @@
         },
         "AppearancePane": {
           "0cd9b8228f": "Elige el icono de la app que se muestra en el Dock y en el selector de ventanas.",
-          "61d842eca0": "Muestra el acceso directo de Orca Mobile en la barra lateral. Sigue estando disponible en Toolbox.",
           "dc29f3cc0d": "Barra lateral",
           "ef89200c1f": "cuando no está en un panel de terminal.",
           "fd89b5487c": "Luz",
@@ -7319,7 +7301,6 @@
           "3a5d06686d": "Barra de estado",
           "7be0027489": "Mostrar botón de Automatizaciones",
           "8063dd3b6b": "Nombre de la aplicación de la barra de título",
-          "d2b4ddbea0": "Mostrar botón de Orca Mobile",
           "657a7230a2": "Fuente IDE",
           "95a5581f66": "Minimizar a la bandeja al cerrar",
           "e90c5d745a": "Ventana y barra lateral"
@@ -8526,7 +8507,6 @@
           "7118953f14": "Permite que los agentes controlen cualquier app en tu computadora.",
           "475980f53d": "Coordina varios agentes de codificación a través de Orca.",
           "00c3a7950d": "Orquestación",
-          "21f09426ea": "Opcional. Orca funciona con tus inicios de sesión de proveedores existentes; agrega cuentas solo si quieres que Orca te ayude a cambiar entre ellas.",
           "ec1ba547f7": "Administra agentes de IA, define uno predeterminado y personaliza comandos.",
           "8afa676615": "Agentes",
           "c7ad095d96": "Cargando ajustes...",
@@ -11811,7 +11791,6 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Instala y administra plugins de Orca (Alpha).",
             "install": "instalar plugin",
             "permissions": "permisos de plugins",
             "logs": "registros de plugins",
@@ -18728,11 +18707,6 @@
         }
       },
       "plugins": {
-        "list": {
-          "PluginsSectionDescription": {
-            "openWith": "Abrir con (excepto al escribir en un campo de texto de Orca)"
-          }
-        },
         "pluginInstallCount": {
           "installs": "{{value0}} instalaciones"
         },

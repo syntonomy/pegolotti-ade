@@ -11,6 +11,7 @@ import {
   type BundledSkillUnsupportedReason
 } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import { INSTALLED_AGENT_SKILLS_CHANGED_EVENT } from '../discovery/installed-agent-skills-change-event'
+import { translate } from '@/i18n/i18n'
 
 // Alt-tab fires focus repeatedly; briefly reuse a completed plan to avoid re-reading and re-hashing every target.
 const FOCUS_RESCAN_COOLDOWN_MS = 15_000
@@ -136,7 +137,10 @@ async function refreshPlan(force: boolean): Promise<void> {
       publishSnapshot({
         ...IDLE,
         targetKey,
-        error: cause instanceof Error ? cause.message : 'Could not inspect Orca skills.'
+        error:
+          cause instanceof Error
+            ? cause.message
+            : translate('pegolotti.skills.9ad20d68e049', 'Could not inspect Orca skills.')
       })
     }
   }

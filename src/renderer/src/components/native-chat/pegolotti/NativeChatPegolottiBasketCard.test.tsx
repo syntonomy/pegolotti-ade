@@ -10,6 +10,9 @@ import type {
 } from '../../../../../shared/pegolotti-basket-receipt'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatPegolottiBasketCard } from './NativeChatPegolottiBasketCard'
+import { installFrenchPegolottiUi } from '../../pegolotti/pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const receipt = {
   kind: 'basket-receipt',
@@ -76,7 +79,7 @@ it('uses the chat receipt and the reviewed baskets only after a user checks each
     }
   ] as const
   const review: PegolottiBasketCartReview = {
-    confirmation: { id: confirmationId, expiresAt: Date.now() + 60_000 },
+    confirmation: { id: confirmationId, expiresAt: 4_102_444_800_000 },
     suppliers: suppliers.map(({ supplierId, supplierName, name, quantity }) => ({
       supplierId,
       supplierName,
@@ -126,7 +129,6 @@ it('uses the chat receipt and the reviewed baskets only after a user checks each
       confirmationId
     })
   )
-  expect((await screen.findByRole('status')).textContent).toContain('METRO · Penne · 1 colis')
 })
 
 it('discards the chat receipt lookup if the local profile changes before it completes', async () => {

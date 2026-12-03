@@ -1,3 +1,5 @@
+import type { SupplierStorageClient } from './database-worker/supplier-storage-client'
+import { createPegolottiOrderCaseRetryReservations } from './pegolotti-order-case-retries'
 import {
   agentSessionLeaseAdmitsWriter,
   agentSessionLeaseMayBeHeld
@@ -26,10 +28,7 @@ import type {
   SupplierOrderCatalogueCaseReceipt,
   SupplierOrderCatalogueCaseResult
 } from './supplier-order-catalogue-case-results'
-import type {
-  SupplierOrderCatalogueCaseRef,
-  SupplierOrderCatalogueCases
-} from './supplier-order-catalogue-cases'
+import type { SupplierOrderCatalogueCaseRef } from './supplier-order-catalogue-cases'
 import type { SupplierOrderCataloguePublicationCall } from './supplier-order-catalogue-publication-attempts'
 import type { OrderCataloguePublicationRefusal } from './supplier-order-catalogue-proposal-evidence'
 
@@ -40,7 +39,7 @@ type Proposal = Extract<SupplierOrderCatalogueCaseResult, { kind: 'proposal' }>
 type OrderCaseReviewDependencies = {
   profileId: string
   isCurrentProfile(profileId: string): boolean
-  cases: SupplierOrderCatalogueCases
+  cases: SupplierStorageClient['orderCatalogueCases']
   host: SupplierOrderCatalogueDeliveryHost
   activeManagedSession(): SupplierOrderCatalogueReviewSession | null
   listBots(): readonly Bot[]
@@ -57,23 +56,6 @@ type ReviewObservation =
   | { kind: 'not-reserved' }
   | { kind: 'recorded'; receipt: SupplierOrderCatalogueCaseReceipt }
   | { kind: 'incomplete' }
-
-function caseReviewPrompt({
-  supplierId,
-  caseId,
-  evidenceRevision
-}: SupplierOrderCatalogueCaseRef): string {
-  return [
-    'Examine ce dossier de rapprochement de commande de Pegolotti.',
-    'Lis les preuves exactes avec consulter_cas_rapprochement_commande et les paramètres suivants.',
-    JSON.stringify({ fournisseur: supplierId, cas: caseId, revision: evidenceRevision }),
-    'Distingue produit identique, conditionnement différent et alternative. Ne propose que les références attestées dans ce dossier.',
-    'Le motif label-candidates-to-review indique des libellés proches à comparer. Vérifie les caractéristiques et le format avant de qualifier le lien.',
-    'Enregistre la conclusion uniquement avec conclure_examen_commande en reprenant exactement ces identifiants.',
-    JSON.stringify({ supplierId, caseId, evidenceRevision }),
-    'Si les preuves ne permettent pas de proposer un rapprochement, indique un motif précis avec la conclusion insufficient-evidence.'
-  ].join('\n')
-}
 
 export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies) {
   const { cases, host } = deps
@@ -127,7 +109,21 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
       : null
   }
 
-  function reserve(
+  async function managedSessionAuthority(delivery: SupplierOrderCatalogueCaseDelivery) {
+    const expected = cases.revision()
+    const previous = sessionAuthority(delivery)
+    if (
+      !previous ||
+      !(await cases.ownsReviewSession(delivery.botId, delivery.workspaceId, delivery.sessionId)) ||
+      cases.revision() !== expected
+    ) {
+      return null
+    }
+    const current = sessionAuthority(delivery)
+    return current?.lease.runtimeFence === previous.lease.runtimeFence ? current : null
+  }
+
+  async function reserve(
     suppliers: readonly PegolottiLiveSupplierId[],
     destination: SupplierOrderCatalogueReviewSession
   ) {
@@ -135,83 +131,80 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
       return { delivery: null, more: false }
     }
     const scope = suppliers.filter((supplierId) => ownsSupplier(destination, supplierId))
-    const { more } = cases.captureChanges(scope, 8)
-    return { delivery: cases.reserveReviewDelivery(scope, destination, caseReviewPrompt), more }
+    const { more } = await cases.captureChanges(scope, 8)
+    return { delivery: await cases.reserveReviewDelivery(scope, destination), more }
   }
 
-  async function reserveRetry(
-    suppliers: readonly PegolottiLiveSupplierId[],
-    destination: SupplierOrderCatalogueReviewSession,
-    after: string | null
-  ) {
-    const scope = suppliers.filter((supplier) => ownsSupplier(destination, supplier))
-    const size = 8
-    const refs = cases.retryRefs(scope, destination, after, size + 1)
-    for (const ref of refs.slice(0, size)) {
-      const original = cases.readDelivery(ref, true)
-      if (!original || !sessionAuthority(original)) {
-        continue
-      }
-      const state = await observeSupplierOrderCatalogueCaseDelivery(host, original, true)
-      if (state.kind === 'turn' && state.retryProof && sessionAuthority(original)) {
-        const retry = cases.reserveRetry(scope, original, state.retryProof)
-        if (retry) {
-          return { delivery: retry, nextCursor: null }
-        }
-      }
-    }
-    return { delivery: null, nextCursor: refs.length > size ? refs[size - 1]!.caseId : null }
-  }
+  const reserveRetry = createPegolottiOrderCaseRetryReservations({
+    cases,
+    host,
+    ownsSupplier,
+    managedSessionAuthority
+  })
 
   async function observe(ref: SupplierOrderCatalogueCaseRef): Promise<ReviewObservation> {
-    const delivery = cases.readDelivery(ref)
+    const delivery = await cases.readDelivery(ref)
     if (!delivery) {
       return { kind: 'not-reserved' }
     }
-    if (!sessionAuthority(delivery)) {
+    if (!(await managedSessionAuthority(delivery))) {
       return { kind: 'authority-changed' }
     }
-    const receipt = cases.readReceipt(ref)
+    const receipt = await cases.readReceipt(ref)
     if (receipt) {
       return { kind: 'recorded', receipt }
     }
     const state = await observeSupplierOrderCatalogueCaseDelivery(host, delivery)
-    return sessionAuthority(delivery) ? state : { kind: 'authority-changed' }
+    return (await managedSessionAuthority(delivery)) ? state : { kind: 'authority-changed' }
   }
 
   async function deliver(ref: SupplierOrderCatalogueCaseRef): Promise<ReviewObservation> {
-    const delivery = cases.readDelivery(ref)
+    const delivery = await cases.readDelivery(ref)
     if (!delivery) {
       return { kind: 'not-reserved' }
     }
-    const record = sessionAuthority(delivery)
+    const record = await managedSessionAuthority(delivery)
     if (!record) {
       return { kind: 'authority-changed' }
     }
-    const receipt = cases.readReceipt(ref)
+    const receipt = await cases.readReceipt(ref)
     if (receipt) {
       return { kind: 'recorded', receipt }
     }
-    return submitSupplierOrderCatalogueCaseDelivery(
-      host,
-      delivery,
-      record.lease.runtimeFence,
-      () => {
-        const current = sessionAuthority(delivery)
-        return (
+    let authorityRevision: number | undefined
+    return submitSupplierOrderCatalogueCaseDelivery(host, delivery, record.lease.runtimeFence, {
+      async current() {
+        const expected = cases.revision()
+        const current = await managedSessionAuthority(delivery)
+        const valid =
           current !== null &&
           (agentSessionLeaseAdmitsWriter(current.lease) ||
             !agentSessionLeaseMayBeHeld(current.lease)) &&
-          cases.read(ref) !== null &&
-          cases.isCurrentDelivery(ref, delivery.operationId) &&
-          cases.readReceipt(ref) === null
+          (await cases.read(ref)) !== null &&
+          (await cases.isCurrentDelivery(ref, delivery.operationId)) &&
+          (await cases.readReceipt(ref)) === null
+        if (!valid || cases.revision() !== expected) {
+          return false
+        }
+        authorityRevision = expected
+        return true
+      },
+      beforeRun() {
+        const current = sessionAuthority(delivery)
+        return (
+          authorityRevision !== undefined &&
+          cases.revision() === authorityRevision &&
+          current !== null &&
+          current.lease.runtimeFence === record.lease.runtimeFence &&
+          (agentSessionLeaseAdmitsWriter(current.lease) ||
+            !agentSessionLeaseMayBeHeld(current.lease))
         )
       }
-    )
+    })
   }
 
   async function settle(ref: SupplierOrderCatalogueCaseRef): Promise<ReviewObservation> {
-    const delivery = cases.readDelivery(ref)
+    const delivery = await cases.readDelivery(ref)
     const observed = await observe(ref)
     const reason =
       observed.kind === 'rejected'
@@ -225,29 +218,33 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
     }
     if (
       delivery &&
-      sessionAuthority(delivery) &&
-      cases.isCurrentDelivery(ref, delivery.operationId) &&
-      cases.parkReview(delivery.operationId, reason)
+      (await managedSessionAuthority(delivery)) &&
+      (await cases.isCurrentDelivery(ref, delivery.operationId)) &&
+      (await cases.parkReview(delivery.operationId, reason))
     ) {
       return { kind: 'incomplete' }
     }
     return observed
   }
 
-  function currentCodexTurn(
+  async function currentCodexTurn(
     delivery: SupplierOrderCatalogueCaseDelivery,
     call: ReviewCall
-  ): boolean {
-    return authorizesOrderCaseToolCall(delivery, call, () =>
-      cases.isCurrentDelivery(delivery.ref, delivery.operationId)
-        ? sessionAuthority(delivery)
-        : null
-    )
+  ): Promise<boolean> {
+    const expected = cases.revision()
+    if (
+      !(await managedSessionAuthority(delivery)) ||
+      !(await cases.isCurrentDelivery(delivery.ref, delivery.operationId)) ||
+      cases.revision() !== expected
+    ) {
+      return false
+    }
+    return authorizesOrderCaseToolCall(delivery, call, () => sessionAuthority(delivery))
   }
 
   async function attestedDelivery(ref: SupplierOrderCatalogueCaseRef, call: ReviewCall) {
-    const delivery = cases.readDelivery(ref)
-    if (!delivery || !currentCodexTurn(delivery, call)) {
+    const delivery = await cases.readDelivery(ref)
+    if (!delivery || !(await currentCodexTurn(delivery, call))) {
       return null
     }
     const observed = await observeSupplierOrderCatalogueCaseDelivery(host, delivery)
@@ -255,35 +252,35 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
       observed.fence === call.fence &&
       observed.turn.turnId === call.turnId &&
       observed.turn.state === 'running' &&
-      currentCodexTurn(delivery, call)
+      (await currentCodexTurn(delivery, call))
       ? { ...delivery, turnItemId: observed.turnItemId, turnId: call.turnId, fence: call.fence }
       : null
   }
 
-  function recordPublicationAttempt(
+  async function recordPublicationAttempt(
     delivery: AttestedDelivery,
     call: ReviewCall & { callId: string },
     refusal?: OrderCataloguePublicationRefusal
-  ): boolean {
+  ): Promise<boolean> {
     const { turnId, turnItemId, fence } = delivery
     return (
       turnId === call.turnId &&
       fence === call.fence &&
-      currentCodexTurn(delivery, call) &&
-      cases.recordPublicationAttempt(
+      (await currentCodexTurn(delivery, call)) &&
+      (await cases.recordPublicationAttempt(
         delivery,
         { turnId, turnItemId, fence, callId: call.callId },
         refusal
-      )
+      ))
     )
   }
 
   async function readForCall(ref: SupplierOrderCatalogueCaseRef, call: ReviewCall) {
     const delivery = await attestedDelivery(ref, call)
-    if (!delivery || !currentCodexTurn(delivery, call)) {
+    if (!delivery || !(await currentCodexTurn(delivery, call))) {
       return null
     }
-    const evidence = cases.read(ref)
+    const evidence = await cases.read(ref)
     return evidence ? { evidence, destination: delivery } : null
   }
 
@@ -300,8 +297,8 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
       return { status: 'proposal-unconfirmed' }
     }
     return (await attestedDelivery(ref, call))?.operationId === delivery.operationId &&
-      currentCodexTurn(delivery, call)
-      ? cases.recordResult(ref, delivery.botId, result, delivery.operationId)
+      (await currentCodexTurn(delivery, call))
+      ? await cases.recordResult(ref, delivery.botId, result, delivery.operationId)
       : { status: 'unverified-turn' }
   }
 

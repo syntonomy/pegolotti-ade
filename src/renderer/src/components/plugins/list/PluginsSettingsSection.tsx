@@ -234,18 +234,19 @@ export function PluginsSettingsSection({
     await loadPluginList(window.api.plugins.refresh())
   }
 
-  const { decideConsent, toggleEnabled, restart, remove } = pluginInstalledActions({
-    plugins,
-    mountedRef,
-    setBusyPluginKeys,
-    clearBusy,
-    applyCompletedMutation,
-    setPluginListError,
-    reloadPluginList: () => loadPluginList(window.api.plugins.list()),
-    review,
-    onRemoved: () => setRemovePluginId(null),
-    t
-  })
+  const installedActions = () =>
+    pluginInstalledActions({
+      plugins,
+      mountedRef,
+      setBusyPluginKeys,
+      clearBusy,
+      applyCompletedMutation,
+      setPluginListError,
+      reloadPluginList: () => loadPluginList(window.api.plugins.list()),
+      review,
+      onRemoved: () => setRemovePluginId(null),
+      t
+    })
 
   const refresh = async (): Promise<void> => {
     await loadPluginList(window.api.plugins.refresh())
@@ -339,7 +340,7 @@ export function PluginsSettingsSection({
               onToggle={(pluginKey) => {
                 const plugin = commercialPlugins.find((entry) => entry.pluginKey === pluginKey)
                 if (plugin) {
-                  void toggleEnabled(plugin)
+                  void installedActions().toggleEnabled(plugin)
                 }
               }}
               onRemove={setRemovePluginId}
@@ -353,7 +354,8 @@ export function PluginsSettingsSection({
           </>
         ) : (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoadingSpinner className="size-4" /> Chargement des extensions…
+            <LoadingSpinner className="size-4" />{' '}
+            {t('pegolotti.settings.5883a5532828', 'Loading extensions…')}
           </p>
         ))}
       {(!guided || !featureEnabled || showingPlugin) && (
@@ -366,16 +368,16 @@ export function PluginsSettingsSection({
           plugins={visiblePlugins}
           isVerifiedCommercialPackage={isVerifiedCommercialPackage}
           busyPluginKeys={busyPluginKeys}
-          onConsent={decideConsent}
+          onConsent={(...args) => installedActions().decideConsent(...args)}
           handlers={{
             onReview: review.show,
             onToggleEnabled: (pluginKey) => {
               const plugin = plugins.find((entry) => entry.pluginKey === pluginKey)
               if (plugin) {
-                void toggleEnabled(plugin)
+                void installedActions().toggleEnabled(plugin)
               }
             },
-            onRestart: (pluginKey) => void restart(pluginKey),
+            onRestart: (pluginKey) => void installedActions().restart(pluginKey),
             onRollbackRequest: marketplaceLifecycle.requestRollback,
             onRemoveRequest: setRemovePluginId
           }}
@@ -396,7 +398,7 @@ export function PluginsSettingsSection({
         plugin={removePlugin}
         busy={Boolean(removePlugin && busyPluginKeys.has(removePlugin.pluginKey))}
         onCancel={() => setRemovePluginId(null)}
-        onConfirm={(pluginKey) => void remove(pluginKey)}
+        onConfirm={(pluginKey) => void installedActions().remove(pluginKey)}
       />
       {!guided && (
         <PluginSettingsDialogs

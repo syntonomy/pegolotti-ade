@@ -1158,8 +1158,7 @@
         "skillTitle": "Ajanlar için Orca becerisi"
       },
       "about": {
-        "title": "Hakkında",
-        "version": "Orca {{version}}"
+        "title": "Hakkında"
       }
     },
     "updateDelay": {
@@ -1205,7 +1204,6 @@
     "showStatusBar": "Durum Çubuğunu Göster",
     "showTasksButton": "Görevler Düğmesini Göster",
     "showAutomationsButton": "Otomasyonlar Düğmesini Göster",
-    "showMobileButton": "Orca Mobil Düğmesini Göster",
     "showTitlebarAppName": "Başlık Çubuğunda Uygulama Adını Göster",
     "view": "Görünüm",
     "reload": "Yenile",
@@ -1220,16 +1218,10 @@
     "paste": "Yapıştır",
     "copy": "Kopyala",
     "selectAll": "Tümünü Seç",
-    "quitAndStopAllSessions": "Tamamen çık…",
-    "quitAndStopAllSessionsTooltip": "Çalışan ajanlar da dahil olmak üzere tüm terminal oturumlarını da durdurur. Çık komutu bunları çalışır durumda tutar; böylece Orca bir sonraki açılışta yeniden bağlanır."
+    "quitAndStopAllSessions": "Tamamen çık…"
   },
   "tray": {
-    "openOrca": "Orca'yı Aç",
     "quit": "Çıkış",
-    "minimizeNotice": {
-      "body": "Orca sistem tepsisinde çalışmaya devam ediyor"
-    },
-    "activityWaiting": "Orca - etkinlik bekleniyor",
     "activityWaitingSuffix": "etkinlik bekleniyor"
   },
   "worktreeJumpPalette": {
@@ -1340,7 +1332,6 @@
         "cb4d287238": "Sunucu adı",
         "3affe7de3a": "Bu tarayıcının ulaşabildiği bir Orca sunucusundan eşleştirme URL'si yapıştırın.",
         "e3bcd082ac": "Orca'ya Bağlan",
-        "mobileScopeRejected": "Bu QR kodu sınırlı (mobil) erişim sağlar. Tam web uygulamasını kullanmak için Ayarlar → Çalışma Zamanı Ortamları → Bu Orca Sunucusunu Paylaş → Yeni Bağlantı üzerinden tarayıcı erişim bağlantısını açın.",
         "replaceSavedServer": "Bu bağlantı \"{{name}}\" ({{endpoint}}) dışında farklı bir sunucuya bağlanır. Yalnızca aşağıdaki uç noktaya güveniyorsanız bağlanın.",
         "keepSavedServer": "Kayıtlı sunucuyu koru"
       },
@@ -2240,7 +2231,6 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear'ın Orca'da nasıl çalıştığı, kurulum kontrol listesi, ajan becerisi ve örnek istemler.",
         "pluginsTitle": "Eklentiler",
-        "pluginsDescription": "Deneysel Orca eklentilerini yükleyin ve yönetin.",
         "tasksDescription": "Sağlayıcıları bağlayın, Linear becerisini yükleyin ve Görevler bölümünde nelerin görüneceğini seçin.",
         "artifactsTitle": "Artifact'ler",
         "artifactsDescription": "HTML ve Markdown dosyalarını ekibinizle paylaşın ve genel bağlantılarını yönetin.",
@@ -6481,7 +6471,6 @@
           "selectedProjects_other": "{{count}} proje"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "Orca'yı Yeniden Başlat",
           "29c56f30ee": "Güncellemeleri Kontrol Et",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
@@ -6491,8 +6480,6 @@
           "4cf5b868d7": "Geri Bildirim Gönder",
           "a428c25998": "Ayarlar",
           "2991a0106c": "Yardım",
-          "4e8f5710d3": "Orca yeniden başlatılamadı.",
-          "5161eef55d": "Orca yeniden başlatılıyor…",
           "f8a2c91d4e": "Dönüm noktaları",
           "b7e4d2a19c": "Başlangıç",
           "c4f8e1b72a": "X"
@@ -7620,14 +7607,10 @@
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
           "589eba1eee": "Yeniden kimlik doğrulama gerekli",
           "e74831fb6b": "Etkin",
-          "b4c9450319": "{{value0}} için yönetilen Codex hesabı yok. Siz burada bir hesap ekleyene kadar Orca, o ortamın sistem varsayılan Codex girişini kullanacak.",
           "93c47b333a": "Giriş gerekli",
           "f2a265f8c7": "Sistem varsayılanı",
           "c0a52abfc5": "{{value0}} için hesaplar gösteriliyor. Yeni hesaplar oraya eklenir.",
           "94d351af4a": "Hesaplar",
-          "d0d53b7eb0": "Orca'nın canlı oran sınırı verilerini almak için hangi Codex hesabını kullanacağını yönetin.",
-          "340d6f7a85": "Her hesap, Orca içinde kendi yerel giriş bağlamını korur. Hesap kimlik doğrulaması bu cihazda kalır.",
-          "cedfab35ab": "İsteğe bağlı. Orca, normal Codex girişinizi kullanabilir; hesapları yalnızca Orca içinde hızlı geçiş yapmak istiyorsanız ekleyin.",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} için yönetilen Claude hesabı yok. Siz burada bir hesap ekleyene kadar Orca, o ortamın sistem varsayılan Claude girişini kullanacak.",
           "fcc4093fc1": "Mevcut {{value0}} Codex girişinizi kullanın.",
@@ -7691,7 +7674,6 @@
           "codexSystemDefaultNeedsSignIn": "{{value0}} için Codex girişi bulunamadı.",
           "codexConfigSyncMissingSource": "{{value0}} eksik olduğu için Codex hâlâ son senkronize ettiği ayarları kullanıyor. Senkronizasyonu sürdürmek için o dosyayı geri yükleyin.",
           "codexConfigSyncBlankSource": "{{value0}} boş olduğu için Codex hâlâ son senkronize ettiği ayarları kullanıyor. Senkronize edilen bir klasörün indirmesi tamamlanana kadar bu beklenen bir durumdur.",
-          "codexConfigSyncManagedHomeUnavailable": "Orca, bu hesabın Codex dosyalarını şu anda okuyamadı, bu yüzden ayarlar senkronize olmuyor olabilir. Bu genellikle kendiliğinden düzelir, bir antivirüs veya yedekleme aracı dosyaları kısa süreliğine kilitliyor olabilir.",
           "codexConfigSyncUnreadableSource": "{{value0}} okunamadığı için Codex hâlâ son senkronize ettiği ayarları kullanıyor. O dosyanın izinlerini kontrol edin.",
           "codexLoginLinkPending": "Codex bu giriş bağlantısını tarayıcınızda açtı. Başka bir yerde girişi tamamlamak için kopyalayın: gizli bir pencere veya başka bir profil.",
           "codexLoginLinkCopied": "Kopyalandı",
@@ -7811,7 +7793,6 @@
         "AppearancePane": {
           "b707773a0d": "Etkinleştirildiğinde, pencereyi kapatmak Orca'dan çıkmak yerine onu sistem tepsisinde çalışır durumda tutar.",
           "0cd9b8228f": "Dock ve pencere değiştiricide gösterilen uygulama simgesini seçin.",
-          "61d842eca0": "Orca Mobile kısayolunu kenar çubuğunda gösterin. Araç kutusundan erişilebilir olmaya devam eder.",
           "dc29f3cc0d": "Kenar Çubuğu",
           "ef89200c1f": "bir terminal bölmesinde değilken.",
           "fd89b5487c": "Açık",
@@ -7845,7 +7826,6 @@
           "3a5d06686d": "Durum Çubuğu",
           "7be0027489": "Otomasyonlar Düğmesini Göster",
           "8063dd3b6b": "Başlık Çubuğu Uygulama Adı",
-          "d2b4ddbea0": "Orca Mobile Düğmesini Göster",
           "657a7230a2": "IDE Yazı Tipi",
           "95a5581f66": "Kapatınca Tepsiye Küçült",
           "e90c5d745a": "Pencere ve Kenar Çubuğu"
@@ -9095,7 +9075,6 @@
           "7118953f14": "Ajanların bilgisayarınızdaki herhangi bir uygulamayı kontrol etmesini sağlayın.",
           "475980f53d": "Orca üzerinden birden fazla kodlama ajanını koordine edin.",
           "00c3a7950d": "Orkestrasyon",
-          "21f09426ea": "İsteğe bağlı. Orca, mevcut sağlayıcı girişlerinizle çalışır; hesapları yalnızca Orca'nın aralarında geçiş yapmanıza yardımcı olmasını istiyorsanız ekleyin.",
           "ec1ba547f7": "AI ajanlarını yönetin, bir varsayılan belirleyin ve komutları özelleştirin.",
           "8afa676615": "Ajanlar",
           "c7ad095d96": "Ayarlar yükleniyor...",
@@ -12275,7 +12254,6 @@
         "plugins": {
           "search": {
             "title": "Eklentiler",
-            "description": "Deneysel Orca eklentilerini yükleyin ve yönetin.",
             "install": "eklenti yükle",
             "permissions": "eklenti izinleri",
             "logs": "eklenti günlükleri",
@@ -19115,11 +19093,6 @@
         }
       },
       "plugins": {
-        "list": {
-          "PluginsSectionDescription": {
-            "openWith": "Birlikte aç (bir Orca metin alanına yazarken hariç)"
-          }
-        },
         "pluginInstallCount": {
           "installs": "{{value0}} yükleme"
         },

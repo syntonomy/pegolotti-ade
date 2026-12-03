@@ -10,7 +10,7 @@ export type { PegolottiInvoiceAnalysisProgress } from './pegolotti-invoice-analy
 export type PegolottiConnectorId = `connector-${string}`
 export type PegolottiLiveSupplierId = string
 export type PegolottiAutomatedSupplierId = PegolottiLiveSupplierId
-export type PegolottiSupplierId = PegolottiLiveSupplierId | 'demo-grossiste' | 'demo-marche'
+export type PegolottiSupplierId = PegolottiLiveSupplierId
 export type PegolottiOrderSource = 'portal' | 'invoice'
 
 export const PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS = 86_400

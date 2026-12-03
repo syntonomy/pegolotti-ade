@@ -6,6 +6,9 @@ import { useAppStore } from '@/store'
 import type { PegolottiPromotionRunCard } from '../../../../../shared/pegolotti-promotion-run-card'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatPegolottiPromotionRunCard } from './NativeChatPegolottiPromotionRunCard'
+import { installFrenchPegolottiUi } from '../../pegolotti/pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const { listAutomationsForTarget } = vi.hoisted(() => ({ listAutomationsForTarget: vi.fn() }))
 vi.mock('@/components/automations/hosts/automation-host-client', () => ({

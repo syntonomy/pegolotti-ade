@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import type { PegolottiDeclaredCommercialConditions } from '../../../../shared/pegolotti-declared-commercial-conditions'
 import { formatPegolottiDeclaredAnnualRebate } from './pegolotti-format'
 import { PegolottiCommercialEffectDate } from './PegolottiCommercialEffectDate'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiCommercialConditionsProposal({
   proposal,
@@ -22,6 +23,7 @@ export function PegolottiCommercialConditionsProposal({
   onRefresh: () => void
   onConfirm: (id: string, effectiveFrom?: string, replacesVersionId?: string) => void
 }) {
+  const t = useTranslate()
   const [date, setDate] = useState('')
   const amendment = proposal?.amendment
   const chosenDate = amendment?.effectiveFrom ?? date
@@ -31,11 +33,13 @@ export function PegolottiCommercialConditionsProposal({
     <div className="space-y-2 rounded-md border border-border px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-semibold">Règles proposées</h3>
-          {proposal?.example && <Badge variant="warning">Exemple de test</Badge>}
+          <h3 className="font-semibold">{t('pegolotti.desktop.6a29031af1e7', 'Proposed rules')}</h3>
+          {proposal?.example && (
+            <Badge variant="warning">{t('pegolotti.desktop.64479be36c9c', 'Test example')}</Badge>
+          )}
         </div>
         <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={onRefresh}>
-          <RefreshCw aria-hidden="true" /> Actualiser
+          <RefreshCw aria-hidden="true" /> {t('pegolotti.desktop.417d74811604', 'Refresh')}
         </Button>
       </div>
       {proposal ? (
@@ -46,7 +50,8 @@ export function PegolottiCommercialConditionsProposal({
           </p>
           {proposal.paymentDays !== undefined && (
             <p className="text-sm text-muted-foreground">
-              Délai de paiement · {proposal.paymentDays} jour(s)
+              {t('pegolotti.desktop.756aecf54b8c', 'Payment period ·')} {proposal.paymentDays}{' '}
+              {t('pegolotti.desktop.d8c870365fa6', 'day(s)')}
             </p>
           )}
           <PegolottiCommercialEffectDate
@@ -60,8 +65,9 @@ export function PegolottiCommercialConditionsProposal({
           {amendment && (
             <div className="space-y-1 text-xs text-muted-foreground">
               <p>
-                Avenant partiel · {amendment.retainedRuleIds.length} règle(s) de l’accord
-                conservée(s).
+                {t('pegolotti.desktop.3d0a2bac1148', 'Partial amendment ·')}{' '}
+                {amendment.retainedRuleIds.length}{' '}
+                {t('pegolotti.desktop.af9a8b0cde1a', 'agreement rule(s) preserved.')}
               </p>
               {amendment.clauses.length > 0 && (
                 <ul className="list-disc space-y-1 pl-4">
@@ -81,16 +87,18 @@ export function PegolottiCommercialConditionsProposal({
             onClick={() => onConfirm(proposal.id, chosenDate || undefined, existing?.versionId)}
           >
             {confirming
-              ? 'Confirmation…'
+              ? t('pegolotti.desktop.81860a024ec5', 'Confirming…')
               : existing
-                ? 'Remplacer les règles prévues'
+                ? t('pegolotti.desktop.8060c9316972', 'Replace scheduled rules')
                 : chosenDate && civilDate && chosenDate > civilDate
-                  ? 'Programmer ces règles'
-                  : 'Confirmer ces règles'}
+                  ? t('pegolotti.desktop.d00c31e9f8ce', 'Schedule these rules')
+                  : t('pegolotti.desktop.0d994ae72083', 'Confirm these rules')}
           </Button>
         </>
       ) : (
-        <p className="text-muted-foreground">Aucune proposition pour le texte enregistré.</p>
+        <p className="text-muted-foreground">
+          {t('pegolotti.desktop.9ca885831727', 'No suggestions for the saved text.')}
+        </p>
       )}
     </div>
   )

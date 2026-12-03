@@ -56,6 +56,7 @@ import { NativeChatPegolottiPromotionRunCard } from './NativeChatPegolottiPromot
 import { NativeChatPegolottiRestaurantMenuCard } from './NativeChatPegolottiRestaurantMenuCard'
 import { NativeChatPegolottiRestaurantMenuSource } from './NativeChatPegolottiRestaurantMenuSource'
 import { PEGOLOTTI_CHAT_LIST_LIMIT } from './native-chat-pegolotti-supplier-results'
+import { useTranslate } from '@/i18n/use-translate'
 
 type SupplierApi = NonNullable<Window['api']['pegolotti']>
 function SupplierRecordsCard({
@@ -67,6 +68,7 @@ function SupplierRecordsCard({
   supplierId?: PegolottiLiveSupplierId
   api: SupplierApi
 }): React.JSX.Element {
+  const t = useTranslate()
   const owner = useNativeChatVisualOwner()
   const [showAll, setShowAll] = useState(false)
   const invoiceOpening = usePegolottiInvoiceOpening(api)
@@ -150,7 +152,11 @@ function SupplierRecordsCard({
       {result.kind === 'invoices' && (
         <PegolottiInvoicePreview
           invoice={selectedInvoice ? preview : null}
-          title={selectedInvoice ? formatPegolottiInvoiceTitle(selectedInvoice) : 'Facture PDF'}
+          title={
+            selectedInvoice
+              ? formatPegolottiInvoiceTitle(selectedInvoice)
+              : t('pegolotti.suppliers.2063a399ddc0', 'Invoice PDF')
+          }
           api={api}
           onClose={invoiceOpening.closeInvoicePreview}
           onRestoreFocus={invoiceOpening.restoreInvoiceFocus}
@@ -165,8 +171,11 @@ function SupplierRecordsCard({
             onClick={() => setShowAll((expanded) => !expanded)}
           >
             {showAll
-              ? 'Afficher moins'
-              : `Afficher ${availableCount} ${result.kind === 'invoices' ? 'factures' : 'prix'}`}
+              ? t('pegolotti.suppliers.56135d6b6c7a', 'Show less')
+              : t('pegolotti.suppliers.ca087c517fad', 'Show {{value0}} {{value1}}', {
+                  value0: availableCount,
+                  value1: result.kind === 'invoices' ? 'factures' : 'prix'
+                })}
           </Button>
         )}
         {(result.total > 0 || hasManualImport) && (
@@ -182,10 +191,10 @@ function SupplierRecordsCard({
             }
           >
             {hasManualImport && result.total === 0
-              ? 'Importer les PDF dans Factures'
+              ? t('pegolotti.suppliers.48889fe28bfc', 'Import PDFs into Invoices')
               : result.kind === 'invoices'
-                ? 'Ouvrir Factures'
-                : 'Ouvrir Suivi des prix'}
+                ? t('pegolotti.suppliers.9ced89e235e1', 'Open Invoices')
+                : t('pegolotti.suppliers.c78e0bccf7e1', 'Open Price Tracking')}
             <ArrowRight aria-hidden="true" />
           </Button>
         )}
@@ -199,6 +208,7 @@ function ProductCard({
 }: {
   result: Extract<PegolottiSupplierChatResult, { kind: 'catalogue-product' | 'store-product' }>
 }): React.JSX.Element {
+  const t = useTranslate()
   const owner = useNativeChatVisualOwner()
   const isCurrent = useAppStore(
     ({ activeOrcaProfileId, orcaProfileSwitching }) =>
@@ -234,7 +244,7 @@ function ProductCard({
               }
             }}
           >
-            Ouvrir la fiche <ArrowRight aria-hidden="true" />
+            {t('pegolotti.suppliers.4db15e13296a', 'Open sheet')} <ArrowRight aria-hidden="true" />
           </Button>
         )}
       </CardContent>

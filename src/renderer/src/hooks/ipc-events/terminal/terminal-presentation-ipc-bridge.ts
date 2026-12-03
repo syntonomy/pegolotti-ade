@@ -22,6 +22,7 @@ import {
   focusTerminalInitiatedTab,
   resolveTerminalPresentation
 } from './terminal-command-state'
+import { translate } from '@/i18n/i18n'
 
 export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
@@ -282,7 +283,10 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
           }
           window.api.ui.replyTerminalCreate({
             requestId,
-            error: err instanceof Error ? err.message : 'Terminal reveal failed'
+            error:
+              err instanceof Error
+                ? err.message
+                : translate('pegolotti.terminal.f1757a35f9af', 'Terminal reveal failed')
           })
         }
       }

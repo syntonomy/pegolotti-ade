@@ -1,3 +1,5 @@
+import { PegolottiStoreOfferCandidates } from './PegolottiStoreOfferCandidates'
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,8 +31,9 @@ import {
   type PegolottiStoreProposalKind,
   type PegolottiStoreProposalScope
 } from '../../../../shared/pegolotti-restaurant-store'
-import { formatPegolottiAmount } from './pegolotti-format'
+
 import { PegolottiStoreSelect, restaurantUnitLabels } from './PegolottiStoreSelect'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Api = Pick<NonNullable<Window['api']['pegolotti']>, 'restaurantStore' | 'catalogueProducts'>
 export type PegolottiStoreOfferPickerTarget =
@@ -72,6 +75,7 @@ export function PegolottiStoreOfferPicker({
   onClose: () => void
   onLinked: (updated: PegolottiStoreProductDetails) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const queryId = useId()
   const quantityId = useId()
   const usageId = useId()
@@ -139,35 +143,40 @@ export function PegolottiStoreOfferPicker({
     }
     setSaving(true)
     setError(null)
-    try {
-      if (noteOnly) {
-        onLinked(
-          await api.restaurantStore.setAlternativeComment(product.id, existing.id, usageComment)
-        )
-        return
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          if (noteOnly) {
+            onLinked(
+              await api.restaurantStore.setAlternativeComment(product.id, existing.id, usageComment)
+            )
+            return
+          }
+          onLinked(
+            await api.restaurantStore.linkOffer({
+              productId: product.id,
+              supplierId: selected.supplierId,
+              supplierProductId: selected.id,
+              kind: storeRelationshipLinkKind(relationship),
+              relationship,
+              quantityPerPack,
+              ...(relationship === 'alternative' && { usageComment }),
+              ...(initialQuantity != null && { expectedPackQuantity: initialQuantity }),
+              ...(proposal && { proposal })
+            })
+          )
+        } catch (error) {
+          setError(
+            error instanceof Error
+              ? error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
+              : 'Le lien n’a pas pu être enregistré.'
+          )
+        }
+      },
+      () => {
+        setSaving(false)
       }
-      onLinked(
-        await api.restaurantStore.linkOffer({
-          productId: product.id,
-          supplierId: selected.supplierId,
-          supplierProductId: selected.id,
-          kind: storeRelationshipLinkKind(relationship),
-          relationship,
-          quantityPerPack,
-          ...(relationship === 'alternative' && { usageComment }),
-          ...(initialQuantity != null && { expectedPackQuantity: initialQuantity }),
-          ...(proposal && { proposal })
-        })
-      )
-    } catch (error) {
-      setError(
-        error instanceof Error
-          ? error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-          : 'Le lien n’a pas pu être enregistré.'
-      )
-    } finally {
-      setSaving(false)
-    }
+    )
   }
 
   function updateSearch(nextQuery: string, nextOffset: number): void {
@@ -205,22 +214,22 @@ export function PegolottiStoreOfferPicker({
         <DialogHeader>
           <DialogTitle>
             {noteOnly
-              ? 'Modifier les conditions d’utilisation'
+              ? t('pegolotti.desktop.df818899330a', 'Edit terms of use')
               : existing
-                ? 'Modifier le lien'
-                : 'Lier une référence fournisseur'}
+                ? t('pegolotti.desktop.1f107e6fc793', 'Edit link')
+                : t('pegolotti.desktop.e20202fa9002', 'Link a supplier reference')}
           </DialogTitle>
           <DialogDescription>{product.name}</DialogDescription>
         </DialogHeader>
         {!existing && !candidate && !supplierId && (
           <p role="status" className="text-sm text-muted-foreground">
-            Ajoute un fournisseur pour rechercher une référence.
+            {t('pegolotti.desktop.dec8e86308f5', 'Add a supplier to search for a reference.')}
           </p>
         )}
         {!existing && !candidate && supplierId && (
           <>
             <PegolottiStoreSelect
-              label="Fournisseur"
+              label={t('pegolotti.desktop.050d1ea9ea33', 'Supplier')}
               value={supplierId}
               choices={suppliers}
               onChange={(id) => {
@@ -239,7 +248,9 @@ export function PegolottiStoreOfferPicker({
                 updateSearch(draft.trim(), 0)
               }}
             >
-              <Label htmlFor={queryId}>Produit ou référence</Label>
+              <Label htmlFor={queryId}>
+                {t('pegolotti.desktop.debf06db4ae4', 'Product or reference')}
+              </Label>
               <div className="flex gap-2">
                 <Input
                   id={queryId}
@@ -248,76 +259,29 @@ export function PegolottiStoreOfferPicker({
                   onChange={(event) => setDraft(event.target.value)}
                 />
                 <Button type="submit" variant="outline">
-                  Chercher
+                  {t('pegolotti.desktop.f2624c61d69a', 'Search')}
                 </Button>
               </div>
             </form>
             {results ? (
-              <>
-                <ul className="scrollbar-sleek max-h-48 divide-y divide-border overflow-y-auto rounded-md border border-border">
-                  {results.products.map((candidate) => (
-                    <li key={candidate.id}>
-                      <Button
-                        variant="ghost"
-                        className="h-auto w-full justify-start px-3 py-2 text-start whitespace-normal aria-pressed:bg-primary/10"
-                        aria-pressed={candidate.id === selected?.id}
-                        onClick={() => {
-                          if (candidate.id !== selected?.id) {
-                            setQuantity('')
-                          }
-                          setSelected(candidate)
-                        }}
-                      >
-                        <span className="min-w-0">
-                          <span className="block">{candidate.name}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {[
-                              candidate.reference,
-                              candidate.packaging,
-                              candidate.amountCents == null
-                                ? null
-                                : formatPegolottiAmount(candidate.amountCents)
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        </span>
-                      </Button>
-                    </li>
-                  ))}
-                  {results.products.length === 0 && (
-                    <li className="p-3 text-sm text-muted-foreground">
-                      Aucune référence dans le catalogue local.
-                    </li>
-                  )}
-                </ul>
-                {results.total > pageSize && (
-                  <div className="flex justify-between gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={offset === 0}
-                      onClick={() => updateSearch(query, offset - pageSize)}
-                    >
-                      Précédent
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={offset + pageSize >= results.total}
-                      onClick={() => updateSearch(query, offset + pageSize)}
-                    >
-                      Suivant
-                    </Button>
-                  </div>
-                )}
-              </>
+              <PegolottiStoreOfferCandidates
+                products={results.products}
+                total={results.total}
+                selectedId={selected?.id}
+                offset={offset}
+                pageSize={pageSize}
+                onSelect={(candidate) => {
+                  if (candidate.id !== selected?.id) {
+                    setQuantity('')
+                  }
+                  setSelected(candidate)
+                }}
+                onPage={(next) => updateSearch(query, next)}
+              />
             ) : (
               !error && (
                 <p className="text-sm text-muted-foreground" role="status">
-                  Recherche dans le catalogue…
+                  {t('pegolotti.desktop.6ef25a9f4c06', 'Searching catalogue…')}
                 </p>
               )
             )}
@@ -342,19 +306,23 @@ export function PegolottiStoreOfferPicker({
         {!noteOnly && (
           <>
             <PegolottiStoreSelect
-              label="Type de lien"
+              label={t('pegolotti.desktop.96d6536895e4', 'Link type')}
               value={relationship}
               choices={kinds}
               onChange={setRelationship}
             />
             {relationship === 'autre_conditionnement' && (
               <p className="text-xs text-muted-foreground">
-                Le produit est le même. Le contenu du colis change.
+                {t(
+                  'pegolotti.desktop.9573d5d5d741',
+                  'The product is the same. The package contents change.'
+                )}
               </p>
             )}
             <div className="space-y-1.5">
               <Label htmlFor={quantityId}>
-                Quantité par colis en {restaurantUnitLabels[product.unit]}
+                {t('pegolotti.desktop.eca578ca092b', 'Quantity per package in')}{' '}
+                {restaurantUnitLabels[product.unit]}
               </Label>
               <Input
                 id={quantityId}
@@ -367,9 +335,12 @@ export function PegolottiStoreOfferPicker({
               <p id={`${quantityId}-hint`} className="text-xs text-muted-foreground">
                 {invalidQuantity
                   ? product.unit === 'piece'
-                    ? 'Entre un nombre entier positif.'
-                    : 'Entre un nombre positif.'
-                  : 'Laisse vide si la quantité dans ton unité est inconnue.'}
+                    ? t('pegolotti.desktop.9a072e70e310', 'Enter a positive whole number.')
+                    : t('pegolotti.desktop.c3dd466105dd', 'Enter a positive number.')
+                  : t(
+                      'pegolotti.desktop.2cd4f1ba460c',
+                      'Leave empty if the quantity in your unit is unknown.'
+                    )}
               </p>
             </div>
           </>
@@ -377,13 +348,19 @@ export function PegolottiStoreOfferPicker({
         {relationship === 'alternative' && (
           <div className="space-y-1.5">
             <Label htmlFor={usageId}>
-              Conditions d’utilisation <span className="text-muted-foreground">(facultatif)</span>
+              {t('pegolotti.desktop.fb577a2b0ad0', 'Terms of use')}{' '}
+              <span className="text-muted-foreground">
+                {t('pegolotti.desktop.7d61d0ecb290', '(optional)')}
+              </span>
             </Label>
             <Textarea
               id={usageId}
               value={usageComment}
               maxLength={PEGOLOTTI_STORE_ALTERNATIVE_COMMENT_LIMIT}
-              placeholder="Par exemple, en cas de rupture ou en promotion"
+              placeholder={t(
+                'pegolotti.desktop.b67081763807',
+                'For example, when out of stock or on promotion'
+              )}
               disabled={saving}
               onChange={(event) => setUsageComment(event.target.value)}
             />
@@ -396,10 +373,12 @@ export function PegolottiStoreOfferPicker({
         )}
         <DialogFooter>
           <Button variant="ghost" disabled={saving} onClick={onClose}>
-            Annuler
+            {t('pegolotti.desktop.622a072ac9d9', 'Cancel')}
           </Button>
           <Button disabled={!canSave || saving} onClick={() => void save()}>
-            {noteOnly ? 'Enregistrer les conditions' : 'Enregistrer le lien'}
+            {noteOnly
+              ? t('pegolotti.desktop.5bd5832d5864', 'Save terms')
+              : t('pegolotti.desktop.aa8c1493255b', 'Save link')}
           </Button>
         </DialogFooter>
       </DialogContent>

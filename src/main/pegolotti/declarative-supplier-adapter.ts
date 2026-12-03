@@ -1,3 +1,4 @@
+import { collectDeclarativeSupplierDocuments } from './declarative-supplier-documents'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
@@ -5,8 +6,7 @@ import { pegolottiCartChangeSchema } from '../../shared/pegolotti-cart-schema'
 import type {
   SupplierAdapter,
   SupplierCataloguePage,
-  SupplierCollectionContext,
-  SupplierDocumentOperation
+  SupplierCollectionContext
 } from './supplier-adapter'
 import { SupplierLoginRequired } from './supplier-adapter'
 import {
@@ -14,7 +14,6 @@ import {
   declarativeCart,
   declarativeCatalogue,
   declarativeDispatchOffer,
-  declarativeOrders,
   declarativeSupplierFingerprint,
   declarativeSupplierProductUrl
 } from './declarative-supplier-payloads'
@@ -29,15 +28,11 @@ import {
   requireSupplierResponse
 } from './declarative-supplier-response'
 import { connectorCartWrite } from './declarative-supplier-cart-write'
-import { readDeclarativeSupplierInvoices } from './declarative-supplier-invoice-downloads'
 import type { DeclarativeSupplierSession } from './declarative-supplier-session'
 import { collectDeclarativePromotions } from './declarative-supplier-promotions'
 import { resolveCurrentDeclarativeOffer } from './declarative-supplier-dispatch-offer'
 import { resolveSupplierStockEvidence } from './supplier-stock-evidence'
-import {
-  collectPrestaShopDocuments,
-  readPrestaShopProtectedPage
-} from './prestashop-supplier-documents'
+import { readPrestaShopProtectedPage } from './prestashop-supplier-documents'
 import { createPrestaShopCart, withPrestaShopCartProductId } from './prestashop-cart'
 import {
   hasPrestaShopCategoryCatalogue,
@@ -140,58 +135,8 @@ export function createDeclarativeSupplierAdapter(
     return { ...cart, supplierId: id }
   }
 
-  async function collectDocuments(_revision: number, context: SupplierCollectionContext) {
-    const { accountKey, documentOperation, reportReadFailure } = context
-    if (!accountKey) {
-      throw new SupplierLoginRequired('Connecte ce fournisseur avant le premier relevé.')
-    }
-    const reportFailure =
-      (operation: SupplierDocumentOperation) =>
-      (error: unknown): never => {
-        reportReadFailure?.(operation, error)
-        throw error
-      }
-    await requireAccount(accountKey)
-    if (manifest.prestashopDocuments) {
-      const documents = await collectPrestaShopDocuments(
-        id,
-        manifest,
-        (path, accept) => transport.read(path, accept),
-        accountKey,
-        _revision,
-        context
-      ).catch(reportFailure(documentOperation ?? 'orders'))
-      await requireAccount(accountKey)
-      return documents
-    }
-    const purchases =
-      orderSource === 'portal' && documentOperation !== 'invoice-list'
-        ? await readConnectorResponse(
-            transport,
-            manifest,
-            'orders',
-            routes.orders,
-            declarativeOrders
-          ).catch(reportFailure('orders'))
-        : undefined
-    const documents =
-      invoiceImport === 'portal' && documentOperation !== 'orders'
-        ? await readDeclarativeSupplierInvoices(id, manifest, transport, context).catch(
-            reportFailure('invoice-list')
-          )
-        : undefined
-    await requireAccount(accountKey)
-    return {
-      invoices: documents?.invoices ?? [],
-      orders: purchases?.orders.map((order) => ({
-        ...order,
-        currency: 'EUR' as const,
-        source: 'portal' as const,
-        sourceUrl: declarativeSupplierProductUrl(origin, order.sourceUrl) ?? undefined
-      })),
-      notice: documents?.incomplete ? 'Certaines factures restent à télécharger.' : undefined
-    }
-  }
+  const collectDocuments = (revision: number, context: SupplierCollectionContext) =>
+    collectDeclarativeSupplierDocuments(id, manifest, transport, revision, context, requireAccount)
 
   async function catalogue(
     accountKey: string,
@@ -319,7 +264,7 @@ export function createDeclarativeSupplierAdapter(
         assertPegolottiCartQuantity(before, expected)
         const quantities = expectedDeclarativeCartChange(before, change)
         const write = connectorCartWrite(manifest, change, before)
-        authorizeWrite?.()
+        await authorizeWrite?.()
         const response = await (write.encoding === 'form'
           ? transport.postCart?.(write.path, write.body)
           : transport.postJson(write.path, write.body))

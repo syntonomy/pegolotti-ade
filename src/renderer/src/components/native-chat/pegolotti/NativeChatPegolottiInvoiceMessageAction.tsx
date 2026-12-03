@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -17,6 +18,7 @@ import type {
 } from '../../../../../shared/pegolotti-invoice-chat-import'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatPegolottiInvoiceImportCard } from './NativeChatPegolottiInvoiceImportCard'
+import { useTranslate } from '@/i18n/use-translate'
 
 type PegolottiApi = NonNullable<Window['api']['pegolotti']>
 
@@ -82,6 +84,7 @@ function InvoiceMessageImport({
   message: InvoiceChatImportMessage
   api: PegolottiApi
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const mounted = useMountedRef()
   const inFlight = useRef(false)
   const [checking, setChecking] = useState(false)
@@ -110,36 +113,41 @@ function InvoiceMessageImport({
     inFlight.current = true
     setChecking(true)
     setUnavailable(false)
-    try {
-      const source = await resolve(message)
-      if (!current()) {
-        return
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          const source = await resolve(message)
+          if (!current()) {
+            return
+          }
+          if (
+            !source ||
+            source.profileId !== message.profileId ||
+            source.workspaceId !== message.workspaceId ||
+            source.sessionId !== message.sessionId ||
+            source.expectedRevision !== message.expectedRevision ||
+            agentJournalSubmissionKey(source.clientMessageId) !== message.itemId
+          ) {
+            setUnavailable(true)
+            return
+          }
+          const targets = await actions.invoiceChatImportTargets(source)
+          if (current()) {
+            setPrepared({ source, targets })
+          }
+        } catch {
+          if (current()) {
+            setUnavailable(true)
+          }
+        }
+      },
+      () => {
+        inFlight.current = false
+        if (mounted.current) {
+          setChecking(false)
+        }
       }
-      if (
-        !source ||
-        source.profileId !== message.profileId ||
-        source.workspaceId !== message.workspaceId ||
-        source.sessionId !== message.sessionId ||
-        source.expectedRevision !== message.expectedRevision ||
-        agentJournalSubmissionKey(source.clientMessageId) !== message.itemId
-      ) {
-        setUnavailable(true)
-        return
-      }
-      const targets = await actions.invoiceChatImportTargets(source)
-      if (current()) {
-        setPrepared({ source, targets })
-      }
-    } catch {
-      if (current()) {
-        setUnavailable(true)
-      }
-    } finally {
-      inFlight.current = false
-      if (mounted.current) {
-        setChecking(false)
-      }
-    }
+    )
   }
 
   if (prepared) {
@@ -163,11 +171,14 @@ function InvoiceMessageImport({
         disabled={checking}
         onClick={() => void prepare()}
       >
-        Préparer l’import du PDF joint
+        {t('pegolotti.invoices.29c1d367683a', 'Prepare attached PDF import')}
       </Button>
       {unavailable && (
         <p className="text-xs text-chat-foreground-faint" role="status">
-          Aucun PDF joint n’a pu être vérifié pour ce message.
+          {t(
+            'pegolotti.invoices.b796371c9af8',
+            'No attached PDFs could be verified for this message.'
+          )}
         </p>
       )}
     </div>

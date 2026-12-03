@@ -27,10 +27,11 @@ import {
 } from './world/world-supplier-work'
 
 import {
-  pegolottiTrainingLessons as lessons,
+  getPegolottiTrainingLessons,
   type PegolottiTrainingLesson as Lesson
 } from './pegolotti-training-lessons'
 import { trainingSupplierConnection } from './pegolotti-training-collection'
+import { useTranslate } from '@/i18n/use-translate'
 
 type TrainingApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -50,6 +51,8 @@ export function PegolottiTraining({
   navigate: (route: Lesson['route']) => void
   api: TrainingApi
 }): React.JSX.Element {
+  const t = useTranslate()
+  const lessons = getPegolottiTrainingLessons(t)
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const switching = useAppStore((state) => state.orcaProfileSwitching)
   const [result, setResult] = useState<TrainingSnapshot>()
@@ -71,7 +74,7 @@ export function PegolottiTraining({
     let sequence = 0
     let refresh: ReturnType<typeof setTimeout> | undefined
     const load = () => {
-      const reading = ++sequence
+      const reading = (sequence += 1)
       void Promise.allSettled([
         api.metroInvoiceBackfill(),
         api.supplierRecords('training'),
@@ -95,10 +98,12 @@ export function PegolottiTraining({
     }
     load()
     const unsubscribe = api.onSupplierChange(() => {
-      refresh ??= setTimeout(() => {
-        refresh = undefined
-        load()
-      }, 250)
+      if (refresh == null) {
+        refresh = setTimeout(() => {
+          refresh = undefined
+          load()
+        }, 250)
+      }
     })
     const unsubscribeWork = subscribeToSupplierCollectionActivity(profileId, (value) => {
       setWork({ profileId, value: value ?? [] })
@@ -107,7 +112,7 @@ export function PegolottiTraining({
       setReview({ profileId, value })
     })
     return () => {
-      sequence++
+      sequence += 1
       clearTimeout(refresh)
       unsubscribe()
       unsubscribeWork()
@@ -306,12 +311,16 @@ export function PegolottiTraining({
 
   return (
     <PegolottiPage>
-      <PegolottiPageHeader title="Formation" icon={GraduationCap} />
+      <PegolottiPageHeader
+        title={t('pegolotti.desktop.70d5fb50cd01', 'Training')}
+        icon={GraduationCap}
+      />
       <PegolottiPageContent>
         <div className="grid gap-4 @3xl/pego:grid-cols-3">
           {lessons.map((lesson) => {
             const { id, icon: Icon, title } = lesson
-            const { note, steps = lesson.steps, action, open } = context(lesson)
+            const { note, steps: contextualSteps, action, open } = context(lesson)
+            const steps = contextualSteps ?? lesson.steps
             return (
               <Card key={id} className="gap-4 py-5">
                 <CardHeader className="gap-3 px-5">

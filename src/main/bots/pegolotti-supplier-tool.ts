@@ -5,7 +5,6 @@ import { pegolottiLiveSupplierIdSchema as supplierSchema } from '../../shared/pe
 import { PEGOLOTTI_MCP_NAME } from '../../shared/pegolotti-supplier-chat'
 import type { PegolottiService } from '../pegolotti'
 import type { PegolottiProductProposalActions } from '../startup/pegolotti-restaurant-proposal-actions'
-import type { SupplierOrderCatalogueCases } from '../pegolotti/supplier-order-catalogue-cases'
 import type { PegolottiAssistantViewToolInput } from '../../shared/pegolotti-assistant-view'
 import { registerPegolottiAssistantViewTool } from './pegolotti-assistant-view-tool'
 import {
@@ -80,7 +79,7 @@ type SupplierReadings = PegolottiSupplierDocumentReadings &
   PegolottiPriceViewReadings &
   SupplierCatalogueActionReadings & {
     commerce?: PegolottiCommerceReadings
-    orderCatalogueCases?: Pick<SupplierOrderCatalogueCases, 'read' | 'readEvidence'>
+    orderCatalogueCases?: Pick<PegolottiService['orderCatalogueCases'], 'read' | 'readEvidence'>
   }
 type Supplier = PegolottiLiveSupplierId
 type ReadAccess = (supplier: Supplier) => boolean

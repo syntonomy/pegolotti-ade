@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { pegolottiOrderDocumentId } from '../../shared/pegolotti-order-chat'
@@ -10,7 +11,7 @@ import { delegatePegolottiOrderReport } from '../pegolotti/pegolotti-order-deleg
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { prepareOrdersAssistant } from './pegolotti-assistant-provisioning'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 const orderReportInput = z.strictObject({
   supplierId: pegolottiLiveSupplierIdSchema,
@@ -18,8 +19,12 @@ const orderReportInput = z.strictObject({
 })
 const descriptor = {
   name: PEGOLOTTI_DELEGATE_ORDER_REPORT_TOOL,
-  description:
-    'Confie à l’Agent Commandes le suivi local des commandes d’un fournisseur ou la lecture d’une commande identifiée. Renvoie la tâche et son affectation. Le rapport arrive ensuite du spécialiste.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.orders.tool.5c6cebb727',
+      "Delegate local tracking of a supplier's orders or reading an identified order to the Order Agent. Return the task and its assignment. The specialist sends the report afterwards."
+    )
+  },
   inputSchema: z.toJSONSchema(orderReportInput)
 }
 

@@ -18,6 +18,7 @@ import {
 } from '../../../../shared/pegolotti-supplier-collection-activity'
 import type { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import { usePegolottiWebActivity } from './use-pegolotti-web-activity'
+import { useTranslate } from '@/i18n/use-translate'
 
 const number = new Intl.NumberFormat('fr-FR')
 type ActivityRecord = 'catalogue' | 'invoices' | 'orders'
@@ -45,6 +46,7 @@ function WebActivitySnapshot({
   live: boolean
   onOpenRecord?: OpenActivityRecord
 }) {
+  const t = useTranslate()
   const { metro, supplierWork, promotionResults, invoiceAnalysis, productReview } = data
   const products =
     productReview &&
@@ -70,7 +72,7 @@ function WebActivitySnapshot({
               className="min-h-11"
               onClick={() => onOpenRecord('invoices', 'metro')}
             >
-              Ouvrir les factures METRO
+              {t('pegolotti.web.b7b36feba4f8', 'Open METRO invoices')}
             </Button>
           )}
         </div>
@@ -86,12 +88,15 @@ function WebActivitySnapshot({
             {work.progress && (
               <p>
                 {number.format(work.progress.count)}
-                {work.progress.total !== null && ` sur ${number.format(work.progress.total)}`}
+                {work.progress.total !== null &&
+                  t('pegolotti.web.2b5d22d48eea', ' out of {{value0}}', {
+                    value0: number.format(work.progress.total)
+                  })}
                 {work.progress.unit === 'pdf'
-                  ? ' PDF enregistrés'
+                  ? t('pegolotti.web.3090d11fc01b', ' Saved PDFs')
                   : work.progress.count === 1
-                    ? ' référence parcourue'
-                    : ' références parcourues'}
+                    ? t('pegolotti.web.79e53cef7327', ' reference browsed')
+                    : t('pegolotti.web.66181c5c81cb', ' references browsed')}
               </p>
             )}
             {route && onOpenRecord && (
@@ -109,10 +114,13 @@ function WebActivitySnapshot({
       })}
       {invoiceAnalysis && (
         <section>
-          <h3 className="font-medium">Agent Factures · {invoiceAnalysis.supplierName}</h3>
+          <h3 className="font-medium">
+            {t('pegolotti.web.45a41adaa792', 'Invoice Agent ·')} {invoiceAnalysis.supplierName}
+          </h3>
           <p>
-            {number.format(invoiceAnalysis.completed)} sur {number.format(invoiceAnalysis.total)}{' '}
-            PDF analysés
+            {number.format(invoiceAnalysis.completed)} {t('pegolotti.web.d0d4c469f602', 'out of')}{' '}
+            {number.format(invoiceAnalysis.total)}{' '}
+            {t('pegolotti.web.a6ef1fb0fcdd', 'PDFs analyzed')}
           </p>
           {onOpenRecord && invoiceAnalysis.supplierId && (
             <Button
@@ -121,30 +129,37 @@ function WebActivitySnapshot({
               className="min-h-11 px-0"
               onClick={() => onOpenRecord('invoices', invoiceAnalysis.supplierId)}
             >
-              Ouvrir les factures de {invoiceAnalysis.supplierName}
+              {t('pegolotti.web.50e6388ec652', 'Open invoices for')} {invoiceAnalysis.supplierName}
             </Button>
           )}
         </section>
       )}
       {products && (
         <section>
-          <h3 className="font-medium">Agent Produits</h3>
+          <h3 className="font-medium">{t('pegolotti.web.5558f729fad7', 'Product Agent')}</h3>
           {products.discovered > 0 && (
             <p>
-              {number.format(products.concluded)} sur {number.format(products.discovered)} dossiers
-              conclus
+              {number.format(products.concluded)} {t('pegolotti.web.d0d4c469f602', 'out of')}{' '}
+              {number.format(products.discovered)}{' '}
+              {t('pegolotti.web.e55bbadc9cff', 'completed cases')}
             </p>
           )}
-          {products.incomplete > 0 && <p>{number.format(products.incomplete)} sans conclusion</p>}
+          {products.incomplete > 0 && (
+            <p>
+              {number.format(products.incomplete)} {t('pegolotti.web.1f88462be3f3', 'unresolved')}
+            </p>
+          )}
           {knownOrders !== null && knownOrders > 0 && (
             <p>
-              Commandes examinées · {number.format(products.ordersExamined)} sur{' '}
+              {t('pegolotti.web.17c20ff7852f', 'Reviewed orders ·')}{' '}
+              {number.format(products.ordersExamined)} {t('pegolotti.web.d0d4c469f602', 'out of')}{' '}
               {number.format(knownOrders)}
             </p>
           )}
           {products.ordersWaitingForCatalogue > 0 && (
             <p>
-              {number.format(products.ordersWaitingForCatalogue)} commandes attendent leur catalogue
+              {number.format(products.ordersWaitingForCatalogue)}{' '}
+              {t('pegolotti.web.b91d3d2e599c', 'orders are awaiting their catalogue')}
             </p>
           )}
           {onOpenRecord && (
@@ -154,14 +169,16 @@ function WebActivitySnapshot({
               className="min-h-11 px-0"
               onClick={() => onOpenRecord('orders')}
             >
-              Ouvrir les commandes
+              {t('pegolotti.web.be7073231d06', 'Open orders')}
             </Button>
           )}
         </section>
       )}
       {!!promotionResults?.length && (
         <section>
-          <h3 className="font-medium">Derniers relevés de promotions</h3>
+          <h3 className="font-medium">
+            {t('pegolotti.web.7782d43f938d', 'Latest promotion collections')}
+          </h3>
           <ul className="mt-1 divide-y divide-border">
             {promotionResults.map(({ supplierId, supplierName, check }) => (
               <li key={supplierId} className="py-2">
@@ -174,7 +191,7 @@ function WebActivitySnapshot({
                     className="min-h-11 px-0"
                     onClick={() => onOpenRecord('catalogue', supplierId)}
                   >
-                    Ouvrir le catalogue de {supplierName}
+                    {t('pegolotti.web.0bb3fa367302', 'Open catalogue for')} {supplierName}
                   </Button>
                 )}
               </li>
@@ -186,7 +203,7 @@ function WebActivitySnapshot({
         !supplierWork?.length &&
         !promotionResults?.length &&
         !invoiceAnalysis &&
-        !products && <p>Aucun traitement affiché pour le moment.</p>}
+        !products && <p>{t('pegolotti.web.f8c1cd081e7c', 'No processing shown yet.')}</p>}
     </div>
   )
 }
@@ -198,6 +215,7 @@ export function PegolottiWebActivityButton({
   client: WebRuntimeClient
   onOpenRecord?: OpenActivityRecord
 }) {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const { data, offline, live } = usePegolottiWebActivity(client, open)
 
@@ -205,23 +223,30 @@ export function PegolottiWebActivityButton({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="ghost" className="min-h-11 hover:bg-white/10 hover:text-white">
-          <Activity aria-hidden="true" /> Activité
+          <Activity aria-hidden="true" /> {t('pegolotti.web.4e2fa2387e69', 'Activity')}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[80dvh] overflow-y-auto" aria-describedby={undefined}>
+      <DialogContent scrollable className="max-h-[80dvh]" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>Activité du bureau</DialogTitle>
+          <DialogTitle>{t('pegolotti.web.ca829b40837a', 'Desktop activity')}</DialogTitle>
         </DialogHeader>
         {offline && (
           <p role="status">
             {data
-              ? 'Derniers chiffres reçus. Le bureau ne répond plus.'
-              : 'Le bureau ne répond plus.'}
+              ? t(
+                  'pegolotti.web.7aa5f578c1a8',
+                  'Last figures received. The desktop is no longer responding.'
+                )
+              : t('pegolotti.web.7777838986d7', 'The desktop is no longer responding.')}
           </p>
         )}
-        {!offline && data === undefined && <p role="status">Chargement des traitements…</p>}
+        {!offline && data === undefined && (
+          <p role="status">{t('pegolotti.web.6aee2c4ea812', 'Loading processing…')}</p>
+        )}
         {!offline && data === null && (
-          <p role="status">Le suivi d’activité est indisponible sur ce bureau.</p>
+          <p role="status">
+            {t('pegolotti.web.f8489157ca34', 'Activity tracking is unavailable on this desktop.')}
+          </p>
         )}
         {data && (
           <WebActivitySnapshot

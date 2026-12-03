@@ -13,7 +13,7 @@ import {
   type SupplierDocumentOperation
 } from './supplier-adapter'
 import type { SupplierConnections } from './supplier-connection'
-import type { SupplierStorage } from './supplier-storage'
+import type { SupplierStorage } from './database-worker/supplier-storage-client'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import {
   SupplierPortalHttpError,
@@ -23,7 +23,7 @@ import {
 import {
   supplierDocumentRecoveryWait,
   type SupplierDocumentRecoveryWait
-} from './supplier-document-recovery-state'
+} from './supplier-document-retry'
 
 export type SupplierInvoiceBackfillResult =
   | { kind: 'completed'; progress: NonNullable<SupplierCollection['invoiceBackfill']> }
@@ -58,7 +58,7 @@ export async function collectSupplierRun({
   runId?: string
   nextRun: () => string
   queueInvoiceAnalysis: (id: PegolottiSupplierId) => void
-  refreshStock?: (supplier: SupplierAdapter, accountKey: string) => void
+  refreshStock?: (supplier: SupplierAdapter, accountKey: string) => void | Promise<void>
   onSupplierChange?: (id: PegolottiSupplierId) => void
   report?: PegolottiLogReporter
 }): Promise<SupplierInvoiceBackfillResult | void> {
@@ -70,7 +70,7 @@ export async function collectSupplierRun({
   if (invoiceBackfill && (id !== 'metro' || documentOperation !== 'invoice-list')) {
     throw new Error('Le rattrapage accéléré est réservé aux factures METRO.')
   }
-  const revision = storage.beginRun(
+  const revision = await storage.beginRun(
     id,
     runId,
     trigger,
@@ -115,7 +115,7 @@ export async function collectSupplierRun({
   }
   try {
     const accountKey = invoiceBackfill
-      ? storage.metroInvoiceBackfill.boundAccount()
+      ? await storage.metroInvoiceBackfill.boundAccount()
       : documentOperation
         ? await connections.verifyAttachedAccount(supplier)
         : (verifiedAccount ?? (supplier.verifyAccount ? await connections.verify(supplier) : null))
@@ -137,12 +137,12 @@ export async function collectSupplierRun({
         !documentOperation && accountKey && isPegolottiLiveSupplierId(id)
           ? storage.catalogueProducts.sourceStatus(id, accountKey)
           : undefined,
-      ...storage.collectionReferences(supplier),
+      ...(await storage.collectionReferences(supplier)),
       reportCatalogueFailure: (error) => reportReadFailure('catalogue', error),
       reportReadFailure,
       deferredInvoiceFiles:
         id === 'metro' || isPegolottiConnectorId(id)
-          ? storage.invoiceDownloads.deferredFiles(id)
+          ? await storage.invoiceDownloads.deferredFiles(id)
           : undefined,
       downloadInvoice: async (request, documentId) => {
         try {
@@ -179,7 +179,7 @@ export async function collectSupplierRun({
         'La lecture des documents reste en attente d’une connexion autorisée.'
       )
     }
-    storage.completeRun(
+    await storage.completeRun(
       id,
       runId,
       revision,
@@ -196,7 +196,7 @@ export async function collectSupplierRun({
     }
     if (trigger === 'scheduled' && !documentOperation && !firstOnly && accountKey) {
       try {
-        refreshStock?.(supplier, accountKey)
+        await refreshStock?.(supplier, accountKey)
       } catch (error) {
         reportReadFailure('catalogue', error)
       }
@@ -224,7 +224,7 @@ export async function collectSupplierRun({
     } else if (documentRecovery && diagnostic.code === 'portal-access-denied') {
       connections.set(id, 'failed', message)
     }
-    storage.failRun(
+    await storage.failRun(
       id,
       runId,
       needsLogin ? 'needs_login' : 'failed',

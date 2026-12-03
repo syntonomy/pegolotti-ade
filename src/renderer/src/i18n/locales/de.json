@@ -1101,7 +1101,6 @@
     "showStatusBar": "Statusleiste anzeigen",
     "showTasksButton": "Schaltfläche „Aufgaben“ anzeigen",
     "showAutomationsButton": "Schaltfläche „Automatisierungen“ anzeigen",
-    "showMobileButton": "Schaltfläche „Orca Mobile“ anzeigen",
     "showTitlebarAppName": "App-Namen in der Titelleiste anzeigen",
     "view": "Ansicht",
     "reload": "Neu laden",
@@ -1116,16 +1115,10 @@
     "paste": "Einfügen",
     "copy": "Kopieren",
     "selectAll": "Alles auswählen",
-    "quitAndStopAllSessions": "Vollständig beenden…",
-    "quitAndStopAllSessionsTooltip": "Beendet auch alle Terminal-Sitzungen einschließlich laufender Agenten. Beim einfachen Beenden laufen sie weiter, sodass Orca beim nächsten Start die Verbindung wiederherstellt."
+    "quitAndStopAllSessions": "Vollständig beenden…"
   },
   "tray": {
-    "openOrca": "Orca öffnen",
     "quit": "Beenden",
-    "minimizeNotice": {
-      "body": "Orca läuft weiterhin im Infobereich"
-    },
-    "activityWaiting": "Orca - Ausstehende Aktivität",
     "activityWaitingSuffix": "ausstehende Aktivität"
   },
   "worktreeJumpPalette": {
@@ -1236,7 +1229,6 @@
         "cb4d287238": "Servername",
         "3affe7de3a": "Eine Kopplungs-URL von einem Orca-Server einfügen, den dieser Browser erreichen kann.",
         "e3bcd082ac": "Mit Orca verbinden",
-        "mobileScopeRejected": "Dieser QR-Code gewährt eingeschränkten (mobilen) Zugriff. Für die vollständige Web-App den Browser-Zugriffslink unter Einstellungen → Laufzeitumgebungen → Diesen Orca-Server freigeben → Neuer Link öffnen.",
         "replaceSavedServer": "Dieser Link verbindet mit einem anderen Server als „{{name}}“ ({{endpoint}}). Verbinde dich nur, wenn du dem Endpunkt unten vertraust.",
         "keepSavedServer": "Gespeicherten Server behalten"
       },
@@ -2141,7 +2133,6 @@
         "linearTitle": "Linear",
         "linearDescription": "Funktionsweise von Linear in Orca, Einrichtungscheckliste, Agenten-Skill und Beispiel-Prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Experimentelle Orca-Plugins installieren und verwalten.",
         "tasksDescription": "Anbieter verbinden, den Linear-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
         "artifactsTitle": "Artefakte",
         "artifactsDescription": "HTML- und Markdown-Dateien mit dem Team teilen und ihre öffentlichen Links verwalten.",
@@ -6374,7 +6365,6 @@
           "selectedProjects_other": "{{count}} Projekte"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "Orca neu starten",
           "29c56f30ee": "Nach Updates suchen",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
@@ -6384,8 +6374,6 @@
           "4cf5b868d7": "Feedback senden",
           "a428c25998": "Einstellungen",
           "2991a0106c": "Hilfe",
-          "4e8f5710d3": "Orca konnte nicht neu gestartet werden.",
-          "5161eef55d": "Orca wird neu gestartet…",
           "f8a2c91d4e": "Meilensteine",
           "b7e4d2a19c": "Einstieg",
           "c4f8e1b72a": "X"
@@ -7510,14 +7498,10 @@
           "3d245ef7d9": "Codex meldet, dass diese Anmeldung nicht mehr aktuell ist",
           "589eba1eee": "Erneute Authentifizierung nötig",
           "e74831fb6b": "Aktiv",
-          "b4c9450319": "Keine verwalteten Codex-Konten für {{value0}}. Orca verwendet die systemweite Standardanmeldung für Codex dieser Umgebung, bis hier ein Konto hinzugefügt wird.",
           "93c47b333a": "Anmeldung erforderlich",
           "f2a265f8c7": "Systemstandard",
           "c0a52abfc5": "Konten für {{value0}} werden angezeigt. Neue Konten werden dort hinzugefügt.",
           "94d351af4a": "Konten",
-          "d0d53b7eb0": "Verwalten, welches Codex-Konto Orca zum Abrufen aktueller Ratenlimits verwendet.",
-          "340d6f7a85": "Jedes Konto behält seinen eigenen lokalen Anmeldekontext in Orca. Die Authentifizierungsdaten des Kontos bleiben auf diesem Gerät.",
-          "cedfab35ab": "Optional. Orca kann die reguläre Codex-Anmeldung verwenden; Konten nur hinzufügen, wenn ein schneller Wechsel in Orca gewünscht ist.",
           "ef91cfa06b": "Codex",
           "3fe7862418": "Keine verwalteten Claude-Konten für {{value0}}. Orca verwendet die systemweite Standardanmeldung für Claude dieser Umgebung, bis hier ein Konto hinzugefügt wird.",
           "fcc4093fc1": "Aktuelle Codex-Anmeldung für {{value0}} verwenden.",
@@ -7581,7 +7565,6 @@
           "codexSystemDefaultNeedsSignIn": "Keine Codex-Anmeldung für {{value0}} gefunden.",
           "codexConfigSyncMissingSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} fehlt. Diese Datei wiederherstellen, um die Synchronisierung fortzusetzen.",
           "codexConfigSyncBlankSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} leer ist. Das ist normal, solange der Download eines synchronisierten Ordners noch läuft.",
-          "codexConfigSyncManagedHomeUnavailable": "Orca konnte die Codex-Dateien dieses Kontos gerade nicht lesen, daher werden die Einstellungen möglicherweise nicht synchronisiert. Dies behebt sich meist von selbst — ein Antiviren- oder Sicherungsprogramm sperrt die Dateien kurzzeitig.",
           "codexConfigSyncUnreadableSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} nicht gelesen werden konnte. Die Berechtigungen dieser Datei prüfen.",
           "codexLoginLinkPending": "Codex hat diesen Anmeldelink im Browser geöffnet. Den Link kopieren, um die Anmeldung anderswo abzuschließen — in einem privaten Fenster oder einem anderen Profil.",
           "codexLoginLinkCopied": "Kopiert",
@@ -7701,7 +7684,6 @@
         "AppearancePane": {
           "b707773a0d": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden.",
           "0cd9b8228f": "Das im Dock und im Fensterwechsler angezeigte App-Symbol auswählen.",
-          "61d842eca0": "Die Verknüpfung zu Orca Mobile in der Seitenleiste anzeigen. Sie bleibt über den Werkzeugkasten verfügbar.",
           "dc29f3cc0d": "Seitenleiste",
           "ef89200c1f": "außerhalb eines Terminal-Bereichs.",
           "fd89b5487c": "Hell",
@@ -7735,7 +7717,6 @@
           "3a5d06686d": "Statusleiste",
           "7be0027489": "Schaltfläche „Automatisierungen“ anzeigen",
           "8063dd3b6b": "App-Name in der Titelleiste",
-          "d2b4ddbea0": "Schaltfläche „Orca Mobile“ anzeigen",
           "657a7230a2": "IDE-Schriftart",
           "95a5581f66": "Beim Schließen in den Infobereich minimieren",
           "e90c5d745a": "Fenster und Seitenleiste"
@@ -8983,7 +8964,6 @@
           "7118953f14": "Agenten die Steuerung beliebiger Apps auf dem Computer ermöglichen.",
           "475980f53d": "Mehrere Coding-Agenten über Orca koordinieren.",
           "00c3a7950d": "Orchestrierung",
-          "21f09426ea": "Optional. Orca nutzt vorhandene Anmeldungen bei Anbietern. Konten nur hinzufügen, wenn Orca beim Wechsel zwischen ihnen helfen soll.",
           "ec1ba547f7": "KI-Agenten verwalten, einen Standard festlegen und Befehle anpassen.",
           "8afa676615": "Agenten",
           "c7ad095d96": "Einstellungen werden geladen…",
@@ -12159,7 +12139,6 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Experimentelle Orca-Plugins installieren und verwalten.",
             "install": "Plugin installieren",
             "permissions": "Plugin-Berechtigungen",
             "logs": "Plugin-Protokolle",
@@ -18966,11 +18945,6 @@
         }
       },
       "plugins": {
-        "list": {
-          "PluginsSectionDescription": {
-            "openWith": "Öffnen mit (außer beim Tippen in einem Orca-Textfeld)"
-          }
-        },
         "pluginInstallCount": {
           "installs": "{{value0}} Installationen"
         },

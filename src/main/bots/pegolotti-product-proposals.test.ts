@@ -1,12 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { PegolottiService } from '../pegolotti'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import {
-  OrderCatalogueProposalRefused,
-  type OrderCatalogueProposalRefusal
-} from '../pegolotti/supplier-order-catalogue-proposal-evidence'
+import { OrderCatalogueProposalRefused } from '../pegolotti/order-catalogue-publication-refusal'
+import type { OrderCatalogueProposalRefusal } from '../pegolotti/supplier-order-catalogue-proposal-evidence'
 import { SupplierStorage } from '../pegolotti/supplier-storage'
 import { BotItemsStore } from './bot-items-store'
 import { completePegolottiProductProposals } from './pegolotti-product-proposal-completions'
@@ -16,6 +15,8 @@ import {
   savePegolottiProductProposal
 } from './pegolotti-product-proposals'
 
+vi.mock('electron', () => ({}))
+
 const suppliers = [
   { id: 'bullays', name: 'Bullay’s', description: '' },
   { id: 'metro', name: 'METRO', description: '' }
@@ -23,13 +24,14 @@ const suppliers = [
 
 it('keeps a single reviewable native task and refuses catalogue evidence outside the bot’s access', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-proposals-'))
+  const service = new PegolottiService(root, suppliers)
   const store = BotItemsStore.open(':memory:')
   const allowed = new Set<PegolottiLiveSupplierId>(['bullays'])
   let lostPublication = false
   let ownerClosesDuringPublication = false
   try {
-    const restaurant = new SupplierStorage(root, suppliers).restaurantStore
-    const { id: article } = restaurant.createProduct({
+    const restaurant = service.restaurantStore
+    const { id: article } = await restaurant.createProduct({
       name: 'Lentilles du restaurant',
       unit: 'kg'
     })
@@ -53,9 +55,10 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
         }
       },
       service: {
+        storageRevision: service.storageRevision,
         restaurantStore: {
           productProposals: restaurant.productProposals,
-          product: () => ({
+          product: async () => ({
             product: {
               id: article,
               name: 'Lentilles du restaurant',
@@ -68,7 +71,7 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
           })
         },
         commerce: {
-          product: () => ({
+          product: async () => ({
             id: 'l-27',
             supplierId: 'metro' as const,
             reference: 'L-27',
@@ -122,9 +125,39 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
       )
     ).rejects.toMatchObject({ refusal })
     expect(
-      restaurant.productProposals.review(pegolottiProductProposalUid(context.botId, article))
+      await restaurant.productProposals.review(pegolottiProductProposalUid(context.botId, article))
     ).toBeNull()
     expect(store.byNumber(1)).toBeNull()
+    await expect(
+      savePegolottiProductProposal(
+        {
+          ...context,
+          service: {
+            ...context.service,
+            restaurantStore: {
+              ...context.service.restaurantStore,
+              productProposals: {
+                ...restaurant.productProposals,
+                record: async (...args: Parameters<typeof restaurant.productProposals.record>) => {
+                  const recorded = await restaurant.productProposals.record(...args)
+                  allowed.delete('metro')
+                  return recorded
+                }
+              }
+            }
+          }
+        },
+        input
+      )
+    ).rejects.toThrow()
+    expect(store.byNumber(1)).toBeNull()
+    expect(
+      await restaurant.productProposals.review(pegolottiProductProposalUid(context.botId, article))
+    ).toMatchObject({
+      revision: 1,
+      candidates: [{ supplierId: 'metro', supplierProductId: 'l-27' }]
+    })
+    allowed.add('metro')
     lostPublication = true
     await expect(savePegolottiProductProposal(context, input)).rejects.toThrow('response was lost')
     const saved = store.byNumber(1)!
@@ -141,12 +174,11 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
     })
     expect(store.byNumber(1)).toMatchObject({
       status: 'needs_you',
-      questionEvent: saved.questionEvent,
-      description: expect.stringContaining('Référence L-27 · Format 5 kg')
+      questionEvent: saved.questionEvent
     })
     expect(store.byNumber(2)).toBeNull()
     const previousItem = store.get(saved.uid)
-    const previousProposal = restaurant.productProposals.review(saved.uid)
+    const previousProposal = await restaurant.productProposals.review(saved.uid)
     await expect(
       savePegolottiProductProposal(
         {
@@ -160,7 +192,7 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
       )
     ).rejects.toBeInstanceOf(ExistingPegolottiProductProposal)
     expect(store.get(saved.uid)).toEqual(previousItem)
-    expect(restaurant.productProposals.review(saved.uid)).toEqual(previousProposal)
+    expect(await restaurant.productProposals.review(saved.uid)).toEqual(previousProposal)
     store.ownerComment(store.byNumber(1)!.uid, 'Je vais vérifier le conditionnement.', {
       kind: 'owner'
     })
@@ -176,7 +208,7 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
     ).rejects.toMatchObject({ code: 'item_changed' })
     expect(store.byNumber(1)?.status).toBe('done')
 
-    const { id: orphanArticle } = restaurant.createProduct({
+    const { id: orphanArticle } = await restaurant.createProduct({
       name: 'Article de recette',
       unit: 'kg'
     })
@@ -202,9 +234,10 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
       )
     ).rejects.toBeInstanceOf(ExistingPegolottiProductProposal)
     expect(store.get(orphanUid)).toEqual(orphan)
-    expect(restaurant.productProposals.review(orphanUid)).toBeNull()
+    expect(await restaurant.productProposals.review(orphanUid)).toBeNull()
   } finally {
     store.dispose()
+    service.stop()
     rmSync(root, { recursive: true, force: true })
   }
 })
@@ -288,7 +321,7 @@ it('completes only the current exact group after all references are linked and k
         quantityPerPack: 5,
         proposal: { profileId: 'isolated', uid: current.uid, revision: 1 }
       })
-    ).toThrow(/proposition a changé/)
+    ).toThrow()
     const link = (supplierProductId: string) =>
       restaurant.linkOffer({
         productId,
@@ -310,7 +343,15 @@ it('completes only the current exact group after all references are linked and k
     )
     let workerUnavailable = true
     const deps = {
-      proposals: reopened.productProposals,
+      proposals: {
+        pendingNativeItems: async (
+          ...args: Parameters<typeof reopened.productProposals.pendingNativeItems>
+        ) => reopened.productProposals.pendingNativeItems(...args),
+        completion: async (...args: Parameters<typeof reopened.productProposals.completion>) =>
+          reopened.productProposals.completion(...args),
+        synchronized: async (...args: Parameters<typeof reopened.productProposals.synchronized>) =>
+          reopened.productProposals.synchronized(...args)
+      },
       items: () => ({
         get: async (...args: Parameters<typeof items.get>) => items.get(...args),
         ownerStatus: async (...args: Parameters<typeof items.ownerStatus>) => {

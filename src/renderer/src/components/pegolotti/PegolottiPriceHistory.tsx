@@ -17,6 +17,7 @@ import {
   formatPegolottiPriceUnit,
   formatPegolottiUnitPrice
 } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 function priceSeriesQuery(price: PegolottiHistoricalPriceMovement): PegolottiPriceSeriesQuery {
   if ('anchor' in price) {
@@ -35,6 +36,7 @@ function formatPriceTick(micros: number, range: number): string {
 }
 
 function PriceHistoryCurve({ points }: { points: readonly PegolottiPriceSeriesPoint[] }) {
+  const t = useTranslate()
   return (
     <PegolottiHistoryCurve
       points={points.map(({ amountMicros, observedAt, selected }) => ({
@@ -42,7 +44,7 @@ function PriceHistoryCurve({ points }: { points: readonly PegolottiPriceSeriesPo
         observedAt,
         selected
       }))}
-      label="Courbe d’évolution du prix"
+      label={t('pegolotti.prices.0c511ef74651', 'Price history chart')}
       formatTick={formatPriceTick}
       minimumPadding={10_000}
       minimum={0}
@@ -63,6 +65,7 @@ export function PegolottiPriceHistory({
   onClose: () => void
   onRestoreFocus: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [points, setPoints] = useState<PegolottiPriceSeriesPoint[] | null>()
   const [retry, setRetry] = useState(0)
   useEffect(() => {
@@ -113,7 +116,10 @@ export function PegolottiPriceHistory({
           {[reference, details].filter(Boolean).join(' · ')}
         </DialogDescription>
       </DialogHeader>
-      <section className="space-y-2" aria-label="Relevé sélectionné">
+      <section
+        className="space-y-2"
+        aria-label={t('pegolotti.prices.9718dae5df38', 'Selected collection')}
+      >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="text-xl font-semibold tabular-nums">{formatPegolottiUnitPrice(amount)}</p>
           <PriceMovement price={price} />
@@ -125,7 +131,7 @@ export function PegolottiPriceHistory({
       {points === null ? (
         <div className="space-y-2 text-sm">
           <p role="alert" className="text-destructive">
-            L’historique des prix n’a pas pu être chargé.
+            {t('pegolotti.prices.3a63015ba79e', 'Price history could not be loaded.')}
           </p>
           <Button
             variant="outline"
@@ -135,42 +141,46 @@ export function PegolottiPriceHistory({
               setRetry((attempt) => attempt + 1)
             }}
           >
-            Réessayer
+            {t('pegolotti.prices.d2b5e892d57e', 'Retry')}
           </Button>
         </div>
       ) : points === undefined ? (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoadingSpinner className="size-4" /> Chargement de l’historique…
+          <LoadingSpinner className="size-4" />{' '}
+          {t('pegolotti.prices.8d869ddb59a6', 'Loading history…')}
         </p>
       ) : (
         <>
           <section className="rounded-xl border border-border bg-card">
             <h3 className="border-b border-border px-4 py-3 text-sm font-semibold">
-              Évolution du prix
+              {t('pegolotti.prices.cd672f778844', 'Price history')}
             </h3>
             {points.length > 1 ? (
               <PriceHistoryCurve points={points} />
             ) : (
               <p className="px-4 py-5 text-sm text-muted-foreground">
                 {points.length
-                  ? 'Un seul prix comparable est disponible.'
-                  : 'Aucun historique comparable pour ce relevé.'}
+                  ? t('pegolotti.prices.7056f1da3914', 'Only one comparable price is available.')
+                  : t(
+                      'pegolotti.prices.e596120a2232',
+                      'No comparable history for this collection.'
+                    )}
               </p>
             )}
           </section>
           {points.length > 0 && (
             <section className="overflow-hidden rounded-xl border border-border bg-card">
               <table
-                aria-label="Historique des prix"
+                aria-label={t('pegolotti.prices.9710a35069e6', 'Price history')}
                 className="w-full table-fixed text-left text-sm"
               >
                 <thead className="bg-muted text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" className="px-3 py-2 font-medium">
-                      Date
+                      {t('pegolotti.prices.8fbd84f71142', 'Date')}
                     </th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">
-                      Prix unitaire
+                      {t('pegolotti.prices.963f0ff8210f', 'Unit price')}
                     </th>
                   </tr>
                 </thead>
@@ -183,7 +193,7 @@ export function PegolottiPriceHistory({
                         </time>
                         {point.selected && (
                           <span className="block text-xs text-muted-foreground">
-                            Relevé sélectionné
+                            {t('pegolotti.prices.9718dae5df38', 'Selected collection')}
                           </span>
                         )}
                       </td>

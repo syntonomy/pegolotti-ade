@@ -1,3 +1,5 @@
+import { draftOf, editedProposal } from './new-bot-proposal-draft'
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import React, { useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { LayoutTemplate } from 'lucide-react'
@@ -43,43 +45,13 @@ import { useBotHostHas } from '@/lib/bot-host-status'
 import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
 import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
-import { NewBotProposalFields, type NewBotProposalDraft } from './NewBotProposalFields'
+import { NewBotProposalFields } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
 import { BotCreateButton } from './BotCreateButton'
 import { BARE_HEADING_CLASS, keyboardNavMarkerHandlers } from './new-bot-bare-fields'
 import { openBotTemplates } from './templates/bot-templates-open'
 
-type NewBotDraft = NewBotProposalDraft & { purpose: string }
-
 export type NewBotPresentation = 'pegolotti-simple' | 'pegolotti-expert'
-
-const draftOf = (proposal: BotProposal | undefined, purpose?: string): NewBotDraft => ({
-  purpose: proposal?.purpose ?? purpose ?? '',
-  watches: proposal?.watches,
-  does: proposal?.does,
-  reports: proposal?.reports
-})
-
-// An emptied field drops out of the new bot's SOUL.md.
-const trimmedDraft = (draft: NewBotProposalDraft): NewBotProposalDraft => ({
-  watches: draft.watches?.trim() || undefined,
-  does: draft.does?.trim() || undefined,
-  reports: draft.reports?.trim() || undefined
-})
-
-/** What the new bot is made from: the proposal as edited, or a typed purpose on its own. Either seeds
- *  SOUL.md; a cleared purpose keeps the proposal's, which its other lines need. */
-function editedProposal(
-  proposal: BotProposal | undefined,
-  draft: NewBotDraft,
-  name: string
-): BotProposal | null {
-  const purpose = draft.purpose.trim()
-  if (proposal) {
-    return { ...proposal, ...trimmedDraft(draft), name, purpose: purpose || proposal.purpose }
-  }
-  return purpose ? { name, purpose } : null
-}
 
 export function NewBotDialog({
   open,
@@ -194,42 +166,58 @@ export function NewBotDialog({
     }
     submitting.current = true
     setCreating(true)
-    let bot: Bot
-    try {
-      if (simple && pegolotti) {
-        bot = await pegolotti.createAssistant({
-          name: trimmedName,
-          instructions: draft.purpose.trim()
-        })
-        void refreshBotHost(bot.hostId).catch(() => {})
-      } else {
-        const made = editedProposal(proposal, draft, trimmedName)
-        const offerHere = hostId === (offerHostId ?? LOCAL_EXECUTION_HOST_ID)
-        bot = await createBot(hostId, {
-          ...(made
-            ? proposalCreateParams(
-                offerHere ? made : { ...made, worktrees: undefined },
-                agentSetup.setup.agent,
-                {
-                  templatePackages,
-                  skills: [...kept],
-                  fromOffer: offerHere ? fromOffer : undefined
-                }
-              )
-            : { name: trimmedName }),
-          ...agentSetup.setup,
-          avatar: picture.avatar,
-          avatarColor: picture.avatarColor,
-          ...(takingOver ? { takingOver } : {})
-        })
-        bot = await picture.saveUpload(bot)
+    const bot = await finishPegolottiAction(
+      async (): Promise<Bot | null> => {
+        let created: Bot
+        try {
+          if (simple && pegolotti) {
+            created = await pegolotti.createAssistant({
+              name: trimmedName,
+              instructions: draft.purpose.trim()
+            })
+            void refreshBotHost(created.hostId).catch(() => {})
+          } else {
+            const made = editedProposal(proposal, draft, trimmedName)
+            const offerHere = hostId === (offerHostId ?? LOCAL_EXECUTION_HOST_ID)
+            created = await createBot(hostId, {
+              ...(made
+                ? proposalCreateParams(
+                    offerHere ? made : { ...made, worktrees: undefined },
+                    agentSetup.setup.agent,
+                    {
+                      templatePackages,
+                      skills: [...kept],
+                      fromOffer: offerHere ? fromOffer : undefined
+                    }
+                  )
+                : { name: trimmedName }),
+              ...agentSetup.setup,
+              avatar: picture.avatar,
+              avatarColor: picture.avatarColor,
+              ...(takingOver ? { takingOver } : {})
+            })
+            created = await picture.saveUpload(created)
+          }
+          return created
+        } catch (error) {
+          setCreating(false)
+          toast.error(
+            simple
+              ? t(
+                  'pegolotti.assistants.7e59ee6d2bae',
+                  'The assistant could not be created. Try again.'
+                )
+              : botErrorMessage(error)
+          )
+          return null
+        }
+      },
+      () => {
+        submitting.current = false
       }
-    } catch (error) {
-      setCreating(false)
-      toast.error(simple ? 'L’assistant n’a pas pu être créé. Réessayez.' : botErrorMessage(error))
+    )
+    if (!bot) {
       return
-    } finally {
-      submitting.current = false
     }
     // Closes once the bot exists, as a new workspace's composer does; its page opens next and shows
     // its agent starting.
@@ -274,12 +262,14 @@ export function NewBotDialog({
       >
         <DialogHeader className={simple ? 'border-b border-border pb-4' : 'sm:text-center'}>
           <DialogTitle>
-            {presentation ? 'Créer un assistant' : t('bots.new.title', 'New bot')}
+            {presentation
+              ? t('pegolotti.assistants.89715570ab64', 'Create an assistant')
+              : t('bots.new.title', 'New bot')}
           </DialogTitle>
           <DialogDescription>
             {origin ??
               (presentation
-                ? 'Donnez-lui un nom et décrivez sa mission.'
+                ? t('pegolotti.assistants.344604b4fb28', 'Give it a name and describe its task.')
                 : t(
                     'bots.new.description',
                     'Your AI teammate, with a name, memory and automations. It lives in a folder on one computer.'
@@ -324,19 +314,27 @@ export function NewBotDialog({
               />
             )}
             <div className={simple ? 'space-y-3' : 'space-y-1'}>
-              {simple && <Label htmlFor={assistantNameId}>Nom</Label>}
+              {simple && (
+                <Label htmlFor={assistantNameId}>
+                  {t('pegolotti.assistants.bd853372087a', 'Name')}
+                </Label>
+              )}
               <NameField
                 ref={nameRef}
                 id={assistantNameId}
                 className={simple ? undefined : BARE_HEADING_CLASS}
-                aria-label={presentation ? 'Nom' : t('bots.new.name', 'Name')}
+                aria-label={
+                  presentation
+                    ? t('pegolotti.assistants.bd853372087a', 'Name')
+                    : t('bots.new.name', 'Name')
+                }
                 autoComplete="off"
                 spellCheck={false}
                 value={name}
                 maxLength={BOT_NAME_MAX_LENGTH}
                 placeholder={
                   presentation
-                    ? 'Nommez votre assistant'
+                    ? t('pegolotti.assistants.b0a8a681962a', 'Name your assistant')
                     : t('bots.new.namePlaceholder', 'Name your bot')
                 }
                 onChange={(event) => setName(event.target.value)}
@@ -406,7 +404,9 @@ export function NewBotDialog({
               busy={creating}
               disabled={!canCreate}
             >
-              {presentation ? 'Créer l’assistant' : t('bots.new.createBot', 'Create bot')}
+              {presentation
+                ? t('pegolotti.assistants.af83ebb55152', 'Create assistant')
+                : t('bots.new.createBot', 'Create bot')}
             </BotCreateButton>
           </div>
         </form>

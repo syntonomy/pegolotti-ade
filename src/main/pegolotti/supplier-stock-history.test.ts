@@ -80,7 +80,7 @@ it('recovers the historic signed stock and stores exact live changes for the lin
     observedAt = '2025-01-04T07:00:00.000Z'
     await commerce.checkLiveOffer(supplierId, item.id, () => true)
 
-    expect(commerce.stockHistory(supplierId, item.id)).toEqual([
+    expect(await commerce.stockHistory(supplierId, item.id)).toEqual([
       {
         observedAt: '2025-01-01T07:00:00.000Z',
         lastSeenAt: '2025-01-01T07:00:00.000Z',
@@ -98,7 +98,7 @@ it('recovers the historic signed stock and stores exact live changes for the lin
     ])
     db.exec("UPDATE supplierAccounts SET accountKey = 'another-account'")
     initializeSupplierStockHistory(db)
-    expect(commerce.stockHistory(supplierId, item.id)).toEqual([])
+    expect(await commerce.stockHistory(supplierId, item.id)).toEqual([])
   } finally {
     db.close()
   }

@@ -27,6 +27,7 @@ import type {
   PullRequestGenerationFields
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
+import { translate } from '@/i18n/i18n'
 
 type ChecksPanelGenerationInput = Pick<
   ChecksPanelReviewState,
@@ -181,7 +182,12 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
               record,
               requestId,
               error:
-                error instanceof Error ? error.message : 'Failed to generate pull request details'
+                error instanceof Error
+                  ? error.message
+                  : translate(
+                      'pegolotti.reviews.65e85af91c82',
+                      'Failed to generate pull request details'
+                    )
             })
           )
         }
@@ -232,7 +238,13 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
         return {
           ...current,
           status: 'failed',
-          error: error instanceof Error ? error.message : 'Failed to stop pull request generation',
+          error:
+            error instanceof Error
+              ? error.message
+              : translate(
+                  'pegolotti.reviews.59ace281d198',
+                  'Failed to stop pull request generation'
+                ),
           hydrated: false
         }
       })

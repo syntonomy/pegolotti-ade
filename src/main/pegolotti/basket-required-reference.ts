@@ -1,9 +1,10 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import type { SupplierDatabaseRemote } from './database-worker/supplier-storage-client'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiBasketInput, PegolottiBasketNeed } from '../../shared/pegolotti-basket'
 import type { PegolottiBasketRequiredReference } from '../../shared/pegolotti-basket-draft-edit'
 import type { PegolottiStoreOfferLink } from '../../shared/pegolotti-restaurant-store'
 import { confirmedStorePackQuantity } from '../../shared/pegolotti-store-offer-packaging'
-import type { RestaurantStore } from './restaurant-store'
 
 export function sameBasketReference(
   left: PegolottiBasketRequiredReference | undefined,
@@ -19,15 +20,19 @@ export function matchesBasketPackQuantity(
   return preferred === undefined || (actual !== null && Math.abs(actual - preferred) < 1e-9)
 }
 
-export function pegolottiBasketSuppliers(
+export async function pegolottiBasketSuppliers(
   draft: PegolottiBasketInput,
   store: Pick<RestaurantStore, 'product'>
-): PegolottiLiveSupplierId[] {
-  const suppliers = draft.needs.flatMap((need) =>
-    eligibleBasketLinks(need, store.product(need.productId)?.offers ?? []).map(
-      ({ supplierId }) => supplierId
+): Promise<PegolottiLiveSupplierId[]> {
+  const suppliers = (
+    await Promise.all(
+      draft.needs.map(async (need) =>
+        eligibleBasketLinks(need, (await store.product(need.productId))?.offers ?? []).map(
+          ({ supplierId }) => supplierId
+        )
+      )
     )
-  )
+  ).flat()
   return [...new Set(suppliers)]
 }
 
@@ -59,3 +64,5 @@ export function eligibleBasketLinks(
     )
   })
 }
+
+type RestaurantStore = AwaitableDatabaseMethods<SupplierDatabaseRemote<'restaurantStore'>>

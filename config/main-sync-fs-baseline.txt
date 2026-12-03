@@ -199,7 +199,7 @@
 1 src/main/daemon/executable-host/linux/daemon-appimage-launch.ts
 3 src/main/daemon/executable-host/linux/daemon-host-image.ts
 2 src/main/daemon/executable-host/macos/macos-daemon-bundle.ts
-9 src/main/daemon/executable-host/windows/daemon-host-build-inventory.ts
+8 src/main/daemon/executable-host/windows/daemon-host-build-inventory.ts
 2 src/main/daemon/executable-host/windows/daemon-host-file-hash-cache.ts
 3 src/main/daemon/executable-host/windows/daemon-host-manifest.ts
 2 src/main/daemon/executable-host/windows/daemon-host-reclaim.ts
@@ -259,7 +259,6 @@
 3 src/main/git/worktrees/catalog/worktree-git-path.ts
 1 src/main/github/client/check/check-job-log-cache-retention-child.mjs
 6 src/main/google/google-credential-store.ts
-1 src/main/google/google-pdf-text-client.ts
 3 src/main/google/google-setup-runs.ts
 2 src/main/google/google-trigger-state.ts
 3 src/main/grok/grok-hook-backup-cleanup.ts
@@ -614,4 +613,3 @@
 2 src/shared/speech/native-recognizer/speech-recognizer-package.ts
 1 src/shared/terminal/pty/native-process/pty-process-ceiling-state.ts
 2 src/shared/web-client/bundled-web-client-manifest.ts
-3 src/shared/web-client/bundled-web-client-root.ts

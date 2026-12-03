@@ -76,7 +76,7 @@ async function productsWithPendingProposals(
   if (!runtime || !activeOrcaProfile) {
     return products
   }
-  const pending = service.restaurantStore.productProposals.pendingForProducts(
+  const pending = await service.restaurantStore.productProposals.pendingForProducts(
     products.map(({ id }) => id)
   )
   const items = pending.length
@@ -115,12 +115,12 @@ export function registerPegolottiRestaurantStoreIpc(
 ): void {
   ipcMain.handle(
     'pegolotti:restaurantStore:purchaseStatistics',
-    (event, period, scope: unknown) => {
+    async (event, period, scope: unknown) => {
       const { profileId, productId, supplierId } = purchaseProductScope.parse(scope)
       if (profileId !== state.activeOrcaProfile?.profile.id) {
         throw new Error('Ce profil Pegolotti n’est pas actif.')
       }
-      const { products } = fromMainWindow(event).restaurantStore.purchaseStatistics(
+      const { products } = await fromMainWindow(event).restaurantStore.purchaseStatistics(
         z.enum(PEGOLOTTI_PURCHASE_PERIODS).parse(period),
         productId,
         supplierId ? new Set([supplierId]) : undefined
@@ -141,19 +141,19 @@ export function registerPegolottiRestaurantStoreIpc(
       supplierId ? new Set([supplierId]) : undefined
     )
   })
-  ipcMain.handle('pegolotti:restaurantStore:listProducts', (event, query: unknown = '') => {
+  ipcMain.handle('pegolotti:restaurantStore:listProducts', async (event, query: unknown = '') => {
     const service = fromMainWindow(event)
-    const products = service.restaurantStore.listProducts(z.string().max(150).parse(query))
+    const products = await service.restaurantStore.listProducts(z.string().max(150).parse(query))
     return productsWithPendingProposals(service, products)
   })
-  ipcMain.handle('pegolotti:restaurantStore:product', (event, rawProductId: unknown) => {
+  ipcMain.handle('pegolotti:restaurantStore:product', async (event, rawProductId: unknown) => {
     const store = fromMainWindow(event).restaurantStore
     const productId = id.parse(rawProductId)
-    const details = store.product(productId)
+    const details = await store.product(productId)
     if (!details) {
       return null
     }
-    const proposalUids = store.productProposals.pendingForProduct(productId)
+    const proposalUids = await store.productProposals.pendingForProduct(productId)
     return proposalUids.length > 0 ? { ...details, proposalUids } : details
   })
   ipcMain.handle('pegolotti:restaurantStore:compareOffers', async (event, input: unknown) => {

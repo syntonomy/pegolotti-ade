@@ -95,22 +95,22 @@ it('rechecks a previously unmeasured METRO import once and stores the reported i
       () => adapter,
       async () => 'verified-account'
     )
-    expect(commerce.state(metro.id)).toMatchObject({
+    expect(await commerce.state(metro.id)).toMatchObject({
       status: 'partial',
       count: 1,
       importedCount: 1,
       expectedCount: null,
       inspectedCount: 0
     })
-    commerce.beginFirstImport(adapter, 'verified-account')
+    await commerce.beginFirstImport(adapter, 'verified-account')
     await vi.waitFor(() => expect(commerce.isBusy(metro.id)).toBe(false))
-    expect(commerce.state(metro.id)).toMatchObject({
+    expect(await commerce.state(metro.id)).toMatchObject({
       status: 'failed',
       count: 1,
       failureReason: 'rate-limited',
       retryAt: '2036-12-05T13:00:00.000Z'
     })
-    commerce.beginFirstImport(adapter, 'verified-account')
+    await commerce.beginFirstImport(adapter, 'verified-account')
     expect(catalogue).toHaveBeenCalledTimes(1)
   } finally {
     db.close()
@@ -153,22 +153,22 @@ it('rechecks a legacy partial catalogue and requests repair only for a diagnosed
       undefined,
       report
     )
-    commerce.beginFirstImport(adapter, 'verified-account')
+    await commerce.beginFirstImport(adapter, 'verified-account')
     await vi.waitFor(() => expect(commerce.isBusy(halal.id)).toBe(false), { timeout: 2500 })
 
-    expect(commerce.state(halal.id)).toMatchObject({
+    expect(await commerce.state(halal.id)).toMatchObject({
       status: 'partial',
       partialReason: 'unrecognized-format'
     })
-    expect(commerce.product(halal.id, 'old')?.name).toBe('Farine')
+    expect((await commerce.product(halal.id, 'old'))?.name).toBe('Farine')
     expect(report).toHaveBeenCalledWith({
       code: 'incompatible-response',
       operation: 'catalogue',
       supplierId: halal.id,
       runId: expect.any(String)
     })
-    commerce.beginFirstImport(adapter, 'verified-account')
-    expect(commerce.state(halal.id).status).toBe('partial')
+    await commerce.beginFirstImport(adapter, 'verified-account')
+    expect((await commerce.state(halal.id)).status).toBe('partial')
   } finally {
     db.close()
   }
@@ -239,7 +239,7 @@ it('binds each cart proposal to the account, establishment and exact line indepe
         }),
         change: async (_account, change, product, expected, authorizeWrite) => {
           assertPegolottiCartQuantity(cart, expected)
-          authorizeWrite?.()
+          await authorizeWrite?.()
           if (change.kind === 'add' && product) {
             cart = {
               ...cart,

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { PegolottiBasketCartFill } from './PegolottiBasketCartFill'
 import { formatPegolottiAmount } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiBasketPlannerFooter({
   working,
@@ -22,13 +23,16 @@ export function PegolottiBasketPlannerFooter({
   hasNeeds: boolean
   onSave: () => void
 }) {
+  const t = useTranslate()
   const cash = cart.result?.directCashTtcCents
   const canFill = Boolean(cart.result?.cartPlanId)
   return (
     <PegolottiBasketCartFill {...cart} disabled={working || reviewingProposal}>
       {cash != null && (
         <dl className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <dt className="text-sm font-semibold">Décaissement TTC</dt>
+          <dt className="text-sm font-semibold">
+            {t('pegolotti.baskets.b203ad6949d6', 'Payment including tax')}
+          </dt>
           <dd className="text-sm font-semibold tabular-nums">{formatPegolottiAmount(cash)}</dd>
         </dl>
       )}
@@ -45,7 +49,7 @@ export function PegolottiBasketPlannerFooter({
           }}
         >
           {saving && <LoadingSpinner />}
-          Enregistrer la préparation
+          {t('pegolotti.baskets.dc7f6b76b327', 'Save order preparation')}
         </Button>
       )}
       <Button
@@ -55,7 +59,9 @@ export function PegolottiBasketPlannerFooter({
         disabled={working || reviewingProposal || !hasNeeds}
       >
         {calculating && <LoadingSpinner />}
-        {calculating ? 'Calcul en cours…' : 'Calculer mes paniers'}
+        {calculating
+          ? t('pegolotti.baskets.49a459b7443e', 'Calculating…')
+          : t('pegolotti.baskets.76000bed9aaa', 'Calculate my carts')}
       </Button>
     </PegolottiBasketCartFill>
   )

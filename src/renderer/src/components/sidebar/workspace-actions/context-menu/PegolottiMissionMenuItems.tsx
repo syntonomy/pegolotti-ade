@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import type { PegolottiMission } from '../../../../../../shared/pegolotti-missions'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiMissionMenuItems({
   folderWorkspaceId,
@@ -14,6 +15,7 @@ export function PegolottiMissionMenuItems({
   open: boolean
   disabled: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const api = window.api?.pegolotti
   const [mission, setMission] = useState<PegolottiMission | null>(null)
   useEffect(() => {
@@ -50,17 +52,23 @@ export function PegolottiMissionMenuItems({
           })
         }
       >
-        <MessageSquare className="size-3.5" /> En parler à l’assistant
+        <MessageSquare className="size-3.5" />{' '}
+        {t('pegolotti.workspaces.d2d7c4ff70ab', 'Discuss with the assistant')}
       </DropdownMenuItem>
       <DropdownMenuItem
         disabled={disabled}
         onSelect={() =>
           void api
             .openMissionFolder(mission.id)
-            .catch(() => toast.error('Le dossier de la mission n’a pas pu être ouvert.'))
+            .catch(() =>
+              toast.error(
+                t('pegolotti.workspaces.27631cd521c7', 'The task folder could not be opened.')
+              )
+            )
         }
       >
-        <FolderOpen className="size-3.5" /> Ouvrir le dossier de la mission
+        <FolderOpen className="size-3.5" />{' '}
+        {t('pegolotti.workspaces.722e700398c9', 'Open task folder')}
       </DropdownMenuItem>
     </>
   )

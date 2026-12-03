@@ -1,23 +1,10 @@
+import { botTemplateCategoryIcons as CATEGORY_ICONS } from './bot-template-category-icons'
 // Bot templates: a large dialog over the app with the Setup guide's frame. One list in category order
 // (search, category chips, sticky headings) beside the selected template's detail; when the dialog is
 // narrow the detail opens in place of the list. Use opens New bot over it, prefilled: nothing is made
 // before its Create.
 import { useEffect, useRef, useState } from 'react'
-import {
-  ChevronLeft,
-  CodeXml,
-  FileText,
-  LayoutGrid,
-  Link2,
-  MessagesSquare,
-  Plus,
-  Rocket,
-  Search,
-  ShoppingBasket,
-  UserRoundCheck,
-  Wrench,
-  X
-} from 'lucide-react'
+import { ChevronLeft, LayoutGrid, Link2, Plus, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -57,16 +44,6 @@ import { BotTemplatesEmpty } from './BotTemplatesEmpty'
 // Below this dialog width the detail column folds away (the @max-[56rem] classes, 896px) and a row opens
 // the detail in place of the list.
 const DETAIL_COLUMN_MIN_WIDTH = 896
-
-const CATEGORY_ICONS = {
-  pegolotti: ShoppingBasket,
-  coding: CodeXml,
-  releases: Rocket,
-  support: MessagesSquare,
-  planning: FileText,
-  ops: Wrench,
-  personal: UserRoundCheck
-}
 
 /** Mounted only while `activeModal` is 'bot-templates', so search, scroll and the in-place detail start fresh. */
 export default function BotTemplatesDialog(): React.JSX.Element {
@@ -199,7 +176,9 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
       >
         <div className="flex items-center gap-2 border-b border-border py-3.5 pr-4 pl-6">
           <DialogTitle className="min-w-0 flex-1">
-            {isPegolotti ? 'Modèles d’agents' : t('bots.templates.title', 'Bot templates')}
+            {isPegolotti
+              ? t('pegolotti.assistants.66f931129c64', 'Agent templates')
+              : t('bots.templates.title', 'Bot templates')}
           </DialogTitle>
           <Button
             variant="ghost"
@@ -210,11 +189,15 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
             }}
           >
             <Link2 className="size-4" />
-            {isPegolotti ? 'Depuis un lien' : t('bots.templates.fromLink', 'From a link')}
+            {isPegolotti
+              ? t('pegolotti.assistants.edbf032bb089', 'From a link')
+              : t('bots.templates.fromLink', 'From a link')}
           </Button>
           <Button variant="outline" size="sm" onClick={() => openNewBot({ template: null })}>
             <Plus className="size-4" />
-            {isPegolotti ? 'Agent vierge' : t('bots.templates.blank', 'Blank bot')}
+            {isPegolotti
+              ? t('pegolotti.assistants.3134d2c3de77', 'Blank agent')
+              : t('bots.templates.blank', 'Blank bot')}
           </Button>
           <div className="mx-1 h-5 w-px bg-border/50" aria-hidden />
           <Tooltip>
@@ -247,12 +230,12 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder={
                       isPegolotti
-                        ? 'Rechercher un modèle'
+                        ? t('pegolotti.assistants.27094d35f11d', 'Search for a template')
                         : t('bots.templates.search', 'Search templates')
                     }
                     aria-label={
                       isPegolotti
-                        ? 'Rechercher un modèle'
+                        ? t('pegolotti.assistants.27094d35f11d', 'Search for a template')
                         : t('bots.templates.search', 'Search templates')
                     }
                     inset="leadingIcon"
@@ -280,7 +263,9 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                   >
                     <ToggleGroupItem value="all">
                       <LayoutGrid className="size-3" aria-hidden />
-                      {isPegolotti ? 'Tous les modèles' : t('bots.templates.allCategories', 'All')}
+                      {isPegolotti
+                        ? t('pegolotti.assistants.c2bad6b7d633', 'All templates')
+                        : t('bots.templates.allCategories', 'All')}
                     </ToggleGroupItem>
                     {BOT_TEMPLATE_CATEGORIES.filter((option) =>
                       isPegolotti

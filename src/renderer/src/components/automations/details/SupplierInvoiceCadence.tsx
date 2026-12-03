@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -12,6 +13,7 @@ import {
   type PegolottiInvoiceCadenceSettings,
   type PegolottiLiveSupplierId
 } from '../../../../../shared/pegolotti'
+import { useTranslate } from '@/i18n/use-translate'
 
 type CadenceApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -25,6 +27,7 @@ function InvoiceCadenceForm({
   cadence: PegolottiInvoiceCadence
   onSave: (settings: PegolottiInvoiceCadenceSettings) => Promise<void>
 }): React.JSX.Element {
+  const t = useTranslate()
   const mounted = useMountedRef()
   const id = useId()
   const [interval, setIntervalInput] = useState(String(cadence.intervalSeconds))
@@ -51,25 +54,32 @@ function InvoiceCadenceForm({
     inFlight.current = true
     setSaving(true)
     setFailed(false)
-    try {
-      await onSave({ intervalSeconds, maxPerHour })
-    } catch {
-      if (mounted.current) {
-        setFailed(true)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await onSave({ intervalSeconds, maxPerHour })
+        } catch {
+          if (mounted.current) {
+            setFailed(true)
+          }
+        }
+      },
+      () => {
+        inFlight.current = false
+        if (mounted.current) {
+          setSaving(false)
+        }
       }
-    } finally {
-      inFlight.current = false
-      if (mounted.current) {
-        setSaving(false)
-      }
-    }
+    )
   }
 
   return (
     <form className="space-y-3" onSubmit={(event) => void submit(event)}>
       <div className="grid gap-3 @sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor={`${id}-interval`}>Délai entre deux PDF (secondes)</Label>
+          <Label htmlFor={`${id}-interval`}>
+            {t('pegolotti.invoices.a601147d5e01', 'Delay between PDFs (seconds)')}
+          </Label>
           <Input
             id={`${id}-interval`}
             aria-describedby={`${id}-interval-limits`}
@@ -84,12 +94,16 @@ function InvoiceCadenceForm({
             onChange={(event) => setIntervalInput(event.target.value)}
           />
           <p id={`${id}-interval-limits`} className="text-xs text-muted-foreground">
-            Minimum {cadence.minimumIntervalSeconds} s. Maximum{' '}
-            {PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS.toLocaleString('fr-FR')} s.
+            {t('pegolotti.invoices.b9ad5be3553d', 'Minimum')} {cadence.minimumIntervalSeconds}{' '}
+            {t('pegolotti.invoices.d59d8e3f05cc', 's. Maximum')}{' '}
+            {PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS.toLocaleString('fr-FR')}{' '}
+            {t('pegolotti.invoices.ff5d9d67a2c2', 's.')}
           </p>
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`${id}-limit`}>Plafond de PDF par heure</Label>
+          <Label htmlFor={`${id}-limit`}>
+            {t('pegolotti.invoices.003198aef30f', 'Maximum PDFs per hour')}
+          </Label>
           <Input
             id={`${id}-limit`}
             aria-describedby={`${id}-hourly-limit`}
@@ -104,18 +118,19 @@ function InvoiceCadenceForm({
             onChange={(event) => setLimit(event.target.value)}
           />
           <p id={`${id}-hourly-limit`} className="text-xs text-muted-foreground">
-            De 1 à {cadence.maximumPerHour} PDF par heure.
+            {t('pegolotti.invoices.cdd2fa9b4e78', 'From 1 to')} {cadence.maximumPerHour}{' '}
+            {t('pegolotti.invoices.d78aea802af8', 'PDFs per hour.')}
           </p>
         </div>
       </div>
       {failed && (
         <p role="alert" className="text-sm text-destructive">
-          Impossible d’enregistrer la cadence. Réessayez.
+          {t('pegolotti.invoices.5691dadb6dd5', 'Could not save the frequency. Try again.')}
         </p>
       )}
       <Button type="submit" size="sm" variant="outline" disabled={!canSave}>
         {saving && <LoadingSpinner />}
-        Enregistrer la cadence
+        {t('pegolotti.invoices.43d20ddc8dca', 'Save frequency')}
       </Button>
     </form>
   )
@@ -132,6 +147,7 @@ export function SupplierInvoiceCadence({
   expertMode: boolean
   planned?: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const mounted = useMountedRef()
   const revision = useRef(0)
   const [cadence, setCadence] = useState<PegolottiInvoiceCadence | null>(null)
@@ -171,7 +187,7 @@ export function SupplierInvoiceCadence({
       revision.current += 1
       setCadence(latest)
       setLoadFailed(false)
-      toast.success('Cadence de téléchargement enregistrée.')
+      toast.success(t('pegolotti.invoices.555819c94c47', 'Download frequency saved.'))
       void readCadence()
     }
   }
@@ -180,10 +196,10 @@ export function SupplierInvoiceCadence({
     return loadFailed && expertMode ? (
       <div className="flex flex-wrap items-center gap-3 border-t border-border/60 pt-3">
         <p className="text-sm text-destructive" role="alert">
-          La cadence des factures est indisponible.
+          {t('pegolotti.invoices.fd4f9b736313', 'The invoice frequency is unavailable.')}
         </p>
         <Button size="sm" variant="outline" onClick={() => void readCadence()}>
-          Réessayer
+          {t('pegolotti.invoices.b1ee417e5663', 'Retry')}
         </Button>
       </div>
     ) : null
@@ -192,11 +208,13 @@ export function SupplierInvoiceCadence({
   return (
     <div className="space-y-2 border-t border-border/60 pt-3">
       <h4 className="text-sm font-medium">
-        {planned ? 'Cadence prévue pour l’import automatique' : 'Téléchargement des factures'}
+        {planned
+          ? t('pegolotti.invoices.62e10ae25f5a', 'Scheduled automatic import frequency')
+          : t('pegolotti.invoices.58a868702d1f', 'Invoice download')}
       </h4>
       {planned && (
         <p className="text-sm text-muted-foreground">
-          Import automatique indisponible. Les PDF s’ajoutent manuellement.
+          {t('pegolotti.invoices.d14bcafca580', 'Automatic import unavailable. Add PDFs manually.')}
         </p>
       )}
       {expertMode ? (
@@ -207,13 +225,14 @@ export function SupplierInvoiceCadence({
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          Au moins {cadence.intervalSeconds} s entre deux PDF, jusqu’à {cadence.maxPerHour} PDF par
-          heure.
+          {t('pegolotti.invoices.d8588aa5034b', 'At least')} {cadence.intervalSeconds}{' '}
+          {t('pegolotti.invoices.7f5280ee66ea', 's between PDFs, up to')} {cadence.maxPerHour}{' '}
+          {t('pegolotti.invoices.d78aea802af8', 'PDFs per hour.')}
         </p>
       )}
       {cadence.nextDownloadAt && (
         <p className="text-xs text-muted-foreground">
-          Prochain téléchargement possible le{' '}
+          {t('pegolotti.invoices.5f7fed56c16f', 'Next possible download on')}{' '}
           <time dateTime={cadence.nextDownloadAt}>
             {formatPegolottiDate(cadence.nextDownloadAt)}
           </time>

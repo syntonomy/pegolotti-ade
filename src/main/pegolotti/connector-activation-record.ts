@@ -13,7 +13,6 @@ import type {
 } from '../../shared/pegolotti-maintenance-validation'
 import { isGeneratedId } from '../runtime/orchestration/db/generated-id'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
-import type Database from '../sqlite/sync-database'
 import {
   connectorDeliveryManifestSchema,
   type ConnectorDeliveryManifest
@@ -35,12 +34,6 @@ export type ActivatedPegolottiConnector = {
 export type ActiveConnectorDelivery = ActivatedPegolottiConnector & {
   dispatchId: string
   commit: string
-}
-
-export function connectorRegistryTableExists(db: Database, table: string): boolean {
-  return Boolean(
-    db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(table)
-  )
 }
 
 export function pegolottiConnectorIdForOrigin(origin: string): PegolottiConnectorId {

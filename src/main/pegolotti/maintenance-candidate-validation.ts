@@ -243,17 +243,17 @@ export class PegolottiCandidateValidation {
     return this.inspectTask(runtime, coordinator, task, dispatch?.id)
   }
 
-  private inspectTask(
+  private async inspectTask(
     runtime: CandidateRuntime,
     coordinator: PegolottiMaintenanceCoordinator,
     task: PegolottiIncidentTaskReference | null,
     dispatchId?: string
   ): Promise<PegolottiCandidatePreflight> {
     if (!task || task.runId !== coordinator.runId) {
-      return Promise.resolve({ status: 'blocked', reason: 'unverified-attempt' })
+      return { status: 'blocked', reason: 'unverified-attempt' }
     }
     if (!dispatchId) {
-      return Promise.resolve({ status: 'waiting', reason: 'worker-pending' })
+      return { status: 'waiting', reason: 'worker-pending' }
     }
     const key = JSON.stringify([
       coordinator.runId,

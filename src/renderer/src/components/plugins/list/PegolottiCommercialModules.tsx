@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -23,6 +24,7 @@ import type {
   PegolottiCommercialExtension,
   PegolottiCommercialExtensionId
 } from '../../../../../shared/pegolotti-commercial-extensions'
+import { useTranslate } from '@/i18n/use-translate'
 
 const moduleIcons = {
   stocks: Box,
@@ -71,6 +73,7 @@ export function PegolottiCommercialModules({
   onToggle: (pluginKey: string) => void
   onRemove: (pluginKey: string) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [busy, setBusy] = useState<PegolottiCommercialExtensionId | null>(null)
   const [error, setError] = useState<PegolottiCommercialExtensionId | null>(null)
   const mounted = useMountedRef()
@@ -83,32 +86,40 @@ export function PegolottiCommercialModules({
     }
     setBusy(id)
     setError(null)
-    try {
-      const pluginKey = await install(id)
-      if (mounted.current) {
-        await onInstalled(pluginKey)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const pluginKey = await install(id)
+          if (mounted.current) {
+            await onInstalled(pluginKey)
+          }
+        } catch {
+          if (mounted.current) {
+            setError(id)
+          }
+        }
+      },
+      () => {
+        if (mounted.current) {
+          setBusy(null)
+        }
       }
-    } catch {
-      if (mounted.current) {
-        setError(id)
-      }
-    } finally {
-      if (mounted.current) {
-        setBusy(null)
-      }
-    }
+    )
   }
 
   if (failed) {
     return (
       <p role="alert" className="text-sm text-destructive">
-        Impossible de lire les extensions Pegolotti.
+        {t('pegolotti.extensions.f79fbc5e7102', 'Could not read Pegolotti extensions.')}
       </p>
     )
   }
 
   return (
-    <section aria-label="Modules Pegolotti" className="rounded-xl border border-border bg-card">
+    <section
+      aria-label={t('pegolotti.extensions.3c5dfcc4698f', 'Pegolotti modules')}
+      className="rounded-xl border border-border bg-card"
+    >
       <ul className="divide-y divide-border">
         {modulePages.map(({ extensionId, route, title }) => {
           const module = extensionId && byId.get(extensionId)
@@ -141,7 +152,10 @@ export function PegolottiCommercialModules({
                   <p className="text-sm text-muted-foreground">{module.description}</p>
                   {error === id && (
                     <p role="alert" className="text-sm text-destructive">
-                      L’extension n’a pas pu être installée.
+                      {t(
+                        'pegolotti.extensions.2e015769b63f',
+                        'The extension could not be installed.'
+                      )}
                     </p>
                   )}
                 </div>
@@ -152,11 +166,14 @@ export function PegolottiCommercialModules({
                     {...actionAttributes}
                     size="sm"
                     variant="outline"
-                    aria-label={`Installer ${title}`}
+                    aria-label={t('pegolotti.extensions.fafa9121b684', 'Install {{value0}}', {
+                      value0: title
+                    })}
                     disabled={busy !== null}
                     onClick={() => void installModule(id)}
                   >
-                    {busy === id && <LoadingSpinner />} Installer
+                    {busy === id && <LoadingSpinner />}{' '}
+                    {t('pegolotti.extensions.b9863cc67a47', 'Install')}
                   </Button>
                 )}
                 {status === 'pending' && manageable.has(pluginKey) && (
@@ -164,11 +181,13 @@ export function PegolottiCommercialModules({
                     {...actionAttributes}
                     size="sm"
                     variant="outline"
-                    aria-label={`Vérifier ${title}`}
+                    aria-label={t('pegolotti.extensions.490e2520f142', 'Verify {{value0}}', {
+                      value0: title
+                    })}
                     disabled={changing}
                     onClick={() => onReview(pluginKey)}
                   >
-                    Vérifier
+                    {t('pegolotti.extensions.d966b9dac473', 'Verify')}
                   </Button>
                 )}
                 {status === 'unverified' && removable.has(pluginKey) && (
@@ -176,10 +195,14 @@ export function PegolottiCommercialModules({
                     {...actionAttributes}
                     size="sm"
                     variant="outline"
-                    aria-label={`Retirer la copie de ${title}`}
+                    aria-label={t(
+                      'pegolotti.extensions.42652531b958',
+                      'Remove copy of {{value0}}',
+                      { value0: title }
+                    )}
                     onClick={() => onRemove(pluginKey)}
                   >
-                    Retirer la copie installée
+                    {t('pegolotti.extensions.38b7704c7c2e', 'Remove installed copy')}
                   </Button>
                 )}
                 {toggleable && (
@@ -196,11 +219,14 @@ export function PegolottiCommercialModules({
                     {...actionAttributes}
                     size="sm"
                     variant="outline"
-                    aria-label={`Ouvrir ${title}`}
+                    aria-label={t('pegolotti.extensions.a8962df3ae6e', 'Open {{value0}}', {
+                      value0: title
+                    })}
                     disabled={changing}
                     onClick={() => onOpenModule(route)}
                   >
-                    Ouvrir <ArrowRight aria-hidden="true" />
+                    {t('pegolotti.extensions.bbabd3bcaa92', 'Open')}{' '}
+                    <ArrowRight aria-hidden="true" />
                   </Button>
                 )}
               </div>

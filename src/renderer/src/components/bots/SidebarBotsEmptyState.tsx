@@ -25,10 +25,13 @@ export function SidebarBotsEmptyState({
   if (presentation) {
     return (
       <div className="flex items-center justify-between gap-2 px-2 py-1.5">
-        <p className="text-xs text-muted-foreground">Aucun assistant pour le moment.</p>
+        <p className="text-xs text-muted-foreground">
+          {t('pegolotti.assistants.4fec2001f3c5', 'No assistants yet.')}
+        </p>
         {onNewBot && (
           <Button type="button" size="xs" onClick={onNewBot}>
-            <Plus className="size-3" /> Créer un assistant
+            <Plus className="size-3" />{' '}
+            {t('pegolotti.assistants.6e3458efc608', 'Create an assistant')}
           </Button>
         )}
       </div>

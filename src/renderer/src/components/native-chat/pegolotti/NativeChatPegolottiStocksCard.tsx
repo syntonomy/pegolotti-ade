@@ -7,12 +7,14 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useAppStore } from '@/store'
 import type { PegolottiSupplierChatResult } from '../../../../../shared/pegolotti-supplier-chat'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function NativeChatPegolottiStocksCard({
   result
 }: {
   result: Extract<PegolottiSupplierChatResult, { kind: 'stock-item' | 'stock-correction-proposal' }>
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const visible = useAppStore(
     ({ activeOrcaProfileId, orcaProfileSwitching }) =>
       !orcaProfileSwitching && activeOrcaProfileId === result.profileId
@@ -26,7 +28,7 @@ export function NativeChatPegolottiStocksCard({
       <Card className="gap-0 border-border py-0 shadow-none">
         <CardContent className="space-y-2 px-4 py-3">
           <h2 className="text-sm font-semibold wrap-anywhere">
-            Correction proposée · {result.name}
+            {t('pegolotti.stocks.92687940f248', 'Proposed correction ·')} {result.name}
           </h2>
           <p className="text-sm">
             {result.quantity > 0 ? '+' : ''}
@@ -40,7 +42,8 @@ export function NativeChatPegolottiStocksCard({
               requestPegolottiNavigation({ destination: 'stocks', correction: result })
             }
           >
-            Vérifier dans Stocks <ArrowRight aria-hidden="true" />
+            {t('pegolotti.stocks.127065778843', 'Verify in Stocks')}{' '}
+            <ArrowRight aria-hidden="true" />
           </Button>
         </CardContent>
       </Card>
@@ -62,10 +65,10 @@ export function NativeChatPegolottiStocksCard({
           <p className="text-sm font-medium tabular-nums">{quantity}</p>
         </div>
         <p className="text-xs text-muted-foreground">
-          Registre du magasin
+          {t('pegolotti.stocks.56aafe34bb68', 'Store register')}
           {observedAt && (
             <>
-              {' · Dernier inventaire le '}
+              {t('pegolotti.stocks.307d54e48db1', ' · Last inventory on ')}
               <time dateTime={observedAt}>{formatPegolottiDate(observedAt)}</time>
             </>
           )}
@@ -77,7 +80,7 @@ export function NativeChatPegolottiStocksCard({
             requestPegolottiNavigation({ destination: 'store', focus: { profileId, productId } })
           }
         >
-          Ouvrir dans Mon magasin <ArrowRight aria-hidden="true" />
+          {t('pegolotti.stocks.4258750fb91a', 'Open in My Store')} <ArrowRight aria-hidden="true" />
         </Button>
       </CardContent>
     </Card>

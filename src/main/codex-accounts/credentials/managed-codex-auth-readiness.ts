@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -94,14 +95,29 @@ export type StoredCodexCredentialState =
 
 // Preserve missing/unreadable states so transient rotation cannot be mistaken for settled logout.
 export function readStoredCodexCredentialState(authPath: string): StoredCodexCredentialState {
-  let raw: string
   try {
-    raw = readFileSync(authPath, 'utf8')
+    return parseStoredCodexCredentialState(readFileSync(authPath, 'utf8'))
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
-    // Windows rotation can temporarily fail reads with EPERM/EBUSY.
-    return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unreadable'
+    return credentialReadFailure(error)
   }
+}
+
+export async function readStoredCodexCredentialStateAsync(
+  authPath: string
+): Promise<StoredCodexCredentialState> {
+  try {
+    return parseStoredCodexCredentialState(await readFile(authPath, 'utf8'))
+  } catch (error) {
+    return credentialReadFailure(error)
+  }
+}
+
+function credentialReadFailure(error: unknown): StoredCodexCredentialState {
+  const code = (error as NodeJS.ErrnoException).code
+  return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unreadable'
+}
+
+function parseStoredCodexCredentialState(raw: string): StoredCodexCredentialState {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)

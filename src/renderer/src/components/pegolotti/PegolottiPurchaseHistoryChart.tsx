@@ -20,6 +20,7 @@ import {
   type PurchaseHistoryRange,
   type PurchaseHistoryMetric
 } from './pegolotti-purchase-history-series'
+import { useTranslate } from '@/i18n/use-translate'
 
 const measures = [
   ['orders', 'Commandes'],
@@ -103,6 +104,7 @@ export function PegolottiPurchaseHistoryChart({
   selectedBucket?: PurchaseHistoryBucketSelection | null
   onSelectBucket?: (bucket: PurchaseHistoryBucketSelection | null) => void
 }) {
+  const t = useTranslate()
   const [metric, setMetric] = useState<PurchaseHistoryMetric>('orders')
   const [localSelection, setLocalSelection] = useState<PurchaseHistoryBucketSelection | null>(null)
   const selection = onSelectBucket ? selectedBucket : localSelection
@@ -138,10 +140,15 @@ export function PegolottiPurchaseHistoryChart({
   const last = buckets.at(-1)
 
   return (
-    <section aria-label="Évolution des achats" className="rounded-lg border border-border bg-card">
+    <section
+      aria-label={t('pegolotti.desktop.c789ea203849', 'Purchase history')}
+      className="rounded-lg border border-border bg-card"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3">
         <div>
-          <h3 className="font-semibold">Évolution des achats</h3>
+          <h3 className="font-semibold">
+            {t('pegolotti.desktop.c789ea203849', 'Purchase history')}
+          </h3>
           <p className="text-xs text-muted-foreground">
             {label}
             {metric === 'unitPrice' && ` · € / ${restaurantUnitLabels[unit]}`}
@@ -153,7 +160,7 @@ export function PegolottiPurchaseHistoryChart({
           size="sm"
           spacing={1}
           className="max-w-full flex-wrap"
-          aria-label="Mesure du graphique"
+          aria-label={t('pegolotti.desktop.724bfe197dc4', 'Chart measurement')}
           value={metric}
           onValueChange={(value) => {
             const selected = measures.find(([key]) => key === value)
@@ -225,16 +232,21 @@ export function PegolottiPurchaseHistoryChart({
           }}
         />
       ) : (
-        <p className="px-3 py-4 text-xs text-muted-foreground">Aucune commande datée à afficher.</p>
+        <p className="px-3 py-4 text-xs text-muted-foreground">
+          {t('pegolotti.desktop.ea386aecc33c', 'No dated orders to display.')}
+        </p>
       )}
       {points.length > 0 && !valuesKnown && (
         <p className="px-3 pb-3 text-xs text-muted-foreground">
-          Aucune valeur documentée pour cette mesure.
+          {t('pegolotti.desktop.46b53ef96e94', 'No documented value for this measurement.')}
         </p>
       )}
       {valuesKnown && points.some(({ value, partial }) => value === null || partial) && (
         <p className="px-3 pb-3 text-xs text-muted-foreground">
-          Point creux si la valeur est partielle. Espace si elle est inconnue.
+          {t(
+            'pegolotti.desktop.9ed973100164',
+            'Hollow point for a partial value. Gap for an unknown value.'
+          )}
         </p>
       )}
     </section>

@@ -70,7 +70,7 @@ it('accepts a tested portal-order connector only after its native imports and ca
     cart: ['read', 'add', 'set-quantity', 'set-variant', 'remove']
   })
   expect(proof).not.toHaveProperty('promotions')
-}, 45_000)
+})
 
 it('proves the native PrestaShop purchase import and cart against the exact catalogue variant', async () => {
   const base = manifest('portal')
@@ -141,7 +141,7 @@ it('proves the native PrestaShop purchase import and cart against the exact cata
     cart: ['read', 'add', 'set-quantity', 'remove'],
     orders: 'portal'
   })
-}, 45_000)
+})
 
 it('rejects checkout paths that leave the portal or target known write operations', () => {
   const candidate = manifest('portal')
@@ -176,7 +176,7 @@ it('attests the three available cart changes for a default-protocol portal witho
       reason: 'Le portail bloque le remplacement dans le panier.'
     }
   })
-}, 45_000)
+})
 
 it('refuses change of variant before even reading the portal when the manifest declares it unavailable', async () => {
   const candidate = pegolottiDeclarativeSupplierManifestSchema.parse({
@@ -222,7 +222,7 @@ it('accepts invoice-based orders after a real PDF yields a catalogue-matched rec
     invoices: { mode: 'portal' },
     orders: 'invoice'
   })
-}, 45_000)
+})
 
 it('requires automatic invoice routes by default and rejects them for a manual import', () => {
   const legacy = manifest('portal')
@@ -281,7 +281,7 @@ it('can attest a permanently partial catalogue without closing an unobserved pro
   await expect(runPegolottiConnectorRecipe(candidate)).resolves.toMatchObject({
     promotions: { mode: 'catalogue', coverage: 'partial' }
   })
-}, 45_000)
+})
 
 it('keeps an explicitly unavailable promotion collection disabled and documents its reason', async () => {
   const candidate = pegolottiDeclarativeSupplierManifestSchema.parse({
@@ -291,7 +291,7 @@ it('keeps an explicitly unavailable promotion collection disabled and documents 
   await expect(runPegolottiConnectorRecipe(candidate)).resolves.toMatchObject({
     promotions: { mode: 'unavailable', reason: 'Le portail ne publie aucun statut promotionnel.' }
   })
-}, 45_000)
+})
 
 it('rejects a custom adapter that sends a different cart request from the portal sample', async () => {
   const candidate = pegolottiConnectorManifestSchema.parse({
@@ -310,7 +310,7 @@ it('rejects a custom adapter that sends a different cart request from the portal
     }
   })
   await expect(runPegolottiConnectorRecipe(candidate)).rejects.toThrow('Appel inattendu')
-}, 45_000)
+})
 
 it('refuses a catalogue preview that still identifies the linked account in the signed-out page', async () => {
   const page = `<title>Catalogue de recette</title><span id="buyer">fixture-account</span>
@@ -358,4 +358,4 @@ it('validates an Odoo adapter with reconstructed orders, cart operations and a d
     checkout: { state: 'supported', reviewPath: '/shop/checkout' },
     portalPreview: { status: 'recipe-verified' }
   })
-}, 45_000)
+})

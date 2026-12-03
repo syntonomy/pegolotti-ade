@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useRef, useState } from 'react'
 import type {
   PegolottiConnectionStatus,
@@ -29,7 +30,7 @@ export function useAutomationSupplierConnection(supplierId?: PegolottiLiveSuppli
     let current = true
     let revision = 0
     const refresh = (): void => {
-      const request = ++revision
+      const request = (revision += 1)
       void api.supplierAutomation(supplierId).then(
         ({ supplier }) => {
           if (current && request === revision) {
@@ -73,18 +74,23 @@ export function useAutomationSupplierConnection(supplierId?: PegolottiLiveSuppli
         return
       }
       setConnecting(true)
-      try {
-        await api.connect(supplierId)
-        if (refreshConnection.current === refresh) {
-          refresh()
+      await finishPegolottiAction(
+        async () => {
+          try {
+            await api.connect(supplierId)
+            if (refreshConnection.current === refresh) {
+              refresh()
+            }
+          } catch {
+            if (refreshConnection.current === refresh) {
+              setStatus({ supplierId, status: 'failed' })
+            }
+          }
+        },
+        () => {
+          setConnecting(false)
         }
-      } catch {
-        if (refreshConnection.current === refresh) {
-          setStatus({ supplierId, status: 'failed' })
-        }
-      } finally {
-        setConnecting(false)
-      }
+      )
     }
   }
 }

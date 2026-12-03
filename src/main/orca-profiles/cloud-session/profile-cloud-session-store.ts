@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getSecretStore, type SecretStore } from '../../../shared/secure-storage/secret-store'
+import { getSecretStore } from '../../../shared/secure-storage/secret-store'
 import {
   OrcaCloudSessionStorageRefusedError,
   sealedStorageRefusal
 } from './profile-cloud-session-sealing'
-import { isUnreadableError, writeSecureJsonFile } from '../../../shared/secure-storage/secure-file'
+import { writeSecureJsonFile } from '../../../shared/secure-storage/secure-file'
 import type {
   OrcaCloudCapabilities,
   OrcaCloudOrgSummary,
@@ -13,6 +14,13 @@ import type {
 } from '../../../shared/orca-profiles/orca-profiles'
 import { getOrcaProfileDirectory } from '../profile-storage-paths'
 import { allowsPlaintextOrcaCloudSession } from '../cloud-auth/profile-cloud-auth-config'
+import {
+  cloudSessionReadFailure,
+  decodeCloudSession,
+  sealedSessionFormat,
+  type PersistedEncryptedSession,
+  type PersistedPlaintextSession
+} from './profile-cloud-session-format'
 
 export type OrcaCloudSession = {
   accessToken: string
@@ -34,29 +42,13 @@ export type OrcaCloudSessionReadResult =
   /** Unlike decrypt-failed, unreadable proves nothing and must not authorize replacement. */
   | { status: 'unreadable'; persistence: 'none'; error: string }
 
-// orcad's host-key seal gets its own tag so a data folder shared with a desktop fails clearly, not as a decrypt error.
-type SealedSessionFormat = 'electron-safe-storage-v1' | 'orcad-host-key-v1'
-
-type PersistedEncryptedSession = {
-  version: 1
-  format: SealedSessionFormat
-  savedAt: number
-  ciphertext: string
-}
-
-type PersistedPlaintextSession = {
-  version: 1
-  format: 'dev-plaintext-v1'
-  savedAt: number
-  session: OrcaCloudSession
-}
-
 type CachedOrcaCloudSession = {
   session: OrcaCloudSession
   persistence: Exclude<OrcaCloudSessionPersistence, 'none'>
 }
 
 const memorySessions = new Map<string, CachedOrcaCloudSession>()
+const sessionRevisions = new Map<string, number>()
 export const MAX_MEMORY_CLOUD_SESSIONS = 64
 
 function rememberMemorySession(key: string, session: CachedOrcaCloudSession): void {
@@ -75,58 +67,6 @@ export function orcaCloudSessionKey(profileId: string, userDataPath: string): st
   return `${userDataPath}\0${profileId}`
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isOrcaCloudSession(value: unknown): value is OrcaCloudSession {
-  if (!isObject(value) || !isObject(value.capabilities) || !isObject(value.capabilities.flags)) {
-    return false
-  }
-  if (value.organizations !== undefined && !isOrcaCloudOrganizations(value.organizations)) {
-    return false
-  }
-  if (
-    value.identity !== undefined &&
-    !(
-      isObject(value.identity) &&
-      typeof value.identity.userId === 'string' &&
-      typeof value.identity.cloudProfileId === 'string'
-    )
-  ) {
-    return false
-  }
-  return (
-    (value.issuer === undefined || typeof value.issuer === 'string') &&
-    typeof value.accessToken === 'string' &&
-    value.accessToken.length > 0 &&
-    typeof value.refreshToken === 'string' &&
-    value.refreshToken.length > 0 &&
-    typeof value.expiresAt === 'number' &&
-    Number.isFinite(value.expiresAt) &&
-    typeof value.capabilities.refreshedAt === 'number' &&
-    Number.isFinite(value.capabilities.refreshedAt)
-  )
-}
-
-function isOrcaCloudOrganizations(value: unknown): value is OrcaCloudOrgSummary[] {
-  if (!Array.isArray(value)) {
-    return false
-  }
-  return value.every((organization) => {
-    if (!isObject(organization)) {
-      return false
-    }
-    return (
-      typeof organization.orgId === 'string' &&
-      organization.orgId.length > 0 &&
-      typeof organization.name === 'string' &&
-      organization.name.length > 0 &&
-      (organization.role === undefined || typeof organization.role === 'string')
-    )
-  })
-}
-
 export function getOrcaCloudSessionPath(profileId: string, userDataPath: string): string {
   return join(getOrcaProfileDirectory(profileId, userDataPath), 'account-session.json.enc')
 }
@@ -136,12 +76,6 @@ const unsavedRotations = new Map<
   string,
   { profileId: string; userDataPath: string; session: OrcaCloudSession }
 >()
-
-function sealedSessionFormat(secrets: SecretStore): SealedSessionFormat {
-  return secrets.describeSealing?.().kind === 'host-key'
-    ? 'orcad-host-key-v1'
-    : 'electron-safe-storage-v1'
-}
 
 function writeOrcaCloudSession(
   profileId: string,
@@ -192,6 +126,7 @@ export function saveOrcaCloudSession(
   options: { spentOnFailure?: boolean; requireSealed?: boolean } = {}
 ): OrcaCloudSessionPersistence {
   const key = orcaCloudSessionKey(profileId, userDataPath)
+  sessionRevisions.set(key, (sessionRevisions.get(key) ?? 0) + 1)
   try {
     const persistence = writeOrcaCloudSession(
       profileId,
@@ -241,6 +176,24 @@ export function readOrcaCloudSession(
 ): OrcaCloudSessionReadResult {
   const cacheKey = orcaCloudSessionKey(profileId, userDataPath)
   retryUnsavedRotation(cacheKey)
+  const cached = cachedCloudSession(cacheKey)
+  if (cached) {
+    return cached
+  }
+
+  const path = getOrcaCloudSessionPath(profileId, userDataPath)
+  if (!existsSync(path)) {
+    return { status: 'missing', persistence: 'none' }
+  }
+
+  try {
+    return decodeCachedCloudSession(readFileSync(path, 'utf-8'), cacheKey)
+  } catch (error) {
+    return cloudSessionReadFailure(error)
+  }
+}
+
+function cachedCloudSession(cacheKey: string): OrcaCloudSessionReadResult | null {
   const unsaved = unsavedRotations.get(cacheKey)
   if (unsaved) {
     return { status: 'found', session: unsaved.session, persistence: 'memory-only' }
@@ -256,71 +209,54 @@ export function readOrcaCloudSession(
     }
   }
 
-  const path = getOrcaCloudSessionPath(profileId, userDataPath)
-  if (!existsSync(path)) {
-    return { status: 'missing', persistence: 'none' }
-  }
+  return null
+}
 
+function decodeCachedCloudSession(contents: string, key: string): OrcaCloudSessionReadResult {
+  const result = decodeCloudSession(contents)
+  if (result.status === 'found' && result.persistence !== 'none') {
+    rememberMemorySession(key, { session: result.session, persistence: result.persistence })
+  }
+  return result
+}
+
+export async function readOrcaCloudSessionSnapshot(
+  profileId: string,
+  userDataPath: string,
+  readContents: (path: string) => Promise<string> = (path) => readFile(path, 'utf8')
+): Promise<OrcaCloudSessionReadResult> {
+  const key = orcaCloudSessionKey(profileId, userDataPath)
+  const cached = cachedCloudSession(key)
+  if (cached) {
+    return cached
+  }
+  const revision = sessionRevisions.get(key) ?? 0
+  let contents: string
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as
-      | PersistedEncryptedSession
-      | PersistedPlaintextSession
-    if (parsed.version !== 1) {
-      return { status: 'decrypt-failed', persistence: 'none', error: 'Unsupported session format.' }
-    }
-    if (parsed.format === 'electron-safe-storage-v1' || parsed.format === 'orcad-host-key-v1') {
-      const secrets = getSecretStore()
-      if (parsed.format !== sealedSessionFormat(secrets)) {
-        return {
-          status: 'decrypt-failed',
-          persistence: 'none',
-          error:
-            parsed.format === 'orcad-host-key-v1'
-              ? "This Orca account sign-in was saved by Orca's headless server. Sign in again here."
-              : 'This Orca account sign-in was saved by the Orca app. Sign in again on this server.'
-        }
-      }
-      if (!secrets.isEncryptionAvailable()) {
-        return {
-          status: 'decrypt-failed',
-          persistence: 'none',
-          error: 'OS-backed encryption is unavailable.'
-        }
-      }
-      const decrypted = secrets.decryptString(Buffer.from(parsed.ciphertext, 'base64'))
-      const session = JSON.parse(decrypted) as OrcaCloudSession
-      if (!isOrcaCloudSession(session)) {
-        return { status: 'decrypt-failed', persistence: 'none', error: 'Invalid saved session.' }
-      }
-      rememberMemorySession(cacheKey, { session, persistence: 'encrypted' })
-      return { status: 'found', session, persistence: 'encrypted' }
-    }
-    if (parsed.format === 'dev-plaintext-v1' && allowsPlaintextOrcaCloudSession()) {
-      if (!isOrcaCloudSession(parsed.session)) {
-        return { status: 'decrypt-failed', persistence: 'none', error: 'Invalid saved session.' }
-      }
-      rememberMemorySession(cacheKey, { session: parsed.session, persistence: 'dev-plaintext' })
-      return { status: 'found', session: parsed.session, persistence: 'dev-plaintext' }
-    }
-    return { status: 'decrypt-failed', persistence: 'none', error: 'Unsafe session format.' }
+    contents = await readContents(getOrcaCloudSessionPath(profileId, userDataPath))
   } catch (error) {
-    if (isUnreadableError(error)) {
-      return {
-        status: 'unreadable',
-        persistence: 'none',
-        error: 'Cannot read the saved Orca account session: the read failed.'
-      }
+    if (revision !== (sessionRevisions.get(key) ?? 0)) {
+      return cachedCloudSession(key) ?? { status: 'missing', persistence: 'none' }
     }
-    return {
-      status: 'decrypt-failed',
-      persistence: 'none',
-      error: 'Could not decrypt saved Orca account session.'
-    }
+    const code = (error as NodeJS.ErrnoException).code
+    return code === 'ENOENT' || code === 'ENOTDIR'
+      ? { status: 'missing', persistence: 'none' }
+      : cloudSessionReadFailure(error)
+  }
+  const current = cachedCloudSession(key)
+  if (current || revision !== (sessionRevisions.get(key) ?? 0)) {
+    return current ?? { status: 'missing', persistence: 'none' }
+  }
+  try {
+    return decodeCachedCloudSession(contents, key)
+  } catch (error) {
+    return cloudSessionReadFailure(error)
   }
 }
 
 export function clearOrcaCloudSession(profileId: string, userDataPath: string): void {
   const key = orcaCloudSessionKey(profileId, userDataPath)
+  sessionRevisions.set(key, (sessionRevisions.get(key) ?? 0) + 1)
   unsavedRotations.delete(key)
   memorySessions.delete(key)
   rmSync(getOrcaCloudSessionPath(profileId, userDataPath), { force: true })

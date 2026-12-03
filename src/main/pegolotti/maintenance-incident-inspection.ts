@@ -6,7 +6,7 @@ import type {
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readPegolottiIncidentWorker } from './incident-orchestration'
 import type { PegolottiCandidateValidation } from './maintenance-candidate-validation'
-import type { MaintenanceDeliveryJournal } from './maintenance-delivery-journal'
+import type { MaintenanceDeliveryAccess } from './maintenance-delivery-access'
 
 export async function inspectPegolottiMaintenanceIncident({
   runtime,
@@ -22,7 +22,7 @@ export async function inspectPegolottiMaintenanceIncident({
   profileId: string
   incident: Pick<PegolottiLog, 'id' | 'build'>
   validator: PegolottiCandidateValidation
-  journal: MaintenanceDeliveryJournal
+  journal: MaintenanceDeliveryAccess
   isCurrent: () => boolean
 }): Promise<PegolottiCandidatePreflight | PegolottiDesktopSourceReview> {
   const worker = readPegolottiIncidentWorker(runtime, incident.id)

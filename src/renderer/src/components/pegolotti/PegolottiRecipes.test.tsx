@@ -11,6 +11,9 @@ import type {
 } from '../../../../shared/pegolotti-restaurant-menu'
 import { PegolottiRecipes } from './PegolottiRecipes'
 import { PegolottiRestaurantMenuImport } from './PegolottiRestaurantMenuImport'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 vi.mock('@/lib/agent-session/open/open-pegolotti-conversation', () => ({
   openPegolottiConversation: vi.fn()

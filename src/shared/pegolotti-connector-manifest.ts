@@ -1,4 +1,8 @@
 import * as z from 'zod'
+import { pegolottiConnectorIdentity as connectorIdentity } from './pegolotti-connector-identity'
+import { pegolottiOdooSupplierManifestSchema } from './pegolotti-connector-odoo-manifest'
+
+export { pegolottiOdooSupplierManifestSchema } from './pegolotti-connector-odoo-manifest'
 import {
   pegolottiConnectorCheckoutSchema,
   validateCheckoutNavigation
@@ -26,28 +30,6 @@ import {
   validateConnectorResponseProjections
 } from './pegolotti-connector-projection'
 import { pegolottiConnectorRecipeSamplesSchema } from './pegolotti-connector-recipe-samples'
-
-const connectorIdentity = {
-  name: z
-    .string()
-    .min(1)
-    .max(80)
-    .regex(/^[\p{L}\p{N}][\p{L}\p{N}\p{M} &.'’()-]*$/u),
-  origin: z
-    .url()
-    .max(240)
-    .refine((value) => {
-      const url = URL.parse(value)
-      return (
-        url !== null &&
-        value === url.origin &&
-        url.protocol === 'https:' &&
-        !url.port &&
-        /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname) &&
-        !/\.(?:local|localhost|internal|test|example|invalid)$/.test(url.hostname)
-      )
-    })
-}
 
 export const pegolottiConnectorInvoiceImportSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('portal') }),
@@ -291,80 +273,17 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     }
   })
 
-const odooRoutes = z.strictObject({
-  account: z.string().regex(/^(?:\/[a-z]{2}(?:[-_][A-Za-z]{2})?)?\/my(?:\/home)?$/),
-  login: z.literal('/web/login'),
-  catalogue: z.string().regex(/^(?:\/[a-z]{2}(?:[-_][A-Za-z]{2})?)?\/shop$/),
-  invoices: z.string().regex(/^(?:\/[a-z]{2}(?:[-_][A-Za-z]{2})?)?\/my\/invoices$/),
-  cart: z.string().regex(/^(?:\/[a-z]{2}(?:[-_][A-Za-z]{2})?)?\/shop\/cart$/),
-  cartAdd: z.literal('/shop/cart/add'),
-  cartUpdate: z.literal('/shop/cart/update'),
-  variant: z.literal('/website_sale/get_combination_info')
-})
-
-export const pegolottiOdooSupplierManifestSchema = z
-  .strictObject({
-    version: z.literal(2),
-    protocol: z.literal('odoo-website-sale'),
-    ...connectorIdentity,
-    orderSource: z.literal('invoice'),
-    invoiceIssuer: connectorIdentity.name.min(2),
-    routes: odooRoutes,
-    checkout: pegolottiConnectorCheckoutSchema.optional(),
-    portalPreview: z
-      .discriminatedUnion('kind', [z.strictObject({ kind: z.literal('odoo') }), unsupportedPreview])
-      .optional()
-  })
-  .refine(({ routes }) => routes.cart === `${routes.catalogue}/cart`, {
-    path: ['routes', 'cart'],
-    message: 'La lecture du panier doit correspondre à la boutique Odoo.'
-  })
-  .superRefine(({ checkout, routes }, context) => {
-    validateCheckoutNavigation(
-      checkout,
-      routes.cart,
-      [
-        routes.login,
-        routes.account,
-        routes.catalogue,
-        routes.invoices,
-        routes.cartAdd,
-        routes.cartUpdate,
-        routes.variant
-      ],
-      context
-    )
-  })
-
 export const pegolottiConnectorManifestSchema = z.discriminatedUnion('version', [
   pegolottiDeclarativeSupplierManifestSchema,
   pegolottiOdooSupplierManifestSchema
 ])
 
-export const pegolottiEasyCmdSupplierManifestSchema = z.strictObject({
-  version: z.literal(4),
-  protocol: z.literal('easycmd'),
-  ...connectorIdentity,
-  documents: z
-    .strictObject({
-      orderDetails: z.literal(true).optional(),
-      invoices: z
-        .strictObject({
-          listPath: route,
-          pdfPath: route,
-          idParameter: parameter
-        })
-        .optional()
-    })
-    .optional()
-})
+export {
+  pegolottiEasyCmdSupplierManifestSchema,
+  type PegolottiEasyCmdSupplierManifest,
+  type PegolottiEasyCmdInvoiceSource
+} from './pegolotti-connector-easycmd-manifest'
 
-export type PegolottiEasyCmdSupplierManifest = z.infer<
-  typeof pegolottiEasyCmdSupplierManifestSchema
->
-export type PegolottiEasyCmdInvoiceSource = NonNullable<
-  NonNullable<PegolottiEasyCmdSupplierManifest['documents']>['invoices']
->
 export type PegolottiDeclarativeSupplierManifest = z.infer<
   typeof pegolottiDeclarativeSupplierManifestSchema
 >

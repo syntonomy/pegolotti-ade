@@ -245,7 +245,7 @@ export class ArtifactCloudService {
         value
       }
     }
-    const service = getCloudSharingService(active, this.userDataPath)
+    const service = await getCloudSharingService(active, this.userDataPath)
     if (!service || (service.mode === 'manage' && !allowManageOnly)) {
       return { status: 'unconfigured', message: CLOUD_SHARING_UNCONFIGURED }
     }

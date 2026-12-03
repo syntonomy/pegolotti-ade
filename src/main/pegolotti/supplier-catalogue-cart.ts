@@ -1,9 +1,10 @@
+import type { SupplierStorageClient } from './database-worker/supplier-storage-client'
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import type {
   PegolottiCatalogueCartQuantity,
   PegolottiSupplierCart
 } from '../../shared/pegolotti-catalogue'
 import { projectSupplierCartRead, type SupplierCartEvidence } from './supplier-cart-intents'
-import type { SupplierCatalogueProducts } from './supplier-catalogue-products'
 
 type CartLine = PegolottiSupplierCart['lines'][number]
 
@@ -30,24 +31,30 @@ export function catalogueCartLine(
   return line
 }
 
-export function projectCatalogueCart(
+export async function projectCatalogueCart(
   profileId: string,
   evidence: SupplierCartEvidence,
   products: Pick<SupplierCatalogueProducts, 'product'>,
   checkout = false
-): PegolottiSupplierCart {
+): Promise<PegolottiSupplierCart> {
   const cart = projectSupplierCartRead(profileId, evidence)
   return {
     ...cart,
     ...(checkout && { checkout: true }),
-    lines: cart.lines.map((line) => {
-      if (!hasCatalogueCartIdentity(line)) {
-        return line
-      }
-      const product = products.product(cart.supplierId, line.productId)
-      return product
-        ? { ...line, minQuantity: product.minQuantity, quantityStep: product.quantityStep }
-        : line
-    })
+    lines: await Promise.all(
+      cart.lines.map(async (line) => {
+        if (!hasCatalogueCartIdentity(line)) {
+          return line
+        }
+        const product = await products.product(cart.supplierId, line.productId)
+        return product
+          ? { ...line, minQuantity: product.minQuantity, quantityStep: product.quantityStep }
+          : line
+      })
+    )
   }
 }
+
+type SupplierCatalogueProducts = AwaitableDatabaseMethods<
+  SupplierStorageClient['catalogueProducts']
+>

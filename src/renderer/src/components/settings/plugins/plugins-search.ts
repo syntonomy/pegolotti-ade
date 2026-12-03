@@ -32,7 +32,10 @@ export function getPluginsSectionPresentation(
       : t('auto.components.settings.PluginsSettingsSection.title', 'Plugins'),
     badge: guided ? undefined : t('auto.components.settings.PluginsSettingsSection.alpha', 'Alpha'),
     description: guided
-      ? 'Ouvrez ou activez les modules de votre espace Pegolotti.'
+      ? translate(
+          'pegolotti.extensions.72f543a86617',
+          'Open or enable the modules in your Pegolotti workspace.'
+        )
       : t(
           'auto.components.settings.PluginsSettingsSection.description',
           'Themes, languages, commands, and more.'

@@ -1,12 +1,11 @@
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
-export function botAgentLabel(agent: TerminalAgent): string {
-  return agent === 'claude'
-    ? translate('bots.new.agentClaude', 'Claude Code')
-    : getAgentLabel(agent)
+export function botAgentLabel(agent: TerminalAgent, t: Translate = translate): string {
+  return agent === 'claude' ? t('bots.new.agentClaude', 'Claude Code') : getAgentLabel(agent)
 }
 
 const IS_WINDOWS = navigator.userAgent.includes('Windows')

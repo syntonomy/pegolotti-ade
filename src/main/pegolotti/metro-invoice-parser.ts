@@ -1,5 +1,5 @@
 import type { PegolottiInvoiceAnalysis } from '../../shared/pegolotti'
-import { normalizeSupplierGtin } from './supplier-catalogue-gtins'
+import { normalizeSupplierGtin } from './supplier-product-gtins'
 import {
   cents,
   finish,

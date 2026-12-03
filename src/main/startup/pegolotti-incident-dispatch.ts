@@ -1,9 +1,12 @@
 import {
+  connectorStorageRevision,
+  readPegolottiConnectorCoordinator
+} from '../pegolotti/database-worker/connector-storage-client'
+import {
   readPegolottiConnectorRepairTask,
   requestPegolottiConnectorRepair
 } from '../pegolotti/connector-onboarding'
 import { preparePegolottiConnectorCoordinator } from '../pegolotti/connector-authoring-coordinator'
-import { readPegolottiConnectorCoordinator } from '../pegolotti/connector-authoring-registration'
 import {
   isConnectorDocumentDiagnosis,
   repairableConnectorIncident
@@ -12,14 +15,14 @@ import {
   openPegolottiIncidentTask,
   readPegolottiIncidentTask
 } from '../pegolotti/incident-orchestration'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { mainProcessState as state } from './main-process-state'
 import {
   pegolottiConnectorDirectoryForProfile,
   pegolottiConnectorStoreForProfile,
   refreshPegolottiConnectorActivation
 } from './pegolotti-connector-activation'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 const draining = new Map<string, { retry: boolean }>()
@@ -53,16 +56,16 @@ async function resumeConnectorDocumentDiagnoses(
       throw new Error('Le profil a changé pendant le diagnostic.')
     }
   }
-  let authoring = readPegolottiConnectorCoordinator(directory)
+  let authoring = await readPegolottiConnectorCoordinator(directory)
   let prepared: Awaited<ReturnType<typeof preparePegolottiConnectorCoordinator>> | undefined
-  for (const log of logs.connectorDocumentIncidents()) {
+  for (const log of await logs.connectorDocumentIncidents()) {
     if (!isCurrent()) {
       return
     }
     if (!repairableConnectorIncident(log)) {
       continue
     }
-    const active = store.activeDelivery(log.supplierId)
+    const active = await store.activeDelivery(log.supplierId)
     if (
       active?.manifest.version !== 4 ||
       !isConnectorDocumentDiagnosis(active.dispatchId, log.operation)
@@ -74,7 +77,9 @@ async function resumeConnectorDocumentDiagnoses(
     if (prior && !['ready', 'pending'].includes(prior.status)) {
       continue
     }
-    if (!getPegolottiServiceForProfile(profileId).hasConnectedSupplierAccount(log.supplierId)) {
+    if (
+      !(await getPegolottiServiceForProfile(profileId).hasConnectedSupplierAccount(log.supplierId))
+    ) {
       continue
     }
     assertCurrent()
@@ -85,8 +90,14 @@ async function resumeConnectorDocumentDiagnoses(
       assertCurrent
     )
     authoring = prepared
-    const sameRevision = () =>
-      isCurrent() && store.activeDelivery(log.supplierId)?.dispatchId === active.dispatchId
+    const revision = connectorStorageRevision(directory)
+    if (
+      (await store.activeDelivery(log.supplierId))?.dispatchId !== active.dispatchId ||
+      revision !== connectorStorageRevision(directory)
+    ) {
+      continue
+    }
+    const sameRevision = () => isCurrent() && connectorStorageRevision(directory) === revision
     const result = await requestPegolottiConnectorRepair(
       runtime,
       prepared,
@@ -117,7 +128,8 @@ export function resumePegolottiIncidentTasks(profileId: string, logs: PegolottiL
       const isActiveProfile = () =>
         state.runtime === runtime && state.activeOrcaProfile?.profile.id === profileId
       await resumeConnectorDocumentDiagnoses(profileId, logs, runtime, isActiveProfile)
-      const settings = logs.maintenance()
+      const coordinatorRevision = logs.coordinatorRevision
+      const settings = await logs.maintenance()
       if (!isActiveProfile() || !settings.coordinator || !settings.automaticSince) {
         return
       }
@@ -127,20 +139,14 @@ export function resumePegolottiIncidentTasks(profileId: string, logs: PegolottiL
         if (state.activeOrcaProfile?.profile.id !== profileId || state.runtime !== runtime) {
           return false
         }
-        const current = logs.maintenance()
-        return (
-          current.automaticSince === settings.automaticSince &&
-          current.coordinator?.runId === coordinator.runId &&
-          current.coordinator.workspaceId === coordinator.workspaceId &&
-          current.coordinator.sessionId === coordinator.sessionId
-        )
+        return logs.coordinatorRevision === coordinatorRevision
       }
-      for (const log of logs.automaticIncidents(settings.automaticSince)) {
+      for (const log of await logs.automaticIncidents(settings.automaticSince)) {
         if (!isCurrent()) {
           return
         }
         if (log.supplierId && repairableConnectorIncident(log)) {
-          const active = store.activeDelivery(log.supplierId)
+          const active = await store.activeDelivery(log.supplierId)
           if (
             active?.manifest.version === 4 &&
             isConnectorDocumentDiagnosis(active.dispatchId, log.operation)

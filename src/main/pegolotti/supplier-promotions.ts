@@ -1,8 +1,9 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import type { SupplierDatabaseRemote } from './database-worker/supplier-storage-client'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
 import { supplierFailureLog } from './supplier-failure-log'
 import type { PegolottiLogReporter } from './pegolotti-logs'
-import type { SupplierPromotionStorage } from './supplier-promotion-storage'
 
 export class SupplierPromotions {
   private readonly running = new Map<
@@ -42,7 +43,7 @@ export class SupplierPromotions {
   }
 
   async run(id: PegolottiLiveSupplierId, runId: string) {
-    const previous = this.observations.receipt(id, runId)
+    const previous = await this.observations.receipt(id, runId)
     if (previous) {
       return previous
     }
@@ -62,13 +63,13 @@ export class SupplierPromotions {
       signal.throwIfAborted()
       const observations = await supplier.promotions(account, signal)
       signal.throwIfAborted()
-      this.observations.record(id, runId, observations)
+      await this.observations.record(id, runId, observations)
     } catch (error) {
       if (signal.aborted) {
         return null
       }
       const diagnostic = supplierFailureLog(error)
-      this.observations.record(
+      await this.observations.record(
         id,
         runId,
         error instanceof SupplierLoginRequired ? 'needs_login' : 'failed',
@@ -87,3 +88,5 @@ export class SupplierPromotions {
     return this.observations.receipt(id, runId)
   }
 }
+
+type SupplierPromotionStorage = AwaitableDatabaseMethods<SupplierDatabaseRemote<'promotions'>>

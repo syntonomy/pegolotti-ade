@@ -1,3 +1,4 @@
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import {
   readPegolottiSupplierChatResult,
@@ -41,7 +42,14 @@ export function pegolottiToolReader<Service>(
       }
       const service = getService()
       const isCurrent = () => allowed() && service === getService()
-      const result = await operation(service, isCurrent)
+      const result = await withPegolottiDatabaseAuthority(
+        () => {
+          if (!isCurrent()) {
+            throw new Error('Le profil ou les droits de cet agent ont changé.')
+          }
+        },
+        () => operation(service, isCurrent)
+      )
       if (!isCurrent()) {
         throw new Error('Le profil ou les droits de cet agent ont changé.')
       }

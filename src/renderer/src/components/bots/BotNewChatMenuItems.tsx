@@ -51,7 +51,9 @@ export function BotNewChatMenuItems({
     return (
       <DropdownMenuItem variant="create" onSelect={() => opened(startBotSession(bot, {}))}>
         <BotAgentAvatar bot={bot} agent={bot.agent} />
-        <span className="min-w-0 flex-1 truncate">Nouvelle conversation</span>
+        <span className="min-w-0 flex-1 truncate">
+          {t('pegolotti.assistants.d0a2c67bb27d', 'New conversation')}
+        </span>
       </DropdownMenuItem>
     )
   }
@@ -74,25 +76,25 @@ export function BotNewChatMenuItems({
       </DropdownMenuLabel>
       {entries.map(({ agent, unavailable }) => {
         const label = t('bots.newAgentChat', 'New {{agent}} Chat', {
-          agent: botAgentLabel(agent)
+          agent: botAgentLabel(agent, t)
         })
         // The avatar shows the bot; its name stays in what screen readers and the tooltip say.
         const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
           name: bot.name,
-          agent: botAgentLabel(agent)
+          agent: botAgentLabel(agent, t)
         })
         return unavailable ? (
           <DropdownMenuItem
             key={agent}
             variant="create"
             disabled
-            aria-label={`${fullLabel} · ${chatUnavailableLabel(unavailable)}`}
+            aria-label={`${fullLabel} · ${chatUnavailableLabel(unavailable, t)}`}
             title={fullLabel}
           >
             <BotAgentAvatar bot={bot} agent={agent} />
             <span className="min-w-0 flex-1 truncate">{label}</span>
             <span className="font-normal text-muted-foreground">
-              {chatUnavailableLabel(unavailable)}
+              {chatUnavailableLabel(unavailable, t)}
             </span>
           </DropdownMenuItem>
         ) : (

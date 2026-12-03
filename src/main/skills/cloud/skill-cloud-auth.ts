@@ -46,7 +46,7 @@ export async function runSkillCloudOperation<T>(input: {
     assertCurrent()
     return { status: 'ok', value }
   }
-  const service = getCloudSharingService(active, input.userDataPath)
+  const service = await getCloudSharingService(active, input.userDataPath)
   if (!service || (service.mode === 'manage' && !input.allowManageOnly)) {
     return { status: 'unconfigured', message: CLOUD_SHARING_UNCONFIGURED }
   }

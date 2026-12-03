@@ -98,14 +98,10 @@ function pegolottiWebHttpsEndpoint(): URL | null {
   return null
 }
 
-export function getPegolottiWebPairingAvailability(): PegolottiWebPairingAvailability {
+export async function getPegolottiWebPairingAvailability(): Promise<PegolottiWebPairingAvailability> {
+  const bundledRoot = await getBundledWebClientRoot()
   const url = state.runtimeRpc?.getWebSocketEndpoint()
-  if (
-    !url ||
-    !getBundledWebClientRoot() ||
-    !state.activeOrcaProfile ||
-    !state.runtimeRpc?.getDeviceRegistry()
-  ) {
+  if (!url || !bundledRoot || !state.activeOrcaProfile || !state.runtimeRpc?.getDeviceRegistry()) {
     return { local: false, otherDevice: false }
   }
   return {
@@ -120,12 +116,13 @@ export async function createPegolottiWebPairing(
   if (target !== 'local' && target !== 'other-device') {
     throw new Error('Destination de jumelage inconnue.')
   }
+  const bundledRoot = await getBundledWebClientRoot()
   const runtime = state.runtimeRpc
   const profileId = state.activeOrcaProfile?.profile.id
   const registry = runtime?.getDeviceRegistry()
   const publicKeyB64 = runtime?.getE2EEPublicKey()
   const url = runtime?.getWebSocketEndpoint()
-  if (!url || !getBundledWebClientRoot() || !runtime || !profileId || !registry || !publicKeyB64) {
+  if (!url || !bundledRoot || !runtime || !profileId || !registry || !publicKeyB64) {
     throw new Error('Le jumelage web est indisponible sur ce poste.')
   }
   const endpoint = target === 'local' ? pegolottiWebLocalEndpoint(url) : pegolottiWebHttpsEndpoint()
@@ -136,6 +133,9 @@ export async function createPegolottiWebPairing(
     if (device.pegolottiWebProfileId === profileId && device.lastSeenAt === 0) {
       await runtime.revokeMobileDevice(device.deviceId)
     }
+  }
+  if (state.runtimeRpc !== runtime || state.activeOrcaProfile?.profile.id !== profileId) {
+    throw new Error('Le profil Pegolotti a changé pendant le jumelage.')
   }
   const device = registry.addDevice('Navigateur · Pegolotti', 'mobile', 'this-computer', [], {
     offerTtlMs: PEGOLOTTI_WEB_OFFER_TTL_MS,

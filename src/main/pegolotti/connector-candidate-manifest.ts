@@ -1,10 +1,11 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import { isDeepStrictEqual } from 'node:util'
 import {
   pegolottiConnectorManifestSchema,
   type PegolottiConnectorManifest
 } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorRejection } from '../../shared/pegolotti-maintenance-validation'
-import type { PegolottiConnectorActivationStore } from './connector-activation-store'
+import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 
@@ -53,16 +54,16 @@ export function parseConnectorCandidateManifest(
   return 'manifest-invalid'
 }
 
-export function inspectConnectorCandidateManifest(
+export async function inspectConnectorCandidateManifest(
   blob: string | null,
   request: ConnectorRequest,
-  store: Pick<PegolottiConnectorActivationStore, 'activeDelivery'>
-): PegolottiConnectorManifest | PegolottiConnectorRejection {
+  store: AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
+): Promise<PegolottiConnectorManifest | PegolottiConnectorRejection> {
   const result = parseConnectorCandidateManifest(blob, request)
   if (!request.repair || typeof result === 'string') {
     return result
   }
-  const active = store.activeDelivery(request.repair.supplierId)
+  const active = await store.activeDelivery(request.repair.supplierId)
   if (!active || active.dispatchId !== request.repair.replacesDispatchId) {
     return 'replacement-stale'
   }

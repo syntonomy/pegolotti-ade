@@ -19,7 +19,7 @@ const fixtures = vi.hoisted(() => {
 })
 
 vi.mock('./main-process-state', () => ({ mainProcessState: fixtures.state }))
-vi.mock('./pegolotti-ipc', () => ({ getPegolottiServiceForProfile: vi.fn() }))
+vi.mock('./pegolotti-profile-service', () => ({ getPegolottiServiceForProfile: vi.fn() }))
 vi.mock('../runtime/rpc/methods/bots-share-create-deps', () => ({
   botShareCreateDeps: () => ({
     bots: fixtures.bots,

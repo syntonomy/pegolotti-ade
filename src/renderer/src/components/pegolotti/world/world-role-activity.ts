@@ -1,3 +1,4 @@
+import type { Translate } from '@/i18n/use-translate'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 import { openPegolottiConversation } from '@/lib/agent-session/open/open-pegolotti-conversation'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -23,11 +24,15 @@ import type { PegolottiBasketCartActivity } from '../../../../../shared/pegolott
 import type { ActorActivity, SessionActivity } from './world-session-activity'
 import { primarySupplierWork, supplierWorkStatus } from './world-supplier-work'
 
-export const worldActorStateLabels: Record<PegolottiWorldActor['state'], string> = {
-  idle: 'Disponible',
-  busy: 'En cours',
-  waiting: 'En attente',
-  error: 'Interrompu'
+export function getWorldActorStateLabels(
+  t: Translate
+): Record<PegolottiWorldActor['state'], string> {
+  return {
+    idle: 'Disponible',
+    busy: 'En cours',
+    waiting: 'En attente',
+    error: t('pegolotti.desktop.0f7df14a9272', 'Interrupted')
+  }
 }
 
 export function projectWorldRoleActivity({

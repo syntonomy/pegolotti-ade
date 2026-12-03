@@ -17,7 +17,7 @@ import {
 } from '../pegolotti/basket-supplier-access-proposals'
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { requirePegolottiMainWindow } from './pegolotti-main-window'
 import { setSupplierReadAccessFor } from './pegolotti-supplier-read-access'
 
@@ -32,25 +32,29 @@ export function registerPegolottiPurchasingAccessIpc(): void {
       requirePegolottiMainWindow(event)
       const service = getPegolottiServiceForProfile(profileId)
       const runtime = state.runtime
+      const profile = state.activeOrcaProfile
       const isCurrent = () => {
-        if (state.runtime !== runtime || state.activeOrcaProfile?.profile.id !== profileId) {
+        if (state.runtime !== runtime || state.activeOrcaProfile !== profile) {
           return false
         }
         assertAccess()
         return true
       }
-      const proposal = takeBasketSupplierAccess(service, approval, isCurrent)
+      const proposal = await takeBasketSupplierAccess(service, approval, isCurrent)
       const currentBuyer = () =>
         runtime?.bots.enabled() ? findPegolottiPurchasingAssistant(runtime.bots.list()) : undefined
 
+      const revision = service.storageRevision()
+      const required = await suppliersForBasketRevision(service, proposal.revision, isCurrent)
       await setSupplierReadAccessFor(
         profileId,
         proposal.botId,
         proposal.supplierIds,
         true,
         (current) => {
-          const required = suppliersForBasketRevision(service, proposal.revision, isCurrent)
           if (
+            !isCurrent() ||
+            service.storageRevision() !== revision ||
             currentBuyer()?.id !== current.id ||
             current.paused ||
             proposal.supplierIds.some(

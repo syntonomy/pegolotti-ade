@@ -11,6 +11,7 @@ import { PegolottiPurchasingPage } from './PegolottiPurchasingPage'
 import { PegolottiSupplierRecordsPage } from './PegolottiSupplierRecordsPage'
 import type { PegolottiNavigation, PegolottiSurfaceProps } from './pegolotti-surface-props'
 import { usePegolottiExpertMode } from './use-pegolotti-expert-mode'
+import { useTranslate } from '@/i18n/use-translate'
 
 type ProductPage = PegolottiSurfaceProps['page']
 type ShellPage = Exclude<ProductPage, PegolottiBusinessRoute>
@@ -266,6 +267,7 @@ export function PegolottiProductPage({
   page,
   navigation
 }: Pick<PegolottiSurfaceProps, 'api' | 'page' | 'navigation'>): React.JSX.Element {
+  const t = useTranslate()
   const activeProfileId = useAppStore((state) => state.activeOrcaProfileId)
   const { expertMode } = usePegolottiExpertMode()
   const renderScreen = screenFor(page)
@@ -275,7 +277,8 @@ export function PegolottiProductPage({
         <PegolottiPage>
           <PegolottiPageContent>
             <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-              <LoadingSpinner className="size-4" /> Chargement…
+              <LoadingSpinner className="size-4" />{' '}
+              {t('pegolotti.navigation.c2301e01ee91', 'Loading…')}
             </p>
           </PegolottiPageContent>
         </PegolottiPage>

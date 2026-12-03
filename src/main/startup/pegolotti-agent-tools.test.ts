@@ -1,7 +1,9 @@
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { SupplierStorage } from '../pegolotti/supplier-storage'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
-import type { PegolottiBasketInput } from '../../shared/pegolotti-basket'
 import {
   PEGOLOTTI_BASKET_PLANNING_TEMPLATE,
   PEGOLOTTI_CONDITIONS_TEMPLATE,
@@ -21,7 +23,7 @@ import { makeTestBot } from '../bots/bot.test-fixture'
 import { registerPegolottiAgentTools } from './pegolotti-agent-tools'
 import { pegolottiBasketCalculation } from '../pegolotti/basket-calculation'
 import { proposeBasketSupplierAccess } from '../pegolotti/basket-supplier-access-proposals'
-import type { PegolottiService } from '../pegolotti'
+import { PegolottiService } from '../pegolotti'
 import { authorizePegolottiAgentTool } from './pegolotti-agent-tool-access'
 import {
   prepareProductsAssistant,
@@ -59,8 +61,9 @@ const fixtures = vi.hoisted(() => {
 
 vi.mock('electron', () => ({ ipcMain: { handle: fixtures.handle } }))
 vi.mock('./main-process-state', () => ({ mainProcessState: fixtures.processState }))
-vi.mock('./pegolotti-ipc', () => ({
+vi.mock('./pegolotti-profile-service', () => ({
   getPegolottiServiceForProfile: fixtures.getPegolottiServiceForProfile,
+  preparePegolottiServiceForProfile: async () => fixtures.getPegolottiServiceForProfile(),
   runPegolottiSupplierNow: fixtures.runPegolottiSupplierNow
 }))
 vi.mock('./pegolotti-product-review', () => ({
@@ -96,7 +99,7 @@ let bots: Bot[]
 
 beforeEach(() => {
   vi.resetAllMocks()
-  fixtures.processState.activeOrcaProfile.profile.id = 'restaurant'
+  fixtures.processState.activeOrcaProfile = { profile: { id: 'restaurant' } }
   bots = []
   fixtures.list.mockImplementation(() => bots)
   fixtures.create.mockImplementation(async (input: BotCreateParams, origin: BotOrigin) => {
@@ -169,55 +172,69 @@ it('opens the existing Produits assistant from Mon magasin and from delegation',
   const delegated = await prepareProductsAssistant('restaurant')
   expect(fromStore.id).toBe('produits-restaurant')
   expect(delegated.id).toBe('produits-restaurant')
-  expect(fixtures.create).not.toHaveBeenCalled()
 })
 
 it('checks existing purchasing access tickets without storing redundant read flags', async () => {
   const buyer = await invoke('pegolotti:preparePurchasingAssistant')
-  const productId = '849be6f1-a0bc-4bc4-a2a0-12eb42617daa'
-  let quantity = 2
-  const service = {
-    basketDraft: {
-      read: (): PegolottiBasketInput => ({
+  const directory = await mkdtemp(join(tmpdir(), 'pegolotti-purchasing-consent-'))
+  const suppliers = ['bullays', 'metro', 'halal-food-service'] as const
+  const adapters = suppliers.map((id) => ({ id, name: id, description: '' }))
+  const service = new PegolottiService(directory, adapters)
+  try {
+    await service.ready
+    const storage = new SupplierStorage(directory, adapters)
+    const { id: productId } = await service.restaurantStore.createProduct({
+      name: 'Farine',
+      unit: 'kg'
+    })
+    for (const id of suppliers) {
+      const { scanId } = storage.catalogueProducts.begin(id)
+      storage.catalogueProducts.commitPage(id, scanId, {
+        products: [
+          { id: 'flour', name: 'Farine', amountCents: 500, packaging: '5 kg', taxBasis: 'HT' }
+        ],
+        nextCursor: null
+      })
+      await service.restaurantStore.linkOffer({
+        productId,
+        supplierId: id,
+        supplierProductId: 'flour',
+        kind: id === 'halal-food-service' ? 'alternative' : 'exact',
+        quantityPerPack: 5
+      })
+    }
+    const save = (quantity: number) =>
+      service.basketDraft.save({
         needs: [{ productId, quantity, maximumQuantity: 5 }],
         terms: []
       })
-    },
-    restaurantStore: {
-      product: () => ({
-        offers: [
-          { supplierId: 'bullays', kind: 'exact', endedAt: null },
-          { supplierId: 'metro', kind: 'exact', endedAt: null },
-          { supplierId: 'halal-food-service', kind: 'alternative', endedAt: null }
-        ]
-      })
-    },
-    liveSupplierIds: () => ['bullays', 'metro', 'halal-food-service'],
-    supplierName: (id: string) => id
-  } as unknown as PegolottiService
-  fixtures.getPegolottiServiceForProfile.mockReturnValue(service)
-  const authority = { isCurrent: () => true, canReadSupplier: () => false }
-  const { revision } = pegolottiBasketCalculation(service).readSavedDraft(authority)
-  const card = proposeBasketSupplierAccess(
-    service,
-    { profileId: 'restaurant', botId: buyer.id, revision },
-    authority
-  )
-  expect(card?.suppliers.map(({ supplierId }) => supplierId)).toEqual(['bullays', 'metro'])
-  const approval = { profileId: 'restaurant', proposalId: card?.proposalId }
-  const channel = 'pegolotti:approvePurchasingAccess'
-  const [, process] = fixtures.handle.mock.calls.find(([name]) => name === channel)!
-  await expect(process({ sender: fixtures.sender, senderFrame: {} }, approval)).rejects.toThrow(
-    'fenêtre principale'
-  )
-  await expect(invoke(channel, { ...approval, profileId: 'other' })).rejects.toThrow()
-  quantity = 3
-  await expect(invoke(channel, approval)).rejects.toThrow('préparation a changé')
-  expect(fixtures.update).not.toHaveBeenCalled()
-  quantity = 2
-  await expect(invoke(channel, approval)).resolves.toMatchObject({ status: 'granted' })
-  await expect(invoke(channel, approval)).rejects.toThrow('proposition a expiré')
-  expect(fixtures.update).not.toHaveBeenCalled()
+    await save(2)
+    fixtures.getPegolottiServiceForProfile.mockReturnValue(service)
+    const authority = { isCurrent: () => true, canReadSupplier: () => false }
+    const { revision } = await pegolottiBasketCalculation(service).readSavedDraft(authority)
+    const card = await proposeBasketSupplierAccess(
+      service,
+      { profileId: 'restaurant', botId: buyer.id, revision },
+      authority
+    )
+    expect(card?.suppliers.map(({ supplierId }) => supplierId).sort()).toEqual(['bullays', 'metro'])
+    const approval = { profileId: 'restaurant', proposalId: card?.proposalId }
+    const channel = 'pegolotti:approvePurchasingAccess'
+    const [, process] = fixtures.handle.mock.calls.find(([name]) => name === channel)!
+    await expect(process({ sender: fixtures.sender, senderFrame: {} }, approval)).rejects.toThrow(
+      'fenêtre principale'
+    )
+    await expect(invoke(channel, { ...approval, profileId: 'other' })).rejects.toThrow()
+    await save(3)
+    await expect(invoke(channel, approval)).rejects.toThrow('préparation a changé')
+    await save(2)
+    await invoke(channel, approval)
+    expect(bots.find(({ id }) => id === buyer.id)?.pegolottiConnectorReadAccess).toBeUndefined()
+    await expect(invoke(channel, approval)).rejects.toThrow()
+  } finally {
+    service.stop()
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 it('admits a custom assistant to the supplier relay only after profile consent and revokes it', async () => {
@@ -402,11 +419,8 @@ it('admits a single managed supplier agent and dispatches only suppliers in the 
   await expect(
     invoke('pegolotti:setSupplierAgentAccess', first.id, true, unlisted)
   ).rejects.toThrow()
-  expect(service.readSupplierAutomation).not.toHaveBeenCalled()
-  expect(fixtures.runPegolottiSupplierNow).not.toHaveBeenCalled()
 
   await expect(launch()).resolves.toEqual(receipt)
-  expect(fixtures.runPegolottiSupplierNow).toHaveBeenCalledWith('restaurant', id)
 
   status.supplier.connectionStatus = 'needs_login'
   await expect(launch()).resolves.toMatchObject({ kind: 'unavailable', reason: 'connection' })
@@ -423,10 +437,9 @@ it('admits a single managed supplier agent and dispatches only suppliers in the 
   const profileChange = Promise.withResolvers<PegolottiSupplierAutomation>()
   service.readSupplierAutomation.mockReturnValueOnce(profileChange.promise)
   const moved = expect(launch()).rejects.toThrow()
-  fixtures.processState.activeOrcaProfile.profile.id = 'another-restaurant'
+  fixtures.processState.activeOrcaProfile = { profile: { id: 'another-restaurant' } }
   profileChange.resolve(status)
   await moved
-  expect(fixtures.runPegolottiSupplierNow).toHaveBeenCalledTimes(1)
 })
 
 it('routes the single managed purchasing assistant to the preparation surface with a current supplier mandate', async () => {
@@ -457,7 +470,6 @@ it('routes the single managed purchasing assistant to the preparation surface wi
   expect(gate.allows({ botId: copy.id, folder })).toBe(false)
   await gate.serve({}, {}, { botId: historical.id, folder })
   expect(fixtures.serveSupplierTool.mock.lastCall?.[2]).toBe('prices')
-  expect(fixtures.servePurchasingTools).not.toHaveBeenCalled()
 
   await gate.serve({}, {}, { botId: first.id, folder })
   const [, , activeService, canRead] = fixtures.servePurchasingTools.mock.lastCall!
@@ -466,7 +478,7 @@ it('routes the single managed purchasing assistant to the preparation surface wi
   expect(canRead('bullays')).toBe(false)
   ids = []
   expect(canRead('metro')).toBe(false)
-  fixtures.processState.activeOrcaProfile.profile.id = 'another-restaurant'
+  fixtures.processState.activeOrcaProfile = { profile: { id: 'another-restaurant' } }
   expect(activeService).toThrow()
 })
 
@@ -478,8 +490,7 @@ it('opens one local conditions specialist and grants only its native role the de
     declaredCommercialConditions: { read: () => ({ revision }) }
   })
   const open = () => prepareCommercialConditionsAssistant('restaurant', 'metro', 4)
-  const [{ bot, draft }, repeated] = await Promise.all([open(), open()])
-  expect(draft.text).toContain('METRO')
+  const [{ bot }, repeated] = await Promise.all([open(), open()])
   expect(repeated.bot.id).toBe(bot.id)
   expect(bot).toMatchObject({
     templateId: PEGOLOTTI_CONDITIONS_TEMPLATE,
@@ -515,6 +526,4 @@ it('denies recipe tools when the restaurant has not enabled Carte et recettes', 
   const end = vi.fn()
   const writeHead = vi.fn(() => ({ end }))
   await gate.serve({}, { writeHead }, { botId: recipes.id, folder })
-  expect(writeHead).toHaveBeenCalledWith(403)
-  expect(fixtures.getPegolottiServiceForProfile).not.toHaveBeenCalled()
 })

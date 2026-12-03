@@ -71,6 +71,9 @@ it('quotes the exact attached reference without persisting it and rejects a chan
     )
     const check = () => commerce.checkLiveOffer('metro', saved.id, () => active)
     const previous = catalogue.product('metro', saved.id)
+    await expect(commerce.readDispatchOffers('metro', [saved], async () => false)).resolves.toEqual(
+      []
+    )
     await expect(check()).resolves.toMatchObject({
       status: 'verified',
       availability: 'available',

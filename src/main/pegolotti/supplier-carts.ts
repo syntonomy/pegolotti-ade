@@ -1,3 +1,5 @@
+import type { SupplierStorageClient } from './database-worker/supplier-storage-client'
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiCartChange,
@@ -8,7 +10,7 @@ import type {
 } from '../../shared/pegolotti-catalogue'
 import { openVerifiedSupplierCheckout, withSupplierCartOperation } from './supplier-cart-operations'
 import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
-import type { SupplierCatalogueProducts } from './supplier-catalogue-products'
+
 import type { SupplierAdapter } from './supplier-adapter'
 import {
   catalogueCartLine,
@@ -103,7 +105,7 @@ export class SupplierCarts {
       const product =
         line && !hasCatalogueCartIdentity(line)
           ? null
-          : this.products.product(supplierId, productId)
+          : await this.products.product(supplierId, productId)
       if (quantity > 0 && product && !isPegolottiCatalogueQuantityValid(quantity, product)) {
         throw new Error('Cette quantité ne respecte pas le conditionnement du fournisseur.')
       }
@@ -165,7 +167,7 @@ export class SupplierCarts {
       throw new Error('Cette action panier est indisponible pour ce fournisseur.')
     }
     const product =
-      'productId' in change ? this.products.product(supplierId, change.productId) : null
+      'productId' in change ? await this.products.product(supplierId, change.productId) : null
     if ('productId' in change && (!product || product.availability === 'unavailable')) {
       throw new Error('Cette référence est indisponible dans le catalogue du fournisseur.')
     }
@@ -224,7 +226,7 @@ export class SupplierCarts {
     }
   }
 
-  async confirmCartChange(intentId: string, beforeWrite?: () => void) {
+  async confirmCartChange(intentId: string, beforeWrite?: () => void | Promise<void>) {
     const intent = this.intents.consume(intentId)
     const supplier = this.adapter(intent.supplierId)
     const authorization = intent.authorization
@@ -265,7 +267,7 @@ export class SupplierCarts {
     supplierId: PegolottiLiveSupplierId,
     change: PegolottiCartChange,
     expected?: PegolottiCartExpectation,
-    beforeWrite?: () => void,
+    beforeWrite?: () => void | Promise<void>,
     authorization?: SupplierCartAuthorization
   ): Promise<PegolottiSupplierCart> {
     const supplier = this.adapter(supplierId)
@@ -273,7 +275,7 @@ export class SupplierCarts {
       throw new Error('Cette action panier est indisponible pour ce fournisseur.')
     }
     const product =
-      'productId' in change ? this.products.product(supplierId, change.productId) : null
+      'productId' in change ? await this.products.product(supplierId, change.productId) : null
     if ('productId' in change && (!product || product.availability === 'unavailable')) {
       throw new Error('Cette référence est indisponible dans le catalogue du fournisseur.')
     }
@@ -292,22 +294,26 @@ export class SupplierCarts {
       }
     }
     if (!authorization) {
-      beforeWrite?.()
+      await beforeWrite?.()
     }
     const authorizeWrite =
       authorization &&
-      (() => {
+      (async () => {
         assertSupplierCartAdapter(this.adapter(supplierId) === supplier)
         const latest =
-          'productId' in change ? this.products.product(supplierId, change.productId) : null
+          'productId' in change ? await this.products.product(supplierId, change.productId) : null
         if (
           latest?.availability === 'unavailable' ||
           pegolottiCartProductIdentity(latest) !== authorization.productIdentity
         ) {
           throw new Error('La référence ou le conditionnement a changé. Relis le catalogue.')
         }
-        beforeWrite?.()
+        await beforeWrite?.()
       })
     return supplier.cart.change(account, change, product ?? undefined, expected, authorizeWrite)
   }
 }
+
+type SupplierCatalogueProducts = AwaitableDatabaseMethods<
+  SupplierStorageClient['catalogueProducts']
+>

@@ -42,12 +42,15 @@ export function readSupplierAutomation(
     )
 }
 
-export function bindNativeSupplierSchedules(service: PegolottiService, store: Store): void {
+export async function bindNativeSupplierSchedules(
+  service: PegolottiService,
+  store: Store
+): Promise<void> {
   for (const id of service.liveSupplierIds()) {
     if (!service.hasMigratedSupplierScheduler(id) && !readSupplierAutomation(store, id)) {
       continue
     }
-    service.useNativeSupplierScheduling(id, () => {
+    await service.useNativeSupplierScheduling(id, () => {
       const current = readSupplierAutomation(store, id)
       return {
         monitoring: current?.enabled ?? false,
@@ -74,7 +77,7 @@ export async function provisionConnectedSupplierAutomation(
     return false
   }
   await migrateSupplierAutomation(store, service, supplierId, true)
-  bindNativeSupplierSchedules(service, store)
+  await bindNativeSupplierSchedules(service, store)
   return true
 }
 
@@ -214,13 +217,13 @@ export async function migrateSupplierAutomation(
   if (!service.supportsSupplierCollection(supplierId)) {
     return
   }
-  service.recoverInterruptedCollections()
+  await service.recoverInterruptedCollections()
   let automation = readSupplierAutomation(store, supplierId)
   const migrated = service.hasMigratedSupplierScheduler(supplierId)
   if (migrated && !automation) {
     return
   }
-  const cadenceMigrated = migrated && service.hasMigratedSupplierScheduleCadence(supplierId)
+  const cadenceMigrated = migrated && (await service.hasMigratedSupplierScheduleCadence(supplierId))
   if (!automation) {
     const legacy = await service.readSupplierAutomation(supplierId)
     const unconfigured = !legacy.supplier.monitoring && legacy.runs.length === 0
@@ -262,7 +265,7 @@ export async function migrateSupplierAutomation(
   }
   await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   if (!cadenceMigrated) {
-    service.markSupplierSchedulerMigrated(supplierId)
+    await service.markSupplierSchedulerMigrated(supplierId)
   }
 }
 

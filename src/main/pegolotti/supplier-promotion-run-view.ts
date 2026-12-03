@@ -5,13 +5,13 @@ import type { Store } from '../persistence/loading-store/store'
 import type { PegolottiService } from './index'
 import { readSupplierAutomation } from './supplier-automation'
 
-export function readSupplierPromotionRun(
+export async function readSupplierPromotionRun(
   store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'isPegolottiDesktopProfile'>,
   service: Pick<PegolottiService, 'liveSupplierIds' | 'commerce' | 'supplierName'>,
   profileId: string,
   supplierId: PegolottiLiveSupplierId,
   runId?: string
-): PegolottiPromotionRunCard | null {
+): Promise<PegolottiPromotionRunCard | null> {
   if (!store.isPegolottiDesktopProfile() || !service.liveSupplierIds().includes(supplierId)) {
     return null
   }
@@ -24,7 +24,8 @@ export function readSupplierPromotionRun(
   if (!run || run.automationId !== automation.id) {
     return null
   }
-  const receipt = service.commerce.promotions?.observations.receipt(supplierId, run.id) ?? null
+  const receipt =
+    (await service.commerce.promotions?.observations.receipt(supplierId, run.id)) ?? null
   return {
     kind: 'promotion-run',
     profileId,

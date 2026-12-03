@@ -9,8 +9,10 @@ import type {
   PegolottiWorldActor,
   PegolottiWorldContext
 } from './scene/pegolotti-world'
+import { useTranslate } from '@/i18n/use-translate'
 
 function WorldBrowserFrame({ frame, overlay }: { frame: HTMLCanvasElement; overlay: boolean }) {
+  const t = useTranslate()
   const host = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     host.current?.appendChild(frame)
@@ -20,7 +22,7 @@ function WorldBrowserFrame({ frame, overlay }: { frame: HTMLCanvasElement; overl
     <div
       ref={host}
       role="img"
-      aria-label="Aperçu du navigateur en direct"
+      aria-label={t('pegolotti.desktop.6904cf5f4bbd', 'Live browser preview')}
       className={cn(
         'grid place-items-center overflow-hidden border-border [&>canvas]:block [&>canvas]:max-w-full [&>canvas]:object-contain',
         overlay
@@ -52,6 +54,7 @@ export function PegolottiWorldStage({
   openPage: (() => void) | null
   openActor: (id: string) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const host = useRef<HTMLDivElement>(null)
   const world = useRef<PegolottiWorld | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading')
@@ -89,7 +92,7 @@ export function PegolottiWorldStage({
       return
     }
     const lifecycle = new AbortController()
-    void import('./scene/pegolotti-world')
+    void loadWorldScene()
       .then(({ createPegolottiWorld }) => {
         if (!lifecycle.signal.aborted) {
           return createPegolottiWorld(element, {
@@ -164,7 +167,9 @@ export function PegolottiWorldStage({
           ) : (
             <Box className="size-4" />
           )}
-          {status === 'loading' ? 'Chargement de la scène…' : 'Vue 3D indisponible sur ce poste.'}
+          {status === 'loading'
+            ? t('pegolotti.desktop.ba2af408f1ee', 'Loading scene…')
+            : t('pegolotti.desktop.d47414f55b04', '3D view unavailable on this computer.')}
         </p>
       )}
       {(openPage || browserFrame) && (
@@ -172,10 +177,13 @@ export function PegolottiWorldStage({
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
             <Monitor aria-hidden="true" className="size-4" />
             {portalSupplierName
-              ? `${basketCatalogue ? 'Catalogue' : 'Portail'} ${portalSupplierName} en direct`
+              ? t('pegolotti.desktop.9a2e952e9978', '{{value0}} {{value1}} live', {
+                  value0: basketCatalogue ? 'Catalogue' : 'Portail',
+                  value1: portalSupplierName
+                })
               : browserFrame
-                ? 'Navigateur en direct'
-                : 'Onglet de l’assistant'}
+                ? t('pegolotti.desktop.04e3277aecb5', 'Live browser')
+                : t('pegolotti.desktop.fd0fd04c32e9', 'Assistant tab')}
           </span>
           <div className="flex flex-wrap gap-2">
             {browserFrame && selectedId && status === 'ready' && (
@@ -187,12 +195,15 @@ export function PegolottiWorldStage({
                   setInspection(inspecting ? null : { actorId: selectedId, frame: browserFrame })
                 }
               >
-                {inspecting ? 'Revenir à la scène' : 'Agrandir l’écran'}
+                {inspecting
+                  ? t('pegolotti.desktop.066b78192d3b', 'Return to scene')
+                  : t('pegolotti.desktop.307afdcbc1e4', 'Expand screen')}
               </Button>
             )}
             {openPage && (
               <Button type="button" size="sm" variant="ghost" onClick={openPage}>
-                Ouvrir l’onglet <ExternalLink aria-hidden="true" />
+                {t('pegolotti.desktop.8b7446b5740a', 'Open tab')}{' '}
+                <ExternalLink aria-hidden="true" />
               </Button>
             )}
           </div>
@@ -200,4 +211,8 @@ export function PegolottiWorldStage({
       )}
     </>
   )
+}
+
+function loadWorldScene() {
+  return import('./scene/pegolotti-world')
 }

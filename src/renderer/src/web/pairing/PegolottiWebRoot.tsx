@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
@@ -14,10 +15,12 @@ import {
   type PegolottiWebPairing,
   type PegolottiWebSession
 } from './pegolotti-web-pairing'
+import { useTranslate } from '@/i18n/use-translate'
 
 const PegolottiWebApp = lazy(() => import('../pegolotti/PegolottiWebApp'))
 
 export function PegolottiWebRoot({ initialCode }: { initialCode: string }): React.JSX.Element {
+  const t = useTranslate()
   const [code, setCode] = useState(initialCode)
   const [saved, setSaved] = useState(readPegolottiWebPairing)
   const [session, setSession] = useState<PegolottiWebSession | null>(null)
@@ -25,6 +28,19 @@ export function PegolottiWebRoot({ initialCode }: { initialCode: string }): Reac
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | null>(null)
   const active = useRef<PegolottiWebSession | null>(null)
+
+  function disconnect(): void {
+    const previous = active.current
+    active.current = null
+    previous?.client.close()
+    setSession(null)
+    setSaved(null)
+    setCode('')
+    setError(null)
+    if (previous?.remembered) {
+      void forgetPegolottiWebPairing(previous.pairing).catch(() => {})
+    }
+  }
 
   async function connect(input: string | PegolottiWebPairing): Promise<void> {
     if (pending.current) {
@@ -50,49 +66,41 @@ export function PegolottiWebRoot({ initialCode }: { initialCode: string }): Reac
       setBusy(false)
       setError('Ce jumelage a été retiré. Générez un nouveau code dans Connexions sur le bureau.')
     }
-    try {
-      const next = await connectPegolottiWeb(input, request.signal, onDeviceRevoked)
-      connected = next
-      if (request.signal.aborted) {
-        next.client.close()
-        return
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          const next = await connectPegolottiWeb(input, request.signal, onDeviceRevoked)
+          connected = next
+          if (request.signal.aborted) {
+            next.client.close()
+            return
+          }
+          if (saved && saved.id !== next.pairing.id) {
+            void forgetPegolottiWebPairing(saved).catch(() => {})
+          }
+          active.current = next
+          setSession(next)
+          setSaved(next.remembered ? next.pairing : null)
+          setCode('')
+        } catch (failure) {
+          if (!request.signal.aborted) {
+            setError(
+              failure instanceof PegolottiWebPairingError
+                ? failure.message
+                : 'Connexion impossible. Laissez Pegolotti ouvert sur le bureau, puis réessayez ou générez un nouveau code de jumelage.'
+            )
+          }
+        }
+      },
+      () => {
+        if (pending.current === request) {
+          pending.current = null
+        }
+        if (!request.signal.aborted) {
+          setBusy(false)
+        }
       }
-      if (saved && saved.id !== next.pairing.id) {
-        void forgetPegolottiWebPairing(saved).catch(() => {})
-      }
-      active.current = next
-      setSession(next)
-      setSaved(next.remembered ? next.pairing : null)
-      setCode('')
-    } catch (failure) {
-      if (!request.signal.aborted) {
-        setError(
-          failure instanceof PegolottiWebPairingError
-            ? failure.message
-            : 'Connexion impossible. Laissez Pegolotti ouvert sur le bureau, puis réessayez ou générez un nouveau code de jumelage.'
-        )
-      }
-    } finally {
-      if (pending.current === request) {
-        pending.current = null
-      }
-      if (!request.signal.aborted) {
-        setBusy(false)
-      }
-    }
-  }
-
-  function disconnect(): void {
-    const previous = active.current
-    active.current = null
-    previous?.client.close()
-    setSession(null)
-    setSaved(null)
-    setCode('')
-    setError(null)
-    if (previous?.remembered) {
-      void forgetPegolottiWebPairing(previous.pairing).catch(() => {})
-    }
+    )
   }
 
   const resume = useEffectEvent(() => {
@@ -151,21 +159,31 @@ export function PegolottiWebRoot({ initialCode }: { initialCode: string }): Reac
         <div className="flex items-start gap-3">
           <img
             src="/assets/pegolotti-pwa-icon.png"
-            alt="Pegolotti"
+            alt={t('pegolotti.pairing.d64558263d5d', 'Pegolotti')}
             className="size-10 shrink-0 rounded-md"
           />
           <div>
-            <h1 className="text-lg font-semibold">Jumeler cet appareil</h1>
+            <h1 className="text-lg font-semibold">
+              {t('pegolotti.pairing.7164e73644e9', 'Pair this device')}
+            </h1>
             <p className="mt-1 text-sm leading-5 text-muted-foreground">
               {secure
-                ? 'Associez cet appareil au bureau avec un code Pegolotti Web.'
-                : 'Ouvrez le lien de jumelage depuis Pegolotti sur cet ordinateur.'}
+                ? t(
+                    'pegolotti.pairing.1e4587c42d17',
+                    'Pair this device with the desktop using a Pegolotti Web code.'
+                  )
+                : t(
+                    'pegolotti.pairing.cb6a7c4fdf57',
+                    'Open the pairing link from Pegolotti on this computer.'
+                  )}
             </p>
           </div>
         </div>
         {secure && (
           <div className="grid gap-2">
-            <Label htmlFor="pegolotti-web-pairing">Code de jumelage</Label>
+            <Label htmlFor="pegolotti-web-pairing">
+              {t('pegolotti.pairing.3fddc262d838', 'Pairing code')}
+            </Label>
             <Input
               id="pegolotti-web-pairing"
               type="password"
@@ -193,15 +211,15 @@ export function PegolottiWebRoot({ initialCode }: { initialCode: string }): Reac
                 disabled={busy}
                 onClick={() => void connect(saved)}
               >
-                Garder le jumelage existant
+                {t('pegolotti.pairing.b5bbd0d808b7', 'Keep existing pairing')}
               </Button>
             )}
             <Button type="submit" disabled={!canSubmit}>
               {busy
-                ? 'Connexion…'
+                ? t('pegolotti.pairing.00c55c8f9e3f', 'Connecting…')
                 : code.trim()
-                  ? 'Jumeler cet appareil'
-                  : 'Reprendre la connexion'}
+                  ? t('pegolotti.pairing.7164e73644e9', 'Pair this device')
+                  : t('pegolotti.pairing.78bc760f73ee', 'Resume connection')}
             </Button>
           </div>
         )}

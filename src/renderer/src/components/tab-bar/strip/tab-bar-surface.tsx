@@ -246,12 +246,12 @@ export function renderTabBarSurface(
               style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
               title={
                 guided
-                  ? 'Ouvrir le menu des conversations'
+                  ? translate('pegolotti.navigation.73fa4ac80941', 'Open conversation menu')
                   : t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')
               }
               aria-label={
                 guided
-                  ? 'Ouvrir le menu des conversations'
+                  ? translate('pegolotti.navigation.73fa4ac80941', 'Open conversation menu')
                   : t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')
               }
               data-contextual-tour-target="tab-create-menu"

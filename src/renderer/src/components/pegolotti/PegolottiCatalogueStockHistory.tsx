@@ -11,6 +11,7 @@ import type {
 } from '../../../../shared/pegolotti-catalogue'
 import { formatPegolottiDate } from './pegolotti-format'
 import { PegolottiHistoryCurve } from './PegolottiHistoryCurve'
+import { useTranslate } from '@/i18n/use-translate'
 
 const wholeNumber = new Intl.NumberFormat('fr-FR')
 const decimalTick = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -37,6 +38,7 @@ function SupplierStockObservations({
   points: PegolottiStockObservation[]
   inline?: boolean
 }) {
+  const t = useTranslate()
   return (
     <>
       <PegolottiHistoryCurve
@@ -44,7 +46,10 @@ function SupplierStockObservations({
           ...point,
           value: reportedQuantity
         }))}
-        label="Évolution de la quantité déclarée par le fournisseur"
+        label={t(
+          'pegolotti.stocks.70617be15f0a',
+          'History of the quantity declared by the supplier'
+        )}
         formatTick={formatStockTick}
         minimumPadding={1}
         step
@@ -55,17 +60,20 @@ function SupplierStockObservations({
           inline ? 'rounded-md border border-border' : 'max-h-72'
         )}
       >
-        <table className="w-full text-left text-sm" aria-label="Relevés de stock fournisseur">
+        <table
+          className="w-full text-left text-sm"
+          aria-label={t('pegolotti.stocks.9eae4bf7a14b', 'Supplier stock collections')}
+        >
           <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">
-                Date du relevé
+                {t('pegolotti.stocks.e4273560ccb4', 'Collection date')}
               </th>
               <th scope="col" className="px-3 py-2 text-right font-medium">
-                Quantité déclarée
+                {t('pegolotti.stocks.4293f4c5881d', 'Declared quantity')}
               </th>
               <th scope="col" className="px-3 py-2 font-medium">
-                Commande
+                {t('pegolotti.stocks.f7bb29e0bba0', 'Order')}
               </th>
             </tr>
           </thead>
@@ -76,7 +84,7 @@ function SupplierStockObservations({
                   <time dateTime={point.observedAt}>{formatPegolottiDate(point.observedAt)}</time>
                   {point.lastSeenAt !== point.observedAt && (
                     <span className="block text-xs text-muted-foreground">
-                      Confirmée le{' '}
+                      {t('pegolotti.stocks.206f04c63a07', 'Confirmed on')}{' '}
                       <time dateTime={point.lastSeenAt}>
                         {formatPegolottiDate(point.lastSeenAt)}
                       </time>
@@ -90,7 +98,10 @@ function SupplierStockObservations({
                   {orderPermission(point.orderAllowed)}
                   {point.outOfStockOrderAllowed !== null && (
                     <span className="block text-xs text-muted-foreground">
-                      Hors stock {point.outOfStockOrderAllowed ? 'autorisée' : 'bloquée'}
+                      {t('pegolotti.stocks.f26fc185b0b1', 'Out of stock')}{' '}
+                      {point.outOfStockOrderAllowed
+                        ? t('pegolotti.stocks.080c32615d8c', 'allowed')
+                        : t('pegolotti.stocks.a6c1b0266ef3', 'blocked')}
                     </span>
                   )}
                 </td>
@@ -104,6 +115,7 @@ function SupplierStockObservations({
 }
 
 function CatalogueStockHistoryContent({ product, observedAt, read, inline }: Props) {
+  const t = useTranslate()
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
@@ -138,11 +150,11 @@ function CatalogueStockHistoryContent({ product, observedAt, read, inline }: Pro
     return (
       <div className={cn('flex flex-wrap items-center gap-2', !inline && 'px-3 pb-3')}>
         <p role="status" className="text-xs text-muted-foreground">
-          L’historique du stock est indisponible.
+          {t('pegolotti.stocks.5c67969e9fd5', 'Stock history is unavailable.')}
         </p>
         {profileId && (
           <Button size="xs" variant="outline" onClick={() => setRetry((attempt) => attempt + 1)}>
-            Réessayer
+            {t('pegolotti.stocks.f3bd24d6c452', 'Retry')}
           </Button>
         )}
       </div>
@@ -151,13 +163,14 @@ function CatalogueStockHistoryContent({ product, observedAt, read, inline }: Pro
   return (
     <p role="status" className={cn('text-xs text-muted-foreground', !inline && 'px-3 pb-3')}>
       {points === undefined
-        ? 'Chargement des relevés…'
-        : 'Aucune quantité de stock relevée pour cette référence.'}
+        ? t('pegolotti.stocks.261e27ce15ce', 'Loading collections…')
+        : t('pegolotti.stocks.499f9563d652', 'No stock quantity collected for this reference.')}
     </p>
   )
 }
 
 export function PegolottiCatalogueStockHistory(props: Props) {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   if (props.inline) {
     return <CatalogueStockHistoryContent {...props} />
@@ -173,7 +186,7 @@ export function PegolottiCatalogueStockHistory(props: Props) {
           aria-hidden="true"
           className="size-4 group-data-[state=open]/product-stock:rotate-90"
         />
-        Historique du stock fournisseur
+        {t('pegolotti.stocks.b9bbd009ef44', 'Supplier stock history')}
       </CollapsibleTrigger>
       <CollapsibleContent>{open && <CatalogueStockHistoryContent {...props} />}</CollapsibleContent>
     </Collapsible>

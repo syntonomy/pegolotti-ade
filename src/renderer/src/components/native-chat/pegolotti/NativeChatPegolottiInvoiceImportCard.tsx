@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useId, useRef, useState } from 'react'
 import { ReceiptText } from 'lucide-react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -22,6 +23,7 @@ import type {
   InvoiceChatImportTarget
 } from '../../../../../shared/pegolotti-invoice-chat-import'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useTranslate } from '@/i18n/use-translate'
 
 type PreviewApi = Pick<NonNullable<Window['api']['pegolotti']>, 'readInvoicePdf'>
 
@@ -36,13 +38,14 @@ export function NativeChatPegolottiInvoiceImportCard({
   api: PreviewApi
   initialTargets?: InvoiceChatImportTarget[]
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const owner = useNativeChatVisualOwner()
   const mounted = useMountedRef()
   const labelId = useId()
   const active = useAppStore(
     (state) => state.activeOrcaProfileId === source.profileId && !state.orcaProfileSwitching
   )
-  const [targets, setTargets] = useState(initialTargets)
+  const [supplierOptions, setSupplierOptions] = useState(initialTargets)
   const [selectedId, setSelectedId] = useState('')
   const [receipt, setReceipt] = useState<InvoiceChatImportReceipt>()
   const [error, setError] = useState<string | null>(null)
@@ -77,7 +80,7 @@ export function NativeChatPegolottiInvoiceImportCard({
       return api.readInvoicePdf(id, { profileId, supplierId, invoiceId, sourceHash })
     }
   })
-  const selected = targets?.find(({ supplierId }) => supplierId === selectedId)
+  const selected = supplierOptions?.find(({ supplierId }) => supplierId === selectedId)
   async function request(action: () => Promise<void>, onError: string) {
     if (!current() || pending.current) {
       return
@@ -85,24 +88,29 @@ export function NativeChatPegolottiInvoiceImportCard({
     pending.current = true
     setWorking(true)
     setError(null)
-    try {
-      await action()
-    } catch {
-      if (current()) {
-        setError(onError)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await action()
+        } catch {
+          if (current()) {
+            setError(onError)
+          }
+        }
+      },
+      () => {
+        pending.current = false
+        if (mounted.current) {
+          setWorking(false)
+        }
       }
-    } finally {
-      pending.current = false
-      if (mounted.current) {
-        setWorking(false)
-      }
-    }
+    )
   }
   async function chooseSupplier() {
     await request(async () => {
       const result = await actions.invoiceChatImportTargets(source)
       if (current()) {
-        setTargets(result)
+        setSupplierOptions(result)
         setSelectedId('')
       }
     }, 'Le PDF joint ou les fournisseurs ne sont plus accessibles. Réessaie depuis ce message.')
@@ -140,8 +148,11 @@ export function NativeChatPegolottiInvoiceImportCard({
           <>
             <p role="status" className="text-sm">
               {receipt.status === 'imported'
-                ? 'PDF importé et transmis à l’analyse.'
-                : 'Ce PDF figure déjà dans les factures de ce fournisseur.'}
+                ? t('pegolotti.invoices.389ec6777858', 'PDF imported and sent for analysis.')
+                : t(
+                    'pegolotti.invoices.13e716c40efc',
+                    "This PDF is already in this supplier's invoices."
+                  )}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -152,7 +163,7 @@ export function NativeChatPegolottiInvoiceImportCard({
                   void openInvoice(receipt.invoiceId, 'invoice', undefined, receipt.supplierId)
                 }
               >
-                Ouvrir le PDF importé
+                {t('pegolotti.invoices.1c243f2f293e', 'Open imported PDF')}
               </Button>
               <Button
                 size="xs"
@@ -166,7 +177,7 @@ export function NativeChatPegolottiInvoiceImportCard({
                   }
                 }}
               >
-                Suivre l’analyse dans Factures
+                {t('pegolotti.invoices.43347245d24e', 'Track analysis in Invoices')}
               </Button>
             </div>
             <PegolottiInvoicePreview
@@ -179,17 +190,19 @@ export function NativeChatPegolottiInvoiceImportCard({
           </>
         ) : (
           <>
-            {targets?.length ? (
+            {supplierOptions?.length ? (
               <div className="space-y-2">
                 <Label htmlFor={labelId} className="text-xs">
-                  Fournisseur du PDF
+                  {t('pegolotti.invoices.42cfbcc9b807', 'PDF supplier')}
                 </Label>
                 <Select value={selectedId} onValueChange={setSelectedId} disabled={working}>
                   <SelectTrigger id={labelId}>
-                    <SelectValue placeholder="Choisir le fournisseur" />
+                    <SelectValue
+                      placeholder={t('pegolotti.invoices.f10e5ffc30ba', 'Choose supplier')}
+                    />
                   </SelectTrigger>
                   <SelectContent>
-                    {targets.map((target) => (
+                    {supplierOptions.map((target) => (
                       <SelectItem key={target.supplierId} value={target.supplierId}>
                         {target.supplierName}
                       </SelectItem>
@@ -199,34 +212,52 @@ export function NativeChatPegolottiInvoiceImportCard({
                 {selected && (
                   <p className="text-xs text-muted-foreground">
                     {selected.accountRevision
-                      ? 'Compte fournisseur associé à ce profil.'
-                      : 'Aucun compte fournisseur associé à ce profil.'}
+                      ? t(
+                          'pegolotti.invoices.d0c4d2a86d7b',
+                          'Supplier account linked to this profile.'
+                        )
+                      : t(
+                          'pegolotti.invoices.de5fabc5c163',
+                          'No supplier accounts linked to this profile.'
+                        )}
                   </p>
                 )}
               </div>
-            ) : targets ? (
-              <p className="text-sm">Aucun fournisseur accessible ne permet l’import manuel.</p>
+            ) : supplierOptions ? (
+              <p className="text-sm">
+                {t(
+                  'pegolotti.invoices.674e00957ecd',
+                  'No accessible supplier supports manual import.'
+                )}
+              </p>
             ) : (
-              <p className="text-sm">Choisis le fournisseur avant d’importer ce PDF.</p>
+              <p className="text-sm">
+                {t(
+                  'pegolotti.invoices.380f2064b32e',
+                  'Choose the supplier before importing this PDF.'
+                )}
+              </p>
             )}
             <div className="flex flex-wrap gap-2">
-              {targets?.length ? (
+              {supplierOptions?.length ? (
                 <Button
                   size="xs"
                   disabled={working || !selected}
                   onClick={() => selected && void confirm(selected)}
                 >
-                  Confirmer l’import du PDF
+                  {t('pegolotti.invoices.a0fe07238761', 'Confirm PDF import')}
                 </Button>
               ) : null}
-              {(!targets?.length || error) && (
+              {(!supplierOptions?.length || error) && (
                 <Button
                   size="xs"
-                  variant={targets ? 'ghost' : 'outline'}
+                  variant={supplierOptions ? 'ghost' : 'outline'}
                   disabled={working}
                   onClick={() => void chooseSupplier()}
                 >
-                  {targets ? 'Actualiser les fournisseurs' : 'Choisir le fournisseur'}
+                  {supplierOptions
+                    ? t('pegolotti.invoices.870565fa34eb', 'Refresh suppliers')
+                    : t('pegolotti.invoices.f10e5ffc30ba', 'Choose supplier')}
                 </Button>
               )}
             </div>

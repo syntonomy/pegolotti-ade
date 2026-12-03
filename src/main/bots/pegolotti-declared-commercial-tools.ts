@@ -66,8 +66,8 @@ export function registerPegolottiDeclaredCommercialTools(
     ({ fournisseur: id, expectedRevision }) =>
       read(
         id,
-        (service) => {
-          if (service.declaredCommercialConditions.read(id).revision !== expectedRevision) {
+        async (service) => {
+          if ((await service.declaredCommercialConditions.read(id)).revision !== expectedRevision) {
             return { status: 'stale' as const }
           }
           return {
@@ -93,14 +93,16 @@ export function registerPegolottiDeclaredCommercialTools(
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
     ({ fournisseur: id }) =>
-      read(id, (service) => {
-        const declaration = service.declaredCommercialConditions.read(id, { includeHistory: true })
+      read(id, async (service) => {
+        const declaration = await service.declaredCommercialConditions.read(id, {
+          includeHistory: true
+        })
         return {
           ...declaration,
           provenance: declaration.source
             ? 'Contrat importé par le restaurateur'
             : 'Déclaration du restaurateur',
-          categoriesCatalogue: supplierCommercialCategories(service.commerce, id),
+          categoriesCatalogue: await supplierCommercialCategories(service.commerce, id),
           programSchema: buildProgramSchema(id),
           operators
         }

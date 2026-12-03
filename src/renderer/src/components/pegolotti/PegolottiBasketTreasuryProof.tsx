@@ -11,6 +11,7 @@ import type {
 import { pegolottiSupplierName } from '../../../../shared/pegolotti'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
 import { formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 const euros = new Intl.NumberFormat('fr-FR', {
   style: 'currency',
@@ -41,6 +42,7 @@ export function PegolottiBasketTreasuryProof({
   onBudgetOpened?: () => void
   allowBudgetNavigation?: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const [loaded, setLoaded] = useState<{
     target: PegolottiBasketReceiptTarget
     view: PegolottiTreasuryProjectionView
@@ -87,11 +89,13 @@ export function PegolottiBasketTreasuryProof({
   const available = budget?.settings.availableAmount
   return (
     <section
-      aria-label="Trésorerie du calcul"
+      aria-label={t('pegolotti.treasury.7cdb67539ba3', 'Calculation cash flow')}
       className="space-y-2 rounded-xl border border-border p-4 text-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold">Trésorerie du calcul</h3>
+        <h3 className="text-base font-semibold">
+          {t('pegolotti.treasury.7cdb67539ba3', 'Calculation cash flow')}
+        </h3>
         {target && saved && prepare && onAgentOpened && (
           <PegolottiAgentButton
             name="Demander sur ce calcul de trésorerie"
@@ -107,26 +111,32 @@ export function PegolottiBasketTreasuryProof({
       </div>
       {saved?.status === 'historical' && (
         <p role="status" className="text-muted-foreground">
-          Projection historique du {formatPegolottiDate(saved.calculatedAt)}. La préparation ou ses
-          données ont changé.
+          {t('pegolotti.treasury.4a71924187bc', 'Historical projection from')}{' '}
+          {formatPegolottiDate(saved.calculatedAt)}
+          {t('pegolotti.treasury.a3d832d2a4af', '. The order preparation or its data has changed.')}
         </p>
       )}
       {!proof && (
         <p role="status" className="text-muted-foreground">
           {target && read && !view
-            ? 'Lecture de la projection…'
-            : 'Projection indisponible pour ce reçu.'}
+            ? t('pegolotti.treasury.ffcb5ab78a35', 'Reading projection…')
+            : t('pegolotti.treasury.f08c1d00a801', 'Projection unavailable for this receipt.')}
         </p>
       )}
       {proof?.status === 'not-applied' && (
         <p className="text-muted-foreground">
-          Aucun budget n’était renseigné. Le calcul a été fait sans contrôle de trésorerie.
+          {t(
+            'pegolotti.treasury.8e8955f14622',
+            'No budget was provided. The calculation did not check available funds.'
+          )}
         </p>
       )}
       {proof?.status === 'available-unknown' && (
         <p className="text-muted-foreground">
-          Le disponible était inconnu au moment du calcul. Le respect de la réserve reste à
-          vérifier.
+          {t(
+            'pegolotti.treasury.dde249aaa3b7',
+            'Available funds were unknown when calculated. The reserve still needs verification.'
+          )}
         </p>
       )}
       {allowBudgetNavigation && budgetSettingsAvailable && proof && (
@@ -146,33 +156,49 @@ export function PegolottiBasketTreasuryProof({
             }
           }}
         >
-          {needsBudget ? 'Renseigner le disponible' : 'Voir le budget du restaurant'}
+          {needsBudget
+            ? t('pegolotti.treasury.a5a2a3580711', 'Enter available funds')
+            : t('pegolotti.treasury.9aa408c47597', 'View restaurant budget')}
         </Button>
       )}
       {proof?.status === 'not-calculated' && (
         <p className="text-muted-foreground">
           {target
-            ? 'Le reçu ne contient pas de décaissement vérifié pour cette préparation.'
-            : 'Le décaissement n’a pas pu être vérifié pour cette préparation.'}
+            ? t(
+                'pegolotti.treasury.2bc5d173974c',
+                'The receipt does not contain a verified payment for this order preparation.'
+              )
+            : t(
+                'pegolotti.treasury.793c87f0c31f',
+                'The payment could not be verified for this order preparation.'
+              )}
         </p>
       )}
       {budget && (
         <>
           <p className="text-xs text-muted-foreground">
-            {budget.origin === 'declared' ? 'Montant déclaré' : 'Montant du calcul précédent'} ·
-            Version {budget.revision}
+            {budget.origin === 'declared'
+              ? t('pegolotti.treasury.5aa48a847ba0', 'Declared amount')
+              : t('pegolotti.treasury.e998e0df3261', 'Previous calculation amount')}{' '}
+            {t('pegolotti.treasury.dd16156d781c', '· Version')} {budget.revision}
             {budget.updatedAt && ` · ${formatPegolottiDate(budget.updatedAt)}`}
           </p>
           <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 tabular-nums">
-            <dt>Disponible TTC</dt>
-            <dd>{available == null ? 'Inconnu' : euros.format(available)}</dd>
-            <dt>Réserve TTC</dt>
+            <dt>{t('pegolotti.treasury.1d4ae30ff0cc', 'Available including tax')}</dt>
+            <dd>
+              {available == null
+                ? t('pegolotti.treasury.6cef7bf98d88', 'Unknown')
+                : euros.format(available)}
+            </dd>
+            <dt>{t('pegolotti.treasury.47138bd98be7', 'Reserve including tax')}</dt>
             <dd>{euros.format(budget.settings.reserveAmount)}</dd>
             {proof?.status === 'checked' && (
               <>
-                <dt>Décaissement direct TTC</dt>
+                <dt>{t('pegolotti.treasury.54481baefa6a', 'Direct payment including tax')}</dt>
                 <dd>{euros.format(proof.directCashTtcEur)}</dd>
-                <dt>Disponible restant TTC</dt>
+                <dt>
+                  {t('pegolotti.treasury.7846dc9a1bc3', 'Remaining available funds including tax')}
+                </dt>
                 <dd>{euros.format(proof.remainingTtcEur)}</dd>
               </>
             )}
@@ -181,14 +207,18 @@ export function PegolottiBasketTreasuryProof({
       )}
       {proof?.status === 'checked' && proof.cashFlowsHt && proof.cashFlowsHt.length > 0 && (
         <details>
-          <summary className="cursor-pointer font-medium">Flux commerciaux projetés HT</summary>
+          <summary className="cursor-pointer font-medium">
+            {t('pegolotti.treasury.5a8ad187b8bf', 'Projected commercial flows excluding tax')}
+          </summary>
           <ul className="mt-1 space-y-1.5 text-muted-foreground">
             {proof.cashFlowsHt.map((flow, index) => (
               <li key={`${flow.supplierId}:${flow.kind}:${index}`}>
                 {pegolottiSupplierName(flow.supplierId)} · {flowNames[flow.kind]} ·{' '}
                 {euros.format(flow.amountEur)} ·{' '}
-                {flow.date ? formatPegolottiDate(flow.date) : 'Date inconnue'}
-                {!flow.certain && ' · Incertain'}
+                {flow.date
+                  ? formatPegolottiDate(flow.date)
+                  : t('pegolotti.treasury.1c3f1a224be7', 'Unknown date')}
+                {!flow.certain && t('pegolotti.treasury.75a4dad3b64e', ' · Uncertain')}
               </li>
             ))}
           </ul>

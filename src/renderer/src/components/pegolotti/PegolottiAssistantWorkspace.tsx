@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { Suspense, useRef, useState, type ReactNode } from 'react'
 import {
   FolderOpen,
@@ -32,6 +33,7 @@ import { PegolottiCodexAccountNotice } from './PegolottiCodexAccountNotice'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
 import { PegolottiTeamDecisions } from './PegolottiTeamDecisions'
 import { PegolottiPage, PegolottiPageHeader } from './PegolottiPageHeader'
+import { useTranslate } from '@/i18n/use-translate'
 import './pegolotti-assistant-workspace.css'
 
 const BotChatsPanel = lazy(() => import('../bots/BotChatsPanel'))
@@ -58,6 +60,7 @@ function AssistantHeader({
   expertMode: boolean
   onClosePanel?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const offline = useBotHostOffline(bot.hostId)
   const hasTeamView = bot.pegolottiManagedRole === 'main-assistant'
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -85,17 +88,27 @@ function AssistantHeader({
 
   async function startConversation(): Promise<void> {
     setCreating(true)
-    try {
-      await startBotConversation(bot)
-    } catch {
-      if (isCurrentProfile()) {
-        toast.error('La conversation n’a pas pu être créée. Réessayez.')
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await startBotConversation(bot)
+        } catch {
+          if (isCurrentProfile()) {
+            toast.error(
+              t(
+                'pegolotti.workspaces.b1b8d314787b',
+                'The conversation could not be created. Try again.'
+              )
+            )
+          }
+        }
+      },
+      () => {
+        if (mounted.current && isCurrentProfile()) {
+          setCreating(false)
+        }
       }
-    } finally {
-      if (mounted.current && isCurrentProfile()) {
-        setCreating(false)
-      }
-    }
+    )
   }
 
   return (
@@ -105,36 +118,47 @@ function AssistantHeader({
         <Button
           type="button"
           variant="outline"
-          aria-label="Conversations"
+          aria-label={t('pegolotti.workspaces.5c7c90258393', 'Conversations')}
           onClick={() => showConversations('current')}
         >
           <History aria-hidden="true" />
-          <span className="@max-md/pego:hidden">Conversations</span>
+          <span className="@max-md/pego:hidden">
+            {t('pegolotti.workspaces.5c7c90258393', 'Conversations')}
+          </span>
         </Button>
         {hasTeamView && (
           <Button
             type="button"
             variant="outline"
-            aria-label="Canaux de l’équipe"
+            aria-label={t('pegolotti.workspaces.eca424799f72', 'Team channels')}
             onClick={() => showConversations('team')}
           >
             <UsersRound aria-hidden="true" />
-            <span className="@max-md/pego:hidden">Canaux</span>
+            <span className="@max-md/pego:hidden">
+              {t('pegolotti.workspaces.06546820d8f0', 'Channels')}
+            </span>
           </Button>
         )}
         <Button
           type="button"
-          aria-label="Nouvelle conversation"
+          aria-label={t('pegolotti.workspaces.a9c89d4af542', 'New conversation')}
           disabled={creating || offline}
           onClick={() => void startConversation()}
         >
           <Plus aria-hidden="true" />
-          <span className="@max-md/pego:hidden">Nouvelle conversation</span>
+          <span className="@max-md/pego:hidden">
+            {t('pegolotti.workspaces.a9c89d4af542', 'New conversation')}
+          </span>
         </Button>
         {expertMode && !onClosePanel && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" size="icon" variant="ghost" aria-label="Options de l’assistant">
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label={t('pegolotti.workspaces.8033d4a6571a', 'Assistant options')}
+              >
                 <MoreHorizontal aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
@@ -143,7 +167,7 @@ function AssistantHeader({
                 onSelect={() => requestPegolottiNavigation({ destination: 'workspaces' })}
               >
                 <FolderOpen aria-hidden="true" />
-                Ouvrir l’espace de travail
+                {t('pegolotti.workspaces.70d58cb0e926', 'Open workspace')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -153,7 +177,7 @@ function AssistantHeader({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Fermer la conversation"
+            aria-label={t('pegolotti.workspaces.a52f9dea0f0e', 'Close conversation')}
             onClick={onClosePanel}
           >
             <X aria-hidden="true" />
@@ -172,7 +196,11 @@ function AssistantHeader({
         }}
       >
         <SheetHeader className="border-b border-border px-4 py-4 pr-12">
-          <SheetTitle>{section === 'current' ? 'Conversations' : 'Équipe et activité'}</SheetTitle>
+          <SheetTitle>
+            {section === 'current'
+              ? t('pegolotti.workspaces.5c7c90258393', 'Conversations')
+              : t('pegolotti.workspaces.49891086e581', 'Team and activity')}
+          </SheetTitle>
         </SheetHeader>
         <Tabs
           value={hasTeamView ? section : 'current'}
@@ -180,11 +208,24 @@ function AssistantHeader({
           className="min-h-0 flex-1 gap-0"
         >
           {hasTeamView && (
-            <TabsList aria-label="Conversations et équipe" className="mx-3 my-3 self-start">
-              <TabsTrigger value="current">Cet assistant</TabsTrigger>
-              <TabsTrigger value="team">Équipe</TabsTrigger>
-              <TabsTrigger value="decisions">Décisions</TabsTrigger>
-              {profileId && <TabsTrigger value="workers">Travaux</TabsTrigger>}
+            <TabsList
+              aria-label={t('pegolotti.workspaces.da54769986db', 'Conversations and team')}
+              className="mx-3 my-3 self-start"
+            >
+              <TabsTrigger value="current">
+                {t('pegolotti.workspaces.8e30c71f89b6', 'This assistant')}
+              </TabsTrigger>
+              <TabsTrigger value="team">
+                {t('pegolotti.workspaces.9b837db6d9ea', 'Team')}
+              </TabsTrigger>
+              <TabsTrigger value="decisions">
+                {t('pegolotti.workspaces.35ab7ad42527', 'Decisions')}
+              </TabsTrigger>
+              {profileId && (
+                <TabsTrigger value="workers">
+                  {t('pegolotti.workspaces.7347719a5d4c', 'Work')}
+                </TabsTrigger>
+              )}
             </TabsList>
           )}
           <TabsContent value="current" className="flex min-h-0 flex-col">
@@ -205,9 +246,16 @@ function AssistantHeader({
           {profileId && (
             <TabsContent value="workers" className="flex min-h-0 flex-col">
               <Tabs defaultValue="history" className="min-h-0 flex-1 gap-3 px-3 pb-3">
-                <TabsList aria-label="Historique des travaux" className="self-start">
-                  <TabsTrigger value="history">Historique de l’équipe</TabsTrigger>
-                  <TabsTrigger value="focused">Fil ouvert</TabsTrigger>
+                <TabsList
+                  aria-label={t('pegolotti.workspaces.83c4832565c7', 'Work history')}
+                  className="self-start"
+                >
+                  <TabsTrigger value="history">
+                    {t('pegolotti.workspaces.fe4449733a08', 'Team history')}
+                  </TabsTrigger>
+                  <TabsTrigger value="focused">
+                    {t('pegolotti.workspaces.e436a6ce513c', 'Open thread')}
+                  </TabsTrigger>
                 </TabsList>
                 <TabsContent value="history" className="flex min-h-0 flex-col">
                   <Suspense fallback={null}>

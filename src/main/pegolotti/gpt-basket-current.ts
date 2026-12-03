@@ -1,3 +1,10 @@
+import {
+  commercialBasketIssues,
+  type DispatchCommercialResolver
+} from './gpt-basket-commercial-issues'
+export type { DispatchCommercialResolver } from './gpt-basket-commercial-issues'
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
+import type { SupplierDatabaseRemote } from './database-worker/supplier-storage-client'
 import { createHash } from 'node:crypto'
 import type { projectStoreLinksV6 } from '../../../vendor/pegolotti-gpt/lab/store-projection-v6.mjs'
 import { pegolottiSupplierName, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
@@ -11,7 +18,6 @@ import type {
   PegolottiBasketReferenceEvidence,
   PegolottiBasketResult
 } from '../../shared/pegolotti-basket'
-import type { PegolottiBasketConditionAgreement } from '../../shared/pegolotti-basket-conditions'
 import type { PegolottiTreasuryBudgetReading } from '../../shared/pegolotti-treasury-projection'
 import type { PegolottiStoreProduct } from '../../shared/pegolotti-restaurant-store'
 import { readBasketOfferCandidate } from './gpt-basket-offer-candidate'
@@ -28,28 +34,12 @@ import {
 import { incompleteDispatch, projectDispatch } from './gpt-basket-result'
 import { projectPegolottiBasketTreasury } from './gpt-basket-treasury'
 import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
-import {
-  runGptDispatch,
-  type GptDispatchData,
-  type GptDispatchSearch,
-  type GptDispatchSettings
-} from './gpt-dispatch/engine'
-import type { RestaurantStore } from './restaurant-store'
+import { runGptDispatch, type GptDispatchData, type GptDispatchSearch } from './gpt-dispatch/engine'
+
 import { confirmedStoreReferenceSelection } from './store-offer-comparisons'
 import type { SupplierDispatchOffer } from './supplier-adapter'
 
-export type DispatchCommercialResolver = (
-  data: GptDispatchData,
-  asOf: string
-) => {
-  data: GptDispatchData
-  settings: GptDispatchSettings
-  blockers: readonly string[]
-  conditionIssues?: readonly { supplierId: PegolottiLiveSupplierId; message: string }[]
-  conditionAgreements?: ReadonlyMap<string, PegolottiBasketConditionAgreement>
-}
-
-export function planPegolottiBasketFromCurrentEvidence(
+export async function planPegolottiBasketFromCurrentEvidence(
   input: PegolottiBasketInput,
   store: Pick<RestaurantStore, 'product'>,
   {
@@ -70,7 +60,7 @@ export function planPegolottiBasketFromCurrentEvidence(
     supplierName?: (id: PegolottiLiveSupplierId) => string
   },
   now = new Date()
-): PegolottiBasketResult {
+): Promise<PegolottiBasketResult> {
   const asOf = gptDispatchCivilDate(now)
   const offerEvidence: NonNullable<PegolottiBasketEngine['offerEvidence']> = []
   const referenceScope: NonNullable<PegolottiBasketEngine['referenceScope']> = []
@@ -106,7 +96,7 @@ export function planPegolottiBasketFromCurrentEvidence(
   let hasUnverifiedOffers = false
 
   for (const need of input.needs) {
-    const record = store.product(need.productId)
+    const record = await store.product(need.productId)
     if (!record) {
       const message = 'Cet article n’existe plus dans Mon magasin.'
       blockers.push(message)
@@ -245,16 +235,7 @@ export function planPegolottiBasketFromCurrentEvidence(
     }),
     asOf
   )
-  const conditions = evidence.conditionIssues ?? []
-  issues.push(
-    ...conditions.map((issue): PegolottiBasketIssue => ({ ...issue, kind: 'conditions' }))
-  )
-  const conditionMessages = new Set(conditions.map(({ message }) => message))
-  issues.push(
-    ...evidence.blockers
-      .filter((message) => !conditionMessages.has(message))
-      .map((message): PegolottiBasketIssue => ({ kind: 'constraints', message }))
-  )
+  issues.push(...commercialBasketIssues(evidence))
   blockers.push(...evidence.blockers)
   if (blockers.length) {
     return withEvidence(
@@ -301,3 +282,5 @@ export function planPegolottiBasketFromCurrentEvidence(
     'lines' in basket ? result.selected : undefined
   )
 }
+
+type RestaurantStore = AwaitableDatabaseMethods<SupplierDatabaseRemote<'restaurantStore'>>

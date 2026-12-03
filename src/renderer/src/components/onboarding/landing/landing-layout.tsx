@@ -20,7 +20,7 @@ export function LandingBrand(): React.JSX.Element {
       <>
         <PegolottiBrandMark className="size-20 rounded-xl" />
         <h1 className="text-3xl font-semibold text-foreground tracking-tight">
-          Espaces de travail
+          {t('pegolotti.desktop.7f6b39296f54', 'Workspaces')}
         </h1>
       </>
     )

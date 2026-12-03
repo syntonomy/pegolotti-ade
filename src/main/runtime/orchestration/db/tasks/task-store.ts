@@ -6,29 +6,30 @@ import type { TaskRuntimeLineageRow } from '../run-list-page'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { selectColumns, TASK_COLUMNS } from '../row-column-lists'
+import {
+  OrchestrationTaskCreationRefused,
+  type OrchestrationTaskCreationInput,
+  type OrchestrationTaskCreationPolicy
+} from './task-creation-contract'
 
 export function createTask(
   this: OrchestrationDb,
-  task: {
-    /** Set only for a Task placed on a paired server: one ID for it here and there, from the start's retry key. */
-    id?: string
-    spec: string
-    taskTitle?: string
-    displayName?: string
-    deps?: string[]
-    parentId?: string
-    createdByTerminalHandle?: string
-    createdByPaneKey?: string
-    createdByProcessIncarnation?: string
-    createdByRunGeneration?: number
-    runId?: string
-  }
+  task: OrchestrationTaskCreationInput,
+  policy?: OrchestrationTaskCreationPolicy
 ): TaskRow {
   const runId = task.runId
   if (!runId) {
     throw new Error('Run is required')
   }
   this.requireRun(runId)
+  const expectedRun = policy?.run
+  const stablePrefix = policy?.stableSpecPrefix
+  if (expectedRun && expectedRun.id !== runId) {
+    throw new Error('Task authorization belongs to another Run')
+  }
+  if (stablePrefix !== undefined && (!task.id || !task.spec.startsWith(`${stablePrefix}\n`))) {
+    throw new Error('Task identity does not match its stable request')
+  }
   if (task.parentId) {
     const parent = this.getTask(task.parentId)
     if (!parent || parent.run_id !== runId) {
@@ -48,13 +49,14 @@ export function createTask(
     taskTitle: task.taskTitle,
     displayName: task.displayName
   })
-  this.db
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RETURNING uses the schema-owned TaskRow projection; an absent row means the fenced INSERT was refused.
+  const created = this.db
     .prepare(
       `INSERT INTO tasks (
          id, run_id, parent_id, created_by_terminal_handle, created_by_pane_key,
          created_by_process_incarnation, created_by_run_generation,
          task_title, display_name, spec, status, deps
-       ) VALUES (
+       ) SELECT
          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
          CASE WHEN EXISTS (
            SELECT 1
@@ -65,9 +67,23 @@ export function createTask(
               OR dependency.status <> 'completed'
          ) THEN 'pending' ELSE 'ready' END,
          ?
-       )`
+       WHERE (? IS NULL OR EXISTS (
+         SELECT 1 FROM runs
+         WHERE id = ? AND consumer_generation = ?
+           AND coordinator_handle IS ? AND coordinator_pane_key IS ?
+           AND coordinator_orca_session_id IS ?
+           AND coordinator_orca_session_id_generation IS ?
+           AND objective = ? AND legacy = ?
+       ))
+       ${
+         stablePrefix === undefined
+           ? ''
+           : `ON CONFLICT(id) DO UPDATE SET id = excluded.id
+         WHERE tasks.run_id = excluded.run_id AND substr(tasks.spec, 1, ?) = ?`
+       }
+       RETURNING ${TASK_COLUMN_LIST}`
     )
-    .run(
+    .get(
       id,
       runId,
       task.parentId ?? null,
@@ -80,9 +96,24 @@ export function createTask(
       task.spec,
       depsJson,
       runId,
-      depsJson
+      depsJson,
+      expectedRun?.id ?? null,
+      runId,
+      expectedRun?.consumer_generation ?? null,
+      expectedRun?.coordinator_handle ?? null,
+      expectedRun?.coordinator_pane_key ?? null,
+      expectedRun?.coordinator_orca_session_id ?? null,
+      expectedRun?.coordinator_orca_session_id_generation ?? null,
+      expectedRun?.objective ?? null,
+      expectedRun?.legacy ?? null,
+      ...(stablePrefix === undefined ? [] : [stablePrefix.length + 1, `${stablePrefix}\n`])
+    ) as TaskRow | undefined
+  if (!created) {
+    throw new OrchestrationTaskCreationRefused(
+      'Task identity or authorization changed before its write'
     )
-  return this.db.prepare(`SELECT ${TASK_COLUMN_LIST} FROM tasks WHERE id = ?`).get(id) as TaskRow
+  }
+  return created
 }
 
 // Explicit projections make hot task lookups and coordinator polls cacheable.

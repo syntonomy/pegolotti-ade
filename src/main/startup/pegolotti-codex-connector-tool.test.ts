@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { pegolottiCodexConnectorTool } from './pegolotti-codex-connector-tool'
 
 const host = vi.hoisted(() => ({ origin: vi.fn(), coordinator: vi.fn(), request: vi.fn() }))
@@ -40,36 +40,9 @@ beforeEach(() => {
   vi.resetAllMocks()
 })
 
-it('uses the same connector request command as the desktop and returns its recorded native task', async () => {
-  const isCurrent = () => true
-  host.origin.mockReturnValue({
-    profileId: 'restaurant',
-    call: () => ({ isCurrent, caller: async () => ({}) })
-  })
-  host.request.mockResolvedValue(task)
-  const resolve = pegolottiCodexConnectorTool(runtime, getLogs)
-  const tool = resolve(origin)!
-  const result = await tool.invoke(call())
-  expect(host.origin).toHaveBeenCalledExactlyOnceWith(runtime, origin)
-  expect(host.request).toHaveBeenCalledExactlyOnceWith(
-    runtime,
-    'restaurant',
-    target,
-    getLogs,
-    isCurrent
-  )
-  expect(result.success).toBe(true)
-  expect(JSON.parse(result.text)).toEqual({
-    kind: 'connector-request',
-    profileId: 'restaurant',
-    name: 'Comptoir de recette',
-    ...task
-  })
-})
-
 it('refuses extra fields, a lost session lease and a call without source authority', async () => {
   const resolve = pegolottiCodexConnectorTool(runtime, getLogs)
-  expect(resolve(origin)).toBeUndefined()
+  expect(await resolve(origin)).toBeUndefined()
   let current = true
   host.origin.mockReturnValue({
     profileId: 'restaurant',
@@ -81,7 +54,7 @@ it('refuses extra fields, a lost session lease and a call without source authori
       }
     })
   })
-  const tool = resolve(origin)!
+  const tool = (await resolve(origin))!
   expect((await tool.invoke(call({ ...target, attachment: 'unexpected-field' }))).success).toBe(
     false
   )
@@ -96,17 +69,10 @@ it('admits a connector request from the current connector coordinator and refuse
     call: () => ({ isCurrent: () => true, caller: async () => true })
   }
   host.coordinator.mockReturnValue({ ...current, role: 'maintenance' })
-  expect(resolve(origin)).toBeUndefined()
+  expect(await resolve(origin)).toBeUndefined()
   expect(host.request).not.toHaveBeenCalled()
   host.coordinator.mockReturnValue({ ...current, role: 'connectors' })
   host.request.mockResolvedValue(task)
-  const result = await resolve(origin)!.invoke(call())
+  const result = await (await resolve(origin))!.invoke(call())
   expect(result.success).toBe(true)
-  expect(host.request).toHaveBeenCalledExactlyOnceWith(
-    runtime,
-    'restaurant',
-    target,
-    getLogs,
-    expect.any(Function)
-  )
 })

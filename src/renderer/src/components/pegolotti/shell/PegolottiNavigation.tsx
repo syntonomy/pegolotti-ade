@@ -55,7 +55,8 @@ import {
   PEGOLOTTI_BUSINESS_PAGES,
   type PegolottiBusinessRoute
 } from '../../../../../shared/pegolotti-business-modules'
-import './pegolotti-shell.css'
+
+import { useTranslate } from '@/i18n/use-translate'
 
 export type PegolottiRoute =
   | PegolottiBusinessRoute
@@ -99,21 +100,6 @@ const businessRoutes = PEGOLOTTI_BUSINESS_PAGES.map(({ route, title }) => ({
   Icon: businessRouteIcons[route]
 }))
 
-const workspaceRoutes: NavigationItem[] = [
-  { route: 'agents', label: 'Équipe', Icon: Bot },
-  { route: 'workspaces', label: 'Espaces de travail', Icon: FolderOpen },
-  { route: 'automations', label: 'Automatisations', Icon: Zap },
-  { route: 'tasks', label: 'Tâches', Icon: ListTodo }
-]
-
-const toolsRoutes: NavigationItem[] = [
-  { route: 'activity', label: 'Activité', Icon: Activity },
-  { route: 'skills', label: 'Compétences', Icon: PackageOpen },
-  { route: 'artifacts', label: 'Artefacts', Icon: FileText },
-  { route: 'space', label: 'Espace partagé', Icon: PanelsTopLeft },
-  { route: 'mobile', label: 'Appareils mobiles', Icon: Smartphone }
-]
-
 function CompactLabel({
   compact,
   label,
@@ -151,6 +137,56 @@ export function PegolottiNavigation({
   onCreateAgent: () => void
   onOpenSettings: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const toolsRoutes: NavigationItem[] = [
+    {
+      route: 'activity',
+      label: t('pegolotti.desktop.f385bb37b99c', 'Activity'),
+      Icon: Activity
+    },
+    {
+      route: 'skills',
+      label: t('pegolotti.desktop.91d280b75a18', 'Skills'),
+      Icon: PackageOpen
+    },
+    {
+      route: 'artifacts',
+      label: t('pegolotti.desktop.cfcbee0f77bf', 'Artifacts'),
+      Icon: FileText
+    },
+    {
+      route: 'space',
+      label: t('pegolotti.desktop.af8b37021c9b', 'Shared workspace'),
+      Icon: PanelsTopLeft
+    },
+    {
+      route: 'mobile',
+      label: t('pegolotti.desktop.c6b54051c981', 'Mobile devices'),
+      Icon: Smartphone
+    }
+  ]
+  const workspaceRoutes: NavigationItem[] = [
+    {
+      route: 'agents',
+      label: t('pegolotti.desktop.22dfb046293a', 'Team'),
+      Icon: Bot
+    },
+    {
+      route: 'workspaces',
+      label: t('pegolotti.desktop.2d88d5e7a1c8', 'Workspaces'),
+      Icon: FolderOpen
+    },
+    {
+      route: 'automations',
+      label: t('pegolotti.desktop.3c978a5bed52', 'Automations'),
+      Icon: Zap
+    },
+    {
+      route: 'tasks',
+      label: t('pegolotti.desktop.d04f2bb8f99f', 'Tasks'),
+      Icon: ListTodo
+    }
+  ]
   const compact = useMediaQuery('(max-width: 880px)')
   const discoveryUnread = usePegolottiDiscoveryUnread(
     commercialAccess?.['supplier-discovery'] === true
@@ -181,7 +217,14 @@ export function PegolottiNavigation({
             type="button"
             variant="ghost"
             className="pegolotti-navigation-row"
-            aria-label={unread ? `${label} · ${unread} non lues` : label}
+            aria-label={
+              unread
+                ? t('pegolotti.desktop.28076547c14b', '{{value0}} · {{value1}} unread', {
+                    value0: label,
+                    value1: unread
+                  })
+                : label
+            }
             aria-current={selected ? 'page' : undefined}
             data-current={selected}
             onClick={() => onNavigate(route)}
@@ -204,11 +247,15 @@ export function PegolottiNavigation({
   }
 
   return (
-    <nav aria-label="Navigation Pegolotti" className="pegolotti-navigation" data-compact={compact}>
+    <nav
+      aria-label={t('pegolotti.desktop.360b21d2584e', 'Pegolotti navigation')}
+      className="pegolotti-navigation"
+      data-compact={compact}
+    >
       <div className="pegolotti-navigation-header">
         <div className="pegolotti-navigation-brand">
           <PegolottiBrandMark className="size-9" />
-          <span className="sr-only">Pegolotti</span>
+          <span className="sr-only">{t('pegolotti.desktop.cabf8713d3db', 'Pegolotti')}</span>
         </div>
         <CompactLabel compact={compact} label={createLabel}>
           <Button
@@ -227,7 +274,7 @@ export function PegolottiNavigation({
         <ul className="pegolotti-navigation-list">
           {navigationItem({
             route: 'assistant',
-            label: 'Assistant Pegolotti',
+            label: t('pegolotti.desktop.785f507ca89d', 'Pegolotti assistant'),
             Icon: MessageCircle
           })}
           {businessRoutes
@@ -237,21 +284,27 @@ export function PegolottiNavigation({
         <ul className="pegolotti-navigation-list">{visibleWorkspaceRoutes.map(navigationItem)}</ul>
       </div>
       <ul className="pegolotti-navigation-list pegolotti-navigation-footer">
-        {navigationItem({ route: 'extensions', label: 'Extensions', Icon: Puzzle })}
+        {navigationItem({
+          route: 'extensions',
+          label: t('pegolotti.desktop.daadda85a189', 'Extensions'),
+          Icon: Puzzle
+        })}
         {expertMode && (
           <li>
             <DropdownMenu modal={false}>
-              <CompactLabel compact={compact} label="Outils">
+              <CompactLabel compact={compact} label={t('pegolotti.desktop.f9e0313a8ee8', 'Tools')}>
                 <DropdownMenuTrigger asChild>
                   <Button
                     type="button"
                     variant="ghost"
                     className="pegolotti-navigation-row"
-                    aria-label="Outils"
+                    aria-label={t('pegolotti.desktop.f9e0313a8ee8', 'Tools')}
                     data-current={toolActive}
                   >
                     <Wrench aria-hidden="true" />
-                    <span className="pegolotti-navigation-label">Outils</span>
+                    <span className="pegolotti-navigation-label">
+                      {t('pegolotti.desktop.f9e0313a8ee8', 'Tools')}
+                    </span>
                     <ChevronRight
                       aria-hidden="true"
                       className="pegolotti-navigation-label ml-auto size-3"
@@ -275,18 +328,20 @@ export function PegolottiNavigation({
           </li>
         )}
         <li>
-          <CompactLabel compact={compact} label="Paramètres">
+          <CompactLabel compact={compact} label={t('pegolotti.desktop.935a52e205a9', 'Settings')}>
             <Button
               type="button"
               variant="ghost"
               className="pegolotti-navigation-row"
-              aria-label="Paramètres"
+              aria-label={t('pegolotti.desktop.935a52e205a9', 'Settings')}
               aria-current={active === 'settings' ? 'page' : undefined}
               data-current={active === 'settings'}
               onClick={onOpenSettings}
             >
               <Settings aria-hidden="true" />
-              <span className="pegolotti-navigation-label">Paramètres</span>
+              <span className="pegolotti-navigation-label">
+                {t('pegolotti.desktop.935a52e205a9', 'Settings')}
+              </span>
             </Button>
           </CompactLabel>
         </li>

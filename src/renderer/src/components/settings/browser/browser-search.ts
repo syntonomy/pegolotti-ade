@@ -107,7 +107,9 @@ export function getBrowserPaneSearchEntries(
         ),
         ...translateSearchKeyword('auto.components.settings.browser.search.72c58f7792', 'webview'),
         ...translateSearchKeyword('auto.components.settings.browser.search.90425d313c', 'shift'),
-        platform.isMac ? 'cmd' : 'ctrl',
+        platform.isMac
+          ? translate('pegolotti.browser.4f9ac802fe74', 'cmd')
+          : translate('pegolotti.browser.91dc33b48303', 'ctrl'),
         ...translateSearchKeyword('auto.components.settings.browser.search.68d1db8929', 'markdown'),
         ...translateSearchKeyword('auto.components.settings.browser.search.8dd4805991', 'file'),
         ...translateSearchKeyword('auto.components.settings.browser.search.a7a07d5415', 'editor')
@@ -144,7 +146,9 @@ export function getBrowserPaneSearchEntries(
         ),
         // Index the alternate live title because this entry is built with openLinksInApp false.
         getLinkRoutingModifierTitle(true, t),
-        platform.isMac ? 'cmd' : 'ctrl'
+        platform.isMac
+          ? translate('pegolotti.browser.4f9ac802fe74', 'cmd')
+          : translate('pegolotti.browser.91dc33b48303', 'ctrl')
       ]
     },
     {

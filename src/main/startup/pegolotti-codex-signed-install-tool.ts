@@ -1,17 +1,18 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import {
   PEGOLOTTI_PREPARE_SIGNED_INSTALL_TOOL,
   pegolottiPrepareSignedInstallInput,
   type PegolottiSignedInstallChatCard
 } from '../../shared/pegolotti-signed-install-chat'
-import type { CodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
+import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { readPegolottiConnectorRepairTask } from '../pegolotti/connector-onboarding'
 import { readPegolottiIncidentWorker } from '../pegolotti/incident-orchestration'
 import {
   readSignedReleaseSource,
   readVerifiedSignedInstall
 } from '../pegolotti/maintenance-signed-install-target'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
@@ -19,16 +20,20 @@ import { pegolottiMaintenanceContext } from './pegolotti-maintenance-operations'
 
 const descriptor = {
   name: PEGOLOTTI_PREPARE_SIGNED_INSTALL_TOOL,
-  description:
-    'À la demande du restaurateur, ouvre dans le chat la vérification et l’installation Windows d’une livraison signée liée à un incident précis. Retrouve l’incident dans consulter_incidents_pegolotti. La carte demande au restaurateur de choisir le dossier, puis de confirmer dans la fenêtre native. Présente les versions sans répéter les identifiants techniques.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.signed.install.tool.a98da69e6e',
+      "At the restaurant owner's request, open verification and Windows installation of a signed release linked to a specific issue in the chat. Find the issue in consulter_incidents_pegolotti. The card asks the restaurant owner to choose the folder, then confirm in the native window. Present versions without repeating technical identifiers."
+    )
+  },
   inputSchema: z.toJSONSchema(pegolottiPrepareSignedInstallInput)
 }
 
 export function pegolottiCodexSignedInstallTool(
   runtime: OrcaRuntimeService,
   getLogs: () => PegolottiLogStore
-): CodexStructuredDynamicToolResolver {
-  return (origin) => {
+): AsyncCodexStructuredDynamicToolResolver {
+  return async (origin) => {
     const principal = pegolottiPrincipalToolOrigin(runtime, origin)
     if (!principal) {
       return undefined
@@ -52,13 +57,14 @@ export function pegolottiCodexSignedInstallTool(
           if (!isCurrent() || !(await authority.caller()) || !isCurrent()) {
             return refused('Ce profil ou la conversation a changé. Relance la demande.')
           }
-          const { coordinator, incident, logs, assertCurrent } = pegolottiMaintenanceContext(
-            runtime,
-            profileId,
-            getLogs(),
-            input.data.incident,
-            isCurrent
-          )
+          const { coordinator, incident, delivery, assertCurrent } =
+            await pegolottiMaintenanceContext(
+              runtime,
+              profileId,
+              getLogs(),
+              input.data.incident,
+              isCurrent
+            )
           const worker = readPegolottiIncidentWorker(runtime, incident.id)
           if (
             !worker ||
@@ -75,16 +81,16 @@ export function pegolottiCodexSignedInstallTool(
             taskId: worker.taskId,
             dispatchId: worker.dispatchId
           }
-          const { maintenanceDelivery: journal } = logs
-          if (journal.readActive(profileId)) {
+          const { journal } = delivery
+          if (await journal.readActive(profileId)) {
             return refused('Une livraison est déjà en cours pour ce profil.')
           }
-          const source = readSignedReleaseSource(journal, scope)
+          const source = await readSignedReleaseSource(journal, scope)
           if (!source) {
             return refused('Demande d’abord l’examen du correctif pour cet incident.')
           }
-          const verified = readVerifiedSignedInstall(journal, scope)
-          const review = journal.readSourceReview(scope)
+          const verified = await readVerifiedSignedInstall(journal, scope)
+          const review = await journal.readSourceReview(scope)
           if (!verified && (review?.signedVersions || review?.delivery === 'rejected')) {
             return refused(
               'Cette livraison a déjà été traitée ou ne présente pas de retour attesté.'

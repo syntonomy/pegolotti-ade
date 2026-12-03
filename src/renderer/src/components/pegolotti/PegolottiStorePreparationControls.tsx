@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { ShoppingBasket, Trash2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -10,6 +11,7 @@ import type { OpenStoreProduct } from './PegolottiStoreProducts'
 import { PegolottiStoreQuantity, type OpenStoreNeed } from './PegolottiStoreQuantity'
 import { formatStoreQuantity } from './PegolottiStoreSelect'
 import type { usePegolottiStorePreparation } from './use-pegolotti-store-preparation'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiStorePreparation({
   preparation,
@@ -24,6 +26,7 @@ export function PegolottiStorePreparation({
   onOpenNeed: OpenStoreNeed
   className?: string
 }) {
+  const t = useTranslate()
   const { needs, draftCount, saving, error, invalidCount, tooMany, save, refresh, quantity } =
     preparation
   const byId = useMemo(() => new Map(products.map((product) => [product.id, product])), [products])
@@ -37,47 +40,67 @@ export function PegolottiStorePreparation({
     }
     pendingOpen.current = true
     setOpening(true)
-    try {
-      if (await save()) {
-        requestPegolottiNavigation({ destination: 'preparation' })
+    await finishPegolottiAction(
+      async () => {
+        if (await save()) {
+          requestPegolottiNavigation({ destination: 'preparation' })
+        }
+      },
+      () => {
+        pendingOpen.current = false
+        setOpening(false)
       }
-    } finally {
-      pendingOpen.current = false
-      setOpening(false)
-    }
+    )
   }
 
   return (
-    <aside aria-label="Préparation" className={cn('flex min-h-0 min-w-0 flex-col', className)}>
+    <aside
+      aria-label={t('pegolotti.baskets.bde5adc005b2', 'Order preparation')}
+      className={cn('flex min-h-0 min-w-0 flex-col', className)}
+    >
       <Card size="sm" className="min-h-0 gap-0 overflow-hidden border-border py-0 shadow-xs">
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <ShoppingBasket aria-hidden="true" className="size-4 text-muted-foreground" />
-            Préparation
+            {t('pegolotti.baskets.bde5adc005b2', 'Order preparation')}
           </h2>
           <span role="status" className="text-xs text-muted-foreground">
-            {saving ? 'Enregistrement…' : `${draftCount} article${draftCount === 1 ? '' : 's'}`}
+            {saving
+              ? t('pegolotti.baskets.687f0cdbbaa9', 'Saving…')
+              : t('pegolotti.baskets.5079e87e488a', '{{count}} items', {
+                  count: draftCount,
+                  defaultValue_one: '{{count}} item'
+                })}
           </span>
         </header>
         <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
           {(invalidCount > 0 || tooMany) && (
             <p role="alert" className="px-3 py-2 text-sm text-destructive">
               {tooMany
-                ? `La préparation peut contenir ${PEGOLOTTI_BASKET_MAX_NEEDS} articles.`
-                : 'Vérifie les quantités indiquées.'}
+                ? t(
+                    'pegolotti.baskets.9bb817eace39',
+                    'Order preparation can contain {{value0}} items.',
+                    { value0: PEGOLOTTI_BASKET_MAX_NEEDS }
+                  )
+                : t('pegolotti.baskets.bd75fb48c777', 'Check the stated quantities.')}
             </p>
           )}
           {error && (
             <div className="space-y-1 border-b border-border px-3 py-2">
               <p role="alert" className="text-sm text-destructive">
                 {error === 'load'
-                  ? 'Le brouillon est indisponible.'
+                  ? t('pegolotti.baskets.8fe0d19081a4', 'The draft is unavailable.')
                   : error === 'conflict'
-                    ? 'Une quantité a changé ailleurs. Relis le brouillon.'
-                    : 'Les quantités n’ont pas pu être enregistrées.'}
+                    ? t(
+                        'pegolotti.baskets.e4543a00d756',
+                        'A quantity changed elsewhere. Review the draft.'
+                      )
+                    : t('pegolotti.baskets.1343cb52e3d8', 'Quantities could not be saved.')}
               </p>
               <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={refresh}>
-                {error === 'save' ? 'Réessayer' : 'Relire le brouillon'}
+                {error === 'save'
+                  ? t('pegolotti.baskets.c1c86f9e2194', 'Retry')
+                  : t('pegolotti.baskets.ed8323b34b9b', 'Review draft')}
               </Button>
             </div>
           )}
@@ -105,7 +128,8 @@ export function PegolottiStorePreparation({
                           />
                           {need.packQuantity !== undefined && (
                             <span className="text-xs text-muted-foreground">
-                              Colis de {formatStoreQuantity(need.packQuantity, product.unit)}
+                              {t('pegolotti.baskets.352e7e626a69', 'Pack of')}{' '}
+                              {formatStoreQuantity(need.packQuantity, product.unit)}
                             </span>
                           )}
                           <RemoveNeed
@@ -117,7 +141,10 @@ export function PegolottiStorePreparation({
                       </>
                     ) : (
                       <div className="flex items-center justify-between gap-2 text-sm">
-                        <span>{need.requiredReference?.offerName ?? 'Article à retrouver'}</span>
+                        <span>
+                          {need.requiredReference?.offerName ??
+                            t('pegolotti.baskets.de51fb2f5666', 'Item to find')}
+                        </span>
                         <RemoveNeed
                           name={need.requiredReference?.offerName ?? 'cet article'}
                           disabled={!quantity || quantity.disabled}
@@ -132,7 +159,9 @@ export function PegolottiStorePreparation({
           ) : (
             !error && (
               <p className="px-3 py-3 text-sm text-muted-foreground">
-                {quantity ? 'Ajoute des articles depuis la liste.' : 'Chargement du brouillon…'}
+                {quantity
+                  ? t('pegolotti.baskets.433e6e379911', 'Add items from the list.')
+                  : t('pegolotti.baskets.38771685afb4', 'Loading draft…')}
               </p>
             )
           )}
@@ -144,7 +173,8 @@ export function PegolottiStorePreparation({
             disabled={unavailable || opening}
             onClick={() => void openPreparation()}
           >
-            <ShoppingBasket aria-hidden="true" /> Préparer une commande
+            <ShoppingBasket aria-hidden="true" />{' '}
+            {t('pegolotti.baskets.6d5048378a94', 'Prepare an order')}
           </Button>
         </div>
       </Card>
@@ -161,13 +191,16 @@ function RemoveNeed({
   disabled: boolean | undefined
   onRemove: () => void
 }) {
+  const t = useTranslate()
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon-sm"
       className="ml-auto text-muted-foreground hover:text-destructive"
-      aria-label={`Retirer ${name} de la préparation`}
+      aria-label={t('pegolotti.baskets.2b912c78730b', 'Remove {{value0}} from order preparation', {
+        value0: name
+      })}
       disabled={disabled}
       onClick={onRemove}
     >

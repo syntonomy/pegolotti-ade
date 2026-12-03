@@ -1,3 +1,4 @@
+import { withPegolottiRequestDatabase } from './database-worker/pegolotti-request-database'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,7 +13,7 @@ import {
 } from '../../shared/pegolotti-logs'
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
 import { pegolottiInvoiceReviewTargetSchema } from '../../shared/pegolotti-invoice-review'
-import Database from '../sqlite/sync-database'
+import type Database from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import {
   initializeMaintenanceDeliveryJournal,
@@ -91,6 +92,15 @@ export class PegolottiLogStore {
     } catch {
       console.warn('[pegolotti] Le journal local n’a pas pu enregistrer un événement.')
     }
+  }
+
+  incidentIds(): string[] {
+    return this.withDatabase((db) =>
+      db
+        .prepare("SELECT id FROM pegolottiLogs WHERE category = 'incident'")
+        .all()
+        .map(({ id }) => String(id))
+    )
   }
 
   get(id: string): PegolottiLog | null {
@@ -261,8 +271,7 @@ export class PegolottiLogStore {
     if (!this.initialized) {
       mkdirSync(this.root, { recursive: true, mode: 0o700 })
     }
-    const database = new Database(this.path, { timeout: 1000 })
-    try {
+    const result = withPegolottiRequestDatabase(this.path, { timeout: 1000 }, (database) => {
       if (!this.initialized) {
         database.exec(`
           CREATE TABLE IF NOT EXISTS pegolottiLogs (
@@ -290,11 +299,10 @@ export class PegolottiLogStore {
           WHERE code = 'pagination-inconsistent' AND category = 'incident'
         `)
         initializeMaintenanceDeliveryJournal(database)
-        this.initialized = true
       }
       return query(database)
-    } finally {
-      database.close()
-    }
+    })
+    this.initialized = true
+    return result
   }
 }

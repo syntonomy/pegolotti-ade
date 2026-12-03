@@ -6,6 +6,9 @@ import { useAppStore } from '@/store'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { ExplainPriceVariation } from './PegolottiRecordActions'
+import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
+
+installFrenchPegolottiUi()
 
 const mocks = vi.hoisted(() => ({ install: vi.fn(async () => {}), open: vi.fn(async () => true) }))
 vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({

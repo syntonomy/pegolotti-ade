@@ -856,8 +856,7 @@
         "title": "标签页"
       },
       "about": {
-        "title": "关于",
-        "version": "Orca {{version}}"
+        "title": "关于"
       }
     },
     "openInApp": {
@@ -941,7 +940,6 @@
     "showStatusBar": "显示状态栏",
     "showTasksButton": "显示任务按钮",
     "showAutomationsButton": "显示自动化按钮",
-    "showMobileButton": "显示 Orca Mobile 按钮",
     "showTitlebarAppName": "显示标题栏应用名称",
     "view": "查看",
     "reload": "重新加载",
@@ -957,10 +955,7 @@
     "copy": "复制",
     "selectAll": "全选",
     "quitAndStopAllSessions": "完全退出...",
-    "quitAndStopAllSessionsTooltip": "同时停止所有终端会话，包括正在运行的智能体。普通退出会保留这些会话，以便 Orca 下次启动时重新连接",
-    "about": "关于 Orca",
     "cut": "剪切",
-    "hide": "隐藏 Orca",
     "hideOthers": "隐藏其他",
     "minimize": "最小化",
     "redo": "重做",
@@ -971,12 +966,7 @@
     "zoom": "缩放"
   },
   "tray": {
-    "openOrca": "打开 Orca",
     "quit": "退出",
-    "minimizeNotice": {
-      "body": "Orca 仍在系统托盘中运行"
-    },
-    "activityWaiting": "Orca - 活动等待中",
     "activityWaitingSuffix": "有待处理活动"
   },
   "worktreeJumpPalette": {
@@ -1086,7 +1076,6 @@
         "cb4d287238": "服务器名称",
         "3affe7de3a": "粘贴来自该浏览器可以访问的 Orca 服务器的配对 URL",
         "e3bcd082ac": "连接到 Orca",
-        "mobileScopeRejected": "此二维码仅授予受限(移动端)访问权限，若要使用完整 Web 应用，请从设置 → 远程 Orca 服务器 → 分享此 Orca 服务器 → 新链接打开浏览器访问链接",
         "replaceSavedServer": "此链接会连接到与“{{name}}”({{endpoint}}) 不同的服务器。只有在你信任下方端点时才连接。",
         "keepSavedServer": "保留已保存的服务器"
       },
@@ -2141,7 +2130,6 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear 在 Orca 中的用法、设置清单、技能与提示示例",
         "pluginsTitle": "插件",
-        "pluginsDescription": "安装和管理 Orca 插件（Alpha 版）",
         "tasksDescription": "连接提供商、安装 Linear 技能，并选择任务中显示的内容",
         "artifactsTitle": "产物",
         "artifactsDescription": "与团队分享 HTML 和 Markdown 文件，并管理其公开链接",
@@ -6276,7 +6264,6 @@
           "selectedProjects_other": "{{count}} 个项目"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "重启 Orca",
           "29c56f30ee": "检查更新",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
@@ -6286,8 +6273,6 @@
           "4cf5b868d7": "发送反馈",
           "a428c25998": "设置",
           "2991a0106c": "帮助",
-          "4e8f5710d3": "无法重新启动 Orca",
-          "5161eef55d": "正在重启 Orca…",
           "f8a2c91d4e": "里程碑",
           "b7e4d2a19c": "入门引导",
           "c4f8e1b72a": "X"
@@ -7445,14 +7430,10 @@
           "3d245ef7d9": "Codex 报告此登录已过时",
           "589eba1eee": "需要重新授权",
           "e74831fb6b": "当前",
-          "b4c9450319": "{{value0}} 没有受管理的 Codex 账户，Orca 将使用该环境的系统默认 Codex 登录，直到您在此处添加一个",
           "93c47b333a": "需要登录",
           "f2a265f8c7": "系统默认",
           "c0a52abfc5": "正在显示 {{value0}} 的账户，新账户会添加到此处",
           "94d351af4a": "账户",
-          "d0d53b7eb0": "管理 Orca 使用哪个 Codex 账户进行实时速率限制提取",
-          "340d6f7a85": "每个账户在 Orca 中都保留自己的本地登录上下文，账户身份验证保留在此设备上",
-          "cedfab35ab": "Orca 可使用系统默认 Codex 登录，仅当你需要在 Orca 中快速切换账户时才添加账户",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} 没有受管理的 Claude 账户，Orca 将使用该环境的系统默认 Claude 登录，直到您在此处添加一个",
           "fcc4093fc1": "使用您当前 {{value0}} Codex 登录名",
@@ -7516,7 +7497,6 @@
           "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登录信息",
           "codexConfigSyncMissingSource": "由于缺少 {{value0}}，Codex 仍在使用上次同步的设置，请恢复该文件以恢复同步",
           "codexConfigSyncBlankSource": "由于 {{value0}} 为空，Codex 仍在使用上次同步的设置，同步文件夹完成下载前出现这种情况是正常的",
-          "codexConfigSyncManagedHomeUnavailable": "Orca 暂时无法读取此账户的 Codex 文件，因此设置可能尚未同步，这通常会自行恢复——防病毒软件或备份工具可能只是短暂锁定了这些文件",
           "codexConfigSyncUnreadableSource": "由于无法读取 {{value0}}，Codex 仍在使用上次同步的设置，请检查该文件的权限",
           "d6f1b9b6a2": "请填写 MiniMax API 密钥",
           "7c5d8a4e1b": "MiniMax API 密钥未保存",
@@ -7639,7 +7619,6 @@
         },
         "AppearancePane": {
           "0cd9b8228f": "选择 Dock 和窗口切换器中显示的应用程序图标",
-          "61d842eca0": "在侧边栏中显示 Orca 手机端 快捷方式，它仍然可以从工具箱中获取",
           "dc29f3cc0d": "侧边栏",
           "ef89200c1f": "当不在终端窗格中时",
           "fd89b5487c": "浅色",
@@ -7674,7 +7653,6 @@
           "3a5d06686d": "状态栏",
           "7be0027489": "显示自动化按钮",
           "8063dd3b6b": "标题栏应用程序名称",
-          "d2b4ddbea0": "显示 Orca 手机端按钮",
           "657a7230a2": "IDE字体",
           "95a5581f66": "关闭时最小化到托盘",
           "e90c5d745a": "窗口和侧边栏"
@@ -8916,7 +8894,6 @@
           "7118953f14": "让代理控制本机应用",
           "475980f53d": "通过 Orca 协调多个编码代理",
           "00c3a7950d": "编排",
-          "21f09426ea": "Orca 可直接使用你现有的提供商登录，需要在账户间切换时再添加账户",
           "ec1ba547f7": "管理代理、默认项与命令",
           "8afa676615": "代理",
           "c7ad095d96": "正在加载设置...",
@@ -12267,7 +12244,6 @@
         "plugins": {
           "search": {
             "title": "插件",
-            "description": "安装和管理 Orca 插件（Alpha 版）",
             "install": "安装插件",
             "permissions": "插件权限",
             "logs": "插件日志",
@@ -19259,11 +19235,6 @@
         }
       },
       "plugins": {
-        "list": {
-          "PluginsSectionDescription": {
-            "openWith": "打开方式（在 Orca 文本字段中输入时除外）"
-          }
-        },
         "pluginInstallCount": {
           "installs": "{{value0}} 次安装"
         },

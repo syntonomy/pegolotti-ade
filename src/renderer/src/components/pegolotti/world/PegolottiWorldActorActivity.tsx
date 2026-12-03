@@ -19,6 +19,7 @@ import {
   productReviewEvidence,
   productReviewLabel
 } from './world-role-activity'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiWorldActorActivity({
   actor,
@@ -33,6 +34,7 @@ export function PegolottiWorldActorActivity({
   openActivity?: () => void
   openHome?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const review = actor.productReview
   const reviewLabel = review && productReviewLabel(review)
   const proof = review && productReviewEvidence(review)
@@ -51,7 +53,9 @@ export function PegolottiWorldActorActivity({
       return
     }
     if (!requestPegolottiNavigation(station.navigation)) {
-      toast.error('Cet écran n’est pas disponible dans le profil actif.')
+      toast.error(
+        t('pegolotti.desktop.a87222bf2aab', 'This screen is unavailable in the active profile.')
+      )
     }
   }
 
@@ -82,7 +86,7 @@ export function PegolottiWorldActorActivity({
               )}
               {extraction.total > 0 && (
                 <Progress
-                  aria-label="Progression de l’analyse des factures"
+                  aria-label={t('pegolotti.desktop.eeaa341cdda8', 'Invoice analysis progress')}
                   value={(100 * extraction.completed) / extraction.total}
                 />
               )}
@@ -95,12 +99,14 @@ export function PegolottiWorldActorActivity({
         <div className="flex flex-wrap gap-2">
           {actor.invoiceBatchSupplierId && openHome && (
             <Button type="button" size="sm" variant="ghost" onClick={openHome}>
-              <MessageCircle aria-hidden="true" /> Ouvrir l’accueil de l’agent
+              <MessageCircle aria-hidden="true" />{' '}
+              {t('pegolotti.desktop.bea2f2e7b516', 'Open agent home')}
             </Button>
           )}
           {(actor.invoiceAnalysis || actor.invoiceBacklog) && !actor.invoiceBatchSupplierId && (
             <Button type="button" size="sm" variant="ghost" onClick={() => openInvoiceBatch(actor)}>
-              <ReceiptText aria-hidden="true" /> Suivre les factures
+              <ReceiptText aria-hidden="true" />{' '}
+              {t('pegolotti.desktop.61171b9c1c0a', 'Track invoices')}
             </Button>
           )}
           {review && actor.session && actor.session.sessionId !== review.sessionId && (
@@ -110,12 +116,14 @@ export function PegolottiWorldActorActivity({
               variant="ghost"
               onClick={() => openProductReviewConversation(actor)}
             >
-              <MessageCircle aria-hidden="true" /> Voir le rapprochement
+              <MessageCircle aria-hidden="true" />{' '}
+              {t('pegolotti.desktop.03b2a2c22413', 'View matching')}
             </Button>
           )}
           {station && (
             <Button type="button" size="sm" variant="ghost" onClick={openStation}>
-              <PanelsTopLeft aria-hidden="true" /> Ouvrir {station.screen}
+              <PanelsTopLeft aria-hidden="true" /> {t('pegolotti.desktop.841f5b3df3c0', 'Open')}{' '}
+              {station.screen}
             </Button>
           )}
           {openActivity && (actor.session || actor.botId || actor.invoiceBatchSupplierId) && (
@@ -124,12 +132,13 @@ export function PegolottiWorldActorActivity({
                 <>
                   <ReceiptText aria-hidden="true" />
                   {extraction?.currentDocument
-                    ? 'Ouvrir la facture en cours'
-                    : 'Suivre les factures'}
+                    ? t('pegolotti.desktop.67a9397f03d6', 'Open current invoice')
+                    : t('pegolotti.desktop.61171b9c1c0a', 'Track invoices')}
                 </>
               ) : (
                 <>
-                  <MessageCircle aria-hidden="true" /> Ouvrir la conversation
+                  <MessageCircle aria-hidden="true" />{' '}
+                  {t('pegolotti.desktop.da92bfb41dda', 'Open conversation')}
                 </>
               )}
             </Button>

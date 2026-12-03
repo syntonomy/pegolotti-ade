@@ -21,51 +21,95 @@ import {
   type PegolottiSupplier,
   type PegolottiSupplierId
 } from '../../../../shared/pegolotti'
+import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 
-const supplierFilters = [
-  { value: 'all', label: 'Tous les états' },
-  { value: 'attention', label: 'À traiter' },
-  { value: 'connected', label: 'Connectés' },
-  { value: 'manual', label: 'Import manuel' },
-  { value: 'archived', label: 'Retirés' }
-] as const
+function getSupplierFilters(t: Translate) {
+  return [
+    {
+      value: 'all',
+      label: t('pegolotti.suppliers.c6e204ff5347', 'All statuses')
+    },
+    {
+      value: 'attention',
+      label: t('pegolotti.suppliers.f870b4467755', 'To process')
+    },
+    {
+      value: 'connected',
+      label: t('pegolotti.suppliers.573e804e3226', 'Connected')
+    },
+    {
+      value: 'manual',
+      label: t('pegolotti.suppliers.d9474bbf98f3', 'Manual import')
+    },
+    {
+      value: 'archived',
+      label: t('pegolotti.suppliers.b89aca19a13e', 'Removed')
+    }
+  ] as const
+}
 
-export type PegolottiSupplierFilter = (typeof supplierFilters)[number]['value']
+export type PegolottiSupplierFilter = ReturnType<typeof getSupplierFilters>[number]['value']
 
-function supplierState(supplier: PegolottiSupplier): {
+function supplierState(
+  supplier: PegolottiSupplier,
+  t: Translate = translate
+): {
   label: string
   verified?: boolean
   needsAttention?: boolean
   variant: 'outline' | 'secondary' | 'warning'
 } {
   if (supplier.connectorArchived) {
-    return { label: 'Retiré', variant: 'outline' }
+    return {
+      label: t('pegolotti.suppliers.f819605cec17', 'Removed'),
+      variant: 'outline'
+    }
   }
   if (
     !isPegolottiAutomatedSupplierId(supplier.id) ||
     supplier.connector?.session === 'unavailable'
   ) {
     return {
-      label: supplier.invoiceImport === 'manual' ? 'Import manuel' : 'Portail indisponible',
+      label:
+        supplier.invoiceImport === 'manual'
+          ? translate('pegolotti.suppliers.d9474bbf98f3', 'Manual import')
+          : translate('pegolotti.suppliers.4e9af67c84b3', 'Portal unavailable'),
       variant: 'outline'
     }
   }
   switch (supplier.connectionStatus) {
     case 'awaiting_login':
-      return { label: 'Connexion en cours', needsAttention: true, variant: 'secondary' }
+      return {
+        label: t('pegolotti.suppliers.064c1a044266', 'Signing in'),
+        needsAttention: true,
+        variant: 'secondary'
+      }
     case 'checking':
-      return { label: 'Vérification', variant: 'secondary' }
+      return {
+        label: t('pegolotti.suppliers.f47983e39304', 'Checking'),
+        variant: 'secondary'
+      }
     case 'failed':
-      return { label: 'Connexion à vérifier', needsAttention: true, variant: 'warning' }
+      return {
+        label: t('pegolotti.suppliers.af87ee03f829', 'Sign-in to verify'),
+        needsAttention: true,
+        variant: 'warning'
+      }
     case 'connected':
       return {
-        label: 'Connecté',
+        label: t('pegolotti.suppliers.933e7b3e8015', 'Connected'),
         variant: 'outline',
         verified: true,
         needsAttention: supplier.status === 'failed'
       }
-    default:
-      return { label: 'À connecter', needsAttention: true, variant: 'outline' }
+    case 'needs_login':
+    case undefined:
+      return {
+        label: t('pegolotti.suppliers.85d06d9c3968', 'To connect'),
+        needsAttention: true,
+        variant: 'outline'
+      }
   }
 }
 
@@ -82,6 +126,8 @@ export function PegolottiSuppliers({
   initialFilter?: PegolottiSupplierFilter
   renderDetails: (supplier: PegolottiSupplier) => ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
+  const supplierFilters = getSupplierFilters(t)
   const [query, setQuery] = useState(initialQuery)
   const [filter, setFilter] = useState(initialFilter)
   const [selectedId, setSelectedId] = useState<PegolottiSupplierId | undefined>(initialSupplier)
@@ -89,7 +135,7 @@ export function PegolottiSuppliers({
 
   const matches = pegolottiRecordSearch(query)
   const visible = suppliers
-    .map((supplier) => ({ supplier, state: supplierState(supplier) }))
+    .map((supplier) => ({ supplier, state: supplierState(supplier, t) }))
     .filter(
       ({ supplier, state }) =>
         matches(supplier.name) &&
@@ -123,8 +169,8 @@ export function PegolottiSuppliers({
           className="pl-9"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          aria-label="Rechercher un fournisseur"
-          placeholder="Rechercher…"
+          aria-label={t('pegolotti.suppliers.e3fb243cbea5', 'Search for a supplier')}
+          placeholder={t('pegolotti.suppliers.a2d790af089a', 'Search…')}
         />
       </div>
       <Select
@@ -137,7 +183,7 @@ export function PegolottiSuppliers({
         }}
       >
         <SelectTrigger
-          aria-label="Filtrer les fournisseurs par état"
+          aria-label={t('pegolotti.suppliers.ee92a8565f56', 'Filter suppliers by status')}
           className="max-w-full @3xl/pego:w-full"
         >
           <SelectValue />
@@ -153,7 +199,7 @@ export function PegolottiSuppliers({
     </div>
   )
   return (
-    <section aria-label="Comptes fournisseurs">
+    <section aria-label={t('pegolotti.suppliers.a0da4b1d535a', 'Supplier accounts')}>
       {selected ? (
         <Tabs
           orientation="vertical"
@@ -169,10 +215,11 @@ export function PegolottiSuppliers({
           <Card className="min-w-0 gap-0 border-border p-3 shadow-xs">
             {filters}
             <p className="px-2 pt-4 pb-2 text-xs font-medium text-muted-foreground">
-              {visible.length} fournisseur{visible.length === 1 ? '' : 's'}
+              {visible.length} {t('pegolotti.suppliers.8ae1d2e9dfc9', 'supplier')}
+              {visible.length === 1 ? '' : 's'}
             </p>
             <TabsList
-              aria-label="Choisir un fournisseur"
+              aria-label={t('pegolotti.suppliers.6490320ae746', 'Choose a supplier')}
               className="w-full items-stretch gap-1 rounded-none bg-transparent p-0"
             >
               {visible.map(({ supplier, state }) => (
@@ -216,8 +263,8 @@ export function PegolottiSuppliers({
           {filters}
           <p role="status" className="text-sm text-muted-foreground">
             {suppliers.length === 0
-              ? 'Aucun fournisseur disponible.'
-              : 'Aucun fournisseur ne correspond aux filtres.'}
+              ? t('pegolotti.suppliers.714e09ff88b7', 'No suppliers available.')
+              : t('pegolotti.suppliers.c560f5aa39d9', 'No suppliers match the filters.')}
           </p>
           {suppliers.length > 0 && (
             <Button
@@ -228,7 +275,7 @@ export function PegolottiSuppliers({
                 setFilter('all')
               }}
             >
-              Effacer les filtres
+              {t('pegolotti.suppliers.c496d89b0f75', 'Clear filters')}
             </Button>
           )}
         </Card>

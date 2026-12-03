@@ -297,4 +297,4 @@ export function parseOdooInvoiceDetails(
   }
 }
 
-export { isSupplierPdf as isOdooPdf } from './supplier-invoice-file'
+export { isSupplierPdf as isOdooPdf } from './supplier-invoice-pdf'

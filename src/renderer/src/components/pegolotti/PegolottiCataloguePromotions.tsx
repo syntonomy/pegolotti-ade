@@ -17,6 +17,7 @@ import {
   formatPegolottiUnitPrice
 } from './pegolotti-format'
 import { PegolottiPromotionRunActions } from './PegolottiPromotionRunActions'
+import { useTranslate } from '@/i18n/use-translate'
 
 const coverageStatus: Record<PegolottiPromotionCoverage, string> = {
   partial: 'Couverture partielle. Offres signalées sur les fiches du catalogue importé.',
@@ -35,6 +36,7 @@ export function PegolottiPromotionNotice({
   supplierId?: PegolottiLiveSupplierId
   onSchedule?: (() => void) | false
 }): React.JSX.Element {
+  const t = useTranslate()
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
@@ -62,7 +64,7 @@ export function PegolottiPromotionNotice({
         )}
         {onSchedule && (
           <Button type="button" variant="ghost" size="sm" onClick={onSchedule}>
-            Gérer le relevé quotidien
+            {t('pegolotti.promotions.e50f8f42b47d', 'Manage daily collection')}
           </Button>
         )}
       </div>
@@ -75,6 +77,7 @@ export function PegolottiPromotionObservation({
 }: {
   product: PegolottiCatalogueProduct
 }): React.JSX.Element {
+  const t = useTranslate()
   const evidence = product.promotionEvidence
   const hall =
     product.supplierId === 'metro'
@@ -84,24 +87,36 @@ export function PegolottiPromotionObservation({
   return (
     <div className="space-y-1 px-4 pb-3 text-xs text-muted-foreground">
       {evidence?.kind === 'struck-price' && (
-        <p>Prix barré affiché · {formatPegolottiAmount(evidence.previousAmountCents)}</p>
+        <p>
+          {t('pegolotti.promotions.9841b4dfdaac', 'Displayed strikethrough price ·')}{' '}
+          {formatPegolottiAmount(evidence.previousAmountCents)}
+        </p>
       )}
       {evidence?.kind === 'delivery-discount' && (
-        <p>Prix avant remise indiqué · {formatPegolottiAmount(evidence.previousAmountCents)}</p>
+        <p>
+          {t('pegolotti.promotions.7c11b5667870', 'Stated price before discount ·')}{' '}
+          {formatPegolottiAmount(evidence.previousAmountCents)}
+        </p>
       )}
       {evidence?.kind === 'store-promotion' && <p className="wrap-anywhere">{evidence.label}</p>}
       {evidence?.kind === 'supplier-listing' && <p className="wrap-anywhere">{evidence.label}</p>}
-      {evidence?.kind === 'variant-flag' && <p>Remise signalée pour cette variante</p>}
-      {!!hall && <p>Halle METRO · {hall}</p>}
+      {evidence?.kind === 'variant-flag' && (
+        <p>{t('pegolotti.promotions.f656e77116a1', 'Discount reported for this variant')}</p>
+      )}
+      {!!hall && (
+        <p>
+          {t('pegolotti.promotions.06afbc8b820e', 'METRO warehouse ·')} {hall}
+        </p>
+      )}
       {current && (
         <p>
-          Première observation le{' '}
+          {t('pegolotti.promotions.631790ad10ab', 'First observation on')}{' '}
           <time dateTime={current.firstSeenAt}>{formatPegolottiDate(current.firstSeenAt)}</time>
         </p>
       )}
       {Number.isFinite(Date.parse(product.observedAt)) && (
         <p>
-          Observée le{' '}
+          {t('pegolotti.promotions.9cc4ece26113', 'Observed on')}{' '}
           <time dateTime={product.observedAt}>{formatPegolottiDate(product.observedAt)}</time>
         </p>
       )}
@@ -116,44 +131,51 @@ export function PegolottiPromotionPeriods({
   periods?: PegolottiPromotionPeriod[]
   inline?: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
   if (!periods?.length) {
     return null
   }
   return (
     <ul
       className={cn('divide-y border-t text-xs text-muted-foreground', !inline && 'mx-4 pb-3')}
-      aria-label="Périodes observées"
+      aria-label={t('pegolotti.promotions.344bd33e2749', 'Observed periods')}
     >
       {periods.map(
         ({ firstSeenAt, lastSeenAt, endedAt, store, source, amountMicros, taxBasis }) => (
           <li key={`${store ?? ''}:${firstSeenAt}:${endedAt ?? ''}`} className="space-y-1 py-2">
             {source === 'invoice' ? (
               <p>
-                Facturée le <time dateTime={firstSeenAt}>{formatPegolottiDate(firstSeenAt)}</time>
+                {t('pegolotti.promotions.8847e9df1168', 'Invoiced on')}{' '}
+                <time dateTime={firstSeenAt}>{formatPegolottiDate(firstSeenAt)}</time>
                 {amountMicros !== undefined &&
                   ` · ${formatPegolottiUnitPrice(amountMicros)}${taxBasis ? ` ${taxBasis}` : ''}`}
               </p>
             ) : (
               <>
-                {store && <p>Halle METRO · {store}</p>}
+                {store && (
+                  <p>
+                    {t('pegolotti.promotions.06afbc8b820e', 'METRO warehouse ·')} {store}
+                  </p>
+                )}
                 <p>
                   {lastSeenAt === firstSeenAt
-                    ? 'Première et dernière observation le '
-                    : 'Première observation le '}
+                    ? t('pegolotti.promotions.62d2839ab987', 'First and last observation on ')
+                    : t('pegolotti.promotions.cd5d3d406a22', 'First observation on ')}
                   <time dateTime={firstSeenAt}>{formatPegolottiDate(firstSeenAt)}</time>
                 </p>
                 {lastSeenAt !== firstSeenAt && (
                   <p>
-                    Dernière observation le{' '}
+                    {t('pegolotti.promotions.3fa24485cfd1', 'Last observation on')}{' '}
                     <time dateTime={lastSeenAt}>{formatPegolottiDate(lastSeenAt)}</time>
                   </p>
                 )}
                 {endedAt ? (
                   <p>
-                    Fin constatée le <time dateTime={endedAt}>{formatPegolottiDate(endedAt)}</time>
+                    {t('pegolotti.promotions.9ddc5b089aff', 'End observed on')}{' '}
+                    <time dateTime={endedAt}>{formatPegolottiDate(endedAt)}</time>
                   </p>
                 ) : (
-                  <p>Fin non constatée</p>
+                  <p>{t('pegolotti.promotions.993446d5b11c', 'End not observed')}</p>
                 )}
               </>
             )}
@@ -171,6 +193,7 @@ type ProductPromotionHistoryProps = {
 }
 
 export function PegolottiProductPromotionHistory(props: ProductPromotionHistoryProps) {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   if (props.inline) {
     return <ProductPromotionHistoryContent {...props} />
@@ -186,7 +209,7 @@ export function PegolottiProductPromotionHistory(props: ProductPromotionHistoryP
           aria-hidden="true"
           className="size-4 group-data-[state=open]/promotion:rotate-90"
         />
-        Historique des promotions
+        {t('pegolotti.promotions.6191d3af4df0', 'Promotion history')}
       </CollapsibleTrigger>
       <CollapsibleContent>
         {open && <ProductPromotionHistoryContent {...props} />}

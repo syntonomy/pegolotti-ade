@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { PEGOLOTTI_DELEGATE_STOCK_REPORT_TOOL } from '../../shared/pegolotti-supplier-chat'
 import { runtimeBotChats } from '../bots/bot-chat-session'
@@ -8,7 +9,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { prepareStocksAssistant } from './pegolotti-assistant-provisioning'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 const reportInput = z.strictObject({
   article: z.string().trim().min(1).max(150),
@@ -16,8 +17,12 @@ const reportInput = z.strictObject({
 })
 const descriptor = {
   name: PEGOLOTTI_DELEGATE_STOCK_REPORT_TOOL,
-  description:
-    'Confie à l’Agent Stocks la lecture du solde d’un article de Mon magasin. Donne son identifiant ou son nom exact. Utilise historique pour consulter les mouvements. Si plusieurs articles correspondent, présente les choix à la personne.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.stock.tool.5b16958e74',
+      'Delegate reading the balance of a My Store item to the Stock Agent. Provide its identifier or exact name. Use historique to view movements. If multiple items match, present the choices to the person.'
+    )
+  },
   inputSchema: z.toJSONSchema(reportInput)
 }
 const refuse = (text: string) => ({ success: false, text })
@@ -65,7 +70,7 @@ export function pegolottiCodexStockTool(
           }
           const service = getPegolottiServiceForProfile(profileId)
           const exactId = z.uuid().safeParse(article).data
-          const candidates = exactId ? [] : service.restaurantStore.listProducts(article)
+          const candidates = exactId ? [] : await service.restaurantStore.listProducts(article)
           const exactName = foldCatalogueText(article)
           const exactMatches = candidates.filter(
             ({ name }) => foldCatalogueText(name) === exactName
@@ -79,7 +84,7 @@ export function pegolottiCodexStockTool(
               })
             )
           }
-          const inventory = service.commercialModules.readInventory(productId)
+          const inventory = await service.commercialModules.readInventory(productId)
           const specialist = await prepareStocksAssistant(profileId)
           if (!current() || specialist.paused) {
             return refuse('L’Agent Stocks est indisponible pour cet article.')

@@ -1,9 +1,8 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiCatalogueState } from '../../shared/pegolotti-catalogue'
 import type Database from '../sqlite/sync-database'
-import type { SupplierAdapter, SupplierCataloguePage } from './supplier-adapter'
-import type { SupplierCatalogueProducts } from './supplier-catalogue-products'
-import type { SupplierPromotionStorage } from './supplier-promotion-storage'
+import type { SupplierCataloguePage } from './supplier-adapter'
+
 import { initializeSupplierCatalogueGtins } from './supplier-catalogue-gtins'
 import { initializeSupplierCatalogueIdentity } from './supplier-catalogue-identity'
 import { initializeSupplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
@@ -54,13 +53,6 @@ export function initializeSupplierCatalogueProducts(db: Database): void {
   initializeSupplierCatalogueIdentity(db)
   initializeSupplierCatalogueSourceStatus(db)
   initializeSupplierStockHistory(db)
-}
-
-export function supplierCatalogueImportStatus(
-  status: PegolottiCatalogueState['status'],
-  importing: boolean
-): PegolottiCatalogueState['status'] {
-  return status === 'running' && !importing ? 'paused' : status
 }
 
 export function readCatalogueImportProgress(
@@ -199,29 +191,4 @@ export function commitCatalogueImportProgress(
   )
 }
 
-export function supplierCatalogueState(
-  supplierId: PegolottiLiveSupplierId,
-  supplier: SupplierAdapter,
-  products: SupplierCatalogueProducts,
-  importing: boolean,
-  promotions?: SupplierPromotionStorage
-): PegolottiCatalogueState {
-  const saved = products.progress(supplierId, supplier.catalogueSourceVersion)
-  return {
-    ...saved,
-    supplierId,
-    status: supplierCatalogueImportStatus(saved.status, importing),
-    importAvailable: Boolean(supplier.catalogue),
-    cartAvailable: Boolean(supplier.cart),
-    canChangeVariant: supplier.cart?.canChangeVariant === true,
-    ...(supplier.readDispatchOffer &&
-      !supplier.connectorArchived && { liveOfferAvailable: true as const }),
-    ...(supplier.promotions ? { promotionCheck: promotions?.latest(supplierId) ?? null } : {}),
-    promotionCoverage:
-      supplier.catalogueMetadata?.promotions === 'product-indicator'
-        ? saved.count > 0
-          ? 'partial'
-          : 'unknown'
-        : 'unavailable'
-  }
-}
+export { supplierCatalogueImportStatus } from './supplier-catalogue-view'

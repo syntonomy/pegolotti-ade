@@ -44,9 +44,22 @@ it('returns the selected item’s true zero stock separately from an item withou
       now
     )
     const withDatabase = <T>(work: (database: Database) => T) => work(db)
+    const restaurantStore = new RestaurantStore(withDatabase, () => [])
+    const commercialModules = new PegolottiCommercialModulesStore(withDatabase)
     const service = {
-      restaurantStore: new RestaurantStore(withDatabase, () => []),
-      commercialModules: new PegolottiCommercialModulesStore(withDatabase)
+      restaurantStore: {
+        listProducts: async (...args: Parameters<typeof restaurantStore.listProducts>) =>
+          restaurantStore.listProducts(...args)
+      },
+      commercialModules: {
+        read: async () => commercialModules.read(),
+        readInventory: async (...args: Parameters<typeof commercialModules.readInventory>) =>
+          commercialModules.readInventory(...args),
+        recordInventory: async (...args: Parameters<typeof commercialModules.recordInventory>) =>
+          commercialModules.recordInventory(...args),
+        saveStorageZones: async (...args: Parameters<typeof commercialModules.saveStorageZones>) =>
+          commercialModules.saveStorageZones(...args)
+      }
     }
     registerPegolottiStocksTools(
       server,

@@ -7,7 +7,7 @@ import {
   declarativeSupplierFingerprint
 } from './declarative-supplier-payloads'
 import { readConnectorResponse, requireSupplierResponse } from './declarative-supplier-response'
-import { isSupplierPdf } from './supplier-invoice-file'
+import { isSupplierPdf } from './supplier-invoice-pdf'
 
 export async function readDeclarativeSupplierInvoices(
   id: PegolottiLiveSupplierId,

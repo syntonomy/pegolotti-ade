@@ -1,4 +1,5 @@
 import { clampUtf8TextPrefix } from '../../../src/shared/text/utf8-byte-limits'
+import { translate } from '../i18n/mobile-i18n'
 
 const CONNECTION_DIAGNOSTICS_ENDPOINT = 'https://orca.dev/v1/feedback'
 const SUBMISSION_TIMEOUT_MS = 10_000
@@ -41,10 +42,10 @@ export async function submitConnectionDiagnostics(
     return {
       ok: false,
       error: controller.signal.aborted
-        ? 'request timed out'
+        ? translate('mobile.diagnostics.61f0b6afdac1', 'request timed out')
         : error instanceof Error
           ? error.message
-          : 'request failed'
+          : translate('mobile.diagnostics.31427c4d69bb', 'request failed')
     }
   } finally {
     clearTimeout(timeout)

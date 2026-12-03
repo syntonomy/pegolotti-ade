@@ -1,3 +1,4 @@
+import { withoutPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
 
 type Deadline = { id: PegolottiSupplierId; nextRunAt: string }
@@ -7,22 +8,25 @@ export class SupplierMonitor {
   private started = false
   private needsRecovery = true
   private failures = 0
+  private revision = 0
+  private recovery?: Promise<void>
 
   constructor(
-    private readonly recoverCollections: () => void,
-    private readonly deadlines: () => Deadline[],
+    private readonly recoverCollections: () => Promise<void>,
+    private readonly deadlines: () => Promise<Deadline[]>,
     private readonly collect: (id: PegolottiSupplierId) => Promise<unknown>
   ) {}
 
-  start(): void {
+  async start(): Promise<void> {
     if (!this.started) {
       this.started = true
-      this.reschedule()
+      await this.reschedule()
     }
   }
 
   stop(): void {
     this.started = false
+    this.revision++
     clearTimeout(this.timer)
   }
 
@@ -30,47 +34,66 @@ export class SupplierMonitor {
     this.needsRecovery = true
   }
 
-  recover(): void {
-    this.recoverCollections()
-    this.needsRecovery = false
+  async recover(): Promise<void> {
+    this.recovery ??= this.recoverCollections()
+      .then(() => {
+        this.needsRecovery = false
+      })
+      .finally(() => {
+        this.recovery = undefined
+      })
+    await this.recovery
   }
 
-  reschedule(): void {
+  reschedule(): Promise<void> {
     this.failures = 0
-    this.schedule()
+    return this.schedule()
   }
 
-  schedule(): void {
+  schedule(): Promise<void> {
     clearTimeout(this.timer)
+    const revision = ++this.revision
+    return withoutPegolottiDatabaseAuthority(() =>
+      this.scheduleCurrent(revision).catch((error: unknown) => {
+        if (revision === this.revision) {
+          this.retry(error)
+        }
+      })
+    )
+  }
+
+  private async scheduleCurrent(revision: number): Promise<void> {
     if (!this.started) {
       return
     }
-    try {
-      if (this.needsRecovery) {
-        this.recover()
-      }
-      const deadline = this.deadlines()[0]?.nextRunAt
-      if (deadline) {
-        const delay = Math.max(1, Date.parse(deadline) - Date.now())
-        this.timer = setTimeout(() => {
-          void this.runDue().catch((error: unknown) => this.retry(error))
-        }, delay)
-        this.timer.unref()
-      }
-    } catch (error) {
-      this.retry(error)
+    if (this.needsRecovery) {
+      await this.recover()
     }
+    const deadline = (await this.deadlines())[0]?.nextRunAt
+    if (!this.started || revision !== this.revision || !deadline) {
+      return
+    }
+    const delay = Math.max(1, Date.parse(deadline) - Date.now())
+    this.timer = setTimeout(() => {
+      void this.runDue().catch((error: unknown) => this.retry(error))
+    }, delay)
+    this.timer.unref()
   }
 
   private async runDue(): Promise<void> {
+    const revision = this.revision
     const now = new Date().toISOString()
-    const due = this.deadlines().filter(({ nextRunAt }) => nextRunAt <= now)
+    const deadlines = await this.deadlines()
+    if (!this.started || revision !== this.revision) {
+      return
+    }
+    const due = deadlines.filter(({ nextRunAt }) => nextRunAt <= now)
     const runs = await Promise.allSettled(due.map(({ id }) => this.collect(id)))
     const failure = runs.find((result) => result.status === 'rejected')
     if (failure) {
       throw new Error('Échec du suivi automatique.', { cause: failure.reason })
     }
-    this.reschedule()
+    await this.reschedule()
   }
 
   private retry(error: unknown): void {
@@ -78,8 +101,10 @@ export class SupplierMonitor {
     console.warn('[Pegolotti] Supplier monitoring schedule unavailable', error)
     if (this.started && this.failures < 3) {
       this.requireRecovery()
-      this.failures += 1
-      this.timer = setTimeout(() => this.schedule(), 60_000)
+      this.failures++
+      this.timer = setTimeout(() => {
+        void this.schedule()
+      }, 60_000)
       this.timer.unref()
     }
   }

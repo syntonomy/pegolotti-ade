@@ -47,7 +47,7 @@ export function PegolottiSupplierRecordsPage({
   const initialOrderId = focusIsCurrent ? orderFocus?.id : undefined
 
   const openSupplierAgent = async (id: PegolottiSupplierId, name: string): Promise<void> => {
-    const { openPegolottiSupplierAgent } = await import('../lib/pegolotti-supplier-agents')
+    const { openPegolottiSupplierAgent } = await loadSupplierAgents()
     await openPegolottiSupplierAgent(id, name)
     openBusinessAssistant()
   }
@@ -85,4 +85,8 @@ export function PegolottiSupplierRecordsPage({
       onOpenSupplierAgent={openSupplierAgent}
     />
   )
+}
+
+function loadSupplierAgents() {
+  return import('../lib/pegolotti-supplier-agents')
 }

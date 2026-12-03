@@ -1,3 +1,4 @@
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { createHash } from 'node:crypto'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -88,12 +89,13 @@ type ProductProposalContext = {
   chatId: string
   items: Pick<BotItemsRemote, 'get' | 'add' | 'set' | 'events'>
   service: {
+    storageRevision: PegolottiService['storageRevision']
     restaurantStore: Pick<PegolottiService['restaurantStore'], 'product' | 'productProposals'>
     commerce: Pick<PegolottiService['commerce'], 'product'>
     supplierDirectory?: PegolottiService['supplierDirectory']
   }
   canRead: (supplier: PegolottiLiveSupplierId) => boolean
-  beforeProposalWrite?: () => void
+  beforeProposalWrite?: () => void | Promise<void>
   protectExistingProposal?: boolean
   changed: () => void
 }
@@ -138,142 +140,162 @@ export async function savePegolottiProductProposal(
 }> {
   const { botId, chatId, items, service, canRead, changed } = context
   const uid = pegolottiProductProposalUid(botId, input.article)
-  return withPegolottiProductProposalItem(uid, async () => {
-    const existing = await items.get(uid)
-    if (existing && existing.ownerBotId !== botId) {
-      throw new Error('Cette tâche est rattachée à un autre assistant.')
+  const assertAccess = (): void => {
+    if (!input.offres.every(({ fournisseur }) => canRead(fournisseur))) {
+      throw new Error('Les droits de cette proposition ont changé.')
     }
-    if (
-      context.protectExistingProposal &&
-      (existing || service.restaurantStore.productProposals.review(uid))
-    ) {
-      throw new ExistingPegolottiProductProposal(
-        'Cette nouvelle preuve doit être examinée avec la proposition existante.'
-      )
-    }
-    if (existing && !isOpenBotItemStatus(existing.status)) {
-      return { tache: existing.number, etat: 'deja_cloturee' }
-    }
-    context.beforeProposalWrite?.()
-    const details = service.restaurantStore.product(input.article)
-    if (!details?.purchasedFrom?.some(canRead)) {
-      throw new Error('Aucun achat fournisseur autorisé pour cet article.')
-    }
-    const keys = new Set<string>()
-    const directory = service.supplierDirectory?.()
-    const candidates = input.offres.map(
-      ({ fournisseur, produit, type, preuves, points_a_verifier }) => {
-        const key = JSON.stringify([fournisseur, produit])
-        const known = details.offers.some(
-          ({ supplierId, supplierProductId }) =>
-            supplierId === fournisseur && supplierProductId === produit
+  }
+  return withPegolottiDatabaseAuthority(assertAccess, () =>
+    withPegolottiProductProposalItem(uid, async () => {
+      const existing = await items.get(uid)
+      if (existing && existing.ownerBotId !== botId) {
+        throw new Error('Cette tâche est rattachée à un autre assistant.')
+      }
+      if (
+        context.protectExistingProposal &&
+        (existing || (await service.restaurantStore.productProposals.review(uid)))
+      ) {
+        throw new ExistingPegolottiProductProposal(
+          'Cette nouvelle preuve doit être examinée avec la proposition existante.'
         )
-        const candidate = canRead(fournisseur)
-          ? service.commerce.product(fournisseur, produit)
-          : null
-        if (!candidate || known || keys.has(key) || candidate.availability === 'unavailable') {
-          throw new Error('La référence ne peut pas être proposée.')
+      }
+      if (existing && !isOpenBotItemStatus(existing.status)) {
+        return { tache: existing.number, etat: 'deja_cloturee' }
+      }
+      await context.beforeProposalWrite?.()
+      const details = await service.restaurantStore.product(input.article)
+      if (!details?.purchasedFrom?.some(canRead)) {
+        throw new Error('Aucun achat fournisseur autorisé pour cet article.')
+      }
+      const keys = new Set<string>()
+      const directory = service.supplierDirectory?.()
+      const candidates = await Promise.all(
+        input.offres.map(async ({ fournisseur, produit, type, preuves, points_a_verifier }) => {
+          const key = JSON.stringify([fournisseur, produit])
+          const known = details.offers.some(
+            ({ supplierId, supplierProductId }) =>
+              supplierId === fournisseur && supplierProductId === produit
+          )
+          const candidate = canRead(fournisseur)
+            ? await service.commerce.product(fournisseur, produit)
+            : null
+          if (!candidate || known || keys.has(key) || candidate.availability === 'unavailable') {
+            throw new Error('La référence ne peut pas être proposée.')
+          }
+          keys.add(key)
+          const unit = details.product.unit
+          const pack = catalogueStorePackQuantity(candidate, unit)
+          const contents =
+            pack === null
+              ? 'Quantité par colis à vérifier'
+              : `${pack.toLocaleString('fr-FR')} ${unit === 'piece' ? 'pièces' : unit} par colis`
+          const supplierName =
+            directory?.find(({ id }) => id === fournisseur)?.name ?? 'Fournisseur'
+          const evidence = `${PEGOLOTTI_STORE_RELATIONSHIP_LABELS[type]} · ${supplierName} · ${candidate.name.slice(0, 200)}\nRéférence ${(candidate.reference ?? candidate.id).slice(0, 200)} · Format ${candidate.packaging?.slice(0, 200) ?? 'à vérifier'} · ${contents} · Relevé ${candidate.observedAt.slice(0, 40)}\nPreuves ${preuves}${points_a_verifier ? `\nÀ vérifier ${points_a_verifier}` : ''}`
+          return { supplierId: fournisseur, supplierProductId: produit, kind: type, evidence }
+        })
+      )
+      const title = `Rapprochements à vérifier · ${details.product.name}`.slice(
+        0,
+        BOT_ITEM_LIMITS.title
+      )
+      const proposals = service.restaurantStore.productProposals
+      const revision = service.storageRevision()
+      await context.beforeProposalWrite?.()
+      const assertRecordCurrent = (): void => {
+        const current = service.storageRevision()
+        if (current !== revision && current !== revision + 1) {
+          throw new Error('Les données de la proposition ont changé pendant sa validation.')
         }
-        keys.add(key)
-        const unit = details.product.unit
-        const pack = catalogueStorePackQuantity(candidate, unit)
-        const contents =
-          pack === null
-            ? 'Quantité par colis à vérifier'
-            : `${pack.toLocaleString('fr-FR')} ${unit === 'piece' ? 'pièces' : unit} par colis`
-        const supplierName = directory?.find(({ id }) => id === fournisseur)?.name ?? 'Fournisseur'
-        const evidence = `${PEGOLOTTI_STORE_RELATIONSHIP_LABELS[type]} · ${supplierName} · ${candidate.name.slice(0, 200)}\nRéférence ${(candidate.reference ?? candidate.id).slice(0, 200)} · Format ${candidate.packaging?.slice(0, 200) ?? 'à vérifier'} · ${contents} · Relevé ${candidate.observedAt.slice(0, 40)}\nPreuves ${preuves}${points_a_verifier ? `\nÀ vérifier ${points_a_verifier}` : ''}`
-        return { supplierId: fournisseur, supplierProductId: produit, kind: type, evidence }
       }
-    )
-    const title = `Rapprochements à vérifier · ${details.product.name}`.slice(
-      0,
-      BOT_ITEM_LIMITS.title
-    )
-    const proposals = service.restaurantStore.productProposals
-    const recorded = proposals.record({
-      uid,
-      botId,
-      productId: input.article,
-      candidates,
-      newItem: !existing,
-      publicationBaseEvent: existing?.lastEventId ?? 0
-    })
-    const description = recorded.candidates.map(({ evidence }) => evidence).join('\n\n')
-    const ownerChat = existing?.chatId ?? chatId
-    const actor = { kind: 'bot', botId, chatId: ownerChat } as const
-    if (!existing) {
-      await items.add(
-        {
+      assertRecordCurrent()
+      const recorded = await withPegolottiDatabaseAuthority(assertRecordCurrent, () =>
+        proposals.record({
           uid,
-          title,
-          description,
-          ownerBotId: botId,
-          chatId,
-          source: { kind: 'home', title: 'Agent Produits' },
-          status: 'working',
-          links: []
-        },
-        actor
-      )
-    }
-    let publishedEvent: number | null = null
-    if (
-      !existing ||
-      existing.description !== description ||
-      existing.version === 1 ||
-      (recorded.completeAutomatically && recorded.changed)
-    ) {
-      if (!recorded.candidates.every(({ supplierId }) => canRead(supplierId))) {
-        throw new Error('Les accès fournisseur de la proposition ont changé.')
-      }
-      const outcome = await items.set(
-        uid,
-        {
-          title,
-          description,
-          status: 'needs_you',
-          comment: reviewQuestion
-        },
-        actor,
-        undefined,
-        existing?.version ?? 1
-      )
-      publishedEvent = outcome.eventId
-    }
-    const item = await items.get(uid)
-    if (!item) {
-      throw new Error('La tâche n’est pas disponible.')
-    }
-    let nativeItemVersion = recorded.nativeVersion
-    if (
-      nativeItemVersion === null &&
-      item.status === 'needs_you' &&
-      item.ownerBotId === botId &&
-      item.chatId === ownerChat &&
-      item.title === title &&
-      item.description === description &&
-      (publishedEvent === item.lastEventId ||
-        (await confirmsPublication(
-          items,
-          item,
-          recorded.publicationBaseEvent,
           botId,
-          ownerChat
-        ))) &&
-      proposals.bindNativeVersion(uid, recorded.revision, item.version)
-    ) {
-      nativeItemVersion = item.version
-    }
-    if (publishedEvent !== null || nativeItemVersion !== recorded.nativeVersion) {
-      changed()
-    }
-    return {
-      tache: item.number,
-      etat: 'enregistree',
-      ...(nativeItemVersion !== null && {
-        publication: { uid, revision: recorded.revision, nativeItemVersion }
-      })
-    }
-  })
+          productId: input.article,
+          candidates,
+          newItem: !existing,
+          publicationBaseEvent: existing?.lastEventId ?? 0
+        })
+      )
+      const description = recorded.candidates.map(({ evidence }) => evidence).join('\n\n')
+      const ownerChat = existing?.chatId ?? chatId
+      const actor = { kind: 'bot', botId, chatId: ownerChat } as const
+      assertAccess()
+      if (!existing) {
+        await items.add(
+          {
+            uid,
+            title,
+            description,
+            ownerBotId: botId,
+            chatId,
+            source: { kind: 'home', title: 'Agent Produits' },
+            status: 'working',
+            links: []
+          },
+          actor
+        )
+      }
+      let publishedEvent: number | null = null
+      if (
+        !existing ||
+        existing.description !== description ||
+        existing.version === 1 ||
+        (recorded.completeAutomatically && recorded.changed)
+      ) {
+        if (!recorded.candidates.every(({ supplierId }) => canRead(supplierId))) {
+          throw new Error('Les accès fournisseur de la proposition ont changé.')
+        }
+        const outcome = await items.set(
+          uid,
+          {
+            title,
+            description,
+            status: 'needs_you',
+            comment: reviewQuestion
+          },
+          actor,
+          undefined,
+          existing?.version ?? 1
+        )
+        publishedEvent = outcome.eventId
+      }
+      const item = await items.get(uid)
+      if (!item) {
+        throw new Error('La tâche n’est pas disponible.')
+      }
+      let nativeItemVersion = recorded.nativeVersion
+      if (
+        nativeItemVersion === null &&
+        item.status === 'needs_you' &&
+        item.ownerBotId === botId &&
+        item.chatId === ownerChat &&
+        item.title === title &&
+        item.description === description &&
+        (publishedEvent === item.lastEventId ||
+          (await confirmsPublication(
+            items,
+            item,
+            recorded.publicationBaseEvent,
+            botId,
+            ownerChat
+          ))) &&
+        (await proposals.bindNativeVersion(uid, recorded.revision, item.version))
+      ) {
+        nativeItemVersion = item.version
+      }
+      if (publishedEvent !== null || nativeItemVersion !== recorded.nativeVersion) {
+        changed()
+      }
+      return {
+        tache: item.number,
+        etat: 'enregistree',
+        ...(nativeItemVersion !== null && {
+          publication: { uid, revision: recorded.revision, nativeItemVersion }
+        })
+      }
+    })
+  )
 }

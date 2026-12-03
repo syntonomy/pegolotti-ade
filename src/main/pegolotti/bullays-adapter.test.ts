@@ -89,6 +89,7 @@ it('reports an incompatible invoice format and reads the same original PDF after
 })
 
 it('collects an authenticated price and original PDF once, and refuses to mix supplier accounts', async () => {
+  const id = 'connector-0123456789abcdef'
   const root = await mkdtemp(join(tmpdir(), 'pegolotti-bullays-test-'))
   let returnFromPortal: (() => void) | undefined
   let account: number | null = null
@@ -142,23 +143,25 @@ it('collects an authenticated price and original PDF once, and refuses to mix su
     }
     throw new Error('Unexpected test request')
   })
-  const adapter = createBullaysAdapter({
-    read,
-    openLogin: async (onReturn) => {
-      returnFromPortal = onReturn
-    }
-  })
+  const adapter = createBullaysAdapter(
+    {
+      read,
+      openLogin: async (onReturn) => {
+        returnFromPortal = onReturn
+      }
+    },
+    undefined,
+    id
+  )
   const service = new PegolottiService(root, [adapter])
   try {
-    expect((await service.connect('bullays')).suppliers[0]?.connectionStatus).toBe('awaiting_login')
-    expect((await service.checkConnection('bullays')).suppliers[0]?.connectionStatus).toBe(
-      'needs_login'
-    )
+    expect((await service.connect(id)).suppliers[0]?.connectionStatus).toBe('awaiting_login')
+    expect((await service.checkConnection(id)).suppliers[0]?.connectionStatus).toBe('needs_login')
     expect(read.mock.calls.map(([path]) => path)).toEqual(['/my/home'])
     account = 52
     returnFromPortal?.()
-    const verified = await service.checkConnection('bullays')
-    expect(await service.readSupplierRunHistory('bullays')).toMatchObject([{ status: 'done' }])
+    const verified = await service.checkConnection(id)
+    expect(await service.readSupplierRunHistory(id)).toMatchObject([{ status: 'done' }])
     expect(verified.suppliers[0]).toMatchObject({
       connectionStatus: 'connected',
       monitoring: false,
@@ -173,13 +176,13 @@ it('collects an authenticated price and original PDF once, and refuses to mix su
         previousAmountCents: null
       }
     ])
-    expect(await service.searchCatalogue('bullays', 'poivrôn', 1)).toMatchObject({
+    expect(await service.searchCatalogue(id, 'poivrôn', 1)).toMatchObject({
       total: 1,
       prices: [{ reference: 'Odoo 1564', amountCents: 843, promotion: 'active' }]
     })
-    expect(await readFile(await service.invoicePath('bullays-45'), 'utf8')).toBe(originalPdf)
-    await vi.waitFor(() => {
-      expect(service.commerce.list('bullays', '', 0, 10)).toMatchObject({
+    expect(await readFile(await service.invoicePath(`${id}-45`), 'utf8')).toBe(originalPdf)
+    await vi.waitFor(async () => {
+      expect(await service.commerce.list(id, '', 0, 10)).toMatchObject({
         state: { status: 'complete', promotionCoverage: 'partial' },
         products: [
           {
@@ -192,22 +195,22 @@ it('collects an authenticated price and original PDF once, and refuses to mix su
       })
     })
     const reopened = new PegolottiService(root, [adapter])
-    await reopened.checkConnection('bullays')
-    expect(await reopened.readSupplierRunHistory('bullays')).toHaveLength(1)
+    await reopened.checkConnection(id)
+    expect(await reopened.readSupplierRunHistory(id)).toHaveLength(1)
     price = '8,95'
-    const second = await service.sync('bullays')
+    const second = await service.sync(id)
     expect(second.prices[0]).toMatchObject({ amountCents: 895, previousAmountCents: 843 })
-    expect(await service.priceHistory('bullays', 'Odoo 1564')).toMatchObject([
+    expect(await service.priceHistory(id, 'Odoo 1564')).toMatchObject([
       { amountCents: 843, promotion: 'active' },
       { amountCents: 895, promotion: 'active' }
     ])
     expect(second.invoices).toMatchObject([
-      { id: 'bullays-45', issuedOn: '2026-11-10', totalCents: 3499 }
+      { id: `${id}-45`, issuedOn: '2026-11-10', totalCents: 3499 }
     ])
     expect(read.mock.calls.filter(([path]) => path.includes('report_type=pdf'))).toHaveLength(1)
     expect(read.mock.calls.flat().some((path) => path.includes('access_token'))).toBe(false)
     account = 73
-    const mismatched = await service.sync('bullays')
+    const mismatched = await service.sync(id)
     expect(mismatched.suppliers[0]).toMatchObject({
       status: 'failed',
       connectionStatus: 'needs_login'

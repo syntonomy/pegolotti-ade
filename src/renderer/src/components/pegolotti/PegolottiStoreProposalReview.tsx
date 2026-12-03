@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useState } from 'react'
 import {
   requestPegolottiNavigation,
@@ -19,6 +20,7 @@ import {
   type PegolottiStoreProposalReview as ProposalReview,
   type PegolottiStoreProposalScope
 } from '../../../../shared/pegolotti-restaurant-store'
+import { useTranslate } from '@/i18n/use-translate'
 
 const decisionLabels = {
   accepted: 'Confirmée',
@@ -48,6 +50,7 @@ export function PegolottiStoreProposalReview({
     quantityPerPack?: number
   ) => void
 }) {
+  const t = useTranslate()
   const { productId, profileId, proposalUid } = focus
   const currentProfile = useAppStore((state) => state.activeOrcaProfileId)
   const switchingProfile = useAppStore((state) => state.orcaProfileSwitching)
@@ -102,47 +105,61 @@ export function PegolottiStoreProposalReview({
     ) {
       return
     }
+    const decideProposal = api.decideProposal
     setPending(true)
     setError(false)
-    try {
-      await api.decideProposal({
-        ...scope,
-        supplierId: candidate.supplierId,
-        supplierProductId: candidate.supplierProductId,
-        decision
-      })
-      if (decision === 'rejected' && useAppStore.getState().activeOrcaProfileId === profileId) {
-        onRejected?.()
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await decideProposal({
+            ...scope,
+            supplierId: candidate.supplierId,
+            supplierProductId: candidate.supplierProductId,
+            decision
+          })
+          if (decision === 'rejected' && useAppStore.getState().activeOrcaProfileId === profileId) {
+            onRejected?.()
+          }
+        } catch {
+          if (useAppStore.getState().activeOrcaProfileId === profileId) {
+            setError(true)
+          }
+        }
+      },
+      () => {
+        if (useAppStore.getState().activeOrcaProfileId === profileId) {
+          setRetry((value) => value + 1)
+          setPending(false)
+        }
       }
-    } catch {
-      if (useAppStore.getState().activeOrcaProfileId === profileId) {
-        setError(true)
-      }
-    } finally {
-      if (useAppStore.getState().activeOrcaProfileId === profileId) {
-        setRetry((value) => value + 1)
-        setPending(false)
-      }
-    }
+    )
   }
 
   if (switchingProfile || currentProfile !== profileId || !review) {
     return (
       <p className="text-sm text-muted-foreground" role="status">
         {api.proposalReview && review === undefined && currentProfile === profileId
-          ? 'Chargement de la décision…'
-          : 'La référence exacte de cette décision reste à vérifier.'}
+          ? t('pegolotti.desktop.9fb4173506af', 'Loading decision…')
+          : t(
+              'pegolotti.desktop.9a0b4d445195',
+              'The exact reference for this decision still needs verification.'
+            )}
       </p>
     )
   }
   const scope = { profileId, uid: proposalUid, revision: review.revision }
   const bySupplier = Map.groupBy(review.candidates, ({ supplierId }) => supplierId)
   return (
-    <section className="space-y-3" aria-label="Propositions de l’Agent Produits">
-      <h3 className="text-base font-semibold">Propositions de l’Agent Produits</h3>
+    <section
+      className="space-y-3"
+      aria-label={t('pegolotti.desktop.a2be6b14478d', 'Product Agent proposals')}
+    >
+      <h3 className="text-base font-semibold">
+        {t('pegolotti.desktop.a2be6b14478d', 'Product Agent proposals')}
+      </h3>
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          La décision a changé ou n’a pas pu être enregistrée.
+          {t('pegolotti.desktop.059a574aeef9', 'The decision changed or could not be saved.')}
         </p>
       )}
       {Array.from(bySupplier, ([supplierId, candidates]) => (
@@ -181,7 +198,10 @@ export function PegolottiStoreProposalReview({
                   </p>
                   {!availableOffer && (
                     <p className="text-xs text-muted-foreground">
-                      Référence indisponible dans le catalogue actuel.
+                      {t(
+                        'pegolotti.desktop.393139abe88b',
+                        'Reference unavailable in the current catalogue.'
+                      )}
                     </p>
                   )}
                   {exactOffer && (
@@ -204,7 +224,7 @@ export function PegolottiStoreProposalReview({
                         }
                       }}
                     >
-                      Voir dans le catalogue
+                      {t('pegolotti.desktop.e743ae0364f1', 'View in catalogue')}
                     </Button>
                   )}
                   {actionable && (
@@ -230,7 +250,7 @@ export function PegolottiStoreProposalReview({
                           }
                         }}
                       >
-                        Examiner l’offre exacte
+                        {t('pegolotti.desktop.196b21b5f001', 'Review exact offer')}
                       </Button>
                       {api.decideProposal && (
                         <>
@@ -242,7 +262,7 @@ export function PegolottiStoreProposalReview({
                               disabled={pending}
                               onClick={() => void decide(scope, candidate, 'deferred')}
                             >
-                              Reporter
+                              {t('pegolotti.desktop.3e6e3dc75a0d', 'Defer')}
                             </Button>
                           )}
                           <Button
@@ -252,7 +272,7 @@ export function PegolottiStoreProposalReview({
                             disabled={pending}
                             onClick={() => void decide(scope, candidate, 'rejected')}
                           >
-                            Refuser
+                            {t('pegolotti.desktop.5d7180d19001', 'Reject')}
                           </Button>
                         </>
                       )}

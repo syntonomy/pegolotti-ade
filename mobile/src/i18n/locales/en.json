@@ -233,7 +233,8 @@
       "clearSearch": "Clear search"
     },
     "waitingForHost": "Waiting for host…",
-    "connectingToHost": "Connecting to host…"
+    "connectingToHost": "Connecting to host…",
+    "productName": "Pegolotti ADE"
   },
   "host": {
     "edit": {
@@ -6136,6 +6137,38 @@
     "activity": {
       "needsWindow": "Couldn’t update. Open Orca on {{desktop}}.",
       "failed": "Couldn’t update the agent list."
+    }
+  },
+  "mobile": {
+    "diagnostics": {
+      "fb49ee22e5aa": "Network changed",
+      "0a8c21371704": "App returned to foreground",
+      "b0f893fcd712": "Handshake interrupted",
+      "6a7b53085a1c": "WebSocket connect interrupted",
+      "31427c4d69bb": "request failed",
+      "61f0b6afdac1": "request timed out"
+    },
+    "terminal": {
+      "5e1311fd6db5": "Shift",
+      "3018616c5c9e": "Alt",
+      "79a4c51000a3": "Ctrl",
+      "c937e53391ae": "SF Mono"
+    },
+    "settings": {
+      "8f889f0327a3": "Noto Serif",
+      "42178c3711ce": "New York",
+      "153ef0a658dd": "Roboto",
+      "64d634a44c5b": "SF Pro"
+    },
+    "reviews": {
+      "0d5c30449392": "Unable to load pull request details."
+    },
+    "tasks": {
+      "31711e9382e3": "Unknown error",
+      "f9eccec5baa5": "Failed to load GitLab tasks",
+      "98fe9ef057fc": "Failed to load GitHub tasks",
+      "28507b9057d3": "Failed to read SSH connection state.",
+      "0cb5ead8a107": "Failed to connect to SSH repository."
     }
   }
 }

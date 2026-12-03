@@ -7,7 +7,7 @@ import {
 } from '../../shared/pegolotti-commercial-modules'
 import type { PegolottiService } from '../pegolotti'
 import { storageZonesInput, treasuryBudgetInput } from '../pegolotti/commercial-module-input'
-import { restaurantInventoryInput } from '../pegolotti/restaurant-stock-inventory'
+import { restaurantInventoryInput } from '../pegolotti/restaurant-stock-input'
 import { readTreasuryPreparationEvidence } from '../pegolotti/treasury-preparation-evidence'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 
@@ -62,7 +62,11 @@ export function registerPegolottiCommercialModulesIpc(
       return module === 'treasury'
         ? {
             ...result,
-            treasuryPreparation: readTreasuryPreparationEvidence(service, profile, assertActive)
+            treasuryPreparation: await readTreasuryPreparationEvidence(
+              service,
+              profile,
+              assertActive
+            )
           }
         : result
     }
@@ -97,7 +101,7 @@ export function registerPegolottiCommercialModulesIpc(
       assertActive()
       return {
         ...result,
-        treasuryPreparation: readTreasuryPreparationEvidence(service, profile, assertActive)
+        treasuryPreparation: await readTreasuryPreparationEvidence(service, profile, assertActive)
       }
     }
   )

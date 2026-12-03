@@ -1,9 +1,10 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { FileUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { useMountedRef } from '@/hooks/useMountedRef'
+import { useMountedGuard } from '@/hooks/useMountedRef'
 import { openPegolottiAssistantChat } from '@/lib/pegolotti-assistant-chat'
 import { useAppStore } from '@/store'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
@@ -18,6 +19,7 @@ import {
   ContractSource,
   PegolottiConfirmedSupplierConditions
 } from './PegolottiConfirmedSupplierConditions'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Api = PegolottiCommercialConditionsApi & {
   onSupplierChange?: (listener: (id: string) => void) => () => void
@@ -55,9 +57,10 @@ export function PegolottiDeclaredSupplierConditions({
   supplierId: PegolottiLiveSupplierId
   onOpenChat: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const textId = useId()
   const hintId = useId()
-  const mounted = useMountedRef()
+  const mounted = useMountedGuard()
   const generation = useRef(0)
   const operation = useRef<Action | null>(null)
   const [conditions, setConditions] = useState<PegolottiDeclaredCommercialConditions>()
@@ -67,7 +70,7 @@ export function PegolottiDeclaredSupplierConditions({
   const [readFailed, setReadFailed] = useState(false)
   const current = useCallback(() => {
     const state = useAppStore.getState()
-    return mounted.current && state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching
+    return mounted() && state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching
   }, [mounted, profileId])
 
   const refresh = useCallback(async () => {
@@ -98,7 +101,6 @@ export function PegolottiDeclaredSupplierConditions({
       }
     })
     return () => {
-      generation.current++
       window.removeEventListener('focus', onFocus)
       unsubscribe?.()
     }
@@ -125,21 +127,26 @@ export function PegolottiDeclaredSupplierConditions({
     generation.current++
     setPending(action)
     setNotice(undefined)
-    try {
-      await effect()
-    } catch {
-      if (current()) {
-        setNotice(errorMessages[action])
-      }
-    } finally {
-      operation.current = null
-      if (current()) {
-        setPending(null)
-        if (action === 'confirm') {
-          void refresh()
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await effect()
+        } catch {
+          if (current()) {
+            setNotice(errorMessages[action])
+          }
+        }
+      },
+      () => {
+        operation.current = null
+        if (current()) {
+          setPending(null)
+          if (action === 'confirm') {
+            void refresh()
+          }
         }
       }
-    }
+    )
   }
 
   function receive(view: PegolottiDeclaredCommercialConditions, clearEdit: boolean): void {
@@ -156,11 +163,13 @@ export function PegolottiDeclaredSupplierConditions({
     return (
       <div className="flex flex-wrap items-center gap-2">
         <p role="status" className="text-muted-foreground">
-          {readFailed ? 'Les conditions saisies sont indisponibles.' : 'Lecture des conditions…'}
+          {readFailed
+            ? t('pegolotti.suppliers.862bd0992e76', 'The entered terms are unavailable.')
+            : t('pegolotti.suppliers.cfb96534e467', 'Reading terms…')}
         </p>
         {readFailed && (
           <Button type="button" variant="outline" size="sm" onClick={() => void refresh()}>
-            Réessayer
+            {t('pegolotti.suppliers.10caa25837e3', 'Retry')}
           </Button>
         )}
       </div>
@@ -228,7 +237,7 @@ export function PegolottiDeclaredSupplierConditions({
     <div className="space-y-4">
       <form className="space-y-3" onSubmit={save}>
         <div className="space-y-2">
-          <Label htmlFor={textId}>Conditions déclarées</Label>
+          <Label htmlFor={textId}>{t('pegolotti.suppliers.a4f6a8df6397', 'Declared terms')}</Label>
           <Textarea
             id={textId}
             value={text}
@@ -243,10 +252,10 @@ export function PegolottiDeclaredSupplierConditions({
             }
           />
           <p id={hintId} className="text-xs text-muted-foreground">
-            Saisis tes conditions ou importe un contrat PDF ou texte. Indique le minimum, le franco,
-            les frais de port, les remises et leur ordre de cumul. Pour un crédit différé, précise
-            son échéance. Pour une ristourne annuelle, précise la période, les seuils HT et leurs
-            taux, le mode de calcul, le chiffre d’affaires éligible déjà réalisé et l’échéance.
+            {t(
+              'pegolotti.suppliers.cf5d3f3f0252',
+              'Enter your terms or import a PDF or text agreement. Specify the minimum order, free shipping threshold, shipping fees, discounts and their stacking order. For deferred credit, specify its due date. For an annual rebate, specify the period, thresholds excluding tax and their rates, calculation method, eligible turnover already achieved and due date.'
+            )}
           </p>
           {source && <ContractSource source={source} />}
         </div>
@@ -256,7 +265,9 @@ export function PegolottiDeclaredSupplierConditions({
             size="sm"
             disabled={pending !== null || stale || !dirty || !text.trim()}
           >
-            {pending === 'save' ? 'Enregistrement…' : 'Enregistrer le texte'}
+            {pending === 'save'
+              ? t('pegolotti.suppliers.f84e91e2bcde', 'Saving…')
+              : t('pegolotti.suppliers.029c954a535b', 'Save text')}
           </Button>
           {importContract && (
             <Button
@@ -267,18 +278,20 @@ export function PegolottiDeclaredSupplierConditions({
               onClick={() => void perform('import', importDocument)}
             >
               <FileUp aria-hidden="true" />
-              {pending === 'import' ? 'Lecture du contrat…' : 'Importer un contrat comme brouillon'}
+              {pending === 'import'
+                ? t('pegolotti.suppliers.e9ec4abe4613', 'Reading agreement…')
+                : t('pegolotti.suppliers.0091b87e63e8', 'Import an agreement as a draft')}
             </Button>
           )}
           <PegolottiChatButton
-            label="Préparer les règles"
+            label={t('pegolotti.suppliers.7572ed77196e', 'Prepare rules')}
             showLabel
             disabled={pending !== null || dirty || revision === 0 || !conditions.text.trim()}
             pending={pending === 'prepare'}
             onClick={() => prepareRules()}
           />
           <PegolottiChatButton
-            label="Préparer un avenant partiel"
+            label={t('pegolotti.suppliers.e9a0169a8c6a', 'Prepare a partial amendment')}
             showLabel
             disabled={pending !== null || dirty || revision === 0 || !conditions.text.trim()}
             pending={pending === 'amendment'}
@@ -301,7 +314,9 @@ export function PegolottiDeclaredSupplierConditions({
               )
             }
           >
-            {pending === 'example' ? 'Chargement…' : 'Charger un exemple de test'}
+            {pending === 'example'
+              ? t('pegolotti.suppliers.997be3a7e470', 'Loading…')
+              : t('pegolotti.suppliers.fd1201da4404', 'Load a test example')}
           </Button>
         </div>
       </form>
@@ -310,17 +325,22 @@ export function PegolottiDeclaredSupplierConditions({
           role="status"
           className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2"
         >
-          <p>Une autre version a été enregistrée. Ton texte est encore dans le champ.</p>
+          <p>
+            {t(
+              'pegolotti.suppliers.14c18e715b2f',
+              'Another version was saved. Your text is still in the field.'
+            )}
+          </p>
           <Button
             type="button"
             size="xs"
             variant="outline"
             onClick={() => setEdit({ text, revision })}
           >
-            Utiliser mon texte dans la nouvelle version
+            {t('pegolotti.suppliers.bf115d318c38', 'Use my text in the new version')}
           </Button>
           <Button type="button" size="xs" variant="ghost" onClick={() => setEdit(null)}>
-            Afficher le texte enregistré
+            {t('pegolotti.suppliers.a6e2189ec4ec', 'Show saved text')}
           </Button>
         </div>
       )}
@@ -331,7 +351,7 @@ export function PegolottiDeclaredSupplierConditions({
       )}
       {readFailed && (
         <p role="status" className="text-muted-foreground">
-          La dernière actualisation a échoué.
+          {t('pegolotti.suppliers.aa888e080ed7', 'The last refresh failed.')}
         </p>
       )}
       <PegolottiConfirmedSupplierConditions

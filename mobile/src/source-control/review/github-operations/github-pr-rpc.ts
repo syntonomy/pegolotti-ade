@@ -210,7 +210,10 @@ export async function fetchWorkItemDetails(
     } catch (error) {
       return {
         ok: false,
-        error: error instanceof Error ? error.message : 'Unable to load pull request details.'
+        error:
+          error instanceof Error
+            ? error.message
+            : translate('mobile.reviews.0d5c30449392', 'Unable to load pull request details.')
       }
     }
   }

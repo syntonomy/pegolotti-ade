@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import {
   type PegolottiTreasuryBudgetView
 } from '../../../../shared/pegolotti-treasury-budget'
 import { formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiTreasury({
   view,
@@ -22,6 +24,7 @@ export function PegolottiTreasury({
   proposal?: PegolottiTreasuryBudgetProposal
   save: (input: PegolottiSaveTreasuryRequest) => Promise<void>
 }): React.JSX.Element {
+  const t = useTranslate()
   const treasury = view.status === 'recorded' ? view.budget : null
   const suggested =
     proposal?.profileId === view.profileId && proposal.expectedView === view.version
@@ -57,23 +60,31 @@ export function PegolottiTreasury({
     if (availableInvalid || reserveAmount === null || reserveAmount < 0 || saving || !changed) {
       return
     }
-    command.current ??= createBrowserUuid()
+    if (command.current == null) {
+      command.current = createBrowserUuid()
+    }
+    const commandId = command.current
     setSaving(true)
     setFailed(false)
-    try {
-      await save({
-        expectedView: view.version,
-        expectedRevision: treasury?.revision ?? 0,
-        availableAmount,
-        reserveAmount,
-        commandId: command.current
-      })
-      toast.success('Trésorerie enregistrée')
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await save({
+            expectedView: view.version,
+            expectedRevision: treasury?.revision ?? 0,
+            availableAmount,
+            reserveAmount,
+            commandId
+          })
+          toast.success(t('pegolotti.treasury.7b76f43bfe37', 'Saved cash flow'))
+        } catch {
+          setFailed(true)
+        }
+      },
+      () => {
+        setSaving(false)
+      }
+    )
   }
 
   return (
@@ -81,43 +92,54 @@ export function PegolottiTreasury({
       <CardContent>
         <form onSubmit={(event) => void submit(event)} className="space-y-5">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold">Budget du restaurant</h2>
+            <h2 className="text-base font-semibold">
+              {t('pegolotti.treasury.46b492403b91', 'Restaurant budget')}
+            </h2>
             <p className="text-sm text-muted-foreground">
-              Le calcul de Mon magasin compare le décaissement TTC à ce disponible en préservant la
-              réserve.
+              {t(
+                'pegolotti.treasury.c7410b4de1d6',
+                'The My Store calculation compares the payment including tax with these available funds while preserving the reserve.'
+              )}
             </p>
           </div>
           {proposal &&
             (suggested ? (
               <div className="space-y-2 rounded-md border border-border p-3 text-sm" role="status">
                 <p className="font-medium">
-                  Vérifie la proposition de l’Agent Trésorerie avant d’enregistrer.
+                  {t(
+                    'pegolotti.treasury.b209df98cc0e',
+                    "Check the Cash Flow Agent's proposal before saving."
+                  )}
                 </p>
                 <dl className="grid gap-2 text-muted-foreground sm:grid-cols-2">
                   <div>
-                    <dt>Disponible enregistré</dt>
+                    <dt>{t('pegolotti.treasury.c1cfee8cce2e', 'Saved available funds')}</dt>
                     <dd>{formatSavedBudgetAmount(previousAvailable)}</dd>
                   </div>
                   <div>
-                    <dt>Réserve enregistrée</dt>
+                    <dt>{t('pegolotti.treasury.04df301fcd8c', 'Saved reserve')}</dt>
                     <dd>{formatSavedBudgetAmount(previousReserve)}</dd>
                   </div>
                 </dl>
               </div>
             ) : (
               <p role="status" className="text-sm text-muted-foreground">
-                La proposition a été préparée pour une autre version. Les montants courants sont
-                affichés.
+                {t(
+                  'pegolotti.treasury.65bcd4c40080',
+                  'The proposal was prepared for another version. Current amounts are shown.'
+                )}
               </p>
             ))}
           <div className="grid gap-4 @xl/pego:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor={availableId}>Disponible déclaré (€ TTC)</Label>
+              <Label htmlFor={availableId}>
+                {t('pegolotti.treasury.105438a2fab6', 'Declared available funds (€ including tax)')}
+              </Label>
               <Input
                 id={availableId}
                 inputMode="decimal"
                 value={available}
-                placeholder="Non renseigné"
+                placeholder={t('pegolotti.treasury.f59a96466be3', 'Not provided')}
                 aria-invalid={availableInvalid || undefined}
                 aria-describedby={`${availableId}-detail`}
                 disabled={saving}
@@ -127,11 +149,16 @@ export function PegolottiTreasury({
                 }}
               />
               <p id={`${availableId}-detail`} className="text-xs text-muted-foreground">
-                Laisse ce champ vide si le montant est inconnu. Saisis 0 si le budget est nul.
+                {t(
+                  'pegolotti.treasury.d30e2929014a',
+                  'Leave this field empty if the amount is unknown. Enter 0 if the budget is zero.'
+                )}
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor={reserveId}>Réserve à préserver (€ TTC)</Label>
+              <Label htmlFor={reserveId}>
+                {t('pegolotti.treasury.93a64412ae40', 'Reserve to preserve (€ including tax)')}
+              </Label>
               <Input
                 id={reserveId}
                 inputMode="decimal"
@@ -153,14 +180,26 @@ export function PegolottiTreasury({
           </div>
           {failed && (
             <p role="alert" className="text-sm text-destructive">
-              L’enregistrement a échoué. Réessaie ou actualise les données si elles ont changé.
+              {t(
+                'pegolotti.treasury.032079dc57c7',
+                'Saving failed. Try again or refresh the data if it changed.'
+              )}
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <p className="text-xs text-muted-foreground">
               {treasury
-                ? `Déclaration locale · Version ${treasury.revision}${treasury.updatedAt ? ` · ${formatPegolottiDate(treasury.updatedAt)}` : ''}`
-                : 'Aucun budget déclaré'}
+                ? t(
+                    'pegolotti.treasury.33fa60084ead',
+                    'Local declaration · Version {{value0}}{{value1}}',
+                    {
+                      value0: treasury.revision,
+                      value1: treasury.updatedAt
+                        ? ` · ${formatPegolottiDate(treasury.updatedAt)}`
+                        : ''
+                    }
+                  )
+                : t('pegolotti.treasury.65c218da8783', 'No budget declared')}
             </p>
             <Button
               type="submit"
@@ -172,7 +211,9 @@ export function PegolottiTreasury({
                 !changed
               }
             >
-              {saving ? 'Enregistrement…' : 'Enregistrer les montants'}
+              {saving
+                ? t('pegolotti.treasury.65eb64859ea6', 'Saving…')
+                : t('pegolotti.treasury.41c02169d5c5', 'Save amounts')}
             </Button>
           </div>
         </form>

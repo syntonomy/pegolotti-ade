@@ -1,8 +1,9 @@
+import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
 import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import type { PegolottiConnectorRequestResult } from '../../shared/pegolotti-connector-checklist'
 import { preparePegolottiConnectorCoordinator } from '../pegolotti/connector-authoring-coordinator'
-import { readPegolottiConnectorCoordinator } from '../pegolotti/connector-authoring-registration'
+import { readPegolottiConnectorCoordinator } from '../pegolotti/database-worker/connector-storage-client'
 import { preparePegolottiConnectorAuthoringSource } from '../pegolotti/connector-authoring-source'
 import {
   canResumePegolottiConnectorRequest,
@@ -17,7 +18,7 @@ import {
   readConnectorPortalStatus
 } from '../pegolotti/connector-portal-onboarding'
 import { PegolottiCandidateValidation } from '../pegolotti/maintenance-candidate-validation'
-import type { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
+import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import {
@@ -31,7 +32,7 @@ import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 
 const connectorTaskId = z.string().regex(/^task_[a-f0-9]{12}$/)
 
-function connectorPortalRequest(
+async function connectorPortalRequest(
   runtime: OrcaRuntimeService,
   profileId: string,
   getLogs: () => PegolottiLogStore,
@@ -41,20 +42,12 @@ function connectorPortalRequest(
   if (!request || request.repair) {
     return undefined
   }
-  const coordinators = () => readPegolottiConnectorCoordinators(profileId, getLogs())
-  const coordinator = coordinators().find((entry) => entry.runId === request.runId)
-  if (!coordinator) {
+  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, getLogs())
+  const coordinator = snapshot?.coordinators.find((entry) => entry.runId === request.runId)
+  if (!coordinator || !snapshot) {
     return undefined
   }
-  const isCurrent = () =>
-    state.runtime === runtime &&
-    state.activeOrcaProfile?.profile.id === profileId &&
-    coordinators().some(
-      (entry) =>
-        entry.runId === coordinator.runId &&
-        entry.sessionId === coordinator.sessionId &&
-        entry.workspaceId === coordinator.workspaceId
-    )
+  const isCurrent = snapshot.isCurrent
   if (!isCurrent()) {
     return undefined
   }
@@ -67,12 +60,12 @@ async function openPegolottiConnectorPortal(
   getLogs: () => PegolottiLogStore,
   taskId: string
 ): Promise<void> {
-  const context = connectorPortalRequest(runtime, profileId, getLogs, taskId)
+  const context = await connectorPortalRequest(runtime, profileId, getLogs, taskId)
   if (!context) {
     throw new Error('Cette demande de connecteur est indisponible dans le profil actif.')
   }
   const { request, coordinator, isCurrent } = context
-  if (readPegolottiConnectorActivation(taskId)?.status === 'activated') {
+  if ((await readPegolottiConnectorActivation(taskId))?.status === 'activated') {
     return
   }
   await openConnectorPortal({
@@ -84,7 +77,7 @@ async function openPegolottiConnectorPortal(
     isCurrent,
     onConnected: async () => {
       const directory = pegolottiConnectorDirectoryForProfile(profileId)
-      const authoring = readPegolottiConnectorCoordinator(directory)
+      const authoring = await readPegolottiConnectorCoordinator(directory)
       const assertCurrent = () => {
         if (!isCurrent()) {
           throw new Error('La demande de connecteur a changé pendant la connexion.')
@@ -126,7 +119,9 @@ export async function requestPegolottiConnectorInProfile(
   isOriginCurrent: () => boolean = () => true
 ): Promise<PegolottiConnectorRequestResult> {
   const { origin } = validatePegolottiConnectorRequest(input)
+  const profile = state.activeOrcaProfile
   const currentProfile = () =>
+    state.activeOrcaProfile === profile &&
     state.runtime === runtime &&
     state.activeOrcaProfile?.profile.id === profileId &&
     isOriginCurrent()
@@ -138,9 +133,9 @@ export async function requestPegolottiConnectorInProfile(
   assertProfile()
   const logs = getLogs()
   const store = pegolottiConnectorStoreForProfile(profileId)
-  const { coordinator: legacy } = logs.maintenance()
+  const { coordinator: legacy } = await logs.maintenance()
   const coordinator =
-    legacy && canResumePegolottiConnectorRequest(runtime, legacy, origin, store)
+    legacy && (await canResumePegolottiConnectorRequest(runtime, legacy, origin, store))
       ? legacy
       : await preparePegolottiConnectorCoordinator(
           runtime,
@@ -148,14 +143,18 @@ export async function requestPegolottiConnectorInProfile(
           pegolottiConnectorDirectoryForProfile(profileId),
           assertProfile
         )
-  const isCurrent = () =>
-    currentProfile() &&
-    readPegolottiConnectorCoordinators(profileId, logs).some(
+  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, logs)
+  if (
+    !snapshot?.coordinators.some(
       (entry) =>
         entry.runId === coordinator.runId &&
         entry.sessionId === coordinator.sessionId &&
         entry.workspaceId === coordinator.workspaceId
     )
+  ) {
+    throw new Error('La coordination du connecteur a changé.')
+  }
+  const isCurrent = () => currentProfile() && snapshot.isCurrent()
   const result = await requestPegolottiConnector(
     runtime,
     coordinator,
@@ -192,7 +191,9 @@ export async function inspectPegolottiConnectorCandidateInProfile(
   validator: PegolottiCandidateValidation,
   isOriginCurrent: () => boolean = () => true
 ) {
+  const profile = state.activeOrcaProfile
   const isCurrent = () =>
+    state.activeOrcaProfile === profile &&
     state.runtime === runtime &&
     state.activeOrcaProfile?.profile.id === profileId &&
     isOriginCurrent()
@@ -202,17 +203,19 @@ export async function inspectPegolottiConnectorCandidateInProfile(
   const task = readPegolottiConnectorTask(runtime, taskId)
   const coordinator =
     task &&
-    readPegolottiConnectorCoordinators(profileId, logs).find((entry) => entry.runId === task.runId)
+    (await readPegolottiConnectorCoordinators(profileId, logs)).find(
+      (entry) => entry.runId === task.runId
+    )
   if (!coordinator) {
     return { status: 'blocked', reason: 'unverified-attempt' } as const
   }
-  const receipt = readPegolottiConnectorActivation(taskId)
+  const receipt = await readPegolottiConnectorActivation(taskId)
   if (receipt) {
     return receipt
   }
   const result = await validator.inspectConnector(runtime, coordinator, taskId)
   return isCurrent() &&
-    readPegolottiConnectorCoordinators(profileId, logs).some(
+    (await readPegolottiConnectorCoordinators(profileId, logs)).some(
       (entry) =>
         entry.runId === coordinator.runId &&
         entry.sessionId === coordinator.sessionId &&
@@ -253,12 +256,16 @@ export function registerPegolottiConnectorRequestIpc(
       validator
     )
   })
-  ipcMain.handle('pegolotti:readConnectorPortalStatus', (event, id: unknown) => {
+  ipcMain.handle('pegolotti:readConnectorPortalStatus', async (event, id: unknown) => {
     requireMainWindow(event)
     const taskId = connectorTaskId.parse(id)
     const profileId = state.activeOrcaProfile?.profile.id
-    if (profileId && connectorPortalRequest(requireRuntime(), profileId, getLogs, taskId)) {
-      return readConnectorPortalStatus(profileId, taskId)
+    if (profileId) {
+      const request = await connectorPortalRequest(requireRuntime(), profileId, getLogs, taskId)
+      requireMainWindow(event)
+      if (request?.isCurrent()) {
+        return readConnectorPortalStatus(profileId, taskId)
+      }
     }
     return undefined
   })

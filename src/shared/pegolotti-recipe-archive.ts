@@ -77,7 +77,9 @@ export function pegolottiRecipeStoreUnit(
       return 'l'
     case 'unknown':
       return null
-    default:
+    case 'kg':
+    case 'l':
+    case 'piece':
       return unit
   }
 }

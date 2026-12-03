@@ -37,7 +37,7 @@ export function BotGroupNewThreadMenuItems({
       />
       <span className="min-w-0 flex-1 truncate">
         {guided
-          ? 'Nouvelle discussion'
+          ? t('pegolotti.assistants.cfeb72e8fb14', 'New conversation')
           : t('bots.groups.newThread', 'New thread in {{name}}', { name: group.name })}
       </span>
       {!guided && (

@@ -2,73 +2,52 @@ import {
   isPegolottiLiveSupplierId,
   type PegolottiLiveSupplierId,
   type PegolottiSnapshot,
-  type PegolottiSupplier,
   type PegolottiSupplierId
 } from '../../shared/pegolotti'
-import type { PegolottiSupplierPortalBusy } from '../../shared/pegolotti-supplier-collection-activity'
 import type { PegolottiPortalSupplierId } from '../../shared/pegolotti-portal-preview'
 import type { PegolottiInvoiceAnalysisActivity } from '../../shared/pegolotti-invoice-analysis-activity'
 import type { PegolottiCommercialRecordModuleId } from '../../shared/pegolotti-commercial-modules'
 import type { PegolottiSupplierRecordsScope } from '../../shared/pegolotti-supplier-records'
-import { encodeSupplierPdf, publishSupplierInvoice } from './supplier-invoice-file'
 import { supplierAdapterDirectory, type SupplierAdapter } from './supplier-adapter'
-import { supplierAdapterLifecycle } from './supplier-adapter-lifecycle'
-import { SupplierConnections } from './supplier-connection'
-import { SupplierOnboarding } from './supplier-onboarding'
-import { SupplierStorage } from './supplier-storage'
-import { SupplierMonitor } from './supplier-monitor'
-import { nextSupplierRun, SupplierCollectionLifecycle } from './supplier-collection-lifecycle'
+import type { SupplierConnections } from './supplier-connection'
+import type { SupplierOnboarding } from './supplier-onboarding'
+import { SupplierStorage } from './database-worker/supplier-storage-client'
+import type { SupplierCollectionLifecycle } from './supplier-collection-lifecycle'
 import { supplierInvoiceWorkflow } from './supplier-invoice-review'
-import { SupplierCommerce } from './supplier-commerce'
+import type { SupplierCommerce } from './supplier-commerce'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 
-type SupplierDeadline = Pick<PegolottiSupplier, 'monitoring' | 'nextRunAt'>
+import {
+  createSupplierServiceRuntime,
+  type SupplierServiceRuntime,
+  type SupplierDeadline
+} from './supplier-service-runtime'
+import { SupplierBusinessRecords } from './supplier-business-records'
+import { SupplierServiceLifecycle } from './supplier-service-lifecycle'
+import { projectSupplierConnection, readSupplierPortalBusy } from './supplier-record-projection'
 
-export class PegolottiService {
-  private stopped = false
-  private readonly storage: SupplierStorage
+export class PegolottiService extends SupplierBusinessRecords {
+  private readonly lifecycle: SupplierServiceLifecycle
+  get ready(): Promise<void> {
+    return this.lifecycle.ready
+  }
   private readonly suppliers: SupplierAdapter[]
   private readonly collections: SupplierCollectionLifecycle
   private readonly connections: SupplierConnections
   private readonly onboarding: SupplierOnboarding
   readonly commerce: SupplierCommerce
-  readonly restaurantStore: SupplierStorage['restaurantStore']
-  readonly supplierDiscovery: SupplierStorage['supplierDiscovery']
-  readonly orderCatalogueCases: SupplierStorage['orderCatalogueCases']
-  readonly basketDraft: SupplierStorage['basketDraft']
-  readonly restaurantMenu: SupplierStorage['restaurantMenu']
-  readonly commercialModules: SupplierStorage['commercialModules']
-  readonly declaredCommercialConditions: SupplierStorage['declaredCommercialConditions']
-  readonly prices: SupplierStorage['prices']
-  readonly invoiceDownloads: SupplierStorage['invoiceDownloads']
-  readonly invoiceVersions: SupplierStorage['invoiceVersions']
-  readonly invoiceDelegations: SupplierStorage['invoiceDelegations']
-  readonly mobileOrders: SupplierStorage['mobileOrders']
-  readonly supplierMobileInvoicePdf: SupplierStorage['supplierMobileInvoicePdf']
   readonly invoiceWorkflow: ReturnType<typeof supplierInvoiceWorkflow>
   readonly importManualInvoices: SupplierStorage['importManualInvoices']
   readonly metroInvoiceBackfill: SupplierCollectionLifecycle['metroInvoiceBackfill']
   readonly runSupplierCollection: SupplierCollectionLifecycle['run']
   readonly resumeSupplierDocuments: SupplierCollectionLifecycle['resumeDocuments']
-  private readonly monitor = new SupplierMonitor(
-    () => this.storage.recoverInterrupted(this.collections.activeIds()),
-    () =>
-      this.storage
-        .scheduled()
-        .filter(
-          ({ id }) =>
-            this.suppliers.some((supplier) => supplier.id === id && !supplier.connectorArchived) &&
-            !this.migratedSchedules.has(id) &&
-            !this.nativeSchedules.has(id) &&
-            !this.connections.isPending(id)
-        ),
-    (id) => this.collections.sync(id, 'scheduled')
-  )
-  private readonly nativeSchedules = new Map<PegolottiSupplierId, () => SupplierDeadline>()
-  private readonly migratedSchedules: Set<PegolottiSupplierId>
+  private readonly monitor: SupplierServiceRuntime['monitor']
+  private readonly nativeSchedules: SupplierServiceRuntime['nativeSchedules']
+  private readonly migratedSchedules: SupplierServiceRuntime['migratedSchedules']
+  private readonly runtime: SupplierServiceRuntime
 
   constructor(
-    private readonly root: string,
+    root: string,
     suppliers: readonly SupplierAdapter[] = [],
     onSupplierChange?: (supplierId: PegolottiSupplierId) => void,
     report?: PegolottiLogReporter,
@@ -76,78 +55,52 @@ export class PegolottiService {
     onInvoiceAnalysisActivity?: (activity: PegolottiInvoiceAnalysisActivity | null) => void,
     readonly prepareCommercialAccess?: (
       id: PegolottiCommercialRecordModuleId
-    ) => Promise<() => boolean>
+    ) => Promise<() => boolean>,
+    assertStorageAuthority?: () => void
   ) {
-    this.storage = new SupplierStorage(root, suppliers, report, onSupplierChange)
-    this.suppliers = [...suppliers, ...this.storage.historicalSuppliers]
+    super(new SupplierStorage(root, suppliers, report, onSupplierChange, assertStorageAuthority))
+    this.suppliers = [...suppliers]
     this.invoiceWorkflow = supplierInvoiceWorkflow(
       this.storage,
-      (id) => (this.stopped ? undefined : this.supplier(id)),
+      (id) => (this.lifecycle.stopped ? undefined : this.supplier(id)),
       { onSupplierChange, report, onInvoiceAnalysisActivity }
     )
     this.importManualInvoices = this.invoiceWorkflow.analysis.importManualInvoices.bind(
       this.invoiceWorkflow.analysis
     )
-    this.restaurantStore = this.storage.restaurantStore
-    this.supplierDiscovery = this.storage.supplierDiscovery
-    this.orderCatalogueCases = this.storage.orderCatalogueCases
-    this.basketDraft = this.storage.basketDraft
-    this.restaurantMenu = this.storage.restaurantMenu
-    this.commercialModules = this.storage.commercialModules
-    this.declaredCommercialConditions = this.storage.declaredCommercialConditions
-    this.prices = this.storage.prices
-    this.invoiceDownloads = this.storage.invoiceDownloads
-    this.invoiceVersions = this.storage.invoiceVersions
-    this.invoiceDelegations = this.storage.invoiceDelegations
-    this.mobileOrders = this.storage.mobileOrders.bind(this.storage)
-    this.supplierMobileInvoicePdf = this.storage.supplierMobileInvoicePdf.bind(this.storage)
-    this.connections = new SupplierConnections(
-      this.storage,
-      nextSupplierRun,
-      onSupplierChange,
-      report,
-      onSupplierConnected
-    )
-    this.commerce = new SupplierCommerce(
-      this.storage.catalogueProducts,
-      (id) => this.supplier(id),
-      (supplier) => this.connections.verifyAttachedAccount(supplier),
-      onSupplierChange,
-      report,
-      this.storage.promotions,
-      (id) => this.collections.active(id) !== undefined,
-      this.storage.boundAccount
-    )
-    this.collections = new SupplierCollectionLifecycle({
-      supplier: (id) => this.supplier(id),
+    const runtime = createSupplierServiceRuntime({
       storage: this.storage,
-      connections: this.connections,
+      suppliers: this.suppliers,
+      supplier: (id) => this.supplier(id),
+      isStopped: () => this.lifecycle.stopped,
       snapshot: () => this.snapshot(),
-      queueInvoiceAnalysis: (id) => this.invoiceWorkflow.analysis.enqueue(id),
-      refreshStock: (supplier, accountKey) => {
-        if (!this.stopped) {
-          this.commerce.refreshStock(supplier, accountKey)
-        }
-      },
-      promotionsRunning: (id) => this.commerce.promotions?.isRunning(id),
-      canResumeDocuments: (id) => this.canReplaceSupplier(id),
-      monitor: this.monitor,
+      invoiceWorkflow: this.invoiceWorkflow,
       onSupplierChange,
+      onSupplierConnected,
       report
+    })
+    this.connections = runtime.connections
+    this.commerce = runtime.commerce
+    this.collections = runtime.collections
+    this.monitor = runtime.monitor
+    this.onboarding = runtime.onboarding
+    this.runtime = runtime
+    this.registerSupplier = runtime.adapters.registerSupplier
+    this.canReplaceSupplier = runtime.adapters.canReplaceSupplier
+    this.canArchiveSupplier = runtime.adapters.canArchiveSupplier
+    this.archiveSupplier = runtime.adapters.archiveSupplier
+    this.replaceSupplier = runtime.adapters.replaceSupplier
+    this.nativeSchedules = runtime.nativeSchedules
+    this.migratedSchedules = runtime.migratedSchedules
+    this.lifecycle = new SupplierServiceLifecycle({
+      runtime,
+      suppliers: this.suppliers,
+      analysis: this.invoiceWorkflow.analysis,
+      dispose: () => this.storage.dispose()
     })
     this.runSupplierCollection = this.collections.run
     this.resumeSupplierDocuments = this.collections.resumeDocuments
     this.metroInvoiceBackfill = this.collections.metroInvoiceBackfill
-    this.onboarding = new SupplierOnboarding(
-      this.connections,
-      this.collections,
-      this.commerce,
-      () => this.snapshot(),
-      (supplier) => !this.stopped && this.suppliers.includes(supplier)
-    )
-    this.migratedSchedules = new Set(
-      suppliers.filter(({ id }) => this.storage.usesNativeScheduler(id)).map(({ id }) => id)
-    )
   }
 
   readonly liveSupplierIds = () => this.supplierDirectory().map(({ id }) => id)
@@ -172,51 +125,31 @@ export class PegolottiService {
     const supplier = this.supplier(id)
     return this.connections.openOrderPortal(supplier, () => {
       assertActiveProfile()
-      if (this.stopped || this.supplier(id) !== supplier || supplier.connectorArchived) {
+      if (this.lifecycle.stopped || this.supplier(id) !== supplier || supplier.connectorArchived) {
         throw new Error('Le connecteur a changé. Rouvre le portail fournisseur.')
       }
     })
   }
 
-  private readonly adapters = supplierAdapterLifecycle({
-    adapters: () => this.suppliers,
-    persist: (adapter) => this.storage.setSupplierIdentity(adapter),
-    busy: (id) =>
-      this.stopped ||
-      this.connections.isPending(id) ||
-      Boolean(this.collections.active(id)) ||
-      this.commerce.isBusy(id),
-    analyzing: (id) => this.invoiceWorkflow.analysis.isBusy(id),
-    afterReplacement: (id, archived, options) => {
-      this.connections.resetAdapter(id)
-      this.commerce.onConnectorReplaced(id, options)
-      if (!archived) {
-        this.invoiceWorkflow.analysis.enqueue(id)
-      }
-    },
-    afterReactivation: (adapter) => this.invoiceWorkflow.analysis.enqueue(adapter.id),
-    reschedule: () => this.monitor.reschedule()
-  })
-  readonly registerSupplier = this.adapters.registerSupplier
-  readonly canReplaceSupplier = this.adapters.canReplaceSupplier
-  readonly canArchiveSupplier = this.adapters.canArchiveSupplier
-  readonly archiveSupplier = this.adapters.archiveSupplier
-  readonly replaceSupplier = this.adapters.replaceSupplier
+  readonly registerSupplier: SupplierServiceRuntime['adapters']['registerSupplier']
+  readonly canReplaceSupplier: SupplierServiceRuntime['adapters']['canReplaceSupplier']
+  readonly canArchiveSupplier: SupplierServiceRuntime['adapters']['canArchiveSupplier']
+  readonly archiveSupplier: SupplierServiceRuntime['adapters']['archiveSupplier']
+  readonly replaceSupplier: SupplierServiceRuntime['adapters']['replaceSupplier']
 
-  start(): void {
-    this.stopped = false
-    this.collections.start()
-    this.invoiceWorkflow.analysis.start(
-      this.suppliers.filter(({ connectorArchived }) => !connectorArchived).map(({ id }) => id)
-    )
+  start(): Promise<void> {
+    return this.lifecycle.start()
   }
 
-  useNativeSupplierScheduling(id: PegolottiSupplierId, readSchedule: () => SupplierDeadline): void {
+  async useNativeSupplierScheduling(
+    id: PegolottiSupplierId,
+    readSchedule: () => SupplierDeadline
+  ): Promise<void> {
     this.nativeSchedules.set(id, readSchedule)
-    this.monitor.schedule()
+    await this.monitor.schedule()
   }
 
-  readonly recoverInterruptedCollections = (): void => this.monitor.recover()
+  readonly recoverInterruptedCollections = () => this.monitor.recover()
 
   readonly hasMigratedSupplierScheduler = (id: PegolottiSupplierId) =>
     this.migratedSchedules.has(id)
@@ -224,29 +157,42 @@ export class PegolottiService {
   readonly hasMigratedSupplierScheduleCadence = (id: PegolottiSupplierId) =>
     this.storage.usesDailyScheduleCadence(id)
 
-  markSupplierSchedulerMigrated(supplierId: PegolottiSupplierId): void {
-    this.storage.markNativeScheduler(supplierId)
+  async markSupplierSchedulerMigrated(supplierId: PegolottiSupplierId): Promise<void> {
+    await this.storage.markNativeScheduler(supplierId)
     this.migratedSchedules.add(supplierId)
   }
 
+  pause(): void {
+    this.lifecycle.pause()
+  }
+
   stop(): void {
-    this.stopped = true
-    this.connections.stop()
-    this.collections.stop()
-    this.invoiceWorkflow.analysis.stop()
-    this.commerce.pause()
+    this.lifecycle.stop()
   }
 
   async snapshot(): Promise<PegolottiSnapshot> {
-    const { suppliers, ...snapshot } = this.storage.snapshot()
-    return { ...snapshot, suppliers: suppliers.map((supplier) => this.withConnection(supplier)) }
+    await this.ready
+    const { suppliers, ...snapshot } = await this.storage.snapshot()
+    return {
+      ...snapshot,
+      suppliers: await Promise.all(
+        suppliers.map((supplier) =>
+          projectSupplierConnection(supplier, this.supplier(supplier.id), this.runtime)
+        )
+      )
+    }
   }
 
-  supplierRecords(view: PegolottiSupplierRecordsScope) {
-    const records = this.storage.supplierRecords(view)
+  async supplierRecords(view: PegolottiSupplierRecordsScope) {
+    await this.ready
+    const records = await this.storage.supplierRecords(view)
     return {
       ...records,
-      suppliers: records.suppliers.map((supplier) => this.withConnection(supplier))
+      suppliers: await Promise.all(
+        records.suppliers.map((supplier) =>
+          projectSupplierConnection(supplier, this.supplier(supplier.id), this.runtime)
+        )
+      )
     }
   }
 
@@ -274,8 +220,8 @@ export class PegolottiService {
     await this.connections.verifyAttachedAccount(this.supplier(id))
   }
 
-  hasConnectedSupplierAccount(id: PegolottiLiveSupplierId): boolean {
-    return this.connections.read(id).connectionStatus === 'connected'
+  async hasConnectedSupplierAccount(id: PegolottiLiveSupplierId): Promise<boolean> {
+    return (await this.connections.read(id)).connectionStatus === 'connected'
   }
 
   hasMaintenanceConflict(): boolean {
@@ -293,7 +239,7 @@ export class PegolottiService {
     if (!supplier.connect || !supplier.verifyAccount) {
       throw new Error('La connexion est indisponible pour ce fournisseur.')
     }
-    if (this.portalBusy(id)) {
+    if (await readSupplierPortalBusy(id, this.runtime)) {
       return this.snapshot()
     }
     const opening = this.connections.open(supplier, () => {
@@ -301,9 +247,9 @@ export class PegolottiService {
         this.connections.set(id, 'failed', 'La vérification est indisponible. Réessayez.')
       })
     })
-    this.monitor.schedule()
+    await this.monitor.schedule()
     await opening
-    this.monitor.schedule()
+    await this.monitor.schedule()
     return this.snapshot()
   }
 
@@ -319,7 +265,7 @@ export class PegolottiService {
     try {
       return await this.onboarding.initialize(supplier)
     } finally {
-      this.monitor.schedule()
+      await this.monitor.schedule()
     }
   }
 
@@ -332,12 +278,20 @@ export class PegolottiService {
   }
 
   async readSupplierAutomation(supplierId: PegolottiSupplierId) {
-    const { supplier, runs } = this.storage.readSupplierAutomation(this.supplier(supplierId), 20)
-    return { supplier: this.withConnection(supplier), runs }
+    const { supplier, runs } = await this.storage.readSupplierAutomation(
+      this.supplier(supplierId),
+      20
+    )
+    return {
+      supplier: await projectSupplierConnection(supplier, this.supplier(supplier.id), this.runtime),
+      runs
+    }
   }
 
-  readonly readSupplierRunHistory = async (id: PegolottiSupplierId, limit = 20) =>
-    this.storage.runHistory(this.supplier(id).id, limit)
+  readonly readSupplierRunHistory = async (id: PegolottiSupplierId, limit = 20) => {
+    await this.ready
+    return this.storage.runHistory(this.supplier(id).id, limit)
+  }
   readonly readSupplierRun = async (id: PegolottiSupplierId, runId: string) =>
     this.storage.run(this.supplier(id).id, runId)
 
@@ -348,37 +302,24 @@ export class PegolottiService {
     this.storage.searchCatalogue(id, query, limit)
 
   async setMonitoring(id: PegolottiSupplierId, enabled: boolean): Promise<PegolottiSnapshot> {
-    this.connections.setLegacyMonitoring(
+    await this.ready
+    await this.connections.setLegacyMonitoring(
       this.supplier(id),
       enabled,
       this.migratedSchedules.has(id) || this.nativeSchedules.has(id)
     )
-    this.monitor.reschedule()
+    await this.monitor.reschedule()
     return this.snapshot()
   }
 
-  readonly invoicePath = async (id: string): Promise<string> =>
-    publishSupplierInvoice(this.root, this.storage.invoice(id))
-
-  readonly readInvoicePdf = (id: string): string => encodeSupplierPdf(this.storage.invoice(id).pdf)
-
-  readonly supplierInvoiceDocument = (supplierId: PegolottiSupplierId, id: string): Uint8Array =>
-    this.storage.invoice(id, supplierId).pdf
-
-  readonly supplierInvoiceAnalysis = (supplierId: PegolottiLiveSupplierId, id: string) =>
-    this.storage.invoiceAnalysis(supplierId, id)
-
-  readonly supplierInvoiceAnalysisProgress = (supplierId: PegolottiLiveSupplierId) =>
-    this.storage.invoiceAnalysisProgress(supplierId)
-
   readonly invoiceAnalysisActivity = () => this.invoiceWorkflow.analysis.readActivity()
 
-  readonly supplierMobileOverview = (
+  readonly supplierMobileOverview = async (
     supplierId: PegolottiLiveSupplierId,
     offsets: { priceOffset: number; invoiceOffset: number }
   ) => ({
-    ...this.storage.supplierMobileOverview(supplierId, offsets),
-    connectionStatus: this.connections.read(supplierId).connectionStatus
+    ...(await this.storage.supplierMobileOverview(supplierId, offsets)),
+    connectionStatus: (await this.connections.read(supplierId)).connectionStatus
   })
 
   private supplier(id: PegolottiSupplierId): SupplierAdapter {
@@ -387,31 +328,5 @@ export class PegolottiService {
       throw new Error('Fournisseur introuvable.')
     }
     return supplier
-  }
-
-  private withConnection(supplier: PegolottiSupplier): PegolottiSupplier {
-    const schedule = this.nativeSchedules.get(supplier.id)?.()
-    const connected = this.connections.withState(supplier, this.supplier(supplier.id), schedule)
-    const portalBusy = this.portalBusy(supplier.id)
-    return portalBusy ? { ...connected, portalBusy } : connected
-  }
-
-  private portalBusy(id: PegolottiSupplierId): PegolottiSupplierPortalBusy | undefined {
-    const collection = this.collections.activeWork(id)
-    if (collection) {
-      return { kind: collection.kind }
-    }
-    if (isPegolottiLiveSupplierId(id) && this.commerce.isBusy(id)) {
-      if (this.commerce.catalogueRunning(id)) {
-        const { inspectedCount, expectedCount, progressUnit } =
-          this.commerce.catalogueImportActivity(id)
-        return {
-          kind: 'catalogue',
-          progress: { count: inspectedCount, total: expectedCount, unit: progressUnit }
-        }
-      }
-      return { kind: this.commerce.promotions?.isRunning(id) ? 'promotions' : 'cart' }
-    }
-    return this.connections.isChecking(id) ? { kind: 'connection' } : undefined
   }
 }

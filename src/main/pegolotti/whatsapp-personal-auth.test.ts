@@ -25,10 +25,10 @@ it('restores sealed credentials and Signal keys, and stops late writes after dis
   }
 
   try {
-    const active = openWhatsAppPersonalAuth(path, secrets, baileys)
+    const active = await openWhatsAppPersonalAuth(path, secrets, baileys)
     active.state.creds.registered = true
     active.state.creds.me = { id: '123456:6@s.whatsapp.net' }
-    active.saveCreds()
+    await active.saveCreds()
     await active.state.keys.set({
       session: { peer: Buffer.from([1, 2, 3]) },
       'app-state-sync-key': { sync: { keyData: Buffer.from([4, 5]) } }
@@ -36,7 +36,7 @@ it('restores sealed credentials and Signal keys, and stops late writes after dis
     expect(readFileSync(path, 'utf8')).toBe('sealed-session')
     active.close()
 
-    const reloaded = openWhatsAppPersonalAuth(path, secrets, baileys)
+    const reloaded = await openWhatsAppPersonalAuth(path, secrets, baileys)
     expect(reloaded.state.creds.me?.id).toBe('123456:6@s.whatsapp.net')
     expect(await reloaded.state.keys.get('session', ['peer'])).toEqual({
       peer: Buffer.from([1, 2, 3])
@@ -44,8 +44,8 @@ it('restores sealed credentials and Signal keys, and stops late writes after dis
     const keys = await reloaded.state.keys.get('app-state-sync-key', ['sync'])
     expect(Array.from(keys.sync.keyData ?? [])).toEqual([4, 5])
 
-    reloaded.clear()
-    active.saveCreds()
+    await reloaded.clear()
+    await active.saveCreds()
     await reloaded.state.keys.set({ session: { peer: Buffer.from([6]) } })
     expect(existsSync(path)).toBe(false)
   } finally {

@@ -82,16 +82,16 @@ export function registerPegolottiRecipeTools(
       read(
         undefined,
         (service) =>
-          readRecipeProfileDetail(recipeProfile(service), target, (recipe, binding) => ({
+          readRecipeProfileDetail(recipeProfile(service), target, async (recipe, binding) => ({
             status: 'historical' as const,
             recipe,
-            storeLinks: service.basketDraft.recipeNeedBindings.read(binding, recipe),
+            storeLinks: await service.basketDraft.recipeNeedBindings.read(binding, recipe),
             confirmationIssues:
               recipe.recipeStatus === 'draft' ? recipeConfirmationIssues(recipe) : [],
             cost:
               recipe.declaredPortions === null || recipe.kind !== 'recipe'
                 ? null
-                : recipeProfilePurchaseCost(service, binding, recipe, {
+                : await recipeProfilePurchaseCost(service, binding, recipe, {
                     profileId,
                     target,
                     portions: recipe.declaredPortions
@@ -111,10 +111,17 @@ export function registerPegolottiRecipeTools(
       read(
         undefined,
         (service) =>
-          readRecipeProfileDetail(recipeProfile(service), input.target, (recipe, binding) => ({
-            recipe,
-            cost: recipeProfilePurchaseCost(service, binding, recipe, { ...input, profileId })
-          })),
+          readRecipeProfileDetail(
+            recipeProfile(service),
+            input.target,
+            async (recipe, binding) => ({
+              recipe,
+              cost: await recipeProfilePurchaseCost(service, binding, recipe, {
+                ...input,
+                profileId
+              })
+            })
+          ),
         (result) => ('recipe' in result ? recipeCard(result.recipe) : undefined)
       )
   )
@@ -126,9 +133,8 @@ export function registerPegolottiRecipeTools(
       annotations
     },
     ({ recherche }) =>
-      read(undefined, ({ restaurantStore }) =>
-        restaurantStore
-          .listProducts(recherche)
+      read(undefined, async ({ restaurantStore }) =>
+        (await restaurantStore.listProducts(recherche))
           .slice(0, 12)
           .map(({ id, name, unit }) => ({ id, name, unit }))
       )
@@ -159,8 +165,8 @@ export function registerPegolottiRecipeTools(
     ({ importId, draft }) =>
       read(
         undefined,
-        (service) => {
-          const source = service.basketDraft.recipeEdits.importSource(importId)
+        async (service) => {
+          const source = await service.basketDraft.recipeEdits.importSource(importId)
           if (!source) {
             throw new Error('La pièce originale est indisponible dans ce profil.')
           }
@@ -181,15 +187,19 @@ export function registerPegolottiRecipeTools(
       read(
         undefined,
         (service) =>
-          readRecipeProfileDetail(recipeProfile(service), target, (recipe, binding, access) => ({
-            status: 'review' as const,
-            name: recipe.name,
-            editRevision: recipe.editRevision ?? 0,
-            preview: previewRecipeBasketDraft(
-              recipeDraftSource(profileId, recipe, binding, access),
-              { profileId, target, portions }
-            )
-          })),
+          readRecipeProfileDetail(
+            recipeProfile(service),
+            target,
+            async (recipe, binding, access) => ({
+              status: 'review' as const,
+              name: recipe.name,
+              editRevision: recipe.editRevision ?? 0,
+              preview: await previewRecipeBasketDraft(
+                recipeDraftSource(profileId, recipe, binding, access),
+                { profileId, target, portions }
+              )
+            })
+          ),
         (result) =>
           result.status === 'review'
             ? {

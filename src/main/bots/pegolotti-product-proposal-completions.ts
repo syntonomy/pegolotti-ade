@@ -1,4 +1,5 @@
-import type { RestaurantProductProposals } from '../pegolotti/restaurant-product-proposals'
+import type { PegolottiService } from '../pegolotti'
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { BotItemError } from './bot-item-error'
 import type { BotItemsRemote } from './bot-items-ops'
 import {
@@ -7,7 +8,10 @@ import {
 } from './pegolotti-product-proposals'
 
 type CompletionInputs = {
-  proposals: Pick<RestaurantProductProposals, 'pendingNativeItems' | 'completion' | 'synchronized'>
+  proposals: Pick<
+    PegolottiService['restaurantStore']['productProposals'],
+    'pendingNativeItems' | 'completion' | 'synchronized'
+  >
   items: () => Pick<BotItemsRemote, 'get' | 'ownerStatus'>
   isCurrent: () => boolean
   changed: (botId: string) => void
@@ -17,7 +21,7 @@ export async function completePegolottiProductProposals(
   { proposals, items, isCurrent, changed }: CompletionInputs,
   productId?: string
 ): Promise<void> {
-  for (const uid of proposals.pendingNativeItems(productId)) {
+  for (const uid of await proposals.pendingNativeItems(productId)) {
     if (!isCurrent()) {
       return
     }
@@ -25,8 +29,8 @@ export async function completePegolottiProductProposals(
       if (!isCurrent()) {
         return
       }
-      const completion = proposals.completion(uid)
-      if (!completion) {
+      const completion = await proposals.completion(uid)
+      if (!isCurrent() || !completion) {
         return
       }
       const store = items()
@@ -61,7 +65,14 @@ export async function completePegolottiProductProposals(
         }
       }
       if (isCurrent()) {
-        proposals.synchronized(completion)
+        await withPegolottiDatabaseAuthority(
+          () => {
+            if (!isCurrent()) {
+              throw new Error('Pegolotti profile changed during proposal completion')
+            }
+          },
+          () => proposals.synchronized(completion)
+        )
       }
     })
   }

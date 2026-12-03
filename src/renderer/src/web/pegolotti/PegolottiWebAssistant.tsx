@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowUp } from 'lucide-react'
 import ReactMarkdown, { type Components } from 'react-markdown'
@@ -18,6 +19,7 @@ import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-s
 import type { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import { callPegolottiWeb } from './pegolotti-web-rpc'
 import { usePegolottiWebAssistant } from './use-pegolotti-web-assistant'
+import { useTranslate } from '@/i18n/use-translate'
 
 const sendResult = z.object({ ok: z.boolean() })
 const markdownComponents: Components = {
@@ -36,6 +38,7 @@ export default function PegolottiWebAssistant({
   client: WebRuntimeClient
   channel?: { sessionId: string; name: string }
 }): React.JSX.Element {
+  const t = useTranslate()
   const { state, sessionId, current, error, retry } = usePegolottiWebAssistant(
     client,
     channel?.sessionId
@@ -95,53 +98,59 @@ export default function PegolottiWebAssistant({
             text,
             operationId: createStructuredAgentSessionOperationId(createNonSecureContextUuid)
           }
+    const expectedRuntimeFence = state.fence
     lastAttempt.current = attempt
-    try {
-      const params = structuredAgentSessionMessageSendMutation({
-        sessionId,
-        clientOperationId: attempt.operationId,
-        expectedRuntimeFence: state.fence,
-        body: structuredAgentSessionSendBody(text, [])
-      })
-      const result = sendResult.parse(
-        await callPegolottiWeb(client, 'agentSession.send', params, controller.signal)
-      )
-      if (!controller.signal.aborted) {
-        lastAttempt.current = null
-        if (result.ok) {
-          setDraft((value) =>
-            value.client === client && value.text.trim() === text ? { client, text: '' } : value
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const params = structuredAgentSessionMessageSendMutation({
+            sessionId,
+            clientOperationId: attempt.operationId,
+            expectedRuntimeFence,
+            body: structuredAgentSessionSendBody(text, [])
+          })
+          const result = sendResult.parse(
+            await callPegolottiWeb(client, 'agentSession.send', params, controller.signal)
           )
-          atEnd.current = true
-          if (viewport.current) {
-            viewport.current.scrollTop = viewport.current.scrollHeight
+          if (!controller.signal.aborted) {
+            lastAttempt.current = null
+            if (result.ok) {
+              setDraft((value) =>
+                value.client === client && value.text.trim() === text ? { client, text: '' } : value
+              )
+              atEnd.current = true
+              if (viewport.current) {
+                viewport.current.scrollTop = viewport.current.scrollHeight
+              }
+            } else {
+              setSendError('L’Assistant a refusé l’envoi. Vérifiez son état sur le bureau.')
+            }
           }
-        } else {
-          setSendError('L’Assistant a refusé l’envoi. Vérifiez son état sur le bureau.')
+        } catch {
+          if (!controller.signal.aborted) {
+            setSendError(
+              'L’envoi n’a pas pu être confirmé. Vérifiez la conversation avant de réessayer.'
+            )
+          }
+        }
+      },
+      () => {
+        if (!controller.signal.aborted) {
+          inFlight.current = null
+          setSending(false)
         }
       }
-    } catch {
-      if (!controller.signal.aborted) {
-        setSendError(
-          'L’envoi n’a pas pu être confirmé. Vérifiez la conversation avant de réessayer.'
-        )
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        inFlight.current = null
-        setSending(false)
-      }
-    }
+    )
   }
 
   return (
     <section
       className="mx-auto flex h-full w-full max-w-3xl min-h-0 flex-col"
-      aria-label={channel?.name ?? 'Assistant Pegolotti'}
+      aria-label={channel?.name ?? t('pegolotti.assistants.2be892bc6612', 'Pegolotti assistant')}
     >
       <div
         ref={viewport}
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6"
+        className="scrollbar-sleek min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6"
         onScroll={(event) => {
           const element = event.currentTarget
           atEnd.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40
@@ -150,21 +159,27 @@ export default function PegolottiWebAssistant({
         {error ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
             {channel
-              ? 'La conversation est indisponible. Vérifiez qu’elle est accessible sur le bureau.'
-              : 'L’Assistant est indisponible. Vérifiez qu’il est ouvert sur l’ordinateur.'}
+              ? t(
+                  'pegolotti.assistants.e2f7a5679118',
+                  'The conversation is unavailable. Check that it is accessible on the desktop.'
+                )
+              : t(
+                  'pegolotti.assistants.629d000eebb9',
+                  'The Assistant is unavailable. Check that it is open on the computer.'
+                )}
             <Button variant="outline" onClick={retry} className="min-h-11">
-              Réessayer
+              {t('pegolotti.assistants.47d58e490eef', 'Retry')}
             </Button>
           </div>
         ) : !current ? (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoadingSpinner /> Ouverture de la conversation…
+            <LoadingSpinner /> {t('pegolotti.assistants.0573da62b75b', 'Opening conversation…')}
           </p>
         ) : messages.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {channel
-              ? 'Aucun message dans cette conversation.'
-              : 'Écrivez à l’Assistant Pegolotti.'}
+              ? t('pegolotti.assistants.4bcd8df94512', 'No messages in this conversation.')
+              : t('pegolotti.assistants.ca4cc81dea83', 'Write to the Pegolotti Assistant.')}
           </p>
         ) : null}
         {messages.map((message) => {
@@ -198,18 +213,24 @@ export default function PegolottiWebAssistant({
         })}
         {working && (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoadingSpinner /> {channel ? 'L’agent répond…' : 'L’Assistant répond…'}
+            <LoadingSpinner />{' '}
+            {channel
+              ? t('pegolotti.assistants.5893407c46ba', 'The agent is replying…')
+              : t('pegolotti.assistants.f5f5e73c15f2', 'The Assistant is replying…')}
           </p>
         )}
         {Boolean(state.actionablePromptIds?.length) && (
           <p role="status" className="text-sm text-muted-foreground">
-            Une réponse est attendue sur le bureau.
+            {t('pegolotti.assistants.4c93befe9bee', 'A response is awaited on the desktop.')}
           </p>
         )}
       </div>
       {channel ? (
         <p className="shrink-0 border-t border-border px-4 py-3 text-xs text-muted-foreground">
-          Conversation en lecture seule. Pour répondre à cet agent, ouvre son chat sur le bureau.
+          {t(
+            'pegolotti.assistants.de164f834469',
+            'Read-only conversation. To reply to this agent, open its chat on the desktop.'
+          )}
         </p>
       ) : (
         <form
@@ -228,8 +249,11 @@ export default function PegolottiWebAssistant({
               rows={2}
               maxLength={8000}
               autoComplete="off"
-              aria-label="Message à l’Assistant Pegolotti"
-              placeholder="Votre message"
+              aria-label={t(
+                'pegolotti.assistants.201a9c1ecf6d',
+                'Message to the Pegolotti Assistant'
+              )}
+              placeholder={t('pegolotti.assistants.8f25b1936611', 'Your message')}
               className="min-h-11 resize-none text-base"
             />
             <Button
@@ -237,7 +261,7 @@ export default function PegolottiWebAssistant({
               size="icon"
               className="min-h-11 min-w-11"
               disabled={!canSend || !draft.trim()}
-              aria-label="Envoyer"
+              aria-label={t('pegolotti.assistants.0b5d2d7d2f8f', 'Send')}
             >
               {sending ? <LoadingSpinner /> : <ArrowUp aria-hidden="true" />}
             </Button>

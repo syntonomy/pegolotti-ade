@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,6 +18,7 @@ import {
   type PegolottiStoreUnit
 } from '../../../../shared/pegolotti-restaurant-store'
 import { PegolottiStoreSelect, restaurantUnitLabels } from './PegolottiStoreSelect'
+import { useTranslate } from '@/i18n/use-translate'
 const units = PEGOLOTTI_STORE_UNITS.map((id) => ({ id, name: restaurantUnitLabels[id] }))
 
 export function PegolottiStoreProductCreate({
@@ -28,6 +30,7 @@ export function PegolottiStoreProductCreate({
   onClose: () => void
   onCreated: (product: PegolottiStoreProduct) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const nameId = useId()
   const [name, setName] = useState('')
   const [unit, setUnit] = useState<PegolottiStoreUnit>('piece')
@@ -40,13 +43,18 @@ export function PegolottiStoreProductCreate({
     }
     setSaving(true)
     setFailed(false)
-    try {
-      onCreated(await api.createProduct({ name, unit }))
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          onCreated(await api.createProduct({ name, unit }))
+        } catch {
+          setFailed(true)
+        }
+      },
+      () => {
+        setSaving(false)
+      }
+    )
   }
 
   return (
@@ -65,9 +73,12 @@ export function PegolottiStoreProductCreate({
         className="border-border bg-card"
       >
         <DialogHeader>
-          <DialogTitle>Nouvel article</DialogTitle>
+          <DialogTitle>{t('pegolotti.products.14aa12b410bf', 'New item')}</DialogTitle>
           <DialogDescription>
-            Choisis le nom et l’unité que tu utilises dans ton restaurant.
+            {t(
+              'pegolotti.products.fe07a24ebae2',
+              'Choose the name and unit you use in your restaurant.'
+            )}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -78,7 +89,7 @@ export function PegolottiStoreProductCreate({
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor={nameId}>Nom de l’article</Label>
+            <Label htmlFor={nameId}>{t('pegolotti.products.eeb82f03bdb4', 'Item name')}</Label>
             <Input
               id={nameId}
               value={name}
@@ -88,22 +99,22 @@ export function PegolottiStoreProductCreate({
             />
           </div>
           <PegolottiStoreSelect
-            label="Unité du magasin"
+            label={t('pegolotti.products.fc83588d8549', 'Store unit')}
             value={unit}
             choices={units}
             onChange={setUnit}
           />
           {failed && (
             <p role="alert" className="text-sm text-destructive">
-              L’article n’a pas pu être enregistré.
+              {t('pegolotti.products.1089234898ce', 'The item could not be saved.')}
             </p>
           )}
           <DialogFooter>
             <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>
-              Annuler
+              {t('pegolotti.products.c148e83eb18f', 'Cancel')}
             </Button>
             <Button type="submit" disabled={!name.trim() || saving}>
-              Créer l’article
+              {t('pegolotti.products.b59516fef17f', 'Create item')}
             </Button>
           </DialogFooter>
         </form>

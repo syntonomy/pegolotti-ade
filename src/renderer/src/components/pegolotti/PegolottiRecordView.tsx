@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
+import type { RecordViewProps } from './pegolotti-record-view-props'
+import { useEffect, useId, useRef, useState } from 'react'
 import { CircleAlert, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,10 +11,8 @@ import {
   isPegolottiPricePeriod,
   isPegolottiPriceSource,
   type PegolottiHistoricalPriceMovement,
-  type PegolottiPriceFocus,
   type PegolottiPricePeriod,
-  type PegolottiPriceSource,
-  type PegolottiSupplier
+  type PegolottiPriceSource
 } from '../../../../shared/pegolotti'
 import { RecordSelect } from './PegolottiRecordSelect'
 export { RecordSelect }
@@ -21,11 +20,8 @@ import {
   pegolottiRecordWithinDates,
   selectPegolottiPriceRows
 } from '../../../../shared/pegolotti-price-record-filters'
-import type { PegolottiAssistantViewFilters } from '../../../../shared/pegolotti-assistant-view'
-import {
-  pegolottiInvoiceRecordFilter,
-  type PegolottiInvoiceFilters
-} from '../../../../shared/pegolotti-invoice-record-filters'
+
+import { pegolottiInvoiceRecordFilter } from '../../../../shared/pegolotti-invoice-record-filters'
 import {
   invoicePeriodFilter,
   invoicePeriods,
@@ -40,6 +36,7 @@ import {
   type PegolottiPricePeriodSelection
 } from './PegolottiPricePeriodToggle'
 import { formatPegolottiDateRange, pegolottiPriceSourceLabels } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 const defaultPricePeriod = 90
 const priceSorts = [
@@ -52,35 +49,6 @@ const invoiceSorts = [
   ['recent', 'Plus récentes'],
   ['oldest', 'Plus anciennes']
 ] as const
-
-type RecordViewProps = Pick<
-  ComponentProps<typeof PegolottiRecords>,
-  | 'invoices'
-  | 'openInvoice'
-  | 'openingInvoice'
-  | 'invoiceError'
-  | 'onReviewInvoice'
-  | 'priceAssistant'
-> & {
-  view: 'prices' | 'invoices'
-  suppliers: readonly Pick<PegolottiSupplier, 'id' | 'name' | 'lastSyncedAt'>[]
-  initialSupplier?: string
-  initialInvoiceFilters?: PegolottiInvoiceFilters
-  initialScreenFilters?: PegolottiAssistantViewFilters
-  loadPriceMovements: (
-    days: PegolottiPricePeriod,
-    source: PegolottiPriceSource
-  ) => Promise<PegolottiHistoricalPriceMovement[]>
-  loadPriceSeries: ComponentProps<typeof PegolottiPriceHistory>['loadPriceSeries']
-  initialPriceFocus?: PegolottiPriceFocus
-  loadPriceFocus?: (focus: PegolottiPriceFocus) => Promise<PegolottiHistoricalPriceMovement | null>
-  invoiceAnalysis?: Pick<
-    ComponentProps<typeof PegolottiInvoiceAnalysisSummary>,
-    'load' | 'revision'
-  >
-  refreshedDay: string
-  documentRevision: number
-}
 
 export function PegolottiRecordView({
   view,
@@ -98,6 +66,7 @@ export function PegolottiRecordView({
   invoices,
   ...recordActions
 }: RecordViewProps): React.JSX.Element {
+  const t = useTranslate()
   const queryId = useId()
   const showingPrices = view === 'prices'
   const priceFilters = showingPrices ? initialScreenFilters : undefined
@@ -242,7 +211,7 @@ export function PegolottiRecordView({
     <>
       <div className="space-y-3">
         <section
-          aria-label="Recherche et filtres"
+          aria-label={t('pegolotti.desktop.d3a8f622fee9', 'Search and filters')}
           className="space-y-3 rounded-xl border border-border bg-card p-4"
         >
           {showingPrices && (
@@ -262,7 +231,7 @@ export function PegolottiRecordView({
           >
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor={queryId} className="text-xs text-muted-foreground">
-                Rechercher
+                {t('pegolotti.desktop.fbcdb47995a0', 'Search')}
               </Label>
               <div className="relative">
                 <Search
@@ -278,21 +247,21 @@ export function PegolottiRecordView({
                   className="pl-9"
                   placeholder={
                     showingPrices
-                      ? 'Produit, référence ou fournisseur'
-                      : 'Numéro, fichier ou fournisseur'
+                      ? t('pegolotti.desktop.baa77d9dfaf9', 'Product, reference or supplier')
+                      : t('pegolotti.desktop.7796bb649217', 'Number, file or supplier')
                   }
                 />
               </div>
             </div>
             <RecordSelect
-              label="Fournisseur"
+              label={t('pegolotti.desktop.4539c763b518', 'Supplier')}
               value={activeSupplier}
               options={supplierOptions}
               onChange={setSupplier}
             />
             {priceFilters?.source && (
               <RecordSelect
-                label="Source du prix"
+                label={t('pegolotti.desktop.c876a85beaf2', 'Price source')}
                 value={priceSource}
                 options={Object.entries(pegolottiPriceSourceLabels)}
                 onChange={(value) => {
@@ -303,7 +272,11 @@ export function PegolottiRecordView({
               />
             )}
             <RecordSelect
-              label={showingPrices ? 'Évolution' : 'Période'}
+              label={
+                showingPrices
+                  ? t('pegolotti.desktop.88dac9e150db', 'Change')
+                  : t('pegolotti.desktop.f4d37090752d', 'Period')
+              }
               value={filter}
               options={
                 showingPrices
@@ -315,7 +288,7 @@ export function PegolottiRecordView({
               onChange={setFilter}
             />
             <RecordSelect
-              label="Tri"
+              label={t('pegolotti.desktop.a2cffb2257fe', 'Sort')}
               value={sort}
               options={showingPrices ? priceSorts : invoiceSorts}
               onChange={setSort}
@@ -324,12 +297,13 @@ export function PegolottiRecordView({
           <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3">
             {priceLoading ? (
               <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-                <LoadingSpinner className="size-4" /> Chargement des variations…
+                <LoadingSpinner className="size-4" />{' '}
+                {t('pegolotti.desktop.2384d9871b9e', 'Loading changes…')}
               </p>
             ) : priceError ? (
               <p role="alert" className="flex items-center gap-2 text-xs text-destructive">
                 <CircleAlert aria-hidden="true" className="size-4" />
-                Les variations sont momentanément indisponibles.
+                {t('pegolotti.desktop.291206cc20ad', 'Changes are temporarily unavailable.')}
               </p>
             ) : (
               <p role="status" className="text-xs text-muted-foreground">
@@ -345,12 +319,12 @@ export function PegolottiRecordView({
                   setPriceRetry((previous) => previous + 1)
                 }}
               >
-                Réessayer
+                {t('pegolotti.desktop.e7ca86867ccc', 'Retry')}
               </Button>
             )}
             {((filtersActive && count > 0) || sort !== 'recent') && (
               <Button size="xs" variant="ghost" onClick={reset}>
-                Réinitialiser
+                {t('pegolotti.desktop.e55930ceb66a', 'Reset')}
               </Button>
             )}
           </div>
@@ -364,7 +338,7 @@ export function PegolottiRecordView({
         )}
         {showingPrices && priceFocusUnavailable && (
           <p role="status" className="text-sm text-muted-foreground">
-            La variation sélectionnée n’est plus disponible.
+            {t('pegolotti.desktop.12b06cd97e52', 'The selected change is no longer available.')}
           </p>
         )}
         {!priceLoading && !priceError && (

@@ -1,6 +1,7 @@
+import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { PegolottiConnectorActivationStore } from './connector-activation-store'
+import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
 
 export const connectorMarkerPrefix = 'Connecteur Pegolotti ADE '
@@ -32,9 +33,8 @@ export function connectorTaskId(
   return `task_${createHash('sha256').update(key).digest('hex').slice(0, 12)}`
 }
 
-export type ConnectorRequestRevisions = Pick<
-  PegolottiConnectorActivationStore,
-  'read' | 'revisionForOrigin'
+export type ConnectorRequestRevisions = AwaitableDatabaseMethods<
+  Pick<PegolottiConnectorActivationStore, 'read' | 'revisionForOrigin'>
 >
 
 function connectorRequestTaskCandidates(
@@ -51,14 +51,14 @@ function connectorRequestTaskCandidates(
   ]
 }
 
-function resumableConnectorRequestTaskId(
+async function resumableConnectorRequestTaskId(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
   candidates: readonly string[],
   store?: ConnectorRequestRevisions,
   requestedPortal?: string
-): string | undefined {
+): Promise<string | undefined> {
   const db = runtime.getOrchestrationDb()
-  return candidates.find((id) => {
+  for (const id of candidates) {
     const task = db.getTask(id)
     const dispatch = task && db.getDispatchContext(id)
     if (task && requestedPortal && (task.status === 'ready' || task.status === 'failed')) {
@@ -66,29 +66,32 @@ function resumableConnectorRequestTaskId(
       const savedPortal =
         line?.slice(connectorPortalPrefix.length) ?? new URL('/', requestedPortal).href
       if (savedPortal !== requestedPortal) {
-        return false
+        continue
       }
     }
-    return (
+    if (
       task &&
       (task.status !== 'failed' ||
         (dispatch?.status === 'failed' && db.getWorkerDispatch(dispatch.id)?.state === 'failed')) &&
-      (!dispatch || store?.read(dispatch.id)?.status !== 'rejected')
-    )
-  })
+      (!dispatch || (await store?.read(dispatch.id))?.status !== 'rejected')
+    ) {
+      return id
+    }
+  }
+  return undefined
 }
 
-export function nextConnectorRequestTask(
+export async function nextConnectorRequestTask(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
   origin: string,
   runId: string,
   portal: string,
   store?: ConnectorRequestRevisions
-): { id: string; revision: number } {
+): Promise<{ id: string; revision: number }> {
   const db = runtime.getOrchestrationDb()
-  for (let revision = store?.revisionForOrigin(origin) ?? 0; ; revision++) {
+  for (let revision = (await store?.revisionForOrigin(origin)) ?? 0; ; revision++) {
     const candidates = connectorRequestTaskCandidates(origin, runId, revision)
-    const previous = resumableConnectorRequestTaskId(runtime, candidates, store, portal)
+    const previous = await resumableConnectorRequestTaskId(runtime, candidates, store, portal)
     if (previous) {
       return { id: previous, revision }
     }
@@ -98,16 +101,16 @@ export function nextConnectorRequestTask(
   }
 }
 
-export function canResumePegolottiConnectorRequest(
+export async function canResumePegolottiConnectorRequest(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
   coordinator: PegolottiMaintenanceCoordinator,
   origin: string,
   store: ConnectorRequestRevisions
-): boolean {
+): Promise<boolean> {
   const candidates = connectorRequestTaskCandidates(
     origin,
     coordinator.runId,
-    store.revisionForOrigin(origin)
+    await store.revisionForOrigin(origin)
   )
-  return !!resumableConnectorRequestTaskId(runtime, candidates, store)
+  return !!(await resumableConnectorRequestTaskId(runtime, candidates, store))
 }

@@ -5,7 +5,7 @@ import type {
 } from '../../shared/pegolotti'
 import type { PegolottiSupplierOrderPortalResult } from '../../shared/pegolotti-catalogue'
 import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
-import type { SupplierStorage } from './supplier-storage'
+import type { SupplierStorage } from './database-worker/supplier-storage-client'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { supplierFailureLog } from './supplier-failure-log'
 import { SupplierPortalPreviewChecks } from './supplier-portal-preview-check'
@@ -56,7 +56,11 @@ export class SupplierConnections {
     }
   }
 
-  setLegacyMonitoring(supplier: SupplierAdapter, enabled: boolean, native: boolean): void {
+  async setLegacyMonitoring(
+    supplier: SupplierAdapter,
+    enabled: boolean,
+    native: boolean
+  ): Promise<void> {
     if (!supplier.collect) {
       throw new Error('Ce fournisseur utilise l’import manuel des factures.')
     }
@@ -66,11 +70,11 @@ export class SupplierConnections {
     if (
       enabled &&
       supplier.verifyAccount &&
-      this.read(supplier.id).connectionStatus !== 'connected'
+      (await this.read(supplier.id)).connectionStatus !== 'connected'
     ) {
       throw new SupplierLoginRequired('Vérifie d’abord la connexion au fournisseur.')
     }
-    this.storage.setMonitoring(supplier.id, enabled, this.nextRun())
+    await this.storage.setMonitoring(supplier.id, enabled, this.nextRun())
     this.onChange?.(supplier.id)
   }
 
@@ -83,7 +87,10 @@ export class SupplierConnections {
     restore: boolean,
     isCurrent: () => boolean
   ): Promise<string | null> {
-    if (!supplier.verifyAccount || (restore && !this.storage.hasBoundAccount(supplier.id))) {
+    if (
+      !supplier.verifyAccount ||
+      (restore && !(await this.storage.hasBoundAccount(supplier.id)))
+    ) {
       return null
     }
     const previewGeneration = this.previewGeneration
@@ -107,14 +114,12 @@ export class SupplierConnections {
     return accountKey
   }
 
-  verifyAttachedAccount(supplier: SupplierAdapter): Promise<string> {
+  async verifyAttachedAccount(supplier: SupplierAdapter): Promise<string> {
     if (this.hasOpenPortal(supplier.id)) {
-      return Promise.reject(new SupplierLoginRequired('Terminez la connexion au portail.'))
+      throw new SupplierLoginRequired('Terminez la connexion au portail.')
     }
-    if (!this.storage.hasBoundAccount(supplier.id)) {
-      return Promise.reject(
-        new SupplierLoginRequired('Connecte ce fournisseur depuis Fournisseurs.')
-      )
+    if (!(await this.storage.hasBoundAccount(supplier.id))) {
+      throw new SupplierLoginRequired('Connecte ce fournisseur depuis Fournisseurs.')
     }
     return this.verify(supplier, true)
   }
@@ -130,10 +135,12 @@ export class SupplierConnections {
     }
     try {
       const accountKey = await this.verifyAttachedAccount(supplier)
+      const revision = this.storage.accountRevision(id)
+      const account = await this.storage.boundAccount(id)
       const assertAccount = (): void => {
         assertCurrent()
         this.assertPortalClosed(id)
-        if (this.storage.boundAccount(id) !== accountKey) {
+        if (account !== accountKey || this.storage.accountRevision(id) !== revision) {
           throw new SupplierLoginRequired('La connexion au fournisseur a changé.')
         }
       }
@@ -150,24 +157,24 @@ export class SupplierConnections {
     }
   }
 
-  read(id: PegolottiSupplierId): Connection {
+  async read(id: PegolottiSupplierId): Promise<Connection> {
     return (
       this.states.get(id) ?? {
-        connectionStatus: this.storage.hasBoundAccount(id) ? 'checking' : 'needs_login',
+        connectionStatus: (await this.storage.hasBoundAccount(id)) ? 'checking' : 'needs_login',
         connectionError: null
       }
     )
   }
 
-  withState(
+  async withState(
     supplier: PegolottiSupplier,
     adapter: SupplierAdapter,
     schedule?: Pick<PegolottiSupplier, 'monitoring' | 'nextRunAt'>
-  ): PegolottiSupplier {
+  ): Promise<PegolottiSupplier> {
     if (!adapter.verifyAccount) {
       return supplier
     }
-    const connection = this.read(supplier.id)
+    const connection = await this.read(supplier.id)
     const portalPreview = this.previews.status(adapter, connection.connectionStatus === 'connected')
     return { ...supplier, ...schedule, ...connection, ...(portalPreview && { portalPreview }) }
   }
@@ -222,15 +229,17 @@ export class SupplierConnections {
     if (existing) {
       return existing
     }
-    if (this.read(id).connectionStatus !== 'connected') {
-      this.set(id, 'checking')
-    }
     const pending = Promise.resolve()
-      .then(verifyAccount)
-      .then((key) => {
-        this.storage.bindAccount(id, key, restoreExisting)
+      .then(async () => {
+        if ((await this.read(id)).connectionStatus !== 'connected') {
+          this.set(id, 'checking')
+        }
+        return verifyAccount()
+      })
+      .then(async (key) => {
+        await this.storage.bindAccount(id, key, restoreExisting)
         if (!restoreExisting) {
-          this.storage.resumeMonitoring(id, this.nextRun())
+          await this.storage.resumeMonitoring(id, this.nextRun())
         }
         this.attempts.delete(id)
         this.set(id, 'connected')

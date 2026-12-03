@@ -1048,7 +1048,6 @@
     "showStatusBar": "顯示狀態列",
     "showTasksButton": "顯示任務按鈕",
     "showAutomationsButton": "顯示自動化按鈕",
-    "showMobileButton": "顯示 Orca Mobile 按鈕",
     "showTitlebarAppName": "顯示標題列應用程式名稱",
     "view": "檢視",
     "reload": "重新載入",
@@ -1063,16 +1062,10 @@
     "paste": "貼上",
     "copy": "複製",
     "selectAll": "全選",
-    "quitAndStopAllSessions": "完全結束...",
-    "quitAndStopAllSessionsTooltip": "同時停止所有終端機工作階段，包括執行中的代理程式。一般的「結束」會讓這些工作階段繼續執行，以便 Orca 下次啟動時重新連線。"
+    "quitAndStopAllSessions": "完全結束..."
   },
   "tray": {
-    "openOrca": "開啟 Orca",
     "quit": "退出",
-    "minimizeNotice": {
-      "body": "Orca 仍在系統匣中執行"
-    },
-    "activityWaiting": "Orca - 活動等待中",
     "activityWaitingSuffix": "活動等待中"
   },
   "worktreeJumpPalette": {
@@ -1182,7 +1175,6 @@
         "cb4d287238": "伺服器名稱",
         "3affe7de3a": "貼上來自該瀏覽器可以存取的 Orca 伺服器的配對 URL。",
         "e3bcd082ac": "連線到 Orca",
-        "mobileScopeRejected": "此 QR Code 僅授予受限（行動版）存取權限。若要使用完整網頁應用程式，請從設定 → 執行環境 → 分享此 Orca 伺服器 → 新連結開啟瀏覽器存取連結。",
         "replaceSavedServer": "此連結會連線到與「{{name}}」({{endpoint}}) 不同的伺服器。只有在你信任下方端點時才連線。",
         "keepSavedServer": "保留已儲存的伺服器"
       },
@@ -2087,7 +2079,6 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear 在 Orca 中的工作方式、設定清單、代理程式技能和提示詞範例。",
         "pluginsTitle": "外掛",
-        "pluginsDescription": "安裝和管理實驗性 Orca 外掛。",
         "tasksDescription": "連線供應商、安裝 Linear 技能並選擇要在任務中顯示的內容。",
         "artifactsTitle": "成品",
         "artifactsDescription": "與團隊分享 HTML 和 Markdown 檔案，並管理公開連結。",
@@ -6212,7 +6203,6 @@
           "selectedProjects_other": "{{count}} 個專案"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "重新啟動 Orca",
           "29c56f30ee": "檢查更新",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
@@ -6222,8 +6212,6 @@
           "4cf5b868d7": "傳送回饋",
           "a428c25998": "設定",
           "2991a0106c": "說明",
-          "4e8f5710d3": "無法重新啟動 Orca。",
-          "5161eef55d": "正在重新啟動 Orca…",
           "f8a2c91d4e": "里程碑",
           "b7e4d2a19c": "入門引導",
           "c4f8e1b72a": "X"
@@ -7329,14 +7317,10 @@
           "3d245ef7d9": "Codex 報告此登入已過時",
           "589eba1eee": "需要重新驗證",
           "e74831fb6b": "目前",
-          "b4c9450319": "{{value0}} 沒有受管理的 Codex 帳戶。Orca 將使用該環境的系統預設 Codex 登入，直到您在此處新增一個。",
           "93c47b333a": "需要登入",
           "f2a265f8c7": "系統預設",
           "c0a52abfc5": "正在顯示 {{value0}} 的帳戶。新帳戶會新增到此處。",
           "94d351af4a": "帳戶",
-          "d0d53b7eb0": "管理 Orca 使用哪個 Codex 帳戶進行即時速率限制擷取。",
-          "340d6f7a85": "每個帳戶在 Orca 中都保留自己的本機登入上下文。帳戶身分驗證資訊保留在此裝置上。",
-          "cedfab35ab": "可選。Orca 可使用系統預設 Codex 登入；僅當你需要在 Orca 中快速切換帳戶時才新增帳戶。",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} 沒有受管理的 Claude 帳戶。Orca 將使用該環境的系統預設 Claude 登入，直到您在此處新增一個。",
           "fcc4093fc1": "使用您目前在 {{value0}} 的 Codex 登入資訊。",
@@ -7400,7 +7384,6 @@
           "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登入資訊。",
           "codexConfigSyncMissingSource": "由於缺少 {{value0}}，Codex 仍在使用上次同步的設定。請恢復該檔案以恢復同步。",
           "codexConfigSyncBlankSource": "由於 {{value0}} 為空，Codex 仍在使用上次同步的設定。同步資料夾完成下載前出現這種情況是正常的。",
-          "codexConfigSyncManagedHomeUnavailable": "Orca 剛才無法讀取此帳戶的 Codex 檔案，因此設定可能無法同步。這種情況通常會自行恢復——防毒軟體或備份工具可能只是短暫鎖定了這些檔案。",
           "codexConfigSyncUnreadableSource": "由於無法讀取 {{value0}}，Codex 仍在使用上次同步的設定。請檢查該檔案的權限。",
           "codexLoginLinkPending": "Codex 在您的瀏覽器中開啟了此登入連結。複製它以在其他地方（私人視窗或其他設定檔）完成登入。",
           "codexLoginLinkCopied": "已複製",
@@ -7520,7 +7503,6 @@
         "AppearancePane": {
           "b707773a0d": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。",
           "0cd9b8228f": "選擇 Dock 和視窗切換器中顯示的應用程式圖示。",
-          "61d842eca0": "在側邊欄中顯示 Orca Mobile 捷徑。仍可從工具箱開啟。",
           "dc29f3cc0d": "側邊欄",
           "ef89200c1f": "當不在終端機窗格中時。",
           "fd89b5487c": "淺色",
@@ -7554,7 +7536,6 @@
           "3a5d06686d": "狀態列",
           "7be0027489": "顯示自動化按鈕",
           "8063dd3b6b": "標題列應用程式名稱",
-          "d2b4ddbea0": "顯示 Orca Mobile 按鈕",
           "657a7230a2": "IDE 字型",
           "95a5581f66": "關閉時最小化到系統匣",
           "e90c5d745a": "視窗和側邊欄"
@@ -8802,7 +8783,6 @@
           "7118953f14": "使代理程式能夠控制您電腦上的任何應用程式。",
           "475980f53d": "透過 Orca 協調多個程式開發代理程式。",
           "00c3a7950d": "編排",
-          "21f09426ea": "可選。 Orca 可與您現有的供應商登入配合使用；僅當您希望 Orca 幫助在帳戶之間切換時才新增帳戶。",
           "ec1ba547f7": "管理 AI 代理程式、設定預設代理程式並自訂命令。",
           "8afa676615": "代理程式",
           "c7ad095d96": "正在載入設定...",
@@ -11978,7 +11958,6 @@
         "plugins": {
           "search": {
             "title": "外掛",
-            "description": "安裝和管理實驗性 Orca 外掛。",
             "install": "安裝外掛",
             "permissions": "外掛權限",
             "logs": "外掛日誌",
@@ -18703,11 +18682,6 @@
         }
       },
       "plugins": {
-        "list": {
-          "PluginsSectionDescription": {
-            "openWith": "開啟方式（在 Orca 文字欄位中輸入時除外）"
-          }
-        },
         "pluginInstallCount": {
           "installs": "{{value0}} 次安裝"
         },

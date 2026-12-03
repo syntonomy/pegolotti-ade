@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { ExternalLink, Utensils } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -7,6 +8,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import type { PegolottiRestaurantMenu } from '../../../../shared/pegolotti-restaurant-menu'
 import { PegolottiDetailDialog } from './PegolottiDetailDialog'
+import { useTranslate } from '@/i18n/use-translate'
 
 type MenuCategory = PegolottiRestaurantMenu['categories'][number]
 export type RestaurantMenuProduct = MenuCategory['items'][number]
@@ -60,6 +62,7 @@ export function RestaurantMenuSourceButton({
   label: string
   openSource?: () => Promise<void>
 }): React.JSX.Element {
+  const t = useTranslate()
   const [opening, setOpening] = useState(false)
   if (!openSource) {
     return (
@@ -75,13 +78,20 @@ export function RestaurantMenuSourceButton({
       return
     }
     setOpening(true)
-    try {
-      await openSource()
-    } catch {
-      toast.error('Le portail n’a pas pu s’ouvrir. Réessaie.')
-    } finally {
-      setOpening(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await openSource()
+        } catch {
+          toast.error(
+            t('pegolotti.products.187d8f48aad5', 'The portal could not be opened. Try again.')
+          )
+        }
+      },
+      () => {
+        setOpening(false)
+      }
+    )
   }
   return (
     <Button
@@ -173,6 +183,7 @@ export function RestaurantMenuProductDialog({
   onClose: () => void
   onCloseAutoFocus: (event: Event) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const platform = restaurantMenuPlatformLabels[menu.platform]
   const price = restaurantMenuPrice(product.priceCents, product.currency)
   const partial = menu.coverage === 'partial'
@@ -192,9 +203,14 @@ export function RestaurantMenuProductDialog({
       </DialogHeader>
       <div className="grid items-start gap-4 @lg/menu-detail:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <RestaurantMenuPhoto url={product.photoUrl} className="aspect-video w-full rounded-md" />
-        <section aria-label="Composition annoncée" className="min-w-0 space-y-2 text-sm">
+        <section
+          aria-label={t('pegolotti.products.475909413eef', 'Stated composition')}
+          className="min-w-0 space-y-2 text-sm"
+        >
           {price && <p className="font-semibold tabular-nums">{price}</p>}
-          <h3 className="font-medium">Composition annoncée</h3>
+          <h3 className="font-medium">
+            {t('pegolotti.products.475909413eef', 'Stated composition')}
+          </h3>
           {product.description && (
             <p className="wrap-anywhere whitespace-pre-line text-muted-foreground">
               {product.description}
@@ -212,29 +228,37 @@ export function RestaurantMenuProductDialog({
           {!product.description && product.ingredients.length === 0 && (
             <p className="text-muted-foreground">
               {partial
-                ? 'Composition non relevée lors de cet import.'
-                : 'La source n’indique pas la composition de cet article.'}
+                ? t(
+                    'pegolotti.products.ca9eb2c94b53',
+                    'Composition not collected during this import.'
+                  )
+                : t(
+                    'pegolotti.products.851a83778974',
+                    "The source does not specify this item's composition."
+                  )}
             </p>
           )}
           <RestaurantMenuSourceButton
             url={menu.url}
-            label={`Voir sur ${platform}`}
+            label={t('pegolotti.products.7f606e940f96', 'View on {{value0}}', { value0: platform })}
             openSource={openSource}
           />
         </section>
       </div>
       <section
         className="space-y-3 border-t border-border pt-3 text-sm"
-        aria-label="Variantes et options"
+        aria-label={t('pegolotti.products.4da37348efc8', 'Variants and options')}
       >
-        <h3 className="font-semibold">Variantes et options</h3>
+        <h3 className="font-semibold">
+          {t('pegolotti.products.4da37348efc8', 'Variants and options')}
+        </h3>
         {product.optionGroups.length ? (
           <RestaurantMenuOptions groups={product.optionGroups} currency={product.currency} />
         ) : (
           <p className="text-muted-foreground">
             {partial
-              ? 'Options non relevées lors de cet import.'
-              : 'Aucune option n’a été relevée dans la source.'}
+              ? t('pegolotti.products.7338775fd22e', 'Options not collected during this import.')
+              : t('pegolotti.products.a0c677574d25', 'No options were found in the source.')}
           </p>
         )}
       </section>

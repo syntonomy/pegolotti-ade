@@ -7,12 +7,14 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useAppStore } from '@/store'
 import type { PegolottiSupplierChatResult } from '../../../../../shared/pegolotti-supplier-chat'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function NativeChatPegolottiRecipeCard({
   result
 }: {
   result: Extract<PegolottiSupplierChatResult, { kind: 'recipe-detail' }>
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const { name, profileId, target, preparation } = result
   const isCurrent = useAppStore(
     (state) => state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching
@@ -29,7 +31,8 @@ export function NativeChatPegolottiRecipeCard({
           {name}
           {preparation && (
             <span className="text-xs text-muted-foreground">
-              {formatPegolottiStockQuantity(preparation.portions)} portions
+              {formatPegolottiStockQuantity(preparation.portions)}{' '}
+              {t('pegolotti.menu.e01c8e77e550', 'portions')}
             </span>
           )}
         </span>
@@ -43,7 +46,9 @@ export function NativeChatPegolottiRecipeCard({
             })
           }
         >
-          {preparation ? 'Vérifier les besoins' : 'Ouvrir la fiche'}
+          {preparation
+            ? t('pegolotti.menu.e9d99da1f16e', 'Verify requirements')
+            : t('pegolotti.menu.e3c53062987f', 'Open sheet')}
           <ArrowRight aria-hidden="true" />
         </Button>
       </CardContent>
@@ -56,6 +61,7 @@ export function NativeChatPegolottiRecipeImportCard({
 }: {
   result: Extract<PegolottiSupplierChatResult, { kind: 'recipe-import' }>
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const { profileId, name, pages, draft, importId } = result
   const isCurrent = useAppStore(
     (state) => state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching
@@ -71,7 +77,10 @@ export function NativeChatPegolottiRecipeImportCard({
         <div className="min-w-0">
           <p className="text-sm font-medium break-words">{draft.name}</p>
           <p className="text-xs break-words text-muted-foreground">
-            {name} · {pages} {pages === 1 ? 'page' : 'pages'}
+            {name} · {pages}{' '}
+            {pages === 1
+              ? t('pegolotti.menu.6c8682e8f4a2', 'page')
+              : t('pegolotti.menu.444e9709be31', 'pages')}
           </p>
         </div>
         <PegolottiCreateRecipeDialog

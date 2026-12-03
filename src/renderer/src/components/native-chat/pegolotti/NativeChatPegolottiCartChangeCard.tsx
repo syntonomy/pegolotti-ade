@@ -6,6 +6,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { pegolottiSupplierName } from '../../../../../shared/pegolotti'
 import { usePegolottiSupplierDirectory } from '@/components/pegolotti/use-pegolotti-supplier-directory'
 import type { PegolottiSupplierChatResult } from '../../../../../shared/pegolotti-supplier-chat'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function NativeChatPegolottiCartChangeCard({
   result,
@@ -14,6 +15,7 @@ export function NativeChatPegolottiCartChangeCard({
   result: Extract<PegolottiSupplierChatResult, { kind: 'cart-change' }>
   confirm: (intentId: string) => Promise<unknown>
 }): React.JSX.Element {
+  const t = useTranslate()
   const [status, setStatus] = useState<'ready' | 'applying' | 'applied' | 'failed'>('ready')
   const attempted = useRef(false)
   const mounted = useMountedRef()
@@ -44,7 +46,8 @@ export function NativeChatPegolottiCartChangeCard({
           <ShoppingCart aria-hidden="true" className="size-4" />
         </span>
         <h2 className="text-sm font-semibold">
-          Panier {pegolottiSupplierName(result.supplierId, suppliers)}
+          {t('pegolotti.baskets.a6730fb0d84c', 'Cart')}{' '}
+          {pegolottiSupplierName(result.supplierId, suppliers)}
         </h2>
       </CardHeader>
       <CardContent className="space-y-3 px-4 py-3">
@@ -56,7 +59,9 @@ export function NativeChatPegolottiCartChangeCard({
             disabled={status === 'applying'}
             onClick={() => void apply()}
           >
-            {status === 'applying' ? 'Modification en cours…' : 'Appliquer au panier'}
+            {status === 'applying'
+              ? t('pegolotti.baskets.7036d0bacbd7', 'Applying change…')
+              : t('pegolotti.baskets.aecd97835fd0', 'Apply to cart')}
           </Button>
         ) : status === 'applied' ? (
           <p
@@ -64,11 +69,14 @@ export function NativeChatPegolottiCartChangeCard({
             className="flex items-center gap-2 rounded-md bg-status-success-background p-2 text-sm text-status-success"
           >
             <Check aria-hidden="true" className="size-4 shrink-0" />
-            Panier mis à jour.
+            {t('pegolotti.baskets.ce63d6c9bbe1', 'Cart updated.')}
           </p>
         ) : (
           <p role="alert" className="text-sm text-destructive">
-            La modification n’a pas pu être confirmée. Vérifiez le panier avant de réessayer.
+            {t(
+              'pegolotti.baskets.e181ed8fda91',
+              'The change could not be confirmed. Check the cart before trying again.'
+            )}
           </p>
         )}
       </CardContent>

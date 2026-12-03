@@ -28,7 +28,7 @@ export function NativeChatAttachButton({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Joindre un fichier"
+            aria-label={t('pegolotti.assistants.b83c5c8d2c00', 'Attach file')}
             disabled={disabled}
             className="pointer-coarse:size-11"
           >
@@ -36,8 +36,12 @@ export function NativeChatAttachButton({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="top">
-          <DropdownMenuItem onSelect={onAttachInvoice}>Joindre une facture PDF</DropdownMenuItem>
-          <DropdownMenuItem onSelect={onAttach}>Joindre un autre fichier</DropdownMenuItem>
+          <DropdownMenuItem onSelect={onAttachInvoice}>
+            {t('pegolotti.assistants.8ac580295709', 'Attach an invoice PDF')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onAttach}>
+            {t('pegolotti.assistants.5d7f46aa7a98', 'Attach another file')}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     )

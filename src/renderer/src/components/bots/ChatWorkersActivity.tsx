@@ -22,8 +22,8 @@ export function ChatWorkersActivity({
     return scope ? (
       <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
         {tab
-          ? 'Aucun travail affiché pour cette conversation.'
-          : 'Ouvre une conversation pour consulter ses travaux.'}
+          ? t('pegolotti.assistants.db59aac77cff', 'No work shown for this conversation.')
+          : t('pegolotti.assistants.14c9ad7ab31d', 'Open a conversation to view its work.')}
       </p>
     ) : null
   }
@@ -80,9 +80,11 @@ export function ChatWorkersActivity({
           <ActivitySection
             title={
               scope
-                ? 'En cours'
+                ? t('pegolotti.assistants.2cfdd0454be5', 'In progress')
                 : workersHeading(
-                    running.filter((worker) => sessionWorkerLook(worker).group === 'working').length
+                    running.filter((worker) => sessionWorkerLook(worker).group === 'working')
+                      .length,
+                    t
                   )
             }
           >
@@ -90,14 +92,22 @@ export function ChatWorkersActivity({
           </ActivitySection>
           {ended.length > 0 ? (
             <ActivitySection
-              title={scope ? 'Travaux terminés' : t('bots.activity.completed', 'Completed')}
+              title={
+                scope
+                  ? t('pegolotti.assistants.a11404c7248f', 'Completed work')
+                  : t('bots.activity.completed', 'Completed')
+              }
             >
               {ended.map(row)}
             </ActivitySection>
           ) : null}
         </>
       ) : (
-        <ActivitySection title={scope ? 'Travaux terminés' : workersHeading(0)}>
+        <ActivitySection
+          title={
+            scope ? t('pegolotti.assistants.a11404c7248f', 'Completed work') : workersHeading(0, t)
+          }
+        >
           {ended.map(row)}
         </ActivitySection>
       )}

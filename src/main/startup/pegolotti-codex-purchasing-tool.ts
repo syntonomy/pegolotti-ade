@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { PEGOLOTTI_DELEGATE_PURCHASING_TOOL } from '../../shared/pegolotti-supplier-chat'
@@ -18,13 +19,17 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { preparePurchasingAssistant } from './pegolotti-assistant-provisioning'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 const inputSchema = z.strictObject({})
 const descriptor = {
   name: PEGOLOTTI_DELEGATE_PURCHASING_TOOL,
-  description:
-    'Confie à l’Agent Achats le calcul de la préparation enregistrée dans Mon magasin. Si des droits du spécialiste manquent, présente la carte qui permet au restaurateur de les accorder puis de reprendre le calcul.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.purchasing.tool.53f0cf8391',
+      'Delegate calculation of the order preparation saved in My Store to the Purchasing Agent. If specialist permissions are missing, present the card that lets the restaurant owner grant them and resume calculation.'
+    )
+  },
   inputSchema: z.toJSONSchema(inputSchema)
 }
 
@@ -68,7 +73,7 @@ export function pegolottiCodexPurchasingTool(
               return true
             }
           }
-          const { draft, revision: draftRevision } = calculation.readSavedDraft(authority)
+          const { draft, revision: draftRevision } = await calculation.readSavedDraft(authority)
           if (!draft.needs.length) {
             return refused(
               'Ajoute les articles et quantités de cette préparation dans Mon magasin.'
@@ -80,7 +85,7 @@ export function pegolottiCodexPurchasingTool(
             specialist.agent === 'codex' &&
             specialist.permissionMode === 'ask'
           ) {
-            const proposal = proposeBasketSupplierAccess(
+            const proposal = await proposeBasketSupplierAccess(
               service,
               { profileId, botId: specialist.id, revision: draftRevision },
               {
@@ -98,18 +103,23 @@ export function pegolottiCodexPurchasingTool(
             draftRevision,
             recipientBotId: specialist.id
           }
+          const preparationRevision = service.storageRevision()
+          const now = await calculation.readSavedDraft(authority)
+          const preparation = {
+            revision: now.revision,
+            hasNeeds: now.draft.needs.length > 0,
+            suppliers: await pegolottiBasketSuppliers(now.draft, service.restaurantStore)
+          }
           const delegation: PegolottiPurchasingDelegationScope = {
             runtime,
             profileId,
             isCurrentProfile: authority.isCurrent,
             hasSupplier: (id) => service.liveSupplierIds().includes(id),
             readPreparation: () => {
-              const now = calculation.readSavedDraft(authority)
-              return {
-                revision: now.revision,
-                hasNeeds: now.draft.needs.length > 0,
-                suppliers: pegolottiBasketSuppliers(now.draft, service.restaurantStore)
+              if (!authority.isCurrent() || service.storageRevision() !== preparationRevision) {
+                throw new Error('La préparation a changé pendant sa lecture.')
               }
+              return preparation
             }
           }
           requireAuthorizedPreparation(delegation, request)

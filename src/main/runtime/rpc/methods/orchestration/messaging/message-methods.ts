@@ -55,7 +55,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       targets: { run: 'run', parent: 'task', deps: 'task' },
       rule: taskCreateAccess
     },
-    handler: (params, ctx, grant) => ({ task: createOrchestrationTask(params, ctx, grant) })
+    handler: (params, ctx) => ({ task: createOrchestrationTask(params, ctx) })
   }),
 
   defineOrchestrationMethod({

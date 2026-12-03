@@ -21,6 +21,7 @@ import type {
 import type { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import { downloadSupplierInvoice } from './supplier-invoice-download'
 import { useSupplierWebRecords, type SupplierWebView } from './use-supplier-web-records'
+import { useTranslate } from '@/i18n/use-translate'
 
 function searchable(text: string): string {
   return text
@@ -84,6 +85,7 @@ export default function WebSupplierDocuments({
   suppliers: readonly PegolottiSupplierDirectoryEntry[]
   initialSupplierId?: PegolottiLiveSupplierId
 }): React.JSX.Element {
+  const t = useTranslate()
   const [supplierId, setSupplierId] = useState(initialSupplierId)
   const supplier = suppliers.find((entry) => entry.id === supplierId) ?? suppliers[0]
   return (
@@ -99,7 +101,10 @@ export default function WebSupplierDocuments({
               }
             }}
           >
-            <SelectTrigger aria-label="Fournisseur" className="min-h-11">
+            <SelectTrigger
+              aria-label={t('pegolotti.suppliers.6ae3e3a7adf9', 'Supplier')}
+              className="min-h-11"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -126,6 +131,7 @@ function SupplierDocuments({
   view: SupplierWebView
   supplier: PegolottiSupplierDirectoryEntry
 }): React.JSX.Element {
+  const t = useTranslate()
   const { id: supplierId } = supplier
   const { page, error, loading, refresh, loadMore } = useSupplierWebRecords(client, supplierId)
   const [query, setQuery] = useState('')
@@ -145,8 +151,11 @@ function SupplierDocuments({
       return (
         <Button asChild variant="outline" className="min-h-11">
           <a href={invoiceFile.file.url} target="_blank" rel="noopener noreferrer">
-            Ouvrir le PDF
-            <span className="sr-only"> de la facture {invoice.number}</span>
+            {t('pegolotti.suppliers.45ecc214a2f7', 'Open PDF')}
+            <span className="sr-only">
+              {' '}
+              {t('pegolotti.suppliers.4d00fee38272', 'of the invoice')} {invoice.number}
+            </span>
           </a>
         </Button>
       )
@@ -157,10 +166,12 @@ function SupplierDocuments({
         className="min-h-11"
         disabled={invoiceFile.opening !== null}
         onClick={() => invoiceFile.open(invoice.id)}
-        aria-label={`Préparer le PDF de la facture ${invoice.number}`}
+        aria-label={t('pegolotti.suppliers.3c4bdaeaade6', 'Prepare PDF for invoice {{value0}}', {
+          value0: invoice.number
+        })}
       >
         {invoiceFile.opening === invoice.id ? <LoadingSpinner /> : <FileText aria-hidden="true" />}
-        PDF
+        {t('pegolotti.suppliers.c9f6e4280fd4', 'PDF')}
       </Button>
     )
   }
@@ -170,11 +181,14 @@ function SupplierDocuments({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold">
-            {view === 'prices' ? 'Suivi des prix' : 'Factures'} · {supplier.name}
+            {view === 'prices'
+              ? t('pegolotti.suppliers.5329c5a32d5c', 'Price tracking')
+              : t('pegolotti.suppliers.a837ca4a6804', 'Invoices')}{' '}
+            · {supplier.name}
           </h1>
           {page?.lastSyncedAt ? (
             <p className="text-sm text-muted-foreground">
-              Dernière collecte le{' '}
+              {t('pegolotti.suppliers.1f6f7f629c0d', 'Last collection on')}{' '}
               <time dateTime={page.lastSyncedAt}>{formatPegolottiDate(page.lastSyncedAt)}</time>
             </p>
           ) : null}
@@ -183,7 +197,7 @@ function SupplierDocuments({
           variant="outline"
           size="icon"
           className="min-h-11 min-w-11"
-          aria-label="Actualiser"
+          aria-label={t('pegolotti.suppliers.f2e82f99ce55', 'Refresh')}
           disabled={loading}
           onClick={refresh}
         >
@@ -194,21 +208,26 @@ function SupplierDocuments({
         <Input
           type="search"
           className="min-h-11 text-base"
-          aria-label="Rechercher un prix par produit ou référence"
-          placeholder="Produit ou référence"
+          aria-label={t(
+            'pegolotti.suppliers.a332ddf25313',
+            'Search prices by product or reference'
+          )}
+          placeholder={t('pegolotti.suppliers.ff102c0cc0a5', 'Product or reference')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
-          Impossible de lire les données de ce fournisseur. Vérifiez que Pegolotti est ouvert sur
-          l’ordinateur, puis actualisez.
+          {t(
+            'pegolotti.suppliers.655f2e0ddcb1',
+            "Could not read this supplier's data. Check that Pegolotti is open on the computer, then refresh."
+          )}
         </p>
       ) : null}
       {!page && loading ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Chargement…
+          {t('pegolotti.suppliers.b142213fa87e', 'Loading…')}
         </p>
       ) : null}
       {page ? (
@@ -230,7 +249,9 @@ function SupplierDocuments({
           disabled={loading}
           onClick={() => loadMore(view, next)}
         >
-          {view === 'prices' ? 'Charger plus de prix' : 'Charger plus de factures'}
+          {view === 'prices'
+            ? t('pegolotti.suppliers.35fd4c92dcd9', 'Load more prices')
+            : t('pegolotti.suppliers.8fe90c67e2c3', 'Load more invoices')}
         </Button>
       ) : null}
     </div>

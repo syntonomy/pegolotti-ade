@@ -27,14 +27,38 @@ import { callPegolottiWeb } from './pegolotti-web-rpc'
 import WebSupplierDocuments from './WebSupplierDocuments'
 import WebSupplierRecords from './WebSupplierRecords'
 
-const routes = [
-  { id: 'assistant', title: 'Assistant', Icon: MessageCircle },
-  { id: 'prices', title: 'Prix', Icon: ChartNoAxesCombined },
-  { id: 'invoices', title: 'Factures', Icon: FileText },
-  { id: 'orders', title: 'Commandes', Icon: ShoppingBag },
-  { id: 'catalogue', title: 'Catalogue', Icon: Package }
-] as const
-type Route = (typeof routes)[number]['id']
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+
+function getPegolottiWebRoutes(t: Translate) {
+  return [
+    {
+      id: 'assistant',
+      title: t('pegolotti.web.1d8f80c827ac', 'Assistant'),
+      Icon: MessageCircle
+    },
+    {
+      id: 'prices',
+      title: t('pegolotti.web.94e5d1fa8a6a', 'Price'),
+      Icon: ChartNoAxesCombined
+    },
+    {
+      id: 'invoices',
+      title: t('pegolotti.web.930f9bf5183c', 'Invoices'),
+      Icon: FileText
+    },
+    {
+      id: 'orders',
+      title: t('pegolotti.web.b45ea868b3d6', 'Orders'),
+      Icon: ShoppingBag
+    },
+    {
+      id: 'catalogue',
+      title: t('pegolotti.web.6bf878665a9c', 'Catalogue'),
+      Icon: Package
+    }
+  ] as const
+}
+type Route = ReturnType<typeof getPegolottiWebRoutes>[number]['id']
 const mainConversation = 'main-assistant'
 
 export default function PegolottiWebApp({
@@ -44,6 +68,8 @@ export default function PegolottiWebApp({
   client: WebRuntimeClient
   onDisconnect: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const routes = getPegolottiWebRoutes(t)
   const [route, setRoute] = useState<Route>('assistant')
   const [recordFocus, setRecordFocus] = useState<{
     client: WebRuntimeClient
@@ -96,7 +122,11 @@ export default function PegolottiWebApp({
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="shrink-0 border-b border-border bg-[var(--pegolotti-ink)] px-4 pt-[env(safe-area-inset-top)] text-[var(--pegolotti-rail-text)]">
         <div className="mx-auto flex min-h-14 max-w-3xl items-center justify-between gap-2">
-          <img src="/assets/pegolotti-pwa-icon.png" alt="Pegolotti" className="size-9 rounded-md" />
+          <img
+            src="/assets/pegolotti-pwa-icon.png"
+            alt={t('pegolotti.web.018ce92b23bc', 'Pegolotti')}
+            className="size-9 rounded-md"
+          />
           <PegolottiWebActivityButton
             client={client}
             onOpenRecord={(next, supplierId) => {
@@ -108,7 +138,7 @@ export default function PegolottiWebApp({
             variant="ghost"
             size="icon"
             className="min-h-11 min-w-11 hover:bg-white/10 hover:text-white"
-            aria-label="Déconnecter ce navigateur"
+            aria-label={t('pegolotti.web.62d3d9b1123c', 'Disconnect this browser')}
             onClick={onDisconnect}
           >
             <LogOut aria-hidden="true" />
@@ -128,11 +158,16 @@ export default function PegolottiWebApp({
                 }}
                 onValueChange={(sessionId) => selectChannel({ client, sessionId })}
               >
-                <SelectTrigger aria-label="Conversations" className="min-h-11 w-full sm:w-64">
+                <SelectTrigger
+                  aria-label={t('pegolotti.web.8363336077cb', 'Conversations')}
+                  className="min-h-11 w-full sm:w-64"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={mainConversation}>Assistant Pegolotti</SelectItem>
+                  <SelectItem value={mainConversation}>
+                    {t('pegolotti.web.3fb7587a7008', 'Pegolotti assistant')}
+                  </SelectItem>
                   {channels.map((channel) => (
                     <SelectItem key={channel.sessionId} value={channel.sessionId}>
                       {channel.name}
@@ -156,20 +191,23 @@ export default function PegolottiWebApp({
           )}
         </div>
         {route !== 'assistant' ? (
-          <div className="h-full overflow-y-auto overscroll-contain">
+          <div className="scrollbar-sleek h-full overflow-y-auto overscroll-contain">
             {!status ? (
               <p role="status" className="p-4 text-sm text-muted-foreground">
                 {status === null
-                  ? 'Impossible de charger les fournisseurs.'
-                  : 'Chargement des fournisseurs…'}
+                  ? t('pegolotti.web.1c3b99e4841d', 'Could not load suppliers.')
+                  : t('pegolotti.web.8801e9d838b5', 'Loading suppliers…')}
               </p>
             ) : focusedSupplierUnavailable ? (
               <p role="status" className="p-4 text-sm text-muted-foreground">
-                Ce fournisseur est indisponible sur ce compagnon.
+                {t('pegolotti.web.3b3aa8e93ce4', 'This supplier is unavailable on this companion.')}
               </p>
             ) : suppliers.length === 0 ? (
               <p className="p-4 text-sm text-muted-foreground">
-                Aucun fournisseur disponible. Ajoute un fournisseur depuis le bureau Pegolotti.
+                {t(
+                  'pegolotti.web.c8edd9ae222f',
+                  'No suppliers available. Add a supplier from the Pegolotti desktop.'
+                )}
               </p>
             ) : route === 'orders' || route === 'catalogue' ? (
               <WebSupplierRecords
@@ -193,7 +231,7 @@ export default function PegolottiWebApp({
       </main>
       <footer className="shrink-0 border-t border-border bg-card px-1 pb-[env(safe-area-inset-bottom)]">
         <nav
-          aria-label="Navigation Pegolotti"
+          aria-label={t('pegolotti.web.78ed614b4988', 'Pegolotti navigation')}
           className="mx-auto grid max-w-3xl grid-cols-5 gap-1 py-1.5"
         >
           {routes.map(({ id, title, Icon }) => (

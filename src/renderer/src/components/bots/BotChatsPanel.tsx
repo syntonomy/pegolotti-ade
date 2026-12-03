@@ -1,4 +1,11 @@
 // A bot page's Chats tab: search and New chat on top, then every chat as one folded row, its workers behind a chevron.
+// A bot page's Chats tab: search and New chat on top, then every chat as one folded row, its workers behind a chevron.
+// A bot page's Chats tab: search and New chat on top, then every chat as one folded row, its workers behind a chevron.
+// A bot page's Chats tab: search and New chat on top, then every chat as one folded row, its workers behind a chevron.
+// A bot page's Chats tab: search and New chat on top, then every chat as one folded row, its workers behind a chevron.
+// A bot page's Chats tab: search and New chat on top, then every chat as one folded row, its workers behind a chevron.
+// A bot page's Chats tab: search and New chat on top, then every chat as one folded row, its workers behind a chevron.
+// A bot page's Chats tab: search and New chat on top, then every chat as one folded row, its workers behind a chevron.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Plus, Search } from 'lucide-react'
@@ -230,7 +237,9 @@ function BotChatsTab({
           ) : null}
           {searching && chatHits.length > 0 ? (
             <div className={HEADING}>
-              {assistant ? 'Conversations' : t('bots.chats.title', 'Chats')}
+              {assistant
+                ? t('pegolotti.assistants.ba4250bf525c', 'Conversations')
+                : t('bots.chats.title', 'Chats')}
             </div>
           ) : null}
           {chatHits.map(({ chat }) => (
@@ -263,7 +272,7 @@ function BotChatsTab({
           {noMatch ? (
             <p className={NOTE}>
               {guided
-                ? 'Aucune conversation trouvée.'
+                ? t('pegolotti.assistants.df77993cb583', 'No conversations found.')
                 : t('bots.chats.noMatch', 'No chats or workers match.')}
             </p>
           ) : null}

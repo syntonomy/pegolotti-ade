@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useState } from 'react'
 import { Boxes, RefreshCw, ShoppingBasket, Wallet } from 'lucide-react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -15,6 +16,7 @@ import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './Pego
 import { PegolottiStocks } from './PegolottiStocks'
 import { PegolottiTreasury } from './PegolottiTreasury'
 import { formatPegolottiDate } from './pegolotti-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 type CommercialApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -41,6 +43,7 @@ export function PegolottiBusinessPanel({
   treasuryProposal?: PegolottiTreasuryBudgetProposal
   onOpenChat: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [modules, setModules] = useState<PegolottiCommercialModules>()
   const [attempt, setAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
@@ -80,21 +83,26 @@ export function PegolottiBusinessPanel({
   async function openPreparation(): Promise<void> {
     setOpeningPreparation(true)
     setPreparationFailed(false)
-    try {
-      const { revision } = await api.basketDraft()
-      const state = useAppStore.getState()
-      if (state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching) {
-        const opened = requestPegolottiNavigation({
-          destination: 'store',
-          basketDraftChange: { kind: 'basket-draft-open', profileId, revision }
-        })
-        setPreparationFailed(!opened)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const { revision } = await api.basketDraft()
+          const state = useAppStore.getState()
+          if (state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching) {
+            const opened = requestPegolottiNavigation({
+              destination: 'store',
+              basketDraftChange: { kind: 'basket-draft-open', profileId, revision }
+            })
+            setPreparationFailed(!opened)
+          }
+        } catch {
+          setPreparationFailed(true)
+        }
+      },
+      () => {
+        setOpeningPreparation(false)
       }
-    } catch {
-      setPreparationFailed(true)
-    } finally {
-      setOpeningPreparation(false)
-    }
+    )
   }
 
   function refreshStocks(): void {
@@ -124,7 +132,7 @@ export function PegolottiBusinessPanel({
         />
         {modules && (
           <Button variant="outline" size="sm" onClick={reload}>
-            <RefreshCw aria-hidden="true" /> Actualiser
+            <RefreshCw aria-hidden="true" /> {t('pegolotti.desktop.62b7866f7660', 'Refresh')}
           </Button>
         )}
         {!isStocks && treasury && treasury.status !== 'unavailable' && (
@@ -135,32 +143,37 @@ export function PegolottiBusinessPanel({
             disabled={openingPreparation}
             onClick={() => void openPreparation()}
           >
-            <ShoppingBasket aria-hidden="true" /> Ouvrir la préparation
+            <ShoppingBasket aria-hidden="true" />{' '}
+            {t('pegolotti.desktop.e99a542f039d', 'Open order preparation')}
           </Button>
         )}
       </PegolottiPageHeader>
       <PegolottiPageContent className="space-y-3">
         {!isStocks && preparationFailed && (
           <p role="alert" className="text-sm text-destructive">
-            La préparation n’a pas pu être ouverte. Réessaie ou ouvre Mon magasin.
+            {t(
+              'pegolotti.desktop.c18d431370eb',
+              'Order preparation could not be opened. Try again or open My Store.'
+            )}
           </p>
         )}
         {readFailed || modules?.status === 'unavailable' ? (
           <Card>
             <CardContent className="flex flex-wrap items-center justify-between gap-3">
               <p role="alert" className="text-sm">
-                Les données du module sont indisponibles.
+                {t('pegolotti.desktop.cd4b54b02aa7', 'Module data is unavailable.')}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={reload}>
-                  Réessayer
+                  {t('pegolotti.desktop.b70ab8069846', 'Retry')}
                 </Button>
               </div>
             </CardContent>
           </Card>
         ) : !modules ? (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoadingSpinner className="size-4" /> Chargement des données…
+            <LoadingSpinner className="size-4" />{' '}
+            {t('pegolotti.desktop.329836428f8e', 'Loading data…')}
           </p>
         ) : (
           <>
@@ -218,9 +231,15 @@ export function PegolottiBusinessPanel({
                 ) : preparation?.kind === 'saved-quote' ? (
                   <div className="space-y-2">
                     <p className="text-sm text-muted-foreground">
-                      Dernier devis enregistré
-                      {preparation.asOf && ` · Tarifs du ${formatPegolottiDate(preparation.asOf)}`}.
-                      Recalcule après une modification du budget pour obtenir une projection à jour.
+                      {t('pegolotti.desktop.41cbe39fbad1', 'Latest saved quote')}
+                      {preparation.asOf &&
+                        t('pegolotti.desktop.3e87cab1b177', ' · Prices as of {{value0}}', {
+                          value0: formatPegolottiDate(preparation.asOf)
+                        })}
+                      {t(
+                        'pegolotti.desktop.cefc7b334824',
+                        '. Recalculate after changing the budget to get an up-to-date projection.'
+                      )}
                     </p>
                     <PegolottiBasketTreasuryProof
                       projection={preparation.projection}
@@ -229,14 +248,16 @@ export function PegolottiBusinessPanel({
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Calcule la préparation pour voir le décaissement prévu et le contrôle de la
-                    réserve.
+                    {t(
+                      'pegolotti.desktop.5bd802db0d88',
+                      'Calculate order preparation to see the projected payment and reserve check.'
+                    )}
                   </p>
                 )}
               </>
             ) : (
               <p role="status" className="text-sm text-muted-foreground">
-                Le budget de ce restaurant est indisponible.
+                {t('pegolotti.desktop.59587fb44443', "This restaurant's budget is unavailable.")}
               </p>
             )}
           </>

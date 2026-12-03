@@ -26,7 +26,7 @@ async function verifiedProductProposal(
   if (!item || state.runtime !== runtime || state.activeOrcaProfile !== profile) {
     return null
   }
-  const review = service.restaurantStore.productProposals.review(uid)
+  const review = await service.restaurantStore.productProposals.review(uid)
   if (
     !review ||
     (owner && item.ownerBotId !== owner) ||
@@ -50,23 +50,28 @@ export async function readPegolottiProductProposal(
     return null
   }
   const { review, canDecide } = record
-  const unit = service.restaurantStore.product(review.productId)?.product.unit
+  const unit = (await service.restaurantStore.product(review.productId))?.product.unit
   return {
     profileId,
     uid,
     productId: review.productId,
     revision: review.revision,
     canDecide,
-    candidates: review.candidates
-      .filter(({ supplierId }) => canRead(supplierId))
-      .map((candidate) => {
-        const offer = service.commerce.product(candidate.supplierId, candidate.supplierProductId)
-        return {
-          ...candidate,
-          offer,
-          quantityPerPack: offer && unit ? catalogueStorePackQuantity(offer, unit) : null
-        }
-      })
+    candidates: await Promise.all(
+      review.candidates
+        .filter(({ supplierId }) => canRead(supplierId))
+        .map(async (candidate) => {
+          const offer = await service.commerce.product(
+            candidate.supplierId,
+            candidate.supplierProductId
+          )
+          return {
+            ...candidate,
+            offer,
+            quantityPerPack: offer && unit ? catalogueStorePackQuantity(offer, unit) : null
+          }
+        })
+    )
   }
 }
 
@@ -97,7 +102,7 @@ export async function linkPegolottiStoreOffer(
     }
   }
   assertCurrent?.()
-  const result = service.restaurantStore.linkOffer(offer)
+  const result = await service.restaurantStore.linkOffer(offer)
   resumePegolottiProductProposalCompletions(service, offer.productId)
   return result
 }
@@ -113,7 +118,7 @@ export async function decidePegolottiProductProposal(
     throw stale()
   }
   assertCurrent?.()
-  service.restaurantStore.productProposals.decide(input)
+  await service.restaurantStore.productProposals.decide(input)
   resumePegolottiProductProposalCompletions(service, current.review.productId)
   return current.review.productId
 }
@@ -130,9 +135,8 @@ export function pegolottiProductReviewForAgent({
   canRead: (supplier: PegolottiLiveSupplierId) => boolean
 }) {
   return {
-    pending(productId: string) {
-      return getService()
-        .restaurantStore.productProposals.pendingForProducts([productId])
+    async pending(productId: string) {
+      return (await getService().restaurantStore.productProposals.pendingForProducts([productId]))
         .filter((proposal) => proposal.botId === botId)
         .map(({ uid }) => uid)
     },

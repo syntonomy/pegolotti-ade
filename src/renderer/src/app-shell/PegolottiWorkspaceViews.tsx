@@ -14,6 +14,7 @@ import type { PegolottiLiveSupplierId } from '../../../shared/pegolotti'
 import { getPegolottiBusinessPage } from '../../../shared/pegolotti-business-modules'
 import { PegolottiProductPage } from './PegolottiSurfaces'
 import type { usePegolottiNavigation } from './use-pegolotti-navigation'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Navigation = ReturnType<typeof usePegolottiNavigation>
 type ProductPage = NonNullable<Navigation['page']>
@@ -32,6 +33,7 @@ export function PegolottiWorkspaceViews({
   expertMode: boolean
   assistantDetailContainer?: HTMLElement | null
 }): React.JSX.Element {
+  const t = useTranslate()
   const [supplier, setSupplier] = useState<{ supplierId: PegolottiLiveSupplierId; name: string }>()
   const business = getPegolottiBusinessPage(page)
   const worldRole = business?.worldRole
@@ -91,7 +93,8 @@ export function PegolottiWorkspaceViews({
         <PegolottiPage>
           <PegolottiPageHeader title={worldTitle} icon={Box}>
             <Button type="button" variant="outline" onClick={() => navigation.setWorldOpen(false)}>
-              <ArrowLeft aria-hidden="true" /> Retour à l’écran
+              <ArrowLeft aria-hidden="true" />{' '}
+              {t('pegolotti.workspaces.100f6e59811c', 'Back to screen')}
             </Button>
           </PegolottiPageHeader>
           <PegolottiPageContent>

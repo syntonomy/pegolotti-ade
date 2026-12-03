@@ -54,7 +54,8 @@ export function createOrchestrationRpcHarness() {
       }).id
       // Default fixtures to the current contract; test legacy behavior explicitly.
       const createTask = db.createTask.bind(db)
-      db.createTask = (task) => createTask({ ...task, runId: task.runId ?? activeRunId })
+      db.createTask = (task, policy) =>
+        createTask({ ...task, runId: task.runId ?? activeRunId }, policy)
       const insertMessage = db.insertMessage.bind(db)
       db.insertMessage = (message) =>
         insertMessage({ ...message, runId: message.runId ?? activeRunId })

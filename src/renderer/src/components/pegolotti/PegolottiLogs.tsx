@@ -31,6 +31,7 @@ import {
   PegolottiMaintenanceControls,
   type PegolottiLogMaintenanceApi
 } from './PegolottiLogMaintenance'
+import { useTranslate } from '@/i18n/use-translate'
 
 type LogsApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -47,6 +48,7 @@ export function PegolottiLogs({
   incidentWork?: PegolottiIncidentFocus
   initialFilters?: Pick<PegolottiLogFilters, 'supplierId' | 'operation' | 'category' | 'periodDays'>
 }): React.JSX.Element {
+  const t = useTranslate()
   const suppliers = usePegolottiSupplierDirectory(api)
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
@@ -137,13 +139,17 @@ export function PegolottiLogs({
 
   return (
     <PegolottiPage>
-      <PegolottiPageHeader title="Logs" icon={ScrollText} />
+      <PegolottiPageHeader title={t('pegolotti.desktop.0376e4b90a4c', 'Logs')} icon={ScrollText} />
       <PegolottiPageContent className="flex flex-col gap-5">
         {showingFocus &&
           (focused ? (
             <Card className="gap-0 py-0">
               <ul
-                aria-label={logFocus ? 'Événement sélectionné' : 'Tâche de diagnostic sélectionnée'}
+                aria-label={
+                  logFocus
+                    ? t('pegolotti.desktop.42a47ddffaf5', 'Selected event')
+                    : t('pegolotti.desktop.3756de1a94e4', 'Selected diagnostic task')
+                }
               >
                 <PegolottiLogEntry
                   key={focused.id}
@@ -165,11 +171,11 @@ export function PegolottiLogs({
             <p role="status" className="text-sm text-muted-foreground">
               {focused === null || (focusActive && (focusedPage.page || focusedPage.error))
                 ? logFocus
-                  ? 'Cet événement du journal est indisponible.'
-                  : 'Cette tâche de diagnostic est indisponible.'
+                  ? t('pegolotti.desktop.7a401a042e40', 'This journal event is unavailable.')
+                  : t('pegolotti.desktop.0d9cd08d105e', 'This diagnostic task is unavailable.')
                 : logFocus
-                  ? 'Chargement de l’événement sélectionné…'
-                  : 'Chargement de la tâche sélectionnée…'}
+                  ? t('pegolotti.desktop.151675e367a9', 'Loading selected event…')
+                  : t('pegolotti.desktop.a087e159f072', 'Loading selected task…')}
             </p>
           ))}
         {expertMode && settings && profileId && (
@@ -184,7 +190,7 @@ export function PegolottiLogs({
         )}
         <div className="grid gap-3 rounded-xl border border-border bg-card p-4 @md/pego:grid-cols-2 @xl/pego:grid-cols-4">
           <RecordSelect
-            label="Fournisseur"
+            label={t('pegolotti.desktop.6953e215d519', 'Supplier')}
             value={filters.supplierId ?? 'all'}
             options={[
               ['all', 'Tous les fournisseurs'],
@@ -199,7 +205,7 @@ export function PegolottiLogs({
             }
           />
           <RecordSelect
-            label="Opération"
+            label={t('pegolotti.desktop.bd57bebf22e4', 'Operation')}
             value={filters.operation ?? 'all'}
             options={[
               ['all', 'Toutes les opérations'],
@@ -216,7 +222,7 @@ export function PegolottiLogs({
             }
           />
           <RecordSelect
-            label="État"
+            label={t('pegolotti.desktop.a1909f8cba68', 'State')}
             value={filters.category ?? 'all'}
             options={[['all', 'Tous les états'], ...Object.entries(categoryLabels)]}
             onChange={(value) =>
@@ -228,7 +234,7 @@ export function PegolottiLogs({
             }
           />
           <RecordSelect
-            label="Période"
+            label={t('pegolotti.desktop.d342142b1c74', 'Period')}
             value={String(filters.periodDays ?? 'all')}
             options={[
               ['all', 'Toutes les dates'],
@@ -249,7 +255,7 @@ export function PegolottiLogs({
         {error ? (
           <div className="flex flex-wrap items-center gap-3" role="alert">
             <p className="text-sm text-destructive">
-              Le journal ne peut pas être lu pour le moment.
+              {t('pegolotti.desktop.849b50977913', 'The journal cannot be read right now.')}
             </p>
             <Button
               type="button"
@@ -257,19 +263,19 @@ export function PegolottiLogs({
               size="sm"
               onClick={() => setReload((previous) => previous + 1)}
             >
-              Réessayer
+              {t('pegolotti.desktop.dcf67c9a4f70', 'Retry')}
             </Button>
           </div>
         ) : !page ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-            <LoadingSpinner /> Chargement du journal…
+            <LoadingSpinner /> {t('pegolotti.desktop.94b1543a689d', 'Loading journal…')}
           </p>
         ) : (
           <Card className="gap-0 py-0">
             {newer && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
                 <p className="text-sm text-muted-foreground" role="status">
-                  Le journal a été mis à jour.
+                  {t('pegolotti.desktop.b7130fa3cdd3', 'The journal was updated.')}
                 </p>
                 <Button
                   type="button"
@@ -277,12 +283,15 @@ export function PegolottiLogs({
                   size="sm"
                   onClick={() => setFilters({ ...filters, offset: 0 })}
                 >
-                  Voir les entrées récentes
+                  {t('pegolotti.desktop.f862bb04a65a', 'View recent entries')}
                 </Button>
               </div>
             )}
             {items?.length ? (
-              <ul className="divide-y divide-border" aria-label="Événements du journal">
+              <ul
+                className="divide-y divide-border"
+                aria-label={t('pegolotti.desktop.bb970f605e91', 'Journal events')}
+              >
                 {items.map((log) => (
                   <PegolottiLogEntry
                     key={log.id}
@@ -298,11 +307,13 @@ export function PegolottiLogs({
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-5 text-sm text-muted-foreground">Aucun événement à afficher.</p>
+              <p className="px-4 py-5 text-sm text-muted-foreground">
+                {t('pegolotti.desktop.aa2614bd363a', 'No events to display.')}
+              </p>
             )}
             {(offset > 0 || page.hasMore) && (
               <nav
-                aria-label="Pages du journal"
+                aria-label={t('pegolotti.desktop.758b00115816', 'Journal pages')}
                 className="flex items-center justify-between border-t border-border px-4 py-2"
               >
                 <Button
@@ -317,7 +328,7 @@ export function PegolottiLogs({
                     })
                   }
                 >
-                  Précédent
+                  {t('pegolotti.desktop.143f119efc48', 'Previous')}
                 </Button>
                 <Button
                   type="button"
@@ -328,7 +339,7 @@ export function PegolottiLogs({
                     setFilters({ ...filters, offset: offset + PEGOLOTTI_LOG_PAGE_SIZE })
                   }
                 >
-                  Suivant
+                  {t('pegolotti.desktop.e1d866509c54', 'Next')}
                 </Button>
               </nav>
             )}

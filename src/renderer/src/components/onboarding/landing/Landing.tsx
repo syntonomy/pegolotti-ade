@@ -266,7 +266,9 @@ export default function Landing(): React.JSX.Element {
         <div className="flex flex-col items-center gap-4 py-8">
           {isPegolotti ? (
             <h1 className="text-2xl font-semibold tracking-tight">
-              {guidedWorkspaces ? 'Missions' : 'Espaces de travail'}
+              {guidedWorkspaces
+                ? t('pegolotti.desktop.2a9a99d08d0f', 'Tasks')
+                : t('pegolotti.desktop.f7228b69499d', 'Workspaces')}
             </h1>
           ) : (
             <LandingBrand />
@@ -278,11 +280,17 @@ export default function Landing(): React.JSX.Element {
 
           <p className="text-sm text-muted-foreground text-center">
             {guidedWorkspaces
-              ? 'Choisissez une mission dans le volet ou créez-en une.'
+              ? t('pegolotti.desktop.78c16f41a5a5', 'Choose a task in the panel or create one.')
               : isPegolotti
                 ? hasProjects
-                  ? 'Choisissez un espace dans le volet ou créez-en un.'
-                  : 'Ajoutez un dossier ou un dépôt pour créer votre premier espace.'
+                  ? t(
+                      'pegolotti.desktop.83bbcb5a2336',
+                      'Choose a workspace in the panel or create one.'
+                    )
+                  : t(
+                      'pegolotti.desktop.193cc5ad8b4f',
+                      'Add a folder or repository to create your first workspace.'
+                    )
                 : hasProjects
                   ? t(
                       'auto.components.Landing.9c00bd4adf',
@@ -296,7 +304,7 @@ export default function Landing(): React.JSX.Element {
               <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
                 <FolderPlus className="size-3.5" />
                 {isPegolotti
-                  ? 'Ajouter un projet'
+                  ? t('pegolotti.desktop.c3e389ed1fc2', 'Add project')
                   : t('auto.components.Landing.f9eaa9e12d', 'Add project')}
               </button>
             )}

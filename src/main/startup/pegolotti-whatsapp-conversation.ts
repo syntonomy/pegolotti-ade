@@ -15,7 +15,8 @@ export async function replyInPegolottiWhatsAppConversation(
 ): Promise<string | null> {
   const { signal } = input
   const message = input.text.trim()
-  const profileId = mainProcessState.activeOrcaProfile?.profile.id
+  const profile = mainProcessState.activeOrcaProfile
+  const profileId = profile?.profile.id
   if (!message || !profileId || signal.aborted || mainProcessState.runtime !== runtime) {
     return null
   }
@@ -43,7 +44,7 @@ export async function replyInPegolottiWhatsAppConversation(
     if (
       signal.aborted ||
       mainProcessState.runtime !== runtime ||
-      mainProcessState.activeOrcaProfile?.profile.id !== profileId ||
+      mainProcessState.activeOrcaProfile !== profile ||
       getStructuredAgentSessionHost() !== host
     ) {
       return undefined
@@ -88,7 +89,10 @@ export async function replyInPegolottiWhatsAppConversation(
     if (!maySend()) {
       return null
     }
-    input.rememberSession(sessionId)
+    await input.rememberSession(sessionId)
+    if (!maySend()) {
+      return null
+    }
   }
 
   const watch = watchBotTurnEnds(host)

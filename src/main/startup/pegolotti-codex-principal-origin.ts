@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { agentSessionLeaseAdmitsWriter } from '../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { Bot } from '../../shared/bot-types'
+import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type {
   CodexStructuredDynamicToolCall,
@@ -27,9 +28,9 @@ export function pegolottiPrincipalToolOrigin(
   runtime: OrcaRuntimeService,
   origin: CodexStructuredDynamicToolOrigin
 ): PrincipalToolOrigin | undefined {
-  const profileId = state.activeOrcaProfile?.profile.id
-  const isCurrentProfile = () =>
-    state.runtime === runtime && state.activeOrcaProfile?.profile.id === profileId
+  const profile = state.activeOrcaProfile
+  const profileId = profile?.profile.id
+  const isCurrentProfile = () => state.runtime === runtime && state.activeOrcaProfile === profile
   const principal = () => botOfHomeWorkspace(runtime.bots.list(), origin.workspaceId)
   const original = principal()
   if (
@@ -61,7 +62,9 @@ export function pegolottiPrincipalToolOrigin(
           assistant.pegolottiManagedRole === 'main-assistant' &&
           !assistant.paused &&
           host === getStructuredAgentSessionHost() &&
-          current?.location.workspaceId === origin.workspaceId &&
+          current?.provider === 'codex' &&
+          isNativeLocalLocation(current.location) &&
+          current.location.workspaceId === origin.workspaceId &&
           current.lease.runtimeFence === origin.fence &&
           agentSessionLeaseAdmitsWriter(current.lease)
         )

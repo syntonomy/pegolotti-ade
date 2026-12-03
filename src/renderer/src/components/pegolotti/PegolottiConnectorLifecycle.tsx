@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,6 +21,7 @@ import {
 import type { PegolottiConnectorLifecycle as Lifecycle } from '../../../../shared/pegolotti-connector-lifecycle'
 import type { PegolottiConnectorLifecycleChatCard } from '../../../../shared/pegolotti-connector-lifecycle-chat'
 import { PegolottiConnectorRequest } from './PegolottiConnectorRequest'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Api = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -43,6 +45,7 @@ export function PegolottiConnectorLifecycle({
   onArchived: (result: 'archived' | 'restored') => void
   proposal?: PegolottiConnectorLifecycleChatCard
 }) {
+  const t = useTranslate()
   const { name, connectorArchived: archived } = supplier
   const supplierId = isPegolottiLiveSupplierId(supplier.id) ? supplier.id : null
   const profileId = useAppStore((state) =>
@@ -96,7 +99,10 @@ export function PegolottiConnectorLifecycle({
     if (proposal && lifecycle === null) {
       return (
         <p role="status" className="text-sm text-muted-foreground">
-          L’état du connecteur a changé. Demande une nouvelle confirmation.
+          {t(
+            'pegolotti.connectors.f92b8cde5f85',
+            'The connector status changed. Request a new confirmation.'
+          )}
         </p>
       )
     }
@@ -150,35 +156,47 @@ export function PegolottiConnectorLifecycle({
     const request = { profileId, supplierId, ...lifecycle.version }
     setBusy(true)
     setError(null)
-    try {
-      const result = restoring
-        ? previous &&
-          (await api.restoreConnector?.({ ...request, previousDispatchId: previous.dispatchId }))
-        : isPegolottiConnectorId(supplierId) &&
-          (await api.archiveConnector?.({ ...request, supplierId }))
-      if (!mounted.current || !currentProfile()) {
-        return
+    return await finishPegolottiAction(
+      async () => {
+        try {
+          const result = restoring
+            ? previous &&
+              (await api.restoreConnector?.({
+                ...request,
+                previousDispatchId: previous.dispatchId
+              }))
+            : isPegolottiConnectorId(supplierId) &&
+              (await api.archiveConnector?.({ ...request, supplierId }))
+          if (!mounted.current || !currentProfile()) {
+            return
+          }
+          if (result === 'archived' || result === 'restored') {
+            setAction(null)
+            onArchived(result)
+          } else if (result === 'busy') {
+            setError(
+              'Une opération est en cours pour ce fournisseur. Attends sa fin, puis réessaie.'
+            )
+          } else if (result === 'recipe-failed') {
+            setError('Les vérifications de la version précédente ont échoué.')
+          } else {
+            setEvidence({ profileId, lifecycle: null })
+            setError('La version du connecteur a changé. Ferme cette fenêtre, puis rouvre-la.')
+          }
+        } catch {
+          if (mounted.current) {
+            setError(
+              'La modification n’a pas pu être confirmée. Actualise la fiche du fournisseur.'
+            )
+          }
+        }
+      },
+      () => {
+        if (mounted.current) {
+          setBusy(false)
+        }
       }
-      if (result === 'archived' || result === 'restored') {
-        setAction(null)
-        onArchived(result)
-      } else if (result === 'busy') {
-        setError('Une opération est en cours pour ce fournisseur. Attends sa fin, puis réessaie.')
-      } else if (result === 'recipe-failed') {
-        setError('Les vérifications de la version précédente ont échoué.')
-      } else {
-        setEvidence({ profileId, lifecycle: null })
-        setError('La version du connecteur a changé. Ferme cette fenêtre, puis rouvre-la.')
-      }
-    } catch {
-      if (mounted.current) {
-        setError('La modification n’a pas pu être confirmée. Actualise la fiche du fournisseur.')
-      }
-    } finally {
-      if (mounted.current) {
-        setBusy(false)
-      }
-    }
+    )
   }
 
   const openAction = (next: 'archive' | 'restore' | null) => {
@@ -208,7 +226,7 @@ export function PegolottiConnectorLifecycle({
             openAction('restore')
           }}
         >
-          Version précédente
+          {t('pegolotti.connectors.9384d32de547', 'Previous version')}
         </Button>
       )}
       {canArchive && (
@@ -221,7 +239,7 @@ export function PegolottiConnectorLifecycle({
             openAction('archive')
           }}
         >
-          Retirer le connecteur
+          {t('pegolotti.connectors.7bfe06ab5312', 'Remove connector')}
         </Button>
       )}
       <DialogContent
@@ -236,41 +254,63 @@ export function PegolottiConnectorLifecycle({
         <DialogHeader>
           <DialogTitle>
             {restoring
-              ? `Rétablir le connecteur précédent de ${name} ?`
-              : `Retirer le connecteur de ${name} ?`}
+              ? t(
+                  'pegolotti.connectors.7eb7098463e6',
+                  'Restore the previous connector for {{value0}}?',
+                  { value0: name }
+                )
+              : t('pegolotti.connectors.4035578e91a0', 'Remove the connector for {{value0}}?', {
+                  value0: name
+                })}
           </DialogTitle>
           <DialogDescription>
             {restoring
-              ? 'Pegolotti vérifie la version précédente avant de l’activer pour les prochains relevés.'
-              : 'Les relevés sont suspendus. Les factures, commandes, prix et la connexion sont conservés.'}
+              ? t(
+                  'pegolotti.connectors.dae3aa022b96',
+                  'Pegolotti checks the previous version before enabling it for upcoming collections.'
+                )
+              : t(
+                  'pegolotti.connectors.db31c326f2ea',
+                  'Collections are paused. Invoices, orders, prices and the connection are preserved.'
+                )}
           </DialogDescription>
         </DialogHeader>
         {lifecycle === undefined && (
           <p role="status" className="flex items-center gap-2 text-sm">
-            <LoadingSpinner className="size-4" /> Vérification du connecteur…
+            <LoadingSpinner className="size-4" />{' '}
+            {t('pegolotti.connectors.f9fc2058433c', 'Checking connector…')}
           </p>
         )}
         {(error || lifecycle === null) && (
           <p role="alert" className="text-sm text-destructive">
             {error ??
               (proposal
-                ? 'L’état du connecteur a changé ou cette action est indisponible.'
-                : 'Cette action est indisponible pour ce connecteur.')}
+                ? t(
+                    'pegolotti.connectors.8f04d3abc04a',
+                    'The connector status changed or this action is unavailable.'
+                  )
+                : t(
+                    'pegolotti.connectors.a0669e61b02f',
+                    'This action is unavailable for this connector.'
+                  ))}
           </p>
         )}
         {restoring && lifecycle?.status === 'active' && (
           <p className="text-sm text-muted-foreground">
             {previous?.commit === '0'.repeat(40)
-              ? 'Version initiale de Pegolotti.'
+              ? t('pegolotti.connectors.3b4330025feb', 'Initial Pegolotti version.')
               : previous
-                ? 'Une version précédente compatible est disponible.'
-                : 'Aucune version précédente compatible.'}
+                ? t(
+                    'pegolotti.connectors.e1a1a3f3acb0',
+                    'A compatible previous version is available.'
+                  )
+                : t('pegolotti.connectors.6c63e9a1aef2', 'No compatible previous version.')}
           </p>
         )}
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="ghost" disabled={busy}>
-              Annuler
+              {t('pegolotti.connectors.73a56be3ed11', 'Cancel')}
             </Button>
           </DialogClose>
           <Button
@@ -279,7 +319,9 @@ export function PegolottiConnectorLifecycle({
             onClick={() => void changeConnector()}
           >
             {busy && <LoadingSpinner className="size-4" />}
-            {restoring ? 'Rétablir' : 'Retirer'}
+            {restoring
+              ? t('pegolotti.connectors.4cd61773b465', 'Restore')
+              : t('pegolotti.connectors.4e4b0a0d7cc8', 'Remove')}
           </Button>
         </DialogFooter>
       </DialogContent>

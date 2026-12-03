@@ -1,3 +1,4 @@
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import * as z from 'zod'
@@ -9,7 +10,7 @@ import {
   pegolottiPurchasingCalculationSchema
 } from '../../shared/pegolotti-purchasing-access'
 import { PEGOLOTTI_MCP_NAME } from '../../shared/pegolotti-supplier-chat'
-import { canDispatchBasketCartPlan } from '../pegolotti/basket-cart-application-store'
+import { canDispatchBasketCartPlan } from '../pegolotti/basket-cart-plan'
 import {
   basketDraftArticleEdit,
   editSavedBasketDraftArticle
@@ -48,7 +49,14 @@ export function registerPegolottiPurchasingTools(
     try {
       const service = getService()
       const isCurrent = () => !signal.aborted && getService() === service
-      const output = await operation(service, { isCurrent, canReadSupplier })
+      const output = await withPegolottiDatabaseAuthority(
+        () => {
+          if (!isCurrent()) {
+            throw new PegolottiBasketCalculationError('Le profil de Mon magasin a changé.')
+          }
+        },
+        () => operation(service, { isCurrent, canReadSupplier })
+      )
       if (!isCurrent()) {
         throw new PegolottiBasketCalculationError('Le profil de Mon magasin a changé.')
       }
@@ -74,12 +82,14 @@ export function registerPegolottiPurchasingTools(
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
     (_args, { signal }) =>
-      run(signal, (service, authority) => {
-        const saved = pegolottiBasketCalculation(service).readSavedDraft(authority)
-        const needs = saved.draft.needs.map((need) => {
-          const article = service.restaurantStore.product(need.productId)?.product
-          return { ...need, name: article?.name ?? null, unit: article?.unit ?? null }
-        })
+      run(signal, async (service, authority) => {
+        const saved = await pegolottiBasketCalculation(service).readSavedDraft(authority)
+        const needs = await Promise.all(
+          saved.draft.needs.map(async (need) => {
+            const article = (await service.restaurantStore.product(need.productId))?.product
+            return { ...need, name: article?.name ?? null, unit: article?.unit ?? null }
+          })
+        )
         return { draftRevision: saved.revision, needs }
       })
   )
@@ -94,8 +104,8 @@ export function registerPegolottiPurchasingTools(
     (input, { signal }) =>
       run(
         signal,
-        (service, authority) => ({
-          ...pegolottiBasketCalculation(service).proposeQuantity(input, authority),
+        async (service, authority) => ({
+          ...(await pegolottiBasketCalculation(service).proposeQuantity(input, authority)),
           kind: 'basket-draft-change' as const,
           profileId
         }),
@@ -111,9 +121,8 @@ export function registerPegolottiPurchasingTools(
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
     ({ recherche }, { signal }) =>
-      run(signal, (service) =>
-        service.restaurantStore
-          .listProducts(recherche)
+      run(signal, async (service) =>
+        (await service.restaurantStore.listProducts(recherche))
           .slice(0, 25)
           .map(({ id, name, unit }) => ({
             id,
@@ -149,10 +158,11 @@ export function registerPegolottiPurchasingTools(
         signal,
         async (service, authority) => {
           const proposal = botId
-            ? proposeBasketSupplierAccess(service, { profileId, botId, revision }, authority)
+            ? await proposeBasketSupplierAccess(service, { profileId, botId, revision }, authority)
             : null
           return (
-            proposal ?? pegolottiBasketCalculation(service).recalculateSaved(revision, authority)
+            proposal ??
+            (await pegolottiBasketCalculation(service).recalculateSaved(revision, authority))
           )
         },
         (result) =>
@@ -181,9 +191,9 @@ export function registerPegolottiPurchasingTools(
         async (service, authority) => {
           const calculation = pegolottiBasketCalculation(service)
           const { carts, receipts } = service.basketDraft
-          const { revision } = calculation.readSavedDraft(authority)
-          const record = receipts.read(receiptId, revision)
-          const plan = carts.read()
+          const { revision } = await calculation.readSavedDraft(authority)
+          const record = await receipts.read(receiptId, revision)
+          const plan = await carts.read()
           if (record.status !== 'matched' || plan?.receiptId !== receiptId) {
             throw new PegolottiBasketCalculationError('Ce calcul n’est plus la préparation active.')
           }
@@ -194,18 +204,18 @@ export function registerPegolottiPurchasingTools(
               'L’Agent Achats doit avoir accès à tous les fournisseurs de cette préparation.'
             )
           }
-          const isActive = () =>
+          const isActive = async () =>
             authority.isCurrent() &&
-            carts.current(plan.id) &&
+            (await carts.current(plan.id)) &&
             !calculation.isApplying() &&
             canRead()
-          if (!isActive()) {
+          if (!(await isActive())) {
             throw new PegolottiBasketCalculationError(
               'La préparation est occupée. Réessaie après le remplissage.'
             )
           }
           const { view, fingerprints } = await readPegolottiBasketCartPlan(service, plan, isActive)
-          if (!isActive()) {
+          if (!(await isActive())) {
             throw new PegolottiBasketCalculationError('La préparation ou les droits ont changé.')
           }
           const status = !fingerprints

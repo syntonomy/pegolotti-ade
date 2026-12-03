@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { PEGOLOTTI_DELEGATE_INVOICE_PROGRESS_TOOL } from '../../shared/pegolotti-supplier-chat'
@@ -8,14 +9,18 @@ import { delegatePegolottiInvoiceProgress } from '../pegolotti/pegolotti-invoice
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { prepareInvoicesAssistant } from './pegolotti-assistant-provisioning'
 import { publishPegolottiInvoiceDelegationRecorded } from './pegolotti-invoice-delegation-ipc'
-import { getPegolottiServiceForProfile } from './pegolotti-ipc'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
 
 const invoiceProgressInput = z.strictObject({ supplierId: pegolottiLiveSupplierIdSchema })
 const descriptor = {
   name: PEGOLOTTI_DELEGATE_INVOICE_PROGRESS_TOOL,
-  description:
-    'Confie à l’Agent Factures la consultation de l’avancement des factures d’un fournisseur. Renvoie la tâche et son affectation. Le résultat de la consultation arrive ensuite depuis le spécialiste.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.invoice.tool.af99efec31',
+      "Delegate checking a supplier's invoice progress to the Invoice Agent. Return the task and its assignment. The specialist sends the consultation result afterwards."
+    )
+  },
   inputSchema: z.toJSONSchema(invoiceProgressInput)
 }
 
@@ -76,8 +81,8 @@ export function pegolottiCodexInvoiceTool(
               profileId,
               isCurrentProfile: isCurrent,
               hasSupplier: (id) => service.liveSupplierIds().includes(id),
-              recordAssignment: (assignment) => {
-                if (service.invoiceDelegations.record(supplierId, assignment)) {
+              recordAssignment: async (assignment) => {
+                if (await service.invoiceDelegations.record(supplierId, assignment)) {
                   publishPegolottiInvoiceDelegationRecorded(profileId)
                 }
               }

@@ -9,6 +9,7 @@ import type {
 import type { PegolottiInvoiceAnalysisUpdate } from '../../../../shared/pegolotti-invoice-analysis-activity'
 import { formatPegolottiDate } from './pegolotti-format'
 import { subscribeToInvoiceAnalysisActivity } from './world/invoice-analysis-activity-feed'
+import { useTranslate } from '@/i18n/use-translate'
 
 const countFormat = new Intl.NumberFormat('fr-FR')
 const secondsFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -23,6 +24,7 @@ export function PegolottiInvoiceAnalysisMetrics({
 }: {
   progress: PegolottiInvoiceAnalysisProgress
 }): React.JSX.Element {
+  const t = useTranslate()
   const metrics: readonly (readonly [string, number])[] = [
     ['Factures enregistrées', progress.stored],
     ['Lectures complètes', progress.complete],
@@ -45,9 +47,11 @@ export function PegolottiInvoiceAnalysisMetrics({
       </dl>
       {lastRead && (
         <p className="text-xs text-muted-foreground">
-          Dernière extraction locale ·{' '}
+          {t('pegolotti.invoices.568d68ab1c1b', 'Latest local extraction ·')}{' '}
           {lastRead.durationMs < 1_000
-            ? `${countFormat.format(lastRead.durationMs)} ms`
+            ? t('pegolotti.invoices.4f25fb148155', '{{value0}} ms', {
+                value0: countFormat.format(lastRead.durationMs)
+              })
             : `${secondsFormat.format(lastRead.durationMs / 1_000)} s`}{' '}
           · <time dateTime={lastRead.completedAt}>{formatPegolottiDate(lastRead.completedAt)}</time>
         </p>
@@ -55,13 +59,17 @@ export function PegolottiInvoiceAnalysisMetrics({
       {backlog && (
         <div className="space-y-1 border-t border-border pt-2 text-xs">
           <p>
-            {countFormat.format(backlog.waiting)} à lire ·{' '}
-            {countFormat.format(backlog.reprocessing)} à relire ·{' '}
-            {countFormat.format(backlog.parked)} à relancer
+            {countFormat.format(backlog.waiting)}{' '}
+            {t('pegolotti.invoices.72c616c33f11', 'to read ·')}{' '}
+            {countFormat.format(backlog.reprocessing)}{' '}
+            {t('pegolotti.invoices.61b3b1b1b0f3', 'to review ·')}{' '}
+            {countFormat.format(backlog.parked)}{' '}
+            {t('pegolotti.invoices.2ba01bf3fea7', 'to restart')}
           </p>
           {backlog.lastFailure && (
             <p className="text-muted-foreground">
-              {analysisStage[backlog.lastFailure.stage]} interrompue ·{' '}
+              {analysisStage[backlog.lastFailure.stage]}{' '}
+              {t('pegolotti.invoices.c47c74dc5c45', 'interrupted ·')}{' '}
               {formatPegolottiDate(backlog.lastFailure.failedAt)}
             </p>
           )}
@@ -80,6 +88,7 @@ export function PegolottiInvoiceAnalysisRecovery({
   supplierId: PegolottiLiveSupplierId
   reading?: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const [status, setStatus] = useState<'ready' | 'sending' | 'requested' | 'unavailable'>('ready')
   const resume = window.api?.pegolotti?.resumeSupplierInvoiceAnalysis
   if (!resume) {
@@ -103,21 +112,21 @@ export function PegolottiInvoiceAnalysisRecovery({
           )
         }}
       >
-        Relancer l’analyse locale
+        {t('pegolotti.invoices.09c2feb0055a', 'Restart local analysis')}
       </Button>
       {!reading && status === 'ready' && (
         <p className="text-xs text-muted-foreground">
-          Reprend la lecture des PDF déjà enregistrés.
+          {t('pegolotti.invoices.8cf463a7c5d7', 'Resume reading already saved PDFs.')}
         </p>
       )}
       {status === 'requested' && (
         <p role="status" className="text-xs">
-          Relance demandée.
+          {t('pegolotti.invoices.d69b42036c4a', 'Retry requested.')}
         </p>
       )}
       {status === 'unavailable' && (
         <p role="status" className="text-xs">
-          La relance est momentanément indisponible.
+          {t('pegolotti.invoices.10a77da23dd2', 'Retry is temporarily unavailable.')}
         </p>
       )}
     </div>
@@ -185,14 +194,30 @@ export function PegolottiInvoiceAnalysisReport({
   supplierId: PegolottiLiveSupplierId
   result: ReturnType<typeof usePegolottiInvoiceAnalysisProgress>
 }): React.JSX.Element {
+  const t = useTranslate()
   const currentDocument = batch?.currentDocument
   return progress && progress.stored > 0 ? (
     <>
       {batch && (
         <p role="status" className="text-sm font-medium break-words">
           {currentDocument
-            ? `Lecture locale du PDF ${countFormat.format(batch.completed + 1)} sur ${countFormat.format(batch.total)}${currentDocument.title ? ` · ${currentDocument.title}` : ''}`
-            : `${countFormat.format(batch.completed)} PDF traités sur ${countFormat.format(batch.total)} dans ce lot`}
+            ? t(
+                'pegolotti.invoices.9655c9d0b633',
+                'Reading local PDF {{value0}} of {{value1}}{{value2}}',
+                {
+                  value0: countFormat.format(batch.completed + 1),
+                  value1: countFormat.format(batch.total),
+                  value2: currentDocument.title ? ` · ${currentDocument.title}` : ''
+                }
+              )
+            : t(
+                'pegolotti.invoices.934e3db78028',
+                '{{value0}} PDFs processed out of {{value1}} in this batch',
+                {
+                  value0: countFormat.format(batch.completed),
+                  value1: countFormat.format(batch.total)
+                }
+              )}
         </p>
       )}
       <PegolottiInvoiceAnalysisMetrics progress={progress} />
@@ -209,12 +234,12 @@ export function PegolottiInvoiceAnalysisReport({
     <p role="status" className="flex items-center gap-2 text-muted-foreground">
       {progress === undefined ? (
         <>
-          <LoadingSpinner /> Chargement du bilan…
+          <LoadingSpinner /> {t('pegolotti.invoices.a84624fe8617', 'Loading report…')}
         </>
       ) : progress === null ? (
-        'Le bilan des analyses est momentanément indisponible.'
+        t('pegolotti.invoices.996c18fae1ad', 'The analysis report is temporarily unavailable.')
       ) : (
-        'Aucune facture enregistrée.'
+        t('pegolotti.invoices.e710849f1ac8', 'No invoices saved.')
       )}
     </p>
   )
@@ -231,6 +256,7 @@ export function PegolottiInvoiceAnalysisSummary({
   revision: number
   load: LoadInvoiceAnalysis
 }): React.JSX.Element {
+  const t = useTranslate()
   const result = usePegolottiInvoiceAnalysisProgress(supplierId, revision, load)
   const title = `Analyse des factures · ${supplierName}`
 
@@ -241,7 +267,7 @@ export function PegolottiInvoiceAnalysisSummary({
     >
       <h3 className="font-semibold">{title}</h3>
       <p className="text-xs text-muted-foreground">
-        Toutes les factures enregistrées pour ce fournisseur.
+        {t('pegolotti.invoices.3f703c372320', 'All saved invoices for this supplier.')}
       </p>
       <PegolottiInvoiceAnalysisReport supplierId={supplierId} result={result} />
     </section>

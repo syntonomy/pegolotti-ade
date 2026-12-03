@@ -1,9 +1,10 @@
+import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import { isPegolottiConnectorId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import {
   PegolottiConnectorActivationStore,
   readActivatedPegolottiConnectors,
   type ActivatedPegolottiConnector
-} from './connector-activation-store'
+} from './database-worker/connector-storage-client'
 import type { PegolottiService } from './index'
 import type {
   openPegolottiSupplierConnectors,
@@ -15,7 +16,7 @@ const deploymentErrorLimit = 3
 
 export function followSupplierConnectorDeployments(
   directory: string,
-  connectors: ReturnType<typeof openPegolottiSupplierConnectors>,
+  connectors: Awaited<ReturnType<typeof openPegolottiSupplierConnectors>>,
   service: PegolottiService,
   onChange: (id: PegolottiLiveSupplierId) => void
 ) {
@@ -23,15 +24,24 @@ export function followSupplierConnectorDeployments(
   let retryAt = 0
   let stopped = false
   let started = false
+  let refreshing: Promise<void> | undefined
+  let refreshRequested = false
   let registryReadFailures = 0
   const recoveringDocuments = new Set<PegolottiLiveSupplierId>()
   const settledRecoveries = new Set<string>()
   const recoveryFailures = new Map<string, number>()
   const store = new PegolottiConnectorActivationStore(directory)
   const canArchive = (id: PegolottiLiveSupplierId) =>
-    connectors.canDetach(id) && service.canArchiveSupplier(id)
-  const retire = (id: PegolottiLiveSupplierId, adapter: SupplierAdapter): void => {
-    service.archiveSupplier(adapter)
+    !stopped && connectors.canDetach(id) && service.canArchiveSupplier(id)
+  const retire = async (id: PegolottiLiveSupplierId, adapter: SupplierAdapter): Promise<void> => {
+    const assertCurrent = () => {
+      if (stopped || !connectors.canDetach(id)) {
+        throw new Error('Ce connecteur est encore utilisé.')
+      }
+    }
+    assertCurrent()
+    await withPegolottiDatabaseAuthority(assertCurrent, () => service.archiveSupplier(adapter))
+    assertCurrent()
     connectors.detach(id)
     onChange(id)
   }
@@ -42,7 +52,9 @@ export function followSupplierConnectorDeployments(
       timer = setTimeout(
         () => {
           timer = undefined
-          refresh()
+          void refresh().catch(() => {
+            console.warn('[pegolotti] Le registre des connecteurs activés est indisponible.')
+          })
         },
         Math.max(1, Math.min(2_147_000_000, at - Date.now()))
       )
@@ -89,15 +101,15 @@ export function followSupplierConnectorDeployments(
   }
   const apply: SupplierConnectorRegistration = {
     canReplace: (id) => service.canReplaceSupplier(id),
-    register: (adapter, replacing, documentRepair) => {
+    register: async (adapter, replacing, documentRepair) => {
       if (replacing) {
-        service.replaceSupplier(adapter, { documentRepair })
-      } else if (!service.registerSupplier(adapter)) {
+        await service.replaceSupplier(adapter, { documentRepair })
+      } else if (!(await service.registerSupplier(adapter))) {
         throw new Error('Le connecteur est déjà rattaché au service.')
       }
     }
   }
-  const refresh = () => {
+  const refreshCurrent = async () => {
     if (stopped) {
       return
     }
@@ -105,10 +117,13 @@ export function followSupplierConnectorDeployments(
     timer = undefined
     let entries: ActivatedPegolottiConnector[]
     try {
-      entries = readActivatedPegolottiConnectors(directory)
-      for (const { id, adapter } of store.archived()) {
+      entries = await readActivatedPegolottiConnectors(directory)
+      for (const { id, adapter } of await store.archived()) {
+        if (stopped) {
+          return
+        }
         if (canArchive(id)) {
-          retire(id, adapter)
+          await retire(id, adapter)
         }
       }
       registryReadFailures = 0
@@ -123,11 +138,17 @@ export function followSupplierConnectorDeployments(
       return
     }
     for (const entry of entries) {
+      if (stopped) {
+        return
+      }
       try {
         const repairingCatalogue =
           service.liveSupplierIds().includes(entry.id) &&
-          service.commerce.state(entry.id).partialReason === 'unrecognized-format'
-        const status = connectors.attach(entry, apply)
+          (await service.commerce.state(entry.id)).partialReason === 'unrecognized-format'
+        if (stopped) {
+          return
+        }
+        const status = await connectors.attach(entry, apply)
         if (status === 'waiting') {
           retryDeployment()
           continue
@@ -156,14 +177,30 @@ export function followSupplierConnectorDeployments(
       }
     }
   }
+  const refresh = (): Promise<void> => {
+    if (refreshing) {
+      refreshRequested = true
+      return refreshing
+    }
+    const drain = async () => {
+      do {
+        refreshRequested = false
+        await refreshCurrent()
+      } while (refreshRequested && !stopped)
+    }
+    refreshing = drain().finally(() => {
+      refreshing = undefined
+    })
+    return refreshing
+  }
   const stop = () => {
     stopped = true
     clearTimeout(timer)
   }
-  const start = () => {
+  const start = async () => {
     if (!started) {
       started = true
-      refresh()
+      await refresh()
     }
   }
   return { start, refresh, stop, canArchive, retire }

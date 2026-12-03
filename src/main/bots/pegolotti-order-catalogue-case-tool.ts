@@ -1,11 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
-import type { SupplierOrderCatalogueCases } from '../pegolotti/supplier-order-catalogue-cases'
+import type { PegolottiService } from '../pegolotti'
 import type { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
 
 type OrderCatalogueCaseReader = {
-  orderCatalogueCases?: Pick<SupplierOrderCatalogueCases, 'read' | 'readEvidence'>
+  orderCatalogueCases?: Pick<PegolottiService['orderCatalogueCases'], 'read' | 'readEvidence'>
 }
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
@@ -28,19 +28,19 @@ export function registerPegolottiOrderCatalogueCaseTool(
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
     ({ fournisseur, cas, revision, preuve_complete }) =>
-      read(fournisseur, ({ orderCatalogueCases }) => {
+      read(fournisseur, async ({ orderCatalogueCases }) => {
         const ref = {
           supplierId: fournisseur,
           caseId: cas,
           evidenceRevision: revision
         }
         if (preuve_complete) {
-          const proof = orderCatalogueCases?.readEvidence(ref)
+          const proof = await orderCatalogueCases?.readEvidence(ref)
           return proof
             ? { etat: 'preuve_complete', preuve: proof }
             : { etat: 'preuve_indisponible' }
         }
-        const result = orderCatalogueCases?.read(ref)
+        const result = await orderCatalogueCases?.read(ref)
         return result ? { etat: 'a_examiner', preuve: result } : { etat: 'cas_indisponible' }
       })
   )

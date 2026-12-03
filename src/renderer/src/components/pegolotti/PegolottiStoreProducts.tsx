@@ -16,6 +16,7 @@ import {
   type OpenStoreNeed,
   type PegolottiStoreQuantityState
 } from './PegolottiStoreQuantity'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type StoreUnitFilter = 'all' | PegolottiStoreUnit
 
@@ -65,6 +66,7 @@ export function PegolottiStoreProducts({
   quantity: PegolottiStoreQuantityState
   agentAction?: ReactNode
 }) {
+  const t = useTranslate()
   const count = products?.length ?? 0
 
   return (
@@ -72,7 +74,12 @@ export function PegolottiStoreProducts({
       <CardHeader className="gap-3 border-b border-border px-4 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">
-            {products === null ? 'Articles' : `${count} article${count === 1 ? '' : 's'}`}
+            {products === null
+              ? t('pegolotti.products.b8e69fa4f664', 'Items')
+              : t('pegolotti.products.b13934e55c47', '{{count}} items', {
+                  count: count,
+                  defaultValue_one: '{{count}} item'
+                })}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             {missingReferenceCount !== null && (
@@ -82,7 +89,8 @@ export function PegolottiStoreProducts({
                 aria-pressed={onlyMissingReference}
                 onClick={() => onMissingReferenceChange(!onlyMissingReference)}
               >
-                {missingReferenceCount.toLocaleString('fr-FR')} à rattacher
+                {missingReferenceCount.toLocaleString('fr-FR')}{' '}
+                {t('pegolotti.products.751c4191c793', 'to link')}
               </Button>
             )}
             {(pendingProposalCount !== null || onlyPendingProposals) && (
@@ -93,8 +101,10 @@ export function PegolottiStoreProducts({
                 onClick={() => onPendingProposalsChange(!onlyPendingProposals)}
               >
                 {pendingProposalCount === null
-                  ? 'À examiner'
-                  : `${pendingProposalCount.toLocaleString('fr-FR')} à examiner`}
+                  ? t('pegolotti.products.00f2cd1f57ba', 'Review')
+                  : t('pegolotti.products.d848ea0dadd1', '{{value0}} to review', {
+                      value0: pendingProposalCount.toLocaleString('fr-FR')
+                    })}
               </Button>
             )}
             {agentAction}
@@ -107,8 +117,8 @@ export function PegolottiStoreProducts({
           />
           <Input
             type="search"
-            aria-label="Rechercher dans le magasin"
-            placeholder="Rechercher un article…"
+            aria-label={t('pegolotti.products.05a3acb00232', 'Search the store')}
+            placeholder={t('pegolotti.products.2b16e55806d1', 'Search for an item…')}
             maxLength={150}
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
@@ -122,7 +132,7 @@ export function PegolottiStoreProducts({
           spacing={1}
           className="w-full flex-wrap"
           value={unit}
-          aria-label="Unité des articles"
+          aria-label={t('pegolotti.products.4fe647fd08f6', 'Item unit')}
           onValueChange={(value) => {
             if (value && Object.hasOwn(unitFilters, value)) {
               onUnitChange(value as StoreUnitFilter)
@@ -143,27 +153,32 @@ export function PegolottiStoreProducts({
       <CardContent className="p-0">
         {count > 0 && !error && (
           <div className="flex justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground">
-            <span>Article</span>
-            <span className="text-right">Quantité à acheter</span>
+            <span>{t('pegolotti.products.6415100495c7', 'Item')}</span>
+            <span className="text-right">
+              {t('pegolotti.products.cab1b8f562af', 'Quantity to purchase')}
+            </span>
           </div>
         )}
         {error ? (
           <p className="px-4 py-4 text-sm text-destructive" role="alert">
-            Le magasin n’a pas pu être chargé.
+            {t('pegolotti.products.54ba803de6f2', 'The store could not be loaded.')}
           </p>
         ) : products === null ? (
           <p className="px-4 py-4 text-sm text-muted-foreground" role="status">
-            Chargement…
+            {t('pegolotti.products.d68291ad8a5d', 'Loading…')}
           </p>
         ) : count === 0 ? (
           <p className="px-4 py-4 text-sm text-muted-foreground" role="status">
             {onlyPendingProposals && pendingProposalCount === null
-              ? 'Les propositions sont momentanément indisponibles.'
+              ? t('pegolotti.products.3de5f002b609', 'Proposals are temporarily unavailable.')
               : onlyPendingProposals
-                ? 'Aucune proposition à examiner dans cette sélection.'
+                ? t('pegolotti.products.57afc4da8eac', 'No proposals to review in this selection.')
                 : query.trim() || unit !== 'all' || onlyMissingReference
-                  ? 'Aucun article ne correspond aux filtres.'
-                  : 'Les articles apparaîtront ici après l’import de tes commandes ou factures.'}
+                  ? t('pegolotti.products.734263e0e2d9', 'No items match the filters.')
+                  : t(
+                      'pegolotti.products.d3e2dfd65bea',
+                      'Items will appear here after importing your orders or invoices.'
+                    )}
           </p>
         ) : (
           <StoreProductRows
@@ -197,13 +212,14 @@ const StoreProductRows = memo(function StoreProductRows({
   onOpenNeed,
   quantity
 }: StoreProductActions & { products: readonly PegolottiStoreProduct[]; activeId: string | null }) {
+  const t = useTranslate()
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const [focusedId, setFocusedId] = useState<string>()
   return (
     <div
       ref={setScrollElement}
       role="list"
-      aria-label="Articles du magasin"
+      aria-label={t('pegolotti.products.68bbb7d23689', 'Store items')}
       onFocus={(event) =>
         setFocusedId(
           event.target.closest<HTMLElement>('[data-store-product]')?.dataset.storeProduct
@@ -248,6 +264,7 @@ const StoreProductRow = memo(function StoreProductRow({
   count: number
   active: boolean
 }) {
+  const t = useTranslate()
   return (
     <div
       role="listitem"
@@ -276,7 +293,9 @@ const StoreProductRow = memo(function StoreProductRow({
               className="mt-1 max-w-full font-normal wrap-anywhere whitespace-normal"
             >
               {product.pendingSupplierProposalCount.toLocaleString('fr-FR')}{' '}
-              {product.pendingSupplierProposalCount === 1 ? 'proposition' : 'propositions'}
+              {product.pendingSupplierProposalCount === 1
+                ? t('pegolotti.products.c94e248d16e2', 'proposal')
+                : t('pegolotti.products.0bd618a0bc34', 'proposals')}
             </Badge>
           )}
         </span>

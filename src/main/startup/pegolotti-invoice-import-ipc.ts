@@ -1,3 +1,4 @@
+import { translateMain } from '../i18n/main-i18n'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
   isPegolottiLiveSupplierId,
@@ -7,7 +8,7 @@ import {
 import { pegolottiInvoiceImportScopeSchema } from '../../shared/pegolotti-invoice-queue-card'
 import { showSingleFlightOpenDialog } from '../ipc/dialogs/single-flight-open-dialog'
 import type { PegolottiService } from '../pegolotti'
-import { readManualInvoicePdfs } from '../pegolotti/manual-supplier-invoices'
+import { readManualInvoicePdfs } from '../pegolotti/manual-supplier-invoice-pdfs'
 import { mainProcessState as state } from './main-process-state'
 
 export async function requirePegolottiManualInvoiceSupplier(
@@ -76,7 +77,10 @@ export function registerPegolottiInvoiceImportIpc(
       }
       const result = await showSingleFlightOpenDialog(
         {
-          title: 'Importer des factures PDF',
+          title: translateMain(
+            'pegolotti.startup.pegolotti.invoice.import.ipc.9d0315ab07',
+            'Import invoice PDFs'
+          ),
           properties: ['openFile', 'multiSelections'],
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
         },
@@ -94,7 +98,11 @@ export function registerPegolottiInvoiceImportIpc(
       if (serviceForProfile(profileId) !== service) {
         throw new Error(importError)
       }
-      return { cancelled: false, rejected, ...service.importManualInvoices(supplierId, invoices) }
+      return {
+        cancelled: false,
+        rejected,
+        ...(await service.importManualInvoices(supplierId, invoices))
+      }
     }
   )
 }

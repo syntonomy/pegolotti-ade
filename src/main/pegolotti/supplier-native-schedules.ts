@@ -32,7 +32,7 @@ export async function initializeSupplierNativeSchedules(
   store: Store,
   service: PegolottiService
 ): Promise<void> {
-  service.stop()
+  service.pause()
   try {
     for (const id of service.liveSupplierIds()) {
       if (isPegolottiConnectorId(id) && !service.hasMigratedSupplierScheduler(id)) {
@@ -43,7 +43,7 @@ export async function initializeSupplierNativeSchedules(
       await settleRecordedSupplierPromotionRuns(store, service, id)
     }
   } finally {
-    bindNativeSupplierSchedules(service, store)
-    service.start()
+    await bindNativeSupplierSchedules(service, store)
+    await service.start()
   }
 }

@@ -68,7 +68,7 @@ export function registerPegolottiProductManagementTools(
       read(
         fournisseur,
         async ({ restaurantStore, commerce }, isCurrent) => {
-          const initial = restaurantStore?.product(article)
+          const initial = await restaurantStore?.product(article)
           if (!restaurantStore || !commerce?.readDispatchOffers || !initial) {
             throw new Error('Cet article ou ses offres ne sont pas disponibles.')
           }
@@ -81,8 +81,8 @@ export function registerPegolottiProductManagementTools(
           const comparison = await compareCurrentStoreOffers(
             article,
             {
-              product(id) {
-                const product = restaurantStore.product(id)
+              async product(id) {
+                const product = await restaurantStore.product(id)
                 return product
                   ? {
                       ...product,
@@ -141,7 +141,7 @@ export function registerPegolottiProductManagementTools(
         if (!suppliers.size) {
           return { etat: 'acces_fournisseurs_requis' }
         }
-        const stats = restaurantStore.purchaseStatistics(periode, article, suppliers)
+        const stats = await restaurantStore.purchaseStatistics(periode, article, suppliers)
         if (!isCurrent() || ![...suppliers].every(canRead)) {
           throw new Error('Les autorisations ont changé.')
         }
@@ -181,11 +181,11 @@ function registerPegolottiProductWrites(
     ({ nom, unite }) =>
       read(
         undefined,
-        ({ restaurantStore }, isCurrent) => {
+        async ({ restaurantStore }, isCurrent) => {
           if (!isCurrent() || !allowWrites() || !restaurantStore?.createProduct) {
             throw new Error('La création d’article est indisponible.')
           }
-          return { article: restaurantStore.createProduct({ name: nom, unit: unite }) }
+          return { article: await restaurantStore.createProduct({ name: nom, unit: unite }) }
         },
         ({ article }) => pegolottiStoreProductCard(profileId, article)
       )
@@ -234,7 +234,7 @@ function registerPegolottiProductWrites(
           }
           const record = productReview
             ? await productReview.link(action, authorized)
-            : restaurantStore.linkOffer(action)
+            : await restaurantStore.linkOffer(action)
           const link = record.offers.find(
             ({ supplierId, supplierProductId }) =>
               supplierId === fournisseur && supplierProductId === produit
@@ -255,15 +255,15 @@ function registerPegolottiProductWrites(
     ({ article, fournisseur, lien }) =>
       read(
         fournisseur,
-        ({ restaurantStore }, isCurrent) => {
-          const record = restaurantStore?.product(article)
+        async ({ restaurantStore }, isCurrent) => {
+          const record = await restaurantStore?.product(article)
           const belongsTo = (link: { id: string; supplierId: PegolottiLiveSupplierId }) =>
             link.id === lien && link.supplierId === fournisseur
           if (!isCurrent() || !allowWrites() || !restaurantStore?.withdrawLink || !record) {
             throw new Error('Le retrait de cette référence est indisponible.')
           }
           if (record.offers.some(belongsTo)) {
-            restaurantStore.withdrawLink(article, lien)
+            await restaurantStore.withdrawLink(article, lien)
           } else if (!record.history.some(belongsTo)) {
             throw new Error('Cette référence ne correspond pas à l’article et au fournisseur.')
           }
