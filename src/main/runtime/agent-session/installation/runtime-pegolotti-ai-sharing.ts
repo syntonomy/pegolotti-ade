@@ -34,6 +34,7 @@ export function withRuntimePegolottiAiSharingContext(
     ) => Promise<AgentSessionAccountHome | null>
     resolveLaunchArgs: (agent: string) => readonly string[] | Promise<readonly string[]>
     resolveEnvironment: (agent: string) => Promise<Record<string, string>>
+    resolveWorkspacePath: (workspaceId: string) => Promise<string>
   }
 ): AgentSessionSharingPolicy {
   return {
@@ -46,11 +47,17 @@ export function withRuntimePegolottiAiSharingContext(
         context.location && record
           ? await ports.resolveLaunchAccountHome?.(record, 'identity')
           : null
+      const launchDirectory =
+        context.launchDirectory ??
+        record?.launchDirectory ??
+        (context.location && record
+          ? await ports.resolveWorkspacePath(record.location.workspaceId)
+          : undefined)
       return policy.authorize({
-        launchDirectory: record?.launchDirectory,
         options: record?.options,
         ...context,
         ...(record ? { record } : {}),
+        launchDirectory,
         accountHome: selectedHome ?? context.accountHome ?? record?.accountHome,
         launchArgs: record?.launchArgs ?? (await ports.resolveLaunchArgs(context.agent)),
         launchEnv: await ports.resolveEnvironment(context.agent)

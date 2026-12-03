@@ -10,12 +10,18 @@ import { createPegolottiAiSharingPolicy } from '../../../pegolotti/ai-sharing-au
 import { withRuntimePegolottiAiSharingContext } from './runtime-pegolotti-ai-sharing'
 
 vi.mock('../../../pegolotti/ai-sharing-destination', () => ({
-  resolvePegolottiAiDestination: async (input: { accountHome?: { path?: string } }) => ({
-    providerName: 'OpenAI',
-    endpoint: 'https://chatgpt.com',
-    destinationKey:
-      input.accountHome?.path === '/accounts/selected' ? 'reviewed-account' : 'other-account'
-  })
+  resolvePegolottiAiDestination: async (input: {
+    accountHome?: { path?: string }
+    launchDirectory?: string
+  }) =>
+    input.launchDirectory === '/restaurant'
+      ? {
+          providerName: 'OpenAI',
+          endpoint: 'https://chatgpt.com',
+          destinationKey:
+            input.accountHome?.path === '/accounts/selected' ? 'reviewed-account' : 'other-account'
+        }
+      : null
 }))
 
 const directories: string[] = []
@@ -30,8 +36,7 @@ async function conversation() {
   const record = agentSessionRecordFixture({
     sessionId: 'restaurant-chat',
     provider: 'codex',
-    accountHome: { variable: 'CODEX_HOME', path: '/accounts/before-sign-in' },
-    launchDirectory: '/restaurant'
+    accountHome: { variable: 'CODEX_HOME', path: '/accounts/before-sign-in' }
   })
   let selectedHome = '/accounts/selected'
   const policy = createPegolottiAiSharingPolicy({
@@ -81,7 +86,8 @@ async function conversation() {
       readRecord: () => record,
       resolveLaunchAccountHome: async () => ({ variable: 'CODEX_HOME', path: selectedHome }),
       resolveLaunchArgs: () => [],
-      resolveEnvironment: async () => ({})
+      resolveEnvironment: async () => ({}),
+      resolveWorkspacePath: async () => '/restaurant'
     })
   )
   const acquire = () =>
@@ -123,7 +129,7 @@ async function conversation() {
   }
 }
 
-it('delivers under the selected account reviewed after a conversation was created', async () => {
+it('delivers with the reviewed account and workspace when the conversation has no pinned directory', async () => {
   const current = await conversation()
   try {
     await current.acquire()

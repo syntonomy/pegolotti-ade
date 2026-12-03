@@ -24,6 +24,7 @@ import {
   handleCodexSessionExit
 } from '../session-lifecycle/codex-structured-session-close'
 import { openCodexStructuredSession } from '../session-lifecycle/codex-structured-session-start'
+import { readCodexAcquisitionSharingDestination } from '../launch/codex-sharing-destination'
 import {
   assertCodexConnectionOpen,
   mintCodexAcquisitionGeneration,
@@ -76,10 +77,8 @@ export async function acquireCodexStructuredSession(input: {
       deps.onDispatchSettledLate?.({ sessionId, clientMessageId, providerIdentity })
   )
   let account: AgentSessionAccountKind | undefined
-  // Frame row identities include this generation.
   const acquisitionGeneration = mintCodexAcquisitionGeneration(deps)
   acquisitions.endings.admit(sessionId, acquisitionGeneration)
-  // Codex ending on its own before acquire returns; acquire fails with it, not a generic error.
   let exitedOnItsOwn: Error | undefined
   const translator = createCodexSessionJournalTranslator({
     sink: acquireInput.events,
@@ -247,6 +246,11 @@ export async function acquireCodexStructuredSession(input: {
     }
     assertCodexConnectionOpen(connection, sessionId)
     attempt.acquisitionGeneration = acquisitionGeneration
+    attempt.readAiSharingDestination = readCodexAcquisitionSharingDestination(
+      input,
+      attempt,
+      launch
+    )
     let disposed = false
     attempt.dispose = () => {
       if (disposed) {
@@ -262,12 +266,9 @@ export async function acquireCodexStructuredSession(input: {
     attempt.open = (openInput) =>
       openCodexStructuredSession(
         {
-          input: acquireInput,
-          deps,
+          ...input,
           launch,
           account,
-          sessions,
-          acquisitions,
           attempt,
           connection,
           translator,
@@ -276,7 +277,6 @@ export async function acquireCodexStructuredSession(input: {
           setPrimaryThreadId: (threadId) => {
             primaryThreadId = threadId
           },
-          forceCloseUnexpected: input.forceCloseUnexpected,
           ...(unbindReadingControl ? { unbindReadingControl } : {})
         },
         openInput

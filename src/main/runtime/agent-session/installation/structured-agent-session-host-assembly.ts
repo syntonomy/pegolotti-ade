@@ -88,7 +88,8 @@ export async function installOnJournal(
             readRecord: (id) => store.getRecord(id),
             resolveLaunchAccountHome: deps.launchAccountHome,
             resolveLaunchArgs: deps.resolveLaunchArgs,
-            resolveEnvironment: envResolvers.resolveAgentEnvironment
+            resolveEnvironment: envResolvers.resolveAgentEnvironment,
+            resolveWorkspacePath: deps.resolveWorkspacePath
           }
         )
       : undefined

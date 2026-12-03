@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
 import type { AgentSessionSharingDestination } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-sharing-guard'
-import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import type {
+  CodexAcquisitionAttempt,
+  CodexAcquisitionRegistry,
+  CodexSession,
+  CodexStructuredLaunch
+} from '../session-lifecycle/codex-structured-session-state'
+import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 
 type JsonRecord = Record<string, unknown>
 
@@ -109,8 +116,61 @@ export async function readCodexSharingDestination(
   }
 }
 
-export function readCodexSessionSharingDestination(sessions: ReadonlyMap<string, CodexSession>) {
+export function readCodexAcquisitionSharingDestination(
+  context: {
+    acquisitions: CodexAcquisitionRegistry
+    input: { identity: { sessionId: string }; signal?: AbortSignal }
+  },
+  attempt: CodexAcquisitionAttempt,
+  launch: Pick<CodexStructuredLaunch, 'codexHome' | 'cwd' | 'resumeThreadId'>
+) {
+  const { acquisitions, input } = context
+  const { sessionId } = input.identity
+  const { signal } = input
+  const connection = attempt.window.connection
+  const generation = attempt.acquisitionGeneration
+  return async (): Promise<AgentSessionSharingDestination | null> => {
+    if (!connection || !generation || !launch.codexHome) {
+      return null
+    }
+    const current = (): void => {
+      signal?.throwIfAborted()
+      acquisitions.assertCurrent(sessionId, attempt)
+      if (
+        attempt.acquisitionGeneration !== generation ||
+        attempt.window.connection !== connection ||
+        attempt.exitError ||
+        connection.closed
+      ) {
+        throw new Error('codex sharing destination acquisition ended')
+      }
+    }
+    try {
+      current()
+      await waitForPromiseWithSignal(initializeCodexAppServerConnection(connection, null), signal)
+      current()
+      const destination = await readCodexSharingDestination(connection, {
+        home: launch.codexHome,
+        cwd: launch.cwd,
+        ...(launch.resumeThreadId ? { threadId: launch.resumeThreadId } : {})
+      })
+      current()
+      return destination
+    } catch {
+      return null
+    }
+  }
+}
+
+export function readCodexSessionSharingDestination(
+  sessions: ReadonlyMap<string, CodexSession>,
+  acquisitions: CodexAcquisitionRegistry
+) {
   return async (sessionId: string): Promise<AgentSessionSharingDestination | null> => {
+    const pending = acquisitions.get(sessionId)
+    if (pending) {
+      return pending.readAiSharingDestination?.() ?? null
+    }
     const session = sessions.get(sessionId)
     const cwd = session?.permissions?.cwd
     if (!session || session.ended || !session.codexHome || !cwd) {
