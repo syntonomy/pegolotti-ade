@@ -1,0 +1,22 @@
+{
+  "locale": "fr-FR",
+  "status": "french_launch_draft_not_uploaded",
+  "name": "Pegolotti ADE",
+  "subtitle": "Achats et fournisseurs",
+  "promotionalText": "Factures, références fournisseurs, stocks et recettes : préparez vos achats avec vos données et l’Assistant Pegolotti.",
+  "description": "Pegolotti ADE rassemble les achats, les fournisseurs et les documents de votre restaurant dans un même espace de travail. Retrouvez les informations enregistrées pour votre établissement et préparez vos prochaines tâches avec l’Assistant Pegolotti.\n\nVOS DOCUMENTS ET VOS RÉFÉRENCES\nImportez des factures PDF, consultez vos relevés et retrouvez les références et les prix documentés de vos fournisseurs. Les informations disponibles dépendent des documents importés et des connexions que vous configurez.\n\nVOTRE RESTAURANT\nOrganisez les produits de votre magasin, renseignez vos stocks et vos capacités de stockage, travaillez sur votre carte et vos recettes. Saisissez votre disponible et votre réserve pour préparer vos achats à partir de vos propres hypothèses.\n\nDES ASSISTANTS POUR AVANCER\nÉchangez avec l’Assistant Pegolotti, créez un assistant avec vos consignes et regroupez vos fichiers dans une mission. Les assistants connectés utilisent l’intelligence artificielle générative : leurs réponses doivent être vérifiées et ne remplacent pas vos décisions.\n\nVOS DONNÉES ET VOS CONNEXIONS\nLes données métier et les documents sont conservés dans le profil local de l’application. Les fonctions connectées utilisent Internet et les services que vous autorisez. Une demande à un assistant peut transmettre vos messages et le contexte utile au fournisseur choisi. Un compte compatible et, selon ce fournisseur, un abonnement ou des frais distincts peuvent être nécessaires.\n\nInterface métier principalement en français. L’application continue d’évoluer ; seules les connexions configurées et disponibles sur votre compte donnent accès aux données correspondantes.\n\nÉDITION MAC APP STORE\nCette édition Lite utilise les accès aux fichiers accordés par macOS. Elle se met à jour depuis le Mac App Store. Elle ne pilote pas les autres applications du Mac et n’installe pas d’extensions externes.",
+  "keywords": "restaurant,achats,fournisseurs,factures,stocks,recettes,gestion,catalogue",
+  "whatsNew": null,
+  "futureUpdateNotesDraft": "Amélioration de la fiabilité des profils et de la reprise du bureau. Ajustements de stabilité des conversations et des interfaces.",
+  "reviewNotes": "Pegolotti ADE est un espace de travail pour les achats et fournisseurs du restaurant. Cette édition Mac App Store Lite utilise le sandbox Apple, avec ses moteurs Codex et Node intégrés. Les mises à jour viennent de l’App Store ; l’installation de maintenance externe est désactivée. Elle ne propose ni terminal local interactif, ni contrôle des autres applications, ni téléchargement de moteurs exécutables, ni installation d’extensions externes.\n\nLe lancement est en français et limité à la France. Le profil de revue neuf commence sans données métier. Utiliser uniquement les documents fictifs joints et le guide de revue français : importer une facture PDF, consulter magasin, stocks et recettes, créer une mission dans un dossier choisi avec le sélecteur système, exporter puis redémarrer pour vérifier la reprise. Le profil du téléchargement direct n’est pas repris automatiquement.\n\nLes assistants utilisent une IA générative connectée. Messages, pièces jointes, résultats d’outils et contexte autorisé peuvent être transmis au fournisseur affiché lors du consentement. Les conditions et frais éventuels du fournisseur sont distincts du prix de l’application. Compléter l’accès de démonstration pérenne dans les champs privés App Review avant la soumission ; aucun identifiant de connexion n’est livré dans ce dépôt.\n\nLes liens d’assistance et confidentialité sont dans leurs champs dédiés. Les notes décrivent le parcours à recetter ; le manifeste privé doit identifier le paquet exact, ses empreintes et les preuves réellement exécutées avant envoi.",
+  "categoryProposal": {
+    "primary": "Business",
+    "secondary": "Productivity",
+    "status": "proposal_not_certified"
+  },
+  "supportUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/support/",
+  "privacyPolicyUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/confidentialite/",
+  "marketingUrl": null,
+  "languageQualification": "Qualifier les captures françaises sur l’édition Mac App Store du paquet soumis.",
+  "reviewAttachments": []
+}

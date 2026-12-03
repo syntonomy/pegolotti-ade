@@ -137,10 +137,12 @@ export async function acquireCodexStructuredSession(input: {
         command: launch.command,
         args: launch.args,
         cwd: launch.cwd,
+        signal: acquireInput.signal,
         ...(launch.env ? { env: launch.env } : {}),
         ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
       },
       {
+        assertSpawnCurrent: () => acquisitions.assertCurrent(sessionId, attempt),
         onNotification: codexAcquisitionNotificationHandler({
           acquisition,
           sessionId,

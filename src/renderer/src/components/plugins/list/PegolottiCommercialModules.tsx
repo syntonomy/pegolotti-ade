@@ -25,6 +25,7 @@ import type {
   PegolottiCommercialExtensionId
 } from '../../../../../shared/pegolotti-commercial-extensions'
 import { useTranslate } from '@/i18n/use-translate'
+import { pegolottiBusinessPageTitles } from '@/lib/pegolotti-business-page-titles'
 
 const moduleIcons = {
   stocks: Box,
@@ -74,6 +75,7 @@ export function PegolottiCommercialModules({
   onRemove: (pluginKey: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const pageTitles = pegolottiBusinessPageTitles(t)
   const [busy, setBusy] = useState<PegolottiCommercialExtensionId | null>(null)
   const [error, setError] = useState<PegolottiCommercialExtensionId | null>(null)
   const mounted = useMountedRef()
@@ -121,7 +123,8 @@ export function PegolottiCommercialModules({
       className="rounded-xl border border-border bg-card"
     >
       <ul className="divide-y divide-border">
-        {modulePages.map(({ extensionId, route, title }) => {
+        {modulePages.map(({ extensionId, route }) => {
+          const title = pageTitles[route]
           const module = extensionId && byId.get(extensionId)
           if (!module) {
             return null

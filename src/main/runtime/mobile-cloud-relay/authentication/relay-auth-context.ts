@@ -1,5 +1,8 @@
 import type { OrcaCloudAuthConfig } from '../../../orca-profiles/cloud-auth/profile-cloud-auth-config'
-import { ensureActiveOrcaProfile } from '../../../orca-profiles/profile-index-store'
+import {
+  readActiveOrcaProfile,
+  readActiveOrcaProfileSnapshot
+} from '../../../orca-profiles/profile-index-store'
 import { readFreshOrcaCloudSession } from '../../../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import { relayAuthConfigAt } from '../session-lifecycle/relay-renewal-origin'
 import type { RelayAuthContext } from './relay-auth-identity'
@@ -10,7 +13,7 @@ export async function readRelayAuthContext(
   // A director-provided origin for the session refresh (relay token renewal); see RelayRenewalOrigin.
   authOrigin?: string
 ): Promise<RelayAuthContext | null> {
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = await readActiveOrcaProfileSnapshot(userDataPath)
   if (!active.profile.cloud) {
     return null
   }
@@ -23,7 +26,7 @@ export async function readRelayAuthContext(
     return null
   }
   // Refresh/org selection can change linkage; derive identity from post-refresh profile state.
-  const refreshed = ensureActiveOrcaProfile(userDataPath)
+  const refreshed = readActiveOrcaProfile(userDataPath)
   const cloud = refreshed.profile.cloud
   if (!cloud || refreshed.profile.id !== active.profile.id) {
     return null

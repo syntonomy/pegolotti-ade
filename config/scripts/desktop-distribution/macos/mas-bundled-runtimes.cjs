@@ -10,6 +10,7 @@ const {
 } = require('node:fs')
 const { execFileSync } = require('node:child_process')
 const { join, resolve } = require('node:path')
+const { verifyMasCodexModelCatalog } = require('./mas-codex-model-catalog.cjs')
 
 const MACHO_MAGICS = new Set([
   0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca
@@ -52,6 +53,9 @@ function finalizeMasBundledRuntimes(resources, architecture) {
     const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'))
     if (manifest.schemaVersion !== 1 || manifest.platform !== 'darwin' || manifest.arch !== arch) {
       throw new Error(`Wrong App Store runtime manifest: ${directory}`)
+    }
+    if (directory === 'codex-runtime') {
+      verifyMasCodexModelCatalog(root, manifest.version)
     }
     for (const executable of executables) {
       const path = join(root, executable)

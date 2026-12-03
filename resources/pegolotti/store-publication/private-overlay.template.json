@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "warning": "Copier ce modèle dans .build/pegolotti-store-publication.noindex/, puis compléter la copie privée uniquement. Aucun secret ni contact personnel dans Git. Les identifiants de connexion de revue restent dans les champs privés du Store, pas dans cet overlay.",
+  "release": {
+    "version": null,
+    "sourceCommit": null,
+    "metadataReviewedForSourceCommit": null
+  },
+  "fieldValues": {
+    "review_contact_name": null,
+    "review_contact_email": null,
+    "review_contact_phone": null,
+    "review_demo_access": null,
+    "territories": null,
+    "apple_age_questionnaire": null,
+    "microsoft_iarc_questionnaire": null,
+    "privacy_declarations": null,
+    "copyright_holder": null,
+    "apple_trader_status": null,
+    "apple_encryption_compliance": null,
+    "microsoft_company_account": null,
+    "microsoft_reserved_name": null,
+    "microsoft_identity_name": null,
+    "microsoft_identity_publisher": null,
+    "microsoft_publisher_display_name": null,
+    "microsoft_pricing": null,
+    "microsoft_license_terms": null,
+    "microsoft_capabilities_submission": null,
+    "microsoft_capabilities_approval": null
+  },
+  "packages": {
+    "apple": {
+      "path": null,
+      "sha256": null,
+      "sourceCommit": null,
+      "version": null,
+      "channel": "mac-app-store",
+      "architecture": null
+    },
+    "microsoft": {
+      "path": null,
+      "sha256": null,
+      "sourceCommit": null,
+      "version": null,
+      "channel": "microsoft-store",
+      "architecture": "x64"
+    }
+  },
+  "qualification": {
+    "apple": {
+      "ai_permission_before_transmission": {
+        "status": "pending",
+        "evidence": null
+      },
+      "fresh_install_upgrade_restart": {
+        "status": "pending",
+        "evidence": null
+      },
+      "assistant_live_conversation": {
+        "status": "pending",
+        "evidence": null
+      },
+      "pdf_import_and_export": {
+        "status": "pending",
+        "evidence": null
+      },
+      "folder_workspace": {
+        "status": "pending",
+        "evidence": null
+      },
+      "mac_sandbox_bookmarks": {
+        "status": "pending",
+        "evidence": null
+      },
+      "screenshots_final_build": {
+        "status": "pending",
+        "evidence": null
+      },
+      "privacy_and_support_pages": {
+        "status": "pending",
+        "evidence": null
+      },
+      "submission_attachments": {
+        "status": "pending",
+        "evidence": null
+      },
+      "dictation_text_cleanup_permission": {
+        "status": "pending",
+        "evidence": null
+      },
+      "remote_audio_permission": {
+        "status": "pending",
+        "evidence": null
+      }
+    },
+    "microsoft": {
+      "ai_permission_before_transmission": {
+        "status": "pending",
+        "evidence": null
+      },
+      "inappropriate_ai_content_reporting": {
+        "status": "pending",
+        "evidence": null
+      },
+      "fresh_install_upgrade_restart": {
+        "status": "pending",
+        "evidence": null
+      },
+      "assistant_live_conversation": {
+        "status": "pending",
+        "evidence": null
+      },
+      "pdf_import_and_export": {
+        "status": "pending",
+        "evidence": null
+      },
+      "folder_workspace": {
+        "status": "pending",
+        "evidence": null
+      },
+      "windows_package_and_wack": {
+        "status": "pending",
+        "evidence": null
+      },
+      "screenshots_final_build": {
+        "status": "pending",
+        "evidence": null
+      },
+      "privacy_and_support_pages": {
+        "status": "pending",
+        "evidence": null
+      },
+      "submission_attachments": {
+        "status": "pending",
+        "evidence": null
+      },
+      "dictation_text_cleanup_permission": {
+        "status": "pending",
+        "evidence": null
+      },
+      "remote_audio_permission": {
+        "status": "pending",
+        "evidence": null
+      }
+    }
+  },
+  "screenshots": {
+    "macos/fr-FR": [],
+    "macos/en-US": [],
+    "windows/fr-FR": [],
+    "windows/en-US": []
+  },
+  "screenshotEntryTemplate": {
+    "sceneId": null,
+    "path": null,
+    "sha256": null,
+    "version": null,
+    "sourceCommit": null,
+    "channel": null,
+    "locale": null,
+    "os": null,
+    "captureMode": "hidden-electron-cdp",
+    "reviewed": false,
+    "fictitiousData": false
+  },
+  "privacyReview": {
+    "complete": false,
+    "evidence": null
+  }
+}

@@ -1,4 +1,5 @@
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
+import type { AgentSessionSharingDestination } from './structured-agent-session-sharing-guard'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
@@ -181,6 +182,7 @@ export type StructuredAgentSessionSetOptionInput = {
 type AdapterControls = StructuredAgentSessionAdapterStop & StructuredAgentSessionAdapterPermission
 
 export type StructuredAgentSessionAdapter = AdapterControls & {
+  readAiSharingDestination?(sessionId: string): Promise<AgentSessionSharingDestination | null>
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
   manageMcp?(

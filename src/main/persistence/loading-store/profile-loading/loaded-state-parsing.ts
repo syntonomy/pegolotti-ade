@@ -201,6 +201,10 @@ export class LoadedStateParsingOperations {
     if (result === null) {
       result = this.cohorts.migrateCohortSeeds(getDefaultPersistedState(homedir()), false)
     }
+    if (this.runtime.pegolottiDesktop && typeof parsed?.settings?.uiLanguage !== 'string') {
+      result.settings = { ...result.settings, uiLanguage: 'fr' }
+      this.runtime.loadNeedsSave = true
+    }
 
     const workspaceSession = pruneWorkspaceSessionBrowserHistory(
       pruneLocalTerminalScrollbackBuffers(result.workspaceSession, result.repos)

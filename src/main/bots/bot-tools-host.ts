@@ -38,6 +38,9 @@ import { redactBotToolProblems } from './bot-tool-redaction'
 import { cliWithLaunchTools, withRelayProblems, type BotLaunchTools } from './bot-launch-tools'
 import type { BotAgent } from '../../shared/bot-types'
 import { readBotToolOAuth, withSavedBotToolHeaders } from './bot-tool-credentials'
+import { assertBundledCodexMcpTool } from '../codex/managed-runtime/codex-bundled-tool-policy'
+import { CodexBundledMcpPolicyViolation } from '../codex/managed-runtime/codex-bundled-mcp-policy'
+import { CodexBundledCommandSettingsViolation } from '../codex/managed-runtime/codex-bundled-command-settings'
 
 type BotToolsFolder = {
   botId: string
@@ -102,7 +105,13 @@ export function codexSession<T>(
       signal
     },
     body
-  ).catch(() => {
+  ).catch((error: unknown) => {
+    if (
+      error instanceof CodexBundledMcpPolicyViolation ||
+      error instanceof CodexBundledCommandSettingsViolation
+    ) {
+      throw error
+    }
     throw new Error('Codex could not check or connect the tools. Check its setup and try again.')
   })
 }
@@ -265,6 +274,9 @@ export async function addBotTool(
   server: BotToolServer,
   credentials?: ReadonlyMap<string, BotToolNewCredential>
 ): Promise<void> {
+  if (cli.agent === 'codex') {
+    assertBundledCodexMcpTool(cli.command, server)
+  }
   const taken = await botToolNameTaken(cli, server.name)
   if (taken) {
     throw new Error(taken)
@@ -289,6 +301,9 @@ export async function updateBotTool(
   version: string,
   input: BotToolInput
 ): Promise<BotToolServer> {
+  if (cli.agent === 'codex') {
+    assertBundledCodexMcpTool(cli.command, input)
+  }
   const taken = await botToolNameTaken(cli, input.name, name)
   if (taken) {
     throw new Error(taken)

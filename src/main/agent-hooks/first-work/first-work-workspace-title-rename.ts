@@ -51,11 +51,14 @@ export async function runFolderWorkspaceTitleAutoRename(
 
   // Target preparation awaits; a replaced workspace must not launch generation.
   attempt.assertIncarnation()
-  const generated = await generateBranchNameFromContext(
-    resolved.context,
-    resolvedParams.params,
-    target
-  )
+  const generate = (allowed?: () => boolean) =>
+    generateBranchNameFromContext(resolved.context, resolvedParams.params, target, allowed)
+  const generated = deps.generateWithAiPermission
+    ? await deps.generateWithAiPermission(resolvedParams.params, target, generate)
+    : await generate()
+  if (generated === null) {
+    return stop('unavailable', 'AI sharing permission unavailable')
+  }
   // Generation may outlive a manual rename or workspace removal.
   if (
     deps.isPendingFirstAgentMessageRename?.(worktreeId) !== true ||

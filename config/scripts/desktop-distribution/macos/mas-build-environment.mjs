@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { createMasCodexModelCatalog } from './mas-codex-model-catalog.cjs'
 import { runProcessSync } from '@orca/process-host'
 import {
   NODE_RUNTIME_PIN,
@@ -186,6 +187,7 @@ async function runtimeSources(environment, architecture) {
       'The existing Codex package receipt has the wrong version/platform/architecture'
     )
   }
+  const modelCatalog = createMasCodexModelCatalog(receipt.version).provenance
   const official = await officialCodexPackage(receipt.version, architecture)
   if (receipt.releaseId !== official.archiveSha256) {
     throw new Error('The existing Codex receipt does not match the official GitHub package SHA256')
@@ -230,7 +232,7 @@ async function runtimeSources(environment, architecture) {
     )
   }
   return {
-    codex: { directory: codex, version: receipt.version, ...official, executables },
+    codex: { directory: codex, version: receipt.version, ...official, executables, modelCatalog },
     node: {
       executable: node,
       version: NODE_RUNTIME_PIN.version,

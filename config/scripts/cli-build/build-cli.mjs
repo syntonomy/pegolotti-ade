@@ -17,6 +17,7 @@ import {
 const {
   resolveDistributionChannel,
   distributionOutputDirectory,
+  prepareDistributionCliResources,
   javascriptOutputFiles,
   writeDistributionBuildProof
 } = createRequire(import.meta.url)('../../pegolotti-distribution-build.cjs')
@@ -42,6 +43,7 @@ function stampDistributionCliPolicy(root, outDir) {
     throw new Error('CLI emission is missing its distribution policy')
   }
   writeFileSync(path, source.replaceAll('PEGOLOTTI_DISTRIBUTION', JSON.stringify(channel)))
+  prepareDistributionCliResources({ root, outputDirectory: resolve(root, outDir) })
   for (const target of ['cli', 'shared']) {
     const directory = resolve(root, outDir, target)
     writeDistributionBuildProof({

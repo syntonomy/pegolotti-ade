@@ -78,7 +78,7 @@ const stationDefinitions: ReadonlyMap<PegolottiWorldRole, PegolottiWorldRoleStat
   station('connections', 10, 'Connexions aux portails', 'browser', 'Fournisseurs', {
     destination: 'suppliers'
   }),
-  station('developer', 11, 'Diagnostic et correction des incidents', 'calculation', 'Logs', {
+  station('developer', 11, 'Diagnostic et correction des incidents', 'calculation', 'Journal', {
     destination: 'logs'
   }),
   station(

@@ -5,6 +5,8 @@ export type CodexAppServerServerRequest = {
 }
 
 export type CodexAppServerConnectionHandlers = {
+  /** Revalidate the acquisition after launch preparation and immediately before spawning. */
+  assertSpawnCurrent?: () => void
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
@@ -23,7 +25,11 @@ export type CodexAppServerConnection = {
     method: string,
     params?: Record<string, unknown>,
     /** `timeoutMs` null: no deadline; the caller bounds the wait. */
-    options?: { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
+    options?: {
+      timeoutMs?: number | null
+      onReply?: (result?: unknown) => void
+      beforeSend?: () => void
+    }
   ) => Promise<unknown>
   notify: (method: string, params?: Record<string, unknown>) => void
   respond: (id: number | string, result: unknown) => void

@@ -1,4 +1,5 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
 import { Button } from '../../ui/button'
 import {
   Dialog,
@@ -17,9 +18,17 @@ const AGENT_SERVICES: Record<string, { company: string; plan: string }> = {
 
 function destination(
   request: { agentId: string; agentLabel: string; commandOverridden: boolean },
+  isPegolotti: boolean,
   t: Translate
 ): string {
   const { agentId, agentLabel } = request
+  if (isPegolotti) {
+    return t(
+      'pegolotti.voiceCleanup.destination',
+      'The provider configured for {{agent}}. Its identity must be verified and you must authorize this provider before any text is sent.',
+      { agent: agentLabel }
+    )
+  }
   // A replaced command can send prompts anywhere, so only the stock CLI names its company.
   const service = request.commandOverridden ? undefined : AGENT_SERVICES[agentId]
   return service
@@ -47,6 +56,7 @@ export function VoiceCleanupConsentDialog({
   onConfirm: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { isPegolotti } = usePegolottiExpertMode()
   const agentLabel = request?.agentLabel ?? ''
   const rows = request
     ? [
@@ -66,7 +76,7 @@ export function VoiceCleanupConsentDialog({
         },
         {
           label: t('components.settings.voice.cleanup.consent.goesToLabel', 'Goes to'),
-          value: destination(request, t)
+          value: destination(request, isPegolotti, t)
         },
         {
           label: t('components.settings.voice.cleanup.consent.waitLabel', 'Wait'),
@@ -85,11 +95,17 @@ export function VoiceCleanupConsentDialog({
             {t('components.settings.voice.cleanup.consent.title', 'Turn on AI cleanup?')}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'components.settings.voice.cleanup.consent.description',
-              'After each dictation, Orca sends the text to {{agent}} to tidy it before it lands.',
-              { agent: agentLabel }
-            )}
+            {isPegolotti
+              ? t(
+                  'pegolotti.voiceCleanup.description',
+                  'AI cleanup uses {{agent}} to correct dictated text before inserting it in Pegolotti.',
+                  { agent: agentLabel }
+                )
+              : t(
+                  'components.settings.voice.cleanup.consent.description',
+                  'After each dictation, Orca sends the text to {{agent}} to tidy it before it lands.',
+                  { agent: agentLabel }
+                )}
           </DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">

@@ -3,10 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import {
-  isPegolottiLiveSupplierId,
-  type PegolottiLiveSupplierId
-} from '../../../../shared/pegolotti'
+import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import { pegolottiRecordSearch } from '../../../../shared/pegolotti-price-record-filters'
 import {
   isPegolottiPurchasePeriod,
@@ -27,6 +24,7 @@ import {
   type PurchaseHistoryApi
 } from './PegolottiStorePurchaseHistory'
 import { purchaseHistoryPeriods } from './pegolotti-purchase-history-format'
+import { pegolottiSelectedSupplierId } from './pegolotti-record-filters'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -147,7 +145,7 @@ export function PegolottiPurchaseStatistics({
               ...suppliers.map(({ id, name }) => [id, name] as const)
             ]}
             onChange={(value) => {
-              setSupplierId(isPegolottiLiveSupplierId(value) ? value : undefined)
+              setSupplierId(pegolottiSelectedSupplierId(value))
               setVisibleCount(pageSize)
             }}
           />

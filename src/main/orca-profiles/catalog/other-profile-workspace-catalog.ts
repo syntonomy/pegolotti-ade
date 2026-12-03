@@ -7,6 +7,7 @@ import {
   getOrcaProfileIndexPath
 } from '../profile-storage-paths'
 import { readProfileIndex } from '../profile-index-store'
+import type { OrcaProfileIndex } from '../../../shared/orca-profiles/orca-profiles'
 import { readProfileStateDomains } from '../../persistence/profile-state/documents/profile-state-domain-reader'
 import { assertNoRetainedProfileStateExports } from '../../persistence/profile-state/recovery/profile-state-recovery-required'
 
@@ -29,7 +30,12 @@ export function readOtherProfileWorkspaceCatalog(
 ): ProfileWorkspaceIds & { unreadableProfiles: number } {
   const ids = new Set<string>()
   const repoIds = new Set<string>()
-  const index = readProfileIndex(getOrcaProfileIndexPath(userDataPath))
+  let index: OrcaProfileIndex | null
+  try {
+    index = readProfileIndex(getOrcaProfileIndexPath(userDataPath), { requireReadable: true })
+  } catch {
+    return { ids, repoIds, unreadableProfiles: 1 }
+  }
   if (!index) {
     return { ids, repoIds, unreadableProfiles: 0 }
   }

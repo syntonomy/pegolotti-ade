@@ -10,17 +10,25 @@ import type {
   PegolottiSupplierCheckoutResult
 } from '../../../../shared/pegolotti-catalogue'
 import { translate } from '@/i18n/i18n'
+import { usePegolottiSupplierConnection } from './use-pegolotti-supplier-connection'
 
 type Api = Pick<
   NonNullable<Window['api']['pegolotti']>,
-  'readSupplierCart' | 'setCatalogueCartQuantity' | 'openSupplierCheckout'
+  | 'readSupplierCart'
+  | 'setCatalogueCartQuantity'
+  | 'openSupplierCheckout'
+  | 'supplierAutomation'
+  | 'onSupplierChange'
+  | 'connect'
 >
 
 export function usePegolottiCatalogueCart(
   api: Api,
   supplier: PegolottiLiveSupplierId,
-  enabled: boolean
+  available: boolean
 ) {
+  const connection = usePegolottiSupplierConnection(available ? supplier : undefined, api)
+  const enabled = available && connection.status === 'connected'
   const [cart, setCart] = useState<PegolottiSupplierCart | null>(null)
   const [pending, setPending] = useState(false)
   const [checkingOut, setCheckingOut] = useState(false)
@@ -28,22 +36,33 @@ export function usePegolottiCatalogueCart(
   const [error, setError] = useState<string | null>(null)
   const snapshot = useRef<PegolottiSupplierCart | null>(null)
   const busy = useRef(false)
+  const generation = useRef(0)
+  const connectionActive = useRef(false)
   const mounted = useMountedRef()
   const profileSwitching = useAppStore((state) => state.orcaProfileSwitching)
+  const profileId = useAppStore((state) => state.activeOrcaProfileId)
 
   const run = useCallback(
     async (change?: PegolottiCatalogueCartQuantity) => {
-      if (!enabled || busy.current || (change && !snapshot.current)) {
+      if (
+        !enabled ||
+        !connectionActive.current ||
+        !mounted.current ||
+        busy.current ||
+        (change && !snapshot.current)
+      ) {
         return
       }
       const { activeOrcaProfileId, orcaProfileSwitching } = useAppStore.getState()
-      if (orcaProfileSwitching) {
+      if (orcaProfileSwitching || !activeOrcaProfileId || activeOrcaProfileId !== profileId) {
         return
       }
+      const request = generation.current
       const isCurrent = () => {
         const current = useAppStore.getState()
         return (
           mounted.current &&
+          generation.current === request &&
           !current.orcaProfileSwitching &&
           current.activeOrcaProfileId === activeOrcaProfileId
         )
@@ -84,6 +103,9 @@ export function usePegolottiCatalogueCart(
           }
         },
         () => {
+          if (generation.current !== request) {
+            return
+          }
           busy.current = false
           if (mounted.current) {
             setPending(false)
@@ -92,14 +114,27 @@ export function usePegolottiCatalogueCart(
         }
       )
     },
-    [api, enabled, mounted, supplier]
+    [api, enabled, mounted, supplier, profileId]
   )
 
   useEffect(() => {
-    if (!profileSwitching) {
+    generation.current += 1
+    connectionActive.current = enabled && !profileSwitching
+    busy.current = false
+    snapshot.current = null
+    setCart(null)
+    setError(null)
+    setPending(false)
+    setTarget(undefined)
+    setCheckingOut(false)
+    if (enabled && !profileSwitching) {
       void run()
     }
-  }, [profileSwitching, run])
+    return () => {
+      generation.current += 1
+      connectionActive.current = false
+    }
+  }, [enabled, connection.connectionRevision, profileSwitching, run])
 
   const linesByProduct = useMemo(() => {
     const linesByProduct = new Map<string, PegolottiSupplierCart['lines']>()
@@ -119,8 +154,11 @@ export function usePegolottiCatalogueCart(
     const current = snapshot.current
     if (
       !enabled ||
+      !connectionActive.current ||
+      !mounted.current ||
       busy.current ||
       !activeOrcaProfileId ||
+      activeOrcaProfileId !== profileId ||
       orcaProfileSwitching ||
       !current?.lines.length ||
       !current.proof
@@ -128,6 +166,7 @@ export function usePegolottiCatalogueCart(
       throw new Error('Actualise le panier fournisseur avant de continuer.')
     }
     const proof = current.proof
+    const request = generation.current
     busy.current = true
     setCheckingOut(true)
     return await finishPegolottiAction(
@@ -139,6 +178,9 @@ export function usePegolottiCatalogueCart(
         })
       },
       () => {
+        if (generation.current !== request) {
+          return
+        }
         busy.current = false
         if (mounted.current) {
           setCheckingOut(false)
@@ -148,6 +190,8 @@ export function usePegolottiCatalogueCart(
   }
 
   return {
+    enabled,
+    connectionStatus: connection.status,
     cart,
     pending,
     checkingOut,
@@ -161,6 +205,7 @@ export function usePegolottiCatalogueCart(
       return {
         quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
         disabled:
+          !enabled ||
           !cart ||
           pending ||
           checkingOut ||

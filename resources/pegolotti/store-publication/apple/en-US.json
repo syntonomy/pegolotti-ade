@@ -1,0 +1,22 @@
+{
+  "locale": "en-US",
+  "status": "optional_technical_translation_not_activated",
+  "name": "Pegolotti ADE",
+  "subtitle": "Restaurant purchasing",
+  "promotionalText": "Bring invoices, supplier references, stock and recipes together, and prepare purchasing tasks with the Pegolotti Assistant.",
+  "description": "Pegolotti ADE brings your restaurant’s purchasing, suppliers and documents into one workspace. Find the information saved for your business and work through your next tasks with the Pegolotti Assistant.\n\nDOCUMENTS AND SUPPLIER REFERENCES\nImport PDF invoices, view saved records and find documented supplier references and prices. Available information depends on the documents you import and the connections you configure.\n\nYOUR RESTAURANT\nOrganize your products, enter stock counts and storage capacity, and work on your menu and recipes. Enter available funds and a reserve to prepare purchasing scenarios using your own assumptions.\n\nASSISTANTS TO HELP YOU PROGRESS\nTalk to the Pegolotti Assistant, create an assistant with your instructions and group your files in a mission. Connected assistants use generative AI: verify their responses and make your own decisions.\n\nDATA AND CONNECTIONS\nBusiness data and documents are stored in the application’s local profile. Connected features use the Internet and services you authorize. An assistant request may send your messages and relevant context to the selected provider. A compatible account and, depending on the provider, a separate subscription or usage fees may be required.\n\nThe business interface is primarily in French. Pegolotti continues to evolve; access to connected data depends on the services available and configured for your account.\n\nMAC APP STORE EDITION\nThis Lite edition uses file access granted by macOS and updates through the Mac App Store. It does not control other Mac applications or install external plugins.",
+  "keywords": "restaurant,purchasing,suppliers,invoices,inventory,recipes,business,catalogue",
+  "whatsNew": null,
+  "futureUpdateNotesDraft": "Improved profile reliability and desktop recovery. Stability refinements for conversations and interfaces.",
+  "reviewNotes": "Pegolotti ADE is a restaurant purchasing workspace. The Mac App Store build is the sandboxed Lite edition; its Codex and Node runtimes are bundled. It does not expose local interactive terminals, computer control, executable runtime downloads or external plugin installation. Updates are delivered by the Mac App Store; external maintenance installation is disabled.\n\nThe main business interface is French. Local business data starts empty on a fresh profile. Use the fictional documents provided with this submission, then follow review-guide.en.md: inspect documents, products, stock and recipes; create a mission in a user-selected folder; restart and verify restored access. Do not use a real restaurant’s documents or accounts.\n\nThe Pegolotti Assistant uses live generative AI through an authorized provider account. Messages, tool results and relevant authorized file context may be transmitted to that provider. Provider access can have separate conditions or charges. Demo access instructions must be completed in the private App Review fields before submission. No credentials are included in this repository.\n\nA Store profile is separate from the direct-download profile and does not automatically import it. File access is granted through the system picker. The support and privacy links are supplied in their dedicated fields. This note describes intended review steps; the release manifest must identify the actual tested package and completed qualifications before it is sent.",
+  "categoryProposal": {
+    "primary": "Business",
+    "secondary": "Productivity",
+    "status": "proposal_not_certified"
+  },
+  "supportUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/support/",
+  "privacyPolicyUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/confidentialite/",
+  "marketingUrl": null,
+  "languageQualification": "English storefront text is prepared; full English business UI has not been qualified.",
+  "reviewAttachments": []
+}

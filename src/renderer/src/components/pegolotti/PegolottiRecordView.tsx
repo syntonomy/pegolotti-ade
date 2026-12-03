@@ -7,7 +7,6 @@ import { Label } from '@/components/ui/label'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import {
-  isPegolottiLiveSupplierId,
   isPegolottiPricePeriod,
   isPegolottiPriceSource,
   type PegolottiHistoricalPriceMovement,
@@ -25,6 +24,7 @@ import { pegolottiInvoiceRecordFilter } from '../../../../shared/pegolotti-invoi
 import {
   invoicePeriodFilter,
   invoicePeriods,
+  pegolottiSelectedSupplierId,
   priceMovementOptions,
   sortPegolottiInvoices
 } from './pegolotti-record-filters'
@@ -160,6 +160,7 @@ export function PegolottiRecordView({
     ...suppliers.map(({ id, name }) => [id, name] as const)
   ]
   const activeSupplier = names.has(supplier) ? supplier : 'all'
+  const activeSupplierId = pegolottiSelectedSupplierId(activeSupplier)
   const inScope = (id: string) => activeSupplier === 'all' || activeSupplier === id
   const fromRequest = filter === 'requested'
   const dateMatches = invoicePeriodFilter(fromRequest ? 'all' : filter)
@@ -329,11 +330,11 @@ export function PegolottiRecordView({
             )}
           </div>
         </section>
-        {!showingPrices && invoiceAnalysis && isPegolottiLiveSupplierId(activeSupplier) && (
+        {!showingPrices && invoiceAnalysis && activeSupplierId && (
           <PegolottiInvoiceAnalysisSummary
             {...invoiceAnalysis}
-            supplierId={activeSupplier}
-            supplierName={names.get(activeSupplier) ?? activeSupplier}
+            supplierId={activeSupplierId}
+            supplierName={names.get(activeSupplierId) ?? activeSupplierId}
           />
         )}
         {showingPrices && priceFocusUnavailable && (

@@ -1,4 +1,7 @@
-import type { GenerationArgument } from '../../../shared/source-control/ai/generation/generation-argument'
+import {
+  generationArgumentText,
+  type GenerationArgument
+} from '../../../shared/source-control/ai/generation/generation-argument'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
@@ -15,6 +18,7 @@ import { runLocalSourceControlPlan } from './source-control-local-process'
 import { prepareSourceControlReadOnlyPlan } from '../policies/source-control-read-only-policy'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './source-control-generation-limits'
 import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import type { CodexBundledToolPolicy } from '../../codex/managed-runtime/codex-bundled-tool-policy'
 import type {
   InternalTextGenerationResult,
   LocalGenerationTarget,
@@ -89,7 +93,34 @@ export function runLocalPlanForAgent(input: {
           canceled.abort()
         }
         signal.throwIfAborted()
-        preparation = prepareSourceControlReadOnlyPlan({ ...input, target, signal })
+        let bundled: {
+          launch: { command: string; args: string[] }
+          policy: CodexBundledToolPolicy | null
+        } | null = null
+        if (input.agentId === 'codex' && !wslDistro) {
+          const { prepareBundledCodexToolLaunch } =
+            await import('../../codex/managed-runtime/codex-bundled-tool-policy.js')
+          bundled = await prepareBundledCodexToolLaunch({
+            command: input.plan.binary,
+            args: input.plan.args.map(generationArgumentText)
+          })
+        }
+        signal.throwIfAborted()
+        const protectedPlan = bundled?.policy
+          ? {
+              ...input.plan,
+              binary: bundled.launch.command,
+              args: bundled.launch.args,
+              policyProbeArgs: bundled.policy.launchArgs(input.plan.policyProbeArgs ?? [])
+            }
+          : input.plan
+        preparation = prepareSourceControlReadOnlyPlan({
+          ...input,
+          plan: protectedPlan,
+          ...(bundled?.policy ? { bundledCodexPolicy: bundled.policy } : {}),
+          target,
+          signal
+        })
         const plan = await preparation.result
         await preparation.processClosed
         signal.throwIfAborted()
@@ -98,7 +129,12 @@ export function runLocalPlanForAgent(input: {
           signal.throwIfAborted()
         }
         signal.removeEventListener('abort', abort)
-        execution = launch(plan, Math.max(1, deadlineAt - Date.now()))
+        execution = launch(
+          bundled?.policy
+            ? { ...plan, args: bundled.policy.launchArgs(plan.args.map(generationArgumentText)) }
+            : plan,
+          Math.max(1, deadlineAt - Date.now())
+        )
         result.resolve(await execution.result)
       } catch {
         result.resolve(failure())

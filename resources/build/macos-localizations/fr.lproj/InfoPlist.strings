@@ -1,0 +1,16 @@
+"NSAppleEventsUsageDescription" = "Pegolotti ADE automatise les apps uniquement pour les actions que vous demandez et autorisez.";
+"NSBluetoothAlwaysUsageDescription" = "Pegolotti ADE accède aux appareils Bluetooth lorsque vous demandez une action et autorisez cet accès.";
+"NSBluetoothPeripheralUsageDescription" = "Pegolotti ADE accède aux appareils Bluetooth lorsque vous demandez une action et autorisez cet accès.";
+"NSCalendarsUsageDescription" = "Pegolotti ADE accède à vos calendriers uniquement pour les actions que vous demandez et autorisez.";
+"NSCalendarsFullAccessUsageDescription" = "Pegolotti ADE accède à vos calendriers uniquement pour les actions que vous demandez et autorisez.";
+"NSCameraUsageDescription" = "Pegolotti ADE utilise la caméra lorsque vous l’activez pour une action et autorisez cet accès.";
+"NSContactsUsageDescription" = "Pegolotti ADE accède à vos contacts uniquement pour les actions que vous demandez et autorisez.";
+"NSLocationUsageDescription" = "Pegolotti ADE utilise votre position uniquement pour les actions que vous demandez et autorisez.";
+"NSLocalNetworkUsageDescription" = "Pegolotti ADE accède au réseau local pour utiliser les services que vous choisissez et autorisez.";
+"NSMicrophoneUsageDescription" = "Pegolotti ADE utilise le microphone lorsque vous activez une fonction vocale et autorisez cet accès.";
+"NSRemindersUsageDescription" = "Pegolotti ADE accède à vos rappels uniquement pour les actions que vous demandez et autorisez.";
+"NSRemindersFullAccessUsageDescription" = "Pegolotti ADE accède à vos rappels uniquement pour les actions que vous demandez et autorisez.";
+"NSAudioCaptureUsageDescription" = "Pegolotti ADE capture le son du Mac lorsque vous lancez une capture audio et autorisez cet accès.";
+"NSDesktopFolderUsageDescription" = "Pegolotti ADE accède aux fichiers de votre Bureau lorsque vous les choisissez ou autorisez une action sur ces fichiers.";
+"NSDocumentsFolderUsageDescription" = "Pegolotti ADE accède aux fichiers de votre dossier Documents lorsque vous les choisissez ou autorisez une action sur ces fichiers.";
+"NSDownloadsFolderUsageDescription" = "Pegolotti ADE accède aux fichiers de votre dossier Téléchargements lorsque vous les choisissez ou autorisez une action sur ces fichiers.";

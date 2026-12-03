@@ -59,9 +59,20 @@ module.exports = {
       { from: nodeRuntime, to: 'node-runtime', filter: ['**/*', '!.install-complete.json'] }
     ],
     extendInfo: {
+      CFBundleDevelopmentRegion: base.mac.extendInfo.CFBundleDevelopmentRegion,
+      CFBundleLocalizations: base.mac.extendInfo.CFBundleLocalizations,
+      NSCameraUsageDescription:
+        'Pegolotti ADE utilise la caméra lorsque vous l’activez pour une action et autorisez cet accès.',
+      NSBluetoothAlwaysUsageDescription:
+        'Pegolotti ADE accède aux appareils Bluetooth lorsque vous demandez une action et autorisez cet accès.',
+      NSBluetoothPeripheralUsageDescription:
+        'Pegolotti ADE accède aux appareils Bluetooth lorsque vous demandez une action et autorisez cet accès.',
+      NSAudioCaptureUsageDescription:
+        'Pegolotti ADE capture le son du Mac lorsque vous lancez une capture audio et autorisez cet accès.',
       NSMicrophoneUsageDescription:
-        'Pegolotti utilise le microphone lorsque vous activez la saisie vocale.',
-      NSLocalNetworkUsageDescription: base.mac.extendInfo.NSLocalNetworkUsageDescription,
+        'Pegolotti ADE utilise le microphone lorsque vous activez une fonction vocale et autorisez cet accès.',
+      NSLocalNetworkUsageDescription:
+        'Pegolotti ADE accède au réseau local pour utiliser les services que vous choisissez et autorisez.',
       NSBonjourServices: base.mac.extendInfo.NSBonjourServices,
       NSHumanReadableCopyright: `Copyright ${new Date().getFullYear()} ${product.author ?? 'Syntonomy'}`
     }

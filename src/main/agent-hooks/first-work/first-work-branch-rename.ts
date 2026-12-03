@@ -1,6 +1,7 @@
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import type { FirstWorkBranchRenameEvent } from './first-work-branch-rename-event'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { PegolottiGenerationPermission } from '../../pegolotti/ai-sharing-generation'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
@@ -64,6 +65,7 @@ export {
 } from './first-work-rename-attempts'
 
 export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps & {
+  generateWithAiPermission?: PegolottiGenerationPermission
   getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
     Parameters<typeof getConfiguredBranchPrefix>[0] &
     Partial<Pick<GlobalSettings, 'autoRenameBranchFromWork'>>
@@ -226,7 +228,14 @@ async function runAutoRename(
 
   // Target preparation awaits; a replaced workspace must not launch generation.
   attempt.assertIncarnation()
-  const generated = await generateBranchNameFromContext(resolved.context, params, target)
+  const generate = (allowed?: () => boolean) =>
+    generateBranchNameFromContext(resolved.context, params, target, allowed)
+  const generated = deps.generateWithAiPermission
+    ? await deps.generateWithAiPermission(params, target, generate)
+    : await generate()
+  if (generated === null) {
+    return stop('unavailable', 'AI sharing permission unavailable')
+  }
   // Generation can outlive the start of a WSL move.
   if (isWslMoveRepoBlocked(repo)) {
     return defer('project-moving', 'a WSL move started during generation')

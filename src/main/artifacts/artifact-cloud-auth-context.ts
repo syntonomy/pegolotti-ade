@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { readActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import type { ActiveOrcaProfileState } from '../orca-profiles/profile-index-store'
 import {
   readCloudSession,
@@ -62,7 +62,7 @@ function authContext(
   // Sign-in and sign-out advance this before any network wait; token rotation does not.
   const sessionGeneration = takeCloudSessionTicket(active.profile.id, userDataPath).generation
   const assertCurrent = (): void => {
-    const current = ensureActiveOrcaProfile(userDataPath)
+    const current = readActiveOrcaProfile(userDataPath)
     const cloudCurrent =
       !expectedCloud ||
       (current.profile.cloud?.userId === expectedCloud.userId &&

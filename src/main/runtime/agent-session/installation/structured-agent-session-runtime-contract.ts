@@ -19,10 +19,12 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
 import type { CodexStructuredDynamicToolsForSession } from '../../../codex/structured/tools/codex-structured-dynamic-tool'
+import type { AgentSessionSharingPolicy } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-sharing-guard'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
   stateDirectory: string
+  aiSharing?: AgentSessionSharingPolicy
   legacySessionTabIds?: readonly string[]
   /** Execution host this runtime *is*. A record pinned elsewhere is not ours to
    *  probe and not ours to spawn for. */

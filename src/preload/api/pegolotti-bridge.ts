@@ -6,12 +6,14 @@ import {
 import { PEGOLOTTI_BASKET_DRAFT_CHANGED } from '../../shared/pegolotti-basket-draft-edit'
 import { PEGOLOTTI_PORTAL_PREVIEW_CHANNEL } from '../../shared/pegolotti-portal-preview'
 import { PEGOLOTTI_ORCHESTRATED_WORK_CHANNEL } from '../../shared/pegolotti-orchestrated-work'
-import { pegolottiRestaurantMenuSavedEvent } from '../../shared/pegolotti-restaurant-menu'
 import type { PegolottiApi } from './pegolotti-api'
 import { pegolottiCartApi } from './pegolotti-cart-bridge'
 import { pegolottiDiscoveryApi } from './pegolotti-discovery-bridge'
+import { pegolottiAiSharingApi } from './pegolotti-ai-sharing-bridge'
+import { pegolottiRestaurantMenuApi } from './pegolotti-restaurant-menu-bridge'
 
 export const pegolottiApi: PegolottiApi = {
+  ...pegolottiAiSharingApi,
   supplierDirectory: () => ipcRenderer.invoke('pegolotti:supplierDirectory'),
   commercialExtensions: () => ipcRenderer.invoke('pegolotti:commercialExtensions'),
   installCommercialExtension: (id) =>
@@ -271,20 +273,7 @@ export const pegolottiApi: PegolottiApi = {
     report: (input) => ipcRenderer.invoke('pegolotti:posSandbox:report', input),
     exportCsv: (input) => ipcRenderer.invoke('pegolotti:posSandbox:exportCsv', input)
   },
-  restaurantMenu: {
-    list: (profileId) => ipcRenderer.invoke('pegolotti:restaurantMenu:list', profileId),
-    openSource: (input) => ipcRenderer.invoke('pegolotti:restaurantMenu:openSource', input),
-    startImport: (input) => ipcRenderer.invoke('pegolotti:restaurantMenu:startImport', input),
-    save: (input) => ipcRenderer.invoke('pegolotti:restaurantMenu:save', input),
-    onSaved: (callback) => {
-      const listener = (
-        _event: Electron.IpcRendererEvent,
-        receipt: { profileId: string; id: string }
-      ) => callback(receipt)
-      ipcRenderer.on(pegolottiRestaurantMenuSavedEvent, listener)
-      return () => ipcRenderer.removeListener(pegolottiRestaurantMenuSavedEvent, listener)
-    }
-  },
+  restaurantMenu: pegolottiRestaurantMenuApi,
   recipeArchive: {
     prepareAssistant: () => ipcRenderer.invoke('pegolotti:prepareRecipesAssistant'),
     create: (input) => ipcRenderer.invoke('pegolotti:recipeArchive:create', input),

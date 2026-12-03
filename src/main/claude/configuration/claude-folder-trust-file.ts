@@ -18,6 +18,9 @@ import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-s
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
+import { resolveClaudeGlobalConfigFile } from './claude-global-config-paths'
+
+export { resolveClaudeGlobalConfigFile } from './claude-global-config-paths'
 
 export type ClaudeTrustPathStyle = 'posix' | 'win32'
 
@@ -27,11 +30,6 @@ export type ClaudeFolderTrustOutcome =
   | 'missing-config'
   | 'locked'
   | 'unreadable'
-
-type ClaudeConfigEnv = {
-  CLAUDE_CONFIG_DIR?: string
-  CLAUDE_CODE_CUSTOM_OAUTH_URL?: string
-}
 
 // Defer held locks to Claude; keep the long stale window's refresh timer within setTimeout range.
 const NEVER_STALE_MS = 2 ** 30
@@ -47,23 +45,6 @@ function pathApi(style: ClaudeTrustPathStyle): typeof posix {
 export function toClaudeTrustKey(folderPath: string, style: ClaudeTrustPathStyle): string {
   const normalized = pathApi(style).normalize(folderPath.normalize('NFC'))
   return style === 'win32' ? normalized.replaceAll('\\', '/') : normalized
-}
-
-/** Claude prefers legacy .config.json, then .claude.json under CLAUDE_CONFIG_DIR or home. */
-export function resolveClaudeGlobalConfigFile(args: {
-  env: ClaudeConfigEnv
-  homeDir: string
-  style: ClaudeTrustPathStyle
-  exists: (filePath: string) => boolean
-}): string {
-  const { join } = pathApi(args.style)
-  const legacyDir = (args.env.CLAUDE_CONFIG_DIR ?? join(args.homeDir, '.claude')).normalize('NFC')
-  const legacyFile = join(legacyDir, '.config.json')
-  if (args.exists(legacyFile)) {
-    return legacyFile
-  }
-  const suffix = args.env.CLAUDE_CODE_CUSTOM_OAUTH_URL ? '-custom-oauth' : ''
-  return join(args.env.CLAUDE_CONFIG_DIR || args.homeDir, `.claude${suffix}.json`)
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

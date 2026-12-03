@@ -14,6 +14,14 @@ La politique d’exécution est dans `src/shared/distribution/distribution-polic
 
 Les métadonnées Electron MAS/Windows Store empêchent aussi l’activation accidentelle de l’updater direct. L’installation de maintenance externe est indisponible sur les deux canaux Store. Sous Windows Store, le manifeste porte les protocoles et l’identité de l’application ; Windows conserve son AUMID natif.
 
+L’assistant local de l’édition Mac App Store conserve les outils métier Pegolotti et la lecture d’images autorisée par le sandbox Apple. Il ne propose pas de shell, d’exécution de code, de modification générique de fichiers par patch ni de sous-agents natifs Codex. Ces outils ne peuvent pas être réactivés par les arguments ou la configuration d’une conversation. Les choix Demander, Automatique et Accès complet gardent leurs propres autorisations ; aucun passage implicite en accès complet n’est effectué. Les autres distributions et les assistants exécutés sur un hôte distant gardent leurs capacités.
+
+Les outils métier intégrés utilisent des outils dynamiques ou le relais MCP HTTP local du processus principal. Le Codex local MAS accepte les serveurs MCP HTTP(S), sans commande d’en-têtes ; il refuse les serveurs stdio, y compris depuis les réglages experts et lors du contrôle d’un outil enregistré. Les notifications exécutables, hooks, captures de shell et plugins natifs Codex sont désactivés ; les plugins métier Pegolotti restent disponibles. Les exporteurs OTel de ce moteur sont désactivés avant son lancement. Le propriétaire vérifie la configuration officielle avant une activation ou un rechargement et conserve les contrôles d’annulation avant l’envoi.
+
+Un fournisseur de modèles nécessitant une commande auxiliaire d’authentification locale n’est pas utilisable par ce moteur MAS. Cela inclut le fournisseur intégré `gcp`, qui ajoute une commande `gcloud` par défaut, et les fournisseurs natifs Amazon Bedrock dont le SDK peut lancer une commande d’identification AWS. Ces restrictions s’appliquent aussi au fournisseur conservé d’une conversation reprise. Un fournisseur HTTP compatible sans commande auxiliaire ou un hôte distant restent possibles. Les connexions Google des modules métier ont leur propre parcours.
+
+Le mode CLI `--oss` est refusé pour ce moteur local, car son initialisation peut lancer un programme LM Studio avant même la création d’une conversation. Un service de modèles déjà disponible peut être configuré comme fournisseur HTTP compatible.
+
 ## Compiler
 
 Installer Node.js 24, la version de pnpm déclarée dans `package.json`, les dépendances racine et celles de `mobile/`. Les prérequis natifs sont décrits dans [development.md](development.md). Les constructions Windows s’effectuent sur un runner Windows et les constructions Apple sur macOS.
@@ -36,6 +44,8 @@ Les scripts Store fixent le canal avant de compiler. Ne pas modifier le profil u
 Le module `config/pegolotti-distribution-build.cjs` centralise les chemins et les contrôles de provenance. Le canal direct garde `out/` pour la compatibilité des outils de développement. Les canaux Store utilisent `.build/pegolotti-distributions.noindex/<canal>/out/`. Chaque lot JavaScript porte une preuve du canal, du commit et de ses empreintes ; l’empaquetage vérifie ces preuves avant de préparer les composants natifs. Un paquet direct ne doit pas accepter des fichiers compilés pour un Store, ni l’inverse.
 
 Les sorties finales Apple restent dans `.build/pegolotti-mas.noindex/`, et Microsoft dans `.build/pegolotti-microsoft-store.noindex/`. Les sorties de développement et les paquets finaux ne constituent pas une sauvegarde des données du restaurant.
+
+Le catalogue des modèles du Codex intégré à l’édition Apple est dérivé de la source officielle de la même version. La préparation conserve tous les modèles, retire leurs runners incompatibles et scelle les empreintes du catalogue, de sa source et de sa licence dans `codex-runtime`. Une nouvelle version de Codex doit disposer de son catalogue vérifié avant de pouvoir être empaquetée ; aucune substitution par un catalogue d’une autre version n’est acceptée. Cette politique s’applique au démarrage des conversations neuves ou reprises et aux générations locales, indépendamment du modèle choisi ensuite.
 
 Sur macOS, les commandes directes `build:mac`, `build:mac:release` et `build:unpack` placent leurs paquets dans `.build/pegolotti-macos-direct.noindex/` par défaut, afin que Spotlight ne découvre pas les applications temporaires. Fournir ce chemin avec `--dir` aux outils de vérification et de publication. Windows et Linux conservent leur sortie directe `dist/` ; les dossiers des Stores restent distincts.
 

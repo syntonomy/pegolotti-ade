@@ -6,11 +6,13 @@ import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-s
 import {
   CodexAppServerRequestError,
   CodexAppServerUnsupportedError,
-  CodexAppServerTimeoutError
+  CodexAppServerTimeoutError,
+  isCodexMethodNotFoundError
 } from './codex-app-server-request-error'
 export {
   CodexAppServerUnsupportedError,
-  CodexAppServerTimeoutError
+  CodexAppServerTimeoutError,
+  isCodexMethodNotFoundError
 } from './codex-app-server-request-error'
 import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
@@ -59,21 +61,7 @@ export type CodexAppServerRpc = {
   notify: (method: string, params?: Record<string, unknown>) => void
 }
 
-const JSON_RPC_METHOD_NOT_FOUND = -32601
 const STDERR_DETAIL_MAX_CHARS = 400
-const CODEX_APP_SERVER_KILL_SITE = 'codex-app-server-session'
-
-// Only method-not-found responses prove absence rather than a transient failure.
-export function isCodexMethodNotFoundError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) {
-    return false
-  }
-  const { code, message } = error as { code?: unknown; message?: unknown }
-  return (
-    code === JSON_RPC_METHOD_NOT_FOUND ||
-    /method not found/i.test(typeof message === 'string' ? message : '')
-  )
-}
 
 /** Runs a bounded JSONL session; the POSIX supervisor also stops its group if Orca dies. */
 export async function runCodexAppServerSession<T>(
@@ -82,28 +70,33 @@ export async function runCodexAppServerSession<T>(
   spawnImpl: CodexAppServerSpawn = spawnCodexAppServerProcess
 ): Promise<T> {
   invocation.signal?.throwIfAborted()
+  const { prepareBundledCodexToolLaunch, guardBundledCodexRequests } =
+    await import('../managed-runtime/codex-bundled-tool-policy.js')
+  const prepared = await prepareBundledCodexToolLaunch({
+    command: invocation.command,
+    args: invocation.args,
+    cwd: invocation.cwd
+  })
+  invocation.signal?.throwIfAborted()
   // Strip CODEX_HOME after the overlay so default-home grants target the real ~/.codex.
   const childEnv = resolveProviderChildEnv(invocation, processEnvWithoutAgentSession())
   const pairedEnv = invocation.cliPath
     ? withCliRuntimeOnPath(invocation.cliPath, childEnv)
     : childEnv
-  const managed = spawnManagedProviderProcess(
-    { command: invocation.command, args: invocation.args, cwd: invocation.cwd },
-    {
-      site: CODEX_APP_SERVER_KILL_SITE,
-      inheritedEnv: pairedEnv,
-      allowHost: invocation.allowHost ?? spawnImpl === spawnCodexAppServerProcess,
-      spawnImpl: (spec) =>
-        spawnImpl(spec.program, [...(spec.args ?? [])], {
-          env: spec.env,
-          cwd: spec.cwd,
-          // Preserve the bootstrap's ownership, gate and exec-status pipes.
-          stdio: spec.stdio ?? ['pipe', 'pipe', 'pipe'],
-          windowsHide: true,
-          ...(spec.detached ? { detached: true } : {})
-        })
-    }
-  )
+  const managed = spawnManagedProviderProcess(prepared.launch, {
+    site: 'codex-app-server-session',
+    inheritedEnv: pairedEnv,
+    allowHost: invocation.allowHost ?? spawnImpl === spawnCodexAppServerProcess,
+    spawnImpl: (spec) =>
+      spawnImpl(spec.program, [...(spec.args ?? [])], {
+        env: spec.env,
+        cwd: spec.cwd,
+        // Preserve the bootstrap's ownership, gate and exec-status pipes.
+        stdio: spec.stdio ?? ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+        ...(spec.detached ? { detached: true } : {})
+      })
+  })
   const { child } = managed
 
   const lifetime = new AbortController()
@@ -215,6 +208,7 @@ export async function runCodexAppServerSession<T>(
     params?: Record<string, unknown>,
     options: { timeoutMs?: number | null } = {}
   ): Promise<unknown> {
+    lifetime.signal.throwIfAborted()
     if (spawnError) {
       throw spawnError
     }
@@ -254,7 +248,6 @@ export async function runCodexAppServerSession<T>(
           `codex app-server does not support ${method}: ${response.error.message ?? 'method not found'}`
         )
       }
-      // Kept structured, so callers tell a refused request (e.g. an unknown method variant) from a failure.
       throw new CodexAppServerRequestError(
         method,
         typeof response.error.code === 'number' ? response.error.code : null,
@@ -293,7 +286,13 @@ export async function runCodexAppServerSession<T>(
         ...(invocation.experimentalApi ? { capabilities: { experimentalApi: true } } : {})
       })
       notify('initialized')
-      return body({ request: requestRpc, notify, signal: lifetime.signal })
+      return body({
+        ...guardBundledCodexRequests(prepared.policy, invocation.cwd ?? process.cwd(), {
+          request: requestRpc,
+          notify
+        }),
+        signal: lifetime.signal
+      })
     }
     // Killing the child cannot settle a callback awaiting unrelated work; race the whole callback.
     return await Promise.race([session(), deadlinePromise])

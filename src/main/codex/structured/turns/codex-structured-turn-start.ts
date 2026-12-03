@@ -148,6 +148,8 @@ export async function startCodexTurn(
           },
           {
             timeoutMs: input.timeoutMs,
+            beforeSend: () =>
+              checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent),
             onReply: (reply) => {
               // Record before the rest of the reply's stdout chunk is translated.
               const turnId = readCodexTurnId(reply)

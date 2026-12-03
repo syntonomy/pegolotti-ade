@@ -13,7 +13,12 @@ let workerOptions: { workerPath: string; backupWorkerPath: string }
 const stores: Store[] = []
 const roots: string[] = []
 const releases: (() => void)[] = []
-type ProfileFixtureLocation = { directory: string; profileId: string; cleanupRoot?: string }
+type ProfileFixtureLocation = {
+  directory: string
+  profileId: string
+  cleanupRoot?: string
+  pegolottiDesktop?: boolean
+}
 
 beforeAll(async () => {
   bundleRoot = mkdtempSync(join(tmpdir(), 'orca-maintenance-worker-'))
@@ -84,6 +89,7 @@ export async function createWorkerMaintenanceFixture(
   await authority.ready
   const store = new Store({
     dataFile: input.dataFile,
+    pegolottiDesktop: profile?.pegolottiDesktop,
     profileStateAuthority: authority,
     initialAuthorityState: { authority, takeParsedState: () => state }
   })

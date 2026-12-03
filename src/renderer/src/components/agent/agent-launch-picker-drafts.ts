@@ -9,6 +9,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { sameAgentPickerSetupSource as sameSource } from './agent-launch-picker-setup-source'
+import { recomputeOn } from '@/lib/recompute-on'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
@@ -93,13 +94,14 @@ export function useAgentPickerSetup({
     entry.agent,
     entry.rows[0]?.executionHostId ?? 'local'
   )
+  const { model: initialModel, options: { effort: initialEffort } = {} } = initial?.choices ?? {}
   const originalPreset = useMemo(
     () =>
       preset ??
-      (mode === 'launch' && initial?.choices.model
-        ? { model: initial.choices.model, effort: initial.choices.options?.effort ?? undefined }
+      (mode === 'launch' && initialModel
+        ? { model: initialModel, effort: initialEffort ?? undefined }
         : undefined),
-    [preset, mode, initial?.choices.model, initial?.choices.options?.effort]
+    [preset, mode, initialModel, initialEffort]
   )
   // Original parsed preset identity is independent of edited choices and changing defaults.
   const slot = preset
@@ -124,7 +126,7 @@ export function useAgentPickerSetup({
         : () => {},
     [mode, open, launchKey]
   )
-  useSyncExternalStore(subscribe, () => read()?.draft)
+  const subscribedDraft = useSyncExternalStore(subscribe, () => read()?.draft)
   // The last pick the form took while this panel is open, carried into a record its scope reset recreates.
   const [picked, setPicked] = useState<AgentPickerDraft>()
   const matches = useCallback(
@@ -146,7 +148,7 @@ export function useAgentPickerSetup({
   )
   const live = useRef<typeof lifetime | undefined>(undefined)
   const collection = sessionDrafts.get(draftScope)
-  const retained = read()
+  const retained = recomputeOn([subscribedDraft], read)
   const acquire = useCallback(
     (authored?: AgentPickerDraft) => {
       let record = read()
@@ -233,7 +235,7 @@ export function useAgentPickerSetup({
     },
     []
   )
-  let record = retained && matches(retained) ? retained : undefined
+  const recordCell = { value: retained && matches(retained) ? retained : undefined }
   const currentDraft = (draft: AgentPickerDraft) => {
     const current =
       mode === 'launch'
@@ -245,18 +247,18 @@ export function useAgentPickerSetup({
   }
   const getDraft = () =>
     live.current === lifetime &&
-    read() === record &&
-    (!record || matches(record)) &&
-    (record || mode === 'launch')
-      ? currentDraft(record?.draft ?? seed ?? agentPickerDraft(entry))
+    read() === recordCell.value &&
+    (!recordCell.value || matches(recordCell.value)) &&
+    (recordCell.value || mode === 'launch')
+      ? currentDraft(recordCell.value?.draft ?? seed ?? agentPickerDraft(entry))
       : undefined
   const store = (draft: AgentPickerDraft) => {
-    if (!record) {
-      record = acquire(draft)
+    if (!recordCell.value) {
+      recordCell.value = acquire(draft)
     } else {
-      record.draft = draft
+      recordCell.value.draft = draft
       if (mode === 'launch') {
-        writeLaunchSetupOptions(launchKey, draft, slot, record)
+        writeLaunchSetupOptions(launchKey, draft, slot, recordCell.value)
       }
     }
     publish()
@@ -266,9 +268,10 @@ export function useAgentPickerSetup({
       store(draft)
     }
   }
+  const renderedDraft = recordCell.value ? subscribedDraft : undefined
   return {
-    ready: mode === 'launch' || !!record,
-    draft: currentDraft(record?.draft ?? seed ?? agentPickerDraft(entry)),
+    ready: mode === 'launch' || !!recordCell.value,
+    draft: currentDraft(renderedDraft ?? seed ?? agentPickerDraft(entry)),
     getDraft,
     change,
     activate: () => {
@@ -289,10 +292,10 @@ export function useAgentPickerSetup({
       if (!getDraft()) {
         return false
       }
-      if (mode === 'launch' && !record) {
+      if (mode === 'launch' && !recordCell.value) {
         return true
       }
-      record!.source = draft.recipeEdits ? draft : initial
+      recordCell.value!.source = draft.recipeEdits ? draft : initial
       const accepted = draft.recipeEdits
         ? {
             ...draft,
@@ -301,7 +304,7 @@ export function useAgentPickerSetup({
         : draft
       store(accepted)
       if (pick) {
-        pickedSetups.add(record!)
+        pickedSetups.add(recordCell.value!)
         setPicked(accepted)
       }
       return true

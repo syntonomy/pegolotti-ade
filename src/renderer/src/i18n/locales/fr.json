@@ -20943,6 +20943,23 @@
         "gpu": {
           "description": "Désactivez-le si la dictée fige votre ordinateur."
         },
+        "cleanup": {
+          "consent": {
+            "goesToKnown": "{{company}}, via {{agent}} sur cet ordinateur. L’utilisation est comptabilisée dans votre forfait {{plan}}.",
+            "goesToAgent": "Le service auquel {{agent}} sur cet ordinateur est configuré pour envoyer les demandes.",
+            "sentLabel": "Transmis",
+            "sent": "Le texte dicté, votre vocabulaire et vos consignes.",
+            "notSentLabel": "Non transmis",
+            "notSent": "L’audio, les fichiers et le contenu de l’écran.",
+            "goesToLabel": "Destinataire",
+            "waitLabel": "Délai",
+            "wait": "Le texte est inséré quelques secondes plus tard.",
+            "title": "Activer le nettoyage par IA ?",
+            "description": "Après chaque dictée, Orca envoie le texte à {{agent}} pour le corriger avant son insertion.",
+            "cancel": "Annuler",
+            "confirm": "Activer"
+          }
+        },
         "keepLoaded": {
           "label": "Garder le modèle chargé",
           "description": "La dictée démarre aussitôt tant qu’il est chargé.",
@@ -24397,6 +24414,58 @@
     "sendReport": "Envoyer le rapport"
   },
   "pegolotti": {
+    "voiceCleanup": {
+      "description": "Le nettoyage par IA utilise {{agent}} pour corriger le texte dicté avant son insertion dans Pegolotti.",
+      "destination": "Le fournisseur configuré pour {{agent}}. Son identité doit être vérifiée et votre autorisation pour ce fournisseur reste requise avant tout envoi."
+    },
+    "aiConsent": {
+      "account": "Configurer le compte Codex",
+      "title": "Partage avec un fournisseur d’IA",
+      "allowed": "Partage IA autorisé pour ce fournisseur",
+      "blocked": "Le partage avec l’IA est désactivé",
+      "revoke": "Retirer l’autorisation",
+      "review": "Examiner l’autorisation",
+      "disclosure": "Vos messages, consignes, pièces jointes et résultats utiles des outils autorisés peuvent être transmis au fournisseur affiché ci-dessus pour produire les réponses. Cela peut inclure les informations de factures, de fournisseurs et les fichiers auxquels vous donnez accès à l’assistant.",
+      "scope": "L’autorisation concerne ce fournisseur dans ce profil, y compris les tâches des assistants et les automatisations que vous activez. Vous pouvez la retirer ici. Le retrait arrête les prochaines demandes ; il n’efface pas les informations déjà reçues par le fournisseur, qui applique ses règles de conservation et les conditions de votre compte.",
+      "remote": "Vérifiez le fournisseur et l’autorisation sur l’hôte qui exécute cet assistant. Ce bureau ne peut pas vérifier ce destinataire.",
+      "unresolved": "Le destinataire de cet assistant n’a pas été identifié. Les envois restent bloqués tant que sa configuration fournisseur ne peut pas être vérifiée.",
+      "refresh": "Revérifier le fournisseur",
+      "allow": "Autoriser le partage avec ce fournisseur",
+      "decline": "Garder désactivé",
+      "privacy": "Politique de confidentialité",
+      "failed": "L’autorisation n’a pas pu être vérifiée ou enregistrée. Les envois restent soumis à la dernière décision enregistrée. Réessayez."
+    },
+    "aiReport": {
+      "action": "Signaler une réponse IA",
+      "title": "Signaler un contenu IA inapproprié",
+      "explanation": "Décrivez le problème pour welcome@syntonomy.com. Aucune conversation ni aucun fichier n’est joint automatiquement. Vous vérifierez et enverrez le brouillon dans votre messagerie.",
+      "description": "Description du problème",
+      "redact": "Retirez les noms, documents fournisseurs, mots de passe et autres informations confidentielles avant le partage.",
+      "include": "Je choisis d’inclure un extrait anonymisé que je colle ci-dessous.",
+      "excerpt": "Extrait facultatif",
+      "failed": "Le brouillon d’email n’a pas pu être ouvert. Vous pouvez écrire directement à welcome@syntonomy.com.",
+      "cancel": "Annuler",
+      "prepare": "Préparer un brouillon d’email",
+      "subject": "Pegolotti — signalement d’un contenu IA inapproprié"
+    },
+    "businessPages": {
+      "suppliers": "Fournisseurs",
+      "catalogue": "Catalogue",
+      "store": "Mon magasin",
+      "orders": "Commandes",
+      "preparation": "Préparation",
+      "supplierDiscovery": "Nouvelles offres",
+      "invoices": "Factures",
+      "statistics": "Statistiques",
+      "prices": "Suivi des prix",
+      "stocks": "Stocks",
+      "treasury": "Trésorerie",
+      "recipes": "Carte et recettes",
+      "pos": "Caisse de simulation",
+      "logs": "Journal",
+      "connections": "Connexions",
+      "formation": "Formation"
+    },
     "startup": {
       "pegolotti": {
         "codex": {
@@ -24504,7 +24573,7 @@
             "ipc": {
               "65d699bb1e": "Vérifie les valeurs de la simulation.",
               "4d826688bc": "Le profil Pegolotti a changé.",
-              "e2541d1c2d": "Réouvre la caisse sandbox depuis Extensions."
+              "e2541d1c2d": "Réouvre la caisse de simulation depuis Extensions."
             }
           }
         }
@@ -25202,7 +25271,7 @@
       "7a401a042e40": "Cet événement du journal est indisponible.",
       "3756de1a94e4": "Tâche de diagnostic sélectionnée",
       "42a47ddffaf5": "Événement sélectionné",
-      "0376e4b90a4c": "Logs",
+      "0376e4b90a4c": "Journal",
       "556581e61d0d": "Suivant",
       "912a1c2f2a19": "Précédent",
       "c24c58f6cec3": "Pages de l’historique",
@@ -25241,7 +25310,7 @@
       "aa100f54bac7": "Espèces attendues",
       "12a9a775f5c6": "Fond de caisse",
       "171dcdefc3b1": "Ouverture ·",
-      "09835649d051": "Sandbox",
+      "09835649d051": "Simulation",
       "c6078e2d19c0": "Clôture du",
       "77c19a93c397": "Remboursements",
       "a207a294cfd1": "Encaissements",
@@ -25260,7 +25329,7 @@
       "e671bac6128c": " · Pourboire {{value0}}",
       "2844dd9006ac": "Rapports",
       "e6527a13d109": "Simulation",
-      "3da1bf25fe14": "Caisse sandbox",
+      "3da1bf25fe14": "Caisse de simulation",
       "cff789341dfa": "Simulation locale",
       "a78eeabe8bc0": "Clôturer la caisse simulée",
       "b8543c386ff5": "Simuler un mouvement d’espèces",
@@ -25278,14 +25347,14 @@
       "1c7fb0f5ca98": "Les tickets et règlements simulés restent sur ce poste.",
       "0b8741d8d840": "Simulation de caisse",
       "e18413472589": "Relire la caisse",
-      "c45156114a95": "Lecture de la caisse sandbox…",
-      "83bd4d69d859": "La caisse sandbox est indisponible.",
+      "c45156114a95": "Lecture de la caisse de simulation…",
+      "83bd4d69d859": "La caisse de simulation est indisponible.",
       "6e4cb330abb0": "Réessayer la même opération",
       "235922beb910": "Annuler",
       "90f22802b1df": "Relire la caisse",
       "ff181dfd308c": "La réponse est indisponible. Réessaie la même opération ou relis la caisse avant une nouvelle saisie.",
-      "8eaeca27f21a": "Les opérations restent dans la caisse sandbox locale.",
-      "b5eec6e84704": "{{value0}} · Sandbox",
+      "8eaeca27f21a": "Les opérations restent dans la caisse de simulation locale.",
+      "b5eec6e84704": "{{value0}} · Simulation",
       "d9f8ea097ade": "Vérifie les quantités, les montants en euros et le taux de TVA.",
       "01d63a35458c": "Motif si le comptage diffère",
       "1ed65975925f": "Espèces comptées (€)",
@@ -26489,11 +26558,12 @@
       "4321ccec9636": "Collecte automatique Pegolotti",
       "fb0354ed506c": "Import en cours",
       "ed9972c55200": "Import en cours…",
+      "cartConnectionRequired": "Le panier nécessite une connexion au fournisseur.",
       "48a836810869": "Voir le dernier import",
       "de8e7abfe11b": "Ouvrir le catalogue",
       "38f2d5607380": "Reprendre dans le catalogue",
       "252464aadbc0": "Prochain essai possible le",
-      "348d722044e1": "Ouvrir Logs",
+      "348d722044e1": "Ouvrir le journal",
       "cabf38520694": "Voir le diagnostic",
       "46c3e9a5f4a6": "Vérifier l’offre en direct",
       "1ed4b30f9168": "Vérifiée le",

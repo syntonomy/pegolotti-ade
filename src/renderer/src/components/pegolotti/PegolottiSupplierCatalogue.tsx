@@ -38,8 +38,9 @@ import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './Pego
 import { usePegolottiCatalogueCart } from './use-pegolotti-catalogue-cart'
 import { catalogueMode, usePegolottiCataloguePage } from './use-pegolotti-catalogue-page'
 import { useTranslate } from '@/i18n/use-translate'
+import type { PegolottiCatalogueViewApi } from './pegolotti-catalogue-view-api'
 
-export type Api = NonNullable<Window['api']['pegolotti']>
+export type Api = PegolottiCatalogueViewApi
 
 export type CatalogueFocus = {
   productId?: string
@@ -91,8 +92,8 @@ export function CatalogueForSupplier({
     setOffset
   )
   const state = page?.state
-  const canUseCart = state?.cartAvailable === true
-  const cart = usePegolottiCatalogueCart(api, supplier, canUseCart)
+  const cart = usePegolottiCatalogueCart(api, supplier, state?.cartAvailable === true)
+  const canUseCart = cart.enabled
   const orderPortalAvailable = suppliers.some(
     ({ id, orderPortal }) => id === supplier && orderPortal
   )
@@ -194,6 +195,7 @@ export function CatalogueForSupplier({
         )}
         <PegolottiCatalogueImportActions
           state={state}
+          connectionStatus={cart.connectionStatus}
           running={running}
           onImport={() => void startCatalogue()}
         />

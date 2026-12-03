@@ -4,7 +4,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
-  isPegolottiLiveSupplierId,
   pegolottiSupplierName,
   type PegolottiLiveSupplierId,
   type PegolottiSupplierDirectoryEntry
@@ -25,6 +24,7 @@ import { PegolottiPurchaseHistorySummary } from './PegolottiPurchaseHistorySumma
 import { PegolottiPurchaseHistorySuppliers } from './PegolottiPurchaseHistorySuppliers'
 import { RecordSelect } from './PegolottiRecordSelect'
 import { purchaseHistoryPeriods } from './pegolotti-purchase-history-format'
+import { pegolottiSelectedSupplierId } from './pegolotti-record-filters'
 import { formatPegolottiDateRange } from './pegolotti-format'
 import {
   purchaseHistoryWindow,
@@ -189,7 +189,7 @@ function PurchaseHistoryContents({
             value={supplier ?? 'all'}
             options={[['all', 'Tous les fournisseurs'], ...supplierOptions]}
             onChange={(value) => {
-              setSupplier(isPegolottiLiveSupplierId(value) ? value : undefined)
+              setSupplier(pegolottiSelectedSupplierId(value))
               setBucket(null)
             }}
           />

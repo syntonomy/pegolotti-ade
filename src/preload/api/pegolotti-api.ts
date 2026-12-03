@@ -1,4 +1,5 @@
 import type { Bot } from '../../shared/bot-types'
+import type { PegolottiAiSharingApi } from '../../shared/pegolotti-ai-sharing'
 import type { PegolottiAssistantApi } from './pegolotti-assistant-api'
 import type {
   PegolottiSignedReleaseSource,
@@ -134,6 +135,7 @@ import type {
 } from '../../shared/pegolotti-catalogue'
 
 export type PegolottiApi = PegolottiAssistantApi &
+  PegolottiAiSharingApi &
   PegolottiSupplierRecordsApi &
   PegolottiConnectorLifecycleApi &
   PegolottiInvoiceChatApi &

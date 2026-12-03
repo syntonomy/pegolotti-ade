@@ -29573,6 +29573,58 @@
     }
   },
   "pegolotti": {
+    "voiceCleanup": {
+      "description": "AI cleanup uses {{agent}} to correct dictated text before inserting it in Pegolotti.",
+      "destination": "The provider configured for {{agent}}. Its identity must be verified and you must authorize this provider before any text is sent."
+    },
+    "aiConsent": {
+      "account": "Configure the Codex account",
+      "title": "Sharing with an AI provider",
+      "allowed": "AI sharing enabled for this provider",
+      "blocked": "AI sharing is disabled",
+      "revoke": "Revoke permission",
+      "review": "Review permission",
+      "disclosure": "Your messages, instructions, attachments and relevant results from authorized tools may be sent to the provider shown above to generate responses. This can include invoice details, supplier information and files you allow the assistant to access.",
+      "scope": "Permission applies to this provider in this profile, including assistant tasks and automations you activate. You can revoke it here. Revocation stops further requests; it does not erase information already received by the provider, whose retention and account terms apply.",
+      "remote": "Review the provider and permission on the host running this assistant. This desktop cannot verify that destination.",
+      "unresolved": "The assistant’s destination has not been identified. Sending stays blocked until its provider configuration can be verified.",
+      "refresh": "Check provider again",
+      "allow": "Allow sharing with this provider",
+      "decline": "Keep disabled",
+      "privacy": "Privacy policy",
+      "failed": "Permission could not be verified or saved. Sending remains subject to the last saved decision. Try again."
+    },
+    "aiReport": {
+      "subject": "Pegolotti — report inappropriate AI content",
+      "action": "Report an AI response",
+      "title": "Report inappropriate AI content",
+      "explanation": "Describe the issue for welcome@syntonomy.com. No conversation or file is attached automatically. You will review and send the draft in your email app.",
+      "description": "Issue description",
+      "redact": "Remove names, supplier documents, passwords and other confidential information before sharing.",
+      "include": "I choose to include an anonymized excerpt that I paste below.",
+      "excerpt": "Optional excerpt",
+      "failed": "The email draft could not be opened. You can write to welcome@syntonomy.com directly.",
+      "cancel": "Cancel",
+      "prepare": "Prepare email draft"
+    },
+    "businessPages": {
+      "suppliers": "Suppliers",
+      "catalogue": "Catalogue",
+      "store": "My products",
+      "orders": "Orders",
+      "preparation": "Preparation",
+      "supplierDiscovery": "New offers",
+      "invoices": "Invoices",
+      "statistics": "Statistics",
+      "prices": "Price tracking",
+      "stocks": "Stocks",
+      "treasury": "Cash flow",
+      "recipes": "Menu and recipes",
+      "pos": "Sandbox POS",
+      "logs": "Logs",
+      "connections": "Connections",
+      "formation": "Training"
+    },
     "startup": {
       "pegolotti": {
         "codex": {
@@ -31668,6 +31720,7 @@
       "4321ccec9636": "Automatic Pegolotti collection",
       "fb0354ed506c": "Import in progress",
       "ed9972c55200": "Importing…",
+      "cartConnectionRequired": "The cart requires a supplier connection.",
       "48a836810869": "View latest import",
       "de8e7abfe11b": "Open catalogue",
       "38f2d5607380": "Resume in catalogue",

@@ -23,7 +23,7 @@ import type {
 } from './codex-app-server-connection-types'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
-export type CodexAppServerLaunch = ProviderProcessLaunch
+export type CodexAppServerLaunch = ProviderProcessLaunch & { signal?: AbortSignal }
 
 export const DEFAULT_CODEX_REQUEST_TIMEOUT_MS = 30_000
 
@@ -34,7 +34,13 @@ async function connectCodexAppServer(
   spawnImpl: ProviderProcessSpawner,
   initialize: boolean
 ): Promise<CodexAppServerConnection> {
-  const managed = spawnManagedProviderProcess(launch, {
+  launch.signal?.throwIfAborted()
+  const { prepareBundledCodexToolLaunch, guardBundledCodexRequests } =
+    await import('../managed-runtime/codex-bundled-tool-policy.js')
+  const prepared = await prepareBundledCodexToolLaunch(launch)
+  launch.signal?.throwIfAborted()
+  handlers.assertSpawnCurrent?.()
+  const managed = spawnManagedProviderProcess(prepared.launch, {
     spawnImpl,
     site: 'codex-app-server-teardown'
   })
@@ -222,6 +228,7 @@ async function connectCodexAppServer(
   }
 
   const connection: CodexAppServerConnection = {
+    ...guardBundledCodexRequests(prepared.policy, launch.cwd ?? process.cwd(), { request, notify }),
     get pid() {
       return child.pid
     },
@@ -238,8 +245,6 @@ async function connectCodexAppServer(
         ? { ...result, root: 'exited' as const }
         : result
     },
-    request,
-    notify,
     respond: (id, result) => writeResponse({ id, result }),
     respondWithError: (id, code, message) => writeResponse({ id, error: { code, message } }),
     pauseReading: recordReader.pause,

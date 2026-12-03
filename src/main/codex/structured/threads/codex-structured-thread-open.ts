@@ -83,12 +83,17 @@ export async function openCodexThread(
     commandEnv?: Record<string, string>
     developerInstructions?: string
     dynamicTools?: readonly CodexStructuredDynamicToolDescriptor[]
+    assertCurrent?: () => void
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
   signal?: AbortSignal
 ): Promise<CodexOpenedThread> {
   const resumeThreadId = launch.resumeThreadId
+  const beforeSend = () => {
+    throwIfSignalAborted(signal)
+    launch.assertCurrent?.()
+  }
   const config = { ...launch.threadConfig, ...shellEnvironmentSetConfig(launch.commandEnv) }
   const threadSettings = {
     cwd: launch.cwd,
@@ -110,7 +115,7 @@ export async function openCodexThread(
           ? { developerInstructions: launch.developerInstructions }
           : {})
       },
-      { timeoutMs }
+      { timeoutMs, beforeSend }
     )
   }
   let supersededThreadId: string | undefined
@@ -128,7 +133,7 @@ export async function openCodexThread(
       return connection.request(
         'thread/resume',
         { ...resumeParams, excludeTurns: true },
-        { timeoutMs }
+        { timeoutMs, beforeSend }
       )
     }
     // An archived thread was saved, so it is never replaced by a new one.

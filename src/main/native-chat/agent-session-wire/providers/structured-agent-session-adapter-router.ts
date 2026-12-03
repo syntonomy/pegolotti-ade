@@ -1,38 +1,38 @@
-import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter as Adapter } from './structured-agent-session-adapter'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../startup/structured-agent-session-startup-attempt-contract'
-import type {
-  StructuredAgentRegistration,
-  StructuredAgentRegistry
-} from './structured-agent-registry'
+import {
+  StructuredAgentSessionSharingGuard,
+  sharingSignal,
+  type AgentSessionSharingPolicy
+} from './structured-agent-session-sharing-guard'
+import type { StructuredAgentRegistry } from './structured-agent-registry'
+import { StructuredAgentSessionRouterState } from './structured-agent-session-router-state'
 
 import {
   acquireSessionRoute,
-  releaseSessionRoute,
-  stopSessionRoute,
-  type SessionRoute
+  releaseSessionRoute
 } from './structured-agent-session-acquisition-route'
 
-export class StructuredAgentSessionAdapterRouter implements Adapter {
-  private readonly routes = new Map<string, SessionRoute>()
+export class StructuredAgentSessionAdapterRouter
+  extends StructuredAgentSessionRouterState
+  implements Adapter
+{
   private allAdaptersClosed = false
   private closePromise: Promise<void> | null = null
+  private readonly sharing: StructuredAgentSessionSharingGuard
 
   constructor(
-    private readonly agents: StructuredAgentRegistry,
-    private readonly closeAdapters: () => Promise<void>
-  ) {}
-
-  supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean => {
-    const adapter = this.agents.registration(agent)?.adapter
-    return adapter ? (adapter.supportsLocation?.(location) ?? false) : false
+    agents: StructuredAgentRegistry,
+    private readonly closeAdapters: () => Promise<void>,
+    sharing?: AgentSessionSharingPolicy
+  ) {
+    super(agents)
+    this.sharing = new StructuredAgentSessionSharingGuard(
+      sharing,
+      (id) => this.forceCloseSession(id),
+      () => this.stopProviderNaming()
+    )
   }
-
-  supportsLocation = (location: AgentSessionExecutionLocation): boolean =>
-    this.adapters().some((adapter) => adapter.supportsLocation?.(location) ?? false)
 
   /** Closure is permanent; late acquisition must never reopen routing to closed adapters. */
   async acquire(input: Parameters<Adapter['acquire']>[0]) {
@@ -40,62 +40,105 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
       throw new Error('structured session adapter router is closed')
     }
     const registration = this.requireAgent(input.identity)
-    return acquireSessionRoute(input, registration, this.routes, () => this.allAdaptersClosed)
+    const lease = await this.sharing.acquire({
+      ...input.identity,
+      ...input.launch,
+      options: input.options
+    })
+    lease.assertCurrent()
+    return acquireSessionRoute(
+      { ...input, signal: sharingSignal(lease, input.signal) },
+      registration,
+      this.routes,
+      () => this.allAdaptersClosed
+    )
   }
 
   async releaseAcquisition(input: { sessionId: string }): Promise<boolean> {
     return releaseSessionRoute(input, this.routes, () => this.adapters())
   }
 
-  open: Adapter['open'] = (input) => this.owner(input.sessionId).open(input)
+  open: Adapter['open'] = async (input) => {
+    const lease = await this.liveSharing(input.sessionId)
+    return this.owner(input.sessionId).open({
+      ...input,
+      signal: sharingSignal(lease, input.signal)
+    })
+  }
 
-  dispatch: Adapter['dispatch'] = (input) => this.owner(input.sessionId).dispatch(input)
-
-  permissionModeRequiresAcquisition = (
-    sessionId: string,
-    mode: AgentChatPermissionChoice
-  ): boolean | undefined =>
-    this.liveOwnerOrNull(sessionId)?.permissionModeRequiresAcquisition?.(sessionId, mode)
+  dispatch: Adapter['dispatch'] = async (input) => {
+    const lease = await this.liveSharing(input.sessionId)
+    return this.owner(input.sessionId).dispatch({
+      ...input,
+      signal: sharingSignal(lease, input.signal),
+      beforeDispatch: async () => {
+        lease.assertCurrent()
+        await input.beforeDispatch?.()
+        await this.liveSharing(input.sessionId)
+        lease.assertCurrent()
+      },
+      isCurrent: () => {
+        lease.assertCurrent()
+        return input.isCurrent?.() ?? true
+      }
+    })
+  }
 
   applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = async (input) => {
+    if (this.liveOwnerOrNull(input.sessionId)) {
+      await this.liveSharing(input.sessionId)
+    }
     await this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input)
   }
 
-  runningPermissionMode: NonNullable<Adapter['runningPermissionMode']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.runningPermissionMode?.(sessionId)
-
-  settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.settlePermissionTransition?.(input) ??
-    Promise.resolve(true)
-
-  /** Session support may narrow the owner’s declared rewind, never widen it. */
-  rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {
-    const owner = this.capabilityOwner(sessionId, agent)
-    if (!owner?.definition.capabilities.rewind) {
-      return { supported: false, reason: 'unsupported' }
+  settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = async (
+    input
+  ) => {
+    if (this.liveOwnerOrNull(input.sessionId)) {
+      await this.liveSharing(input.sessionId)
     }
-    return owner.adapter.rewindSupport?.(sessionId) ?? { supported: true }
+    return this.liveOwnerOrNull(input.sessionId)?.settlePermissionTransition?.(input) ?? true
   }
 
-  prepareRewind: NonNullable<Adapter['prepareRewind']> = (input) =>
-    this.owner(input.sessionId).prepareRewind?.(input) ??
-    Promise.resolve({ ok: false, reason: 'unsupported' })
+  approveAutoReviewDenial: NonNullable<Adapter['approveAutoReviewDenial']> = async (input) => {
+    await this.liveSharing(input.sessionId)
+    return this.owner(input.sessionId).approveAutoReviewDenial?.(input) ?? false
+  }
 
-  rewind: NonNullable<Adapter['rewind']> = (input) =>
-    this.owner(input.sessionId).rewind?.(input) ??
-    Promise.resolve({ ok: false, reason: 'unsupported' })
+  prepareRewind: NonNullable<Adapter['prepareRewind']> = async (input) => {
+    await this.liveSharing(input.sessionId)
+    return (
+      this.owner(input.sessionId).prepareRewind?.(input) ??
+      Promise.resolve({ ok: false, reason: 'unsupported' })
+    )
+  }
+
+  rewind: NonNullable<Adapter['rewind']> = async (input) => {
+    await this.liveSharing(input.sessionId)
+    return (
+      this.owner(input.sessionId).rewind?.(input) ??
+      Promise.resolve({ ok: false, reason: 'unsupported' })
+    )
+  }
 
   forkForRewind: NonNullable<Adapter['forkForRewind']> = (input) =>
-    this.capabilityOwner(input.record.sessionId, input.record.provider)?.adapter.forkForRewind?.(
-      input
-    ) ?? Promise.resolve({ ok: false, reason: 'unsupported' })
+    this.sharing.independent(
+      { agent: input.record.provider, record: input.record },
+      () =>
+        this.capabilityOwner(
+          input.record.sessionId,
+          input.record.provider
+        )?.adapter.forkForRewind?.(input) ?? Promise.resolve({ ok: false, reason: 'unsupported' })
+    )
 
   /** Routed by the record's agent so a chat at rest still reaches its adapter. */
   nameProviderConversation: NonNullable<Adapter['nameProviderConversation']> = (input) =>
-    this.capabilityOwner(
-      input.record.sessionId,
-      input.record.provider
-    )?.adapter.nameProviderConversation?.(input)
+    this.sharing.independent({ agent: input.record.provider, record: input.record }, () =>
+      this.capabilityOwner(
+        input.record.sessionId,
+        input.record.provider
+      )?.adapter.nameProviderConversation?.(input)
+    )
 
   stopProviderNaming = (): void => {
     for (const adapter of this.adapters()) {
@@ -105,22 +148,38 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   // Every adapter, so a session still starting hears it; only one that holds the session acts.
   promptSuggestionInterestChanged = (sessionId: string, wanted: boolean): void => {
+    if (wanted) {
+      try {
+        this.sharing.session(sessionId)
+      } catch {
+        wanted = false
+      }
+    }
     for (const adapter of this.adapters()) {
       adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
     }
   }
 
   renameProviderSession: NonNullable<Adapter['renameProviderSession']> = (input) =>
-    this.capabilityOwner(
-      input.record.sessionId,
-      input.record.provider
-    )?.adapter.renameProviderSession?.(input) ?? Promise.resolve()
+    this.sharing.independent(
+      { agent: input.record.provider, record: input.record },
+      () =>
+        this.capabilityOwner(
+          input.record.sessionId,
+          input.record.provider
+        )?.adapter.renameProviderSession?.(input) ?? Promise.resolve()
+    )
 
-  recoverRewind: NonNullable<Adapter['recoverRewind']> = (input) =>
-    this.owner(input.sessionId).recoverRewind?.(input) ??
-    Promise.resolve({ ok: false, reason: 'unsupported' })
+  recoverRewind: NonNullable<Adapter['recoverRewind']> = async (input) => {
+    await this.liveSharing(input.sessionId)
+    return (
+      this.owner(input.sessionId).recoverRewind?.(input) ??
+      Promise.resolve({ ok: false, reason: 'unsupported' })
+    )
+  }
 
-  compact: NonNullable<Adapter['compact']> = (input) => {
+  compact: NonNullable<Adapter['compact']> = async (input) => {
+    await this.liveSharing(input.sessionId)
     const compact = this.owner(input.sessionId).compact
     if (!compact) {
       throw new Error('Compaction is unavailable for this provider.')
@@ -130,10 +189,11 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   cancelTurn: Adapter['cancelTurn'] = (input) => this.owner(input.sessionId).cancelTurn(input)
 
-  changeThreadGoal: NonNullable<Adapter['changeThreadGoal']> = (input) => {
+  changeThreadGoal: NonNullable<Adapter['changeThreadGoal']> = async (input) => {
+    await this.liveSharing(input.sessionId)
     const change = this.owner(input.sessionId).changeThreadGoal
     if (!change) {
-      return Promise.resolve({ ok: false, rejected: 'Goals are unavailable for this provider.' })
+      return { ok: false, rejected: 'Goals are unavailable for this provider.' }
     }
     return change(input)
   }
@@ -143,153 +203,67 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return stop ? stop(input) : Promise.resolve({ cancelled: false })
   }
 
-  backgroundTaskStops: NonNullable<Adapter['backgroundTaskStops']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.backgroundTaskStops?.(sessionId)
-
-  holdsDispatch = (sessionId: string): boolean =>
-    this.liveOwnerOrNull(sessionId)?.holdsDispatch?.(sessionId) ?? false
-
-  confirmIdle = (id: string) => this.liveOwnerOrNull(id)?.confirmIdle?.(id)
-
-  liveTurnId = (sessionId: string): string | null | undefined =>
-    this.liveOwnerOrNull(sessionId)?.liveTurnId?.(sessionId)
-
-  requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (
-    input
-  ) => this.liveOwnerOrNull(input.sessionId)?.requiresModelTransitionRestart?.(input) ?? false
-
-  capturePendingOutput: Adapter['capturePendingOutput'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.capturePendingOutput?.(input)
-
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
-    this.liveOwnerOrNull(sessionId)?.heldSends?.(sessionId)
-
-  holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean =>
-    this.liveOwnerOrNull(sessionId)?.holdsLiveProviderProcess?.(sessionId, acquisitionGeneration) ??
-    false
-
-  // A start's owner outlives its route: exit acknowledgment may drop the route while the owner
-  // still reads its ending, so both calls reach the adapters by exact generation, not by route.
-  startupEnding = (sessionId: string, acquisitionGeneration: string) =>
-    this.adapters()
-      .map((adapter) => adapter.startupEnding?.(sessionId, acquisitionGeneration))
-      .find((ending) => ending !== undefined)
-
-  retireStartup = (sessionId: string, acquisitionGeneration: string): void =>
-    this.adapters().forEach((adapter) => adapter.retireStartup?.(sessionId, acquisitionGeneration))
-
-  awaitStoppedRequestEnd = async (sessionId: string, stoppedAt: number) =>
-    this.liveOwnerOrNull(sessionId)?.awaitStoppedRequestEnd?.(sessionId, stoppedAt)
-
   routePromptCancel: NonNullable<Adapter['routePromptCancel']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.routePromptCancel?.(input)
 
   dismissPrompt: NonNullable<Adapter['dismissPrompt']> = async (input) =>
     this.owner(input.sessionId).dismissPrompt?.(input)
 
-  readCommands: NonNullable<Adapter['readCommands']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.readCommands?.(sessionId)
-
-  atRestCommands: StructuredAgentSessionAtRestCommands = {
-    read: (record) =>
-      this.agents.registration(record.provider)?.adapter.atRestCommands?.read(record),
-    snapshot: (record) =>
-      this.agents.registration(record.provider)?.adapter.atRestCommands?.snapshot?.(record) ?? {
-        commandsPending: false
-      },
-    settled: async (record, budgetMs, independent) => {
-      const source = this.agents.registration(record.provider)?.adapter.atRestCommands
-      return source?.settled ? source.settled(record, budgetMs, independent) : source?.read(record)
-    },
-    onChange: (listener) => {
-      const stops = this.adapters().flatMap((adapter) =>
-        adapter.atRestCommands ? [adapter.atRestCommands.onChange(listener)] : []
-      )
-      return () => stops.forEach((stop) => stop())
-    }
+  answerPrompt: Adapter['answerPrompt'] = async (input) => {
+    const lease = await this.liveSharing(input.sessionId)
+    return this.owner(input.sessionId).answerPrompt({
+      ...input,
+      commit: async () => {
+        lease.assertCurrent()
+        await input.commit()
+        lease.assertCurrent()
+      }
+    })
   }
 
-  answerPrompt: Adapter['answerPrompt'] = (input) => this.owner(input.sessionId).answerPrompt(input)
-
-  setOption: Adapter['setOption'] = (input) => this.owner(input.sessionId).setOption(input)
-
-  canSetOptionWhileIdle: Adapter['canSetOptionWhileIdle'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.canSetOptionWhileIdle?.(input) === true
-  captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
-      kind: 'codex-unavailable'
-    }
-
-  projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
-    this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
-
-  readOptions = (input: { sessionId: string; fence: number }) => {
-    const reader = this.owner(input.sessionId).readOptions
-    if (!reader) {
-      throw new Error(`structured session ${input.sessionId} does not report options`)
-    }
-    return reader(input)
+  setOption: Adapter['setOption'] = async (input) => {
+    const lease = await this.liveSharing(input.sessionId)
+    return this.owner(input.sessionId).setOption({
+      ...input,
+      signal: sharingSignal(lease, input.signal)
+    })
   }
 
   generateText: NonNullable<Adapter['generateText']> = (input) => {
     const { adapter } = this.requireAgent(input)
-    if (!adapter.generateText) {
+    const generateText = adapter.generateText
+    if (!generateText) {
       return Promise.reject(new Error(`${input.agent} cannot run an independent text task`))
     }
-    return adapter.generateText(input)
+    return this.sharing.independent(input, (lease) =>
+      generateText.call(adapter, {
+        ...input,
+        shouldExecute: () => {
+          lease.assertCurrent()
+          return input.shouldExecute?.() ?? true
+        }
+      })
+    )
   }
 
   copyConversation: NonNullable<Adapter['copyConversation']> = (input) => {
     const { adapter } = this.requireAgent(input.identity)
-    if (!adapter.copyConversation) {
+    const copyConversation = adapter.copyConversation
+    if (!copyConversation) {
       return Promise.reject(new Error(`${input.identity.agent} cannot copy a conversation`))
     }
-    return adapter.copyConversation(input)
-  }
-
-  closeSession: NonNullable<Adapter['closeSession']> = (...args) =>
-    this.stopSession(args[0], (adapter) => adapter.closeSession?.(...args))
-
-  forceCloseSession = (sessionId: string): Promise<boolean> =>
-    this.stopSession(sessionId, (adapter) =>
-      (adapter.forceCloseSession ?? adapter.closeSession)?.call(adapter, sessionId)
-    )
-
-  disposeSession: NonNullable<Adapter['disposeSession']> = (...args) =>
-    this.stopSession(args[0], (adapter) =>
-      (adapter.disposeSession ?? adapter.closeSession)?.call(adapter, ...args)
-    )
-
-  private async stopSession(
-    sessionId: string,
-    stop: (adapter: Adapter) => Promise<boolean> | undefined
-  ): Promise<boolean> {
-    const route = this.routes.get(sessionId)
-    if (!route) {
-      // Missing routes prove no stop; claiming success would incorrectly release a durable lease.
-      return false
-    }
-    if (route.state === 'acquiring') {
-      return this.releaseAcquisition({ sessionId })
-    }
-    return stopSessionRoute(route, () => stop(route.registration.adapter))
-  }
-
-  hasOwnedAcquisition = (sessionId: string): boolean => {
-    const route = this.routes.get(sessionId)
-    return (
-      ((route?.state === 'stopped' || route?.state === 'kill-delivered') && !!route.acquisition) ||
-      route?.registration.adapter.hasOwnedAcquisition?.(sessionId) === true
+    return this.sharing.independent(
+      { ...input.identity, accountHome: input.accountHome, record: input.record },
+      (lease) =>
+        copyConversation.call(adapter, { ...input, signal: sharingSignal(lease, input.signal) })
     )
   }
 
-  stoppedAcquisition = (
-    sessionId: string
-  ): StructuredAgentSessionAcquisitionReceipt | undefined => {
-    const route = this.routes.get(sessionId)
-    return route?.state === 'stopped' || route?.state === 'kill-delivered'
-      ? route.acquisition
-      : undefined
+  private liveSharing(sessionId: string) {
+    return this.sharing.live(
+      sessionId,
+      () => this.owner(sessionId).readAiSharingDestination?.(sessionId) ?? Promise.resolve(null)
+    )
   }
 
   async closeAll(): Promise<void> {
@@ -299,6 +273,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     if (this.closePromise) {
       return this.closePromise
     }
+    this.sharing.stop()
     this.closePromise = (async () => {
       try {
         await this.closeAdapters()
@@ -324,41 +299,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
         .get(sessionId)
         ?.registration.adapter.acknowledgeSessionRelease?.(sessionId, acquisition)
       this.routes.delete(sessionId)
+      this.sharing.release(sessionId)
     }
-  }
-
-  private owner(sessionId: string): Adapter {
-    const adapter = this.liveOwnerOrNull(sessionId)
-    if (!adapter) {
-      throw new Error(`no live structured adapter owns ${sessionId}`)
-    }
-    return adapter
-  }
-
-  private capabilityOwner(sessionId: string, agent?: string): StructuredAgentRegistration | null {
-    const route = this.routes.get(sessionId)
-    if (route?.state === 'live') {
-      return route.registration
-    }
-    return agent ? this.agents.registration(agent) : null
-  }
-
-  private liveOwnerOrNull(sessionId: string): Adapter | null {
-    const route = this.routes.get(sessionId)
-    return route?.state === 'live' ? route.registration.adapter : null
-  }
-
-  private requireAgent(
-    identity: Pick<AgentSessionJournalIdentity, 'agent'>
-  ): StructuredAgentRegistration {
-    const registration = this.agents.registration(identity.agent)
-    if (!registration) {
-      throw new Error(`structured sessions do not support ${identity.agent}`)
-    }
-    return registration
-  }
-
-  private adapters(): Adapter[] {
-    return this.agents.registrations().map((registration) => registration.adapter)
   }
 }

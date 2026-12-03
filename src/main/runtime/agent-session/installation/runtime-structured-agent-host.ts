@@ -22,16 +22,53 @@ import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
   hostShellEnvironment,
-  hostShellEnvironmentRevision
+  hostShellEnvironmentRevision,
+  resolveHostAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
 import { usageLimitAccountSources } from './usage-limit-account-usage'
 import type { CodexStructuredDynamicToolsForSession } from '../../../codex/structured/tools/codex-structured-dynamic-tool'
+import type { PegolottiAiSharingScope } from '../../../../shared/pegolotti-ai-sharing'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import {
+  runtimePegolottiAiSharingPolicy,
+  resolveRuntimePegolottiAiSharingContext
+} from './runtime-pegolotti-ai-sharing'
+import { isStructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
+  abstract openAgentSessionRecordStore(): Promise<AgentSessionRecordStore>
   protected codexDynamicToolForSession?: CodexStructuredDynamicToolsForSession
 
   configureCodexDynamicToolResolver(resolve: CodexStructuredDynamicToolsForSession): void {
     this.codexDynamicToolForSession = resolve
+  }
+
+  protected pegolottiAiSharingPolicy() {
+    return runtimePegolottiAiSharingPolicy(this.requireStore())
+  }
+
+  async pegolottiAiSharingContext(scope: PegolottiAiSharingScope) {
+    return resolveRuntimePegolottiAiSharingContext(scope, {
+      store: this.requireStore(),
+      readRecord: async (id) => (await this.openAgentSessionRecordStore()).getRecord(id),
+      resolveEnvironment: async (agent) =>
+        overlayEnvironmentVariables(
+          await resolveHostAgentBaseEnvironment(this.requireStore().getSettings()),
+          this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings()),
+          process.platform
+        ),
+      resolveAccountHome: async (agent) => {
+        if (!isStructuredAgentId(agent)) {
+          throw new Error('pegolotti_ai_sharing_unknown_agent')
+        }
+        return this.resolveStructuredAgentAccountHome(agent)
+      },
+      resolveLaunchAccountHome: (record) =>
+        this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
+      resolveWorkspacePath: async (workspaceId) =>
+        (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path
+    })
   }
 
   /** Apply the host-owning desktop's account overlay to configured agent environment. */

@@ -9,7 +9,7 @@ import { AutomationEditorPromptEditor } from './AutomationEditorPromptEditor'
 import type { AutomationTemplate } from './automation-templates'
 import { pegolottiSupplierName } from '../../../../../shared/pegolotti'
 import { supplierPortalBusyLabel } from '@/components/pegolotti/pegolotti-portal-busy-copy'
-import type { useAutomationSupplierConnection } from './use-automation-supplier-connection'
+import type { usePegolottiSupplierConnection } from '@/components/pegolotti/use-pegolotti-supplier-connection'
 import { Field } from '../automation-page-parts'
 import {
   Select,
@@ -24,7 +24,7 @@ type AutomationEditorPromptSectionProps = {
   isPegolotti?: boolean
   allowChangeAction?: boolean
   templates: readonly AutomationTemplate[]
-  supplierConnection?: ReturnType<typeof useAutomationSupplierConnection>
+  supplierConnection?: ReturnType<typeof usePegolottiSupplierConnection>
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
   onDismiss: () => void
 }

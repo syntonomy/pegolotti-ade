@@ -10,7 +10,7 @@ import type {
   ArtifactWriteRequest
 } from '../../shared/artifacts/artifacts'
 import { assertArtifactSharingAllowed } from '../../shared/artifacts/artifact-sharing-gate'
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { readActiveOrcaProfileSnapshot } from '../orca-profiles/profile-index-store'
 import {
   CLOUD_SHARING_UNCONFIGURED,
   getCloudSharingService
@@ -219,7 +219,7 @@ export class ArtifactCloudService {
     operation: (token: string, apiUrl: string, auth: ArtifactAuthContext) => Promise<T>,
     allowManageOnly = false
   ): Promise<ArtifactCloudOperation<T>> {
-    const active = ensureActiveOrcaProfile(this.userDataPath)
+    const active = await readActiveOrcaProfileSnapshot(this.userDataPath)
     prepareArtifactCloudUse(active.profile, this.userDataPath)
     // Outlives the 401 re-run below, so the whole operation gets one rate-limit wait.
     const rateLimitAllowance = createArtifactRateLimitAllowance()

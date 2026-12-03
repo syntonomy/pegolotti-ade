@@ -43,7 +43,7 @@ import { AutomationEditorPromptSection } from './AutomationEditorPromptSection'
 import { AutomationEditorSettingsSidebar } from './AutomationEditorSettingsSidebar'
 import { getAutomationTemplates, type AutomationTemplate } from './automation-templates'
 import { usePegolottiSupplierDirectory } from '@/components/pegolotti/use-pegolotti-supplier-directory'
-import { useAutomationSupplierConnection } from './use-automation-supplier-connection'
+import { usePegolottiSupplierConnection } from '@/components/pegolotti/use-pegolotti-supplier-connection'
 
 export const AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS =
   'border-input bg-input/30 shadow-xs hover:bg-accent/60 dark:bg-input/30 dark:hover:bg-input/50'
@@ -164,7 +164,7 @@ export function AutomationEditorDialog({
   )
   const templates = getAutomationTemplates(isPegolotti, suppliers)
   const simpleMode = isPegolotti && settings?.pegolottiExpertMode !== true
-  const supplierConnection = useAutomationSupplierConnection(
+  const supplierConnection = usePegolottiSupplierConnection(
     open && supplierAction ? draft.action?.supplierId : undefined
   )
   const selectedDestination = isCreateMode ? createDestination : editDestination
