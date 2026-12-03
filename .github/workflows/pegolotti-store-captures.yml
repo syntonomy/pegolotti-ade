@@ -55,6 +55,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Capture the real Windows renderer with fictional data
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $root = (Get-Location).Path

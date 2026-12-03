@@ -16,32 +16,17 @@ import {
   scheduleBootstrapCleanup
 } from './store-publication-sandbox-files.mjs'
 
+import {
+  awaitPublicationCapturePhase,
+  closePublicationApplication
+} from './store-publication-capture-phases.mjs'
+
 const execute = promisify(execFile)
 const markerName = '.pegolotti-publication-owner.json'
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 function requestFor(spec, operation, input = {}) {
   return { root: spec.profilePath, sourceCommit: spec.sourceCommit, operation, ...input }
-}
-
-async function closeBootstrap(application) {
-  const child = application.process()
-  try {
-    await application.close()
-  } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !/^(?:electronApplication\.(?:evaluate|close): )?Resulting promise was garbage collected\.$/.test(
-        error.message
-      ) ||
-      child.exitCode !== 0 ||
-      child.signalCode !== null
-    ) {
-      throw error
-    }
-  }
-  assert.equal(child.exitCode, 0, 'The sandbox bootstrap did not exit normally')
-  assert.equal(child.signalCode, null, 'The sandbox bootstrap exited on a signal')
 }
 
 async function withSandboxBootstrap(spec, operation) {
@@ -75,7 +60,11 @@ async function withSandboxBootstrap(spec, operation) {
   try {
     const page = await application.firstWindow()
     await page.waitForFunction(() => Boolean(window.api?.app?.awaitFirstWindowStartupServices))
-    await page.evaluate(() => window.api.app.awaitFirstWindowStartupServices())
+    await awaitPublicationCapturePhase(
+      'sandbox-startup-services',
+      () => page.evaluate(() => window.api.app.awaitFirstWindowStartupServices()),
+      30000
+    )
     stage = 'runtime-proof'
     await inspectPublicationRuntime(application, spec, owner)
     stage = 'claim-bootstrap'
@@ -98,7 +87,7 @@ async function withSandboxBootstrap(spec, operation) {
         await application.evaluate(scheduleBootstrapCleanup, owner)
       }
     } finally {
-      await closeBootstrap(application)
+      await closePublicationApplication(application)
     }
     if (owned) {
       const deadline = Date.now() + 20000

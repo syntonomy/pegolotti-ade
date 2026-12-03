@@ -11,6 +11,11 @@ import {
   readCaptureSpec
 } from './store-publication-runtime.mjs'
 import { capturePublicationScenes } from './store-publication-scenes.mjs'
+import {
+  createPublicationCapturePhases,
+  closePublicationApplication,
+  awaitPublicationCapturePhase
+} from './store-publication-capture-phases.mjs'
 import { qualifyPublicationCsv, seedPublicationBusiness } from './seed-store-publication.mjs'
 import {
   publicationSandboxSeed,
@@ -42,184 +47,282 @@ export async function captureStorePublication(spec) {
   }
   await mkdir(spec.outputDirectory, { recursive: true, mode: 0o700 })
   const reportPath = join(spec.outputDirectory, `${platform}-capture-manifest.json`)
+  const phases = createPublicationCapturePhases(report, reportPath)
   for (const locale of spec.locales) {
-    const ownership = await ownPublicationProfile(spec, locale)
-    const directory = join(spec.outputDirectory, platform, locale)
-    await mkdir(directory, { recursive: true, mode: 0o700 })
     const run = {
       locale,
-      profilePath: ownership.profilePath,
       checks: {},
       applicationLaunches: 0,
       sandboxBootstrapLaunches: spec.channel === 'mac-app-store' ? 1 : 0
     }
     report.runs.push(run)
-    let application
-    let page
+    const step = (name, operation, timeoutMs = 45000) =>
+      phases.run(name, operation, { timeoutMs, locale, launch: run.applicationLaunches })
+    const directory = join(spec.outputDirectory, platform, locale)
+    let ownership, application, page, failure
+    let closeAttempted = false
     const rendererErrors = []
+    const close = async (name) => {
+      closeAttempted = true
+      await step(name, () => closePublicationApplication(application), 65000)
+      application = undefined
+    }
     try {
+      ownership = await step('own-profile', () => ownPublicationProfile(spec, locale), 120000)
+      run.profilePath = ownership.profilePath
+      await mkdir(directory, { recursive: true, mode: 0o700 })
       const start = async () => {
         run.applicationLaunches += 1
-        application = await _electron.launch(publicationLaunchOptions(spec, ownership))
-        page = await application.firstWindow()
+        application = await step(
+          'launch',
+          () => _electron.launch(publicationLaunchOptions(spec, ownership)),
+          65000
+        )
+        closeAttempted = false
+        page = await step('first-window', () => application.firstWindow({ timeout: 30000 }), 35000)
         page.setDefaultTimeout(30000)
         page.on('pageerror', (error) => rendererErrors.push(error.message))
-        await page.waitForFunction(() => Boolean(window.api?.pegolotti?.snapshot))
-        await page.evaluate(() => window.api.app.awaitFirstWindowStartupServices())
-        run.runtime = await inspectPublicationRuntime(application, spec, ownership)
-        const preferences = {
-          uiLanguage: locale === 'fr-FR' ? 'fr' : 'en',
-          theme: spec.theme
-        }
-        await page.evaluate(async (preferences) => {
-          const current = await window.api.settings.get()
-          if (
-            current.uiLanguage !== preferences.uiLanguage ||
-            current.theme !== preferences.theme
-          ) {
-            await window.api.settings.set(preferences)
-          }
-        }, preferences)
-        await page.waitForFunction(
-          async (uiLanguage) => (await window.api.settings.get()).uiLanguage === uiLanguage,
-          locale === 'fr-FR' ? 'fr' : 'en'
+        await step(
+          'renderer-api-ready',
+          () => page.waitForFunction(() => Boolean(window.api?.pegolotti?.snapshot)),
+          35000
         )
-        const cdp = await page.context().newCDPSession(page)
-        const viewport =
-          platform === 'macos'
-            ? { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false }
-            : { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false }
-        await cdp.send('Emulation.setDeviceMetricsOverride', viewport)
-        await page.waitForFunction(
+        await step(
+          'startup-services',
+          () => page.evaluate(() => window.api.app.awaitFirstWindowStartupServices()),
+          30000
+        )
+        run.runtime = await step(
+          'runtime-provenance',
+          () => inspectPublicationRuntime(application, spec, ownership),
+          60000
+        )
+        const preferences = { uiLanguage: locale === 'fr-FR' ? 'fr' : 'en', theme: spec.theme }
+        await step(
+          'preferences',
           () =>
-            window.api.pegolotti
-              .commercialExtensions()
-              .then(
-                (modules) =>
-                  ['stocks', 'recipes', 'pos'].every((id) =>
-                    modules.some((module) => module.id === id && module.status === 'active')
-                  ) && modules.every((module) => module.status === 'active')
-              ),
-          null
+            page.evaluate(async (preferences) => {
+              const current = await window.api.settings.get()
+              if (
+                current.uiLanguage !== preferences.uiLanguage ||
+                current.theme !== preferences.theme
+              ) {
+                await window.api.settings.set(preferences)
+              }
+            }, preferences),
+          30000
         )
-        await page.waitForFunction(async () => {
-          const { activeProfileId: profileId } = await window.api.orcaProfiles.list()
-          try {
-            const recipes = await window.api.pegolotti.recipeArchive.recipes({
-              profileId,
-              limit: 1
-            })
-            return recipes.status === 'historical'
-          } catch (error) {
-            if (String(error).includes('Activez cette extension')) {
-              return false
-            }
-            throw error
-          }
-        })
+        await step(
+          'language-ready',
+          () =>
+            page.waitForFunction(
+              async (uiLanguage) => (await window.api.settings.get()).uiLanguage === uiLanguage,
+              preferences.uiLanguage
+            ),
+          35000
+        )
+        await step(
+          'viewport',
+          async () => {
+            const cdp = await page.context().newCDPSession(page)
+            await cdp.send(
+              'Emulation.setDeviceMetricsOverride',
+              platform === 'macos'
+                ? { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false }
+                : { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false }
+            )
+          },
+          15000
+        )
+        await step(
+          'extensions-ready',
+          () =>
+            page.waitForFunction(() =>
+              window.api.pegolotti
+                .commercialExtensions()
+                .then(
+                  (modules) =>
+                    ['stocks', 'recipes', 'pos'].every((id) =>
+                      modules.some((module) => module.id === id && module.status === 'active')
+                    ) && modules.every((module) => module.status === 'active')
+                )
+            ),
+          35000
+        )
+        await step(
+          'recipe-api-ready',
+          () =>
+            page.waitForFunction(async () => {
+              const { activeProfileId: profileId } = await window.api.orcaProfiles.list()
+              try {
+                return (
+                  (await window.api.pegolotti.recipeArchive.recipes({ profileId, limit: 1 }))
+                    .status === 'historical'
+                )
+              } catch (error) {
+                if (String(error).includes('Activez cette extension')) {
+                  return false
+                }
+                throw error
+              }
+            }),
+          35000
+        )
       }
       await start()
       if (spec.mode !== 'capture-owned') {
-        await application.close()
-        application = undefined
+        await close('preparation-close')
         await start()
       }
-      const readiness = await page.evaluate(() => window.api.pegolotti.codexReadiness())
+      const readiness = await step(
+        'codex-readiness',
+        () => page.evaluate(() => window.api.pegolotti.codexReadiness()),
+        30000
+      )
       if (spec.mode !== 'capture-owned') {
         assert.equal(
           readiness.account,
           'not_signed_in',
           'A fresh profile must not reuse a Codex account'
         )
-        run.seed = await seedPublicationBusiness(page, locale, spec.recipeImportFile)
+        run.seed = await step(
+          'business-seed',
+          () => seedPublicationBusiness(page, locale, spec.recipeImportFile),
+          90000
+        )
         if (spec.channel === 'mac-app-store') {
-          await publicationSandboxSeed(application, spec, ownership, run.seed)
-          await application.close()
-          application = undefined
+          await step(
+            'write-seed',
+            () => publicationSandboxSeed(application, spec, ownership, run.seed),
+            30000
+          )
+          await close('seed-close')
           run.sandboxBootstrapLaunches += 1
-          run.supplierSeed = await seedSandboxPublicationSupplier(spec, ownership)
+          run.supplierSeed = await step(
+            'supplier-seed-transfer',
+            () => seedSandboxPublicationSupplier(spec, ownership),
+            240000
+          )
           if (spec.mode !== 'seed-only') {
             await start()
           }
         } else {
-          await writeFile(
-            join(ownership.profilePath, 'publication-seed.json'),
-            JSON.stringify(run.seed),
-            { flag: 'wx', mode: 0o600 }
+          await step('write-seed', () =>
+            writeFile(
+              join(ownership.profilePath, 'publication-seed.json'),
+              JSON.stringify(run.seed),
+              { flag: 'wx', mode: 0o600 }
+            )
           )
         }
       } else {
-        run.seed =
-          spec.channel === 'mac-app-store'
-            ? await publicationSandboxSeed(application, spec, ownership)
-            : JSON.parse(
-                await readFile(join(ownership.profilePath, 'publication-seed.json'), 'utf8')
-              )
+        run.seed = await step(
+          'read-seed',
+          () =>
+            spec.channel === 'mac-app-store'
+              ? publicationSandboxSeed(application, spec, ownership)
+              : readFile(join(ownership.profilePath, 'publication-seed.json'), 'utf8').then(
+                  JSON.parse
+                ),
+          30000
+        )
       }
       if (spec.mode === 'seed-only') {
         run.status =
           spec.channel === 'mac-app-store'
             ? 'seeded-app-closed-after-offline-supplier-import'
             : 'seeded-app-closed-before-offline-supplier-import'
-        continue
+      } else {
+        const result = await step(
+          'capture-scenes',
+          () => capturePublicationScenes(application, page, spec, locale, directory),
+          120000
+        )
+        report.screenshots[`${platform}/${locale}`] = result.assets
+        run.pending = result.pending
+        run.supplemental = result.supplemental
+        run.businessCounts = Object.fromEntries(
+          ['factures', 'catalogue', 'magasin', 'stocks', 'recettes'].map((key) => [
+            key,
+            result.facts[key].length
+          ])
+        )
+        const csv = await step(
+          'csv-generation',
+          () => qualifyPublicationCsv(page, run.seed.profileId),
+          30000
+        )
+        await writeFile(join(directory, 'sandbox-report.csv'), csv.csv, { mode: 0o600 })
+        run.checks.csv = { status: 'generated', scope: csv.scope, ticketCount: csv.ticketCount }
+        run.checks.recipePdfStaging = run.seed.recipeImport ?? {
+          status: 'not-run',
+          reason: 'No fictional one-page PDF was supplied'
+        }
+        run.checks.rendererErrors = rendererErrors
+        assert.deepEqual(rendererErrors, [], 'The renderer reported an uncaught error')
+        await step('final-hidden-check', () => assertPublicationHidden(application), 30000)
+        run.status = 'captured-unreviewed'
       }
-      const result = await capturePublicationScenes(application, page, spec, locale, directory)
-      report.screenshots[`${platform}/${locale}`] = result.assets
-      run.pending = result.pending
-      run.supplemental = result.supplemental
-      run.businessCounts = Object.fromEntries(
-        ['factures', 'catalogue', 'magasin', 'stocks', 'recettes'].map((key) => [
-          key,
-          result.facts[key].length
-        ])
-      )
-      const csv = await qualifyPublicationCsv(page, run.seed.profileId)
-      await writeFile(join(directory, 'sandbox-report.csv'), csv.csv, { mode: 0o600 })
-      run.checks.csv = { status: 'generated', scope: csv.scope, ticketCount: csv.ticketCount }
-      run.checks.recipePdfStaging = run.seed.recipeImport ?? {
-        status: 'not-run',
-        reason: 'No fictional one-page PDF was supplied'
-      }
-      run.checks.rendererErrors = rendererErrors
-      assert.deepEqual(rendererErrors, [], 'The renderer reported an uncaught error')
-      await assertPublicationHidden(application)
-      run.status = 'captured-unreviewed'
     } catch (error) {
+      failure = error
       run.status = 'failed'
       run.error = error instanceof Error ? error.message : String(error)
-      if (page && !page.isClosed()) {
-        const diagnosticDirectory = join(spec.outputDirectory, 'diagnostics', locale)
-        await mkdir(diagnosticDirectory, { recursive: true, mode: 0o700 })
-        const snapshotPath = join(diagnosticDirectory, 'failed-surface.json')
-        const screenshotPath = join(diagnosticDirectory, 'failed-surface.png')
-        const diagnostic = await page
-          .evaluate(async () => ({
-            alerts: [...document.querySelectorAll('[role="alert"]')].map(
-              (element) => element.textContent
-            ),
-            headings: [...document.querySelectorAll('main h1')].map(
-              (element) => element.textContent
-            ),
-            snapshot: await window.api.pegolotti.snapshot()
-          }))
-          .catch((failure) => ({ unavailable: String(failure) }))
-        await writeFile(snapshotPath, JSON.stringify(diagnostic, null, 2), { mode: 0o600 })
-        await assertPublicationHidden(application)
-        await writeFile(
-          screenshotPath,
-          await page.screenshot({ fullPage: false, animations: 'disabled' }),
-          { mode: 0o600 }
-        )
-        run.diagnostics = { snapshotPath, screenshotPath }
+      report.status = 'failed'
+      await phases.persist()
+      if (page && !page.isClosed() && !closeAttempted) {
+        try {
+          run.diagnostics = await step(
+            'failure-diagnostics',
+            async () => {
+              const diagnosticDirectory = join(spec.outputDirectory, 'diagnostics', locale)
+              await mkdir(diagnosticDirectory, { recursive: true, mode: 0o700 })
+              const snapshotPath = join(diagnosticDirectory, 'failed-surface.json')
+              const screenshotPath = join(diagnosticDirectory, 'failed-surface.png')
+              const diagnostic = await page.evaluate(async () => ({
+                alerts: [...document.querySelectorAll('[role="alert"]')].map(
+                  (element) => element.textContent
+                ),
+                headings: [...document.querySelectorAll('main h1')].map(
+                  (element) => element.textContent
+                ),
+                snapshot: await window.api.pegolotti.snapshot()
+              }))
+              await writeFile(snapshotPath, JSON.stringify(diagnostic, null, 2), { mode: 0o600 })
+              await assertPublicationHidden(application)
+              await writeFile(
+                screenshotPath,
+                await page.screenshot({ fullPage: false, animations: 'disabled' }),
+                { mode: 0o600 }
+              )
+              return { snapshotPath, screenshotPath }
+            },
+            30000
+          )
+        } catch (diagnosticError) {
+          run.diagnosticError =
+            diagnosticError instanceof Error ? diagnosticError.message : String(diagnosticError)
+        }
       }
-      throw error
     } finally {
-      if (application) {
-        await application.close()
+      await phases.persist()
+      if (application && !closeAttempted) {
+        try {
+          await close('final-close')
+        } catch (closeError) {
+          failure ??= closeError
+          run.closeError = closeError instanceof Error ? closeError.message : String(closeError)
+          run.status = 'failed'
+          report.status = 'failed'
+        }
       }
-      await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
+      await phases.persist()
+    }
+    if (failure) {
+      throw failure
     }
   }
+  report.completedAt = new Date().toISOString()
+  await phases.persist()
   return { reportPath, report }
 }
 
@@ -229,7 +332,18 @@ async function main() {
     return
   }
   assert(process.argv.length === 3 && process.argv[2].startsWith('--spec='))
-  const spec = await readCaptureSpec(resolve(process.argv[2].slice('--spec='.length)))
+  console.log(
+    JSON.stringify({
+      event: 'pegolotti-store-capture-phase',
+      name: 'read-capture-spec',
+      status: 'pending'
+    })
+  )
+  const spec = await awaitPublicationCapturePhase(
+    'read-capture-spec',
+    () => readCaptureSpec(resolve(process.argv[2].slice('--spec='.length))),
+    60000
+  )
   const { reportPath, report } = await captureStorePublication(spec)
   console.log(
     JSON.stringify({
