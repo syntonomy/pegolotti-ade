@@ -1,0 +1,16 @@
+"NSAppleEventsUsageDescription" = "Pegolotti ADE automates apps only for actions you request and authorize.";
+"NSBluetoothAlwaysUsageDescription" = "Pegolotti ADE accesses Bluetooth devices when you request an action and authorize access.";
+"NSBluetoothPeripheralUsageDescription" = "Pegolotti ADE accesses Bluetooth devices when you request an action and authorize access.";
+"NSCalendarsUsageDescription" = "Pegolotti ADE accesses your calendars only for actions you request and authorize.";
+"NSCalendarsFullAccessUsageDescription" = "Pegolotti ADE accesses your calendars only for actions you request and authorize.";
+"NSCameraUsageDescription" = "Pegolotti ADE uses the camera when you activate it for an action and authorize access.";
+"NSContactsUsageDescription" = "Pegolotti ADE accesses your contacts only for actions you request and authorize.";
+"NSLocationUsageDescription" = "Pegolotti ADE uses your location only for actions you request and authorize.";
+"NSLocalNetworkUsageDescription" = "Pegolotti ADE accesses the local network to use services you choose and authorize.";
+"NSMicrophoneUsageDescription" = "Pegolotti ADE uses the microphone when you activate a voice feature and authorize access.";
+"NSRemindersUsageDescription" = "Pegolotti ADE accesses your reminders only for actions you request and authorize.";
+"NSRemindersFullAccessUsageDescription" = "Pegolotti ADE accesses your reminders only for actions you request and authorize.";
+"NSAudioCaptureUsageDescription" = "Pegolotti ADE captures Mac audio when you start an audio capture and authorize access.";
+"NSDesktopFolderUsageDescription" = "Pegolotti ADE accesses files in your Desktop folder when you select them or authorize an action on those files.";
+"NSDocumentsFolderUsageDescription" = "Pegolotti ADE accesses files in your Documents folder when you select them or authorize an action on those files.";
+"NSDownloadsFolderUsageDescription" = "Pegolotti ADE accesses files in your Downloads folder when you select them or authorize an action on those files.";

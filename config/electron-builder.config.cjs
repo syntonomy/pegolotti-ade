@@ -748,13 +748,21 @@ module.exports = {
       '/Contents/Resources/agent-browser-darwin-[^/]+$',
       ...macTerminalHostSignIgnore
     ],
-    extendInfo: macUsageDescriptions,
+    extendInfo: {
+      ...macUsageDescriptions,
+      CFBundleDevelopmentRegion: 'fr',
+      CFBundleLocalizations: ['fr', 'en']
+    },
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
     hardenedRuntime: isMacRelease,
     // Dev notarization preserves TCC identifier/team identity across cdhash changes; unticketed hourly updates otherwise lose folder grants with EPERM and no prompt.
     notarize: isMacRelease,
     extraResources: [
       ...commonExtraResources,
+      ...['fr', 'en'].map((language) => ({
+        from: `resources/build/macos-localizations/${language}.lproj/InfoPlist.strings`,
+        to: `${language}.lproj/InfoPlist.strings`
+      })),
       ...createPackagedRuntimeNodeModuleResources('darwin'),
       {
         from: 'resources/darwin/bin/orca',
