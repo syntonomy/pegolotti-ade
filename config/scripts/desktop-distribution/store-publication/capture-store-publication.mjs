@@ -99,7 +99,8 @@ export async function captureStorePublication(spec) {
         name,
         async () => {
           try {
-            await closePublicationApplication(application)
+            const closeApplication = () => closePublicationApplication(application)
+            await (observer ? observer.watchClose(closeApplication) : closeApplication())
           } catch (error) {
             await observer?.closed(error)
             throw error

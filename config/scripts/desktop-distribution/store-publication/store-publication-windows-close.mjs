@@ -2,7 +2,127 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { appendFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { awaitPublicationCapturePhase } from './store-publication-capture-phases.mjs'
+
+function hasNormalWindowsCloseProof(child, diagnostics) {
+  if (
+    diagnostics.droppedEvents > 0 ||
+    diagnostics.journalWriteFailed ||
+    child.exitCode !== 0 ||
+    child.signalCode !== null
+  ) {
+    return false
+  }
+  const last = (name) => diagnostics.events.findLastIndex((event) => event.lifecycleEvent === name)
+  const before = last('before-quit')
+  const will = last('will-quit')
+  const quit = last('quit')
+  const jsExit = last('process-exit')
+  return (
+    before !== -1 &&
+    will > before &&
+    quit > will &&
+    jsExit > will &&
+    diagnostics.events[before].defaultPrevented === false &&
+    diagnostics.events[will].defaultPrevented === false &&
+    diagnostics.events[quit].defaultPrevented === false &&
+    diagnostics.events[quit].exitCode === 0 &&
+    diagnostics.events[jsExit].exitCode === 0
+  )
+}
+
+function readMainPidPresence(pid) {
+  try {
+    process.kill(pid, 0)
+    return 'present'
+  } catch (error) {
+    return error?.code === 'ESRCH' ? 'absent' : 'unknown'
+  }
+}
+
+function createWindowsCloseStreamRelease(child, diagnostics, record, flush, launcherClose) {
+  const stopped = new AbortController()
+  const failed = Promise.withResolvers()
+  let watching = false
+  let attempted = false
+  const isCurrent = () =>
+    !stopped.signal.aborted && watching && hasNormalWindowsCloseProof(child, diagnostics)
+  const release = async () => {
+    const deadline = performance.now() + 1000
+    let absent = false
+    while (performance.now() < deadline && isCurrent()) {
+      const state = readMainPidPresence(diagnostics.mainPid)
+      diagnostics.pidLiveness = state
+      record({ kind: 'main-pid-probe', mainPid: diagnostics.mainPid, state, signal: 0 })
+      if (state === 'unknown') {
+        return
+      }
+      if (state === 'absent' && absent) {
+        await awaitPublicationCapturePhase('windows-close-proof-journal', flush, 1000)
+        if (!isCurrent()) {
+          return
+        }
+        const confirmed = readMainPidPresence(diagnostics.mainPid)
+        diagnostics.pidLiveness = confirmed
+        record({ kind: 'main-pid-corroborated', mainPid: diagnostics.mainPid, state: confirmed })
+        if (confirmed !== 'absent') {
+          return
+        }
+        const streams = child.stdio.flatMap((stream, fd) =>
+          stream && !stream.destroyed && typeof stream.destroy === 'function'
+            ? [{ stream, fd }]
+            : []
+        )
+        record({ kind: 'parent-stream-release-proof', fds: streams.map(({ fd }) => fd) })
+        await awaitPublicationCapturePhase('windows-close-release-journal', flush, 1000)
+        if (!isCurrent()) {
+          return
+        }
+        for (const { stream, fd } of streams) {
+          if (!stream.destroyed) {
+            stream.destroy()
+            record({ kind: 'parent-stream-destroyed', fd })
+          }
+        }
+        const { code, signal } = await awaitPublicationCapturePhase(
+          'windows-launcher-close-after-stream-release',
+          () => launcherClose,
+          1500
+        )
+        assert.equal(code, 0, 'The released Windows launcher did not close normally')
+        assert.equal(signal, null, 'The released Windows launcher closed on a signal')
+        return
+      }
+      absent = state === 'absent'
+      await wait(50, undefined, { signal: stopped.signal })
+    }
+  }
+  return {
+    consider() {
+      if (attempted || !isCurrent()) {
+        return
+      }
+      attempted = true
+      void release().catch((error) => {
+        if (!stopped.signal.aborted) {
+          record({ kind: 'parent-stream-release-failed' })
+          failed.reject(error)
+        }
+      })
+    },
+    async watch(close) {
+      watching = true
+      try {
+        this.consider()
+        return await Promise.race([Promise.resolve().then(close), failed.promise])
+      } finally {
+        watching = false
+        stopped.abort()
+      }
+    }
+  }
+}
 
 export function observesPublicationWindowsClose(spec, owner) {
   return (
@@ -34,6 +154,7 @@ export async function observePublicationWindowsClose(application, spec, owner, l
   }
   await writeFile(journalPath, '', { flag: 'wx', mode: 0o600 })
   let writing = Promise.resolve()
+  let recovery
   const record = (event) => {
     if (diagnostics.events.length === 64) {
       diagnostics.droppedEvents += 1
@@ -53,7 +174,16 @@ export async function observePublicationWindowsClose(application, spec, owner, l
       .catch(() => {
         diagnostics.journalWriteFailed = true
       })
+    recovery?.consider()
   }
+  const launcherClose = Promise.withResolvers()
+  recovery = createWindowsCloseStreamRelease(
+    child,
+    diagnostics,
+    record,
+    () => writing,
+    launcherClose.promise
+  )
   const readMarker = (line) => {
     if (!line.startsWith(prefix)) {
       return
@@ -111,6 +241,7 @@ export async function observePublicationWindowsClose(application, spec, owner, l
   )
   child.once('close', (code, signal) => {
     record({ kind: 'launcher-close', pid: child.pid, exitCode: code, signalCode: signal })
+    launcherClose.resolve({ code, signal })
     for (const release of releaseStreams) {
       release()
     }
@@ -153,6 +284,7 @@ export async function observePublicationWindowsClose(application, spec, owner, l
   })
   return {
     diagnostics,
+    watchClose: (close) => recovery.watch(close),
     async closed(error) {
       record({
         kind: error ? 'close-failed' : 'close-returned',
