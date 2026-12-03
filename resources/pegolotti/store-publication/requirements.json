@@ -81,6 +81,12 @@
       "keywordWordsTotal": 21
     },
     "firstSubmissionWhatsNew": null,
+    "additionalLicenseTerms": {
+      "required": false,
+      "maximumCharacters": 10000,
+      "source": "microsoft_keywords",
+      "note": "Le champ peut rester vide si les conditions standard Microsoft sont retenues. Un texte ou une URL de conditions supplémentaires peut être fourni ; aucun choix de l’éditeur n’est déduit."
+    },
     "identity": "Réserver la fiche puis recopier les valeurs exactes de Product identity. Ne pas substituer un identifiant Apple ou un nom d’exemple.",
     "ai": "Politique 11.16 : mention IA générative en métadonnées et Partner Center, contenu conforme et moyen de signalement au développeur.",
     "privacy": "Politique 10.5 : URL de confidentialité pour application bureau et autorisation explicite des partages de données personnelles ; retrait de permission.",

@@ -25,7 +25,9 @@ Les allégations sont limitées aux fonctions présentes dans les sources : fact
 
 Copier `private-overlay.template.json` vers `.build/pegolotti-store-publication.noindex/private-overlay.json` et remplir cette copie uniquement. Le modèle versionné conserve les valeurs inconnues à `null`. Les données de revue ne doivent pas entrer dans le paquet distribué.
 
-`fieldValues` reçoit les réponses par identifiant de `requiredFields`. Les coordonnées de revue et les décisions éditoriales sont privées. Pour `review_demo_access`, noter seulement que l’accès autorisé et pérenne a été fourni directement dans les champs privés du Store ; ne pas conserver les mots de passe dans l’overlay. Les certificats, clés API, jetons et justificatifs d’identité restent dans leurs systèmes d’accès habituels.
+`fieldValues` reçoit les réponses par identifiant de `requiredFields` ou `optionalFields`. Les coordonnées de revue et les décisions éditoriales sont privées. Pour `review_demo_access`, noter seulement que l’accès autorisé et pérenne a été fourni directement dans les champs privés du Store ; ne pas conserver les mots de passe dans l’overlay. Les certificats, clés API, jetons et justificatifs d’identité restent dans leurs systèmes d’accès habituels.
+
+Le champ `microsoft_license_terms` est facultatif. Il peut rester vide si les conditions standard Microsoft sont retenues, ou contenir un texte personnalisé ou son URL. Son absence ne bloque pas la validation ; aucun choix juridique n’est confirmé par le dossier. Les licences et notices tierces restent à conserver. [Conditions supplémentaires Microsoft](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-additional-information#additional-license-terms).
 
 `release` identifie la version exacte, le commit source et le commit pour lequel les textes ont été revus. `packages` contient le chemin privé, le SHA-256, l’architecture et le canal du paquet effectivement qualifié. Une nouvelle compilation doit renouveler ces références.
 

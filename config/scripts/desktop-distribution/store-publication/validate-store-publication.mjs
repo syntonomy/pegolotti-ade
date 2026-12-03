@@ -151,7 +151,7 @@ async function main() {
   }
   check(manifest.schemaVersion === 1 && requirements.schemaVersion === 1, 'publication.schema')
   check(screenshots.schemaVersion === 1 && privacy.schemaVersion === 1, 'assets.schema')
-  for (const field of manifest.requiredFields) {
+  for (const field of [...manifest.requiredFields, ...(manifest.optionalFields ?? [])]) {
     check(field.value === null, `public-field.${field.id}.must-stay-null`)
   }
   for (const path of manifest.claimsSourceFiles) {

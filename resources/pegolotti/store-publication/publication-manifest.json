@@ -188,18 +188,22 @@
       "question": "Confirmez-vous aussi un tarif gratuit pour la fiche Microsoft Store ? La gratuité Apple est déjà connue."
     },
     {
-      "id": "microsoft_license_terms",
-      "channels": ["microsoft"],
-      "kind": "publisher_answer",
-      "value": null,
-      "question": "Quels termes applicables à Pegolotti l’éditeur retient-il pour la fiche Microsoft, après conservation des licences amont et des composants ?"
-    },
-    {
       "id": "microsoft_capabilities_approval",
       "channels": ["microsoft"],
       "kind": "store_decision",
       "value": null,
       "question": "Microsoft a-t-il accepté les capacités restreintes du manifeste final, notamment runFullTrust, sur la base de leur justification ?"
+    }
+  ],
+  "optionalFields": [
+    {
+      "id": "microsoft_license_terms",
+      "channels": ["microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Des conditions supplémentaires doivent-elles être ajoutées à la fiche Microsoft, en conservant les licences amont et des composants ?",
+      "note": "Champ facultatif : laisser vide si les conditions standard Microsoft sont retenues. Aucun choix de l’éditeur n’est confirmé ici.",
+      "source": "microsoft_keywords"
     }
   ],
   "qualification": [

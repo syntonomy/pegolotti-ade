@@ -26,6 +26,10 @@ import {
   publicationSandboxSeed,
   seedSandboxPublicationSupplier
 } from './store-publication-sandbox.mjs'
+import {
+  observesPublicationWindowsClose,
+  observePublicationWindowsClose
+} from './store-publication-windows-close.mjs'
 
 export async function captureStorePublication(spec) {
   const platform = spec.channel === 'mac-app-store' ? 'macos' : 'windows'
@@ -71,11 +75,43 @@ export async function captureStorePublication(spec) {
     const directory = join(spec.outputDirectory, platform, locale)
     let ownership, application, page, failure
     let closeAttempted = false
+    let launchRuntimeVerified = false
     const rendererErrors = []
     const close = async (name) => {
       closeAttempted = true
-      await step(name, () => closePublicationApplication(application), 65000)
+      let observer
+      let observerFailure
+      if (launchRuntimeVerified && observesPublicationWindowsClose(spec, ownership)) {
+        try {
+          observer = await step(
+            `${name}-observers`,
+            () =>
+              observePublicationWindowsClose(application, spec, ownership, run.applicationLaunches),
+            10000
+          )
+          run.windowsCloseDiagnostics ??= []
+          run.windowsCloseDiagnostics.push(observer.diagnostics)
+        } catch (error) {
+          observerFailure = error
+        }
+      }
+      await step(
+        name,
+        async () => {
+          try {
+            await closePublicationApplication(application)
+          } catch (error) {
+            await observer?.closed(error)
+            throw error
+          }
+          await observer?.closed()
+        },
+        65000
+      )
       application = undefined
+      if (observerFailure) {
+        throw observerFailure
+      }
     }
     try {
       ownership = await step('own-profile', () => ownPublicationProfile(spec, locale), 120000)
@@ -83,6 +119,7 @@ export async function captureStorePublication(spec) {
       await mkdir(directory, { recursive: true, mode: 0o700 })
       const start = async () => {
         run.applicationLaunches += 1
+        launchRuntimeVerified = false
         application = await step(
           'launch',
           () => _electron.launch(publicationLaunchOptions(spec, ownership)),
@@ -162,6 +199,7 @@ export async function captureStorePublication(spec) {
           () => inspectPublicationRuntime(application, spec, ownership),
           60000
         )
+        launchRuntimeVerified = true
         const preferences = { uiLanguage: locale === 'fr-FR' ? 'fr' : 'en', theme: spec.theme }
         await step(
           'preferences',
