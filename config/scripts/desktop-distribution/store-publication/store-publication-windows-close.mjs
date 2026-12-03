@@ -1,9 +1,56 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { appendFile, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { awaitPublicationCapturePhase } from './store-publication-capture-phases.mjs'
+import {
+  awaitPublicationCaptureCondition,
+  awaitPublicationCapturePhase
+} from './store-publication-capture-phases.mjs'
+
+function ownedWindowsPublicationDebugConnections(application, child) {
+  const require = createRequire(import.meta.url)
+  const { version } = require('playwright-core/package.json')
+  assert.equal(
+    version,
+    '1.64.1',
+    'The Windows CDP cleanup requires its reviewed Playwright version'
+  )
+  const client = application._connection
+  assert.equal(
+    typeof client?.toImpl,
+    'function',
+    'The local Playwright implementation is unavailable'
+  )
+  const implementation = client.toImpl(application)
+  assert.equal(typeof implementation?.process, 'function')
+  assert.equal(typeof implementation.context, 'function')
+  assert.equal(
+    implementation.process(),
+    child,
+    'The CDP implementation belongs to another launcher'
+  )
+  assert.equal(
+    implementation.context(),
+    client.toImpl(application.context()),
+    'The CDP context belongs to another application'
+  )
+  const node = implementation._nodeConnection
+  const browser = implementation.context()._browser._connection
+  assert(node && browser && node !== browser && node !== client && browser !== client)
+  assert.notEqual(node._transport, browser._transport)
+  const connections = [
+    { name: 'node', connection: node },
+    { name: 'browser', connection: browser }
+  ]
+  for (const { connection } of connections) {
+    assert.equal(typeof connection.close, 'function')
+    assert.equal(typeof connection._closed, 'boolean')
+    assert.equal(typeof connection._transport?.close, 'function')
+  }
+  return { version, connections }
+}
 
 function hasNormalWindowsCloseProof(child, diagnostics) {
   if (
@@ -41,11 +88,20 @@ function readMainPidPresence(pid) {
   }
 }
 
-function createWindowsCloseStreamRelease(child, diagnostics, record, flush, launcherClose) {
+function createWindowsCloseStreamRelease(
+  child,
+  diagnostics,
+  record,
+  flush,
+  launcherClose,
+  connections
+) {
   const stopped = new AbortController()
   const failed = Promise.withResolvers()
   let watching = false
   let attempted = false
+  let originalClose
+  let recoveryResult
   const isCurrent = () =>
     !stopped.signal.aborted && watching && hasNormalWindowsCloseProof(child, diagnostics)
   const release = async () => {
@@ -92,6 +148,43 @@ function createWindowsCloseStreamRelease(child, diagnostics, record, flush, laun
         )
         assert.equal(code, 0, 'The released Windows launcher did not close normally')
         assert.equal(signal, null, 'The released Windows launcher closed on a signal')
+        if (!isCurrent()) {
+          return
+        }
+        const cdpPresence = readMainPidPresence(diagnostics.mainPid)
+        diagnostics.pidLiveness = cdpPresence
+        record({
+          kind: 'main-pid-before-cdp-close',
+          mainPid: diagnostics.mainPid,
+          state: cdpPresence
+        })
+        if (cdpPresence !== 'absent') {
+          return
+        }
+        await awaitPublicationCapturePhase('windows-cdp-close-proof-journal', flush, 1000)
+        if (!isCurrent()) {
+          return
+        }
+        for (const { name, connection } of connections) {
+          record({ kind: 'owned-cdp-close-requested', name, alreadyClosed: connection._closed })
+          connection.close()
+        }
+        await awaitPublicationCaptureCondition(
+          'windows-owned-cdp-close',
+          () => {
+            stopped.signal.throwIfAborted()
+            return connections.map(({ connection }) => connection._closed)
+          },
+          (states) => states.every((closed) => closed === true),
+          1500
+        )
+        record({ kind: 'owned-cdp-closed', names: connections.map(({ name }) => name) })
+        await awaitPublicationCapturePhase(
+          'windows-original-close-after-cdp',
+          () => originalClose,
+          5000
+        )
+        record({ kind: 'original-close-completed-after-cdp' })
         return
       }
       absent = state === 'absent'
@@ -104,7 +197,8 @@ function createWindowsCloseStreamRelease(child, diagnostics, record, flush, laun
         return
       }
       attempted = true
-      void release().catch((error) => {
+      recoveryResult = release()
+      void recoveryResult.catch((error) => {
         if (!stopped.signal.aborted) {
           record({ kind: 'parent-stream-release-failed' })
           failed.reject(error)
@@ -113,9 +207,12 @@ function createWindowsCloseStreamRelease(child, diagnostics, record, flush, laun
     },
     async watch(close) {
       watching = true
+      originalClose = Promise.resolve().then(close)
       try {
         this.consider()
-        return await Promise.race([Promise.resolve().then(close), failed.promise])
+        const result = await Promise.race([originalClose, failed.promise])
+        await recoveryResult
+        return result
       } finally {
         watching = false
         stopped.abort()
@@ -141,6 +238,7 @@ export function observesPublicationWindowsClose(spec, owner) {
 export async function observePublicationWindowsClose(application, spec, owner, launch) {
   assert(observesPublicationWindowsClose(spec, owner))
   const child = application.process()
+  const { version, connections } = ownedWindowsPublicationDebugConnections(application, child)
   const nonce = randomUUID()
   const prefix = `PEGOLOTTI_PUBLICATION_LIFECYCLE:${nonce}:`
   const journalPath = join(spec.outputDirectory, `windows-close-${launch}-${nonce}.jsonl`)
@@ -148,6 +246,7 @@ export async function observePublicationWindowsClose(application, spec, owner, l
     nonce,
     launch,
     journalPath,
+    playwrightVersion: version,
     pidLiveness: 'not-measured',
     events: [],
     droppedEvents: 0
@@ -182,7 +281,8 @@ export async function observePublicationWindowsClose(application, spec, owner, l
     diagnostics,
     record,
     () => writing,
-    launcherClose.promise
+    launcherClose.promise,
+    connections
   )
   const readMarker = (line) => {
     if (!line.startsWith(prefix)) {
