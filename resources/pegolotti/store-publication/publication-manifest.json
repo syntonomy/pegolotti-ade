@@ -1,0 +1,319 @@
+{
+  "schemaVersion": 1,
+  "preparedOn": "2026-12-03",
+  "status": "draft_not_submitted",
+  "app": "Pegolotti ADE",
+  "repository": "https://github.com/syntonomy/pegolotti-ade",
+  "sourceReview": {
+    "commit": "a0760f295e6235a070b58eef7f05a45b4e976986",
+    "note": "Référentiel inspecté pour les allégations et flux ; les modifications ultérieures doivent être revues. Ce commit n’identifie pas un paquet ou une capture finale."
+  },
+  "release": {
+    "version": null,
+    "sourceCommit": null,
+    "note": "Renseigner uniquement après construction et recette du paquet exact ; la version provient de package.json lors de la validation.",
+    "metadataReviewedForSourceCommit": null
+  },
+  "publicLinks": {
+    "support": "https://pegolotti-assistance.pegolotti.chatgpt.site/support/",
+    "privacy": "https://pegolotti-assistance.pegolotti.chatgpt.site/confidentialite/",
+    "supportEmail": "welcome@syntonomy.com",
+    "httpCheckedOn": "2026-12-03",
+    "supportHttpStatus": 200,
+    "privacyHttpStatus": 200,
+    "contentReview": "Lecture effectuée. La politique décrit OpenAI, Google, dictée et stockage local. Réexaminer notamment les canaux Windows, WhatsApp et appareils jumelés avant leur diffusion."
+  },
+  "apple": {
+    "appStoreConnectId": "6842300087",
+    "appStoreConnectUrl": "https://appstoreconnect.apple.com/apps/6842300087/distribution",
+    "primaryLocale": "fr-FR",
+    "price": {
+      "type": "free",
+      "provenance": "Configuration déjà documentée dans docs/PEGOLOTTI-ADE.md ; pas de nouvelle écriture distante."
+    },
+    "channel": "mac-app-store",
+    "edition": "Lite sandbox",
+    "bundleId": "com.pegolotti.ade",
+    "package": null,
+    "packageSha256": null,
+    "architecture": null,
+    "qualificationEvidence": null,
+    "releaseModeProposal": "manual",
+    "uploaded": false,
+    "submitted": false,
+    "submissionKind": "initial"
+  },
+  "microsoft": {
+    "listingExists": false,
+    "partnerCenterProductId": null,
+    "primaryLocaleProposal": "fr-FR",
+    "price": null,
+    "channel": "microsoft-store",
+    "edition": "Windows desktop full trust",
+    "packageFormat": "appx",
+    "architecture": "x64",
+    "minimumWindowsVersion": "10.0.19041.0",
+    "package": null,
+    "packageSha256": null,
+    "qualificationEvidence": null,
+    "uploaded": false,
+    "submitted": false,
+    "developerAccount": {
+      "exists": true,
+      "type": "company",
+      "displayName": "Syntonomy",
+      "verificationStatus": "pending_program_enrollment_recheck",
+      "provenance": "Compte Microsoft entreprise existant. Programme Windows non visible dans Partner Center lors du dernier contrôle ; reprendre son dossier sans réinscription."
+    },
+    "submissionKind": "initial"
+  },
+  "requiredFields": [
+    {
+      "id": "review_contact_name",
+      "channels": ["apple"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quel prénom et nom sont autorisés pour le contact App Review ?"
+    },
+    {
+      "id": "review_contact_email",
+      "channels": ["apple"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quelle adresse joignable doit recevoir les demandes privées d’App Review ? Le mail public d’assistance ne vaut pas confirmation de ce rôle."
+    },
+    {
+      "id": "review_contact_phone",
+      "channels": ["apple"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quel téléphone joignable au format international (+indicatif) Apple peut-il utiliser pour la revue ?"
+    },
+    {
+      "id": "review_demo_access",
+      "channels": ["apple", "microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quel accès de démonstration pérenne, sans données réelles et compatible avec les conditions du fournisseur, permet à la revue de tester les assistants et les fonctions dépendant d’un compte ? Ne pas envoyer de mot de passe dans le dépôt."
+    },
+    {
+      "id": "territories",
+      "channels": ["apple", "microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Dans quels pays ou territoires souhaitez-vous distribuer chaque édition ?"
+    },
+    {
+      "id": "apple_age_questionnaire",
+      "channels": ["apple"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quelles réponses exactes au questionnaire d’âge actuel ont été validées pour toutes les capacités accessibles de cette édition ? Conserver le résultat généré par Apple."
+    },
+    {
+      "id": "microsoft_iarc_questionnaire",
+      "channels": ["microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quelles réponses IARC sont validées pour l’application Windows complète et quel certificat/identifiant IARC est généré ?"
+    },
+    {
+      "id": "privacy_declarations",
+      "channels": ["apple", "microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Pour chaque flux tiers de privacy-data-map.json, quels types, finalités, liens au compte, conservations, usages de suivi et garanties ont été confirmés pour les services effectivement proposés ?"
+    },
+    {
+      "id": "copyright_holder",
+      "channels": ["apple", "microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quelle formulation de copyright l’éditeur confirme-t-il pour ses propres droits, en conservant les notices MIT et celles des composants tiers ?"
+    },
+    {
+      "id": "apple_trader_status",
+      "channels": ["apple"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quel statut DSA a été déclaré dans App Store Connect ? Si commerçant et diffusion UE : les coordonnées requises sont-elles vérifiées par Apple ?"
+    },
+    {
+      "id": "apple_encryption_compliance",
+      "channels": ["apple"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quelle détermination de conformité export a été validée pour le paquet complet, y compris Electron, Node, Codex et les bibliothèques de chiffrement ?"
+    },
+    {
+      "id": "microsoft_company_account",
+      "channels": ["microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quel est l’état actuel de vérification du compte développeur entreprise Syntonomy déjà créé ? Réutiliser ce compte ; aucune réinscription."
+    },
+    {
+      "id": "microsoft_reserved_name",
+      "channels": ["microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quel nom disponible a été réservé pour une application MSIX/AppX dans Partner Center ?"
+    },
+    {
+      "id": "microsoft_identity_name",
+      "channels": ["microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quelle est la valeur exacte Package/Identity/Name dans Product identity de la fiche réservée ?"
+    },
+    {
+      "id": "microsoft_identity_publisher",
+      "channels": ["microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quelle est la valeur exacte Package/Identity/Publisher dans Product identity ?"
+    },
+    {
+      "id": "microsoft_publisher_display_name",
+      "channels": ["microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quel Publisher display name est effectivement enregistré dans le compte Microsoft ?"
+    },
+    {
+      "id": "microsoft_pricing",
+      "channels": ["microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Confirmez-vous aussi un tarif gratuit pour la fiche Microsoft Store ? La gratuité Apple est déjà connue."
+    },
+    {
+      "id": "microsoft_license_terms",
+      "channels": ["microsoft"],
+      "kind": "publisher_answer",
+      "value": null,
+      "question": "Quels termes applicables à Pegolotti l’éditeur retient-il pour la fiche Microsoft, après conservation des licences amont et des composants ?"
+    },
+    {
+      "id": "microsoft_capabilities_approval",
+      "channels": ["microsoft"],
+      "kind": "store_decision",
+      "value": null,
+      "question": "Microsoft a-t-il accepté les capacités restreintes du manifeste final, notamment runFullTrust, sur la base de leur justification ?"
+    }
+  ],
+  "qualification": [
+    {
+      "id": "ai_permission_before_transmission",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Vérifier fournisseur et consentement avant le premier envoi de messages, pièces jointes, résultats d’outils et données métier ; tester refus, révocation, envois en attente, reprises et nommage automatique. La dictée et le nettoyage ont leurs preuves distinctes ci-dessous."
+    },
+    {
+      "id": "inappropriate_ai_content_reporting",
+      "channels": ["microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Vérifier un parcours utilisateur accessible vers le développeur pour signaler une réponse IA inappropriée et documenter le traitement."
+    },
+    {
+      "id": "fresh_install_upgrade_restart",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Installation neuve et mise à niveau, démarrage et reprise, conservation des données et connexions sur le paquet final."
+    },
+    {
+      "id": "assistant_live_conversation",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Échange réel avec le fournisseur d’assistant autorisé, réponse reçue, contexte et autorisations contrôlés ; ne pas assimiler une sonde IPC à une inférence."
+    },
+    {
+      "id": "pdf_import_and_export",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Importer un PDF fictif et vérifier un export réel, sa lisibilité et son contenu."
+    },
+    {
+      "id": "folder_workspace",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Créer et rouvrir une mission dans un dossier ordinaire sans Git."
+    },
+    {
+      "id": "mac_sandbox_bookmarks",
+      "channels": ["apple"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Sur sandbox Apple réel : refus attendus, sélection de dossier, restauration après redémarrage, sous-processus intégrés et absence de téléchargement d’exécutables."
+    },
+    {
+      "id": "windows_package_and_wack",
+      "channels": ["microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Sur Windows réel : installation AppX, protocole, associations, profil, daemon, fichiers externes, mise à niveau, désinstallation et WACK."
+    },
+    {
+      "id": "screenshots_final_build",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Captures réelles de chaque OS/canal, profil fictif et locale ; paquet, commit et empreintes associés."
+    },
+    {
+      "id": "privacy_and_support_pages",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Revoir le contenu des pages publiques et les paramètres de tous les tiers proposés ; leur HTTP200 ne certifie pas la déclaration de données."
+    },
+    {
+      "id": "submission_attachments",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Préparer les documents fictifs reproductibles et joindre les instructions d’accès privées autorisées dans la console du Store."
+    },
+    {
+      "id": "dictation_text_cleanup_permission",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Vérifier le dialogue existant de nettoyage texte (texte, vocabulaire, consignes), le fournisseur réellement choisi et le lease Pegolotti ; refus/retrait doit arrêter les tâches déjà en attente et ne pas modifier la transcription originale."
+    },
+    {
+      "id": "remote_audio_permission",
+      "channels": ["apple", "microsoft"],
+      "status": "pending",
+      "evidence": null,
+      "acceptance": "Vérifier les dialogues existants OpenAI/URL compatible, le choix du modèle, l’information sur envoi audio et les parcours microphone bureau/mobile. Tester arrêt, changement/retrait du service et fichiers temporaires. Ce parcours n’est pas couvert par le consentement au nettoyage texte."
+    }
+  ],
+  "claimsSourceFiles": [
+    "docs/DISTRIBUTION.md",
+    "docs/PEGOLOTTI-ADE.md",
+    "src/shared/distribution/distribution-policy.ts",
+    "src/main/startup/pegolotti-invoice-import-ipc.ts",
+    "src/main/startup/pegolotti-invoice-chat-attachment-ipc.ts",
+    "src/main/pegolotti/manual-supplier-invoice-pdfs.ts",
+    "src/main/pegolotti/supplier-storage.ts",
+    "src/main/pegolotti/restaurant-store.ts",
+    "src/main/pegolotti/restaurant-stock-inventory.ts",
+    "src/main/pegolotti/restaurant-recipe-edits.ts",
+    "src/main/pegolotti/treasury-budget.ts",
+    "src/main/pegolotti/pegolotti-invoice-delegation.ts",
+    "config/electron-builder.mas.cjs",
+    "config/electron-builder.microsoft-store.cjs"
+  ],
+  "submissionPolicy": "Ce dossier prépare une soumission. Il ne certifie pas les réponses réglementaires et ne soumet ni ne publie. Ne pas stocker de données réelles, secrets, identifiants de démonstration privés ou pièces d’identité dans Git.",
+  "launchLocales": ["fr-FR"],
+  "optionalLocales": {
+    "en-US": "technical_draft_not_activated"
+  }
+}

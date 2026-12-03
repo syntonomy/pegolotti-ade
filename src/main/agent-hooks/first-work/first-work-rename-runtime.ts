@@ -1,4 +1,6 @@
 import { access } from 'node:fs/promises'
+import { createPegolottiAiSharingPolicy } from '../../pegolotti/ai-sharing-authorization'
+import { runPegolottiAuthorizedGeneration } from '../../pegolotti/ai-sharing-generation'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
@@ -25,6 +27,9 @@ export function firstWorkRenameDeps(
     | 'setWorktreeMeta'
     | 'getFolderWorkspace'
     | 'updateFolderWorkspace'
+    | 'isPegolottiDesktopProfile'
+    | 'getProfileStorageDirectory'
+    | 'onSettingsChanged'
   > &
     Partial<
       Pick<Store, 'migrateWorktreeIdentity' | 'getWorktreeIdForTab' | 'getWorktreeMetaForHost'>
@@ -42,6 +47,19 @@ export function firstWorkRenameDeps(
     store.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
     store.getWorktreeMeta(worktreeId)
   return {
+    generateWithAiPermission: (params, target, run) =>
+      runPegolottiAuthorizedGeneration({
+        policy: createPegolottiAiSharingPolicy({
+          isRequired: () => store.isPegolottiDesktopProfile?.() === true,
+          profileId: () => store.getProfileStorageDirectory?.() ?? null,
+          getSettings: () => store.getSettings(),
+          subscribe: (changed) => store.onSettingsChanged?.(changed) ?? (() => {})
+        }),
+        params,
+        target,
+        operation: 'branch-name',
+        run
+      }),
     readIncarnation: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder') {

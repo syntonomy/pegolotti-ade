@@ -1,0 +1,97 @@
+name: Pegolotti Store screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - config/scripts/desktop-distribution/store-publication/**
+      - .github/workflows/pegolotti-store-captures.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pegolotti-store-captures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-preview:
+    name: Windows Store preview screenshots (French)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      PEGOLOTTI_DISTRIBUTION: microsoft-store
+      NODE_OPTIONS: --max-old-space-size=4096
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Build the Store JavaScript and native runtime
+        shell: pwsh
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm build:desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm build:native
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm ensure:electron-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Capture the real Windows renderer with fictional data
+        shell: pwsh
+        run: |
+          $root = (Get-Location).Path
+          $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
+          $output = Join-Path $root ".build/pegolotti-store-publication.noindex/$version/captures"
+          $compiled = Join-Path $root '.build/pegolotti-distributions.noindex/microsoft-store/out'
+          $specPath = Join-Path $env:RUNNER_TEMP 'pegolotti-capture-spec.json'
+          $spec = [ordered]@{
+            schemaVersion = 1
+            fictitiousData = $true
+            runtimeKind = 'compiled-store-preview'
+            channel = 'microsoft-store'
+            sourceCommit = $env:GITHUB_SHA
+            version = $version
+            architecture = 'x64'
+            executablePath = Join-Path $root 'node_modules/electron/dist/electron.exe'
+            mainEntry = Join-Path $compiled 'main/index.js'
+            compiledOutputDirectory = $compiled
+            profilePath = Join-Path $env:RUNNER_TEMP 'pegolotti-publication-profile.noindex'
+            outputDirectory = $output
+            locales = @('fr-FR')
+            mode = 'seed-only'
+          }
+          $spec | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 -LiteralPath $specPath
+          node config/scripts/desktop-distribution/store-publication/capture-store-publication.mjs "--spec=$specPath"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $profile = Join-Path $spec.profilePath 'fr-FR.noindex'
+          node config/scripts/desktop-distribution/store-publication/seed-supplier-publication.mjs "--closed-profile=$profile"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $spec.mode = 'capture-owned'
+          $spec | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 -LiteralPath $specPath
+          node config/scripts/desktop-distribution/store-publication/capture-store-publication.mjs "--spec=$specPath"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload draft screenshots and qualification receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pegolotti-windows-store-preview-fr-${{ github.run_number }}
+          path: .build/pegolotti-store-publication.noindex/*/captures/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14

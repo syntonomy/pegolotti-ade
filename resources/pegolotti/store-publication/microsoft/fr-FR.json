@@ -1,0 +1,41 @@
+{
+  "locale": "fr-FR",
+  "status": "french_launch_draft_no_partner_center_listing",
+  "productNameProposal": "Pegolotti ADE",
+  "description": "Pegolotti ADE rassemble les achats, les fournisseurs et les documents de votre restaurant dans un même espace de travail. Retrouvez les informations enregistrées pour votre établissement et préparez vos prochaines tâches avec l’Assistant Pegolotti.\n\nVOS DOCUMENTS ET VOS RÉFÉRENCES\nImportez des factures PDF, consultez vos relevés et retrouvez les références et les prix documentés de vos fournisseurs. Les informations disponibles dépendent des documents importés et des connexions que vous configurez.\n\nVOTRE RESTAURANT\nOrganisez les produits de votre magasin, renseignez vos stocks et vos capacités de stockage, travaillez sur votre carte et vos recettes. Saisissez votre disponible et votre réserve pour préparer vos achats à partir de vos propres hypothèses.\n\nDES ASSISTANTS POUR AVANCER\nÉchangez avec l’Assistant Pegolotti, créez un assistant avec vos consignes et regroupez vos fichiers dans une mission. Les assistants connectés utilisent l’intelligence artificielle générative : leurs réponses doivent être vérifiées et ne remplacent pas vos décisions.\n\nVOS DONNÉES ET VOS CONNEXIONS\nLes données métier et les documents sont conservés dans le profil local de l’application. Les fonctions connectées utilisent Internet et les services que vous autorisez. Une demande à un assistant peut transmettre vos messages et le contexte utile au fournisseur choisi. Un compte compatible et, selon ce fournisseur, un abonnement ou des frais distincts peuvent être nécessaires.\n\nInterface métier principalement en français. L’application continue d’évoluer ; seules les connexions configurées et disponibles sur votre compte donnent accès aux données correspondantes.\n\nÉDITION MICROSOFT STORE\nCette édition conserve les fonctions de bureau Windows. Ses mises à jour sont distribuées par le Microsoft Store.",
+  "shortDescription": "Les factures, produits, stocks et recettes de votre restaurant réunis pour préparer vos achats avec un assistant utilisant l’IA générative.",
+  "productFeatures": [
+    "Factures PDF, relevés et références fournisseurs dans votre profil local.",
+    "Prix documentés et informations de conditionnement lorsqu’ils sont disponibles.",
+    "Produits du magasin, comptages de stock et capacités de stockage.",
+    "Carte et recettes du restaurant.",
+    "Disponible et réserve saisis pour préparer vos hypothèses d’achat.",
+    "Assistant Pegolotti et assistants personnalisés utilisant l’IA générative.",
+    "Missions pour rassembler les fichiers et les échanges d’un sujet de travail.",
+    "Mises à jour distribuées par le Microsoft Store."
+  ],
+  "keywords": [
+    "achats restaurant",
+    "fournisseurs",
+    "factures PDF",
+    "stock",
+    "recettes",
+    "catalogue",
+    "assistant"
+  ],
+  "whatsNew": null,
+  "futureUpdateNotesDraft": "Amélioration de la fiabilité des profils et de la reprise du bureau. Ajustements de stabilité des conversations et des interfaces.",
+  "categoryProposal": {
+    "primary": "Business",
+    "secondary": "Productivity",
+    "status": "proposal_not_certified"
+  },
+  "certificationNotes": "Pegolotti ADE est une application Electron de bureau Windows x64 pour les achats du restaurant. Ce paquet AppX utilise les droits de l’utilisateur, sans élévation administrateur. runFullTrust permet le processus de bureau, les bases et documents locaux et les processus embarqués des assistants. internetClient sert aux connexions autorisées, privateNetworkClientServer aux fonctions de jumelage configurées, et microphone à la dictée activée volontairement. Valider ces capacités sur le manifeste effectivement téléversé.\n\nLancement en français, France uniquement. Utiliser les documents fictifs joints et le guide de revue français. Les accès pérennes aux fonctions dépendant d’un compte sont à fournir dans les champs privés de certification. Le produit utilise l’IA générative ; le fournisseur, les données partagées et l’autorisation sont affichés avant envoi. Un bouton de signalement prépare un email utilisateur à l’assistance, sans joindre automatiquement les conversations. Ces parcours doivent être qualifiés sur Windows.\n\nLes mises à jour passent par Microsoft Store. L’updater direct et l’installateur externe de maintenance sont exclus. Windows conserve ses capacités de bureau. Vérifier installation, mise à niveau, redémarrage, données, import/export PDF, assistant réel, protocoles, associations, fichiers externes, désinstallation et WACK. L’identité de paquet vient exclusivement de Partner Center.",
+  "liveGenerativeAi": true,
+  "supportUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/support/",
+  "privacyPolicyUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/confidentialite/",
+  "supportEmail": "welcome@syntonomy.com",
+  "copyright": null,
+  "additionalLicenseTerms": null,
+  "languageQualification": "Captures Windows françaises à produire sur le paquet AppX final."
+}

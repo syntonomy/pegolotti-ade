@@ -68,5 +68,19 @@ describe('getOtherProfileWorktreeIdsForHistoryGc', () => {
     })
   })
 
+  it('prevents history pruning when the profile index is corrupt', () => {
+    const root = userDataWithProfiles('active', [
+      { id: 'active', state: {} },
+      { id: 'other', state: { worktreeMeta: { 'repo::/retained': {} } } }
+    ])
+    writeFileSync(join(root, 'orca-profile-index.json'), '{broken')
+
+    expect(getOtherProfileWorktreeIdsForHistoryGc(root)).toEqual({
+      unreadableProfiles: 1,
+      ids: new Set(),
+      repoIds: new Set()
+    })
+  })
+
   // No index is a valid pre-profiles installation.
 })

@@ -16,6 +16,7 @@ import { PegolottiWorkspaceViews } from './PegolottiWorkspaceViews'
 import { allowsPegolottiCommercialRoute } from './use-pegolotti-commercial-modules'
 import { usePegolottiAssistantViewResults } from './use-pegolotti-assistant-view-results'
 import { useTranslate } from '@/i18n/use-translate'
+import { pegolottiBusinessPageTitles } from '@/lib/pegolotti-business-page-titles'
 
 const keepConversation = () => {}
 
@@ -27,6 +28,7 @@ export function PegolottiAssistantWorkArea({
   navigation: PegolottiNavigation
 }): React.JSX.Element {
   const t = useTranslate()
+  const pageTitles = pegolottiBusinessPageTitles(t)
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const conversation = navigation.mainAssistantConversation
   usePegolottiAssistantViewResults(profileId, conversation?.hostId, conversation?.sessionId)
@@ -94,13 +96,11 @@ export function PegolottiAssistantWorkArea({
             <SelectValue placeholder={t('pegolotti.assistants.d66cc6f198ac', 'Choose a screen')} />
           </SelectTrigger>
           <SelectContent>
-            {PEGOLOTTI_BUSINESS_PAGES.filter(({ route }) => available(route)).map(
-              ({ route, title }) => (
-                <SelectItem key={route} value={route}>
-                  {title}
-                </SelectItem>
-              )
-            )}
+            {PEGOLOTTI_BUSINESS_PAGES.filter(({ route }) => available(route)).map(({ route }) => (
+              <SelectItem key={route} value={route}>
+                {pageTitles[route]}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>

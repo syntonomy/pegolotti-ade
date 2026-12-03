@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "verifiedOn": "2026-12-03",
+  "sources": {
+    "apple_screenshots": "https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/",
+    "apple_version_fields": "https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/",
+    "apple_app_fields": "https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/",
+    "apple_privacy": "https://developer.apple.com/app-store/app-privacy-details/",
+    "apple_review": "https://developer.apple.com/app-store/review/guidelines/",
+    "apple_age": "https://developer.apple.com/help/app-store-connect/manage-app-information/set-an-app-age-rating/",
+    "apple_age_definitions": "https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/",
+    "apple_trader": "https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/",
+    "apple_encryption": "https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/",
+    "microsoft_screenshots": "https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images",
+    "microsoft_listing": "https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-and-edit-store-listing-info",
+    "microsoft_keywords": "https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-additional-information",
+    "microsoft_policies": "https://learn.microsoft.com/en-us/windows/apps/publish/store-policies",
+    "microsoft_start": "https://learn.microsoft.com/en-us/windows/apps/publish/get-started",
+    "microsoft_identity": "https://learn.microsoft.com/en-us/windows/apps/publish/view-app-identity-details",
+    "microsoft_age": "https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/age-ratings",
+    "microsoft_capabilities": "https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/app-capability-declarations",
+    "microsoft_submission": "https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/manage-submission-options",
+    "microsoft_upload": "https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/upload-app-packages"
+  },
+  "apple": {
+    "sources": ["apple_screenshots", "apple_version_fields", "apple_app_fields"],
+    "screenshots": {
+      "minimum": 1,
+      "maximum": 10,
+      "formats": ["png", "jpg", "jpeg"],
+      "dimensions": [
+        [1280, 800],
+        [1440, 900],
+        [2560, 1600],
+        [2880, 1800]
+      ],
+      "aspectRatio": "16:10",
+      "captureTarget": [2880, 1800],
+      "colorSpace": "RGB",
+      "opaque": true,
+      "note": "Capturer la vraie édition mac-app-store. Les six scènes sont une cible éditoriale ; une image minimum est une règle Store."
+    },
+    "limits": {
+      "nameCharacters": 30,
+      "subtitleCharacters": 30,
+      "promotionalTextCharacters": 170,
+      "descriptionCharacters": 4000,
+      "keywordsUtf8Bytes": 100,
+      "whatsNewCharacters": 4000,
+      "reviewNotesUtf8Bytes": 4000
+    },
+    "firstSubmissionWhatsNew": null,
+    "keywordsNote": "Le référentiel des champs spécifie 100 octets, plus strict que le conseil marketing 100 caractères. Pas de doublon du nom de l’app ni de marque tierce.",
+    "review": "Coordonnées de revue et accès de démonstration stables si connexion nécessaire ; notes spécifiques aux fonctions et à cette édition.",
+    "privacy": "Déclarer les pratiques des partenaires tiers et examiner leur conservation, y compris les assistants. Un stockage local ou une télémétrie désactivée ne justifie pas une réponse globale « aucune donnée collectée ». L’accord avant partage avec une IA tierce relève de 5.1.2(i).",
+    "age": "Remplir le questionnaire en vigueur ; ne pas déduire une note d’âge du public professionnel. Examiner accès web, messages, contenu généré, catalogue et connexions. Les descripteurs ont encore évolué en novembre 2026."
+  },
+  "microsoft": {
+    "sources": ["microsoft_screenshots", "microsoft_listing", "microsoft_keywords"],
+    "submissionType": "MSIX/AppX packaged desktop app; not the MSI/EXE download-URL workflow",
+    "screenshots": {
+      "minimum": 1,
+      "maximum": 10,
+      "formats": ["png"],
+      "minimumWidth": 1366,
+      "minimumHeight": 768,
+      "maximumBytes": 50000000,
+      "captureTarget": [1920, 1080],
+      "captionCharacters": 200,
+      "note": "Les captures doivent provenir de Windows. Microsoft documente le support de 3840×2160 ; la cible choisie est 1920×1080. Sans logos ni messages marketing ajoutés."
+    },
+    "limits": {
+      "descriptionCharacters": 10000,
+      "shortDescriptionCharacters": 1000,
+      "recommendedShortDescriptionCharacters": 270,
+      "whatsNewCharacters": 1500,
+      "productFeatureCharacters": 200,
+      "productFeatures": 20,
+      "keywords": 7,
+      "keywordCharacters": 40,
+      "keywordWordsTotal": 21
+    },
+    "firstSubmissionWhatsNew": null,
+    "identity": "Réserver la fiche puis recopier les valeurs exactes de Product identity. Ne pas substituer un identifiant Apple ou un nom d’exemple.",
+    "ai": "Politique 11.16 : mention IA générative en métadonnées et Partner Center, contenu conforme et moyen de signalement au développeur.",
+    "privacy": "Politique 10.5 : URL de confidentialité pour application bureau et autorisation explicite des partages de données personnelles ; retrait de permission.",
+    "capabilities": "Expliquer les capacités restreintes déclarées, notamment runFullTrust ; obtenir la décision Microsoft.",
+    "age": "IARC produit les notes à partir du questionnaire exact de l’application ; ne pas inventer le résultat."
+  }
+}

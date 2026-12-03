@@ -26,7 +26,7 @@ const store = vi.hoisted(() => {
 })
 
 vi.mock('../orca-profiles/profile-index-store', () => ({
-  ensureActiveOrcaProfile: () => ({ profile: { id: 'p1', cloud: profile.cloud } })
+  readActiveOrcaProfile: () => ({ profile: { id: 'p1', cloud: profile.cloud } })
 }))
 vi.mock('../orca-profiles/cloud-session/profile-cloud-session-owner', () => ({
   readCloudSession: () =>

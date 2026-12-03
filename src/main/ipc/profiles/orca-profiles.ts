@@ -25,6 +25,7 @@ import type {
 import {
   createLocalOrcaProfile,
   getOrcaProfileListState,
+  readActiveOrcaProfileSnapshot,
   setActiveOrcaProfile
 } from '../../orca-profiles/profile-index-store'
 import { initializeNewOrcaProfileState } from '../../orca-profiles/storage/new-profile-state'
@@ -143,10 +144,14 @@ export function registerOrcaProfileHandlers(
   orcaAccount: OrcaAccountService,
   options: RegisterOrcaProfileHandlersOptions = {}
 ): void {
-  ipcMain.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
-    ...getOrcaProfileListState(),
-    multiProfileUi: isMultiProfileUiEnabled()
-  }))
+  ipcMain.handle('orcaProfiles:list', async (): Promise<OrcaProfileListResult> => {
+    const { index } = await readActiveOrcaProfileSnapshot()
+    return {
+      activeProfileId: index.activeProfileId,
+      profiles: index.profiles,
+      multiProfileUi: isMultiProfileUiEnabled()
+    }
+  })
 
   ipcMain.handle('orcaProfiles:authStatus', (): OrcaProfileAuthStatus =>
     orcaAccount.getAuthStatus()

@@ -57,6 +57,7 @@ import {
 } from '../../../../../shared/pegolotti-business-modules'
 
 import { useTranslate } from '@/i18n/use-translate'
+import { pegolottiBusinessPageTitles } from '@/lib/pegolotti-business-page-titles'
 
 export type PegolottiRoute =
   | PegolottiBusinessRoute
@@ -94,9 +95,8 @@ const businessRouteIcons: Record<PegolottiBusinessRoute, LucideIcon> = {
   formation: GraduationCap
 }
 
-const businessRoutes = PEGOLOTTI_BUSINESS_PAGES.map(({ route, title }) => ({
+const businessRoutes = PEGOLOTTI_BUSINESS_PAGES.map(({ route }) => ({
   route,
-  label: title,
   Icon: businessRouteIcons[route]
 }))
 
@@ -138,6 +138,7 @@ export function PegolottiNavigation({
   onOpenSettings: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const pageTitles = pegolottiBusinessPageTitles(t)
   const toolsRoutes: NavigationItem[] = [
     {
       route: 'activity',
@@ -279,6 +280,7 @@ export function PegolottiNavigation({
           })}
           {businessRoutes
             .filter(({ route }) => allowsPegolottiCommercialRoute(route, commercialAccess))
+            .map((item) => ({ ...item, label: pageTitles[item.route] }))
             .map(navigationItem)}
         </ul>
         <ul className="pegolotti-navigation-list">{visibleWorkspaceRoutes.map(navigationItem)}</ul>

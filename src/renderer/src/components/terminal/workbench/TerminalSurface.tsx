@@ -10,6 +10,8 @@ import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
 import { PegolottiAssistantWorkspace } from '@/components/pegolotti/PegolottiAssistantWorkspace'
 import { PegolottiAssistantWorkspaceContext } from '@/components/pegolotti/pegolotti-assistant-presentation'
 import { useBotForWorkspace } from '../../bots/bot-workspace'
+import { PegolottiAiSharingPanel } from '@/components/pegolotti/PegolottiAiSharingPanel'
+import { useAppStore } from '@/store'
 
 export function TerminalSurface({
   controller,
@@ -22,6 +24,7 @@ export function TerminalSurface({
 }): React.JSX.Element {
   const { renderedActiveWorktreeId } = controller
   const { isPegolotti, expertMode } = usePegolottiExpertMode()
+  const profileId = useAppStore((state) => state.activeOrcaProfileId)
   const assistant = useBotForWorkspace(
     isPegolotti && pegolottiConversation ? renderedActiveWorktreeId : null
   )
@@ -41,6 +44,14 @@ export function TerminalSurface({
     >
       <EditorAutosaveController />
       {!guidedConversation && <TerminalTitlebarTabs controller={controller} />}
+      {isPegolotti && !guidedConversation && renderedActiveWorktreeId && (
+        <PegolottiAiSharingPanel
+          key={JSON.stringify([profileId, renderedActiveWorktreeId])}
+          profileId={profileId}
+          workspaceId={renderedActiveWorktreeId}
+          showReport
+        />
+      )}
       <PegolottiAssistantWorkspaceContext.Provider
         value={guidedConversation ? renderedActiveWorktreeId : null}
       >

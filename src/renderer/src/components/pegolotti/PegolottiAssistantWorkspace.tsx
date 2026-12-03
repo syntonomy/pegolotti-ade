@@ -30,6 +30,8 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { startBotConversation } from '../bots/bot-session-open'
 import { PegolottiAssistantActivity } from './PegolottiAssistantActivity'
 import { PegolottiCodexAccountNotice } from './PegolottiCodexAccountNotice'
+import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
+import { PegolottiAiReport } from './PegolottiAiReport'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
 import { PegolottiTeamDecisions } from './PegolottiTeamDecisions'
 import { PegolottiPage, PegolottiPageHeader } from './PegolottiPageHeader'
@@ -115,6 +117,7 @@ function AssistantHeader({
     <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
       <PegolottiPageHeader title={bot.name} icon={MessageCircle} compact>
         <PegolottiAssistantActivity bot={bot} />
+        <PegolottiAiReport />
         <Button
           type="button"
           variant="outline"
@@ -323,6 +326,7 @@ export function PegolottiAssistantWorkspace({
       {bot?.pegolottiManagedRole === 'main-assistant' && bot.agent === 'codex' && (
         <PegolottiCodexAccountNotice profileId={profileId} />
       )}
+      {bot && <PegolottiAiSharingPanel key={conversationKey} bot={bot} profileId={profileId} />}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {children}
       </div>

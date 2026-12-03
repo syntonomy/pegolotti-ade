@@ -7,7 +7,7 @@ import type {
   OrcaProfileOrgMembersListResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
-import { ensureActiveOrcaProfile } from '../profile-index-store'
+import { readActiveOrcaProfileSnapshot } from '../profile-index-store'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import {
   getOrcaCloudAuthConfig,
@@ -111,7 +111,7 @@ export async function listOrcaProfileOrgMembers(
   userDataPath: string,
   orgId: string
 ): Promise<OrcaProfileOrgMembersListResult> {
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = await readActiveOrcaProfileSnapshot(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
     return { status: 'ok', roster: listDevOrcaCloudOrgMembers(orgId) }
   }
@@ -138,7 +138,7 @@ export async function inviteOrcaProfileOrgMember(
   userDataPath: string,
   args: OrcaProfileOrgMemberInviteArgs
 ): Promise<OrcaProfileOrgMemberMutationResult> {
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = await readActiveOrcaProfileSnapshot(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
     return inviteDevOrcaCloudOrgMember(args)
   }
@@ -157,7 +157,7 @@ export async function revokeOrcaProfileOrgInvite(
   userDataPath: string,
   args: OrcaProfileOrgInviteRevokeArgs
 ): Promise<OrcaProfileOrgMemberMutationResult> {
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = await readActiveOrcaProfileSnapshot(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
     return revokeDevOrcaCloudOrgInvite(args)
   }
@@ -176,7 +176,7 @@ export async function changeOrcaProfileOrgMemberRole(
   userDataPath: string,
   args: OrcaProfileOrgMemberChangeRoleArgs
 ): Promise<OrcaProfileOrgMemberMutationResult> {
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = await readActiveOrcaProfileSnapshot(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
     return changeDevOrcaCloudOrgMemberRole(args)
   }
@@ -195,7 +195,7 @@ export async function removeOrcaProfileOrgMember(
   userDataPath: string,
   args: OrcaProfileOrgMemberRemoveArgs
 ): Promise<OrcaProfileOrgMemberMutationResult> {
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = await readActiveOrcaProfileSnapshot(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
     return removeDevOrcaCloudOrgMember(args)
   }

@@ -6,7 +6,6 @@ import {
   sanitizeGeneratedConversationName
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
-import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { chatNamingFailure } from '../../../../shared/text-generation/chat-naming-failure-copy'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -22,6 +21,9 @@ import {
   resolveCommitMessageSettings as resolveTextGenerationParams
 } from '../../../text-generation/commit-message-text-generation'
 import { resolveGenerationTarget } from '../../../agent-hooks/first-work/first-work-generation-target'
+import { createPegolottiAiSharingPolicy } from '../../../pegolotti/ai-sharing-authorization'
+import { runPegolottiAuthorizedGeneration } from '../../../pegolotti/ai-sharing-generation'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type StructuredChatNamingRuntime = {
   resolveWorkspace: (
@@ -35,10 +37,11 @@ type StructuredChatNamingRuntime = {
 
 export function structuredChatNamingDeps(
   getStore: () => {
-    getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
-      AgentLaunchProfileSettings &
-      ReturnType<StructuredChatNamingDeps['getSettings']>
-  },
+    getSettings: RuntimeStore['getSettings']
+  } & Pick<
+    RuntimeStore,
+    'isPegolottiDesktopProfile' | 'getProfileStorageDirectory' | 'onSettingsChanged'
+  >,
   runtime: StructuredChatNamingRuntime,
   logger: StructuredAgentSessionLogger
 ): StructuredChatNamingDeps {
@@ -143,12 +146,23 @@ export function structuredChatNamingDeps(
         logger.warn(failure.error, log)
         return failure
       }
-      const result = await generateConversationNameFromContext(
-        { firstPrompt },
-        settings.params,
+      const result = await runPegolottiAuthorizedGeneration({
+        policy: createPegolottiAiSharingPolicy({
+          isRequired: () => getStore().isPegolottiDesktopProfile?.() === true,
+          profileId: () => getStore().getProfileStorageDirectory?.() ?? null,
+          getSettings: () => getStore().getSettings(),
+          subscribe: (changed) => getStore().onSettingsChanged?.(changed) ?? (() => {})
+        }),
+        params: settings.params,
         target,
-        shouldExecute
-      )
+        operation: 'conversation-name',
+        shouldExecute,
+        run: (allowed) =>
+          generateConversationNameFromContext({ firstPrompt }, settings.params, target, allowed)
+      })
+      if (result === null) {
+        return null
+      }
       if (result.success) {
         return { name: result.name }
       }

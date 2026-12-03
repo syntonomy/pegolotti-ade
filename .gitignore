@@ -104,6 +104,7 @@ docs/**
 !docs/development.md
 !docs/PEGOLOTTI-ADE.md
 !docs/DISTRIBUTION.md
+!docs/STORE-PUBLICATION.md
 !docs/styleguide/
 !docs/styleguide/**
 !docs/agents-md-refs/

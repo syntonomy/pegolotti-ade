@@ -1,0 +1,122 @@
+import { createHash } from 'node:crypto'
+import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
+import type { AgentSessionSharingDestination } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-sharing-guard'
+import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+
+type JsonRecord = Record<string, unknown>
+
+function record(value: unknown): JsonRecord | null {
+  return isRecord(value) ? value : null
+}
+
+function isRecord(value: unknown): value is JsonRecord {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function codexAiSharingDestination(input: {
+  providers: unknown
+  config: unknown
+  account: unknown
+  thread?: unknown
+}): { display: { providerName: string; endpoint: string }; identity: string[] } | null {
+  const providers = record(input.providers)
+  const config = record(record(input.config)?.config)
+  const account = record(record(input.account)?.account)
+  const thread = record(record(input.thread)?.thread)
+  const id = 'thread' in input ? thread?.modelProvider : providers?.defaultProviderId
+  if (!providers || !config || typeof id !== 'string' || !Array.isArray(providers.data)) {
+    return null
+  }
+  const provider = providers.data.map(record).find((candidate) => candidate?.id === id)
+  if (!provider || typeof provider.name !== 'string') {
+    return null
+  }
+  let baseUrl = provider.baseUrl
+  if (baseUrl === null && id === 'openai') {
+    if (config.openai_base_url || config.chatgpt_base_url) {
+      return null
+    }
+    if (account?.type === 'chatgpt') {
+      baseUrl = 'https://chatgpt.com/backend-api/codex'
+    } else if (account?.type === 'apiKey') {
+      baseUrl = 'https://api.openai.com/v1'
+    } else {
+      return null
+    }
+  }
+  if (typeof baseUrl !== 'string') {
+    return null
+  }
+  let url: URL
+  try {
+    url = new URL(baseUrl)
+  } catch {
+    return null
+  }
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+    return null
+  }
+  const name = provider.name.trim()
+  if (
+    !name ||
+    name.length > 100 ||
+    [...name].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+  ) {
+    return null
+  }
+  return {
+    display: { providerName: name, endpoint: url.origin },
+    identity: [id, name, url.href]
+  }
+}
+
+export async function readCodexSharingDestination(
+  rpc: Pick<CodexAppServerRpc, 'request'>,
+  input: { home: string; cwd: string; threadId?: string }
+): Promise<AgentSessionSharingDestination | null> {
+  try {
+    const request = (method: string, params: Record<string, unknown>) =>
+      rpc.request(method, params, { timeoutMs: 3_000 })
+    const [providers, config, account, thread] = await Promise.all([
+      request('modelProvider/list', {}),
+      request('config/read', { cwd: input.cwd }),
+      request('account/read', { refreshToken: false }),
+      input.threadId
+        ? request('thread/read', { threadId: input.threadId, includeTurns: false })
+        : Promise.resolve(undefined)
+    ])
+    const destination = codexAiSharingDestination({
+      providers,
+      config,
+      account,
+      ...(input.threadId ? { thread } : {})
+    })
+    if (!destination) {
+      return null
+    }
+    return {
+      ...destination.display,
+      destinationKey: createHash('sha256')
+        .update(JSON.stringify(['codex', input.home, destination.identity]))
+        .digest('hex')
+    }
+  } catch {
+    return null
+  }
+}
+
+export function readCodexSessionSharingDestination(sessions: ReadonlyMap<string, CodexSession>) {
+  return async (sessionId: string): Promise<AgentSessionSharingDestination | null> => {
+    const session = sessions.get(sessionId)
+    const cwd = session?.permissions?.cwd
+    if (!session || session.ended || !session.codexHome || !cwd) {
+      return null
+    }
+    const destination = await readCodexSharingDestination(session.connection, {
+      home: session.codexHome,
+      cwd,
+      threadId: session.threadId
+    })
+    return sessions.get(sessionId) === session && !session.ended ? destination : null
+  }
+}

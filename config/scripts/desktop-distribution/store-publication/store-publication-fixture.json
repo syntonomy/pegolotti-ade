@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "fictitiousData": true,
+  "restaurant": "Atelier des Saisons — démonstration",
+  "products": [
+    {
+      "key": "carrots",
+      "name": { "fr-FR": "Carottes fraîches", "en-US": "Fresh carrots" },
+      "unit": "kg",
+      "quantity": 12.4
+    },
+    {
+      "key": "onions",
+      "name": { "fr-FR": "Oignons jaunes", "en-US": "Yellow onions" },
+      "unit": "kg",
+      "quantity": 8.2
+    },
+    {
+      "key": "cream",
+      "name": { "fr-FR": "Crème entière", "en-US": "Double cream" },
+      "unit": "l",
+      "quantity": 4
+    },
+    {
+      "key": "oil",
+      "name": { "fr-FR": "Huile d’olive", "en-US": "Olive oil" },
+      "unit": "l",
+      "quantity": 6.5
+    },
+    {
+      "key": "lentils",
+      "name": { "fr-FR": "Lentilles vertes", "en-US": "Green lentils" },
+      "unit": "kg",
+      "quantity": 18.5
+    },
+    {
+      "key": "tomatoes",
+      "name": { "fr-FR": "Tomates de saison", "en-US": "Seasonal tomatoes" },
+      "unit": "kg",
+      "quantity": 14
+    },
+    {
+      "key": "rice",
+      "name": { "fr-FR": "Riz long", "en-US": "Long grain rice" },
+      "unit": "kg",
+      "quantity": 20
+    },
+    {
+      "key": "apples",
+      "name": { "fr-FR": "Pommes du verger", "en-US": "Orchard apples" },
+      "unit": "kg",
+      "quantity": 9
+    }
+  ],
+  "zones": [
+    {
+      "key": "chilled",
+      "name": { "fr-FR": "Chambre froide", "en-US": "Cold room" },
+      "storageRegime": "chilled",
+      "capacity": 10,
+      "occupied": 3.2,
+      "unit": "m3"
+    },
+    {
+      "key": "ambient",
+      "name": { "fr-FR": "Réserve sèche", "en-US": "Dry store" },
+      "storageRegime": "ambient",
+      "capacity": 500,
+      "occupied": 160,
+      "unit": "kg"
+    },
+    {
+      "key": "frozen",
+      "name": { "fr-FR": "Congélateur", "en-US": "Freezer" },
+      "storageRegime": "frozen",
+      "capacity": 3,
+      "occupied": 1.1,
+      "unit": "m3"
+    }
+  ],
+  "recipes": [
+    {
+      "name": { "fr-FR": "Velouté de carottes", "en-US": "Carrot soup" },
+      "portions": 4,
+      "ingredients": [
+        { "product": "carrots", "quantity": 800, "unit": "g" },
+        { "product": "onions", "quantity": 120, "unit": "g" },
+        { "product": "cream", "quantity": 100, "unit": "ml" },
+        { "product": "oil", "quantity": 20, "unit": "ml" }
+      ],
+      "instructions": {
+        "fr-FR": [
+          "Laver et tailler les légumes.",
+          "Faire suer les oignons dans l’huile, ajouter les carottes et couvrir d’eau.",
+          "Cuire à feu doux, mixer puis ajouter la crème."
+        ],
+        "en-US": [
+          "Wash and chop the vegetables.",
+          "Soften the onions in the oil, add the carrots and cover with water.",
+          "Simmer, blend and stir in the cream."
+        ]
+      }
+    },
+    {
+      "name": { "fr-FR": "Lentilles aux légumes", "en-US": "Lentils with vegetables" },
+      "portions": 6,
+      "ingredients": [
+        { "product": "lentils", "quantity": 500, "unit": "g" },
+        { "product": "carrots", "quantity": 300, "unit": "g" },
+        { "product": "onions", "quantity": 150, "unit": "g" },
+        { "product": "oil", "quantity": 30, "unit": "ml" }
+      ],
+      "instructions": {
+        "fr-FR": [
+          "Rincer les lentilles et tailler les légumes.",
+          "Cuire les lentilles avec les légumes, puis assaisonner."
+        ],
+        "en-US": [
+          "Rinse the lentils and chop the vegetables.",
+          "Cook the lentils with the vegetables, then season."
+        ]
+      }
+    },
+    {
+      "name": { "fr-FR": "Compote de pommes", "en-US": "Apple compote" },
+      "portions": 8,
+      "ingredients": [{ "product": "apples", "quantity": 1200, "unit": "g" }],
+      "instructions": {
+        "fr-FR": [
+          "Éplucher et couper les pommes.",
+          "Cuire doucement avec un fond d’eau et écraser."
+        ],
+        "en-US": ["Peel and chop the apples.", "Cook gently with a little water and mash."]
+      }
+    }
+  ]
+}

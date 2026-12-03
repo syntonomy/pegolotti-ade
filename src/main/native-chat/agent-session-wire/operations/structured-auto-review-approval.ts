@@ -31,7 +31,7 @@ export function approveStructuredAutoReviewDenial(
 }
 
 type StructuredAutoReviewApprovalHost = {
-  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'agents'>
+  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'agents' | 'adapter'>
   conversation: (sessionId: string) => Promise<StructuredAgentSessionHostSession>
 }
 
@@ -57,7 +57,13 @@ async function approveOnce(
   if (await journal.reads.hasRecordedItem(agentJournalItemKey(identity))) {
     return { status: 'approved' }
   }
-  if (!(await approve({ sessionId, threadId: denial.threadId, event: denial.event }))) {
+  if (
+    !(await host.deps.adapter.approveAutoReviewDenial?.({
+      sessionId,
+      threadId: denial.threadId,
+      event: denial.event
+    }))
+  ) {
     return { status: 'unavailable' }
   }
   await journal.appendItem(

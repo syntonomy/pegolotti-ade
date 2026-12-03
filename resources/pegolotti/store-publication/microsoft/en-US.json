@@ -1,0 +1,41 @@
+{
+  "locale": "en-US",
+  "status": "optional_technical_translation_not_activated",
+  "productNameProposal": "Pegolotti ADE",
+  "description": "Pegolotti ADE brings your restaurant’s purchasing, suppliers and documents into one workspace. Find the information saved for your business and work through your next tasks with the Pegolotti Assistant.\n\nDOCUMENTS AND SUPPLIER REFERENCES\nImport PDF invoices, view saved records and find documented supplier references and prices. Available information depends on the documents you import and the connections you configure.\n\nYOUR RESTAURANT\nOrganize your products, enter stock counts and storage capacity, and work on your menu and recipes. Enter available funds and a reserve to prepare purchasing scenarios using your own assumptions.\n\nASSISTANTS TO HELP YOU PROGRESS\nTalk to the Pegolotti Assistant, create an assistant with your instructions and group your files in a mission. Connected assistants use generative AI: verify their responses and make your own decisions.\n\nDATA AND CONNECTIONS\nBusiness data and documents are stored in the application’s local profile. Connected features use the Internet and services you authorize. An assistant request may send your messages and relevant context to the selected provider. A compatible account and, depending on the provider, a separate subscription or usage fees may be required.\n\nThe business interface is primarily in French. Pegolotti continues to evolve; access to connected data depends on the services available and configured for your account.\n\nMICROSOFT STORE EDITION\nThis edition retains Windows desktop capabilities and receives its updates through Microsoft Store.",
+  "shortDescription": "Keep your restaurant’s invoices, products, stock and recipes together, and prepare purchasing tasks with a generative AI assistant.",
+  "productFeatures": [
+    "PDF invoices, saved records and supplier references in your local profile.",
+    "Documented prices and packaging information when available.",
+    "Restaurant products, stock counts and storage capacity.",
+    "Restaurant menu and recipes.",
+    "Manually entered available funds and reserve for purchasing scenarios.",
+    "Pegolotti Assistant and custom assistants powered by generative AI.",
+    "Missions that group files and conversations around a work topic.",
+    "Updates delivered by Microsoft Store."
+  ],
+  "keywords": [
+    "restaurant purchasing",
+    "suppliers",
+    "PDF invoices",
+    "inventory",
+    "recipes",
+    "catalogue",
+    "assistant"
+  ],
+  "whatsNew": null,
+  "futureUpdateNotesDraft": "Improved profile reliability and desktop recovery. Stability refinements for conversations and interfaces.",
+  "categoryProposal": {
+    "primary": "Business",
+    "secondary": "Productivity",
+    "status": "proposal_not_certified"
+  },
+  "certificationNotes": "Pegolotti ADE is a packaged Electron desktop app for restaurant purchasing. This Microsoft Store build uses AppX and runs at the current user’s privilege level. runFullTrust is used for the desktop main process, local SQLite/document storage and bundled agent/CLI processes. It does not request administrator execution. internetClient is used for authorized assistant and supplier connections; privateNetworkClientServer is used for explicitly configured local/paired-device features; microphone is used only when dictation is activated. Validate these paths against the uploaded manifest.\n\nThe business interface is primarily French. Follow review-guide.en.md with fictional records and a normal folder workspace. Complete private, non-expiring demo account instructions for every account-dependent function before submission. The app uses live generative AI: provider responses and tool context are dynamic and must be reviewed. Report inappropriate content through the public support contact. This reporting path and user permission/revocation must be verified in the final Windows package.\n\nUpdates are delivered by Microsoft Store. The direct updater feed, NSIS maintenance installer and external maintenance installation are excluded. This package preserves Windows desktop capabilities rather than applying the Apple sandbox restrictions.\n\nRequired evidence before submission: actual Windows installation/update/restart, profile persistence, PDF import/export, assistant request, protocols/file associations, uninstall and Windows App Certification Kit. The final package identity comes exclusively from Partner Center. No Apple or demonstration identity may be used. No account credentials are stored in this repository.",
+  "liveGenerativeAi": true,
+  "supportUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/support/",
+  "privacyPolicyUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/confidentialite/",
+  "supportEmail": "welcome@syntonomy.com",
+  "copyright": null,
+  "additionalLicenseTerms": null,
+  "languageQualification": "English storefront text is prepared; full English business UI has not been qualified."
+}

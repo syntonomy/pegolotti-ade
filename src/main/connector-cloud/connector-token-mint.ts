@@ -6,7 +6,7 @@ import {
   readFreshOrcaCloudSession,
   refreshAfterRejectedAccessToken
 } from '../orca-profiles/cloud-session/profile-cloud-session-refresh'
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { readActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { loadOrCreateHostInstallationId } from '../runtime/hosts/platform-probe/host-descriptor'
 import {
   requestConnector,
@@ -91,12 +91,12 @@ function withServerTime(fetchImpl: typeof globalThis.fetch): {
 
 /** The account the connector serves, read like the relay's: the active profile's cloud user. */
 export function connectorAccount(userDataPath: string): string | null {
-  return ensureActiveOrcaProfile(userDataPath).profile.cloud?.userId ?? null
+  return readActiveOrcaProfile(userDataPath).profile.cloud?.userId ?? null
 }
 
 /** That account's name as people see it, as a mirrored Slack post names its author. */
 export function connectorAccountName(userDataPath: string): string {
-  const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
+  const cloud = readActiveOrcaProfile(userDataPath).profile.cloud
   return cloud?.displayName?.trim() || cloud?.email.split('@')[0] || ''
 }
 
@@ -114,7 +114,7 @@ export function desktopConnectorTokenMint(
     if (connectorAccount(userDataPath) !== account) {
       return SIGNED_OUT
     }
-    const active = ensureActiveOrcaProfile(userDataPath)
+    const active = readActiveOrcaProfile(userDataPath)
     try {
       // Only a refresh the auth service itself refuses can sign out here, as for any Orca Cloud call.
       const fresh = await readFreshOrcaCloudSession(authConfig, active, userDataPath)

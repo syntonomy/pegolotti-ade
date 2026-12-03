@@ -20,6 +20,25 @@ afterEach(async () => {
 })
 
 describe('persisted onboarding language cohorts', () => {
+  it.each([
+    { saved: undefined, expected: 'fr' },
+    { saved: {}, expected: 'fr' },
+    { saved: { uiLanguage: 'en' as const }, expected: 'en' },
+    { saved: { uiLanguage: 'system' as const }, expected: 'system' }
+  ])(
+    'preserves the Pegolotti language decision across restart: $expected',
+    async ({ saved, expected }) => {
+      if (saved) {
+        writeDataFile({ settings: saved })
+      }
+      const store = createStore({ pegolottiDesktop: true })
+      expect(store.getSettings().uiLanguage).toBe(expected)
+      store.flush()
+      await closeTestStores()
+      expect(createStore({ pegolottiDesktop: true }).getSettings().uiLanguage).toBe(expected)
+    }
+  )
+
   it('does not assign a historical setting to a fresh profile, including after restart', async () => {
     const store = createStore()
     const telemetry = store.getSettings().telemetry

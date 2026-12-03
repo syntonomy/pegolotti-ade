@@ -15,6 +15,7 @@ import { getPegolottiBusinessPage } from '../../../shared/pegolotti-business-mod
 import { PegolottiProductPage } from './PegolottiSurfaces'
 import type { usePegolottiNavigation } from './use-pegolotti-navigation'
 import { useTranslate } from '@/i18n/use-translate'
+import { pegolottiBusinessPageTitles } from '@/lib/pegolotti-business-page-titles'
 
 type Navigation = ReturnType<typeof usePegolottiNavigation>
 type ProductPage = NonNullable<Navigation['page']>
@@ -34,6 +35,7 @@ export function PegolottiWorkspaceViews({
   assistantDetailContainer?: HTMLElement | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const pageTitles = pegolottiBusinessPageTitles(t)
   const [supplier, setSupplier] = useState<{ supplierId: PegolottiLiveSupplierId; name: string }>()
   const business = getPegolottiBusinessPage(page)
   const worldRole = business?.worldRole
@@ -41,7 +43,7 @@ export function PegolottiWorkspaceViews({
   const worldTitle =
     page === 'agents'
       ? 'L’équipe en 3D'
-      : (supplierWorld?.name ?? (worldRole ? business?.title : undefined))
+      : (supplierWorld?.name ?? (worldRole && business ? pageTitles[business.route] : undefined))
   const scope: PegolottiWorldScope | undefined = supplierWorld
     ? { supplierId: supplierWorld.supplierId }
     : worldRole && {

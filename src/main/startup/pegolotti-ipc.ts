@@ -26,6 +26,7 @@ import { registerPegolottiInvoiceDelegationIpc } from './pegolotti-invoice-deleg
 import { registerPegolottiInvoiceCadenceIpc } from './pegolotti-invoice-cadence-ipc'
 import { registerPegolottiCatalogueIpc } from './pegolotti-catalogue-ipc'
 import { registerPegolottiSupplierDiscoveryIpc } from './pegolotti-supplier-discovery-ipc'
+import { registerPegolottiAiSharingIpc } from './pegolotti-ai-sharing-ipc'
 
 import { registerPegolottiPurchaseRecordsIpc } from './pegolotti-purchase-records-ipc'
 import { registerPegolottiRestaurantStoreIpc } from './pegolotti-restaurant-store-ipc'
@@ -110,6 +111,7 @@ function supplierId(value: unknown): PegolottiLiveSupplierId {
 }
 
 export function registerPegolottiIpc(): void {
+  registerPegolottiAiSharingIpc()
   installPegolottiProfileService(
     readReadyPegolottiProfileService,
     runSupplierNow,

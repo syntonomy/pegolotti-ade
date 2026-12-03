@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "status": "capture_plan_not_publication_assets",
+  "assetDirectoryTemplate": ".build/pegolotti-store-publication.noindex/{version}/captures/{platform}/{locale}",
+  "rules": [
+    "Capturer la vraie application et le canal annoncé, sur le système correspondant.",
+    "Profil et données entièrement fictifs, documents générés pour la démonstration ; aucun profil ou document réel du restaurant.",
+    "Pas de logo, cadre ou texte promotionnel ajouté dans les captures ; garder une interface lisible.",
+    "Attendre le rendu et l’état réellement atteint, sans spinner permanent ni toast d’erreur.",
+    "Ne pas fabriquer une réponse IA, un compte connecté, une opération réussie ou une analyse terminée.",
+    "Les légendes et descriptions accessibles sont des textes de fiche, pas des éléments à incruster dans la capture.",
+    "Associer le canal, la version, le commit source, le paquet et le SHA-256 aux captures produites.",
+    "Les captures Windows ne proviennent pas du renderer Mac redimensionné."
+  ],
+  "captureSets": [
+    {
+      "id": "macos/fr-FR",
+      "platform": "macos",
+      "channel": "mac-app-store",
+      "locale": "fr-FR",
+      "targetPixels": [2880, 1800],
+      "status": "pending",
+      "assets": [],
+      "requiredForLaunch": true
+    },
+    {
+      "id": "macos/en-US",
+      "platform": "macos",
+      "channel": "mac-app-store",
+      "locale": "en-US",
+      "targetPixels": [2880, 1800],
+      "status": "optional_not_activated",
+      "assets": [],
+      "requiredForLaunch": false
+    },
+    {
+      "id": "windows/fr-FR",
+      "platform": "windows",
+      "channel": "microsoft-store",
+      "locale": "fr-FR",
+      "targetPixels": [1920, 1080],
+      "status": "pending",
+      "assets": [],
+      "requiredForLaunch": true
+    },
+    {
+      "id": "windows/en-US",
+      "platform": "windows",
+      "channel": "microsoft-store",
+      "locale": "en-US",
+      "targetPixels": [1920, 1080],
+      "status": "optional_not_activated",
+      "assets": [],
+      "requiredForLaunch": false
+    }
+  ],
+  "scenes": [
+    {
+      "id": "assistant",
+      "fileName": "01-assistant.png",
+      "caption": {
+        "fr-FR": "Préparer un sujet avec l’Assistant Pegolotti",
+        "en-US": "Plan work with the Pegolotti Assistant"
+      },
+      "accessibleDescription": {
+        "fr-FR": "Conversation native avec une demande et une réponse réelles sur un exemple fictif ; aucune réponse saisie dans le DOM.",
+        "en-US": "Native conversation showing a real request and response using fictional information."
+      },
+      "acceptance": "Assistant Pegolotti ouvert, fournisseur autorisé, consentement et réponse reçue ; aucune donnée du profil habituel.",
+      "requiredForEditorialSet": true
+    },
+    {
+      "id": "factures",
+      "fileName": "02-factures.png",
+      "caption": {
+        "fr-FR": "Retrouver ses factures et leurs informations",
+        "en-US": "Find invoices and their details"
+      },
+      "accessibleDescription": {
+        "fr-FR": "Vue Factures avec une facture PDF fictive et ses informations enregistrées.",
+        "en-US": "Invoice view showing a fictional PDF invoice and its saved details."
+      },
+      "acceptance": "Importer un PDF fictif valide, vérifier fournisseur, date, total et statut réel ; ne pas présenter une analyse en attente comme terminée.",
+      "requiredForEditorialSet": true
+    },
+    {
+      "id": "catalogue",
+      "fileName": "03-catalogue.png",
+      "caption": {
+        "fr-FR": "Consulter ses références et prix documentés",
+        "en-US": "View documented supplier references and prices"
+      },
+      "accessibleDescription": {
+        "fr-FR": "Catalogue affichant des références fictives avec prix, unités et provenance disponibles.",
+        "en-US": "Catalogue showing fictional references with available prices, units and sources."
+      },
+      "acceptance": "Utiliser un relevé fictif déterministe enregistré dans le profil ; rendre visible sa date/source sans simuler une connexion réelle.",
+      "requiredForEditorialSet": true
+    },
+    {
+      "id": "magasin",
+      "fileName": "04-magasin.png",
+      "caption": {
+        "fr-FR": "Organiser les produits du restaurant",
+        "en-US": "Organize restaurant products"
+      },
+      "accessibleDescription": {
+        "fr-FR": "Magasin affichant des produits fictifs et leurs références associées.",
+        "en-US": "Restaurant products view showing fictional products and linked references."
+      },
+      "acceptance": "Enregistrer des produits fictifs cohérents et leur association ; conserver les valeurs inconnues réellement inconnues.",
+      "requiredForEditorialSet": true
+    },
+    {
+      "id": "stocks",
+      "fileName": "05-stocks.png",
+      "caption": {
+        "fr-FR": "Renseigner les stocks et les capacités",
+        "en-US": "Enter stock and storage capacity"
+      },
+      "accessibleDescription": {
+        "fr-FR": "Vue Stocks avec comptages et capacités fictifs du restaurant de démonstration.",
+        "en-US": "Stock view showing fictional counts and storage capacity."
+      },
+      "acceptance": "Enregistrer un comptage réel dans le profil fictif et vérifier le rendu des unités et capacités.",
+      "requiredForEditorialSet": true
+    },
+    {
+      "id": "recettes",
+      "fileName": "06-recettes.png",
+      "caption": {
+        "fr-FR": "Travailler sur sa carte et ses recettes",
+        "en-US": "Work on a menu and recipes"
+      },
+      "accessibleDescription": {
+        "fr-FR": "Carte et recettes du restaurant fictif, avec une fiche et ses ingrédients.",
+        "en-US": "Fictional restaurant menu and recipe details with ingredients."
+      },
+      "acceptance": "Créer une carte et une fiche fictives par les fonctions métier ; ne pas annoncer un coût complet si des ingrédients restent sans prix.",
+      "requiredForEditorialSet": true
+    }
+  ],
+  "localePolicy": "Lancement en France en français uniquement : fr-FR. Les scènes en anglais restent un brouillon technique facultatif, non activé et non requis pour la livraison."
+}

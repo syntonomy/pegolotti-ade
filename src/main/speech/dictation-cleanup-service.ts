@@ -17,8 +17,11 @@ import {
 import { resolveCommitMessageSettings as resolveTextGenerationParams } from '../text-generation/commit-message-text-generation'
 import { generateDictationCleanup } from '../text-generation/requests/dictation-cleanup-generation-request'
 import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
+import { runPegolottiAuthorizedGeneration } from '../pegolotti/ai-sharing-generation'
+import type { AgentSessionSharingPolicy } from '../native-chat/agent-session-wire/providers/structured-agent-session-sharing-guard'
 
 export type DictationCleanupDeps = {
+  sharingPolicy?: AgentSessionSharingPolicy
   getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] & { voice?: VoiceSettings }
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
 }
@@ -68,17 +71,35 @@ export async function cleanUpDictatedText(
       return { status: 'failed', reason: prepared.error }
     }
     await mkdir(cwd, { recursive: true })
-    const generation = generateDictationCleanup({
-      text: input.text,
-      voice: settings.voice,
-      terms: input.terms,
+    const target = {
+      kind: 'local' as const,
+      cwd,
+      laneId,
+      ...(prepared.env ? { env: prepared.env } : {})
+    }
+    const generation = runPegolottiAuthorizedGeneration({
+      policy: deps.sharingPolicy,
       params,
-      target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) }
+      target,
+      operation: 'dictation-cleanup',
+      shouldExecute: () => !stopped && isDictationCleanupOn(deps.getSettings()),
+      run: (shouldExecute) =>
+        generateDictationCleanup({
+          text: input.text,
+          voice: settings.voice,
+          terms: input.terms,
+          params,
+          target,
+          shouldExecute
+        })
     })
     const outcome = await Promise.race([generation, stop.promise])
     if (typeof outcome === 'string') {
       stopped = true
       return { status: outcome }
+    }
+    if (outcome === null) {
+      return { status: 'off' }
     }
     if (!outcome.success) {
       return outcome.canceled ? { status: 'canceled' } : { status: 'failed', reason: outcome.error }

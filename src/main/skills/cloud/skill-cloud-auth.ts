@@ -2,7 +2,10 @@ import type {
   SkillCloudOperation,
   SkillCloudOptions
 } from '../../../shared/skills/sharing/skill-cloud-contract'
-import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
+import {
+  readActiveOrcaProfile,
+  readActiveOrcaProfileSnapshot
+} from '../../orca-profiles/profile-index-store'
 import {
   CLOUD_SHARING_UNCONFIGURED,
   getCloudSharingService
@@ -19,7 +22,7 @@ export async function runSkillCloudOperation<T>(input: {
   allowManageOnly?: boolean
   operation(token: string, apiUrl: string): Promise<T>
 }): Promise<SkillCloudOperation<T>> {
-  const active = ensureActiveOrcaProfile(input.userDataPath)
+  const active = await readActiveOrcaProfileSnapshot(input.userDataPath)
   const stamp = {
     profileId: active.profile.id,
     userId: active.profile.cloud?.userId,
@@ -27,7 +30,7 @@ export async function runSkillCloudOperation<T>(input: {
     organizationId: active.profile.cloud?.activeOrgId ?? ''
   }
   const assertCurrent = () => {
-    const current = ensureActiveOrcaProfile(input.userDataPath)
+    const current = readActiveOrcaProfile(input.userDataPath)
     if (
       current.profile.id !== stamp.profileId ||
       current.profile.cloud?.userId !== stamp.userId ||

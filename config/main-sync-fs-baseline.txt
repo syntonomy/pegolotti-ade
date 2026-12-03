@@ -98,7 +98,6 @@
 3 src/main/claude/agent-view/agent-view-install.ts
 1 src/main/claude/configuration/claude-diff-panel-auto-open.ts
 14 src/main/claude/configuration/claude-folder-trust-file.ts
-1 src/main/claude/configuration/claude-global-config.ts
 1 src/main/claude/hook-service.ts
 2 src/main/claude/hooks/claude-profile-hook-target.ts
 3 src/main/claude/hooks/statusline-install.ts
@@ -334,7 +333,7 @@
 3 src/main/orca-profiles/cloud-auth/profile-artifact-cloud-cleanup.ts
 1 src/main/orca-profiles/cloud-auth/profile-cloud-index.ts
 4 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
-11 src/main/orca-profiles/profile-index-store.ts
+8 src/main/orca-profiles/profile-index-store.ts
 4 src/main/orca-profiles/project-transfer/profile-project-move-intent.ts
 3 src/main/orca-profiles/project-transfer/profile-project-move-record.ts
 4 src/main/orca-profiles/project-transfer/profile-project-state-file.ts

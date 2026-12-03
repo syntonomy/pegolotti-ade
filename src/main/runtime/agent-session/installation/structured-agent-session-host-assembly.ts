@@ -62,9 +62,40 @@ export async function installOnJournal(
     ({ definition, createAdapter }) => ({ definition, adapter: createAdapter(context) })
   )
   const agents = new StructuredAgentRegistry(registrations)
-  const adapter = new StructuredAgentSessionAdapterRouter(agents, async () => {
-    await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
-  })
+  const sharing = deps.aiSharing
+  const adapter = new StructuredAgentSessionAdapterRouter(
+    agents,
+    async () => {
+      await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
+    },
+    sharing
+      ? {
+          subscribe: sharing.subscribe,
+          revoked: (sessionId) => {
+            sharing.revoked?.(sessionId)
+            void host?.close(sessionId, 'user-close').catch(() => {
+              deps.logger.warn('closing a chat after AI consent withdrawal failed', {
+                scope: 'ai-sharing',
+                sessionId
+              })
+            })
+          },
+          authorize: async (context) => {
+            const record =
+              context.record ?? (context.sessionId ? store.getRecord(context.sessionId) : null)
+            return sharing.authorize({
+              accountHome: record?.accountHome,
+              launchDirectory: record?.launchDirectory,
+              options: record?.options,
+              ...context,
+              ...(record ? { record } : {}),
+              launchArgs: record?.launchArgs ?? (await deps.resolveLaunchArgs(context.agent)),
+              launchEnv: await envResolvers.resolveAgentEnvironment(context.agent)
+            })
+          }
+        }
+      : undefined
+  )
   const providerNaming = createStructuredAgentSessionProviderNaming({
     adapter,
     logger: deps.logger

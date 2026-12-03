@@ -1,0 +1,354 @@
+{
+  "schemaVersion": 1,
+  "reviewedOn": "2026-12-03",
+  "status": "technical_inventory_not_a_certified_privacy_label",
+  "scope": "Flux observés dans les sources. Leur présence effective, les réglages et les pratiques des tiers doivent être confirmés sur chaque paquet. Aucun « aucune donnée collectée » par défaut.",
+  "sourceCommit": "a0760f295e6235a070b58eef7f05a45b4e976986",
+  "policyUrl": "https://pegolotti-assistance.pegolotti.chatgpt.site/confidentialite/",
+  "sources": ["apple_privacy", "apple_review", "microsoft_policies"],
+  "flows": [
+    {
+      "id": "local_business_profile",
+      "activation": "Saisie, import PDF, collecte et consultation métier",
+      "destinations": ["Profil local du canal et bases SQLite locales"],
+      "data": [
+        "Documents et factures PDF",
+        "Références, prix et achats fournisseurs",
+        "Produits, recettes, stocks, capacités, disponible et réserve",
+        "Noms ou coordonnées éventuellement présents dans ces contenus"
+      ],
+      "network": "Le stockage métier inspecté est local. Les lectures par un assistant ou un connecteur constituent des flux distincts ci-dessous.",
+      "retention": "Persistant entre sessions ; dépend des suppressions et sauvegardes. Une désinstallation ne certifie pas l’effacement.",
+      "sources": [
+        "src/main/pegolotti/supplier-storage.ts",
+        "src/main/pegolotti/supplier-invoice-file.ts",
+        "src/main/pegolotti/restaurant-store.ts",
+        "src/main/pegolotti/treasury-budget.ts"
+      ],
+      "appleTypesToAssess": [
+        "Other User Content",
+        "Purchase History",
+        "Other Financial Info",
+        "Contact Info si présente dans les pièces"
+      ],
+      "decisionQuestion": "Quelles données quittent réellement le poste dans les fonctions proposées, vers quel tiers et combien de temps restent-elles accessibles ? Le stockage local seul ne constitue pas une réponse pour les autres flux.",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      }
+    },
+    {
+      "id": "assistant_provider",
+      "activation": "Envoi d’un message ou travail autorisé à un assistant ; certaines automatisations peuvent déclencher une demande après leur activation",
+      "destinations": [
+        "OpenAI pour le parcours Codex/ChatGPT par défaut",
+        "Autres fournisseurs et hôtes explicitement configurés, selon les capacités de l’édition"
+      ],
+      "data": [
+        "Messages et consignes",
+        "Résultats d’outils et contexte autorisé",
+        "Contenu de fichiers ou factures nécessaire à la tâche",
+        "Identifiants et informations de compte nécessaires à l’authentification"
+      ],
+      "network": "Traitement distant possible ; un processus Codex local ne signifie pas un modèle local.",
+      "retention": null,
+      "sources": [
+        "src/main/startup/pegolotti-codex-attached-invoice-tool.ts",
+        "src/main/startup/pegolotti-invoice-chat-attachment-ipc.ts",
+        "src/main/pegolotti/pegolotti-invoice-delegation.ts",
+        "src/main/pegolotti/pegolotti-native-delegation.ts",
+        "src/main/codex/structured"
+      ],
+      "appleTypesToAssess": [
+        "Other User Content",
+        "User ID",
+        "Email Address si transmise",
+        "Purchase History ou Other Financial Info si dans le contexte",
+        "Contacts, messages ou documents si accessibles via un outil"
+      ],
+      "decisionQuestion": "Quels fournisseurs sont proposés dans le paquet final, sous quels contrats et réglages, avec quelles durées de conservation, usages d’entraînement, liens au compte et mécanismes de suppression ? Où l’utilisateur accepte-t-il le partage et le retire-t-il ?",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      }
+    },
+    {
+      "id": "supplier_portals",
+      "activation": "Connexion facultative à un fournisseur, collecte ou action de panier autorisée ; planification si activée",
+      "destinations": ["Portails fournisseurs configurés et leurs infrastructures"],
+      "data": [
+        "Compte fournisseur et session/cookies isolés par profil",
+        "Requêtes de consultation",
+        "Commandes ou modifications de panier si cette opération est explicitement prise en charge"
+      ],
+      "network": "Les portails reçoivent les requêtes. Les documents téléchargés alimentent le profil local. La disponibilité varie selon le connecteur et le compte.",
+      "retention": null,
+      "sources": [
+        "src/main/pegolotti/supplier-portal-session.ts",
+        "src/main/pegolotti/odoo-supplier-adapter.ts",
+        "src/main/pegolotti/declarative-supplier-adapter.ts",
+        "src/main/pegolotti/supplier-storage.ts"
+      ],
+      "appleTypesToAssess": [
+        "User ID",
+        "Purchase History",
+        "Contact Info selon le portail et les documents"
+      ],
+      "decisionQuestion": "Quels connecteurs sont réellement activés et quelles pratiques de session et conservation chacun applique-t-il ? Ne pas déclarer comme intégration disponible un connecteur de démonstration ou non recetté.",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      }
+    },
+    {
+      "id": "google_services",
+      "activation": "Autorisation OAuth facultative, puis outils et éventuelles automatisations des assistants autorisés",
+      "destinations": [
+        "Google OAuth et API Google",
+        "Fournisseur d’assistant si du contenu lu est ajouté au contexte"
+      ],
+      "data": [
+        "Adresse/identité du compte",
+        "Contacts et annuaire en lecture demandés à la connexion",
+        "Gmail, calendrier, Drive, Docs et Sheets selon les services choisis et autorisations"
+      ],
+      "network": "Gmail inclut lecture/modification/envoi ; calendrier et fichiers peuvent être modifiés selon l’outil et la permission. Contacts est dans les scopes de base.",
+      "retention": null,
+      "sources": [
+        "src/shared/google/google-scopes.ts",
+        "src/main/google/google-gmail-write.ts",
+        "src/main/google/google-drive-files.ts",
+        "src/main/google/google-docs.ts",
+        "src/main/google/google-connect.ts"
+      ],
+      "appleTypesToAssess": [
+        "Email Address",
+        "User ID",
+        "Contacts",
+        "Emails or Text Messages",
+        "Other User Content"
+      ],
+      "decisionQuestion": "Le projet OAuth et les autorisations sont-ils validés pour la distribution ? Quels contenus sont transmis au fournisseur IA, conservés, et comment l’utilisateur révoque-t-il chacun de ces accès ?",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      }
+    },
+    {
+      "id": "remote_dictation",
+      "activation": "Microphone autorisé et mode de transcription distant configuré",
+      "destinations": [
+        "https://api.openai.com/v1/audio/transcriptions",
+        "Serveur compatible explicitement configuré"
+      ],
+      "data": [
+        "Audio enregistré pendant la dictée",
+        "Langue et paramètres de transcription",
+        "Clé d’accès du service si requise",
+        "Texte obtenu, qui peut ensuite entrer dans une demande d’assistant"
+      ],
+      "network": "Le client envoie l’audio en multipart avec authentification Bearer si configurée ; cookies omis.",
+      "retention": null,
+      "sources": [
+        "src/main/speech/cloud-transcription-target.ts",
+        "src/main/speech/openai-transcription-client.ts",
+        "src/main/speech/openai-compatible-speech-provider-store.ts"
+      ],
+      "appleTypesToAssess": ["Audio Data", "Other User Content"],
+      "decisionQuestion": "Ce mode est-il accessible dans chaque paquet final ? Quelles durées et conditions s’appliquent au fournisseur, et quel accord est obtenu avant l’envoi audio ?",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      },
+      "existingConsentEvidence": {
+        "openAiDialog": "src/renderer/src/components/settings/voice/OpenAiTranscriptionKeyDialog.tsx",
+        "compatibleDialog": "src/renderer/src/components/settings/voice/OpenAiCompatibleProviderDialog.tsx",
+        "modelSelection": "src/renderer/src/components/settings/voice/VoiceSpeechModelRow.tsx",
+        "status": "Information et choix présents ; parcours réel refus/retrait/transmission encore à recetter."
+      }
+    },
+    {
+      "id": "local_dictation",
+      "activation": "Microphone autorisé et modèle de reconnaissance local choisi",
+      "destinations": ["Moteur de reconnaissance sur le poste"],
+      "data": ["Audio de dictée", "Texte reconnu"],
+      "network": "Le mode local traite l’audio sur le poste ; vérifier séparément tout nettoyage du texte par un service distant et les téléchargements permis par le canal.",
+      "retention": "À confirmer sur les fichiers temporaires et l’historique texte du paquet final.",
+      "sources": [
+        "src/main/speech/stt-service.ts",
+        "src/main/speech/stt-transcribe-cpp-recognizer.ts",
+        "src/main/text-generation/requests/dictation-cleanup-generation-request.ts"
+      ],
+      "appleTypesToAssess": [
+        "Audio Data si export hors appareil",
+        "Other User Content si nettoyage distant"
+      ],
+      "decisionQuestion": "Quel mode de nettoyage est activé, où le texte est-il envoyé, et les ressources nécessaires sont-elles déjà intégrées pour le sandbox ?",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      },
+      "existingConsentEvidence": {
+        "textCleanupDialog": "src/renderer/src/components/settings/voice/VoiceCleanupConsentDialog.tsx",
+        "scope": "Accord existant au nettoyage texte par agent ; ne couvre pas l’audio distant. Lease Pegolotti ajouté, recette en attente."
+      }
+    },
+    {
+      "id": "whatsapp_personal",
+      "activation": "Jumelage QR facultatif, puis messages du fil personnel après connexion",
+      "destinations": [
+        "Réseau WhatsApp/Meta via Baileys",
+        "Fournisseur d’assistant associé pour la réponse"
+      ],
+      "data": [
+        "Identifiants de session et clés stockés avec le coffre système",
+        "Identifiant du fil personnel",
+        "Messages texte acceptés et réponses de l’assistant"
+      ],
+      "network": "Le code filtre les messages du compte vers lui-même et ne synchronise pas l’historique complet. Ce filtrage ne supprime pas le flux vers WhatsApp ou le fournisseur IA.",
+      "retention": null,
+      "sources": [
+        "src/main/pegolotti/whatsapp-personal-auth.ts",
+        "src/main/pegolotti/whatsapp-personal-connection.ts",
+        "src/main/pegolotti/whatsapp-personal-message.ts",
+        "src/main/pegolotti/whatsapp-assistant-channel.ts"
+      ],
+      "appleTypesToAssess": [
+        "User ID",
+        "Phone Number selon les identifiants exposés",
+        "Emails or Text Messages",
+        "Other User Content"
+      ],
+      "decisionQuestion": "Cette intégration est-elle autorisée et recettée dans les éditions publiées ? Vérifier conditions du service, information, consentement, révocation, conservation et identification des destinataires dans la politique.",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      }
+    },
+    {
+      "id": "paired_devices_and_remote_hosts",
+      "activation": "Jumelage explicite du compagnon web ou configuration d’un hôte distant",
+      "destinations": [
+        "Navigateur/appareil jumelé",
+        "Origine HTTPS et éventuel relais configurés par l’utilisateur",
+        "Hôte distant explicitement choisi"
+      ],
+      "data": [
+        "Clé de jumelage/appareil",
+        "Données métier et PDF rendus accessibles par les API autorisées",
+        "Messages et résultats de l’assistant"
+      ],
+      "network": "Un usage navigateur local peut rester sur boucle locale ; une origine HTTPS externe ou un hôte distant expose un destinataire supplémentaire qu’il faut inventorier.",
+      "retention": null,
+      "sources": [
+        "src/main/startup/pegolotti-web-pairing.ts",
+        "src/main/runtime/rpc/server/pegolotti-web-rpc-policy.ts",
+        "src/shared/pegolotti-web.ts",
+        "docs/PEGOLOTTI-ADE.md"
+      ],
+      "appleTypesToAssess": ["User ID selon la clé", "Other User Content", "Purchase History"],
+      "decisionQuestion": "Quelles origines/hôtes sont réellement proposés et qui les exploite ? Quelle portée d’accès et quel retrait de jumelage sont accessibles dans le paquet final ?",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      }
+    },
+    {
+      "id": "optional_cloud_overrides_and_plugins",
+      "activation": "Configuration explicite d’un service de partage, d’un hôte ou d’un connecteur tiers selon les capacités du canal",
+      "destinations": ["Service choisi dans la configuration, sans valeur cloud Orca par défaut"],
+      "data": ["Fichiers partagés ou données d’outils selon l’action"],
+      "network": "Les valeurs par défaut cloud et télémétrie amont sont désactivées. Un endpoint ou service configuré volontairement reste un flux potentiel.",
+      "retention": null,
+      "sources": [
+        "resources/pegolotti/product.json",
+        "src/main/artifacts/artifact-cloud-config.ts",
+        "src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.ts",
+        "src/shared/distribution/distribution-policy.ts"
+      ],
+      "appleTypesToAssess": ["Selon les types du contenu et du service réellement accessibles"],
+      "decisionQuestion": "Le paquet final autorise-t-il ces configurations et lesquelles sont proposées ? Recenser les services distribués et leurs termes, sans confondre désactivation amont et absence de flux.",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      }
+    },
+    {
+      "id": "diagnostics_support_updates",
+      "activation": "Journaux locaux ; contact volontaire avec l’assistance ; mise à jour par la plateforme",
+      "destinations": [
+        "Journaux du profil local",
+        "Assistance Syntonomy et prestataire de messagerie si l’utilisateur écrit",
+        "Apple ou Microsoft pour le canal Store"
+      ],
+      "data": [
+        "Diagnostics locaux",
+        "Adresse et pièces jointes choisies pour l’assistance",
+        "Données techniques requises par la plateforme Store"
+      ],
+      "network": "Télémétrie amont et endpoint automatique de diagnostic désactivés dans les sources inspectées. Les échanges de support et de Store ont leurs pratiques propres.",
+      "retention": null,
+      "sources": [
+        "resources/pegolotti/product.json",
+        "src/main/telemetry/client.ts",
+        "src/main/observability/diagnostic-upload-endpoint.ts",
+        "src/shared/distribution/distribution-policy.ts"
+      ],
+      "appleTypesToAssess": [
+        "Customer Support",
+        "Crash Data ou Other Diagnostic Data si transmis au développeur",
+        "Email Address"
+      ],
+      "decisionQuestion": "Quels rapports ou SDK sont effectivement actifs dans le paquet, et quelles durées le support applique-t-il ? Évaluer les critères Apple d’exemption pour un contact ponctuel ; ne pas les présumer.",
+      "declarationDecision": {
+        "collectedOffDeviceUnderStoreDefinition": null,
+        "linkedToUser": null,
+        "tracking": null,
+        "purposes": null,
+        "thirdPartyRetention": null,
+        "reviewEvidence": null
+      }
+    }
+  ],
+  "releaseReview": {
+    "complete": false,
+    "evidence": null,
+    "question": "Qui valide les réponses pour les services et paramètres réellement distribués, après revue des pratiques de leurs fournisseurs ?"
+  }
+}

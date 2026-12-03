@@ -6,7 +6,7 @@ import type {
   SelectOrcaProfileOrgResult,
   SignOutCurrentOrcaProfileResult
 } from '../../../shared/orca-profiles/orca-profiles'
-import { ensureActiveOrcaProfile } from '../profile-index-store'
+import { readActiveOrcaProfile } from '../profile-index-store'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import {
   invalidateCloudSessionChanges,
@@ -54,7 +54,7 @@ function invalidateOutstandingCloudConnectAttempts(): number {
 }
 
 export function getCurrentOrcaProfileAuthStatus(userDataPath: string): OrcaProfileAuthStatus {
-  return getOrcaProfileAuthStatusFromProfile(ensureActiveOrcaProfile(userDataPath), userDataPath)
+  return getOrcaProfileAuthStatusFromProfile(readActiveOrcaProfile(userDataPath), userDataPath)
 }
 
 export async function connectCurrentOrcaProfile(
@@ -62,7 +62,7 @@ export async function connectCurrentOrcaProfile(
   openBrowser: (url: string) => Promise<void>,
   mayCommit?: CloudSessionCommitGuards['mayCommit']
 ): Promise<ConnectCurrentOrcaProfileResult> {
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = readActiveOrcaProfile(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
     const list = connectDevOrcaCloudProfile(active, userDataPath)
     return {
@@ -159,7 +159,7 @@ export async function signOutCurrentOrcaProfile(
 ): Promise<SignOutCurrentOrcaProfileResult> {
   // Pending browser sign-ins must not relink after explicit sign-out.
   const signOutEpoch = invalidateOutstandingCloudConnectAttempts()
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = readActiveOrcaProfile(userDataPath)
   const configState = getOrcaCloudAuthConfig()
   const session = readCloudSession(active.profile.id, userDataPath)
   // Fence before network I/O so in-flight refreshes cannot save after sign-out.
@@ -168,7 +168,7 @@ export async function signOutCurrentOrcaProfile(
     await revokeOrcaCloudSession(configState.config, session.session).catch(() => undefined)
   }
   if (connectAttempts.cloudConnectLinkEpoch() > signOutEpoch) {
-    const current = ensureActiveOrcaProfile(userDataPath)
+    const current = readActiveOrcaProfile(userDataPath)
     return {
       status: 'signed-out',
       auth: getCurrentOrcaProfileAuthStatus(userDataPath),
@@ -195,7 +195,7 @@ export async function createCloudLinkedOrcaProfile(
   userDataPath: string,
   args: CreateCloudLinkedOrcaProfileArgs
 ): Promise<CreateCloudLinkedOrcaProfileResult> {
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = readActiveOrcaProfile(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
     const result = createDevCloudLinkedOrcaProfile(active, userDataPath, args)
     if (result.status !== 'created') {
@@ -262,7 +262,7 @@ export async function selectCurrentOrcaProfileOrg(
   userDataPath: string,
   orgId: string
 ): Promise<SelectOrcaProfileOrgResult> {
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const active = readActiveOrcaProfile(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
     const result = selectDevOrcaCloudOrg(active, userDataPath, orgId)
     if (result.status !== 'updated') {

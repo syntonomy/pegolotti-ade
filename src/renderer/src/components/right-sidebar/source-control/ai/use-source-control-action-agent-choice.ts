@@ -1,5 +1,10 @@
-import { useAppStateView } from '@/store/retained-views/app-state-view'
-import { buildAgentLaunchRouteInput } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useChatProgramFactsVersion } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
+import {
+  buildAgentLaunchRouteInput,
+  selectAgentLaunchRouteView
+} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { useMemo } from 'react'
@@ -41,7 +46,8 @@ export function useSourceControlActionAgentChoice(args: {
   livePick: AgentLaunchSurface | undefined
   terminalOnly?: boolean
 }) {
-  const store = useAppStateView()
+  const routeView = useAppStateValue(selectAgentLaunchRouteView)
+  const factsVersion = useChatProgramFactsVersion()
   const { recipe } = args
   const worktreeDetectionTarget = useAgentDetectionTargetForWorktree(args.worktreeId ?? null)
   const rows = useMemo(
@@ -101,14 +107,16 @@ export function useSourceControlActionAgentChoice(args: {
       selectedAgent &&
       !isSourceControlAgentDetectedAndEnabled(selectedAgent, detectedAgents, disabledAgents)
     )
-  const route = buildAgentLaunchRouteInput(store.getState(), {
-    agent: selectedAgent ?? 'claude',
-    workspace: args.worktreeId
-      ? { worktreeId: args.worktreeId, kind: workspaceKindForWorktreeId(args.worktreeId) }
-      : typeof rows.target === 'string'
-        ? { worktreeId: rows.target, kind: workspaceKindForWorktreeId(rows.target) }
-        : rows.target.workspace
-  })
+  const route = recomputeOn([factsVersion], () =>
+    buildAgentLaunchRouteInput(routeView, {
+      agent: selectedAgent ?? 'claude',
+      workspace: args.worktreeId
+        ? { worktreeId: args.worktreeId, kind: workspaceKindForWorktreeId(args.worktreeId) }
+        : typeof rows.target === 'string'
+          ? { worktreeId: rows.target, kind: workspaceKindForWorktreeId(rows.target) }
+          : rows.target.workspace
+    })
+  )
   return {
     observation,
     canSaveSurface:

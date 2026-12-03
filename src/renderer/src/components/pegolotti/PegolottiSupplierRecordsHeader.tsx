@@ -1,4 +1,6 @@
 import type { PropsWithChildren } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { pegolottiBusinessPageTitles } from '@/lib/pegolotti-business-page-titles'
 import { ChartNoAxesCombined, ClipboardList, ReceiptText, Store } from 'lucide-react'
 import { getPegolottiBusinessPage } from '../../../../shared/pegolotti-business-modules'
 import type { PegolottiSupplierRecordsView } from '../../../../shared/pegolotti-supplier-records'
@@ -31,7 +33,9 @@ export function PegolottiSupplierRecordsHeader({
   view: PegolottiSupplierRecordsView
   onOpenChat: () => void
 }>): React.JSX.Element {
-  const { title, worldRole } = getPegolottiBusinessPage(view)
+  const t = useTranslate()
+  const title = pegolottiBusinessPageTitles(t)[view]
+  const { worldRole } = getPegolottiBusinessPage(view)
   const { icon, assistant } = records[view]
   const prepare = assistant && api[assistant.prepare]
   return (

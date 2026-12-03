@@ -16,6 +16,7 @@ import { hostDictationTerms } from './runtime-dictation-terms'
 import { dictationTextSettingsFor } from '../../../shared/speech/dictation/dictation-cleanup'
 import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
 import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
+import { runtimePegolottiAiSharingPolicy } from '../agent-session/installation/runtime-pegolotti-ai-sharing'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import {
   DictationTranscript,
@@ -175,7 +176,11 @@ export class RuntimeMobileDictationController {
     const store = this.requireStore()
     const cleaned = await cleanUpDictatedText(
       { text: heard, terms: session.terms },
-      { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
+      {
+        getSettings: () => store.getSettings(),
+        getAgentEnvResolvers: () => agentEnv,
+        sharingPolicy: runtimePegolottiAiSharingPolicy(store)
+      }
     )
     return {
       dictationId: params.dictationId,

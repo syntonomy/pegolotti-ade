@@ -12,6 +12,7 @@ import {
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import * as fsPromises from 'node:fs/promises'
 import { openProfileStateDatabase } from '../persistence/profile-state/database/profile-state-database'
 import {
   createDefaultLocalOrcaProfile,
@@ -21,6 +22,12 @@ import {
 } from '../../shared/orca-profiles/orca-profiles'
 
 const testState = { dir: '' }
+const { readFile: originalRead } = await vi.importActual<typeof fsPromises>('node:fs/promises')
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof fsPromises>()
+  return { ...original, readFile: vi.fn(original.readFile) }
+})
 
 // Profile resolution uses AppEnvironment; an Electron mock would leave the global fake directory.
 installFakeAppEnvironment({ getPath: () => testState.dir })
@@ -42,6 +49,7 @@ describe('profile index store', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     removeTreeSync(testState.dir)
   })
 
@@ -224,5 +232,71 @@ describe('profile index store', () => {
     expect(readFileSync(unrelated, 'utf-8')).toBe('{"preserve":true}')
     expect(readJson(`${indexPath}.bak`)).toEqual(firstIndex)
     expect(readJson(indexPath)).toEqual(secondIndex)
+  })
+
+  it('does not overwrite a file linked to an abandoned staging path', async () => {
+    const store = await loadProfileIndexStore()
+    const indexPath = join(testState.dir, 'orca-profile-index.json')
+    const unrelated = join(testState.dir, 'unrelated.json')
+    writeFileSync(unrelated, '{"preserve":true}', 'utf-8')
+    linkSync(unrelated, `${indexPath}.tmp`)
+
+    store.createLocalOrcaProfile({ name: 'Work' })
+
+    expect(readFileSync(unrelated, 'utf-8')).toBe('{"preserve":true}')
+    expect(readJson(indexPath)).toMatchObject({
+      profiles: expect.arrayContaining([expect.objectContaining({ name: 'Work' })])
+    })
+  })
+
+  it('discards an in-flight disk read superseded by a profile switch', async () => {
+    const store = await loadProfileIndexStore()
+    store.ensureActiveOrcaProfile()
+    const created = store.createLocalOrcaProfile({ name: 'Work' })
+    const indexPath = join(testState.dir, 'orca-profile-index.json')
+    const captured = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    let holdRead = true
+    vi.spyOn(fsPromises, 'readFile').mockImplementation(async (...args) => {
+      const contents = await originalRead(...args)
+      if (args[0] === indexPath && holdRead) {
+        holdRead = false
+        captured.resolve()
+        await resume.promise
+      }
+      return contents
+    })
+
+    const reading = store.readActiveOrcaProfileSnapshot()
+    try {
+      await captured.promise
+      store.setActiveOrcaProfile(created.profile.id)
+    } finally {
+      resume.resolve()
+    }
+
+    expect((await reading).profile.name).toBe('Work')
+  })
+
+  it('reads the recovery index without reseeding profile storage during runtime', async () => {
+    const store = await loadProfileIndexStore()
+    const { index } = store.ensureActiveOrcaProfile()
+    const indexPath = join(testState.dir, 'orca-profile-index.json')
+    store.writeProfileIndex(indexPath, {
+      ...index,
+      profiles: index.profiles.map((profile) => ({ ...profile, name: 'Restored user profile' }))
+    })
+    renameSync(indexPath, `${indexPath}.bak`)
+    writeFileSync(
+      join(testState.dir, 'orca-data.json'),
+      '{"settings":{"theme":"stale-legacy"}}',
+      'utf-8'
+    )
+
+    const active = await store.readActiveOrcaProfileSnapshot()
+
+    expect(active.profile.name).toBe('Restored user profile')
+    expect(existsSync(active.dataFile)).toBe(false)
+    expect(existsSync(indexPath)).toBe(false)
   })
 })
