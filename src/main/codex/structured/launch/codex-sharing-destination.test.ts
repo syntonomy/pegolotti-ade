@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { codexAiSharingDestination } from './codex-sharing-destination'
 
 describe('Codex data-sharing destination', () => {
-  it('identifies the ChatGPT endpoint only when the active account proves that route', () => {
+  it('identifies the authenticated endpoint with the packaged ChatGPT URL default', () => {
     expect(
       codexAiSharingDestination({
         providers: {
           defaultProviderId: 'openai',
           data: [{ id: 'openai', name: 'OpenAI', baseUrl: null }]
         },
-        config: { config: {} },
+        config: { config: { chatgpt_base_url: 'https://chatgpt.com/backend-api/' } },
         account: { account: { type: 'chatgpt' } }
       })
     ).toEqual({
@@ -22,10 +22,42 @@ describe('Codex data-sharing destination', () => {
           defaultProviderId: 'openai',
           data: [{ id: 'openai', name: 'OpenAI', baseUrl: null }]
         },
-        config: { config: {} },
+        config: { config: { chatgpt_base_url: 'https://chatgpt.com/backend-api/' } },
+        account: { account: { type: 'apiKey' } }
+      })
+    ).toEqual({
+      display: { providerName: 'OpenAI', endpoint: 'https://api.openai.com' },
+      identity: ['openai', 'OpenAI', 'https://api.openai.com/v1']
+    })
+    expect(
+      codexAiSharingDestination({
+        providers: {
+          defaultProviderId: 'openai',
+          data: [{ id: 'openai', name: 'OpenAI', baseUrl: null }]
+        },
+        config: { config: { chatgpt_base_url: 'https://chatgpt.com/backend-api/' } },
         account: { account: null }
       })
     ).toBeNull()
+  })
+
+  it('refuses unresolved OpenAI endpoint overrides', () => {
+    for (const config of [
+      { openai_base_url: 'https://api.example/v1' },
+      { chatgpt_base_url: 'https://chatgpt.com/backend-api' },
+      { chatgpt_base_url: 'https://chatgpt.example/backend-api/' }
+    ]) {
+      expect(
+        codexAiSharingDestination({
+          providers: {
+            defaultProviderId: 'openai',
+            data: [{ id: 'openai', name: 'OpenAI', baseUrl: null }]
+          },
+          config: { config },
+          account: { account: { type: 'chatgpt' } }
+        })
+      ).toBeNull()
+    }
   })
 
   it('uses the effective provider and hides query credentials from the display', () => {

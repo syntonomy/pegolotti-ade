@@ -33,7 +33,11 @@ export function codexAiSharingDestination(input: {
   }
   let baseUrl = provider.baseUrl
   if (baseUrl === null && id === 'openai') {
-    if (config.openai_base_url || config.chatgpt_base_url) {
+    // Codex 0.173 packaged defaults include this URL for every auth mode (model-provider/chatgpt_base_url.rs).
+    if (
+      config.openai_base_url ||
+      (config.chatgpt_base_url && config.chatgpt_base_url !== 'https://chatgpt.com/backend-api/')
+    ) {
       return null
     }
     if (account?.type === 'chatgpt') {
