@@ -230,6 +230,8 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'cancelUnstartedInstall'
   ],
   connectors: [
+    'stageNativeCandidate',
+    'nativeCandidate',
     'activated',
     'read',
     'activeDelivery',
@@ -241,7 +243,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'revisionForOrigin',
     'complete'
   ],
-  connectorRegistration: ['reserve', 'read', 'save'],
+  connectorRegistration: ['reserve', 'read', 'readAll', 'save'],
   pos: ['execute']
 } as const satisfies {
   [K in keyof PegolottiDatabaseDomains]: readonly MethodKeys<PegolottiDatabaseDomains[K]>[]

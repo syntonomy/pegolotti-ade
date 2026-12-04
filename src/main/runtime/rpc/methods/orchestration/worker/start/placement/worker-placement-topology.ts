@@ -1,4 +1,8 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  type AgentChatPermissionChoice
+} from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { narrowStructuredLaunchSeedOptions } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -96,9 +100,13 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   dispatchId: string
   /** `--model`/`--effort`; the session seeds them exactly as a saved selection is seeded. */
   launchPreferences?: AgentLaunchPreferences
+  permissionMode?: AgentChatPermissionChoice
   effects: WorkerEffect[]
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const options = narrowStructuredLaunchSeedOptions(args.launchPreferences)
+  const launch = narrowStructuredLaunchSeedOptions(args.launchPreferences)
+  const options = args.permissionMode
+    ? { ...launch, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: args.permissionMode }
+    : launch
   const created = await createStructuredWorkerSession({
     runtime: args.runtime,
     worktreeId: args.worktreeId,

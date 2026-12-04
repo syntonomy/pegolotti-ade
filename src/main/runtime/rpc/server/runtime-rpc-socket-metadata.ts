@@ -1,10 +1,36 @@
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { isMacAppStoreBuild } from '../../../../shared/mac-app-store'
 import {
+  DaemonUnixSocketPathTooLongError,
   resolveDaemonUnixSocketPath,
   shortDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
+
+export type RuntimeLocalTransportPlan =
+  | Extract<RuntimeTransportMetadata, { kind: 'unix' | 'named-pipe' }>
+  | { kind: 'tcp-loopback' }
+
+export function createRuntimeLocalTransportPlan(
+  userDataPath: string,
+  pid: number,
+  platform: NodeJS.Platform,
+  runtimeId: string
+): RuntimeLocalTransportPlan {
+  try {
+    return createRuntimeTransportMetadata(userDataPath, pid, platform, runtimeId)
+  } catch (error) {
+    if (
+      platform === 'darwin' &&
+      isMacAppStoreBuild &&
+      error instanceof DaemonUnixSocketPathTooLongError
+    ) {
+      return { kind: 'tcp-loopback' }
+    }
+    throw error
+  }
+}
 
 // MUST match createRuntimeTransportMetadata's o-${pid}-${suffix}.sock naming; unit tests enforce parity.
 export const RUNTIME_SOCKET_NAME_REGEX = /^o-(\d+)-[A-Za-z0-9_-]+\.sock$/
@@ -60,7 +86,7 @@ export function createRuntimeTransportMetadata(
   pid: number,
   platform: NodeJS.Platform,
   runtimeId = 'runtime'
-): RuntimeTransportMetadata {
+): Extract<RuntimeTransportMetadata, { kind: 'unix' | 'named-pipe' }> {
   const endpointSuffix = runtimeId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 4) || 'rt'
   if (platform === 'win32') {
     return {

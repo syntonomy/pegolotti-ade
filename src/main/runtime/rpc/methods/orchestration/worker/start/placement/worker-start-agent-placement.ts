@@ -1,4 +1,5 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { AgentChatPermissionChoice } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
  * Structured create refusals fail start through the worker error contract instead of silently downgrading. */
@@ -72,6 +73,7 @@ type WorkerAgentPlacementArgs = {
   onStage: (stage: string) => void
   /** A follow-up continuing a worker; a closed one is brought back in place of a launch. */
   followUp?: WorkerFollowUp | undefined
+  structuredPermissionMode?: AgentChatPermissionChoice
 }
 
 /** Setup evidence for existing placements and failures before placement creation. */
@@ -263,6 +265,7 @@ function workerSurfaceFactory(
         agent,
         dispatchId: args.dispatchId,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        permissionMode: args.structuredPermissionMode,
         effects: args.effects
       })
       onStructuredSession(session)

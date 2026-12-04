@@ -8,6 +8,11 @@ import {
 } from './incident-orchestration'
 
 export const CONNECTOR_PORTAL_TOOL_NAME = 'observer_portail_fournisseur'
+export const CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS = [
+  'Travaille avec les outils natifs de cette tâche. Consulte consulter_contrat_connecteur pour le schéma et les exemples fictifs, puis observer_portail_fournisseur pour les faits du portail authentifié.',
+  'Livre le manifeste JSON avec livrer_manifeste_connecteur. La livraison est identifiée par son empreinte SHA-256. ADE exécute la recette et active le connecteur uniquement après une clôture réussie de la tâche et des contrôles réussis.',
+  'Pour terminer, appelle worker_done avec outcome et report. Cette tâche utilise un dossier géré : aucun dépôt Git, fichier à écrire, commit ou commande CLI n’est requis. Si le contrat ne couvre pas le portail, rends un échec avec la capacité manquante plutôt que de prétendre le fournisseur ajouté.'
+].join('\n')
 export const CONNECTOR_DISCOVERY_INSTRUCTIONS = [
   'Cherche le catalogue par plusieurs parcours. Explore la navigation du portail et les sélecteurs d’articles de préparation de commande lorsqu’ils sont accessibles en lecture. Vérifie aussi le catalogue du site public officiel du fournisseur, y compris s’il est sur un autre domaine. Utilise les liens officiels et la recherche web publique pour établir ce lien.',
   'Quand un bouton ouvre un sélecteur ou une fenêtre sans lien de catalogue, examine les contrôles et les scripts du fournisseur référencés par la page. Relève les appels de chargement des familles, recherches, articles et variantes avec la méthode, les paramètres et le format de réponse. Une requête POST peut être une consultation. Vérifie son effet via le parcours officiel et distingue l’ouverture de l’écran de préparation, la sélection d’articles, l’enregistrement et la validation de la commande.',
@@ -29,6 +34,15 @@ export const CONNECTOR_SIGNED_IN_INSTRUCTIONS = [
   'Une commande passée avec un statut en attente est une commande à importer avec son statut source. Distingue-la des brouillons de panier et des commandes annulées.',
   'Utilise des données fictives pour tester les écritures de panier. Le compte fournisseur connecté ne sert qu’à la lecture.'
 ].join('\n')
+
+export function connectorDiscoveryInstructions(native: boolean, signedIn = false): string {
+  const instructions = signedIn
+    ? CONNECTOR_SIGNED_IN_INSTRUCTIONS
+    : CONNECTOR_DISCOVERY_INSTRUCTIONS
+  return native
+    ? instructions.replace(WORKER_DONE_DELIVERY_GUIDANCE, CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS)
+    : instructions
+}
 
 export async function startConnectorTask(
   runtime: OrcaRuntimeService,

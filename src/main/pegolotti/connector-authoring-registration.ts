@@ -10,20 +10,27 @@ import { connectorRegistryPath } from './connector-activation-schema'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
 
 const table = 'pegolottiConnectorAuthoringRegistration'
+const nativeTable = 'pegolottiConnectorNativeAuthoringRegistration'
 
-export function reservePegolottiConnectorSession(profileDirectory: string): string {
+export function reservePegolottiConnectorSession(
+  profileDirectory: string,
+  mode?: 'native'
+): string {
+  const registration = mode === 'native' ? nativeTable : table
   mkdirSync(profileDirectory, { recursive: true, mode: 0o700 })
   return withPegolottiRequestDatabase(
     connectorRegistryPath(profileDirectory),
     { timeout: 1000 },
     (db) => {
-      db.exec(`CREATE TABLE IF NOT EXISTS ${table} (
+      db.exec(`CREATE TABLE IF NOT EXISTS ${registration} (
       slot INTEGER PRIMARY KEY CHECK (slot = 1), sessionId TEXT NOT NULL, workspaceId TEXT, runId TEXT
     )`)
-      db.prepare(`INSERT OR IGNORE INTO ${table} (slot, sessionId) VALUES (1, ?)`).run(
+      db.prepare(`INSERT OR IGNORE INTO ${registration} (slot, sessionId) VALUES (1, ?)`).run(
         createOrcaSessionId(randomUUID)
       )
-      const sessionId = db.prepare(`SELECT sessionId FROM ${table} WHERE slot = 1`).get()?.sessionId
+      const sessionId = db
+        .prepare(`SELECT sessionId FROM ${registration} WHERE slot = 1`)
+        .get()?.sessionId
       if (typeof sessionId !== 'string' || !isOrcaSessionId(sessionId)) {
         throw new Error('L’identité locale de l’Agent Connecteurs est invalide.')
       }
@@ -36,12 +43,13 @@ export function savePegolottiConnectorCoordinator(
   profileDirectory: string,
   coordinator: PegolottiMaintenanceCoordinator
 ): void {
+  const registration = coordinator.connectorMode === 'native' ? nativeTable : table
   return withPegolottiRequestDatabase(
     connectorRegistryPath(profileDirectory),
     { timeout: 1000 },
     (db) => {
       const { changes } = db
-        .prepare(`UPDATE ${table} SET workspaceId = ?, runId = ?
+        .prepare(`UPDATE ${registration} SET workspaceId = ?, runId = ?
       WHERE slot = 1 AND sessionId = ? AND (workspaceId IS NULL OR workspaceId = ?)`)
         .run(
           coordinator.workspaceId,
@@ -59,22 +67,37 @@ export function savePegolottiConnectorCoordinator(
 export function readPegolottiConnectorCoordinator(
   profileDirectory: string
 ): PegolottiMaintenanceCoordinator | null {
+  return readPegolottiConnectorCoordinators(profileDirectory)[0] ?? null
+}
+
+export function readPegolottiConnectorCoordinators(
+  profileDirectory: string
+): PegolottiMaintenanceCoordinator[] {
   const path = connectorRegistryPath(profileDirectory)
   if (!existsSync(path)) {
-    return null
+    return []
   }
   return withPegolottiRequestDatabase(path, { readonly: true, timeout: 1000 }, (db) => {
-    if (!connectorRegistryTableExists(db, table)) {
-      return null
-    }
-    const value = db
-      .prepare(`SELECT sessionId, workspaceId, runId FROM ${table} WHERE slot = 1`)
-      .get()
-    return typeof value?.sessionId === 'string' &&
-      isOrcaSessionId(value.sessionId) &&
-      typeof value.workspaceId === 'string' &&
-      typeof value.runId === 'string'
-      ? { sessionId: value.sessionId, workspaceId: value.workspaceId, runId: value.runId }
-      : null
+    return [nativeTable, table].flatMap((registration) => {
+      if (!connectorRegistryTableExists(db, registration)) {
+        return []
+      }
+      const value = db
+        .prepare(`SELECT sessionId, workspaceId, runId FROM ${registration} WHERE slot = 1`)
+        .get()
+      return typeof value?.sessionId === 'string' &&
+        isOrcaSessionId(value.sessionId) &&
+        typeof value.workspaceId === 'string' &&
+        typeof value.runId === 'string'
+        ? [
+            {
+              sessionId: value.sessionId,
+              workspaceId: value.workspaceId,
+              runId: value.runId,
+              ...(registration === nativeTable && { connectorMode: 'native' as const })
+            }
+          ]
+        : []
+    })
   })
 }

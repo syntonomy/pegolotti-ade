@@ -144,7 +144,6 @@ it('creates the same principal assistant for startup and the novice entry point'
     expect.objectContaining({
       id: 'assistant-1',
       agent: 'codex',
-      permissionMode: 'ask',
       pegolottiManagedRole: 'main-assistant'
     })
   ])
@@ -267,8 +266,7 @@ it('provisions the same Stock assistant for concurrent opens and grants only the
     id: 'assistant-2',
     templateId: 'pegolotti-stocks',
     pegolottiManagedRole: 'stocks',
-    agent: 'codex',
-    permissionMode: 'ask'
+    agent: 'codex'
   })
   expect(second.id).toBe('assistant-2')
   expect((await invoke('pegolotti:prepareStocksAssistant')).id).toBe('assistant-2')
@@ -331,8 +329,7 @@ it('provisions one orders bot and scopes its supplier access independently from 
   expect(invoices.id).not.toBe(orders.id)
   expect(orders).toMatchObject({
     templateId: PEGOLOTTI_ORDERS_TEMPLATE,
-    pegolottiManagedRole: 'orders',
-    permissionMode: 'ask'
+    pegolottiManagedRole: 'orders'
   })
   const gate = fixtures.registerLocalTool.mock.lastCall?.[0]
   await gate.serve({}, {}, { botId: orders.id, folder })
@@ -355,8 +352,7 @@ it('opens the same price watcher with native supplier reads', async () => {
   expect(bots).toContain(legacy)
   expect(first).toMatchObject({
     templateId: PEGOLOTTI_PRICE_WATCH_TEMPLATE,
-    pegolottiManagedRole: 'price-watch',
-    permissionMode: 'ask'
+    pegolottiManagedRole: 'price-watch'
   })
   const gate = fixtures.registerLocalTool.mock.lastCall?.[0]
   await gate.serve({}, {}, { botId: first.id, folder })
@@ -402,8 +398,7 @@ it('admits a single managed supplier agent and dispatches only suppliers in the 
   expect(second.id).toBe(first.id)
   expect(first).toMatchObject({
     templateId: PEGOLOTTI_SUPPLIERS_TEMPLATE,
-    pegolottiManagedRole: 'suppliers',
-    permissionMode: 'ask'
+    pegolottiManagedRole: 'suppliers'
   })
 
   const copied = makeTestBot({ id: 'copied', templateId: PEGOLOTTI_SUPPLIERS_TEMPLATE })
@@ -459,8 +454,7 @@ it('routes the single managed purchasing assistant to the preparation surface wi
   expect(first).toMatchObject({
     templateId: PEGOLOTTI_BASKET_PLANNING_TEMPLATE,
     pegolottiManagedRole: 'purchasing',
-    agent: 'codex',
-    permissionMode: 'ask'
+    agent: 'codex'
   })
   expect(second.id).toBe(first.id)
   expect(historical.chatSessionId).toBe('historical-thread')
@@ -495,8 +489,7 @@ it('opens one local conditions specialist and grants only its native role the de
   expect(bot).toMatchObject({
     templateId: PEGOLOTTI_CONDITIONS_TEMPLATE,
     pegolottiManagedRole: 'conditions',
-    agent: 'codex',
-    permissionMode: 'ask'
+    agent: 'codex'
   })
   expect(authorizePegolottiAgentTool(bot.id, folder)?.tools).toBe('conditions')
   await expect(invoke('pegolotti:setSupplierAgentAccess', bot.id, true, 'metro')).rejects.toThrow()

@@ -124,7 +124,6 @@ it('prepares one native invoices assistant with supplier reads as part of its ro
     templateId: 'pegolotti-factures',
     pegolottiManagedRole: 'invoices',
     agent: 'codex',
-    permissionMode: 'ask',
     chatSessionId: null
   })
   expect(first.firstRun).toBeUndefined()

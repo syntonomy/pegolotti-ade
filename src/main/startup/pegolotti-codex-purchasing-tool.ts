@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
@@ -83,7 +84,7 @@ export function pegolottiCodexPurchasingTool(
           if (
             !specialist.paused &&
             specialist.agent === 'codex' &&
-            specialist.permissionMode === 'ask'
+            isPegolottiAssistantPermissionMode(specialist.permissionMode)
           ) {
             const proposal = await proposeBasketSupplierAccess(
               service,

@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import type { PegolottiChatDraft } from '../../shared/pegolotti-chat-draft'
@@ -66,7 +67,11 @@ export function registerPegolottiPriceAssistantIpc(): void {
       )
     }
     const assistant = await preparePriceWatchAssistant(profileId)
-    if (assistant.paused || assistant.agent !== 'codex' || assistant.permissionMode !== 'ask') {
+    if (
+      assistant.paused ||
+      assistant.agent !== 'codex' ||
+      !isPegolottiAssistantPermissionMode(assistant.permissionMode)
+    ) {
       throw new Error('L’Agent Veille est en pause ou sa configuration Codex a changé.')
     }
     getPegolottiServiceForProfile(profileId)

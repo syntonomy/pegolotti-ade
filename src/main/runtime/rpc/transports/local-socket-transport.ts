@@ -1,17 +1,17 @@
-// Local Unix socket/named pipe RPC: NDJSON, 1-MB frames, 32 connections, Unix mode 0600 and 30s idle timeout suspended during dispatch.
+// Local RPC shares framing, cancellation and limits across Unix, named pipes and loopback TCP.
 // Own per-connection cancellation and opt-in long-poll keepalives (design §3.1).
 import { createServer, type Server, type Socket } from 'node:net'
 import { chmodSync, existsSync, rmSync } from 'node:fs'
 import type { RpcMessageContext, RpcTransport } from '../transport'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
+import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { RuntimeLocalTransportPlan } from '../server/runtime-rpc-socket-metadata'
 
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 const MAX_RUNTIME_RPC_CONNECTIONS = 32
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000
 
-export type UnixSocketTransportOptions = {
-  endpoint: string
-  kind: 'unix' | 'named-pipe'
+export type LocalSocketTransportOptions = RuntimeLocalTransportPlan & {
   // Keepalive writes reset host and supporting-client idle timers; tests shorten the 10s interval.
   keepaliveIntervalMs?: number
 }
@@ -22,18 +22,25 @@ type MessageHandler = (
   context?: RpcMessageContext
 ) => void
 
-export class UnixSocketTransport implements RpcTransport {
-  private readonly endpoint: string
-  private readonly kind: 'unix' | 'named-pipe'
+export class LocalSocketTransport implements RpcTransport {
+  private endpoint: string | null
+  private readonly kind: RuntimeLocalTransportPlan['kind']
   private readonly keepaliveIntervalMs: number
   private server: Server | null = null
   private messageHandler: MessageHandler | null = null
   private readonly activeSockets = new Set<Socket>()
 
-  constructor({ endpoint, kind, keepaliveIntervalMs }: UnixSocketTransportOptions) {
-    this.endpoint = endpoint
-    this.kind = kind
-    this.keepaliveIntervalMs = keepaliveIntervalMs ?? DEFAULT_KEEPALIVE_INTERVAL_MS
+  constructor(options: LocalSocketTransportOptions) {
+    this.endpoint = options.kind === 'tcp-loopback' ? null : options.endpoint
+    this.kind = options.kind
+    this.keepaliveIntervalMs = options.keepaliveIntervalMs ?? DEFAULT_KEEPALIVE_INTERVAL_MS
+  }
+
+  get metadata(): Exclude<RuntimeTransportMetadata, { kind: 'websocket' }> {
+    if (!this.server || !this.endpoint) {
+      throw new Error('The local RPC endpoint has not been bound')
+    }
+    return { kind: this.kind, endpoint: this.endpoint }
   }
 
   onMessage(handler: MessageHandler): void {
@@ -45,7 +52,7 @@ export class UnixSocketTransport implements RpcTransport {
       return
     }
 
-    if (this.kind === 'unix' && existsSync(this.endpoint)) {
+    if (this.kind === 'unix' && this.endpoint && existsSync(this.endpoint)) {
       rmSync(this.endpoint, { force: true })
     }
 
@@ -54,19 +61,47 @@ export class UnixSocketTransport implements RpcTransport {
     })
     server.maxConnections = MAX_RUNTIME_RPC_CONNECTIONS
 
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(this.endpoint, () => {
-        server.off('error', reject)
-        resolve()
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        const listening = () => {
+          server.off('error', reject)
+          resolve()
+        }
+        if (this.kind === 'tcp-loopback') {
+          server.listen({ host: '127.0.0.1', port: 0, exclusive: true }, listening)
+        } else if (this.endpoint) {
+          server.listen(this.endpoint, listening)
+        } else {
+          reject(new Error('The local RPC socket path is missing'))
+        }
       })
-    })
-
-    if (this.kind === 'unix') {
-      chmodSync(this.endpoint, 0o600)
+      if (this.kind === 'tcp-loopback') {
+        const address = server.address()
+        if (
+          !address ||
+          typeof address === 'string' ||
+          address.address !== '127.0.0.1' ||
+          !Number.isInteger(address.port) ||
+          address.port < 1 ||
+          address.port > 65535
+        ) {
+          throw new Error('The local RPC listener did not bind a valid loopback port')
+        }
+        this.endpoint = `tcp://127.0.0.1:${address.port}`
+      } else if (this.kind === 'unix' && this.endpoint) {
+        chmodSync(this.endpoint, 0o600)
+      }
+      this.server = server
+    } catch (error) {
+      for (const socket of this.activeSockets) {
+        socket.destroy()
+      }
+      if (server.listening) {
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+      }
+      throw error
     }
-
-    this.server = server
   }
 
   async stop(): Promise<void> {
@@ -89,7 +124,7 @@ export class UnixSocketTransport implements RpcTransport {
       socket.destroy()
     }
     await closePromise
-    if (this.kind === 'unix' && existsSync(this.endpoint)) {
+    if (this.kind === 'unix' && this.endpoint && existsSync(this.endpoint)) {
       rmSync(this.endpoint, { force: true })
     }
   }

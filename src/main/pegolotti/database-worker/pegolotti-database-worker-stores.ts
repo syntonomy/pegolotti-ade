@@ -3,6 +3,7 @@ import { PegolottiLogStore } from '../pegolotti-logs'
 import { PegolottiConnectorActivationStore } from '../connector-activation-store'
 import {
   readPegolottiConnectorCoordinator,
+  readPegolottiConnectorCoordinators,
   reservePegolottiConnectorSession,
   savePegolottiConnectorCoordinator
 } from '../connector-authoring-registration'
@@ -55,8 +56,9 @@ export class PegolottiDatabaseStores {
     }
     if (name === 'connectorRegistration') {
       return {
-        reserve: () => reservePegolottiConnectorSession(this.scope.root),
+        reserve: (mode?: 'native') => reservePegolottiConnectorSession(this.scope.root, mode),
         read: () => readPegolottiConnectorCoordinator(this.scope.root),
+        readAll: () => readPegolottiConnectorCoordinators(this.scope.root),
         save: (coordinator: Parameters<typeof savePegolottiConnectorCoordinator>[1]) =>
           savePegolottiConnectorCoordinator(this.scope.root, coordinator)
       }

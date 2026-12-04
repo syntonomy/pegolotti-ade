@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiChatDraft } from '../../shared/pegolotti-chat-draft'
 import { prepareConditionsAssistant } from './pegolotti-assistant-provisioning'
@@ -22,7 +23,11 @@ export async function prepareCommercialConditionsAssistant(
   await assertCurrent()
   const bot = await prepareConditionsAssistant(profileId)
   await assertCurrent()
-  if (bot.paused || bot.agent !== 'codex' || bot.permissionMode !== 'ask') {
+  if (
+    bot.paused ||
+    bot.agent !== 'codex' ||
+    !isPegolottiAssistantPermissionMode(bot.permissionMode)
+  ) {
     throw new Error('L’Agent Conditions doit être disponible avec sa configuration Codex.')
   }
   const draft: PegolottiChatDraft = {

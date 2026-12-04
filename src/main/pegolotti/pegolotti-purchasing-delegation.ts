@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import {
@@ -47,7 +48,7 @@ export function requireAuthorizedPreparation(
     recipient.id !== request.recipientBotId ||
     recipient.paused ||
     recipient.agent !== 'codex' ||
-    recipient.permissionMode !== 'ask'
+    !isPegolottiAssistantPermissionMode(recipient.permissionMode)
   ) {
     throw new PegolottiPurchasingDelegationError('L’Agent Achats est indisponible dans ce profil.')
   }

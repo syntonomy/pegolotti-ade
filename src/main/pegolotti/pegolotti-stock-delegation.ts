@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { findPegolottiStocksAssistant } from '../../shared/bots/pegolotti-stocks-role'
 import {
@@ -44,7 +45,7 @@ export function delegatePegolottiStockReport(
         recipient.id !== request.recipientBotId ||
         recipient.paused ||
         recipient.agent !== 'codex' ||
-        recipient.permissionMode !== 'ask'
+        !isPegolottiAssistantPermissionMode(recipient.permissionMode)
       ) {
         throw new Error('L’Agent Stocks est indisponible dans ce profil.')
       }

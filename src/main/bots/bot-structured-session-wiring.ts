@@ -18,6 +18,7 @@ import type { BotLookAroundStore } from './bot-look-around-store'
 import { botSessionToolServers, currentBotToolsRevision } from './bot-tools-file'
 import { botToolsEpoch, type BotLaunchedTools } from './bot-tools-revision'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { pegolottiManagedSessionPermission } from './pegolotti-assistant-session-permissions'
 import { createBotTurnContext } from './bot-turn-context'
 import { pegolottiChatDraftContexts } from './pegolotti-chat-draft-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
@@ -88,6 +89,7 @@ export function botStructuredSessionWiring(deps: {
     | 'readOnlySession'
     | 'quietTurnEnd'
     | 'isBotHome'
+    | 'resolveManagedSessionPermission'
   >
 > {
   const bots = (): readonly Bot[] => deps.store().getBots?.() ?? []
@@ -188,6 +190,7 @@ export function botStructuredSessionWiring(deps: {
   const syncLinkedSkills = (bot: Bot): Promise<LinkedSkills> =>
     linkedSkillProjects(bot, deps.store().getRepos(), botLinkedSkillsFolder(bot.id))
   return {
+    resolveManagedSessionPermission: pegolottiManagedSessionPermission(bots, deps.lookAround),
     resolveSessionInstructions: (record, launchDirectory, linkedSkills) =>
       botSessionInstructions(turnContext, bots(), record, launchDirectory, linkedSkills),
     // The agent turned its roots down after launch: its next turn gets the list.

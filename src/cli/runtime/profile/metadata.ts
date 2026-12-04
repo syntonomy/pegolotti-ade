@@ -8,15 +8,26 @@ import {
   type RuntimeMetadata
 } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { RuntimeClientError } from '../connection/types'
+import { parseRuntimeLoopbackEndpoint } from '../../../shared/remote-runtime/bootstrap/runtime-loopback-endpoint'
 
 export function readMetadata(userDataPath: string): RuntimeMetadata {
   const metadataPath = getRuntimeMetadataPath(userDataPath)
   try {
     const metadata = JSON.parse(readFileSync(metadataPath, 'utf8')) as RuntimeMetadata | null
-    if (!metadata || !findTransport(metadata, 'unix', 'named-pipe') || !metadata.authToken) {
+    const transport = metadata
+      ? findTransport(metadata, 'unix', 'named-pipe', 'tcp-loopback')
+      : null
+    if (!metadata || !transport || !metadata.authToken) {
       throw new RuntimeClientError(
         'runtime_unavailable',
         `Orca runtime metadata is incomplete at ${metadataPath}`
+      )
+    }
+    if (transport.kind === 'tcp-loopback' && !parseRuntimeLoopbackEndpoint(transport.endpoint)) {
+      throw new RuntimeClientError(
+        'invalid_runtime_metadata',
+        'The local runtime TCP endpoint must use 127.0.0.1 and a valid port.',
+        { effectsApplied: false, requestSent: false }
       )
     }
     return metadata

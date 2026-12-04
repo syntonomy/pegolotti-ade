@@ -1,10 +1,19 @@
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import { usesPegolottiFullAccess } from '../../../../shared/bots/pegolotti-assistant-permissions'
 
 export function restorePegolottiAssistantAvailability(state: PersistedState): boolean {
+  let permissionsChanged = false
+  state.bots = state.bots?.map((bot) => {
+    if (!usesPegolottiFullAccess(bot) || bot.permissionMode === 'full-access') {
+      return bot
+    }
+    permissionsChanged = true
+    return { ...bot, permissionMode: 'full-access' }
+  })
   const botsWereDisabled = state.settings.botsEnabled === false
   const assistant = state.bots?.find((bot) => bot.pegolottiManagedRole === 'main-assistant')
   if (!botsWereDisabled && !assistant?.paused) {
-    return false
+    return permissionsChanged
   }
 
   const assistantId = assistant?.id

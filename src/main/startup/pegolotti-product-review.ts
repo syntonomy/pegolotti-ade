@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { requireStructuredHost, runtimeBotChats } from '../bots/bot-chat-session'
 import { watchBotTurnEnds } from '../bots/bot-run-turn-watch'
@@ -56,7 +57,7 @@ function pegolottiProductReview(profileId: string) {
       !bot ||
       bot.paused ||
       bot.agent !== 'codex' ||
-      bot.permissionMode !== 'ask'
+      !isPegolottiAssistantPermissionMode(bot.permissionMode)
     ) {
       return
     }

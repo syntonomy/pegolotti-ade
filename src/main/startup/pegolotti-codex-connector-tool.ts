@@ -9,6 +9,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiPrincipalToolOrigin } from './pegolotti-codex-principal-origin'
 import { pegolottiCodexMaintenanceOrigin } from './pegolotti-codex-maintenance-origin'
 import { requestPegolottiConnectorInProfile } from './pegolotti-connector-request-ipc'
+import { PegolottiConnectorPreparationError } from '../pegolotti/connector-authoring-coordinator'
 
 const descriptor = {
   name: PEGOLOTTI_REQUEST_CONNECTOR_TOOL,
@@ -73,10 +74,18 @@ export function pegolottiCodexConnectorTool(
             agent: result.agent
           }
           return { success: true, text: JSON.stringify(card) }
-        } catch {
+        } catch (error) {
           return refused(
             isCurrent()
-              ? 'La demande est indisponible. Vérifie l’adresse HTTPS officielle du fournisseur et réessaie.'
+              ? JSON.stringify({
+                  code: 'connector_request_unavailable',
+                  stage:
+                    error instanceof PegolottiConnectorPreparationError ? error.stage : 'request',
+                  ...(error instanceof PegolottiConnectorPreparationError &&
+                    error.code && { systemCode: error.code }),
+                  message:
+                    'La préparation de l’Agent Connecteurs est indisponible. Aucun fournisseur ajouté n’est confirmé.'
+                })
               : stale
           )
         }

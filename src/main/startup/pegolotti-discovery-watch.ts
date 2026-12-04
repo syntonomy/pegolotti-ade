@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
@@ -31,7 +32,7 @@ async function discoveryAgent(profileId: string, assertCurrent: () => void) {
       current?.pegolottiManagedRole !== 'discovery' ||
       current.paused ||
       current.agent !== 'codex' ||
-      current.permissionMode !== 'ask' ||
+      !isPegolottiAssistantPermissionMode(current.permissionMode) ||
       current.hostId !== LOCAL_EXECUTION_HOST_ID
     ) {
       throw new Error('L’Agent Recherche a changé ou est indisponible.')

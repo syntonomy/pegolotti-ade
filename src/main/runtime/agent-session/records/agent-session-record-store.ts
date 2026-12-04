@@ -114,8 +114,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordTabs {
     return this.transactions.readOnly
   }
 
-  backfillChatPermissionModes = (ranWithFullAccess: (provider: string) => boolean): Promise<void> =>
-    backfillAgentSessionPermissionModes(this.transactions, ranWithFullAccess)
+  backfillChatPermissionModes = backfillAgentSessionPermissionModes.bind(null, this.transactions)
 
   getRecord = (sessionId: string): AgentSessionRecord | null =>
     this.state.records.get(sessionId) ?? null

@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { ipcMain } from 'electron'
 import {
   findPegolottiPurchasingAssistant,
@@ -75,7 +76,7 @@ export function registerPegolottiPurchasingAccessIpc(): void {
               const buyer = currentBuyer()
               return (
                 buyer?.id === proposal.botId &&
-                buyer.permissionMode === 'ask' &&
+                isPegolottiAssistantPermissionMode(buyer.permissionMode) &&
                 !buyer.paused &&
                 hasPegolottiSupplierReadAccess(buyer, id)
               )

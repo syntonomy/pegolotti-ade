@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import {
   findPegolottiSuppliersAssistant,
@@ -46,7 +47,7 @@ export function delegatePegolottiCatalogueSearch(
         recipient.id !== request.recipientBotId ||
         recipient.paused ||
         recipient.agent !== 'codex' ||
-        recipient.permissionMode !== 'ask' ||
+        !isPegolottiAssistantPermissionMode(recipient.permissionMode) ||
         !hasPegolottiSupplierReadAccess(principal, search.fournisseur) ||
         !hasPegolottiSupplierReadAccess(recipient, search.fournisseur)
       ) {

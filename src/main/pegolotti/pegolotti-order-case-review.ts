@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import type { SupplierStorageClient } from './database-worker/supplier-storage-client'
 import { createPegolottiOrderCaseRetryReservations } from './pegolotti-order-case-retries'
 import {
@@ -68,7 +69,7 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
     return bot?.id === destination.botId &&
       bot.templateId === PEGOLOTTI_PRODUCTS_TEMPLATE &&
       bot.agent === 'codex' &&
-      bot.permissionMode === 'ask' &&
+      isPegolottiAssistantPermissionMode(bot.permissionMode) &&
       !bot.paused &&
       bot.chatSessionId !== destination.sessionId
       ? bot

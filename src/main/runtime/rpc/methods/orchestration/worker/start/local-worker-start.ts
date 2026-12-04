@@ -41,6 +41,7 @@ import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-r
 import type { WorkerStartMutation } from './worker-start-mutation'
 import { prepareWorkerStartCard } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
+import type { AgentChatPermissionChoice } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 
 export async function startLocalWorker(args: {
@@ -59,6 +60,7 @@ export async function startLocalWorker(args: {
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp
+  structuredPermissionMode?: AgentChatPermissionChoice
 }): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation } = args
   const recordStart = prepareWorkerStartCard(runtime, callerSession)
@@ -162,6 +164,7 @@ export async function startLocalWorker(args: {
   let result: unknown
   try {
     placed = await placeWorkerAgent({
+      structuredPermissionMode: args.structuredPermissionMode,
       runtime,
       db,
       dispatchId: started.dispatch.id,

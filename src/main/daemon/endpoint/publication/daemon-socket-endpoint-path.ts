@@ -11,6 +11,14 @@ import { PRIVATE_DIR_MODE } from './daemon-private-file-modes'
 // Keep the fallback path independent of user-directory length.
 export const SHORT_DAEMON_SOCKET_DIR_PREFIX = '/tmp/.orca-daemon-'
 
+export class DaemonUnixSocketPathTooLongError extends Error {
+  readonly code = 'ENAMETOOLONG'
+
+  constructor() {
+    super('The Mac App Store temporary directory cannot fit a local Unix socket path')
+  }
+}
+
 function shortDaemonSocketRoot(uid: number, platform: NodeJS.Platform = process.platform): string {
   return platform === 'darwin' && isMacAppStoreBuild
     ? posix.join(tmpdir(), `.orca-${uid}`)
@@ -41,7 +49,7 @@ export function resolveDaemonUnixSocketPath(
   }
   const relocated = posix.join(shortDaemonSocketDir(runtimeDir, uid, platform), socketName)
   if (platform === 'darwin' && isMacAppStoreBuild && !unixSocketPathFits(relocated, 'darwin')) {
-    throw new Error('The Mac App Store temporary directory cannot fit a local Unix socket path')
+    throw new DaemonUnixSocketPathTooLongError()
   }
   return relocated
 }

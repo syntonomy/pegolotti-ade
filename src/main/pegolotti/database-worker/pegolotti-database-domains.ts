@@ -36,8 +36,9 @@ export type PegolottiDatabaseDomains = PegolottiSupplierDatabaseDomains & {
   maintenanceDelivery: PegolottiLogStore['maintenanceDelivery']
   connectors: PegolottiConnectorActivationStore
   connectorRegistration: {
-    reserve(): string
+    reserve(mode?: 'native'): string
     read(): PegolottiMaintenanceCoordinator | null
+    readAll(): PegolottiMaintenanceCoordinator[]
     save(coordinator: PegolottiMaintenanceCoordinator): void
   }
   pos: { execute(): Promise<unknown> }

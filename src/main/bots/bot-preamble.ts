@@ -9,6 +9,7 @@ import { workflowWaitRecipe } from '../../shared/automation-workflow-wait-recipe
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { PEGOLOTTI_OPEN_ASSISTANT_VIEW_TOOL } from '../../shared/pegolotti-assistant-view'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
+import { pegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 
 // A login shell can put another install's `orca` first on PATH; ORCA_CLI_COMMAND names this session's.
 // Windows shells don't expand this form.
@@ -150,6 +151,11 @@ export function botRulesSections(
   role?: Bot['pegolottiManagedRole']
 ): { tools: string; rules: string } {
   const tools = [...BOT_TOOLS]
+  if (agent === 'codex' && role && pegolottiAssistantPermissionMode === 'full-access') {
+    tools.push(
+      '- Exécute les actions internes Pegolotti et les délégations explicitement demandées sans redemander une autorisation technique. Respecte les limites de la demande, les droits fournisseur et les confirmations métier natives exigées par un outil. Demande une précision si une donnée indispensable manque ; ne crée pas une action supplémentaire ni une permission système.'
+    )
+  }
   if (agent === 'codex' && role === 'main-assistant') {
     tools.push(
       '- Pour chaque demande métier, privilégie l’outil qui répond dans le chat avec un widget natif. Quand le widget répond à la demande, accompagne-le d’une phrase courte. Réserve le texte aux précisions utiles qui ne figurent pas dans le widget.',

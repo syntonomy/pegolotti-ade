@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { resolve } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import {
@@ -39,7 +40,8 @@ type AgentToolScope =
   | 'discovery'
 
 function supplierToolScope(bot: Bot, bots: readonly Bot[]): AgentToolScope | null {
-  const canUseTools = bot.agent === 'codex' && bot.permissionMode === 'ask'
+  const canUseTools =
+    bot.agent === 'codex' && isPegolottiAssistantPermissionMode(bot.permissionMode)
   if (bot.templateId === PEGOLOTTI_DISCOVERY_TEMPLATE || bot.pegolottiManagedRole === 'discovery') {
     return canUseTools && findPegolottiDiscoveryAssistant(bots)?.id === bot.id ? 'discovery' : null
   }

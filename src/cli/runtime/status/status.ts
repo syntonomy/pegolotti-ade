@@ -22,7 +22,7 @@ export async function getCliStatus(
   userDataPath: string
 ): Promise<RuntimeRpcSuccess<CliStatusResult>> {
   const metadata = tryReadMetadata(userDataPath)
-  const transport = metadata ? findTransport(metadata, 'unix', 'named-pipe') : null
+  const transport = metadata ? findTransport(metadata, 'unix', 'named-pipe', 'tcp-loopback') : null
   if (!transport || !metadata?.authToken) {
     return buildCliStatusResponse({
       app: {
@@ -56,7 +56,7 @@ export async function getOfflineRuntimeAdmission(
   userDataPath: string
 ): Promise<OfflineRuntimeAdmission> {
   const metadata = tryReadMetadata(userDataPath)
-  const transport = metadata ? findTransport(metadata, 'unix', 'named-pipe') : null
+  const transport = metadata ? findTransport(metadata, 'unix', 'named-pipe', 'tcp-loopback') : null
   if (!transport || !metadata?.authToken) {
     return { reachable: false, legacyPidRunning: false, pid: null }
   }

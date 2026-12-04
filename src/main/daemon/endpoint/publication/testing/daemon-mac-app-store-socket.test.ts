@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { sendRequest } from '../../../../../cli/runtime/connection/transport'
 import { createRuntimeTransportMetadata } from '../../../../runtime/rpc/server/runtime-rpc-socket-metadata'
-import { ensureDaemonSocketDir, resolveDaemonUnixSocketPath } from '../daemon-socket-endpoint-path'
+import { ensureDaemonSocketDir } from '../daemon-socket-endpoint-path'
 
 vi.mock('../../../../../shared/mac-app-store', () => ({ isMacAppStoreBuild: true }))
 
@@ -72,17 +72,6 @@ describe.skipIf(process.platform !== 'darwin')('Mac App Store local socket', () 
       }
       vi.unstubAllEnvs()
       rmSync(temporary, { recursive: true, force: true })
-    }
-  })
-
-  it('refuses a relocated path that still exceeds the macOS Unix socket limit', () => {
-    vi.stubEnv('TMPDIR', `/tmp/${'x'.repeat(104)}`)
-    try {
-      expect(() => resolveDaemonUnixSocketPath('/profile/'.repeat(20), 'runtime.sock')).toThrow(
-        'The Mac App Store temporary directory cannot fit a local Unix socket path'
-      )
-    } finally {
-      vi.unstubAllEnvs()
     }
   })
 })

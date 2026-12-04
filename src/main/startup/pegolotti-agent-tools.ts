@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { ipcMain } from 'electron'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -263,7 +264,7 @@ export function registerPegolottiAgentTools(): void {
               : undefined,
           allowWrites: () => {
             const { bot } = currentAgent()
-            return bot.agent === 'codex' && bot.permissionMode === 'ask'
+            return bot.agent === 'codex' && isPegolottiAssistantPermissionMode(bot.permissionMode)
           },
           requireExtensionAccess: requirePegolottiCommercialAccess,
           startPromotionRun: startPegolottiPromotionRunForAgent(scope.profileId, canRead),

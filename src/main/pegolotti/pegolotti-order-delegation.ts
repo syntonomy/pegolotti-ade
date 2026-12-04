@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import {
   findPegolottiDocumentAssistant,
@@ -45,7 +46,7 @@ export function delegatePegolottiOrderReport(
         recipient.paused ||
         recipient.firstRun ||
         recipient.agent !== 'codex' ||
-        recipient.permissionMode !== 'ask'
+        !isPegolottiAssistantPermissionMode(recipient.permissionMode)
       ) {
         throw new Error('L’Agent Commandes est indisponible dans ce profil.')
       }

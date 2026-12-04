@@ -84,7 +84,11 @@ async function openPegolottiConnectorPortal(
         }
       }
       let connectorSource = coordinator.connectorSource
-      if (authoring?.runId === coordinator.runId && authoring.sessionId === coordinator.sessionId) {
+      if (
+        coordinator.connectorMode !== 'native' &&
+        authoring?.runId === coordinator.runId &&
+        authoring.sessionId === coordinator.sessionId
+      ) {
         const { workspaceId, ...source } = await preparePegolottiConnectorAuthoringSource(
           runtime,
           directory,

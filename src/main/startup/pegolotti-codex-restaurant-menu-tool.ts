@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { agentSessionLeaseAdmitsWriter } from '../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -57,7 +58,7 @@ export function pegolottiCodexRestaurantMenuTool(
         !bot.paused &&
         bot.agent === 'codex' &&
         bot.hostId === LOCAL_EXECUTION_HOST_ID &&
-        bot.permissionMode === 'ask' &&
+        isPegolottiAssistantPermissionMode(bot.permissionMode) &&
         folderWorkspaceKey(bot.folderWorkspaceId) === origin.workspaceId
         ? bot
         : undefined

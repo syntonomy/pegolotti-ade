@@ -105,6 +105,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
   ],
   maintenanceDelivery: ['read', 'readActive', 'readSourceReview'],
   connectors: [
+    'nativeCandidate',
     'activated',
     'read',
     'activeDelivery',
@@ -113,7 +114,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'readSchedulePause',
     'revisionForOrigin'
   ],
-  connectorRegistration: ['read']
+  connectorRegistration: ['read', 'readAll']
 }
 
 export function isPegolottiDatabaseRead(

@@ -4,7 +4,7 @@ import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import {
   PegolottiConnectorActivationStore,
   connectorStorageRevision,
-  readPegolottiConnectorCoordinator
+  readRegisteredPegolottiConnectorCoordinators
 } from '../pegolotti/database-worker/connector-storage-client'
 import { followPegolottiConnectorActivations } from '../pegolotti/connector-candidate-activation'
 import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
@@ -39,11 +39,11 @@ export async function readPegolottiConnectorCoordinators(
   profileId: string,
   logs: PegolottiLogStore
 ): Promise<PegolottiMaintenanceCoordinator[]> {
-  const authoring = await readPegolottiConnectorCoordinator(
+  const authoring = await readRegisteredPegolottiConnectorCoordinators(
     pegolottiConnectorDirectoryForProfile(profileId)
   )
   const { coordinator: legacy } = await logs.maintenance()
-  return [authoring, legacy].filter((coordinator) => coordinator !== null)
+  return [...authoring, legacy].filter((coordinator) => coordinator !== null)
 }
 
 export function stopPegolottiConnectorActivation(): void {
