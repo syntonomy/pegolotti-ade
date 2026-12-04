@@ -178,6 +178,38 @@ export type OrchestrationMethod<
   readonly orchestrationAccess: OrchestrationMethodAccessDeclaration
 }
 
+export function guardOrchestrationWorkerDoneMutation<
+  TName extends string,
+  TSchema extends ZodType | null,
+  TResult
+>(
+  method: OrchestrationMethod<TName, TSchema, TResult>,
+  assertCurrent: () => void
+): OrchestrationMethod<TName, TSchema, TResult> {
+  if (!runsOrchestrationAccessCheck(method)) {
+    throw new Error(`orchestration_method_without_access:${method.name}`)
+  }
+  return {
+    ...method,
+    handler: checked(
+      method.handler,
+      method.orchestrationAccess,
+      (params: ParsedParams<TSchema>, ctx: RpcContext) =>
+        method.handler(params, {
+          ...ctx,
+          markWorkerDoneMutationEffectFree() {
+            ctx.markWorkerDoneMutationEffectFree?.()
+            assertCurrent()
+          },
+          recordMutationReceipt(receipt) {
+            assertCurrent()
+            ctx.recordMutationReceipt?.(receipt)
+          }
+        })
+    )
+  }
+}
+
 /** Every orchestration method is defined here, so its access is checked before its handler acts. */
 export function defineOrchestrationMethod<
   TName extends `orchestration.${string}`,

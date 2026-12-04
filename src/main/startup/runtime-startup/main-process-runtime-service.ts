@@ -61,6 +61,7 @@ import { pegolottiCodexRestaurantMenuTool } from '../pegolotti-codex-restaurant-
 import { pegolottiCodexOrdersTool } from '../pegolotti-codex-orders-tool'
 import { pegolottiCodexCatalogueTool } from '../pegolotti-codex-catalogue-tool'
 import { pegolottiCodexStockTool } from '../pegolotti-codex-stock-tool'
+import { pegolottiCodexWorkerReportTool } from '../pegolotti-codex-worker-report-tool'
 import { pegolottiCodexAttachedInvoiceTool } from '../pegolotti-codex-attached-invoice-tool'
 import { pegolottiCodexConnectorTool } from '../pegolotti-codex-connector-tool'
 import { currentPegolottiLogs } from '../pegolotti-profile-logs'
@@ -167,6 +168,7 @@ export function initializeMainProcessRuntime(): OrcaRuntimeService {
     const ordersTool = pegolottiCodexOrdersTool(runtime)
     const catalogueTool = pegolottiCodexCatalogueTool(runtime)
     const stockTool = pegolottiCodexStockTool(runtime)
+    const workerReportTool = pegolottiCodexWorkerReportTool(runtime)
     const connectorTool = pegolottiCodexConnectorTool(runtime, currentPegolottiLogs)
     const connectorPortalTool = pegolottiCodexConnectorPortalTool(runtime, currentPegolottiLogs)
     const purchasingTool = pegolottiCodexPurchasingTool(runtime)
@@ -184,6 +186,7 @@ export function initializeMainProcessRuntime(): OrcaRuntimeService {
             ordersTool,
             catalogueTool,
             stockTool,
+            workerReportTool,
             pegolottiCodexAttachedInvoiceTool,
             connectorTool,
             connectorPortalTool,
