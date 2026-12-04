@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 import { PegolottiAiReport } from './PegolottiAiReport'
 import { PegolottiAiSharingDialog } from './PegolottiAiSharingDialog'
 import { PegolottiAssistantStatusSummary } from './PegolottiAssistantStatusSummary'
 import { usePegolottiAssistantStatusContext } from './pegolotti-assistant-status-context'
+import { openPegolottiCodexAccounts } from './pegolotti-codex-account-setup'
 
 export function PegolottiAiSharingPanel({
   showReport = false
@@ -60,13 +59,8 @@ export function PegolottiAiSharingPanel({
   }
 
   function openAccounts(): void {
-    const state = useAppStore.getState()
-    if (state.activeOrcaProfileId !== assistant?.scope?.profileId || state.orcaProfileSwitching) {
-      return
-    }
     setReview(null)
-    state.openSettingsTarget({ pane: 'accounts', repoId: null, sectionId: 'accounts-codex' })
-    requestPegolottiNavigation({ destination: 'settings' })
+    openPegolottiCodexAccounts(assistant?.scope?.profileId ?? null)
   }
 
   return (
@@ -122,7 +116,7 @@ export function PegolottiAiSharingPanel({
           )}
         </p>
       )}
-      {!checking && !failed && status && !status.canAuthorize && (
+      {!checking && !failed && !needsAccount && status && !status.canAuthorize && (
         <p role="status" className="text-xs text-muted-foreground">
           {status.reason === 'remote-host'
             ? t(

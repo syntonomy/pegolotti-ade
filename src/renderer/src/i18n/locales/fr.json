@@ -20328,7 +20328,17 @@
         "many_many": "{{count}} pull requests créées"
       },
       "splitRight": "Diviser à droite",
-      "splitDown": "Diviser vers le bas"
+      "splitDown": "Diviser vers le bas",
+      "signInNotice": {
+        "signedIn": "Connexion établie. Renvoyez votre message.",
+        "notSent": "Message non envoyé : {{agent}} n’est pas connecté.",
+        "notSignedIn": "{{agent}} n’est pas connecté.",
+        "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
+        "signIn": "Se connecter",
+        "signsInClaudeAccount": "Connecte ce compte Claude",
+        "runsCommand": "Exécute {{command}} dans un terminal",
+        "thenSlashCommand": "Connectez-vous, puis saisissez {{slashCommand}}."
+      }
     },
     "tab": {
       "bar": {
