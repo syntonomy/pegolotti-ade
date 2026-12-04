@@ -78,11 +78,13 @@ function mockPortal(initial: Response) {
   read.mockResolvedValueOnce(initial)
   vi.mocked(SupplierPortalSession).mockImplementation(function (_id, policy) {
     readUrl = policy.readUrl
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture implements the session read, login and close ports used by onboarding.
     return {
       read,
       postReadForm,
       confirmLoginDestination: async () => {},
       async openLogin(_onReturn: () => void, observe?: (attached: BrowserWindow) => void) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer reads only the fixture's webContents and implemented window lifecycle.
         observe?.(window as unknown as BrowserWindow)
         contents.emit('did-finish-load')
       },

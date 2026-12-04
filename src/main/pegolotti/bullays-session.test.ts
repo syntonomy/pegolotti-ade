@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOdooTestSession } from './odoo-supplier.test-fixture'
 import * as oidcMetadata from './supplier-login-oidc-metadata'
 import { SupplierPortalSession } from './supplier-portal-session'
@@ -57,6 +57,14 @@ vi.mock('../browser/cdp/screencast/browser-screencast-stream', () => ({
 function createLoginWindow(id?: number) {
   let destroyed = false
   const window = new EventEmitter()
+  const contents = Object.assign(new EventEmitter(), {
+    id,
+    isDestroyed: () => destroyed,
+    isLoadingMainFrame: () => false,
+    getURL: () => '',
+    executeJavaScript: async () => false,
+    setWindowOpenHandler() {}
+  })
   return Object.assign(window, {
     destroy() {
       destroyed = true
@@ -64,21 +72,37 @@ function createLoginWindow(id?: number) {
     },
     isDestroyed: () => destroyed,
     loadURL: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+    setTitle() {},
     show() {},
-    webContents: { id, on() {}, setWindowOpenHandler() {} }
+    webContents: contents
   })
 }
 
-function createRequest() {
+function createPortalRequestClient(unavailable = false) {
   const client = Object.assign(new EventEmitter(), {
     abort: vi.fn(),
     followRedirect: vi.fn(),
-    end() {},
+    end() {
+      if (unavailable) {
+        client.emit('error', new Error('Fixture login discovery unavailable'))
+      }
+    },
     setHeader() {}
   })
+  return client
+}
+
+function createRequest() {
+  const client = createPortalRequestClient()
   request.mockReturnValue(client)
   return client
 }
+
+beforeEach(() => {
+  createWindow.mockReset()
+  request.mockReset()
+  request.mockImplementation(() => createPortalRequestClient(true))
+})
 
 describe('BullaysSession login window', () => {
   it('admits document-declared static resources only for the active sign-in window', async () => {
