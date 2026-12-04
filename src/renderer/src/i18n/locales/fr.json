@@ -19969,7 +19969,18 @@
         "senderReplaced": "{{name}} ne s’exécute plus dans son terminal ; un autre agent s’y exécute maintenant. Ouvrez ce terminal depuis la barre latérale si nécessaire.",
         "senderAmbiguous": "Orca ne peut pas déterminer dans quel terminal {{name}} s’exécute. Ouvrez-le depuis la barre latérale.",
         "senderNotRunning": "{{name}} ne s’exécute plus. Démarrez un nouvel agent depuis la barre latérale pour poursuivre son travail.",
-        "unnamedSenderSubject": "Un agent"
+        "unnamedSenderSubject": "Un agent",
+        "goToAgent": "Ouvrir l’assistant",
+        "open": "Ouvrir {{name}}",
+        "row": {
+          "started": "Démarrage :",
+          "reopened": "Reprise :",
+          "followedUp": "Relance envoyée à",
+          "handedOff": "Transfert vers",
+          "task": "Tâche confiée par",
+          "update": "Mise à jour :",
+          "message": "Message :"
+        }
       },
       "goal": {
         "placeholder": "Décrivez votre objectif, définissez des résultats mesurables pour de meilleurs résultats",
@@ -24535,6 +24546,14 @@
           "stock": {
             "tool": {
               "5b16958e74": "Confie à l’Agent Stocks la lecture du solde d’un article de Mon magasin. Donne son identifiant ou son nom exact. Utilise historique pour consulter les mouvements. Si plusieurs articles correspondent, présente les choix à la personne."
+            }
+          },
+          "worker": {
+            "report": {
+              "tool": {
+                "223b270bf0": "Rapporte explicitement la fin de la tâche qui t’a été confiée et son résultat vérifié. Utilise outcome=succeeded si elle est accomplie, failed si elle ne peut pas aboutir, puis report pour les faits, limites et données manquantes. Cet outil natif transmet le rapport au responsable et termine cette tâche ; aucune commande shell ni identifiant ne sont nécessaires. Ne conclus pas les autres tâches ou demandes encore en cours.",
+                "1de91635d7": "Cette tâche ou son autorisation a changé. Aucun résultat de fin confirmé."
+              }
             }
           }
         },

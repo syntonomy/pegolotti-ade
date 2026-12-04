@@ -29695,6 +29695,14 @@
             "tool": {
               "5b16958e74": "Delegate reading the balance of a My Store item to the Stock Agent. Provide its identifier or exact name. Use historique to view movements. If multiple items match, present the choices to the person."
             }
+          },
+          "worker": {
+            "report": {
+              "tool": {
+                "223b270bf0": "Explicitly report completion of the task delegated to you and its verified result. Set outcome=succeeded when completed or failed when it cannot be completed, and provide report with facts, limits and missing data. This native tool sends the report to the coordinator and settles this task; no shell command or identifier is needed. Leave other tasks and pending requests open.",
+                "1de91635d7": "This task or its authorization has changed. No completion result has been confirmed."
+              }
+            }
           }
         },
         "declared": {

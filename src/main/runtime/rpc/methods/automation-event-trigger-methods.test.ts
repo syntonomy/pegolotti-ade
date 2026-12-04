@@ -1,18 +1,28 @@
 import '../dispatch/testing/unused-default-rpc-methods.test-fixture'
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { removeTreeSync } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { seedBot } from '../../../automations/bot-automation.test-fixture'
+import {
+  closeTestStores,
+  createStore,
+  testState
+} from '../../../persistence/persistence-test-harness'
 import { RpcDispatcher } from '../dispatcher'
 import type { RpcRequest } from '../core'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import { AUTOMATION_METHODS } from './automations/automations'
 
 const ON = [{ id: 'on-1', source: 'slack', event: 'mentioned', in: ['C1'] }]
 const CREATE = {
   name: 'Deploy pings',
   prompt: 'Answer it',
-  agentId: 'claude',
+  agentId: 'codex',
   bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' },
   rrule: 'FREQ=DAILY;BYHOUR=0;BYMINUTE=0',
-  dtstart: Date.UTC(9999, 0, 1)
+  dtstart: 1
 }
 
 function request(method: string, params: unknown): RpcRequest {
@@ -20,25 +30,38 @@ function request(method: string, params: unknown): RpcRequest {
 }
 
 function setup() {
-  const stub = {
-    getRuntimeId: () => 'test-runtime',
-    createAutomation: vi.fn().mockResolvedValue({ id: 'a1' }),
-    updateAutomation: vi.fn().mockResolvedValue({ id: 'a1' })
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: automation.create/update reach only these runtime methods.
-  const runtime = stub as unknown as OrcaRuntimeService
-  return { runtime, dispatcher: new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS }) }
+  const store = createStore()
+  seedBot(store, { slack: { appId: 'A1', teamId: 'T1' } })
+  const runtime = new OrcaRuntimeService(store)
+  return { store, dispatcher: new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS }) }
 }
 
 describe('automation event triggers over RPC', () => {
-  it('passes the events through', async () => {
-    const { runtime, dispatcher } = setup()
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-automation-event-rpc-'))
+  })
 
-    await dispatcher.dispatch(request('automation.create', { ...CREATE, on: ON }))
-    await dispatcher.dispatch(request('automation.update', { id: 'a1', updates: { on: [] } }))
+  afterEach(async () => {
+    await closeTestStores()
+    removeTreeSync(testState.dir)
+  })
 
-    expect(runtime.createAutomation).toHaveBeenCalledWith(expect.objectContaining({ on: ON }))
-    expect(runtime.updateAutomation).toHaveBeenCalledWith('a1', { on: [] }, expect.anything())
+  it('persists event rules and removes them when the caller clears the set', async () => {
+    const { store, dispatcher } = setup()
+
+    const created = await dispatcher.dispatch(request('automation.create', { ...CREATE, on: ON }))
+    expect(created).not.toHaveProperty('error')
+    const [saved] = store.listAutomations()
+    expect(saved).toMatchObject({
+      name: 'Deploy pings',
+      on: [{ id: 'on-1', source: 'slack', event: 'mentioned', in: ['C1'] }]
+    })
+
+    const updated = await dispatcher.dispatch(
+      request('automation.update', { id: saved!.id, updates: { on: [] } })
+    )
+    expect(updated).not.toHaveProperty('error')
+    expect(store.listAutomations().find((entry) => entry.id === saved!.id)).not.toHaveProperty('on')
   })
 
   it.each([
@@ -46,12 +69,12 @@ describe('automation event triggers over RPC', () => {
     ['a filter it cannot read', { from: 'members' }],
     ['a filter that is not text', { subject: 123 }]
   ])('refuses %s rather than widening the rule', async (_, change) => {
-    const { runtime, dispatcher } = setup()
+    const { store, dispatcher } = setup()
     await expect(
       dispatcher.dispatch(
         request('automation.create', { ...CREATE, on: [{ ...ON[0], ...change }] })
       )
     ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-    expect(runtime.createAutomation).not.toHaveBeenCalled()
+    expect(store.listAutomations()).toEqual([])
   })
 })

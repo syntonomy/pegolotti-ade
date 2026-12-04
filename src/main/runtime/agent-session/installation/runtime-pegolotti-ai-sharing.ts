@@ -4,7 +4,10 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { isStructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionSharingContext } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-sharing-guard'
+import type {
+  AgentSessionSharingContext,
+  AgentSessionSharingPolicy
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-sharing-guard'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { createPegolottiAiSharingPolicy } from '../../../pegolotti/ai-sharing-authorization'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
@@ -19,6 +22,48 @@ export function runtimePegolottiAiSharingPolicy(store: RuntimeStore) {
     getSettings: () => store.getSettings(),
     subscribe: (changed) => store.onSettingsChanged?.(changed) ?? (() => {})
   })
+}
+
+export function withRuntimePegolottiAiSharingContext(
+  policy: AgentSessionSharingPolicy,
+  ports: {
+    readRecord: (sessionId: string) => AgentSessionRecord | null
+    resolveLaunchAccountHome?: (
+      record: AgentSessionRecord,
+      purpose: 'identity'
+    ) => Promise<AgentSessionAccountHome | null>
+    resolveLaunchArgs: (agent: string) => readonly string[] | Promise<readonly string[]>
+    resolveEnvironment: (agent: string) => Promise<Record<string, string>>
+    resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  }
+): AgentSessionSharingPolicy {
+  return {
+    ...policy,
+    authorize: async (context) => {
+      const record =
+        context.record ?? (context.sessionId ? ports.readRecord(context.sessionId) : null)
+      // Acquisition carries the founding home; its provider may launch with the account selected now.
+      const selectedHome =
+        context.location && record
+          ? await ports.resolveLaunchAccountHome?.(record, 'identity')
+          : null
+      const launchDirectory =
+        context.launchDirectory ??
+        record?.launchDirectory ??
+        (context.location && record
+          ? await ports.resolveWorkspacePath(record.location.workspaceId)
+          : undefined)
+      return policy.authorize({
+        options: record?.options,
+        ...context,
+        ...(record ? { record } : {}),
+        launchDirectory,
+        accountHome: selectedHome ?? context.accountHome ?? record?.accountHome,
+        launchArgs: record?.launchArgs ?? (await ports.resolveLaunchArgs(context.agent)),
+        launchEnv: await ports.resolveEnvironment(context.agent)
+      })
+    }
+  }
 }
 
 export async function resolveRuntimePegolottiAiSharingContext(

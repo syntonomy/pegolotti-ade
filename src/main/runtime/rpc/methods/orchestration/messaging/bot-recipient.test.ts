@@ -1,5 +1,15 @@
 import '../../../dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { removeTreeSync } from '../../../../../../shared/file-write/windows-transient-lock-removal'
+import {
+  closeTestStores,
+  createStore,
+  testState
+} from '../../../../../persistence/persistence-test-harness'
+import { seedBot } from '../../../../../automations/bot-automation.test-fixture'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -747,34 +757,46 @@ describe('mail to a bot', () => {
       rrule: 'FREQ=DAILY',
       dtstart: 0
     }
-    const created = () => {
-      const create = vi
-        .spyOn(runtime, 'createAutomation')
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the saved automation back.
-        .mockImplementation(async (input) => ({ id: 'a1', ...input }) as never)
-      return create
-    }
-
     beforeEach(() => {
       journals[RANGER_THREAD] = [message('ask', askedBy('U_NORA', 'Nora'))]
       journals[RANGER_CHAT] = [message('owner')]
     })
 
     it("acts for the bot's owner, though a teammate's request made or changed it", async () => {
-      const create = created()
-      const update = vi
-        .spyOn(runtime, 'updateAutomation')
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the saved automation back.
-        .mockImplementation(async (id, updates) => ({ id, ...updates }) as never)
-      // Nora asked in a Slack thread; the bot makes, then changes, the automation there.
-      await call('automation.create', params, { orchestrationCaller: caller(RANGER_THREAD) })
-      await call(
-        'automation.update',
-        { id: 'a1', updates: { prompt: 'Ask Docs again' } },
-        { orchestrationCaller: caller(RANGER_THREAD) }
-      )
-      expect(create.mock.calls[0]![0]).not.toHaveProperty('actsFor')
-      expect(update.mock.calls[0]![1]).toEqual({ prompt: 'Ask Docs again' })
+      testState.dir = mkdtempSync(join(tmpdir(), 'orca-bot-automation-owner-'))
+      const store = createStore()
+      try {
+        h.cleanup()
+        ;({ db, runtime, bots, send, sent, reply } = setupBotMail(h, store))
+        bots[0] = seedBot(store, { id: 'ranger', name: 'Ranger' })
+        journals[RANGER_THREAD] = [message('ask', askedBy('U_NORA', 'Nora'))]
+        journals[RANGER_CHAT] = [message('owner')]
+        await call('automation.create', params, { orchestrationCaller: caller(RANGER_THREAD) })
+        const [created] = store.listAutomations()
+        expect(created).toMatchObject({
+          name: 'Nightly',
+          prompt: 'Ask Docs',
+          agentId: 'codex',
+          bot: { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+        })
+        expect(created).not.toHaveProperty('actsFor')
+        await call(
+          'automation.update',
+          { id: created!.id, updates: { prompt: 'Ask Docs again' } },
+          { orchestrationCaller: caller(RANGER_THREAD) }
+        )
+        const [updated] = store.listAutomations()
+        expect(updated).toMatchObject({
+          name: 'Nightly',
+          prompt: 'Ask Docs again',
+          bot: { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+        })
+        expect(updated).not.toHaveProperty('actsFor')
+      } finally {
+        h.cleanup()
+        await closeTestStores()
+        removeTreeSync(testState.dir)
+      }
     })
   })
 

@@ -316,7 +316,7 @@ export function PegolottiAssistantWorkspace({
     >
       {bot && (
         <AssistantHeader
-          key={conversationKey}
+          key={`assistant-header:${conversationKey}`}
           bot={bot}
           profileId={profileId}
           expertMode={expertMode}
@@ -326,7 +326,13 @@ export function PegolottiAssistantWorkspace({
       {bot?.pegolottiManagedRole === 'main-assistant' && bot.agent === 'codex' && (
         <PegolottiCodexAccountNotice profileId={profileId} />
       )}
-      {bot && <PegolottiAiSharingPanel key={conversationKey} bot={bot} profileId={profileId} />}
+      {bot && (
+        <PegolottiAiSharingPanel
+          key={`ai-sharing:${conversationKey}`}
+          bot={bot}
+          profileId={profileId}
+        />
+      )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {children}
       </div>

@@ -5,7 +5,10 @@ import type {
   CodexStructuredDynamicToolOrigin
 } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
+import {
+  withoutPegolottiDatabaseAuthority,
+  withPegolottiDatabaseAuthority
+} from '../pegolotti/database-worker/pegolotti-database-authority'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 
@@ -38,7 +41,10 @@ export function guardPegolottiCodexTool(
         }
       }
       assertCurrent()
-      const result = await withPegolottiDatabaseAuthority(assertCurrent, () => tool.invoke(call))
+      // Provider callbacks may outlive the delegating call whose async context created them.
+      const result = await withoutPegolottiDatabaseAuthority(() =>
+        withPegolottiDatabaseAuthority(assertCurrent, () => tool.invoke(call))
+      )
       assertCurrent()
       return result
     }

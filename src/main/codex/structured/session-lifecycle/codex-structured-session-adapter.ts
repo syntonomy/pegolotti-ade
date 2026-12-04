@@ -89,7 +89,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   supportsLocation = supportsCodexStructuredLocation
 
-  readAiSharingDestination = readCodexSessionSharingDestination(this.sessions)
+  readAiSharingDestination = readCodexSessionSharingDestination(this.sessions, this.acquisitions)
 
   readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
     this.sessions.get(sessionId)?.skillReport?.read()

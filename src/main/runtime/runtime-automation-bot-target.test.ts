@@ -10,7 +10,7 @@ import { makeTestBot } from '../bots/bot.test-fixture'
 import { BotsDisabledError } from '../../shared/bots-switch'
 import { RpcDispatcher } from './rpc/dispatcher'
 import { AUTOMATION_METHODS } from './rpc/methods/automations/automations'
-import type { OrcaRuntimeService } from './orca-runtime'
+import { OrcaRuntimeService } from './orca-runtime'
 import { RuntimeAutomationController } from './integrations/automations/runtime-automation-controller'
 import {
   EVENT_ONLY_SCHEDULE,
@@ -412,14 +412,8 @@ describe('RuntimeAutomationController bot target', () => {
   })
 
   it('saves mobile edits and preserves explicit and inherited timezones', async () => {
-    const { controller, store } = await setup()
-    const operations = {
-      getRuntimeId: () => 'test-runtime',
-      createAutomation: controller.create.bind(controller),
-      updateAutomation: controller.update.bind(controller)
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These mobile methods only use the runtime ID and automation writes.
-    const runtime = operations as unknown as OrcaRuntimeService
+    const { store } = await setup()
+    const runtime = new OrcaRuntimeService(store)
     const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
     const dispatch = (method: string, params: unknown) =>
       dispatcher.dispatch(

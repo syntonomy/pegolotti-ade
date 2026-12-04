@@ -28,6 +28,7 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { withRuntimePegolottiAiSharingContext } from './runtime-pegolotti-ai-sharing'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -69,31 +70,28 @@ export async function installOnJournal(
       await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
     },
     sharing
-      ? {
-          subscribe: sharing.subscribe,
-          revoked: (sessionId) => {
-            sharing.revoked?.(sessionId)
-            void host?.close(sessionId, 'user-close').catch(() => {
-              deps.logger.warn('closing a chat after AI consent withdrawal failed', {
-                scope: 'ai-sharing',
-                sessionId
+      ? withRuntimePegolottiAiSharingContext(
+          {
+            subscribe: sharing.subscribe,
+            revoked: (sessionId) => {
+              sharing.revoked?.(sessionId)
+              void host?.close(sessionId, 'user-close').catch(() => {
+                deps.logger.warn('closing a chat after AI consent withdrawal failed', {
+                  scope: 'ai-sharing',
+                  sessionId
+                })
               })
-            })
+            },
+            authorize: sharing.authorize
           },
-          authorize: async (context) => {
-            const record =
-              context.record ?? (context.sessionId ? store.getRecord(context.sessionId) : null)
-            return sharing.authorize({
-              accountHome: record?.accountHome,
-              launchDirectory: record?.launchDirectory,
-              options: record?.options,
-              ...context,
-              ...(record ? { record } : {}),
-              launchArgs: record?.launchArgs ?? (await deps.resolveLaunchArgs(context.agent)),
-              launchEnv: await envResolvers.resolveAgentEnvironment(context.agent)
-            })
+          {
+            readRecord: (id) => store.getRecord(id),
+            resolveLaunchAccountHome: deps.launchAccountHome,
+            resolveLaunchArgs: deps.resolveLaunchArgs,
+            resolveEnvironment: envResolvers.resolveAgentEnvironment,
+            resolveWorkspacePath: deps.resolveWorkspacePath
           }
-        }
+        )
       : undefined
   )
   const providerNaming = createStructuredAgentSessionProviderNaming({

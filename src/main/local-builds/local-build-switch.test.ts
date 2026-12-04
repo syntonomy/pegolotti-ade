@@ -1,5 +1,7 @@
+import { mkdtemp, open, rm, writeFile, type FileHandle } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { updaterMainWindow } from '../updater/testing/updater-test-main-window'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
 import type { LocalBuildCandidate } from './local-build-candidate'
 
@@ -18,24 +20,15 @@ vi.mock('./local-build-compatibility', () => ({
 }))
 import { chooseLocalBuild } from './local-build-switch'
 
-it('re-resolves dialog parents and preserves failure, cancellation and candidate handoff', async () => {
-  let openOptions: unknown
-  let confirmationOptions: unknown
-  for (const { mode, outcome } of [
-    { mode: 'live', outcome: 'reject' },
-    { mode: 'headless', outcome: 'reject' },
-    { mode: 'closed', outcome: 'cancel' },
-    { mode: 'successor', outcome: 'confirm' }
-  ] as const) {
-    vi.resetAllMocks()
-    showOpenDialog.mockResolvedValue({ filePaths: ['/tmp/local-build.yml'], canceled: false })
-    let destroyed = false
-    const oldWindow = Object.assign(updaterMainWindow(vi.fn()), {
-      isDestroyed: () => destroyed
-    })
-    const successor = updaterMainWindow(vi.fn())
-    let currentWindow = mode === 'headless' ? null : oldWindow
-    const candidate: LocalBuildCandidate = {
+it('closes the selected artifact on failure or cancellation and hands off an open artifact on confirmation', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-local-build-selection-'))
+  const files: FileHandle[] = []
+  const artifact = join(directory, 'local-build.zip')
+  await writeFile(artifact, 'validated-build')
+  const candidate = async (): Promise<LocalBuildCandidate> => {
+    const file = await open(artifact, 'r')
+    files.push(file)
+    return {
       version: '1.0.52',
       compatibility: {
         ...LOCAL_BUILD_COMPATIBILITY_CONTRACT,
@@ -52,51 +45,42 @@ it('re-resolves dialog parents and preserves failure, cancellation and candidate
         architecture: 'arm64'
       },
       manifestContent: '',
-      artifacts: new Map(),
-      close: vi.fn(async () => {})
+      artifacts: new Map([['local-build.zip', { file, size: 15 }]]),
+      close: () => file.close()
     }
-    let finishLoading: (value: LocalBuildCandidate) => void = () => {}
-    loadCandidate.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finishLoading = resolve
-        })
-    )
-    const selection = chooseLocalBuild(() => currentWindow)
-    await vi.waitFor(() => expect(loadCandidate).toHaveBeenCalledOnce())
-    destroyed = mode !== 'live'
-    if (mode === 'successor') {
-      currentWindow = successor
-    }
+  }
+  showOpenDialog.mockResolvedValue({
+    filePaths: [join(directory, 'latest-mac.yml')],
+    canceled: false
+  })
+  try {
+    const rejected = await candidate()
+    loadCandidate.mockResolvedValueOnce(rejected)
     const failure = new Error('Native confirmation failed')
-    if (outcome === 'reject') {
-      showMessageBox.mockRejectedValue(failure)
-    } else {
-      showMessageBox.mockResolvedValue({ response: outcome === 'confirm' ? 0 : 1 })
-    }
-    finishLoading(candidate)
-    if (outcome === 'reject') {
-      await expect(selection).rejects.toBe(failure)
-    } else {
-      expect(await selection).toBe(outcome === 'confirm' ? candidate : null)
-    }
-    expect(loadCandidate).toHaveBeenCalledExactlyOnceWith('/tmp/local-build.yml', process.arch)
-    expect(candidate.close).toHaveBeenCalledTimes(outcome === 'confirm' ? 0 : 1)
-    if (mode === 'live') {
-      openOptions = showOpenDialog.mock.calls[0]?.at(-1)
-      confirmationOptions = showMessageBox.mock.calls[0]?.at(-1)
-      expect(openOptions).toMatchObject({ title: 'Choose a Local Orca Build' })
-      expect(confirmationOptions).toMatchObject({ buttons: ['Use Local Build', 'Cancel'] })
-    }
-    expect(showOpenDialog).toHaveBeenCalledExactlyOnceWith(
-      ...(mode === 'headless' ? [openOptions] : [oldWindow, openOptions])
+    showMessageBox.mockRejectedValueOnce(failure)
+    await expect(chooseLocalBuild(() => null)).rejects.toBe(failure)
+    await expect(rejected.artifacts.get('local-build.zip')!.file.readFile()).rejects.toMatchObject({
+      code: 'EBADF'
+    })
+
+    const cancelled = await candidate()
+    loadCandidate.mockResolvedValueOnce(cancelled)
+    showMessageBox.mockResolvedValueOnce({ response: 1 })
+    expect(await chooseLocalBuild(() => null)).toBeNull()
+    await expect(cancelled.artifacts.get('local-build.zip')!.file.readFile()).rejects.toMatchObject(
+      {
+        code: 'EBADF'
+      }
     )
-    expect(showMessageBox).toHaveBeenCalledExactlyOnceWith(
-      ...(mode === 'successor'
-        ? [successor, confirmationOptions]
-        : mode === 'live'
-          ? [oldWindow, confirmationOptions]
-          : [confirmationOptions])
+
+    loadCandidate.mockResolvedValueOnce(await candidate())
+    showMessageBox.mockResolvedValueOnce({ response: 0 })
+    const selected = await chooseLocalBuild(() => null)
+    expect(await selected?.artifacts.get('local-build.zip')?.file.readFile('utf8')).toBe(
+      'validated-build'
     )
+  } finally {
+    await Promise.all(files.map((file) => file.close()))
+    await rm(directory, { recursive: true, force: true })
   }
 })

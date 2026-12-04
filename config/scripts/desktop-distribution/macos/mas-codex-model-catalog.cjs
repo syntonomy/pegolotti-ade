@@ -51,6 +51,9 @@ function createMasCodexModelCatalog(codexVersion) {
     ...catalog,
     models: catalog.models.map((model) => ({
       ...model,
+      ...(codexVersion === '0.173.0' && model.slug.startsWith('gpt-6.2-')
+        ? { use_responses_lite: false }
+        : {}),
       apply_patch_tool_type: null,
       tool_mode: 'direct'
     }))
