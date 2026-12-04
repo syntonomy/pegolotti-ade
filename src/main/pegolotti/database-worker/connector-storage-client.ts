@@ -2,6 +2,7 @@ import type { PegolottiConnectorActivationStore as ConnectorStore } from '../con
 import type { PegolottiMaintenanceCoordinator } from '../incident-orchestration'
 import { PegolottiDatabaseClient, PEGOLOTTI_DATABASE_OPERATIONS } from './pegolotti-database-client'
 import type { AsyncDatabaseMethods } from './pegolotti-database-protocol'
+import { disposeSupplierLoginDestinationStorage } from './supplier-login-destination-client'
 
 const clients = new Map<string, PegolottiDatabaseClient>()
 const revisions = new Map<string, number>()
@@ -93,6 +94,7 @@ export async function savePegolottiConnectorCoordinator(
   await clientFor(root).call('connectorRegistration', 'save', [coordinator])
 }
 export function disposePegolottiConnectorStorage(root: string): void {
+  disposeSupplierLoginDestinationStorage(root)
   const client = clients.get(root)
   if (client) {
     client.dispose()

@@ -1,6 +1,7 @@
 import { SupplierStorage } from '../supplier-storage'
 import { PegolottiLogStore } from '../pegolotti-logs'
 import { PegolottiConnectorActivationStore } from '../connector-activation-store'
+import { SupplierLoginDestinationStore } from '../supplier-login-destination-store'
 import {
   readPegolottiConnectorCoordinator,
   readPegolottiConnectorCoordinators,
@@ -15,6 +16,7 @@ export class PegolottiDatabaseStores {
   private storage?: SupplierStorage
   private logs?: PegolottiLogStore
   private connectors?: PegolottiConnectorActivationStore
+  private loginDestinations?: SupplierLoginDestinationStore
 
   constructor(
     private readonly scope: PegolottiDatabaseScope,
@@ -53,6 +55,10 @@ export class PegolottiDatabaseStores {
     if (name === 'connectors') {
       this.connectors ??= new PegolottiConnectorActivationStore(this.scope.root)
       return this.connectors
+    }
+    if (name === 'supplierLoginDestinations') {
+      this.loginDestinations ??= new SupplierLoginDestinationStore(this.scope.root)
+      return this.loginDestinations
     }
     if (name === 'connectorRegistration') {
       return {

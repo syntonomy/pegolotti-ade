@@ -20,6 +20,34 @@ env:
   NODE_OPTIONS: --max-old-space-size=4096
 
 jobs:
+  supplier-portal-native-edit:
+    name: Supplier portal native paste on macOS
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-electron-package: 'true'
+
+      - name: Prepare Electron binary
+        run: node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
+
+      - name: Verify native paste in the hidden supplier portal
+        timeout-minutes: 3
+        run: node config/scripts/runtime-verification/native-edit/check-supplier-portal-native-edit.mjs
+
+      - name: Preserve native editing result
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: supplier-portal-native-edit-macos
+          path: .build/pegolotti-native-edit-ci.noindex/**/result.json
+          if-no-files-found: warn
+
   quality-and-business:
     name: Global quality and Pegolotti contracts
     runs-on: ubuntu-24.04

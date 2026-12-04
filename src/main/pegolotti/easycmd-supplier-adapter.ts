@@ -15,7 +15,8 @@ import type { SupplierPortalSession } from './supplier-portal-session'
 export type EasyCmdSupplierTransport = Pick<
   SupplierPortalSession,
   'read' | 'postReadForm' | 'openLogin' | 'openCheckout'
->
+> &
+  Partial<Pick<SupplierPortalSession, 'confirmLoginDestination'>>
 
 export function createEasyCmdSupplierAdapter(
   id: PegolottiLiveSupplierId,
@@ -27,7 +28,11 @@ export function createEasyCmdSupplierAdapter(
     postReadForm: (path, body) => transport.postReadForm(path, body)
   })
   const catalogue = createEasyCmdSupplierCatalogue(origin, reader)
-  const verifyAccount = () => reader.verifyAccount()
+  const verifyAccount = async () => {
+    const key = await reader.verifyAccount()
+    await transport.confirmLoginDestination?.()
+    return key
+  }
   const requireAccount = async (expected: string | null) => {
     if (!expected || (await verifyAccount()) !== expected) {
       throw new SupplierLoginRequired('Le compte a changé sur le portail fournisseur.')

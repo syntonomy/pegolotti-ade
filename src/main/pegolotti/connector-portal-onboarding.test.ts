@@ -81,6 +81,7 @@ function mockPortal(initial: Response) {
     return {
       read,
       postReadForm,
+      confirmLoginDestination: async () => {},
       async openLogin(_onReturn: () => void, observe?: (attached: BrowserWindow) => void) {
         observe?.(window as unknown as BrowserWindow)
         contents.emit('did-finish-load')

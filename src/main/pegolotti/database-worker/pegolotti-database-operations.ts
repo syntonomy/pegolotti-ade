@@ -244,6 +244,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'complete'
   ],
   connectorRegistration: ['reserve', 'read', 'readAll', 'save'],
+  supplierLoginDestinations: ['readLoginDestination', 'rememberLoginDestination'],
   pos: ['execute']
 } as const satisfies {
   [K in keyof PegolottiDatabaseDomains]: readonly MethodKeys<PegolottiDatabaseDomains[K]>[]

@@ -5,7 +5,6 @@ import {
 } from './supplier-portal-browser-policy'
 import { session, type BrowserWindow, type Session, type WebContents } from 'electron'
 import { createHash } from 'node:crypto'
-import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import {
   requestSupplierPortal,
   sameSupplierOrigin,
@@ -13,7 +12,7 @@ import {
   type SupplierPortalPost
 } from './supplier-portal-http-request'
 import { createSupplierPortalWindow } from './supplier-portal-window'
-import { SupplierLoginIdentity } from './supplier-login-identity'
+import type { SupplierLoginIdentity } from './supplier-login-identity'
 import {
   openSupplierCheckoutWindow,
   type SupplierCheckoutTarget
@@ -24,6 +23,7 @@ import type {
   SupplierPreviewRequestPolicy,
   SupplierReadOnlyPreviewOptions
 } from './supplier-portal-preview-requests'
+import { SupplierLoginDestinationController } from './supplier-login-destination-controller'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 
 type PortalRequestDetails = Electron.OnBeforeRequestListenerDetails
@@ -40,6 +40,7 @@ export class SupplierPortalSession {
   private readonly pages = new Set<BrowserWindow>()
   private readonly readOnlyRequests = new Map<number, SupplierPreviewRequestPolicy>()
   private readonly checkoutRequests = new Map<number, ReadonlySet<string>>()
+  private readonly loginDestination: SupplierLoginDestinationController
 
   constructor(
     profileId: string,
@@ -50,6 +51,12 @@ export class SupplierPortalSession {
     this.portal = session.fromPartition(`persist:pegolotti-${policy.partition}-${profileKey}`, {
       cache: false
     })
+    this.loginDestination = new SupplierLoginDestinationController(
+      profileId,
+      policy,
+      this.portal,
+      this.lifetime.signal
+    )
     if (!options?.passive) {
       this.restoreBrowserPolicy()
     }
@@ -114,53 +121,23 @@ export class SupplierPortalSession {
   }
 
   async openLogin(onReturn: () => void, observe?: (window: BrowserWindow) => void): Promise<void> {
-    this.lifetime.signal.throwIfAborted()
-    if (this.login && !this.login.window.isDestroyed()) {
-      this.login.onReturn = onReturn
-      if (!isBackgroundLaunch()) {
-        this.login.window.show()
-      }
-      return
-    }
-    const scope = new AbortController()
-    const identity = new SupplierLoginIdentity(
-      this.policy.origin,
-      AbortSignal.any([this.lifetime.signal, scope.signal])
-    )
-    const window = this.createPortalWindow(undefined, this.portal, identity)
-    const login = { window, onReturn, identity }
-    this.login = login
-    let failedToOpen = false
-    window.webContents.on('did-navigate', (_event, location) => {
-      const origin = URL.parse(location)?.hostname
-      if (origin && !window.isDestroyed()) {
-        window.setTitle(`Connexion ${this.policy.name} · ${origin}`)
-      }
+    return this.loginDestination.open({
+      current: () => this.login,
+      assign: (login) => {
+        this.login = login
+      },
+      createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity),
+      onReturn,
+      observe
     })
-    window.once('closed', () => {
-      scope.abort()
-      if (this.login === login) {
-        this.login = undefined
-        if (!failedToOpen && !this.lifetime.signal.aborted) {
-          login.onReturn()
-        }
-      }
-    })
-    window.once('ready-to-show', () => {
-      if (!isBackgroundLaunch() && !window.isDestroyed()) {
-        window.show()
-      }
-    })
-    try {
-      observe?.(window)
-      await window.loadURL(this.policy.loginUrl)
-    } catch {
-      if (!window.isDestroyed()) {
-        failedToOpen = true
-        window.destroy()
-        throw new Error(`Impossible d’ouvrir la page de connexion ${this.policy.name}.`)
-      }
-    }
+  }
+
+  confirmLoginDestination(assertCurrent?: () => void): Promise<void> {
+    return this.loginDestination.confirm(assertCurrent)
+  }
+
+  loginDestinationStatus() {
+    return this.loginDestination.status()
   }
 
   async withPage<T>(url: string, work: (contents: WebContents) => Promise<T>): Promise<T> {

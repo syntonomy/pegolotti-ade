@@ -139,7 +139,11 @@ export function buildOdooSupplierAdapter(
     invoiceImport: 'portal',
     orderSource: 'invoice',
     connect: (onReturn) => transport.openLogin(onReturn),
-    verifyAccount: () => verifyOdooAccount(transport),
+    verifyAccount: async () => {
+      const key = await verifyOdooAccount(transport)
+      await transport.confirmLoginDestination?.()
+      return key
+    },
     catalogue: (accountKey, cursor, sources) =>
       readOdooCataloguePage(transport, accountKey, cursor, profile, sources),
     readDispatchOffer: transport.postJson
@@ -223,7 +227,8 @@ export function createOdooSupplierAdapter(
     openLogin: transport.openLogin.bind(transport),
     read: transport.read.bind(transport),
     postJson: transport.postJson?.bind(transport),
-    openCheckout: transport.openCheckout?.bind(transport)
+    openCheckout: transport.openCheckout?.bind(transport),
+    confirmLoginDestination: transport.confirmLoginDestination?.bind(transport)
   }
   return {
     ...buildOdooSupplierAdapter(
