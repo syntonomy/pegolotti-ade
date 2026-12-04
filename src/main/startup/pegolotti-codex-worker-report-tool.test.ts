@@ -4,6 +4,7 @@ import { PEGOLOTTI_STOCKS_TEMPLATE } from '../../shared/bots/bot-template-catalo
 import { makeTestBot } from '../bots/bot.test-fixture'
 import { delegatePegolottiStockReport } from '../pegolotti/pegolotti-stock-delegation'
 import { readPegolottiNativeDelegationStatus } from '../pegolotti/pegolotti-native-delegation-status'
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   COORDINATOR,
@@ -166,6 +167,33 @@ it('rolls back settlement, report mail and accepted receipt when authority is wi
   expect(db.getInbox(100).filter((message) => message.type === 'worker_done')).toEqual([])
   interruptedSettlement.mockRestore()
   expect((await tool.invoke({ ...call, signal: new AbortController().signal })).success).toBe(true)
+  expect(db.getTask(receipt.taskId)?.status).toBe('completed')
+  expect(db.getDispatchContextById(receipt.dispatchId!)?.status).toBe('completed')
+  expect(db.getInbox(100).find((message) => message.type === 'worker_done')).toMatchObject({
+    to_handle: `run:${receipt.runId}`,
+    body: '{"article":"Farine","solde":12.4,"unite":"kg"}'
+  })
+})
+
+it('accepts a worker’s own report after the inherited delegating call has ended', async () => {
+  const { receipt, tool, call } = await assignedStockTask()
+  let delegatingCallActive = true
+  const delegatingCallEnded = Promise.withResolvers<void>()
+  const reported = withPegolottiDatabaseAuthority(
+    () => {
+      if (!delegatingCallActive) {
+        throw new Error('The delegating call ended')
+      }
+    },
+    async () => {
+      await delegatingCallEnded.promise
+      return tool.invoke(call)
+    }
+  )
+  delegatingCallActive = false
+  delegatingCallEnded.resolve()
+
+  expect((await reported).success).toBe(true)
   expect(db.getTask(receipt.taskId)?.status).toBe('completed')
   expect(db.getDispatchContextById(receipt.dispatchId!)?.status).toBe('completed')
   expect(db.getInbox(100).find((message) => message.type === 'worker_done')).toMatchObject({

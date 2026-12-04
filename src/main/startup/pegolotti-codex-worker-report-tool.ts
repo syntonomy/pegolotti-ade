@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { translateMain } from '../i18n/main-i18n'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
@@ -27,13 +28,46 @@ const settlement = z.object({
 })
 const descriptor = {
   name: 'worker_done',
-  description:
-    'Rapporte explicitement la fin de la tâche qui t’a été confiée et son résultat vérifié. Utilise outcome=succeeded si elle est accomplie, failed si elle ne peut pas aboutir, puis report pour les faits, limites et données manquantes. Cet outil natif transmet le rapport au responsable et termine cette tâche ; aucune commande shell ni identifiant ne sont nécessaires. Ne conclus pas les autres tâches ou demandes encore en cours.',
+  get description() {
+    return translateMain(
+      'pegolotti.startup.pegolotti.codex.worker.report.tool.223b270bf0',
+      'Explicitly report completion of the task delegated to you and its verified result. Set outcome=succeeded when completed or failed when it cannot be completed, and provide report with facts, limits and missing data. This native tool sends the report to the coordinator and settles this task; no shell command or identifier is needed. Leave other tasks and pending requests open.'
+    )
+  },
   inputSchema: z.toJSONSchema(input)
 }
-const refuse = () => ({
+type ReportStage =
+  | 'input'
+  | 'authority'
+  | 'caller'
+  | 'dispatch'
+  | 'rpc-registry'
+  | 'rpc-admission'
+  | 'commit'
+  | 'settlement'
+type ReportRefusal =
+  | 'invalid_report'
+  | 'missing_tool_authority'
+  | 'caller_changed'
+  | 'dispatch_missing'
+  | 'dispatch_ambiguous'
+  | 'dispatch_changed'
+  | 'task_changed'
+  | 'rpc_refused'
+  | 'settlement_unconfirmed'
+  | 'report_unavailable'
+
+const refuse = (code: ReportRefusal, stage: ReportStage, rpcCode?: string) => ({
   success: false,
-  text: 'Cette tâche ou son autorisation a changé. Aucun résultat de fin confirmé.'
+  text: JSON.stringify({
+    code,
+    stage,
+    message: translateMain(
+      'pegolotti.startup.pegolotti.codex.worker.report.tool.1de91635d7',
+      'This task or its authorization has changed. No completion result has been confirmed.'
+    ),
+    ...(rpcCode && /^[a-z][a-z0-9_]{0,63}$/.test(rpcCode) ? { rpcCode } : {})
+  })
 })
 
 export function pegolottiCodexWorkerReportTool(
@@ -55,9 +89,14 @@ export function pegolottiCodexWorkerReportTool(
       async invoke(call) {
         const parsed = input.safeParse(call.arguments)
         const guards = currentPegolottiDatabaseAuthority()
-        if (!parsed.success || guards.length === 0) {
-          return refuse()
+        if (!parsed.success) {
+          return refuse('invalid_report', 'input')
         }
+        if (guards.length === 0) {
+          return refuse('missing_tool_authority', 'authority')
+        }
+        let stage: ReportStage = 'authority'
+        let refusal: ReportRefusal = 'report_unavailable'
         const assertAuthority = () => {
           call.signal.throwIfAborted()
           for (const guard of guards) {
@@ -77,6 +116,7 @@ export function pegolottiCodexWorkerReportTool(
         }
         try {
           assertAuthority()
+          stage = 'caller'
           const { record, sessionId } = await readActingSessionRecord(
             runtime,
             origin.sessionId,
@@ -87,7 +127,7 @@ export function pegolottiCodexWorkerReportTool(
             record.location.workspaceId !== origin.workspaceId ||
             sessionId !== origin.sessionId
           ) {
-            return refuse()
+            return refuse('caller_changed', 'caller')
           }
           const db = runtime.getOrchestrationDb()
           const caller = {
@@ -98,22 +138,32 @@ export function pegolottiCodexWorkerReportTool(
           const ownDispatch = () => {
             const dispatches = findCallerWorkerDispatches(db, caller)
             const dispatch = dispatches.length === 1 ? dispatches[0] : undefined
+            if (!dispatch) {
+              refusal = dispatches.length === 0 ? 'dispatch_missing' : 'dispatch_ambiguous'
+              throw new Error('Aucune tâche déléguée unique ne peut être confirmée.')
+            }
             if (
-              !dispatch ||
               dispatch.contract_version !== ORCHESTRATION_CONTRACT_VERSION ||
               dispatch.assignee_orca_session_id !== caller.orcaSessionId
             ) {
+              refusal = 'dispatch_changed'
               throw new Error('Aucune tâche déléguée unique ne peut être confirmée.')
             }
             const task = db.getTask(dispatch.task_id)
             if (!task || task.run_id !== dispatch.run_id || !db.getRun(dispatch.run_id)) {
+              refusal = 'task_changed'
               throw new Error('La tâche déléguée n’est plus disponible.')
             }
             return { dispatch, task }
           }
+          stage = 'dispatch'
           const { dispatch, task } = ownDispatch()
+          stage = 'rpc-registry'
           const methods = ORCHESTRATION_SEND_METHODS.map((method) =>
-            guardOrchestrationWorkerDoneMutation(method, assertAuthority)
+            guardOrchestrationWorkerDoneMutation(method, () => {
+              stage = 'commit'
+              assertAuthority()
+            })
           )
           const requestId = createHash('sha256')
             .update(
@@ -127,6 +177,7 @@ export function pegolottiCodexWorkerReportTool(
             )
             .digest('hex')
           const dispatcher = new RpcDispatcher({ runtime, methods })
+          stage = 'rpc-admission'
           const response = await dispatcher.dispatch(
             {
               id: `pegolotti-report-${requestId}`,
@@ -152,6 +203,7 @@ export function pegolottiCodexWorkerReportTool(
             {
               signal: call.signal,
               beforeInvoke(admitted) {
+                stage = 'rpc-admission'
                 assertAuthority()
                 if (
                   admitted?.kind === 'peer' ||
@@ -167,7 +219,11 @@ export function pegolottiCodexWorkerReportTool(
             }
           )
           assertAuthority()
-          const result = response.ok ? settlement.safeParse(response.result) : null
+          if (!response.ok) {
+            return refuse('rpc_refused', stage, response.error.code)
+          }
+          stage = 'settlement'
+          const result = settlement.safeParse(response.result)
           if (
             !result?.success ||
             result.data.lifecycle.taskId !== task.id ||
@@ -175,11 +231,11 @@ export function pegolottiCodexWorkerReportTool(
             result.data.lifecycle.action !==
               (parsed.data.outcome === 'succeeded' ? 'completed' : 'failed')
           ) {
-            return refuse()
+            return refuse('settlement_unconfirmed', 'settlement')
           }
           return { success: true, text: JSON.stringify(result.data.lifecycle) }
         } catch {
-          return refuse()
+          return refuse(refusal, stage)
         }
       }
     }
