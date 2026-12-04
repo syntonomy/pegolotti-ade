@@ -110,6 +110,42 @@ it('leaves unsafe or transient login links unselected and unremembered', async (
   expect(await store.readLoginDestination(origin)).toBeNull()
 })
 
+it('reads the stable login page separately after a refused functional account redirect', async () => {
+  const { store } = await storage()
+  expect(
+    await resolveSupplierLoginDestination({
+      origin: 'https://www.mydolcedessert.fr',
+      initialUrl: 'https://www.mydolcedessert.fr/',
+      store,
+      isCurrent: () => true,
+      readPage: async (url, onRejectedRedirect) => {
+        if (url === 'https://www.mydolcedessert.fr/') {
+          return {
+            url,
+            html: '<a href="https://www.mydolcedessert.fr/mon-compte">Connexion</a>'
+          }
+        }
+        if (url === 'https://www.mydolcedessert.fr/mon-compte') {
+          onRejectedRedirect?.('https://www.mydolcedessert.fr/connexion?back=my-account')
+          throw new Error('The original redirect was refused.')
+        }
+        if (url === 'https://www.mydolcedessert.fr/connexion') {
+          return {
+            url,
+            html: '<form id="login-form" method="post" action="https://www.mydolcedessert.fr/connexion"><input type="email" name="email"><input type="password" name="password"></form>'
+          }
+        }
+        throw new Error('An unapproved login URL was requested.')
+      }
+    })
+  ).toEqual({
+    status: 'discovered',
+    url: 'https://www.mydolcedessert.fr/connexion',
+    path: '/connexion'
+  })
+  expect(await store.readLoginDestination('https://www.mydolcedessert.fr')).toBeNull()
+})
+
 it('rediscovers an unavailable saved route without replacing the last confirmed destination', async () => {
   const { root, store } = await storage()
   await store.rememberLoginDestination({ origin, path: '/ancienne-connexion' })

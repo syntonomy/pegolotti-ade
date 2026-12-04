@@ -125,7 +125,7 @@ export class SupplierLoginDestinationController {
       store: new SupplierLoginDestinationStore(this.root),
       isCurrent: () => !this.lifetime.aborted,
       signal,
-      readPage: async (url) => {
+      readPage: async (url, onRejectedRedirect) => {
         const path = supplierLoginDestinationPath(url, this.policy.origin)
         if (!path) {
           throw new Error('La destination de connexion ne peut pas être consultée.')
@@ -134,10 +134,13 @@ export class SupplierLoginDestinationController {
           {
             session: this.portal,
             name: this.policy.name,
-            readUrl: (value) =>
-              supplierLoginDestinationPath(value, this.policy.origin)
-                ? new URL(value, this.policy.origin)
-                : null,
+            readUrl: (value) => {
+              if (supplierLoginDestinationPath(value, this.policy.origin)) {
+                return new URL(value, this.policy.origin)
+              }
+              onRejectedRedirect?.(value)
+              return null
+            },
             lifetime: signal
           },
           new URL(path, this.policy.origin)

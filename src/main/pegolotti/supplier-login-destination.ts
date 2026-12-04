@@ -12,6 +12,24 @@ export type SupplierLoginDestinationResolution =
   | { status: 'unavailable' | 'ambiguous' | 'unsupported'; url: string }
 const loginLabel =
   /(?:\b(?:log[ -]?in|sign[ -]?in|my account|mon compte|espace client|se connecter)\b|connexion)/i
+
+function stableLoginRedirect(value: string, origin: string): string | null {
+  const target = URL.parse(value)
+  if (
+    !target ||
+    target.origin !== origin ||
+    target.hash ||
+    !isConnectorSignInPath(target.pathname) ||
+    target.searchParams.size !== 1 ||
+    !target.searchParams.has('back') ||
+    !supplierLoginDestinationPath(target.searchParams.get('back') ?? '', origin)
+  ) {
+    return null
+  }
+  target.search = ''
+  return supplierLoginDestinationPath(target.href, origin) ? target.href : null
+}
+
 function visibleElements(root: Root | Element): Element[] {
   const result: Element[] = []
   const stack: (Root | RootContent)[] = [root]
@@ -89,7 +107,10 @@ export async function resolveSupplierLoginDestination({
 }: {
   origin: string
   initialUrl: string
-  readPage: (url: string) => Promise<{ url: string; html: string }>
+  readPage: (
+    url: string,
+    onRejectedRedirect?: (url: string) => void
+  ) => Promise<{ url: string; html: string }>
   store: Pick<SupplierLoginDestinationStore, 'readLoginDestination'>
   isCurrent: () => boolean
   signal?: AbortSignal
@@ -98,6 +119,29 @@ export async function resolveSupplierLoginDestination({
   const fallback = {
     status: 'unavailable' as const,
     url: supplierLoginInitialUrl(initialUrl, origin)
+  }
+  let remainingPages = 4
+  let exhausted = false
+  const read = async (url: string) => {
+    let stable: string | null = null
+    const request = async (target: string) => {
+      if (remainingPages === 0) {
+        exhausted = true
+        throw new Error('Le nombre de pages de connexion prises en charge est atteint.')
+      }
+      remainingPages--
+      return await readPage(target, (redirect) => {
+        stable ??= stableLoginRedirect(redirect, origin)
+      })
+    }
+    try {
+      return await request(url)
+    } catch (error) {
+      if (!stable || !current()) {
+        throw error
+      }
+      return await request(stable)
+    }
   }
   if (!current()) {
     return fallback
@@ -108,7 +152,7 @@ export async function resolveSupplierLoginDestination({
   }
   if (saved && supplierLoginDestinationPath(saved.path, origin) === saved.path) {
     try {
-      const page = await readPage(new URL(saved.path, origin).href)
+      const page = await read(new URL(saved.path, origin).href)
       if (!current()) {
         return fallback
       }
@@ -131,7 +175,7 @@ export async function resolveSupplierLoginDestination({
     return { status: 'unsupported', url: fallback.url }
   }
   try {
-    const page = await readPage(initialUrl)
+    const page = await read(initialUrl)
     if (!current()) {
       return fallback
     }
@@ -149,7 +193,7 @@ export async function resolveSupplierLoginDestination({
         return fallback
       }
       try {
-        const login = await readPage(new URL(candidate, origin).href)
+        const login = await read(new URL(candidate, origin).href)
         if (!current()) {
           return fallback
         }
@@ -163,7 +207,7 @@ export async function resolveSupplierLoginDestination({
         }
       }
     }
-    if (found.size > 1) {
+    if (found.size > 1 || exhausted) {
       return { status: 'ambiguous', url: fallback.url }
     }
     const [selected] = found
