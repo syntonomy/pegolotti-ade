@@ -16,6 +16,7 @@ import { MAC_APP_STORE_MINIMUM_SYSTEM_VERSION } from './mac-app-store-minimum-os
 import { verifyMasCodexModelCatalog } from './mas-codex-model-catalog.cjs'
 import { parseMasPlist, validateMasProfile } from './mas-build-environment.mjs'
 import { verifyMasPackagePermissions } from './mas-package-permissions.mjs'
+import { validateMacAppStoreBuildVersion } from './mac-app-store-build-version.cjs'
 
 const MACHO = new Set([
   0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca
@@ -170,6 +171,7 @@ export function verifyMacAppStoreBuild({
   development = false,
   expectedIdentity,
   expectedVersion,
+  expectedBuildVersion = expectedVersion,
   architecture = process.arch,
   expectedCodexVersion
 }) {
@@ -198,6 +200,7 @@ export function verifyMacAppStoreBuild({
   if (
     info.CFBundleIdentifier !== product.appId ||
     info.CFBundleShortVersionString !== expectedVersion ||
+    info.CFBundleVersion !== validateMacAppStoreBuildVersion(expectedBuildVersion) ||
     !/^\d+(?:\.\d+){1,2}$/.test(info.LSMinimumSystemVersion ?? '') ||
     info.LSMinimumSystemVersion !== MAC_APP_STORE_MINIMUM_SYSTEM_VERSION
   ) {
@@ -312,6 +315,7 @@ export function verifyMacAppStoreBuild({
   return {
     status: 'ready-for-sandbox-test',
     appVersion: expectedVersion,
+    buildVersion: info.CFBundleVersion,
     architecture,
     teamId: expectedTeam,
     checkedMachOFiles: files.length,

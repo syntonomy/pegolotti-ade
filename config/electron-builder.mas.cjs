@@ -9,6 +9,9 @@ if (resolveDistributionChannel() !== 'mac-app-store') {
 const base = require('./electron-builder.config.cjs')
 const product = require('../resources/pegolotti/product.json')
 const {
+  resolveMacAppStoreBuildVersion
+} = require('./scripts/desktop-distribution/macos/mac-app-store-build-version.cjs')
+const {
   MAC_APP_STORE_MINIMUM_SYSTEM_VERSION
 } = require('./scripts/desktop-distribution/macos/mac-app-store-minimum-os.cjs')
 const development = process.env.PEGOLOTTI_MAS_DEVELOPMENT === '1'
@@ -47,6 +50,7 @@ const extraResources = base.mac.extraResources
 
 module.exports = {
   ...base,
+  buildVersion: resolveMacAppStoreBuildVersion(require('../package.json').version),
   extraMetadata: { ...base.extraMetadata, author: 'Syntonomy', homepage: 'https://syntonomy.com' },
   directories: { ...base.directories, output: '.build/pegolotti-mas.noindex' },
   forceCodeSigning: true,
