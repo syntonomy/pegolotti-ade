@@ -118,6 +118,25 @@ test('refuses persisted and live feature mutations before they reach Codex', asy
   ).toThrow(CodexBundledToolPolicyViolation)
 })
 
+test('refuses reactivating implicit ChatGPT apps before launching or updating a conversation', async () => {
+  const owner = await policy()
+  expect(() => owner.launchArgs(['--enable', 'apps', 'app-server'])).toThrow(
+    CodexBundledToolPolicyViolation
+  )
+  expect(() =>
+    owner.requestParams('thread/resume', {
+      threadId: 'restaurant-thread',
+      config: { 'features.apps': true }
+    })
+  ).toThrow(CodexBundledToolPolicyViolation)
+  expect(() =>
+    owner.requestParams('config/batchWrite', {
+      edits: [{ keyPath: 'features.apps', value: true }],
+      reloadUserConfig: true
+    })
+  ).toThrow(CodexBundledToolPolicyViolation)
+})
+
 test('refuses local MCP commands and HTTP command helpers from CLI and thread configuration', async () => {
   const owner = await policy()
   expect(() => owner.launchArgs(['-c', 'mcp_servers.local.command="/bin/sh"'])).toThrow(

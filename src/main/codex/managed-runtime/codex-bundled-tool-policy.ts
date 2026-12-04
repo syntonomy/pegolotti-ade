@@ -98,6 +98,7 @@ function makePolicy(cataloguePath: string): CodexBundledToolPolicy {
     'features.code_mode': false,
     'features.code_mode_only': false,
     'features.plugins': false,
+    'features.apps': false,
     'otel.exporter': 'none',
     'otel.trace_exporter': 'none',
     'otel.metrics_exporter': 'none',
