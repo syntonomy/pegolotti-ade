@@ -22,6 +22,7 @@ import {
   verifyMasBuildProofs
 } from './mas-build-environment.mjs'
 import { writeMasCodexModelCatalog } from './mas-codex-model-catalog.cjs'
+import { resolveMacAppStoreBuildVersion } from './mac-app-store-build-version.cjs'
 
 const root = MAS_PROJECT_ROOT
 const workspace = MAS_WORK_DIRECTORY
@@ -164,6 +165,8 @@ try {
     throw new Error('Only --development is supported')
   }
   const development = args.includes('--development')
+  const appVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+  const buildVersion = resolveMacAppStoreBuildVersion(appVersion)
   const credentials = await inspectMasBuildEnvironment({ development, verifyRuntimes: false })
   if (!credentials.ready) {
     throw new Error(credentials.issues.map((issue) => issue.message).join('\n'))
@@ -191,6 +194,7 @@ try {
     PEGOLOTTI_DISTRIBUTION: 'mac-app-store',
     PEGOLOTTI_MAC_APP_STORE: '1',
     PEGOLOTTI_MAS_DEVELOPMENT: development ? '1' : '0',
+    PEGOLOTTI_MAS_BUILD_VERSION: buildVersion,
     APPLE_TEAM_ID: report.teamId,
     PEGOLOTTI_MAS_APPLICATION_IDENTITY: report.signing.application.hash,
     PEGOLOTTI_MAS_PROVISIONING_PROFILE: report.profile.path,
@@ -247,7 +251,8 @@ try {
     expectedTeam: report.teamId,
     development,
     expectedIdentity: report.signing.application.hash,
-    expectedVersion: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version,
+    expectedVersion: appVersion,
+    expectedBuildVersion: buildVersion,
     architecture: process.arch,
     expectedCodexVersion: report.runtimes.codex.version
   })
@@ -265,6 +270,8 @@ try {
     JSON.stringify({
       status: 'built',
       development,
+      appVersion,
+      buildVersion,
       output: relative(workspace, outputs[0]),
       builtAt: new Date().toISOString(),
       installedApplicationModified: false,

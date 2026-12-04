@@ -41,6 +41,8 @@ Installer Node.js 24, la version de pnpm déclarée dans `package.json`, les dé
 
 Les scripts Store fixent le canal avant de compiler. Ne pas modifier le profil utilisateur ou les variables de l’application installée pour changer son édition.
 
+Pour envoyer une nouvelle compilation Apple de la même version commerciale, utiliser par exemple `PEGOLOTTI_MAS_BUILD_VERSION=1.4.270 pnpm build:mac:store`. Cette valeur fixe uniquement le `CFBundleVersion` du paquet Mac App Store ; `package.json` et `CFBundleShortVersionString` restent à la version commerciale, par exemple `1.4.269`. Sans cette variable, le numéro de build reprend la version commerciale. Le format accepté comprend un à trois entiers séparés par des points ; incrémenter ce numéro pour chaque nouvel envoi Apple. Le vérificateur et le diagnostic de compilation enregistrent les deux versions séparément. Les canaux Direct et Microsoft Store ne lisent pas cette variable.
+
 Le module `config/pegolotti-distribution-build.cjs` centralise les chemins et les contrôles de provenance. Le canal direct garde `out/` pour la compatibilité des outils de développement. Les canaux Store utilisent `.build/pegolotti-distributions.noindex/<canal>/out/`. Chaque lot JavaScript porte une preuve du canal, du commit et de ses empreintes ; l’empaquetage vérifie ces preuves avant de préparer les composants natifs. Un paquet direct ne doit pas accepter des fichiers compilés pour un Store, ni l’inverse.
 
 Les sorties finales Apple restent dans `.build/pegolotti-mas.noindex/`, et Microsoft dans `.build/pegolotti-microsoft-store.noindex/`. Les sorties de développement et les paquets finaux ne constituent pas une sauvegarde des données du restaurant.
