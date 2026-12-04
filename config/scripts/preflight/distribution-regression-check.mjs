@@ -75,12 +75,18 @@ function counts(snapshot) {
   return values
 }
 
-export function distributionRegressions(base, candidate) {
+export function distributionRegressions(base, candidate, renamedSources = new Map()) {
   const before = counts(base)
-  return [...counts(candidate)]
+  const after = counts(candidate)
+  const beforeFiles = new Set(base.observations.map(({ file }) => file))
+  const afterFiles = new Set(candidate.observations.map(({ file }) => file))
+  return [...after]
     .flatMap(([key, count]) => {
-      const allowed = before.get(key) ?? 0
       const [check, file, rule] = JSON.parse(key)
+      const source = renamedSources.get(file)
+      const baselineFile =
+        source && !beforeFiles.has(file) && !afterFiles.has(source) ? source : file
+      const allowed = before.get(JSON.stringify([check, baselineFile, rule])) ?? 0
       return count > allowed ? [{ check, file, rule, before: allowed, after: count }] : []
     })
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
@@ -279,6 +285,33 @@ async function compare(baseRef) {
       [...gitOptions, 'add', '-A', '--', 'src', 'config', 'tests', 'mobile/src', 'mobile/scripts'],
       candidateEnv
     )
+    const renameFields = (
+      await git(
+        ROOT,
+        [
+          ...gitOptions,
+          'diff',
+          '--cached',
+          '--find-renames',
+          '--name-status',
+          '-z',
+          '--diff-filter=R',
+          baseCommit,
+          '--'
+        ],
+        candidateEnv
+      )
+    )
+      .split('\0')
+      .filter(Boolean)
+    const renamedSources = new Map()
+    for (let index = 0; index < renameFields.length; index += 3) {
+      const [status, source, destination] = renameFields.slice(index, index + 3)
+      if (!/^R\d{1,3}$/.test(status) || !source || !destination) {
+        throw new Error('Unrecognised Git rename')
+      }
+      renamedSources.set(destination, source)
+    }
     const snapshots = []
     for (const { root, environment, name } of [
       { root: checkout, environment: env, name: 'base' },
@@ -298,7 +331,7 @@ async function compare(baseRef) {
       }
       snapshots.push(JSON.parse(await readFile(output, 'utf8')))
     }
-    const regressions = distributionRegressions(snapshots[0], snapshots[1])
+    const regressions = distributionRegressions(snapshots[0], snapshots[1], renamedSources)
     for (const value of regressions) {
       console.error(`${value.check} ${value.file} ${value.rule}: ${value.before} -> ${value.after}`)
     }
