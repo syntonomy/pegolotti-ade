@@ -165,16 +165,19 @@ export function verifyMacAppStoreNativeCompatibility({ appPath, reportPath }) {
   return { files, ...nativeCompatibility }
 }
 
-export function verifyMacAppStoreBuild({
-  appPath,
-  expectedTeam,
-  development = false,
-  expectedIdentity,
-  expectedVersion,
-  expectedBuildVersion = expectedVersion,
-  architecture = process.arch,
-  expectedCodexVersion
-}) {
+function verifyMacSandboxBuild(
+  {
+    appPath,
+    expectedTeam,
+    development = false,
+    expectedIdentity,
+    expectedVersion,
+    expectedBuildVersion = expectedVersion,
+    architecture = process.arch,
+    expectedCodexVersion
+  },
+  developerId
+) {
   if (
     process.platform !== 'darwin' ||
     !/^[A-Z0-9]{10}$/.test(expectedTeam ?? '') ||
@@ -210,9 +213,11 @@ export function verifyMacAppStoreBuild({
   command('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', requirement, app])
   const signature = command('/usr/bin/codesign', ['-d', '--verbose=4', app]).stderr
   const authority = /^Authority=(.+)$/m.exec(signature)?.[1] ?? ''
-  const certificateKind = development
-    ? /^(?:Apple Development|Mac Developer):/
-    : /^(?:Apple Distribution|3rd Party Mac Developer Application|Mac App Distribution):/
+  const certificateKind = developerId
+    ? /^Developer ID Application:/
+    : development
+      ? /^(?:Apple Development|Mac Developer):/
+      : /^(?:Apple Distribution|3rd Party Mac Developer Application|Mac App Distribution):/
   if (!signature.includes(`TeamIdentifier=${expectedTeam}\n`) || !certificateKind.test(authority)) {
     throw new Error('The Store app has the wrong signing team or certificate type')
   }
@@ -228,16 +233,30 @@ export function verifyMacAppStoreBuild({
   const identifier =
     mainEntitlements['com.apple.application-identifier'] ??
     mainEntitlements['application-identifier']
-  if (identifier !== `${expectedTeam}.${product.appId}`) {
+  if (!developerId && identifier !== `${expectedTeam}.${product.appId}`) {
     throw new Error('The signed application identifier is not the expected Store identity')
   }
-  validateMasProfile(
-    join(app, 'Contents/embedded.provisionprofile'),
-    expectedTeam,
-    product.appId,
-    development,
-    { hash: expectedIdentity.toUpperCase() }
-  )
+  if (developerId) {
+    if (
+      development ||
+      existsSync(join(app, 'Contents/embedded.provisionprofile')) ||
+      identifier !== undefined ||
+      mainEntitlements['com.apple.developer.team-identifier'] !== undefined ||
+      JSON.stringify(mainEntitlements['com.apple.security.application-groups']) !==
+        JSON.stringify([`${expectedTeam}.${product.appId}`]) ||
+      info.ElectronTeamID !== expectedTeam
+    ) {
+      throw new Error('The Lite Developer ID app retains Store claims or changed its sandbox group')
+    }
+  } else {
+    validateMasProfile(
+      join(app, 'Contents/embedded.provisionprofile'),
+      expectedTeam,
+      product.appId,
+      development,
+      { hash: expectedIdentity.toUpperCase() }
+    )
+  }
   const resources = join(app, 'Contents/Resources')
   for (const forbidden of [
     'app-update.yml',
@@ -305,6 +324,13 @@ export function verifyMacAppStoreBuild({
       throw new Error('A native binary has the wrong target architecture')
     }
     command('/usr/bin/codesign', ['--verify', '--strict', '-R', requirement, file])
+    if (developerId) {
+      const signed = command('/usr/bin/codesign', ['-d', '--verbose=4', file]).stderr
+      const flags = /\bflags=0x([a-f0-9]+)/i.exec(signed)?.[1]
+      if (!flags || !(Number.parseInt(flags, 16) & 0x10000) || !/^Timestamp=/m.test(signed)) {
+        throw new Error('A Lite executable lacks hardened runtime or a secure timestamp')
+      }
+    }
     if (
       /\bEXECUTE\b/.test(command('/usr/bin/otool', ['-m', '-hv', file]).stdout) &&
       file !== join(app, 'Contents/MacOS', info.CFBundleExecutable)
@@ -313,7 +339,7 @@ export function verifyMacAppStoreBuild({
     }
   }
   return {
-    status: 'ready-for-sandbox-test',
+    status: developerId ? 'ready-for-notarization' : 'ready-for-sandbox-test',
     appVersion: expectedVersion,
     buildVersion: info.CFBundleVersion,
     architecture,
@@ -324,7 +350,9 @@ export function verifyMacAppStoreBuild({
     codexModelCatalog,
     checks: {
       signature: 'passed',
-      provisioning: 'passed',
+      provisioning: developerId
+        ? 'not-required-for-unrestricted-developer-id-entitlements'
+        : 'passed',
       entitlements: 'passed',
       nativeCompatibility: 'passed',
       packagePermissions: 'passed',
@@ -334,4 +362,12 @@ export function verifyMacAppStoreBuild({
       appReview: 'not-submitted'
     }
   }
+}
+
+export function verifyMacAppStoreBuild(options) {
+  return verifyMacSandboxBuild(options, false)
+}
+
+export function verifyMacLiteSideloadBuild(options) {
+  return verifyMacSandboxBuild(options, true)
 }

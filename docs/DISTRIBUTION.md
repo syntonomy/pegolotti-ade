@@ -53,6 +53,24 @@ Le catalogue des modèles du Codex intégré à l’édition Apple est dérivé 
 
 Sur macOS, les commandes directes `build:mac`, `build:mac:release` et `build:unpack` placent leurs paquets dans `.build/pegolotti-macos-direct.noindex/` par défaut, afin que Spotlight ne découvre pas les applications temporaires. Fournir ce chemin avec `--dir` aux outils de vérification et de publication. Windows et Linux conservent leur sortie directe `dist/` ; les dossiers des Stores restent distincts.
 
+## Lite installable hors du Store sur Mac
+
+L’édition Lite peut aussi être distribuée en DMG et ZIP signés Developer ID, à partir de l’application Mac App Store de production déjà vérifiée. Il s’agit du même code et du même sandbox, avec les mêmes moteurs intégrés et les mêmes capacités. Ce format ne constitue pas un quatrième canal de compilation : les cinq preuves JavaScript restent `mac-app-store` et conservent leur commit source d’origine. La copie re-signée conserve exactement son ASAR ; le paquet Store original garde sa signature Apple Distribution.
+
+`pnpm package:mac:lite` prend explicitement l’application source, son commit et son SHA-256 ASAR, les empreintes des certificats Apple Distribution et Developer ID, la version de build, l’équipe, le profil de notarisation et une sortie neuve `.noindex` sous `.build` :
+
+```sh
+pnpm package:mac:lite --app "/chemin/Pegolotti ADE.app" \
+  --source-commit "$SOURCE_COMMIT" --asar-sha256 "$ASAR_SHA256" \
+  --source-identity "$APPLE_DISTRIBUTION_SHA1" --identity "$DEVELOPER_ID_SHA1" \
+  --team "$APPLE_TEAM_ID" --build-version 1.4.270 \
+  --notary-profile pegolotti-notary --output "$OUTPUT_NOINDEX"
+```
+
+La chaîne refuse une application de développement et les preuves d’un autre canal. Elle vérifie la source et sa copie avant toute signature, retire uniquement les profils et les attestations propres à la signature Store, conserve le groupe du sandbox et l’équipe Electron, puis signe tous les composants Developer ID avec hardened runtime et horodatage sécurisé. Elle exige la notarisation, les tickets agrafés et l’acceptation Gatekeeper de l’application et du DMG ; son diagnostic conserve les versions, les preuves et les empreintes des deux archives.
+
+Une Lite installée depuis ce DMG ou ZIP reçoit ses mises à jour manuellement, par remplacement par une nouvelle archive signée. Aucun updater externe n’est ajouté ; les installations provenant de l’App Store restent mises à jour par Apple. Choisir une seule édition installée : le passage d’une signature Store à Developer ID peut demander une nouvelle autorisation macOS pour le conteneur et les accès protégés. Ne pas promettre une migration transparente ni déplacer les données sans sauvegarde et validation.
+
 ## Identités et signatures
 
 Les identifiants publics existants sont centralisés dans `resources/pegolotti/product.json`. Conserver les identifiants persistants lors d’une évolution d’interface. Une éventuelle installation simultanée de deux éditions demande une décision explicite sur leurs noms, protocoles et profils.
