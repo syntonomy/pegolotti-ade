@@ -15,6 +15,7 @@ import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runti
 import { MAC_APP_STORE_MINIMUM_SYSTEM_VERSION } from './mac-app-store-minimum-os.cjs'
 import { verifyMasCodexModelCatalog } from './mas-codex-model-catalog.cjs'
 import { parseMasPlist, validateMasProfile } from './mas-build-environment.mjs'
+import { verifyMasPackagePermissions } from './mas-package-permissions.mjs'
 
 const MACHO = new Set([
   0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca
@@ -184,6 +185,12 @@ export function verifyMacAppStoreBuild({
   if (!app.endsWith('.app') || !lstatSync(app).isDirectory() || lstatSync(app).isSymbolicLink()) {
     throw new Error('The signed Store application must be a regular application bundle')
   }
+  verifyMasPackagePermissions(app)
+  for (const helper of ['simduo/serve-sim-duo-hid', 'simax/serve-sim-ax-settings']) {
+    if (existsSync(join(app, 'Contents/Resources/node_modules/serve-sim/dist', helper))) {
+      throw new Error('An external iOS Simulator executable remains in the Store app')
+    }
+  }
   const product = JSON.parse(
     readFileSync(new URL('../../../../resources/pegolotti/product.json', import.meta.url), 'utf8')
   )
@@ -316,6 +323,8 @@ export function verifyMacAppStoreBuild({
       provisioning: 'passed',
       entitlements: 'passed',
       nativeCompatibility: 'passed',
+      packagePermissions: 'passed',
+      simulatorExecutablesAbsent: 'passed',
       externalUpdaterAbsent: 'passed',
       sandboxRuntimeTest: 'not-run',
       appReview: 'not-submitted'

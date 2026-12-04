@@ -30,9 +30,20 @@ if (
 }
 
 const omittedResources = new Set(['Orca Computer Use.app'])
-const extraResources = base.mac.extraResources.filter(
-  (resource) => !omittedResources.has(resource.to)
-)
+const extraResources = base.mac.extraResources
+  .filter((resource) => !omittedResources.has(resource.to))
+  .map((resource) =>
+    resource.to === 'node_modules/serve-sim'
+      ? {
+          ...resource,
+          filter: [
+            ...(resource.filter ?? ['**/*']),
+            '!dist/simduo/serve-sim-duo-hid',
+            '!dist/simax/serve-sim-ax-settings'
+          ]
+        }
+      : resource
+  )
 
 module.exports = {
   ...base,
