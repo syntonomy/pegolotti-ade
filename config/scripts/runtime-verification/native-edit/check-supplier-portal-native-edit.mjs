@@ -49,9 +49,9 @@ try {
     timeout: 30000
   })
   await awaitPublicationCapturePhase('fixture-ready', () =>
-    application.evaluate(async (_electron, fixture) => {
-      await require(fixture).assertReady()
-    }, bundle)
+    application.evaluate(async () => {
+      await globalThis.supplierPortalNativeEditFixture.assertReady()
+    })
   )
   const page = await application.firstWindow({ timeout: 30000 })
   page.setDefaultTimeout(10000)
@@ -63,14 +63,11 @@ try {
     await awaitPublicationCapturePhase(
       'native-paste',
       () =>
-        application.evaluate(
-          ({ clipboard }, { fixture, text }) => {
-            require(fixture).assertHidden()
-            clipboard.writeText(text)
-            require(fixture).paste()
-          },
-          { fixture: bundle, text: value }
-        ),
+        application.evaluate(({ clipboard }, text) => {
+          globalThis.supplierPortalNativeEditFixture.assertHidden()
+          clipboard.writeText(text)
+          globalThis.supplierPortalNativeEditFixture.paste()
+        }, value),
       10000
     )
     await page.waitForFunction(
@@ -90,10 +87,10 @@ try {
       await awaitPublicationCapturePhase(
         'clipboard-cleanup',
         () =>
-          application.evaluate(({ clipboard }, fixture) => {
-            require(fixture).assertHidden()
+          application.evaluate(({ clipboard }) => {
+            globalThis.supplierPortalNativeEditFixture.assertHidden()
             clipboard.clear()
-          }, bundle),
+          }),
         10000
       )
     } catch (error) {

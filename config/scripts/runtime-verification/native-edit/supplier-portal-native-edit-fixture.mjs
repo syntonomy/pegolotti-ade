@@ -41,3 +41,7 @@ export function paste() {
   assert.equal(target, portal.webContents, 'Supplier portal must own native editing')
   target.paste()
 }
+
+Object.defineProperty(globalThis, 'supplierPortalNativeEditFixture', {
+  value: Object.freeze({ assertReady, assertHidden, paste })
+})
