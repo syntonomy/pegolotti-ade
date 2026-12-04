@@ -1,4 +1,4 @@
-import { sameSupplierOrigin } from './supplier-portal-http-request'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 
 const documentControllers = {
   order: 'order-detail',

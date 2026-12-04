@@ -1,6 +1,7 @@
 import { net, type Session } from 'electron'
 import { SupplierPortalTransportError } from './supplier-failure-log'
 import { portalResponse } from './supplier-portal-response'
+export { sameSupplierOrigin } from './supplier-portal-origin'
 
 const requestTimeoutMs = 30_000
 const maxRedirects = 5
@@ -13,13 +14,6 @@ export type SupplierPortalPost = {
   accept: string
   followGetRedirects: boolean
   ajax?: true
-}
-
-export function sameSupplierOrigin(value: string, origin: string): URL | null {
-  const url = URL.parse(value, origin)
-  return url?.protocol === 'https:' && url.origin === origin && !url.username && !url.password
-    ? url
-    : null
 }
 
 export function supplierPortalForm(

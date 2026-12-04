@@ -7,10 +7,10 @@ import { session, type BrowserWindow, type Session, type WebContents } from 'ele
 import { createHash } from 'node:crypto'
 import {
   requestSupplierPortal,
-  sameSupplierOrigin,
   supplierPortalForm,
   type SupplierPortalPost
 } from './supplier-portal-http-request'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 import { createSupplierPortalWindow } from './supplier-portal-window'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import {
@@ -29,7 +29,7 @@ export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 type PortalRequestDetails = Electron.OnBeforeRequestListenerDetails
 type PortalResourcePolicy = (url: URL, type: PortalRequestDetails['resourceType']) => boolean
 
-export { sameSupplierOrigin } from './supplier-portal-http-request'
+export { sameSupplierOrigin } from './supplier-portal-origin'
 
 export class SupplierPortalSession {
   private readonly portal: Session

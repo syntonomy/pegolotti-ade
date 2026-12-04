@@ -1,4 +1,4 @@
-import { sameSupplierOrigin } from './supplier-portal-http-request'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 
 const numberShape = /^(?:0|[1-9]\d{0,12})$/
 const productRoute = /^\/(?:[A-Za-z0-9_-]+\/)*([1-9]\d{0,12})-[A-Za-z0-9_-]+\.html$/i

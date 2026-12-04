@@ -1,6 +1,6 @@
 import type { Element, Root } from 'hast'
 import type { PegolottiOrderLine } from '../../shared/pegolotti'
-import { sameSupplierOrigin } from './supplier-portal-http-request'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 import { attribute, elements, hasClass, parseEuroCents, textContent } from './supplier-html'
 
 const detailPath = '/Home/_DetailCommande'

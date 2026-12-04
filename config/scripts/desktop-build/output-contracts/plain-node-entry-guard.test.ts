@@ -144,25 +144,26 @@ describe('CLI and worker thread entry guard', () => {
   }
 
   // Exercise transitive shared-chunk imports into the electron client, where direct-import checks miss startup failures.
-  it('follows shared chunks out of a worker entry', () => {
-    const plugin = createPlainNodeEntryGuardPlugin()
-    const bundle: Rollup.OutputBundle = {
-      'foreign-sqlite-reader-entry.js': entryChunk(
-        'foreign-sqlite-reader-entry',
-        'require("./chunks/shared.js")',
-        ['chunks/shared.js']
-      ),
-      'chunks/shared.js': {
-        type: 'chunk',
-        code: 'require("electron")',
-        dynamicImports: [],
-        fileName: 'chunks/shared.js',
-        imports: [],
-        isEntry: false,
-        name: 'shared'
-      } as Rollup.OutputChunk
-    }
+  it.each(['foreign-sqlite-reader-entry', 'pegolotti-database-worker-entry'])(
+    'follows shared chunks out of %s',
+    (entryName) => {
+      const plugin = createPlainNodeEntryGuardPlugin()
+      const bundle: Rollup.OutputBundle = {
+        [`${entryName}.js`]: entryChunk(entryName, 'require("./chunks/shared.js")', [
+          'chunks/shared.js'
+        ]),
+        'chunks/shared.js': {
+          type: 'chunk',
+          code: 'require("electron")',
+          dynamicImports: [],
+          fileName: 'chunks/shared.js',
+          imports: [],
+          isEntry: false,
+          name: 'shared'
+        } as Rollup.OutputChunk
+      }
 
-    expect(() => runEntryWriteBundle(plugin, bundle)).toThrow('chunks/shared.js')
-  })
+      expect(() => runEntryWriteBundle(plugin, bundle)).toThrow('chunks/shared.js')
+    }
+  )
 })

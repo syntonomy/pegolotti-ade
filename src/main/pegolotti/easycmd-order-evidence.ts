@@ -12,7 +12,7 @@ import {
 } from './easycmd-order-detail'
 import { easyCmdOrderPaths, easyCmdPendingOrderPage } from './easycmd-order-reader'
 import { attribute, elements, textContent } from './supplier-html'
-import { sameSupplierOrigin } from './supplier-portal-session'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 import { describeConnectorPortalDocument } from './connector-portal-evidence'
 import { isConnectorDocumentReadPath } from './connector-portal-route-policy'
 import { describeConnectorPortalScripts } from './connector-portal-script-evidence'

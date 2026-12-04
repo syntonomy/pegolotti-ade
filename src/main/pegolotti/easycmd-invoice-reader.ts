@@ -7,7 +7,7 @@ import type { SupplierCollectionContext, SupplierInvoice } from './supplier-adap
 import { attribute, elements, textContent } from './supplier-html'
 import { readSupplierPortalPdf } from './supplier-portal-pdf'
 import { documentNumber, invoiceDate } from './supplier-invoice-text'
-import { sameSupplierOrigin } from './supplier-portal-http-request'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 
 const safePath = /^\/(?:[\w.~%-]+\/)*[\w.~%-]+\/?$/
 const forbidden =
