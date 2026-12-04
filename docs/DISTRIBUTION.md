@@ -103,6 +103,8 @@ Le paquet Windows utilise la cible AppX supportée par electron-builder 26. Les 
 
 Ne conserver aucun certificat privé, jeton ou profil utilisateur dans Git. Les secrets CI et le trousseau du poste de compilation portent les accès de signature.
 
+La détection de destination Codex lit le mode d’authentification avec `getAuthStatus`, sans export de jeton ni rafraîchissement demandé. Elle conserve les métadonnées du fournisseur, de sa configuration et du thread pour identifier la destination autorisée. `account/read` peut aussi attendre une découverte réseau de routage ; ce n’est donc pas le premier choix pour connaître seulement le mode. Ce repli reste disponible uniquement si le fournisseur répond explicitement que `getAuthStatus` est une méthode inconnue (`-32601`), jamais après un refus d’authentification ou un timeout. Un mode OAuth générique ne prouve pas une connexion ChatGPT.
+
 ## Valider avant une publication
 
 `pnpm check:distribution` vérifie le typage et les comportements des chaînes de distribution. Exécuter également `pnpm check:changed --base=origin/main --maxWorkers=2` après la dernière modification et avant chaque poussée.

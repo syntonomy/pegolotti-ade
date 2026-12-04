@@ -42,7 +42,11 @@ export function isCodexMethodNotFoundError(error: unknown): boolean {
 
 /** Missing app-server subcommand or RPC method; only this class marks capability caches unsupported. */
 export class CodexAppServerUnsupportedError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly method?: string,
+    readonly code?: number
+  ) {
     super(message)
     this.name = 'CodexAppServerUnsupportedError'
   }
