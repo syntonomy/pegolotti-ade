@@ -18,6 +18,7 @@ import { isDirectInvocation } from '../../tool-invocation/script-entry-detection
 import signMacApp from './sign-mac-app.mjs'
 import { parseMasPlist, sha256File } from './mas-build-environment.mjs'
 import { deriveMacLiteSideloadEntitlements } from './mac-lite-sideload-entitlements.mjs'
+import { prepareMasPackagePermissions } from './mas-package-permissions.mjs'
 import { verifyMacAppStorePayloadProofs } from './mac-app-store-payload-proofs.mjs'
 import {
   verifyMacAppStoreBuild,
@@ -328,6 +329,8 @@ export async function buildMacLiteSideload(options) {
     )
     report.appNotarization = notary(submission, options.notaryProfile)
     command('/usr/bin/xcrun', ['stapler', 'staple', app], 5 * 60_000)
+    prepareMasPackagePermissions(app)
+    command('/usr/bin/codesign', ['--verify', '--deep', '--strict', app])
     command('/usr/bin/xcrun', ['stapler', 'validate', app])
     command('/usr/sbin/spctl', ['--assess', '--type', 'execute', '--verbose=2', app])
     const zip = join(output, `${prefix}.zip`)
