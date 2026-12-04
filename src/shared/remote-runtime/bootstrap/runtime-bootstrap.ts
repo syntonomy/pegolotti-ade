@@ -10,6 +10,10 @@ export type RuntimeTransportMetadata =
       endpoint: string
     }
   | {
+      kind: 'tcp-loopback'
+      endpoint: string
+    }
+  | {
       kind: 'websocket'
       endpoint: string
     }

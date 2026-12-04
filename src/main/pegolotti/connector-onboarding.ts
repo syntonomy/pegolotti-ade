@@ -18,7 +18,7 @@ import {
   type ConnectorRequestRevisions
 } from './connector-request-selection'
 export { canResumePegolottiConnectorRequest } from './connector-request-selection'
-import { CONNECTOR_SIGNED_IN_INSTRUCTIONS, startConnectorTask } from './connector-onboarding-worker'
+import { connectorDiscoveryInstructions, startConnectorTask } from './connector-onboarding-worker'
 import {
   connectorRequestInput,
   parsePegolottiConnectorPortal,
@@ -175,9 +175,13 @@ export async function requestPegolottiConnector(
         `${connectorNamePrefix}${name}`,
         revision > 0 ? `${connectorRevisionPrefix}${revision}` : '',
         `${connectorPortalPrefix}${portal}`,
-        `Livre l’adaptateur dans ${pegolottiConnectorManifestPath(id)}.`,
+        coordinator.connectorMode === 'native'
+          ? 'Livre l’adaptateur JSON avec livrer_manifeste_connecteur après avoir consulté consulter_contrat_connecteur.'
+          : `Livre l’adaptateur dans ${pegolottiConnectorManifestPath(id)} et committe-le localement.`,
         '',
-        ...(options?.waitForPortal ? [CONNECTOR_SIGNED_IN_INSTRUCTIONS, ''] : []),
+        ...(options?.waitForPortal
+          ? [connectorDiscoveryInstructions(coordinator.connectorMode === 'native', true), '']
+          : []),
         PEGOLOTTI_CONNECTOR_ADAPTER_RECIPE,
         '',
         PEGOLOTTI_CONNECTOR_CHECKOUT_RECIPE,

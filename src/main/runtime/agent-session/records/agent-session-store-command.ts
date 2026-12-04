@@ -1,4 +1,5 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { ManagedSessionPermission } from '../ownership/agent-session-permission-backfill'
 import type {
   AgentSessionOperationClaim,
   AgentSessionOperationDecision
@@ -74,7 +75,11 @@ export type AgentSessionStoreCommand =
       background?: true
     }
   | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
-  | { kind: 'permission-backfill'; fullAccess: ReadonlyMap<string, boolean> }
+  | {
+      kind: 'permission-backfill'
+      fullAccess: ReadonlyMap<string, boolean>
+      managed: ReadonlyMap<string, ManagedSessionPermission>
+    }
   | ({ kind: 'forget-idle'; legacyTabIds: readonly string[] } & AgentSessionIdleForget)
 
 export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> = C extends {
@@ -163,7 +168,7 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
     case 'tabs-background-backfill':
       return { recordIds: [...command.sessionIds], tabs: true }
     case 'permission-backfill':
-      return { recordIds: [], missingPermission: true }
+      return { recordIds: [...command.managed.keys()], missingPermission: true }
     case 'forget-idle':
       return { recordIds: [command.sessionId], legacyRecordIds: command.legacyTabIds, tabs: true }
   }
@@ -237,11 +242,27 @@ export function applyAgentSessionStoreCommand(
       return forgetIdleAgentSessionRecord(state, command, command.legacyTabIds)
     case 'permission-backfill':
       for (const [id, record] of state.records) {
-        if (record.permissionMode !== undefined) {
+        const selected = command.managed.get(id)
+        const managed =
+          selected &&
+          record.provider === 'codex' &&
+          record.location.executionHostId === 'local' &&
+          record.location.workspaceKind === 'folder' &&
+          !record.location.wslDistro &&
+          record.location.workspaceId === selected.workspaceId &&
+          record.lease.ownerProcess === null &&
+          record.lease.claimStatus === 'released' &&
+          record.lease.reservedSpawnToken === null &&
+          !record.lease.unreconciled &&
+          record.lease.runtimeFence === selected.fence
+            ? selected.mode
+            : undefined
+        if (record.permissionMode !== undefined && !managed) {
           continue
         }
         const { permissionMode: saved, ...options } = record.options ?? {}
         const permissionMode =
+          managed ??
           saved ??
           newChatPermissionMode(
             record.provider,

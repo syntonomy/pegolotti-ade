@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from './pegolotti-assistant-permissions'
 import type { Bot } from '../bot-types'
 import { isPegolottiLiveSupplierId } from '../pegolotti'
 import {
@@ -80,7 +81,7 @@ export function findPegolottiDocumentAssistant(
 export function hasNativeSupplierReadAccess(bot: Bot): boolean {
   return (
     bot.agent === 'codex' &&
-    bot.permissionMode === 'ask' &&
+    isPegolottiAssistantPermissionMode(bot.permissionMode) &&
     !bot.firstRun &&
     (bot.pegolottiManagedRole === 'main-assistant' ||
       isPegolottiInvoicesAssistant(bot) ||
@@ -109,9 +110,12 @@ export function canSetPegolottiSupplierReadAccess(bot: Bot, enabled: boolean): b
     (isGeneralPegolottiAssistant(bot) ||
       bot.templateId === PEGOLOTTI_PRODUCTS_TEMPLATE ||
       isPegolottiPriceWatchAssistant(bot) ||
-      (isPegolottiSuppliersAssistant(bot) && bot.permissionMode === 'ask') ||
-      (isPegolottiPurchasingAssistant(bot) && bot.permissionMode === 'ask') ||
-      (isPegolottiTreasuryAssistant(bot) && bot.permissionMode === 'ask') ||
+      (isPegolottiSuppliersAssistant(bot) &&
+        isPegolottiAssistantPermissionMode(bot.permissionMode)) ||
+      (isPegolottiPurchasingAssistant(bot) &&
+        isPegolottiAssistantPermissionMode(bot.permissionMode)) ||
+      (isPegolottiTreasuryAssistant(bot) &&
+        isPegolottiAssistantPermissionMode(bot.permissionMode)) ||
       (bot.pegolottiManagedRole === 'invoices' && isPegolottiInvoicesAssistant(bot)) ||
       isPegolottiDocumentAssistant(bot, 'orders') ||
       bot.templateId === PEGOLOTTI_PURCHASING_TEMPLATE ||

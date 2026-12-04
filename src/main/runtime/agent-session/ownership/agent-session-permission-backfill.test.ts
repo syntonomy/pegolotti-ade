@@ -47,6 +47,58 @@ function record(provider: string, options?: Record<string, string>) {
 }
 
 describe('existing chat permission backfill', () => {
+  it('persists the managed chat upgrade while keeping an ordinary chat on Ask', async () => {
+    const managed = record('codex', { permissionMode: 'ask' })
+    const ordinary = {
+      ...managed,
+      sessionId: 'ordinary-chat',
+      lease: { ...managed.lease, sessionId: 'ordinary-chat' }
+    }
+    await seedTestAgentSessionRecordStore(root, { records: [managed, ordinary] })
+    const store = await openTestAgentSessionRecordStore(root)
+
+    await store.backfillChatPermissionModes(
+      () => false,
+      (row) => (row.sessionId === 'session-codex' ? 'full-access' : undefined)
+    )
+
+    const reopened = await openTestAgentSessionRecordStore(root, { mode: 'observe' })
+    expect(reopened.getRecord('session-codex')?.permissionMode).toBe('full-access')
+    expect(reopened.getRecord('ordinary-chat')?.permissionMode).toBe('ask')
+  })
+
+  it('does not upgrade a chat whose writer reservation changes while the migration waits', async () => {
+    const managed = record('codex', { permissionMode: 'ask' })
+    await seedTestAgentSessionRecordStore(root, { records: [managed] })
+    const store = await openTestAgentSessionRecordStore(root)
+    const acquiring = store.reserveOwner({
+      sessionId: managed.sessionId,
+      location: managed.location,
+      provider: 'codex',
+      accountHome: managed.accountHome,
+      expectedFence: managed.lease.runtimeFence,
+      spawnToken: 'new-writer',
+      claimKeyId: 'key-1',
+      handoffOperationId: null,
+      probe: { outcome: 'reservation-unused' },
+      operation: {
+        callerKey: 'client',
+        operationId: '1700000000000-00000000000000000000000000000001',
+        fingerprint: 'new-writer'
+      },
+      now: 1700000000000
+    })
+    const migration = store.backfillChatPermissionModes(
+      () => false,
+      () => 'full-access'
+    )
+    await acquiring
+    await migration
+
+    const reopened = await openTestAgentSessionRecordStore(root, { mode: 'observe' })
+    expect(reopened.getRecord('session-codex')?.permissionMode).toBe('ask')
+  })
+
   it('rolls back every row if saving fails, then succeeds on the next startup pass', async () => {
     await seedTestAgentSessionRecordStore(root, { records: [record('claude'), record('codex')] })
     const store = await openTestAgentSessionRecordStore(root)

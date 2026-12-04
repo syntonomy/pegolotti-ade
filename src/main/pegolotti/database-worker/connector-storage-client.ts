@@ -2,6 +2,7 @@ import type { PegolottiConnectorActivationStore as ConnectorStore } from '../con
 import type { PegolottiMaintenanceCoordinator } from '../incident-orchestration'
 import { PegolottiDatabaseClient, PEGOLOTTI_DATABASE_OPERATIONS } from './pegolotti-database-client'
 import type { AsyncDatabaseMethods } from './pegolotti-database-protocol'
+import { disposeSupplierLoginDestinationStorage } from './supplier-login-destination-client'
 
 const clients = new Map<string, PegolottiDatabaseClient>()
 const revisions = new Map<string, number>()
@@ -38,6 +39,8 @@ export class PegolottiConnectorActivationStore {
   readonly completeScheduleResume: Remote['completeScheduleResume']
   readonly revisionForOrigin: Remote['revisionForOrigin']
   readonly complete: Remote['complete']
+  readonly stageNativeCandidate: Remote['stageNativeCandidate']
+  readonly nativeCandidate: Remote['nativeCandidate']
   constructor(root: string) {
     this.revision = () => connectorStorageRevision(root)
     const remote = clientFor(root).methods<ConnectorStore, keyof Remote>(
@@ -54,15 +57,25 @@ export class PegolottiConnectorActivationStore {
     this.completeScheduleResume = remote.completeScheduleResume
     this.revisionForOrigin = remote.revisionForOrigin
     this.complete = remote.complete
+    this.stageNativeCandidate = remote.stageNativeCandidate
+    this.nativeCandidate = remote.nativeCandidate
   }
 }
 
 export function readActivatedPegolottiConnectors(root: string) {
   return new PegolottiConnectorActivationStore(root).activated()
 }
-export function reservePegolottiConnectorSession(root: string): Promise<string> {
+export function reservePegolottiConnectorSession(root: string, mode?: 'native'): Promise<string> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker registration operation returns the validated session id from the original store.
-  return clientFor(root).call('connectorRegistration', 'reserve', []) as Promise<string>
+  return clientFor(root).call('connectorRegistration', 'reserve', [mode]) as Promise<string>
+}
+export function readRegisteredPegolottiConnectorCoordinators(
+  root: string
+): Promise<PegolottiMaintenanceCoordinator[]> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker returns the registration store's validated coordinators.
+  return clientFor(root).call('connectorRegistration', 'readAll', []) as Promise<
+    PegolottiMaintenanceCoordinator[]
+  >
 }
 export function readPegolottiConnectorCoordinator(
   root: string
@@ -81,6 +94,7 @@ export async function savePegolottiConnectorCoordinator(
   await clientFor(root).call('connectorRegistration', 'save', [coordinator])
 }
 export function disposePegolottiConnectorStorage(root: string): void {
+  disposeSupplierLoginDestinationStorage(root)
   const client = clients.get(root)
   if (client) {
     client.dispose()

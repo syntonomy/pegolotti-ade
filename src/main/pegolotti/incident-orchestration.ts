@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { pegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
+import { isMacAppStoreBuild } from '../../shared/mac-app-store'
 import {
   PEGOLOTTI_LOG_CATEGORIES,
   PEGOLOTTI_LOG_OPERATIONS,
@@ -10,21 +12,20 @@ import { PEGOLOTTI_CONNECTOR_CHECKLIST } from '../../shared/pegolotti-connector-
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import { TaskCreateParams } from '../../shared/rpc-contract/orchestration/orchestration-params'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { OrchestrationSessionCaller } from '../runtime/orchestration/addressing/orchestration-caller-identity'
-import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
 import type { TaskRow, WorkerDispatchRow } from '../runtime/orchestration/db/orchestration-records'
 import { createOrchestrationTask } from '../runtime/rpc/methods/orchestration/messaging/create-orchestration-task'
-import { createBoundRun } from '../runtime/rpc/methods/orchestration/runs/runs'
-import { readActingSessionRecord } from '../runtime/rpc/orchestration/callers/orchestration-session-caller'
 import { readPegolottiMaintenanceSourceCommit } from './maintenance-source-commit'
+import {
+  requireMaintenanceChat,
+  pegolottiMaintenanceObjective as objective,
+  type PegolottiMaintenanceCoordinator
+} from './maintenance-coordinator'
+export {
+  requireMaintenanceChat,
+  provisionPegolottiMaintenanceCoordinator,
+  type PegolottiMaintenanceCoordinator
+} from './maintenance-coordinator'
 
-type MaintenanceChat = {
-  sessionId: string
-  workspaceId: string
-  connectorSource?: { repoId: string; baseCommit: string }
-}
-
-export type PegolottiMaintenanceCoordinator = MaintenanceChat & { runId: string }
 export type PegolottiIncidentTaskReference = {
   runId: string
   taskId: string
@@ -35,56 +36,8 @@ export type PegolottiIncidentWorkerReference = PegolottiIncidentTaskReference & 
   workerState: WorkerDispatchRow['state'] | null
 }
 
-const objective = (chat: MaintenanceChat) =>
-  chat.connectorSource ? 'Création des connecteurs Pegolotti' : 'Maintenance de Pegolotti ADE'
 const incidentIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/
 const incidentTitlePrefix = 'Incident Pegolotti ADE '
-
-export async function requireMaintenanceChat(
-  runtime: OrcaRuntimeService,
-  chat: MaintenanceChat
-): Promise<OrchestrationSessionCaller> {
-  const { sessionId, record } = await readActingSessionRecord(
-    runtime,
-    chat.sessionId,
-    'orchestration.taskCreate'
-  )
-  if (
-    record.provider !== 'codex' ||
-    record.location.workspaceId !== chat.workspaceId ||
-    record.location.workspaceKind !== 'git-worktree'
-  ) {
-    throw new Error('Choisis une conversation Codex locale dans l’espace Git de maintenance.')
-  }
-  const caller = resolveOrcaSessionParty(sessionId, runtime.getOrchestrationDb())
-  if (caller.terminalHandle !== null) {
-    throw new Error('Choisis une conversation de coordination pour la maintenance.')
-  }
-  return { ...caller, sessionId, workspaceId: chat.workspaceId }
-}
-
-export async function provisionPegolottiMaintenanceCoordinator<T extends MaintenanceChat>(
-  runtime: OrcaRuntimeService,
-  chat: T,
-  assertCurrent = () => {}
-): Promise<T & { runId: string }> {
-  const worktree = await runtime.showManagedWorktree(
-    `id:${chat.workspaceId}`,
-    LOCAL_EXECUTION_HOST_ID
-  )
-  if (worktree.id !== chat.workspaceId || worktree.isArchived) {
-    throw new Error('L’espace Git de maintenance est introuvable.')
-  }
-  const caller = await requireMaintenanceChat(runtime, chat)
-  assertCurrent()
-  const db = runtime.getOrchestrationDb()
-  const current = db.getCurrentRunForCoordinator(caller)
-  if (current && current.objective !== objective(chat)) {
-    throw new Error('Choisis une conversation dédiée à la maintenance de Pegolotti.')
-  }
-  const run = current ?? createBoundRun(runtime, caller, caller.address, objective(chat))
-  return { ...chat, runId: run.id }
-}
 
 function incidentTitle(id: string): string {
   return `${incidentTitlePrefix}${id}`
@@ -243,10 +196,10 @@ export async function startPegolottiMaintenanceWorker(
     throw new Error('La tâche doit être prête avant de lancer l’Agent développeur.')
   }
   const caller = await requireMaintenanceChat(runtime, coordinator)
-  const worktree = await runtime.showManagedWorktree(
-    `id:${coordinator.workspaceId}`,
-    LOCAL_EXECUTION_HOST_ID
-  )
+  const worktree =
+    coordinator.connectorMode === 'native'
+      ? await runtime.showManagedTerminalWorkspace(`id:${coordinator.workspaceId}`)
+      : await runtime.showManagedWorktree(`id:${coordinator.workspaceId}`, LOCAL_EXECUTION_HOST_ID)
   if (worktree.id !== caller.workspaceId || worktree.isArchived) {
     throw new Error('L’espace Git de maintenance est introuvable.')
   }
@@ -254,14 +207,30 @@ export async function startPegolottiMaintenanceWorker(
   if (source && (worktree.repoId !== source.repoId || worktree.head !== source.baseCommit)) {
     throw new Error('La base du connecteur a changé. Recommence la préparation.')
   }
-  const commit = source?.baseCommit ?? (await readPegolottiMaintenanceSourceCommit(worktree, build))
+  const placement =
+    coordinator.connectorMode === 'native'
+      ? { worktree: `id:${coordinator.workspaceId}` }
+      : {
+          worktree: 'new-child',
+          repo: `id:${worktree.repoId}`,
+          baseBranch:
+            source?.baseCommit ?? (await readPegolottiMaintenanceSourceCommit(worktree, build))
+        }
   const [{ RpcDispatcher }, { createOrchestrationWorkerStartMethods }] = await Promise.all([
     import('../runtime/rpc/dispatcher'),
     import('../runtime/rpc/methods/orchestration/worker/worker-start-method')
   ])
   const response = await new RpcDispatcher({
     runtime,
-    methods: createOrchestrationWorkerStartMethods('chat')
+    methods: createOrchestrationWorkerStartMethods(
+      'chat',
+      coordinator.connectorMode === 'native'
+        ? {
+            structuredPermissionMode: pegolottiAssistantPermissionMode,
+            nativeTools: isMacAppStoreBuild
+          }
+        : undefined
+    )
   }).dispatch(
     {
       id: randomUUID(),
@@ -276,9 +245,7 @@ export async function startPegolottiMaintenanceWorker(
         task: task.taskId,
         ...(retryOf && { retryOf }),
         agent: 'codex',
-        worktree: 'new-child',
-        repo: `id:${worktree.repoId}`,
-        baseBranch: commit,
+        ...placement,
         setup: 'skip'
       }
     },

@@ -1,4 +1,8 @@
 import type { Bot } from '../../shared/bot-types'
+import {
+  pegolottiAssistantPermissionMode,
+  isPegolottiAssistantPermissionMode
+} from '../../shared/bots/pegolotti-assistant-permissions'
 import { LOOK_AROUND_DEFAULTS } from '../../shared/bots/bot-look-around'
 import {
   findPegolottiDocumentAssistant,
@@ -23,8 +27,8 @@ import { botShareCreateDeps } from '../runtime/rpc/methods/bots-share-create-dep
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 import { businessAssistants } from './pegolotti-business-assistants'
+import { prepareAssistantOnce } from './pegolotti-assistant-preparation'
 
-const preparingAssistants = new Map<string, Promise<Bot>>()
 const assistantDefaults = {
   firstRun: undefined,
   lookAround: { ...LOOK_AROUND_DEFAULTS, on: false },
@@ -67,7 +71,7 @@ export async function createPegolottiAssistant({
     {
       name,
       agent: 'codex',
-      permissionMode: 'ask',
+      permissionMode: pegolottiAssistantPermissionMode,
       seed: {
         purpose: generalAssistantPurpose,
         does: instructions,
@@ -83,26 +87,6 @@ export async function createPegolottiAssistant({
     throw new Error('Le profil Pegolotti a changé.')
   }
   return bot
-}
-
-function prepareAssistantOnce(
-  profileId: string,
-  role:
-    | 'main-assistant'
-    | 'price-watch'
-    | 'products'
-    | keyof typeof businessAssistants
-    | PegolottiDocumentRole,
-  prepare: () => Promise<Bot>
-): Promise<Bot> {
-  const key = `${profileId}:${role}`
-  const pending = preparingAssistants.get(key)
-  if (pending) {
-    return pending
-  }
-  const preparing = prepare().finally(() => preparingAssistants.delete(key))
-  preparingAssistants.set(key, preparing)
-  return preparing
 }
 
 async function createPegolottiTemplateAssistant(
@@ -127,7 +111,7 @@ async function createPegolottiTemplateAssistant(
   const creation = botTemplateCreation(botShareCreateDeps(runtime), {
     ...parameters,
     fromTemplate: { id: template.id, skills: [...template.skills] },
-    permissionMode: 'ask',
+    permissionMode: pegolottiAssistantPermissionMode,
     skipKickoff: true
   })
   const bot = await creation.finish(
@@ -152,7 +136,11 @@ export async function prepareProductsAssistant(profileId: string): Promise<Bot> 
     const bot =
       runtime.bots.list().find((bot) => bot.templateId === PEGOLOTTI_PRODUCTS_TEMPLATE) ??
       (await createPegolottiTemplateAssistant(profileId, runtime, PEGOLOTTI_PRODUCTS_TEMPLATE))
-    if (bot.paused || bot.agent !== 'codex' || bot.permissionMode !== 'ask') {
+    if (
+      bot.paused ||
+      bot.agent !== 'codex' ||
+      !isPegolottiAssistantPermissionMode(bot.permissionMode)
+    ) {
       throw new Error('Vérifie l’état et les autorisations de l’Agent Produits dans Équipe.')
     }
     return bot

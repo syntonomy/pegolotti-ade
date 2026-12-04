@@ -7,9 +7,10 @@ import type {
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   connectorStorageRevision,
-  readPegolottiConnectorCoordinator
+  readRegisteredPegolottiConnectorCoordinators
 } from '../pegolotti/database-worker/connector-storage-client'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
+import type { PegolottiMaintenanceCoordinator } from '../pegolotti/incident-orchestration'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readActingSessionRecord } from '../runtime/rpc/orchestration/callers/orchestration-session-caller'
 import { mainProcessState as state } from './main-process-state'
@@ -30,7 +31,7 @@ export async function pegolottiCodexMaintenanceOrigin(
   if (
     record?.provider !== 'codex' ||
     !isNativeLocalLocation(record.location) ||
-    record.location.workspaceKind !== 'git-worktree' ||
+    !['git-worktree', 'folder'].includes(record.location.workspaceKind) ||
     record.location.workspaceId !== origin.workspaceId
   ) {
     return
@@ -39,11 +40,17 @@ export async function pegolottiCodexMaintenanceOrigin(
   const directory = pegolottiConnectorDirectoryForProfile(profileId)
   const connectorRevision = connectorStorageRevision(directory)
   const maintenanceRevision = logs.coordinatorRevision
-  const own = (candidate: Awaited<ReturnType<typeof readPegolottiConnectorCoordinator>>) =>
-    candidate?.sessionId === origin.sessionId && candidate.workspaceId === origin.workspaceId
+  const own = (candidate: PegolottiMaintenanceCoordinator | null) =>
+    candidate?.sessionId === origin.sessionId &&
+    candidate.workspaceId === origin.workspaceId &&
+    record.location.workspaceKind ===
+      (candidate.connectorMode === 'native' ? 'folder' : 'git-worktree')
       ? candidate
       : null
-  const connector = own(await readPegolottiConnectorCoordinator(directory))
+  const connector =
+    (await readRegisteredPegolottiConnectorCoordinators(directory))
+      .map(own)
+      .find((candidate) => candidate !== null) ?? null
   const coordinator = connector ?? own((await logs.maintenance()).coordinator)
   const sourceIsCurrent = () =>
     connector
@@ -78,7 +85,8 @@ export async function pegolottiCodexMaintenanceOrigin(
         return Boolean(
           current?.provider === 'codex' &&
           isNativeLocalLocation(current.location) &&
-          current.location.workspaceKind === 'git-worktree' &&
+          current.location.workspaceKind ===
+            (coordinator.connectorMode === 'native' ? 'folder' : 'git-worktree') &&
           current.location.workspaceId === origin.workspaceId &&
           current.lease.runtimeFence === origin.fence &&
           agentSessionLeaseAdmitsWriter(current.lease) &&

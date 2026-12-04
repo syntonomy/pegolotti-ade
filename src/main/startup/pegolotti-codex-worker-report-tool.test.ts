@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
-import { PEGOLOTTI_STOCKS_TEMPLATE } from '../../shared/bots/bot-template-catalog/pegolotti'
+import {
+  PEGOLOTTI_PRODUCTS_TEMPLATE,
+  PEGOLOTTI_STOCKS_TEMPLATE
+} from '../../shared/bots/bot-template-catalog/pegolotti'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import { delegatePegolottiStockReport } from '../pegolotti/pegolotti-stock-delegation'
 import { readPegolottiNativeDelegationStatus } from '../pegolotti/pegolotti-native-delegation-status'
@@ -45,7 +48,7 @@ const specialist = makeTestBot({
   chatSessionId: PEER_CHAT
 })
 
-async function assignedStockTask() {
+async function assignedStockTask(reportingBot = specialist) {
   composition.runtime = runtime
   vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([principal, specialist])
@@ -93,6 +96,7 @@ async function assignedStockTask() {
   })
   await host.flushStreamedEvents(PEER_CHAT)
   const receipt = await pending
+  vi.mocked(runtime.bots.list).mockReturnValue([principal, reportingBot])
   const record = host.deps.store.getRecord(PEER_CHAT)!
   const origin = {
     sessionId: PEER_CHAT,
@@ -144,6 +148,22 @@ it('settles the worker’s actual stock task and returns its report to the princ
   })
   expect(reported).toMatchObject({ taskStatus: 'completed', dispatchStatus: 'completed' })
   expect(JSON.parse(reported!.result!)).toEqual({ article: 'Farine', solde: 12.4, unite: 'kg' })
+  expect(db.getInbox(100).find((message) => message.type === 'worker_done')).toMatchObject({
+    to_handle: `run:${receipt.runId}`,
+    body: '{"article":"Farine","solde":12.4,"unite":"kg"}'
+  })
+})
+
+it('settles its own task for a template assistant without a managed role', async () => {
+  const { receipt, tool, call } = await assignedStockTask({
+    ...specialist,
+    pegolottiManagedRole: undefined,
+    templateId: PEGOLOTTI_PRODUCTS_TEMPLATE
+  })
+
+  expect((await tool.invoke(call)).success).toBe(true)
+  expect(db.getTask(receipt.taskId)?.status).toBe('completed')
+  expect(db.getDispatchContextById(receipt.dispatchId!)?.status).toBe('completed')
   expect(db.getInbox(100).find((message) => message.type === 'worker_done')).toMatchObject({
     to_handle: `run:${receipt.runId}`,
     body: '{"article":"Farine","solde":12.4,"unite":"kg"}'

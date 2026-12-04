@@ -10,7 +10,7 @@ import type {
   PegolottiConnectorReceipt
 } from '../../shared/pegolotti-maintenance-validation'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { readPegolottiConnectorCandidateBlob } from './connector-candidate-artifact'
+import { readConnectorCandidateSource } from './connector-candidate-source'
 import {
   inspectConnectorCandidateManifest,
   matchesCompletedConnectorRequest
@@ -43,7 +43,8 @@ export function followPegolottiConnectorActivations({
   store: Pick<
     PegolottiConnectorActivationStore,
     'read' | 'complete' | 'activeDelivery' | 'revision'
-  >
+  > &
+    Partial<Pick<PegolottiConnectorActivationStore, 'nativeCandidate'>>
   coordinator: () => CoordinatorValue | Promise<CoordinatorValue>
   coordinatorRevision?: () => number
   verifyPrestaShopDocuments?: ConnectorDocumentVerification
@@ -152,16 +153,19 @@ export function followPegolottiConnectorActivations({
       if (!isCurrent()) {
         return
       }
-      const candidate = await validator.inspectConnector(runtime, expected, request.taskId)
-      if (candidate.status !== 'checks-required' || !isCurrent()) {
+      const source = await readConnectorCandidateSource({
+        runtime,
+        store,
+        coordinator: expected,
+        taskId: request.taskId,
+        dispatchId,
+        validator,
+        isCurrent
+      })
+      if (!source) {
         return
       }
-      const blob = await readPegolottiConnectorCandidateBlob(
-        runtime,
-        expected,
-        request.taskId,
-        candidate
-      )
+      const { blob, contentVersion } = source
       if (!isCurrent()) {
         return
       }
@@ -198,7 +202,7 @@ export function followPegolottiConnectorActivations({
             {
               taskId: request.taskId,
               dispatchId,
-              commit: candidate.commit,
+              commit: contentVersion,
               ...(request.repair && {
                 replacesDispatchId: request.repair.replacesDispatchId,
                 ...(isSupplierDocumentOperation(operation) && { documentRecovery: operation })

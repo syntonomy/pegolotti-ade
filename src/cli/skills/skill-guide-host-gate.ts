@@ -4,18 +4,10 @@ import type { HandlerContext } from '../dispatch/dispatch'
 export const GUIDE_HOST_CAPABILITIES = ['artifact-publishing', 'skill-publishing'] as const
 export type GuideHostCapability = (typeof GUIDE_HOST_CAPABILITIES)[number]
 
-const HOST_CAPABILITY_BLOCK =
-  /<!-- host-capability: ([a-z-]+) -->\n+([\s\S]*?)\n+<!-- \/host-capability -->(\n*)/g
-
-export function hasHostCapabilityBlocks(markdown: string): boolean {
-  return markdown.includes('<!-- host-capability: ')
-}
-
-export function filterHostCapabilityBlocks(markdown: string, enabled: ReadonlySet<string>): string {
-  return markdown.replace(HOST_CAPABILITY_BLOCK, (_block, name: string, body: string, tail) =>
-    enabled.has(name) ? `${body}${tail}` : ''
-  )
-}
+export {
+  filterHostCapabilityBlocks,
+  hasHostCapabilityBlocks
+} from '../../shared/skills/bundled/bundled-skill-guide-text'
 
 type SharingSettings = { artifactSharingEnabled?: boolean; agentSkillSharingEnabled?: boolean }
 

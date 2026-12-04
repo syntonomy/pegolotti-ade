@@ -2,6 +2,7 @@ import type { SupplierStorage } from '../supplier-storage'
 import type { PegolottiLogStore } from '../pegolotti-logs'
 import type { PegolottiConnectorActivationStore } from '../connector-activation-store'
 import type { PegolottiMaintenanceCoordinator } from '../incident-orchestration'
+import type { SupplierLoginDestinationStore } from '../supplier-login-destination-store'
 
 export type PegolottiSupplierDatabaseDomains = {
   suppliers: SupplierStorage
@@ -35,9 +36,11 @@ export type PegolottiDatabaseDomains = PegolottiSupplierDatabaseDomains & {
   logs: PegolottiLogStore
   maintenanceDelivery: PegolottiLogStore['maintenanceDelivery']
   connectors: PegolottiConnectorActivationStore
+  supplierLoginDestinations: SupplierLoginDestinationStore
   connectorRegistration: {
-    reserve(): string
+    reserve(mode?: 'native'): string
     read(): PegolottiMaintenanceCoordinator | null
+    readAll(): PegolottiMaintenanceCoordinator[]
     save(coordinator: PegolottiMaintenanceCoordinator): void
   }
   pos: { execute(): Promise<unknown> }

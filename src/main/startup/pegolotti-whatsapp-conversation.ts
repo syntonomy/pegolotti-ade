@@ -1,3 +1,7 @@
+import {
+  isPegolottiAssistantPermissionMode,
+  pegolottiAssistantPermissionMode
+} from '../../shared/bots/pegolotti-assistant-permissions'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -62,7 +66,7 @@ export async function replyInPegolottiWhatsAppConversation(
     input.sessionId ??
     (await startBotSession(
       runtime,
-      { ...bot, permissionMode: 'ask' },
+      { ...bot, permissionMode: pegolottiAssistantPermissionMode },
       { background: true, actsFor: { actsFor: [...OWNER_ACTS_FOR] } }
     ))
   const maySend = () => {
@@ -73,7 +77,7 @@ export async function replyInPegolottiWhatsAppConversation(
       current !== undefined &&
       current.chatSessionId !== sessionId &&
       record?.provider === 'codex' &&
-      record.permissionMode === 'ask' &&
+      isPegolottiAssistantPermissionMode(record.permissionMode) &&
       record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
       record.location.wslDistro === null &&
       record.location.workspaceKind === 'folder' &&

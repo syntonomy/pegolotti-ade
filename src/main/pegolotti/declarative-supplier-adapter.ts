@@ -45,7 +45,12 @@ export type DeclarativeSupplierTransport = Pick<
   DeclarativeSupplierSession,
   'openLogin' | 'readJson' | 'read' | 'postJson'
 > &
-  Partial<Pick<DeclarativeSupplierSession, 'postCart' | 'openCataloguePreview' | 'openCheckout'>>
+  Partial<
+    Pick<
+      DeclarativeSupplierSession,
+      'postCart' | 'openCataloguePreview' | 'openCheckout' | 'confirmLoginDestination'
+    >
+  >
 
 function withParameter(path: string, key: string, value: string): string {
   return `${path}?${new URLSearchParams([[key, value]])}`
@@ -67,7 +72,7 @@ export function createDeclarativeSupplierAdapter(
     ...manifest,
     prestashopCatalogue: manifest.prestashopCatalogue
   }
-  const verifyAccount = async () => {
+  const readAccount = async () => {
     if (manifest.prestashopDocuments) {
       return (
         await readPrestaShopProtectedPage(
@@ -88,6 +93,11 @@ export function createDeclarativeSupplierAdapter(
       throw new SupplierLoginRequired('Reconnecte le compte sur le portail fournisseur.')
     }
     return declarativeSupplierFingerprint(origin, account.id)
+  }
+  const verifyAccount = async () => {
+    const key = await readAccount()
+    await transport.confirmLoginDestination?.()
+    return key
   }
   const requireAccount = async (expected: string) => {
     if (!expected || (await verifyAccount()) !== expected) {

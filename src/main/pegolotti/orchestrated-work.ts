@@ -39,7 +39,8 @@ export function samePegolottiCoordinator(
   return (
     left.runId === right?.runId &&
     left.sessionId === right.sessionId &&
-    left.workspaceId === right.workspaceId
+    left.workspaceId === right.workspaceId &&
+    left.connectorMode === right.connectorMode
   )
 }
 
@@ -62,7 +63,7 @@ function workerState(worker: OrchestrationSessionWorker): PegolottiOrchestratedW
   }
 }
 
-function workerConversation(worker: OrchestrationSessionWorker) {
+function workerConversation(worker: OrchestrationSessionWorker, nativeConnector: boolean) {
   if (!worker.chatSessionId || !worker.worktreeId) {
     return null
   }
@@ -71,7 +72,7 @@ function workerConversation(worker: OrchestrationSessionWorker) {
     record?.provider !== 'codex' ||
     record.sessionId !== worker.chatSessionId ||
     !isNativeLocalLocation(record.location) ||
-    record.location.workspaceKind !== 'git-worktree' ||
+    record.location.workspaceKind !== (nativeConnector ? 'folder' : 'git-worktree') ||
     record.location.workspaceId !== worker.worktreeId
   ) {
     return null
@@ -118,7 +119,7 @@ export async function projectPegolottiOrchestratedWork(
     state: workerState(worker),
     ...(Number.isFinite(worker.startedAt) &&
       worker.startedAt > 0 && { observedAt: worker.startedAt }),
-    conversation: workerConversation(worker)
+    conversation: workerConversation(worker, coordinator.connectorMode === 'native')
   }
   if (request && !request.repair) {
     return {

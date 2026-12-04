@@ -20,7 +20,7 @@ import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-typ
 
 import { getRuntimeMetadataPath } from '../../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 
-import { UnixSocketTransport } from '../../transports/unix-socket-transport'
+import { LocalSocketTransport } from '../../transports/local-socket-transport'
 import { RpcDispatcher } from '../../dispatcher'
 import { WORKTREE_METHODS } from './worktree'
 import { STATUS_METHODS } from '../host-management/status'
@@ -48,7 +48,7 @@ let folderRepo: Repo
 let repos: Repo[]
 let sshTargets: SshTarget[]
 let meta: Record<string, WorktreeMeta>
-let socket: UnixSocketTransport
+let socket: LocalSocketTransport
 let runtime: RemovalRuntime
 let dispatcher: RpcDispatcher
 const stopped = vi.fn(async () => {})
@@ -142,7 +142,7 @@ beforeEach(async () => {
     process.platform === 'win32'
       ? String.raw`\\.\pipe\orca-rm-${process.pid}`
       : join(directory, 'rpc.sock')
-  socket = new UnixSocketTransport({ kind, endpoint })
+  socket = new LocalSocketTransport({ kind, endpoint })
   socket.onMessage((message, reply) => {
     const request: RpcRequest = JSON.parse(message)
     void dispatcher.dispatch(request).then((response) => reply(JSON.stringify(response)))

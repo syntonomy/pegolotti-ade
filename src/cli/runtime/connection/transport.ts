@@ -20,6 +20,7 @@ import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../../shared/concurre
 import { runtimeAccessDeniedError } from './runtime-access-denied'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
 import { daemonSocketDirIsTrusted } from '../../../main/daemon/endpoint/publication/daemon-socket-endpoint-path'
+import { parseRuntimeLoopbackEndpoint } from '../../../shared/remote-runtime/bootstrap/runtime-loopback-endpoint'
 
 // Agents read these; a blip must not send them to `orca open`, which raises the window.
 const TRANSIENT_DISCONNECT_NEXT_STEPS = [
@@ -48,7 +49,7 @@ export async function sendRequest<TResult>(
     )
   }
   return await new Promise((resolve, reject) => {
-    const transport = findTransport(metadata, 'unix', 'named-pipe')
+    const transport = findTransport(metadata, 'unix', 'named-pipe', 'tcp-loopback')
     if (!transport) {
       reject(
         new RuntimeClientError(
@@ -68,7 +69,19 @@ export async function sendRequest<TResult>(
       )
       return
     }
-    const socket = createConnection(transport.endpoint)
+    const loopback =
+      transport.kind === 'tcp-loopback' ? parseRuntimeLoopbackEndpoint(transport.endpoint) : null
+    if (transport.kind === 'tcp-loopback' && !loopback) {
+      reject(
+        new RuntimeClientError(
+          'invalid_runtime_metadata',
+          'The local runtime TCP endpoint must use 127.0.0.1 and a valid port.',
+          { effectsApplied: false, requestSent: false }
+        )
+      )
+      return
+    }
+    const socket = loopback ? createConnection(loopback) : createConnection(transport.endpoint)
     let lineSegments: string[] = []
     let settled = false
     const requestId = randomUUID()

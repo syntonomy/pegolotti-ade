@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { translateMain } from '../i18n/main-i18n'
 import { z } from 'zod'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
@@ -109,7 +110,7 @@ export function pegolottiCodexBusinessDelegation(
               recipient.hostId !== LOCAL_EXECUTION_HOST_ID ||
               recipient.paused ||
               recipient.agent !== 'codex' ||
-              recipient.permissionMode !== 'ask'
+              !isPegolottiAssistantPermissionMode(recipient.permissionMode)
             ) {
               throw new Error('L’assistant spécialisé est indisponible sur ce poste.')
             }

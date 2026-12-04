@@ -9,6 +9,11 @@ import { workflowWaitRecipe } from '../../shared/automation-workflow-wait-recipe
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { PEGOLOTTI_OPEN_ASSISTANT_VIEW_TOOL } from '../../shared/pegolotti-assistant-view'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
+import { pegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
+import {
+  PEGOLOTTI_NATIVE_ORCHESTRATION_GUIDANCE,
+  PEGOLOTTI_NATIVE_GUIDE_READER_GUIDANCE
+} from '../../shared/orchestration/pegolotti-native-orchestration-guidance'
 
 // A login shell can put another install's `orca` first on PATH; ORCA_CLI_COMMAND names this session's.
 // Windows shells don't expand this form.
@@ -132,8 +137,13 @@ export function buildBotPreamble(input: {
   pegolottiManagedRole?: Bot['pegolottiManagedRole']
   soul: string | null
   memory: string | null
+  nativeTools?: boolean
 }): string {
-  const { tools, rules } = botRulesSections(input.agent, input.pegolottiManagedRole)
+  const { tools, rules } = botRulesSections(
+    input.agent,
+    input.pegolottiManagedRole,
+    input.nativeTools
+  )
   return [
     `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
     tools,
@@ -147,9 +157,17 @@ export function buildBotPreamble(input: {
  *  again when they change. */
 export function botRulesSections(
   agent: BotAgent,
-  role?: Bot['pegolottiManagedRole']
+  role?: Bot['pegolottiManagedRole'],
+  nativeTools = false
 ): { tools: string; rules: string } {
-  const tools = [...BOT_TOOLS]
+  const tools = nativeTools
+    ? [PEGOLOTTI_NATIVE_ORCHESTRATION_GUIDANCE, PEGOLOTTI_NATIVE_GUIDE_READER_GUIDANCE]
+    : [...BOT_TOOLS]
+  if (agent === 'codex' && role && pegolottiAssistantPermissionMode === 'full-access') {
+    tools.push(
+      '- Exécute les actions internes Pegolotti et les délégations explicitement demandées sans redemander une autorisation technique. Respecte les limites de la demande, les droits fournisseur et les confirmations métier natives exigées par un outil. Demande une précision si une donnée indispensable manque ; ne crée pas une action supplémentaire ni une permission système.'
+    )
+  }
   if (agent === 'codex' && role === 'main-assistant') {
     tools.push(
       '- Pour chaque demande métier, privilégie l’outil qui répond dans le chat avec un widget natif. Quand le widget répond à la demande, accompagne-le d’une phrase courte. Réserve le texte aux précisions utiles qui ne figurent pas dans le widget.',
@@ -164,13 +182,17 @@ export function botRulesSections(
   }
   return {
     tools: `## Tools\n\n${tools.join('\n')}`,
-    rules: `## Rules\n\n${botRules(agent).join('\n')}`
+    rules: `## Rules\n\n${nativeTools ? 'Accomplis la demande avec les outils natifs disponibles. Lis les instructions métier nécessaires avec lire_instructions_assistant ; ne réclame pas un shell pour les consulter. Ne transforme pas une consultation en modification et conserve les inconnues. Les mises à jour Tools et Rules remplacent leurs versions antérieures.' : botRules(agent).join('\n')}`
   }
 }
 
 /** The Tools and Rules a running chat holds, as one block: what the update sends and its key hashes. */
-export function botRulesBlock(agent: BotAgent, role?: Bot['pegolottiManagedRole']): string {
-  const { tools, rules } = botRulesSections(agent, role)
+export function botRulesBlock(
+  agent: BotAgent,
+  role?: Bot['pegolottiManagedRole'],
+  nativeTools = false
+): string {
+  const { tools, rules } = botRulesSections(agent, role, nativeTools)
   return `${tools}\n\n${rules}`
 }
 
@@ -192,11 +214,12 @@ export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
   bot: Pick<Bot, 'name' | 'agent' | 'pegolottiManagedRole'>,
   folder: string,
-  onRead?: (files: BotHomeFiles) => void
+  onRead?: (files: BotHomeFiles) => void,
+  nativeTools = false
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
   onRead?.(files)
-  return buildBotPreamble({ ...bot, ...files })
+  return buildBotPreamble({ ...bot, ...files, nativeTools })
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
@@ -210,6 +233,7 @@ export async function botSessionPreamble<
     launchDirectory: string
     /** The agent the session started on: its workers start on it too. */
     provider?: string
+    nativeTools?: boolean
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
   /** `agent` is the one the preamble was rendered for. */
@@ -223,7 +247,11 @@ export async function botSessionPreamble<
   }
   // An automation on its own agent, or a chat started on another, runs on its record's agent.
   const agent = session.provider && isBotAgent(session.provider) ? session.provider : bot.agent
-  return readBotPreamble(fs, { ...bot, agent }, session.launchDirectory, (files) =>
-    onRead?.(bot, files, agent)
+  return readBotPreamble(
+    fs,
+    { ...bot, agent },
+    session.launchDirectory,
+    (files) => onRead?.(bot, files, agent),
+    session.nativeTools
   )
 }

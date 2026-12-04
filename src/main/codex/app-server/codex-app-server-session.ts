@@ -245,7 +245,9 @@ export async function runCodexAppServerSession<T>(
     if (response.error) {
       if (isCodexMethodNotFoundError(response.error)) {
         throw new CodexAppServerUnsupportedError(
-          `codex app-server does not support ${method}: ${response.error.message ?? 'method not found'}`
+          `codex app-server does not support ${method}: ${response.error.message ?? 'method not found'}`,
+          method,
+          response.error.code
         )
       }
       throw new CodexAppServerRequestError(

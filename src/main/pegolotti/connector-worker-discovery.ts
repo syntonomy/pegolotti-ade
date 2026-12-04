@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { CONNECTOR_DISCOVERY_INSTRUCTIONS } from './connector-onboarding-worker'
+import { connectorDiscoveryInstructions } from './connector-onboarding-worker'
 import {
   requireMaintenanceChat,
   type PegolottiMaintenanceCoordinator
@@ -25,6 +25,7 @@ export async function updateConnectorWorkerDiscovery(
     import('../runtime/rpc/methods/orchestration/messaging/send-methods')
   ])
   const db = runtime.getOrchestrationDb()
+  const instructions = connectorDiscoveryInstructions(coordinator.connectorMode === 'native')
   const assertDispatch = () => {
     assertCurrent()
     const current = db.getDispatchContext(task.id)
@@ -40,7 +41,7 @@ export async function updateConnectorWorkerDiscovery(
     }
   }
   const revision = createHash('sha256')
-    .update(CONNECTOR_DISCOVERY_INSTRUCTIONS)
+    .update(instructions)
     .update(portalResumeKey)
     .digest('hex')
     .slice(0, 12)
@@ -61,7 +62,7 @@ export async function updateConnectorWorkerDiscovery(
         to: `dispatch:${dispatchId}`,
         type: 'status',
         subject: 'Reprendre la recherche du catalogue',
-        body: `La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.\n\n${CONNECTOR_DISCOVERY_INSTRUCTIONS}`
+        body: `La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.\n\n${connectorDiscoveryInstructions(coordinator.connectorMode === 'native')}`
       }
     },
     {
@@ -83,14 +84,9 @@ export async function updateConnectorWorkerDiscovery(
     throw new Error('La reprise de la recherche du catalogue n’a pas été confirmée.')
   }
   assertCurrent()
-  if (!task.spec.includes(CONNECTOR_DISCOVERY_INSTRUCTIONS)) {
+  if (!task.spec.includes(instructions)) {
     db.db
       .prepare('UPDATE tasks SET spec = ? WHERE id = ? AND run_id = ? AND spec = ?')
-      .run(
-        `${task.spec}\n\n${CONNECTOR_DISCOVERY_INSTRUCTIONS}`,
-        task.id,
-        coordinator.runId,
-        task.spec
-      )
+      .run(`${task.spec}\n\n${instructions}`, task.id, coordinator.runId, task.spec)
   }
 }

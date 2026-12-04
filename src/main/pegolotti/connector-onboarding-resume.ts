@@ -7,7 +7,8 @@ import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import {
   CONNECTOR_DISCOVERY_INSTRUCTIONS,
   CONNECTOR_PORTAL_TOOL_NAME,
-  CONNECTOR_SIGNED_IN_INSTRUCTIONS
+  CONNECTOR_SIGNED_IN_INSTRUCTIONS,
+  connectorDiscoveryInstructions
 } from './connector-onboarding-worker'
 import {
   requireMaintenanceChat,
@@ -176,9 +177,12 @@ export async function resumePegolottiConnectorAfterLogin(
   if (!latest || (latest.status !== 'ready' && !mayRetry)) {
     throw new Error('La tâche du connecteur n’est pas prête à reprendre.')
   }
-  const instructions = specContainsPortalInstructions
-    ? CONNECTOR_DISCOVERY_INSTRUCTIONS
-    : CONNECTOR_SIGNED_IN_INSTRUCTIONS
+  const instructions =
+    coordinator.connectorMode === 'native'
+      ? connectorDiscoveryInstructions(true, !specContainsPortalInstructions)
+      : specContainsPortalInstructions
+        ? CONNECTOR_DISCOVERY_INSTRUCTIONS
+        : CONNECTOR_SIGNED_IN_INSTRUCTIONS
   if (!latest.spec.includes(instructions)) {
     db.db
       .prepare('UPDATE tasks SET spec = ? WHERE id = ? AND run_id = ? AND status = ? AND spec = ?')

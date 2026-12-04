@@ -1,4 +1,4 @@
-import { sameSupplierOrigin } from './supplier-portal-session'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 
 const challengePath =
   /(?:^|\/)(?:login|log-in|signin|sign-in|connexion|connexion-compte|authenticate|challenge|verifycode|twofactor|mfa|otp)(?:[./_-]|$)/i

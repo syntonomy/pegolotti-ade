@@ -30,13 +30,17 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-sess
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import { checkedWorkerOrigin } from '../../bots-items-worker-origin'
+import type { AgentChatPermissionChoice } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
 type WorkerStartContext = Pick<
   RpcContext,
   'runtime' | 'orchestrationMutation' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
 >
 
-export function createOrchestrationWorkerStartMethods(surface?: AgentLaunchSurface) {
+export function createOrchestrationWorkerStartMethods(
+  surface?: AgentLaunchSurface,
+  options?: { structuredPermissionMode: AgentChatPermissionChoice; nativeTools?: boolean }
+) {
   return [
     defineOrchestrationMethod({
       name: 'orchestration.workerStart',
@@ -57,7 +61,15 @@ export function createOrchestrationWorkerStartMethods(surface?: AgentLaunchSurfa
       requires: ['accounts'],
       permission: 'workspace',
       params: WorkerStartParams,
-      handler: async (params, ctx) => startWorker(params, ctx, undefined, surface)
+      handler: async (params, ctx) =>
+        startWorker(
+          params,
+          ctx,
+          undefined,
+          surface,
+          options?.structuredPermissionMode,
+          options?.nativeTools
+        )
     })
   ]
 }
@@ -69,7 +81,9 @@ export async function startWorker(
   startParams: z.infer<typeof WorkerStartParams>,
   ctx: WorkerStartContext,
   startFollowUp?: WorkerFollowUp,
-  surface?: AgentLaunchSurface
+  surface?: AgentLaunchSurface,
+  structuredPermissionMode?: AgentChatPermissionChoice,
+  nativeTools?: boolean
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
   if (startParams.origin !== undefined && startParams.on) {
@@ -123,7 +137,9 @@ export async function startWorker(
     orchestrationMutation,
     mode,
     helperCreator,
-    followUp
+    followUp,
+    structuredPermissionMode,
+    nativeTools
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const started = withRun(withWorkerStartNext(receipt))

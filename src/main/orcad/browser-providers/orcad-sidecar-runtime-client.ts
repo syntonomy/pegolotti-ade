@@ -8,6 +8,7 @@ import {
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BrowserError } from '../../browser/browser-error'
 import { daemonSocketDirIsTrusted } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
+import { parseRuntimeLoopbackEndpoint } from '../../../shared/remote-runtime/bootstrap/runtime-loopback-endpoint'
 const SIDECAR_MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 
 const RuntimeResponse = z.discriminatedUnion('ok', [
@@ -27,7 +28,7 @@ export async function sendOrcadSidecarRequest(
   params: unknown,
   timeoutMs = 90_000
 ): Promise<unknown> {
-  const transport = findTransport(metadata, 'unix', 'named-pipe')
+  const transport = findTransport(metadata, 'unix', 'named-pipe', 'tcp-loopback')
   if (!transport) {
     throw new BrowserError(
       BROWSER_UNAVAILABLE_ERROR_CODE,
@@ -41,8 +42,16 @@ export async function sendOrcadSidecarRequest(
       'Electron browser sidecar socket directory is not private to this user.'
     )
   }
+  const loopback =
+    transport.kind === 'tcp-loopback' ? parseRuntimeLoopbackEndpoint(transport.endpoint) : null
+  if (transport.kind === 'tcp-loopback' && !loopback) {
+    throw new BrowserError(
+      BROWSER_UNAVAILABLE_ERROR_CODE,
+      'Electron browser sidecar TCP endpoint must use 127.0.0.1 and a valid port.'
+    )
+  }
   return await new Promise((resolve, reject) => {
-    const socket = createConnection(transport.endpoint)
+    const socket = loopback ? createConnection(loopback) : createConnection(transport.endpoint)
     const requestId = randomUUID()
     let buffer = ''
     let retainedBytes = 0

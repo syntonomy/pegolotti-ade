@@ -65,8 +65,8 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
         if (method === 'config/read') {
           return { config: {} }
         }
-        if (method === 'account/read') {
-          return { account: { type: 'apiKey' } }
+        if (method === 'getAuthStatus') {
+          return { authMethod: 'apikey', authToken: null }
         }
         throw new Error('Unsupported metadata request')
       }

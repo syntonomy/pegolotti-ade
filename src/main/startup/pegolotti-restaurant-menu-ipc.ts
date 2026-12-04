@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import {
@@ -104,7 +105,7 @@ export function registerPegolottiRestaurantMenuIpc(
               current?.pegolottiManagedRole !== 'recipes' ||
               current.paused ||
               current.agent !== 'codex' ||
-              current.permissionMode !== 'ask' ||
+              !isPegolottiAssistantPermissionMode(current.permissionMode) ||
               current.hostId !== LOCAL_EXECUTION_HOST_ID
             ) {
               throw new Error('L’Agent Recettes a changé ou est indisponible.')

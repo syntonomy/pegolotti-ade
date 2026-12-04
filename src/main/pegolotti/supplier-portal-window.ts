@@ -1,4 +1,6 @@
 import { BrowserWindow, type Session } from 'electron'
+import { markNativeBrowserPopupWindow } from '../browser/guest-lifecycle/popups/presentation/native-browser-popup-windows'
+import { installNativeWebEditContextMenu } from '../window/editing/native-web-edit-context-menu'
 
 export type SupplierPortalNavigation = Pick<
   Electron.WebContentsWillFrameNavigateEventParams,
@@ -29,6 +31,8 @@ export function createSupplierPortalWindow(
         : {})
     }
   })
+  markNativeBrowserPopupWindow(window)
+  installNativeWebEditContextMenu(window)
   window.on('page-title-updated', (event) => event.preventDefault())
   const guardNavigation = (
     event: Electron.Event<SupplierPortalNavigation>,

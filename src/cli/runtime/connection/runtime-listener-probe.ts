@@ -3,6 +3,7 @@ import {
   findTransport,
   type RuntimeMetadata
 } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { parseRuntimeLoopbackEndpoint } from '../../../shared/remote-runtime/bootstrap/runtime-loopback-endpoint'
 
 export const RUNTIME_LISTENER_PROBE_TIMEOUT_MS = 250
 
@@ -17,14 +18,19 @@ export function probeRuntimeListener(
   metadata: RuntimeMetadata,
   timeoutMs: number = RUNTIME_LISTENER_PROBE_TIMEOUT_MS
 ): Promise<RuntimeListenerProbe> {
-  const transport = findTransport(metadata, 'unix', 'named-pipe')
+  const transport = findTransport(metadata, 'unix', 'named-pipe', 'tcp-loopback')
   const endpoint = transport?.endpoint
   // Invalid endpoints can throw or be interpreted as unrelated TCP ports.
   if (typeof endpoint !== 'string' || endpoint.trim().length === 0) {
     return Promise.resolve('not-listening')
   }
+  const loopback =
+    transport?.kind === 'tcp-loopback' ? parseRuntimeLoopbackEndpoint(endpoint) : null
+  if (transport?.kind === 'tcp-loopback' && !loopback) {
+    return Promise.resolve('unproven')
+  }
   return new Promise((resolve) => {
-    const socket = createConnection(endpoint)
+    const socket = loopback ? createConnection(loopback) : createConnection(endpoint)
     let settled = false
     const settle = (result: RuntimeListenerProbe): void => {
       if (settled) {

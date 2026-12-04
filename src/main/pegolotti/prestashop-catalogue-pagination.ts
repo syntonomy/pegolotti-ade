@@ -1,5 +1,5 @@
 import type { Element, Root } from 'hast'
-import { sameSupplierOrigin } from './supplier-portal-http-request'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 import { attribute, elements, hasClass } from './supplier-html'
 
 export function prestaShopReadAnchor(anchor: Element, source: URL): URL | null {

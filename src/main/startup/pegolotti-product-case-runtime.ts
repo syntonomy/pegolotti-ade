@@ -1,3 +1,4 @@
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
@@ -72,7 +73,7 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
       !isCurrent(runtime, profileId) ||
       bot?.templateId !== PEGOLOTTI_PRODUCTS_TEMPLATE ||
       bot.agent !== 'codex' ||
-      bot.permissionMode !== 'ask' ||
+      !isPegolottiAssistantPermissionMode(bot.permissionMode) ||
       bot.paused ||
       bot.chatSessionId === origin.sessionId
     ) {
@@ -96,7 +97,7 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
         current?.id === bot.id &&
         current.templateId === PEGOLOTTI_PRODUCTS_TEMPLATE &&
         current.agent === 'codex' &&
-        current.permissionMode === 'ask' &&
+        isPegolottiAssistantPermissionMode(current.permissionMode) &&
         !current.paused &&
         hasPegolottiSupplierReadAccess(current, id)
       )

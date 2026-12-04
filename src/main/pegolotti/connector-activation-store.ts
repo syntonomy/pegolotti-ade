@@ -1,4 +1,8 @@
 import type Database from '../sqlite/sync-database'
+import {
+  readNativeConnectorCandidate,
+  saveNativeConnectorCandidate
+} from './connector-native-candidate'
 import { mkdirSync } from 'node:fs'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
@@ -70,6 +74,14 @@ export class PegolottiConnectorActivationStore {
 
   constructor(private readonly profileDirectory: string) {
     this.path = connectorRegistryPath(profileDirectory)
+  }
+
+  stageNativeCandidate(input: Parameters<typeof saveNativeConnectorCandidate>[1]): string {
+    return saveNativeConnectorCandidate(this.profileDirectory, input)
+  }
+
+  nativeCandidate(dispatchId: string) {
+    return readNativeConnectorCandidate(this.profileDirectory, dispatchId)
   }
 
   activated(): ActivatedPegolottiConnector[] {

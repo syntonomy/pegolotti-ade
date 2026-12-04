@@ -10,7 +10,7 @@ const MACHO_MAGICS = new Set([
   0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca
 ])
 
-function ignoreMasDataFile(filePath) {
+function ignoreNonMachOFile(filePath) {
   if (!lstatSync(filePath).isFile()) {
     return false
   }
@@ -31,17 +31,10 @@ const IOS_SIMULATOR_HELPER_PATHS = [
 const IOS_SIMULATOR_HELPER_ENTITLEMENTS = ['com.apple.security.cs.allow-dyld-environment-variables']
 
 export function signMacApp(options, { sign, retry }) {
-  const ignore =
-    options.platform === 'mas'
-      ? [
-          ...(Array.isArray(options.ignore)
-            ? options.ignore
-            : options.ignore
-              ? [options.ignore]
-              : []),
-          ignoreMasDataFile
-        ]
-      : options.ignore
+  const ignore = [
+    ...(Array.isArray(options.ignore) ? options.ignore : options.ignore ? [options.ignore] : []),
+    ignoreNonMachOFile
+  ]
   const optionsForFile =
     options.platform === 'darwin'
       ? (filePath, context) => {
@@ -56,7 +49,7 @@ export function signMacApp(options, { sign, retry }) {
     () =>
       sign({
         ...options,
-        ...(options.platform === 'mas' ? { ignore } : {}),
+        ignore,
         optionsForFile,
         batchCodesignCalls: true
       }),

@@ -1,3 +1,4 @@
+import type { PegolottiAssistantInstructionsReader } from './pegolotti-assistant-instructions'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -92,11 +93,17 @@ export function registerPegolottiDiscoveryTools(
 export function servePegolottiDiscoveryTools(
   req: IncomingMessage,
   res: ServerResponse,
-  getService: () => PegolottiService
+  getService: () => PegolottiService,
+  readInstructions?: PegolottiAssistantInstructionsReader
 ): Promise<void> {
-  return servePegolottiMcpHttp(req, res, () => {
-    const server = new McpServer({ name: PEGOLOTTI_MCP_NAME, version: '1.1.0' })
-    registerPegolottiDiscoveryTools(server, getService)
-    return server
-  })
+  return servePegolottiMcpHttp(
+    req,
+    res,
+    () => {
+      const server = new McpServer({ name: PEGOLOTTI_MCP_NAME, version: '1.1.0' })
+      registerPegolottiDiscoveryTools(server, getService)
+      return server
+    },
+    readInstructions
+  )
 }

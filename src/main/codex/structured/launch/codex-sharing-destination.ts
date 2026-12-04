@@ -9,6 +9,10 @@ import type {
 } from '../session-lifecycle/codex-structured-session-state'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  CodexAppServerUnsupportedError,
+  isCodexAppServerRequestError
+} from '../../app-server/codex-app-server-request-error'
 
 type JsonRecord = Record<string, unknown>
 
@@ -81,6 +85,31 @@ export function codexAiSharingDestination(input: {
   }
 }
 
+async function readCodexSharingAccount(
+  request: (method: string, params: Record<string, unknown>) => Promise<unknown>
+): Promise<unknown> {
+  try {
+    // account/read also discovers workspace routing over the network; only the auth mode is needed.
+    const status = record(
+      await request('getAuthStatus', { includeToken: false, refreshToken: false })
+    )
+    const mode = status?.authMethod
+    return {
+      account:
+        mode === 'chatgpt' ? { type: 'chatgpt' } : mode === 'apikey' ? { type: 'apiKey' } : null
+    }
+  } catch (error) {
+    if (
+      (isCodexAppServerRequestError(error) || error instanceof CodexAppServerUnsupportedError) &&
+      error.method === 'getAuthStatus' &&
+      error.code === -32601
+    ) {
+      return request('account/read', { refreshToken: false })
+    }
+    throw error
+  }
+}
+
 export async function readCodexSharingDestination(
   rpc: Pick<CodexAppServerRpc, 'request'>,
   input: { home: string; cwd: string; threadId?: string; threadModelProvider?: string }
@@ -91,7 +120,7 @@ export async function readCodexSharingDestination(
     const [providers, config, account, thread] = await Promise.all([
       request('modelProvider/list', {}),
       request('config/read', { cwd: input.cwd }),
-      request('account/read', { refreshToken: false }),
+      readCodexSharingAccount(request),
       input.threadModelProvider
         ? Promise.resolve({ thread: { modelProvider: input.threadModelProvider } })
         : input.threadId

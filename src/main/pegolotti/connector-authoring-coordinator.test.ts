@@ -1,14 +1,18 @@
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { access, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { AgentSessionMutationEnvelope } from '../../shared/agent-session/agent-session-wire'
-import { getRepoMainWorktreeId } from '../../shared/worktree/id'
-import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import { getFolderWorkspaceWorktree } from '../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { HOST_TEST_NOW } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { createRestTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
+import { Store } from '../persistence/loading-store/store'
+import { ProfileStateSqliteAuthority } from '../persistence/profile-state/profile-state-sqlite-authority'
+import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { RuntimeProjectGroupController } from '../runtime/repositories/runtime-project-group-controller'
 import '../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { runtimeStub } from '../runtime/rpc/methods/agent-launch/agent-launch.test-fixture'
 import type * as workerThreadChildProcess from '../worker-thread-child-process/worker-thread-child-process'
@@ -18,7 +22,6 @@ import {
   readPegolottiConnectorTaskRequest,
   requestPegolottiConnector
 } from './connector-onboarding'
-import * as connectorWorker from './connector-onboarding-worker'
 
 vi.mock('../worker-thread-child-process/worker-thread-child-process', async (original) => ({
   ...(await original<typeof workerThreadChildProcess>()),
@@ -26,37 +29,53 @@ vi.mock('../worker-thread-child-process/worker-thread-child-process', async (ori
 }))
 
 it('keeps the same native connector task ready for portal login after reopening the coordinator', async () => {
-  const startWorker = vi
-    .spyOn(connectorWorker, 'startConnectorTask')
-    .mockImplementation(async (_runtime, _coordinator, task) => ({
-      task: { ...task, status: 'dispatched' },
-      agent: 'started'
-    }))
   const temporary = await realpath(tmpdir())
   const profile = await realpath(await mkdtemp(join(temporary, 'pegolotti-connectors-native-')))
   expect(dirname(profile)).toBe(temporary)
   vi.useFakeTimers({ now: HOST_TEST_NOW, toFake: ['Date'] })
   const rig = await createRestTestRig({ idleSweep: { intervalMs: 60_000 } })
   const db = new OrchestrationDb(':memory:')
+  const openStore = () =>
+    new Store({
+      dataFile: join(profile, 'orca-data.json'),
+      profileStateAuthority: new ProfileStateSqliteAuthority(
+        join(profile, 'profile-state.db'),
+        'connector-coordinator'
+      )
+    })
+  let store = openStore()
   try {
     setStructuredAgentSessionHost(rig.host)
-    const repo = { id: 'connector-fixture-project', path: join(profile, 'connector-sources') }
-    const workspaceId = getRepoMainWorktreeId(repo)
-    const runtime = {
-      ...runtimeStub(),
-      addRepo: async () => repo,
+    const unused = (): never => {
+      throw new Error('unused')
+    }
+    const folders = new RuntimeProjectGroupController({
+      getStore: () => store,
+      resolveRepo: unused,
+      notifyReposChanged: () => {},
+      resolveFolderConnectionId: () => null,
+      teardownFolderWorkspacePtys: async () => {},
+      acquireFileWatcherRemoval: unused,
+      cleanupRemovedFolderWorkspaceState: () => {},
+      emitWorktreeLifecycle: () => {}
+    })
+    const runtime = Object.assign(new OrcaRuntimeService(), runtimeStub(), {
       getOrchestrationDb: () => db,
       ensureStructuredAgentSessionHost: async () => {},
       cancelMessageWaiters: () => {},
-      showManagedWorktree: async () => ({
-        id: workspaceId,
-        repoId: repo.id,
-        hostId: 'local',
-        path: repo.path,
-        isArchived: false,
-        git: { isMainWorktree: true, isBare: false },
-        head: (await gitExecFileAsync(['rev-parse', 'HEAD'], { cwd: repo.path })).stdout.trim()
-      }),
+      listProjectGroups: () => folders.listGroups(),
+      listFolderWorkspaces: () => folders.listFolderWorkspaces(),
+      createProjectGroup: folders.createGroup.bind(folders),
+      createFolderWorkspace: folders.createFolderWorkspace.bind(folders),
+      showManagedTerminalWorkspace: async (selector: string) => {
+        const folder = folders
+          .listFolderWorkspaces()
+          .find((entry) => `id:${folderWorkspaceKey(entry.id)}` === selector)
+        if (!folder) {
+          throw new Error('selector_not_found')
+        }
+        return getFolderWorkspaceWorktree(folder)
+      },
       resolveStructuredAgentSessionCreateIntent: async (input: {
         envelope: AgentSessionMutationEnvelope
         worktree: string
@@ -66,7 +85,7 @@ it('keeps the same native connector task ready for portal login after reopening 
           executionHostId: 'local',
           wslDistro: null,
           workspaceId: input.worktree.slice('id:'.length),
-          workspaceKind: 'git-worktree'
+          workspaceKind: 'folder'
         },
         provider: 'codex',
         agent: 'codex',
@@ -74,20 +93,40 @@ it('keeps the same native connector task ready for portal login after reopening 
         options: { model: 'gpt-5.6-sol' },
         runtimeKind: 'native'
       })
-    } as unknown as Parameters<typeof preparePegolottiConnectorCoordinator>[0]
+    })
     const prepare = () =>
       preparePegolottiConnectorCoordinator(runtime, 'restaurant-a', profile, () => {})
     const [coordinator, repeated] = await Promise.all([prepare(), prepare()])
     expect(repeated).toEqual(coordinator)
+    const workspace = store
+      .getFolderWorkspaces()
+      .find((entry) => entry.folderPath === join(profile, 'connector-authoring'))
+    expect(workspace).toMatchObject({ isArchived: false })
+    if (!workspace) {
+      throw new Error('The connector workspace must be persisted.')
+    }
+    const workspaceId = folderWorkspaceKey(workspace.id)
+    expect(coordinator.workspaceId).toBe(workspaceId)
+    await expect(access(join(workspace.folderPath, '.git'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    store.flushOrThrow()
+    store.freezeWrites()
+    store = openStore()
     setStructuredAgentSessionHost(await rig.restart())
+    expect(rig.store.getConversation(coordinator.sessionId)).toMatchObject({
+      neverStarted: true,
+      location: { workspaceId, workspaceKind: 'folder' },
+      ownerObservation: { claimStatus: 'released', ownerProcess: null }
+    })
     expect(await prepare()).toEqual(coordinator)
     expect(readPegolottiConnectorCoordinator(profile)).toEqual({
       sessionId: coordinator.sessionId,
       workspaceId,
-      runId: coordinator.runId
+      runId: coordinator.runId,
+      connectorMode: 'native'
     })
     expect(db.getRun(coordinator.runId)).toMatchObject({
-      objective: 'Création des connecteurs Pegolotti',
       coordinator_orca_session_id: coordinator.sessionId
     })
 
@@ -114,7 +153,7 @@ it('keeps the same native connector task ready for portal login after reopening 
       status: 'ready'
     })
   } finally {
-    startWorker.mockRestore()
+    store.freezeWrites()
     setStructuredAgentSessionHost(null)
     await rig.dispose()
     db.close()
@@ -123,4 +162,4 @@ it('keeps the same native connector task ready for portal login after reopening 
       await rm(profile, { recursive: true, force: true })
     }
   }
-}, 60_000)
+})

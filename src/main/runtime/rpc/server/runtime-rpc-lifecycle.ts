@@ -6,7 +6,7 @@ import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/uns
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { watchRuntimeMetadataOwnership } from './runtime-metadata-ownership-watch'
 import type { RpcTransport } from '../transport'
-import { UnixSocketTransport } from '../transports/unix-socket-transport'
+import { LocalSocketTransport } from '../transports/local-socket-transport'
 import {
   PinnedPortUnavailableError,
   WebSocketTransport
@@ -29,7 +29,7 @@ import {
   WS_BIND_HOST_LOOPBACK
 } from './runtime-rpc-pairing-types'
 import {
-  createRuntimeTransportMetadata,
+  createRuntimeLocalTransportPlan,
   runtimeSocketDirs,
   sweepOrphanedRuntimeSockets
 } from './runtime-rpc-socket-metadata'
@@ -49,7 +49,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       return
     }
 
-    const transportMeta = createRuntimeTransportMetadata(
+    const transportPlan = createRuntimeLocalTransportPlan(
       this.userDataPath,
       this.pid,
       this.platform,
@@ -57,12 +57,12 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     )
 
     // Verify a relocated dir's owner before anything lists or unlinks inside it.
-    if (transportMeta.kind === 'unix') {
-      ensureDaemonSocketDir(transportMeta.endpoint)
+    if (transportPlan.kind === 'unix') {
+      ensureDaemonSocketDir(transportPlan.endpoint)
     }
 
     // Sweep sockets orphaned by SIGKILL/OOM; Windows pipes leave no files.
-    if (this.platform !== 'win32') {
+    if (transportPlan.kind === 'unix') {
       for (const dir of runtimeSocketDirs(this.userDataPath)) {
         if (
           dir === this.userDataPath ||
@@ -70,16 +70,15 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
             () => true,
             () => false
           )) &&
-            daemonSocketDirIsTrusted(join(dir, basename(transportMeta.endpoint))))
+            daemonSocketDirIsTrusted(join(dir, basename(transportPlan.endpoint))))
         ) {
           sweepOrphanedRuntimeSockets(dir, this.pid)
         }
       }
     }
 
-    const socketTransport = new UnixSocketTransport({
-      endpoint: transportMeta.endpoint,
-      kind: transportMeta.kind as 'unix' | 'named-pipe',
+    const socketTransport = new LocalSocketTransport({
+      ...transportPlan,
       keepaliveIntervalMs: this.keepaliveIntervalMs
     })
 
@@ -104,6 +103,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     })
 
     await socketTransport.start()
+    const transportMeta = socketTransport.metadata
 
     const activeTransports: RpcTransport[] = [socketTransport]
     const transportsMeta: RuntimeTransportMetadata[] = [transportMeta]

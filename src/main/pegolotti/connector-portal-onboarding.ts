@@ -114,6 +114,14 @@ async function checkConnection(entry: ConnectorPortalEntry, page: string | null,
     ) {
       return
     }
+    await entry.session.confirmLoginDestination(() => {
+      if (!current(entry)) {
+        throw new Error('La demande de connexion a changé.')
+      }
+    })
+    if (!current(entry)) {
+      return
+    }
     entry.state = 'connected'
     entry.discovery = createConnectorPortalDiscovery(
       entry,

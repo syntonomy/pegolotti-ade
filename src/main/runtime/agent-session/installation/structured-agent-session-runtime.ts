@@ -171,8 +171,11 @@ async function install(deps: StructuredAgentSessionRuntimeDeps): Promise<Install
   const catalogOwner = await ensureStructuredAgentModelCatalogOwner(deps)
   try {
     // Without the Arguments source there is nothing to fill from; missing modes run Ask.
-    if (deps.resolveAgentFullAccess) {
-      await recordStore.store.backfillChatPermissionModes(deps.resolveAgentFullAccess)
+    if (deps.resolveAgentFullAccess || deps.resolveManagedSessionPermission) {
+      await recordStore.store.backfillChatPermissionModes(
+        deps.resolveAgentFullAccess ?? (() => false),
+        deps.resolveManagedSessionPermission
+      )
     }
   } catch (error) {
     // Missing choices safely run Ask; the next host install retries this pass.

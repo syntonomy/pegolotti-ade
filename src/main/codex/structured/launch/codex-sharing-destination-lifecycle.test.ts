@@ -39,7 +39,7 @@ async function conversation() {
       return { defaultProviderId: 'openai', data: [{ id: 'openai', name: 'OpenAI', baseUrl }] }
     },
     'config/read': () => ({ config: { chatgpt_base_url: 'https://chatgpt.com/backend-api/' } }),
-    'account/read': () => ({ account: { type: 'chatgpt' } }),
+    getAuthStatus: () => ({ authMethod: 'chatgpt', authToken: null }),
     'thread/read': () => ({ thread: { id: THREAD_ID, modelProvider: 'openai', turns: [] } }),
     'thread/start': async (params) => {
       await writeFile(
@@ -139,7 +139,7 @@ it('refuses metadata from an acquisition replaced while its account read was pen
   const current = await conversation()
   const started = Promise.withResolvers<void>()
   const account = Promise.withResolvers<unknown>()
-  current.codex.routes['account/read'] = () => {
+  current.codex.routes.getAuthStatus = () => {
     started.resolve()
     return account.promise
   }
@@ -148,11 +148,11 @@ it('refuses metadata from an acquisition replaced while its account read was pen
     const reading = current.adapter.readAiSharingDestination('session-1')
     await started.promise
     await current.adapter.acquire({ ...current.acquireInput, fence: 8, spawnToken: 'spawn-2' })
-    account.resolve({ account: { type: 'chatgpt' } })
+    account.resolve({ authMethod: 'chatgpt', authToken: null })
     expect(await reading).toBeNull()
     await expect(readFile(current.instructions, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
   } finally {
-    account.resolve({ account: { type: 'chatgpt' } })
+    account.resolve({ authMethod: 'chatgpt', authToken: null })
     await current.router.closeAll()
   }
 })
