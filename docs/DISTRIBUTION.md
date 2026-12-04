@@ -85,6 +85,8 @@ Pour chaque canal, vérifier une installation neuve, une mise à niveau, le red�
 
 Pour Apple Store, vérifier aussi les refus du sandbox, la sélection puis la restauration d’un dossier, les accès des processus embarqués et l’absence de téléchargement d’exécutables. Une sonde IPC sans inférence et avec des données métier vides ne remplace pas ces parcours.
 
+La recette de connexion doit partir d’un profil Store neuf, sans copier d’identifiants ni imposer `CODEX_HOME` ou les répertoires XDG. Ajouter un compte depuis les paramètres, revenir à l’assistant, vérifier l’accord de partage explicite et obtenir une première réponse réelle avec un message fictif. Fermer puis rouvrir l’application pour vérifier la conservation du compte et de l’autorisation. Contrôler aussi le retrait du partage et la conservation du brouillon lorsqu’un envoi est bloqué. Les profils préparés pour les captures ne remplacent pas cette recette.
+
 Pour Microsoft Store, vérifier le package sur Windows, ses protocoles et associations, son profil, le daemon, les fichiers externes et la désinstallation ; exécuter le Windows App Certification Kit avant soumission.
 
 Les preuves de recette doivent identifier le commit, le canal, la version, l’architecture et l’empreinte du paquet testé. Les journaux ne doivent pas contenir de secrets ni de documents réels du restaurant.

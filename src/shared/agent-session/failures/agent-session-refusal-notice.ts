@@ -24,6 +24,7 @@ import {
   type AgentSessionRefusalHolder
 } from './agent-session-refusal-reason-words'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
+import { isAgentSessionAiSharingFailureKind } from './agent-session-failure'
 import { expiredAttachmentsSentence } from './agent-session-attachment-failure-words'
 import { agentSessionExpiredAttachmentNames } from './agent-session-expired-attachments'
 
@@ -155,6 +156,12 @@ function reasonParts(
     return context.retryControl && words.action === 'retry' ? said : [...said, words.step]
   }
   if ('fact' in words) {
+    if (isAgentSessionAiSharingFailureKind(words.fact)) {
+      return [
+        NOT_DONE[write],
+        { failure: { kind: words.fact }, surface: write === 'answer' ? 'answer' : 'row', context }
+      ]
+    }
     if (write === 'answer' && words.fact === 'providerExited') {
       // Name the ended agent and unsent answer, then give the next step.
       return [{ failure: { kind: words.fact }, surface: 'answer', context }]

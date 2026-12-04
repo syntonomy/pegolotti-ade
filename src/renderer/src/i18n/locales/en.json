@@ -1932,7 +1932,7 @@
       "experience": "Pegolotti",
       "chatgpt": {
         "title": "ChatGPT account",
-        "description": "Sign in to use the Pegolotti assistant."
+        "description": "Manage the account used by the Pegolotti assistant. Data sharing permission is managed in the assistant."
       },
       "general": {
         "description": "App version and expert mode."
@@ -20899,6 +20899,9 @@
       },
       "reasoning": "Reasoning",
       "failureWords": {
+        "aiSharingConsentRequired": "AI sharing needs your permission. Review the provider in the sharing panel before sending.",
+        "aiSharingDestinationUnresolved": "The AI provider could not be identified. Check the account and provider in the sharing panel.",
+        "aiSharingRevoked": "AI sharing permission changed or was withdrawn. Review the provider in the sharing panel.",
         "forkOriginalMissing": "{{agent}} could not find this response in the original chat. Open it and fork from there.",
         "forkOriginalUnavailable": "{{agent}} cannot fork this response in the original chat. Open it and fork from there.",
         "forkOriginalMissingNamed": "{{agent}} could not find this response in \"{{detail}}\". Open that chat and fork from there.",
@@ -29577,18 +29580,42 @@
       "description": "AI cleanup uses {{agent}} to correct dictated text before inserting it in Pegolotti.",
       "destination": "The provider configured for {{agent}}. Its identity must be verified and you must authorize this provider before any text is sent."
     },
-    "aiConsent": {
-      "account": "Configure the Codex account",
-      "title": "Sharing with an AI provider",
-      "allowed": "AI sharing enabled for this provider",
-      "blocked": "AI sharing is disabled",
-      "revoke": "Revoke permission",
+    "assistantSetup": {
+      "accountPurpose": "Choose the account used for new assistant sessions.",
+      "defaultAccount": "Default sign-in",
+      "defaultAccountContext": "Default sign-in on {{value0}}.",
+      "chatgptAccount": "ChatGPT account",
+      "selectedAccount": "Account in use",
+      "checking": "Checking assistant…",
+      "retry": "Check again",
+      "account": "Provider account",
+      "accountSaved": "Sign-in saved",
+      "accountMissing": "Sign-in required",
+      "accountUnknown": "Check sign-in",
+      "runtime": "Engine",
+      "runtimeReady": "Available",
+      "runtimeMissing": "Not installed",
+      "runtimeIncompatible": "Update required",
+      "runtimeUnavailable": "Check availability",
+      "share": "Data sharing",
+      "shareChecking": "Checking",
+      "shareBlocked": "Not allowed",
+      "shareAllowed": "Allowed",
+      "shareUnknown": "Check provider",
       "review": "Review permission",
+      "blocked": "Allow sharing before sending a message.",
+      "checkingBlocked": "Wait for the provider check before sending.",
+      "unresolvedBlocked": "Check the provider before sending a message.",
+      "configureAccount": "Manage account",
+      "connectAccount": "Connect an account"
+    },
+    "aiConsent": {
+      "title": "Sharing with an AI provider",
+      "revoke": "Revoke permission",
       "disclosure": "Your messages, instructions, attachments and relevant results from authorized tools may be sent to the provider shown above to generate responses. This can include invoice details, supplier information and files you allow the assistant to access.",
       "scope": "Permission applies to this provider in this profile, including assistant tasks and automations you activate. You can revoke it here. Revocation stops further requests; it does not erase information already received by the provider, whose retention and account terms apply.",
       "remote": "Review the provider and permission on the host running this assistant. This desktop cannot verify that destination.",
       "unresolved": "The assistant’s destination has not been identified. Sending stays blocked until its provider configuration can be verified.",
-      "refresh": "Check provider again",
       "allow": "Allow sharing with this provider",
       "decline": "Keep disabled",
       "privacy": "Privacy policy",
@@ -30344,8 +30371,6 @@
       "eb849b1f67c1": "Increase quantity for {{value0}}",
       "049e5bb0c4a0": "Quantity for {{value0}}",
       "e333cd51b820": "Decrease quantity for {{value0}}",
-      "3513cc9001fb": "Connect my ChatGPT account",
-      "a1ad5be21735": "Connect your ChatGPT account to talk to the assistant.",
       "9ca885831727": "No suggestions for the saved text.",
       "0d994ae72083": "Confirm these rules",
       "d00c31e9f8ce": "Schedule these rules",

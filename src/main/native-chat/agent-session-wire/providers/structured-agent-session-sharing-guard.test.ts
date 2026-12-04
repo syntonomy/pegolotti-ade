@@ -151,8 +151,12 @@ beforeEach(() => {
 
 describe('Pegolotti provider transmission consent', () => {
   it('refuses to acquire a provider before the user authorizes its destination', async () => {
-    const { router } = fixture()
-    await expect(router.acquire(acquire)).rejects.toThrow('pegolotti_ai_sharing_consent_required')
+    const { router, delivered } = fixture()
+    await expect(router.acquire(acquire)).rejects.toMatchObject({
+      code: 'agent_session_operation_invalid',
+      reason: 'aiSharingConsentRequired'
+    })
+    expect(delivered).toEqual([])
   })
 
   it('delivers an explicitly authorized request to the same live destination', async () => {
@@ -174,7 +178,10 @@ describe('Pegolotti provider transmission consent', () => {
       started.resolve()
       await resume.promise
     })
-    const refused = expect(sending).rejects.toThrow('pegolotti_ai_sharing_consent_revoked')
+    const refused = expect(sending).rejects.toMatchObject({
+      code: 'agent_session_operation_invalid',
+      reason: 'aiSharingRevoked'
+    })
     await started.promise
     update({})
     grant('2026-12-03T11:00:00.000Z')
@@ -189,7 +196,10 @@ describe('Pegolotti provider transmission consent', () => {
     grant()
     await router.acquire(acquire)
     changeDestination()
-    await expect(send()).rejects.toThrow('pegolotti_ai_sharing_destination_changed')
+    await expect(send()).rejects.toMatchObject({
+      code: 'agent_session_operation_invalid',
+      reason: 'aiSharingRevoked'
+    })
     expect(delivered).toEqual([])
     await router.closeAll()
   })

@@ -105,7 +105,8 @@ export function NativeChatTranscriptSignInNotice({
   const setup = useNativeChatHostSetupView()
   const agent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
   // A resolved failure is history, and the composer's Sign in already fixes a current one.
-  const plain = setup?.signInInComposer || isNativeChatFailureRowResolved(setup, rowId)
+  const plain =
+    setup?.signInInComposer || setup?.signInInPanel || isNativeChatFailureRowResolved(setup, rowId)
   const view = plain
     ? null
     : nativeChatSignInNoticeView({ kind: 'notSignedIn', agent, account, setup }, t)

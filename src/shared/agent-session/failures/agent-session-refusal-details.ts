@@ -68,6 +68,9 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'goalsUnsupported',
     'providerRejected',
     'providerStartFailed',
+    'aiSharingConsentRequired',
+    'aiSharingDestinationUnresolved',
+    'aiSharingRevoked',
     'savedConversationMissing',
     'notSignedIn',
     /** The agent's CLI is not installed on the host that would run it. */

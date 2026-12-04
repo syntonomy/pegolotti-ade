@@ -15,6 +15,33 @@ import {
 
 export const EMPTY_WSL_DISTROS: string[] = []
 
+export function getCodexAccountLabels(t: Translate = translate) {
+  const pegolotti = typeof window !== 'undefined' && Boolean(window.api?.pegolotti)
+  return {
+    title: pegolotti
+      ? t('pegolotti.assistantSetup.chatgptAccount', 'ChatGPT account')
+      : t('auto.components.settings.AccountsPane.ef91cfa06b', 'Codex'),
+    accounts: pegolotti
+      ? t('pegolotti.assistantSetup.selectedAccount', 'Account in use')
+      : t('auto.components.settings.AccountsPane.bd16d363ed', 'Codex accounts'),
+    purpose: pegolotti
+      ? t(
+          'pegolotti.assistantSetup.accountPurpose',
+          'Choose the account used for new assistant sessions.'
+        )
+      : t(
+          'auto.components.settings.AccountsPane.d0d53b7eb0',
+          'Choose which Codex account is used to check current usage limits.'
+        ),
+    defaultAccount: pegolotti
+      ? t('pegolotti.assistantSetup.defaultAccount', 'Default sign-in')
+      : t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default'),
+    selected: pegolotti
+      ? t('pegolotti.assistantSetup.selectedAccount', 'Account in use')
+      : t('auto.components.settings.AccountsPane.e74831fb6b', 'Active')
+  }
+}
+
 // System default has no saved identity; show live host login or custom-provider detail, falling back when signed out.
 export function getCodexSystemDefaultSubtitle(
   identity: CodexSystemDefaultIdentity | undefined,
@@ -29,6 +56,11 @@ export function getCodexSystemDefaultSubtitle(
       'auto.components.settings.AccountsPane.codexSystemDefaultCustomProvider',
       'Custom provider — no usage tracked.'
     )
+  }
+  if (typeof window !== 'undefined' && window.api?.pegolotti) {
+    return t('pegolotti.assistantSetup.defaultAccountContext', 'Default sign-in on {{value0}}.', {
+      value0: runtimeSentenceLabel
+    })
   }
   return t(
     'auto.components.settings.AccountsPane.fcc4093fc1',

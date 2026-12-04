@@ -94,7 +94,10 @@ export function useNativeChatStructuredPaneNotices({
   })
   const availability = useNativeChatAvailabilityNotice({
     // While Install shows, it already says the agent is missing and offers the one fix.
-    unavailable: installing ? null : controller.unavailable,
+    unavailable:
+      installing || (setup.signInInPanel && controller.unavailable?.reason === 'notSignedIn')
+        ? null
+        : controller.unavailable,
     setup,
     agent: props.agent,
     wslDistro: continuation.view.wslDistro,
@@ -134,7 +137,12 @@ export function useNativeChatStructuredPaneNotices({
     notices.push(hostNotice)
   }
   // One Sign in on screen: while the composer's notice has it, transcript rows only say what wasn't sent.
-  const signInInComposer = notices.some((notice) => notice.signIn !== undefined)
+  const shownNotices = setup.signInInPanel
+    ? notices.map((notice) =>
+        notice.signIn ? { ...notice, signIn: { ...notice.signIn, button: null } } : notice
+      )
+    : notices
+  const signInInComposer = shownNotices.some((notice) => notice.signIn !== undefined)
   const rowSetup = useMemo(() => ({ ...setup, signInInComposer }), [setup, signInInComposer])
-  return { setup: rowSetup, notices }
+  return { setup: rowSetup, notices: shownNotices }
 }

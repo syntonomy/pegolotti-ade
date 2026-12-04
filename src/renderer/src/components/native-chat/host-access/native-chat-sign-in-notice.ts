@@ -94,8 +94,8 @@ export function nativeChatSignInNoticeView(
     button: {
       label: signIn.signingIn
         ? t('components.native-chat.claudeSignIn.signingIn', 'Signing in…')
-        : t('components.native-chat.signInNotice.signIn', 'Sign in'),
-      description: signInDescription(entry, signIn, t),
+        : (signIn.label ?? t('components.native-chat.signInNotice.signIn', 'Sign in')),
+      description: signIn.description ?? signInDescription(entry, signIn, t),
       busy: signIn.signingIn,
       onClick: signIn.signIn
     },

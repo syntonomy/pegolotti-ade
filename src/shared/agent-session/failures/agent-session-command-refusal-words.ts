@@ -29,6 +29,9 @@ const WAIT_THEN_RUN_AGAIN =
     ])
 
 const WORDS_BY_REASON: Partial<Record<string, ReasonWords>> = {
+  aiSharingConsentRequired: (say) => say('aiSharingConsentRequired'),
+  aiSharingDestinationUnresolved: (say) => say('aiSharingDestinationUnresolved'),
+  aiSharingRevoked: (say) => say('aiSharingRevoked'),
   backgroundTasksRunning: WAIT_THEN_RUN_AGAIN('backgroundTasksRunning', 'waitForBackgroundTasks'),
   handoffInFlight: WAIT_THEN_RUN_AGAIN('agentStarting', 'waitForStart'),
   turnActive: STILL_WORKING,

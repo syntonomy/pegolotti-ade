@@ -291,6 +291,11 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "breadcrumb": {
+      "settings": "Paramètres",
+      "label": "Fil d’Ariane des paramètres",
+      "close": "Fermer les paramètres"
+    },
     "general": {
       "about": {
         "title": "À propos"
@@ -308,7 +313,7 @@
       },
       "chatgpt": {
         "title": "Compte ChatGPT",
-        "description": "Connectez-vous pour utiliser l’assistant Pegolotti."
+        "description": "Gérez le compte utilisé par l’assistant Pegolotti. L’autorisation de partager des données se règle dans l’assistant."
       },
       "diagnostics": {
         "title": "Diagnostics",
@@ -19226,6 +19231,9 @@
         "orcaSessionIdTooltip": "L'ID qu'Orca attribue à ce chat, distinct de l'ID de session propre à la CLI de l'agent. Les agents l'utilisent pour se désigner entre eux via Orca."
       },
       "failureWords": {
+        "aiSharingConsentRequired": "Le partage avec ce fournisseur nécessite votre autorisation. Examinez l’autorisation de partage avant d’envoyer votre message.",
+        "aiSharingDestinationUnresolved": "Le fournisseur d’IA n’a pas pu être identifié. Vérifiez le compte et le fournisseur dans le panneau de partage.",
+        "aiSharingRevoked": "L’autorisation de partage avec l’IA a changé ou a été retirée. Examinez l’autorisation de partage.",
         "theAgent": "L'agent",
         "providerStartFailed": "{{agent}} s'est arrêté avant d'avoir fini de démarrer.",
         "savedConversationMissing": "{{agent}} n’a pas trouvé la conversation enregistrée de ce chat.",
@@ -20320,7 +20328,17 @@
         "many_many": "{{count}} pull requests créées"
       },
       "splitRight": "Diviser à droite",
-      "splitDown": "Diviser vers le bas"
+      "splitDown": "Diviser vers le bas",
+      "signInNotice": {
+        "signedIn": "Connexion établie. Renvoyez votre message.",
+        "notSent": "Message non envoyé : {{agent}} n’est pas connecté.",
+        "notSignedIn": "{{agent}} n’est pas connecté.",
+        "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
+        "signIn": "Se connecter",
+        "signsInClaudeAccount": "Connecte ce compte Claude",
+        "runsCommand": "Exécute {{command}} dans un terminal",
+        "thenSlashCommand": "Connectez-vous, puis saisissez {{slashCommand}}."
+      }
     },
     "tab": {
       "bar": {
@@ -22235,6 +22253,16 @@
     "addTypedPathCode": "Ajouter <path/>"
   },
   "accounts": {
+    "rename": {
+      "action": "Renommer",
+      "title": "Renommer le compte",
+      "description": "Seul le nom affiché change. Laissez ce champ vide pour afficher {{email}}.",
+      "label": "Nom affiché",
+      "reset": "Rétablir le nom par défaut",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "unsupportedHost": "Mettez à jour Pegolotti sur {{host}} pour y modifier ce réglage."
+    },
     "wslAccountNotApplied": {
       "title": "Sélection de compte non appliquée dans {{distro}}",
       "description": "Les agents y utilisent les comptes Claude et Codex par défaut de la distribution jusqu'à la mise à jour d'Orca dans WSL."
@@ -24429,18 +24457,42 @@
       "description": "Le nettoyage par IA utilise {{agent}} pour corriger le texte dicté avant son insertion dans Pegolotti.",
       "destination": "Le fournisseur configuré pour {{agent}}. Son identité doit être vérifiée et votre autorisation pour ce fournisseur reste requise avant tout envoi."
     },
-    "aiConsent": {
-      "account": "Configurer le compte Codex",
-      "title": "Partage avec un fournisseur d’IA",
-      "allowed": "Partage IA autorisé pour ce fournisseur",
-      "blocked": "Le partage avec l’IA est désactivé",
-      "revoke": "Retirer l’autorisation",
+    "assistantSetup": {
+      "accountPurpose": "Choisissez le compte utilisé pour les nouveaux lancements de l’assistant.",
+      "defaultAccount": "Connexion par défaut",
+      "defaultAccountContext": "Connexion par défaut sur {{value0}}.",
+      "chatgptAccount": "Compte ChatGPT",
+      "selectedAccount": "Compte utilisé",
+      "checking": "Vérification de l’assistant…",
+      "retry": "Revérifier",
+      "account": "Compte du fournisseur",
+      "accountSaved": "Connexion enregistrée",
+      "accountMissing": "Connexion requise",
+      "accountUnknown": "Connexion à vérifier",
+      "runtime": "Moteur",
+      "runtimeReady": "Disponible",
+      "runtimeMissing": "Non installé",
+      "runtimeIncompatible": "Mise à jour requise",
+      "runtimeUnavailable": "Disponibilité à vérifier",
+      "share": "Partage des données",
+      "shareChecking": "Vérification en cours",
+      "shareBlocked": "Non autorisé",
+      "shareAllowed": "Autorisé",
+      "shareUnknown": "Fournisseur à vérifier",
       "review": "Examiner l’autorisation",
+      "blocked": "Autorisez le partage avant d’envoyer un message.",
+      "checkingBlocked": "Attendez la vérification du fournisseur avant d’envoyer.",
+      "unresolvedBlocked": "Vérifiez le fournisseur avant d’envoyer un message.",
+      "configureAccount": "Gérer le compte",
+      "connectAccount": "Connecter un compte"
+    },
+    "aiConsent": {
+      "title": "Partage avec un fournisseur d’IA",
+      "revoke": "Retirer l’autorisation",
       "disclosure": "Vos messages, consignes, pièces jointes et résultats utiles des outils autorisés peuvent être transmis au fournisseur affiché ci-dessus pour produire les réponses. Cela peut inclure les informations de factures, de fournisseurs et les fichiers auxquels vous donnez accès à l’assistant.",
       "scope": "L’autorisation concerne ce fournisseur dans ce profil, y compris les tâches des assistants et les automatisations que vous activez. Vous pouvez la retirer ici. Le retrait arrête les prochaines demandes ; il n’efface pas les informations déjà reçues par le fournisseur, qui applique ses règles de conservation et les conditions de votre compte.",
       "remote": "Vérifiez le fournisseur et l’autorisation sur l’hôte qui exécute cet assistant. Ce bureau ne peut pas vérifier ce destinataire.",
       "unresolved": "Le destinataire de cet assistant n’a pas été identifié. Les envois restent bloqués tant que sa configuration fournisseur ne peut pas être vérifiée.",
-      "refresh": "Revérifier le fournisseur",
       "allow": "Autoriser le partage avec ce fournisseur",
       "decline": "Garder désactivé",
       "privacy": "Politique de confidentialité",
@@ -25194,8 +25246,6 @@
       "eb849b1f67c1": "Augmenter la quantité pour {{value0}}",
       "049e5bb0c4a0": "Quantité pour {{value0}}",
       "e333cd51b820": "Diminuer la quantité pour {{value0}}",
-      "3513cc9001fb": "Connecter mon compte ChatGPT",
-      "a1ad5be21735": "Connectez votre compte ChatGPT pour discuter avec l’assistant.",
       "9ca885831727": "Aucune proposition pour le texte enregistré.",
       "0d994ae72083": "Confirmer ces règles",
       "d00c31e9f8ce": "Programmer ces règles",

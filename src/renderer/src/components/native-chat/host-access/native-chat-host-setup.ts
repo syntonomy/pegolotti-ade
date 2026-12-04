@@ -26,6 +26,7 @@ import {
 } from './native-chat-host-command-terminal'
 import type { AgentCliUpdateView } from '@/components/agent-cli-update/use-agent-cli-update'
 import { useNativeChatCliUpdate } from './native-chat-cli-update'
+import { usePegolottiCodexAccountSetup } from '@/components/pegolotti/pegolotti-codex-account-setup'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
@@ -65,6 +66,8 @@ export type NativeChatSignIn = {
   signedIn?: boolean
   signIn: () => void
   loginCommand?: string
+  label?: string
+  description?: string
 }
 
 type NativeChatInstall = {
@@ -85,6 +88,7 @@ export type NativeChatHostSetup = {
   unresolvedFailureRows?: ReadonlySet<string>
   /** The composer's notice shows Sign in, so transcript rows only say what wasn't sent. */
   signInInComposer?: boolean
+  signInInPanel?: boolean
 }
 
 export const NativeChatHostSetupContext = createContext<NativeChatHostSetup | null>(null)
@@ -104,7 +108,7 @@ export function nativeChatSetupAction(
     return {
       label: signIn.signingIn
         ? t('components.native-chat.claudeSignIn.signingIn', 'Signing in…')
-        : t('accounts.claude.signIn', 'Sign in'),
+        : (signIn.label ?? t('accounts.claude.signIn', 'Sign in')),
       primary: true,
       disabled: signIn.signingIn,
       onClick: signIn.signIn
@@ -163,6 +167,7 @@ function useManagedClaudeSignIn(
 
 type NativeChatHostSetupInput = {
   agent: string
+  sessionId: string
   target: RuntimeClientTarget
   worktreeId: string | null
   groupId?: string
@@ -303,7 +308,9 @@ function useNativeChatInstall(
 export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeChatHostSetup {
   // One terminal for both, so a double press across them can't open two.
   const terminal = useNativeChatHostCommandTerminal(input)
-  const signIn = useNativeChatSignIn(input, terminal)
+  const defaultSignIn = useNativeChatSignIn(input, terminal)
+  const pegolotti = usePegolottiCodexAccountSetup(input, defaultSignIn)
+  const signIn = pegolotti.signIn ?? defaultSignIn
   const install = useNativeChatInstall(input, terminal)
   const update = useNativeChatCliUpdate(input.target, input.agent, input.onRechecked)
   const { target, journalItems } = input
@@ -317,11 +324,12 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   return useMemo(
     () => ({
       signIn,
+      signInInPanel: pegolotti.inPanel,
       install,
       update,
       host: target,
       unresolvedFailureRows
     }),
-    [signIn, install, update, target, unresolvedFailureRows]
+    [signIn, pegolotti.inPanel, install, update, target, unresolvedFailureRows]
   )
 }

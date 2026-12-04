@@ -67,7 +67,10 @@ export function buildCapabilitySettingsSections(
         ? t('settings.pegolotti.chatgpt.title', 'ChatGPT account')
         : t('auto.hooks.useSettingsNavigationMetadata.f70ac54d38', 'AI Provider Accounts'),
       description: pegolottiGuided
-        ? t('settings.pegolotti.chatgpt.description', 'Sign in to use the Pegolotti assistant.')
+        ? t(
+            'settings.pegolotti.chatgpt.description',
+            'Manage the account used by the Pegolotti assistant. Data sharing permission is managed in the assistant.'
+          )
         : t(
             'auto.hooks.useSettingsNavigationMetadata.b1c2f8b0ac',
             'Optional account switching and usage setup for Claude, Codex, Gemini, OpenCode Go, MiniMax, and Grok.'

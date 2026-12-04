@@ -12,6 +12,7 @@ import { PegolottiAssistantWorkspaceContext } from '@/components/pegolotti/pegol
 import { useBotForWorkspace } from '../../bots/bot-workspace'
 import { PegolottiAiSharingPanel } from '@/components/pegolotti/PegolottiAiSharingPanel'
 import { useAppStore } from '@/store'
+import { PegolottiAssistantStatusProvider } from '@/components/pegolotti/pegolotti-assistant-status-context'
 
 export function TerminalSurface({
   controller,
@@ -31,41 +32,45 @@ export function TerminalSurface({
   const guidedConversation = isPegolotti && pegolottiConversation
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!renderedActiveWorktreeId)
   return (
-    <div
-      // The workbench already removes hidden content from flow; only keep this ancestor paintable.
-      className={`relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-        renderedActiveWorktreeId
-          ? ''
-          : retainBrowserGuestPaint
-            ? ' opacity-0 pointer-events-none'
-            : ' hidden'
-      }`}
-      data-rendered-active-worktree-id={renderedActiveWorktreeId ?? undefined}
+    <PegolottiAssistantStatusProvider
+      bot={assistant}
+      profileId={isPegolotti ? profileId : null}
+      workspaceId={renderedActiveWorktreeId ?? undefined}
     >
-      <EditorAutosaveController />
-      {!guidedConversation && <TerminalTitlebarTabs controller={controller} />}
-      {isPegolotti && !guidedConversation && renderedActiveWorktreeId && (
-        <PegolottiAiSharingPanel
-          key={JSON.stringify([profileId, renderedActiveWorktreeId])}
-          profileId={profileId}
-          workspaceId={renderedActiveWorktreeId}
-          showReport
-        />
-      )}
-      <PegolottiAssistantWorkspaceContext.Provider
-        value={guidedConversation ? renderedActiveWorktreeId : null}
+      <div
+        // The workbench already removes hidden content from flow; only keep this ancestor paintable.
+        className={`relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
+          renderedActiveWorktreeId
+            ? ''
+            : retainBrowserGuestPaint
+              ? ' opacity-0 pointer-events-none'
+              : ' hidden'
+        }`}
+        data-rendered-active-worktree-id={renderedActiveWorktreeId ?? undefined}
       >
-        <PegolottiAssistantWorkspace
-          bot={assistant}
-          expertMode={expertMode}
-          onClosePanel={onClosePegolottiPanel}
+        <EditorAutosaveController />
+        {!guidedConversation && <TerminalTitlebarTabs controller={controller} />}
+        {isPegolotti && !guidedConversation && renderedActiveWorktreeId && (
+          <PegolottiAiSharingPanel
+            key={JSON.stringify([profileId, renderedActiveWorktreeId])}
+            showReport
+          />
+        )}
+        <PegolottiAssistantWorkspaceContext.Provider
+          value={guidedConversation ? renderedActiveWorktreeId : null}
         >
-          <TerminalSplitWorkspaceSurfaces controller={controller} />
-          <TerminalLegacyWorkspaceSurface controller={controller} />
-          <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
-        </PegolottiAssistantWorkspace>
-      </PegolottiAssistantWorkspaceContext.Provider>
-      <TerminalWorkspaceDialogs controller={controller} />
-    </div>
+          <PegolottiAssistantWorkspace
+            bot={assistant}
+            expertMode={expertMode}
+            onClosePanel={onClosePegolottiPanel}
+          >
+            <TerminalSplitWorkspaceSurfaces controller={controller} />
+            <TerminalLegacyWorkspaceSurface controller={controller} />
+            <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+          </PegolottiAssistantWorkspace>
+        </PegolottiAssistantWorkspaceContext.Provider>
+        <TerminalWorkspaceDialogs controller={controller} />
+      </div>
+    </PegolottiAssistantStatusProvider>
   )
 }

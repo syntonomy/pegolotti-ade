@@ -6,6 +6,18 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
 
 export const START_FAILURE_PIECES = {
+  aiSharingConsentRequired: () =>
+    translate(
+      'components.native-chat.failureWords.aiSharingConsentRequired',
+      COPY.aiSharingConsentRequired
+    ),
+  aiSharingDestinationUnresolved: () =>
+    translate(
+      'components.native-chat.failureWords.aiSharingDestinationUnresolved',
+      COPY.aiSharingDestinationUnresolved
+    ),
+  aiSharingRevoked: () =>
+    translate('components.native-chat.failureWords.aiSharingRevoked', COPY.aiSharingRevoked),
   savedConversationMissing: (values) =>
     translate(
       'components.native-chat.failureWords.savedConversationMissing',

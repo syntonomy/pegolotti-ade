@@ -69,7 +69,10 @@ export function renderAccountsSettingsSection(
       }
       description={
         model.pegolottiGuided
-          ? t('settings.pegolotti.chatgpt.description', 'Sign in to use the Pegolotti assistant.')
+          ? t(
+              'settings.pegolotti.chatgpt.description',
+              'Manage the account used by the Pegolotti assistant. Data sharing permission is managed in the assistant.'
+            )
           : t(
               'settings.pegolotti.accounts.description',
               'Pegolotti can use your existing provider sign-ins or switch between accounts you add.'

@@ -40,6 +40,12 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sendAgainToTryOnceMore: 'Send your message again to try once more.',
   couldNotStart: "{{agent}} couldn't start.",
   couldNotRestart: "{{agent}} couldn't restart.",
+  aiSharingConsentRequired:
+    'AI sharing needs your permission. Review the provider in the sharing panel before sending.',
+  aiSharingDestinationUnresolved:
+    'The AI provider could not be identified. Check the account and provider in the sharing panel.',
+  aiSharingRevoked:
+    'AI sharing permission changed or was withdrawn. Review the provider in the sharing panel.',
   cliTooOld:
     'Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.',
   startTimedOut: '{{agent}} took too long to start (no response to {{method}} after {{seconds}}s).',

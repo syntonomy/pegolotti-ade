@@ -9,7 +9,10 @@ import { OpenAIIcon } from '../../../status-bar/accounts/provider-icons'
 import { CodexLoginLinkNotice } from './CodexLoginLinkNotice'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { ACCOUNTS_SECTION_IDS, getAccountsCodexSearchEntries } from '../accounts-search'
-import { getCodexSystemDefaultSubtitle } from '../scope/accounts-pane-runtime'
+import {
+  getCodexAccountLabels,
+  getCodexSystemDefaultSubtitle
+} from '../scope/accounts-pane-runtime'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
 import { signInCodexAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
@@ -20,12 +23,15 @@ import {
   trackAccountAddition
 } from '../sign-in/account-add-cancel-target'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { CodexAccountSignInDescription } from './CodexAccountSignInDescription'
 
 export function renderCodexAccountsSection(
   model: AccountsPaneSectionModel,
   t: Translate = translate,
   intlLocale?: string
 ): React.JSX.Element {
+  const pegolotti = Boolean(window.api?.pegolotti)
+  const labels = getCodexAccountLabels(t)
   const {
     accountRuntime,
     accountRuntimeSentenceLabel,
@@ -52,38 +58,22 @@ export function renderCodexAccountsSection(
         title={
           <span className="flex items-center gap-2">
             <OpenAIIcon size={16} />
-            {t('auto.components.settings.AccountsPane.ef91cfa06b', 'Codex')}
+            {labels.title}
           </span>
         }
         description={
-          <>
-            <span className="block">
-              {t(
-                'auto.components.settings.AccountsPane.cedfab35ab',
-                'You can use your current Codex login or add accounts to switch between them.'
-              )}
-            </span>
-            <span className="block">
-              {isRemoteAccountScope
-                ? t(
-                    'auto.components.settings.AccountsPane.remoteScopeAuthContext',
-                    'Each account keeps its own sign-in context on {{value0}}.',
-                    { value0: accountRuntimeSentenceLabel }
-                  )
-                : t(
-                    'auto.components.settings.AccountsPane.340d6f7a85',
-                    'Each account has a separate sign-in stored on this device.'
-                  )}
-            </span>
-          </>
+          pegolotti ? undefined : (
+            <CodexAccountSignInDescription
+              remote={isRemoteAccountScope}
+              runtimeLabel={accountRuntimeSentenceLabel}
+              t={t}
+            />
+          )
         }
       >
         <SearchableSetting
-          title={t('auto.components.settings.AccountsPane.bd16d363ed', 'Codex accounts')}
-          description={t(
-            'auto.components.settings.AccountsPane.d0d53b7eb0',
-            'Choose which Codex account is used to check current usage limits.'
-          )}
+          title={labels.accounts}
+          description={labels.purpose}
           // Index every nested Codex control here so searches cannot render a matching header with an empty body.
           keywords={getAccountsCodexSearchEntries().flatMap((entry) => [
             entry.title,
@@ -244,15 +234,13 @@ export function renderCodexAccountsSection(
             >
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-sm font-medium">
-                    {t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')}
-                  </span>
+                  <span className="truncate text-sm font-medium">{labels.defaultAccount}</span>
                   {systemCodexActive ? (
                     <Badge
                       variant="outline"
                       className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/80"
                     >
-                      {t('auto.components.settings.AccountsPane.e74831fb6b', 'Active')}
+                      {labels.selected}
                     </Badge>
                   ) : null}
                   {systemCodexNeedsSignIn ? (

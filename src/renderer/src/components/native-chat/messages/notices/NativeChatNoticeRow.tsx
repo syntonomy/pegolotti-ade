@@ -58,7 +58,10 @@ import {
   sayAgentSessionFailureEnglish
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
-import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
+import {
+  agentSessionFailureSentenceSurface,
+  sayAgentSessionFailureTranslated
+} from './agent-session-failure-words-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
 
@@ -267,6 +270,9 @@ export function NativeChatNoticeRow({
     [
       'startFailed',
       'notSignedIn',
+      'aiSharingConsentRequired',
+      'aiSharingDestinationUnresolved',
+      'aiSharingRevoked',
       'savedConversationMissing',
       'pluginInputRequired',
       'modelUnavailable',
@@ -274,22 +280,16 @@ export function NativeChatNoticeRow({
       'providerSafetyStopped',
       'providerResponseFailed'
     ].includes(failure.kind)
-      ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-        )
+      ? agentSessionFailureSentenceSurface(failure, block.text, agentName)
       : undefined
   // The host can't tell it's a WSL host; name the distro only over its plain not-installed words.
   const wslMissingSurface =
     failure?.kind === 'cliMissing' && wslDistro
-      ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-        )
+      ? agentSessionFailureSentenceSurface(failure, block.text, agentName)
       : undefined
   // The host calls itself this computer; a too-old CLI's words name the host as this reader does.
   const cliTooOldSurface = cliTooOld
-    ? (['row', 'rejection'] as const).find(
-        (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-      )
+    ? agentSessionFailureSentenceSurface(failure, block.text, agentName)
     : undefined
   const text = named
     ? nativeChatOrcaStopRowText(
