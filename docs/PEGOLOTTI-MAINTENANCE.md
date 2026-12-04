@@ -49,10 +49,11 @@ pnpm check:changed --base=origin/main --maxWorkers=2
 
 Le dernier contrôle doit suivre la dernière modification ou le dernier rebase, immédiatement avant chaque push. Si la sélection des tests liés s’étend à une grande partie du dépôt amont, exécuter des suites pertinentes explicitement et consigner cette limite. Les tests de données utilisent le vrai stockage ; un contrat dédié lance également le vrai worker natif et vérifie la persistance ainsi que les révocations.
 
-Les tests de compatibilité interversions hérités d’Orca utilisent aussi le commit amont `3727100cc9dbcea6201f8a3e506676a3c4b53b18`. Un nouveau clone Pegolotti ne l’obtient pas avec l’historique de `origin`. Avant ces tests, récupérer explicitement cette référence depuis sa source officielle, sans ajouter de remote ni de tags :
+Les tests de compatibilité interversions hérités d’Orca utilisent le commit amont `3727100cc9dbcea6201f8a3e506676a3c4b53b18` et le tag `v1.4.224`. Un nouveau clone Pegolotti ne les obtient pas avec l’historique de `origin`. Avant ces tests, récupérer explicitement ces références depuis leur source officielle, sans ajouter de remote :
 
 ```sh
 git fetch --no-tags --no-write-fetch-head https://github.com/stablyai/orca.git 3727100cc9dbcea6201f8a3e506676a3c4b53b18
+git fetch --no-tags --no-write-fetch-head https://github.com/stablyai/orca.git refs/tags/v1.4.224:refs/tags/v1.4.224
 ```
 
 Cette étape reste manuelle ; signaler un échec d’accès sans ignorer les tests.

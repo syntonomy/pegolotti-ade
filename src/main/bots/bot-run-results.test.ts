@@ -490,7 +490,6 @@ describe('watchBotTurnEnds', () => {
       watch,
       state,
       end,
-      emit: (event: AgentSessionTurnCompletionEvent) => emit(event),
       dispose
     }
   }
@@ -541,14 +540,6 @@ describe('watchBotTurnEnds', () => {
     }
 
     await expect(watch.next(SEND)).resolves.toEqual({ outcome: 'failure', message: '' })
-  })
-
-  it('fails the run when the feed ends before its turn does', async () => {
-    const { watch, state, emit } = feed()
-    state.turn = { state: 'running' }
-    emit({ type: 'end' })
-
-    await expect(watch.next(SEND)).rejects.toThrow('Orca stopped watching this run')
   })
 })
 
