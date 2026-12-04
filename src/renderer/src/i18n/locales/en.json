@@ -29773,6 +29773,7 @@
         }
       },
       "connectorNative": {
+        "requestUnavailable": "Connector Agent preparation is unavailable. No supplier addition has been confirmed.",
         "deliveryDescription": "Deliver this task’s connector JSON after observing the portal. Use the contract without login credentials, cookies or tokens. ADE runs the fixture recipe and stores the accepted delivery immutably. No file, shell command or Git commit is needed. After acceptance, report with worker_done. Activation requires successful task completion and all activation checks.",
         "contractDescription": "Read the JSON schema and fictional examples for this connector task. Adapt routes and capabilities to portal observations, then deliver the JSON with livrer_manifeste_connecteur."
       },

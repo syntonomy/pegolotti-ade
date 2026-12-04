@@ -24650,6 +24650,7 @@
         }
       },
       "connectorNative": {
+        "requestUnavailable": "La préparation de l’Agent Connecteurs est indisponible. Aucun fournisseur ajouté n’est confirmé.",
         "deliveryDescription": "Livre le manifeste JSON du connecteur de cette tâche après observation du portail. Utilise le contrat sans identifiant de connexion, cookie ni jeton. ADE exécute la recette fictive et conserve la livraison acceptée de façon immuable. Aucun fichier, commande shell ou commit Git n’est requis. Après acceptation, rends le résultat avec worker_done. L’activation exige la clôture réussie de la tâche et tous les contrôles d’activation.",
         "contractDescription": "Consulte le schéma JSON et les exemples fictifs du manifeste pour cette tâche de connecteur. Adapte les routes et capacités aux observations du portail, puis livre le JSON avec livrer_manifeste_connecteur."
       },

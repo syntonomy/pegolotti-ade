@@ -162,4 +162,4 @@ it('keeps the same native connector task ready for portal login after reopening 
       await rm(profile, { recursive: true, force: true })
     }
   }
-}, 60_000)
+})

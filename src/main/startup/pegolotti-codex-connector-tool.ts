@@ -83,8 +83,10 @@ export function pegolottiCodexConnectorTool(
                     error instanceof PegolottiConnectorPreparationError ? error.stage : 'request',
                   ...(error instanceof PegolottiConnectorPreparationError &&
                     error.code && { systemCode: error.code }),
-                  message:
-                    'La préparation de l’Agent Connecteurs est indisponible. Aucun fournisseur ajouté n’est confirmé.'
+                  message: translateMain(
+                    'pegolotti.startup.connectorNative.requestUnavailable',
+                    'Connector Agent preparation is unavailable. No supplier addition has been confirmed.'
+                  )
                 })
               : stale
           )

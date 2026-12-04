@@ -133,4 +133,4 @@ it('activates a native JSON delivery after its own successful worker report with
     db.close()
     await rm(root, { recursive: true, force: true })
   }
-}, 60_000)
+})
