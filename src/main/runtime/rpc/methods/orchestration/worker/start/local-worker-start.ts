@@ -61,6 +61,7 @@ export async function startLocalWorker(args: {
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp
   structuredPermissionMode?: AgentChatPermissionChoice
+  nativeTools?: boolean
 }): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation } = args
   const recordStart = prepareWorkerStartCard(runtime, callerSession)
@@ -262,6 +263,7 @@ export async function startLocalWorker(args: {
       terminalHandle,
       coordinatorHandle: params.from,
       devMode: params.devMode,
+      nativeTools: args.nativeTools,
       requestId: orchestrationMutation?.requestId ?? started.dispatch.id,
       agent: agent ?? null,
       launchedAgent: external || workerChat ? null : (agent ?? null),

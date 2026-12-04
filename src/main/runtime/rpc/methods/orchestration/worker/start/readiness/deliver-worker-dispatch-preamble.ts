@@ -21,6 +21,7 @@ import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/
 import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
+import { pegolottiNativeBotSession } from '../../../../../../../bots/pegolotti-native-tools'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
@@ -39,6 +40,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   taskSpec: string
   coordinatorHandle: string
   devMode: boolean | undefined
+  nativeTools?: boolean
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
@@ -53,6 +55,10 @@ export async function deliverWorkerDispatchPreamble(args: {
   const chat = structuredSession
     ? null
     : chatAssigneeOf(resolveDispatchAssigneeParty(terminalHandle, args.db))
+  const nativeTools =
+    Boolean(structuredSession || chat) &&
+    (args.nativeTools === true ||
+      pegolottiNativeBotSession(runtime, structuredSession?.identity.sessionId ?? chat))
   const preamble = buildDispatchPreamble({
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
@@ -69,7 +75,10 @@ export async function deliverWorkerDispatchPreamble(args: {
           ? formatOrcaSessionAddress(chat)
           : terminalHandle,
     devMode: args.devMode,
-    cliCommand: runtime.getTerminalOrchestrationCliCommand(terminalHandle),
+    nativeTools,
+    cliCommand: nativeTools
+      ? undefined
+      : runtime.getTerminalOrchestrationCliCommand(terminalHandle),
     unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {

@@ -1,3 +1,4 @@
+import type { PegolottiAssistantInstructionsReader } from './pegolotti-assistant-instructions'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -78,7 +79,7 @@ export function registerPegolottiTreasuryTools(
         }
         if (evidence?.kind === 'saved-quote') {
           const quote = (await service.basketDraft.carts.read())?.result
-          if (quote && quote.lines.every(({ supplierId }) => canReadSupplier(supplierId))) {
+          if (quote?.lines.every(({ supplierId }) => canReadSupplier(supplierId))) {
             return evidence
           }
           return { status: 'supplier-access-required' as const }
@@ -163,11 +164,17 @@ export function servePegolottiTreasuryTools(
   res: ServerResponse,
   getService: () => PegolottiService,
   canReadSupplier: (supplierId: PegolottiLiveSupplierId) => boolean,
-  profileId: string
+  profileId: string,
+  readInstructions?: PegolottiAssistantInstructionsReader
 ): Promise<void> {
-  return servePegolottiMcpHttp(req, res, () => {
-    const server = new McpServer({ name: PEGOLOTTI_MCP_NAME, version: '1.1.0' })
-    registerPegolottiTreasuryTools(server, getService, canReadSupplier, profileId)
-    return server
-  })
+  return servePegolottiMcpHttp(
+    req,
+    res,
+    () => {
+      const server = new McpServer({ name: PEGOLOTTI_MCP_NAME, version: '1.1.0' })
+      registerPegolottiTreasuryTools(server, getService, canReadSupplier, profileId)
+      return server
+    },
+    readInstructions
+  )
 }

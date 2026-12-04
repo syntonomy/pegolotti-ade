@@ -23,6 +23,7 @@ import {
 } from '../chat-assignee-admission'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
+import { pegolottiNativeBotSession } from '../../../../../bots/pegolotti-native-tools'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
@@ -48,6 +49,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       if (chatAssignee) {
         await admitChatAssignee(runtime, chatAssignee, db)
       }
+      const nativeTools = pegolottiNativeBotSession(runtime, chatAssignee)
 
       // Dry-run previews without state changes; skip readiness and use a placeholder Dispatch id.
       if (params.dryRun) {
@@ -57,6 +59,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           maxDepth
         )
         const preamble = buildDispatchPreamble({
+          nativeTools,
           taskId: task.id,
           dispatchId: 'ctx_dryrun',
           canDispatchSubWorkers: previewDepth < maxDepth,
@@ -64,7 +67,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
           workerHandle: assignee ? orcaSessionIdOrHandle(assignee, db) : 'worker',
           devMode: params.devMode,
-          ...(assignee ? { cliCommand: runtime.getTerminalOrchestrationCliCommand(assignee) } : {})
+          ...(assignee && !nativeTools
+            ? { cliCommand: runtime.getTerminalOrchestrationCliCommand(assignee) }
+            : {})
         })
         return { dispatch: null, injected: false, dryRun: true, preamble }
       }
@@ -149,6 +154,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
 
       // Build after ctx so worker_done carries this Dispatch's real id.
       const preamble = buildDispatchPreamble({
+        nativeTools,
         taskId: task.id,
         dispatchId: ctx.id,
         canDispatchSubWorkers: ctx.depth < runtime.getNestedWorkerMaxDepth(),
@@ -156,7 +162,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: orcaSessionIdOrHandle(to, db),
         devMode: params.devMode,
-        cliCommand: runtime.getTerminalOrchestrationCliCommand(to)
+        cliCommand: nativeTools ? undefined : runtime.getTerminalOrchestrationCliCommand(to)
       })
 
       let injected = false
@@ -226,7 +232,12 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           throw new Error(`Task not found: ${params.task}`)
         }
         const workerHandle = ctx?.assignee_handle ?? 'worker'
+        const nativeTools = pegolottiNativeBotSession(
+          runtime,
+          ctx ? chatAssigneeOf(resolveDispatchAssigneeParty(workerHandle, db)) : null
+        )
         const preamble = buildDispatchPreamble({
+          nativeTools,
           taskId: task.id,
           // Use the real Dispatch id for matching previews; use a placeholder before dispatch.
           dispatchId: ctx?.id ?? 'ctx_preview',
@@ -235,7 +246,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
           workerHandle: orcaSessionIdOrHandle(workerHandle, db),
           devMode: params.devMode,
-          ...(ctx ? { cliCommand: runtime.getTerminalOrchestrationCliCommand(workerHandle) } : {})
+          ...(ctx && !nativeTools
+            ? { cliCommand: runtime.getTerminalOrchestrationCliCommand(workerHandle) }
+            : {})
         })
         return { dispatch: ctx ?? null, preamble }
       }

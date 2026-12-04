@@ -2,6 +2,7 @@ import type { OrchestrationCliCommand } from './orchestration-cli-command'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { PEGOLOTTI_NATIVE_ORCHESTRATION_GUIDANCE } from '../../../../../shared/orchestration/pegolotti-native-orchestration-guidance'
 
 export type PreambleParams = {
   taskId: string
@@ -30,6 +31,7 @@ export type PreambleParams = {
   subWorkersInOwnRun?: boolean
   // Mail already in the Dispatch's mailbox, which no wake will announce.
   unreadMail?: boolean
+  nativeTools?: boolean
 }
 
 /** A session address names a chat worker; any other handle is a terminal. */
@@ -87,6 +89,17 @@ can be passed as --body-file $report. Do not wrap the call in another shell.`
 
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
+  if (params.nativeTools && isSessionHandle(params.workerHandle)) {
+    return `Tu es un spécialiste Pegolotti chargé de cette tâche dans une conversation native.
+${dispatchIdentityLines(params)}
+
+${PEGOLOTTI_NATIVE_ORCHESTRATION_GUIDANCE}
+
+Réalise uniquement cette tâche. Ne lance pas d’autres workers sauf demande explicite et outil natif disponible. Si une information indispensable manque, indique-la dans ton rapport sans inventer le résultat. Les messages de coordination arrivent dans cette conversation ; aucune vérification de boîte aux lettres par CLI n’est requise.
+
+=== TASK ===
+${params.taskSpec}`
+  }
   // Dev agents must reach the dev socket through orca-dev.
   const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
   const chat = isSessionHandle(params.workerHandle)

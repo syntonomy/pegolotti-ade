@@ -317,7 +317,7 @@ async function buildArtifacts(repoRoot = REPO_ROOT) {
 
   return [
     {
-      path: path.join(repoRoot, 'src', 'cli', 'skills', 'bundled-skill-guides.ts'),
+      path: path.join(repoRoot, 'src', 'shared', 'skills', 'bundled', 'bundled-skill-guides.ts'),
       content: serializeEmbeddedModule(guides)
     },
     ...projections

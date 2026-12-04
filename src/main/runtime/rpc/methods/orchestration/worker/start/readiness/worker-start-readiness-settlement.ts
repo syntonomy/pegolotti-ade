@@ -34,6 +34,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   terminalHandle: string
   coordinatorHandle: string
   devMode: boolean | undefined
+  nativeTools?: boolean
   requestId: string
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
@@ -66,6 +67,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     taskSpec: task.spec,
     coordinatorHandle: args.coordinatorHandle,
     devMode: args.devMode,
+    nativeTools: args.nativeTools,
     requestId: args.requestId,
     launchedAgent: args.launchedAgent,
     readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())

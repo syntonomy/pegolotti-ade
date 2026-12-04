@@ -4,6 +4,8 @@ import type { Bot } from '../../shared/bot-types'
 import { botRulesBlock, botSessionPreamble } from './bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
+import { usesPegolottiNativeTools } from '../../shared/bots/pegolotti-native-tools'
+import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 
 /** Agents that rebuild their system prompt from the instructions every start passes them (Pi's
  *  --append-system-prompt, Antigravity's reopen `_meta`); other agents keep a resumed thread's first
@@ -29,7 +31,8 @@ type BotSessionLaunch = Pick<
   AgentSessionRecord,
   'sessionId' | 'provider' | 'instructionsKey' | 'forkedFrom'
 > & {
-  location: Pick<AgentSessionRecord['location'], 'workspaceId'>
+  location: Pick<AgentSessionRecord['location'], 'workspaceId'> &
+    Partial<Pick<AgentSessionRecord['location'], 'executionHostId' | 'wslDistro'>>
   /** Empty until the provider has a conversation to resume. */
   providerHandleChain: readonly unknown[]
 }
@@ -38,7 +41,7 @@ type BotSessionLaunch = Pick<
 export async function botSessionInstructions(
   context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
   bots: readonly (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
-    Partial<Pick<Bot, 'skillProjects' | 'pegolottiManagedRole'>>)[],
+    Partial<Pick<Bot, 'skillProjects' | 'pegolottiManagedRole' | 'templateId'>>)[],
   record: BotSessionLaunch,
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
@@ -46,20 +49,25 @@ export async function botSessionInstructions(
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
 ): Promise<string | null> {
   let neverLinked = false
+  const nativeTools = usesPegolottiNativeTools(
+    record,
+    botOfHomeWorkspace(bots, record.location.workspaceId)
+  )
   const preamble = await botSessionPreamble(
     bots,
     {
       sessionId: record.sessionId,
       workspaceId: record.location.workspaceId,
       launchDirectory,
-      provider: record.provider
+      provider: record.provider,
+      nativeTools
     },
     fs,
     (bot, files, agent) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(record.sessionId, bot.id, launchDirectory, files, startsFresh(record), {
-        block: botRulesBlock(agent, bot.pegolottiManagedRole),
+        block: botRulesBlock(agent, bot.pegolottiManagedRole, nativeTools),
         delivered: rulesDelivered(record),
         recorded: record.instructionsKey ?? null,
         rebuilt: READS_INSTRUCTIONS_EACH_START.has(record.provider)

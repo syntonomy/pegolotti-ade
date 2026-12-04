@@ -1,3 +1,4 @@
+import type { PegolottiAssistantInstructionsReader } from './pegolotti-assistant-instructions'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
@@ -84,6 +85,7 @@ type SupplierReadings = PegolottiSupplierDocumentReadings &
 type Supplier = PegolottiLiveSupplierId
 type ReadAccess = (supplier: Supplier) => boolean
 type SupplierMcpContext = {
+  readInstructions?: PegolottiAssistantInstructionsReader
   profileId?: string
   readPromotionRun?: ReadPegolottiPromotionRun
   startPromotionRun?: StartPegolottiPromotionRun
@@ -236,15 +238,19 @@ export function servePegolottiSupplierTool(
   collection?: PegolottiSupplierCollectionOperations,
   context?: SupplierMcpContext
 ): Promise<void> {
-  return servePegolottiMcpHttp(req, res, () =>
-    createPegolottiSupplierMcp(
-      scope,
-      getReadings,
-      canRead,
-      saveProposal,
-      consultPortal,
-      collection,
-      context
-    )
+  return servePegolottiMcpHttp(
+    req,
+    res,
+    () =>
+      createPegolottiSupplierMcp(
+        scope,
+        getReadings,
+        canRead,
+        saveProposal,
+        consultPortal,
+        collection,
+        context
+      ),
+    context?.readInstructions
   )
 }

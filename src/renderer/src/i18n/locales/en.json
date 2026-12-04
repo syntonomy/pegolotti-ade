@@ -29576,6 +29576,11 @@
     }
   },
   "pegolotti": {
+    "assistant": {
+      "instructions": {
+        "toolDescription": "Read the version-matched orchestration or orca-cli guide, or a named business skill declared by this assistant. Use complet for the full guide or reference for one bundled reference. No file path or shell command is needed. Reading instructions grants no permission to perform an action."
+      }
+    },
     "voiceCleanup": {
       "description": "AI cleanup uses {{agent}} to correct dictated text before inserting it in Pegolotti.",
       "destination": "The provider configured for {{agent}}. Its identity must be verified and you must authorize this provider before any text is sent."

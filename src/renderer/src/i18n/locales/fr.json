@@ -24453,6 +24453,11 @@
     "sendReport": "Envoyer le rapport"
   },
   "pegolotti": {
+    "assistant": {
+      "instructions": {
+        "toolDescription": "Lit le guide orchestration ou orca-cli de cette version, ou un skill métier déclaré par cet assistant. Utilise complet pour le guide intégral ou reference pour une référence embarquée. Aucun chemin de fichier ni commande shell n’est nécessaire. Cette lecture n’autorise aucune action."
+      }
+    },
     "voiceCleanup": {
       "description": "Le nettoyage par IA utilise {{agent}} pour corriger le texte dicté avant son insertion dans Pegolotti.",
       "destination": "Le fournisseur configuré pour {{agent}}. Son identité doit être vérifiée et votre autorisation pour ce fournisseur reste requise avant tout envoi."

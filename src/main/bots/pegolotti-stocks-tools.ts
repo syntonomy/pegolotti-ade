@@ -1,3 +1,4 @@
+import type { PegolottiAssistantInstructionsReader } from './pegolotti-assistant-instructions'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -217,13 +218,19 @@ export function servePegolottiStocksTools(
   req: IncomingMessage,
   res: ServerResponse,
   getService: () => PegolottiService,
-  profileId: string
+  profileId: string,
+  readInstructions?: PegolottiAssistantInstructionsReader
 ): Promise<void> {
-  return servePegolottiMcpHttp(req, res, () => {
-    const server = new McpServer({ name: PEGOLOTTI_MCP_NAME, version: '1.1.0' })
-    registerPegolottiStocksTools(server, getService, profileId, () =>
-      assertPegolottiCommercialModuleWritable(getService())
-    )
-    return server
-  })
+  return servePegolottiMcpHttp(
+    req,
+    res,
+    () => {
+      const server = new McpServer({ name: PEGOLOTTI_MCP_NAME, version: '1.1.0' })
+      registerPegolottiStocksTools(server, getService, profileId, () =>
+        assertPegolottiCommercialModuleWritable(getService())
+      )
+      return server
+    },
+    readInstructions
+  )
 }

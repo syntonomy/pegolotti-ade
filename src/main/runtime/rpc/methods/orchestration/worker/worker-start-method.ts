@@ -39,7 +39,7 @@ type WorkerStartContext = Pick<
 
 export function createOrchestrationWorkerStartMethods(
   surface?: AgentLaunchSurface,
-  options?: { structuredPermissionMode: AgentChatPermissionChoice }
+  options?: { structuredPermissionMode: AgentChatPermissionChoice; nativeTools?: boolean }
 ) {
   return [
     defineOrchestrationMethod({
@@ -62,7 +62,14 @@ export function createOrchestrationWorkerStartMethods(
       permission: 'workspace',
       params: WorkerStartParams,
       handler: async (params, ctx) =>
-        startWorker(params, ctx, undefined, surface, options?.structuredPermissionMode)
+        startWorker(
+          params,
+          ctx,
+          undefined,
+          surface,
+          options?.structuredPermissionMode,
+          options?.nativeTools
+        )
     })
   ]
 }
@@ -75,7 +82,8 @@ export async function startWorker(
   ctx: WorkerStartContext,
   startFollowUp?: WorkerFollowUp,
   surface?: AgentLaunchSurface,
-  structuredPermissionMode?: AgentChatPermissionChoice
+  structuredPermissionMode?: AgentChatPermissionChoice,
+  nativeTools?: boolean
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
   if (startParams.origin !== undefined && startParams.on) {
@@ -130,7 +138,8 @@ export async function startWorker(
     mode,
     helperCreator,
     followUp,
-    structuredPermissionMode
+    structuredPermissionMode,
+    nativeTools
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const started = withRun(withWorkerStartNext(receipt))

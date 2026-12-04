@@ -1,3 +1,7 @@
+import {
+  isPegolottiCommercialAgentTool,
+  servePegolottiCommercialAgentTools
+} from './pegolotti-agent-commercial-tools'
 import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { ipcMain } from 'electron'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -8,18 +12,14 @@ import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supp
 import { getPegolottiBusinessPage } from '../../shared/pegolotti-business-modules'
 import { savePegolottiProductProposal } from '../bots/pegolotti-product-proposals'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
+import { createPegolottiAssistantInstructionsReader } from '../bots/pegolotti-assistant-instructions'
 import {
   PEGOLOTTI_MCP_NAME,
   PEGOLOTTI_MCP_ROUTE,
   servePegolottiSupplierTool
 } from '../bots/pegolotti-supplier-tool'
-import { servePegolottiPurchasingTools } from '../bots/pegolotti-purchasing-tools'
 import { registerPegolottiDeclaredCommercialTools } from '../bots/pegolotti-declared-commercial-tools'
 import { servePegolottiMcpHttp } from '../bots/pegolotti-supplier-mcp-http'
-import { servePegolottiStocksTools } from '../bots/pegolotti-stocks-tools'
-import { servePegolottiRecipeTools } from '../bots/pegolotti-recipe-tools'
-import { servePegolottiDiscoveryTools } from '../bots/pegolotti-discovery-tools'
-import { servePegolottiTreasuryTools } from '../bots/pegolotti-treasury-tools'
 import { mainProcessState as state } from './main-process-state'
 import {
   getPegolottiServiceForProfile,
@@ -127,78 +127,41 @@ export function registerPegolottiAgentTools(): void {
         }
         return current
       }
+      const readInstructions = createPegolottiAssistantInstructionsReader(currentAgent)
       await preparePegolottiServiceForProfile(currentAgent().profileId)
       currentAgent()
       const getService = () => getPegolottiServiceForProfile(currentAgent().profileId)
       const canRead = (id: PegolottiLiveSupplierId, readService = getService) =>
         hasPegolottiSupplierReadAccess(currentAgent().bot, id) &&
         readService().liveSupplierIds().includes(id)
-      if (scope.tools === 'discovery') {
-        const assertAccess = await requirePegolottiCommercialAccess(
-          'supplier-discovery',
-          scope.profileId
-        ).catch(() => null)
-        if (!assertAccess) {
-          res.writeHead(403).end()
-          return
-        }
-        return servePegolottiDiscoveryTools(req, res, () => {
-          assertAccess()
-          return getService()
+      if (isPegolottiCommercialAgentTool(scope.tools)) {
+        await servePegolottiCommercialAgentTools({
+          req,
+          res,
+          scope: { tools: scope.tools, profileId: scope.profileId },
+          getService,
+          canRead,
+          botId,
+          readInstructions
         })
-      }
-      if (
-        scope.tools === 'stocks' ||
-        scope.tools === 'treasury' ||
-        scope.tools === 'recipes' ||
-        scope.tools === 'purchasing'
-      ) {
-        const assertAccess = await requirePegolottiCommercialAccess(
-          scope.tools === 'purchasing' ? 'preparation' : scope.tools,
-          scope.profileId
-        ).catch(() => null)
-        if (!assertAccess) {
-          res.writeHead(403).end()
-          return
-        }
-        const commercialService = () => {
-          assertAccess()
-          return getService()
-        }
-        if (scope.tools === 'purchasing') {
-          return servePegolottiPurchasingTools(
-            req,
-            res,
-            commercialService,
-            (id) => canRead(id, commercialService),
-            scope.profileId,
-            botId
-          )
-        }
-        if (scope.tools === 'recipes') {
-          return servePegolottiRecipeTools(req, res, commercialService, scope.profileId)
-        }
-        return scope.tools === 'treasury'
-          ? await servePegolottiTreasuryTools(
-              req,
-              res,
-              commercialService,
-              (id) => canRead(id, commercialService),
-              scope.profileId
-            )
-          : await servePegolottiStocksTools(req, res, commercialService, scope.profileId)
+        return
       }
       if (scope.tools === 'conditions') {
-        return servePegolottiMcpHttp(req, res, () => {
-          const server = new McpServer({ name: PEGOLOTTI_MCP_NAME, version: '1.1.0' })
-          registerPegolottiDeclaredCommercialTools(
-            server,
-            getService,
-            (id) => getService().liveSupplierIds().includes(id),
-            scope.profileId
-          )
-          return server
-        })
+        return servePegolottiMcpHttp(
+          req,
+          res,
+          () => {
+            const server = new McpServer({ name: PEGOLOTTI_MCP_NAME, version: '1.1.0' })
+            registerPegolottiDeclaredCommercialTools(
+              server,
+              getService,
+              (id) => getService().liveSupplierIds().includes(id),
+              scope.profileId
+            )
+            return server
+          },
+          readInstructions
+        )
       }
       await servePegolottiSupplierTool(
         req,
@@ -246,6 +209,7 @@ export function registerPegolottiAgentTools(): void {
           ? supplierCollectionOperationsForAgent(scope.profileId, canRead)
           : undefined,
         {
+          readInstructions,
           profileId: scope.profileId,
           assertAssistantViewAccess:
             scope.bot.pegolottiManagedRole === 'main-assistant'

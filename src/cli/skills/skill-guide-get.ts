@@ -1,3 +1,7 @@
+import {
+  composeFullSkillGuide,
+  normalizeGuideReference
+} from '../../shared/skills/bundled/bundled-skill-guide-text'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { writeStdoutLine } from '../output/stdout-line'
@@ -26,14 +30,6 @@ function createHostGate(ctx: HandlerContext): HostGate {
     enabled ??= readEnabledHostCapabilities(ctx)
     return filterHostCapabilityBlocks(markdown, await enabled)
   }
-}
-
-// Accept references/<file>.md exactly as published in the kernel's gate table.
-function normalizeReferenceSelector(value: string): string {
-  return value
-    .trim()
-    .replace(/^references\//, '')
-    .replace(/\.md$/, '')
 }
 
 function resolveSelection(flags: Map<string, string | boolean>): GuideSelection {
@@ -92,7 +88,7 @@ async function requireReference(
   requested: string,
   gate: HostGate
 ): Promise<BundledSkillGuideReference> {
-  const selector = normalizeReferenceSelector(requested)
+  const selector = normalizeGuideReference(requested)
   const match = requireReferences(guide).find((reference) => reference.name === selector)
   if (!match) {
     const available = (await servedReferences(guide, gate))
@@ -111,27 +107,6 @@ async function requireReference(
     )
   }
   return { name: match.name, markdown }
-}
-
-// Composed at serve time so withheld references leave no trace in --full.
-function composeFullGuide(
-  markdown: string,
-  references: readonly BundledSkillGuideReference[]
-): string {
-  if (references.length === 0) {
-    return markdown
-  }
-  const header =
-    '\n\n---\n\n# Bundled references\n\n' +
-    'These references belong to the version-matched guide above. Read only the documents ' +
-    'named by its action gates.\n'
-  const documents = references
-    .map(
-      (reference) =>
-        `\n<!-- bundled-reference: references/${reference.name}.md -->\n\n${reference.markdown.trimEnd()}\n`
-    )
-    .join('')
-  return `${markdown.trimEnd()}${header}${documents}`
 }
 
 export const SKILL_GUIDE_GET_HANDLER: Record<string, CommandHandler> = {
@@ -167,7 +142,7 @@ export const SKILL_GUIDE_GET_HANDLER: Record<string, CommandHandler> = {
     const kernel = await gate(guide.markdown)
     const markdown =
       selection.full && guide.references.length > 0
-        ? composeFullGuide(kernel, await servedReferences(guide, gate))
+        ? composeFullSkillGuide(kernel, await servedReferences(guide, gate))
         : kernel
     writeStdoutLine(
       json

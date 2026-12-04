@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { translateMain } from '../i18n/main-i18n'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { isPegolottiBotTemplate } from '../../shared/bots/bot-template-catalog/pegolotti'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type {
@@ -80,20 +81,22 @@ export function pegolottiCodexWorkerReportTool(
   return (origin) => {
     const bot = botOfHomeWorkspace(runtime.bots.list(), origin.workspaceId)
     if (
-      !bot?.pegolottiManagedRole ||
+      !bot ||
+      (!bot.pegolottiManagedRole && !isPegolottiBotTemplate(bot.templateId)) ||
       bot.agent !== 'codex' ||
       bot.hostId !== LOCAL_EXECUTION_HOST_ID ||
       bot.paused
     ) {
       return undefined
     }
-    const { id: botId, pegolottiManagedRole: role } = bot
+    const { id: botId, pegolottiManagedRole: role, templateId } = bot
     return createPegolottiWorkerReportTool(runtime, origin, () => {
       const current = botOfHomeWorkspace(runtime.bots.list(), origin.workspaceId)
       if (
         !runtime.bots.enabled() ||
         current?.id !== botId ||
         current.pegolottiManagedRole !== role ||
+        current.templateId !== templateId ||
         current.agent !== 'codex' ||
         current.hostId !== LOCAL_EXECUTION_HOST_ID ||
         current.paused

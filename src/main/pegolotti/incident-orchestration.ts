@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { pegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
+import { isMacAppStoreBuild } from '../../shared/mac-app-store'
 import {
   PEGOLOTTI_LOG_CATEGORIES,
   PEGOLOTTI_LOG_OPERATIONS,
@@ -224,7 +225,10 @@ export async function startPegolottiMaintenanceWorker(
     methods: createOrchestrationWorkerStartMethods(
       'chat',
       coordinator.connectorMode === 'native'
-        ? { structuredPermissionMode: pegolottiAssistantPermissionMode }
+        ? {
+            structuredPermissionMode: pegolottiAssistantPermissionMode,
+            nativeTools: isMacAppStoreBuild
+          }
         : undefined
     )
   }).dispatch(
