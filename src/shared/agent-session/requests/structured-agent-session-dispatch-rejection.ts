@@ -17,6 +17,27 @@ export const DISPATCH_REJECTED_CODEX_QUEUE_FULL = 'codex structured dispatch que
 /** The provider confirmed a queued frame was withdrawn before execution. */
 export const DISPATCH_REJECTED_CANCELLED = 'provider_cancelled_before_start'
 
+/** Preserve markers released clients hide, without including provider diagnostics. */
+export function legacyDispatchRejectionMarker(
+  kind: SubmissionRejectionKind,
+  provider?: 'claude' | 'codex'
+): string | undefined {
+  if (kind === 'cancelled') {
+    return DISPATCH_REJECTED_CANCELLED
+  }
+  if (kind === 'writeFailed') {
+    return DISPATCH_REJECTED_WRITE_FAILED
+  }
+  if (kind === 'queueFull') {
+    return provider === 'codex'
+      ? DISPATCH_REJECTED_CODEX_QUEUE_FULL
+      : provider === 'claude'
+        ? DISPATCH_REJECTED_QUEUE_FULL
+        : undefined
+  }
+  return undefined
+}
+
 /** Read-only restart marker; new hosts write a sentence because released clients print it raw. */
 export const DISPATCH_REJECTED_HOST_RESTARTED = 'host_restarted_before_delivery'
 
@@ -70,6 +91,9 @@ const KIND_CATEGORY = {
   providerStartFailed: 'startFailed',
   savedConversationMissing: 'startFailed',
   startFailed: 'startFailed',
+  aiSharingConsentRequired: 'undelivered',
+  aiSharingDestinationUnresolved: 'undelivered',
+  aiSharingRevoked: 'undelivered',
   notSignedIn: 'startFailed',
   cliMissing: 'startFailed',
   historyTooLarge: 'startFailed',
@@ -113,6 +137,9 @@ const KIND_VERDICT = {
   providerStartFailed: 'failure',
   savedConversationMissing: 'failure',
   startFailed: 'failure',
+  aiSharingConsentRequired: null,
+  aiSharingDestinationUnresolved: null,
+  aiSharingRevoked: null,
   notSignedIn: 'failure',
   cliMissing: 'failure',
   historyTooLarge: 'failure',

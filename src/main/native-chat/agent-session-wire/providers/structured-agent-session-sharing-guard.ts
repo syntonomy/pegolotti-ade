@@ -3,6 +3,7 @@ import type {
   AgentSessionRecord,
   AgentSessionExecutionLocation
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { AgentSessionAcquisitionRefusal } from './structured-agent-session-adapter-errors'
 
 export type AgentSessionSharingContext = {
   agent: string
@@ -73,7 +74,10 @@ export class StructuredAgentSessionSharingGuard {
     this.assertRunning()
     const lease = this.policy ? this.sessions.get(sessionId) : this.unrestricted
     if (!lease) {
-      throw new Error('pegolotti_ai_sharing_consent_required')
+      throw new AgentSessionAcquisitionRefusal(
+        'pegolotti_ai_sharing_consent_required',
+        'aiSharingConsentRequired'
+      )
     }
     lease.assertCurrent()
     return lease
@@ -90,7 +94,10 @@ export class StructuredAgentSessionSharingGuard {
     const destination = await readDestination()
     lease.assertCurrent()
     if (!destination || destination.destinationKey !== lease.destinationKey) {
-      const error = new Error('pegolotti_ai_sharing_destination_changed')
+      const error = new AgentSessionAcquisitionRefusal(
+        'pegolotti_ai_sharing_destination_changed',
+        destination ? 'aiSharingRevoked' : 'aiSharingDestinationUnresolved'
+      )
       this.controllers.get(lease)?.abort(error)
       this.reconcileStoppedSession(sessionId)
       throw error

@@ -30,6 +30,9 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'savedConversationMissing',
   /** A start that did not land, with no one to blame: Orca's fault, a failed spawn, a close. */
   'startFailed',
+  'aiSharingConsentRequired',
+  'aiSharingDestinationUnresolved',
+  'aiSharingRevoked',
   'notSignedIn',
   /** The agent's CLI is not installed where the chat runs: its spawn found no such file. */
   'cliMissing',
@@ -97,6 +100,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'sessionNotRestored'
 ] as const
 export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
+
+export { isAgentSessionAiSharingFailureKind } from './agent-session-sharing-failure'
 
 export function isAgentSessionFailureKind(value: unknown): value is AgentSessionFailureKind {
   return typeof value === 'string' && AGENT_SESSION_FAILURE_KINDS.some((kind) => kind === value)

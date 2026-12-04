@@ -2,8 +2,7 @@ import {
   isSubmissionRejectionFact,
   type AgentSessionFailureFact,
   type AgentSessionFailureKind,
-  type SubmissionRejectionFact,
-  type SubmissionRejectionKind
+  type SubmissionRejectionFact
 } from './agent-session-failure'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
 import { cliMissingSentence, notSignedInSentence } from './agent-session-availability-sentences'
@@ -26,12 +25,7 @@ import { joinSentences } from '../../text/sentence-joining'
 import { modelUnavailableSentence } from './agent-session-model-failure-words'
 import { quotingPersonDetail } from './agent-session-failure-quoted-detail'
 import { requestTimeoutSeconds } from './agent-session-request-timeout'
-import {
-  DISPATCH_REJECTED_CANCELLED,
-  DISPATCH_REJECTED_CODEX_QUEUE_FULL,
-  DISPATCH_REJECTED_QUEUE_FULL,
-  DISPATCH_REJECTED_WRITE_FAILED
-} from '../requests/structured-agent-session-dispatch-rejection'
+import { legacyDispatchRejectionMarker } from '../requests/structured-agent-session-dispatch-rejection'
 
 // Build legacy text/reason/error and newer typed facts together. Quote provider text only when authored for a person; shared sentence pieces let desktop translate the same fact.
 
@@ -168,6 +162,9 @@ const FAILURE_SENTENCES = {
   savedConversationMissing: (context, _fact, _surface, say) =>
     joinSentences([say('savedConversationMissing', agent(say, context)), say('startNewChat')]),
   startFailed: couldNot('couldNotStart'),
+  aiSharingConsentRequired: namingAgent('aiSharingConsentRequired'),
+  aiSharingDestinationUnresolved: namingAgent('aiSharingDestinationUnresolved'),
+  aiSharingRevoked: namingAgent('aiSharingRevoked'),
   notSignedIn: (context, fact, surface, say) => notSignedInSentence(context, fact, say, surface),
   cliMissing: (context, _fact, _surface, say) => cliMissingSentence(context, say),
   historyTooLarge: (_context, _fact, _surface, say) =>
@@ -296,20 +293,6 @@ export function agentSessionFailureSentence(
   return sentence(context, fact, surface, say)
 }
 
-/** Preserve markers released clients hide. A write failure keeps the bare marker; its error stays in the log. */
-const LEGACY_REJECTION_MARKERS: Partial<
-  Record<SubmissionRejectionKind, (context: AgentSessionFailureWordsContext) => string | undefined>
-> = {
-  cancelled: () => DISPATCH_REJECTED_CANCELLED,
-  writeFailed: () => DISPATCH_REJECTED_WRITE_FAILED,
-  queueFull: ({ provider }) =>
-    provider === 'codex'
-      ? DISPATCH_REJECTED_CODEX_QUEUE_FULL
-      : provider === 'claude'
-        ? DISPATCH_REJECTED_QUEUE_FULL
-        : undefined
-}
-
 /** The words a status row reporting this fact records. */
 export function agentSessionFailureWords(
   fact: AgentSessionFailureFact,
@@ -332,7 +315,7 @@ export function agentSessionFailureWords(
     throw new Error(`agent session failure kind ${fact.kind} cannot reject a message`)
   }
   const words =
-    LEGACY_REJECTION_MARKERS[fact.kind]?.(context) ??
+    legacyDispatchRejectionMarker(fact.kind, context.provider) ??
     agentSessionFailureSentence(fact, 'rejection', context)
   return { reason: branded(words), rejection: fact }
 }

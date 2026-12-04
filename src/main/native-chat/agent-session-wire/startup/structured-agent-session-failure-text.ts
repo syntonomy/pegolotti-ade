@@ -34,6 +34,9 @@ import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-inst
 import { agentCliInstallationFacts } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
 const TYPED_START_REFUSALS = [
+  'aiSharingConsentRequired',
+  'aiSharingDestinationUnresolved',
+  'aiSharingRevoked',
   'savedConversationMissing',
   'notSignedIn',
   'cliMissing',

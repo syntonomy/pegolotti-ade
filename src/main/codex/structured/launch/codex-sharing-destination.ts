@@ -83,7 +83,7 @@ export function codexAiSharingDestination(input: {
 
 export async function readCodexSharingDestination(
   rpc: Pick<CodexAppServerRpc, 'request'>,
-  input: { home: string; cwd: string; threadId?: string }
+  input: { home: string; cwd: string; threadId?: string; threadModelProvider?: string }
 ): Promise<AgentSessionSharingDestination | null> {
   try {
     const request = (method: string, params: Record<string, unknown>) =>
@@ -92,15 +92,17 @@ export async function readCodexSharingDestination(
       request('modelProvider/list', {}),
       request('config/read', { cwd: input.cwd }),
       request('account/read', { refreshToken: false }),
-      input.threadId
-        ? request('thread/read', { threadId: input.threadId, includeTurns: false })
-        : Promise.resolve(undefined)
+      input.threadModelProvider
+        ? Promise.resolve({ thread: { modelProvider: input.threadModelProvider } })
+        : input.threadId
+          ? request('thread/read', { threadId: input.threadId, includeTurns: false })
+          : Promise.resolve(undefined)
     ])
     const destination = codexAiSharingDestination({
       providers,
       config,
       account,
-      ...(input.threadId ? { thread } : {})
+      ...(input.threadId || input.threadModelProvider ? { thread } : {})
     })
     if (!destination) {
       return null
@@ -114,6 +116,19 @@ export async function readCodexSharingDestination(
   } catch {
     return null
   }
+}
+
+export async function readCodexThreadSharingProvider(
+  rpc: Pick<CodexAppServerRpc, 'request'>,
+  threadId: string
+): Promise<string | null> {
+  const response = await rpc.request(
+    'thread/read',
+    { threadId, includeTurns: false },
+    { timeoutMs: 3_000 }
+  )
+  const provider = record(record(response)?.thread)?.modelProvider
+  return typeof provider === 'string' && provider.trim() ? provider : null
 }
 
 export function readCodexAcquisitionSharingDestination(

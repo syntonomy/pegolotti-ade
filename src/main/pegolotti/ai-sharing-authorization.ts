@@ -8,6 +8,7 @@ import type {
   AgentSessionSharingContext,
   AgentSessionSharingPolicy
 } from '../native-chat/agent-session-wire/providers/structured-agent-session-sharing-guard'
+import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 export type PegolottiAiSharingPolicySettings = Partial<
   Pick<
@@ -127,16 +128,25 @@ export function createPegolottiAiSharingPolicy(
       const approvals = { ...settings.pegolottiAiSharingConsents }
       const fingerprint = pegolottiAiSharingLaunchSettingsFingerprint(settings)
       if (!profileId) {
-        throw new Error('pegolotti_ai_sharing_profile_unavailable')
+        throw new AgentSessionAcquisitionRefusal(
+          'pegolotti_ai_sharing_profile_unavailable',
+          'aiSharingDestinationUnresolved'
+        )
       }
       const status = await readPegolottiAiSharingStatus(profileId, context, settings)
       if (!status.allowed || !status.destinationKey) {
-        throw new Error('pegolotti_ai_sharing_consent_required')
+        throw new AgentSessionAcquisitionRefusal(
+          'pegolotti_ai_sharing_consent_required',
+          status.destinationKey ? 'aiSharingConsentRequired' : 'aiSharingDestinationUnresolved'
+        )
       }
       const destinationKey = status.destinationKey
       const grantedAt = approvals[destinationKey]?.grantedAt
       if (!grantedAt) {
-        throw new Error('pegolotti_ai_sharing_consent_required')
+        throw new AgentSessionAcquisitionRefusal(
+          'pegolotti_ai_sharing_consent_required',
+          'aiSharingConsentRequired'
+        )
       }
       const assertCurrent = (): void => {
         const current = ports.getSettings()
@@ -148,7 +158,10 @@ export function createPegolottiAiSharingPolicy(
           consent.grantedAt !== grantedAt ||
           pegolottiAiSharingLaunchSettingsFingerprint(current) !== fingerprint
         ) {
-          throw new Error('pegolotti_ai_sharing_consent_revoked')
+          throw new AgentSessionAcquisitionRefusal(
+            'pegolotti_ai_sharing_consent_revoked',
+            'aiSharingRevoked'
+          )
         }
       }
       assertCurrent()

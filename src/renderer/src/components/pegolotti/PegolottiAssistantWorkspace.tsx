@@ -29,7 +29,6 @@ import type { Bot } from '../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { startBotConversation } from '../bots/bot-session-open'
 import { PegolottiAssistantActivity } from './PegolottiAssistantActivity'
-import { PegolottiCodexAccountNotice } from './PegolottiCodexAccountNotice'
 import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
 import { PegolottiAiReport } from './PegolottiAiReport'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
@@ -323,16 +322,7 @@ export function PegolottiAssistantWorkspace({
           onClosePanel={onClosePanel}
         />
       )}
-      {bot?.pegolottiManagedRole === 'main-assistant' && bot.agent === 'codex' && (
-        <PegolottiCodexAccountNotice profileId={profileId} />
-      )}
-      {bot && (
-        <PegolottiAiSharingPanel
-          key={`ai-sharing:${conversationKey}`}
-          bot={bot}
-          profileId={profileId}
-        />
-      )}
+      {bot && <PegolottiAiSharingPanel key={`ai-sharing:${conversationKey}`} />}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {children}
       </div>

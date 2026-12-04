@@ -12,7 +12,11 @@ import {
   getProviderAccountRuntime,
   providerAccountIsActiveInView
 } from '../../../provider-accounts/provider-account-visibility'
-import { formatAccountTimestamp, getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
+import {
+  formatAccountTimestamp,
+  getCodexAccountRuntimeLabel,
+  getCodexAccountLabels
+} from '../scope/accounts-pane-runtime'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
@@ -111,7 +115,7 @@ export function renderCodexAccountRow(
                 variant="outline"
                 className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/80"
               >
-                {t('auto.components.settings.AccountsPane.e74831fb6b', 'Active')}
+                {getCodexAccountLabels(t).selected}
               </Badge>
             ) : null}
             {needsReauthentication ? (
