@@ -92,6 +92,8 @@ function repairContract(manifest: PegolottiConnectorManifest) {
   }
   return {
     ...accountAndCart,
+    mode: manifest.mode,
+    catalogueCoverage: manifest.catalogueCoverage,
     prestashopDocuments: manifest.prestashopDocuments,
     invoiceImport: manifest.invoiceImport?.mode ?? 'portal',
     promotions: manifest.promotions?.mode === 'catalogue' ? manifest.promotions : undefined,
@@ -104,7 +106,8 @@ function repairContract(manifest: PegolottiConnectorManifest) {
     accountProjection: [
       manifest.responses?.account,
       manifest.htmlDom?.account,
-      manifest.htmlJson?.account
+      manifest.htmlJson?.account,
+      manifest.renderedNetwork?.account
     ],
     cartProjection: [manifest.responses?.cart, manifest.htmlDom?.cart, manifest.htmlJson?.cart]
   }

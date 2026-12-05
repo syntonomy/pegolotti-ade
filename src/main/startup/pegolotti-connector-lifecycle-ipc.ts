@@ -26,6 +26,7 @@ import { provisionLinkedSupplierSchedules } from '../pegolotti/supplier-native-s
 import { mainProcessState as state } from './main-process-state'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
+import { verifySupplierConnectorLiveRead } from '../pegolotti/supplier-connectors'
 
 const scope = z.strictObject({
   profileId: z.string().min(1).max(128),
@@ -150,7 +151,11 @@ export function registerPegolottiConnectorLifecycleIpc(readLease: ReadConnectorL
         state.store === store &&
         state.activeOrcaProfile?.profile.id === profileId &&
         readLease(profileId) === lease,
-      () => lease.updatingSchedules.has(request.supplierId)
+      () => lease.updatingSchedules.has(request.supplierId),
+      async (_taskId, manifest, isCurrent) => {
+        const proof = await verifySupplierConnectorLiveRead(profileId, manifest, isCurrent)
+        return isCurrent() ? proof : undefined
+      }
     )
   })
 }

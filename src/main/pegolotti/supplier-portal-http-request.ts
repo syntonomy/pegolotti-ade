@@ -1,5 +1,6 @@
 import { net, type Session } from 'electron'
 import { SupplierPortalTransportError } from './supplier-failure-log'
+import { SupplierLoginRequired } from './supplier-adapter'
 import { portalResponse } from './supplier-portal-response'
 export { sameSupplierOrigin } from './supplier-portal-origin'
 
@@ -33,6 +34,7 @@ type SupplierPortalHttpConnection = {
   session: Session
   name: string
   readUrl: (value: string) => URL | null
+  loginRedirectUrl?: string
   lifetime: AbortSignal
 }
 
@@ -55,8 +57,23 @@ function destinationDenial(value: string, initial: URL): PortalRedirectDenial {
   return target.search || target.hash ? 'parameters' : 'route'
 }
 
+function isLoginRedirect(value: string, loginUrl: string | undefined, initial: URL): boolean {
+  const target = URL.parse(value)
+  const login = loginUrl && URL.parse(loginUrl)
+  return Boolean(
+    target &&
+    login &&
+    target.origin === initial.origin &&
+    target.origin === login.origin &&
+    target.pathname === login.pathname &&
+    !target.username &&
+    !target.password &&
+    !target.hash
+  )
+}
+
 export async function requestSupplierPortal(
-  { session, name, readUrl, lifetime }: SupplierPortalHttpConnection,
+  { session, name, readUrl, loginRedirectUrl, lifetime }: SupplierPortalHttpConnection,
   initial: URL | null,
   post?: SupplierPortalPost,
   accept = defaultAccept
@@ -108,7 +125,11 @@ export async function requestSupplierPortal(
     request.on('redirect', (_status, method, url) => {
       const redirect = readUrl(url)
       if (!redirect) {
-        fail(new SupplierPortalRedirectError(name, destinationDenial(url, initial)))
+        fail(
+          !post && method === 'GET' && isLoginRedirect(url, loginRedirectUrl, initial)
+            ? new SupplierLoginRequired('La session fournisseur a expiré. Reconnecte le compte.')
+            : new SupplierPortalRedirectError(name, destinationDenial(url, initial))
+        )
         return
       }
       if (post && redirect.origin !== initial.origin) {

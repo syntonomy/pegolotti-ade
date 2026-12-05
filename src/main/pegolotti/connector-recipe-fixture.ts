@@ -13,6 +13,7 @@ import { connectorRecipeInvoicePdf } from './connector-recipe-pdf'
 import type { DeclarativeSupplierTransport } from './declarative-supplier-adapter'
 import { prestaShopCartRecipe } from './connector-prestashop-cart-recipe'
 import { withPrestaShopCartProductId } from './prestashop-cart'
+import { connectorRecipeRenderedReader } from './connector-recipe-rendered-reader'
 
 export function connectorRecipeFixture(
   manifest: Extract<PegolottiConnectorManifest, { version: 1 }>
@@ -46,7 +47,8 @@ export function connectorRecipeFixture(
           ])}`
       )
     : []
-  const reads = new Set<string>()
+  const reads = new Set<string | undefined>()
+  const readOnly = manifest.mode === 'catalogue-read-only'
   const actions: PegolottiCartChange[] = []
   const promotionSource = manifest.promotions?.mode === 'catalogue' ? manifest.promotions : null
   let promotionCheck: 'partial' | 'settled' | undefined
@@ -247,6 +249,9 @@ export function connectorRecipeFixture(
   }
 
   const transport: DeclarativeSupplierTransport = {
+    readRenderedNetwork: connectorRecipeRenderedReader(manifest, (path) =>
+      serve(parsePath(path), true)
+    ),
     async openLogin() {
       refuse()
     },
@@ -275,7 +280,7 @@ export function connectorRecipeFixture(
         !forbidden &&
         reads.has(routes.account) &&
         reads.has(routes.catalogue) &&
-        reads.has(catalogueNext) &&
+        (readOnly || reads.has(catalogueNext)) &&
         (!prestashopCatalogue ||
           (reads.has(prestashopCatalogue.indexPath) &&
             prestashopCatalogue.categoryPaths.every((path) => reads.has(path)))) &&
@@ -283,7 +288,7 @@ export function connectorRecipeFixture(
         (!invoicePdf || reads.has(invoicePdf)) &&
         quotePaths.every((path) => reads.has(path)) &&
         reads.has(routes.orders) === (manifest.orderSource === 'portal') &&
-        reads.has(routes.cart) &&
+        (readOnly || reads.has(routes.cart)) &&
         actions.map(({ kind }) => kind).join(',') === expectedActions.join(',')
       )
     }

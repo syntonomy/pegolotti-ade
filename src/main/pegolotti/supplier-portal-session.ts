@@ -1,5 +1,10 @@
 import {
+  openSupplierReadOnlyPage,
+  type SupplierPortalResourcePolicy
+} from './supplier-portal-readonly-page'
+import {
   configureSupplierPortalBrowser,
+  supplierPortalBrowserConfigured,
   type SupplierPortalLogin,
   type SupplierPortalPolicy
 } from './supplier-portal-browser-policy'
@@ -17,23 +22,24 @@ import {
   openSupplierCheckoutWindow,
   type SupplierCheckoutTarget
 } from './supplier-checkout-browser'
-import { openTemporarySupplierBrowser } from './supplier-preview-browser-state'
-import { prepareSupplierPreviewPage } from './supplier-portal-preview-page'
 import type {
   SupplierPreviewRequestPolicy,
   SupplierReadOnlyPreviewOptions
 } from './supplier-portal-preview-requests'
 import { SupplierLoginDestinationController } from './supplier-login-destination-controller'
+import type {
+  SupplierPortalObservationContext,
+  SupplierPortalRenderedRequest
+} from '../../shared/supplier-portal-rendered-observation'
+import { SupplierPortalRenderedObserver } from './supplier-portal-rendered-observation'
+import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
-
-type PortalRequestDetails = Electron.OnBeforeRequestListenerDetails
-type PortalResourcePolicy = (url: URL, type: PortalRequestDetails['resourceType']) => boolean
 
 export { sameSupplierOrigin } from './supplier-portal-origin'
 
 export class SupplierPortalSession {
   private readonly portal: Session
-  private readonly lifetime = new AbortController()
+  protected readonly lifetime = new AbortController()
   private requests = 0
   private readonly rejectDownload = (event: Electron.Event): void => event.preventDefault()
   private login: SupplierPortalLogin | undefined
@@ -41,9 +47,10 @@ export class SupplierPortalSession {
   private readonly readOnlyRequests = new Map<number, SupplierPreviewRequestPolicy>()
   private readonly checkoutRequests = new Map<number, ReadonlySet<string>>()
   private readonly loginDestination: SupplierLoginDestinationController
+  private rendered: SupplierPortalRenderedObserver | undefined
 
   constructor(
-    profileId: string,
+    private readonly profileId: string,
     private readonly policy: SupplierPortalPolicy,
     options?: { passive?: true }
   ) {
@@ -57,7 +64,7 @@ export class SupplierPortalSession {
       this.portal,
       this.lifetime.signal
     )
-    if (!options?.passive) {
+    if (!options?.passive || !supplierPortalBrowserConfigured(this.portal)) {
       this.restoreBrowserPolicy()
     }
   }
@@ -140,6 +147,31 @@ export class SupplierPortalSession {
     return this.loginDestination.status()
   }
 
+  observeRenderedPage(
+    request: SupplierPortalRenderedRequest,
+    context: SupplierPortalObservationContext
+  ) {
+    this.rendered ??= new SupplierPortalRenderedObserver(
+      this.profileId,
+      this.lifetime.signal,
+      (value, observed) =>
+        this.mayNavigate(value) &&
+        Boolean(supplierObservationResourceUrl(value)) &&
+        (observed || this.policy.readUrl(value) !== null),
+      (url, signal, beforeOpen) =>
+        this.openReadOnlyPage(
+          url,
+          (value) =>
+            Boolean(supplierObservationResourceUrl(value.href)) ||
+            /\.(?:m?js|css|woff2?|png|jpg|svg)$/i.test(value.pathname),
+          signal,
+          { enableScripts: true },
+          beforeOpen
+        )
+    )
+    return this.rendered.observe(request, context)
+  }
+
   async withPage<T>(url: string, work: (contents: WebContents) => Promise<T>): Promise<T> {
     this.lifetime.signal.throwIfAborted()
     if (!this.mayNavigate(url)) {
@@ -166,52 +198,29 @@ export class SupplierPortalSession {
 
   protected async openReadOnlyPage(
     url: string,
-    allowResource: PortalResourcePolicy,
+    allowResource: SupplierPortalResourcePolicy,
     signal?: AbortSignal,
-    options: SupplierReadOnlyPreviewOptions = {}
+    options: SupplierReadOnlyPreviewOptions = {},
+    beforeOpen?: (contents: WebContents) => Promise<() => void>
   ): Promise<{ contents: WebContents; close: () => void }> {
-    this.lifetime.signal.throwIfAborted()
-    signal?.throwIfAborted()
-    if (!this.mayNavigate(url)) {
-      throw new Error(`Adresse ${this.policy.name} non autorisée.`)
-    }
-
-    const origin = new URL(url).origin
-    const origins = [origin, ...(this.policy.resourceOrigins ?? [])]
-    const cookieOrigins = options.identity
-      ? [origin, new URL(options.identity.authorizeUrl).origin]
-      : [origin]
-    const browserSession = options.enableScripts
-      ? await openTemporarySupplierBrowser(this.portal, cookieOrigins)
-      : this.portal
-    if (browserSession !== this.portal) {
-      this.configureBrowserSession(browserSession, true)
-    }
-    const window = this.createPortalWindow(options, browserSession)
-    const contentsId = window.webContents.id
-    const page = prepareSupplierPreviewPage({
-      window,
+    return openSupplierReadOnlyPage(
+      {
+        portal: this.portal,
+        policy: this.policy,
+        lifetime: this.lifetime.signal,
+        pages: this.pages,
+        pending: this.readOnlyRequests,
+        rejectDownload: this.rejectDownload,
+        mayNavigate: (value) => this.mayNavigate(value),
+        configureBrowser: (browser, temporary) => this.configureBrowserSession(browser, temporary),
+        createWindow: (preview, browser) => this.createPortalWindow(preview, browser)
+      },
       url,
-      supplierName: this.policy.name,
-      options,
+      allowResource,
       signal,
-      allowResource: (value, type) =>
-        origins.some((candidate) => {
-          const resource = sameSupplierOrigin(value, candidate)
-          return resource !== null && allowResource(resource, type)
-        }),
-      onClosed: () => {
-        this.pages.delete(window)
-        this.readOnlyRequests.delete(contentsId)
-        if (browserSession !== this.portal) {
-          browserSession.off('will-download', this.rejectDownload)
-          void browserSession.clearStorageData().catch(() => undefined)
-        }
-      }
-    })
-    this.pages.add(window)
-    this.readOnlyRequests.set(contentsId, page.policy)
-    return page.open()
+      options,
+      beforeOpen
+    )
   }
 
   read(path: string, accept?: string): Promise<Response> {
@@ -262,6 +271,7 @@ export class SupplierPortalSession {
         session: this.portal,
         name: this.policy.name,
         readUrl: (url) => this.policy.readUrl(url),
+        loginRedirectUrl: this.policy.loginRedirectUrl,
         lifetime: this.lifetime.signal
       },
       initial,
@@ -273,6 +283,7 @@ export class SupplierPortalSession {
   }
 
   close(): void {
+    this.rendered?.close()
     this.lifetime.abort(new Error(`La session ${this.policy.name} est fermée.`))
     this.portal.off('will-download', this.rejectDownload)
     for (const window of this.pages) {

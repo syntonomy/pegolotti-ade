@@ -1,4 +1,6 @@
 import { access, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { EventEmitter } from 'node:events'
+import { Readable } from 'node:stream'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -16,6 +18,8 @@ import { RuntimeProjectGroupController } from '../runtime/repositories/runtime-p
 import '../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { runtimeStub } from '../runtime/rpc/methods/agent-launch/agent-launch.test-fixture'
 import type * as workerThreadChildProcess from '../worker-thread-child-process/worker-thread-child-process'
+import type * as pdfClient from '../google/google-pdf-text-client'
+import { verifySyntheticNativeConnectorJourney } from './connector-native-journey.test-fixture'
 import { preparePegolottiConnectorCoordinator } from './connector-authoring-coordinator'
 import { readPegolottiConnectorCoordinator } from './connector-authoring-registration'
 import {
@@ -28,7 +32,59 @@ vi.mock('../worker-thread-child-process/worker-thread-child-process', async (ori
   canSpawnOnWorkerThread: () => false
 }))
 
-it('keeps the same native connector task ready for portal login after reopening the coordinator', async () => {
+vi.mock('../google/google-pdf-text-client', async (original) => ({
+  ...(await original<typeof pdfClient>()),
+  pdfTextViaWorker: (await import('../google/google-pdf-text')).pdfText
+}))
+vi.mock('electron', () => ({
+  BrowserWindow: class {},
+  session: {
+    fromPartition: () =>
+      Object.assign(new EventEmitter(), {
+        setPermissionCheckHandler() {},
+        setPermissionRequestHandler() {},
+        webRequest: { onBeforeRequest() {}, onHeadersReceived() {} }
+      })
+  },
+  net: {
+    request: ({ url, method }: { url: string; method: string }) => {
+      const location = new URL(url)
+      if (method !== 'GET' || location.origin !== 'https://comptoir-independent.example.com') {
+        throw new Error('The synthetic portal permits only its own GET requests')
+      }
+      const path = location.pathname
+      const body =
+        path === '/api/account'
+          ? { buyer: { id: 'synthetic-buyer', signedIn: true } }
+          : path === '/api/catalogue'
+            ? {
+                items: [
+                  { sku: 'CARROT-1', label: 'Carottes synthétiques', cents: 249, basis: 'HT' }
+                ]
+              }
+            : undefined
+      if (!body) {
+        throw new Error('The synthetic portal has no such route')
+      }
+      const request = Object.assign(new EventEmitter(), {
+        abort() {},
+        setHeader() {},
+        end() {
+          request.emit(
+            'response',
+            Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), {
+              statusCode: 200,
+              headers: { 'content-type': 'application/json' }
+            })
+          )
+        }
+      })
+      return request
+    }
+  }
+}))
+
+it('imports a verified native connector after reopening its coordinator and unbound deployment', async () => {
   const temporary = await realpath(tmpdir())
   const profile = await realpath(await mkdtemp(join(temporary, 'pegolotti-connectors-native-')))
   expect(dirname(profile)).toBe(temporary)
@@ -152,6 +208,7 @@ it('keeps the same native connector task ready for portal login after reopening 
       portal: 'https://comptoir-independent.example.com/b2b/shop',
       status: 'ready'
     })
+    await verifySyntheticNativeConnectorJourney(runtime, profile, coordinator, request.task.taskId)
   } finally {
     store.freezeWrites()
     setStructuredAgentSessionHost(null)

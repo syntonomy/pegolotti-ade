@@ -15,6 +15,7 @@ import { validatePegolottiConnectorRequest } from '../pegolotti/connector-reques
 import { resumePegolottiConnectorAfterLogin } from '../pegolotti/connector-onboarding-resume'
 import {
   openConnectorPortal,
+  prepareConnectorPortal,
   readConnectorPortalStatus
 } from '../pegolotti/connector-portal-onboarding'
 import { PegolottiCandidateValidation } from '../pegolotti/maintenance-candidate-validation'
@@ -29,6 +30,8 @@ import {
   refreshPegolottiConnectorActivation
 } from './pegolotti-connector-activation'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
+import { recordConnectorCommercialSelection } from '../pegolotti/connector-commercial-selection'
+import { startConnectorTask } from '../pegolotti/connector-onboarding-worker'
 
 const connectorTaskId = z.string().regex(/^task_[a-f0-9]{12}$/)
 
@@ -58,7 +61,8 @@ async function openPegolottiConnectorPortal(
   runtime: OrcaRuntimeService,
   profileId: string,
   getLogs: () => PegolottiLogStore,
-  taskId: string
+  taskId: string,
+  prepareOnly = false
 ): Promise<void> {
   const context = await connectorPortalRequest(runtime, profileId, getLogs, taskId)
   if (!context) {
@@ -68,13 +72,15 @@ async function openPegolottiConnectorPortal(
   if ((await readPegolottiConnectorActivation(taskId))?.status === 'activated') {
     return
   }
-  await openConnectorPortal({
+  const input = {
     profileId,
     taskId,
     name: request.name,
     origin: request.origin,
     portal: request.portal,
     isCurrent,
+    onDestinationSelected: (candidate: Parameters<typeof recordConnectorCommercialSelection>[3]) =>
+      recordConnectorCommercialSelection(runtime, taskId, request.seedOrigin, candidate, isCurrent),
     onConnected: async () => {
       const directory = pegolottiConnectorDirectoryForProfile(profileId)
       const authoring = await readPegolottiConnectorCoordinator(directory)
@@ -112,7 +118,12 @@ async function openPegolottiConnectorPortal(
         publishPegolottiLogs(profileId)
       }
     }
-  })
+  }
+  if (prepareOnly) {
+    prepareConnectorPortal(input)
+  } else {
+    await openConnectorPortal(input)
+  }
 }
 
 export async function requestPegolottiConnectorInProfile(
@@ -159,7 +170,7 @@ export async function requestPegolottiConnectorInProfile(
     throw new Error('La coordination du connecteur a changé.')
   }
   const isCurrent = () => currentProfile() && snapshot.isCurrent()
-  const result = await requestPegolottiConnector(
+  let result = await requestPegolottiConnector(
     runtime,
     coordinator,
     input,
@@ -180,9 +191,14 @@ export async function requestPegolottiConnectorInProfile(
     'task' in result &&
     ['ready', 'dispatched', 'blocked', 'failed', 'completed'].includes(result.task.status)
   ) {
-    void openPegolottiConnectorPortal(runtime, profileId, getLogs, result.task.taskId).catch(() => {
-      console.warn('[pegolotti] Le portail de connexion du nouveau fournisseur reste à ouvrir.')
-    })
+    await openPegolottiConnectorPortal(runtime, profileId, getLogs, result.task.taskId, true)
+    result = await startConnectorTask(
+      runtime,
+      coordinator,
+      result.task,
+      app.getVersion(),
+      isCurrent
+    )
   }
   return result
 }

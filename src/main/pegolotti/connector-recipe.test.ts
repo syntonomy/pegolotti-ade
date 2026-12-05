@@ -7,6 +7,7 @@ import {
 import type * as pdfClient from '../google/google-pdf-text-client'
 import type * as workerThreadChildProcess from '../worker-thread-child-process/worker-thread-child-process'
 import { runPegolottiConnectorRecipe } from './connector-recipe'
+import { verifyConnectorCandidateRecipe } from './connector-candidate-recipe'
 import { foreignPortalDispatchRecipeWithoutVariant } from './connector-recipe-dispatch.test-support'
 import {
   foreignPortalManualInvoiceRecipe,
@@ -48,6 +49,28 @@ function manifest(orderSource: PegolottiConnectorManifest['orderSource']) {
     orderSource
   })
 }
+
+it('rejects activation when a fixture passes but the authenticated live read fails', async () => {
+  const candidate = manifest('portal')
+  await expect(
+    verifyConnectorCandidateRecipe(
+      candidate,
+      'task_live_read',
+      () => true,
+      undefined,
+      async () => true
+    )
+  ).resolves.toMatchObject({ source: 'fixture', session: 'verified', orders: 'portal' })
+  await expect(
+    verifyConnectorCandidateRecipe(
+      candidate,
+      'task_live_read',
+      () => true,
+      undefined,
+      async () => false
+    )
+  ).resolves.toBe('recipe-failed')
+})
 
 it('routes an incompatible catalogue response to connector maintenance', async () => {
   const active = manifest('portal')

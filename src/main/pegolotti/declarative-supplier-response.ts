@@ -10,7 +10,19 @@ import { SupplierPortalContractError, SupplierPortalHttpError } from './supplier
 import { attribute, elements, parseHtml, rawText } from './supplier-html'
 import type { SupplierPortalSession } from './supplier-portal-session'
 
-type Transport = Pick<SupplierPortalSession, 'read' | 'readJson'>
+type Transport = Pick<SupplierPortalSession, 'read' | 'readJson'> & {
+  readRenderedNetwork?: <T>(
+    pagePath: string,
+    responsePath: string,
+    project: (value: unknown) => T
+  ) => Promise<T>
+}
+
+function invalidConnectorResponse(): SupplierPortalContractError {
+  return new SupplierPortalContractError(
+    'La réponse du portail ne respecte pas le contrat Pegolotti.'
+  )
+}
 
 export function requireSupplierResponse(response: Response, login?: URL): void {
   const target = login && response.ok ? URL.parse(response.url) : null
@@ -57,6 +69,38 @@ export async function readConnectorResponse<T>(
   path: string,
   schema: z.ZodType<T>
 ): Promise<T> {
+  const project = (value: unknown) => {
+    const projection = manifest.responses?.[role]
+    const projected = projection ? projectConnectorResponse(value, projection) : value
+    if (
+      role === 'account' &&
+      projected !== null &&
+      typeof projected === 'object' &&
+      !Array.isArray(projected) &&
+      'authenticated' in projected &&
+      projected.authenticated === false
+    ) {
+      throw new SupplierLoginRequired('Reconnecte le compte sur le portail fournisseur.')
+    }
+    return projected
+  }
+  const network =
+    role === 'account' || role === 'catalogue' ? manifest.renderedNetwork?.[role] : undefined
+  if (network) {
+    if (!transport.readRenderedNetwork || path !== network.pagePath) {
+      throw invalidConnectorResponse()
+    }
+    return transport.readRenderedNetwork(network.pagePath, network.responsePath, (value) => {
+      try {
+        return schema.parse(project(value))
+      } catch (error) {
+        if (error instanceof SupplierLoginRequired) {
+          throw error
+        }
+        throw invalidConnectorResponse()
+      }
+    })
+  }
   const scriptId = manifest.htmlJson?.[role]
   const html = Boolean(scriptId ?? manifest.htmlDom?.[role])
   const response = await (html ? transport.read(path) : transport.readJson(path))
@@ -69,8 +113,7 @@ export async function readConnectorResponse<T>(
         ? document
         : readConnectorJsonScript(document, scriptId)
       : JSON.parse(body)
-    const projection = manifest.responses?.[role]
-    const projected = projection ? projectConnectorResponse(value, projection) : value
+    const projected = project(value)
     if (
       role === 'catalogue' &&
       (manifest.prestashopCatalogue || manifest.prestashopDocuments || manifest.prestashopCart) &&
@@ -102,9 +145,10 @@ export async function readConnectorResponse<T>(
       })
     }
     return schema.parse(projected)
-  } catch {
-    throw new SupplierPortalContractError(
-      'La réponse du portail ne respecte pas le contrat Pegolotti.'
-    )
+  } catch (error) {
+    if (error instanceof SupplierLoginRequired) {
+      throw error
+    }
+    throw invalidConnectorResponse()
   }
 }

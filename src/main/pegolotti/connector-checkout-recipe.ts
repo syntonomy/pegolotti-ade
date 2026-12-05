@@ -8,12 +8,15 @@ export function connectorCheckoutRecipe(manifest: PegolottiConnectorManifest) {
   let opened = false
   return {
     async openCheckout(
+      this: void,
       { cartUrl, reviewUrl }: SupplierCheckoutTarget,
       assertCurrent: () => void
     ): Promise<'checkout'> {
       assert(checkout?.state === 'supported')
       assert(!opened, 'La recette a ouvert plusieurs fenêtres de paiement.')
-      assert.equal(cartUrl, new URL(checkout.cartPath ?? routes.cart, origin).href)
+      const cartPath = checkout.cartPath ?? routes.cart
+      assert(cartPath)
+      assert.equal(cartUrl, new URL(cartPath, origin).href)
       assert.equal(reviewUrl, new URL(checkout.reviewPath, origin).href)
       assertCurrent()
       opened = true

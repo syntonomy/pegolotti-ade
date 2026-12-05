@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
+import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
 import type { ConnectorCartRecipeStep } from './connector-recipe-runtime'
 
 const cartLine = '101:5:0'
@@ -29,13 +30,19 @@ export const prestaShopRecipeReferences = [
   { id: '101', identity: { supplierVariantId: '10' }, sourceUrl: '/rayon/101-riz-10.html' }
 ] as const
 
+const compareFormFields = (
+  [leftKey, leftValue]: [string, string],
+  [rightKey, rightValue]: [string, string]
+) => leftKey.localeCompare(rightKey) || leftValue.localeCompare(rightValue)
+
 export function prestaShopCartRecipe(
-  { origin, routes }: PegolottiDeclarativeSupplierManifest,
+  manifest: PegolottiDeclarativeSupplierManifest,
   refuse: () => never
 ) {
   let index = 0
   let productRead = false
-  const path = routes.cart
+  const { origin } = manifest
+  const path = requireDeclarativeSupplierRoute(manifest, 'cart')
   const lineUrl = (action: 'update' | 'delete') =>
     `${path}?${action}=1&id_product=101&id_product_attribute=5&id_customization=0&token=${lineToken}`
   const writes = [
@@ -104,13 +111,16 @@ export function prestaShopCartRecipe(
     },
     write(target: string, encoding: 'json' | 'form', body: unknown) {
       const expected = writes[index]
-      const form = typeof body === 'string' ? [...new URLSearchParams(body)].sort() : undefined
+      const form =
+        typeof body === 'string'
+          ? [...new URLSearchParams(body)].sort(compareFormFields)
+          : undefined
       if (
         !expected ||
         !productRead ||
         encoding !== 'form' ||
         expected.path !== target ||
-        !isDeepStrictEqual(form, Object.entries(expected.body).sort())
+        !isDeepStrictEqual(form, Object.entries(expected.body).sort(compareFormFields))
       ) {
         return refuse()
       }

@@ -1,0 +1,117 @@
+import type { BrowserWindow } from 'electron'
+import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
+import type { observeConnectorPortalPage } from './connector-portal-observation'
+import { createConnectorObservationSession } from './connector-portal-observation'
+import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
+import type {
+  SupplierCommercialCandidate,
+  SupplierCommercialResolution
+} from './supplier-login-commercial-destination'
+
+export type ConnectorPortalRequest = {
+  profileId: string
+  taskId: string
+  name: string
+  origin: string
+  portal: string
+  isCurrent: () => boolean
+  onConnected: () => void | Promise<void>
+  onDestinationSelected?: (candidate: SupplierCommercialCandidate) => void
+}
+
+export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationSession> & {
+  input: ConnectorPortalRequest
+  state: PegolottiConnectorPortalStatus
+  sawChallenge: boolean
+  homeChallenge?: Promise<Awaited<ReturnType<typeof observeConnectorPortalPage>> | undefined>
+  discovery?: ReturnType<typeof createConnectorPortalDiscovery>
+  resumed?: boolean
+  resume?: Promise<void>
+  checking?: Promise<void>
+  lastCheck?: number
+  homeResolved?: true
+  login?: BrowserWindow
+  commercial?: SupplierCommercialResolution
+}
+
+export const portals = new Map<string, ConnectorPortalEntry>()
+
+export function portalKey(profileId: string, taskId: string) {
+  return JSON.stringify([profileId, taskId])
+}
+
+export function current(entry: ConnectorPortalEntry): boolean {
+  return (
+    portals.get(portalKey(entry.input.profileId, entry.input.taskId)) === entry &&
+    entry.input.isCurrent()
+  )
+}
+
+export function release(entry: ConnectorPortalEntry): void {
+  const key = portalKey(entry.input.profileId, entry.input.taskId)
+  if (portals.get(key) === entry) {
+    portals.delete(key)
+  }
+  entry.session.close()
+}
+
+export function prepareConnectorPortal(
+  input: ConnectorPortalRequest
+): ConnectorPortalEntry | undefined {
+  if (!input.isCurrent()) {
+    return
+  }
+  const key = portalKey(input.profileId, input.taskId)
+  let entry = portals.get(key)
+  if (entry && entry.input.origin === input.origin && entry.input.portal === input.portal) {
+    entry.input = input
+    return entry
+  }
+  if (entry) {
+    release(entry)
+  }
+  for (const other of portals.values()) {
+    if (other.input.profileId === input.profileId && other.input.origin === input.origin) {
+      release(other)
+    }
+  }
+  entry = {
+    input,
+    ...createConnectorObservationSession(input),
+    state: 'opening',
+    sawChallenge: false
+  }
+  portals.set(key, entry)
+  return entry
+}
+export function hasVerifiedSession(entry: ConnectorPortalEntry): boolean {
+  return entry.state === 'connected' || entry.state === 'resume-failed'
+}
+
+export function expireConnectorPortalSession(
+  profileId: string,
+  taskId: string,
+  origin: string
+): void {
+  const entry = portals.get(portalKey(profileId, taskId))
+  if (!entry || !current(entry) || entry.origin !== origin || !hasVerifiedSession(entry)) {
+    return
+  }
+  const input = entry.input
+  release(entry)
+  const next = prepareConnectorPortal(input)
+  if (next) {
+    next.state = 'closed'
+  }
+}
+
+export function readPreparedConnectorPortalState(profileId: string, taskId: string) {
+  const entry = portals.get(portalKey(profileId, taskId))
+  return entry && current(entry)
+    ? {
+        state: entry.state,
+        origin: entry.origin,
+        entryPath: entry.home
+      }
+    : undefined
+}

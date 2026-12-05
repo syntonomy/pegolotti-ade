@@ -25,6 +25,8 @@ const report = {
   passed: false,
   emailPasted: false,
   passwordPasted: false,
+  renderedObservationVerified: false,
+  renderedNetworkVerified: false,
   closedNormally: false
 }
 const require = createRequire(import.meta.url)
@@ -78,6 +80,22 @@ try {
     assert.equal(await page.locator(`#${field}`).inputValue(), value)
     report[field === 'email' ? 'emailPasted' : 'passwordPasted'] = true
   }
+  report.renderedObservationVerified = await awaitPublicationCapturePhase(
+    'rendered-observation',
+    () =>
+      application.evaluate(async () =>
+        globalThis.supplierPortalNativeEditFixture.verifyRenderedObservation()
+      ),
+    60000
+  )
+  report.renderedNetworkVerified = await awaitPublicationCapturePhase(
+    'rendered-network',
+    () =>
+      application.evaluate(async () =>
+        globalThis.supplierPortalNativeEditFixture.verifyRenderedNetwork()
+      ),
+    60000
+  )
 } catch (error) {
   report.failure = error instanceof Error ? error.message : String(error)
   process.exitCode = 1
@@ -112,6 +130,8 @@ try {
     !report.closeFailure &&
     report.emailPasted &&
     report.passwordPasted &&
+    report.renderedObservationVerified &&
+    report.renderedNetworkVerified &&
     report.closedNormally
   await writeFile(resolve(scratch, 'result.json'), `${JSON.stringify(report, null, 2)}\n`)
   console.log(JSON.stringify(report))

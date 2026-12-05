@@ -58,6 +58,7 @@ it('activates a native JSON delivery after its own successful worker report with
     runtime,
     store,
     coordinator: () => coordinator,
+    verifyLiveRead: async () => true,
     onReceipt: (receipt) => events.emit('receipt', receipt)
   })
   try {

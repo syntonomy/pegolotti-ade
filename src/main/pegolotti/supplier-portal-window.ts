@@ -45,6 +45,24 @@ export function createSupplierPortalWindow(
   window.webContents.on('will-frame-navigate', (event) => guardNavigation(event))
   window.webContents.on('will-navigate', (event) => guardNavigation(event))
   window.webContents.on('will-redirect', (event) => guardNavigation(event, true))
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.setWindowOpenHandler(({ url, referrer, postBody }) => {
+    const frame = window.webContents.mainFrame
+    if (
+      mayNavigate({ url, isMainFrame: true, frame, initiator: frame }, window.webContents.getURL())
+    ) {
+      void window
+        .loadURL(url, {
+          httpReferrer: referrer,
+          ...(postBody && {
+            postData: postBody.data,
+            extraHeaders: `Content-Type: ${postBody.contentType}${
+              postBody.boundary ? `; boundary=${postBody.boundary}` : ''
+            }`
+          })
+        })
+        .catch(() => undefined)
+    }
+    return { action: 'deny' }
+  })
   return window
 }

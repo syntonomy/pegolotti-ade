@@ -30,11 +30,17 @@ import {
   validateConnectorResponseProjections
 } from './pegolotti-connector-projection'
 import { pegolottiConnectorRecipeSamplesSchema } from './pegolotti-connector-recipe-samples'
+import {
+  connectorRenderedNetworkSchema,
+  validateConnectorRenderedNetwork
+} from './pegolotti-connector-rendered-network'
+import {
+  pegolottiConnectorInvoiceImportSchema,
+  validateConnectorDocumentImport
+} from './pegolotti-connector-document-import'
+import { validateConnectorReadOnlyManifest } from './pegolotti-connector-readonly'
 
-export const pegolottiConnectorInvoiceImportSchema = z.discriminatedUnion('mode', [
-  z.strictObject({ mode: z.literal('portal') }),
-  z.strictObject({ mode: z.literal('manual'), reason: z.string().trim().min(1).max(360) })
-])
+export { pegolottiConnectorInvoiceImportSchema } from './pegolotti-connector-document-import'
 
 export const pegolottiConnectorPromotionsSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('catalogue'), coverage: z.enum(['listed', 'partial']) }),
@@ -53,16 +59,18 @@ const prestaShopCatalogueSchema = z.strictObject({
 export const pegolottiDeclarativeSupplierManifestSchema = z
   .strictObject({
     version: z.literal(1),
+    mode: z.literal('catalogue-read-only').optional(),
+    catalogueCoverage: z.literal('partial').optional(),
     ...connectorIdentity,
     loginPath,
     routes: z.strictObject({
       account: route,
       catalogue: route,
-      orders: route,
+      orders: route.optional(),
       invoices: route.optional(),
       invoicePdf: route.optional(),
-      cart: route,
-      cartMutation: cartRoute
+      cart: route.optional(),
+      cartMutation: cartRoute.optional()
     }),
     invoiceImport: pegolottiConnectorInvoiceImportSchema.optional(),
     promotions: pegolottiConnectorPromotionsSchema.optional(),
@@ -76,6 +84,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     responses: connectorResponseRoles(connectorProjectionSchema).optional(),
     htmlJson: connectorResponseRoles(connectorScriptId).optional(),
     htmlDom: connectorResponseRoles(z.literal(true)).optional(),
+    renderedNetwork: connectorRenderedNetworkSchema.optional(),
     cartVariants: pegolottiConnectorCartVariantsSchema.optional(),
     cartWrites: createConnectorCartWritesSchema(cartRoute).optional(),
     prestashopCart: z.literal(true).optional(),
@@ -85,6 +94,30 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
   })
   .superRefine((manifest, context) => {
     const { routes, portalPreview } = manifest
+    if (
+      portalPreview?.kind === 'html' &&
+      [
+        manifest.loginPath,
+        routes.account,
+        routes.orders,
+        routes.invoices,
+        routes.invoicePdf,
+        routes.cart,
+        routes.cartMutation
+      ].some((path) => path?.replace(/\/$/, '') === portalPreview.path.replace(/\/$/, ''))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['portalPreview', 'path'],
+        message: 'L’aperçu doit afficher une page distincte du compte, des achats et du panier.'
+      })
+    }
+    validateConnectorRenderedNetwork(manifest, context)
+    validateConnectorDocumentImport(manifest, context)
+    validateConnectorResponseProjections(manifest, context)
+    if (validateConnectorReadOnlyManifest(manifest, context)) {
+      return
+    }
     const catalogue = manifest.prestashopCatalogue
     if (
       catalogue &&
@@ -121,77 +154,26 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
           'La lecture PrestaShop utilise les chemins compte et commandes observés et le mode de facturation déclaré.'
       })
     }
-    validateCheckoutNavigation(
-      manifest.checkout,
-      routes.cart,
-      [
-        manifest.loginPath,
-        routes.account,
-        routes.catalogue,
-        catalogue?.indexPath,
-        ...(catalogue?.categoryPaths ?? []),
-        routes.orders,
-        routes.invoices,
-        routes.invoicePdf,
-        routes.cartMutation,
-        manifest.dispatchOffer?.path,
-        portalPreview?.kind === 'html' ? portalPreview.path : undefined,
-        ...Object.values(manifest.cartWrites ?? {}).map((operation) => operation?.path)
-      ],
-      context
-    )
-    if (manifest.invoiceImport?.mode === 'manual') {
-      if (
-        routes.invoices ||
-        routes.invoicePdf ||
-        manifest.queryParameters?.invoiceId ||
-        manifest.responses?.invoices ||
-        manifest.htmlDom?.invoices ||
-        manifest.htmlJson?.invoices ||
-        manifest.recipe?.invoices !== undefined
-      ) {
-        context.addIssue({
-          code: 'custom',
-          path: ['invoiceImport'],
-          message: 'L’import manuel ne peut déclarer aucune lecture de factures sur le portail.'
-        })
-      }
-    } else if (!manifest.prestashopDocuments) {
-      for (const key of ['invoices', 'invoicePdf'] as const) {
-        if (!routes[key]) {
-          context.addIssue({
-            code: 'custom',
-            path: ['routes', key],
-            message:
-              'L’import depuis le portail demande la liste et le téléchargement des factures.'
-          })
-        }
-      }
-      if (manifest.recipe && manifest.recipe.invoices === undefined) {
-        context.addIssue({
-          code: 'custom',
-          path: ['recipe', 'invoices'],
-          message: 'La recette doit inclure une réponse du portail pour les factures.'
-        })
-      }
-    }
-    if (
-      portalPreview?.kind === 'html' &&
-      [
-        manifest.loginPath,
-        routes.account,
-        routes.orders,
-        routes.invoices,
-        routes.invoicePdf,
+    if (routes.cart !== undefined) {
+      validateCheckoutNavigation(
+        manifest.checkout,
         routes.cart,
-        routes.cartMutation
-      ].some((path) => path?.replace(/\/$/, '') === portalPreview.path.replace(/\/$/, ''))
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['portalPreview', 'path'],
-        message: 'L’aperçu doit afficher une page distincte du compte, des achats et du panier.'
-      })
+        [
+          manifest.loginPath,
+          routes.account,
+          routes.catalogue,
+          catalogue?.indexPath,
+          ...(catalogue?.categoryPaths ?? []),
+          routes.orders,
+          routes.invoices,
+          routes.invoicePdf,
+          routes.cartMutation,
+          manifest.dispatchOffer?.path,
+          portalPreview?.kind === 'html' ? portalPreview.path : undefined,
+          ...Object.values(manifest.cartWrites ?? {}).map((operation) => operation?.path)
+        ],
+        context
+      )
     }
     const offerPath = manifest.dispatchOffer?.path.replace(/\/$/, '')
     if (
@@ -222,8 +204,8 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
           'La recette et l’extraction de l’offre doivent correspondre à la capacité déclarée.'
       })
     }
-    validateConnectorResponseProjections(manifest, context)
     const custom =
+      manifest.renderedNetwork ||
       manifest.cartWrites ||
       Object.values(manifest.queryParameters ?? {}).some(Boolean) ||
       connectorResponseRoleNames.some(

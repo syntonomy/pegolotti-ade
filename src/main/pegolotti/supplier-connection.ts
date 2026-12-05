@@ -9,6 +9,7 @@ import type { SupplierStorage } from './database-worker/supplier-storage-client'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { supplierFailureLog } from './supplier-failure-log'
 import { SupplierPortalPreviewChecks } from './supplier-portal-preview-check'
+import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 
 type Connection = {
   connectionStatus: PegolottiConnectionStatus
@@ -17,7 +18,10 @@ type Connection = {
 
 export class SupplierConnections {
   private readonly attempts = new Map<PegolottiSupplierId, symbol>()
-  private readonly checks = new Map<PegolottiSupplierId, Promise<string>>()
+  private readonly checks = new Map<
+    PegolottiSupplierId,
+    { promise: Promise<string>; expectedAccountKey?: string }
+  >()
   private readonly states = new Map<PegolottiSupplierId, Connection>()
   private readonly previews: SupplierPortalPreviewChecks
   private previewGeneration = 0
@@ -85,16 +89,24 @@ export class SupplierConnections {
   async verifyForOnboarding(
     supplier: SupplierAdapter,
     restore: boolean,
-    isCurrent: () => boolean
+    isCurrent: () => boolean,
+    expectedAccountKey?: string
   ): Promise<string | null> {
-    if (
-      !supplier.verifyAccount ||
-      (restore && !(await this.storage.hasBoundAccount(supplier.id)))
-    ) {
+    const alreadyBound = restore && (await this.storage.hasBoundAccount(supplier.id))
+    if (!supplier.verifyAccount || (restore && !alreadyBound && expectedAccountKey === undefined)) {
       return null
     }
     const previewGeneration = this.previewGeneration
-    const accountKey = await this.verify(supplier, restore).catch(() => null)
+    const verify = () => this.verify(supplier, alreadyBound, expectedAccountKey)
+    const accountKey = await (
+      expectedAccountKey === undefined
+        ? verify()
+        : withPegolottiDatabaseAuthority(() => {
+            if (!isCurrent()) {
+              throw new SupplierLoginRequired('La connexion fournisseur a changé.')
+            }
+          }, verify)
+    ).catch(() => null)
     if (accountKey && isCurrent()) {
       try {
         await this.onConnected?.(supplier.id)
@@ -220,14 +232,21 @@ export class SupplierConnections {
     }
   }
 
-  async verify(supplier: SupplierAdapter, restoreExisting = false): Promise<string> {
+  async verify(
+    supplier: SupplierAdapter,
+    restoreExisting = false,
+    expectedAccountKey?: string
+  ): Promise<string> {
     const { id, verifyAccount } = supplier
     if (!verifyAccount) {
       throw new Error('La vérification est indisponible pour ce fournisseur.')
     }
     const existing = this.checks.get(id)
     if (existing) {
-      return existing
+      if (expectedAccountKey !== undefined && existing.expectedAccountKey !== expectedAccountKey) {
+        throw new SupplierLoginRequired('Une autre vérification de ce compte est en cours.')
+      }
+      return existing.promise
     }
     const pending = Promise.resolve()
       .then(async () => {
@@ -237,6 +256,9 @@ export class SupplierConnections {
         return verifyAccount()
       })
       .then(async (key) => {
+        if (expectedAccountKey !== undefined && key !== expectedAccountKey) {
+          throw new SupplierLoginRequired('Le compte fournisseur diffère du compte vérifié.')
+        }
         await this.storage.bindAccount(id, key, restoreExisting)
         if (!restoreExisting) {
           await this.storage.resumeMonitoring(id, this.nextRun())
@@ -257,7 +279,7 @@ export class SupplierConnections {
       .finally(() => {
         this.checks.delete(id)
       })
-    this.checks.set(id, pending)
+    this.checks.set(id, { promise: pending, expectedAccountKey })
     return pending
   }
 }

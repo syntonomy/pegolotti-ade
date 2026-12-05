@@ -8,11 +8,15 @@ import {
 } from '../pegolotti/database-worker/connector-storage-client'
 import { followPegolottiConnectorActivations } from '../pegolotti/connector-candidate-activation'
 import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
-import { getConnectorPortalDiscovery } from '../pegolotti/connector-portal-onboarding'
+import {
+  expireConnectorPortalSession,
+  getConnectorPortalDiscovery
+} from '../pegolotti/connector-portal-onboarding'
 import { verifyPersistedConnectorPrestaShopDocuments } from '../pegolotti/connector-document-observation'
 import type { PegolottiMaintenanceCoordinator } from '../pegolotti/incident-orchestration'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { SupplierLoginRequired } from '../pegolotti/supplier-adapter'
+import { verifySupplierConnectorLiveRead } from '../pegolotti/supplier-connectors'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 
@@ -76,6 +80,27 @@ export function startPegolottiConnectorActivation(
       state.runtime === runtime && state.activeOrcaProfile === profile
         ? readPegolottiConnectorCoordinators(profileId, logs)
         : [],
+    async verifyLiveRead(taskId, manifest, isCurrent) {
+      const request = readPegolottiConnectorTaskRequest(runtime, taskId)
+      const current = () =>
+        state.runtime === runtime && state.activeOrcaProfile === profile && isCurrent()
+      if (!request || request.origin !== manifest.origin || !current()) {
+        return false
+      }
+      try {
+        const proof = await verifySupplierConnectorLiveRead(profileId, manifest, current)
+        return current() ? proof : undefined
+      } catch (error) {
+        if (!current()) {
+          return undefined
+        }
+        if (error instanceof SupplierLoginRequired) {
+          expireConnectorPortalSession(profileId, taskId, manifest.origin)
+          return undefined
+        }
+        throw error
+      }
+    },
     async verifyPrestaShopDocuments(taskId, manifest, isCurrent) {
       const orders = manifest.routes.orders
       const request = readPegolottiConnectorTaskRequest(runtime, taskId)

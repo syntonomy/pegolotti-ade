@@ -13,9 +13,17 @@ export class SupplierOnboarding {
     private readonly isCurrent: (supplier: SupplierAdapter) => boolean
   ) {}
 
-  async initialize(supplier: SupplierAdapter, restore = false, refresh = false) {
-    const account = await this.connections.verifyForOnboarding(supplier, restore, () =>
-      this.isCurrent(supplier)
+  async initialize(
+    supplier: SupplierAdapter,
+    restore = false,
+    refresh = false,
+    expectedAccountKey?: string
+  ) {
+    const account = await this.connections.verifyForOnboarding(
+      supplier,
+      restore,
+      () => this.isCurrent(supplier),
+      expectedAccountKey
     )
     if (!account || !this.isCurrent(supplier) || (!restore && !supplier.connect)) {
       return this.snapshot()

@@ -214,7 +214,8 @@ export async function startPegolottiMaintenanceWorker(
           worktree: 'new-child',
           repo: `id:${worktree.repoId}`,
           baseBranch:
-            source?.baseCommit ?? (await readPegolottiMaintenanceSourceCommit(worktree, build))
+            source?.baseCommit ?? (await readPegolottiMaintenanceSourceCommit(worktree, build)),
+          setup: 'skip' as const
         }
   const [{ RpcDispatcher }, { createOrchestrationWorkerStartMethods }] = await Promise.all([
     import('../runtime/rpc/dispatcher'),
@@ -245,8 +246,7 @@ export async function startPegolottiMaintenanceWorker(
         task: task.taskId,
         ...(retryOf && { retryOf }),
         agent: 'codex',
-        ...placement,
-        setup: 'skip'
+        ...placement
       }
     },
     {

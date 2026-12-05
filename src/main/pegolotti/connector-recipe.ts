@@ -17,6 +17,7 @@ import { verifyDeclarativeConnectorPortalPreview } from './connector-portal-prev
 import { verifyConnectorCataloguePromotions } from './connector-catalogue-promotion-recipe'
 import { verifyConnectorDispatchOffers } from './connector-dispatch-offer-recipe'
 import { connectorCheckoutRecipe } from './connector-checkout-recipe'
+import { runConnectorReadOnlyRecipe } from './connector-readonly-recipe'
 
 async function verifyCart(
   service: PegolottiService,
@@ -54,6 +55,9 @@ export async function runPegolottiConnectorRecipe(
   const id: PegolottiConnectorId = `connector-${createHash('sha256').update(manifest.origin).digest('hex').slice(0, 16)}`
   if (manifest.version === 2) {
     return runPegolottiOdooRecipe(manifest, id)
+  }
+  if (manifest.mode === 'catalogue-read-only') {
+    return runConnectorReadOnlyRecipe(manifest, id)
   }
   const catalogue = manifest.prestashopCatalogue
   const fixtureManifest = catalogue

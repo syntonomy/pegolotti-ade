@@ -17,7 +17,8 @@ import {
 } from './connector-candidate-manifest'
 import {
   verifyConnectorCandidateRecipe,
-  type ConnectorDocumentVerification
+  type ConnectorDocumentVerification,
+  type ConnectorLiveReadVerification
 } from './connector-candidate-recipe'
 import { isSupplierDocumentOperation } from './connector-activation-record'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
@@ -37,6 +38,7 @@ export function followPegolottiConnectorActivations({
   coordinator,
   coordinatorRevision,
   verifyPrestaShopDocuments,
+  verifyLiveRead,
   onReceipt
 }: {
   runtime: ActivationRuntime
@@ -48,6 +50,7 @@ export function followPegolottiConnectorActivations({
   coordinator: () => CoordinatorValue | Promise<CoordinatorValue>
   coordinatorRevision?: () => number
   verifyPrestaShopDocuments?: ConnectorDocumentVerification
+  verifyLiveRead?: ConnectorLiveReadVerification
   onReceipt: (receipt: PegolottiConnectorReceipt) => void
 }) {
   const db = runtime.getOrchestrationDb()
@@ -176,7 +179,8 @@ export function followPegolottiConnectorActivations({
           result,
           request.taskId,
           () => isCurrent(),
-          request.repair ? async () => true : verifyPrestaShopDocuments
+          request.repair ? async () => true : verifyPrestaShopDocuments,
+          verifyLiveRead
         )
         if (verdict === undefined) {
           return

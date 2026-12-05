@@ -25,7 +25,7 @@ export async function updateConnectorWorkerDiscovery(
     import('../runtime/rpc/methods/orchestration/messaging/send-methods')
   ])
   const db = runtime.getOrchestrationDb()
-  const instructions = connectorDiscoveryInstructions(coordinator.connectorMode === 'native')
+  const instructions = connectorDiscoveryInstructions(coordinator.connectorMode === 'native', true)
   const assertDispatch = () => {
     assertCurrent()
     const current = db.getDispatchContext(task.id)
@@ -62,7 +62,7 @@ export async function updateConnectorWorkerDiscovery(
         to: `dispatch:${dispatchId}`,
         type: 'status',
         subject: 'Reprendre la recherche du catalogue',
-        body: `La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.\n\n${connectorDiscoveryInstructions(coordinator.connectorMode === 'native')}`
+        body: `La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.\n\n${instructions}`
       }
     },
     {

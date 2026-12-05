@@ -204,11 +204,11 @@ export class PegolottiService extends SupplierBusinessRecords {
 
   async restoreSupplierConnection(
     supplierId: PegolottiSupplierId,
-    { refresh = false }: { refresh?: boolean } = {}
+    { refresh = false, verifiedAccountKey }: { refresh?: boolean; verifiedAccountKey?: string } = {}
   ): Promise<void> {
     const supplier = this.suppliers.find(({ id }) => id === supplierId)
     if (supplier) {
-      await this.onboarding.initialize(supplier, true, refresh)
+      await this.onboarding.initialize(supplier, true, refresh, verifiedAccountKey)
     }
   }
 
@@ -220,8 +220,12 @@ export class PegolottiService extends SupplierBusinessRecords {
     await this.connections.verifyAttachedAccount(this.supplier(id))
   }
 
-  async hasConnectedSupplierAccount(id: PegolottiLiveSupplierId): Promise<boolean> {
-    return (await this.connections.read(id)).connectionStatus === 'connected'
+  async hasConnectedSupplierAccount(id: PegolottiLiveSupplierId, expectedAccountKey?: string) {
+    return (
+      (await this.connections.read(id)).connectionStatus === 'connected' &&
+      (expectedAccountKey === undefined ||
+        (await this.storage.boundAccount(id)) === expectedAccountKey)
+    )
   }
 
   hasMaintenanceConflict(): boolean {

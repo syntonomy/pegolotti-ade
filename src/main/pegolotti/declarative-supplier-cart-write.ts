@@ -1,5 +1,6 @@
 import type { PegolottiCartChange, PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
+import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
 
 type CartFieldValue = string | number | boolean | null
 type JsonBody = { [key: string]: CartFieldValue | JsonBody }
@@ -42,7 +43,11 @@ export function connectorCartWrite(
   cart: PegolottiSupplierCart
 ): CartWrite {
   if (!manifest.cartWrites) {
-    return { path: manifest.routes.cartMutation, encoding: 'json', body: change }
+    return {
+      path: requireDeclarativeSupplierRoute(manifest, 'cartMutation'),
+      encoding: 'json',
+      body: change
+    }
   }
   const operation = manifest.cartWrites[change.kind]
   if (!operation) {

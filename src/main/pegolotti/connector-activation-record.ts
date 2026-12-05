@@ -27,6 +27,7 @@ export type ActivatedPegolottiConnector = {
   id: PegolottiLiveSupplierId
   manifest: ConnectorDeliveryManifest
   revision?: number
+  verifiedAccountKey?: string
   documentRecoveries?: readonly ConnectorDocumentRecovery[]
   documentRepair?: true
 }
@@ -78,6 +79,8 @@ export function readActiveConnectorDelivery(
   ) {
     return null
   }
+  const proof = readStoredProof(manifest, row.recipeProof)
+  const verifiedAccountKey = proof?.source === 'fixture' ? proof.liveRead?.accountKey : undefined
   const revision = Number(row.revision)
   const documentRecoveries: ConnectorDocumentRecovery[] = []
   let documentRepair = false
@@ -98,6 +101,7 @@ export function readActiveConnectorDelivery(
     id: connectorManifestId(manifest),
     manifest,
     ...(revision > 0 && { revision }),
+    ...(verifiedAccountKey !== undefined && { verifiedAccountKey }),
     ...(documentRecoveries.length > 0 && { documentRecoveries }),
     ...(documentRepair && { documentRepair: true }),
     dispatchId: row.dispatchId,

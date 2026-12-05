@@ -2,6 +2,9 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import { isConnectorReadPath } from './connector-portal-route-policy'
 import { declarativeSupplierReference } from './declarative-supplier-payloads'
+import { readSupplierRenderedNetwork } from './supplier-portal-rendered-network'
+import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
+import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
 import { prestaShopDocumentLink, prestaShopHistoryPage } from './prestashop-document-routes'
 import {
   prestaShopCartReadUrl,
@@ -28,6 +31,29 @@ function declarativePortalPolicy(
   manifest: PegolottiDeclarativeSupplierManifest
 ): SupplierPortalPolicy {
   const { origin, name, loginPath, routes } = manifest
+  if (manifest.mode === 'catalogue-read-only') {
+    return {
+      origin,
+      name,
+      partition: id,
+      loginUrl: new URL(loginPath, origin).href,
+      loginRedirectUrl: new URL(loginPath, origin).href,
+      jsonPostPaths: [],
+      readUrl(value) {
+        const url = sameSupplierOrigin(value, origin)
+        return url &&
+          !url.search &&
+          !url.hash &&
+          isConnectorReadPath(url.pathname) &&
+          [routes.account, routes.catalogue].includes(url.pathname)
+          ? url
+          : null
+      }
+    }
+  }
+  const cart = requireDeclarativeSupplierRoute(manifest, 'cart')
+  const orders = requireDeclarativeSupplierRoute(manifest, 'orders')
+  const cartMutation = requireDeclarativeSupplierRoute(manifest, 'cartMutation')
   const writes = Object.values(manifest.cartWrites ?? {}).filter((operation) => operation != null)
   const formPaths = new Set(
     writes.filter(({ encoding }) => encoding === 'form').map(({ path }) => path)
@@ -36,7 +62,7 @@ function declarativePortalPolicy(
   const invoiceId = manifest.queryParameters?.invoiceId ?? 'id'
   const invoiceList = manifest.invoiceImport?.mode === 'manual' ? undefined : routes.invoices
   const invoicePdf = manifest.invoiceImport?.mode === 'manual' ? undefined : routes.invoicePdf
-  const paths = new Set([routes.account, routes.catalogue, routes.orders, invoiceList, routes.cart])
+  const paths = new Set([routes.account, routes.catalogue, orders, invoiceList, cart])
   const catalogue = manifest.prestashopCatalogue
   const categoryPaths = new Set(catalogue?.categoryPaths)
   return {
@@ -44,15 +70,16 @@ function declarativePortalPolicy(
     name,
     partition: id,
     loginUrl: new URL(loginPath, origin).href,
+    loginRedirectUrl: new URL(loginPath, origin).href,
     jsonPostPaths: manifest.prestashopCart
       ? []
       : manifest.cartWrites
         ? writes.filter(({ encoding }) => encoding === 'json').map(({ path }) => path)
-        : [routes.cartMutation],
+        : [cartMutation],
     cartFollowGetRedirects: false,
     cartUrl(value) {
       if (manifest.prestashopCart) {
-        return prestaShopCartWriteUrl(value, origin, routes.cart)
+        return prestaShopCartWriteUrl(value, origin, cart)
       }
       const url = sameSupplierOrigin(value, origin)
       return url && !url.search && !url.hash && formPaths.has(url.pathname) ? url : null
@@ -71,7 +98,7 @@ function declarativePortalPolicy(
         }
       }
       if (manifest.prestashopDocuments) {
-        if (prestaShopHistoryPage(url, routes.orders) !== null) {
+        if (prestaShopHistoryPage(url, orders) !== null) {
           return url
         }
         const documentLink = prestaShopDocumentLink(url.href, new URL(origin))
@@ -90,8 +117,7 @@ function declarativePortalPolicy(
       }
       if (
         manifest.prestashopCart &&
-        (prestaShopProductPath(url.href, origin) ||
-          prestaShopCartReadUrl(url.href, origin, routes.cart))
+        (prestaShopProductPath(url.href, origin) || prestaShopCartReadUrl(url.href, origin, cart))
       ) {
         return url
       }
@@ -118,9 +144,48 @@ export class DeclarativeSupplierSession extends SupplierPortalSession {
   constructor(
     profileId: string,
     id: PegolottiLiveSupplierId,
-    private readonly manifest: PegolottiDeclarativeSupplierManifest
+    private readonly manifest: PegolottiDeclarativeSupplierManifest,
+    options?: { passive?: true }
   ) {
-    super(profileId, declarativePortalPolicy(id, manifest))
+    super(profileId, declarativePortalPolicy(id, manifest), options)
+  }
+
+  readRenderedNetwork<T>(
+    pagePath: string,
+    responsePath: string,
+    project: (value: unknown) => T
+  ): Promise<T> {
+    const declared = Object.values(this.manifest.renderedNetwork ?? {}).some(
+      (read) => read.pagePath === pagePath && read.responsePath === responsePath
+    )
+    if (!declared || this.isBusy()) {
+      return Promise.reject(new Error('supplier_rendered_read_unavailable'))
+    }
+    return readSupplierRenderedNetwork(
+      this.manifest.origin,
+      pagePath,
+      responsePath,
+      this.lifetime.signal,
+      (url, signal, beforeOpen, assertCurrent) =>
+        this.openReadOnlyPage(
+          url,
+          (value) => {
+            try {
+              assertCurrent()
+              return (
+                Boolean(supplierObservationResourceUrl(value.href)) ||
+                /\.(?:m?js|css|woff2?|png|jpg|svg)$/i.test(value.pathname)
+              )
+            } catch {
+              return false
+            }
+          },
+          signal,
+          { enableScripts: true },
+          beforeOpen
+        ),
+      project
+    )
   }
 
   async openCataloguePreview(
@@ -153,7 +218,23 @@ export class DeclarativeSupplierSession extends SupplierPortalSession {
 export function createDeclarativeSupplierSession(
   profileId: string,
   id: PegolottiLiveSupplierId,
-  manifest: PegolottiDeclarativeSupplierManifest
+  manifest: PegolottiDeclarativeSupplierManifest,
+  options?: { passive?: true }
 ): DeclarativeSupplierSession {
-  return new DeclarativeSupplierSession(profileId, id, manifest)
+  return new DeclarativeSupplierSession(profileId, id, manifest, options)
 }
+
+export type DeclarativeSupplierTransport = Pick<
+  DeclarativeSupplierSession,
+  'openLogin' | 'readJson' | 'read' | 'postJson'
+> &
+  Partial<
+    Pick<
+      DeclarativeSupplierSession,
+      | 'postCart'
+      | 'openCataloguePreview'
+      | 'openCheckout'
+      | 'confirmLoginDestination'
+      | 'readRenderedNetwork'
+    >
+  >

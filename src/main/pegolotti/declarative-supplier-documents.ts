@@ -1,5 +1,6 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
+import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
 import {
   SupplierLoginRequired,
   type SupplierCollectionContext,
@@ -19,7 +20,7 @@ export async function collectDeclarativeSupplierDocuments(
   context: SupplierCollectionContext,
   requireAccount: (accountKey: string) => Promise<void>
 ) {
-  const { origin, routes, orderSource } = manifest
+  const { origin, orderSource } = manifest
   const invoiceImport = manifest.invoiceImport?.mode ?? 'portal'
   const { accountKey, documentOperation, reportReadFailure } = context
   if (!accountKey) {
@@ -50,7 +51,7 @@ export async function collectDeclarativeSupplierDocuments(
           transport,
           manifest,
           'orders',
-          routes.orders,
+          requireDeclarativeSupplierRoute(manifest, 'orders'),
           declarativeOrders
         ).catch(reportFailure('orders'))
       : undefined

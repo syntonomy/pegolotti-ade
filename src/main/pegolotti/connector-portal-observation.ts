@@ -42,6 +42,8 @@ export class ConnectorPortalObservationRedirectError extends Error {
   }
 }
 
+export class ConnectorPortalAgentActionError extends Error {}
+
 export function includeConnectorLoginPublicSites(
   evidence: PegolottiConnectorPortalEvidence,
   loginSites: PegolottiConnectorPortalEvidence['publicSites'] = []

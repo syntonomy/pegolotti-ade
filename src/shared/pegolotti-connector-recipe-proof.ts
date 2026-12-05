@@ -6,33 +6,65 @@ import {
   pegolottiConnectorPromotionsSchema
 } from './pegolotti-connector-manifest'
 
-export const pegolottiConnectorRecipeProofSchema = z.strictObject({
-  source: z.literal('fixture'),
-  session: z.literal('verified'),
-  catalogue: z
-    .array(z.enum(['pagination', 'references', 'variants', 'packaging', 'prices', 'attributes']))
-    .min(1)
-    .max(6),
-  invoices: pegolottiConnectorInvoiceImportSchema,
-  promotions: pegolottiConnectorPromotionsSchema.optional(),
-  dispatchOffer: z.literal('recipe-verified').optional(),
-  orders: z.enum(['portal', 'invoice']),
-  cart: z
-    .array(z.enum(['read', 'add', 'set-quantity', 'set-variant', 'remove']))
-    .min(1)
-    .max(5),
-  cartVariants: pegolottiConnectorCartVariantsSchema.optional(),
-  checkout: pegolottiConnectorCheckoutSchema.optional(),
-  portalPreview: z
-    .discriminatedUnion('status', [
-      z.strictObject({ status: z.literal('recipe-verified') }),
-      z.strictObject({
-        status: z.literal('unsupported'),
-        reason: z.string().trim().min(1).max(360)
-      })
-    ])
-    .optional()
+export const pegolottiConnectorLiveReadProofSchema = z.strictObject({
+  accountKey: z.string().trim().min(1).max(512)
 })
+export type PegolottiConnectorLiveReadProof = z.infer<typeof pegolottiConnectorLiveReadProofSchema>
+
+export const pegolottiConnectorRecipeProofSchema = z
+  .strictObject({
+    scope: z.literal('catalogue-read-only').optional(),
+    catalogueCoverage: z.literal('partial').optional(),
+    source: z.literal('fixture'),
+    liveRead: pegolottiConnectorLiveReadProofSchema.optional(),
+    session: z.literal('verified'),
+    catalogue: z
+      .array(z.enum(['pagination', 'references', 'variants', 'packaging', 'prices', 'attributes']))
+      .min(1)
+      .max(6),
+    invoices: pegolottiConnectorInvoiceImportSchema,
+    promotions: pegolottiConnectorPromotionsSchema.optional(),
+    dispatchOffer: z.literal('recipe-verified').optional(),
+    orders: z.enum(['portal', 'invoice']),
+    cart: z
+      .array(z.enum(['read', 'add', 'set-quantity', 'set-variant', 'remove']))
+      .min(0)
+      .max(5),
+    cartVariants: pegolottiConnectorCartVariantsSchema.optional(),
+    checkout: pegolottiConnectorCheckoutSchema.optional(),
+    portalPreview: z
+      .discriminatedUnion('status', [
+        z.strictObject({ status: z.literal('recipe-verified') }),
+        z.strictObject({
+          status: z.literal('unsupported'),
+          reason: z.string().trim().min(1).max(360)
+        })
+      ])
+      .optional()
+  })
+  .superRefine((proof, context) => {
+    const limited = proof.scope === 'catalogue-read-only'
+    if (
+      limited
+        ? proof.catalogueCoverage !== 'partial' ||
+          proof.cart.length !== 0 ||
+          proof.catalogue.includes('pagination') ||
+          !proof.catalogue.includes('references') ||
+          !proof.catalogue.includes('prices') ||
+          proof.invoices.mode !== 'manual' ||
+          proof.orders !== 'invoice' ||
+          proof.checkout?.state !== 'unavailable' ||
+          Boolean(
+            proof.cartVariants || proof.dispatchOffer || proof.promotions?.mode === 'catalogue'
+          )
+        : proof.catalogueCoverage !== undefined || proof.cart.length === 0
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'La preuve doit correspondre aux seules capacités vérifiées.'
+      })
+    }
+  })
 
 export type PegolottiConnectorRecipeProof = z.infer<typeof pegolottiConnectorRecipeProofSchema>
 

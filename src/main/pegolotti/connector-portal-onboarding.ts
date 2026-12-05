@@ -1,8 +1,8 @@
 import type { BrowserWindow } from 'electron'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import {
   connectorLoginObservation,
-  createConnectorObservationSession,
   includeConnectorLoginPublicSites,
   observeConnectorPortalPage
 } from './connector-portal-observation'
@@ -14,58 +14,26 @@ import {
 import { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
 import { sameSupplierOrigin } from './supplier-portal-session'
+import { SUPPLIER_PORTAL_DOM_WORLD_ID } from './supplier-portal-dom-world'
+import {
+  portals,
+  portalKey,
+  current,
+  release,
+  prepareConnectorPortal,
+  hasVerifiedSession,
+  type ConnectorPortalEntry,
+  type ConnectorPortalRequest
+} from './connector-portal-registry'
+export { prepareConnectorPortal, expireConnectorPortalSession } from './connector-portal-registry'
+export {
+  inspectConnectorPublicPortal,
+  observeConnectorRenderedPortal
+} from './connector-portal-agent-observation'
 export { readConnectorDocumentDiagnosisPortal } from './connector-document-observation'
-
-type ConnectorPortalRequest = {
-  profileId: string
-  taskId: string
-  name: string
-  origin: string
-  portal: string
-  isCurrent: () => boolean
-  onConnected: () => void | Promise<void>
-}
-
-type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationSession> & {
-  input: ConnectorPortalRequest
-  state: PegolottiConnectorPortalStatus
-  sawChallenge: boolean
-  homeChallenge?: Promise<Awaited<ReturnType<typeof observePath>> | undefined>
-  discovery?: ReturnType<typeof createConnectorPortalDiscovery>
-  resumed?: boolean
-  resume?: Promise<void>
-  checking?: Promise<void>
-  lastCheck?: number
-  login?: BrowserWindow
-}
-
-const portals = new Map<string, ConnectorPortalEntry>()
-
-function portalKey(profileId: string, taskId: string) {
-  return JSON.stringify([profileId, taskId])
-}
-
-function current(entry: ConnectorPortalEntry): boolean {
-  return (
-    portals.get(portalKey(entry.input.profileId, entry.input.taskId)) === entry &&
-    entry.input.isCurrent()
-  )
-}
-
-function release(entry: ConnectorPortalEntry): void {
-  const key = portalKey(entry.input.profileId, entry.input.taskId)
-  if (portals.get(key) === entry) {
-    portals.delete(key)
-  }
-  entry.session.close()
-}
 
 function observePath(entry: ConnectorPortalEntry, path: string) {
   return observeConnectorPortalPage(entry, entry.input.origin, path, () => current(entry))
-}
-
-function hasVerifiedSession(entry: ConnectorPortalEntry): boolean {
-  return entry.state === 'connected' || entry.state === 'resume-failed'
 }
 
 function notifyConnected(entry: ConnectorPortalEntry): void {
@@ -161,16 +129,16 @@ function observeLogin(entry: ConnectorPortalEntry, window: BrowserWindow): void 
     ) {
       return
     }
-    const url = sameSupplierOrigin(contents.getURL(), entry.input.origin)
-    if (!url) {
+    const url = URL.parse(contents.getURL())
+    if (!url || url.protocol !== 'https:' || url.username || url.password) {
       return
     }
     sampling = true
     try {
-      const result = (await contents.executeJavaScript(connectorLoginObservation)) as {
-        challenge: boolean
-        signOut: boolean
-      }
+      const result: { challenge: boolean; signOut: boolean } =
+        await contents.executeJavaScriptInIsolatedWorld(SUPPLIER_PORTAL_DOM_WORLD_ID, [
+          { code: connectorLoginObservation }
+        ])
       if (!current(entry) || contents.isDestroyed() || contents.getURL() !== url.href) {
         return
       }
@@ -181,6 +149,16 @@ function observeLogin(entry: ConnectorPortalEntry, window: BrowserWindow): void 
         entry.sawChallenge = true
         entry.homeChallenge ??= observePath(entry, entry.home).catch(() => undefined)
         return
+      }
+      if (!sameSupplierOrigin(url.href, entry.input.origin)) {
+        return
+      }
+      if (isConnectorReadPath(url.pathname)) {
+        entry.paths.add(url.pathname)
+        if (!entry.homeResolved) {
+          entry.home = url.pathname
+          entry.homeResolved = true
+        }
       }
       if (result.signOut || entry.sawChallenge) {
         await checkConnection(entry, connectorObservedPath(url.href, url.href), result.signOut)
@@ -205,36 +183,19 @@ function observeLogin(entry: ConnectorPortalEntry, window: BrowserWindow): void 
 }
 
 export async function openConnectorPortal(input: ConnectorPortalRequest): Promise<void> {
-  if (!input.isCurrent()) {
+  const entry = prepareConnectorPortal(input)
+  if (!entry) {
     return
   }
-  const key = portalKey(input.profileId, input.taskId)
-  let entry = portals.get(key)
-  if (entry && entry.input.origin === input.origin && entry.input.portal === input.portal) {
-    entry.input = input
-    if (hasVerifiedSession(entry)) {
-      notifyConnected(entry)
-      return
-    }
-    if (entry.login && !entry.login.isDestroyed()) {
-      await entry.session.openLogin(() => {})
-      return
-    }
-    release(entry)
+  if (hasVerifiedSession(entry)) {
+    notifyConnected(entry)
+    return
   }
-  for (const other of portals.values()) {
-    if (other.input.profileId === input.profileId && other.input.origin === input.origin) {
-      release(other)
-    }
+  if (entry.login && !entry.login.isDestroyed()) {
+    return
   }
-  entry = {
-    input,
-    ...createConnectorObservationSession(input),
-    state: 'opening',
-    sawChallenge: false
-  }
-  portals.set(key, entry)
   const opened = entry
+  opened.state = 'opening'
   try {
     await opened.session.openLogin(
       () => {},
@@ -244,6 +205,41 @@ export async function openConnectorPortal(input: ConnectorPortalRequest): Promis
     if (current(opened)) {
       opened.state = 'failed'
     }
+  }
+}
+
+export async function openPreparedConnectorPortal(
+  profileId: string,
+  taskId: string,
+  signal?: AbortSignal,
+  isCurrent = () => true
+) {
+  const entry = portals.get(portalKey(profileId, taskId))
+  if (!entry || !current(entry)) {
+    throw new Error('La demande de connexion a changé.')
+  }
+  await openConnectorPortal(entry.input)
+  const deadline = Date.now() + 120_000
+  while (
+    signal &&
+    !signal.aborted &&
+    current(entry) &&
+    isCurrent() &&
+    !hasVerifiedSession(entry) &&
+    entry.state !== 'closed' &&
+    entry.state !== 'failed' &&
+    Date.now() < deadline
+  ) {
+    await delay(250, undefined, { signal })
+  }
+  if (signal?.aborted || !current(entry) || !isCurrent()) {
+    throw new Error('La demande de connexion a changé.')
+  }
+  return {
+    state: entry.state,
+    origin: entry.origin,
+    entryPath: entry.home,
+    authenticationRequired: entry.sawChallenge && !hasVerifiedSession(entry)
   }
 }
 
