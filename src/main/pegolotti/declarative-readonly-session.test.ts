@@ -5,8 +5,17 @@ import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolot
 import { createDeclarativeSupplierSession } from './declarative-supplier-session'
 import { SupplierLoginRequired } from './supplier-adapter'
 import { SupplierPortalRedirectError } from './supplier-portal-http-request'
+import { SupplierPortalSession } from './supplier-portal-session'
+import {
+  getSupplierBrowserProvider,
+  type SupplierBrowserProvider
+} from './browser-extension/supplier-browser-provider'
 
 const portal = vi.hoisted((): { redirect?: string } => ({}))
+
+vi.mock('./browser-extension/supplier-browser-provider', () => ({
+  getSupplierBrowserProvider: vi.fn()
+}))
 
 vi.mock('electron', () => ({
   BrowserWindow: class {},
@@ -47,6 +56,7 @@ vi.mock('electron', () => ({
 
 beforeEach(() => {
   portal.redirect = undefined
+  vi.mocked(getSupplierBrowserProvider).mockReset()
 })
 
 it('allows declared catalogue reads and refuses destructive GET paths and writes in read-only mode', async () => {
@@ -112,6 +122,49 @@ it('requires a new login for its declared login redirect and keeps other redirec
     await expect(session.readJson('/account')).rejects.toBeInstanceOf(SupplierLoginRequired)
     portal.redirect = 'https://read-only.example.com/unobserved'
     await expect(session.readJson('/account')).rejects.toBeInstanceOf(SupplierPortalRedirectError)
+  } finally {
+    session.close()
+  }
+})
+
+it('routes an existing session to the selected browser and refuses offline extension reads', async () => {
+  const session = new SupplierPortalSession('browser-mode-fixture', {
+    name: 'Fournisseur fictif',
+    partition: 'browser-mode-fixture',
+    origin: 'https://read-only.example.com',
+    loginUrl: 'https://read-only.example.com/login',
+    readUrl: (value) => {
+      const url = new URL(value, 'https://read-only.example.com')
+      return url.href === 'https://read-only.example.com/catalogue' ? url : null
+    }
+  })
+  let online = true
+  const provider: SupplierBrowserProvider = {
+    async open() {
+      throw new Error('unused')
+    },
+    async observe() {
+      throw new Error('unused')
+    },
+    async evaluate() {
+      throw new Error('unused')
+    },
+    async request() {
+      if (!online) {
+        throw new Error('extension_disconnected')
+      }
+      return new Response('{"read":"chrome"}')
+    }
+  }
+  try {
+    expect(await (await session.readJson('/catalogue')).json()).toEqual({ read: true })
+    vi.mocked(getSupplierBrowserProvider).mockReturnValue(provider)
+    expect(await (await session.readJson('/catalogue')).json()).toEqual({ read: 'chrome' })
+    await expect(session.read('/logout')).rejects.toThrow()
+    online = false
+    await expect(session.readJson('/catalogue')).rejects.toThrow('extension_disconnected')
+    vi.mocked(getSupplierBrowserProvider).mockReturnValue(undefined)
+    expect(await (await session.readJson('/catalogue')).json()).toEqual({ read: true })
   } finally {
     session.close()
   }

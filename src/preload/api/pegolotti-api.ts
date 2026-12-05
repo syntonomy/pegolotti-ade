@@ -64,12 +64,7 @@ import type {
 } from '../../shared/pegolotti'
 import type { PegolottiSupplierRecordsApi } from '../../shared/pegolotti-supplier-records'
 import type { PegolottiCodexReadiness } from '../../shared/pegolotti-codex-readiness'
-import type {
-  PegolottiWebDevice,
-  PegolottiWebPairing,
-  PegolottiWebPairingAvailability,
-  PegolottiWebPairingTarget
-} from '../../shared/pegolotti-web'
+import type { PegolottiBrowserConnectionsApi } from './pegolotti-browser-connections-api'
 import type {
   PegolottiMaintenanceInspection,
   PegolottiSignedReleaseImport,
@@ -135,6 +130,7 @@ import type {
 } from '../../shared/pegolotti-catalogue'
 
 export type PegolottiApi = PegolottiAssistantApi &
+  PegolottiBrowserConnectionsApi &
   PegolottiAiSharingApi &
   PegolottiSupplierRecordsApi &
   PegolottiConnectorLifecycleApi &
@@ -243,10 +239,6 @@ type PegolottiApplicationApi = {
     scopeFingerprint?: string
   ): Promise<PegolottiPreparedCartChange>
   confirmCartChange(intentId: string): Promise<PegolottiSupplierCart>
-  getWebPairingAvailability(): Promise<PegolottiWebPairingAvailability>
-  createWebPairing(target?: PegolottiWebPairingTarget): Promise<PegolottiWebPairing>
-  listWebDevices(): Promise<PegolottiWebDevice[]>
-  revokeWebDevice(deviceId: string): Promise<boolean>
   whatsApp: {
     status(): Promise<PegolottiWhatsAppStatus>
     connect(key: string): Promise<PegolottiWhatsAppStatus>

@@ -249,6 +249,12 @@ export function PegolottiConnectorRequest({
               'After you sign in to the portal, the Connector Agent prepares and tests the integration.'
             )}
           </DialogDescription>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'pegolotti.browserExtension.requestHint',
+              'Choose the supplier browser in Connections. The Pegolotti extension can use a session already open in Chrome.'
+            )}
+          </p>
         </DialogHeader>
         {result && 'task' in result ? (
           <div className="space-y-4">

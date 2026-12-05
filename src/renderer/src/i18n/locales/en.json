@@ -29576,6 +29576,28 @@
     }
   },
   "pegolotti": {
+    "browserExtension": {
+      "requestHint": "Choose the supplier browser in Connections. The Pegolotti extension can use a session already open in Chrome.",
+      "heading": "Supplier browser",
+      "description": "Choose the browser used to connect to suppliers in this profile.",
+      "mode": "Browser",
+      "nativeMode": "Pegolotti browser",
+      "extensionMode": "My browser (extension)",
+      "sessions": "Supplier sessions stay in your browser. Keep Chrome open and allow access to each supplier in the extension.",
+      "connected": "Extension connected",
+      "offline": "Browser disconnected",
+      "notPaired": "Extension not paired",
+      "pair": "Generate pairing code",
+      "revoke": "Disconnect extension",
+      "pairInstructions": "Paste this code in the Pegolotti extension menu in Chrome. It grants access to this profile and expires after a few minutes.",
+      "copyCode": "Copy pairing code",
+      "codeCopied": "Pairing code copied.",
+      "copyFailed": "The pairing code could not be copied.",
+      "loading": "Checking browser connection…",
+      "unavailable": "The browser connection is unavailable in this profile.",
+      "readFailed": "Could not read the browser status.",
+      "actionFailed": "The browser settings could not be updated."
+    },
     "assistant": {
       "instructions": {
         "toolDescription": "Read the version-matched orchestration or orca-cli guide, or a named business skill declared by this assistant. Use complet for the full guide or reference for one bundled reference. No file path or shell command is needed. Reading instructions grants no permission to perform an action."

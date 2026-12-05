@@ -24453,6 +24453,28 @@
     "sendReport": "Envoyer le rapport"
   },
   "pegolotti": {
+    "browserExtension": {
+      "requestHint": "Choisissez le navigateur fournisseur dans Connexions. L’extension Pegolotti permet d’utiliser une session déjà ouverte dans Chrome.",
+      "heading": "Navigateur fournisseur",
+      "description": "Choisissez le navigateur utilisé pour connecter les fournisseurs de ce profil.",
+      "mode": "Navigateur",
+      "nativeMode": "Navigateur Pegolotti",
+      "extensionMode": "Mon navigateur (extension)",
+      "sessions": "Les sessions fournisseurs restent dans votre navigateur. Gardez Chrome ouvert et autorisez l’accès à chaque fournisseur dans l’extension.",
+      "connected": "Extension connectée",
+      "offline": "Navigateur déconnecté",
+      "notPaired": "Extension non jumelée",
+      "pair": "Générer un code de jumelage",
+      "revoke": "Déconnecter l’extension",
+      "pairInstructions": "Collez ce code dans le menu de l’extension Pegolotti dans Chrome. Il autorise l’accès à ce profil et expire après quelques minutes.",
+      "copyCode": "Copier le code de jumelage",
+      "codeCopied": "Code de jumelage copié.",
+      "copyFailed": "Le code de jumelage n’a pas pu être copié.",
+      "loading": "Vérification de la connexion au navigateur…",
+      "unavailable": "La connexion au navigateur est indisponible dans ce profil.",
+      "readFailed": "L’état du navigateur n’a pas pu être lu.",
+      "actionFailed": "Les réglages du navigateur n’ont pas pu être modifiés."
+    },
     "assistant": {
       "instructions": {
         "toolDescription": "Lit le guide orchestration ou orca-cli de cette version, ou un skill métier déclaré par cet assistant. Utilise complet pour le guide intégral ou reference pour une référence embarquée. Aucun chemin de fichier ni commande shell n’est nécessaire. Cette lecture n’autorise aucune action."

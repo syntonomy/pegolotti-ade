@@ -1,20 +1,12 @@
-import type { BrowserWindow } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import {
-  connectorLoginObservation,
   includeConnectorLoginPublicSites,
   observeConnectorPortalPage
 } from './connector-portal-observation'
-import {
-  connectorObservedPath,
-  isConnectorReadPath,
-  isConnectorSignInPath
-} from './connector-portal-route-policy'
+import { isConnectorReadPath } from './connector-portal-route-policy'
 import { createConnectorPortalDiscovery } from './connector-portal-discovery'
-import { watchConnectorPortalLogin } from './connector-portal-login-watch'
-import { sameSupplierOrigin } from './supplier-portal-session'
-import { SUPPLIER_PORTAL_DOM_WORLD_ID } from './supplier-portal-dom-world'
+import { createConnectorPortalLoginObserver } from './connector-portal-login-observation'
 import {
   portals,
   portalKey,
@@ -112,76 +104,6 @@ async function checkConnection(entry: ConnectorPortalEntry, page: string | null,
   return entry.checking
 }
 
-function observeLogin(entry: ConnectorPortalEntry, window: BrowserWindow): void {
-  entry.login = window
-  const contents = window.webContents
-  let sampling = false
-  async function observe() {
-    if (!current(entry)) {
-      release(entry)
-      return
-    }
-    if (
-      sampling ||
-      contents.isDestroyed() ||
-      contents.isLoadingMainFrame() ||
-      hasVerifiedSession(entry)
-    ) {
-      return
-    }
-    const url = URL.parse(contents.getURL())
-    if (!url || url.protocol !== 'https:' || url.username || url.password) {
-      return
-    }
-    sampling = true
-    try {
-      const result: { challenge: boolean; signOut: boolean } =
-        await contents.executeJavaScriptInIsolatedWorld(SUPPLIER_PORTAL_DOM_WORLD_ID, [
-          { code: connectorLoginObservation }
-        ])
-      if (!current(entry) || contents.isDestroyed() || contents.getURL() !== url.href) {
-        return
-      }
-      if (entry.state === 'opening') {
-        entry.state = 'awaiting-login'
-      }
-      if (result.challenge || isConnectorSignInPath(url.pathname)) {
-        entry.sawChallenge = true
-        entry.homeChallenge ??= observePath(entry, entry.home).catch(() => undefined)
-        return
-      }
-      if (!sameSupplierOrigin(url.href, entry.input.origin)) {
-        return
-      }
-      if (isConnectorReadPath(url.pathname)) {
-        entry.paths.add(url.pathname)
-        if (!entry.homeResolved) {
-          entry.home = url.pathname
-          entry.homeResolved = true
-        }
-      }
-      if (result.signOut || entry.sawChallenge) {
-        await checkConnection(entry, connectorObservedPath(url.href, url.href), result.signOut)
-      }
-    } catch {
-      // Navigation can replace the DOM while a login is being submitted.
-    } finally {
-      sampling = false
-    }
-  }
-  watchConnectorPortalLogin(window, observe, () => hasVerifiedSession(entry))
-  window.once('closed', () => {
-    entry.login = undefined
-    if (current(entry) && !hasVerifiedSession(entry) && !entry.checking) {
-      if (entry.sawChallenge) {
-        void checkConnection(entry, null, false)
-      } else if (entry.state !== 'failed') {
-        entry.state = 'closed'
-      }
-    }
-  })
-}
-
 export async function openConnectorPortal(input: ConnectorPortalRequest): Promise<void> {
   const entry = prepareConnectorPortal(input)
   if (!entry) {
@@ -197,10 +119,8 @@ export async function openConnectorPortal(input: ConnectorPortalRequest): Promis
   const opened = entry
   opened.state = 'opening'
   try {
-    await opened.session.openLogin(
-      () => {},
-      (window) => observeLogin(opened, window)
-    )
+    const observer = createConnectorPortalLoginObserver(opened, checkConnection)
+    await opened.session.openLogin(() => {}, observer.native, observer.external)
   } catch {
     if (current(opened)) {
       opened.state = 'failed'

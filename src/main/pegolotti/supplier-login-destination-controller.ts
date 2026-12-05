@@ -38,6 +38,14 @@ export class SupplierLoginDestinationController {
     return this.resolution?.status
   }
 
+  observeLocation(location: string, challenge: boolean): void {
+    const path = supplierLoginDestinationPath(location, this.policy.origin)
+    if (!this.lifetime.aborted && challenge && path) {
+      this.pendingPath = path
+      this.resolution = { status: 'discovered', path, url: location }
+    }
+  }
+
   private title(hostname = new URL(this.policy.origin).hostname): string {
     const known = this.resolution?.status === 'verified' || this.resolution?.status === 'discovered'
     return `${known ? 'Connexion' : 'Portail'} ${this.policy.name} · ${hostname}`
@@ -181,8 +189,7 @@ export class SupplierLoginDestinationController {
           document.url === location
         ) {
           if (document.challenge) {
-            this.pendingPath = path
-            this.resolution = { status: 'discovered', path, url: location }
+            this.observeLocation(location, true)
             if (!window.isDestroyed()) {
               window.setTitle(this.title())
             }

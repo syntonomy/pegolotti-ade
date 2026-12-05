@@ -30,6 +30,19 @@ export function supplierPortalForm(
   }
 }
 
+export function supplierPortalJson(body: unknown): SupplierPortalPost {
+  const payload = JSON.stringify(body)
+  if (payload === undefined) {
+    throw new Error('Le contenu de la demande est invalide.')
+  }
+  return {
+    body: payload,
+    contentType: 'application/json',
+    accept: 'application/json',
+    followGetRedirects: false
+  }
+}
+
 type SupplierPortalHttpConnection = {
   session: Session
   name: string
