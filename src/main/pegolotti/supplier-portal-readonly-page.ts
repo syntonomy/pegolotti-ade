@@ -86,9 +86,10 @@ export async function openSupplierReadOnlyPage(
   state.pending.set(contentsId, page.policy)
   try {
     unregister = registerSupplierReadOnlyRequest(browserSession, contentsId, page.policy)
-    observationClosed = await beforeOpen?.(window.webContents)
     signal?.throwIfAborted()
-    return await page.open()
+    return await page.open(async () => {
+      observationClosed = await beforeOpen?.(window.webContents)
+    })
   } catch (error) {
     observationClosed?.()
     if (!window.isDestroyed()) {
