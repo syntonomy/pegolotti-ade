@@ -184,7 +184,7 @@ describe('BullaysSession login window', () => {
     expect(
       allows('https://north.assets.wholesale-example.com/login.js', 'script', 'GET', 81, scope)
     ).toBe(true)
-    expect(allows('https://scripts.illustration.com/site.js', 'script', 'GET', 81, scope)).toBe(
+    expect(allows('https://undeclared.illustration.com/site.js', 'script', 'GET', 81, scope)).toBe(
       false
     )
     expect(allows(script, 'script', 'GET', 82, scope)).toBe(false)
