@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { pegolottiAiReportSchema } from '../../../src/shared/pegolotti-ai-report'
 import { pegolottiAiReportEndpoint } from './ai-report-endpoint'
 
