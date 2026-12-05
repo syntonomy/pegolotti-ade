@@ -29,22 +29,17 @@ type BrowserPeerPorts = {
 
 export function attachSupplierBrowserPeer(client: WebSocket, ports: BrowserPeerPorts): void {
   let authenticated = false,
-    authenticating = false,
-    lastSeen = Date.now()
+    authenticating = false
   const timeout = setTimeout(() => {
     if (!authenticated) {
       client.terminate()
     }
   }, 10_000)
-  const heartbeat = setInterval(() => {
-    if (!ports.isCurrent() || Date.now() - lastSeen > 65_000) {
-      client.terminate()
-    }
-  }, 20_000)
+  const idleTimeout = setTimeout(() => client.terminate(), 65_000)
   client.on('error', () => client.terminate())
   client.on('close', () => {
     clearTimeout(timeout)
-    clearInterval(heartbeat)
+    clearTimeout(idleTimeout)
     ports.disconnected()
   })
   client.on('message', (raw, binary) => {
@@ -80,6 +75,7 @@ export function attachSupplierBrowserPeer(client: WebSocket, ports: BrowserPeerP
           const device = ports.connected()
           authenticated = true
           clearTimeout(timeout)
+          idleTimeout.refresh()
           client.send(JSON.stringify({ type: 'ready', device, ...(token ? { token } : {}) }))
         })
         .catch(() => client.close(1008, 'Appairage requis'))
@@ -89,7 +85,7 @@ export function attachSupplierBrowserPeer(client: WebSocket, ports: BrowserPeerP
       client.terminate()
       return
     }
-    lastSeen = Date.now()
+    idleTimeout.refresh()
     const type =
       typeof message === 'object' && message !== null && 'type' in message
         ? message.type
