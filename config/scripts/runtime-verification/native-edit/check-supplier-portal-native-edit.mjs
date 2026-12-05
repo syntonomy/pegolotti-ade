@@ -27,6 +27,8 @@ const report = {
   passwordPasted: false,
   renderedObservationVerified: false,
   renderedNetworkVerified: false,
+  publicLoginSelectionVerified: false,
+  publicCookieTransportVerified: false,
   closedNormally: false
 }
 const require = createRequire(import.meta.url)
@@ -40,6 +42,16 @@ try {
     platform: 'node',
     format: 'cjs',
     external: ['electron']
+  })
+  await writeFile(resolve(scratch, 'package.json'), '{"type":"commonjs"}\n')
+  await build({
+    entryPoints: [
+      resolve(repo, 'src/main/pegolotti/database-worker/pegolotti-database-worker-entry.ts')
+    ],
+    outfile: resolve(scratch, 'pegolotti-database-worker-entry.js'),
+    bundle: true,
+    platform: 'node',
+    format: 'cjs'
   })
   const environment = { ...process.env }
   delete environment.ELECTRON_RUN_AS_NODE
@@ -96,6 +108,22 @@ try {
       ),
     60000
   )
+  report.publicCookieTransportVerified = await awaitPublicationCapturePhase(
+    'public-cookie-transport',
+    () =>
+      application.evaluate(async () =>
+        globalThis.supplierPortalNativeEditFixture.verifyPublicCookieTransport()
+      ),
+    30000
+  )
+  report.publicLoginSelectionVerified = await awaitPublicationCapturePhase(
+    'public-login-selection',
+    () =>
+      application.evaluate(async () =>
+        globalThis.supplierPortalNativeEditFixture.verifyPublicLoginSelection()
+      ),
+    60000
+  )
 } catch (error) {
   report.failure = error instanceof Error ? error.message : String(error)
   process.exitCode = 1
@@ -132,6 +160,8 @@ try {
     report.passwordPasted &&
     report.renderedObservationVerified &&
     report.renderedNetworkVerified &&
+    report.publicLoginSelectionVerified &&
+    report.publicCookieTransportVerified &&
     report.closedNormally
   await writeFile(resolve(scratch, 'result.json'), `${JSON.stringify(report, null, 2)}\n`)
   console.log(JSON.stringify(report))

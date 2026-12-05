@@ -4,6 +4,12 @@ import { createSupplierPortalWindow } from '../../../../src/main/pegolotti/suppl
 import { resolveNativeEditTarget } from '../../../../src/main/menu/app-menu-selection-item.ts'
 import { SupplierPortalSession } from '../../../../src/main/pegolotti/supplier-portal-session.ts'
 import { verifyRenderedNetwork } from './supplier-rendered-network-fixture.mjs'
+import {
+  verifyPublicCookieTransport,
+  verifyPublicLoginSelection
+} from './supplier-public-login-selection-fixture.mjs'
+import { ElectronAppEnvironment } from '../../../../src/main/host/electron-app-environment.ts'
+import { setAppEnvironment } from '../../../../src/shared/app-lifecycle/app-environment.ts'
 
 assert.equal(process.platform, 'darwin')
 assert.equal(process.env.GITHUB_ACTIONS, 'true')
@@ -12,6 +18,7 @@ assert.equal(process.env.ORCA_BACKGROUND_LAUNCH, '1')
 
 let portal
 const readyPromise = app.whenReady().then(async () => {
+  setAppEnvironment(new ElectronAppEnvironment())
   const browserSession = session.fromPartition('supplier-native-edit-ci')
   browserSession.setPermissionCheckHandler(() => false)
   browserSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false))
@@ -169,6 +176,8 @@ Object.defineProperty(globalThis, 'supplierPortalNativeEditFixture', {
     assertHidden,
     paste,
     verifyRenderedObservation,
-    verifyRenderedNetwork
+    verifyRenderedNetwork,
+    verifyPublicCookieTransport,
+    verifyPublicLoginSelection
   })
 })
