@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "Reliez Chrome à Pegolotti ADE pour utiliser vos portails fournisseurs déjà connectés.",
   "minimum_chrome_version": "116",
+  "homepage_url": "https://pegolotti-assistance.pegolotti.chatgpt.site/",
   "permissions": ["debugger", "storage", "alarms"],
   "host_permissions": ["http://127.0.0.1/*"],
   "optional_host_permissions": ["https://*/*"],
