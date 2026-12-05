@@ -186,48 +186,120 @@ Run `pnpm sync:mobile-localization` from the repo root to add new keys to `src/i
 other catalogs may lag and fall back to English. `pnpm verify:mobile-localization` and
 `pnpm verify:mobile-localization-coverage` run in CI. iOS permission prompts live in `locales/<lang>.json`.
 
+## Pegolotti iOS App Store Release
+
+The iOS release reads its bundle identifier from `expo.ios.bundleIdentifier` in `app.json`.
+Pegolotti uses `com.pegolotti.ade.mobile` and the Syntonomy team `LVSUKMHV87`.
+Use the checked-in Ruby lockfile with Ruby 3.3 and Bundler 4.0.16; Fastlane and CocoaPods
+are installed by `BUNDLE_FROZEN=true bundle install`. Keep local tools, derived data, archives,
+and signing files in a private `.noindex` directory outside the tracked sources.
+
+Before a signed build, confirm the iOS app record, explicit App ID, capabilities, distribution
+profile, and Apple Distribution private key all belong to this team and bundle identifier.
+Read the existing App Store and TestFlight versions before selecting a marketing version or
+build number. The macOS app record and provisioning profiles do not provision the iOS app.
+
+The Fastlane authentication inputs are `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_API_KEY_P8`
+(base64-encoded `.p8` content), plus `APPLE_TEAM_ID`. A team API key with provisioning access
+is needed by `build_and_upload`; an individual API key cannot manage provisioning. Keep keys
+in private environment variables or the secret store, never in commands, logs, or Git.
+GitHub additionally needs `IOS_DIST_CERT_P12` and `IOS_DIST_CERT_PASSWORD` to import the
+existing distribution identity into its temporary runner keychain.
+
+From `mobile/`, after the credentials and app record are ready:
+
+```bash
+bundle exec fastlane lanes
+bundle exec pod --version
+bundle exec fastlane ios prepare_release_version version:"<validated-version>"
+ORCA_IOS_APS_ENVIRONMENT=production pnpm exec expo prebuild --platform ios --no-install
+(cd ios && bundle exec pod install)
+xcodebuild -list -workspace ios/PegolottiADE.xcworkspace
+bundle exec fastlane ios build_and_upload
+```
+
+Verify the generated workspace and scheme before archiving. The IPA goes to
+`.build/pegolotti-mobile-release.noindex/ios/` under the repository root. Uploading a build
+does not submit it for public App Review. Complete the iPhone and iPad screenshots, privacy,
+age rating, support information, review instructions, encryption declaration, and build
+selection in App Store Connect before submitting the version.
+
+The [iOS workflow](../.github/workflows/mobile-ios-release.yml) uses GitHub's hosted
+`xcode-27` arm64 image and selects Xcode 27.2. A `mobile-ios-v*` tag or a manual dispatch
+builds and uploads to TestFlight. External distribution requires the explicit
+`distribute_external` dispatch input. Set `testflight_groups` to comma-separated existing
+group names, or configure the repository variable `PEGOLOTTI_TESTFLIGHT_GROUPS`. There is
+no default tester group. Retrying external distribution reuses the uploaded version and build.
+
+An unsigned simulator build validates compilation only. Pairing and credential-persistence
+checks require the normal Xcode Simulator entitlements with local ad hoc signing:
+`CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=<Apple team>`. Verify the
+application identifier entitlement in the signed Mach-O before testing SecureStore.
+
+Keep the simulator window closed. Choose a reproducible iPhone or iPad device and state;
+use `simctl` to boot it, install the app, and capture screenshots without opening
+Simulator.app. Do not use `expo run:ios` for unattended validation because it can open and
+activate desktop windows.
+
+The paired transport uses third-party libsodium/NaCl encryption in addition to any system TLS.
+Do not declare encryption exempt merely because the app also makes HTTPS requests. Complete
+Apple's [export compliance questionnaire](https://developer.apple.com/help/app-store-connect/manage-app-information/determine-and-upload-app-encryption-documentation/)
+and provide any required documentation for the selected territories, including France.
+Set `ITSAppUsesNonExemptEncryption` and any Apple compliance code from that determination.
+Preparing an ANSSI dossier does not prove its submission or approval.
+
 ## Android Release Signing
 
-`plugins/android-release-signing.js` adds a `release` signing config to the generated
-`android/app/build.gradle`. It reads `ORCA_ANDROID_KEYSTORE_PATH`, `ORCA_ANDROID_KEYSTORE_PASSWORD`,
-`ORCA_ANDROID_KEY_ALIAS` and `ORCA_ANDROID_KEY_PASSWORD` at build time; nothing is written into the
-project. Without them, local release builds keep Expo's debug key.
+Pegolotti Android uses package `com.pegolotti.ade.mobile`. Its upload keystore belongs to
+Syntonomy and must remain distinct from every Orca key. `plugins/android-release-signing.js`
+reads its credentials from the environment, without writing passwords into the generated project.
+The release workflow sets `ORCA_ANDROID_REQUIRE_RELEASE_SIGNING=true`, so it refuses a missing
+or partially configured upload key instead of using Expo's public debug key.
 
-The keystore in these secrets is the Play **upload key**. Google re-signs every upload with its own
-Play app signing key (SHA-256 `A0:A6:67:69:…:DA:07`), which no one outside Google holds. The
-workflow fails before building if any of these is missing:
+Configure these secrets only in `syntonomy/pegolotti-ade`:
 
-| Name                             | Kind   | Value                                                   |
-| -------------------------------- | ------ | ------------------------------------------------------- |
-| `ORCA_ANDROID_KEYSTORE_BASE64`   | secret | the upload keystore, base64-encoded                     |
-| `ORCA_ANDROID_KEYSTORE_PASSWORD` | secret | keystore password                                       |
-| `ORCA_ANDROID_KEY_ALIAS`         | secret | key alias                                               |
-| `ORCA_ANDROID_KEY_PASSWORD`      | secret | key password (same as the keystore password for PKCS12) |
-| `ORCA_PLAY_SERVICE_ACCOUNT_JSON` | secret | JSON key of a service account with release access       |
+| Name                             | Value                                                                                   |
+| -------------------------------- | --------------------------------------------------------------------------------------- |
+| `ORCA_ANDROID_KEYSTORE_BASE64`   | Dedicated Pegolotti upload keystore, base64-encoded                                     |
+| `ORCA_ANDROID_KEYSTORE_PASSWORD` | Keystore password                                                                       |
+| `ORCA_ANDROID_KEY_ALIAS`         | Alias of the dedicated upload key                                                       |
+| `ORCA_ANDROID_KEY_PASSWORD`      | Key password; same as the store password for PKCS12                                     |
+| `ORCA_PLAY_SERVICE_ACCOUNT_JSON` | Syntonomy Play service account authorized for this app; needed only for internal upload |
+
+Keep the original upload key and its password outside the repository. Preserve an encrypted
+backup; losing this key blocks future uploads until Google approves an upload-key reset.
+Google Play App Signing uses a separate app-signing key to sign installs delivered by Play.
+No Orca certificate fingerprint is valid evidence for Pegolotti.
 
 ## Android Release
 
-Android ships as `dev.orca.app` (iOS keeps `com.stably.orca.mobile`). Pushing an `android-v<version>`
-tag, or running `.github/workflows/mobile-android-release.yml` by hand, does this:
+Commit the marketing version and increasing `expo.android.versionCode` in `mobile/app.json`
+before release. The first Pegolotti Play release is `1.0.0` with version code `1`.
+`prepare-android-release.mjs` rejects another package, a mismatched release tag/version assertion,
+and environment-based version-code overrides.
 
-- builds the AAB with the upload key and uploads it to Play's internal testing track
-- downloads Google's signed universal APK for that versionCode (`fastlane android download_signed_apk`)
-  and fails unless its `V3.0 Signer` is Google's app signing key. It also fails if the APK carries
-  Play's automatic-protection code (any `com.pairip` class, such as its license check): that check closes the app
-  wherever Google Play is disabled or unreachable, such as mainland China. Keep **automatic
-  protection off** in Play Console (Test and release > App integrity).
-- publishes that APK and its `.sha256` as the `android-v<version>` GitHub pre-release
+Run `.github/workflows/mobile-android-release.yml` manually from the validated release commit.
+Leave `upload_internal` disabled for the first build and device QA. The workflow:
 
-Play and GitHub installs are the same signed app, so either can update the other. Promotion to
-production is manual in Play Console. A manual run with `publish_github_release` off only builds the
-AAB and validates it with Play (`validate_only`); nothing is released.
+- builds a signed Android App Bundle and an APK for sideload testing;
+- verifies APK package/version/target SDK, signature, arm64 libraries and 16 KB ZIP alignment;
+- preserves the artifacts, source commit and SHA256 checksums in GitHub Actions;
+- uploads the AAB to the **internal testing** track only when `upload_internal` is enabled,
+  or when an `android-v<version>` tag triggers the workflow.
 
-Play rejects a versionCode it has seen, so bump `expo.android.versionCode` for every release. The
-upload fails before anything is published when the bump is missing.
+An internal upload without the Syntonomy service-account secret fails with a configuration
+message. It does not create an account or app. Create the Pegolotti app in Play Console before
+its first API upload, and grant the service account access to this app.
 
-The app checks who installed it at runtime (`modules/orca-play-store-presence`). Installed by the
-Play Store, it shows no GitHub update card and no "Check for updates" row. Otherwise it checks
-GitHub for `android-v` releases. The retired `com.stably.orca.mobile` app checks `mobile-android-v`.
+The test APK is signed with the upload key; it does not claim Google's Play app-signing identity.
+Do not treat it as an update package for a Play-installed app. There is no automatic production
+promotion, GitHub APK publication or inherited Orca/R2 publication in this workflow.
+
+Before Play submission, inspect the final AAB/APKs for target SDK and 64-bit support, verify
+all native ELF library alignment and bundle ZIP alignment, and exercise a 16 KB Android device
+or emulator. Complete pairing, reconnect, microphone/camera permission handling, remote-host
+flows, restart and update/data-preservation QA. Preserve the package digests and QA evidence.
+Pegolotti mobile disables the inherited Orca update checker; Store updates use the native Store.
 
 ## Protocol Version Compatibility
 

@@ -3,7 +3,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotGroupReader, MobileBotGroupTurn } from './MobileBotGroupTurns'
 import { useCallback, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronLeft, Ellipsis } from 'lucide-react-native'
+import { ChevronLeft, Ellipsis, Flag } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
@@ -32,6 +32,7 @@ import { MobileNativeChatPermission } from '../session/native-chat/input/prompts
 import { MobileNativeChatQuestion } from '../session/native-chat/input/prompts/MobileNativeChatQuestion'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
+import { MobileAiContentReport } from '../ai-report/MobileAiContentReport'
 
 export function MobileBotGroupRoom({
   client,
@@ -57,6 +58,7 @@ export function MobileBotGroupRoom({
   const { text: draft, edit: setDraft } = composerDraft
   const [error, setError] = useState<string | null>(null)
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'approvals' | null>(null)
+  const [showAiReport, setShowAiReport] = useState(false)
   const [sessions, setSessions] = useState<ReadonlyMap<string, MobileBotGroupSession>>(new Map())
   const [approvalBot, setApprovalBot] = useState<string | null>(null)
   const report = useCallback(
@@ -309,6 +311,13 @@ export function MobileBotGroupRoom({
         title={group?.name}
         actions={[
           {
+            id: 'reportAiContent',
+            label: t('aiReport.action', 'Report AI content'),
+            icon: Flag,
+            closeBeforePress: true,
+            onPress: () => setShowAiReport(true)
+          },
+          {
             label: t('bots.groups.manageMembersMenu', 'Manage members…'),
             onPress: () => setMenu('members'),
             skipAutoClose: true
@@ -335,6 +344,7 @@ export function MobileBotGroupRoom({
         ]}
         onClose={() => setMenu(null)}
       />
+      {showAiReport ? <MobileAiContentReport onClose={() => setShowAiReport(false)} /> : null}
       <ActionSheetModal
         visible={menu === 'replies'}
         title={t('bots.groups.whoAnswers', 'Who answers your messages')}

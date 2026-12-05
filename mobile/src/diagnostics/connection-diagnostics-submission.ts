@@ -1,7 +1,7 @@
 import { clampUtf8TextPrefix } from '../../../src/shared/text/utf8-byte-limits'
 import { translate } from '../i18n/mobile-i18n'
+import { configuredDiagnosticsEndpoint } from '../support/pegolotti-support'
 
-const CONNECTION_DIAGNOSTICS_ENDPOINT = 'https://orca.dev/v1/feedback'
 const SUBMISSION_TIMEOUT_MS = 10_000
 const MAX_SUBMISSION_BYTES = 64 * 1024
 
@@ -18,11 +18,21 @@ export async function submitConnectionDiagnostics(
   submission: ConnectionDiagnosticsSubmission,
   fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch
 ): Promise<ConnectionDiagnosticsSubmissionResult> {
+  const endpoint = configuredDiagnosticsEndpoint()
+  if (!endpoint) {
+    return {
+      ok: false,
+      error: translate(
+        'diagnostics.connectionDiagnosticsView.submissionUnavailable',
+        'Online reports are unavailable. Contact Syntonomy support for help.'
+      )
+    }
+  }
   const report = boundConnectionDiagnosticsReport(submission.report)
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), SUBMISSION_TIMEOUT_MS)
   try {
-    const response = await fetchImpl(CONNECTION_DIAGNOSTICS_ENDPOINT, {
+    const response = await fetchImpl(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

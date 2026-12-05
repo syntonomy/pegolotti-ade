@@ -917,7 +917,7 @@
       "connectHint": "デスクトップの Orca で「設定 → 連携」から Jira サイトを追加し、再確認してください。",
       "connectOnDesktop": "デスクトップで Jira に接続",
       "credentialUnreadable": "Jira の認証情報は保存されていますが、読み取れません：{{credentialError}}",
-      "updateDesktop": "このホストの Orca を更新"
+      "updateDesktop": "このホストの Pegolotti ADE を更新"
     },
     "markdownBlocks": {
       "copyCode": "コードをコピーする",
@@ -985,23 +985,19 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "ホストに戻る",
-      "desktopTooOldBody": "このホストの Orca は、現在の Orca Mobile に対応していない古いバージョンです。このホストの Orca を更新して、接続を再試行してください。",
-      "getVersion": "Orca {{version}} を入手",
-      "mobileTooOldAppStore": "このホストには、より新しいバージョンの Orca Mobile が必要です。App Store から Orca Mobile を更新して、このホストへの接続を再試行してください。",
-      "mobileTooOldGooglePlay": "このホストには、より新しいバージョンの Orca Mobile が必要です。Google Play から Orca Mobile を更新して、このホストへの接続を再試行してください。",
-      "mobileTooOldGitHubReleases": "このホストには、より新しいバージョンの Orca Mobile が必要です。GitHub Releases から Orca Mobile を更新して、このホストへの接続を再試行してください。",
+      "desktopTooOldBody": "このホストの Pegolotti ADE は、現在の Pegolotti ADE に対応していない古いバージョンです。このホストの Pegolotti ADE を更新して、接続を再試行してください。",
+      "mobileTooOldAppStore": "このホストには、より新しいバージョンの Pegolotti ADE が必要です。App Store から Pegolotti ADE を更新して、このホストへの接続を再試行してください。",
+      "mobileTooOldGooglePlay": "このホストには、より新しいバージョンの Pegolotti ADE が必要です。Google Play から Pegolotti ADE を更新して、このホストへの接続を再試行してください。",
       "openAppStore": "App Store を開く",
       "openGooglePlay": "Google Play を開く",
-      "openGitHubReleases": "GitHub Releases を開く",
       "refreshRecoveryNote": "このメッセージが表示され続ける場合は、このホストを削除して、再度ペアリングしてください。",
       "refreshWorkspaceBody": "このホスト用にキャッシュされたワークスペースは、ホストが必要とするバージョンより古くなっています。このホストに再接続して、最新のワークスペースをダウンロードしてください。",
       "refreshWorkspaceTitle": "モバイルワークスペースを更新",
-      "updateDesktopTitle": "このホストの Orca を更新",
-      "updateMobileTitle": "Orca Mobile を更新",
+      "updateDesktopTitle": "このホストの Pegolotti ADE を更新",
+      "updateMobileTitle": "Pegolotti ADE を更新",
       "updateRecoveryNote": "すでに更新済みですか？「ホスト」に戻り、接続を更新してください。このメッセージが表示され続ける場合は、このホストを削除して、再度ペアリングしてください。",
-      "workspaceNeedsUpdateAppStore": "このホストのモバイルワークスペースには、より新しいバージョンの Orca Mobile が必要です。App Store から Orca Mobile を更新して、このホストへの接続を再試行してください。",
-      "workspaceNeedsUpdateGooglePlay": "このホストのモバイルワークスペースには、より新しいバージョンの Orca Mobile が必要です。Google Play から Orca Mobile を更新して、このホストへの接続を再試行してください。",
-      "workspaceNeedsUpdateGitHubReleases": "このホストのモバイルワークスペースには、より新しいバージョンの Orca Mobile が必要です。GitHub Releases から Orca Mobile を更新して、このホストへの接続を再試行してください。"
+      "workspaceNeedsUpdateAppStore": "このホストのモバイルワークスペースには、より新しいバージョンの Pegolotti ADE が必要です。App Store から Pegolotti ADE を更新して、このホストへの接続を再試行してください。",
+      "workspaceNeedsUpdateGooglePlay": "このホストのモバイルワークスペースには、より新しいバージョンの Pegolotti ADE が必要です。Google Play から Pegolotti ADE を更新して、このホストへの接続を再試行してください。"
     },
     "richMarkdownEditor": {
       "imageUrl": "画像 URL",
@@ -1217,11 +1213,12 @@
       "privacyHint": "ホスト名、エンドポイント、バージョン、接続状態、イベントを含む、機密情報を伏せてサイズを制限したレポートを送信します。ターミナルの内容や認証情報は含まれません。",
       "reconnecting": "再接続中",
       "retrySending": "送信を再試行",
-      "sendDiagnostics": "診断情報を Orca に送信",
+      "sendDiagnostics": "診断情報をサポートに送信",
       "sending": "送信中…",
       "sent": "診断情報を送信しました",
       "stateWithAttempt": "{{state}} · 試行 {{attempts}} 回目",
-      "title": "ネットワーク診断"
+      "title": "ネットワーク診断",
+      "submissionUnavailable": "オンラインでのレポート送信は利用できません。サポートが必要な場合は、Syntonomyのサポートにお問い合わせください。"
     },
     "mobileWebBundleProbeRow": {
       "assets": "アセット",
@@ -1793,7 +1790,7 @@
       "keepTerminal": "ターミナルのままにする",
       "notNow": "後で",
       "notificationsDescription": "アプリを使用していないときでも、Agent の作業が完了したときや対応待ちになったときに、このスマートフォンに通知が届きます。",
-      "notificationsDisclosure": "デスクトップで3分間操作がないと、Orca のプッシュ通知サービスを通じて配信されます。「設定」でいつでも変更できます。",
+      "notificationsDisclosure": "通知を受け取るには、ペアリングしたコンピュータに対応するプッシュ通知サービスを設定する必要があります。この選択は後から設定で変更できます。",
       "notificationsTitle": "Agent からの呼びかけを見逃さない",
       "openInChatUi": "セッションをチャット UI で開く",
       "openInTerminal": "セッションをターミナルで開く",
@@ -2256,7 +2253,10 @@
       "waitForBackgroundTasks": "バックグラウンドタスクが終わるまでお待ちください。",
       "waitForStart": "Agent の起動が終わるまでお待ちください。",
       "writeFailed": "Orca はこのメッセージを Agent に渡せなかったため、送信されませんでした。",
-      "pluginInputRequired": "{{agent}} は「{{plugin}}」プラグインがターミナルペインで入力を待っているため停止しました。チャットセッションでプラグインを無効にするか、{{agent}} のターミナルでタスクを実行してください。"
+      "pluginInputRequired": "{{agent}} は「{{plugin}}」プラグインがターミナルペインで入力を待っているため停止しました。チャットセッションでプラグインを無効にするか、{{agent}} のターミナルでタスクを実行してください。",
+      "aiSharingConsentRequired": "AI sharing needs your permission. Review the provider in the sharing panel before sending.",
+      "aiSharingDestinationUnresolved": "The AI provider could not be identified. Check the account and provider in the sharing panel.",
+      "aiSharingRevoked": "AI sharing permission changed or was withdrawn. Review the provider in the sharing panel."
     },
     "fileReader": {
       "copyReviewNotes": "レビューメモをコピー",
@@ -2811,11 +2811,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "リンクを開けませんでした。再試行してください。",
-      "socialProfile": "Orca の X アカウント",
-      "sourceCode": "Orca のソースコード",
+      "sourceCode": "Pegolotti ADE のソースコード",
       "tagline": "100 倍の生産性を目指す開発者向けのオープンソース Agent IDE",
       "title": "Orca について",
-      "website": "Orca のウェブサイト"
+      "website": "Pegolotti ADE のウェブサイト"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "確認できませんでした",
@@ -4476,5 +4475,18 @@
       "unreachableSingle": "{{name}}に接続できませんでした。そのコンピュータでOrcaが起動していることを確認し、もう一度お試しください。",
       "workspaceDeleted": "このチャットのワークスペースは{{name}}で削除されました。"
     }
+  },
+  "aiReport": {
+    "action": "AIコンテンツを報告",
+    "disclosure": "Syntonomyには、送信を選択した説明と任意の抜粋のみが届きます。会話やファイルが自動的に添付されることはありません。個人情報や機密情報は削除してください。",
+    "description": "何がありましたか？",
+    "includeExcerpt": "自分で選んだ抜粋を含める",
+    "excerpt": "任意の抜粋",
+    "send": "報告を送信",
+    "received": "報告を受け付けました。受付番号：{{receiptId}}",
+    "invalid": "1～1,000文字の説明と、必要に応じて1,000文字以内の抜粋を入力してください。",
+    "rateLimited": "報告が多すぎます。しばらくしてからもう一度お試しください。",
+    "unavailable": "報告は一時的に利用できません。しばらくしてからもう一度お試しください。",
+    "unconfirmed": "報告の受信を確認できませんでした。入力内容はここに保持されています。もう一度お試しください。"
   }
 }

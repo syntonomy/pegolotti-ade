@@ -47,7 +47,7 @@ export function useMobileSessionFoundation() {
     pairedHostState,
     workspaceServer
   } = useWorkspaceClient(hostId)
-  const { hostCapabilities } = useHostProtocolGates()
+  const { hostCapabilities, terminalDegradation } = useHostProtocolGates()
   const reconnectAttempts = useReconnectAttempt(hostId)
   const lastConnectedAt = useLastConnectedAt(hostId)
   const forceReconnectHost = useForceReconnect()
@@ -114,6 +114,7 @@ export function useMobileSessionFoundation() {
     pairedHostState,
     workspaceServer,
     hostCapabilities,
+    terminalDegradation,
     reconnectAttempts,
     lastConnectedAt,
     forceReconnectHost,

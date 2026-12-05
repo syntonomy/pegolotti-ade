@@ -20,6 +20,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     client,
     connState,
     hostCapabilities,
+    terminalDegradation,
     activeHandle,
     pendingDiffNotesDelivery,
     showCreateTabDrawer,
@@ -151,6 +152,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     connState,
     hostId,
     hostCapabilities,
+    terminalUnavailable: terminalDegradation !== undefined,
     worktreeId,
     open: showCreateTabDrawer || pendingDiffNotesDelivery !== null,
     // After the session's own first reads, so the list is ready by the first "+" tap.

@@ -1100,23 +1100,19 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "Voltar para hosts",
-      "desktopTooOldBody": "A versão do Orca neste host é antiga demais para a sua versão atual do Orca Mobile. Atualize o Orca nesse host e tente se conectar a ele novamente.",
-      "getVersion": "Baixar o Orca {{version}}",
-      "mobileTooOldAppStore": "Este host precisa de uma versão mais recente do Orca Mobile. Atualize o Orca Mobile pela App Store e tente se conectar a este host novamente.",
-      "mobileTooOldGooglePlay": "Este host precisa de uma versão mais recente do Orca Mobile. Atualize o Orca Mobile pelo Google Play e tente se conectar a este host novamente.",
-      "mobileTooOldGitHubReleases": "Este host precisa de uma versão mais recente do Orca Mobile. Atualize o Orca Mobile pelo GitHub Releases e tente se conectar a este host novamente.",
+      "desktopTooOldBody": "A versão do Pegolotti ADE neste host é antiga demais para a sua versão atual do Pegolotti ADE. Atualize o Pegolotti ADE nesse host e tente se conectar a ele novamente.",
+      "mobileTooOldAppStore": "Este host precisa de uma versão mais recente do Pegolotti ADE. Atualize o Pegolotti ADE pela App Store e tente se conectar a este host novamente.",
+      "mobileTooOldGooglePlay": "Este host precisa de uma versão mais recente do Pegolotti ADE. Atualize o Pegolotti ADE pelo Google Play e tente se conectar a este host novamente.",
       "openAppStore": "Abrir a App Store",
       "openGooglePlay": "Abrir o Google Play",
-      "openGitHubReleases": "Abrir GitHub Releases",
       "refreshRecoveryNote": "Se esta mensagem persistir, remova este host e faça o pareamento novamente.",
       "refreshWorkspaceBody": "O espaço de trabalho em cache deste host é mais antigo do que o host espera. Reconecte-se a este host para baixar a versão atual.",
       "refreshWorkspaceTitle": "Atualizar o espaço de trabalho mobile",
-      "updateDesktopTitle": "Atualizar o Orca neste host",
-      "updateMobileTitle": "Atualizar o Orca Mobile",
+      "updateDesktopTitle": "Atualizar o Pegolotti ADE neste host",
+      "updateMobileTitle": "Atualizar o Pegolotti ADE",
       "updateRecoveryNote": "Já atualizou? Volte para Hosts e atualize a conexão. Se esta mensagem persistir, remova este host e faça o pareamento novamente.",
-      "workspaceNeedsUpdateAppStore": "O espaço de trabalho mobile deste host precisa de uma versão mais recente do Orca Mobile. Atualize o Orca Mobile pela App Store e tente se conectar a este host novamente.",
-      "workspaceNeedsUpdateGooglePlay": "O espaço de trabalho mobile deste host precisa de uma versão mais recente do Orca Mobile. Atualize o Orca Mobile pelo Google Play e tente se conectar a este host novamente.",
-      "workspaceNeedsUpdateGitHubReleases": "O espaço de trabalho mobile deste host precisa de uma versão mais recente do Orca Mobile. Atualize o Orca Mobile pelo GitHub Releases e tente se conectar a este host novamente."
+      "workspaceNeedsUpdateAppStore": "O espaço de trabalho mobile deste host precisa de uma versão mais recente do Pegolotti ADE. Atualize o Pegolotti ADE pela App Store e tente se conectar a este host novamente.",
+      "workspaceNeedsUpdateGooglePlay": "O espaço de trabalho mobile deste host precisa de uma versão mais recente do Pegolotti ADE. Atualize o Pegolotti ADE pelo Google Play e tente se conectar a este host novamente."
     },
     "richMarkdownEditor": {
       "imageUrl": "URL da imagem",
@@ -1376,11 +1372,12 @@
       "privacyHint": "Envia um relatório de tamanho limitado com dados sensíveis ocultados, incluindo nome do host, endereço de conexão, versões, estado da conexão e eventos — nunca o conteúdo do terminal ou credenciais.",
       "reconnecting": "reconectando",
       "retrySending": "Tentar enviar novamente",
-      "sendDiagnostics": "Enviar diagnóstico ao Orca",
+      "sendDiagnostics": "Enviar diagnósticos ao suporte",
       "sending": "Enviando…",
       "sent": "Diagnóstico enviado",
       "stateWithAttempt": "{{state}} · tentativa {{attempts}}",
-      "title": "Diagnóstico de rede"
+      "title": "Diagnóstico de rede",
+      "submissionUnavailable": "O envio de relatórios online está indisponível. Contacte o suporte da Syntonomy para obter ajuda."
     },
     "mobileWebBundleProbeRow": {
       "assets": "Recursos",
@@ -1990,7 +1987,7 @@
       "keepTerminal": "Manter terminal",
       "notNow": "Agora não",
       "notificationsDescription": "Receba uma notificação neste celular quando um agente terminar ou estiver aguardando — mesmo sem usar o app.",
-      "notificationsDisclosure": "Enviadas pelo serviço de notificações push do Orca após 3 minutos de inatividade do seu desktop. Altere isso a qualquer momento em Configurações.",
+      "notificationsDisclosure": "As notificações exigem um serviço push compatível configurado no computador emparelhado. Pode alterar esta escolha mais tarde nas Definições.",
       "notificationsTitle": "Saiba quando um agente precisar de você",
       "openInChatUi": "Abrir sessões na interface de chat",
       "openInTerminal": "Abrir sessões no terminal",
@@ -2688,7 +2685,10 @@
       "waitForStart": "Aguarde o agente terminar de iniciar.",
       "writeFailed": "O Orca não conseguiu repassar esta mensagem ao agente, por isso ela não foi enviada.",
       "pluginInputRequired": "{{agent}} parou porque o plugin \"{{plugin}}\" está aguardando uma entrada em um painel de terminal. Desative o plugin para sessões de chat ou execute a tarefa em um terminal {{agent}}.",
-      "unconfirmed": "Não foi possível confirmar se isto foi enviado. Não foi reenviado."
+      "unconfirmed": "Não foi possível confirmar se isto foi enviado. Não foi reenviado.",
+      "aiSharingConsentRequired": "AI sharing needs your permission. Review the provider in the sharing panel before sending.",
+      "aiSharingDestinationUnresolved": "The AI provider could not be identified. Check the account and provider in the sharing panel.",
+      "aiSharingRevoked": "AI sharing permission changed or was withdrawn. Review the provider in the sharing panel."
     },
     "fileReader": {
       "copyReviewNotes": "Copiar notas de revisão",
@@ -3282,11 +3282,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "Não foi possível abrir o link. Tente novamente.",
-      "socialProfile": "Orca no X",
-      "sourceCode": "Código-fonte do Orca",
+      "sourceCode": "Código-fonte do Pegolotti ADE",
       "tagline": "IDE de código aberto com agentes para quem cria 100x mais",
       "title": "Sobre",
-      "website": "Site do Orca"
+      "website": "Site do Pegolotti ADE"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "Falha ao verificar",
@@ -5070,5 +5069,18 @@
       "unreachableSingle": "Não foi possível conectar a {{name}}. Verifique se o Orca está aberto nele e tente novamente.",
       "workspaceDeleted": "O espaço de trabalho desta conversa foi excluído em {{name}}."
     }
+  },
+  "aiReport": {
+    "action": "Denunciar conteúdo de IA",
+    "disclosure": "A Syntonomy recebe apenas a descrição e o excerto opcional que escolher enviar. Nenhuma conversa ou ficheiro é anexado automaticamente. Remova informações pessoais ou confidenciais.",
+    "description": "O que aconteceu?",
+    "includeExcerpt": "Incluir um excerto à minha escolha",
+    "excerpt": "Excerto opcional",
+    "send": "Enviar denúncia",
+    "received": "Denúncia recebida. Referência: {{receiptId}}",
+    "invalid": "Introduza uma descrição de 1 a 1000 caracteres e, opcionalmente, um excerto de até 1000 caracteres.",
+    "rateLimited": "Demasiadas denúncias. Tente novamente mais tarde.",
+    "unavailable": "As denúncias estão temporariamente indisponíveis. Tente novamente mais tarde.",
+    "unconfirmed": "A receção da denúncia não foi confirmada. O seu texto permanece aqui; tente novamente."
   }
 }

@@ -45,6 +45,7 @@ type Props = {
   canCreateMarkdownNote: boolean
   onClose: () => void
   onCreateAgent: (agent: TuiAgent, nativeChatDefault: boolean | undefined) => void
+  canCreateTerminal?: boolean
   /** Desktop's Windows shell entries the host would start, its default first; empty keeps one Terminal row. */
   terminalShells: readonly BuiltInWindowsTerminalShell[]
   onCreateTerminal: (shell?: BuiltInWindowsTerminalShell) => void
@@ -84,6 +85,7 @@ export function MobileNewTabSheet({
   canCreateMarkdownNote,
   onClose,
   onCreateAgent,
+  canCreateTerminal = true,
   terminalShells,
   onCreateTerminal,
   onCreateBrowser,
@@ -187,7 +189,7 @@ export function MobileNewTabSheet({
         </View>
       ) : null}
       <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.actions}>
-        {terminalShells.length > 0 ? (
+        {canCreateTerminal && terminalShells.length > 0 ? (
           terminalShells.map((shell) => (
             <ListRow
               key={shell}
@@ -198,14 +200,14 @@ export function MobileNewTabSheet({
               onPress={() => closeAndRun(() => onCreateTerminal(shell))}
             />
           ))
-        ) : (
+        ) : canCreateTerminal ? (
           <ListRow
             key="terminal"
             title={t('session.sheets.terminal', 'Terminal')}
             leading={<SquareTerminal size={16} color={iconColor} />}
             onPress={() => closeAndRun(() => onCreateTerminal())}
           />
-        )}
+        ) : null}
         {canCreateBrowser ? (
           <ListRow
             key="browser"

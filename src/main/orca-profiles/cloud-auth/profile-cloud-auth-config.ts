@@ -137,7 +137,7 @@ function buildCloudAuthConfig(
 export function getOrcaPushGatewayUrl(
   env: NodeJS.ProcessEnv = process.env,
   packaged: boolean = isPackagedOrcaBuild()
-): string {
+): string | null {
   return resolvePushGatewayOrigin(env, packaged)
 }
 

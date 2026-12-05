@@ -3,8 +3,27 @@ import type {
   AgentSessionFailureCopyValues
 } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
 import { translate } from '../../../i18n/mobile-i18n'
+import { AGENT_SESSION_FAILURE_COPY } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
 
 export const START_FAILURE_COPY = {
+  aiSharingConsentRequired: (values) =>
+    translate(
+      'session.failure.aiSharingConsentRequired',
+      AGENT_SESSION_FAILURE_COPY.aiSharingConsentRequired,
+      values
+    ),
+  aiSharingDestinationUnresolved: (values) =>
+    translate(
+      'session.failure.aiSharingDestinationUnresolved',
+      AGENT_SESSION_FAILURE_COPY.aiSharingDestinationUnresolved,
+      values
+    ),
+  aiSharingRevoked: (values) =>
+    translate(
+      'session.failure.aiSharingRevoked',
+      AGENT_SESSION_FAILURE_COPY.aiSharingRevoked,
+      values
+    ),
   savedConversationMissing: (values) =>
     translate(
       'session.failure.savedConversationMissing',

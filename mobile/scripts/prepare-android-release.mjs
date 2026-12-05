@@ -48,6 +48,10 @@ if (!Number.isSafeInteger(currentVersionCode) || currentVersionCode <= 0) {
   fail('Current Android versionCode must be a positive integer')
 }
 
+if (android.package !== 'com.pegolotti.ade.mobile') {
+  fail('Android releases must use the Pegolotti package com.pegolotti.ade.mobile')
+}
+
 const githubRef = input('GITHUB_REF')
 const tagVersion = githubRef.startsWith(androidTagRefPrefix)
   ? githubRef.slice(androidTagRefPrefix.length)
@@ -84,14 +88,14 @@ if (requestedVersionCode || bumpVersionCode) {
 }
 
 const tag = `android-v${currentVersion}`
-const publishRelease =
-  githubRef.startsWith(androidTagRefPrefix) || truthy(input('MOBILE_ANDROID_PUBLISH_RELEASE'))
+const uploadInternal =
+  githubRef.startsWith(androidTagRefPrefix) || truthy(input('MOBILE_ANDROID_UPLOAD_INTERNAL'))
 
 writeOutput('version', currentVersion)
 writeOutput('android_version_code', String(currentVersionCode))
 writeOutput('tag', tag)
-writeOutput('publish_release', publishRelease ? 'true' : 'false')
+writeOutput('upload_internal', uploadInternal ? 'true' : 'false')
 
-console.log(`Prepared Orca Mobile Android ${currentVersion} (${currentVersionCode})`)
+console.log(`Prepared Pegolotti ADE Android ${currentVersion} (${currentVersionCode})`)
 console.log(`Release tag: ${tag}`)
-console.log(`Publish GitHub Release: ${publishRelease ? 'yes' : 'no'}`)
+console.log(`Upload to Play internal testing: ${uploadInternal ? 'yes' : 'no'}`)

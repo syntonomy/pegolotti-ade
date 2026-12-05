@@ -142,6 +142,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         visible={showCreateTabDrawer}
         workspaceName={worktreeName}
         agentOptions={createTabAgentOptions}
+        canCreateTerminal={controller.terminalDegradation === undefined}
         surfaceChoice={createTabAgentSurfaceChoice}
         agentStatusRow={createTabAgentStatusRow}
         leadingAgentActions={controller.createTabLeadingAgentActions}

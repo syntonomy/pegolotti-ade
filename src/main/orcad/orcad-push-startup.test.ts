@@ -336,6 +336,7 @@ it('reads live pairing names from the standalone RPC registry', async () => {
 })
 
 it('starts push after RPC identity is available and stops dispatch on shutdown', async () => {
+  vi.stubEnv('PEGOLOTTI_PUSH_GATEWAY_URL', 'https://push.pegolotti.example')
   state.root = mkdtempSync(join(tmpdir(), 'orca-headless-push-'))
   state.controller = new RuntimeMobileNotificationController()
   state.registry = new DeviceRegistry(state.root)

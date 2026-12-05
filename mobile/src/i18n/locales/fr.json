@@ -959,7 +959,7 @@
       "connectHint": "Ajoutez votre site Jira dans Orca sur votre ordinateur, sous Paramètres → Intégrations, puis revérifiez.",
       "connectOnDesktop": "Connecter Jira sur votre ordinateur",
       "credentialUnreadable": "Les identifiants Jira sont enregistrés mais illisibles : {{credentialError}}",
-      "updateDesktop": "Mettre à jour Orca sur cet hôte"
+      "updateDesktop": "Mettre à jour Pegolotti ADE sur cet hôte"
     },
     "markdownBlocks": {
       "copyCode": "Copier le code",
@@ -1027,23 +1027,19 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "Retour aux hôtes",
-      "desktopTooOldBody": "La version d'Orca sur cet hôte est trop ancienne pour votre version actuelle d'Orca Mobile. Mettez Orca à jour sur cet hôte, puis réessayez de vous y connecter.",
-      "getVersion": "Obtenir Orca {{version}}",
-      "mobileTooOldAppStore": "Cet hôte nécessite une version plus récente d'Orca Mobile. Mettez Orca Mobile à jour depuis l'App Store, puis réessayez de vous connecter à cet hôte.",
-      "mobileTooOldGooglePlay": "Cet hôte nécessite une version plus récente d'Orca Mobile. Mettez Orca Mobile à jour depuis Google Play, puis réessayez de vous connecter à cet hôte.",
-      "mobileTooOldGitHubReleases": "Cet hôte nécessite une version plus récente d'Orca Mobile. Mettez Orca Mobile à jour depuis GitHub Releases, puis réessayez de vous connecter à cet hôte.",
+      "desktopTooOldBody": "La version de Pegolotti ADE sur cet hôte est trop ancienne pour votre version actuelle de Pegolotti ADE. Mettez Pegolotti ADE à jour sur cet hôte, puis réessayez de vous y connecter.",
+      "mobileTooOldAppStore": "Cet hôte nécessite une version plus récente de Pegolotti ADE. Mettez Pegolotti ADE à jour depuis l'App Store, puis réessayez de vous connecter à cet hôte.",
+      "mobileTooOldGooglePlay": "Cet hôte nécessite une version plus récente de Pegolotti ADE. Mettez Pegolotti ADE à jour depuis Google Play, puis réessayez de vous connecter à cet hôte.",
       "openAppStore": "Ouvrir l'App Store",
       "openGooglePlay": "Ouvrir Google Play",
-      "openGitHubReleases": "Ouvrir GitHub Releases",
       "refreshRecoveryNote": "Si ce message persiste, supprimez cet hôte et appairez-le à nouveau.",
       "refreshWorkspaceBody": "La version de l'espace de travail en cache pour cet hôte est antérieure à celle attendue par l'hôte. Reconnectez-vous à cet hôte pour télécharger la version actuelle.",
       "refreshWorkspaceTitle": "Actualiser l'espace de travail mobile",
-      "updateDesktopTitle": "Mettre à jour Orca sur cet hôte",
-      "updateMobileTitle": "Mettre à jour Orca Mobile",
+      "updateDesktopTitle": "Mettre à jour Pegolotti ADE sur cet hôte",
+      "updateMobileTitle": "Mettre à jour Pegolotti ADE",
       "updateRecoveryNote": "Déjà à jour ? Revenez à l'écran Hôtes et actualisez la connexion. Si ce message persiste, supprimez cet hôte et appairez-le à nouveau.",
-      "workspaceNeedsUpdateAppStore": "L'espace de travail mobile de cet hôte nécessite une version plus récente d'Orca Mobile. Mettez Orca Mobile à jour depuis l'App Store, puis réessayez de vous connecter à cet hôte.",
-      "workspaceNeedsUpdateGooglePlay": "L'espace de travail mobile de cet hôte nécessite une version plus récente d'Orca Mobile. Mettez Orca Mobile à jour depuis Google Play, puis réessayez de vous connecter à cet hôte.",
-      "workspaceNeedsUpdateGitHubReleases": "L'espace de travail mobile de cet hôte nécessite une version plus récente d'Orca Mobile. Mettez Orca Mobile à jour depuis GitHub Releases, puis réessayez de vous connecter à cet hôte."
+      "workspaceNeedsUpdateAppStore": "L'espace de travail mobile de cet hôte nécessite une version plus récente de Pegolotti ADE. Mettez Pegolotti ADE à jour depuis l'App Store, puis réessayez de vous connecter à cet hôte.",
+      "workspaceNeedsUpdateGooglePlay": "L'espace de travail mobile de cet hôte nécessite une version plus récente de Pegolotti ADE. Mettez Pegolotti ADE à jour depuis Google Play, puis réessayez de vous connecter à cet hôte."
     },
     "richMarkdownEditor": {
       "imageUrl": "URL de l'image",
@@ -1260,11 +1256,12 @@
       "privacyHint": "Envoie un rapport expurgé de taille limitée contenant le nom de l'hôte, le point de terminaison, les versions, l'état de la connexion et les événements — jamais le contenu des terminaux ni les identifiants de connexion.",
       "reconnecting": "reconnexion en cours",
       "retrySending": "Réessayer l'envoi",
-      "sendDiagnostics": "Envoyer les diagnostics à Orca",
+      "sendDiagnostics": "Envoyer les diagnostics à l’assistance",
       "sending": "Envoi…",
       "sent": "Diagnostics envoyés",
       "stateWithAttempt": "{{state}} · tentative {{attempts}}",
-      "title": "Diagnostics réseau"
+      "title": "Diagnostics réseau",
+      "submissionUnavailable": "L’envoi de rapports en ligne est indisponible. Contactez l’assistance Syntonomy pour obtenir de l’aide."
     },
     "mobileWebBundleProbeRow": {
       "assets": "Ressources",
@@ -1838,7 +1835,7 @@
       "keepTerminal": "Conserver le terminal",
       "notNow": "Pas maintenant",
       "notificationsDescription": "Recevez une notification sur ce téléphone lorsqu'un agent a terminé ou est en attente, même si vous n'utilisez pas l'application.",
-      "notificationsDisclosure": "Envoyées via le service de notifications push d'Orca après 3 minutes d'inactivité de votre ordinateur. Modifiez ce réglage à tout moment dans les paramètres.",
+      "notificationsDisclosure": "Les notifications nécessitent un service compatible configuré sur l’ordinateur jumelé. Vous pouvez modifier ce choix plus tard dans les Réglages.",
       "notificationsTitle": "Soyez averti quand un agent a besoin de vous",
       "openInChatUi": "Ouvrir les sessions dans l'interface de chat",
       "openInTerminal": "Ouvrir les sessions dans le terminal",
@@ -2328,7 +2325,10 @@
       "usageLimitWindowWeeklyModel": "hebdomadaire du modèle",
       "waitForBackgroundTasks": "Attendez la fin des tâches en arrière-plan.",
       "waitForStart": "Attendez que l'agent ait fini de démarrer.",
-      "writeFailed": "Orca n'a pas pu transmettre ce message à l'agent, il n'a donc pas été envoyé."
+      "writeFailed": "Orca n'a pas pu transmettre ce message à l'agent, il n'a donc pas été envoyé.",
+      "aiSharingConsentRequired": "Le partage avec ce fournisseur nécessite votre autorisation. Examinez l’autorisation de partage avant d’envoyer votre message.",
+      "aiSharingDestinationUnresolved": "Le fournisseur d’IA n’a pas pu être identifié. Vérifiez le compte et le fournisseur dans le panneau de partage.",
+      "aiSharingRevoked": "L’autorisation de partage avec l’IA a changé ou a été retirée. Examinez l’autorisation de partage."
     },
     "fileReader": {
       "copyReviewNotes": "Copier les notes de revue",
@@ -2884,11 +2884,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "Impossible d'ouvrir le lien. Réessayez.",
-      "socialProfile": "Orca sur X",
-      "sourceCode": "Code source d'Orca",
+      "sourceCode": "Code source de Pegolotti ADE",
       "tagline": "Compagnon mobile de votre restaurant",
       "title": "À propos",
-      "website": "Site web d'Orca"
+      "website": "Site web de Pegolotti ADE"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "Échec de la vérification",
@@ -4495,5 +4494,18 @@
       "unreachableSingle": "Impossible de joindre {{name}}. Vérifiez qu’Orca y est ouvert, puis réessayez.",
       "workspaceDeleted": "L’espace de travail de cette conversation a été supprimé sur {{name}}."
     }
+  },
+  "aiReport": {
+    "action": "Signaler un contenu IA",
+    "disclosure": "Syntonomy reçoit uniquement la description et l’extrait facultatif que vous choisissez d’envoyer. Aucune conversation ni aucun fichier n’est joint automatiquement. Retirez les informations personnelles ou confidentielles.",
+    "description": "Que s’est-il passé ?",
+    "includeExcerpt": "Joindre un extrait que je choisis",
+    "excerpt": "Extrait facultatif",
+    "send": "Envoyer le signalement",
+    "received": "Signalement reçu. Référence : {{receiptId}}",
+    "invalid": "Saisissez une description de 1 à 1 000 caractères et, si nécessaire, un extrait de 1 000 caractères maximum.",
+    "rateLimited": "Trop de signalements. Réessayez plus tard.",
+    "unavailable": "Le signalement est temporairement indisponible. Réessayez plus tard.",
+    "unconfirmed": "La réception du signalement n’est pas confirmée. Votre texte est conservé ici ; réessayez."
   }
 }

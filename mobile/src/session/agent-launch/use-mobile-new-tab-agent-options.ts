@@ -53,6 +53,7 @@ export function useMobileNewTabAgentOptions(args: {
   connState: ConnectionState
   hostId: string
   hostCapabilities: readonly string[] | null | undefined
+  terminalUnavailable?: boolean
   worktreeId: string
   open: boolean
   prefetch: boolean
@@ -162,22 +163,26 @@ export function useMobileNewTabAgentOptions(args: {
         ? resolveNewTabAgentSurfaces({
             agents: listed.map((option) => option.agent),
             chatAgents: registered && new Set(registered.map((row) => row.agent)),
-            picked: picked.value,
+            picked: args.terminalUnavailable ? 'chat' : picked.value,
             hostDefaults
           })
         : null,
-    [hostDefaults, listed, picked.value, registered, structuredHost]
+    [args.terminalUnavailable, hostDefaults, listed, picked.value, registered, structuredHost]
   )
   const options = useMemo(
     () =>
       surfaces
-        ? listed.map((option) => ({
-            ...option,
-            cliOnly: !surfaces.canChat(option.agent),
-            nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent)
-          }))
-        : listed,
-    [listed, surfaces]
+        ? listed
+            .filter((option) => !args.terminalUnavailable || surfaces.canChat(option.agent))
+            .map((option) => ({
+              ...option,
+              cliOnly: !surfaces.canChat(option.agent),
+              nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent)
+            }))
+        : args.terminalUnavailable
+          ? NO_OPTIONS
+          : listed,
+    [args.terminalUnavailable, listed, surfaces]
   )
   const onSelect = useCallback(
     (surface: AgentLaunchSurface) => {
@@ -187,8 +192,9 @@ export function useMobileNewTabAgentOptions(args: {
     [persist, setValue]
   )
   const surfaceChoice = useMemo(
-    () => (surfaces ? { selected: surfaces.selected, onSelect } : null),
-    [onSelect, surfaces]
+    () =>
+      surfaces && !args.terminalUnavailable ? { selected: surfaces.selected, onSelect } : null,
+    [args.terminalUnavailable, onSelect, surfaces]
   )
   return { loadState, options, surfaceChoice }
 }

@@ -6,6 +6,8 @@ export function useBotTemplateCategoryLabel(): (category: BotTemplateCategory) =
   const t = useMobileTranslation()
   return (category) => {
     switch (category) {
+      case 'pegolotti':
+        return 'Pegolotti'
       case 'coding':
         return t('bots.templates.category.coding', 'Coding')
       case 'releases':

@@ -5,6 +5,7 @@ import { MobileSettingsSection } from './mobile-settings-menu'
 import { mobileSettingsMenuItems } from './mobile-settings-menu-items'
 import { SettingsScreen } from './settings-screen-frame'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { pegolottiSupportLinks } from '../support/pegolotti-support'
 
 export default function SettingsMenuScreen({
   push,
@@ -55,14 +56,14 @@ export function SettingsMenuSections({
             label: t('settings.menuScreen.privacyPolicy', 'Privacy Policy'),
             icon: Shield,
             external: true,
-            onPress: () => void openExternal('https://orca.dev/privacy')
+            onPress: () => void openExternal(pegolottiSupportLinks.privacy)
           },
           {
             id: 'support',
             label: t('settings.menuScreen.support', 'Support'),
             icon: LifeBuoy,
             external: true,
-            onPress: () => void openExternal('https://github.com/stablyai/orca/issues')
+            onPress: () => void openExternal(pegolottiSupportLinks.support)
           }
         ]}
       />
