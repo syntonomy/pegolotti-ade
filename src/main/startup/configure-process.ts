@@ -6,6 +6,7 @@ import { quitProcess } from './quit/process-quit-request'
 import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { configureMacLocalProfilePath } from './profile-startup/macos-local-profile'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
 import { isWindowsFnmDefaultAliasDir } from '../../shared/shell/command-resolution/fnm-default-alias-dirs'
 import { getMainE2EConfig } from './testing/e2e-config'
@@ -223,6 +224,7 @@ export function configureDevUserDataPath(isDev: boolean): void {
   }
 
   if (!isDev) {
+    configureMacLocalProfilePath(app)
     return
   }
   const overrideUserDataPath = process.env.ORCA_DEV_USER_DATA_PATH
