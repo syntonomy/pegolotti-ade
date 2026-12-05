@@ -128,6 +128,25 @@ function Popup() {
           <p className="text-xs text-muted-foreground">
             Dans ADE, ouvrez Connexions → Navigateur fournisseur et copiez le code.
           </p>
+          <div className="space-y-2 rounded-xl border border-border p-3 text-sm">
+            <p>
+              En connectant Chrome, vous autorisez la transmission à ADE des pages, informations de
+              compte, prix, factures et paniers nécessaires aux actions demandées. Vous choisissez
+              les sites fournisseurs autorisés.
+            </p>
+            <p>
+              L’assistant ADE peut les transmettre au fournisseur d’IA choisi dans ADE, par exemple
+              OpenAI ou Google, selon vos réglages et votre accord dans ADE.
+            </p>
+            <a
+              className="underline underline-offset-4"
+              target="_blank"
+              rel="noreferrer"
+              href="https://pegolotti-assistance.pegolotti.chatgpt.site/extension-chrome/confidentialite/"
+            >
+              Confidentialité de l’extension
+            </a>
+          </div>
           <Button type="submit" disabled={busy || !code.trim()} className="w-full">
             Connecter Chrome
           </Button>
@@ -241,7 +260,15 @@ function Popup() {
         </p>
       )}
       <footer className="text-xs text-muted-foreground">
-        v{chrome.runtime.getManifest().version} · Chrome garde vos sessions fournisseur.
+        v{chrome.runtime.getManifest().version} · Chrome garde vos sessions fournisseur.{' '}
+        <a
+          className="underline underline-offset-4"
+          target="_blank"
+          rel="noreferrer"
+          href="https://pegolotti-assistance.pegolotti.chatgpt.site/extension-chrome/confidentialite/"
+        >
+          Confidentialité
+        </a>
       </footer>
     </main>
   )
