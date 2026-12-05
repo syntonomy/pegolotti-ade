@@ -4494,5 +4494,18 @@
       "unreachableSingle": "Impossible de joindre {{name}}. Vérifiez qu’Orca y est ouvert, puis réessayez.",
       "workspaceDeleted": "L’espace de travail de cette conversation a été supprimé sur {{name}}."
     }
+  },
+  "aiReport": {
+    "action": "Signaler un contenu IA",
+    "disclosure": "Syntonomy reçoit uniquement la description et l’extrait facultatif que vous choisissez d’envoyer. Aucune conversation ni aucun fichier n’est joint automatiquement. Retirez les informations personnelles ou confidentielles.",
+    "description": "Que s’est-il passé ?",
+    "includeExcerpt": "Joindre un extrait que je choisis",
+    "excerpt": "Extrait facultatif",
+    "send": "Envoyer le signalement",
+    "received": "Signalement reçu. Référence : {{receiptId}}",
+    "invalid": "Saisissez une description de 1 à 1 000 caractères et, si nécessaire, un extrait de 1 000 caractères maximum.",
+    "rateLimited": "Trop de signalements. Réessayez plus tard.",
+    "unavailable": "Le signalement est temporairement indisponible. Réessayez plus tard.",
+    "unconfirmed": "La réception du signalement n’est pas confirmée. Votre texte est conservé ici ; réessayez."
   }
 }

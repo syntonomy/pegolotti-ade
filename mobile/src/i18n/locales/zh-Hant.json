@@ -4385,5 +4385,18 @@
       "unreachableSingle": "無法連線至 {{name}}。請確認該電腦正在執行 Orca，然後重試。",
       "workspaceDeleted": "此聊天的工作區已在 {{name}} 上被刪除。"
     }
+  },
+  "aiReport": {
+    "action": "檢舉 AI 內容",
+    "disclosure": "Syntonomy 只會收到您選擇傳送的問題說明和選填摘錄。不會自動附加任何對話或檔案。請移除個人或機密資訊。",
+    "description": "發生了什麼問題？",
+    "includeExcerpt": "附上我選擇的摘錄",
+    "excerpt": "選填摘錄",
+    "send": "傳送檢舉",
+    "received": "已收到檢舉。參考編號：{{receiptId}}",
+    "invalid": "請輸入 1 至 1,000 個字元的問題說明，以及不超過 1,000 個字元的選填摘錄。",
+    "rateLimited": "檢舉過於頻繁。請稍後再試。",
+    "unavailable": "檢舉功能暫時無法使用。請稍後再試。",
+    "unconfirmed": "尚未確認收到檢舉。您輸入的內容仍保留在此處，請重試。"
   }
 }

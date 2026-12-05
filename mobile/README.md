@@ -231,10 +231,15 @@ builds and uploads to TestFlight. External distribution requires the explicit
 group names, or configure the repository variable `PEGOLOTTI_TESTFLIGHT_GROUPS`. There is
 no default tester group. Retrying external distribution reuses the uploaded version and build.
 
-For simulator validation, build the generated project without signing and keep the simulator
-window closed. Choose a reproducible iPhone or iPad device and state; use `simctl` to boot it,
-install the app, and capture screenshots without opening Simulator.app. Do not use
-`expo run:ios` for unattended validation because it can open and activate desktop windows.
+An unsigned simulator build validates compilation only. Pairing and credential-persistence
+checks require the normal Xcode Simulator entitlements with local ad hoc signing:
+`CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=<Apple team>`. Verify the
+application identifier entitlement in the signed Mach-O before testing SecureStore.
+
+Keep the simulator window closed. Choose a reproducible iPhone or iPad device and state;
+use `simctl` to boot it, install the app, and capture screenshots without opening
+Simulator.app. Do not use `expo run:ios` for unattended validation because it can open and
+activate desktop windows.
 
 The paired transport uses third-party libsodium/NaCl encryption in addition to any system TLS.
 Do not declare encryption exempt merely because the app also makes HTTPS requests. Complete

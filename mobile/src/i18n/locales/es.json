@@ -4494,5 +4494,18 @@
       "unreachableSingle": "No se pudo conectar con {{name}}. Asegúrate de que Orca esté abierto allí e inténtalo de nuevo.",
       "workspaceDeleted": "El espacio de trabajo de este chat se eliminó en {{name}}."
     }
+  },
+  "aiReport": {
+    "action": "Denunciar contenido de IA",
+    "disclosure": "Syntonomy solo recibe la descripción y el fragmento opcional que elijas enviar. No se adjunta ninguna conversación ni archivo automáticamente. Elimina la información personal o confidencial.",
+    "description": "¿Qué ha ocurrido?",
+    "includeExcerpt": "Incluir un fragmento que yo elija",
+    "excerpt": "Fragmento opcional",
+    "send": "Enviar denuncia",
+    "received": "Denuncia recibida. Referencia: {{receiptId}}",
+    "invalid": "Introduce una descripción de 1 a 1000 caracteres y, si quieres, un fragmento de hasta 1000 caracteres.",
+    "rateLimited": "Demasiadas denuncias. Inténtalo más tarde.",
+    "unavailable": "Las denuncias no están disponibles temporalmente. Inténtalo más tarde.",
+    "unconfirmed": "No se ha confirmado la recepción de la denuncia. Tu texto sigue aquí; inténtalo de nuevo."
   }
 }

@@ -4392,5 +4392,18 @@
       "unreachableSingle": "{{name}} ist nicht erreichbar. Starte Orca dort und versuche es erneut.",
       "workspaceDeleted": "Der Arbeitsbereich dieses Chats wurde auf {{name}} gelöscht."
     }
+  },
+  "aiReport": {
+    "action": "KI-Inhalt melden",
+    "disclosure": "Syntonomy erhält nur die Beschreibung und den optionalen Auszug, die Sie senden möchten. Unterhaltungen oder Dateien werden nicht automatisch angehängt. Entfernen Sie persönliche oder vertrauliche Informationen.",
+    "description": "Was ist passiert?",
+    "includeExcerpt": "Einen selbst gewählten Auszug beifügen",
+    "excerpt": "Optionaler Auszug",
+    "send": "Meldung senden",
+    "received": "Meldung erhalten. Referenz: {{receiptId}}",
+    "invalid": "Geben Sie eine Beschreibung mit 1–1.000 Zeichen und optional einen Auszug mit bis zu 1.000 Zeichen ein.",
+    "rateLimited": "Zu viele Meldungen. Versuchen Sie es später erneut.",
+    "unavailable": "Meldungen sind vorübergehend nicht verfügbar. Versuchen Sie es später erneut.",
+    "unconfirmed": "Der Eingang der Meldung wurde nicht bestätigt. Ihr Text bleibt hier erhalten; versuchen Sie es erneut."
   }
 }

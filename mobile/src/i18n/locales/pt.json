@@ -5069,5 +5069,18 @@
       "unreachableSingle": "Não foi possível conectar a {{name}}. Verifique se o Orca está aberto nele e tente novamente.",
       "workspaceDeleted": "O espaço de trabalho desta conversa foi excluído em {{name}}."
     }
+  },
+  "aiReport": {
+    "action": "Denunciar conteúdo de IA",
+    "disclosure": "A Syntonomy recebe apenas a descrição e o excerto opcional que escolher enviar. Nenhuma conversa ou ficheiro é anexado automaticamente. Remova informações pessoais ou confidenciais.",
+    "description": "O que aconteceu?",
+    "includeExcerpt": "Incluir um excerto à minha escolha",
+    "excerpt": "Excerto opcional",
+    "send": "Enviar denúncia",
+    "received": "Denúncia recebida. Referência: {{receiptId}}",
+    "invalid": "Introduza uma descrição de 1 a 1000 caracteres e, opcionalmente, um excerto de até 1000 caracteres.",
+    "rateLimited": "Demasiadas denúncias. Tente novamente mais tarde.",
+    "unavailable": "As denúncias estão temporariamente indisponíveis. Tente novamente mais tarde.",
+    "unconfirmed": "A receção da denúncia não foi confirmada. O seu texto permanece aqui; tente novamente."
   }
 }

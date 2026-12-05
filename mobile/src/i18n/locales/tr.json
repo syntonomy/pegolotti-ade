@@ -4392,5 +4392,18 @@
       "unreachableSingle": "{{name}} ile bağlantı kurulamadı. Orada Orca’nın çalıştığından emin olun ve yeniden deneyin.",
       "workspaceDeleted": "Bu sohbetin çalışma alanı {{name}} üzerinde silindi."
     }
+  },
+  "aiReport": {
+    "action": "Yapay zekâ içeriğini bildir",
+    "disclosure": "Syntonomy yalnızca göndermeyi seçtiğiniz açıklamayı ve isteğe bağlı alıntıyı alır. Hiçbir konuşma veya dosya otomatik olarak eklenmez. Kişisel veya gizli bilgileri kaldırın.",
+    "description": "Ne oldu?",
+    "includeExcerpt": "Seçtiğim bir alıntıyı ekle",
+    "excerpt": "İsteğe bağlı alıntı",
+    "send": "Bildirimi gönder",
+    "received": "Bildirim alındı. Referans: {{receiptId}}",
+    "invalid": "1–1.000 karakterlik bir açıklama ve isteğe bağlı olarak en fazla 1.000 karakterlik bir alıntı girin.",
+    "rateLimited": "Çok fazla bildirim. Daha sonra tekrar deneyin.",
+    "unavailable": "Bildirim gönderimi geçici olarak kullanılamıyor. Daha sonra tekrar deneyin.",
+    "unconfirmed": "Bildirimin alındığı doğrulanmadı. Metniniz burada korunuyor; tekrar deneyin."
   }
 }

@@ -1,9 +1,10 @@
-import { useContext, type RefObject } from 'react'
+import { useContext, useState, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import {
   ALargeSmall,
   Columns2,
   Folder,
+  Flag,
   GitBranch,
   ListChecks,
   Plus,
@@ -17,6 +18,7 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionBotActionsContext } from './mobile-session-bot-actions-context'
+import { MobileAiContentReport } from '../ai-report/MobileAiContentReport'
 
 type Props = {
   controller: MobileSessionController
@@ -28,6 +30,7 @@ type Props = {
 export function MobileSessionHeaderMoreMenu({ controller, anchorRef, actionsCollapsed }: Props) {
   useMobileColorScheme()
   const t = useMobileTranslation()
+  const [showAiReport, setShowAiReport] = useState(false)
   const {
     isFolderWorkspaceRoute,
     isFloatingWorkspaceRoute,
@@ -157,12 +160,28 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, actionsColl
         }
       ]
     : []
+  const reporting: ActionSheetAction[] = [
+    {
+      id: 'reportAiContent',
+      label: t('aiReport.action', 'Report AI content'),
+      icon: Flag,
+      closeBeforePress: true,
+      onPress: () => setShowAiReport(true)
+    }
+  ]
   return (
-    <PullDownMenu
-      visible={showHeaderMoreActions}
-      anchorRef={anchorRef}
-      groups={botActions.length > 0 ? [botActions, panels, view, tabs] : [panels, view, tabs]}
-      onClose={() => setShowHeaderMoreActions(false)}
-    />
+    <>
+      <PullDownMenu
+        visible={showHeaderMoreActions}
+        anchorRef={anchorRef}
+        groups={
+          botActions.length > 0
+            ? [botActions, panels, view, tabs, reporting]
+            : [panels, view, tabs, reporting]
+        }
+        onClose={() => setShowHeaderMoreActions(false)}
+      />
+      {showAiReport ? <MobileAiContentReport onClose={() => setShowAiReport(false)} /> : null}
+    </>
   )
 }

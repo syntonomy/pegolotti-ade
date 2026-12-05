@@ -5291,5 +5291,18 @@
       "needsWindow": "无法更新，请在 {{desktop}} 上打开 Orca",
       "failed": "无法更新智能体列表"
     }
+  },
+  "aiReport": {
+    "action": "举报 AI 内容",
+    "disclosure": "Syntonomy 仅会收到您选择发送的问题描述和可选摘录。不会自动附加任何对话或文件。请删除个人或机密信息。",
+    "description": "发生了什么问题？",
+    "includeExcerpt": "附上我选择的摘录",
+    "excerpt": "可选摘录",
+    "send": "发送举报",
+    "received": "举报已收到。参考编号：{{receiptId}}",
+    "invalid": "请输入 1 至 1,000 个字符的问题描述，以及不超过 1,000 个字符的可选摘录。",
+    "rateLimited": "举报过于频繁。请稍后重试。",
+    "unavailable": "举报功能暂时不可用。请稍后重试。",
+    "unconfirmed": "尚未确认收到举报。您输入的内容仍保留在此处，请重试。"
   }
 }

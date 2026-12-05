@@ -6169,5 +6169,18 @@
       "28507b9057d3": "Failed to read SSH connection state.",
       "0cb5ead8a107": "Failed to connect to SSH repository."
     }
+  },
+  "aiReport": {
+    "action": "Report AI content",
+    "disclosure": "Syntonomy receives only the description and optional excerpt you choose to send. No conversation or file is attached automatically. Remove personal or confidential information.",
+    "description": "What happened?",
+    "includeExcerpt": "Include an excerpt I choose",
+    "excerpt": "Optional excerpt",
+    "send": "Send report",
+    "received": "Report received. Reference: {{receiptId}}",
+    "invalid": "Enter a description of 1–1,000 characters and an optional excerpt of up to 1,000 characters.",
+    "rateLimited": "Too many reports. Try again later.",
+    "unavailable": "Reporting is temporarily unavailable. Try again later.",
+    "unconfirmed": "The report was not confirmed. Your text remains here; try again."
   }
 }
