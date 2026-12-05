@@ -13,6 +13,10 @@ const distributionOutput = distributionOutputDirectory(
   resolve(__dirname, '..'),
   distributionChannel
 )
+const {
+  isMacLocalUnsignedBuild
+} = require('./scripts/desktop-distribution/macos/mac-local-signing-policy.cjs')
+const isMacLocalUnsigned = isMacLocalUnsignedBuild()
 const releaseRepository = desktopProduct.releaseRepository?.split('/')
 if (
   desktopProduct.releaseUpdates &&
@@ -440,6 +444,9 @@ module.exports = {
     orcadTemplateDir = join(__dirname, '..', orcadTemplateExtraResource.from),
     ensureProviderExec = ensureBundledProviderExec
   ) => {
+    if (isMacLocalUnsigned && context.electronPlatformName !== 'darwin') {
+      throw new Error('Unsigned local Mac builds only support the Direct macOS target')
+    }
     assertDistributionPackagingTarget(
       distributionChannel,
       context.electronPlatformName,
@@ -501,17 +508,19 @@ module.exports = {
           context.packager.appInfo.productFilename
         )
       }
-      // Before signing, so the signature seals the rewritten executable.
-      giveMacExecutableUniqueUuid(
-        join(
-          context.appOutDir,
-          `${context.packager.appInfo.productFilename}.app`,
-          'Contents',
-          'MacOS',
-          context.packager.appInfo.productFilename
-        ),
-        context.packager.appInfo.id
-      )
+      if (!isMacLocalUnsigned) {
+        // Before signing, so the signature seals the rewritten executable.
+        giveMacExecutableUniqueUuid(
+          join(
+            context.appOutDir,
+            `${context.packager.appInfo.productFilename}.app`,
+            'Contents',
+            'MacOS',
+            context.packager.appInfo.productFilename
+          ),
+          context.packager.appInfo.id
+        )
+      }
       const architecture = macSliceArch(context.arch, 'local-build compatibility')
       if (!isMacAppStore) {
         const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)
@@ -648,7 +657,7 @@ module.exports = {
         'orca-provider-exec',
         context.packager
       )
-      if (!isMacAppStore) {
+      if (!isMacAppStore && !isMacLocalUnsigned) {
         await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
       }
     }
@@ -735,12 +744,14 @@ module.exports = {
     icon: 'resources/pegolotti/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
-    ...(isMacRelease
-      ? {
-          identity: macReleaseTeamId,
-          sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs')
-        }
-      : {}),
+    ...(isMacLocalUnsigned
+      ? { identity: null }
+      : isMacRelease
+        ? {
+            identity: macReleaseTeamId,
+            sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs')
+          }
+        : {}),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...orcadTemplateMacSignIgnore,
@@ -954,6 +965,9 @@ function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {
 }
 
 async function signMacComputerUseHelper(helperAppPath, packager) {
+  if (isMacLocalUnsigned) {
+    return
+  }
   if (!existsSync(helperAppPath)) {
     if (isMacRelease) {
       throw new Error(`Missing Orca Computer Use helper app at ${helperAppPath}`)
@@ -1021,6 +1035,9 @@ async function packageMacTerminalHost(appPath, context) {
 }
 
 async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements) {
+  if (isMacLocalUnsigned) {
+    return
+  }
   if (!existsSync(helperPath)) {
     if (isMacRelease) {
       throw new Error(`Missing ${helperName} helper at ${helperPath}`)

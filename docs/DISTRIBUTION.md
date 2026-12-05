@@ -73,6 +73,16 @@ Codex 0.173 conserve les déclarations des outils dynamiques d’un fil repris o
 
 Sur macOS, les commandes directes `build:mac`, `build:mac:release` et `build:unpack` placent leurs paquets dans `.build/pegolotti-macos-direct.noindex/` par défaut, afin que Spotlight ne découvre pas les applications temporaires. Fournir ce chemin avec `--dir` aux outils de vérification et de publication. Windows et Linux conservent leur sortie directe `dist/` ; les dossiers des Stores restent distincts.
 
+Pour une application locale ARM64 sans lancer de signature, même ad hoc, ni de notarisation :
+
+```sh
+PEGOLOTTI_MAC_LOCAL_UNSIGNED=1 ORCA_BACKGROUND_LAUNCH=1 pnpm build:mac --dir --arm64 --publish never
+```
+
+Cette commande prépare uniquement le bundle dans `.build/pegolotti-macos-direct.noindex/mac-arm64/`, sans DMG ni ZIP ni publication, avec une version `-local.` et le commit source. Le mode refuse les canaux Store et les modes de release. Il conserve les octets du runtime Electron fourni, sans réécriture de son UUID ni nouvelle signature des composants. Le helper signé `Orca Agents.app` n’est pas fabriqué ; le daemon utilise son lancement de repli existant. Les contrôles de provenance JavaScript, des ressources et du runtime restent actifs. Cette compilation appartient au canal Direct ; elle ne remplace pas une recette du sandbox Lite.
+
+Une application macOS Direct empaquetée en version `-local.` peut recevoir `PEGOLOTTI_LOCAL_USER_DATA_PATH` pour rouvrir le profil habituel à son emplacement existant. Un argument explicite `--user-data-dir` reste prioritaire, notamment pour la validation hors écran. Cet override ne déplace ni ne copie aucune donnée et n’est pas utilisé par les éditions Store ou les versions de distribution.
+
 ## Lite installable hors du Store sur Mac
 
 L’édition Lite peut aussi être distribuée en DMG et ZIP signés Developer ID, à partir de l’application Mac App Store de production déjà vérifiée. Il s’agit du même code et du même sandbox, avec les mêmes moteurs intégrés et les mêmes capacités. Ce format ne constitue pas un quatrième canal de compilation : les cinq preuves JavaScript restent `mac-app-store` et conservent leur commit source d’origine. La copie re-signée conserve exactement son ASAR ; le paquet Store original garde sa signature Apple Distribution.
