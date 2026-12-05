@@ -4,8 +4,10 @@ import { projectionMutationTriggers } from '../db/projection-mutation-triggers'
 
 const table = 'orchestration_projection'
 const pane = (value: string) => `substr(${value}, instr(${value}, ':') + 1)`
-const tracked = (key: string) => `INSERT OR IGNORE INTO ${table}_dirty(key)
- SELECT ${key} WHERE ${key} IS NOT NULL AND EXISTS (SELECT 1 FROM ${table}_tracked WHERE key = ${key});`
+// An outer UPSERT can override OR IGNORE in its triggers; handle the key conflict locally.
+const tracked = (key: string) => `INSERT INTO ${table}_dirty(key)
+ SELECT ${key} WHERE ${key} IS NOT NULL AND EXISTS (SELECT 1 FROM ${table}_tracked WHERE key = ${key})
+ ON CONFLICT(key) DO NOTHING;`
 
 export function installProjectionInvalidations(db: OrchestrationDb): void {
   const specifications = [
@@ -55,10 +57,11 @@ export function installProjectionInvalidations(db: OrchestrationDb): void {
     {
       table: 'messages',
       columns: 'run_id, to_handle, read, delivery_contract, type',
-      mark: (r: string) => `INSERT OR IGNORE INTO ${table}_dirty(key)
+      mark: (r: string) => `INSERT INTO ${table}_dirty(key)
  SELECT 'dispatch:' || substr(${r}.to_handle, 10)
  WHERE ${r}.type <> 'heartbeat' AND substr(${r}.to_handle, 1, 9) = 'dispatch:'
- AND EXISTS (SELECT 1 FROM ${table}_tracked WHERE key = 'dispatch:' || substr(${r}.to_handle, 10));`
+ AND EXISTS (SELECT 1 FROM ${table}_tracked WHERE key = 'dispatch:' || substr(${r}.to_handle, 10))
+ ON CONFLICT(key) DO NOTHING;`
     }
   ]
   db.db.exec(`CREATE TEMP TABLE IF NOT EXISTS ${table}_tracked(key TEXT PRIMARY KEY) WITHOUT ROWID;

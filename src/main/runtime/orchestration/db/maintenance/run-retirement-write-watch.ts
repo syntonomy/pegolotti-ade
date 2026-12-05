@@ -3,8 +3,9 @@ import { projectionMutationTriggers } from '../projection-mutation-triggers'
 
 const table = 'run_retirement'
 // Trigger bodies may not qualify the tables they write; a TEMP trigger finds its TEMP tables first.
-const watched = (key: string) => `INSERT OR IGNORE INTO ${table}_dirty(key)
- SELECT ${key} WHERE EXISTS (SELECT 1 FROM ${table}_tracked WHERE key = ${key});`
+const watched = (key: string) => `INSERT INTO ${table}_dirty(key)
+ SELECT ${key} WHERE EXISTS (SELECT 1 FROM ${table}_tracked WHERE key = ${key})
+ ON CONFLICT(key) DO NOTHING;`
 const byRun = (column: string) => (row: string) => watched(`'run:' || ${row}.${column}`)
 const byDispatch =
   (...columns: string[]) =>
