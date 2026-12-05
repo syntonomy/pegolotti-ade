@@ -10,8 +10,9 @@ export const projectionDebtSchema = `CREATE TEMP TABLE IF NOT EXISTS ${state}(
   INSERT OR IGNORE INTO ${state} VALUES(1, 0, ${MIN_CANDIDATE_CAPACITY}, 0);`
 
 export function markProjectionCandidate(row: string): string {
-  return `INSERT OR IGNORE INTO ${dirty}(key)
-    SELECT 'candidate:' || ${row}.id FROM ${state} WHERE id = 1 AND rebuild = 0;
+  return `INSERT INTO ${dirty}(key)
+    SELECT 'candidate:' || ${row}.id FROM ${state} WHERE id = 1 AND rebuild = 0
+    ON CONFLICT(key) DO NOTHING;
     UPDATE ${state} SET queued = queued + changes(),
       rebuild = (queued + changes() > capacity) WHERE id = 1 AND rebuild = 0;`
 }
