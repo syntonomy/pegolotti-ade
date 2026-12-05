@@ -42,6 +42,8 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 
 # Livraison de Pegolotti
 
+En développement et pour l’usage personnel de l’utilisateur, livrer une compilation locale sans lancer de signature ni de notarisation. La signature, la notarisation et les paquets de distribution signés se font uniquement sur demande explicite de l’utilisateur ; ne pas les demander ou les déclencher automatiquement à chaque correction.
+
 Pour chaque correction de Pegolotti destinée au bureau, installer la compilation validée dans l’emplacement utilisé par le lanceur habituel. Fermer proprement l’instance Pegolotti, vérifier le parcours corrigé hors écran sur le profil habituel, puis rouvrir le bureau et confirmer qu’il répond sur la nouvelle compilation avant de terminer.
 
 ## Espace disque et copies locales
