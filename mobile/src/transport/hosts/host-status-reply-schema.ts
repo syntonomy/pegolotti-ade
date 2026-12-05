@@ -18,6 +18,10 @@ export const hostStatusSchema = z.looseObject({
   appVersion: salvagedOptional('appVersion', z.string()),
   floatingWorkspaceEnabled: salvagedOptional('floatingWorkspaceEnabled', z.boolean()),
   capabilities: salvagedOptional('capabilities', z.array(z.string())),
+  degradations: salvagedOptional(
+    'degradations',
+    z.array(z.looseObject({ code: z.string(), capability: z.string(), message: z.string() }))
+  ),
   hostPlatform: salvagedOptional('hostPlatform', z.enum(NODE_PLATFORM_NAMES)),
   machineName: salvagedOptional('machineName', z.string()),
   hostMachine: salvagedOptional('hostMachine', HostMachineSchema),

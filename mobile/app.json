@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pegolotti ADE",
     "slug": "pegolotti-ade-mobile",
-    "version": "0.0.67",
+    "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/pegolotti-icon.png",
     "userInterfaceStyle": "automatic",
@@ -47,7 +47,6 @@
             }
           }
         },
-        "ITSAppUsesNonExemptEncryption": false,
         "UISupportedInterfaceOrientations": [
           "UIInterfaceOrientationPortrait",
           "UIInterfaceOrientationPortraitUpsideDown",
@@ -95,7 +94,7 @@
         "android.permission.USE_FINGERPRINT"
       ],
       "package": "com.pegolotti.ade.mobile",
-      "versionCode": 31
+      "versionCode": 1
     },
     "plugins": [
       "expo-router",
@@ -155,6 +154,13 @@
           }
         }
       ]
-    ]
+    ],
+    "extra": {
+      "pegolottiStoreLinks": {
+        "ios": "https://apps.apple.com/app/id6843406226",
+        "android": "https://play.google.com/store/apps/details?id=com.pegolotti.ade.mobile",
+        "desktop": "https://apps.apple.com/app/id6842300087"
+      }
+    }
   }
 }

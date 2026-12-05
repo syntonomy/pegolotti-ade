@@ -1058,7 +1058,7 @@
       "connectHint": "请在 Orca 桌面端的“设置 → 集成”中添加 Jira 站点，然后再次检查",
       "connectOnDesktop": "在桌面端连接 Jira",
       "credentialUnreadable": "Jira 凭据已保存，但无法读取：{{credentialError}}",
-      "updateDesktop": "更新此主机上的 Orca"
+      "updateDesktop": "更新此主机上的 Pegolotti ADE"
     },
     "markdownBlocks": {
       "copyCode": "复制代码",
@@ -1131,23 +1131,19 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "返回主机列表",
-      "desktopTooOldBody": "此主机上的 Orca 版本过旧，无法与当前的 Orca Mobile 兼容。请更新此主机上的 Orca，然后重新连接",
-      "getVersion": "获取 Orca {{version}}",
-      "mobileTooOldAppStore": "此主机需要更新版本的 Orca Mobile。请从 App Store 更新 Orca Mobile，然后重新连接此主机",
-      "mobileTooOldGooglePlay": "此主机需要更新版本的 Orca Mobile。请从 Google Play 更新 Orca Mobile，然后重新连接此主机",
-      "mobileTooOldGitHubReleases": "此主机需要更新版本的 Orca Mobile。请从 GitHub Releases 更新 Orca Mobile，然后重新连接此主机",
+      "desktopTooOldBody": "此主机上的 Pegolotti ADE 版本过旧，无法与当前的 Pegolotti ADE 兼容。请更新此主机上的 Pegolotti ADE，然后重新连接",
+      "mobileTooOldAppStore": "此主机需要更新版本的 Pegolotti ADE。请从 App Store 更新 Pegolotti ADE，然后重新连接此主机",
+      "mobileTooOldGooglePlay": "此主机需要更新版本的 Pegolotti ADE。请从 Google Play 更新 Pegolotti ADE，然后重新连接此主机",
       "openAppStore": "打开 App Store",
       "openGooglePlay": "打开 Google Play",
-      "openGitHubReleases": "打开 GitHub Releases",
       "refreshRecoveryNote": "如果仍显示此消息，请移除此主机并重新配对",
       "refreshWorkspaceBody": "此主机的工作区缓存版本低于主机要求。请重新连接此主机，下载当前版本",
       "refreshWorkspaceTitle": "刷新移动端工作区",
-      "updateDesktopTitle": "更新此主机上的 Orca",
-      "updateMobileTitle": "更新 Orca Mobile",
+      "updateDesktopTitle": "更新此主机上的 Pegolotti ADE",
+      "updateMobileTitle": "更新 Pegolotti ADE",
       "updateRecoveryNote": "已经更新？请返回“主机”并刷新连接。如果仍显示此消息，请移除此主机并重新配对",
-      "workspaceNeedsUpdateAppStore": "此主机的移动端工作区需要更新版本的 Orca Mobile。请从 App Store 更新 Orca Mobile，然后重新连接此主机",
-      "workspaceNeedsUpdateGooglePlay": "此主机的移动端工作区需要更新版本的 Orca Mobile。请从 Google Play 更新 Orca Mobile，然后重新连接此主机",
-      "workspaceNeedsUpdateGitHubReleases": "此主机的移动端工作区需要更新版本的 Orca Mobile。请从 GitHub Releases 更新 Orca Mobile，然后重新连接此主机"
+      "workspaceNeedsUpdateAppStore": "此主机的移动端工作区需要更新版本的 Pegolotti ADE。请从 App Store 更新 Pegolotti ADE，然后重新连接此主机",
+      "workspaceNeedsUpdateGooglePlay": "此主机的移动端工作区需要更新版本的 Pegolotti ADE。请从 Google Play 更新 Pegolotti ADE，然后重新连接此主机"
     },
     "richMarkdownEditor": {
       "imageUrl": "图像 URL",
@@ -2703,7 +2699,10 @@
       "providerSafetyStopped": "{{agent}} 在安全检查后停止了此次回复。请检查您的请求后重新发送。",
       "providerResponseFailed": "{{agent}} 未能完成此回复。打开详情了解更多信息。",
       "providerResponseFailedQuoted": "{{agent}} 未能完成此回复：{{detail}}",
-      "selectedModel": "所选模型"
+      "selectedModel": "所选模型",
+      "aiSharingConsentRequired": "AI sharing needs your permission. Review the provider in the sharing panel before sending.",
+      "aiSharingDestinationUnresolved": "The AI provider could not be identified. Check the account and provider in the sharing panel.",
+      "aiSharingRevoked": "AI sharing permission changed or was withdrawn. Review the provider in the sharing panel."
     },
     "fileReader": {
       "copyReviewNotes": "复制评审备注",

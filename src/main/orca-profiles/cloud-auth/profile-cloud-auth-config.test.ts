@@ -27,10 +27,24 @@ describe('Orca cloud auth config read from the installed app environment', () =>
       configured: false,
       setupMessage: 'Cloud sign-in is not configured for this build.'
     })
-    expect(getOrcaPushGatewayUrl({ ORCA_PUSH_GATEWAY_URL: 'http://127.0.0.1:9000' })).toBe(
-      'https://push.onorca.dev'
-    )
+    expect(getOrcaPushGatewayUrl({ ORCA_PUSH_GATEWAY_URL: 'http://127.0.0.1:9000' })).toBeNull()
     expect(getOrcaCloudAuthConfig({})).toMatchObject({ configured: false })
+  })
+
+  it('requires an explicitly configured gateway before sending Pegolotti phone tokens', () => {
+    expect(getOrcaPushGatewayUrl({}, true)).toBeNull()
+    expect(
+      getOrcaPushGatewayUrl({ ORCA_PUSH_GATEWAY_URL: 'https://push.onorca.dev' }, true)
+    ).toBeNull()
+    expect(
+      getOrcaPushGatewayUrl({ PEGOLOTTI_PUSH_GATEWAY_URL: 'https://push.pegolotti.example' }, true)
+    ).toBe('https://push.pegolotti.example')
+    expect(
+      getOrcaPushGatewayUrl({ PEGOLOTTI_PUSH_GATEWAY_URL: 'http://127.0.0.1:9000' }, true)
+    ).toBeNull()
+    expect(
+      getOrcaPushGatewayUrl({ PEGOLOTTI_PUSH_GATEWAY_URL: 'http://127.0.0.1:9000' }, false)
+    ).toBe('http://127.0.0.1:9000')
   })
 
   it('keeps the configured Pegolotti service separate from upstream defaults and unstamped sessions', () => {

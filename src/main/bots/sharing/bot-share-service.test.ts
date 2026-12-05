@@ -209,6 +209,7 @@ function appSession(
 ) {
   return new BotShareService({
     client: new BotShareClient({
+      apiUrl: API,
       fetcher: cloud.fetcher,
       auth: async (operation) =>
         account.signedIn

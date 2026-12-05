@@ -7,9 +7,14 @@ import { normalizeHostAppVersion } from '../../host-descriptors/host-app-version
 import { recordHostAppVersion } from '../../host-descriptors/host-app-version-store'
 import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-descriptor-recorder'
 import { readConnectionStatusProbe, startRuntimeStatusProbe } from './runtime-status-probe'
+import {
+  TERMINAL_PTY_DEGRADATION_CAPABILITY,
+  TERMINAL_UNAVAILABLE_ERROR_CODE
+} from '../../../../src/shared/remote-runtime/protocol/runtime-capability-degradation'
 
 export type HostStatusGates = {
   hostCapabilities: string[]
+  terminalDegradation?: { message: string }
   floatingWorkspaceEnabled: boolean
   desktopAppVersion: string | null
   compatVerdict: CompatVerdict
@@ -55,8 +60,14 @@ const UNREADABLE_STATUS_GATES: Omit<HostStatusGates, 'statusPending'> = {
 export function hostStatusGatesFromStatus(
   status: HostStatusReply
 ): Omit<HostStatusGates, 'statusPending'> {
+  const terminalDegradation = status.degradations?.find(
+    (entry) =>
+      entry.code === TERMINAL_UNAVAILABLE_ERROR_CODE &&
+      entry.capability === TERMINAL_PTY_DEGRADATION_CAPABILITY
+  )
   return {
     hostCapabilities: status.capabilities ?? [],
+    ...(terminalDegradation ? { terminalDegradation } : {}),
     floatingWorkspaceEnabled: status.floatingWorkspaceEnabled === true,
     desktopAppVersion: normalizeHostAppVersion(status.appVersion),
     compatVerdict: evaluateCompat({

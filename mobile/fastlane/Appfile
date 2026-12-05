@@ -1,2 +1,5 @@
-app_identifier(ENV["IOS_BUNDLE_IDENTIFIER"] || "com.stably.orca.mobile")
+require "json"
+
+config_path = File.expand_path("../app.json", __dir__)
+app_identifier(JSON.parse(File.read(config_path)).fetch("expo").fetch("ios").fetch("bundleIdentifier"))
 team_id(ENV["APPLE_TEAM_ID"])

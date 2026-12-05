@@ -47,7 +47,7 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
 
   useInitialSessionTerminalAutoCreate({
     client,
-    newlyCreatedWorkspace: created === '1',
+    newlyCreatedWorkspace: created === '1' && scope.terminalDegradation === undefined,
     connState,
     terminalsLoaded,
     visibleTabCount: visibleTabs.length,
