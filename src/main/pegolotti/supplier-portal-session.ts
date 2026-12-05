@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto'
 import {
   requestSupplierPortal,
   supplierPortalForm,
+  supplierPortalJson,
   type SupplierPortalPost
 } from './supplier-portal-http-request'
 import { sameSupplierOrigin } from './supplier-portal-origin'
@@ -33,6 +34,8 @@ import type {
 } from '../../shared/supplier-portal-rendered-observation'
 import { SupplierPortalRenderedObserver } from './supplier-portal-rendered-observation'
 import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
+import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
+import { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 
 export { sameSupplierOrigin } from './supplier-portal-origin'
@@ -43,6 +46,7 @@ export class SupplierPortalSession {
   private requests = 0
   private readonly rejectDownload = (event: Electron.Event): void => event.preventDefault()
   private login: SupplierPortalLogin | undefined
+  private readonly extension: SupplierPortalExtensionSession
   private readonly pages = new Set<BrowserWindow>()
   private readonly readOnlyRequests = new Map<number, SupplierPreviewRequestPolicy>()
   private readonly checkoutRequests = new Map<number, ReadonlySet<string>>()
@@ -63,13 +67,19 @@ export class SupplierPortalSession {
       policy,
       this.lifetime.signal
     )
+    this.extension = new SupplierPortalExtensionSession(
+      profileId,
+      policy,
+      this.lifetime.signal,
+      this.loginDestination
+    )
     if (!options?.passive || !supplierPortalBrowserConfigured(this.portal)) {
       this.restoreBrowserPolicy()
     }
   }
 
   isBusy(): boolean {
-    return Boolean(this.login || this.pages.size || this.requests)
+    return Boolean(this.login || this.extension.isBusy() || this.pages.size || this.requests)
   }
 
   restoreBrowserPolicy(): void {
@@ -98,6 +108,10 @@ export class SupplierPortalSession {
   }
 
   openCheckout(target: SupplierCheckoutTarget, assertCurrent: () => void) {
+    const external = this.extension.provider
+    if (external) {
+      return this.extension.openCheckout(external, target, assertCurrent)
+    }
     return openSupplierCheckoutWindow(target, {
       name: this.policy.name,
       mayNavigate: (value) => this.mayNavigate(value),
@@ -126,7 +140,16 @@ export class SupplierPortalSession {
     )
   }
 
-  async openLogin(onReturn: () => void, observe?: (window: BrowserWindow) => void): Promise<void> {
+  async openLogin(
+    onReturn: () => void,
+    observe?: (window: BrowserWindow) => void,
+    externalObserver?: SupplierPortalExternalLoginObserver
+  ): Promise<void> {
+    const external = this.extension.provider
+    if (external) {
+      return this.extension.openLogin(external, onReturn, externalObserver)
+    }
+    this.extension.close()
     return this.loginDestination.open({
       current: () => this.login,
       assign: (login) => {
@@ -150,6 +173,7 @@ export class SupplierPortalSession {
     request: SupplierPortalRenderedRequest,
     context: SupplierPortalObservationContext
   ) {
+    this.extension.requireNativePage()
     this.rendered ??= new SupplierPortalRenderedObserver(
       this.profileId,
       this.lifetime.signal,
@@ -172,7 +196,7 @@ export class SupplierPortalSession {
   }
 
   async withPage<T>(url: string, work: (contents: WebContents) => Promise<T>): Promise<T> {
-    this.lifetime.signal.throwIfAborted()
+    this.extension.requireNativePage()
     if (!this.mayNavigate(url)) {
       throw new Error(`Adresse ${this.policy.name} non autorisée.`)
     }
@@ -202,6 +226,7 @@ export class SupplierPortalSession {
     options: SupplierReadOnlyPreviewOptions = {},
     beforeOpen?: (contents: WebContents) => Promise<() => void>
   ): Promise<{ contents: WebContents; close: () => void }> {
+    this.extension.requireNativePage()
     return openSupplierReadOnlyPage(
       {
         portal: this.portal,
@@ -243,20 +268,11 @@ export class SupplierPortalSession {
     return this.request(url, supplierPortalForm(form, this.policy.cartFollowGetRedirects ?? true))
   }
 
-  postJson(path: string, body: unknown): Promise<Response> {
+  async postJson(path: string, body: unknown): Promise<Response> {
     const url = sameSupplierOrigin(path, this.policy.origin)
     const allowed =
       url && !url.search && !url.hash && this.policy.jsonPostPaths?.includes(url.pathname)
-    const payload = JSON.stringify(body)
-    if (payload === undefined) {
-      return Promise.reject(new Error('Le contenu de la demande est invalide.'))
-    }
-    return this.request(allowed ? url : null, {
-      body: payload,
-      contentType: 'application/json',
-      accept: 'application/json',
-      followGetRedirects: false
-    })
+    return this.request(allowed ? url : null, supplierPortalJson(body))
   }
 
   private async request(
@@ -264,19 +280,23 @@ export class SupplierPortalSession {
     post?: SupplierPortalPost,
     accept?: string
   ): Promise<Response> {
+    const external = this.extension.provider
     this.requests += 1
-    return requestSupplierPortal(
-      {
-        session: this.portal,
-        name: this.policy.name,
-        readUrl: (url) => this.policy.readUrl(url),
-        loginRedirectUrl: this.policy.loginRedirectUrl,
-        lifetime: this.lifetime.signal
-      },
-      initial,
-      post,
-      accept
-    ).finally(() => {
+    const operation = external
+      ? this.extension.request(external, initial, post, accept)
+      : requestSupplierPortal(
+          {
+            session: this.portal,
+            name: this.policy.name,
+            readUrl: (url) => this.policy.readUrl(url),
+            loginRedirectUrl: this.policy.loginRedirectUrl,
+            lifetime: this.lifetime.signal
+          },
+          initial,
+          post,
+          accept
+        )
+    return operation.finally(() => {
       this.requests -= 1
     })
   }
@@ -284,6 +304,7 @@ export class SupplierPortalSession {
   close(): void {
     this.rendered?.close()
     this.lifetime.abort(new Error(`La session ${this.policy.name} est fermée.`))
+    this.extension.close()
     this.portal.off('will-download', this.rejectDownload)
     for (const window of this.pages) {
       if (!window.isDestroyed()) {

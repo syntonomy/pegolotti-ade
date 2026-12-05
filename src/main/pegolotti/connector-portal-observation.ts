@@ -18,12 +18,15 @@ import { describeConnectorPortalScripts } from './connector-portal-script-eviden
 import { attribute, elements, parseHtml } from './supplier-html'
 import { SupplierPortalRedirectError } from './supplier-portal-http-request'
 import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
+import {
+  supplierPortalLoginObservation,
+  supplierPortalSignOutPath as signOutPath,
+  supplierPortalSignOutQuery as signOutQuery
+} from './supplier-portal-login-observation'
 
 export type { PegolottiConnectorPortalEvidence } from './connector-portal-evidence'
 
 const maxEvidenceBytes = 4 * 1024 * 1024
-const signOutPath = /(?:^|\/)(?:logout|logoff|signout|sign-out|deconnexion)(?:[/.]|$)/i
-const signOutQuery = 'mylogout'
 
 const redirectExplanations = {
   origin:
@@ -55,19 +58,7 @@ export function includeConnectorLoginPublicSites(
   }
 }
 
-export const connectorLoginObservation = `(() => ({
-  challenge: !!document.querySelector('input[type="password"],input[autocomplete="one-time-code"]'),
-  signOut: [...document.querySelectorAll('a[href],form[action]')].some((node) => {
-    const route = node.getAttribute(node.tagName === 'FORM' ? 'action' : 'href');
-    try {
-      const url = new URL(route, window.location.href);
-      return url.origin === window.location.origin &&
-        (${signOutPath}.test(url.pathname) || url.searchParams.has(${JSON.stringify(signOutQuery)}));
-    } catch {
-      return false;
-    }
-  })
-}))()`
+export const connectorLoginObservation = supplierPortalLoginObservation
 
 function connectorPortalAuthentication(document: Root, url: URL) {
   const challenges = elements(

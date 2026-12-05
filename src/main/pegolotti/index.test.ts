@@ -31,6 +31,50 @@ describe('Pegolotti supplier collection', () => {
     await rm(root, { recursive: true, force: true })
   })
 
+  it('requires a new browser session proof and discards cart changes while preserving the linked account', async () => {
+    let account = 'restaurant-original'
+    const cart = {
+      supplierId: 'bullays' as const,
+      lines: [{ id: 'line-1', productId: 'rice-5kg', name: 'Riz 5 kg', quantity: 2 }]
+    }
+    const adapter: SupplierAdapter = {
+      id: 'bullays',
+      name: 'Fournisseur de recette',
+      description: '',
+      verifyAccount: async () => account,
+      cart: {
+        read: async () => cart,
+        change: async () => ({ supplierId: 'bullays', lines: [] })
+      }
+    }
+    const service = new PegolottiService(root, [adapter], changed)
+    try {
+      await service.checkConnection('bullays')
+      const prepared = await service.commerce.prepareCartChange('bullays', {
+        kind: 'remove',
+        lineId: 'line-1'
+      })
+      expect(await service.hasConnectedSupplierAccount('bullays')).toBe(true)
+
+      service.invalidateSupplierBrowser()
+
+      expect(await service.hasConnectedSupplierAccount('bullays')).toBe(false)
+      expect((await service.readSupplierAutomation('bullays')).supplier.connectionStatus).toBe(
+        'needs_login'
+      )
+      await expect(service.commerce.confirmCartChange(prepared.intentId)).rejects.toThrow()
+      account = 'restaurant-other'
+      await expect(service.verifyConnectorPortalAccount('bullays')).rejects.toBeInstanceOf(
+        SupplierLoginRequired
+      )
+      account = 'restaurant-original'
+      await service.verifyConnectorPortalAccount('bullays')
+      expect(await service.hasConnectedSupplierAccount('bullays')).toBe(true)
+    } finally {
+      service.stop()
+    }
+  })
+
   it('opens a clean profile without suppliers and preserves existing purchases without a connector', async () => {
     expect((await new PegolottiService(root).snapshot()).suppliers).toEqual([])
     const historicalId = 'bullays'

@@ -4,6 +4,7 @@ import { attribute, elements, parseHtml, textContent } from './supplier-html'
 import { describeConnectorPortalStructure } from './connector-portal-structure'
 import { supplierObservationText } from './supplier-portal-observation-data'
 import { SUPPLIER_PORTAL_DOM_WORLD_ID } from './supplier-portal-dom-world'
+import { SUPPLIER_RENDERED_DOCUMENT_SCRIPT } from '../../shared/pegolotti-supplier-rendered-document-script'
 
 const snapshot = z.strictObject({
   url: z.string().max(4096),
@@ -15,39 +16,12 @@ const snapshot = z.strictObject({
   challenge: z.boolean(),
   truncated: z.boolean()
 })
-const script = `(() => {
-  const visible = (node) => node.getClientRects().length > 0 &&
-    getComputedStyle(node).visibility !== 'hidden' && getComputedStyle(node).display !== 'none';
-  const challenge = [...document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"]')].some(visible);
-  const links = [...document.querySelectorAll('a[href]')].filter(visible).slice(0,128).map(node => ({
-    href: (node.getAttribute('href') || '').slice(0,4096),
-    label: (node.textContent || node.getAttribute('aria-label') || '').replace(/\\s+/g,' ').trim().slice(0,300)
-  }));
-  const root = document.documentElement;
-  const copy = root.cloneNode(true);
-  const source = [root, ...root.querySelectorAll('*')];
-  const copies = [copy, ...copy.querySelectorAll('*')];
-  for (let index = copies.length - 1; index >= 0; index--) {
-    const node = copies[index];
-    if (index > 5000 || !visible(source[index]) ||
-        /^(SCRIPT|STYLE|TEXTAREA|SELECT|TEMPLATE|NOSCRIPT|IFRAME|OBJECT|EMBED|META|LINK)$/.test(node.tagName) ||
-        (node.tagName === 'INPUT' && /^(password|hidden)$/i.test(node.getAttribute('type') || ''))) {
-      node.remove(); continue;
-    }
-    for (const attr of [...node.attributes]) {
-      if (!/^(id|class|role|itemprop|href|action|method|type|name|title|aria-label)$/.test(attr.name)) node.removeAttribute(attr.name);
-    }
-  }
-  const markup = copy.outerHTML;
-  return { url: location.href.slice(0, 4096), title: document.title.slice(0, 512), markup: markup.slice(0, 131072), links, challenge, truncated: source.length > 5000 || markup.length > 131072 };
-})()`
-
 export async function readSupplierRenderedDocument(
   contents: Pick<WebContents, 'executeJavaScriptInIsolatedWorld'>
 ) {
   const value = snapshot.parse(
     await contents.executeJavaScriptInIsolatedWorld(SUPPLIER_PORTAL_DOM_WORLD_ID, [
-      { code: script }
+      { code: SUPPLIER_RENDERED_DOCUMENT_SCRIPT }
     ])
   )
   const document = parseHtml(value.markup)

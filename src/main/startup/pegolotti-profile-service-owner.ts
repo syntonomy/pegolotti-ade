@@ -38,6 +38,11 @@ import { publishPegolottiWebActivityChange } from './pegolotti-web-activity-chan
 import { bindPegolottiMetroInvoiceBackfill } from '../runtime/rpc/methods/pegolotti-metro-invoice-backfill'
 import { provisionConnectedSupplier } from './pegolotti-connector-lifecycle-ipc'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
+import { hasActiveConnectorPortalForProfile } from '../pegolotti/connector-portal-registry'
+import {
+  disposePegolottiBrowserExtension,
+  getActiveSupplierBrowserBridge
+} from './pegolotti-browser-extension-service'
 
 let active:
   | {
@@ -60,6 +65,7 @@ export function disposePegolottiProfileService(): void {
   stopPegolottiWhatsApp()
   active?.service.stop()
   active?.closeSessions()
+  disposePegolottiBrowserExtension()
   active = undefined
   disposePegolottiProfileLogs()
 }
@@ -86,6 +92,7 @@ async function createProfileService(profileId: string, generation: number): Prom
   let candidate: PegolottiService | undefined
   try {
     const directory = join(getOrcaProfileDirectory(profileId), 'pegolotti-ade')
+    const browserBridge = await getActiveSupplierBrowserBridge()
     const connectors = await openPegolottiSupplierConnectors(profileId, directory)
     closeSessions = connectors.close
     const service = new PegolottiService(
@@ -123,6 +130,10 @@ async function createProfileService(profileId: string, generation: number): Prom
       }
     )
     candidate = service
+    browserBridge.setChangeGuard(
+      () => !service.hasMaintenanceConflict() && !hasActiveConnectorPortalForProfile(profileId),
+      () => service.invalidateSupplierBrowser()
+    )
     await service.ready
     if (generation !== serviceGeneration || state.activeOrcaProfile !== profile) {
       service.stop()

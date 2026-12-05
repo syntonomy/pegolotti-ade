@@ -59,6 +59,12 @@ export const pegolottiApi: PegolottiApi = {
     decideProposal: (input) => ipcRenderer.invoke('pegolotti:restaurantStore:decideProposal', input)
   },
   supplierDiscovery: pegolottiDiscoveryApi,
+  browserExtension: {
+    status: () => ipcRenderer.invoke('pegolotti:browserExtension:status'),
+    createPairing: () => ipcRenderer.invoke('pegolotti:browserExtension:createPairing'),
+    setMode: (mode) => ipcRenderer.invoke('pegolotti:browserExtension:setMode', mode),
+    revoke: () => ipcRenderer.invoke('pegolotti:browserExtension:revoke')
+  },
   logs: (filters) => ipcRenderer.invoke('pegolotti:logs', filters),
   maintenanceSettings: () => ipcRenderer.invoke('pegolotti:maintenanceSettings'),
   requestConnector: (input) => ipcRenderer.invoke('pegolotti:requestConnector', input),

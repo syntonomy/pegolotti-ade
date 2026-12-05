@@ -1,4 +1,4 @@
-import type { BrowserWindow } from 'electron'
+import type { SupplierPortalLoginHandle } from './supplier-portal-login-observation'
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import type { observeConnectorPortalPage } from './connector-portal-observation'
 import { createConnectorObservationSession } from './connector-portal-observation'
@@ -30,7 +30,7 @@ export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationS
   checking?: Promise<void>
   lastCheck?: number
   homeResolved?: true
-  login?: BrowserWindow
+  login?: SupplierPortalLoginHandle
   commercial?: SupplierCommercialResolution
 }
 
@@ -44,6 +44,17 @@ export function current(entry: ConnectorPortalEntry): boolean {
   return (
     portals.get(portalKey(entry.input.profileId, entry.input.taskId)) === entry &&
     entry.input.isCurrent()
+  )
+}
+
+export function hasActiveConnectorPortalForProfile(profileId: string): boolean {
+  return [...portals.values()].some(
+    (entry) =>
+      entry.input.profileId === profileId &&
+      current(entry) &&
+      Boolean(
+        (entry.login && !entry.login.isDestroyed()) || entry.checking || entry.session.isBusy()
+      )
   )
 }
 

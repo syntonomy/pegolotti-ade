@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Pegolotti ADE · Mon navigateur",
+  "version": "0.1.0",
+  "description": "Reliez Chrome à Pegolotti ADE pour utiliser vos portails fournisseurs déjà connectés.",
+  "minimum_chrome_version": "116",
+  "permissions": ["debugger", "storage", "alarms"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": {
+    "default_title": "Pegolotti ADE · Mon navigateur",
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/pegolotti.png",
+    "48": "icons/pegolotti.png",
+    "128": "icons/pegolotti.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src ws://127.0.0.1:*"
+  }
+}

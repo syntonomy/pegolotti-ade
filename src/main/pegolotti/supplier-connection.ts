@@ -46,6 +46,11 @@ export class SupplierConnections {
     this.states.delete(id)
   }
 
+  invalidate(id: PegolottiSupplierId): void {
+    this.resetAdapter(id)
+    this.set(id, 'needs_login')
+  }
+
   isPending(id: PegolottiSupplierId): boolean {
     return this.hasOpenPortal(id) || this.isChecking(id)
   }

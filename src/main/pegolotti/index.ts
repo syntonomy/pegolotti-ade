@@ -42,8 +42,6 @@ export class PegolottiService extends SupplierBusinessRecords {
   readonly runSupplierCollection: SupplierCollectionLifecycle['run']
   readonly resumeSupplierDocuments: SupplierCollectionLifecycle['resumeDocuments']
   private readonly monitor: SupplierServiceRuntime['monitor']
-  private readonly nativeSchedules: SupplierServiceRuntime['nativeSchedules']
-  private readonly migratedSchedules: SupplierServiceRuntime['migratedSchedules']
   private readonly runtime: SupplierServiceRuntime
 
   constructor(
@@ -90,8 +88,6 @@ export class PegolottiService extends SupplierBusinessRecords {
     this.canArchiveSupplier = runtime.adapters.canArchiveSupplier
     this.archiveSupplier = runtime.adapters.archiveSupplier
     this.replaceSupplier = runtime.adapters.replaceSupplier
-    this.nativeSchedules = runtime.nativeSchedules
-    this.migratedSchedules = runtime.migratedSchedules
     this.lifecycle = new SupplierServiceLifecycle({
       runtime,
       suppliers: this.suppliers,
@@ -145,21 +141,21 @@ export class PegolottiService extends SupplierBusinessRecords {
     id: PegolottiSupplierId,
     readSchedule: () => SupplierDeadline
   ): Promise<void> {
-    this.nativeSchedules.set(id, readSchedule)
+    this.runtime.nativeSchedules.set(id, readSchedule)
     await this.monitor.schedule()
   }
 
   readonly recoverInterruptedCollections = () => this.monitor.recover()
 
   readonly hasMigratedSupplierScheduler = (id: PegolottiSupplierId) =>
-    this.migratedSchedules.has(id)
+    this.runtime.migratedSchedules.has(id)
 
   readonly hasMigratedSupplierScheduleCadence = (id: PegolottiSupplierId) =>
     this.storage.usesDailyScheduleCadence(id)
 
   async markSupplierSchedulerMigrated(supplierId: PegolottiSupplierId): Promise<void> {
     await this.storage.markNativeScheduler(supplierId)
-    this.migratedSchedules.add(supplierId)
+    this.runtime.migratedSchedules.add(supplierId)
   }
 
   pause(): void {
@@ -238,6 +234,13 @@ export class PegolottiService extends SupplierBusinessRecords {
     )
   }
 
+  invalidateSupplierBrowser(): void {
+    for (const id of this.liveSupplierIds()) {
+      this.commerce.onConnectorReplaced(id)
+      this.connections.invalidate(id)
+    }
+  }
+
   async connect(id: PegolottiSupplierId): Promise<PegolottiSnapshot> {
     const supplier = this.supplier(id)
     if (!supplier.connect || !supplier.verifyAccount) {
@@ -310,7 +313,7 @@ export class PegolottiService extends SupplierBusinessRecords {
     await this.connections.setLegacyMonitoring(
       this.supplier(id),
       enabled,
-      this.migratedSchedules.has(id) || this.nativeSchedules.has(id)
+      this.runtime.migratedSchedules.has(id) || this.runtime.nativeSchedules.has(id)
     )
     await this.monitor.reschedule()
     return this.snapshot()

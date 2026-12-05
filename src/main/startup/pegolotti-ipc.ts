@@ -51,6 +51,7 @@ import {
   registerPegolottiConnectorLifecycleIpc
 } from './pegolotti-connector-lifecycle-ipc'
 import { registerPegolottiWebPairingIpc } from './pegolotti-web-pairing'
+import { registerPegolottiBrowserExtensionIpc } from './pegolotti-browser-extension-ipc'
 import {
   getPegolottiServiceForProfile,
   installPegolottiProfileService,
@@ -142,6 +143,7 @@ export function registerPegolottiIpc(): void {
   registerPegolottiCommercialExtensionsIpc()
   registerPegolottiConnectorLifecycleIpc(readConnectorLease)
   registerPegolottiWebPairingIpc()
+  registerPegolottiBrowserExtensionIpc()
   ipcMain.handle('pegolotti:supplierAutomation', (event, id: unknown) =>
     fromMainWindow(event).readSupplierAutomation(supplierId(id))
   )

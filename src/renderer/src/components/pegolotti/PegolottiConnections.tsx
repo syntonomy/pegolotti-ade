@@ -11,6 +11,7 @@ import {
 import { formatPegolottiDate } from './pegolotti-format'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
 import { PegolottiWebPairingCard } from './PegolottiWebPairingCard'
+import { PegolottiBrowserExtensionCard } from './PegolottiBrowserExtensionCard'
 import { PegolottiWhatsAppCard } from './PegolottiWhatsAppCard'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -90,6 +91,7 @@ export function PegolottiConnections({
       <PegolottiPageHeader title={t('pegolotti.desktop.322e67682761', 'Connections')} icon={Plug} />
       <PegolottiPageContent className="grid items-start gap-5 @4xl/pego:grid-cols-2">
         <PegolottiWebPairingCard api={api} focusRequest={mobileFocusRequest} />
+        <PegolottiBrowserExtensionCard api={api.browserExtension} />
         <PegolottiWhatsAppCard channel={api.whatsApp} />
 
         <section aria-labelledby="pegolotti-connection-suppliers" className="space-y-3">

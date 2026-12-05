@@ -104,6 +104,8 @@ docs/**
 !docs/development.md
 !docs/PEGOLOTTI-ADE.md
 !docs/PEGOLOTTI-MAINTENANCE.md
+!docs/PEGOLOTTI-BROWSER-EXTENSION.md
+!docs/PEGOLOTTI-BROWSER-EXTENSION-PRIVACY.md
 !docs/DISTRIBUTION.md
 !docs/STORE-PUBLICATION.md
 !docs/styleguide/
