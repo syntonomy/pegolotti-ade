@@ -5,14 +5,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { verifyEasyCmdActivation } from './connector-easycmd-activation'
 import {
   getConnectorPortalDiscovery,
+  expireConnectorPortalSession,
   hasConnectedConnectorPortal,
   openConnectorPortal,
+  inspectConnectorPublicPortal,
+  prepareConnectorPortal,
   readConnectorDocumentDiagnosisPortal,
   readConnectorPortalEvidence,
   readConnectorPortalStatus,
   releaseConnectorPortalsForProfile
 } from './connector-portal-onboarding'
-import { ConnectorPortalObservationRedirectError } from './connector-portal-observation'
+import {
+  ConnectorPortalAgentActionError,
+  ConnectorPortalObservationRedirectError
+} from './connector-portal-observation'
+import { readPreparedConnectorPortalState } from './connector-portal-registry'
 import { requestSupplierPortal } from './supplier-portal-http-request'
 import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
 
@@ -24,6 +31,27 @@ vi.mock('./supplier-portal-session', () => ({
   }),
   SupplierPortalSession: vi.fn()
 }))
+vi.mock('./connector-public-portal-discovery', async () => {
+  const { resolveSupplierCommercialDestination } =
+    await import('./supplier-login-commercial-destination')
+  return {
+    probePublicSupplierDestination: () => {
+      throw new Error('Public probe not used by this fixture')
+    },
+    discoverPublicSupplierPortal: (input: {
+      initialUrl: string
+      signal?: AbortSignal
+      isCurrent: () => boolean
+    }) =>
+      resolveSupplierCommercialDestination({
+        ...input,
+        readPage: async (url) => ({
+          url,
+          html: '<a href="https://delivery.example.com/">Boutique livraison</a><a href="https://orders.example.com/shop">Boutique professionnelle</a>'
+        })
+      })
+  }
+})
 
 const origin = 'https://supplier.example.com'
 const challenge = `<form><input type="password" name="password" value="private-password"></form>
@@ -58,7 +86,12 @@ function mockPortal(initial: Response) {
     isDestroyed: () => false,
     isLoadingMainFrame: () => false,
     getURL: vi.fn(() => `${origin}/Account/Login`),
-    executeJavaScript: vi.fn(async () => ({ challenge: true, signOut: false }))
+    executeJavaScriptInIsolatedWorld: vi.fn(
+      async (_world: number, _scripts: Electron.WebSource[]) => ({
+        challenge: true,
+        signOut: false
+      })
+    )
   })
   let readUrl: (value: string) => URL | null = () => null
   let closed = false
@@ -112,6 +145,111 @@ beforeEach(() => {
 })
 afterEach(() => releaseConnectorPortalsForProfile('profile'))
 
+function mockSelectablePortal(challengeVisible: boolean): void {
+  vi.mocked(SupplierPortalSession).mockImplementation(function (_id, policy) {
+    let closed = false
+    const contents = Object.assign(new EventEmitter(), {
+      isDestroyed: () => closed,
+      isLoadingMainFrame: () => false,
+      getURL: () => policy.loginUrl,
+      executeJavaScriptInIsolatedWorld: async () => ({
+        challenge: challengeVisible,
+        signOut: false
+      })
+    })
+    const window = Object.assign(new EventEmitter(), {
+      webContents: contents,
+      isDestroyed: () => closed,
+      isVisible: () => !closed,
+      close() {
+        closed = true
+        window.emit('closed')
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture implements the public onboarding session and window ports only.
+    return {
+      read: async (url: string) => portalDocument(url, '<title>Page publique</title>'),
+      confirmLoginDestination: async () => {},
+      openLogin: async (_returned: () => void, observe?: (attached: BrowserWindow) => void) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: onboarding uses only this fixture window's implemented lifecycle and web contents.
+        observe?.(window as unknown as BrowserWindow)
+        contents.emit('did-finish-load')
+      },
+      close: window.close
+    } as unknown as SupplierPortalSession
+  })
+}
+
+it('reselects an observed destination after a public opening without losing the original site references', async () => {
+  mockSelectablePortal(false)
+  const input = { ...request('task_reselect_public'), onDestinationSelected: () => {} }
+  prepareConnectorPortal(input)
+  const inspect = (action: { siteRef?: string; select?: boolean }) =>
+    inspectConnectorPublicPortal(
+      input.profileId,
+      input.taskId,
+      action,
+      new AbortController().signal,
+      input.isCurrent
+    )
+  const observed = await inspect({})
+  if (!('candidates' in observed)) {
+    throw new Error('Public discovery must return candidates')
+  }
+  const delivery = observed.candidates.find((site) => site.url === 'https://delivery.example.com/')!
+  const shop = observed.candidates.find((site) => site.url === 'https://orders.example.com/shop')!
+  await inspect({ siteRef: delivery.siteRef, select: true })
+  await openConnectorPortal({
+    ...input,
+    origin: 'https://delivery.example.com',
+    portal: 'https://delivery.example.com/'
+  })
+  await vi.waitFor(() =>
+    expect(readConnectorPortalStatus(input.profileId, input.taskId)).toBe('awaiting-login')
+  )
+  await inspect({ siteRef: shop.siteRef, select: true })
+  expect(readPreparedConnectorPortalState(input.profileId, input.taskId)).toMatchObject({
+    origin: 'https://orders.example.com',
+    entryPath: '/shop'
+  })
+})
+
+it('protects the current login destination once a challenge is displayed', async () => {
+  mockSelectablePortal(true)
+  const input = { ...request('task_reselect_challenge'), onDestinationSelected: () => {} }
+  prepareConnectorPortal(input)
+  const inspect = (action: { siteRef?: string; select?: boolean }) =>
+    inspectConnectorPublicPortal(
+      input.profileId,
+      input.taskId,
+      action,
+      new AbortController().signal,
+      input.isCurrent
+    )
+  const observed = await inspect({})
+  if (!('candidates' in observed)) {
+    throw new Error('Public discovery must return candidates')
+  }
+  const delivery = observed.candidates.find((site) => site.url === 'https://delivery.example.com/')!
+  const shop = observed.candidates.find((site) => site.url === 'https://orders.example.com/shop')!
+  await inspect({ siteRef: delivery.siteRef, select: true })
+  await openConnectorPortal({
+    ...input,
+    origin: 'https://delivery.example.com',
+    portal: 'https://delivery.example.com/'
+  })
+  await vi.waitFor(() =>
+    expect(readConnectorPortalStatus(input.profileId, input.taskId)).toBe('awaiting-login')
+  )
+  await expect(inspect({ siteRef: shop.siteRef, select: true })).rejects.toBeInstanceOf(
+    ConnectorPortalAgentActionError
+  )
+  expect(readPreparedConnectorPortalState(input.profileId, input.taskId)).toMatchObject({
+    origin: 'https://delivery.example.com',
+    entryPath: '/'
+  })
+})
+
 it('follows observed PrestaShop catalogue pages and proves protected documents without publishing customer identifiers', async () => {
   const marker =
     '<script>var prestashop = {"customer":{"is_logged":true,"email":"private@example.test"},"static_token":"private-token"};</script>'
@@ -122,7 +260,7 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
       <li><a href="/13-catalogue" data-method="POST">Catalogue</a></li></ul></body>`
   const { contents, read } = mockPortal(portalDocument(`${origin}/`, home))
   contents.getURL.mockReturnValue(`${origin}/`)
-  contents.executeJavaScript.mockResolvedValue({ challenge: false, signOut: true })
+  contents.executeJavaScriptInIsolatedWorld.mockResolvedValue({ challenge: false, signOut: true })
   const references = Array.from(
     { length: 95 },
     (_, i) => `<a href="/reference-${i}">Référence ${i}</a>`
@@ -220,21 +358,66 @@ it('resumes after a portal login that publishes its sign-out action in a query p
   const href = '/?mylogout=1'
   const { contents } = mockPortal(portalDocument(`${origin}/`, `<a href="${href}">Déconnexion</a>`))
   contents.getURL.mockReturnValue(`${origin}/`)
-  contents.executeJavaScript.mockImplementation(async (script = '') =>
-    runInNewContext(script, {
-      URL,
-      window: { location: new URL(origin) },
-      document: {
-        querySelector: () => null,
-        querySelectorAll: () => [{ tagName: 'A', getAttribute: () => href }]
-      }
-    })
+  contents.executeJavaScriptInIsolatedWorld.mockImplementation(
+    async (_world: number, scripts: Electron.WebSource[]) =>
+      runInNewContext(scripts[0]?.code ?? '', {
+        URL,
+        window: { location: new URL(origin) },
+        document: {
+          querySelector: () => null,
+          querySelectorAll: () => [{ tagName: 'A', getAttribute: () => href }]
+        }
+      })
   )
   const input = request('task_query_signout')
   await openConnectorPortal(input)
   await vi.waitFor(() =>
     expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(true)
   )
+})
+
+it('reopens an expired task session and resumes after its next login', async () => {
+  const first = mockPortal(portalDocument(`${origin}/Account/Login`, challenge))
+  let resumedState: string | undefined
+  const input = {
+    ...request('task_expired_login'),
+    onConnected: () => {
+      resumedState = readConnectorPortalStatus('profile', 'task_expired_login')
+    }
+  }
+  await openConnectorPortal(input)
+  await vi.waitFor(() =>
+    expect(readConnectorPortalStatus('profile', input.taskId)).toBe('awaiting-login')
+  )
+  first.contents.getURL.mockReturnValue(`${origin}/`)
+  first.contents.executeJavaScriptInIsolatedWorld.mockResolvedValue({
+    challenge: false,
+    signOut: true
+  })
+  first.read.mockResolvedValueOnce(portalDocument(`${origin}/`, dashboard))
+  first.contents.emit('did-finish-load')
+  await vi.waitFor(() => expect(resumedState).toBe('connected'))
+
+  resumedState = undefined
+  const second = mockPortal(portalDocument(`${origin}/Account/Login`, challenge))
+  expireConnectorPortalSession('other-profile', input.taskId, origin)
+  expireConnectorPortalSession('profile', input.taskId, 'https://other.example.com')
+  expect(hasConnectedConnectorPortal('profile', origin)).toBe(true)
+  expireConnectorPortalSession('profile', input.taskId, origin)
+  expect(hasConnectedConnectorPortal('profile', origin)).toBe(false)
+  expect(getConnectorPortalDiscovery('profile', input.taskId)).toBeUndefined()
+  await openConnectorPortal(input)
+  await vi.waitFor(() =>
+    expect(readConnectorPortalStatus('profile', input.taskId)).toBe('awaiting-login')
+  )
+  second.contents.getURL.mockReturnValue(`${origin}/`)
+  second.contents.executeJavaScriptInIsolatedWorld.mockResolvedValue({
+    challenge: false,
+    signOut: true
+  })
+  second.read.mockResolvedValueOnce(portalDocument(`${origin}/`, dashboard))
+  second.contents.emit('did-finish-load')
+  await vi.waitFor(() => expect(resumedState).toBe('connected'))
 })
 
 it('recognises Easy CMD only after reading an article from its authenticated selector', async () => {
@@ -247,7 +430,7 @@ it('recognises Easy CMD only after reading an article from its authenticated sel
     expect(readConnectorPortalStatus('profile', input.taskId)).toBe('awaiting-login')
   )
   contents.getURL.mockReturnValue(`${origin}/`)
-  contents.executeJavaScript.mockResolvedValue({ challenge: false, signOut: true })
+  contents.executeJavaScriptInIsolatedWorld.mockResolvedValue({ challenge: false, signOut: true })
   read.mockResolvedValueOnce(
     portalDocument(
       `${origin}/`,
@@ -310,7 +493,7 @@ it('resumes the same task after portal login and shares only constrained read ob
   await expect(readConnectorPortalEvidence('profile', 'task_first')).rejects.toThrow()
 
   contents.getURL.mockReturnValue(`${origin}/`)
-  contents.executeJavaScript.mockResolvedValue({ challenge: false, signOut: true })
+  contents.executeJavaScriptInIsolatedWorld.mockResolvedValue({ challenge: false, signOut: true })
   read.mockResolvedValueOnce(portalDocument(`${origin}/`, dashboard))
   contents.emit('did-finish-load')
   await vi.waitFor(() =>
@@ -391,10 +574,12 @@ it('resumes the same task after portal login and shares only constrained read ob
     end() {},
     setHeader() {}
   })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the HTTP owner uses only this emitter's abort, followRedirect, end and setHeader methods.
   vi.mocked(net.request).mockReturnValueOnce(client as unknown as ClientRequest)
   read.mockImplementationOnce((url) =>
     requestSupplierPortal(
       {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked net.request receives this Session without accessing any members.
         session: {} as Session,
         name: 'Supplier',
         readUrl,
@@ -419,7 +604,7 @@ it('retries invoice discovery when an order list could not be read', async () =>
     expect(readConnectorPortalStatus('profile', input.taskId)).toBe('awaiting-login')
   )
   contents.getURL.mockReturnValue(`${origin}/`)
-  contents.executeJavaScript.mockResolvedValue({ challenge: false, signOut: true })
+  contents.executeJavaScriptInIsolatedWorld.mockResolvedValue({ challenge: false, signOut: true })
   read.mockResolvedValueOnce(
     portalDocument(
       `${origin}/`,
@@ -556,7 +741,7 @@ it('keeps a public home reached after a login screen in the waiting state', asyn
     expect(readConnectorPortalStatus('profile', 'task_public')).toBe('awaiting-login')
   )
   contents.getURL.mockReturnValue(`${origin}/`)
-  contents.executeJavaScript.mockResolvedValue({ challenge: false, signOut: false })
+  contents.executeJavaScriptInIsolatedWorld.mockResolvedValue({ challenge: false, signOut: false })
   const publicHome = portalDocument(`${origin}/`, publicPage)
   read.mockResolvedValueOnce(publicHome)
   contents.emit('did-finish-load')
@@ -573,7 +758,7 @@ it('retains the verified session when the native resume fails', async () => {
     expect(readConnectorPortalStatus('profile', 'task_resume')).toBe('awaiting-login')
   )
   contents.getURL.mockReturnValue(`${origin}/`)
-  contents.executeJavaScript.mockResolvedValue({ challenge: false, signOut: true })
+  contents.executeJavaScriptInIsolatedWorld.mockResolvedValue({ challenge: false, signOut: true })
   read.mockResolvedValueOnce(portalDocument(`${origin}/`, dashboard))
   contents.emit('did-finish-load')
   await vi.waitFor(() =>

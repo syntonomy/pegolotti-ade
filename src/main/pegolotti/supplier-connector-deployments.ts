@@ -158,7 +158,27 @@ export function followSupplierConnectorDeployments(
         }
         const refresh = isPegolottiConnectorId(entry.id)
         const resumeCatalogue = status === 'replaced' && repairingCatalogue
-        if (!entry.documentRepair && connectors.takeOnboardingConnection(entry.manifest.origin)) {
+        if (
+          !entry.documentRepair &&
+          entry.verifiedAccountKey &&
+          !(await service.hasConnectedSupplierAccount(entry.id, entry.verifiedAccountKey))
+        ) {
+          await withPegolottiDatabaseAuthority(
+            () => {
+              if (stopped) {
+                throw new Error('Le déploiement du connecteur a changé.')
+              }
+            },
+            () =>
+              service.restoreSupplierConnection(entry.id, {
+                refresh: true,
+                verifiedAccountKey: entry.verifiedAccountKey
+              })
+          )
+        } else if (
+          !entry.documentRepair &&
+          connectors.takeOnboardingConnection(entry.manifest.origin)
+        ) {
           void service.checkConnection(entry.id).catch(() => {
             console.warn('[pegolotti] Le premier relevé du nouveau fournisseur sera revérifié.')
           })

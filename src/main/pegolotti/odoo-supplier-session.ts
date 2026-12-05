@@ -80,9 +80,10 @@ export class OdooSupplierSession extends SupplierPortalSession {
     profileId: string,
     id: PegolottiLiveSupplierId,
     private readonly storefront: OdooWebsitePortal,
-    private readonly readProfile?: OdooReadProfile
+    private readonly readProfile?: OdooReadProfile,
+    options?: { passive?: true }
   ) {
-    super(profileId, portalPolicy(storefront, id))
+    super(profileId, portalPolicy(storefront, id), options)
   }
 
   async openCataloguePreview(
@@ -98,7 +99,8 @@ export class OdooSupplierSession extends SupplierPortalSession {
 export function createOdooSupplierSession(
   profileId: string,
   id: PegolottiLiveSupplierId,
-  manifest: PegolottiOdooSupplierManifest
+  manifest: PegolottiOdooSupplierManifest,
+  options?: { passive?: true }
 ): OdooSupplierSession {
-  return new OdooSupplierSession(profileId, id, manifest)
+  return new OdooSupplierSession(profileId, id, manifest, undefined, options)
 }

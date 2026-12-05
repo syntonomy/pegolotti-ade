@@ -1,0 +1,78 @@
+import type { z } from 'zod'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { connectorPortalToolInput } from './pegolotti-codex-connector-portal-input'
+import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
+import { readPreparedConnectorPortalState } from '../pegolotti/connector-portal-registry'
+import {
+  inspectConnectorPublicPortal,
+  openPreparedConnectorPortal,
+  observeConnectorRenderedPortal
+} from '../pegolotti/connector-portal-onboarding'
+
+type Scope = {
+  runtime: OrcaRuntimeService
+  profileId: string
+  taskId: string
+  dispatchId: string
+  signal: AbortSignal
+  isCurrent: () => boolean
+}
+const unavailable = { success: false, text: 'Cette observation du fournisseur est indisponible.' }
+
+export async function invokeConnectorObservationAction(
+  input: z.infer<typeof connectorPortalToolInput>,
+  scope: Scope
+): Promise<{ success: boolean; text: string } | undefined> {
+  const { sitePublic, connexion, pageRendue } = input
+  const { runtime, profileId, taskId, dispatchId, signal, isCurrent } = scope
+  if (Object.keys(input).length === 0) {
+    const portal = readPreparedConnectorPortalState(profileId, taskId)
+    if (portal && portal.state !== 'connected' && portal.state !== 'resume-failed') {
+      return isCurrent() ? { success: true, text: JSON.stringify(portal) } : unavailable
+    }
+  }
+  if (sitePublic) {
+    const result = await inspectConnectorPublicPortal(
+      profileId,
+      taskId,
+      {
+        siteRef: sitePublic.siteRef,
+        select: sitePublic.selectionner,
+        observedAddress: sitePublic.adresseObservee
+      },
+      signal,
+      isCurrent
+    )
+    return isCurrent() ? { success: true, text: JSON.stringify(result) } : unavailable
+  }
+  if (connexion) {
+    const result = await openPreparedConnectorPortal(profileId, taskId, signal, isCurrent)
+    return isCurrent() ? { success: true, text: JSON.stringify(result) } : unavailable
+  }
+  if (pageRendue) {
+    const latest = readPegolottiConnectorTaskRequest(runtime, taskId)
+    if (!latest || !isCurrent()) {
+      return unavailable
+    }
+    const action =
+      pageRendue.action === 'ouvrir'
+        ? { kind: 'open' as const, url: new URL(pageRendue.chemin, latest.origin).href }
+        : pageRendue.action === 'suivre'
+          ? { kind: 'follow' as const, reference: pageRendue.reference }
+          : {
+              kind: 'search' as const,
+              reference: pageRendue.reference,
+              text: pageRendue.texte
+            }
+    const result = await observeConnectorRenderedPortal(
+      profileId,
+      taskId,
+      `${taskId}:${dispatchId}`,
+      action,
+      signal,
+      isCurrent
+    )
+    return isCurrent() ? { success: true, text: JSON.stringify(result) } : unavailable
+  }
+  return undefined
+}

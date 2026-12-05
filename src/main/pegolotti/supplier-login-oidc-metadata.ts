@@ -18,6 +18,16 @@ export function supplierLoginDiscoveryUrl(target: URL): URL {
   return new URL(discoverySuffix, target.origin)
 }
 
+export function supplierLoginDiscoveryCandidates(target: URL): readonly URL[] {
+  const paths = target.pathname.split('/').filter(Boolean).slice(0, -1)
+  const candidates: URL[] = []
+  for (let count = paths.length; count > 0 && candidates.length < 3; count--) {
+    candidates.push(new URL(`/${paths.slice(0, count).join('/')}${discoverySuffix}`, target.origin))
+  }
+  candidates.push(supplierLoginDiscoveryUrl(target))
+  return candidates
+}
+
 export function supplierLoginIssuerFromDiscovery(url: URL): string | null {
   return !url.search && !url.hash && url.pathname.endsWith(discoverySuffix)
     ? url.origin + url.pathname.slice(0, -discoverySuffix.length)

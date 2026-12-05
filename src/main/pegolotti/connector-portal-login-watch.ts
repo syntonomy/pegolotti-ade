@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 
 export function watchConnectorPortalLogin(
   window: BrowserWindow,
@@ -11,6 +12,7 @@ export function watchConnectorPortalLogin(
   let running = false
   let delay = 900
   let activityAt = Date.now()
+  const mayObserve = () => isBackgroundLaunch() || window.isVisible()
 
   function cancelTimer(): void {
     clearTimeout(timer)
@@ -22,7 +24,7 @@ export function watchConnectorPortalLogin(
       stopped ||
       running ||
       window.isDestroyed() ||
-      !window.isVisible() ||
+      !mayObserve() ||
       contents.isDestroyed() ||
       complete()
     ) {
@@ -37,7 +39,7 @@ export function watchConnectorPortalLogin(
       if (
         !stopped &&
         !window.isDestroyed() &&
-        window.isVisible() &&
+        mayObserve() &&
         !complete() &&
         Date.now() - activityAt < 90_000
       ) {

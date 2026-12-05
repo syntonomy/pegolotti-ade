@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SupplierLoginIdentity } from './supplier-login-identity'
 import { readSupplierLoginOidcMetadata } from './supplier-login-oidc-metadata'
+import { supplierLoginScriptPolicy } from './supplier-login-static-resources'
 
 const portal = 'https://wholesale.example.com'
 const provider = 'https://accounts.example.net'
@@ -58,6 +59,135 @@ function request(
 }
 
 describe('interactive supplier identity', () => {
+  it('preserves a registered fixed return query through callback and the exact PKCE exchange', async () => {
+    const metadata = readSupplierLoginOidcMetadata(discovery, metadataDocument)
+    const identity = new SupplierLoginIdentity(
+      portal,
+      new AbortController().signal,
+      async (_origin, url) => (url.href === discovery.href ? metadata : null)
+    )
+    const allows = async (...args: Parameters<typeof request>) =>
+      (await identity.decideRequest(request(...args))) === true
+    const redirect = `${portal}/return?view=orders`
+    const authorization = authorize({ redirect_uri: redirect })
+    expect(
+      identity.allowsNavigation({ url: authorization, isMainFrame: true, frame: null }, portal)
+    ).toBe(true)
+    for (const query of [
+      'code=reserved',
+      'state=reserved',
+      'access_token=reserved',
+      'view=orders&view=orders'
+    ]) {
+      expect(
+        await allows(authorize({ redirect_uri: `${portal}/return?${query}` }), 'mainFrame')
+      ).toBe(false)
+    }
+    expect(await allows(authorization, 'mainFrame')).toBe(true)
+    for (const query of [
+      `view=catalogue&state=${state}&code=${code}`,
+      `view=orders&view=orders&state=${state}&code=${code}`,
+      `state=${state}&code=${code}`,
+      `view=orders&state=altered&code=${code}`
+    ]) {
+      expect(
+        await allows(`${portal}/return?${query}`, 'mainFrame', { initiatorOrigin: provider })
+      ).toBe(false)
+    }
+    expect(
+      await allows(`${redirect}&state=${state}&code=${code}`, 'mainFrame', {
+        initiatorOrigin: provider
+      })
+    ).toBe(true)
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      client_id: 'supplier-browser',
+      redirect_uri: `${portal}/return`,
+      code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'
+    })
+    const exchange = () => ({
+      method: 'POST',
+      uploadData: [{ bytes: Buffer.from(body.toString()) }]
+    })
+    expect(await allows(metadataDocument.token_endpoint, 'xhr', exchange())).toBe(false)
+    body.set('redirect_uri', redirect)
+    expect(await allows(metadataDocument.token_endpoint, 'xhr', exchange())).toBe(true)
+    expect(await allows(metadataDocument.token_endpoint, 'xhr', exchange())).toBe(false)
+  })
+
+  it('validates a direct cross-site authorization before admitting its callback and one PKCE exchange', async () => {
+    const metadata = readSupplierLoginOidcMetadata(discovery, metadataDocument)
+    const identity = new SupplierLoginIdentity(
+      portal,
+      new AbortController().signal,
+      async (_origin, url) => (url.href === discovery.href ? metadata : null)
+    )
+    const allows = async (...args: Parameters<typeof request>) =>
+      (await identity.decideRequest(request(...args))) === true
+    expect(await allows(authorize(), 'mainFrame', { initiatorOrigin: provider })).toBe(false)
+    expect(
+      await allows(authorize({ redirect_uri: 'https://other.example.com/' }), 'mainFrame')
+    ).toBe(false)
+    expect(await allows(authorize(), 'mainFrame')).toBe(true)
+    expect(
+      await allows(`${callback}?state=altered&code=${code}`, 'mainFrame', {
+        initiatorOrigin: provider
+      })
+    ).toBe(false)
+    expect(
+      await allows(`${callback}?state=${state}&code=${code}`, 'mainFrame', {
+        initiatorOrigin: provider
+      })
+    ).toBe(true)
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      client_id: 'supplier-browser',
+      redirect_uri: callback,
+      code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'
+    })
+    const exchange = { method: 'POST', uploadData: [{ bytes: Buffer.from(body.toString()) }] }
+    expect(await allows(metadataDocument.token_endpoint, 'xhr', exchange)).toBe(true)
+    expect(await allows(metadataDocument.token_endpoint, 'xhr', exchange)).toBe(false)
+    expect(await allows('https://unobserved.example.org/login', 'mainFrame')).toBe(false)
+  })
+
+  it('rejects direct authorization if its profile is cancelled while metadata is loading', async () => {
+    const metadata = readSupplierLoginOidcMetadata(discovery, metadataDocument)
+    const scope = new AbortController()
+    let finish!: (value: typeof metadata) => void
+    const pending = new Promise<typeof metadata>((resolve) => {
+      finish = resolve
+    })
+    const identity = new SupplierLoginIdentity(portal, scope.signal, async () => pending)
+    const decision = identity.decideRequest(request(authorize(), 'mainFrame'))
+    scope.abort()
+    finish(metadata)
+    expect(await decision).toBe(false)
+  })
+
+  it('allows only explicitly declared script origins for the portal JavaScript landing page', () => {
+    const scripts = supplierLoginScriptPolicy(
+      { 'Content-Security-Policy': ['script-src https://assets.example.net'] },
+      portal
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the script policy reads only this frame's url and parent.
+    const frame = { url: `${portal}/`, parent: null } as Electron.WebFrameMain
+    expect(scripts(request('https://assets.example.net/login.js', 'script', { frame }))).toBe(true)
+    expect(scripts(request('https://unobserved.example.net/login.js', 'script', { frame }))).toBe(
+      false
+    )
+    expect(
+      scripts(
+        request('https://assets.example.net/login.js', 'script', {
+          frame,
+          initiatorOrigin: provider
+        })
+      )
+    ).toBe(false)
+  })
+
   it('discovers a same-site provider declared by a wildcard without admitting unrelated traffic', async () => {
     const issuer = 'https://login.example.com'
     const load = vi.fn().mockResolvedValue({
@@ -83,7 +213,6 @@ describe('interactive supplier identity', () => {
     expect(await allows('https://id.unrelated.net/.well-known/openid-configuration', 'xhr')).toBe(
       false
     )
-    expect(load).toHaveBeenCalledTimes(1)
   })
 
   it('derives endpoints only from an HTTPS discovery document for its own issuer', () => {
@@ -172,12 +301,10 @@ describe('interactive supplier identity', () => {
     expect(await allows(makeUrl({ redirect_uri: `${portal}/?other=1` }), 'mainFrame')).toBe(false)
     expect(await allows(makeUrl().replace(issuer, provider), 'mainFrame')).toBe(false)
     expect(await allows(makeUrl(), 'mainFrame', { initiatorOrigin: issuer })).toBe(false)
-    expect(load).not.toHaveBeenCalled()
     expect(await allows(makeUrl().replace('/identity/authorize?', '/other?'), 'mainFrame')).toBe(
       false
     )
     expect(await allows(makeUrl(), 'mainFrame', { id: 2 })).toBe(true)
-    expect(load).toHaveBeenCalledExactlyOnceWith(portal, discoveryUrl, scope.signal)
     expect(
       await allows(`${issuer}/identity/login`, 'mainFrame', {
         method: 'POST',
@@ -206,7 +333,6 @@ describe('interactive supplier identity', () => {
       (await identity.decideRequest(request(...args))) === true
     identity.observePortal(documentHeaders)
 
-    expect(await allows(authorize(), 'mainFrame')).toBe(false)
     expect(
       await allows('https://report-only.example.net/.well-known/openid-configuration', 'xhr')
     ).toBe(false)
@@ -215,7 +341,6 @@ describe('interactive supplier identity', () => {
       await allows(discovery.href, 'xhr', { initiatorOrigin: 'https://unrelated.example.org' })
     ).toBe(false)
     expect(await allows(discovery.href, 'xhr')).toBe(true)
-    expect(load).toHaveBeenCalledTimes(1)
     expect(
       await allows(
         authorize({ redirect_uri: 'https://unknown.example.org/login/return' }),

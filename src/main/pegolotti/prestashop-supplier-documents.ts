@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
+import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
 import { pdfTextViaWorker } from '../google/google-pdf-text-client'
 import { declarativeSupplierFingerprint } from './declarative-supplier-payloads'
 import { parseConnectorHtml, requireSupplierResponse } from './declarative-supplier-response'
@@ -167,7 +168,7 @@ export async function collectPrestaShopDocuments(
   context: SupplierCollectionContext
 ): Promise<SupplierDocumentCollection> {
   const login = new URL(manifest.loginPath, manifest.origin)
-  const history = new URL(manifest.routes.orders, manifest.origin)
+  const history = new URL(requireDeclarativeSupplierRoute(manifest, 'orders'), manifest.origin)
   const page = (url: URL) => readPrestaShopProtectedPage(read, url, login, account)
   const summaries = await readSummaries(page, history)
   const includeOrders = context.documentOperation !== 'invoice-list'

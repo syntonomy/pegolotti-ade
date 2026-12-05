@@ -7,7 +7,6 @@ import type {
   PegolottiRestoreConnectorRequest,
   PegolottiRestoreConnectorResult
 } from '../../shared/pegolotti-connector-lifecycle'
-import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { Store } from '../persistence/loading-store/store'
 import { generateId } from '../runtime/orchestration/db/generated-id'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
@@ -17,7 +16,10 @@ import {
   pauseConnectorSchedules
 } from './connector-native-schedules'
 import { archivedConnectorIdentity } from './archived-supplier-adapter'
-import { runPegolottiConnectorRecipe } from './connector-recipe'
+import {
+  verifyConnectorCandidateRecipe,
+  type ConnectorLiveReadVerification
+} from './connector-candidate-recipe'
 import type { followSupplierConnectorDeployments } from './supplier-connector-deployments'
 
 type Deployment = Pick<
@@ -52,7 +54,8 @@ export async function restoreActiveConnector(
   deployment: Pick<ReturnType<typeof followSupplierConnectorDeployments>, 'canArchive' | 'refresh'>,
   request: PegolottiRestoreConnectorRequest,
   isCurrent: () => boolean,
-  isUpdatingSchedule: () => boolean
+  isUpdatingSchedule: () => boolean,
+  verifyLiveRead: ConnectorLiveReadVerification
 ): Promise<PegolottiRestoreConnectorResult> {
   const { supplierId, dispatchId, commit, revision, previousDispatchId } = request
   const active = await registry.activeDelivery(supplierId)
@@ -79,13 +82,17 @@ export async function restoreActiveConnector(
   if (busy()) {
     return 'busy'
   }
-  let proof: PegolottiConnectorRecipeProof | undefined
-  try {
-    proof = await runPegolottiConnectorRecipe(previous.manifest)
-  } catch {
+  const proof = await verifyConnectorCandidateRecipe(
+    previous.manifest,
+    previous.taskId,
+    isCurrent,
+    async () => true,
+    verifyLiveRead
+  )
+  if (proof === 'recipe-failed') {
     return 'recipe-failed'
   }
-  if (!isCurrent()) {
+  if (!proof || !isCurrent()) {
     return 'changed'
   }
   if (busy()) {

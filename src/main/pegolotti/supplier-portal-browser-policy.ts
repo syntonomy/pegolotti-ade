@@ -3,6 +3,7 @@ export type SupplierPortalPolicy = {
   name: string
   origin: string
   loginUrl: string
+  loginRedirectUrl?: string
   readUrl: (value: string) => URL | null
   navigationOrigins?: readonly string[]
   resourceOrigins?: readonly string[]
@@ -15,6 +16,7 @@ export type SupplierPortalPolicy = {
 import type { BrowserWindow, Session } from 'electron'
 import { sameSupplierOrigin } from './supplier-portal-http-request'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
+import { supplierReadOnlyRequest } from './supplier-portal-readonly-registry'
 import {
   allowsSupplierLoginStaticResource,
   supplierIdentityScriptPolicy,
@@ -25,6 +27,11 @@ import {
   restrictSupplierPreviewDocument,
   type SupplierPreviewRequestPolicy
 } from './supplier-portal-preview-requests'
+
+const configuredSessions = new WeakSet<Session>()
+export function supplierPortalBrowserConfigured(session: Session): boolean {
+  return configuredSessions.has(session)
+}
 
 export type SupplierPortalLogin = {
   window: BrowserWindow
@@ -70,7 +77,10 @@ export function configureSupplierPortalBrowser(
       answer({ cancel: true })
       return
     }
-    const readOnly = details.webContentsId && options.readOnlyRequests.get(details.webContentsId)
+    const readOnly =
+      details.webContentsId &&
+      (supplierReadOnlyRequest(browserSession, details.webContentsId) ??
+        options.readOnlyRequests.get(details.webContentsId))
     if (readOnly) {
       answer({ cancel: !readOnly.allows(details) })
       return
@@ -103,7 +113,7 @@ export function configureSupplierPortalBrowser(
   })
   restrictSupplierPreviewDocument(
     browserSession.webRequest,
-    (id) => options.readOnlyRequests.get(id),
+    (id) => supplierReadOnlyRequest(browserSession, id) ?? options.readOnlyRequests.get(id),
     (details) => {
       const login = options.login()
       if (
@@ -135,4 +145,5 @@ export function configureSupplierPortalBrowser(
   )
   browserSession.off('will-download', options.rejectDownload)
   browserSession.on('will-download', options.rejectDownload)
+  configuredSessions.add(browserSession)
 }

@@ -1,0 +1,167 @@
+import type * as z from 'zod'
+import type { ConnectorProjection, ConnectorResponseRole } from './pegolotti-connector-projection'
+import type { PegolottiConnectorRecipeSamples } from './pegolotti-connector-recipe-samples'
+
+type Manifest = {
+  mode?: 'catalogue-read-only'
+  catalogueCoverage?: 'partial'
+  routes: {
+    account: string
+    catalogue: string
+    orders?: string
+    cart?: string
+    cartMutation?: string
+  }
+  renderedNetwork?: { account?: { responsePath: string }; catalogue?: { responsePath: string } }
+  invoiceImport?: { mode: 'portal' | 'manual' }
+  orderSource: 'portal' | 'invoice'
+  checkout?: { state: 'supported' | 'unavailable' }
+  recipe?: PegolottiConnectorRecipeSamples
+  responses?: Partial<Record<ConnectorResponseRole, ConnectorProjection>>
+  htmlDom?: Partial<Record<ConnectorResponseRole, true>>
+  htmlJson?: Partial<Record<ConnectorResponseRole, string>>
+  queryParameters?: unknown
+  promotions?: { mode: 'catalogue' | 'unavailable' }
+  dispatchOffer?: unknown
+  cartVariants?: unknown
+  cartWrites?: unknown
+  prestashopDocuments?: true
+  prestashopCatalogue?: unknown
+  prestashopCart?: true
+}
+
+function readField(projection: ConnectorProjection | undefined): boolean {
+  return Boolean(
+    projection &&
+    (projection.kind === 'get' ||
+      (projection.kind === 'element' && projection.take !== 'exists')) &&
+    projection.values === undefined &&
+    projection.fallback === undefined
+  )
+}
+
+export function validateConnectorReadOnlyCatalogueProjection(
+  manifest: Pick<Manifest, 'responses'>,
+  context: z.RefinementCtx
+): void {
+  const catalogue = manifest.responses?.catalogue
+  if (!catalogue || readField(catalogue)) {
+    return
+  }
+  const products = catalogue.kind === 'record' ? catalogue.fields.products : undefined
+  if (products && readField(products)) {
+    return
+  }
+  const item = products?.kind === 'list' ? products.item : undefined
+  if (item && readField(item)) {
+    return
+  }
+  if (
+    item?.kind !== 'record' ||
+    !['id', 'name', 'amountCents'].every((field) => readField(item.fields[field]))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['responses', 'catalogue'],
+      message: 'L’identifiant, le nom et le prix du produit doivent être lus sur le portail.'
+    })
+  }
+}
+
+function validateReadOnlyAccount(manifest: Manifest, context: z.RefinementCtx): void {
+  const account = manifest.responses?.account
+  if (
+    account &&
+    !readField(account) &&
+    (account.kind !== 'record' ||
+      !readField(account.fields.id) ||
+      !readField(account.fields.authenticated))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['responses', 'account'],
+      message: 'L’identifiant et l’authentification du compte doivent être lus sur le portail.'
+    })
+  }
+  const source = (role: 'account' | 'catalogue') =>
+    (manifest.renderedNetwork?.[role]?.responsePath ?? manifest.routes[role]).replace(/\/$/, '')
+  if (source('account') === source('catalogue')) {
+    context.addIssue({
+      code: 'custom',
+      path: ['routes', 'account'],
+      message: 'Le compte et le catalogue doivent être lus dans des réponses distinctes.'
+    })
+  }
+}
+
+export function validateConnectorReadOnlyManifest(
+  manifest: Manifest,
+  context: z.RefinementCtx
+): boolean {
+  const issue = (path: string[], message: string) => {
+    context.addIssue({ code: 'custom', path, message })
+  }
+  if (manifest.mode !== 'catalogue-read-only') {
+    for (const role of ['orders', 'cart', 'cartMutation'] as const) {
+      if (manifest.routes[role] === undefined) {
+        issue(['routes', role], 'Le connecteur complet demande cette route du portail.')
+      }
+    }
+    if (manifest.recipe && manifest.recipe.catalogueNext === undefined) {
+      issue(['recipe', 'catalogueNext'], 'La recette complète doit vérifier la pagination.')
+    }
+    if (manifest.catalogueCoverage !== undefined) {
+      issue(['catalogueCoverage'], 'La couverture partielle demande le mode lecture seule.')
+    }
+    return false
+  }
+  if (manifest.catalogueCoverage !== 'partial') {
+    issue(['catalogueCoverage'], 'Le catalogue en lecture seule déclare sa couverture partielle.')
+  }
+  if (manifest.invoiceImport?.mode !== 'manual' || manifest.orderSource !== 'invoice') {
+    issue(['invoiceImport'], 'Ce mode utilise les factures importées manuellement.')
+  }
+  if (manifest.checkout?.state !== 'unavailable') {
+    issue(['checkout'], 'Ce mode ne propose aucune commande depuis le portail.')
+  }
+  for (const [role, path] of Object.entries(manifest.routes)) {
+    if (role !== 'account' && role !== 'catalogue' && path !== undefined) {
+      issue(['routes', role], 'Ce mode ne déclare que les lectures compte et catalogue.')
+    }
+  }
+  for (const field of [
+    'queryParameters',
+    'dispatchOffer',
+    'cartVariants',
+    'cartWrites',
+    'prestashopDocuments',
+    'prestashopCatalogue',
+    'prestashopCart'
+  ] as const) {
+    if (manifest[field] !== undefined) {
+      issue([field], 'Cette capacité ne fait pas partie du catalogue en lecture seule.')
+    }
+  }
+  if (manifest.promotions?.mode === 'catalogue') {
+    issue(['promotions'], 'Ce mode ne vérifie pas les promotions du portail.')
+  }
+  for (const field of ['responses', 'htmlDom', 'htmlJson'] as const) {
+    for (const role of ['offer', 'orders', 'invoices', 'cart'] as const) {
+      if (manifest[field]?.[role] !== undefined) {
+        issue([field, role], 'Cette lecture ne fait pas partie du catalogue partiel.')
+      }
+    }
+  }
+  if (!manifest.recipe) {
+    issue(['recipe'], 'La recette doit vérifier le compte et le catalogue lus sur le portail.')
+  } else {
+    for (const [field, value] of Object.entries(manifest.recipe)) {
+      if (field !== 'account' && field !== 'catalogueFirst' && value !== undefined) {
+        issue(['recipe', field], 'Ce mode ne simule ni pagination ni opération du portail.')
+      }
+    }
+  }
+  validateReadOnlyAccount(manifest, context)
+  validateConnectorReadOnlyCatalogueProjection(manifest, context)
+  return true
+}

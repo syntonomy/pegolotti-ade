@@ -12,14 +12,100 @@ import { createDeclarativeSupplierAdapter } from './declarative-supplier-adapter
 import { createDeclarativeSupplierSession } from './declarative-supplier-session'
 import { createEasyCmdSupplierAdapter } from './easycmd-supplier-adapter'
 import { createEasyCmdSupplierSession } from './easycmd-supplier-session'
-import { describeSupplierConnector, type SupplierAdapter } from './supplier-adapter'
+import {
+  describeSupplierConnector,
+  SupplierLoginRequired,
+  type SupplierAdapter
+} from './supplier-adapter'
 import type { SupplierPortalSession } from './supplier-portal-session'
+import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
+import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
+import { SupplierPortalContractError } from './supplier-failure-log'
+import { declarativeCatalogue } from './declarative-supplier-payloads'
 import { hasConnectedConnectorPortal, releaseConnectorPortal } from './connector-portal-onboarding'
 
 type ActiveConnector = { signature: string; session: SupplierPortalSession }
 export type SupplierConnectorRegistration = {
   canReplace: (id: PegolottiLiveSupplierId) => boolean
   register: (adapter: SupplierAdapter, replacing: boolean, documentRepair: boolean) => Promise<void>
+}
+
+function createSupplierConnector(
+  profileId: string,
+  manifest: ConnectorDeliveryManifest,
+  options?: { passive?: true }
+): { session: SupplierPortalSession; adapter: SupplierAdapter } {
+  const id = connectorManifestId(manifest)
+  if (manifest.version === 2) {
+    const session = createOdooSupplierSession(profileId, id, manifest, options)
+    return { session, adapter: createOdooSupplierAdapter(manifest, id, session) }
+  }
+  if (manifest.version === 4) {
+    const session = createEasyCmdSupplierSession(profileId, id, manifest)
+    return { session, adapter: createEasyCmdSupplierAdapter(id, manifest, session) }
+  }
+  const session = createDeclarativeSupplierSession(profileId, id, manifest, options)
+  return { session, adapter: createDeclarativeSupplierAdapter(id, manifest, session) }
+}
+
+export async function verifySupplierConnectorLiveRead(
+  profileId: string,
+  manifest: PegolottiConnectorManifest,
+  isCurrent: () => boolean
+): Promise<PegolottiConnectorLiveReadProof> {
+  const assertCurrent = () => {
+    if (!isCurrent()) {
+      throw new Error('La demande de connexion fournisseur a changé.')
+    }
+  }
+  assertCurrent()
+  const { session, adapter } = createSupplierConnector(profileId, manifest, { passive: true })
+  try {
+    return await withPegolottiDatabaseAuthority(assertCurrent, async () => {
+      if (!adapter.verifyAccount || !adapter.catalogue) {
+        throw new SupplierPortalContractError(
+          'La lecture du compte et du catalogue est indisponible.'
+        )
+      }
+      const accountKey = await adapter.verifyAccount()
+      assertCurrent()
+      if (!accountKey) {
+        throw new SupplierPortalContractError('Le compte fournisseur n’a pas été vérifié.')
+      }
+      const catalogue = await adapter.catalogue(accountKey, null)
+      assertCurrent()
+      const partialReadOnly =
+        manifest.version === 1 &&
+        manifest.mode === 'catalogue-read-only' &&
+        manifest.catalogueCoverage === 'partial'
+      if (catalogue.incomplete && !partialReadOnly) {
+        throw new SupplierPortalContractError('La première page du catalogue est incomplète.')
+      }
+      if (
+        partialReadOnly &&
+        !catalogue.products.some(
+          (product) =>
+            declarativeCatalogue.shape.products.element.safeParse(product).success &&
+            typeof product.amountCents === 'number' &&
+            Number.isSafeInteger(product.amountCents) &&
+            product.amountCents >= 0 &&
+            (product.taxBasis === 'HT' || product.taxBasis === 'TTC')
+        )
+      ) {
+        throw new SupplierPortalContractError(
+          'Aucun article identifiable avec un prix exploitable n’a été vérifié.'
+        )
+      }
+      if ((await adapter.verifyAccount()) !== accountKey) {
+        throw new SupplierLoginRequired('Le compte fournisseur a changé pendant la vérification.')
+      }
+      assertCurrent()
+      return { accountKey }
+    })
+  } finally {
+    session.close()
+  }
 }
 
 export async function openPegolottiSupplierConnectors(profileId: string, directory: string) {
@@ -53,20 +139,9 @@ export async function openPegolottiSupplierConnectors(profileId: string, directo
     }
     let candidate: SupplierPortalSession | undefined
     try {
-      let adapter: SupplierAdapter
-      if (manifest.version === 2) {
-        const session = createOdooSupplierSession(profileId, id, manifest)
-        candidate = session
-        adapter = createOdooSupplierAdapter(manifest, id, session)
-      } else if (manifest.version === 4) {
-        const session = createEasyCmdSupplierSession(profileId, id, manifest)
-        candidate = session
-        adapter = createEasyCmdSupplierAdapter(id, manifest, session)
-      } else {
-        const session = createDeclarativeSupplierSession(profileId, id, manifest)
-        candidate = session
-        adapter = createDeclarativeSupplierAdapter(id, manifest, session)
-      }
+      const created = createSupplierConnector(profileId, manifest)
+      candidate = created.session
+      let adapter = created.adapter
       adapter = {
         ...adapter,
         connector: describeSupplierConnector(adapter),

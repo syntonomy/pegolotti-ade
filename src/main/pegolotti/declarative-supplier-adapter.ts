@@ -2,7 +2,6 @@ import { collectDeclarativeSupplierDocuments } from './declarative-supplier-docu
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
-import { pegolottiCartChangeSchema } from '../../shared/pegolotti-cart-schema'
 import type {
   SupplierAdapter,
   SupplierCataloguePage,
@@ -17,18 +16,13 @@ import {
   declarativeSupplierFingerprint,
   declarativeSupplierProductUrl
 } from './declarative-supplier-payloads'
-import { assertPegolottiCartQuantity } from './supplier-cart-expectation'
-import {
-  declarativeCartQuantities,
-  expectedDeclarativeCartChange
-} from './declarative-supplier-cart'
 import {
   parseConnectorHtml,
   readConnectorResponse,
   requireSupplierResponse
 } from './declarative-supplier-response'
-import { connectorCartWrite } from './declarative-supplier-cart-write'
-import type { DeclarativeSupplierSession } from './declarative-supplier-session'
+import type { DeclarativeSupplierTransport } from './declarative-supplier-session'
+export type { DeclarativeSupplierTransport } from './declarative-supplier-session'
 import { collectDeclarativePromotions } from './declarative-supplier-promotions'
 import { resolveCurrentDeclarativeOffer } from './declarative-supplier-dispatch-offer'
 import { resolveSupplierStockEvidence } from './supplier-stock-evidence'
@@ -40,17 +34,8 @@ import {
 } from './prestashop-catalogue-traversal'
 import { prestaShopCartReadUrl } from './prestashop-cart-routes'
 import { SupplierPortalContractError } from './supplier-failure-log'
-
-export type DeclarativeSupplierTransport = Pick<
-  DeclarativeSupplierSession,
-  'openLogin' | 'readJson' | 'read' | 'postJson'
-> &
-  Partial<
-    Pick<
-      DeclarativeSupplierSession,
-      'postCart' | 'openCataloguePreview' | 'openCheckout' | 'confirmLoginDestination'
-    >
-  >
+import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
+import { createDeclarativeSupplierCart } from './declarative-supplier-cart-adapter'
 
 function withParameter(path: string, key: string, value: string): string {
   return `${path}?${new URLSearchParams([[key, value]])}`
@@ -62,6 +47,8 @@ export function createDeclarativeSupplierAdapter(
   transport: DeclarativeSupplierTransport
 ): SupplierAdapter {
   const { name, origin, routes, orderSource } = manifest
+  const partial =
+    manifest.mode === 'catalogue-read-only' || Boolean(manifest.renderedNetwork?.catalogue)
   const checkout = manifest.checkout
   const openCheckout = transport.openCheckout?.bind(transport)
   const quote = manifest.dispatchOffer
@@ -89,7 +76,10 @@ export function createDeclarativeSupplierAdapter(
       routes.account,
       declarativeAccount
     )
-    if (account.authenticated === false) {
+    if (
+      account.authenticated === false ||
+      (manifest.mode === 'catalogue-read-only' && account.authenticated !== true)
+    ) {
       throw new SupplierLoginRequired('Reconnecte le compte sur le portail fournisseur.')
     }
     return declarativeSupplierFingerprint(origin, account.id)
@@ -105,14 +95,18 @@ export function createDeclarativeSupplierAdapter(
     }
   }
   const prestaCart = manifest.prestashopCart
-    ? createPrestaShopCart(id, origin, routes.cart, {
+    ? createPrestaShopCart(id, origin, requireDeclarativeSupplierRoute(manifest, 'cart'), {
         read: async (path, accountKey) => {
           await requireAccount(accountKey)
           const response = await transport.read(path)
           requireSupplierResponse(response, new URL(manifest.loginPath, origin))
           const expected =
             path === routes.cart
-              ? prestaShopCartReadUrl(response.url, origin, routes.cart) !== null
+              ? prestaShopCartReadUrl(
+                  response.url,
+                  origin,
+                  requireDeclarativeSupplierRoute(manifest, 'cart')
+                ) !== null
               : response.url === new URL(path, origin).href
           if (!expected || !/^text\/html\b/i.test(response.headers.get('content-type') ?? '')) {
             throw new SupplierPortalContractError(
@@ -135,7 +129,7 @@ export function createDeclarativeSupplierAdapter(
       transport,
       manifest,
       'cart',
-      routes.cart,
+      requireDeclarativeSupplierRoute(manifest, 'cart'),
       declarativeCart
     )
     await requireAccount(accountKey)
@@ -152,6 +146,9 @@ export function createDeclarativeSupplierAdapter(
     accountKey: string,
     cursor: string | null
   ): Promise<SupplierCataloguePage> {
+    if (partial && cursor !== null) {
+      throw new SupplierPortalContractError('La pagination rendue du catalogue n’est pas vérifiée.')
+    }
     await requireAccount(accountKey)
     const path =
       cursor === null ? routes.catalogue : withParameter(routes.catalogue, catalogueCursor, cursor)
@@ -161,8 +158,9 @@ export function createDeclarativeSupplierAdapter(
     await requireAccount(accountKey)
     return {
       ...page,
+      ...(partial && { nextCursor: null }),
       ...(!prestaCatalogue &&
-        hasPrestaShopCategoryCatalogue(manifest) && {
+        (hasPrestaShopCategoryCatalogue(manifest) || partial) && {
           incomplete: true,
           partialReason: 'portal-limit'
         }),
@@ -191,17 +189,20 @@ export function createDeclarativeSupplierAdapter(
   return {
     id,
     name,
-    description: 'Catalogue, achats et panier du portail fournisseur.',
+    description:
+      manifest.mode === 'catalogue-read-only'
+        ? name
+        : 'Catalogue, achats et panier du portail fournisseur.',
     catalogueImageOrigin: origin,
     catalogueMetadata: {
-      photos: 'published',
+      photos: manifest.mode === 'catalogue-read-only' ? 'unavailable' : 'published',
       ...(promotionSource && { promotions: 'product-indicator' })
     },
     invoiceImport,
     orderHistory: orderSource === 'portal',
     orderSource,
     catalogueSourceVersion: manifest.version,
-    catalogueStockPublished: true,
+    catalogueStockPublished: manifest.mode !== 'catalogue-read-only',
     connect: (onReturn) => transport.openLogin(onReturn),
     verifyAccount,
     openCataloguePreview:
@@ -219,7 +220,10 @@ export function createDeclarativeSupplierAdapter(
             assertCurrent()
             return openCheckout(
               {
-                cartUrl: new URL(checkout.cartPath ?? routes.cart, origin).href,
+                cartUrl: new URL(
+                  checkout.cartPath ?? requireDeclarativeSupplierRoute(manifest, 'cart'),
+                  origin
+                ).href,
                 reviewUrl: new URL(checkout.reviewPath, origin).href
               },
               assertCurrent
@@ -262,38 +266,6 @@ export function createDeclarativeSupplierAdapter(
     async collect(revision, context) {
       return { prices: [], ...(await collectDocuments(revision, context)) }
     },
-    cart: prestaCart ?? {
-      read: readCart,
-      canChangeVariant: manifest.cartVariants === undefined,
-      async change(accountKey, input, _product, expected, authorizeWrite) {
-        const change = pegolottiCartChangeSchema.parse(input)
-        if (change.kind === 'set-variant' && manifest.cartVariants !== undefined) {
-          throw new Error('Le portail ne permet pas de modifier la variante dans le panier.')
-        }
-        const before = await readCart(accountKey)
-        assertPegolottiCartQuantity(before, expected)
-        const quantities = expectedDeclarativeCartChange(before, change)
-        const write = connectorCartWrite(manifest, change, before)
-        await authorizeWrite?.()
-        const response = await (write.encoding === 'form'
-          ? transport.postCart?.(write.path, write.body)
-          : transport.postJson(write.path, write.body))
-        if (!response) {
-          throw new Error('Cette modification du panier est indisponible.')
-        }
-        requireSupplierResponse(response)
-        const after = await readCart(accountKey)
-        const actual = declarativeCartQuantities(after)
-        if (
-          actual.size !== quantities.size ||
-          [...quantities].some(
-            ([productId, amount]) => Math.abs((actual.get(productId) ?? 0) - amount) > 1e-9
-          )
-        ) {
-          throw new Error('Le portail n’a pas confirmé la modification attendue du panier.')
-        }
-        return after
-      }
-    }
+    cart: prestaCart ?? createDeclarativeSupplierCart(manifest, transport, readCart)
   }
 }

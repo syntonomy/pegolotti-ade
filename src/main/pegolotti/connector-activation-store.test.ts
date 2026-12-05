@@ -227,15 +227,22 @@ it('restores a compatible previous connector under a new revision and rejects st
 
     const store = { listAutomations: () => [], listAutomationRuns: () => [] }
     const deployment = { canArchive: () => true, refresh: async () => {} }
-    const restore = () =>
+    const restore = (liveRead = true) =>
       restoreActiveConnector(
         registry,
         store,
         deployment,
         request,
         () => true,
-        () => false
+        () => false,
+        async () => liveRead
       )
+    expect(await restore(false)).toBe('recipe-failed')
+    expect(await readConnectorLifecycle(registry, scope)).toEqual({
+      status: 'active',
+      version: { dispatchId: 'repair-delivery', commit: 'b'.repeat(40), revision: 1 },
+      previous: { dispatchId: 'first-delivery', commit: 'a'.repeat(40) }
+    })
     expect(await restore()).toBe('restored')
     const restored = registry.activeDelivery(supplierId)!
     expect(restored).toMatchObject({

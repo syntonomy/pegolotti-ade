@@ -85,9 +85,9 @@ export function supplierLoginScriptPolicy(
     return Boolean(
       target &&
       site &&
-      getDomain(target.hostname, { allowPrivateDomains: true }) === site &&
       (origins.has(target.origin) ||
-        siblingDomains.some((host) => target.hostname.endsWith(`.${host}`)))
+        (getDomain(target.hostname, { allowPrivateDomains: true }) === site &&
+          siblingDomains.some((host) => target.hostname.endsWith(`.${host}`))))
     )
   }
 }

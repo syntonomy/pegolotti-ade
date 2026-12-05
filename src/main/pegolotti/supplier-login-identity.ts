@@ -1,19 +1,21 @@
 import {
   fetchSupplierLoginOidcMetadata,
-  supplierLoginDiscoveryUrl,
   supplierLoginIssuerFromDiscovery,
   type SupplierLoginOidcMetadata
 } from './supplier-login-oidc-metadata'
 import {
   isSupplierLoginAuthorizationPending,
-  matchSupplierLoginEndpoint,
   matchesSupplierLoginTokenExchange,
   parseSupplierLoginCodeAuthorization,
-  parseSupplierLoginFragmentAuthorization,
   receiveSupplierLoginCallback,
   supplierLoginAuthAddress,
   type SupplierLoginOidcFlow
 } from './supplier-login-oidc-request'
+import {
+  resolveSupplierDirectAuthorization,
+  supplierDirectAuthorization
+} from './supplier-login-direct-authorization'
+import { SupplierLoginObservedNavigation } from './supplier-login-observed-navigation'
 import {
   supplierLoginDeclaredOrigins,
   supplierLoginSiblingDomains
@@ -40,13 +42,16 @@ export class SupplierLoginIdentity {
   private readonly providers = new Map<string, SupplierLoginOidcMetadata>()
   private main: SupplierLoginOidcFlow | undefined
   private silent: SupplierLoginOidcFlow | undefined
-  private pendingFragmentRequest: number | undefined
+  private pendingDirectRequest: number | undefined
+  private readonly observed: SupplierLoginObservedNavigation
 
   constructor(
     private readonly portalOrigin: string,
     private readonly signal: AbortSignal,
     private readonly load = fetchSupplierLoginOidcMetadata
-  ) {}
+  ) {
+    this.observed = new SupplierLoginObservedNavigation(portalOrigin, signal)
+  }
 
   observePortal(headers: Record<string, string[]>) {
     this.declared = supplierLoginDeclaredOrigins(headers, connectionDirectives)
@@ -73,7 +78,7 @@ export class SupplierLoginIdentity {
     const flow = this.currentFlow(true)
     return flow && !this.signal.aborted && isSupplierLoginAuthorizationPending(flow)
       ? flow.metadata.issuer.origin
-      : undefined
+      : this.observed.activeOrigin()
   }
 
   allowsNavigation(event: Navigation, priorUrl: string, redirect?: true): boolean {
@@ -82,6 +87,9 @@ export class SupplierLoginIdentity {
       return false
     }
     const source = initiatorOrigin(event.initiator ?? event.frame) ?? URL.parse(priorUrl)?.origin
+    if (this.observed.allowsNavigation(target, source, event.isMainFrame)) {
+      return true
+    }
     const flow = this.currentFlow(event.isMainFrame)
     if (
       flow?.metadata.issuer.origin === target.origin &&
@@ -92,18 +100,20 @@ export class SupplierLoginIdentity {
     }
     if (
       event.isMainFrame &&
-      redirect !== true &&
       source === this.portalOrigin &&
       !event.initiator?.parent &&
-      parseSupplierLoginFragmentAuthorization(target, this.portalOrigin)
+      supplierDirectAuthorization(target, this.portalOrigin)
     ) {
       return true
     }
-    const provider = this.providers.get(target.origin)
+    const direct = this.currentFlow(true)?.metadata
+    const provider =
+      this.providers.get(target.origin) ??
+      (direct?.issuer.origin === target.origin ? direct : undefined)
     return Boolean(
       source === this.portalOrigin &&
       provider &&
-      this.declaresIdentity(target) &&
+      (this.declaresIdentity(target) || provider === direct) &&
       ((!event.isMainFrame && provider.sessionFrames.includes(target.href)) ||
         parseSupplierLoginCodeAuthorization(target, provider, this.portalOrigin, event.isMainFrame))
     )
@@ -115,6 +125,10 @@ export class SupplierLoginIdentity {
       return
     }
     const source = request.initiatorOrigin ?? initiatorOrigin(request.frame)
+    const observed = this.observed.decideRequest(request, source)
+    if (observed !== undefined) {
+      return observed
+    }
     const mainFrame = request.resourceType === 'mainFrame'
     const navigation = mainFrame || request.resourceType === 'subFrame'
     if (target.origin === this.portalOrigin) {
@@ -199,37 +213,17 @@ export class SupplierLoginIdentity {
     return pending
   }
 
-  private beginFragmentAuthorization(
-    target: URL,
-    requestId: number,
-    {
-      redirect,
-      responseType
-    }: NonNullable<ReturnType<typeof parseSupplierLoginFragmentAuthorization>>
-  ) {
-    this.pendingFragmentRequest = requestId
-    return (
-      this.loadProvider(supplierLoginDiscoveryUrl(target))?.then((metadata) => {
-        if (
-          !metadata ||
-          this.signal.aborted ||
-          this.pendingFragmentRequest !== requestId ||
-          !matchSupplierLoginEndpoint(target, metadata.authorization) ||
-          !metadata.responseTypes.has(responseType)
-        ) {
-          return false
-        }
-        this.pendingFragmentRequest = undefined
-        this.main = {
-          kind: 'fragment',
-          metadata,
-          redirect,
-          expiresAt: Date.now() + maxLoginAge,
-          requestId
-        }
-        return true
-      }) ?? false
+  private async beginDirectAuthorization(target: URL, requestId: number) {
+    this.pendingDirectRequest = requestId
+    const flow = await resolveSupplierDirectAuthorization(target, this.portalOrigin, (url) =>
+      this.loadProvider(url)
     )
+    if (!flow || this.signal.aborted || this.pendingDirectRequest !== requestId) {
+      return false
+    }
+    this.pendingDirectRequest = undefined
+    this.main = { ...flow, expiresAt: Date.now() + maxLoginAge, requestId }
+    return true
   }
 
   private identityNavigation(
@@ -254,13 +248,15 @@ export class SupplierLoginIdentity {
       return
     }
     if (mainFrame && !request.frame?.parent) {
-      const legacy = parseSupplierLoginFragmentAuthorization(target, this.portalOrigin)
-      if (legacy) {
-        return this.beginFragmentAuthorization(target, request.id, legacy)
+      if (supplierDirectAuthorization(target, this.portalOrigin)) {
+        return this.beginDirectAuthorization(target, request.id)
       }
     }
-    const provider = this.providers.get(target.origin)
-    if (!provider || !this.declaresIdentity(target)) {
+    const direct = this.currentFlow(true)?.metadata
+    const provider =
+      this.providers.get(target.origin) ??
+      (direct?.issuer.origin === target.origin ? direct : undefined)
+    if (!provider || (!this.declaresIdentity(target) && provider !== direct)) {
       return
     }
     if (!mainFrame && provider.sessionFrames.includes(target.href)) {

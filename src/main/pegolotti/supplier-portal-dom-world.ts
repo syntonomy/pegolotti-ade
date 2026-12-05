@@ -1,0 +1,1 @@
+export const SUPPLIER_PORTAL_DOM_WORLD_ID = 605

@@ -4,6 +4,33 @@ import type { SupplierLoginOidcMetadata } from './supplier-login-oidc-metadata'
 
 const codeParameters = ['grant_type', 'code', 'client_id', 'redirect_uri', 'code_verifier']
 const pkceValue = /^[A-Za-z0-9._~-]{43,128}$/
+const reservedReturnParameters = new Set([
+  'code',
+  'state',
+  'error',
+  'errordescription',
+  'erroruri',
+  'accesstoken',
+  'idtoken',
+  'refreshtoken',
+  'tokentype',
+  'expiresin',
+  'sessionstate',
+  'iss',
+  'scope',
+  'clientsecret',
+  'clientassertion',
+  'assertion',
+  'codeverifier',
+  'codechallenge',
+  'codechallengemethod',
+  'password',
+  'passwd',
+  'authorization',
+  'token',
+  'apikey',
+  'secret'
+])
 
 export type SupplierLoginOidcFlow = {
   metadata: SupplierLoginOidcMetadata
@@ -38,7 +65,18 @@ export function matchSupplierLoginEndpoint(target: URL, endpoint: URL) {
 function portalRedirect(params: URLSearchParams, portalOrigin: string): URL | null {
   const raw = soleParameter(params, 'redirect_uri', 1024)
   const redirect = raw && supplierLoginAuthAddress(raw)
-  return redirect && redirect.origin === portalOrigin && !/[?#]/.test(redirect.href)
+  return redirect &&
+    redirect.origin === portalOrigin &&
+    !redirect.href.includes('#') &&
+    redirect.href.length <= 1024 &&
+    redirect.searchParams.size <= 8 &&
+    [...redirect.searchParams].every(
+      ([key, value]) =>
+        /^[A-Za-z][A-Za-z0-9._~-]{0,63}$/.test(key) &&
+        value.length <= 256 &&
+        redirect.searchParams.getAll(key).length === 1 &&
+        !reservedReturnParameters.has(key.toLowerCase().replace(/[._~-]/g, ''))
+    )
     ? redirect
     : null
 }
@@ -50,6 +88,17 @@ export function parseSupplierLoginCodeAuthorization(
   mainFrame: boolean
 ) {
   if (!matchSupplierLoginEndpoint(target, metadata.authorization) || target.hash) {
+    return null
+  }
+  return parseSupplierLoginCodeRequest(target, portalOrigin, mainFrame)
+}
+
+export function parseSupplierLoginCodeRequest(
+  target: URL,
+  portalOrigin: string,
+  mainFrame: boolean
+) {
+  if (target.hash || !supplierLoginAuthAddress(target.href)) {
     return null
   }
   const { searchParams: params } = target
@@ -90,6 +139,7 @@ export function parseSupplierLoginFragmentAuthorization(target: URL, portalOrigi
     target.href.length > 8192 ||
     target.hash ||
     !redirect ||
+    redirect.search ||
     (responseType !== 'id_token' && responseType !== 'id_token token') ||
     !nonce ||
     !/^[A-Za-z0-9._~+/=-]{6,256}$/.test(nonce) ||
@@ -152,7 +202,16 @@ export function receiveSupplierLoginCallback(
     return undefined
   }
   const state = soleParameter(target.searchParams, 'state', 512)
-  if (method !== 'GET' || state !== flow.state || target.hash || flow.code) {
+  if (
+    method !== 'GET' ||
+    state !== flow.state ||
+    target.hash ||
+    flow.code ||
+    [...flow.redirect.searchParams].some(
+      ([key, value]) =>
+        target.searchParams.getAll(key).length !== 1 || target.searchParams.get(key) !== value
+    )
+  ) {
     return false
   }
   const code = soleParameter(target.searchParams, 'code', 4096)

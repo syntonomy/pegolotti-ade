@@ -146,6 +146,7 @@ it('activates a replacement from the native task and keeps the last working conn
         runtime,
         store: active,
         coordinator: () => coordinator,
+        verifyLiveRead: async () => true,
         onReceipt: (result) => events.emit('activation', result)
       })
     const request = () =>

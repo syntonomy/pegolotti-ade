@@ -19,6 +19,7 @@ import {
 } from './connector-request-selection'
 export { canResumePegolottiConnectorRequest } from './connector-request-selection'
 import { connectorDiscoveryInstructions, startConnectorTask } from './connector-onboarding-worker'
+import { readConnectorCommercialSelection } from './connector-commercial-selection'
 import {
   connectorRequestInput,
   parsePegolottiConnectorPortal,
@@ -77,6 +78,7 @@ export function readPegolottiConnectorTaskRequest(
         taskId,
         status: request.status,
         origin: request.origin,
+        seedOrigin: request.seedOrigin ?? request.origin,
         portal: request.portal,
         name: details.data.name,
         requiresPortalPreview:
@@ -141,7 +143,17 @@ function readConnectorTask(
     ? parsePegolottiConnectorPortal(operation.slice(connectorPortalPrefix.length))
     : null
   const portal = requestedPortal?.origin === origin ? requestedPortal.href : originUrl.href
-  return { runId, status, origin, portal, title, protocol, repair: undefined }
+  const commercial = readConnectorCommercialSelection(task.spec, origin)
+  return {
+    runId,
+    status,
+    origin: commercial?.origin ?? origin,
+    portal: commercial?.portal ?? portal,
+    seedOrigin: origin,
+    title,
+    protocol,
+    repair: undefined
+  }
 }
 
 export async function requestPegolottiConnector(
@@ -180,7 +192,7 @@ export async function requestPegolottiConnector(
           : `Livre l’adaptateur dans ${pegolottiConnectorManifestPath(id)} et committe-le localement.`,
         '',
         ...(options?.waitForPortal
-          ? [connectorDiscoveryInstructions(coordinator.connectorMode === 'native', true), '']
+          ? [connectorDiscoveryInstructions(coordinator.connectorMode === 'native'), '']
           : []),
         PEGOLOTTI_CONNECTOR_ADAPTER_RECIPE,
         '',

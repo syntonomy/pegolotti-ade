@@ -13,6 +13,13 @@ export type SupplierLoginDestinationResolution =
 const loginLabel =
   /(?:\b(?:log[ -]?in|sign[ -]?in|my account|mon compte|espace client|se connecter)\b|connexion)/i
 
+export function supplierLoginLinkTarget(href: string, label: string, base: string): URL | null {
+  const target = URL.parse(href, base)
+  return target && (loginLabel.test(label) || isConnectorSignInPath(target.pathname))
+    ? target
+    : null
+}
+
 function stableLoginRedirect(value: string, origin: string): string | null {
   const target = URL.parse(value)
   if (
@@ -30,7 +37,7 @@ function stableLoginRedirect(value: string, origin: string): string | null {
   return supplierLoginDestinationPath(target.href, origin) ? target.href : null
 }
 
-function visibleElements(root: Root | Element): Element[] {
+export function supplierLoginElements(root: Root | Element): Element[] {
   const result: Element[] = []
   const stack: (Root | RootContent)[] = [root]
   while (stack.length) {
@@ -58,11 +65,11 @@ export function supplierLoginDocument(html: string, url: string, origin: string)
   if (Buffer.byteLength(html) > 1024 * 1024) {
     throw new Error('Le document de connexion dépasse la taille prise en charge.')
   }
-  const nodes = visibleElements(parseHtml(html))
+  const nodes = supplierLoginElements(parseHtml(html))
   const secret = nodes
     .filter((node) => node.tagName === 'form')
     .some((form) =>
-      visibleElements(form).some(
+      supplierLoginElements(form).some(
         (node) =>
           node.tagName === 'input' &&
           (attribute(node, 'type')?.toLowerCase() === 'password' ||
@@ -78,10 +85,10 @@ export function supplierLoginDocument(html: string, url: string, origin: string)
         : node.tagName === 'form' && /^(?:get)?$/i.test(attribute(node, 'method') ?? '')
           ? attribute(node, 'action')
           : null
-    const target = href && URL.parse(href, url)
     const label =
       textContent(node) || attribute(node, 'aria-label') || attribute(node, 'title') || ''
-    if (!target || (!loginLabel.test(label) && !isConnectorSignInPath(target.pathname))) {
+    const target = href && supplierLoginLinkTarget(href, label, url)
+    if (!target) {
       continue
     }
     const path = supplierLoginDestinationPath(target.href, origin)

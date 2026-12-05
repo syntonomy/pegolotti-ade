@@ -12,8 +12,12 @@ import {
   resolveSupplierLoginDestination,
   type SupplierLoginDestinationResolution
 } from './supplier-login-destination'
-
-const secretFieldObservation = `(() => [...document.querySelectorAll('form input[type="password"],form input[autocomplete="one-time-code"]')].some((input) => input.getClientRects().length > 0))()`
+import { readSupplierRenderedDocument } from './supplier-portal-rendered-document'
+import {
+  supplierRenderedLoginDestination,
+  activateSupplierRenderedLoginLink
+} from './supplier-login-rendered-destination'
+import { watchConnectorPortalLogin } from './connector-portal-login-watch'
 
 export class SupplierLoginDestinationController {
   private readonly root: string
@@ -21,6 +25,7 @@ export class SupplierLoginDestinationController {
   private resolution: SupplierLoginDestinationResolution | undefined
   private opening: Promise<void> | undefined
   private confirmation: Promise<void> | undefined
+  private renderedFollowed = false
   constructor(
     profileId: string,
     private readonly policy: SupplierPortalPolicy,
@@ -170,6 +175,7 @@ export class SupplierLoginDestinationController {
       console.info('[pegolotti] Destination de connexion fournisseur', { status: result.status })
     }
     this.pendingPath = undefined
+    this.renderedFollowed = false
     return result.url
   }
 
@@ -185,17 +191,31 @@ export class SupplierLoginDestinationController {
         return
       }
       try {
-        const secret = await contents.executeJavaScript(secretFieldObservation)
+        const document = await readSupplierRenderedDocument(contents)
         if (
-          secret === true &&
           !this.lifetime.aborted &&
           !contents.isDestroyed() &&
-          contents.getURL() === location
+          contents.getURL() === location &&
+          document.url === location
         ) {
-          this.pendingPath = path
-          this.resolution = { status: 'discovered', path, url: location }
-          if (!window.isDestroyed()) {
-            window.setTitle(this.title())
+          if (document.challenge) {
+            this.pendingPath = path
+            this.resolution = { status: 'discovered', path, url: location }
+            if (!window.isDestroyed()) {
+              window.setTitle(this.title())
+            }
+          } else if (!this.renderedFollowed) {
+            const target = supplierRenderedLoginDestination(
+              document.links,
+              location,
+              this.policy.origin
+            )
+            if (target) {
+              this.renderedFollowed = true
+              if (!(await activateSupplierRenderedLoginLink(contents, location, target))) {
+                this.renderedFollowed = false
+              }
+            }
           }
         }
       } catch {
@@ -207,6 +227,11 @@ export class SupplierLoginDestinationController {
     }
     contents.on('did-finish-load', listener)
     contents.on('did-navigate-in-page', listener)
+    watchConnectorPortalLogin(
+      window,
+      inspect,
+      () => this.pendingPath !== undefined || this.lifetime.aborted
+    )
     window.once('closed', () => {
       contents.off('did-finish-load', listener)
       contents.off('did-navigate-in-page', listener)
