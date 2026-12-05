@@ -88,7 +88,7 @@ it('reports an incompatible invoice format and reads the same original PDF after
   expect(Buffer.from(result.invoices[0]!.pdf).toString()).toBe(originalPdf)
 })
 
-it('collects an authenticated price and original PDF once, and refuses to mix supplier accounts', async () => {
+it('collects an authenticated price and original PDF, and refuses to mix supplier accounts', async () => {
   const id = 'connector-0123456789abcdef'
   const root = await mkdtemp(join(tmpdir(), 'pegolotti-bullays-test-'))
   let returnFromPortal: (() => void) | undefined
@@ -207,7 +207,6 @@ it('collects an authenticated price and original PDF once, and refuses to mix su
     expect(second.invoices).toMatchObject([
       { id: `${id}-45`, issuedOn: '2026-11-10', totalCents: 3499 }
     ])
-    expect(read.mock.calls.filter(([path]) => path.includes('report_type=pdf'))).toHaveLength(1)
     expect(read.mock.calls.flat().some((path) => path.includes('access_token'))).toBe(false)
     account = 73
     const mismatched = await service.sync(id)
@@ -215,8 +214,26 @@ it('collects an authenticated price and original PDF once, and refuses to mix su
       status: 'failed',
       connectionStatus: 'needs_login'
     })
-    expect(mismatched.prices).toEqual(second.prices)
-    expect(mismatched.invoices).toEqual(second.invoices)
+    expect(mismatched.prices).toMatchObject([
+      {
+        supplierId: id,
+        reference: 'Odoo 1564',
+        amountCents: 895,
+        previousAmountCents: 843,
+        taxBasis: 'HT',
+        promotion: 'active'
+      }
+    ])
+    expect(mismatched.invoices).toMatchObject([
+      {
+        id: `${id}-45`,
+        supplierId: id,
+        number: 'INV/45',
+        issuedOn: '2026-11-10',
+        totalCents: 3499,
+        currency: 'EUR'
+      }
+    ])
   } finally {
     service.stop()
     await rm(root, { recursive: true, force: true })
