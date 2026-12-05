@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/select'
 import { useMountedGuard } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStore } from '@/store'
 import type {
   PegolottiBrowserExtensionMode,
@@ -66,17 +67,20 @@ function BrowserExtensionConnection({ api }: { api: Api }): React.JSX.Element {
         if (active && request === generation.current) {
           setReadFailed(true)
         }
-      } finally {
-        refreshing = false
       }
+      refreshing = false
     }
     if (active) {
       void refresh()
     }
-    const timer = setInterval(() => void refresh(), 2500)
+    const stopRefresh = installWindowVisibilityInterval({
+      run: () => void refresh(),
+      intervalMs: 2500,
+      slowWhileUnfocused: true
+    })
     return () => {
       active = false
-      clearInterval(timer)
+      stopRefresh()
     }
   }, [api, pending])
 
@@ -111,10 +115,9 @@ function BrowserExtensionConnection({ api }: { api: Api }): React.JSX.Element {
           t('pegolotti.browserExtension.actionFailed', 'The browser settings could not be updated.')
         )
       }
-    } finally {
-      if (mounted()) {
-        setPending(null)
-      }
+    }
+    if (mounted()) {
+      setPending(null)
     }
   }
 
