@@ -156,3 +156,23 @@ Un paquet préparé avant une modification des sources ne qualifie pas les sourc
 Les branches `codex/<sujet>` sont temporaires. Après intégration et validation sur `main`, supprimer celles dont les commits sont déjà intégrés. Les tags gardent la provenance des livraisons. Ne pas maintenir de branche permanente « Windows », « Mac » ou « Lite ».
 
 Après une livraison validée, garder une seule application dans `/Applications`, un seul secours compact dans un dossier `.noindex`, et les paquets utiles identifiés. Supprimer uniquement les sorties reproductibles et les doublons créés pour la livraison ; préserver le profil habituel et les données uniques.
+
+## Compagnons iPhone et Android
+
+Le projet `mobile/` contient les deux clients Pegolotti ADE, identifiés par `com.pegolotti.ade.mobile`. Leur version et les numéros de compilation sont suivis dans `mobile/app.json`. La première version Pegolotti est `1.0.0` ; les deux applications sont gratuites. Le client mobile pilote l'hôte jumelé : ses capacités restent celles de cet hôte, notamment le chat natif et l'absence de terminal interactif sur la Lite locale.
+
+Les workflows `mobile-ios-release.yml` et `mobile-android-release.yml` ciblent le dépôt Syntonomy. Ils ne doivent utiliser aucun identifiant, certificat, compte de test ou service de publication Orca. Les noms techniques `ORCA_*` conservés ne permettent pas de reprendre des clés de l'éditeur amont. Les clés de signature et d'envoi sont propres à Pegolotti ; conserver ces données uniques hors du dépôt et des nettoyages de compilation.
+
+Les paquets et preuves locaux restent sous `.build/pegolotti-mobile-release.noindex/`. Fastlane lit l'identifiant iOS dans `app.json`, produit `PegolottiADE.ipa` et refuse de préparer une version lorsque l'état App Store Connect ne peut pas être vérifié. Une distribution TestFlight externe exige des groupes explicitement nommés dans `PEGOLOTTI_TESTFLIGHT_GROUPS`. Elle reste distincte de la soumission publique `ios submit_app_store_review`, qui demande une version, un build, les métadonnées et les captures validées.
+
+Les destinations de mise à jour sont explicites dans `expo.extra.pegolottiStoreLinks` de `mobile/app.json` : `ios`, `android` et `desktop`. Elles doivent correspondre aux fiches Pegolotti et à leur disponibilité effective avant publication. Le numéro App Store iOS attribué est `6843406226`. L'absence de destination ne doit jamais renvoyer vers une application Orca.
+
+Android produit un AAB signé par la clé d'envoi Pegolotti et un APK destiné aux essais. L'envoi sur le canal interne Google Play est distinct de la promotion `android promote_production`. La vérification d'un APK resigné par Google exige l'empreinte propre à cette application dans `PEGOLOTTI_PLAY_APP_SIGNING_CERT_SHA256` ; aucune empreinte amont ne sert de repli.
+
+Le jumelage mobile conserve le chiffrement, la clé de l'hôte, le périmètre mobile et la révocation. Valider le jumelage, les capacités de l'hôte, l'accès à l'assistant, une réponse réelle sur un message fictif, la reconnexion et la révocation. Une sonde du protocole ne constitue pas une preuve de l'interface native ni d'une réponse du modèle. Les captures utilisent uniquement des profils et documents fictifs possédés par la recette.
+
+Le client peut charger les pages mobiles fournies par le bureau. Une correction de ces pages impose donc de recompiler et de vérifier aussi l'hôte livré, sans modifier inutilement la version du protocole. Pour une connexion hors du réseau local, vérifier un chemin réseau réellement joignable et authentifié ; le relais et le service de notifications Orca ne constituent pas une infrastructure Pegolotti. Un accès LAN ne prouve pas l'accès depuis un réseau mobile extérieur.
+
+Un service de notifications propre se configure avec `PEGOLOTTI_PUSH_GATEWAY_URL` côté hôte. Sans endpoint Pegolotti configuré et validé, le client et l'hôte ne doivent pas annoncer cette capacité ni contacter le service de notifications amont. L'envoi effectif exige aussi les clés et services APNs/FCM du même éditeur ; un nom d'endpoint ne prouve pas leur disponibilité.
+
+Avant la soumission, vérifier les déclarations de confidentialité et de chiffrement, les territoires, les captures natives et les instructions de revue. Ne pas reprendre automatiquement une déclaration d'exemption de chiffrement de l'amont : le jumelage utilise aussi des bibliothèques cryptographiques hors des API du système. La documentation demandée par Apple pour la France et toute approbation obtenue restent liées aux fonctions et à la version effectivement déclarées.

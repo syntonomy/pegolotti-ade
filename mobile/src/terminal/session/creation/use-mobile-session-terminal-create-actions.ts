@@ -83,6 +83,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       showToast,
       options
     })
+    const terminalDegradation = scope.terminalDegradation
     if (
       !client ||
       (sourceFork && (!hostSupportsMobileChatFork(hostCapabilities) || !isCurrent()))
@@ -113,7 +114,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
           worktreeId,
           agent,
           options,
-          nativeChatDefault,
+          nativeChatDefault: terminalDegradation ? nativeChatDefault !== false : nativeChatDefault,
           lock: clientMutationId,
           activeSessionTabId,
           pendingSelectionRef,
@@ -148,6 +149,10 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
           showToast(structured.message, 1800)
           return sourceOutcome('reported-failure')
         }
+      }
+      if (terminalDegradation) {
+        reportCreateFailure(terminalDegradation.message)
+        return sourceOutcome('unavailable')
       }
       const afterTabId = activeSessionTabId ?? undefined
       const hostSupportsGroupedPlacement =

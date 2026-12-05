@@ -894,7 +894,7 @@
       "unsentNotes_many": "{{count}} notas sin enviar",
       "unsentNotes_one": "{{count}} nota sin enviar",
       "unsentNotes_other": "{{count}} notas sin enviar",
-      "updateRequired": "Actualiza Orca en este host"
+      "updateRequired": "Actualiza Pegolotti ADE en este host"
     },
     "diffReviewFileSummary": {
       "changed": "Modificado",
@@ -959,7 +959,7 @@
       "connectHint": "Añade tu sitio de Jira en Ajustes → Integraciones de Orca de escritorio y verifica de nuevo.",
       "connectOnDesktop": "Conecta Jira en tu escritorio",
       "credentialUnreadable": "La conexión de Jira está guardada, pero no se puede leer: {{credentialError}}",
-      "updateDesktop": "Actualiza Orca en este host"
+      "updateDesktop": "Actualiza Pegolotti ADE en este host"
     },
     "markdownBlocks": {
       "copyCode": "Copiar código",
@@ -1027,23 +1027,19 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "Volver a hosts",
-      "desktopTooOldBody": "La versión de Orca de este host es demasiado antigua para tu versión actual de Orca Mobile. Actualiza Orca en ese host y vuelve a intentarlo con este host.",
-      "getVersion": "Obtener Orca {{version}}",
-      "mobileTooOldAppStore": "Este host necesita una versión más reciente de Orca Mobile. Actualiza Orca Mobile desde la App Store y vuelve a intentarlo con este host.",
-      "mobileTooOldGooglePlay": "Este host necesita una versión más reciente de Orca Mobile. Actualiza Orca Mobile desde Google Play y vuelve a intentarlo con este host.",
-      "mobileTooOldGitHubReleases": "Este host necesita una versión más reciente de Orca Mobile. Actualiza Orca Mobile desde GitHub Releases y vuelve a intentarlo con este host.",
+      "desktopTooOldBody": "La versión de Pegolotti ADE de este host es demasiado antigua para tu versión actual de Pegolotti ADE. Actualiza Pegolotti ADE en ese host y vuelve a intentarlo con este host.",
+      "mobileTooOldAppStore": "Este host necesita una versión más reciente de Pegolotti ADE. Actualiza Pegolotti ADE desde la App Store y vuelve a intentarlo con este host.",
+      "mobileTooOldGooglePlay": "Este host necesita una versión más reciente de Pegolotti ADE. Actualiza Pegolotti ADE desde Google Play y vuelve a intentarlo con este host.",
       "openAppStore": "Abrir App Store",
       "openGooglePlay": "Abrir Google Play",
-      "openGitHubReleases": "Abrir GitHub Releases",
       "refreshRecoveryNote": "Si este mensaje persiste, elimina este host y vuelve a emparejarlo.",
       "refreshWorkspaceBody": "La versión en caché del espacio de trabajo de este host es anterior a la que espera el host. Vuelve a conectarte a este host para descargar la versión actual.",
       "refreshWorkspaceTitle": "Actualiza el espacio de trabajo móvil",
-      "updateDesktopTitle": "Actualiza Orca en este host",
-      "updateMobileTitle": "Actualiza Orca Mobile",
+      "updateDesktopTitle": "Actualiza Pegolotti ADE en este host",
+      "updateMobileTitle": "Actualiza Pegolotti ADE",
       "updateRecoveryNote": "¿Ya has actualizado? Vuelve a Hosts y actualiza la conexión. Si este mensaje persiste, elimina este host y vuelve a emparejarlo.",
-      "workspaceNeedsUpdateAppStore": "El espacio de trabajo móvil de este host necesita una versión más reciente de Orca Mobile. Actualiza Orca Mobile desde la App Store y vuelve a intentarlo con este host.",
-      "workspaceNeedsUpdateGooglePlay": "El espacio de trabajo móvil de este host necesita una versión más reciente de Orca Mobile. Actualiza Orca Mobile desde Google Play y vuelve a intentarlo con este host.",
-      "workspaceNeedsUpdateGitHubReleases": "El espacio de trabajo móvil de este host necesita una versión más reciente de Orca Mobile. Actualiza Orca Mobile desde GitHub Releases y vuelve a intentarlo con este host."
+      "workspaceNeedsUpdateAppStore": "El espacio de trabajo móvil de este host necesita una versión más reciente de Pegolotti ADE. Actualiza Pegolotti ADE desde la App Store y vuelve a intentarlo con este host.",
+      "workspaceNeedsUpdateGooglePlay": "El espacio de trabajo móvil de este host necesita una versión más reciente de Pegolotti ADE. Actualiza Pegolotti ADE desde Google Play y vuelve a intentarlo con este host."
     },
     "richMarkdownEditor": {
       "imageUrl": "URL de la imagen",
@@ -1260,11 +1256,12 @@
       "privacyHint": "Envía un informe de tamaño limitado con los datos sensibles ocultos, que incluye el nombre del host, el punto de conexión, las versiones, el estado de la conexión y los eventos; nunca el contenido del terminal ni las credenciales.",
       "reconnecting": "reconectando",
       "retrySending": "Reintentar envío",
-      "sendDiagnostics": "Enviar diagnósticos a Orca",
+      "sendDiagnostics": "Enviar diagnósticos al soporte",
       "sending": "Enviando…",
       "sent": "Diagnósticos enviados",
       "stateWithAttempt": "{{state}} · intento {{attempts}}",
-      "title": "Diagnóstico de red"
+      "title": "Diagnóstico de red",
+      "submissionUnavailable": "El envío de informes en línea no está disponible. Contacta con el soporte de Syntonomy para obtener ayuda."
     },
     "mobileWebBundleProbeRow": {
       "assets": "Recursos",
@@ -1838,7 +1835,7 @@
       "keepTerminal": "Mantener el terminal",
       "notNow": "Ahora no",
       "notificationsDescription": "Recibe una notificación en este teléfono cuando un agente termine o esté esperando, aunque no estés usando la aplicación.",
-      "notificationsDisclosure": "Se envían a través del servicio de notificaciones push de Orca cuando tu escritorio lleva 3 minutos inactivo. Puedes cambiarlo cuando quieras en Ajustes.",
+      "notificationsDisclosure": "Las notificaciones requieren un servicio push compatible configurado en el ordenador vinculado. Puedes cambiar esta elección más adelante en Ajustes.",
       "notificationsTitle": "Entérate cuando un agente te necesite",
       "openInChatUi": "Abrir sesiones en la interfaz de chat",
       "openInTerminal": "Abrir sesiones en el terminal",
@@ -2328,7 +2325,10 @@
       "waitForBackgroundTasks": "Espere a que terminen las tareas en segundo plano.",
       "waitForStart": "Espere a que el agente termine de iniciarse.",
       "writeFailed": "Orca no pudo entregar este mensaje al agente, así que no se envió.",
-      "pluginInputRequired": "{{agent}} se detuvo porque el complemento «{{plugin}}» espera una entrada en un panel de terminal. Desactiva el complemento para las sesiones de chat o ejecuta la tarea en un terminal de {{agent}}."
+      "pluginInputRequired": "{{agent}} se detuvo porque el complemento «{{plugin}}» espera una entrada en un panel de terminal. Desactiva el complemento para las sesiones de chat o ejecuta la tarea en un terminal de {{agent}}.",
+      "aiSharingConsentRequired": "AI sharing needs your permission. Review the provider in the sharing panel before sending.",
+      "aiSharingDestinationUnresolved": "The AI provider could not be identified. Check the account and provider in the sharing panel.",
+      "aiSharingRevoked": "AI sharing permission changed or was withdrawn. Review the provider in the sharing panel."
     },
     "fileReader": {
       "copyReviewNotes": "Copiar notas de revisión",
@@ -2884,11 +2884,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "No se pudo abrir el enlace. Vuelve a intentarlo.",
-      "socialProfile": "Orca en X",
-      "sourceCode": "Código fuente de Orca",
+      "sourceCode": "Código fuente de Pegolotti ADE",
       "tagline": "IDE de código abierto con agentes para creadores 100x",
       "title": "Acerca de",
-      "website": "Sitio web de Orca"
+      "website": "Sitio web de Pegolotti ADE"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "No se pudo comprobar",

@@ -3,6 +3,7 @@
 
 require "base64"
 require "json"
+require "shellwords"
 require_relative "ios_release_version"
 
 default_platform(:ios)
@@ -10,15 +11,15 @@ default_platform(:ios)
 MOBILE_ROOT = File.expand_path("..", __dir__)
 # Fastlane runs from mobile/fastlane regardless of the caller’s working directory.
 APP_CONFIG_PATH = File.join(MOBILE_ROOT, "app.json")
-WORKSPACE = File.join(MOBILE_ROOT, "ios", "Orca.xcworkspace")
-BUILD_OUTPUT_DIRECTORY = File.join(MOBILE_ROOT, "build")
-SCHEME = "Orca"
-BUNDLE_ID = "com.stably.orca.mobile"
-TESTFLIGHT_GROUPS = ["peeps"].freeze
-DEFAULT_TESTFLIGHT_CHANGELOG = "Latest Orca Mobile updates and fixes.".freeze
+MOBILE_APP = JSON.parse(File.read(APP_CONFIG_PATH)).fetch("expo")
+SCHEME = ENV.fetch("MOBILE_IOS_SCHEME", MOBILE_APP.fetch("name").gsub(/[^a-zA-Z0-9]/, ""))
+WORKSPACE = ENV.fetch("MOBILE_IOS_WORKSPACE", File.join(MOBILE_ROOT, "ios", "#{SCHEME}.xcworkspace"))
+BUILD_OUTPUT_DIRECTORY = ENV.fetch("MOBILE_BUILD_OUTPUT_DIRECTORY", File.expand_path("../.build/pegolotti-mobile-release.noindex/ios", MOBILE_ROOT))
+BUNDLE_ID = MOBILE_APP.fetch("ios").fetch("bundleIdentifier")
+TESTFLIGHT_GROUPS = ENV.fetch("PEGOLOTTI_TESTFLIGHT_GROUPS", "").split(",").map(&:strip).reject(&:empty?).freeze
+DEFAULT_TESTFLIGHT_CHANGELOG = "Compagnon Pegolotti ADE : suivi et pilotage des assistants de votre ordinateur.".freeze
 TESTFLIGHT_PROCESSING_TIMEOUT_SECONDS = 20 * 60
-# Google's Play app signing key for dev.orca.app. Play and GitHub installs both carry it, so each updates the other.
-PLAY_APP_SIGNING_CERT_SHA256 = "A0:A6:67:69:42:B2:DE:E1:F3:5F:B0:F6:FC:A0:AE:63:B5:65:4E:42:6C:A3:1A:DA:4C:F9:BE:09:2B:D7:DA:07".freeze
+PLAY_APP_SIGNING_CERT_SHA256 = ENV.fetch("PEGOLOTTI_PLAY_APP_SIGNING_CERT_SHA256", "").freeze
 PLAY_APK_DOWNLOAD_ATTEMPTS = 20
 PLAY_APK_DOWNLOAD_RETRY_SECONDS = 30
 
@@ -55,6 +56,9 @@ end
 
 # The V3.0 signer is the one Android checks for updates; V3.2 (minSdk 37 PQC) and the source stamp also print digests.
 def verify_play_signed_apk(apk)
+  unless PLAY_APP_SIGNING_CERT_SHA256.match?(/\A(?:\h{2}:){31}\h{2}\z/)
+    UI.user_error!("Set PEGOLOTTI_PLAY_APP_SIGNING_CERT_SHA256 to this application's Play signing certificate")
+  end
   apksigner = Dir[File.join(ENV.fetch("ANDROID_HOME"), "build-tools", "*", "apksigner")].max_by do |path|
     Gem::Version.new(File.basename(File.dirname(path)))
   end
@@ -112,7 +116,7 @@ def closed_state?(app_store_version)
 end
 
 # Fetch once across all versions: TestFlight-only versions have no App Store record, yet a higher
-# approved version closes them too (90062). Nil app/API errors preserve the prior upload behavior.
+# approved version closes them too (90062).
 def highest_closed_app_store_version(app)
   return nil unless app
 
@@ -123,9 +127,7 @@ def highest_closed_app_store_version(app)
 
   IosReleaseVersion.max_version(closed)
 rescue StandardError => error
-  # Surface lookup errors because assuming open disables the 90186 guard.
-  UI.error("Could not determine closed App Store versions (#{error.message}); assuming open and proceeding.")
-  nil
+  UI.user_error!("Could not determine closed App Store versions: #{error.message}")
 end
 
 platform :ios do
@@ -134,13 +136,8 @@ platform :ios do
     api_key = app_store_connect_api_key_from_env
     config = load_mobile_app_config
 
-    app =
-      begin
-        Spaceship::ConnectAPI::App.find(BUNDLE_ID)
-      rescue StandardError => error
-        UI.error("Could not look up App Store app #{BUNDLE_ID} (#{error.message}); skipping closed-train check.")
-        nil
-      end
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("Create the App Store Connect application #{BUNDLE_ID} before preparing a release") unless app
     highest_closed = highest_closed_app_store_version(app)
     UI.message("Highest closed App Store version: #{highest_closed || 'none'}")
 
@@ -184,23 +181,25 @@ platform :ios do
     config.fetch("expo").fetch("ios")["buildNumber"] = build_number.to_s
     write_mobile_app_config(config)
 
-    UI.message("Prepared Orca Mobile iOS #{version} (#{build_number})")
+    UI.message("Prepared #{MOBILE_APP.fetch('name')} iOS #{version} (#{build_number})")
   end
 
-  desc "Build, sign, and upload Orca Mobile to App Store Connect / TestFlight"
+  desc "Build, sign, and upload Pegolotti ADE to App Store Connect / TestFlight"
   lane :build_and_upload do
     api_key = app_store_connect_api_key_from_env
 
     team_id = ENV.fetch("APPLE_TEAM_ID")
+    UI.user_error!("APPLE_TEAM_ID must be an Apple team identifier") unless team_id.match?(/\A[A-Z0-9]{10}\z/)
 
-    # Fetch/install an explicit API-key profile for manual archive/export.
-    get_provisioning_profile(
-      api_key: api_key,
-      app_identifier: BUNDLE_ID,
-      force: true,
-    )
-    # This fastlane exposes the chosen profile through SIGH_NAME, not SIGH_PROFILE_MAPPING.
-    profile_name = lane_context[SharedValues::SIGH_NAME]
+    profile_name = ENV.fetch("MOBILE_IOS_PROVISIONING_PROFILE_NAME", "").strip
+    if profile_name.empty?
+      get_provisioning_profile(
+        api_key: api_key,
+        app_identifier: BUNDLE_ID,
+        force: true,
+      )
+      profile_name = lane_context[SharedValues::SIGH_NAME]
+    end
 
     # Archive needs explicit manual signing/team/profile; omitting DEVELOPMENT_TEAM fails signing.
     build_app(
@@ -211,7 +210,7 @@ platform :ios do
       xcargs: "DEVELOPMENT_TEAM=#{team_id} " \
         "CODE_SIGN_STYLE=Manual " \
         "CODE_SIGN_IDENTITY='Apple Distribution' " \
-        "PROVISIONING_PROFILE_SPECIFIER='#{profile_name}'",
+        "PROVISIONING_PROFILE_SPECIFIER=#{Shellwords.escape(profile_name)}",
       export_options: {
         teamID: team_id,
         signingStyle: "manual",
@@ -220,7 +219,7 @@ platform :ios do
         },
       },
       output_directory: BUILD_OUTPUT_DIRECTORY,
-      output_name: "Orca.ipa",
+      output_name: "PegolottiADE.ipa",
       clean: true,
     )
 
@@ -242,6 +241,7 @@ platform :ios do
     api_key = app_store_connect_api_key_from_env
     app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
     UI.user_error!("Could not find App Store Connect app #{BUNDLE_ID}") unless app
+    UI.user_error!("Set PEGOLOTTI_TESTFLIGHT_GROUPS explicitly before external distribution") if TESTFLIGHT_GROUPS.empty?
 
     available_groups = app.get_beta_groups.map(&:name)
     missing_groups = TESTFLIGHT_GROUPS - available_groups
@@ -272,7 +272,7 @@ platform :ios do
     )
   end
 
-  desc "Build, upload, and distribute Orca Mobile to external TestFlight testers"
+  desc "Build, upload, and distribute Pegolotti ADE to configured TestFlight testers"
   lane :release do
     build_and_upload
 
@@ -280,6 +280,34 @@ platform :ios do
     distribute_testflight(
       version: current_mobile_version(config),
       build_number: config.fetch("expo").fetch("ios").fetch("buildNumber"),
+    )
+  end
+
+  desc "Submit a processed and validated Pegolotti ADE build for App Store review"
+  lane :submit_app_store_review do |options|
+    version = options[:version].to_s.strip
+    build_number = options[:build_number].to_s.strip
+    UI.user_error!("version and build_number are required") if version.empty? || build_number.empty?
+    metadata = File.expand_path(options.fetch(:metadata_path))
+    screenshots = File.expand_path(options.fetch(:screenshots_path))
+    UI.user_error!("Review metadata directory is missing") unless File.directory?(metadata)
+    UI.user_error!("Validated screenshots are missing") if Dir[File.join(screenshots, "**", "*.png")].empty?
+    UI.user_error!("Version differs from app.json") unless version == current_mobile_version(load_mobile_app_config)
+
+    upload_to_app_store(
+      api_key: app_store_connect_api_key_from_env,
+      app_identifier: BUNDLE_ID,
+      app_version: version,
+      build_number: build_number,
+      platform: "ios",
+      metadata_path: metadata,
+      screenshots_path: screenshots,
+      skip_binary_upload: true,
+      submit_for_review: true,
+      automatic_release: true,
+      run_precheck_before_submit: true,
+      precheck_include_in_app_purchases: false,
+      force: true,
     )
   end
 end
@@ -304,6 +332,7 @@ platform :android do
 
   desc "Download the universal APK Google Play signed for a version code and check its signer"
   lane :download_signed_apk do |options|
+    UI.user_error!("Configure this application's Play signing certificate first") if PLAY_APP_SIGNING_CERT_SHA256.empty?
     destination = options.fetch(:destination)
     attempts = 0
     begin
@@ -324,5 +353,26 @@ platform :android do
     end
     verify_play_signed_apk(destination)
     reject_play_license_check(destination)
+  end
+
+  desc "Promote an already-tested Google Play version to production"
+  lane :promote_production do |options|
+    version_code = Integer(options.fetch(:version_code))
+    expected_code = load_mobile_app_config.fetch("expo").fetch("android").fetch("versionCode")
+    UI.user_error!("Version code differs from app.json") unless version_code == expected_code
+    upload_to_play_store(
+      package_name: android_package,
+      json_key: ENV.fetch("ORCA_PLAY_JSON_KEY_PATH"),
+      track: "internal",
+      track_promote_to: "production",
+      version_code: version_code,
+      release_status: "completed",
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
   end
 end

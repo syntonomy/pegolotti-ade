@@ -24,9 +24,8 @@
     "aboutScreen": {
       "title": "About",
       "tagline": "Mobile companion for your restaurant",
-      "website": "Orca website",
-      "sourceCode": "Orca source code",
-      "socialProfile": "Orca on X",
+      "website": "Pegolotti ADE website",
+      "sourceCode": "Pegolotti ADE source code",
       "openLinkFailed": "Could not open the link. Try again."
     },
     "appUpdateSettingsRows": {
@@ -488,9 +487,10 @@
       "sending": "Sending…",
       "sent": "Diagnostics sent",
       "retrySending": "Retry sending",
-      "sendDiagnostics": "Send diagnostics to Orca",
+      "sendDiagnostics": "Send diagnostics to support",
       "noEvents": "No connection events yet. Events appear as the app dials this host.",
-      "noHosts": "No paired hosts."
+      "noHosts": "No paired hosts.",
+      "submissionUnavailable": "Online reports are unavailable. Contact Syntonomy support for help."
     },
     "mobileWebBundleProbeRow": {
       "fetchBundle": "Fetch mobile web bundle",
@@ -989,7 +989,7 @@
       "notificationsTitle": "Don’t miss when an agent needs you",
       "sessionViewDescription": "Choose whether supported agent sessions open in the terminal or Chat UI on this device. Press and hold a session tab to switch its view, or change the default any time in Settings → Chat UI.",
       "notificationsDescription": "Get a notification on this phone when an agent finishes or is waiting — even if you aren’t using the app.",
-      "notificationsDisclosure": "Delivered through Orca’s push service after your desktop has been idle for 3 minutes. Change this anytime in Settings.",
+      "notificationsDisclosure": "Notifications require a compatible push service configured on your paired computer. You can change this choice later in Settings.",
       "useChatUi": "Use Chat UI",
       "openInChatUi": "Open sessions in Chat UI",
       "keepTerminal": "Keep terminal",
@@ -1168,7 +1168,7 @@
       "dismissNotice": "Dismiss notice"
     },
     "jiraConnectPrompt": {
-      "updateDesktop": "Update Orca on this host",
+      "updateDesktop": "Update Pegolotti ADE on this host",
       "connectOnDesktop": "Connect Jira on your desktop",
       "credentialUnreadable": "Jira is saved but unreadable: {{credentialError}}",
       "connectHint": "Add your Jira site in Orca desktop under Settings → Integrations, then check again.",
@@ -1220,7 +1220,7 @@
       "terminalLabel": "{{title}} ({{id}})",
       "terminal": "Terminal",
       "newAgentSession": "New Agent Session",
-      "updateRequired": "Update Orca on this host",
+      "updateRequired": "Update Pegolotti ADE on this host",
       "statusUnreadable": "Could not read this host's status. Retrying…",
       "copyNotes": "Copy Notes",
       "sendUnsentNotes": "Send Unsent Notes",
@@ -1392,21 +1392,17 @@
       "where": "Where"
     },
     "protocolBlockScreen": {
-      "updateMobileTitle": "Update Orca Mobile",
-      "updateDesktopTitle": "Update Orca on this host",
+      "updateMobileTitle": "Update Pegolotti ADE",
+      "updateDesktopTitle": "Update Pegolotti ADE on this host",
       "refreshWorkspaceTitle": "Refresh the mobile workspace",
       "refreshWorkspaceBody": "The workspace cached for this host is older than the host expects. Reconnect to this host to download the current one.",
-      "mobileTooOldAppStore": "This host needs a newer Orca Mobile app. Update Orca Mobile from the App Store, then try this host again.",
-      "mobileTooOldGooglePlay": "This host needs a newer Orca Mobile app. Update Orca Mobile from Google Play, then try this host again.",
-      "mobileTooOldGitHubReleases": "This host needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again.",
-      "workspaceNeedsUpdateAppStore": "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from the App Store, then try this host again.",
-      "workspaceNeedsUpdateGooglePlay": "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from Google Play, then try this host again.",
-      "workspaceNeedsUpdateGitHubReleases": "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again.",
-      "desktopTooOldBody": "Orca on this host is too old for your current Orca Mobile app. Update Orca there, then try this host again.",
+      "mobileTooOldAppStore": "This host needs a newer Pegolotti ADE app. Update Pegolotti ADE from the App Store, then try this host again.",
+      "mobileTooOldGooglePlay": "This host needs a newer Pegolotti ADE app. Update Pegolotti ADE from Google Play, then try this host again.",
+      "workspaceNeedsUpdateAppStore": "This host's mobile workspace needs a newer Pegolotti ADE app. Update Pegolotti ADE from the App Store, then try this host again.",
+      "workspaceNeedsUpdateGooglePlay": "This host's mobile workspace needs a newer Pegolotti ADE app. Update Pegolotti ADE from Google Play, then try this host again.",
+      "desktopTooOldBody": "Pegolotti ADE on this host is too old for your current Pegolotti ADE app. Update Pegolotti ADE there, then try this host again.",
       "openAppStore": "Open App Store",
       "openGooglePlay": "Open Google Play",
-      "openGitHubReleases": "Open GitHub Releases",
-      "getVersion": "Get Orca {{version}}",
       "refreshRecoveryNote": "If this message stays, remove this host and pair it again.",
       "updateRecoveryNote": "Already updated? Go back to Hosts and refresh the connection. If this message stays, remove this host and pair it again.",
       "backToHosts": "Back to hosts"
@@ -2933,7 +2929,10 @@
       "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
       "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
       "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
-      "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent."
+      "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent.",
+      "aiSharingConsentRequired": "AI sharing needs your permission. Review the provider in the sharing panel before sending.",
+      "aiSharingDestinationUnresolved": "The AI provider could not be identified. Check the account and provider in the sharing panel.",
+      "aiSharingRevoked": "AI sharing permission changed or was withdrawn. Review the provider in the sharing panel."
     },
     "writeNotice": {
       "notDoneReadHistory": "This chat's history couldn't be loaded.",

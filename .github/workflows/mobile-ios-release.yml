@@ -1,4 +1,4 @@
-name: Mobile iOS Release
+name: Pegolotti Mobile iOS Release
 
 # Release iOS independently so App Store review cannot block Android.
 on:
@@ -20,14 +20,23 @@ on:
         description: 'Optional TestFlight external tester changelog'
         required: false
         type: string
+      distribute_external:
+        description: 'Submit the uploaded build for external TestFlight distribution'
+        required: false
+        default: false
+        type: boolean
+      testflight_groups:
+        description: 'External TestFlight groups, separated by commas; defaults to the repository variable PEGOLOTTI_TESTFLIGHT_GROUPS'
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   ios-build:
-    # Xcode 27.1's iOS SDK enables iPhone Duo resizing; Expo SDK 55 requires Swift 6 syntax.
-    if: github.repository == 'stablyai/orca'
+    # GitHub's hosted xcode-27 arm64 image includes Xcode 27.2.
+    if: github.repository == 'syntonomy/pegolotti-ade'
     runs-on: xcode-27
     # Archive + upload is ~30–40m when healthy; 90m leaves margin for setup.
     timeout-minutes: 90
@@ -51,8 +60,17 @@ jobs:
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          # iOS 27.1 SDK: iPhone Duo resizing and reserved (fold/camera) regions.
-          xcode-version: '27.1'
+          xcode-version: '27.2'
+
+      - name: Validate external distribution request
+        if: inputs.distribute_external
+        env:
+          PEGOLOTTI_TESTFLIGHT_GROUPS: ${{ inputs.testflight_groups || vars.PEGOLOTTI_TESTFLIGHT_GROUPS }}
+        run: |
+          if [[ -z "${PEGOLOTTI_TESTFLIGHT_GROUPS//[[:space:],]/}" ]]; then
+            echo '::error::External distribution requires at least one configured TestFlight group.'
+            exit 1
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -106,10 +124,10 @@ jobs:
           IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
         run: |
           set -euo pipefail
-          KEYCHAIN_PATH="$RUNNER_TEMP/orca-signing.keychain-db"
+          KEYCHAIN_PATH="$RUNNER_TEMP/pegolotti-signing.keychain-db"
           # Random per-run keychain password; never persisted.
           KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
-          CERT_PATH="$RUNNER_TEMP/orca-dist-cert.p12"
+          CERT_PATH="$RUNNER_TEMP/pegolotti-dist-cert.p12"
 
           echo "$IOS_DIST_CERT_P12" | base64 --decode > "$CERT_PATH"
 
@@ -142,12 +160,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: orca-mobile-ipa
-          path: mobile/build/*.ipa
+          name: pegolotti-mobile-ios-ipa
+          path: .build/pegolotti-mobile-release.noindex/ios/*.ipa
           if-no-files-found: ignore
 
   ios-distribute:
-    if: github.repository == 'stablyai/orca'
+    if: github.repository == 'syntonomy/pegolotti-ade' && inputs.distribute_external
     name: Distribute to external TestFlight testers
     needs: ios-build
     runs-on: ubuntu-latest
@@ -174,12 +192,13 @@ jobs:
           bundler-cache: true
           working-directory: mobile
 
-      - name: Wait for processing and distribute to peeps
+      - name: Wait for processing and distribute to configured groups
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
           TESTFLIGHT_CHANGELOG: ${{ github.event.inputs.testflight_changelog }}
+          PEGOLOTTI_TESTFLIGHT_GROUPS: ${{ inputs.testflight_groups || vars.PEGOLOTTI_TESTFLIGHT_GROUPS }}
           MOBILE_IOS_RELEASE_VERSION: ${{ needs.ios-build.outputs.release_version }}
           MOBILE_IOS_BUILD_NUMBER: ${{ needs.ios-build.outputs.build_number }}
           FASTLANE_SKIP_UPDATE_CHECK: '1'
@@ -188,6 +207,6 @@ jobs:
           if ! bundle exec fastlane ios distribute_testflight \
             version:"$MOBILE_IOS_RELEASE_VERSION" \
             build_number:"$MOBILE_IOS_BUILD_NUMBER"; then
-            echo "::error::TestFlight $MOBILE_IOS_RELEASE_VERSION ($MOBILE_IOS_BUILD_NUMBER) was uploaded but not distributed to peeps. If App Store Connect is still processing it, rerun only this failed job after the build becomes Ready; otherwise inspect the Fastlane error above."
+            echo "::error::TestFlight $MOBILE_IOS_RELEASE_VERSION ($MOBILE_IOS_BUILD_NUMBER) was uploaded but external distribution failed. If App Store Connect is still processing it, rerun only this failed job after the build becomes Ready; otherwise inspect the Fastlane error above."
             exit 1
           fi

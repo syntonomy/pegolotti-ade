@@ -931,7 +931,7 @@
       "unsentNotes_many": "{{count}} неотправленных заметок",
       "unsentNotes_one": "{{count}} неотправленная заметка",
       "unsentNotes_other": "{{count}} неотправленной заметки",
-      "updateRequired": "Обновите Orca на этом сервере"
+      "updateRequired": "Обновите Pegolotti ADE на этом сервере"
     },
     "diffReviewFileSummary": {
       "changed": "Изменён",
@@ -997,7 +997,7 @@
       "connectHint": "Добавьте сайт Jira в Orca на компьютере в разделе «Настройки → Интеграции», затем проверьте снова.",
       "connectOnDesktop": "Подключите Jira на компьютере",
       "credentialUnreadable": "Не удалось прочитать сохранённые данные Jira: {{credentialError}}",
-      "updateDesktop": "Обновите Orca на этом сервере"
+      "updateDesktop": "Обновите Pegolotti ADE на этом сервере"
     },
     "markdownBlocks": {
       "copyCode": "Копировать код",
@@ -1065,23 +1065,19 @@
     },
     "protocolBlockScreen": {
       "backToHosts": "Вернуться к серверам",
-      "desktopTooOldBody": "Версия Orca на этом сервере устарела и несовместима с текущей версией Orca Mobile. Обновите Orca на этом сервере, затем снова подключитесь к нему.",
-      "getVersion": "Скачать Orca {{version}}",
-      "mobileTooOldAppStore": "Для работы с Orca на этом сервере нужна более новая версия Orca Mobile. Обновите Orca Mobile через App Store, затем снова подключитесь к этому серверу.",
-      "mobileTooOldGooglePlay": "Для работы с Orca на этом сервере нужна более новая версия Orca Mobile. Обновите Orca Mobile через Google Play, затем снова подключитесь к этому серверу.",
-      "mobileTooOldGitHubReleases": "Для работы с Orca на этом сервере нужна более новая версия Orca Mobile. Обновите Orca Mobile через GitHub Releases, затем снова подключитесь к этому серверу.",
+      "desktopTooOldBody": "Версия Pegolotti ADE на этом сервере устарела и несовместима с текущей версией Pegolotti ADE. Обновите Pegolotti ADE на этом сервере, затем снова подключитесь к нему.",
+      "mobileTooOldAppStore": "Для работы с Pegolotti ADE на этом сервере нужна более новая версия Pegolotti ADE. Обновите Pegolotti ADE через App Store, затем снова подключитесь к этому серверу.",
+      "mobileTooOldGooglePlay": "Для работы с Pegolotti ADE на этом сервере нужна более новая версия Pegolotti ADE. Обновите Pegolotti ADE через Google Play, затем снова подключитесь к этому серверу.",
       "openAppStore": "Открыть App Store",
       "openGooglePlay": "Открыть Google Play",
-      "openGitHubReleases": "Открыть GitHub Releases",
       "refreshRecoveryNote": "Если сообщение не исчезнет, удалите этот сервер и выполните сопряжение заново.",
       "refreshWorkspaceBody": "Версия рабочего пространства этого сервера в кэше старее той, которую ожидает сервер. Подключитесь к этому серверу заново, чтобы загрузить актуальную версию.",
       "refreshWorkspaceTitle": "Обновите мобильное рабочее пространство",
-      "updateDesktopTitle": "Обновите Orca на этом сервере",
-      "updateMobileTitle": "Обновите Orca Mobile",
+      "updateDesktopTitle": "Обновите Pegolotti ADE на этом сервере",
+      "updateMobileTitle": "Обновите Pegolotti ADE",
       "updateRecoveryNote": "Уже обновили? Вернитесь в раздел «Серверы» и обновите подключение. Если сообщение не исчезнет, удалите этот сервер и выполните сопряжение заново.",
-      "workspaceNeedsUpdateAppStore": "Для мобильного рабочего пространства этого сервера нужна более новая версия Orca Mobile. Обновите Orca Mobile через App Store, затем снова подключитесь к этому серверу.",
-      "workspaceNeedsUpdateGooglePlay": "Для мобильного рабочего пространства этого сервера нужна более новая версия Orca Mobile. Обновите Orca Mobile через Google Play, затем снова подключитесь к этому серверу.",
-      "workspaceNeedsUpdateGitHubReleases": "Для мобильного рабочего пространства этого сервера нужна более новая версия Orca Mobile. Обновите Orca Mobile через GitHub Releases, затем снова подключитесь к этому серверу."
+      "workspaceNeedsUpdateAppStore": "Для мобильного рабочего пространства этого сервера нужна более новая версия Pegolotti ADE. Обновите Pegolotti ADE через App Store, затем снова подключитесь к этому серверу.",
+      "workspaceNeedsUpdateGooglePlay": "Для мобильного рабочего пространства этого сервера нужна более новая версия Pegolotti ADE. Обновите Pegolotti ADE через Google Play, затем снова подключитесь к этому серверу."
     },
     "richMarkdownEditor": {
       "imageUrl": "URL изображения",
@@ -1299,11 +1295,12 @@
       "privacyHint": "Отправляется отчёт ограниченного размера, из которого удалены конфиденциальные данные. Он содержит имя сервера, адрес подключения, версии, состояние соединения и события. Содержимое терминала и учётные данные никогда не отправляются.",
       "reconnecting": "повторное подключение",
       "retrySending": "Повторить отправку",
-      "sendDiagnostics": "Отправить диагностику в Orca",
+      "sendDiagnostics": "Отправить диагностику в поддержку",
       "sending": "Отправка…",
       "sent": "Диагностика отправлена",
       "stateWithAttempt": "{{state}} · попытка {{attempts}}",
-      "title": "Диагностика сети"
+      "title": "Диагностика сети",
+      "submissionUnavailable": "Отправка отчётов через интернет недоступна. Обратитесь за помощью в службу поддержки Syntonomy."
     },
     "mobileWebBundleProbeRow": {
       "assets": "Ресурсы",
@@ -1877,7 +1874,7 @@
       "keepTerminal": "Оставить терминал",
       "notNow": "Не сейчас",
       "notificationsDescription": "Получайте уведомления на этом телефоне, когда агент завершает работу или ждёт ваших действий, даже если вы не пользуетесь приложением.",
-      "notificationsDisclosure": "Уведомления доставляются через сервис push-уведомлений Orca после 3 минут бездействия на компьютере. Это можно в любой момент изменить в настройках.",
+      "notificationsDisclosure": "Для уведомлений нужна совместимая push-служба, настроенная на сопряжённом компьютере. Позже этот выбор можно изменить в настройках.",
       "notificationsTitle": "Узнавайте, когда агенту нужна ваша помощь",
       "openInChatUi": "Открывать сессии в интерфейсе чата",
       "openInTerminal": "Открывать сессии в терминале",
@@ -2394,7 +2391,10 @@
       "waitForBackgroundTasks": "Дождитесь завершения фоновых задач.",
       "waitForStart": "Дождитесь запуска агента.",
       "writeFailed": "Orca не смогла передать сообщение агенту, поэтому оно не отправлено.",
-      "pluginInputRequired": "{{agent}} остановился, потому что плагин «{{plugin}}» ожидает ввода на панели терминала. Отключите плагин для сеансов чата или запустите задачу в терминале {{agent}}."
+      "pluginInputRequired": "{{agent}} остановился, потому что плагин «{{plugin}}» ожидает ввода на панели терминала. Отключите плагин для сеансов чата или запустите задачу в терминале {{agent}}.",
+      "aiSharingConsentRequired": "AI sharing needs your permission. Review the provider in the sharing panel before sending.",
+      "aiSharingDestinationUnresolved": "The AI provider could not be identified. Check the account and provider in the sharing panel.",
+      "aiSharingRevoked": "AI sharing permission changed or was withdrawn. Review the provider in the sharing panel."
     },
     "fileReader": {
       "copyReviewNotes": "Копировать заметки по проверке",
@@ -2952,11 +2952,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "Не удалось открыть ссылку. Повторите попытку.",
-      "socialProfile": "Orca в X",
-      "sourceCode": "Исходный код Orca",
+      "sourceCode": "Исходный код Pegolotti ADE",
       "tagline": "IDE с открытым кодом и агентами: разработка в 100 раз быстрее",
       "title": "О приложении",
-      "website": "Сайт Orca"
+      "website": "Сайт Pegolotti ADE"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "Не удалось проверить",
