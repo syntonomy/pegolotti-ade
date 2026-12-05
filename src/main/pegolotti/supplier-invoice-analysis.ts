@@ -292,14 +292,21 @@ export class SupplierInvoiceAnalysisQueue {
         }
         // Operational failures leave the remaining originals queued for the next start or import.
       } finally {
-        if (saved) {
-          await this.storage.reconcileRestaurantPurchases(supplierId, 'invoice-analysis')
-          if (!signal.aborted) {
-            this.onSupplierChange?.(supplierId)
+        try {
+          if (saved && !signal.aborted) {
+            await this.storage.reconcileRestaurantPurchases(supplierId, 'invoice-analysis')
+            if (!signal.aborted) {
+              this.onSupplierChange?.(supplierId)
+            }
           }
+        } catch {
+          if (!signal.aborted) {
+            this.report?.({ code: 'operation-failed', operation: 'invoice-analysis', supplierId })
+          }
+        } finally {
+          this.currentSupplier = undefined
+          this.setActivity(null)
         }
-        this.currentSupplier = undefined
-        this.setActivity(null)
       }
     }
   }
