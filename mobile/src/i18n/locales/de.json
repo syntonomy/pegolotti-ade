@@ -1217,11 +1217,12 @@
       "privacyHint": "Sendet einen um sensible Daten bereinigten Bericht mit begrenzter Größe. Er enthält Host-Name, Endpunkt, Versionen, Verbindungsstatus und Ereignisse, niemals Terminalinhalte oder Zugangsdaten.",
       "reconnecting": "Verbindung wird wiederhergestellt",
       "retrySending": "Erneut senden",
-      "sendDiagnostics": "Diagnosedaten an Orca senden",
+      "sendDiagnostics": "Diagnose an den Support senden",
       "sending": "Wird gesendet…",
       "sent": "Diagnosedaten gesendet",
       "stateWithAttempt": "{{state}} · Versuch {{attempts}}",
-      "title": "Netzwerkdiagnose"
+      "title": "Netzwerkdiagnose",
+      "submissionUnavailable": "Online-Berichte sind nicht verfügbar. Wende dich an den Syntonomy-Support, um Hilfe zu erhalten."
     },
     "mobileWebBundleProbeRow": {
       "assets": "Ressourcen",
@@ -1791,7 +1792,7 @@
       "keepTerminal": "Terminal beibehalten",
       "notNow": "Jetzt nicht",
       "notificationsDescription": "Auf diesem Smartphone benachrichtigt werden, wenn ein Agent fertig ist oder wartet – auch wenn die App gerade nicht genutzt wird.",
-      "notificationsDisclosure": "Zustellung über den Push-Dienst von Orca, sobald der Computer 3 Minuten lang inaktiv ist. Jederzeit in den Einstellungen änderbar.",
+      "notificationsDisclosure": "Benachrichtigungen erfordern einen kompatiblen Push-Dienst, der auf dem gekoppelten Computer eingerichtet ist. Du kannst diese Auswahl später in den Einstellungen ändern.",
       "notificationsTitle": "Nicht verpassen, wenn ein Agent dich braucht",
       "openInChatUi": "Sitzungen in der Chat-Oberfläche öffnen",
       "openInTerminal": "Sitzungen im Terminal öffnen",
@@ -2811,11 +2812,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "Der Link konnte nicht geöffnet werden. Erneut versuchen.",
-      "socialProfile": "Orca auf X",
-      "sourceCode": "Orca-Quellcode",
+      "sourceCode": "Pegolotti ADE-Quellcode",
       "tagline": "Open-Source-Agenten-IDE für 100-mal produktivere Entwickler",
       "title": "Über Orca",
-      "website": "Orca-Website"
+      "website": "Pegolotti ADE-Website"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "Prüfung fehlgeschlagen",

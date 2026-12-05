@@ -1213,11 +1213,12 @@
       "privacyHint": "傳送經過敏感資訊遮蔽且有大小上限的報告，包含主機名稱、端點、版本、連線狀態與事件，絕不包含終端機內容或憑證。",
       "reconnecting": "重新連線中",
       "retrySending": "重新傳送",
-      "sendDiagnostics": "傳送診斷資訊至 Orca",
+      "sendDiagnostics": "傳送診斷資訊給支援團隊",
       "sending": "正在傳送…",
       "sent": "診斷資訊已傳送",
       "stateWithAttempt": "{{state}} · 第 {{attempts}} 次嘗試",
-      "title": "網路診斷"
+      "title": "網路診斷",
+      "submissionUnavailable": "目前無法在線上提交報告。如需協助，請聯絡 Syntonomy 支援團隊。"
     },
     "mobileWebBundleProbeRow": {
       "assets": "資源檔",
@@ -1784,7 +1785,7 @@
       "keepTerminal": "繼續使用終端機",
       "notNow": "暫時不要",
       "notificationsDescription": "即使未使用應用程式，代理程式完成工作或等待您回應時，此手機也會收到通知。",
-      "notificationsDisclosure": "電腦閒置 3 分鐘後，便會透過 Orca 推播服務傳送通知。您隨時可在「設定」中變更。",
+      "notificationsDisclosure": "通知需要在已配對的電腦上設定相容的推播服務。你可以稍後在設定中更改這個選擇。",
       "notificationsTitle": "代理程式需要您時，別錯過通知",
       "openInChatUi": "以聊天介面開啟工作階段",
       "openInTerminal": "在終端機中開啟工作階段",
@@ -2804,11 +2805,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "無法開啟連結，請再試一次。",
-      "socialProfile": "Orca 的 X 帳號",
-      "sourceCode": "Orca 原始碼",
+      "sourceCode": "Pegolotti ADE 原始碼",
       "tagline": "助開發者發揮 100 倍效率的開源代理程式 IDE",
       "title": "關於",
-      "website": "Orca 網站"
+      "website": "Pegolotti ADE 網站"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "無法檢查",

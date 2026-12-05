@@ -1372,11 +1372,12 @@
       "privacyHint": "Envia um relatório de tamanho limitado com dados sensíveis ocultados, incluindo nome do host, endereço de conexão, versões, estado da conexão e eventos — nunca o conteúdo do terminal ou credenciais.",
       "reconnecting": "reconectando",
       "retrySending": "Tentar enviar novamente",
-      "sendDiagnostics": "Enviar diagnóstico ao Orca",
+      "sendDiagnostics": "Enviar diagnósticos ao suporte",
       "sending": "Enviando…",
       "sent": "Diagnóstico enviado",
       "stateWithAttempt": "{{state}} · tentativa {{attempts}}",
-      "title": "Diagnóstico de rede"
+      "title": "Diagnóstico de rede",
+      "submissionUnavailable": "O envio de relatórios online está indisponível. Contacte o suporte da Syntonomy para obter ajuda."
     },
     "mobileWebBundleProbeRow": {
       "assets": "Recursos",
@@ -1986,7 +1987,7 @@
       "keepTerminal": "Manter terminal",
       "notNow": "Agora não",
       "notificationsDescription": "Receba uma notificação neste celular quando um agente terminar ou estiver aguardando — mesmo sem usar o app.",
-      "notificationsDisclosure": "Enviadas pelo serviço de notificações push do Orca após 3 minutos de inatividade do seu desktop. Altere isso a qualquer momento em Configurações.",
+      "notificationsDisclosure": "As notificações exigem um serviço push compatível configurado no computador emparelhado. Pode alterar esta escolha mais tarde nas Definições.",
       "notificationsTitle": "Saiba quando um agente precisar de você",
       "openInChatUi": "Abrir sessões na interface de chat",
       "openInTerminal": "Abrir sessões no terminal",
@@ -3281,11 +3282,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "Não foi possível abrir o link. Tente novamente.",
-      "socialProfile": "Orca no X",
-      "sourceCode": "Código-fonte do Orca",
+      "sourceCode": "Código-fonte do Pegolotti ADE",
       "tagline": "IDE de código aberto com agentes para quem cria 100x mais",
       "title": "Sobre",
-      "website": "Site do Orca"
+      "website": "Site do Pegolotti ADE"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "Falha ao verificar",

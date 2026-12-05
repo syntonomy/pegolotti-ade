@@ -1416,11 +1416,12 @@
       "privacyHint": "发送一份经过脱敏且大小受限的报告，包含主机名、端点、版本、连接状态和事件，绝不包含终端内容或凭据",
       "reconnecting": "重新连接中",
       "retrySending": "重试发送",
-      "sendDiagnostics": "向 Orca 发送诊断信息",
+      "sendDiagnostics": "向支持团队发送诊断信息",
       "sending": "正在发送…",
       "sent": "诊断信息已发送",
       "stateWithAttempt": "{{state}} · 第 {{attempts}} 次尝试",
-      "title": "网络诊断"
+      "title": "网络诊断",
+      "submissionUnavailable": "目前无法在线提交报告。如需帮助，请联系 Syntonomy 支持团队。"
     },
     "mobileWebBundleProbeRow": {
       "assets": "资源",
@@ -2034,7 +2035,7 @@
       "keepTerminal": "继续使用终端",
       "notNow": "暂不",
       "notificationsDescription": "智能体完成任务或等待响应时，即使未使用应用，此手机也会收到通知",
-      "notificationsDisclosure": "桌面空闲 3 分钟后，通过 Orca 的推送服务发送通知。可随时在“设置”中更改",
+      "notificationsDisclosure": "通知需要在已配对的电脑上配置兼容的推送服务。你可以稍后在设置中更改此选择。",
       "notificationsTitle": "智能体需要您时，及时收到提醒",
       "openInChatUi": "在聊天界面中打开会话",
       "openInTerminal": "在终端中打开会话",
@@ -3340,11 +3341,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "无法打开链接。请重试",
-      "socialProfile": "Orca 的 X 主页",
-      "sourceCode": "Orca 源代码",
+      "sourceCode": "Pegolotti ADE 源代码",
       "tagline": "助力开发者百倍提效的开源智能体 IDE",
       "title": "关于",
-      "website": "Orca 网站"
+      "website": "Pegolotti ADE 网站"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "检查失败",

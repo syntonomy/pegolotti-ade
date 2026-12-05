@@ -77,7 +77,7 @@ export function MobileOnboardingPage({
           <Text style={styles.disclosure}>
             {t(
               'onboarding.onboardingPage.notificationsDisclosure',
-              'Delivered through Orca’s push service after your desktop has been idle for 3 minutes. Change this anytime in Settings.'
+              'Notifications require a compatible push service configured on your paired computer. You can change this choice later in Settings.'
             )}
           </Text>
         ) : null}

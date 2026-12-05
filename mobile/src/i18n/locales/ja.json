@@ -1213,11 +1213,12 @@
       "privacyHint": "ホスト名、エンドポイント、バージョン、接続状態、イベントを含む、機密情報を伏せてサイズを制限したレポートを送信します。ターミナルの内容や認証情報は含まれません。",
       "reconnecting": "再接続中",
       "retrySending": "送信を再試行",
-      "sendDiagnostics": "診断情報を Orca に送信",
+      "sendDiagnostics": "診断情報をサポートに送信",
       "sending": "送信中…",
       "sent": "診断情報を送信しました",
       "stateWithAttempt": "{{state}} · 試行 {{attempts}} 回目",
-      "title": "ネットワーク診断"
+      "title": "ネットワーク診断",
+      "submissionUnavailable": "オンラインでのレポート送信は利用できません。サポートが必要な場合は、Syntonomyのサポートにお問い合わせください。"
     },
     "mobileWebBundleProbeRow": {
       "assets": "アセット",
@@ -1789,7 +1790,7 @@
       "keepTerminal": "ターミナルのままにする",
       "notNow": "後で",
       "notificationsDescription": "アプリを使用していないときでも、Agent の作業が完了したときや対応待ちになったときに、このスマートフォンに通知が届きます。",
-      "notificationsDisclosure": "デスクトップで3分間操作がないと、Orca のプッシュ通知サービスを通じて配信されます。「設定」でいつでも変更できます。",
+      "notificationsDisclosure": "通知を受け取るには、ペアリングしたコンピュータに対応するプッシュ通知サービスを設定する必要があります。この選択は後から設定で変更できます。",
       "notificationsTitle": "Agent からの呼びかけを見逃さない",
       "openInChatUi": "セッションをチャット UI で開く",
       "openInTerminal": "セッションをターミナルで開く",
@@ -2810,11 +2811,10 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "リンクを開けませんでした。再試行してください。",
-      "socialProfile": "Orca の X アカウント",
-      "sourceCode": "Orca のソースコード",
+      "sourceCode": "Pegolotti ADE のソースコード",
       "tagline": "100 倍の生産性を目指す開発者向けのオープンソース Agent IDE",
       "title": "Orca について",
-      "website": "Orca のウェブサイト"
+      "website": "Pegolotti ADE のウェブサイト"
     },
     "appUpdateSettingsRows": {
       "checkFailed": "確認できませんでした",
