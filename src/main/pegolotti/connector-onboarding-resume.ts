@@ -143,7 +143,14 @@ export async function resumePegolottiConnectorAfterLogin(
     if (currentPortalTool) {
       requireConnectorWorkerStarted(prior && db.getWorkerDispatch(prior.id)?.state)
       if (prior) {
-        await updateConnectorWorkerDiscovery(runtime, coordinator, task, prior.id, assertCurrent)
+        await updateConnectorWorkerDiscovery(
+          runtime,
+          coordinator,
+          task,
+          prior.id,
+          assertCurrent,
+          connectorDiscoveryInstructions(coordinator.connectorMode === 'native', true)
+        )
       }
       return
     }

@@ -5,6 +5,7 @@ import type { Session } from 'electron'
 
 export type MainHttpClient = {
   fetch(url: string, init?: RequestInit): Promise<Response>
+  fetchPublicGet?(url: string, init?: RequestInit): Promise<Response>
   proxySession(): Session | null
   partitionSession?(partition: string): Session
 }

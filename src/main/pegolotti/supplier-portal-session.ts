@@ -61,7 +61,6 @@ export class SupplierPortalSession {
     this.loginDestination = new SupplierLoginDestinationController(
       profileId,
       policy,
-      this.portal,
       this.lifetime.signal
     )
     if (!options?.passive || !supplierPortalBrowserConfigured(this.portal)) {

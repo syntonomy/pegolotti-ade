@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { runInNewContext } from 'node:vm'
-import type { BrowserWindow, Session } from 'electron'
+import type { BrowserWindow } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { SupplierLoginDestinationController } from './supplier-login-destination-controller'
 import {
@@ -80,8 +80,6 @@ it('opens the login anchor actually rendered by the commercial SPA before any cr
       name: 'Fournisseur fictif',
       readUrl: () => null
     },
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: observe never reads the constructor's Session; the HTTP selection path is not exercised.
-    {} as Session,
     new AbortController().signal
   )
   controller.observe(window)

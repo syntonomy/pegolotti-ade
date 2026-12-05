@@ -2,7 +2,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type * as OAuthAddresses from '../bots/tool-oauth/oauth-endpoint-address'
 import {
   discoverPublicSupplierPortal,
-  probePublicSupplierDestination
+  probePublicSupplierDestination,
+  readPublicSupplierPortalPage
 } from './connector-public-portal-discovery'
 
 const { network } = vi.hoisted(
@@ -43,6 +44,34 @@ beforeEach(() => {
   network.destinations = []
   network.credentialModes = []
   network.privateHost = ''
+})
+
+it('keeps login resolution within its approved origin before following a redirect', async () => {
+  network.replies.set(
+    'https://orders.example.com/shop',
+    new Response('', {
+      status: 302,
+      headers: {
+        location: 'https://identity.example.net/authorize?state=synthetic',
+        'set-cookie': 'FICTITIOUS-PREFLIGHT=rotated; Secure'
+      }
+    })
+  )
+  let rejected: string | undefined
+  await expect(
+    readPublicSupplierPortalPage('https://orders.example.com/shop', {
+      isCurrent: () => true,
+      allowDestination: (address) => {
+        if (new URL(address).origin === 'https://orders.example.com') {
+          return true
+        }
+        rejected = address
+        return false
+      }
+    })
+  ).rejects.toMatchObject({ reason: 'read-unavailable' })
+  expect(rejected).toBe('https://identity.example.net/authorize?state=synthetic')
+  expect(network.destinations).toEqual(['https://orders.example.com/shop'])
 })
 
 it('discovers the commercial redirect without replaying transient authentication or browser credentials', async () => {

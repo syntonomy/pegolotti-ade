@@ -3,9 +3,11 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { WORKER_DONE_DELIVERY_GUIDANCE } from '../runtime/orchestration/workers/launch/worker-dispatch-preamble'
 import {
   startPegolottiMaintenanceWorker,
+  readPegolottiMaintenanceWorker,
   type PegolottiIncidentTaskReference,
   type PegolottiMaintenanceCoordinator
 } from './incident-orchestration'
+import { recoverConnectorWorkerPreparation } from './connector-worker-recovery'
 
 export const CONNECTOR_PORTAL_TOOL_NAME = 'observer_portail_fournisseur'
 export const CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS = [
@@ -60,6 +62,25 @@ export async function startConnectorTask(
     return { task, agent: 'waiting' }
   }
   try {
+    const prior = readPegolottiMaintenanceWorker(runtime, task)
+    if (
+      coordinator.connectorMode === 'native' &&
+      task.status === 'dispatched' &&
+      prior?.workerState === 'ready'
+    ) {
+      await recoverConnectorWorkerPreparation(
+        runtime,
+        coordinator,
+        task.taskId,
+        prior.dispatchId,
+        connectorDiscoveryInstructions(true),
+        () => {
+          if (!isCurrent()) {
+            throw new Error('Le profil a changé pendant la reprise.')
+          }
+        }
+      )
+    }
     const started = await startPegolottiMaintenanceWorker(runtime, coordinator, task, build, () => {
       if (!isCurrent()) {
         throw new Error('Le profil a changé pendant la demande.')

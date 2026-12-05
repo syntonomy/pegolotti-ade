@@ -2,11 +2,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { connectorDiscoveryInstructions } from './connector-onboarding-worker'
 import {
   requireMaintenanceChat,
   type PegolottiMaintenanceCoordinator
-} from './incident-orchestration'
+} from './maintenance-coordinator'
 
 const discoveryMessageReceipt = z.object({
   message: z.object({ to_handle: z.string(), run_id: z.string() })
@@ -17,7 +16,10 @@ export async function updateConnectorWorkerDiscovery(
   coordinator: PegolottiMaintenanceCoordinator,
   task: { id: string; spec: string },
   dispatchId: string,
-  assertCurrent: () => void
+  assertCurrent: () => void,
+  instructions: string,
+  phase: 'preparation' | 'authenticated' = 'authenticated',
+  resumeKey = ''
 ): Promise<void> {
   const caller = await requireMaintenanceChat(runtime, coordinator)
   const [{ RpcDispatcher }, { ORCHESTRATION_SEND_METHODS }] = await Promise.all([
@@ -25,13 +27,14 @@ export async function updateConnectorWorkerDiscovery(
     import('../runtime/rpc/methods/orchestration/messaging/send-methods')
   ])
   const db = runtime.getOrchestrationDb()
-  const instructions = connectorDiscoveryInstructions(coordinator.connectorMode === 'native', true)
   const assertDispatch = () => {
     assertCurrent()
     const current = db.getDispatchContext(task.id)
     if (
       current?.id !== dispatchId ||
       current.run_id !== coordinator.runId ||
+      current.creator_orca_session_id !== caller.sessionId ||
+      current.creator_dispatch_id ||
       current.status !== 'dispatched' ||
       current.capability_revoked_at ||
       db.getTask(task.id, coordinator.runId)?.status !== 'dispatched' ||
@@ -42,6 +45,8 @@ export async function updateConnectorWorkerDiscovery(
   }
   const revision = createHash('sha256')
     .update(instructions)
+    .update(phase)
+    .update(resumeKey)
     .update(portalResumeKey)
     .digest('hex')
     .slice(0, 12)
@@ -62,7 +67,11 @@ export async function updateConnectorWorkerDiscovery(
         to: `dispatch:${dispatchId}`,
         type: 'status',
         subject: 'Reprendre la recherche du catalogue',
-        body: `La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.\n\n${instructions}`
+        body: `${
+          phase === 'authenticated'
+            ? 'La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.'
+            : 'Reprends la préparation de cette demande fournisseur dans son espace de travail existant. Vérifie les destinations publiques puis ouvre le parcours de connexion officiel si nécessaire ; aucune connexion au compte n’est encore établie par cette reprise.'
+        }\n\n${instructions}`
       }
     },
     {
