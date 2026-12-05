@@ -209,13 +209,21 @@ try {
     /page|onglet/
   )
   await popup.evaluate(() => document.fonts.ready)
-  await popup.screenshot({ path: resultFile, animations: 'disabled' })
+  const settlePopupPaint = () =>
+    popup.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    )
   await popup.emulateMedia({ colorScheme: 'dark' })
+  // Prime Chromium's headless compositor before exporting the captures.
+  await popup.screenshot({ animations: 'disabled' })
+  await settlePopupPaint()
   await popup.screenshot({
     path: join(directory, 'extension-connected-dark.png'),
     animations: 'disabled'
   })
   await popup.emulateMedia({ colorScheme: 'light' })
+  await settlePopupPaint()
+  await popup.screenshot({ path: resultFile, animations: 'disabled' })
   await popup.getByRole('button', { name: 'Mettre en pause', exact: true }).click()
   await expect(popup.getByRole('status')).toHaveText('En pause')
   await expect.poll(() => bridge.status().connected).toBe(false)

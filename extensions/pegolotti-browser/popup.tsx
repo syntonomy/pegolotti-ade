@@ -126,7 +126,7 @@ function Popup() {
             />
           </label>
           <p className="text-xs text-muted-foreground">
-            Dans ADE, ouvrez Réglages → Navigateur fournisseur et copiez le code.
+            Dans ADE, ouvrez Connexions → Navigateur fournisseur et copiez le code.
           </p>
           <Button type="submit" disabled={busy || !code.trim()} className="w-full">
             Connecter Chrome
