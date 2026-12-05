@@ -2,6 +2,11 @@ import { useMemo } from 'react'
 import * as z from 'zod'
 import { usePageBridgeClient } from '../../../transport/connection/client-context.web'
 import {
+  aiContentReportResultSchema,
+  type AiContentReportResult
+} from '../../../ai-report/ai-report-result'
+import type { pegolottiAiReportSchema } from '../../../../../src/shared/pegolotti-ai-report'
+import {
   mediaNameResultSchema,
   mediaPickResultSchema,
   mediaReadResultSchema,
@@ -41,6 +46,10 @@ import {
 
 // Use ordinary request frames/caps, served only on-device. Refuse ungranted verbs before posting and parse results because the installed shell can differ from this page build.
 export type NativeVerbs = {
+  canSubmitAiReport: boolean
+  submitAiReport: (
+    report: z.infer<typeof pegolottiAiReportSchema>
+  ) => Promise<AiContentReportResult>
   granted: boolean
   // Check clipboard grants per verb; a read-only route must not appear unable to read because the combined read/write flag is false.
   canWriteClipboardText: boolean
@@ -164,6 +173,9 @@ export function useNativeVerbs(): NativeVerbs {
     const canWriteClipboardText = has('native.clipboard.write')
     const canReadClipboardText = has('native.clipboard.read')
     return {
+      canSubmitAiReport: has('native.aireport.submit'),
+      submitAiReport: (report) =>
+        call('native.aireport.submit', report, aiContentReportResultSchema),
       granted: canWriteClipboardText && canReadClipboardText,
       canWriteClipboardText,
       canReadClipboardText,

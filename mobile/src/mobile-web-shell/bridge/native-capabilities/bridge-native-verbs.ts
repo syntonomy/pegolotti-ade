@@ -22,6 +22,8 @@ import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './br
 import { BRIDGE_STORE_VERB, storeParamsSchema, storeResultSchema } from './bridge-store-verb'
 import { PAGE_STORAGE_MAX_KEY_CHARS } from '../../page-storage/page-storage-keys'
 import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../../files/media/mobile-file-media'
+import { pegolottiAiReportSchema } from '../../../../../src/shared/pegolotti-ai-report'
+import { aiContentReportResultSchema } from '../../../ai-report/ai-report-result'
 
 // Fence native-prefixed requests on-device; desktop allowlist refusal alone would hide leaked forwarding and depend on desktop version.
 // Native replies use existing frames/in-flight caps without runtime _meta; adding a verb needs a table row and handler, never a new frame kind.
@@ -42,7 +44,8 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.image.act',
   BRIDGE_SPEECH_VERB,
   BRIDGE_STORE_VERB,
-  'native.a11y.announce'
+  'native.a11y.announce',
+  'native.aireport.submit'
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
@@ -100,6 +103,10 @@ export const a11yAnnounceParamsSchema = z.strictObject({ message: z.string().min
 export const a11yAnnounceResultSchema = z.strictObject({ announced: z.boolean() })
 
 export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNativeVerbSpec>> = {
+  'native.aireport.submit': {
+    params: pegolottiAiReportSchema,
+    result: aiContentReportResultSchema
+  },
   'native.clipboard.write': {
     params: clipboardWriteParamsSchema,
     result: clipboardWriteResultSchema

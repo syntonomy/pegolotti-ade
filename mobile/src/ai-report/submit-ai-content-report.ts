@@ -1,6 +1,9 @@
 import * as z from 'zod'
 import { pegolottiAiReportSchema } from '../../../src/shared/pegolotti-ai-report'
 import { pegolottiAiReportEndpoint } from './ai-report-endpoint'
+import type { AiContentReportResult } from './ai-report-result'
+
+export type { AiContentReportResult } from './ai-report-result'
 
 const receiptSchema = z.strictObject({ receiptId: z.uuid() })
 
@@ -9,10 +12,6 @@ export type AiContentReportInput = {
   includeExcerpt: boolean
   excerpt: string
 }
-
-export type AiContentReportResult =
-  | { ok: true; receiptId: string }
-  | { ok: false; reason: 'invalid' | 'rate_limited' | 'unavailable' | 'unconfirmed' }
 
 export async function submitAiContentReport(
   input: AiContentReportInput,

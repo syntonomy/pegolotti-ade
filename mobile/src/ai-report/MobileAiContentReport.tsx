@@ -8,11 +8,13 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { colors, feedback, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { submitAiContentReport, type AiContentReportResult } from './submit-ai-content-report'
+import type { AiContentReportResult } from './ai-report-result'
+import { useAiContentReport } from '../platform/ai-report/use-ai-content-report'
 
 export function MobileAiContentReport({ onClose }: { onClose: () => void }) {
   useMobileColorScheme()
   const t = useMobileTranslation()
+  const submitAiContentReport = useAiContentReport()
   const [description, setDescription] = useState('')
   const [excerpt, setExcerpt] = useState('')
   const [includeExcerpt, setIncludeExcerpt] = useState(false)

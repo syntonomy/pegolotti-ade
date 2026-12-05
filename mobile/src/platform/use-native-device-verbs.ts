@@ -13,6 +13,7 @@ import { serveNativeClipboardVerb } from './clipboard/native-clipboard'
 import { serveNativeAnnounceVerb } from './accessibility/native-accessibility-announce'
 import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
+import { createNativeAiContentReportServer } from './ai-report/native-ai-content-report'
 
 export type NativeDeviceVerb = Exclude<
   BridgeNativeVerb,
@@ -33,8 +34,13 @@ export function useNativeDeviceVerbs(
   useEffect(() => () => audio.dispose(), [audio])
   const speech = useMemo(() => createNativeSpeechServer(nativeSpeechDeviceEngine), [sessionId])
   useEffect(() => () => speech.dispose(), [speech])
+  const aiReports = useMemo(() => createNativeAiContentReportServer(), [sessionId])
+  useEffect(() => () => aiReports.dispose(), [aiReports])
   return useMemo(
     () => (verb, params) => {
+      if (verb === 'native.aireport.submit') {
+        return aiReports.serve(params)
+      }
       if (verb === 'native.clipboard.write' || verb === 'native.clipboard.read') {
         return serveNativeClipboardVerb(verb, params)
       }
@@ -57,6 +63,6 @@ export function useNativeDeviceVerbs(
       }
       return verb.startsWith('native.audio.') ? audio.serve(verb, params) : serveMedia(verb, params)
     },
-    [audio, serveMedia, speech]
+    [aiReports, audio, serveMedia, speech]
   )
 }

@@ -110,6 +110,7 @@ export const MOBILE_WEB_PAGE_ROUTES = [
       'native.image.act',
       'native.speech.act',
       'native.a11y.announce',
+      'native.aireport.submit',
       'terminalKeyRail',
       DEVICE_STORE_GRANT
     ]
