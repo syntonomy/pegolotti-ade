@@ -30,7 +30,7 @@ export function prepareSupplierPreviewPage({
   onClosed: () => void
 }): {
   policy: SupplierPreviewRequestPolicy
-  open: () => Promise<{ contents: WebContents; close: () => void }>
+  open: (beforeOpen?: () => Promise<void>) => Promise<{ contents: WebContents; close: () => void }>
 } {
   const contents = window.webContents
   const identity = options.enableScripts ? options.identity : undefined
@@ -73,7 +73,7 @@ export function prepareSupplierPreviewPage({
   signal?.addEventListener('abort', close, { once: true })
   return {
     policy,
-    open: async () => {
+    open: async (beforeOpen) => {
       try {
         if (options.enableScripts) {
           // The debugger attaches to the native renderer before the portal opens.
@@ -89,6 +89,8 @@ export function prepareSupplierPreviewPage({
           }
           documentUrl = url
         }
+        signal?.throwIfAborted()
+        await beforeOpen?.()
         signal?.throwIfAborted()
         await loadSupplierPreviewDocument(window, url, supplierName, options)
         signal?.throwIfAborted()

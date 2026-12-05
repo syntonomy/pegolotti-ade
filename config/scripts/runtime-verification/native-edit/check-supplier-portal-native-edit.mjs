@@ -33,6 +33,11 @@ const report = {
 }
 const require = createRequire(import.meta.url)
 let application
+let phase = 'fixture-build'
+const capturePhase = (name, operation, timeoutMs) => {
+  phase = name
+  return awaitPublicationCapturePhase(name, operation, timeoutMs)
+}
 
 try {
   await build({
@@ -44,6 +49,7 @@ try {
     external: ['electron']
   })
   await writeFile(resolve(scratch, 'package.json'), '{"type":"commonjs"}\n')
+  phase = 'database-worker-build'
   await build({
     entryPoints: [
       resolve(repo, 'src/main/pegolotti/database-worker/pegolotti-database-worker-entry.ts')
@@ -55,6 +61,7 @@ try {
   })
   const environment = { ...process.env }
   delete environment.ELECTRON_RUN_AS_NODE
+  phase = 'application-launch'
   application = await electron.launch({
     executablePath: require('electron'),
     args: [bundle, `--user-data-dir=${resolve(scratch, 'profile.noindex')}`],
@@ -62,20 +69,22 @@ try {
     cwd: repo,
     timeout: 30000
   })
-  await awaitPublicationCapturePhase('fixture-ready', () =>
+  await capturePhase('fixture-ready', () =>
     application.evaluate(async () => {
       await globalThis.supplierPortalNativeEditFixture.assertReady()
     })
   )
+  phase = 'window-ready'
   const page = await application.firstWindow({ timeout: 30000 })
   page.setDefaultTimeout(10000)
   for (const [field, value] of [
     ['email', 'restaurant.fixture@example.invalid'],
     ['password', 'FICTITIOUS-NON-SECRET-PASTE']
   ]) {
+    phase = `native-paste-${field}`
     await page.locator(`#${field}`).focus()
-    await awaitPublicationCapturePhase(
-      'native-paste',
+    await capturePhase(
+      phase,
       () =>
         application.evaluate(({ clipboard }, text) => {
           globalThis.supplierPortalNativeEditFixture.assertHidden()
@@ -92,7 +101,7 @@ try {
     assert.equal(await page.locator(`#${field}`).inputValue(), value)
     report[field === 'email' ? 'emailPasted' : 'passwordPasted'] = true
   }
-  report.renderedObservationVerified = await awaitPublicationCapturePhase(
+  report.renderedObservationVerified = await capturePhase(
     'rendered-observation',
     () =>
       application.evaluate(async () =>
@@ -100,7 +109,7 @@ try {
       ),
     60000
   )
-  report.renderedNetworkVerified = await awaitPublicationCapturePhase(
+  report.renderedNetworkVerified = await capturePhase(
     'rendered-network',
     () =>
       application.evaluate(async () =>
@@ -108,7 +117,7 @@ try {
       ),
     60000
   )
-  report.publicCookieTransportVerified = await awaitPublicationCapturePhase(
+  report.publicCookieTransportVerified = await capturePhase(
     'public-cookie-transport',
     () =>
       application.evaluate(async () =>
@@ -116,7 +125,7 @@ try {
       ),
     30000
   )
-  report.publicLoginSelectionVerified = await awaitPublicationCapturePhase(
+  report.publicLoginSelectionVerified = await capturePhase(
     'public-login-selection',
     () =>
       application.evaluate(async () =>
@@ -125,12 +134,14 @@ try {
     60000
   )
 } catch (error) {
+  report.failurePhase = phase
   report.failure = error instanceof Error ? error.message : String(error)
+  report.failureStack = error instanceof Error ? error.stack : undefined
   process.exitCode = 1
 } finally {
   if (application) {
     try {
-      await awaitPublicationCapturePhase(
+      await capturePhase(
         'clipboard-cleanup',
         () =>
           application.evaluate(({ clipboard }) => {
@@ -140,14 +151,19 @@ try {
         10000
       )
     } catch (error) {
+      report.cleanupFailurePhase = phase
       report.cleanupFailure = error instanceof Error ? error.message : String(error)
+      report.cleanupFailureStack = error instanceof Error ? error.stack : undefined
       process.exitCode = 1
     } finally {
       try {
+        phase = 'application-close'
         await closePublicationApplication(application)
         report.closedNormally = true
       } catch (error) {
+        report.closeFailurePhase = phase
         report.closeFailure = error instanceof Error ? error.message : String(error)
+        report.closeFailureStack = error instanceof Error ? error.stack : undefined
         process.exitCode = 1
       }
     }
