@@ -1,6 +1,7 @@
 import { Readable, Writable } from 'node:stream'
 import { net, type Session } from 'electron'
 import { getElectronProxyCredentialsForChallenge } from '../network/electron-proxy-credentials'
+import { exposeElectronManualRedirect } from './electron-manual-redirect-fetch'
 
 const NULL_BODY_STATUSES = [101, 204, 205, 304]
 
@@ -48,6 +49,12 @@ export function fetchWithProxyLogin(request: Request, proxySession: Session): Pr
       redirect: request.redirect
     })
     let aborted = false
+    if (request.redirect === 'manual') {
+      exposeElectronManualRedirect(native, resolve, (error) => {
+        native.abort()
+        reject(error)
+      })
+    }
     signal.addEventListener(
       'abort',
       () => {

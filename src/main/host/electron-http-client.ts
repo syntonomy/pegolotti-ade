@@ -4,6 +4,7 @@ import { hasElectronProxyCredentialsForSession } from '../network/electron-proxy
 import { getProxySessionApplicationReadiness } from '../network/proxy-settings'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { fetchWithProxyLogin } from './electron-proxy-login-fetch'
+import { fetchWithElectronManualRedirects } from './electron-manual-redirect-fetch'
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -37,9 +38,32 @@ async function fetchFromDefaultSession(url: string, init?: RequestInit): Promise
   return net.fetch(url, init)
 }
 
+async function fetchPublicGet(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers()
+  const accept = new Headers(init.headers).get('accept')
+  if (accept) {
+    headers.set('Accept', accept)
+  }
+  const options = {
+    signal: init.signal,
+    headers,
+    method: 'GET',
+    credentials: 'omit',
+    redirect: 'manual'
+  } satisfies RequestInit
+  if (
+    isHttpUrl(url) &&
+    (await hasConfiguredProxyCredentials(session.defaultSession, init.signal ?? undefined))
+  ) {
+    return fetchWithProxyLogin(new Request(url, options), session.defaultSession)
+  }
+  return fetchWithElectronManualRedirects(url, options)
+}
+
 /** Chromium honors session/proxy state; read defaultSession per call because it throws before app readiness. */
 export const electronHttpClient: MainHttpClient = {
   fetch: fetchFromDefaultSession,
+  fetchPublicGet,
   proxySession: () => session.defaultSession,
   partitionSession: (partition) => session.fromPartition(partition)
 }

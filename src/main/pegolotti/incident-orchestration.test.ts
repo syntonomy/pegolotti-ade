@@ -145,7 +145,7 @@ describe('Pegolotti incident tasks in native orchestration', () => {
     })
   })
 
-  it('queues a connector request once per portal and keeps it ready until source is verified', async () => {
+  it('keeps the same prepared connector request queued for public discovery', async () => {
     const coordinator = await provisionPegolottiMaintenanceCoordinator(runtime, chat)
     const ask = (portal: string) =>
       requestPegolottiConnector(
@@ -153,7 +153,10 @@ describe('Pegolotti incident tasks in native orchestration', () => {
         coordinator,
         { name: 'Mon fournisseur', portal },
         '1.4.265',
-        () => true
+        () => true,
+        undefined,
+        undefined,
+        { waitForPortal: true }
       )
 
     await expect(ask('https://localhost')).rejects.toThrow()

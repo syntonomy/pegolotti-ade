@@ -15,7 +15,11 @@ import {
   type SupplierCommercialResolution
 } from './supplier-login-commercial-destination'
 
-type PublicDiscoveryScope = { signal?: AbortSignal; isCurrent: () => boolean }
+type PublicDiscoveryScope = {
+  signal?: AbortSignal
+  isCurrent: () => boolean
+  allowDestination?: (address: string) => boolean
+}
 
 function observedCanonicalDestination(
   page: SupplierCommercialPage,
@@ -85,6 +89,9 @@ export async function readPublicSupplierPortalPage(
       ) {
         throw new Error('La redirection publique du fournisseur est invalide.')
       }
+      if (scope.allowDestination && !scope.allowDestination(target.href)) {
+        throw new SupplierCommercialReadError('read-unavailable')
+      }
       if (
         redirectSite &&
         getDomain(target.hostname, { allowPrivateDomains: true }) !== redirectSite
@@ -99,7 +106,9 @@ export async function readPublicSupplierPortalPage(
         // Authentication parameters are observed, never replayed by public discovery.
         return new Response('', { headers: { 'content-type': 'text/html' } })
       }
-      const response = await getMainHttpClient().fetch(target.href, {
+      const client = getMainHttpClient()
+      const fetchPublicGet = client.fetchPublicGet?.bind(client) ?? client.fetch.bind(client)
+      const response = await fetchPublicGet(target.href, {
         method: 'GET',
         credentials: 'omit',
         redirect: 'manual',

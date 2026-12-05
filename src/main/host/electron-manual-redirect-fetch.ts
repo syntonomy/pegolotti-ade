@@ -3,6 +3,25 @@ import { net, type ClientRequest } from 'electron'
 
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304])
 
+export function exposeElectronManualRedirect(
+  request: ClientRequest,
+  resolve: (response: Response) => void,
+  fail: (error: unknown) => void
+): void {
+  request.on('redirect', (statusCode, _method, redirectUrl, responseHeaders) => {
+    try {
+      const headers = new Headers({ location: redirectUrl })
+      for (const [key, values] of Object.entries(responseHeaders)) {
+        headers.set(key, values.join(', '))
+      }
+      resolve(new Response(null, { headers, status: statusCode }))
+      request.abort()
+    } catch (error) {
+      fail(error)
+    }
+  })
+}
+
 function webBody(response: Readable, request: ClientRequest): ReadableStream<Uint8Array> {
   const chunks: AsyncIterator<Uint8Array> = response[Symbol.asyncIterator]()
   return new ReadableStream<Uint8Array>({
@@ -38,18 +57,7 @@ export function fetchWithElectronManualRedirects(
       reject(error)
     }
     signal?.addEventListener('abort', () => fail(signal.reason), { once: true })
-    request.on('redirect', (statusCode, _method, redirectUrl, responseHeaders) => {
-      try {
-        const headers = new Headers({ location: redirectUrl })
-        for (const [key, values] of Object.entries(responseHeaders)) {
-          headers.set(key, values.join(', '))
-        }
-        resolve(new Response(null, { headers, status: statusCode }))
-        request.abort()
-      } catch (error) {
-        fail(error)
-      }
-    })
+    exposeElectronManualRedirect(request, resolve, fail)
     request.on('response', (response) => {
       if (!(response instanceof Readable)) {
         fail(new TypeError('Electron response is not a readable stream'))
@@ -75,6 +83,10 @@ export function fetchWithElectronManualRedirects(
       }
     })
     request.on('error', reject)
+    const accept = new Headers(init.headers).get('accept')
+    if (accept) {
+      request.setHeader('Accept', accept)
+    }
     request.end()
   })
 }

@@ -1,4 +1,4 @@
-import type { BrowserWindow, Session } from 'electron'
+import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
@@ -6,7 +6,7 @@ import { SupplierLoginIdentity } from './supplier-login-identity'
 import type { SupplierPortalLogin, SupplierPortalPolicy } from './supplier-portal-browser-policy'
 import { SupplierLoginDestinationStore } from './database-worker/supplier-login-destination-client'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
-import { requestSupplierPortal } from './supplier-portal-http-request'
+import { readPublicSupplierPortalPage } from './connector-public-portal-discovery'
 import { supplierLoginDestinationPath } from './supplier-login-destination-address'
 import {
   resolveSupplierLoginDestination,
@@ -29,7 +29,6 @@ export class SupplierLoginDestinationController {
   constructor(
     profileId: string,
     private readonly policy: SupplierPortalPolicy,
-    private readonly portal: Session,
     private readonly lifetime: AbortSignal
   ) {
     this.root = join(getOrcaProfileDirectory(profileId), 'pegolotti-ade')
@@ -135,34 +134,17 @@ export class SupplierLoginDestinationController {
         if (!path) {
           throw new Error('La destination de connexion ne peut pas être consultée.')
         }
-        const response = await requestSupplierPortal(
-          {
-            session: this.portal,
-            name: this.policy.name,
-            readUrl: (value) => {
-              if (supplierLoginDestinationPath(value, this.policy.origin)) {
-                return new URL(value, this.policy.origin)
-              }
-              onRejectedRedirect?.(value)
-              return null
-            },
-            lifetime: signal
-          },
-          new URL(path, this.policy.origin)
-        )
-        if (
-          !response.ok ||
-          !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(
-            response.headers.get('content-type') ?? ''
-          )
-        ) {
-          throw new Error('La page de connexion ne fournit pas de document HTML.')
-        }
-        const bytes = await response.arrayBuffer()
-        if (bytes.byteLength > 1024 * 1024) {
-          throw new Error('La page de connexion dépasse la taille autorisée.')
-        }
-        return { url: response.url, html: new TextDecoder().decode(bytes) }
+        return readPublicSupplierPortalPage(new URL(path, this.policy.origin).href, {
+          signal,
+          isCurrent: () => !this.lifetime.aborted,
+          allowDestination: (value) => {
+            if (supplierLoginDestinationPath(value, this.policy.origin)) {
+              return true
+            }
+            onRejectedRedirect?.(value)
+            return false
+          }
+        })
       }
     })
     this.lifetime.throwIfAborted()
