@@ -1,93 +1,115 @@
 # Hôte isolé pour la revue mobile
 
-Cette recette prépare un hôte à construire et à qualifier ; elle ne fournit aucun déploiement. Les paquets Linux Codex 0.173.0 sont épinglés par SHA-256 dans le Dockerfile.
+Cette recette construit le bureau Linux complet avec un profil fictif distinct. Elle ne constitue pas un accès reviewers déjà qualifié. Codex 0.173.0 est épinglé par SHA-256 dans le Dockerfile.
 
-## Choix de runtime vérifié dans la source
+## Runtime et validations réellement effectuées
 
-`ORCA_SERVE_RUNTIME=electron` force bien Electron pour la commande `serve`. Cependant, **le mode serve Electron exclut lui aussi les fonctions Pegolotti** : `src/main/index.ts:221` saute les IPC/outils et `:235` le démarrage des assistants ; `startup/runtime-startup/main-process-runtime-service.ts:170` saute les outils métier. Le choix correct pour cette recette est donc le **bureau Electron normal, sans `serve` ni `--serve`**, intégralement dans un Xvfb privé et une session D-Bus du conteneur.
+Lancer **Electron normal, sans `serve` ni `--serve`**, sous Xvfb privé et D-Bus. Le mode serve Electron saute les IPC et le démarrage des assistants Pegolotti. `ORCA_BACKGROUND_LAUNCH=1` et `ORCA_E2E_HEADLESS=1` conservent les fenêtres cachées. Aucun affichage du Mac, VNC, XQuartz, activation ou focus ; viewport reproductible : **1440×1100**.
 
-`ORCA_BACKGROUND_LAUNCH=1` et `ORCA_E2E_HEADLESS=1` conservent les fenêtres cachées. Aucun `show`, focus, serveur X du Mac, VNC, XQuartz ou affichage Simulator n'est utilisé. CDP écoute seulement `127.0.0.1:9222` dans le conteneur ; aucun port CDP n'est publié. Le hôte possède ses propres fenêtres fournisseur et moteur navigateur Electron, dont les capacités réelles restent à qualifier.
+Le 6 décembre 2026, l'image issue de `c8cb00411f61` a été construite, puis le conteneur strict a réellement échoué au sandbox dans Lima 2.3.0 / Ubuntu 26.04 / Docker 29.1.3 : sortie 133, helper setuid empêché et namespace refusé par `EPERM`. Le repli natif dans cette même VM a ensuite démarré avec le sandbox Chromium standard : renderer avec `--enable-sandbox`, `Seccomp=2`, `NoNewPrivs=1`, capacités effectives nulles et UID 10001. AppArmor et les sysctl sont restés actifs.
 
-La base réutilise exactement `config/docker/headless-pairing/Dockerfile.build` : Node **24.22.1**, Debian bookworm et pnpm **12.14.0**. Le modèle Xvfb/D-Bus vient du Dockerfile/lanceur de test adjacent, mais **sans son changement de HOME ni son `--no-sandbox`**. Un utilisateur système UID/GID10001 possède dès la création son HOME neuf dans le volume du conteneur. Aucun HOME du Mac ou de Lima n'est modifié ou monté.
+Le repli a révélé le helper provider-exec absent de l'image finale et le binaire agent-browser non exécutable après pnpm. Le Dockerfile les corrige maintenant. L'étape native ARM64 équivalente a été exécutée et vérifiée ; **l'image complète avec ces corrections n'a pas encore été reconstruite ni qualifiée**. Aucune construction AMD64 complète n'est déduite de la recette commune.
 
-## Préparation et construction
+## Construction du commit exact
+
+La base réutilise `config/docker/headless-pairing/Dockerfile.build` : Node **24.22.1**, Debian bookworm et pnpm **12.14.0**. La construction observée a nécessité une VM temporairement portée à **12 GiB et 4 CPU** ; la configuration initiale de 6 GiB ne prouve pas une compilation réussie.
 
 ```sh
 SOURCE_COMMIT=$(git rev-parse --verify HEAD)
 SOURCE_PREFIX=$(printf '%s' "$SOURCE_COMMIT" | cut -c1-12)
+SOURCE_TREE=$(git rev-parse "$SOURCE_COMMIT^{tree}")
+REVIEW_TARGET_ARCH=arm64
 RECIPE=config/docker/mobile-review-host
 node "$RECIPE/prepare-context.mjs" "$SOURCE_COMMIT"
 CONTEXT=".build/pegolotti-review-host.noindex/context-${SOURCE_PREFIX}.noindex"
-SOURCE_TREE=$(git rev-parse "$SOURCE_COMMIT^{tree}")
-docker build --platform linux/arm64 \
+docker build --platform "linux/${REVIEW_TARGET_ARCH}" \
   --file "$CONTEXT/source/config/docker/headless-pairing/Dockerfile.build" \
   --tag pegolotti-review-build-base:node24.22.1-pnpm12.14.0 "$CONTEXT/source"
-docker build --platform linux/arm64 --target runtime \
-  --file "$CONTEXT/Dockerfile" --build-arg SOURCE_COMMIT="$SOURCE_COMMIT" \
-  --build-arg SOURCE_TREE="$SOURCE_TREE" \
+docker build --platform "linux/${REVIEW_TARGET_ARCH}" --target runtime \
+  --file "$CONTEXT/Dockerfile" --build-arg TARGETARCH="$REVIEW_TARGET_ARCH" \
+  --build-arg SOURCE_COMMIT="$SOURCE_COMMIT" --build-arg SOURCE_TREE="$SOURCE_TREE" \
   --tag "pegolotti-review-host:${SOURCE_PREFIX}" "$CONTEXT"
 ```
 
-Exécuter ces commandes depuis le checkout propre du commit final, sur macOS/Linux ou WSL. `SOURCE_COMMIT` conserve son SHA complet pour toute la construction. Utiliser `linux/amd64` uniquement pour cette architecture. Le script refuse un checkout sale ou un SHA différent de HEAD. Il exporte les fichiers de ce commit, puis crée un Git minimal avec le commit original, son arbre racine et les objets de cet arbre : pas de config/remotes/hooks/reflogs/historique Git utilisateur. Aucun fichier non suivi n'est ajouté à l'archive.
+Exécuter depuis le checkout propre du commit final, sur macOS/Linux ou WSL, avec le Docker Linux isolé. Pour AMD64, choisir `REVIEW_TARGET_ARCH=amd64` et une base de cette architecture. Le builder classique ne fournit pas automatiquement `TARGETARCH` : le second build le passe explicitement et vérifie l'architecture réelle de Node.
 
-Le script refuse un attribut Git `export-ignore` ou `export-subst` actif avant de copier les objets, afin de conserver l'arbre exact sans embarquer indirectement un fichier exclu de l'archive. Le contrôle final du worktree contre l'arbre original refuse aussi une omission ou une substitution ; il ne complète pas l'archive avec des fichiers locaux. L'export limité au commit ne constitue pas un audit des secrets qui auraient déjà été suivis par Git. Vérifier le contenu suivi avant la construction. SHA/arbre/propreté sont recontrôlés avant et après compilation.
+`prepare-context.mjs` exporte HEAD et un Git minimal avec ce commit, son arbre racine et les objets de cet arbre. Aucun fichier non suivi, config/remotes/hooks/reflogs ou historique Git utilisateur. Il refuse les attributs actifs `export-ignore`/`export-subst` et vérifie l'arbre et sa propreté avant/après construction. Cette limite au contenu suivi ne remplace pas l'audit d'un secret déjà committé.
 
-La construction produit les bundles CLI/main/preload/renderer/web/mobile, puis reconstruit les modules natifs pour **Electron**. Elle ne construit plus orcad : ce serait un autre produit de recette. Le broker est regroupé en un module Node autonome. Codex officiel 0.173.0 est installé sous `/opt/codex`, contrôlé par SHA-256 et `--version`, puis résolu par PATH ; aucune authentification n'est présente. Le registre de runtimes gérés conserve sa politique : vérifier le moteur réellement sélectionné dans l'interface, pas seulement la présence du binaire.
+La construction produit CLI/main/preload/renderer/web/mobile, les modules natifs Electron et le broker Node autonome. Codex officiel est installé sous `/opt/codex` sans compte personnel. Vérifier le moteur réellement sélectionné dans l'interface, pas seulement `codex --version`.
 
-## Lancement local
+### Préparation native indispensable
+
+Le desktop non empaqueté résout `native/provider-exec/.build/linux-<process.arch>/orca-provider-exec`. Son absence bloque le lancement géré de Codex, même si sa version et ses RPC directs fonctionnent.
+
+Le Dockerfile utilise le **target canonique `linux-<arch>-glibc --host-compiler`**. Sur bookworm, le script existant choisit le lien statique car le glibc de compilation dépasse le floor du slot. Le gate propriétaire vérifie ELF/architecture et le floor desktop **Ubuntu 20.04 / glibc 2.31**, puis `readelf` confirme l'absence d'interpréteur dynamique. Le helper host desktop initial demandait `GLIBC_2.34` et a réellement été rejeté ; il n'est pas copié dans le runtime.
+
+Seul le binaire validé est installé au chemin desktop canonique lors du `COPY`. Aucun stamp du target de construction n'est présenté comme un fingerprint desktop. Le code C et les scripts viennent du même checkout ; aucune libc d'un autre système n'est substituée dans la VM. L'artefact ARM64 obtenu par cette étape a passé les contrôles ; AMD64 reste à construire et à vérifier.
+
+`agent-browser-linux-<process.arch>` reçoit son bit d'exécution **avant** le passage de `/opt` en lecture seule. Le helper Chromium conserve sa propriété root et son mode standard **4755**.
+
+## Conteneur strict et repli natif
+
+L'essai strict effectué dans la VM utilisait cette frontière ; ce lancement n'est pas validé sur Lima :
 
 ```sh
 docker volume create "pegolotti-review-state-${SOURCE_PREFIX}"
 docker run --detach --init --name pegolotti-review-host \
-  --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges \
-  --read-only --pids-limit 512 --memory 8g --cpus 4 \
+  --network host --user 10001:10001 --cap-drop ALL \
+  --security-opt no-new-privileges --read-only \
+  --pids-limit 512 --memory 8g --cpus 4 \
   --tmpfs /tmp:rw,nosuid,nodev,size=536870912 \
   --mount "type=volume,source=pegolotti-review-state-${SOURCE_PREFIX},target=/state" \
-  --publish 127.0.0.1:16768:6768 \
   "pegolotti-review-host:${SOURCE_PREFIX}"
 ```
 
-Seul un volume **neuf** est admis. Il contient HOME du conteneur, profil ADE, compte Codex, configuration et fichiers fictifs. L'image reste non inscriptible sous `/opt`. Aucun sudo, mount de dossier Mac/VM, ancien profil, agent SSH ou socket Docker. Le port16768 reste sur le loopback de la VM Docker ; vérifier aussi les redirections Lima. Le WebSocket desktop est activé par le jumelage normal, il peut être absent au tout premier démarrage.
+Le réseau host désigne la VM Linux, pas le Mac. Aucun port CDP n'est publié sur le Mac. Un volume neuf contient le HOME réel du compte review, le profil ADE, le compte Codex et les données fictives. Aucun home du Mac/administrateur VM, agent SSH ou socket Docker n'est monté. La politique egress fondée sur l'UID ne protège pas un conteneur bridge dont le trafic passe par FORWARD.
 
-La combinaison namespaces/seccomp Docker et `no-new-privileges` peut refuser le sandbox Chromium/Codex : constater précisément l'échec. Ne pas ajouter `--no-sandbox`, `--privileged`, seccomp unconfined ou suppression automatique des gardes. `chrome-sandbox` conserve les permissions standard root/4755 dans l'image ; la compatibilité effective dépend du noyau et de la politique du conteneur. Cette étape doit réussir avant toute promesse de navigateur complet.
+Ne pas contourner l'échec constaté avec `--no-sandbox`, `--privileged`, seccomp unconfined ou une désactivation globale des user namespaces. Arrêt ciblé : `docker stop --time 20 pegolotti-review-host`. Ne pas importer son `/state` dans le repli natif.
 
-## Provisionnement normal via CDP isolé
+Le **repli natif validé pour le démarrage** extrait seulement `/opt/pegolotti` et `/opt/codex` d'une image/conteneur arrêté. Un compte review UID/GID 10001, mot de passe verrouillé et sans groupe sudo/Docker, possède dès sa création `/state/home` et `/state/profile` neufs, mode 0700. Aucun HOME existant n'est redirigé ou copié.
 
-Les opérations se font via `docker exec --user 10001:10001`, avec les dépendances Playwright de l'image, vers `http://127.0.0.1:9222`. Le driver de recette se place dans `/state/qa`, mode `0600`, puis s'exécute dans le conteneur. Aucun port de contrôle distant n'est rendu public. Le viewport reproductible est **1440×1100** ; utiliser des captures CDP des renderers cachés, sans activation.
+L'unité root-owned lance Node 24.22.1 et `/opt/pegolotti/review-entrypoint.mjs` avec les variables exactes de l'image, sous D-Bus/Xvfb privés. Les arbres `/opt` restent root-owned et non inscriptibles. Les bibliothèques nécessaires viennent des dépôts Ubuntu signés, sans glibc Debian substituée.
 
-1. Attendre la vraie page et les services prêts. Vérifier le commit/canal/chemin du profil, l'absence de `--serve` et les fenêtres cachées. Ne pas appeler les handlers privés de provisioning ni modifier les fichiers de réglages.
-2. Suivre l'accueil Pegolotti normal pour le profil neuf. Vérifier la liste réelle des assistants après préparation ; pas de copies des assistants ou historiques habituels. Les services/outils métier sont installés par le démarrage desktop normal.
-3. Configurer le fournisseur local dédié dans ses réglages normaux. Le modèle est Qwen3-VL servi par Ollama/Metal ; aucune clé de compte personnel ni authentification OAuth n'est importée. Vérifier le runtime, le fournisseur et le modèle effectivement sélectionnés, puis la destination de la conversation précise.
-4. Lire le panneau normal de partage IA de cette conversation. Si une autorisation est nécessaire, utiliser son contrôle normal après examen de l'hôte local et du contenu fictif. **Aucun fichier `aiSharing`, booléen d'autorisation injecté ou callback d'accord simulé.**
-5. Ouvrir Connexions par la navigation normale et qualifier le jumelage mobile, puis la révocation. Le broker utilise la CLI propriétaire du même profil, jamais une API administrateur publiée.
+Le service exige la politique egress avant son lancement avec `Requires` et `After`, utilise `ProtectSystem=strict`, `ProtectHome=yes`, `/state` inscriptible et des temporaires privés. Homes administrateur et socket Docker lui sont inaccessibles. `NoNewPrivileges=no` permet le helper Chromium setuid standard ; le renderer conserve son propre `NoNewPrivs=1` et seccomp. Aucun changement AppArmor n'a été nécessaire au démarrage observé. Cette preuve ne qualifie pas tous les outils.
 
-Chemin de configuration confirmé par lecture de source : Réglages → Général → Mode Expert, puis Agents → bouton **Codex** (état `aria-expanded`) → champs **Arguments** et **Environnement** de `AgentLaunchDefaultsEditor`. Il n'existe pas de formulaire Codex « OpenAI compatible » dédié ; celui de Voice concerne uniquement la transcription. Les arguments de sélection du modèle et de `model_provider/model_providers` sont conservés par le lancement structuré.
+## Ports effectifs
 
-**Compatibilité du fournisseur local à vérifier :** si la compilation exige encore `OPENAI_API_KEY` ou un `auth.json` pour un fournisseur local sans authentification, le panneau peut afficher **Connecter un compte** avant l'autorisation. Ne pas créer de faux `auth.json` ni déclarer cette étape réussie. Qualifier la prise en charge du fournisseur local et sa configuration normale. Aucune clé personnelle n'est fournie par cette recette.
+Le bureau de cette recette n'est pas empaqueté : son port RPC préféré est **6769**, même avec `NODE_ENV=production`. Le port 6768 est le défaut empaqueté ; il ne faut pas le présumer fonctionnel ici. Le runtime peut utiliser son fallback mémorisé ou une autre allocation si le préféré est occupé. Lire l'endpoint réel avant de configurer ingress, broker ou téléphone. Ne pas employer un flag E2E ou serve uniquement pour forcer un port : ils changent aussi le réseau ou le démarrage métier.
 
-Le consentement est donné uniquement sur le renderer de l'hôte local : **Examiner l'autorisation** → région **Partage avec un fournisseur d'IA** → **Autoriser le partage avec ce fournisseur** après lecture de la destination exacte. Le client mobile distant ne peut pas autoriser à la place de l'hôte (`remote-host`). Les captures et le panneau doivent concerner la conversation fictive créée, pas une autorisation globale déduite.
+| Listener                        | Contrat                                                   | Stabilité                                           |
+| ------------------------------- | --------------------------------------------------------- | --------------------------------------------------- |
+| RPC mobile et assets web/mobile | WebSocket authentifié/E2EE et chemins statiques bornés    | Préféré 6769 en non empaqueté ; fallback possible   |
+| Hooks d'agents                  | POST `/hook/*`, status/permissions, token d'installation  | Port 0 à chaque démarrage ; endpoint privé republié |
+| Extension fournisseur           | WS `/pegolotti-browser`, identité d'extension et jumelage | Port mémorisé, remplacé si collision                |
+| MCP métier `BotToolRelay`       | `/bot-tools/<id>/mcp`, grant bearer du bot                | Port 0 au premier grant du processus                |
+| CDP fournisseur `CdpWsProxy`    | Proxy lié au webContents et à son token                   | Port 0 par cycle de fenêtre                         |
+| CDP de recette                  | Contrôle du bureau caché                                  | `127.0.0.1:9222`, jamais public                     |
 
-Vérifier cette configuration et le consentement avant le premier appel au modèle. Tester l'adresse effective depuis le conteneur : `127.0.0.1` du Mac, de Lima et du conteneur sont distincts. La passerelle prévue est un reverse SSH VM→proxy loopback du Mac, sans clé API. Ne pas ouvrir le port Ollama sur toutes les interfaces. Aucun endpoint n'est présumé fonctionnel par cette recette.
+Les numéros éphémères observés un jour ne constituent pas une allowlist durable. Qualifier les services internes de la VM dédiée, tout en gardant Mac/LAN et les services administratifs privilégiés refusés. Les RPC métier, hooks et fenêtres navigateur doivent rester utilisables après redémarrage. Le proxy de refus des frames plugin alloue aussi un port mais détruit toute connexion : ce n'est pas une API à exposer. Les règles effectives et leur cycle de vie restent à qualifier pour l'accès reviewers.
+
+## Configuration et recette par l'interface normale
+
+Utiliser Playwright CDP **dans la VM** vers `http://127.0.0.1:9222`, avec captures des renderers cachés, sans activation. Aucun contrôle distant public.
+
+1. Vérifier commit/canal/profil, services prêts et absence de serve. Suivre l'accueil normal et vérifier les assistants ; aucun handler privé de provisioning ni réglage injecté.
+2. Dans Réglages → Général, activer le Mode Expert ; dans Agents → Codex, utiliser Arguments et Environnement. Configurer le fournisseur local, son vrai endpoint et le catalogue compatible. Garder la commande `codex` résolue depuis le PATH épinglé : le statut refuse volontairement d'exécuter une commande personnalisée pour une simple vérification. Aucun compte ou historique utilisateur importé.
+3. Vérifier le moteur lancé et la destination de la conversation fictive. Les RPC officiels 0.173 `config/read`, `modelProvider/list` et `getAuthStatus` ont été lus avec handshake experimentalApi et fournisseur local, sans appel au modèle. Ce dernier peut retourner `authMethod=null` et `requiresOpenaiAuth=false` ; aucun faux `auth.json` n'est nécessaire. Le placeholder non secret d'un service local se configure dans le champ Environnement normal.
+4. Lire **Examiner l'autorisation** → **Partage avec un fournisseur d'IA**, puis utiliser son contrôle normal après examen de la destination exacte. Aucun fichier `aiSharing`, booléen injecté ou callback d'accord simulé. Le mobile distant ne peut pas autoriser à la place de l'hôte.
+5. Ouvrir Connexions par la navigation normale, puis qualifier jumelage et révocation. Le broker invoque la CLI propriétaire du même profil ; aucune API administrateur publiée.
+
+Vérifier le reverse SSH VM→passerelle loopback du modèle depuis l'environnement effectif : les loopbacks Mac, VM et conteneur bridge sont distincts. La présence d'une configuration ne prouve pas sa connectivité.
 
 ## Broker et preuves avant exposition
 
-La CLI propriétaire et le socket restent internes. Exemple de lecture non secrète, à lancer seulement sur cette hôte :
+La CLI et son socket restent internes. Le broker exige configuration et secret Basic privés 0600 sous `/state/config`, avec profil fictif explicitement attesté. Retirer seulement ses variables de routage héritées pour que sa configuration soit l'autorité :
 
 ```sh
-docker exec --user 10001:10001 --workdir /opt/pegolotti pegolotti-review-host \
-  node out/cli/index.js status --json
+env -u ORCA_USER_DATA -u ORCA_USER_DATA_PATH -u CODEX_HOME \
+  node /opt/pegolotti/out/review-broker.mjs --config=/state/config/broker.private.json
 ```
 
-Le broker exige sa configuration et son secret Basic privés0600 sous `/state/config`. Il refuse les profils hérités : le lancer dans le même namespace après retrait des seules variables de routage, afin que sa configuration explicite soit la seule autorité :
+Exécuter sous le compte review dans l'environnement isolé, jamais depuis le profil habituel. Le broker rétablit les chemins explicites pour chaque commande owner ; aucun mot de passe en argv/env. Son HTTP reste loopback. Le proxy TLS doit joindre les vrais endpoints validés ; cette recette ne crée aucun credential reviewer ni certificat.
 
-```sh
-docker exec --user 10001:10001 --workdir /opt/pegolotti pegolotti-review-host \
-  env -u ORCA_USER_DATA -u ORCA_USER_DATA_PATH -u CODEX_HOME \
-  node out/review-broker.mjs --config=/state/config/broker.private.json
-```
+Avant « accès complet », prouver depuis deux installations natives : assistants, historique fictif, vraie réponse du modèle local, pièces jointes fictives, navigateur/capture si proposés, reconnexion après redémarrage, offres indépendantes et révocation A sans couper B, signalement avec vrai reçu. Vérifier sorties réseau et absence de cloud/push/télémétrie Orca. Compilation, sandbox, RPC et interface isolées ne remplacent pas cette matrice.
 
-Le broker rétablit ensuite les chemins explicites de la CLI pour chaque commande. Aucun mot de passe n'est en argv/env. Son HTTP reste sur le loopback du conteneur ; le proxy TLS devra partager ce namespace ou disposer d'un acheminement vérifié. Aucun proxy public, credential reviewer ni certificat n'est créé ici.
-
-Avant « accès complet », prouver depuis deux installations natives : assistants présents, historique fictif, vraie réponse du modèle local, pièces jointes fictives, navigateur réel/capture si proposé, reconnexion après redémarrage, deux offres indépendantes et révocationA sans couperB, signalement avec vrai reçu. Vérifier l'absence de cloud/push/télémétrie Orca et les sorties réseau effectives. La source produit les désactive déjà, cela ne déploie pas un relais externe.
-
-Arrêt normal : `docker stop --time 20 pegolotti-review-host`. Conserver le volume pendant l'examen ; ne pas le supprimer lors des redémarrages. Après retrait explicite de cet environnement seulement, supprimer ses propres conteneur/volume/images, jamais le profil habituel.
+Conserver l'état fictif pendant l'examen et arrêter normalement son service ou conteneur. Après retrait de cet environnement seulement, nettoyer ses propres sorties et volumes ; jamais le profil habituel.

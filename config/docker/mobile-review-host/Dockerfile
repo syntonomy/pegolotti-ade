@@ -16,6 +16,18 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm --dir mobile install --frozen-lockfile
 RUN pnpm run build:desktop:assets
 RUN pnpm run ensure:electron-runtime
+RUN case "$TARGETARCH" in arm64) cpu=arm64;; amd64) cpu=x64;; *) exit 64;; esac \
+ && test "$(node -p process.arch)" = "$cpu" \
+ && node config/scripts/native-build/posix/build-provider-exec.mjs \
+ --target "linux-${cpu}-glibc" --host-compiler \
+ && helper="native/provider-exec/.build/linux-${cpu}-glibc/orca-provider-exec" \
+ && node -e "require('./config/scripts/native-build/linux/verify-linux-glibc-floor.cjs').verifyLinuxGlibcFloor(process.argv[1], { targetArch: process.argv[2] })" \
+ "native/provider-exec/.build/linux-${cpu}-glibc" "$cpu" \
+ && readelf -l "$helper" > /tmp/review-provider-exec.elf \
+ && if grep -q INTERP /tmp/review-provider-exec.elf; then exit 1; fi \
+ && install -Dm0755 "$helper" "/opt/review-provider-exec/linux-${cpu}/orca-provider-exec" \
+ && sha256sum "$helper" \
+ && rm /tmp/review-provider-exec.elf
 RUN pnpm exec esbuild config/scripts/mobile-review-access/mobile-review-broker.mjs \
  --bundle --platform=node --format=esm --outfile=out/review-broker.mjs \
  --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
@@ -61,8 +73,11 @@ COPY --from=build /workspace/src/packages/ ./src/packages/
 COPY --from=build /workspace/resources/ ./resources/
 COPY --from=build /workspace/package.json ./package.json
 COPY --from=build /opt/codex/ /opt/codex/
+COPY --from=build /opt/review-provider-exec/ ./native/provider-exec/.build/
 COPY entrypoint.mjs ./review-entrypoint.mjs
 RUN test -x /opt/pegolotti/node_modules/electron/dist/electron \
+ && test -x "/opt/pegolotti/native/provider-exec/.build/linux-$(node -p process.arch)/orca-provider-exec" \
+ && chmod 0755 "/opt/pegolotti/node_modules/agent-browser/bin/agent-browser-linux-$(node -p process.arch)" \
  && chown root:root /opt/pegolotti/node_modules/electron/dist/chrome-sandbox \
  && chmod -R a-w /opt/pegolotti /opt/codex \
  && chmod 4755 /opt/pegolotti/node_modules/electron/dist/chrome-sandbox
@@ -75,5 +90,5 @@ ENV NODE_ENV=production PEGOLOTTI_DISTRIBUTION=direct ORCA_BACKGROUND_LAUNCH=1 \
  PATH=/opt/codex/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 USER 10001:10001
 VOLUME ["/state"]
-EXPOSE 6768
+EXPOSE 6769
 ENTRYPOINT ["node", "/opt/pegolotti/review-entrypoint.mjs"]
