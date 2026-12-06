@@ -1,3 +1,4 @@
+import type { useRouter } from 'expo-router'
 import { shouldPresentNotificationOptIn } from '../notifications/delivery-policy/notification-opt-in-gate'
 import { shouldPresentSessionViewOptIn } from '../session/session-view-opt-in-gate'
 
@@ -34,6 +35,18 @@ export function mobileOnboardingDestination(
   return {
     pathname: '/mobile-onboarding',
     params: { steps: steps.join(','), ...(hostId ? { hostId } : {}) }
+  }
+}
+
+export function navigateAfterMobilePairing(
+  router: Pick<ReturnType<typeof useRouter>, 'dismissTo' | 'replace'>,
+  steps: readonly MobileOnboardingStep[]
+): void {
+  const destination = mobileOnboardingDestination(steps)
+  if (destination === '/') {
+    router.dismissTo(destination)
+  } else {
+    router.replace(destination)
   }
 }
 
