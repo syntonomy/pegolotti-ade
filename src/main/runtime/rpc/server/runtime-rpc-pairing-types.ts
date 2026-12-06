@@ -63,6 +63,8 @@ export type PairingOfferUnavailableReason =
   | 'invalid_advertised_endpoint'
   | 'relay_mint_failed'
   | 'network_exposure_failed'
+  | 'invalid_pairing_options'
+  | 'pending_pairing_limit'
 
 export type PairingOfferUnavailable = {
   available: false

@@ -7,14 +7,15 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Pair a phone or another Orca with the Orca already running here, without restarting it',
     usage:
-      'orca pair [--mobile [--relay]] [--address <host>] [--grant-desktop-control] [--rotate] [--json]',
+      'orca pair [--mobile [--relay] [--new-device]] [--address <host>] [--grant-desktop-control] [--rotate] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'mobile',
       'relay',
       'address',
       'grant-desktop-control',
-      'rotate'
+      'rotate',
+      'new-device'
     ],
     notes: [
       'Asks the Orca running for this profile (desktop app, `orca serve`, or its service) for a pairing offer. Nothing restarts and existing clients stay connected.',
@@ -23,6 +24,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
       'The first network pairing makes a loopback-only Orca listen on every interface, as pairing from the desktop app does.',
       'Mobile pairing is LAN-only (same network or tailnet) unless --relay is given; Relay needs this host’s Orca signed in (`orca auth login`).',
       'An unused offer is reused until --rotate replaces it. After Orca restarts it can’t be printed again, so a new one is made and the earlier link keeps working until --rotate. Clients that already paired keep their access.',
+      '--mobile --new-device creates a separate invitation valid for 10 minutes, keeping previous invitations and paired phones. At most 8 mobile invitations may be pending. It cannot be combined with --rotate.',
       "--grant-desktop-control lets Orca drive this machine's desktop (orca computer) for the paired Orca. Off, Orca won't do it for the client; anything with a terminal here can. It applies only to an access link, not to a phone.",
       'Paired clients and phones can’t create offers through Orca, but anything with a terminal here can. Revoking a paired client also revokes links made from terminals it opened.'
     ],
@@ -30,7 +32,8 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
       'orca pair --mobile',
       'orca pair --mobile --address 100.64.1.20',
       'orca pair --address 100.64.1.20',
-      'orca pair --mobile --rotate --json'
+      'orca pair --mobile --rotate --json',
+      'orca pair --mobile --new-device --json'
     ]
   }
 ]

@@ -10,6 +10,7 @@ export const PairingCreateOfferParamsSchema = z
     relay: z.boolean().optional(),
     grantDesktopControl: z.boolean().optional(),
     rotate: z.boolean().optional(),
+    newDevice: z.boolean().optional(),
     /** The terminal `orca pair` ran in; one a paired client opened tags the offer with that client. */
     callerTerminalHandle: z.string().min(1).max(256).optional()
   })
@@ -19,6 +20,12 @@ export const PairingCreateOfferParamsSchema = z
   })
   .refine((params) => params.scope === 'runtime' || params.grantDesktopControl !== true, {
     message: 'desktop control can be granted only to a runtime client'
+  })
+  .refine((params) => params.scope === 'mobile' || params.newDevice !== true, {
+    message: 'newDevice applies only to mobile pairing'
+  })
+  .refine((params) => params.newDevice !== true || params.rotate !== true, {
+    message: 'newDevice and rotate are mutually exclusive'
   })
 
 export type PairingCreateOfferParams = z.infer<typeof PairingCreateOfferParamsSchema>
@@ -31,6 +38,7 @@ export type PairingCreateOfferResult =
       /** Null when only Relay can reach this host. */
       endpoint: string | null
       deviceId: string
+      offerExpiresAt: number | null
       webClientUrl: string | null
       connectionMode: MobilePairingConnectionMode | null
       /** Terminal QR text for mobile offers; runtime clients paste the URL. */

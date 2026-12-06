@@ -8,7 +8,7 @@ import {
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 
-// Desktop UI offers only; headless serve passes no TTL so its offers never expire.
+// UI and separate mobile invitations expire; ordinary headless offers pass no TTL.
 export const MOBILE_PAIRING_OFFER_TTL_MS = 10 * 60_000
 export const RUNTIME_PAIRING_OFFER_TTL_MS = 60 * 60_000
 // A phone mid-scan keeps the old offer while re-advertisement mints a fresh one.

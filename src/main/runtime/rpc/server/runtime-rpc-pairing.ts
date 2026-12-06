@@ -13,6 +13,7 @@ import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pa
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import { resolveAdvertisedPairingEndpoint } from './pairing/network/pairing-endpoint'
+import { MOBILE_PAIRING_OFFER_TTL_MS } from './pairing/pairing-offer-expiry'
 import { RuntimeRpcNetworkExposure } from './runtime-rpc-network-exposure'
 import { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
@@ -181,12 +182,13 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     address?: string | null
     name?: string
     rotate?: boolean
+    newDevice?: boolean
     scope?: DeviceScope
     // Persist local-only policy on grants so reconnect cannot expose every interface; other callers default to network reach (STA-2370).
     reach?: RuntimePairingReach
     // Grant administrative permissions only at pairing, never as later device upgrades.
     grants?: readonly RuntimeDeviceGrant[]
-    // Desktop UI only; absent keeps headless offers valid until scanned.
+    // Absent keeps ordinary headless offers valid until scanned.
     offerTtlMs?: number
     // The paired client whose terminal asked; revoking it revokes the offer and whoever paired with it.
     createdByDeviceId?: string
@@ -225,14 +227,25 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     const endpoint = advertised.endpoint
     const deviceName = args.name ?? `CLI ${new Date().toLocaleDateString()}`
     const scope = args.scope ?? 'runtime'
+    if (args.newDevice && (scope !== 'mobile' || args.rotate)) {
+      return pairingUnavailable(
+        'invalid_pairing_options',
+        'A new device invitation requires mobile scope and cannot rotate existing invitations.'
+      )
+    }
     let device: TokenDeviceEntry
     try {
       const reach = args.reach ?? 'network'
       const grants = args.grants ?? []
-      const options = { offerTtlMs: args.offerTtlMs, createdByDeviceId: args.createdByDeviceId }
-      device = args.rotate
-        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants, options)
-        : this.deviceRegistry.getOrCreatePendingDevice(deviceName, scope, reach, grants, options)
+      const options = {
+        offerTtlMs: args.newDevice ? MOBILE_PAIRING_OFFER_TTL_MS : args.offerTtlMs,
+        createdByDeviceId: args.createdByDeviceId
+      }
+      device = args.newDevice
+        ? this.deviceRegistry.addDevice(deviceName, scope, reach, grants, options)
+        : args.rotate
+          ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants, options)
+          : this.deviceRegistry.getOrCreatePendingDevice(deviceName, scope, reach, grants, options)
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
@@ -267,6 +280,21 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       this.deviceRegistry?.setRelayBinding(deviceId, binding)
     } catch (error) {
       console.error('[runtime] Failed to retain an unrevoked Relay binding:', error)
+    }
+  }
+
+  protected discardPendingMobilePairingDevice(deviceId: string): void {
+    const device = this.deviceRegistry?.getDevice(deviceId)
+    if (!device || device.scope !== 'mobile' || device.lastSeenAt !== 0) {
+      return
+    }
+    if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
+      return
+    }
+    try {
+      this.deviceRegistry?.removeDevice(deviceId)
+    } catch (error) {
+      console.error('[runtime] Failed to drop an unused mobile pairing credential:', error)
     }
   }
 }
