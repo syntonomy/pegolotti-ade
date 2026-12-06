@@ -216,6 +216,7 @@ export function inferencePayload(value) {
     'truncation',
     'prompt_cache_key',
     'metadata',
+    'client_metadata',
     'service_tier',
     'safety_identifier',
     'previous_response_id',
@@ -223,6 +224,16 @@ export function inferencePayload(value) {
     'background'
   ])
   structuralBudget(value)
+  if (
+    value.client_metadata != null &&
+    (!object(value.client_metadata) ||
+      Object.keys(value.client_metadata).length > 32 ||
+      Object.entries(value.client_metadata).some(
+        ([key, entry]) => !name(key) || !text(entry, 4096)
+      ))
+  ) {
+    fail()
+  }
   if (
     value.model !== FIXED_MODEL ||
     value.stream !== true ||
@@ -259,6 +270,7 @@ export function inferencePayload(value) {
     previous_response_id: _previousResponseId,
     conversation: _conversation,
     background: _background,
+    client_metadata: _clientMetadata,
     ...stateless
   } = value
   return {

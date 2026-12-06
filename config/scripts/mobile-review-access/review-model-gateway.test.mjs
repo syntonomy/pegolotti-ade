@@ -167,7 +167,8 @@ test(
         ]
       },
       { upstream_url: 'http://127.0.0.1:41434/api/tags' },
-      { headers: { authorization: 'fictitious' } }
+      { headers: { authorization: 'fictitious' } },
+      { client_metadata: { upstream_url: { url: 'http://127.0.0.1/' } } }
     ]) {
       assert.equal((await send(port, { value: { ...BASE, ...extra } }).result).status, 400)
     }
@@ -255,7 +256,7 @@ test(
         cookie: 'fictitious-canary',
         'x-upstream-url': 'http://example.invalid'
       },
-      value: { ...BASE, input, tools }
+      value: { ...BASE, input, tools, client_metadata: { session_id: 'fictitious-session' } }
     }).result
     assert.equal(result.status, 200)
     assert.equal(result.body, SSE)
@@ -263,6 +264,7 @@ test(
     assert.deepEqual(forwarded.body.input, input)
     assert.deepEqual(forwarded.body.tools, tools)
     assert.equal(forwarded.body.store, false)
+    assert.equal(forwarded.body.client_metadata, undefined)
     assert.equal(forwarded.headers.authorization, undefined)
     assert.equal(forwarded.headers.cookie, undefined)
     assert.equal(forwarded.headers['x-upstream-url'], undefined)
