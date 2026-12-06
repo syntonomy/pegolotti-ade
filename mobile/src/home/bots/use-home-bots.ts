@@ -96,12 +96,15 @@ export function useHomeBots(args: {
   )
   // Folds each live read into its computer's record; the record skips a read it already holds.
   useEffect(() => {
+    if (!args.subscribed) {
+      return
+    }
     for (const hostId of fresh) {
       const read = reads[hostId]
       if (read && hydrated.has(hostId)) {
         foldKeptHomeComputer(hostId, read, bots.activityByHost.get(hostId) ?? {})
       }
     }
-  }, [fresh, reads, hydrated, bots.activityByHost])
+  }, [args.subscribed, fresh, reads, hydrated, bots.activityByHost])
   return { bots, botsByHost: reads }
 }

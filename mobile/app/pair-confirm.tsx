@@ -20,7 +20,7 @@ import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { ConnectionLog } from '../src/components/host-connection/ConnectionLog'
 import {
   loadMobileOnboardingSteps,
-  mobileOnboardingDestination
+  navigateAfterMobilePairing
 } from '../src/onboarding/mobile-onboarding-plan'
 import {
   PAIRING_SUCCESS_HOLD_MS,
@@ -141,7 +141,7 @@ function PairConfirmContent({ routeState }: { routeState: PairConfirmRouteState 
       if (!mountedRef.current) {
         return
       }
-      router.replace(mobileOnboardingDestination(onboardingSteps))
+      navigateAfterMobilePairing(router, onboardingSteps)
     } catch (err) {
       const timedOut = attempt.timedOut
       const attemptIsCurrent = activePairingAttemptRef.current === attempt

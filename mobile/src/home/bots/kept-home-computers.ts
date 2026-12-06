@@ -1,5 +1,7 @@
 // Each paired computer's one kept record for Home: its device copy read once, each live read folded in,
 // and dropped whenever the computer's generation moves (unpaired, revoked, accepted again).
+import { replaceEqualDeep } from '@tanstack/react-query'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
   keepComputerBots,
   readKeptComputerBots,
@@ -13,6 +15,7 @@ import {
 } from '../../bots/kept-server-bot-listings'
 import type { HomeComputerBots } from './home-bots-query'
 import { foldComputerRead } from './home-computer-record'
+import { placeKey } from './home-bot-row-views'
 
 export type KeptHomeComputer = {
   generation: number
@@ -109,7 +112,38 @@ export function foldKeptHomeComputer(
     return
   }
   const folded = foldComputerRead(hostId, record.kept ?? undefined, read)
-  const kept = { answers: folded.answers, groups: folded.groups, lastActivity }
+  const activity: Record<string, number> = {}
+  for (const entry of folded.answers) {
+    if (entry.answer.kind !== 'bots') {
+      continue
+    }
+    const place = placeKey(entry)
+    const keys = [
+      ...entry.answer.bots.map((bot) => `${place}\nbot:${bot.id}`),
+      ...(entry.executionHost === LOCAL_EXECUTION_HOST_ID
+        ? folded.groups.map((group) => `${place}\ngroup:${group.id}`)
+        : [])
+    ]
+    for (const key of keys) {
+      const previous = record.kept?.lastActivity[key] ?? 0
+      const current = lastActivity[key] ?? 0
+      const at = Math.max(
+        Number.isFinite(previous) ? previous : 0,
+        Number.isFinite(current) ? current : 0
+      )
+      if (at > 0) {
+        activity[key] = at
+      }
+    }
+  }
+  const kept = replaceEqualDeep(record.kept, {
+    answers: folded.answers,
+    groups: folded.groups,
+    lastActivity: activity
+  })
+  if (kept === record.kept) {
+    return
+  }
   if (record.hydration === 'done') {
     keepComputerBots(hostId, kept)
   }

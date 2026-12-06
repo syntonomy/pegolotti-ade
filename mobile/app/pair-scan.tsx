@@ -29,7 +29,7 @@ import { TextInputModal } from '../src/components/sheets/TextInputModal'
 import { ConnectionLog } from '../src/components/host-connection/ConnectionLog'
 import {
   loadMobileOnboardingSteps,
-  mobileOnboardingDestination
+  navigateAfterMobilePairing
 } from '../src/onboarding/mobile-onboarding-plan'
 import { pairScanStyles as styles } from '../src/pair-scan-styles'
 import {
@@ -190,7 +190,7 @@ export default function PairScanScreen() {
       if (!mountedRef.current) {
         return
       }
-      router.replace(mobileOnboardingDestination(onboardingSteps))
+      navigateAfterMobilePairing(router, onboardingSteps)
     } catch (err) {
       const timedOut = attempt.timedOut
       const attemptIsCurrent = activePairingAttemptRef.current === attempt

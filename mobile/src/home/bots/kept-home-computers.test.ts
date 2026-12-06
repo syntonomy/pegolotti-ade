@@ -1,3 +1,5 @@
+import { createElement, useEffect, useSyncExternalStore } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import { normalizeBotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
 import type { PhoneBot } from '../../bots/host-bots-operations'
@@ -36,7 +38,8 @@ import {
 import {
   foldKeptHomeComputer,
   hydrateKeptHomeComputers,
-  keptHomeComputers
+  keptHomeComputers,
+  subscribeKeptHomeComputers
 } from './kept-home-computers'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record keeps a bot as listed; only its id and name are read here.
@@ -103,6 +106,63 @@ it('drops a computer’s whole record when it is unpaired', async () => {
   foldKeptHomeComputer('air', liveRead('air', [atlas]), {})
   forgetKeptBots('air')
   expect(keptHomeComputers().has('air')).toBe(false)
+})
+
+it('keeps the newest activity across mounted Home copies and removes a deleted bot’s activity', async () => {
+  await hydrated('laptop')
+  const firstRead = liveRead('laptop', [atlas])
+  const secondRead = structuredClone(firstRead)
+  const active = { 'laptop\nlocal\nbot:atlas': 123 }
+  const hidden = {}
+  function HomeCopy({
+    read,
+    activity
+  }: {
+    read: HomeComputerBots
+    activity: Readonly<Record<string, number>>
+  }) {
+    const records = useSyncExternalStore(subscribeKeptHomeComputers, keptHomeComputers)
+    useEffect(() => {
+      foldKeptHomeComputer('laptop', read, activity)
+    }, [records, read, activity])
+    return null
+  }
+  const copies = (
+    read: HomeComputerBots,
+    otherRead: HomeComputerBots,
+    otherActivity: Readonly<Record<string, number>> = hidden
+  ) =>
+    createElement(
+      'home-copies',
+      null,
+      createElement(HomeCopy, { read, activity: active }),
+      createElement(HomeCopy, { read: otherRead, activity: otherActivity })
+    )
+  let tree: ReactTestRenderer | undefined
+  try {
+    await act(async () => {
+      tree = create(copies(firstRead, secondRead))
+    })
+    expect(botNames('laptop')).toEqual(['Atlas'])
+    expect(keptHomeComputers().get('laptop')?.kept?.lastActivity).toEqual({
+      'laptop\nlocal\nbot:atlas': 123
+    })
+    await act(async () => {
+      tree?.update(copies(firstRead, secondRead, { 'laptop\nlocal\nbot:atlas': 124 }))
+    })
+    expect(keptHomeComputers().get('laptop')?.kept?.lastActivity).toEqual({
+      'laptop\nlocal\nbot:atlas': 124
+    })
+    const removed = liveRead('laptop', [])
+    await act(async () => {
+      tree?.update(copies(removed, structuredClone(removed)))
+    })
+    expect(botNames('laptop')).toEqual([])
+    expect(keptHomeComputers().get('laptop')?.kept?.lastActivity).toEqual({})
+  } finally {
+    act(() => tree?.unmount())
+    forgetKeptBots('laptop')
+  }
 })
 
 it('never writes a read over a device copy it couldn’t read, and still shows the read', async () => {
