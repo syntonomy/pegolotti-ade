@@ -72,7 +72,7 @@ export type DeviceEntry = {
 }
 
 export type PendingOfferOptions = {
-  // Desktop UI only; absent keeps headless offers valid until scanned.
+  // Absent keeps ordinary headless offers valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
   pegolottiWebProfileId?: string

@@ -32,6 +32,7 @@ export type PairingOfferServer = Pick<
     connectionMode?: MobilePairingConnectionMode
     name?: string
     rotate?: boolean
+    newDevice?: boolean
     offerTtlMs?: number
     createdByDeviceId?: string
   }): Promise<MobilePairingOffer>
@@ -64,6 +65,7 @@ export async function requestMobilePairingOffer(
     address?: string
     connectionMode?: MobilePairingConnectionMode
     rotate?: boolean
+    newDevice?: boolean
     // Unset leaves the offer without an expiry, as headless serve/orcad mint today.
     offerTtlMs?: number
     createdByDeviceId?: string
@@ -83,6 +85,7 @@ export async function requestMobilePairingOffer(
     address: ip,
     connectionMode: args.connectionMode,
     rotate: args.rotate,
+    newDevice: args.newDevice,
     name: `Mobile ${new Date().toLocaleDateString()}`,
     offerTtlMs: args.offerTtlMs,
     createdByDeviceId: args.createdByDeviceId
@@ -151,6 +154,7 @@ export async function createOwnerPairingOffer(
         // Relay stays an explicit opt-in here, as on the desktop.
         connectionMode: params.relay ? 'automatic' : 'local-only',
         rotate: params.rotate,
+        newDevice: params.newDevice,
         createdByDeviceId
       },
       lookup
@@ -164,6 +168,7 @@ export async function createOwnerPairingOffer(
       pairingUrl: offer.pairingUrl,
       endpoint: offer.endpoint,
       deviceId: offer.deviceId,
+      offerExpiresAt: offer.offerExpiresAt,
       webClientUrl: offer.webClientUrl,
       connectionMode: offer.connectionMode,
       qr: await renderServePairingQr(offer.pairingUrl)
@@ -188,6 +193,7 @@ export async function createOwnerPairingOffer(
     pairingUrl: offer.pairingUrl,
     endpoint: offer.endpoint,
     deviceId: offer.deviceId,
+    offerExpiresAt: offer.offerExpiresAt,
     webClientUrl: offer.webClientUrl,
     connectionMode: null,
     qr: null

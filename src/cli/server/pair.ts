@@ -57,6 +57,13 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     if (flags.get('relay') === true && !mobile) {
       throw new RuntimeClientError('invalid_argument', '--relay applies only with --mobile')
     }
+    const newDevice = flags.get('new-device') === true
+    if (newDevice && (!mobile || flags.get('rotate') === true)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--new-device requires --mobile and cannot be combined with --rotate'
+      )
+    }
     if (flags.get('grant-desktop-control') === true && mobile) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -69,6 +76,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       relay: flags.get('relay') === true,
       grantDesktopControl: flags.get('grant-desktop-control') === true,
       rotate: flags.get('rotate') === true,
+      newDevice,
       ...(await callerTerminal(client))
     }
     const response = await client.call<PairingCreateOfferResult>(
