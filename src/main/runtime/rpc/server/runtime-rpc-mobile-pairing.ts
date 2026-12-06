@@ -10,6 +10,7 @@ import { createOwnerPairingOffer } from './pairing/pairing-offer-requests'
 import type { PairingOffersRpcContext } from '../core'
 import { RuntimeRpcPairing } from './runtime-rpc-pairing'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { isExpiredPairingOffer } from './pairing/device-entry'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
@@ -20,6 +21,7 @@ import {
 
 // How long an automatic mint waits for an on-demand Relay install before reporting it missing.
 const RELAY_PROVIDER_INSTALL_WAIT_MS = 15_000
+const MAX_PENDING_MOBILE_DEVICE_OFFERS = 8
 
 export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
   protected override ownerPairingOffers(): PairingOffersRpcContext {
@@ -39,9 +41,16 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     connectionMode?: MobilePairingConnectionMode
     name?: string
     rotate?: boolean
+    newDevice?: boolean
     offerTtlMs?: number
     createdByDeviceId?: string
   }): Promise<MobilePairingOffer> {
+    if (args.newDevice && args.rotate) {
+      return pairingUnavailable(
+        'invalid_pairing_options',
+        'A new device invitation cannot rotate existing invitations.'
+      )
+    }
     // Network pairing opts into LAN exposure: widen before advertising QR endpoints; failed widening stays unavailable on loopback (STA-2370).
     try {
       await this.ensureNetworkExposure()
@@ -51,6 +60,19 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
         error
       )
       return pairingUnavailable('network_exposure_failed', NETWORK_EXPOSURE_FAILED_GUIDANCE)
+    }
+    if (args.newDevice) {
+      const generation = this.mobilePairingOfferGeneration
+      const request = this.mobileRelayPairingOfferQueue.then(() =>
+        generation === this.mobilePairingOfferGeneration
+          ? this.createMobilePairingOfferSerial(args, generation)
+          : this.relayPairingRequestSuperseded()
+      )
+      this.mobileRelayPairingOfferQueue = request.then(
+        () => undefined,
+        () => undefined
+      )
+      return request
     }
     if (args.connectionMode === 'local-only') {
       this.mobilePairingOfferGeneration += 1
@@ -106,6 +128,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
       connectionMode?: MobilePairingConnectionMode
       name?: string
       rotate?: boolean
+      newDevice?: boolean
       offerTtlMs?: number
       createdByDeviceId?: string
     },
@@ -123,8 +146,21 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
       [],
       args.createdByDeviceId
     )
+    if (
+      args.newDevice &&
+      (this.deviceRegistry
+        ?.listPendingDevices('mobile')
+        .filter((offer) => !isExpiredPairingOffer(offer, Date.now())).length ?? 0) >=
+        MAX_PENDING_MOBILE_DEVICE_OFFERS
+    ) {
+      return pairingUnavailable(
+        'pending_pairing_limit',
+        'Eight mobile invitations are already pending. Pair a device, revoke an invitation, or wait for expiry.'
+      )
+    }
     // Rotate when connection policy changes so old QR credentials retain no new-policy authority.
     const switchingPendingMode =
+      !args.newDevice &&
       pending != null &&
       this.deviceRegistry?.getMobilePairingConnectionMode(pending.deviceId) !== connectionMode
     if (args.rotate || switchingPendingMode) {
@@ -278,24 +314,4 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
       }
     }
   }
-
-  /** Drop a never-scanned mobile pending credential after a failed Anywhere mint. */
-  protected discardPendingMobilePairingDevice(deviceId: string): void {
-    const device = this.deviceRegistry?.getDevice(deviceId)
-    if (!device || device.scope !== 'mobile' || device.lastSeenAt !== 0) {
-      return
-    }
-    if (device.relayBinding) {
-      if (!this.queueRelayDeviceRevoke(device.relayBinding)) {
-        return
-      }
-    }
-    try {
-      this.deviceRegistry?.removeDevice(deviceId)
-    } catch (error) {
-      console.error('[runtime] Failed to drop an unused mobile pairing credential:', error)
-    }
-  }
-
-  /** If durable revoke enqueue fails, retain the device binding as the only remaining cleanup reference to the minted invite. */
 }

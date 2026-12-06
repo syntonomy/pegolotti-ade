@@ -16,6 +16,7 @@ import { prepareReleaseSnapshotSource } from './release-checkout-prefetch.ts'
 const ARCHIVE_PATHS = ['src/main', 'src/shared', 'src/preload', 'src/renderer', 'src/types']
 // Why optional: a release may have either or both, and `git archive` refuses a missing pathspec.
 export const OPTIONAL_ARCHIVE_PATHS = [
+  'resources/pegolotti/product.json',
   'src/relay',
   'src/wsl-guest',
   // Cloud contract files the desktop build compiles in; a unit test keeps this in step with its tsconfig.
