@@ -23,7 +23,9 @@ function assertActiveProfile(profileId: string): void {
   }
 }
 
-async function readReadiness(profileId: string): Promise<PegolottiCodexReadiness> {
+export async function readPegolottiCodexReadiness(
+  profileId: string
+): Promise<PegolottiCodexReadiness> {
   const settings = state.store?.getSettings()
   const accountHome = state.codexRuntimeHome
   if (!settings || !accountHome) {
@@ -49,11 +51,13 @@ export function registerPegolottiCodexIpc(): void {
       throw new Error('Le profil local est en cours de démarrage.')
     }
     if (pending?.profileId !== profileId) {
-      const read: Promise<PegolottiCodexReadiness> = readReadiness(profileId).finally(() => {
-        if (pending?.read === read) {
-          pending = undefined
+      const read: Promise<PegolottiCodexReadiness> = readPegolottiCodexReadiness(profileId).finally(
+        () => {
+          if (pending?.read === read) {
+            pending = undefined
+          }
         }
-      })
+      )
       pending = { profileId, read }
     }
     const readiness = await pending.read

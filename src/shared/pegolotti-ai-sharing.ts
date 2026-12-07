@@ -1,3 +1,5 @@
+import type { GlobalSettings } from './settings/global-settings-types'
+
 export const PEGOLOTTI_AI_DISCLOSURE_VERSION = 1
 
 export type PegolottiAiSharingConsent = {
@@ -7,6 +9,11 @@ export type PegolottiAiSharingConsent = {
 
 export type PegolottiAiSharingSettings = {
   pegolottiAiSharingConsents?: Record<string, PegolottiAiSharingConsent>
+  pegolottiAccessSetup?: {
+    disclosureVersion: typeof PEGOLOTTI_AI_DISCLOSURE_VERSION
+    destinationKey: string
+    completedAt: string
+  }
 }
 
 export type PegolottiAiSharingScope = {
@@ -35,8 +42,35 @@ export type PegolottiAiSharingDecision = PegolottiAiSharingScope & {
 
 export type PegolottiAiSharingApi = {
   aiSharing: {
+    prepareSetup: (
+      profileId: string
+    ) => Promise<{ scope: PegolottiAiSharingScope | null; completed: boolean }>
+    completeSetup: (input: { profileId: string; destinationKey: string }) => Promise<void>
     prepareReport: (input: { description: string; excerpt?: string }) => Promise<void>
     read: (scope: PegolottiAiSharingScope) => Promise<PegolottiAiSharingStatus>
     set: (decision: PegolottiAiSharingDecision) => Promise<PegolottiAiSharingStatus>
   }
+}
+
+export function pegolottiAiSharingLaunchSettingsFingerprint(
+  settings: Partial<GlobalSettings>
+): string {
+  return JSON.stringify([
+    settings.agentDefaultEnv,
+    settings.agentDefaultArgs,
+    settings.agentCmdOverrides,
+    settings.agentLaunchChoices,
+    settings.nativeChatInheritShellEnvironment,
+    settings.nativeChatShellEnvironmentVariables,
+    settings.httpProxyUrl,
+    settings.httpProxyBypassRules,
+    settings.terminalWindowsShell,
+    settings.activeCodexManagedAccountId,
+    settings.activeCodexManagedAccountIdsByRuntime,
+    settings.activeClaudeManagedAccountId,
+    settings.activeClaudeManagedAccountIdsByRuntime,
+    settings.codexManagedAccounts,
+    settings.claudeManagedAccounts,
+    settings.pegolottiExpertMode
+  ])
 }

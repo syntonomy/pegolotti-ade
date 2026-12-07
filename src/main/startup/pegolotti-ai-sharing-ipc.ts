@@ -13,6 +13,7 @@ import {
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
 import type { Store } from '../persistence/loading-store/store'
+import { registerPegolottiAccessSetupIpc } from './pegolotti-access-setup-ipc'
 
 const decisionRevisions = new WeakMap<Store, Map<string, number>>()
 
@@ -53,6 +54,7 @@ function requireScope(event: IpcMainInvokeEvent, scope: PegolottiAiSharingScope)
 }
 
 export function registerPegolottiAiSharingIpc(): void {
+  registerPegolottiAccessSetupIpc()
   ipcMain.handle('pegolotti:aiSharing:prepareReport', async (event, input: unknown) => {
     requirePegolottiMainWindow(event)
     if (!state.store?.isPegolottiDesktopProfile()) {

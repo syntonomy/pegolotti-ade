@@ -26180,6 +26180,8 @@
     },
     "connectors": {
       "324f5dfd0b7d": "Le retour à une version précédente est disponible en mode Expert.",
+      "sharingRequired": "L’Agent Connecteurs a besoin de votre autorisation de partage avec son fournisseur d’IA avant de démarrer.",
+      "continueRequest": "Continuer la demande",
       "d476c9010588": "Version précédente rétablie.",
       "fe09452509cb": "Connecteur archivé.",
       "cc51b3bf68e1": "Suivre le connecteur",
@@ -26815,6 +26817,21 @@
       "62ffc24c1809": "Candidats validés",
       "f3819ccaca02": "Délai médian de diagnostic",
       "efc24edf2b46": "Suivi de la maintenance"
+    },
+    "setup": {
+      "title": "Configurer Pegolotti",
+      "description": "Connectez votre compte IA et configurez les accès ici avant de commencer. Vos choix s’appliquent à tous les assistants et fournisseurs de ce profil.",
+      "fullAccess": "Les assistants Pegolotti peuvent exécuter des commandes et modifier des fichiers pour les tâches demandées, sans redemander chaque opération. Les autorisations système restent gérées par votre ordinateur.",
+      "storeAccess": "Cette édition utilise les fichiers et fonctions permis par sa distribution. Pour un fichier supplémentaire, le système peut demander de le sélectionner.",
+      "systemTitle": "Accès à l’ordinateur",
+      "systemDescription": "Configurez les accès nécessaires pour piloter cet ordinateur et lire vos fichiers. Le système enregistre chaque autorisation ; certains changements demandent de rouvrir Pegolotti.",
+      "configure": "Configurer",
+      "checkAccess": "Vérifier les accès",
+      "systemFailed": "Les accès système n’ont pas pu être vérifiés. Réessayez.",
+      "failed": "La configuration n’a pas pu être enregistrée. Vérifiez le compte et le fournisseur IA, puis réessayez.",
+      "finish": "Commencer à utiliser Pegolotti",
+      "retry": "Réessayer",
+      "checking": "Vérification du compte et des accès…"
     }
   },
   "skills": {

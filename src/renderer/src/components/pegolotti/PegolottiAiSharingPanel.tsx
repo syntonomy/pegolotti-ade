@@ -7,15 +7,30 @@ import { PegolottiAiSharingDialog } from './PegolottiAiSharingDialog'
 import { PegolottiAssistantStatusSummary } from './PegolottiAssistantStatusSummary'
 import { usePegolottiAssistantStatusContext } from './pegolotti-assistant-status-context'
 import { openPegolottiCodexAccounts } from './pegolotti-codex-account-setup'
+import type { PegolottiAssistantStatus } from './use-pegolotti-assistant-status'
 
 export function PegolottiAiSharingPanel({
-  showReport = false
+  showReport = false,
+  assistant: requestedAssistant,
+  reviewOnMount = false
 }: {
   showReport?: boolean
+  assistant?: PegolottiAssistantStatus
+  reviewOnMount?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const assistant = usePegolottiAssistantStatusContext()
-  const [review, setReview] = useState<{ scopeKey: string; destinationKey: string } | null>(null)
+  const context = usePegolottiAssistantStatusContext()
+  const assistant = requestedAssistant ?? context
+  const [review, setReview] = useState<{ scopeKey: string; destinationKey: string } | null>(() =>
+    reviewOnMount &&
+    !assistant?.status?.allowed &&
+    !assistant?.checking &&
+    !assistant?.failed &&
+    assistant?.status?.canAuthorize &&
+    assistant.status.destinationKey
+      ? { scopeKey: assistant.scopeKey, destinationKey: assistant.status.destinationKey }
+      : null
+  )
   const sharingAllowed = assistant?.status?.allowed === true
   useEffect(() => {
     if (

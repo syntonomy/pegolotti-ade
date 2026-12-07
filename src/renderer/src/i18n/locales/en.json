@@ -31303,6 +31303,8 @@
     },
     "connectors": {
       "324f5dfd0b7d": "Restoring a previous version is available in Expert mode.",
+      "sharingRequired": "The Connector Agent needs your permission to share data with its AI provider before starting.",
+      "continueRequest": "Continue request",
       "d476c9010588": "Previous version restored.",
       "fe09452509cb": "Connector archived.",
       "cc51b3bf68e1": "Track connector",
@@ -31983,6 +31985,21 @@
     },
     "emulator": {
       "ce1ac44459a0": "Stream disconnected"
+    },
+    "setup": {
+      "title": "Set up Pegolotti",
+      "description": "Connect your AI account and review access here before starting. Your choices apply to all assistants and supplier tasks in this profile.",
+      "fullAccess": "Pegolotti assistants can run commands and edit files for the tasks you request, without asking for each operation. System permissions remain controlled by your operating system.",
+      "storeAccess": "This edition uses the files and capabilities allowed by its distribution. Access to an additional file may require selecting it in the system dialog.",
+      "systemTitle": "Computer access",
+      "systemDescription": "Enable the system access used to control this computer and read your files. The operating system records each decision; some changes require reopening Pegolotti.",
+      "configure": "Configure",
+      "checkAccess": "Check access",
+      "systemFailed": "System access could not be checked. Try again.",
+      "failed": "Setup could not be saved. Check the account and provider, then try again.",
+      "finish": "Start using Pegolotti",
+      "retry": "Try again",
+      "checking": "Checking account and access…"
     }
   },
   "skills": {

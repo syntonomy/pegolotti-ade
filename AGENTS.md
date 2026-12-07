@@ -43,6 +43,8 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 
 # Livraison de Pegolotti
 
+Les accès nécessaires se configurent dans l’onboarding initial du profil : compte et fournisseur IA, autorisation de partage valable pour tous ses assistants et accès système utiles. Mémoriser les choix pour la destination configurée ; ne pas redemander une autorisation par fournisseur ou par tâche. Un changement réel de destination ou une révocation doit être traité dans cette configuration centrale. Les validations imposées par macOS restent des décisions de l’utilisateur, sans déclarer un accès accordé quand le système le refuse.
+
 En développement et pour l’usage personnel de l’utilisateur, livrer une compilation locale sans lancer de signature ni de notarisation. La signature, la notarisation et les paquets de distribution signés se font uniquement sur demande explicite de l’utilisateur ; ne pas les demander ou les déclencher automatiquement à chaque correction.
 
 Pour chaque correction de Pegolotti destinée au bureau, installer la compilation validée dans l’emplacement utilisé par le lanceur habituel. Fermer proprement l’instance Pegolotti, vérifier le parcours corrigé hors écran sur le profil habituel, puis rouvrir le bureau et confirmer qu’il répond sur la nouvelle compilation avant de terminer.

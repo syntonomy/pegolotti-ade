@@ -22,6 +22,7 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants
   delete sanitizedArgs.pegolottiAiSharingConsents
+  delete sanitizedArgs.pegolottiAccessSetup
   if (typeof sanitizedArgs.pegolottiExpertMode !== 'boolean') {
     delete sanitizedArgs.pegolottiExpertMode
   }

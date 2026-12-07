@@ -25,6 +25,7 @@ import type { PegolottiConnectorRequestCard } from '../../../../shared/pegolotti
 import type { PegolottiConnectorActivationStatus } from '../../../../shared/pegolotti-maintenance-validation'
 import type { PegolottiOrchestratedWork } from '../../../../shared/pegolotti-orchestrated-work'
 import { PegolottiConnectorPortal } from './PegolottiConnectorPortal'
+import { PegolottiConnectorSharing } from './PegolottiConnectorSharing'
 import { pegolottiCandidateStatus } from './pegolotti-candidate-status'
 import { subscribeToPegolottiOrchestratedWork } from './world/orchestrated-work-feed'
 import { useTranslate } from '@/i18n/use-translate'
@@ -189,10 +190,15 @@ export function PegolottiConnectorRequest({
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault()
+    await submitRequest()
+  }
+
+  async function submitRequest(): Promise<void> {
     if (!profileId) {
       return
     }
     setBusy(true)
+    setResult(null)
     setFailed(false)
     setInspection(null)
     setInspectionFailed(false)
@@ -339,6 +345,13 @@ export function PegolottiConnectorRequest({
               </DialogClose>
             </DialogFooter>
           </div>
+        ) : result?.agent === 'sharing-required' ? (
+          <PegolottiConnectorSharing
+            key={JSON.stringify(result.scope)}
+            scope={result.scope}
+            busy={busy}
+            onContinue={() => void submitRequest()}
+          />
         ) : (
           <form className="space-y-4" onSubmit={(event) => void submit(event)}>
             <div className="space-y-2">

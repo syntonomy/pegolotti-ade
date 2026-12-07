@@ -63,7 +63,11 @@ export function pegolottiCodexConnectorTool(
             return refused(stale)
           }
           if (!('task' in result)) {
-            return refused('L’Agent Connecteurs est indisponible sur ce profil.')
+            return refused(
+              result.agent === 'sharing-required'
+                ? 'L’Agent Connecteurs attend votre autorisation de partage avec le fournisseur d’IA. Ouvrez la demande dans Fournisseurs pour examiner cette autorisation avant de continuer.'
+                : 'L’Agent Connecteurs est indisponible sur ce profil.'
+            )
           }
           const { taskId, runId, status } = result.task
           const card: PegolottiConnectorRequestCard = {

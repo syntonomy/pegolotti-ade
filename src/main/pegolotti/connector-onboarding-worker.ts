@@ -58,11 +58,18 @@ export async function startConnectorTask(
   build: string,
   isCurrent: () => boolean
 ): Promise<PegolottiConnectorRequestResult> {
-  if (!isCurrent() || (task.status !== 'ready' && task.status !== 'dispatched')) {
+  if (!isCurrent()) {
     return { task, agent: 'waiting' }
   }
   try {
     const prior = readPegolottiMaintenanceWorker(runtime, task)
+    const retryDispatchId =
+      (task.status === 'failed' || task.status === 'blocked') && prior?.workerState === 'failed'
+        ? prior.dispatchId
+        : undefined
+    if (task.status !== 'ready' && task.status !== 'dispatched' && !retryDispatchId) {
+      return { task, agent: 'waiting' }
+    }
     if (
       coordinator.connectorMode === 'native' &&
       task.status === 'dispatched' &&
@@ -81,11 +88,18 @@ export async function startConnectorTask(
         }
       )
     }
-    const started = await startPegolottiMaintenanceWorker(runtime, coordinator, task, build, () => {
-      if (!isCurrent()) {
-        throw new Error('Le profil a changé pendant la demande.')
-      }
-    })
+    const started = await startPegolottiMaintenanceWorker(
+      runtime,
+      coordinator,
+      task,
+      build,
+      () => {
+        if (!isCurrent()) {
+          throw new Error('Le profil a changé pendant la demande.')
+        }
+      },
+      retryDispatchId
+    )
     const latest = runtime.getOrchestrationDb().getTask(task.taskId)
     return {
       task: { ...started, status: latest?.status ?? started.status },

@@ -1,4 +1,5 @@
 import type { PegolottiLogTask } from './pegolotti-logs'
+import type { PegolottiAiSharingScope } from './pegolotti-ai-sharing'
 
 export type PegolottiConnectorRequest = { name: string; portal: string }
 export type PegolottiConnectorPortalStatus =
@@ -12,6 +13,7 @@ export const PEGOLOTTI_REQUEST_CONNECTOR_TOOL = 'demander_connecteur_fournisseur
 
 export type PegolottiConnectorRequestResult =
   | { task: PegolottiLogTask; agent: 'started' | 'waiting' }
+  | { agent: 'sharing-required'; scope: PegolottiAiSharingScope }
   | { agent: 'not-configured' }
 
 export const PEGOLOTTI_CONNECTOR_CHECKOUT_RECIPE = `Parcours de paiement du panier : vérifie le chemin réel dans le portail de ce fournisseur, avec le même compte et le panier déjà rempli dans le navigateur fournisseur. Identifie le premier écran où la personne peut contrôler et confirmer son achat, les étapes nécessaires pour y arriver et ce qui peut le bloquer (session, minimum de commande, livraison ou mode de paiement).
