@@ -75,6 +75,7 @@ export type PegolottiSupplier = {
   name: string
   description: string
   invoiceImport?: 'portal' | 'manual'
+  invoiceImportReason?: string
   orderHistory?: boolean
   orderSource?: PegolottiOrderSource
   lastSyncedAt: string | null

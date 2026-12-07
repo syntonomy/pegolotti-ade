@@ -23,6 +23,8 @@ import {
 import { readPreparedConnectorPortalState } from './connector-portal-registry'
 import { requestSupplierPortal } from './supplier-portal-http-request'
 import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
+import { connectorObservedDocumentIssues } from './connector-observed-documents'
+import { connectorDocumentCapabilityFixtures } from './connector-observed-documents.test-fixture'
 
 vi.mock('electron', () => ({ net: { request: vi.fn() } }))
 vi.mock('./supplier-portal-session', () => ({
@@ -295,7 +297,7 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
           <tbody><tr><td>BC331</td><td>25/10/2026</td><td>24,90 €</td><td>Livrée</td><td>
           <a href="/index.php?controller=order-detail&amp;id_order=331">Détails</a>
           </td></tr>
-          ${[332, 333, 334]
+          ${Array.from({ length: 92 }, (_, index) => 332 + index)
             .map(
               (id) => `<tr>
             <td>BC${id}</td><td>24/10/2026</td><td>19,90 €</td><td>Livrée</td><td>
@@ -331,15 +333,28 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   )
   const discovery = getConnectorPortalDiscovery('profile', input.taskId)!
   const proof = await discovery.verifyPrestaShopDocuments('/compte', '/mes-commandes', () => true)
-  expect(proof).toEqual({
+  expect(proof).toMatchObject({
     accountPath: '/compte',
     historyPath: '/mes-commandes',
-    orderCount: 4,
+    orderCount: 93,
     details: 'verified',
     invoices: 'verified',
     pagination: false,
     incomplete: false
   })
+  const { full, catalogueOnly } = connectorDocumentCapabilityFixtures(origin)
+  const requirements = discovery.readDocumentRequirements()
+  expect(
+    connectorObservedDocumentIssues(catalogueOnly, requirements).map(({ path }) => path)
+  ).toEqual([['prestashopDocuments'], ['invoiceImport']])
+  expect(connectorObservedDocumentIssues(full, requirements)).toEqual([])
+  expect(
+    connectorObservedDocumentIssues(
+      { ...full, invoiceImport: { mode: 'manual', reason: 'PDF ignorés.' } },
+      requirements
+    ).map(({ path }) => path)
+  ).toEqual([['invoiceImport']])
+  expect(getConnectorPortalDiscovery('other-profile', input.taskId)).toBeUndefined()
   await expect(
     discovery.verifyPrestaShopDocuments('/compte', '/historique-non-observe', () => true)
   ).rejects.toThrow()
@@ -380,6 +395,9 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   await expect(
     discovery.readEvidence('/10-commander?page=3&token=private-token', () => true)
   ).rejects.toThrow()
+  expireConnectorPortalSession(input.profileId, input.taskId, input.origin)
+  expect(getConnectorPortalDiscovery(input.profileId, input.taskId)).toBeUndefined()
+  expect(discovery.readDocumentRequirements()).toBeUndefined()
 })
 
 it('resumes after a portal login that publishes its sign-out action in a query parameter', async () => {

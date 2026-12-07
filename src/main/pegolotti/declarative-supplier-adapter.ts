@@ -68,9 +68,7 @@ export function createDeclarativeSupplierAdapter(
         await readPrestaShopProtectedPage(
           (path, accept) => transport.read(path, accept),
           accountUrl,
-          manifest.prestashopAccount && accountUrl.pathname === loginUrl.pathname
-            ? undefined
-            : loginUrl
+          accountUrl.pathname === loginUrl.pathname ? undefined : loginUrl
         )
       ).account
     }
@@ -218,6 +216,9 @@ export function createDeclarativeSupplierAdapter(
       ...(promotionSource && { promotions: 'product-indicator' })
     },
     invoiceImport,
+    ...(manifest.invoiceImport?.mode === 'manual' && {
+      invoiceImportReason: manifest.invoiceImport.reason
+    }),
     orderHistory: orderSource === 'portal',
     orderSource,
     catalogueSourceVersion: manifest.version,

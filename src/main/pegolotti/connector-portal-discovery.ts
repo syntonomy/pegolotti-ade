@@ -9,7 +9,6 @@ import {
 } from './connector-portal-route-policy'
 import {
   observeConnectorPortalPage,
-  withObservedDocumentRead,
   type createConnectorObservationSession,
   type PegolottiConnectorPortalEvidence
 } from './connector-portal-observation'
@@ -21,7 +20,7 @@ import { createEasyCmdCatalogueReader, easyCmdCataloguePaths } from './easycmd-c
 import { observeConnectorOrderHistory } from './easycmd-order-evidence'
 import { easyCmdOrderPaths } from './easycmd-order-reader'
 import { SupplierPortalContextError, SupplierPortalContractError } from './supplier-failure-log'
-import { verifyObservedPrestaShopDocuments } from './prestashop-portal-proof'
+import { createConnectorPrestaShopDocumentDiscovery } from './connector-prestashop-document-discovery'
 
 type ObservationSession = ReturnType<typeof createConnectorObservationSession>
 type ConnectorOrderState = keyof typeof easyCmdOrderPaths
@@ -65,6 +64,13 @@ export function createConnectorPortalDiscovery(
   isConnected: () => boolean,
   options?: { diagnoseDocuments: true }
 ) {
+  const documents = createConnectorPrestaShopDocumentDiscovery(
+    session,
+    origin,
+    verified,
+    isConnected,
+    options?.diagnoseDocuments === true
+  )
   const easyCmd = verified.catalogueProtocol === 'easycmd'
   const catalogue =
     easyCmd && !options?.diagnoseDocuments
@@ -159,63 +165,8 @@ export function createConnectorPortalDiscovery(
         : evidence
     },
 
-    async verifyPrestaShopDocuments(
-      accountPath: string,
-      historyPath: string,
-      isCurrent: () => boolean
-    ) {
-      const valid = () => isConnected() && isCurrent()
-      const documentPaths = [accountPath, historyPath]
-      const isBlocked = (path: string) => session.blockedPaths.has(path.toLowerCase())
-      const unobservedDocuments = () =>
-        new SupplierPortalContextError(
-          'Le compte et l’historique doivent figurer parmi les liens de lecture observés.'
-        )
-      if (
-        options?.diagnoseDocuments ||
-        !valid() ||
-        accountPath === historyPath ||
-        documentPaths.some(
-          (path) =>
-            connectorObservedPath(path, origin) !== path ||
-            !isConnectorDocumentReadPath(path) ||
-            isBlocked(path)
-        )
-      ) {
-        throw unobservedDocuments()
-      }
-      const homeLinksTo = (path: string) => verified.links.some((link) => link.path === path)
-      for (const path of documentPaths.filter(homeLinksTo)) {
-        session.paths.add(path)
-      }
-      if (!session.paths.has(historyPath) && homeLinksTo(accountPath)) {
-        const account = await observeConnectorPortalPage(session, origin, accountPath, valid)
-        assertCurrent(valid)
-        if (
-          'evidence' in account &&
-          account.evidence.path === accountPath &&
-          account.evidence.prestashop?.accountMarker &&
-          account.evidence.links.some(({ path }) => path === historyPath)
-        ) {
-          session.paths.add(historyPath)
-        }
-      }
-      if (documentPaths.some((path) => !session.paths.has(path) || isBlocked(path))) {
-        throw unobservedDocuments()
-      }
-      return verifyObservedPrestaShopDocuments(
-        (path, accept) => {
-          assertCurrent(valid)
-          const target = new URL(path, origin)
-          return withObservedDocumentRead(session, target, () =>
-            session.session.read(target.href, accept)
-          )
-        },
-        new URL(accountPath, origin),
-        new URL(historyPath, origin),
-        valid
-      )
-    },
+    verifyPrestaShopDocuments: documents.verify,
+    readDocumentRequirements: documents.requirements,
 
     async readCatalogue(selection: ConnectorCatalogueSelection, isCurrent: () => boolean) {
       const valid = () => isConnected() && isCurrent()

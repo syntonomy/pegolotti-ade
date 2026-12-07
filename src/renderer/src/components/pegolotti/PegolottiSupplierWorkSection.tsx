@@ -188,7 +188,11 @@ export function PegolottiSupplierWorkSection({
         <SupplierImportRow
           title={t('pegolotti.suppliers.60a4db914225', 'Invoice import')}
           status={invoiceStatus}
-          summary={invoiceSummary}
+          summary={
+            supplier.invoiceImportReason
+              ? `${invoiceSummary} · ${supplier.invoiceImportReason}`
+              : invoiceSummary
+          }
           observedAt={
             metroBackfill?.updatedAt ?? metroBackfill?.finishedAt ?? invoicesWork?.observedAt
           }

@@ -24843,6 +24843,10 @@
       "f2add38af0a6": "Le message exact de ce dossier n’est plus vérifiable. Actualisez les dossiers."
     },
     "suppliers": {
+      "portalOrders": "Commandes du portail",
+      "portalInvoices": "Factures du portail",
+      "supported": "Pris en charge",
+      "unsupported": "Non pris en charge",
       "8fe90c67e2c3": "Charger plus de factures",
       "35fd4c92dcd9": "Charger plus de prix",
       "b142213fa87e": "Chargement…",

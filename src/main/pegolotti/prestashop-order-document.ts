@@ -1,6 +1,11 @@
 import type { Element, Root } from 'hast'
 import type { SupplierOrder } from './supplier-adapter'
-import { prestaShopDocumentLink, prestaShopHistoryPage } from './prestashop-document-routes'
+import {
+  prestaShopDocumentLink,
+  prestaShopHistoryPage,
+  prestaShopPublishedInvoiceLink
+} from './prestashop-document-routes'
+import { readPrestaShopPageData } from './prestashop-page-data'
 import { attribute, elements, hasClass, parseEuroCents, textContent } from './supplier-html'
 
 export type PrestaShopOrderSummary = {
@@ -28,7 +33,16 @@ export function prestaShopOrderInvoiceLink(
     return link?.kind === 'invoice' && link.orderId === orderId ? [link.url.href] : []
   })
   const unique = [...new Set(links)]
-  return unique.length === 1 ? new URL(unique[0]!) : undefined
+  if (unique.length) {
+    return unique.length === 1 ? new URL(unique[0]!) : undefined
+  }
+  const urls = readPrestaShopPageData(root)?.urls
+  const pages = urls && typeof urls === 'object' && 'pages' in urls ? urls.pages : undefined
+  const invoice =
+    pages && typeof pages === 'object' && 'pdf_invoice' in pages ? pages.pdf_invoice : undefined
+  return typeof invoice === 'string'
+    ? (prestaShopPublishedInvoiceLink(invoice, source, orderId) ?? undefined)
+    : undefined
 }
 
 function children(element: Element, ...tags: string[]): Element[] {

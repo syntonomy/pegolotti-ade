@@ -1,5 +1,8 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
-import type { PegolottiCartChange } from '../../shared/pegolotti-catalogue'
+import type {
+  PegolottiCartChange,
+  PegolottiCatalogueProduct
+} from '../../shared/pegolotti-catalogue'
 import { prestaShopRecipeReferences } from './connector-prestashop-cart-recipe'
 
 const firstVariant = {
@@ -63,6 +66,30 @@ export const cartChanges = [
   { kind: 'set-variant', lineId: 'recipe-line', productId: 'rice-10' },
   { kind: 'remove', lineId: 'recipe-line' }
 ] as const satisfies readonly PegolottiCartChange[]
+
+export function connectorRecipeProductMetadata(
+  manifest: Extract<PegolottiConnectorManifest, { version: 1 }>
+) {
+  const catalogue = manifest.responses?.catalogue
+  const products = catalogue?.kind === 'record' ? catalogue.fields.products : undefined
+  const item = products?.kind === 'list' ? products.item : undefined
+  const fields = item?.kind === 'record' ? item.fields : undefined
+  const declared = (field: string) => !fields || Object.hasOwn(fields, field)
+  const variantGroup = declared('variantGroupId')
+  const packaging = declared('packaging')
+  const attributes = declared('attributes')
+  return {
+    packaging,
+    attributes,
+    project: (
+      product: Pick<PegolottiCatalogueProduct, 'variantGroupId' | 'packaging' | 'attributes'>
+    ) => ({
+      ...(variantGroup && { variantGroupId: product.variantGroupId }),
+      ...(packaging && { packaging: product.packaging }),
+      ...(attributes && { attributes: product.attributes })
+    })
+  }
+}
 
 export function connectorRecipeCatalogue(
   manifest: Extract<PegolottiConnectorManifest, { version: 1 }>

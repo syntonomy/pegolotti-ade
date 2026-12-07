@@ -18,6 +18,10 @@ export function archivedConnectorIdentity(manifest: ConnectorDeliveryManifest) {
     description: 'Historique du fournisseur',
     connectorArchived: true,
     invoiceImport,
+    ...(manifest.version === 1 &&
+      manifest.invoiceImport?.mode === 'manual' && {
+        invoiceImportReason: manifest.invoiceImport.reason
+      }),
     orderSource,
     orderHistory: orderSource === 'portal'
   }

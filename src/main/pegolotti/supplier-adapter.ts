@@ -28,6 +28,7 @@ export type SupplierIdentity = Pick<
   | 'name'
   | 'description'
   | 'invoiceImport'
+  | 'invoiceImportReason'
   | 'orderHistory'
   | 'orderSource'
   | 'connector'

@@ -13,7 +13,13 @@ import { createPegolottiWorkerReportTool } from './pegolotti-codex-worker-report
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { connectorAuthoringSeed } from '../pegolotti/connector-authoring-seed'
 import { runPegolottiConnectorRecipe } from '../pegolotti/connector-recipe'
-import { PEGOLOTTI_CONNECTOR_PRESTASHOP_READONLY_RECIPE } from '../../shared/pegolotti-connector-checklist'
+import {
+  PEGOLOTTI_CONNECTOR_ADAPTER_RECIPE,
+  PEGOLOTTI_CONNECTOR_CHECKOUT_RECIPE,
+  PEGOLOTTI_CONNECTOR_PRESTASHOP_READONLY_RECIPE
+} from '../../shared/pegolotti-connector-checklist'
+import { getConnectorPortalDiscovery } from '../pegolotti/connector-portal-onboarding'
+import { connectorObservedDocumentIssues } from '../pegolotti/connector-observed-documents'
 
 const input = z.strictObject({
   manifeste: z
@@ -79,6 +85,20 @@ export function pegolottiCodexConnectorDeliveryTool(
             text: JSON.stringify({ code: manifest, ...(issues && { issues }) })
           }
         }
+        const documentIssues = () => {
+          const discovery = getConnectorPortalDiscovery(scope.profileId, scope.request.taskId)
+          return connectorObservedDocumentIssues(
+            manifest,
+            discovery?.origin === manifest.origin ? discovery.readDocumentRequirements() : undefined
+          )
+        }
+        let omitted = documentIssues()
+        if (omitted.length) {
+          return {
+            success: false,
+            text: JSON.stringify({ code: 'manifest-invalid', issues: omitted })
+          }
+        }
         try {
           await runPegolottiConnectorRecipe(manifest)
         } catch {
@@ -86,6 +106,13 @@ export function pegolottiCodexConnectorDeliveryTool(
         }
         if (!current()) {
           return { success: false, text: JSON.stringify({ code: 'connector_delivery_changed' }) }
+        }
+        omitted = documentIssues()
+        if (omitted.length) {
+          return {
+            success: false,
+            text: JSON.stringify({ code: 'manifest-invalid', issues: omitted })
+          }
         }
         const sha256 = await withPegolottiDatabaseAuthority(
           () => {
@@ -156,7 +183,12 @@ export function pegolottiCodexConnectorContractTool(
           success: true,
           text: JSON.stringify({
             schema: JSON.parse(seed['connector.schema.json']!),
-            instructions: PEGOLOTTI_CONNECTOR_PRESTASHOP_READONLY_RECIPE,
+            instructions: [
+              PEGOLOTTI_CONNECTOR_ADAPTER_RECIPE,
+              PEGOLOTTI_CONNECTOR_CHECKOUT_RECIPE,
+              'Conserve les commandes du portail dès que leur historique a été vérifié, et l’import automatique des factures dès qu’un PDF a été vérifié. Un échec de recette demande de corriger l’adaptateur ou de signaler la capacité manquante ; il n’autorise pas à supprimer une capacité observée pour terminer la tâche. Le mode catalogue seul est refusé lorsque les documents du portail ont été vérifiés.',
+              PEGOLOTTI_CONNECTOR_PRESTASHOP_READONLY_RECIPE
+            ].join('\n\n'),
             examples: [
               JSON.parse(seed['connector-json.example.json']!),
               JSON.parse(seed['connector-odoo.example.json']!),

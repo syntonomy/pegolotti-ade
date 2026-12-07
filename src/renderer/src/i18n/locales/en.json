@@ -29968,6 +29968,10 @@
       "945fcb40360a": "OpenClaw"
     },
     "suppliers": {
+      "portalOrders": "Portal orders",
+      "portalInvoices": "Portal invoices",
+      "supported": "Supported",
+      "unsupported": "Not supported",
       "8fe90c67e2c3": "Load more invoices",
       "35fd4c92dcd9": "Load more prices",
       "b142213fa87e": "Loading…",

@@ -19,6 +19,7 @@ import { SupplierLoginRequired } from '../pegolotti/supplier-adapter'
 import { verifySupplierConnectorLiveRead } from '../pegolotti/supplier-connectors'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
+import { connectorObservedDocumentIssues } from '../pegolotti/connector-observed-documents'
 
 let activation:
   | {
@@ -85,6 +86,13 @@ export function startPegolottiConnectorActivation(
       const current = () =>
         state.runtime === runtime && state.activeOrcaProfile === profile && isCurrent()
       if (!request || request.origin !== manifest.origin || !current()) {
+        return false
+      }
+      const discovery = getConnectorPortalDiscovery(profileId, taskId)
+      if (
+        discovery?.origin === manifest.origin &&
+        connectorObservedDocumentIssues(manifest, discovery.readDocumentRequirements()).length
+      ) {
         return false
       }
       try {

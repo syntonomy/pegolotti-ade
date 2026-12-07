@@ -48,6 +48,8 @@ Le manifeste V1 peut proposer un catalogue PrestaShop complet en lecture seule a
 
 La connexion d’un fournisseur lance son premier import et prépare son suivi natif sans réattendre le déploiement depuis son propre callback. Le suivi relit aussi les articles et les prix des catalogues qui ne publient pas de stock. Les promotions et les opérations de panier ont leurs propres capacités et leurs propres preuves ; l’absence de ces capacités ne limite pas la pagination du catalogue.
 
+La découverte native conserve les capacités documentaires vérifiées pour la session et la tentative courantes. Une livraison ne peut pas remplacer un historique de commandes vérifié par des commandes issues uniquement des factures, ni désactiver un import PDF réellement vérifié. Le contrat complet est proposé en priorité. Une absence de PDF sur quelques commandes reste une observation partielle ; la découverte indique sa couverture et distingue un refus explicite du fournisseur. Le motif d’import manuel déclaré par le connecteur est visible dans les imports du fournisseur. Les contrôles fictifs ne doivent pas exiger des métadonnées facultatives que le portail ne fournit pas, ni annoncer leur validation.
+
 ## Compiler
 
 Installer Node.js 24, la version de pnpm déclarée dans `package.json`, les dépendances racine et celles de `mobile/`. Les prérequis natifs sont décrits dans [development.md](development.md). Les constructions Windows s’effectuent sur un runner Windows et les constructions Apple sur macOS.
