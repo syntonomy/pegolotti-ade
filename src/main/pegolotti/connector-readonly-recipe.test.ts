@@ -3,6 +3,7 @@ import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolot
 import type * as pdfClient from '../google/google-pdf-text-client'
 import type * as workerThreadChildProcess from '../worker-thread-child-process/worker-thread-child-process'
 import { runPegolottiConnectorRecipe } from './connector-recipe'
+import { connectorActivationRejection } from './connector-activation-record'
 
 vi.mock('../google/google-pdf-text-client', async (original) => {
   const { pdfText } = await import('../google/google-pdf-text')
@@ -23,6 +24,7 @@ it('admits a priced partial catalogue without declaring cart or complete paginat
     catalogueCoverage: 'partial',
     routes: { account: '/account', catalogue: '/catalogue' },
     invoiceImport: { mode: 'manual', reason: 'Téléchargement des factures non vérifié.' },
+    promotions: { mode: 'unavailable', reason: 'Aucune promotion vérifiée.' },
     orderSource: 'invoice',
     checkout: { state: 'unavailable', reason: 'Panier et paiement non vérifiés.' },
     responses: {
@@ -58,7 +60,8 @@ it('admits a priced partial catalogue without declaring cart or complete paginat
       catalogueFirst: { rows: [{ sku: 'rice-5', label: 'Riz basmati', net: '21,00' }] }
     }
   })
-  await expect(runPegolottiConnectorRecipe(candidate)).resolves.toMatchObject({
+  const proof = await runPegolottiConnectorRecipe(candidate)
+  expect(proof).toMatchObject({
     source: 'fixture',
     scope: 'catalogue-read-only',
     catalogueCoverage: 'partial',
@@ -68,6 +71,17 @@ it('admits a priced partial catalogue without declaring cart or complete paginat
     orders: 'invoice',
     checkout: { state: 'unavailable' }
   })
+  expect(
+    connectorActivationRejection(
+      candidate,
+      {
+        taskId: 'task_readonly',
+        dispatchId: 'ctx_readonly',
+        commit: 'a'.repeat(64)
+      },
+      proof
+    )
+  ).toBeNull()
   expect(
     pegolottiDeclarativeSupplierManifestSchema.safeParse({
       ...candidate,

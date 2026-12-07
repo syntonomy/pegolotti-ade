@@ -21,11 +21,13 @@ export function PegolottiConnectorRequestDetails({
   entry,
   api,
   onChanged,
+  onActionStart,
   onOpenChat
 }: {
   entry: PegolottiConnectorRequestOverview
   api: Api
   onChanged: (overview: PegolottiConnectorRequestsOverview) => void
+  onActionStart: () => void
   onOpenChat: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -44,6 +46,7 @@ export function PegolottiConnectorRequestDetails({
     }
     setBusy(action)
     setError(false)
+    onActionStart()
     try {
       let result = await (action === 'cancel'
         ? api.cancelConnectorRequest(entry.target)

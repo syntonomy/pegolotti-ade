@@ -25,10 +25,6 @@ export function PegolottiConnectorRequests({
   )
   const [result, setResult] = useState<PegolottiConnectorRequestsOverview | null>(null)
   const [failed, setFailed] = useState(false)
-  const [actionSelection, setActionSelection] = useState<{
-    taskId: string
-    revision: number
-  } | null>(null)
   const generation = useRef(0)
   const refresh = useCallback(async () => {
     const request = ++generation.current
@@ -62,13 +58,15 @@ export function PegolottiConnectorRequests({
     void refresh()
     const changed = () => void refresh()
     const stop = window.api.runtime?.onOrchestrationSessionWorkersChanged?.(changed)
+    const stopLogs = api.onLogsChange?.(changed)
     window.addEventListener('focus', changed)
     return () => {
       invalidate()
       stop?.()
+      stopLogs?.()
       window.removeEventListener('focus', changed)
     }
-  }, [invalidate, refresh, revision])
+  }, [api, invalidate, refresh, revision])
   const requests = result?.profileId === profileId ? result.requests : []
   return (
     <>
@@ -87,17 +85,14 @@ export function PegolottiConnectorRequests({
       )}
       <PegolottiSuppliers
         {...supplierList}
-        key={actionSelection?.revision}
-        initialRequest={actionSelection?.taskId ?? supplierList.initialRequest}
-        initialFilter={actionSelection ? 'all' : supplierList.initialFilter}
-        initialQuery={actionSelection ? '' : supplierList.initialQuery}
         requests={requests}
-        renderRequestDetails={(entry) => (
+        renderRequestDetails={(entry, onActionStart) => (
           <PegolottiConnectorRequestDetails
-            key={`${entry.card.task.taskId}:${entry.target.dispatchId ?? ''}`}
+            key={entry.card.task.taskId}
             entry={entry}
             api={api}
             onOpenChat={onOpenChat}
+            onActionStart={onActionStart}
             onChanged={(loaded) => {
               const active = useAppStore.getState()
               if (
@@ -108,10 +103,6 @@ export function PegolottiConnectorRequests({
                 generation.current++
                 setResult(loaded)
                 setFailed(false)
-                setActionSelection((previous) => ({
-                  taskId: entry.card.task.taskId,
-                  revision: (previous?.revision ?? 0) + 1
-                }))
               }
             }}
           />

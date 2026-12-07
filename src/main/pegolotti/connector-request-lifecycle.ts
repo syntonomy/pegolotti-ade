@@ -26,7 +26,11 @@ export function connectorRequestActions(
   const cancelled = cancellation(task.result)
   const intent = isPegolottiConnectorRequestCancelled(task)
   const state =
-    task.status === 'blocked' && cancelled?.confirmed ? ('cancelled' as const) : task.status
+    task.status === 'blocked' && cancelled?.confirmed
+      ? ('cancelled' as const)
+      : task.status === 'completed' && receipt?.status === 'rejected'
+        ? ('failed' as const)
+        : task.status
   const worker = dispatch && runtime.getOrchestrationDb().getWorkerDispatch(dispatch.id)
   const settled =
     !dispatch ||

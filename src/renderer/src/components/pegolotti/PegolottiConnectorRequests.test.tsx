@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
@@ -133,8 +133,9 @@ it('keeps cancellation and retry in the existing supplier list without opening a
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-it('keeps the newest reinstall visible when an older request settles later', async () => {
-  const overview: PegolottiConnectorRequestsOverview = {
+it('refreshes a late rejection without hiding the newest reinstall', async () => {
+  let logsChanged = () => {}
+  let overview: PegolottiConnectorRequestsOverview = {
     profileId: 'restaurant',
     requests: [
       {
@@ -143,16 +144,15 @@ it('keeps the newest reinstall visible when an older request settles later', asy
           profileId: 'restaurant',
           name: 'METRO',
           agent: 'waiting',
-          task: { runId: 'run_connector', taskId: 'task_123456abcdef', status: 'failed' }
+          task: { runId: 'run_connector', taskId: 'task_123456abcdef', status: 'completed' }
         },
         origin: 'https://supplier.example',
         portal: 'https://supplier.example/account',
         supplierId: 'metro',
-        state: 'failed',
+        state: 'completed',
         canCancel: false,
-        canRetry: true,
+        canRetry: false,
         observedAt: 20,
-        failure: 'Recette refusée.',
         target: {
           profileId: 'restaurant',
           runId: 'run_connector',
@@ -189,7 +189,13 @@ it('keeps the newest reinstall visible when an older request settles later', asy
     value: {
       pegolotti: {
         connectorRequests: async () => structuredClone(overview),
-        readConnectorPortalStatus: async () => 'ready'
+        readConnectorPortalStatus: async () => 'ready',
+        onLogsChange: (listener: () => void) => {
+          logsChanged = listener
+          return () => {
+            logsChanged = () => {}
+          }
+        }
       }
     }
   })
@@ -223,9 +229,132 @@ it('keeps the newest reinstall visible when an older request settles later', asy
       onOpenChat={() => {}}
     />
   )
+  await screen.findByRole('tab', { name: /METRO.*Connecté/ })
+  expect(screen.queryByRole('button', { name: 'Relancer' })).toBeNull()
+  overview = {
+    ...overview,
+    requests: overview.requests.map((entry, index) =>
+      index === 0
+        ? { ...entry, state: 'failed', canRetry: true, failure: 'Recette refusée.' }
+        : entry
+    )
+  }
+  await act(async () => logsChanged())
   await screen.findByRole('tab', { name: /METRO.*Échec/ })
   expect(screen.getAllByRole('tab', { name: /METRO/ })).toHaveLength(1)
   expect(screen.getByText('Catalogue existant')).not.toBeNull()
   expect(screen.getByText('Recette refusée.')).not.toBeNull()
   expect(screen.getByRole('button', { name: 'Relancer' })).not.toBeNull()
+})
+
+it('keeps a filtered retry selected when the native worker update precedes its reply', async () => {
+  const user = userEvent.setup()
+  const retryResult = Promise.withResolvers<PegolottiConnectorRequestsOverview>()
+  let workerChanged = () => {}
+  let portalOpened = false
+  let overview: PegolottiConnectorRequestsOverview = {
+    profileId: 'restaurant',
+    requests: [
+      {
+        card: {
+          kind: 'connector-request',
+          profileId: 'restaurant',
+          name: 'Fournisseur Test',
+          agent: 'waiting',
+          task: { runId: 'run_connector', taskId: 'task_123456abcdef', status: 'pending' }
+        },
+        origin: 'https://supplier.example',
+        portal: 'https://supplier.example/account',
+        supplierId: 'connector-123456abcdef1234',
+        state: 'cancelled',
+        canCancel: false,
+        canRetry: true,
+        target: {
+          profileId: 'restaurant',
+          runId: 'run_connector',
+          taskId: 'task_123456abcdef',
+          dispatchId: 'ctx_cancelled'
+        }
+      }
+    ]
+  }
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      runtime: {
+        onOrchestrationSessionWorkersChanged: (listener: () => void) => {
+          workerChanged = listener
+          return () => {}
+        }
+      },
+      pegolotti: {
+        connectorRequests: async () => structuredClone(overview),
+        readConnectorPortalStatus: async () => 'ready',
+        openConnectorPortal: async () => {
+          portalOpened = true
+        },
+        retryConnectorRequest: () => {
+          overview = {
+            ...overview,
+            requests: overview.requests.map((entry) => ({
+              ...entry,
+              state: 'dispatched',
+              canCancel: true,
+              canRetry: false,
+              card: { ...entry.card, task: { ...entry.card.task, status: 'dispatched' } },
+              target: { ...entry.target, dispatchId: 'ctx_restarted' }
+            }))
+          }
+          workerChanged()
+          return retryResult.promise
+        }
+      }
+    }
+  })
+  useAppStore.setState({
+    activeOrcaProfileId: 'restaurant',
+    orcaProfileSwitching: false,
+    settings: createGlobalSettingsFixture()
+  })
+  const api = window.api.pegolotti
+  if (!api) {
+    throw new Error('Test API missing')
+  }
+  render(
+    <PegolottiConnectorRequests
+      api={api}
+      revision={0}
+      initialFilter="cancelled"
+      initialRequest="task_123456abcdef"
+      suppliers={[
+        {
+          id: 'metro',
+          name: 'METRO',
+          description: '',
+          lastSyncedAt: null,
+          nextRunAt: null,
+          monitoring: false,
+          error: null,
+          status: 'idle',
+          connectionStatus: 'connected'
+        }
+      ]}
+      renderDetails={() => <p>Catalogue existant</p>}
+      onOpenChat={() => {}}
+    />
+  )
+  await user.click(await screen.findByRole('button', { name: 'Relancer' }))
+  const restarted = await screen.findByRole('tab', { name: /Fournisseur Test.*En cours/ })
+  expect(restarted.getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tab', { name: /METRO/ })).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'Annuler' })).toHaveProperty('disabled', true)
+  expect(screen.queryByText('Aucun fournisseur ne correspond aux filtres.')).toBeNull()
+  retryResult.resolve(structuredClone(overview))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Annuler' })).toHaveProperty('disabled', false)
+  )
+  expect(portalOpened).toBe(true)
+  expect(
+    screen.getByRole('tab', { name: /Fournisseur Test.*En cours/ }).getAttribute('aria-selected')
+  ).toBe('true')
 })

@@ -66,6 +66,7 @@ export async function runConnectorReadOnlyRecipe(
       catalogueCoverage: 'partial',
       catalogue: ['references', 'prices'],
       invoices,
+      ...(manifest.promotions && { promotions: manifest.promotions }),
       orders: 'invoice',
       cart: [],
       checkout

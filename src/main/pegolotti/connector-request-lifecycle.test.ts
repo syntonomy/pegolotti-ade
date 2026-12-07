@@ -203,3 +203,21 @@ it('refuses a stale attempt and another profile without stopping the current req
     await fixture.dispose()
   }
 })
+
+it('offers retry for a delivery rejected after the agent completed without rewriting its task status', async () => {
+  const fixture = await requestFixture()
+  try {
+    const { db, runtime, task } = fixture
+    fixture.dispatch('term:delivered')
+    db.updateTaskStatus(task.id, 'completed', 'Manifeste livré par l’agent')
+    expect(
+      connectorRequestActions(runtime, db.getTask(task.id)!, db.getDispatchContext(task.id), {
+        status: 'rejected',
+        reason: 'recipe-failed'
+      })
+    ).toMatchObject({ state: 'failed', canRetry: true })
+    expect(db.getTask(task.id)?.status).toBe('completed')
+  } finally {
+    await fixture.dispose()
+  }
+})

@@ -150,7 +150,10 @@ export function PegolottiSuppliers({
   initialQuery?: string
   initialFilter?: PegolottiSupplierFilter
   renderDetails: (supplier: PegolottiSupplier) => ReactNode
-  renderRequestDetails?: (request: PegolottiConnectorRequestOverview) => ReactNode
+  renderRequestDetails?: (
+    request: PegolottiConnectorRequestOverview,
+    onActionStart: () => void
+  ) => ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const supplierFilters = getSupplierFilters(t)
@@ -320,7 +323,12 @@ export function PegolottiSuppliers({
             <TabsContent key={entry.id} value={entry.id} className="min-w-0">
               {entry.id === selected.id && (
                 <div className="space-y-4">
-                  {entry.request && renderRequestDetails?.(entry.request)}
+                  {entry.request &&
+                    renderRequestDetails?.(entry.request, () => {
+                      setQuery('')
+                      setFilter('all')
+                      setSelectedId(entry.id)
+                    })}
                   {entry.kind === 'supplier' && renderDetails(entry.supplier)}
                 </div>
               )}
