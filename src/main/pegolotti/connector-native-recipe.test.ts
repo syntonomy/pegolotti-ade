@@ -130,7 +130,7 @@ it('opens the displayed native cart when no separate checkout cart path is decla
     Object.defineProperty(response, 'url', { value: new URL(path, manifest.origin).href })
     return response
   }
-  let target: { cartUrl: string; reviewUrl: string } | undefined
+  let target: { cartUrl: string; reviewUrl?: string } | undefined
   const adapter = createDeclarativeSupplierAdapter(
     'connector-0123456789abcdef',
     { ...manifest, checkout: { state: 'supported', reviewPath: '/commande' } },
