@@ -1,5 +1,9 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { PEGOLOTTI_AI_DISCLOSURE_VERSION } from '../../shared/pegolotti-ai-sharing'
+import {
+  PEGOLOTTI_AI_DISCLOSURE_VERSION,
+  PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION
+} from '../../shared/pegolotti-ai-sharing'
+import { isMacAppStoreBuild } from '../../shared/mac-app-store'
 import {
   pegolottiAiSharingLaunchSettingsFingerprint,
   readPegolottiAiSharingStatus
@@ -9,6 +13,8 @@ import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
 import { pegolottiConnectorDirectoryForProfile } from './pegolotti-connector-activation'
 import { readPegolottiCodexReadiness } from './pegolotti-codex-ipc'
+
+const requiresSystemAccessReview = process.platform === 'darwin' && !isMacAppStoreBuild
 
 async function prepare(event: IpcMainInvokeEvent, profileId: string) {
   const { runtime, store, activeOrcaProfile } = state
@@ -76,6 +82,8 @@ export function registerPegolottiAccessSetupIpc(): void {
         status.destinationKey !== null &&
         setup?.destinationKey === status.destinationKey &&
         setup.disclosureVersion === PEGOLOTTI_AI_DISCLOSURE_VERSION &&
+        (!requiresSystemAccessReview ||
+          setup.systemAccessVersion === PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION) &&
         Number.isFinite(Date.parse(setup.completedAt)) &&
         readiness?.account === 'signed_in' &&
         readiness.runtime.state === 'ready'
@@ -101,7 +109,10 @@ export function registerPegolottiAccessSetupIpc(): void {
           pegolottiAccessSetup: {
             destinationKey: input.destinationKey,
             disclosureVersion: PEGOLOTTI_AI_DISCLOSURE_VERSION,
-            completedAt: new Date().toISOString()
+            completedAt: new Date().toISOString(),
+            ...(requiresSystemAccessReview && {
+              systemAccessVersion: PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION
+            })
           }
         },
         { notifyListeners: true }

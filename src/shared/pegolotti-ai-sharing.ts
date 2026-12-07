@@ -1,6 +1,7 @@
 import type { GlobalSettings } from './settings/global-settings-types'
 
 export const PEGOLOTTI_AI_DISCLOSURE_VERSION = 1
+export const PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION = 1
 
 export type PegolottiAiSharingConsent = {
   disclosureVersion: typeof PEGOLOTTI_AI_DISCLOSURE_VERSION
@@ -13,6 +14,7 @@ export type PegolottiAiSharingSettings = {
     disclosureVersion: typeof PEGOLOTTI_AI_DISCLOSURE_VERSION
     destinationKey: string
     completedAt: string
+    systemAccessVersion?: typeof PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION
   }
 }
 

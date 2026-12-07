@@ -27,6 +27,11 @@ export function PegolottiAccessSetup({
   const assistant = usePegolottiAssistantStatus(scope)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [systemAccess, setSystemAccess] = useState({
+    busy: !isMacAppStoreBuild,
+    reviewed: isMacAppStoreBuild,
+    limited: false
+  })
   const ready =
     assistant.status?.allowed &&
     !assistant.checking &&
@@ -35,7 +40,7 @@ export function PegolottiAccessSetup({
     assistant.readiness.account === 'signed_in'
   async function finish() {
     const destinationKey = assistant.status?.destinationKey
-    if (!ready || !destinationKey || saving) {
+    if (!ready || !destinationKey || saving || systemAccess.busy || !systemAccess.reviewed) {
       return
     }
     setSaving(true)
@@ -54,7 +59,7 @@ export function PegolottiAccessSetup({
         surface="security"
         className="sm:max-w-2xl"
         scrollable
-        busy={saving || assistant.saving}
+        busy={saving || assistant.saving || systemAccess.busy}
         showCloseButton={false}
         onEscapeKeyDown={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
@@ -80,7 +85,7 @@ export function PegolottiAccessSetup({
                 'This edition uses the files and capabilities allowed by its distribution. Access to an additional file may require selecting it in the system dialog.'
               )}
         </p>
-        {!isMacAppStoreBuild && <PegolottiSystemAccess />}
+        {!isMacAppStoreBuild && <PegolottiSystemAccess onProgress={setSystemAccess} />}
         {failed && (
           <p role="alert" className="text-sm">
             {t(
@@ -92,10 +97,14 @@ export function PegolottiAccessSetup({
         <DialogFooter>
           <Button
             type="button"
-            disabled={!ready || saving || assistant.saving}
+            disabled={
+              !ready || saving || assistant.saving || systemAccess.busy || !systemAccess.reviewed
+            }
             onClick={() => void finish()}
           >
-            {t('pegolotti.setup.finish', 'Start using Pegolotti')}
+            {systemAccess.limited
+              ? t('pegolotti.setup.finishLimited', 'Start with limited computer access')
+              : t('pegolotti.setup.finish', 'Start using Pegolotti')}
           </Button>
         </DialogFooter>
       </DialogContent>

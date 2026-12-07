@@ -31999,7 +31999,20 @@
       "failed": "Setup could not be saved. Check the account and provider, then try again.",
       "finish": "Start using Pegolotti",
       "retry": "Try again",
-      "checking": "Checking account and access…"
+      "checking": "Checking account and access…",
+      "guidedDescription": "Pegolotti opens the macOS requests one at a time. Accept each request; when a system setting is needed, the correct panel opens directly.",
+      "diskGuidance": "In Full Disk Access, enable {{application}}. If it is missing, drag the app selected in Finder into the list, then turn it on. Return here when finished.",
+      "settingsGuidance": "The correct macOS panel is open. Enable {{application}}, then return here. If macOS asks you to reopen the app, complete the remaining steps first.",
+      "promptGuidance": "Respond to the macOS request. If it offers to open System Settings, follow it and enable {{application}}. Return here after making your choice.",
+      "checkingAccess": "Checking access…",
+      "nextPermission": "I have responded, continue",
+      "openPermissionSettings": "Open this setting",
+      "stopRequests": "Stop requests",
+      "requestMacAccess": "Allow macOS access",
+      "continueLimited": "Continue with limited access",
+      "stoppingRequests": "Finish responding to the current macOS request. No further request will open.",
+      "limitedAccess": "Some access remains denied or unverified. These features remain limited until macOS grants access.",
+      "finishLimited": "Start with limited computer access"
     }
   },
   "skills": {

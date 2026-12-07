@@ -1,87 +1,76 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  DeveloperPermissionId,
-  DeveloperPermissionState
-} from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
+import type { DeveloperPermissionId } from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
+import desktopProduct from '../../../../shared/distribution/desktop-product'
 import { developerPermissionStatusLabel } from '../settings/developer-permissions/developer-permission-status'
+import {
+  usePegolottiSystemAccess,
+  type PegolottiSystemAccessProgress
+} from './use-pegolotti-system-access'
 
 const permissions = [
+  ['microphone', 'auto.components.settings.DeveloperPermissionsPane.16381e040a', 'Microphone'],
+  ['camera', 'auto.components.settings.DeveloperPermissionsPane.e5b5f3d6b9', 'Camera'],
+  ['screen', 'auto.components.settings.DeveloperPermissionsPane.515baa0f5c', 'Screen recording'],
   [
     'accessibility',
     'auto.components.settings.DeveloperPermissionsPane.5b2f22ca2d',
     'Accessibility'
-  ],
-  ['screen', 'auto.components.settings.DeveloperPermissionsPane.515baa0f5c', 'Screen recording'],
-  [
-    'full-disk-access',
-    'auto.components.settings.DeveloperPermissionsPane.c566bca278',
-    'Full Disk Access'
   ],
   [
     'local-network',
     'auto.components.settings.DeveloperPermissionsPane.78b1e0b9d4',
     'Local network'
   ],
-  ['microphone', 'auto.components.settings.DeveloperPermissionsPane.16381e040a', 'Microphone'],
-  ['camera', 'auto.components.settings.DeveloperPermissionsPane.e5b5f3d6b9', 'Camera'],
-  ['automation', 'auto.components.settings.DeveloperPermissionsPane.e119f0d66b', 'Automation']
+  ['automation', 'auto.components.settings.DeveloperPermissionsPane.e119f0d66b', 'Automation'],
+  [
+    'full-disk-access',
+    'auto.components.settings.DeveloperPermissionsPane.c566bca278',
+    'Full Disk Access'
+  ]
 ] as const
 
-export function PegolottiSystemAccess() {
+export function PegolottiSystemAccess({
+  onProgress
+}: {
+  onProgress: (progress: PegolottiSystemAccessProgress) => void
+}) {
   const t = useTranslate()
-  const [states, setStates] = useState<DeveloperPermissionState[]>([])
-  const [pending, setPending] = useState<DeveloperPermissionId | null>(null)
-  const [failed, setFailed] = useState(false)
-  const current = useRef(true)
-  const sequence = useRef(0)
-  const refresh = useCallback(async () => {
-    const revision = ++sequence.current
-    try {
-      const next = await window.api.developerPermissions.getStatus()
-      if (current.current && sequence.current === revision) {
-        setStates(next)
-        setFailed(false)
-      }
-    } catch {
-      if (current.current && sequence.current === revision) {
-        setFailed(true)
-      }
-    }
-  }, [])
-  useEffect(() => {
-    current.current = true
-    void refresh()
-    window.addEventListener('focus', refresh)
-    return () => {
-      current.current = false
-      window.removeEventListener('focus', refresh)
-    }
-  }, [refresh])
-  async function request(id: DeveloperPermissionId) {
-    setPending(id)
-    try {
-      const status = states.find((state) => state.id === id)?.status
-      await (status === 'denied' || status === 'restricted'
-        ? window.api.developerPermissions.openSettings({ id })
-        : window.api.developerPermissions.request({ id }))
-      await refresh()
-    } catch {
-      if (current.current) {
-        setFailed(true)
-      }
-    } finally {
-      if (current.current) {
-        setPending(null)
-      }
-    }
-  }
+  const access = usePegolottiSystemAccess(onProgress)
   const supported = permissions.filter(([id]) =>
-    states.some((s) => s.id === id && s.status !== 'unsupported')
+    access.states.some((state) => state.id === id && state.status !== 'unsupported')
   )
-  if (!supported.length && !failed) {
+  if (!supported.length && !access.failed) {
     return null
+  }
+  const current = permissions.find(([id]) => id === access.step?.id)
+  const remaining = supported.some(
+    ([id]) =>
+      !['granted', 'ready'].includes(
+        access.states.find((state) => state.id === id)?.status ?? 'unknown'
+      )
+  )
+  function guidance(id: DeveloperPermissionId, settings: boolean) {
+    if (id === 'full-disk-access') {
+      return t(
+        'pegolotti.setup.diskGuidance',
+        'In Full Disk Access, enable {{application}}. If it is missing, drag the app selected in Finder into the list, then turn it on. Return here when finished.',
+        { application: desktopProduct.displayName }
+      )
+    }
+    if (settings) {
+      return t(
+        'pegolotti.setup.settingsGuidance',
+        'The correct macOS panel is open. Enable {{application}}, then return here. If macOS asks you to reopen the app, complete the remaining steps first.',
+        { application: desktopProduct.displayName }
+      )
+    }
+    return t(
+      'pegolotti.setup.promptGuidance',
+      'Respond to the macOS request. If it offers to open System Settings, follow it and enable {{application}}. Return here after making your choice.',
+      { application: desktopProduct.displayName }
+    )
   }
   return (
     <section className="space-y-3 rounded-lg border border-border p-4">
@@ -90,46 +79,103 @@ export function PegolottiSystemAccess() {
       </h3>
       <p className="text-sm text-muted-foreground">
         {t(
-          'pegolotti.setup.systemDescription',
-          'Enable the system access used to control this computer and read your files. The operating system records each decision; some changes require reopening Pegolotti.'
+          'pegolotti.setup.guidedDescription',
+          'Pegolotti opens the macOS requests one at a time. Accept each request; when a system setting is needed, the correct panel opens directly.'
         )}
       </p>
-      {supported.map(([id, key, label]) => {
-        const status = states.find((s) => s.id === id)?.status
-        return (
-          <div key={id} className="flex items-center justify-between gap-3">
-            <div className="text-sm">
-              <p>{t(key, label)}</p>
-              <p className="text-xs text-muted-foreground">
-                {developerPermissionStatusLabel(id, status, t)}
-              </p>
+      {supported.map(([id, key, label]) => (
+        <div key={id} className="flex items-center justify-between gap-3 text-sm">
+          <span>{t(key, label)}</span>
+          <span className="text-xs text-muted-foreground">
+            {developerPermissionStatusLabel(
+              id,
+              access.states.find((state) => state.id === id)?.status,
+              t
+            )}
+          </span>
+        </div>
+      ))}
+      {access.running && (
+        <div className="space-y-3 rounded-md border border-border bg-muted p-3">
+          <p role="status" className="flex items-center gap-2 text-sm font-medium">
+            {access.pending && <Loader2 className="size-4 animate-spin" />}
+            {current
+              ? t(current[1], current[2])
+              : t('pegolotti.setup.checkingAccess', 'Checking access…')}
+          </p>
+          {access.step?.phase === 'waiting' && (
+            <p className="text-sm">{guidance(access.step.id, access.step.openedSettings)}</p>
+          )}
+          {!access.pending && access.step?.phase === 'waiting' && (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={() => void access.checkAndContinue()}>
+                {t('pegolotti.setup.nextPermission', 'I have responded, continue')}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void access.retry()}>
+                {t('pegolotti.setup.openPermissionSettings', 'Open this setting')}
+              </Button>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={pending !== null || status === 'granted' || status === 'ready'}
-              onClick={() => void request(id)}
-            >
-              {t('pegolotti.setup.configure', 'Configure')}
+          )}
+          {!access.pending && access.failed && (
+            <Button type="button" size="sm" onClick={() => void access.retry()}>
+              {t('pegolotti.setup.retry', 'Try again')}
             </Button>
-          </div>
-        )
-      })}
-      {failed && (
+          )}
+          <Button type="button" size="sm" variant="ghost" onClick={access.stop}>
+            {t('pegolotti.setup.stopRequests', 'Stop requests')}
+          </Button>
+        </div>
+      )}
+      {access.failed && (
         <p role="alert" className="text-sm">
           {t('pegolotti.setup.systemFailed', 'System access could not be checked. Try again.')}
         </p>
       )}
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={pending !== null}
-        onClick={() => void refresh()}
-      >
-        {t('pegolotti.setup.checkAccess', 'Check access')}
-      </Button>
+      {!access.running && (
+        <div className="flex flex-wrap gap-2">
+          {remaining && (
+            <Button
+              type="button"
+              size="sm"
+              variant={access.reviewed ? 'outline' : 'default'}
+              disabled={access.pending || access.failed}
+              onClick={() => void access.start()}
+            >
+              {t('pegolotti.setup.requestMacAccess', 'Allow macOS access')}
+            </Button>
+          )}
+          {(access.attempted || access.failed) && !access.reviewed && !access.pending && (
+            <Button type="button" size="sm" variant="ghost" onClick={access.continueLimited}>
+              {t('pegolotti.setup.continueLimited', 'Continue with limited access')}
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={access.pending}
+            onClick={() => void access.refresh().catch(() => undefined)}
+          >
+            {t('pegolotti.setup.checkAccess', 'Check access')}
+          </Button>
+        </div>
+      )}
+      {access.pending && !access.running && (
+        <p role="status" className="text-sm">
+          {t(
+            'pegolotti.setup.stoppingRequests',
+            'Finish responding to the current macOS request. No further request will open.'
+          )}
+        </p>
+      )}
+      {access.reviewed && remaining && (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'pegolotti.setup.limitedAccess',
+            'Some access remains denied or unverified. These features remain limited until macOS grants access.'
+          )}
+        </p>
+      )}
     </section>
   )
 }

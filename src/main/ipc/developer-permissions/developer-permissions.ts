@@ -1,9 +1,13 @@
-import { execFile } from 'node:child_process'
-import dgram from 'node:dgram'
-import { ipcMain, shell, systemPreferences } from 'electron'
+import { basename, dirname } from 'node:path'
+import { app, ipcMain, shell, systemPreferences } from 'electron'
 import { getMacosFullDiskAccessStatus } from '../../macos-permissions/macos-full-disk-access-status'
 import { getTerminalHostsFullDiskAccessStatus } from '../../daemon/permissions/daemon-full-disk-access-status'
 import { testLocalNetworkConnection } from './local-network-connection-test'
+import {
+  triggerAppleEventsPrompt,
+  triggerLocalNetworkPrompt,
+  triggerScreenCapturePrompt
+} from './macos-permission-prompts'
 import type {
   DeveloperPermissionId,
   DeveloperPermissionRequestResult,
@@ -36,7 +40,11 @@ const DEVELOPER_PERMISSION_IDS: DeveloperPermissionId[] = [
   'usb',
   'bluetooth'
 ]
-const APPLE_EVENTS_PROMPT_TIMEOUT_MS = 3_000
+const promptedPermissions = new Set<DeveloperPermissionId>()
+const pendingPermissionRequests = new Map<
+  DeveloperPermissionId,
+  Promise<DeveloperPermissionRequestResult>
+>()
 
 function unsupportedOffMac(): DeveloperPermissionStatus | null {
   return process.platform === 'darwin' ? null : 'unsupported'
@@ -63,6 +71,16 @@ function getAccessibilityStatus(): DeveloperPermissionStatus {
 }
 
 async function openPrivacyPane(id: DeveloperPermissionId): Promise<boolean> {
+  if (process.platform !== 'darwin') {
+    return false
+  }
+  if (id === 'full-disk-access' && app.isPackaged) {
+    const contents = dirname(dirname(app.getPath('exe')))
+    const bundle = dirname(contents)
+    if (basename(contents) === 'Contents' && bundle.endsWith('.app')) {
+      shell.showItemInFolder(bundle)
+    }
+  }
   const url = PRIVACY_PANE_URLS[id]
   if (!url) {
     await shell.openExternal(
@@ -72,76 +90,6 @@ async function openPrivacyPane(id: DeveloperPermissionId): Promise<boolean> {
   }
   await shell.openExternal(url)
   return true
-}
-
-function triggerAppleEventsPrompt(): Promise<void> {
-  return new Promise((resolve) => {
-    let child: ReturnType<typeof execFile> | null = null
-    let settled = false
-
-    const finish = (): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(timeout)
-      resolve()
-    }
-
-    // A stuck osascript permission nudge must not hold IPC indefinitely.
-    const timeout = setTimeout(() => {
-      child?.kill()
-      finish()
-    }, APPLE_EVENTS_PROMPT_TIMEOUT_MS)
-    if (typeof timeout.unref === 'function') {
-      timeout.unref()
-    }
-
-    try {
-      child = execFile(
-        'osascript',
-        ['-e', 'tell application "System Events" to return 1'],
-        { timeout: APPLE_EVENTS_PROMPT_TIMEOUT_MS },
-        finish
-      )
-    } catch {
-      finish()
-    }
-  })
-}
-
-function triggerLocalNetworkPrompt(): Promise<void> {
-  return new Promise((resolve) => {
-    const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true })
-    let settled = false
-    let timeout: ReturnType<typeof setTimeout> | null = null
-    function finish(): void {
-      if (settled) {
-        return
-      }
-      settled = true
-      socket.removeListener('error', finish)
-      if (timeout) {
-        clearTimeout(timeout)
-        timeout = null
-      }
-      try {
-        socket.close()
-      } catch {
-        // Already closed or never fully bound.
-      }
-      resolve()
-    }
-    socket.on('error', finish)
-    socket.bind(() => {
-      const message = Buffer.from([0])
-      socket.send(message, 0, message.length, 5353, '224.0.0.251', finish)
-    })
-    timeout = setTimeout(finish, 1000)
-    if (typeof timeout.unref === 'function') {
-      timeout.unref()
-    }
-  })
 }
 
 async function getPermissionState(id: DeveloperPermissionId): Promise<DeveloperPermissionState> {
@@ -171,7 +119,21 @@ async function getPermissionState(id: DeveloperPermissionId): Promise<DeveloperP
   }
 }
 
-async function requestPermission(
+function requestPermission(id: DeveloperPermissionId): Promise<DeveloperPermissionRequestResult> {
+  const pending = pendingPermissionRequests.get(id)
+  if (pending) {
+    return pending
+  }
+  const request = performPermissionRequest(id).finally(() => {
+    if (pendingPermissionRequests.get(id) === request) {
+      pendingPermissionRequests.delete(id)
+    }
+  })
+  pendingPermissionRequests.set(id, request)
+  return request
+}
+
+async function performPermissionRequest(
   id: DeveloperPermissionId
 ): Promise<DeveloperPermissionRequestResult> {
   if (process.platform !== 'darwin') {
@@ -179,39 +141,65 @@ async function requestPermission(
   }
 
   if (id === 'microphone' || id === 'camera') {
-    // Previously denied/restricted access cannot prompt again; fall back to Privacy settings.
-    const granted = await systemPreferences.askForMediaAccess(id)
-    if (granted) {
-      return { id, status: 'granted', openedSystemSettings: false }
-    }
     const status = getMediaStatus(id)
-    if (status === 'denied' || status === 'restricted' || status === 'unknown') {
+    if (status === 'granted') {
+      return { id, status, openedSystemSettings: false }
+    }
+    if (
+      status === 'denied' ||
+      status === 'restricted' ||
+      (status === 'unknown' && promptedPermissions.has(id))
+    ) {
       await openPrivacyPane(id)
       return { id, status, openedSystemSettings: true }
     }
-    return { id, status, openedSystemSettings: false }
+    promptedPermissions.add(id)
+    const granted = await systemPreferences.askForMediaAccess(id)
+    return {
+      id,
+      status: granted ? 'granted' : getMediaStatus(id),
+      openedSystemSettings: false
+    }
   }
 
   if (id === 'accessibility') {
-    // Accessibility prompts only once per bundle; fall back to Privacy settings after denial.
-    const trusted = systemPreferences.isTrustedAccessibilityClient(true)
-    if (trusted) {
-      return { id, status: 'granted', openedSystemSettings: false }
+    const status = getAccessibilityStatus()
+    if (status === 'granted') {
+      return { id, status, openedSystemSettings: false }
     }
-    await openPrivacyPane(id)
-    return { id, status: getAccessibilityStatus(), openedSystemSettings: true }
+    if (!promptedPermissions.has(id)) {
+      promptedPermissions.add(id)
+      const granted = systemPreferences.isTrustedAccessibilityClient(true)
+      return {
+        id,
+        status: granted ? 'granted' : getAccessibilityStatus(),
+        openedSystemSettings: false
+      }
+    }
   }
 
-  if (id === 'automation') {
-    await triggerAppleEventsPrompt()
+  if (id === 'screen') {
+    const status = getMediaStatus('screen')
+    if (status === 'granted') {
+      return { id, status, openedSystemSettings: false }
+    }
+    if (!promptedPermissions.has(id)) {
+      promptedPermissions.add(id)
+      await triggerScreenCapturePrompt()
+      return { id, status: getMediaStatus('screen'), openedSystemSettings: false }
+    }
+  }
+
+  if ((id === 'automation' || id === 'local-network') && !promptedPermissions.has(id)) {
+    promptedPermissions.add(id)
+    await (id === 'automation' ? triggerAppleEventsPrompt() : triggerLocalNetworkPrompt())
     return { id, status: 'unknown', openedSystemSettings: false }
   }
 
-  if (id === 'local-network') {
-    await triggerLocalNetworkPrompt()
-    return { id, status: 'unknown', openedSystemSettings: false }
+  const status = await getPermissionState(id)
+  if (status.status === 'granted') {
+    return { id, status: status.status, openedSystemSettings: false }
   }
-
   await openPrivacyPane(id)
   return { id, status: (await getPermissionState(id)).status, openedSystemSettings: true }
 }
