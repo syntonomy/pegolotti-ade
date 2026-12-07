@@ -1,3 +1,4 @@
+import { PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES } from '../../shared/pegolotti-connector-program'
 import { isAbsolute } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
@@ -11,7 +12,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiConnectorManifestPath } from './connector-onboarding'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
 
-const maxManifestBytes = 32 * 1024
+const maxManifestBytes = PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES
 const gitHash = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 
 export async function readPegolottiConnectorCandidateBlob(

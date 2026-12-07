@@ -118,6 +118,22 @@ export async function observeConnectorRenderedPortal(
   if (!owns()) {
     throw new ConnectorPortalAgentActionError('La demande de connecteur a changé.')
   }
+  const source = sameSupplierOrigin(observed.url, entry.origin)?.pathname
+  if (source && observed.orderRequirements?.length) {
+    entry.discovery?.recordCapabilityEvidence({
+      capability: 'orderRequirements',
+      state: 'verified',
+      source,
+      requirements: observed.orderRequirements
+    })
+  }
+  if (observed.checkoutPath) {
+    entry.discovery?.recordCapabilityEvidence({
+      capability: 'checkout',
+      state: 'verified',
+      source: observed.checkoutPath
+    })
+  }
   for (const link of observed.links) {
     const url = sameSupplierOrigin(link.url, entry.origin)
     if (url && !url.search && !url.hash && isConnectorReadPath(url.pathname)) {

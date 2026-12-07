@@ -1,0 +1,112 @@
+import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
+import {
+  connectorProgramRoles,
+  type ConnectorProgramRole
+} from '../../shared/pegolotti-connector-program'
+import { isConnectorReadPath } from './connector-portal-route-policy'
+import { sameSupplierOrigin } from './supplier-portal-origin'
+
+function matchesProgramPath(path: string, value: string): boolean {
+  const expected = path.split('/')
+  const observed = value.split('/')
+  return (
+    expected.length === observed.length &&
+    expected.every((segment, index) =>
+      segment.startsWith(':')
+        ? /^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/.test(observed[index] ?? '')
+        : segment === observed[index]
+    )
+  )
+}
+
+function basePaths(manifest: PegolottiDeclarativeSupplierManifest, role: ConnectorProgramRole) {
+  const { routes } = manifest
+  switch (role) {
+    case 'catalogue':
+      return [routes.catalogue, ...(manifest.prestashopCatalogue?.categoryPaths ?? [])]
+    case 'offer':
+      return [manifest.dispatchOffer?.path]
+    case 'cartChange':
+      return [routes.cart]
+    case 'orderConditions':
+      return [
+        routes.cart,
+        manifest.checkout?.state === 'supported' ? manifest.checkout.reviewPath : undefined
+      ]
+    case 'account':
+    case 'cart':
+    case 'invoices':
+    case 'orders':
+      return [routes[role]]
+  }
+}
+
+export function connectorProgramReadUrl(
+  manifest: PegolottiDeclarativeSupplierManifest,
+  role: ConnectorProgramRole,
+  value: string
+): URL | null {
+  const url = sameSupplierOrigin(value, manifest.origin)
+  const checkout =
+    role === 'orderConditions' &&
+    manifest.checkout?.state === 'supported' &&
+    url?.pathname === manifest.checkout.reviewPath &&
+    !url.search
+  if (
+    !url ||
+    url.hash ||
+    url.href.length > 2000 ||
+    (!checkout && !isConnectorReadPath(url.pathname))
+  ) {
+    return null
+  }
+  const parameters = [...url.searchParams]
+  if (new Set(parameters.map(([key]) => key)).size !== parameters.length) {
+    return null
+  }
+  const program = manifest.programs?.[role]
+  const declared = program?.reads?.some(
+    ({ path, queryParameters = {} }) =>
+      matchesProgramPath(path, url.pathname) &&
+      parameters.length === Object.keys(queryParameters).length &&
+      parameters.every(
+        ([key, value]) =>
+          Object.hasOwn(queryParameters, key) &&
+          (queryParameters[key] === null
+            ? /^[^\p{Cc}\p{Cf}]{0,240}$/u.test(value)
+            : queryParameters[key] === value) &&
+          !/^(?:add|delete|remove|update|submit|confirm|payment|purchase)$/i.test(key) &&
+          ((key !== 'controller' && key !== 'action') || isConnectorReadPath(`/${value}`))
+      )
+  )
+  const query =
+    role === 'catalogue'
+      ? (manifest.queryParameters?.catalogueCursor ?? 'cursor')
+      : role === 'offer'
+        ? manifest.dispatchOffer?.referenceParameter
+        : undefined
+  const base =
+    basePaths(manifest, role).includes(url.pathname) &&
+    (!parameters.length ||
+      (parameters.length === 1 &&
+        ((query && parameters[0]?.[0] === query && (parameters[0]?.[1].length ?? 0) <= 240) ||
+          (['cart', 'cartChange', 'orderConditions'].includes(role) &&
+            url.searchParams.get('action') === 'show'))))
+  return base || declared ? url : null
+}
+
+export function anyConnectorProgramReadUrl(
+  manifest: PegolottiDeclarativeSupplierManifest,
+  value: string
+) {
+  for (const role of connectorProgramRoles) {
+    if (!manifest.programs?.[role]) {
+      continue
+    }
+    const url = connectorProgramReadUrl(manifest, role, value)
+    if (url) {
+      return url
+    }
+  }
+  return null
+}

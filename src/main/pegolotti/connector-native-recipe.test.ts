@@ -87,6 +87,15 @@ function nativeManifest(firstPrice = '21,00') {
   })
 }
 
+it('allows the observed native cart page to also be its cart mutation endpoint', () => {
+  expect(
+    pegolottiDeclarativeSupplierManifestSchema.safeParse({
+      ...nativeManifest(),
+      checkout: { state: 'supported', reviewPath: '/commande' }
+    }).success
+  ).toBe(true)
+})
+
 it('qualifies native purchases and cart without inventing unpublished product metadata', async () => {
   await expect(runPegolottiConnectorRecipe(nativeManifest())).resolves.toMatchObject({
     source: 'fixture',

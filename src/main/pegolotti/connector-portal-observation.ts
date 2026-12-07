@@ -23,6 +23,7 @@ import {
   supplierPortalSignOutPath as signOutPath,
   supplierPortalSignOutQuery as signOutQuery
 } from './supplier-portal-login-observation'
+import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
 
 export type { PegolottiConnectorPortalEvidence } from './connector-portal-evidence'
 
@@ -127,6 +128,7 @@ export function createConnectorObservationSession({
   const scriptPages = new Map<string, string>()
   const documentReads = new Map<string, number>()
   const prestaBrowsePaths = new Set<string>()
+  const capabilityEvidence = new Map<string, ConnectorCapabilityEvidence>()
   const policy = {
     partition: pegolottiConnectorIdForOrigin(origin),
     name,
@@ -175,7 +177,8 @@ export function createConnectorObservationSession({
     formReadPaths,
     scriptPages,
     documentReads,
-    prestaBrowsePaths
+    prestaBrowsePaths,
+    capabilityEvidence
   }
 }
 
@@ -211,6 +214,11 @@ export async function observeConnectorPortalPage(
   const { html, url } = await readObservedHtml(session.session, origin, path)
   const observed = observeConnectorPortalHtml(html, url)
   if (isCurrent() && 'evidence' in observed) {
+    for (const fact of observed.evidence.capabilities ?? []) {
+      if (session.capabilityEvidence.size < 128) {
+        session.capabilityEvidence.set(`${fact.capability}:${fact.source}`, fact)
+      }
+    }
     for (const blockedPath of observed.blockedPaths ?? []) {
       session.blockedPaths.add(blockedPath)
     }

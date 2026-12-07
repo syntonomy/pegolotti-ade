@@ -1,0 +1,80 @@
+import * as z from 'zod'
+import {
+  pegolottiSupplierOrderConditionSchema,
+  type PegolottiSupplierOrderCondition
+} from './pegolotti-supplier-order-conditions'
+
+const runtimeFields = { blocksCheckout: true, observedAt: true, message: true } as const
+
+export const pegolottiSupplierOrderRequirementSchema = z.discriminatedUnion('kind', [
+  pegolottiSupplierOrderConditionSchema.options[0].omit({ ...runtimeFields, current: true }),
+  pegolottiSupplierOrderConditionSchema.options[1].omit({ ...runtimeFields, currentCents: true })
+])
+
+export const pegolottiSupplierOrderRequirementsSchema = z
+  .array(pegolottiSupplierOrderRequirementSchema)
+  .max(100)
+  .refine((rules) => new Set(rules.map(({ id }) => id)).size === rules.length)
+
+export type PegolottiSupplierOrderRequirement = z.infer<
+  typeof pegolottiSupplierOrderRequirementSchema
+>
+
+export function supplierOrderRequirementEvidence(
+  requirement: PegolottiSupplierOrderRequirement
+): PegolottiSupplierOrderRequirement | null {
+  const url = URL.parse(requirement.sourceUrl)
+  if (!url || url.protocol !== 'https:' || url.username || url.password) {
+    return null
+  }
+  const { scope } = requirement
+  const base = {
+    id: requirement.id,
+    sourceUrl: url.origin + url.pathname,
+    scope: {
+      kind: scope.kind,
+      ...(scope.category !== undefined && { category: scope.category }),
+      ...(scope.productIds !== undefined && { productIds: scope.productIds }),
+      ...(scope.fulfillment != null && { fulfillment: scope.fulfillment })
+    }
+  }
+  return requirement.kind === 'minimum-quantity'
+    ? { ...base, kind: requirement.kind, minimum: requirement.minimum, unit: requirement.unit }
+    : {
+        ...base,
+        kind: requirement.kind,
+        minimumCents: requirement.minimumCents,
+        currency: requirement.currency,
+        taxBasis: requirement.taxBasis
+      }
+}
+
+export function supplierOrderConditionRequirement(
+  condition: PegolottiSupplierOrderCondition
+): PegolottiSupplierOrderRequirement | null {
+  if (condition.kind === 'portal-blocker') {
+    return null
+  }
+  const requirement =
+    condition.kind === 'minimum-quantity'
+      ? pegolottiSupplierOrderRequirementSchema.options[0].strip().parse(condition)
+      : pegolottiSupplierOrderRequirementSchema.options[1].strip().parse(condition)
+  return supplierOrderRequirementEvidence(requirement)
+}
+
+export function validateSupplierOrderRequirementSources(
+  requirements: readonly PegolottiSupplierOrderRequirement[] | undefined,
+  origin: string,
+  context: z.RefinementCtx
+): void {
+  requirements?.forEach((rule, index) => {
+    const url = URL.parse(rule.sourceUrl)
+    if (!url || url.origin !== origin || url.username || url.password || url.hash) {
+      context.addIssue({
+        code: 'custom',
+        path: ['orderRequirements', index, 'sourceUrl'],
+        message: 'La condition de commande doit provenir du portail fournisseur.'
+      })
+    }
+  })
+}

@@ -4,6 +4,7 @@ import type { ConnectorManifestIssue } from './connector-candidate-manifest'
 export type ConnectorDocumentRequirements = {
   prestashop: { accountPath: string; historyPath: string }[]
   invoices: boolean
+  invoiceUnavailableReason?: 'disabled-by-supplier'
 }
 
 export function connectorObservedDocumentIssues(

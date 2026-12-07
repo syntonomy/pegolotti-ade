@@ -15,6 +15,10 @@ import { prestaShopCartRecipe } from './connector-prestashop-cart-recipe'
 import { withPrestaShopCartProductId } from './prestashop-cart'
 import { connectorRecipeRenderedReader } from './connector-recipe-rendered-reader'
 import { readPrestaShopReadOnlyCatalogue } from './prestashop-catalogue-traversal'
+import {
+  serializeConnectorRecipeResponse,
+  readConnectorProgramFixtureResponse
+} from './connector-program-recipe-response'
 
 export function connectorRecipeFixture(
   manifest: Extract<PegolottiConnectorManifest, { version: 1 }>
@@ -73,7 +77,7 @@ export function connectorRecipeFixture(
   }
   type Sample = Exclude<
     keyof PegolottiConnectorRecipeSamples,
-    'writes' | 'promotionChecks' | 'dispatchOffers'
+    'writes' | 'promotionChecks' | 'dispatchOffers' | 'programReads'
   >
   type Endpoint = Exclude<Sample, 'catalogueFirst' | 'catalogueNext'> | 'catalogue'
 
@@ -132,20 +136,8 @@ export function connectorRecipeFixture(
         return response
       }
     }
-    const serialize = (endpoint: Endpoint | 'offer', payload: unknown) => {
-      const html = manifest.htmlJson?.[endpoint] || manifest.htmlDom?.[endpoint]
-      if (html) {
-        if (acceptsJson || typeof payload !== 'string') {
-          return refuse()
-        }
-        const result = new Response(payload, { headers: { 'content-type': 'text/html' } })
-        if (prestashopCatalogue && endpoint === 'catalogue') {
-          Object.defineProperty(result, 'url', { value: new URL(path, manifest.origin).href })
-        }
-        return result
-      }
-      return acceptsJson && payload !== undefined ? Response.json(payload) : refuse()
-    }
+    const serialize = (endpoint: Endpoint | 'offer', payload: unknown) =>
+      serializeConnectorRecipeResponse(manifest, endpoint, path, payload, acceptsJson, refuse)
     const quoteIndex = quotePaths.indexOf(path)
     if (quoteIndex !== -1) {
       return serialize(
@@ -188,13 +180,18 @@ export function connectorRecipeFixture(
         })
       case routes.cart:
         return response('cart', 'cart', { lines: line ? [existingLine, line] : [existingLine] })
-      default:
+      default: {
+        const extra = readConnectorProgramFixtureResponse(manifest, path, parsePath)
+        if (extra) {
+          return extra
+        }
         return prestashopCatalogue?.categoryPaths.includes(path)
           ? response('catalogueNext', 'catalogue', {
               products: nextCatalogueProducts(promotionCheck),
               nextCursor: null
             })
           : refuse()
+      }
     }
   }
 
@@ -292,6 +289,7 @@ export function connectorRecipeFixture(
         (!routes.invoices || reads.has(routes.invoices)) &&
         (!invoicePdf || reads.has(invoicePdf)) &&
         quotePaths.every((path) => reads.has(path)) &&
+        (recipe?.programReads ?? []).every((sample) => reads.has(parsePath(sample.path))) &&
         reads.has(routes.orders) === (manifest.orderSource === 'portal') &&
         (readOnly ||
           reads.has(manifest.prestashopCart ? `${routes.cart}?action=show` : routes.cart)) &&

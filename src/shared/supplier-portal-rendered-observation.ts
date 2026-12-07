@@ -1,3 +1,6 @@
+import type { PegolottiSupplierOrderCondition } from './pegolotti-supplier-order-conditions'
+import type { PegolottiSupplierOrderRequirement } from './pegolotti-supplier-order-requirements'
+
 export type SupplierPortalObservedValue =
   | null
   | boolean
@@ -28,6 +31,9 @@ export type SupplierPortalRenderedObservation = {
   queryKeys: string[]
   title: string
   text: string
+  orderConditions?: PegolottiSupplierOrderCondition[]
+  orderRequirements?: PegolottiSupplierOrderRequirement[]
+  checkoutPath?: string
   structure: { selector: string; text: string }[]
   links: { reference: string; url: string; queryKeys: string[]; label: string }[]
   searches: { reference: string; name: string; label: string }[]

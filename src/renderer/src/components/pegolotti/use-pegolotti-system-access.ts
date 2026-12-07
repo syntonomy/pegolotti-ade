@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DeveloperPermissionId } from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
 
@@ -10,6 +11,7 @@ import {
   initialAccessView,
   settled,
   hasLimitedAccess,
+  canConfirmExistingSystemAccess,
   type PermissionRun,
   type AccessView
 } from './pegolotti-system-access-progress'
@@ -55,6 +57,10 @@ export function usePegolottiSystemAccess(
     },
     [onProgress]
   )
+  const release = useCallback(() => {
+    nativePending.current = false
+    publish({ pending: false })
+  }, [publish])
   const refresh = useCallback(async () => {
     const request = ++revision.current
     try {
@@ -121,66 +127,65 @@ export function usePegolottiSystemAccess(
       }
       nativePending.current = true
       publish({ pending: true, failed: false })
-      try {
-        if (acknowledge && state.current.step) {
-          await record('reviewed', state.current.step.id)
-        }
-        while (current.current && run.current === active) {
-          const states = await refresh()
-          if (!current.current || run.current !== active) {
-            return
+      await finishPegolottiAction(async () => {
+        try {
+          if (acknowledge && state.current.step) {
+            await record('reviewed', state.current.step.id)
           }
-          const index = active.next
-          const id = pegolottiSystemPermissionOrder[index]
-          if (!id) {
-            run.current = null
-            publish({ step: null, reviewed: true })
-            return
-          }
-          if (settled(states, id) || review.current?.permissions[id]?.reviewedAt) {
+          while (current.current && run.current === active) {
+            const states = await refresh()
+            if (!current.current || run.current !== active) {
+              return
+            }
+            const index = active.next
+            const id = pegolottiSystemPermissionOrder[index]
+            if (!id) {
+              run.current = null
+              publish({ step: null, reviewed: true })
+              return
+            }
+            if (settled(states, id) || review.current?.permissions[id]?.reviewedAt) {
+              active.next++
+              continue
+            }
+            publish({
+              step: { id, index, phase: 'requesting', openedSettings: false },
+              attempted: true
+            })
+            await record('requested', id)
+            if (!current.current || run.current !== active) {
+              return
+            }
+            const result = await window.api.developerPermissions.request({ id })
+            if (!current.current || run.current !== active) {
+              return
+            }
             active.next++
-            continue
-          }
-          publish({
-            step: { id, index, phase: 'requesting', openedSettings: false },
-            attempted: true
-          })
-          await record('requested', id)
-          if (!current.current || run.current !== active) {
+            const latest = await refresh()
+            if (!current.current || run.current !== active) {
+              return
+            }
+            if (result.status === 'granted' || settled(latest, id)) {
+              await record('reviewed', id)
+              continue
+            }
+            publish({
+              step: { id, index, phase: 'waiting', openedSettings: result.openedSystemSettings }
+            })
             return
           }
-          const result = await window.api.developerPermissions.request({ id })
-          if (!current.current || run.current !== active) {
-            return
+        } catch {
+          const step = state.current.step
+          if (current.current && run.current === active) {
+            if (step) {
+              active.next = step.index
+            }
+            publish({ failed: true, ...(step && { step: { ...step, phase: 'failed' } }) })
           }
-          active.next++
-          const latest = await refresh()
-          if (!current.current || run.current !== active) {
-            return
-          }
-          if (result.status === 'granted' || settled(latest, id)) {
-            await record('reviewed', id)
-            continue
-          }
-          publish({
-            step: { id, index, phase: 'waiting', openedSettings: result.openedSystemSettings }
-          })
-          return
         }
-      } catch {
-        const step = state.current.step
-        if (current.current && run.current === active) {
-          if (step) {
-            active.next = step.index
-          }
-          publish({ failed: true, ...(step && { step: { ...step, phase: 'failed' } }) })
-        }
-      } finally {
-        nativePending.current = false
-        publish({ pending: false })
-      }
+      }, release)
     },
-    [publish, record, refresh]
+    [publish, record, refresh, release]
   )
 
   async function checkAndContinue(): Promise<void> {
@@ -223,27 +228,17 @@ export function usePegolottiSystemAccess(
     }
     nativePending.current = true
     publish({ pending: true })
-    try {
-      await record('limited')
-      publish({ reviewed: true, limitedChoice: true })
-    } catch {
-      publish({ failed: true, reviewed: false })
-    } finally {
-      nativePending.current = false
-      publish({ pending: false })
-    }
+    await finishPegolottiAction(async () => {
+      try {
+        await record('limited')
+        publish({ reviewed: true, limitedChoice: true })
+      } catch {
+        publish({ failed: true, reviewed: false })
+      }
+    }, release)
   }
 
-  const canConfirmExisting =
-    !view.reviewed &&
-    view.states.length > 0 &&
-    pegolottiSystemPermissionOrder.every((id) => {
-      const status = view.states.find((item) => item.id === id)?.status
-      return (
-        settled(view.states, id) ||
-        (['local-network', 'automation', 'full-disk-access'].includes(id) && status === 'unknown')
-      )
-    })
+  const canConfirmExisting = canConfirmExistingSystemAccess(view)
 
   async function confirmExisting(): Promise<void> {
     if (!canConfirmExisting || nativePending.current || run.current) {
@@ -251,22 +246,21 @@ export function usePegolottiSystemAccess(
     }
     nativePending.current = true
     publish({ pending: true })
-    try {
-      for (const id of pegolottiSystemPermissionOrder) {
-        if (!current.current) {
-          return
+    await finishPegolottiAction(async () => {
+      try {
+        for (const id of pegolottiSystemPermissionOrder) {
+          if (!current.current) {
+            return
+          }
+          if (!settled(state.current.states, id)) {
+            await record('reviewed', id)
+          }
         }
-        if (!settled(state.current.states, id)) {
-          await record('reviewed', id)
-        }
+        publish({ reviewed: true, limitedChoice: false })
+      } catch {
+        publish({ failed: true, reviewed: false })
       }
-      publish({ reviewed: true, limitedChoice: false })
-    } catch {
-      publish({ failed: true, reviewed: false })
-    } finally {
-      nativePending.current = false
-      publish({ pending: false })
-    }
+    }, release)
   }
 
   useEffect(() => {

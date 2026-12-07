@@ -9,13 +9,17 @@ const portal = vi.hoisted(
     accountId: string
     authenticated: boolean | undefined
     catalogue: unknown
+    catalogueNext: unknown
     cart: unknown
+    orders: unknown
     afterCatalogue: () => void
   } => ({
     accountId: '',
     authenticated: true,
     catalogue: null,
+    catalogueNext: null,
     cart: null,
+    orders: { orders: [] },
     afterCatalogue: () => {}
   })
 )
@@ -28,7 +32,14 @@ vi.mock('./declarative-supplier-session', () => {
     }
     if (path === '/api/catalogue') {
       portal.afterCatalogue()
-      return Response.json(portal.catalogue)
+      return Response.json(
+        new URL(url, 'https://supplier.example.com').searchParams.has('cursor')
+          ? portal.catalogueNext
+          : portal.catalogue
+      )
+    }
+    if (path === '/api/orders') {
+      return Response.json(portal.orders)
     }
     if (path === '/api/cart') {
       return Response.json(portal.cart)
@@ -88,7 +99,9 @@ beforeEach(() => {
   portal.accountId = 'account-a'
   portal.authenticated = true
   portal.afterCatalogue = () => {}
+  portal.catalogueNext = null
   portal.cart = { lines: [], totalCents: 0 }
+  portal.orders = { orders: [] }
   portal.catalogue = {
     products: [{ id: 'CAROTTES-1', name: 'Carottes', amountCents: 249, taxBasis: 'HT' }],
     nextCursor: null,
@@ -112,7 +125,7 @@ it('rejects a declared cart that cannot be read from the authenticated portal be
   }
   await expect(
     verifySupplierConnectorLiveRead('restaurant-fixture', manifest, () => true)
-  ).resolves.toEqual({
+  ).resolves.toMatchObject({
     accountKey: 'efe926eba44d930a25da9dab851a9d52982319b653f2b452ee91d7c5af204508'
   })
 })
@@ -120,7 +133,7 @@ it('rejects a declared cart that cannot be read from the authenticated portal be
 it('accepts a priced partial read only when that scope is declared and keeps complete connectors strict', async () => {
   await expect(
     verifySupplierConnectorLiveRead('restaurant-fixture', partialManifest(), () => true)
-  ).resolves.toEqual({
+  ).resolves.toMatchObject({
     accountKey: 'efe926eba44d930a25da9dab851a9d52982319b653f2b452ee91d7c5af204508'
   })
   await expect(
@@ -129,6 +142,48 @@ it('accepts a priced partial read only when that scope is declared and keeps com
       pegolottiDeclarativeSupplierManifestSchema.parse(completeDefinition),
       () => true
     )
+  ).rejects.toBeInstanceOf(SupplierPortalContractError)
+})
+
+it('verifies later catalogue pages and refuses a repeated cursor or an unpriced reference', async () => {
+  const manifest = pegolottiDeclarativeSupplierManifestSchema.parse(completeDefinition)
+  portal.catalogue = {
+    products: [{ id: 'CAROTTES-1', name: 'Carottes', amountCents: 249, taxBasis: 'HT' }],
+    nextCursor: 'second'
+  }
+  portal.catalogueNext = {
+    products: [
+      {
+        id: 'POMMES-2',
+        name: 'Pommes',
+        amountCents: 399,
+        taxBasis: 'HT',
+        minQuantity: 3,
+        quantityStep: 3
+      }
+    ],
+    nextCursor: null
+  }
+  await expect(
+    verifySupplierConnectorLiveRead('restaurant-fixture', manifest, () => true)
+  ).resolves.toMatchObject({
+    catalogueRead: {
+      complete: true,
+      pages: 2,
+      products: 2,
+      pricedProducts: 2,
+      minimums: 1,
+      quantitySteps: 1
+    },
+    cartRead: true
+  })
+  portal.catalogueNext = { products: [], nextCursor: 'second' }
+  await expect(
+    verifySupplierConnectorLiveRead('restaurant-fixture', manifest, () => true)
+  ).rejects.toBeInstanceOf(SupplierPortalContractError)
+  portal.catalogueNext = { products: [{ id: 'POMMES-2', name: 'Pommes' }], nextCursor: null }
+  await expect(
+    verifySupplierConnectorLiveRead('restaurant-fixture', manifest, () => true)
   ).rejects.toBeInstanceOf(SupplierPortalContractError)
 })
 
@@ -181,4 +236,23 @@ it('refuses the result after its profile or task authority is revoked', async ()
   await expect(
     verifySupplierConnectorLiveRead('restaurant-fixture', partialManifest(), () => current)
   ).rejects.toThrow(Error)
+})
+
+it('tests declared portal orders before activation and accepts a genuinely empty history', async () => {
+  const manifest = pegolottiDeclarativeSupplierManifestSchema.parse({
+    ...completeDefinition,
+    orderSource: 'portal'
+  })
+  portal.catalogue = {
+    products: [{ id: 'CAROTTES-1', name: 'Carottes', amountCents: 249, taxBasis: 'HT' }],
+    nextCursor: null
+  }
+  portal.orders = { unavailable: true }
+  await expect(
+    verifySupplierConnectorLiveRead('restaurant-fixture', manifest, () => true)
+  ).rejects.toBeInstanceOf(SupplierPortalContractError)
+  portal.orders = { orders: [] }
+  await expect(
+    verifySupplierConnectorLiveRead('restaurant-fixture', manifest, () => true)
+  ).resolves.toMatchObject({ ordersRead: { listed: 0, detailed: 0, lines: 0, sampled: true } })
 })

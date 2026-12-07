@@ -32,6 +32,12 @@ export const connectorPortalToolInput = z
       .optional(),
     chemin: observedPath.optional(),
     script: observedPath.optional(),
+    scriptOffset: z
+      .number()
+      .int()
+      .min(0)
+      .max(1024 * 1024)
+      .optional(),
     catalogue: z.enum(['familles', 'sous-familles', 'articles']).optional(),
     commandes: z.enum(['en-attente', 'validées']).optional(),
     factures: z.literal(true).optional(),
@@ -53,6 +59,7 @@ export const connectorPortalToolInput = z
       pageRendue,
       chemin,
       script,
+      scriptOffset,
       catalogue,
       commandes,
       factures,
@@ -76,5 +83,6 @@ export const connectorPortalToolInput = z
         suivi
       ].filter(Boolean).length <= 1 &&
       Boolean(famille) === Boolean(catalogue && catalogue !== 'familles') &&
+      (scriptOffset === undefined || script !== undefined) &&
       (!renouveler || commandes !== undefined || factures === true)
   )

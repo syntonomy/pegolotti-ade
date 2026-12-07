@@ -9,7 +9,7 @@ import { readVerifiedCatalogueSourceAbsence } from './supplier-catalogue-source-
 import { SupplierPortalHttpError } from './supplier-failure-log'
 
 export type OdooTransport = Pick<SupplierPortalSession, 'openLogin' | 'read'> &
-  Partial<Pick<SupplierPortalSession, 'confirmLoginDestination'>> &
+  Partial<Pick<SupplierPortalSession, 'confirmLoginDestination' | 'readRenderedDocument'>> &
   Partial<
     Pick<SupplierPortalSession, 'postJson' | 'openCheckout'> &
       Pick<OdooSupplierSession, 'openCataloguePreview'>

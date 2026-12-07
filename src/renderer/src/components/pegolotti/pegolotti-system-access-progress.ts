@@ -50,3 +50,17 @@ export const initialAccessView: AccessView = {
   running: false,
   limitedChoice: false
 }
+
+export function canConfirmExistingSystemAccess(view: AccessView): boolean {
+  return (
+    !view.reviewed &&
+    view.states.length > 0 &&
+    pegolottiSystemPermissionOrder.every((id) => {
+      const status = view.states.find((item) => item.id === id)?.status
+      return (
+        settled(view.states, id) ||
+        (['local-network', 'automation', 'full-disk-access'].includes(id) && status === 'unknown')
+      )
+    })
+  )
+}

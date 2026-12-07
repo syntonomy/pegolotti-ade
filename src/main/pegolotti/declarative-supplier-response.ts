@@ -1,3 +1,4 @@
+import { runSupplierConnectorProgram } from './connector-program'
 import type { Root } from 'hast'
 import type * as z from 'zod'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
@@ -69,6 +70,11 @@ export async function readConnectorResponse<T>(
   path: string,
   schema: z.ZodType<T>
 ): Promise<T> {
+  if (manifest.programs?.[role]) {
+    return schema.parse(
+      await runSupplierConnectorProgram(manifest, role, { path, role }, transport)
+    )
+  }
   const project = (value: unknown) => {
     const projection = manifest.responses?.[role]
     const projected = projection ? projectConnectorResponse(value, projection) : value

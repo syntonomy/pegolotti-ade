@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -45,13 +46,18 @@ export function PegolottiAccessSetup({
     }
     setSaving(true)
     setFailed(false)
-    try {
-      await onFinish(destinationKey)
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          await onFinish(destinationKey)
+        } catch {
+          setFailed(true)
+        }
+      },
+      () => {
+        setSaving(false)
+      }
+    )
   }
   return (
     <Dialog open>

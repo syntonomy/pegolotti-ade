@@ -1,3 +1,7 @@
+import {
+  connectorProgramsSchema,
+  validateConnectorProgramProtocols
+} from './pegolotti-connector-program'
 import * as z from 'zod'
 import { pegolottiConnectorIdentity as connectorIdentity } from './pegolotti-connector-identity'
 import { pegolottiOdooSupplierManifestSchema } from './pegolotti-connector-odoo-manifest'
@@ -39,6 +43,10 @@ import {
   validateConnectorDocumentImport
 } from './pegolotti-connector-document-import'
 import { validateConnectorReadOnlyManifest } from './pegolotti-connector-readonly'
+import {
+  pegolottiSupplierOrderRequirementsSchema,
+  validateSupplierOrderRequirementSources
+} from './pegolotti-supplier-order-requirements'
 
 export { pegolottiConnectorInvoiceImportSchema } from './pegolotti-connector-document-import'
 
@@ -83,6 +91,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
       .strictObject({ catalogueCursor: parameter.optional(), invoiceId: parameter.optional() })
       .optional(),
     responses: connectorResponseRoles(connectorProjectionSchema).optional(),
+    programs: connectorProgramsSchema.optional(),
     htmlJson: connectorResponseRoles(connectorScriptId).optional(),
     htmlDom: connectorResponseRoles(z.literal(true)).optional(),
     renderedNetwork: connectorRenderedNetworkSchema.optional(),
@@ -90,11 +99,13 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     cartWrites: createConnectorCartWritesSchema(cartRoute).optional(),
     prestashopCart: z.literal(true).optional(),
     checkout: pegolottiConnectorCheckoutSchema.optional(),
+    orderRequirements: pegolottiSupplierOrderRequirementsSchema.optional(),
     recipe: pegolottiConnectorRecipeSamplesSchema.optional(),
     portalPreview: z.discriminatedUnion('kind', [htmlPreview, unsupportedPreview]).optional()
   })
   .superRefine((manifest, context) => {
     const { routes, portalPreview } = manifest
+    validateSupplierOrderRequirementSources(manifest.orderRequirements, manifest.origin, context)
     if (
       portalPreview?.kind === 'html' &&
       [
@@ -113,6 +124,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
         message: 'L’aperçu doit afficher une page distincte du compte, des achats et du panier.'
       })
     }
+    validateConnectorProgramProtocols(manifest, context)
     validateConnectorRenderedNetwork(manifest, context)
     validateConnectorDocumentImport(manifest, context)
     validateConnectorResponseProjections(manifest, context)
@@ -180,7 +192,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
           routes.orders,
           routes.invoices,
           routes.invoicePdf,
-          routes.cartMutation,
+          manifest.prestashopCart ? undefined : routes.cartMutation,
           manifest.dispatchOffer?.path,
           portalPreview?.kind === 'html' ? portalPreview.path : undefined,
           ...Object.values(manifest.cartWrites ?? {}).map((operation) => operation?.path)
@@ -218,6 +230,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
       })
     }
     const custom =
+      manifest.programs ||
       manifest.renderedNetwork ||
       manifest.cartWrites ||
       Object.values(manifest.queryParameters ?? {}).some(Boolean) ||

@@ -598,7 +598,7 @@ it('resumes the same task after portal login and shares only constrained read ob
       headers: { 'Content-Type': 'application/javascript' }
     })
   )
-  await expect(discovery.readScript('/scripts/catalogue.js', () => true)).resolves.toEqual({
+  await expect(discovery.readScript('/scripts/catalogue.js', () => true)).resolves.toMatchObject({
     path: '/scripts/catalogue.js',
     routes: [{ path: '/Products/List', method: 'POST' }]
   })

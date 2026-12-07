@@ -23,6 +23,9 @@ import {
 } from './supplier-adapter'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { readOdooSupplierInvoice } from './supplier-invoice-parser'
+import type { PegolottiSupplierOrderRequirement } from '../../shared/pegolotti-supplier-order-requirements'
+import { createSupplierOrderConditionReader } from './supplier-portal-order-conditions'
+import { createSupplierCheckout } from './supplier-portal-checkout'
 
 const maximumCataloguePages = 20
 const requestSpacing = 250
@@ -81,12 +84,29 @@ export function buildOdooSupplierAdapter(
   transport: OdooTransport,
   id: PegolottiLiveSupplierId,
   profile?: OdooReadProfile,
-  checkout?: CheckoutPaths
+  checkout?: CheckoutPaths,
+  orderRequirements?: readonly PegolottiSupplierOrderRequirement[]
 ): SupplierAdapter {
   const portal = odooTransportPortal(transport)
   const { name, origin } = portal
-  const cart = transport.postJson ? createOdooCart(transport, id) : undefined
-  const openCheckout = transport.openCheckout?.bind(transport)
+  const nativeCart = transport.postJson ? createOdooCart(transport, id) : undefined
+  const orderPortal = {
+    origin,
+    routes: { cart: portal.routes.cart },
+    checkout: checkout && { state: 'supported' as const, ...checkout },
+    orderRequirements
+  }
+  const orderConditions = createSupplierOrderConditionReader(
+    orderPortal,
+    transport,
+    verifyCollectionAccount
+  )
+  const cart: SupplierAdapter['cart'] = nativeCart && {
+    ...nativeCart,
+    read: async (account: string) => orderConditions.read(await nativeCart.read(account), account),
+    change: async (account, ...args) =>
+      orderConditions.read(await nativeCart.change(account, ...args), account)
+  }
   async function verifyCollectionAccount(accountKey: string): Promise<void> {
     if ((await verifyOdooAccount(transport)) !== accountKey) {
       throw new SupplierLoginRequired(`Le compte ${name} a changé pendant la collecte.`)
@@ -153,21 +173,8 @@ export function buildOdooSupplierAdapter(
       collectOdooPromotions(transport, accountKey, signal, profile),
     cart,
     openCheckout:
-      cart && openCheckout && checkout
-        ? async (accountKey, assertCurrent) => {
-            if (!(await cart.read(accountKey)).lines.length) {
-              throw new Error(`Le panier ${name} est vide.`)
-            }
-            assertCurrent()
-            return openCheckout(
-              {
-                cartUrl: new URL(checkout.cartPath ?? portal.routes.cart, origin).href,
-                reviewUrl: new URL(checkout.reviewPath, origin).href
-              },
-              assertCurrent
-            )
-          }
-        : undefined,
+      cart &&
+      createSupplierCheckout(orderPortal, transport, cart.read, orderConditions.checkoutPath),
     collectDocuments,
     async collect(revision, context) {
       const { accountKey, reportCatalogueFailure } = context
@@ -226,6 +233,7 @@ export function createOdooSupplierAdapter(
     odooPortal: manifest,
     openLogin: transport.openLogin.bind(transport),
     read: transport.read.bind(transport),
+    readRenderedDocument: transport.readRenderedDocument?.bind(transport),
     postJson: transport.postJson?.bind(transport),
     openCheckout: transport.openCheckout?.bind(transport),
     confirmLoginDestination: transport.confirmLoginDestination?.bind(transport)
@@ -235,7 +243,8 @@ export function createOdooSupplierAdapter(
       scoped,
       id,
       undefined,
-      manifest.checkout?.state === 'supported' ? manifest.checkout : undefined
+      manifest.checkout?.state === 'supported' ? manifest.checkout : undefined,
+      manifest.orderRequirements
     ),
     catalogueSourceVersion: manifest.version,
     openCataloguePreview:

@@ -1,0 +1,135 @@
+import { connectorProgramWriteSchema, connectorProgramForm } from './connector-program-write'
+import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
+import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
+import { connectorProgramReadUrl } from './connector-program-read-route'
+import { runConnectorProgram } from './connector-program-runtime'
+import { SupplierPortalContractError } from './supplier-failure-log'
+import { sameSupplierOrigin } from './supplier-portal-origin'
+import { requireSupplierResponse } from './declarative-supplier-response'
+export { connectorProgramIdentity } from './connector-program-runtime'
+
+type Transport = {
+  read: (path: string, accept?: string) => Promise<Response>
+  readRenderedDocument?: (path: string) => Promise<string>
+  postCart?: (path: string, body: URLSearchParams) => Promise<Response>
+  postJson?: (path: string, body: unknown) => Promise<Response>
+}
+
+export async function runSupplierConnectorProgram(
+  manifest: PegolottiDeclarativeSupplierManifest,
+  role: ConnectorProgramRole,
+  input: unknown,
+  transport: Transport,
+  authorizeWrite?: () => void | Promise<void>
+): Promise<unknown> {
+  const program = manifest.programs?.[role]
+  if (!program) {
+    throw new SupplierPortalContractError('Le programme demandé n’est pas livré.')
+  }
+  let requests = 0
+  let bytes = 0
+  let written = false
+  const budget = () => {
+    if (++requests > 128) {
+      throw new Error('program-request-limit')
+    }
+  }
+  const readUrl = (path: string) => {
+    const url = connectorProgramReadUrl(manifest, role, path)
+    if (!url) {
+      throw new Error('program-route-rejected')
+    }
+    return url
+  }
+  const response = async (reply: Response) => {
+    requireSupplierResponse(reply)
+    const body = await reply.text()
+    bytes += Buffer.byteLength(body)
+    if (Buffer.byteLength(body) > 8 * 1024 * 1024 || bytes > 32 * 1024 * 1024) {
+      throw new Error('program-response-limit')
+    }
+    return {
+      url: reply.url,
+      status: reply.status,
+      contentType: reply.headers.get('content-type'),
+      body
+    }
+  }
+  return runConnectorProgram(program, input, {
+    resolve(request) {
+      if (
+        !request ||
+        typeof request !== 'object' ||
+        !('value' in request) ||
+        typeof request.value !== 'string'
+      ) {
+        throw new Error('program-resolve-rejected')
+      }
+      const base =
+        'base' in request && typeof request.base === 'string'
+          ? request.base
+          : input && typeof input === 'object' && 'path' in input && typeof input.path === 'string'
+            ? input.path
+            : '/'
+      const origin = sameSupplierOrigin(base, manifest.origin)
+      const url = origin && sameSupplierOrigin(new URL(request.value, origin).href, manifest.origin)
+      if (!url || url.href.length > 2000) {
+        throw new Error('program-resolve-rejected')
+      }
+      return url.href
+    },
+    async read(path) {
+      budget()
+      const target = readUrl(path)
+      const reply = await transport.read(target.href)
+      if (reply.url && !connectorProgramReadUrl(manifest, role, reply.url)) {
+        throw new Error('program-redirect-rejected')
+      }
+      return response(reply)
+    },
+    async render(path) {
+      budget()
+      const target = readUrl(path)
+      if (!transport.readRenderedDocument) {
+        throw new Error('program-render-unavailable')
+      }
+      const body = await transport.readRenderedDocument(target.href)
+      const reply = new Response(body, { headers: { 'content-type': 'text/html' } })
+      Object.defineProperty(reply, 'url', { value: target.href })
+      return response(reply)
+    },
+    ...(role === 'cartChange' &&
+      authorizeWrite && {
+        async write(value: unknown, assertActive: () => void) {
+          assertActive()
+          budget()
+          const request = connectorProgramWriteSchema.parse(value)
+          const target = sameSupplierOrigin(request.path, manifest.origin)
+          const paths = [
+            manifest.routes.cartMutation,
+            ...Object.values(manifest.cartWrites ?? {}).map((operation) => operation?.path)
+          ]
+          if (
+            written ||
+            !target ||
+            target.hash ||
+            !paths.includes(target.pathname) ||
+            Buffer.byteLength(JSON.stringify(request.body)) > 64 * 1024
+          ) {
+            throw new Error('program-write-rejected')
+          }
+          written = true
+          await authorizeWrite()
+          assertActive()
+          const reply =
+            request.encoding === 'json'
+              ? await transport.postJson?.(target.href, request.body)
+              : await transport.postCart?.(target.href, connectorProgramForm(request.body))
+          if (!reply) {
+            throw new Error('program-write-unavailable')
+          }
+          return response(reply)
+        }
+      })
+  })
+}

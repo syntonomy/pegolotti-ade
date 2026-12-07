@@ -18,10 +18,15 @@ export function createConnectorPrestaShopDocumentDiscovery(
 ) {
   const paths = new Map<string, { accountPath: string; historyPath: string }>()
   let invoices = false
+  let invoiceUnavailableReason: 'disabled-by-supplier' | undefined
   return {
     requirements(): ConnectorDocumentRequirements | undefined {
       return isConnected() && paths.size
-        ? { prestashop: [...paths.values()].map((path) => ({ ...path })), invoices }
+        ? {
+            prestashop: [...paths.values()].map((path) => ({ ...path })),
+            invoices,
+            ...(invoiceUnavailableReason && { invoiceUnavailableReason })
+          }
         : undefined
     },
     async verify(accountPath: string, historyPath: string, isCurrent: () => boolean) {
@@ -84,6 +89,7 @@ export function createConnectorPrestaShopDocumentDiscovery(
       assertCurrent()
       paths.set(JSON.stringify([accountPath, historyPath]), { accountPath, historyPath })
       invoices ||= result.invoices === 'verified'
+      invoiceUnavailableReason = result.invoiceUnavailableReason
       return result
     }
   }

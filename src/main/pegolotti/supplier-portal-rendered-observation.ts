@@ -124,6 +124,11 @@ export class SupplierPortalRenderedObserver {
         ...supplierObservationAddress(actual),
         title: document.title,
         text: document.challenge ? '' : document.text,
+        ...(document.orderConditions?.length && { orderConditions: document.orderConditions }),
+        ...(document.orderRequirements?.length && {
+          orderRequirements: document.orderRequirements
+        }),
+        ...(document.checkoutPath && { checkoutPath: document.checkoutPath }),
         structure: [],
         links: [],
         searches: [],

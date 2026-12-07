@@ -21,6 +21,8 @@ import { observeConnectorOrderHistory } from './easycmd-order-evidence'
 import { easyCmdOrderPaths } from './easycmd-order-reader'
 import { SupplierPortalContextError, SupplierPortalContractError } from './supplier-failure-log'
 import { createConnectorPrestaShopDocumentDiscovery } from './connector-prestashop-document-discovery'
+import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
+import { supplierObservationText } from './supplier-portal-observation-data'
 
 type ObservationSession = ReturnType<typeof createConnectorObservationSession>
 type ConnectorOrderState = keyof typeof easyCmdOrderPaths
@@ -167,6 +169,17 @@ export function createConnectorPortalDiscovery(
 
     verifyPrestaShopDocuments: documents.verify,
     readDocumentRequirements: documents.requirements,
+    readCapabilityRequirements: () =>
+      isConnected() ? [...session.capabilityEvidence.values()].map((fact) => ({ ...fact })) : [],
+    recordCapabilityEvidence(fact: ConnectorCapabilityEvidence) {
+      if (
+        isConnected() &&
+        connectorObservedPath(fact.source, origin) === fact.source &&
+        session.capabilityEvidence.size < 128
+      ) {
+        session.capabilityEvidence.set(`${fact.capability}:${fact.source}`, { ...fact })
+      }
+    },
 
     async readCatalogue(selection: ConnectorCatalogueSelection, isCurrent: () => boolean) {
       const valid = () => isConnected() && isCurrent()
@@ -199,7 +212,7 @@ export function createConnectorPortalDiscovery(
       return readInvoiceEvidence(() => isConnected() && isCurrent(), refresh)
     },
 
-    async readScript(path: string, isCurrent: () => boolean) {
+    async readScript(path: string, isCurrent: () => boolean, offset = 0) {
       const valid = () => isConnected() && isCurrent()
       assertCurrent(valid)
       const page = session.scriptPages.get(path)
@@ -232,12 +245,18 @@ export function createConnectorPortalDiscovery(
       if (bytes.byteLength > maxConnectorPortalScriptBytes) {
         throw new SupplierPortalContractError('Ce script dépasse la taille de lecture autorisée.')
       }
+      const source = new TextDecoder().decode(bytes)
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > source.length) {
+        throw new SupplierPortalContextError('Le point de reprise du script est invalide.')
+      }
+      const end = Math.min(source.length, offset + 24 * 1024)
       return {
         path,
-        routes: describeConnectorPortalScriptRoutes(
-          new TextDecoder().decode(bytes),
-          new URL(page, origin)
-        )
+        routes: describeConnectorPortalScriptRoutes(source, new URL(page, origin)),
+        source: supplierObservationText(source.slice(offset, end), 24 * 1024),
+        offset,
+        nextOffset: end < source.length ? end : null,
+        truncated: end < source.length
       }
     }
   }

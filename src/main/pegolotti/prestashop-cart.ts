@@ -88,6 +88,7 @@ function snapshot(root: Root, supplierId: PegolottiLiveSupplierId) {
         productId,
         name,
         quantity,
+        ...(typeof entry.category === 'string' && { category: entry.category.slice(0, 240) }),
         ...readPrestaShopQuantityRules(undefined, entry.minimal_quantity),
         amountCents: typeof entry.total === 'string' ? parseEuroCents(entry.total) : null,
         variant: labels.join(' · ').slice(0, 240) || null,
@@ -95,11 +96,19 @@ function snapshot(root: Root, supplierId: PegolottiLiveSupplierId) {
       }
     })
   }
-  const total = object(object(cart.totals)?.total)?.value
+  const totalEntry = object(object(cart.totals)?.total)
+  const total = totalEntry?.value
+  const totalLabel = typeof totalEntry?.label === 'string' ? totalEntry.label : ''
+  const totalTaxBasis = /\bTTC\b/i.test(totalLabel)
+    ? 'TTC'
+    : /\bHT\b/i.test(totalLabel)
+      ? 'HT'
+      : undefined
   const value: PegolottiSupplierCart = {
     supplierId,
     lines: [...lines.values()].map(({ line }) => line),
-    totalCents: typeof total === 'string' ? parseEuroCents(total) : null
+    totalCents: typeof total === 'string' ? parseEuroCents(total) : null,
+    ...(totalTaxBasis && { totalTaxBasis })
   }
   return { cart: value, lines }
 }

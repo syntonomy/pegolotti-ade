@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { z } from 'zod'
+import {
+  connectorProgramRoles,
+  type ConnectorProgramRole
+} from '../../shared/pegolotti-connector-program'
+import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import { runSupplierConnectorProgram } from './connector-program'
+import { ConnectorRecipeFailure } from './connector-recipe-diagnostic'
+import {
+  declarativeAccount,
+  declarativeCatalogue,
+  declarativeCart,
+  declarativeDispatchOffer,
+  declarativeInvoices,
+  declarativeOrders
+} from './declarative-supplier-payloads'
+import { pegolottiSupplierOrderConditionsSchema } from '../../shared/pegolotti-supplier-order-conditions'
+
+export const connectorProgramOutputSchemas = {
+  account: declarativeAccount.extend({ authenticated: z.literal(true) }),
+  catalogue: declarativeCatalogue,
+  offer: declarativeDispatchOffer,
+  orders: declarativeOrders,
+  invoices: declarativeInvoices,
+  cart: declarativeCart,
+  orderConditions: z.strictObject({ orderConditions: pegolottiSupplierOrderConditionsSchema })
+}
+
+const response = z.strictObject({
+  path: z.string().min(1).max(2048),
+  status: z.number().int().min(200).max(599).default(200),
+  contentType: z.string().max(120).default('application/json'),
+  body: z.string().max(128 * 1024)
+})
+export const connectorProgramTestSchema = z.strictObject({
+  name: z.string().trim().min(1).max(100),
+  role: z.enum(connectorProgramRoles),
+  input: z.json(),
+  responses: z.array(response).max(100),
+  writes: z
+    .array(
+      z.strictObject({
+        path: z.string().min(1).max(2048),
+        encoding: z.enum(['form', 'json']),
+        body: z.json(),
+        response: response.omit({ path: true })
+      })
+    )
+    .max(10)
+    .default([]),
+  expected: z.json().optional(),
+  expectedFailure: z.literal(true).optional()
+})
+export type ConnectorProgramTest = z.infer<typeof connectorProgramTestSchema>
+
+export async function runConnectorProgramTest(
+  manifest: PegolottiConnectorManifest,
+  test: ConnectorProgramTest
+): Promise<ConnectorProgramRole> {
+  assert(manifest.version === 1 && manifest.programs?.[test.role], 'Le script testé est absent.')
+  const path = (value: string) => {
+    const url = new URL(value, manifest.origin)
+    assert.equal(
+      url.origin,
+      manifest.origin,
+      'La fixture doit rester sur l’origine du fournisseur.'
+    )
+    assert(!url.username && !url.password && !url.hash, 'La fixture contient une adresse privée.')
+    return url.pathname + url.search
+  }
+  const replies = new Map<string, typeof test.responses>()
+  for (const reply of test.responses) {
+    const key = path(reply.path)
+    replies.set(key, [...(replies.get(key) ?? []), reply])
+  }
+  const respond = (sample: Omit<(typeof test.responses)[number], 'path'>, url: string) => {
+    const result = new Response(sample.body, {
+      status: sample.status,
+      headers: { 'content-type': sample.contentType }
+    })
+    Object.defineProperty(result, 'url', { value: new URL(url, manifest.origin).href })
+    return result
+  }
+  const read = async (value: string) => {
+    const samples = replies.get(path(value))
+    assert(samples?.length, 'Ajoute une réponse fictive pour cette lecture du script.')
+    return respond(samples.length > 1 ? samples.shift()! : samples[0]!, value)
+  }
+  const writes = [...test.writes]
+  const write = async (value: string, encoding: 'form' | 'json', body: unknown) => {
+    const expected = writes.shift()
+    assert(expected, 'Le script a proposé une écriture absente de la recette.')
+    assert.equal(path(value), path(expected.path), 'La destination de l’écriture a changé.')
+    assert.equal(encoding, expected.encoding, 'L’encodage de l’écriture a changé.')
+    assert.deepEqual(body, expected.body, 'Le corps de l’écriture ne correspond pas à la fixture.')
+    return respond(expected.response, value)
+  }
+  let result: unknown
+  let failure: unknown
+  try {
+    result = await runSupplierConnectorProgram(
+      manifest,
+      test.role,
+      test.input,
+      {
+        read,
+        postCart: (url, body) => write(url, 'form', Object.fromEntries(body)),
+        postJson: (url, body) => write(url, 'json', body),
+        readRenderedDocument: async (url) => (await read(url)).text()
+      },
+      async () => {}
+    )
+    if (test.role !== 'cartChange') {
+      connectorProgramOutputSchemas[test.role].parse(result)
+    }
+  } catch (error) {
+    failure = error
+  }
+  try {
+    if (test.expectedFailure) {
+      assert(failure, 'Le script devait refuser cette fixture invalide.')
+    } else {
+      if (failure) {
+        throw failure
+      }
+      if (test.role === 'cartChange') {
+        assert(
+          test.writes.length > 0,
+          'Une fixture positive de modification doit confirmer une écriture panier.'
+        )
+      }
+      assert(test.expected !== undefined, 'Déclare le résultat fictif attendu.')
+      assert.deepEqual(
+        result,
+        test.expected,
+        'Le résultat du script ne correspond pas à la fixture.'
+      )
+    }
+    assert.equal(writes.length, 0, 'Une écriture attendue n’a pas été vérifiée.')
+    return test.role
+  } catch (error) {
+    throw new ConnectorRecipeFailure('program', error)
+  }
+}

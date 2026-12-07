@@ -1,10 +1,6 @@
 import { z } from 'zod'
 import { translateMain } from '../i18n/main-i18n'
 import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
-import {
-  inspectConnectorCandidateManifest,
-  type ConnectorManifestIssue
-} from '../pegolotti/connector-candidate-manifest'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
@@ -12,20 +8,23 @@ import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector
 import { createPegolottiWorkerReportTool } from './pegolotti-codex-worker-report-tool'
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { connectorAuthoringSeed } from '../pegolotti/connector-authoring-seed'
-import { runPegolottiConnectorRecipe } from '../pegolotti/connector-recipe'
+import { validateConnectorAuthoring } from '../pegolotti/connector-authoring-validation'
+import { PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES } from '../../shared/pegolotti-connector-program'
+import {
+  CONNECTOR_PROGRAM_AUTHORING_INSTRUCTIONS,
+  CONNECTOR_PROGRAM_AUTHORING_EXAMPLE,
+  CONNECTOR_PROGRAM_TEST_EXAMPLE,
+  CONNECTOR_PROGRAM_ROLE_EXAMPLES
+} from '../pegolotti/connector-program-authoring'
+import { connectorProgramOutputSchemas } from '../pegolotti/connector-program-recipe'
 import {
   PEGOLOTTI_CONNECTOR_ADAPTER_RECIPE,
   PEGOLOTTI_CONNECTOR_CHECKOUT_RECIPE,
   PEGOLOTTI_CONNECTOR_PRESTASHOP_READONLY_RECIPE
 } from '../../shared/pegolotti-connector-checklist'
-import { getConnectorPortalDiscovery } from '../pegolotti/connector-portal-onboarding'
-import { connectorObservedDocumentIssues } from '../pegolotti/connector-observed-documents'
 
 const input = z.strictObject({
-  manifeste: z
-    .string()
-    .min(1)
-    .max(32 * 1024)
+  manifeste: z.string().min(1).max(PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES)
 })
 
 export function pegolottiCodexConnectorDeliveryTool(
@@ -42,8 +41,8 @@ export function pegolottiCodexConnectorDeliveryTool(
         name: 'livrer_manifeste_connecteur',
         get description() {
           return translateMain(
-            'pegolotti.startup.connectorNative.deliveryDescription',
-            'Deliver this task’s connector JSON after observing the portal. Use the contract without login credentials, cookies or tokens. ADE runs the fixture recipe and stores the accepted delivery immutably. No file, shell command or Git commit is needed. After acceptance, report with worker_done. Activation requires successful task completion and all activation checks.'
+            'pegolotti.startup.connectorNative.deliveryDescriptionWithValidation',
+            'Deliver this task’s connector JSON after observing the portal. Use the contract without login credentials, cookies or tokens. Run tester_manifeste_connecteur first for every script and fix its diagnostics. ADE verifies fixtures and authenticated reads, then stores the accepted delivery immutably. No file, shell command or Git commit is needed. After acceptance, report with worker_done. Activation requires successful task completion and all activation checks.'
           )
         },
         inputSchema: z.toJSONSchema(input)
@@ -62,7 +61,7 @@ export function pegolottiCodexConnectorDeliveryTool(
           !parsed.success ||
           !scope ||
           !current() ||
-          Buffer.byteLength(parsed.data.manifeste) > 32 * 1024
+          Buffer.byteLength(parsed.data.manifeste) > PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES
         ) {
           return {
             success: false,
@@ -70,50 +69,24 @@ export function pegolottiCodexConnectorDeliveryTool(
           }
         }
         const store = pegolottiConnectorStoreForProfile(scope.profileId)
-        let issues: ConnectorManifestIssue[] | undefined
-        const manifest = await inspectConnectorCandidateManifest(
-          parsed.data.manifeste,
-          scope.request,
+        const validated = await validateConnectorAuthoring({
+          blob: parsed.data.manifeste,
+          profileId: scope.profileId,
+          request: scope.request,
           store,
-          (details) => {
-            issues = details
-          }
-        )
-        if (typeof manifest === 'string') {
-          return {
-            success: false,
-            text: JSON.stringify({ code: manifest, ...(issues && { issues }) })
-          }
+          scopeKey: JSON.stringify([
+            scope.profileId,
+            scope.request.taskId,
+            scope.dispatchId,
+            scope.workerSessionId
+          ]),
+          current,
+          mode: 'delivery'
+        })
+        if (!validated.success) {
+          return { success: false, text: JSON.stringify(validated.report) }
         }
-        const documentIssues = () => {
-          const discovery = getConnectorPortalDiscovery(scope.profileId, scope.request.taskId)
-          return connectorObservedDocumentIssues(
-            manifest,
-            discovery?.origin === manifest.origin ? discovery.readDocumentRequirements() : undefined
-          )
-        }
-        let omitted = documentIssues()
-        if (omitted.length) {
-          return {
-            success: false,
-            text: JSON.stringify({ code: 'manifest-invalid', issues: omitted })
-          }
-        }
-        try {
-          await runPegolottiConnectorRecipe(manifest)
-        } catch {
-          return { success: false, text: JSON.stringify({ code: 'recipe-failed' }) }
-        }
-        if (!current()) {
-          return { success: false, text: JSON.stringify({ code: 'connector_delivery_changed' }) }
-        }
-        omitted = documentIssues()
-        if (omitted.length) {
-          return {
-            success: false,
-            text: JSON.stringify({ code: 'manifest-invalid', issues: omitted })
-          }
-        }
+        const { manifest } = validated
         const sha256 = await withPegolottiDatabaseAuthority(
           () => {
             if (!current()) {
@@ -137,7 +110,8 @@ export function pegolottiCodexConnectorDeliveryTool(
             status: 'candidate-recorded',
             source: 'native-manifest',
             sha256,
-            activation: 'after-worker-done-and-recipe'
+            activation: 'after-worker-done-and-recipe',
+            validation: validated.report
           })
         }
       }
@@ -186,14 +160,29 @@ export function pegolottiCodexConnectorContractTool(
             instructions: [
               PEGOLOTTI_CONNECTOR_ADAPTER_RECIPE,
               PEGOLOTTI_CONNECTOR_CHECKOUT_RECIPE,
+              CONNECTOR_PROGRAM_AUTHORING_INSTRUCTIONS,
               'Conserve les commandes du portail dès que leur historique a été vérifié, et l’import automatique des factures dès qu’un PDF a été vérifié. Un échec de recette demande de corriger l’adaptateur ou de signaler la capacité manquante ; il n’autorise pas à supprimer une capacité observée pour terminer la tâche. Le mode catalogue seul est refusé lorsque les documents du portail ont été vérifiés.',
               PEGOLOTTI_CONNECTOR_PRESTASHOP_READONLY_RECIPE
             ].join('\n\n'),
             examples: [
               JSON.parse(seed['connector-json.example.json']!),
               JSON.parse(seed['connector-odoo.example.json']!),
-              JSON.parse(seed['connector-prestashop-readonly.example.json']!)
-            ]
+              JSON.parse(seed['connector-prestashop-readonly.example.json']!),
+              CONNECTOR_PROGRAM_AUTHORING_EXAMPLE
+            ],
+            programTestExample: CONNECTOR_PROGRAM_TEST_EXAMPLE,
+            programRoleExamples: CONNECTOR_PROGRAM_ROLE_EXAMPLES,
+            programOutputs: Object.fromEntries(
+              Object.entries(connectorProgramOutputSchemas).map(([role, schema]) => [
+                role,
+                z.toJSONSchema(schema, { io: 'input' })
+              ])
+            ),
+            budgets: {
+              manifestBytes: PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES,
+              programSourceBytes: 64 * 1024,
+              testCallBytes: 1024 * 1024
+            }
           })
         }
       }

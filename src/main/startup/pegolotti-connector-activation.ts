@@ -20,6 +20,7 @@ import { verifySupplierConnectorLiveRead } from '../pegolotti/supplier-connector
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { connectorObservedDocumentIssues } from '../pegolotti/connector-observed-documents'
+import { connectorObservedCapabilityIssues } from '../pegolotti/connector-observed-capabilities'
 
 let activation:
   | {
@@ -91,12 +92,21 @@ export function startPegolottiConnectorActivation(
       const discovery = getConnectorPortalDiscovery(profileId, taskId)
       if (
         discovery?.origin === manifest.origin &&
-        connectorObservedDocumentIssues(manifest, discovery.readDocumentRequirements()).length
+        (connectorObservedDocumentIssues(manifest, discovery.readDocumentRequirements()).length ||
+          connectorObservedCapabilityIssues(manifest, discovery.readCapabilityRequirements())
+            .length)
       ) {
         return false
       }
       try {
         const proof = await verifySupplierConnectorLiveRead(profileId, manifest, current)
+        if (
+          discovery?.origin === manifest.origin &&
+          connectorObservedCapabilityIssues(manifest, discovery.readCapabilityRequirements(), proof)
+            .length
+        ) {
+          return false
+        }
         return current() ? proof : undefined
       } catch (error) {
         if (!current()) {

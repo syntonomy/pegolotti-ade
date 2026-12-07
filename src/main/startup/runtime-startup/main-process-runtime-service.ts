@@ -4,6 +4,7 @@ import {
   pegolottiCodexConnectorContractTool,
   pegolottiCodexConnectorWorkerReportTool
 } from '../pegolotti-codex-connector-delivery-tool'
+import { pegolottiCodexConnectorTestTool } from '../pegolotti-codex-connector-test-tool'
 import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker,
@@ -178,6 +179,7 @@ export function initializeMainProcessRuntime(): OrcaRuntimeService {
     const connectorPortalTool = pegolottiCodexConnectorPortalTool(runtime, currentPegolottiLogs)
     const connectorDeliveryTool = pegolottiCodexConnectorDeliveryTool(runtime, currentPegolottiLogs)
     const connectorContractTool = pegolottiCodexConnectorContractTool(runtime, currentPegolottiLogs)
+    const connectorTestTool = pegolottiCodexConnectorTestTool(runtime, currentPegolottiLogs)
     const connectorWorkerReportTool = pegolottiCodexConnectorWorkerReportTool(
       runtime,
       currentPegolottiLogs
@@ -203,6 +205,7 @@ export function initializeMainProcessRuntime(): OrcaRuntimeService {
             connectorPortalTool,
             connectorDeliveryTool,
             connectorContractTool,
+            connectorTestTool,
             connectorWorkerReportTool,
             purchasingTool,
             businessDelegation,

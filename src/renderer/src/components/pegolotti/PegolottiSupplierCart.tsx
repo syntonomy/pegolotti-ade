@@ -11,6 +11,7 @@ import type {
 import { PegolottiCartQuantityControl } from './PegolottiCartQuantityControl'
 import { PegolottiQuantityRules } from './PegolottiQuantityRules'
 import { PegolottiSupplierCheckoutButton } from './PegolottiSupplierCheckoutButton'
+import { PegolottiSupplierOrderConditions } from './PegolottiSupplierOrderConditions'
 import { formatPegolottiAmount } from './pegolotti-format'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -158,6 +159,11 @@ export function PegolottiSupplierCart({
               </p>
             )
           )}
+          {cart?.orderConditions?.length ? (
+            <div className="border-t border-border px-3 py-3">
+              <PegolottiSupplierOrderConditions conditions={cart.orderConditions} />
+            </div>
+          ) : null}
         </div>
         {cart?.totalCents != null && (
           <dl className="flex shrink-0 flex-wrap items-baseline justify-between gap-2 border-t border-border px-3 py-2.5 text-sm">
@@ -172,6 +178,7 @@ export function PegolottiSupplierCart({
                 open={openCheckout}
                 disabled={pending || !cart.proof}
                 primary
+                reviewCart={cart.orderConditions?.some((condition) => condition.blocksCheckout)}
               />
             ) : (
               <p className="text-xs text-muted-foreground">

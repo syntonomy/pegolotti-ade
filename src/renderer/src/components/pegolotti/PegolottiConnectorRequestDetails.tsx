@@ -1,3 +1,4 @@
+import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useState } from 'react'
 import { MessageSquare, RefreshCw, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -47,33 +48,38 @@ export function PegolottiConnectorRequestDetails({
     setBusy(action)
     setError(false)
     onActionStart()
-    try {
-      let result = await (action === 'cancel'
-        ? api.cancelConnectorRequest(entry.target)
-        : api.retryConnectorRequest(entry.target))
-      if (action === 'retry' && mounted() && current()) {
-        await api.openConnectorPortal(entry.target.taskId)
-        if (!mounted() || !current()) {
-          return
+    await finishPegolottiAction(
+      async () => {
+        try {
+          let result = await (action === 'cancel'
+            ? api.cancelConnectorRequest(entry.target)
+            : api.retryConnectorRequest(entry.target))
+          if (action === 'retry' && mounted() && current()) {
+            await api.openConnectorPortal(entry.target.taskId)
+            if (!mounted() || !current()) {
+              return
+            }
+            result = await api.connectorRequests()
+          }
+          if (mounted() && current()) {
+            onChanged(result)
+          }
+        } catch {
+          if (mounted() && current()) {
+            setError(true)
+            const latest = await api.connectorRequests().catch(() => undefined)
+            if (latest && mounted() && current()) {
+              onChanged(latest)
+            }
+          }
         }
-        result = await api.connectorRequests()
-      }
-      if (mounted() && current()) {
-        onChanged(result)
-      }
-    } catch {
-      if (mounted() && current()) {
-        setError(true)
-        const latest = await api.connectorRequests().catch(() => undefined)
-        if (latest && mounted() && current()) {
-          onChanged(latest)
+      },
+      () => {
+        if (mounted()) {
+          setBusy(null)
         }
       }
-    } finally {
-      if (mounted()) {
-        setBusy(null)
-      }
-    }
+    )
   }
   const failure =
     entry.failure &&
@@ -106,7 +112,7 @@ export function PegolottiConnectorRequestDetails({
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {t(
-                'pegolotti.connectorRequests.actionFailed',
+                'pegolotti.connectorRequests.updateFailedRefresh',
                 'The request could not be updated. Refresh its status and try again.'
               )}
             </p>

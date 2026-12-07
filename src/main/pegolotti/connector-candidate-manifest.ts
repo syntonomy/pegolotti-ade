@@ -59,7 +59,23 @@ const diagnosticFields = new Set([
   'writes',
   'promotionChecks',
   'dispatchOffers',
-  'portalPreview'
+  'portalPreview',
+  'programs',
+  'source',
+  'reads',
+  'path',
+  'queryParameters',
+  'cartChange',
+  'orderConditions',
+  'programReads',
+  'body',
+  'contentType',
+  'status',
+  'orderRequirements',
+  'minQuantity',
+  'quantityStep',
+  'imageUrl',
+  'stockEvidence'
 ])
 
 function manifestIssues(

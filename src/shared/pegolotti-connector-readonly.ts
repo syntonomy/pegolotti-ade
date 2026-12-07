@@ -1,6 +1,7 @@
 import type * as z from 'zod'
 import type { ConnectorProjection, ConnectorResponseRole } from './pegolotti-connector-projection'
 import type { PegolottiConnectorRecipeSamples } from './pegolotti-connector-recipe-samples'
+import type { ConnectorProgramRole } from './pegolotti-connector-program'
 
 type Manifest = {
   mode?: 'catalogue-read-only'
@@ -30,6 +31,7 @@ type Manifest = {
   prestashopAccount?: true
   prestashopCatalogue?: { indexPath: string; categoryPaths: string[] }
   prestashopCart?: true
+  programs?: Partial<Record<ConnectorProgramRole, unknown>>
 }
 
 function readField(projection: ConnectorProjection | undefined): boolean {
@@ -124,20 +126,23 @@ export function validateConnectorReadOnlyManifest(
     return false
   }
   const complete = manifest.catalogueCoverage === 'complete'
+  const programCatalogue = Boolean(manifest.programs?.catalogue)
   if (!complete && manifest.catalogueCoverage !== 'partial') {
     issue(['catalogueCoverage'], 'Le catalogue en lecture seule déclare sa couverture.')
   }
   if (
     complete &&
-    (!manifest.prestashopAccount ||
-      !manifest.prestashopCatalogue ||
-      manifest.queryParameters?.catalogueCursor !== 'page' ||
-      manifest.queryParameters.invoiceId !== undefined ||
+    ((programCatalogue
+      ? !manifest.queryParameters?.catalogueCursor
+      : !manifest.prestashopAccount ||
+        !manifest.prestashopCatalogue ||
+        manifest.queryParameters?.catalogueCursor !== 'page') ||
+      manifest.queryParameters?.invoiceId !== undefined ||
       manifest.recipe?.catalogueNext === undefined)
   ) {
     issue(
       ['catalogueCoverage'],
-      'Le catalogue complet demande l’index PrestaShop authentifié et sa recette de pagination.'
+      'Le catalogue complet demande un index PrestaShop ou un script de catalogue, et une recette de pagination.'
     )
   }
   if (manifest.invoiceImport?.mode !== 'manual' || manifest.orderSource !== 'invoice') {
@@ -209,6 +214,11 @@ export function validateConnectorReadOnlyManifest(
       }
     }
   }
+  for (const role of Object.keys(manifest.programs ?? {})) {
+    if (role !== 'account' && role !== 'catalogue') {
+      issue(['programs', role], 'Ce mode ne livre que les scripts de compte et de catalogue.')
+    }
+  }
   if (!manifest.recipe) {
     issue(['recipe'], 'La recette doit vérifier le compte et le catalogue lus sur le portail.')
   } else {
@@ -216,6 +226,7 @@ export function validateConnectorReadOnlyManifest(
       if (
         field !== 'account' &&
         field !== 'catalogueFirst' &&
+        !(manifest.programs && field === 'programReads') &&
         !(complete && field === 'catalogueNext') &&
         value !== undefined
       ) {

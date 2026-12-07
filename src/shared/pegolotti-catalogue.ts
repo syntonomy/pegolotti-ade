@@ -1,6 +1,7 @@
 import type { PegolottiLiveSupplierId, PegolottiPriceFocus } from './pegolotti'
 import type { PegolottiLog } from './pegolotti-logs'
 import type { PegolottiProductMeasurement } from './pegolotti-product-measurements'
+import type { PegolottiSupplierOrderCondition } from './pegolotti-supplier-order-conditions'
 
 export type PegolottiPromotionEvidence =
   | { kind: 'struck-price' | 'delivery-discount'; previousAmountCents: number }
@@ -212,12 +213,16 @@ export type PegolottiSupplierCart = {
     name: string
     quantity: number
     amountCents?: number | null
+    category?: string | null
     variant?: string | null
     variantKey?: string | null
     minQuantity?: number | null
     quantityStep?: number | null
   }[]
   totalCents?: number | null
+  totalTaxBasis?: 'HT' | 'TTC' | null
+  fulfillment?: 'delivery' | 'pickup' | null
   proof?: PegolottiSupplierCartProof
   checkout?: boolean
+  orderConditions?: PegolottiSupplierOrderCondition[]
 }

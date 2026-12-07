@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
+import { pegolottiSupplierOrderConditionsSchema } from '../../shared/pegolotti-supplier-order-conditions'
 import { pegolottiCartQuantity } from '../../shared/pegolotti-cart-schema'
 import { supplierOrderLineSchema } from './supplier-order-lines'
 import { readReportedStockQuantity, readSupplierStockFlag } from './supplier-stock-evidence'
@@ -137,10 +138,14 @@ export const declarativeCart = z.object({
         productId: id,
         name: caption,
         quantity: pegolottiCartQuantity,
+        category: optionalCaption,
         amountCents: money,
         variant: optionalCaption
       })
     )
     .max(1000),
-  totalCents: money
+  totalCents: money,
+  totalTaxBasis: z.enum(['HT', 'TTC']).nullish(),
+  fulfillment: z.enum(['delivery', 'pickup']).nullish(),
+  orderConditions: pegolottiSupplierOrderConditionsSchema.optional()
 })

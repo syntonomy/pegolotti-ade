@@ -1,3 +1,4 @@
+import { anyConnectorProgramReadUrl } from './connector-program-read-route'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import { isConnectorReadPath } from './connector-portal-route-policy'
@@ -43,6 +44,10 @@ function declarativePortalPolicy(
       loginRedirectUrl: new URL(loginPath, origin).href,
       jsonPostPaths: [],
       readUrl(value) {
+        const programmed = anyConnectorProgramReadUrl(manifest, value)
+        if (programmed) {
+          return programmed
+        }
         const url = sameSupplierOrigin(value, origin)
         const path = url?.pathname
         const native = manifest.prestashopAccount && manifest.prestashopCatalogue
@@ -98,6 +103,10 @@ function declarativePortalPolicy(
       const url = sameSupplierOrigin(value, origin)
       if (!url || url.hash) {
         return null
+      }
+      const programmed = anyConnectorProgramReadUrl(manifest, value)
+      if (programmed) {
+        return programmed
       }
       if (catalogue) {
         if (url.pathname === catalogue.indexPath) {
@@ -281,5 +290,6 @@ export type DeclarativeSupplierTransport = Pick<
       | 'confirmLoginDestination'
       | 'readRenderedNetwork'
       | 'readPrestaShopCatalogue'
+      | 'readRenderedDocument'
     >
   >

@@ -1,3 +1,4 @@
+import { pegolottiSupplierOrderRequirementsSchema } from './pegolotti-supplier-order-requirements'
 import * as z from 'zod'
 import { pegolottiConnectorCartVariantsSchema } from './pegolotti-connector-cart-writes'
 import { pegolottiConnectorCheckoutSchema } from './pegolotti-connector-checkout'
@@ -7,7 +8,45 @@ import {
 } from './pegolotti-connector-manifest'
 
 export const pegolottiConnectorLiveReadProofSchema = z.strictObject({
-  accountKey: z.string().trim().min(1).max(512)
+  accountKey: z.string().trim().min(1).max(512),
+  catalogueRead: z
+    .strictObject({
+      complete: z.boolean(),
+      pages: z.number().int().nonnegative(),
+      products: z.number().int().nonnegative(),
+      pricedProducts: z.number().int().nonnegative(),
+      imageUrls: z.number().int().nonnegative(),
+      minimums: z.number().int().nonnegative(),
+      quantitySteps: z.number().int().nonnegative(),
+      stockEvidence: z.number().int().nonnegative()
+    })
+    .optional(),
+  cartRead: z.literal(true).optional(),
+  orderRequirements: pegolottiSupplierOrderRequirementsSchema.optional(),
+  ordersRead: z
+    .strictObject({
+      listed: z.number().int().nonnegative(),
+      detailed: z.number().int().nonnegative(),
+      lines: z.number().int().nonnegative(),
+      sampled: z.literal(true)
+    })
+    .optional(),
+  invoicesRead: z
+    .strictObject({
+      documents: z.number().int().nonnegative(),
+      pdfsVerified: z.number().int().min(0).max(1),
+      deferredPdfReads: z.number().int().nonnegative(),
+      sampled: z.literal(true)
+    })
+    .optional(),
+  offerRead: z.strictObject({ products: z.literal(1), sampled: z.literal(true) }).optional(),
+  promotionsRead: z
+    .strictObject({
+      products: z.number().int().nonnegative(),
+      coverage: z.enum(['listed', 'partial']),
+      sampled: z.literal(true)
+    })
+    .optional()
 })
 export type PegolottiConnectorLiveReadProof = z.infer<typeof pegolottiConnectorLiveReadProofSchema>
 

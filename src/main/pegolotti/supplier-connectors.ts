@@ -1,3 +1,8 @@
+import {
+  readConnectorLiveCapabilities,
+  withConnectorLiveReadDeadline
+} from './connector-live-capability-read'
+import { supplierOrderConditionRequirement } from '../../shared/pegolotti-supplier-order-requirements'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { createOdooSupplierAdapter } from './odoo-supplier-adapter'
@@ -31,7 +36,7 @@ export type SupplierConnectorRegistration = {
   register: (adapter: SupplierAdapter, replacing: boolean, documentRepair: boolean) => Promise<void>
 }
 
-function createSupplierConnector(
+export function createSupplierConnector(
   profileId: string,
   manifest: ConnectorDeliveryManifest,
   options?: { passive?: true }
@@ -54,7 +59,13 @@ export async function verifySupplierConnectorLiveRead(
   manifest: PegolottiConnectorManifest,
   isCurrent: () => boolean
 ): Promise<PegolottiConnectorLiveReadProof> {
+  const deadline = Date.now() + 90_000
   const assertCurrent = () => {
+    if (Date.now() >= deadline) {
+      throw new SupplierPortalContractError(
+        'La recette réelle du fournisseur a dépassé son budget.'
+      )
+    }
     if (!isCurrent()) {
       throw new Error('La demande de connexion fournisseur a changé.')
     }
@@ -62,51 +73,122 @@ export async function verifySupplierConnectorLiveRead(
   assertCurrent()
   const { session, adapter } = createSupplierConnector(profileId, manifest, { passive: true })
   try {
-    return await withPegolottiDatabaseAuthority(assertCurrent, async () => {
-      if (!adapter.verifyAccount || !adapter.catalogue) {
-        throw new SupplierPortalContractError(
-          'La lecture du compte et du catalogue est indisponible.'
-        )
-      }
-      const accountKey = await adapter.verifyAccount()
-      assertCurrent()
-      if (!accountKey) {
-        throw new SupplierPortalContractError('Le compte fournisseur n’a pas été vérifié.')
-      }
-      const catalogue = await adapter.catalogue(accountKey, null)
-      assertCurrent()
-      const partialReadOnly =
-        manifest.version === 1 &&
-        manifest.mode === 'catalogue-read-only' &&
-        manifest.catalogueCoverage === 'partial'
-      if (catalogue.incomplete && !partialReadOnly) {
-        throw new SupplierPortalContractError('La première page du catalogue est incomplète.')
-      }
-      if (
-        partialReadOnly &&
-        !catalogue.products.some(
-          (product) =>
-            declarativeCatalogue.shape.products.element.safeParse(product).success &&
-            typeof product.amountCents === 'number' &&
-            Number.isSafeInteger(product.amountCents) &&
-            product.amountCents >= 0 &&
-            (product.taxBasis === 'HT' || product.taxBasis === 'TTC')
-        )
-      ) {
-        throw new SupplierPortalContractError(
-          'Aucun article identifiable avec un prix exploitable n’a été vérifié.'
-        )
-      }
-      if (adapter.cart) {
-        await adapter.cart.read(accountKey)
+    return await withConnectorLiveReadDeadline(deadline, () =>
+      withPegolottiDatabaseAuthority(assertCurrent, async () => {
+        if (!adapter.verifyAccount || !adapter.catalogue) {
+          throw new SupplierPortalContractError(
+            'La lecture du compte et du catalogue est indisponible.'
+          )
+        }
+        const accountKey = await adapter.verifyAccount()
         assertCurrent()
-      }
-      if ((await adapter.verifyAccount()) !== accountKey) {
-        throw new SupplierLoginRequired('Le compte fournisseur a changé pendant la vérification.')
-      }
-      assertCurrent()
-      return { accountKey }
-    })
+        if (!accountKey) {
+          throw new SupplierPortalContractError('Le compte fournisseur n’a pas été vérifié.')
+        }
+        let catalogue = await adapter.catalogue(accountKey, null)
+        assertCurrent()
+        const partialReadOnly =
+          manifest.version === 1 &&
+          manifest.mode === 'catalogue-read-only' &&
+          manifest.catalogueCoverage === 'partial'
+        if (catalogue.incomplete && !partialReadOnly) {
+          throw new SupplierPortalContractError('La première page du catalogue est incomplète.')
+        }
+        if (
+          partialReadOnly &&
+          !catalogue.products.some(
+            (product) =>
+              declarativeCatalogue.shape.products.element.safeParse(product).success &&
+              typeof product.amountCents === 'number' &&
+              Number.isSafeInteger(product.amountCents) &&
+              product.amountCents >= 0 &&
+              (product.taxBasis === 'HT' || product.taxBasis === 'TTC')
+          )
+        ) {
+          throw new SupplierPortalContractError(
+            'Aucun article identifiable avec un prix exploitable n’a été vérifié.'
+          )
+        }
+        const products = new Map(catalogue.products.map((product) => [product.id, product]))
+        const cursors = new Set<string>()
+        let pages = 1
+        let incomplete = Boolean(catalogue.incomplete)
+        while (catalogue.nextCursor !== null && !partialReadOnly) {
+          const cursor = catalogue.nextCursor
+          if (cursors.has(cursor) || pages >= 200 || Date.now() > deadline) {
+            throw new SupplierPortalContractError(
+              'Le catalogue dépasse la recette réelle bornée ou répète son point de reprise.'
+            )
+          }
+          cursors.add(cursor)
+          assertCurrent()
+          catalogue = await adapter.catalogue(accountKey, cursor)
+          assertCurrent()
+          pages++
+          incomplete ||= Boolean(catalogue.incomplete)
+          for (const product of catalogue.products) {
+            products.set(product.id, product)
+          }
+          if (products.size > 20_000 || catalogue.incomplete) {
+            throw new SupplierPortalContractError(
+              'Le catalogue réel ne confirme pas sa couverture complète.'
+            )
+          }
+        }
+        const cart = await adapter.cart?.read(accountKey)
+        assertCurrent()
+        const orderRequirements = [
+          ...new Map(
+            (cart?.orderConditions ?? []).flatMap((condition) => {
+              const rule = supplierOrderConditionRequirement(condition)
+              return rule ? [[rule.id, rule] as const] : []
+            })
+          ).values()
+        ]
+        if (
+          !partialReadOnly &&
+          (products.size === 0 ||
+            [...products.values()].some(
+              (product) => product.amountCents == null || product.taxBasis == null
+            ))
+        ) {
+          throw new SupplierPortalContractError(
+            'Le catalogue réel ne confirme pas le prix et la base fiscale de chaque référence.'
+          )
+        }
+        const capabilities = await readConnectorLiveCapabilities(
+          manifest,
+          adapter,
+          accountKey,
+          [...products.values()][0],
+          assertCurrent,
+          deadline
+        )
+        if ((await adapter.verifyAccount()) !== accountKey) {
+          throw new SupplierLoginRequired('Le compte fournisseur a changé pendant la vérification.')
+        }
+        assertCurrent()
+        const observed = [...products.values()]
+        return {
+          accountKey,
+          ...capabilities,
+          ...(orderRequirements.length && { orderRequirements }),
+          catalogueRead: {
+            complete: !incomplete && catalogue.nextCursor === null,
+            pages,
+            products: products.size,
+            pricedProducts: observed.filter(
+              (product) => product.amountCents != null && product.taxBasis != null
+            ).length,
+            imageUrls: observed.filter((product) => product.imageUrl != null).length,
+            minimums: observed.filter((product) => product.minQuantity != null).length,
+            quantitySteps: observed.filter((product) => product.quantityStep != null).length,
+            stockEvidence: observed.filter((product) => product.stockEvidence != null).length
+          },
+          ...(adapter.cart && { cartRead: true as const })
+        }
+      })
+    )
   } finally {
     session.close()
   }

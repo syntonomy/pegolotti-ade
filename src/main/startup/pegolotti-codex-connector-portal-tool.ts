@@ -201,7 +201,7 @@ export function pegolottiCodexConnectorPortalTool(
                 : undefined
           let evidence: unknown
           if (script) {
-            evidence = await discovery.readScript(script, stillOwnsTask)
+            evidence = await discovery.readScript(script, stillOwnsTask, parsed.data.scriptOffset)
           } else if (documentsPrestaShop) {
             evidence = await discovery.verifyPrestaShopDocuments(
               documentsPrestaShop.compte,

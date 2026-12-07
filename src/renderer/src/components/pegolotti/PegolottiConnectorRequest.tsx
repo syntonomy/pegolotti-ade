@@ -189,11 +189,6 @@ export function PegolottiConnectorRequest({
     setNativeUnavailable(false)
   }
 
-  async function submit(event: FormEvent): Promise<void> {
-    event.preventDefault()
-    await submitRequest()
-  }
-
   async function submitRequest(): Promise<void> {
     if (!profileId) {
       return
@@ -238,6 +233,11 @@ export function PegolottiConnectorRequest({
         setBusy(false)
       }
     )
+  }
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault()
+    await submitRequest()
   }
 
   return (

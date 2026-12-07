@@ -4,6 +4,7 @@ import { connectorObservedPath, isConnectorReadPath } from './connector-portal-r
 import { describeConnectorPortalStructure } from './connector-portal-structure'
 import { describePrestaShopPortal } from './prestashop-portal-observation'
 import { attribute, elements, textContent } from './supplier-html'
+import { observeConnectorPageCapabilities } from './connector-observed-capabilities'
 
 const writeLabel =
   /\b(?:(?:nouvel(?:le)?|new|créer|create|place|passer|démarrer|start)\s+(?:(?:un|une|a|an|the)\s+)?(?:commande|order|panier|cart)|ajouter|add|supprimer|retirer|remove|delete|modifier|edit|enregistrer|valider|confirmer|checkout|payer|annuler|cancel|commander|recommander)\b/iu
@@ -30,6 +31,7 @@ export type PegolottiConnectorPortalEvidence = {
     categoryPathsIncomplete?: true
   }
   scripts?: string[]
+  capabilities?: ReturnType<typeof observeConnectorPageCapabilities>
   headings: { tag: string; text: string }[]
   links: PortalLink[]
   publicSites: { origin: string; label: string }[]
@@ -283,6 +285,13 @@ export function describeConnectorPortalDocument(document: Root, location: URL) {
       }
     }),
     title: title ? textLabel(textContent(title)) : '',
+    ...(presta?.evidence.accountMarker && {
+      capabilities: observeConnectorPageCapabilities(
+        document,
+        location.pathname,
+        presta.evidence.page
+      )
+    }),
     headings: nodes
       .filter((node) => /^(h[1-4]|th|legend)$/.test(node.tagName))
       .slice(0, 32)

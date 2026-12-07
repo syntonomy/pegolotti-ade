@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import dgram from 'node:dgram'
 import { desktopCapturer } from 'electron'
 
@@ -17,7 +17,7 @@ export async function triggerScreenCapturePrompt(): Promise<void> {
 
 export function triggerAppleEventsPrompt(): Promise<void> {
   return new Promise((resolve) => {
-    let child: ReturnType<typeof execFile> | null = null
+    let child: ReturnType<typeof spawnProcess> | null = null
     let settled = false
 
     const finish = (): void => {
@@ -39,12 +39,13 @@ export function triggerAppleEventsPrompt(): Promise<void> {
     }
 
     try {
-      child = execFile(
-        'osascript',
-        ['-e', 'tell application "System Events" to return 1'],
-        { timeout: APPLE_EVENTS_PROMPT_TIMEOUT_MS },
-        finish
-      )
+      child = spawnProcess({
+        program: 'osascript',
+        args: ['-e', 'tell application "System Events" to return 1'],
+        stdio: 'ignore'
+      })
+      child.once('error', finish)
+      child.once('close', finish)
     } catch {
       finish()
     }

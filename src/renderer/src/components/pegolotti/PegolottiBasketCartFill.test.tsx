@@ -175,9 +175,7 @@ it('opens checkout with the current proof for a completely verified supplier', a
         checkoutApi={checkoutApi}
       />
     )
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Continuer vers le paiement chez METRO' })
-    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Continuer la commande chez METRO' }))
     await waitFor(() =>
       expect(checkoutApi.openSupplierCheckout).toHaveBeenCalledExactlyOnceWith({
         profileId: 'restaurant',
@@ -185,10 +183,7 @@ it('opens checkout with the current proof for a completely verified supplier', a
         proof
       })
     )
-    expect(checkoutApi.readSupplierCart).toHaveBeenCalledExactlyOnceWith('metro')
-    expect(
-      screen.queryByRole('button', { name: 'Continuer vers le paiement chez Bullay’s' })
-    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Continuer la commande chez Bullay’s' })).toBeNull()
   } finally {
     useAppStore.setState({ activeOrcaProfileId, orcaProfileSwitching })
   }

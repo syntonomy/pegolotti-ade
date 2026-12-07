@@ -1,3 +1,4 @@
+import { withSupplierPortalPage } from './supplier-portal-page'
 import {
   openSupplierReadOnlyPage,
   type SupplierPortalResourcePolicy
@@ -34,6 +35,7 @@ import type {
 } from '../../shared/supplier-portal-rendered-observation'
 import { SupplierPortalRenderedObserver } from './supplier-portal-rendered-observation'
 import { supplierObservationReadUrl } from './supplier-portal-observation-data'
+import { readSupplierPortalRenderedMarkup } from './supplier-portal-rendered-markup'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
@@ -200,26 +202,12 @@ export class SupplierPortalSession {
 
   async withPage<T>(url: string, work: (contents: WebContents) => Promise<T>): Promise<T> {
     this.extension.requireNativePage()
-    if (!this.mayNavigate(url)) {
-      throw new Error(`Adresse ${this.policy.name} non autorisée.`)
-    }
-    const window = this.createPortalWindow()
-    this.pages.add(window)
-    const timeout = setTimeout(() => {
-      if (!window.isDestroyed()) {
-        window.destroy()
-      }
-    }, 90_000)
-    try {
-      await window.loadURL(url)
-      return await work(window.webContents)
-    } finally {
-      clearTimeout(timeout)
-      this.pages.delete(window)
-      if (!window.isDestroyed()) {
-        window.destroy()
-      }
-    }
+    return withSupplierPortalPage(url, work, {
+      name: this.policy.name,
+      mayNavigate: (value) => this.mayNavigate(value),
+      createWindow: () => this.createPortalWindow(),
+      pages: this.pages
+    })
   }
 
   protected async openReadOnlyPage(
@@ -256,6 +244,16 @@ export class SupplierPortalSession {
 
   readJson(path: string): Promise<Response> {
     return this.request(this.policy.readUrl(path), undefined, 'application/json')
+  }
+
+  readRenderedDocument(path: string): Promise<string> {
+    return readSupplierPortalRenderedMarkup(
+      path,
+      this.policy,
+      this.lifetime.signal,
+      this.extension.provider,
+      this.openReadOnlyPage.bind(this)
+    )
   }
 
   postReadForm(path: string, form: URLSearchParams): Promise<Response> {

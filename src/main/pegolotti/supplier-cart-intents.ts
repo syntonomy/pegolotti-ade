@@ -89,26 +89,40 @@ export function projectSupplierCartRead(
   profileId: string,
   evidence: SupplierCartEvidence
 ): PegolottiSupplierCart & { proof: PegolottiSupplierCartProof } {
-  const { supplierId, lines, totalCents } = evidence.cart
+  const { supplierId, lines, totalCents, totalTaxBasis, fulfillment, orderConditions } =
+    evidence.cart
   const content = lines
-    .map(({ id, productId, quantity, variant, variantKey, amountCents }) =>
+    .map(({ id, productId, quantity, variant, variantKey, amountCents, category }) =>
       JSON.stringify([
         id,
         productId,
         quantity,
         variant ?? null,
         variantKey ?? null,
-        amountCents ?? null
+        amountCents ?? null,
+        category ?? null
       ])
     )
     .sort()
   const contentFingerprint = createHash('sha256')
-    .update(JSON.stringify(['pegolotti-cart-content-v1', totalCents ?? null, content]))
+    .update(
+      JSON.stringify([
+        'pegolotti-cart-content-v2',
+        totalCents ?? null,
+        totalTaxBasis ?? null,
+        fulfillment ?? null,
+        content,
+        orderConditions?.map(({ observedAt: _observedAt, ...condition }) => condition) ?? []
+      ])
+    )
     .digest('hex')
   return {
     supplierId,
     lines,
     ...(totalCents !== undefined && { totalCents }),
+    ...(totalTaxBasis !== undefined && { totalTaxBasis }),
+    ...(fulfillment !== undefined && { fulfillment }),
+    ...(orderConditions !== undefined && { orderConditions }),
     proof: {
       scopeFingerprint: supplierCartScopeFingerprint(profileId, evidence),
       contentFingerprint
