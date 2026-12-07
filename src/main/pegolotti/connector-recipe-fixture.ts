@@ -293,7 +293,8 @@ export function connectorRecipeFixture(
         (!invoicePdf || reads.has(invoicePdf)) &&
         quotePaths.every((path) => reads.has(path)) &&
         reads.has(routes.orders) === (manifest.orderSource === 'portal') &&
-        (readOnly || reads.has(routes.cart)) &&
+        (readOnly ||
+          reads.has(manifest.prestashopCart ? `${routes.cart}?action=show` : routes.cart)) &&
         actions.map(({ kind }) => kind).join(',') === expectedActions.join(',')
       )
     }

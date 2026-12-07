@@ -9,11 +9,13 @@ const portal = vi.hoisted(
     accountId: string
     authenticated: boolean | undefined
     catalogue: unknown
+    cart: unknown
     afterCatalogue: () => void
   } => ({
     accountId: '',
     authenticated: true,
     catalogue: null,
+    cart: null,
     afterCatalogue: () => {}
   })
 )
@@ -28,7 +30,10 @@ vi.mock('./declarative-supplier-session', () => {
       portal.afterCatalogue()
       return Response.json(portal.catalogue)
     }
-    throw new Error('The fictional portal exposes only account and catalogue reads')
+    if (path === '/api/cart') {
+      return Response.json(portal.cart)
+    }
+    throw new Error('The fictional portal exposes only account, catalogue and cart reads')
   }
   return {
     createDeclarativeSupplierSession: () => ({
@@ -83,11 +88,33 @@ beforeEach(() => {
   portal.accountId = 'account-a'
   portal.authenticated = true
   portal.afterCatalogue = () => {}
+  portal.cart = { lines: [], totalCents: 0 }
   portal.catalogue = {
     products: [{ id: 'CAROTTES-1', name: 'Carottes', amountCents: 249, taxBasis: 'HT' }],
     nextCursor: null,
     incomplete: true
   }
+})
+
+it('rejects a declared cart that cannot be read from the authenticated portal before activation', async () => {
+  portal.catalogue = {
+    products: [{ id: 'CAROTTES-1', name: 'Carottes', amountCents: 249, taxBasis: 'HT' }],
+    nextCursor: null
+  }
+  const manifest = pegolottiDeclarativeSupplierManifestSchema.parse(completeDefinition)
+  portal.cart = { unavailable: true }
+  await expect(
+    verifySupplierConnectorLiveRead('restaurant-fixture', manifest, () => true)
+  ).rejects.toBeInstanceOf(SupplierPortalContractError)
+  portal.cart = {
+    lines: [{ id: 'line-1', productId: 'CAROTTES-1', name: 'Carottes', quantity: 5 }],
+    totalCents: 1245
+  }
+  await expect(
+    verifySupplierConnectorLiveRead('restaurant-fixture', manifest, () => true)
+  ).resolves.toEqual({
+    accountKey: 'efe926eba44d930a25da9dab851a9d52982319b653f2b452ee91d7c5af204508'
+  })
 })
 
 it('accepts a priced partial read only when that scope is declared and keeps complete connectors strict', async () => {

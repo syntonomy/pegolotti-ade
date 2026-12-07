@@ -153,6 +153,8 @@ export async function runPegolottiConnectorRecipe(
             ...metadata.project({
               variantGroupId: 'rice',
               packaging: 'Sac de 10 kg',
+              minQuantity: 1,
+              quantityStep: 1,
               attributes: [{ name: 'Origine', value: 'Inde' }]
             })
           },
@@ -164,6 +166,8 @@ export async function runPegolottiConnectorRecipe(
             ...metadata.project({
               variantGroupId: 'rice',
               packaging: 'Sac de 5 kg',
+              minQuantity: 1,
+              quantityStep: 1,
               attributes: [{ name: 'Origine', value: 'Inde' }]
             })
           }

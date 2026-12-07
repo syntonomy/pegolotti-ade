@@ -1,5 +1,3 @@
-import type { SupplierStorageClient } from './database-worker/supplier-storage-client'
-import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiCartChange,
@@ -10,12 +8,17 @@ import type {
 } from '../../shared/pegolotti-catalogue'
 import { openVerifiedSupplierCheckout, withSupplierCartOperation } from './supplier-cart-operations'
 import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
+import {
+  assertSupplierCartChangeQuantity,
+  readSupplierCartChangeProduct
+} from './supplier-cart-quantity'
 
 import type { SupplierAdapter } from './supplier-adapter'
 import {
   catalogueCartLine,
   hasCatalogueCartIdentity,
-  projectCatalogueCart
+  projectCatalogueCart,
+  type SupplierCatalogueProducts
 } from './supplier-catalogue-cart'
 import {
   assertPegolottiCartContext,
@@ -162,19 +165,17 @@ export class SupplierCarts {
     scope?: SupplierCartScopePin
   ): Promise<PegolottiPreparedCartChange> {
     const supplier = this.adapter(supplierId)
+    const readProduct = this.products.product.bind(this.products, supplierId)
     const cart = supplier.cart
     if (!cart || (change.kind === 'set-variant' && !cart.canChangeVariant)) {
       throw new Error('Cette action panier est indisponible pour ce fournisseur.')
     }
-    const product =
-      'productId' in change ? await this.products.product(supplierId, change.productId) : null
-    if ('productId' in change && (!product || product.availability === 'unavailable')) {
-      throw new Error('Cette référence est indisponible dans le catalogue du fournisseur.')
-    }
+    const product = await readSupplierCartChangeProduct(change, readProduct)
     const add =
       change.kind === 'add' && product ? { product, quantity: change.quantity } : undefined
     const evidence = await readSupplierCartEvidence(supplierId, this.adapter, this.account, add)
     const current = evidence.cart
+    await assertSupplierCartChangeQuantity(current, change, readProduct)
     if (scope) {
       assertSupplierCartScope(scope, evidence)
     }
@@ -271,15 +272,14 @@ export class SupplierCarts {
     authorization?: SupplierCartAuthorization
   ): Promise<PegolottiSupplierCart> {
     const supplier = this.adapter(supplierId)
+    const readProduct = this.products.product.bind(this.products, supplierId)
     if (!supplier.cart || (change.kind === 'set-variant' && !supplier.cart.canChangeVariant)) {
       throw new Error('Cette action panier est indisponible pour ce fournisseur.')
     }
-    const product =
-      'productId' in change ? await this.products.product(supplierId, change.productId) : null
-    if ('productId' in change && (!product || product.availability === 'unavailable')) {
-      throw new Error('Cette référence est indisponible dans le catalogue du fournisseur.')
-    }
+    const product = await readSupplierCartChangeProduct(change, readProduct)
     const account = await this.account(supplier)
+    assertSupplierCartAdapter(this.adapter(supplierId) === supplier)
+    await assertSupplierCartChangeQuantity(await supplier.cart.read(account), change, readProduct)
     assertSupplierCartAdapter(this.adapter(supplierId) === supplier)
     if (authorization) {
       assertSupplierCartAdapter(supplier.cart === authorization.adapter)
@@ -313,7 +313,3 @@ export class SupplierCarts {
     return supplier.cart.change(account, change, product ?? undefined, expected, authorizeWrite)
   }
 }
-
-type SupplierCatalogueProducts = AwaitableDatabaseMethods<
-  SupplierStorageClient['catalogueProducts']
->

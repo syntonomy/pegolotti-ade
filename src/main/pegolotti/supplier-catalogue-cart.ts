@@ -48,13 +48,17 @@ export async function projectCatalogueCart(
         }
         const product = await products.product(cart.supplierId, line.productId)
         return product
-          ? { ...line, minQuantity: product.minQuantity, quantityStep: product.quantityStep }
+          ? {
+              ...line,
+              minQuantity: line.minQuantity ?? product.minQuantity,
+              quantityStep: line.quantityStep ?? product.quantityStep
+            }
           : line
       })
     )
   }
 }
 
-type SupplierCatalogueProducts = AwaitableDatabaseMethods<
+export type SupplierCatalogueProducts = AwaitableDatabaseMethods<
   SupplierStorageClient['catalogueProducts']
 >

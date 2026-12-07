@@ -95,12 +95,14 @@ export async function observeConnectorRenderedPortal(
   }
   if (request.kind === 'open') {
     const url = sameSupplierOrigin(request.url, entry.origin)
+    const path = url ? url.pathname + url.search : ''
+    const prestaBrowse = entry.prestaBrowsePaths.has(path)
     if (
       !url ||
-      url.search ||
+      (url.search && !prestaBrowse) ||
       url.hash ||
-      !entry.paths.has(url.pathname) ||
-      (!isConnectorReadPath(url.pathname) && !entry.prestaBrowsePaths.has(url.pathname)) ||
+      !entry.paths.has(path) ||
+      (!isConnectorReadPath(url.pathname) && !prestaBrowse) ||
       entry.blockedPaths.has(url.pathname.toLowerCase())
     ) {
       throw new ConnectorPortalAgentActionError(

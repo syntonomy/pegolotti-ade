@@ -25,6 +25,7 @@ import { PegolottiCatalogueStockHistory } from './PegolottiCatalogueStockHistory
 import { PegolottiDetailDialog } from './PegolottiDetailDialog'
 import { PegolottiCatalogueStoreLink } from './PegolottiCatalogueStoreLink'
 import { PegolottiCartQuantityControl } from './PegolottiCartQuantityControl'
+import { PegolottiQuantityRules } from './PegolottiQuantityRules'
 import {
   PegolottiOfferAvailability,
   PegolottiSupplierStockDetails
@@ -166,12 +167,6 @@ export function PegolottiCatalogueProductDialog({
   const minQuantity = live?.minQuantity ?? product.minQuantity
   const quantityStep = live?.quantityStep ?? product.quantityStep
   const canIncrease = canAdd && offer.availability !== 'unavailable'
-  const quantityHelp = [
-    minQuantity != null && minQuantity > 1 && `Minimum ${minQuantity.toLocaleString('fr-FR')}`,
-    quantityStep != null && quantityStep !== 1 && `Pas ${quantityStep.toLocaleString('fr-FR')}`
-  ]
-    .filter(Boolean)
-    .join(' · ')
   const price =
     offer.amountCents == null
       ? live
@@ -279,7 +274,7 @@ export function PegolottiCatalogueProductDialog({
                   addVariant="default"
                   onChange={onSetQuantity}
                 />
-                {quantityHelp && <p className="text-xs text-muted-foreground">{quantityHelp}</p>}
+                <PegolottiQuantityRules minQuantity={minQuantity} quantityStep={quantityStep} />
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2 empty:hidden">

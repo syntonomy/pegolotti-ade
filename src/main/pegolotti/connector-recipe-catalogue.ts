@@ -16,6 +16,8 @@ const firstVariant = {
   variantGroupId: 'rice',
   amountCents: 2100,
   taxBasis: 'HT',
+  minQuantity: 1,
+  quantityStep: 1,
   availability: 'available',
   attributes: [{ name: 'Origine', value: 'Inde' }]
 } as const
@@ -78,15 +80,22 @@ export function connectorRecipeProductMetadata(
   const variantGroup = declared('variantGroupId')
   const packaging = declared('packaging')
   const attributes = declared('attributes')
+  const minQuantity = declared('minQuantity')
+  const quantityStep = declared('quantityStep')
   return {
     packaging,
     attributes,
     project: (
-      product: Pick<PegolottiCatalogueProduct, 'variantGroupId' | 'packaging' | 'attributes'>
+      product: Pick<
+        PegolottiCatalogueProduct,
+        'variantGroupId' | 'packaging' | 'attributes' | 'minQuantity' | 'quantityStep'
+      >
     ) => ({
       ...(variantGroup && { variantGroupId: product.variantGroupId }),
       ...(packaging && { packaging: product.packaging }),
-      ...(attributes && { attributes: product.attributes })
+      ...(attributes && { attributes: product.attributes }),
+      ...(minQuantity && { minQuantity: product.minQuantity }),
+      ...(quantityStep && { quantityStep: product.quantityStep })
     })
   }
 }

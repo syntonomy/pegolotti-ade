@@ -24,13 +24,20 @@ export const pegolottiCatalogueCartQuantitySchema = z.union([
 
 export function isPegolottiCatalogueQuantityValid(
   quantity: number,
+  rules: Pick<PegolottiCatalogueProduct, 'minQuantity' | 'quantityStep'>
+): boolean {
+  return Number.isSafeInteger(quantity) && isPegolottiCartQuantityValid(quantity, rules)
+}
+
+export function isPegolottiCartQuantityValid(
+  quantity: number,
   { minQuantity, quantityStep }: Pick<PegolottiCatalogueProduct, 'minQuantity' | 'quantityStep'>
 ): boolean {
+  const steps = (quantity - (minQuantity ?? 0)) / (quantityStep || 1)
   return (
-    Number.isSafeInteger(quantity) &&
     pegolottiCartQuantity.safeParse(quantity).success &&
     (minQuantity == null || quantity >= minQuantity) &&
-    (!quantityStep || ((quantity - (minQuantity ?? 0)) / quantityStep) % 1 === 0)
+    (!quantityStep || Math.abs(steps - Math.round(steps)) < 1e-9)
   )
 }
 

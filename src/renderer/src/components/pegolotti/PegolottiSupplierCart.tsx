@@ -9,6 +9,7 @@ import type {
   PegolottiSupplierCheckoutResult
 } from '../../../../shared/pegolotti-catalogue'
 import { PegolottiCartQuantityControl } from './PegolottiCartQuantityControl'
+import { PegolottiQuantityRules } from './PegolottiQuantityRules'
 import { PegolottiSupplierCheckoutButton } from './PegolottiSupplierCheckoutButton'
 import { formatPegolottiAmount } from './pegolotti-format'
 import { useTranslate } from '@/i18n/use-translate'
@@ -34,6 +35,7 @@ function SupplierCartLine({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-snug font-medium wrap-anywhere">{line.name}</p>
+          <PegolottiQuantityRules minQuantity={line.minQuantity} quantityStep={line.quantityStep} />
           {line.variant && (
             <p className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">{line.variant}</p>
           )}

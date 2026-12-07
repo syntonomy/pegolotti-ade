@@ -7,6 +7,7 @@ import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
 import { PegolottiCatalogueImage } from './PegolottiCatalogueImage'
 import { PegolottiCartQuantityControl } from './PegolottiCartQuantityControl'
 import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
+import { PegolottiQuantityRules } from './PegolottiQuantityRules'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiCatalogueProduct({
@@ -105,6 +106,10 @@ export function PegolottiCatalogueProduct({
       >
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-semibold whitespace-nowrap tabular-nums">{displayPrice}</p>
+          <PegolottiQuantityRules
+            minQuantity={product.minQuantity}
+            quantityStep={product.quantityStep}
+          />
           <div className="flex flex-wrap items-center gap-1">
             {product.promotion === 'active' && (
               <Badge variant="secondary">{t('pegolotti.products.fbeed3737eb4', 'Promotion')}</Badge>

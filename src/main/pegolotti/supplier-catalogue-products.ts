@@ -173,6 +173,8 @@ export class SupplierCatalogueProducts {
       taxBasis: observed.taxBasis,
       availability: observed.availability,
       stockEvidence: observed.stockEvidence,
+      minQuantity: observed.minQuantity ?? previous.minQuantity,
+      quantityStep: observed.quantityStep ?? previous.quantityStep,
       observedAt: observed.observedAt
     }
     return this.withDatabase((db) =>

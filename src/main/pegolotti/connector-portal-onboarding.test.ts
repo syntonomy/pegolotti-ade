@@ -260,9 +260,9 @@ it('protects the current login destination once a challenge is displayed', async
 
 it('follows observed PrestaShop catalogue pages and proves protected documents without publishing customer identifiers', async () => {
   const marker =
-    '<script>var prestashop = {"customer":{"is_logged":true,"email":"private@example.test"},"static_token":"private-token"};</script>'
+    '<script>var prestashop = {"customer":{"is_logged":true,"email":"private@example.test"},"static_token":"private-token","urls":{"pages":{"cart":"https://supplier.example.com/panier"}}};</script>'
   const home = `<body id="index">${marker}
-    <a href="/compte">Mon compte</a>
+    <a href="/compte">Mon compte</a><a href="/panier?action=show">Panier</a>
     <ul id="top-menu"><li><a href="/10-commander">Commander</a></li>
       <li><a href="/12-supprimer">Supprimer</a></li>
       <li><a href="/13-catalogue" data-method="POST">Catalogue</a></li></ul></body>`
@@ -360,19 +360,32 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   ).rejects.toThrow()
   const observed = await discovery.readEvidence(undefined, () => true)
   expect(observed.catalogueProtocol).toBe('prestashop')
-  expect(observed.links.map(({ path }) => path)).toEqual(['/compte', '/10-commander'])
+  expect(observed.links.map(({ path }) => path)).toEqual([
+    '/compte',
+    '/panier?action=show',
+    '/10-commander'
+  ])
   expect(JSON.stringify(observed)).not.toMatch(/private|331/)
-  await expect(
-    observeConnectorRenderedPortal(
-      input.profileId,
-      input.taskId,
-      'native-category',
-      { kind: 'open', url: `${origin}/10-commander` },
-      new AbortController().signal,
-      () => true
-    )
-  ).resolves.toMatchObject({ url: `${origin}/10-commander` })
-  for (const path of ['/11-commander', '/12-supprimer', '/13-catalogue', '/cart/checkout']) {
+  for (const target of ['/10-commander', '/panier?action=show']) {
+    await expect(
+      observeConnectorRenderedPortal(
+        input.profileId,
+        input.taskId,
+        'native-category',
+        { kind: 'open', url: `${origin}${target}` },
+        new AbortController().signal,
+        () => true
+      )
+    ).resolves.toMatchObject({ url: `${origin}${target}` })
+  }
+  for (const path of [
+    '/11-commander',
+    '/12-supprimer',
+    '/13-catalogue',
+    '/cart/checkout',
+    '/panier?action=add',
+    '/panier?action=show&token=private-token'
+  ]) {
     await expect(
       observeConnectorRenderedPortal(
         input.profileId,

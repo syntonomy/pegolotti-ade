@@ -17,6 +17,7 @@ import {
   prestaShopProductPath
 } from './prestashop-cart-routes'
 import { readPrestaShopPageData } from './prestashop-page-data'
+import { readPrestaShopQuantityRules } from './prestashop-quantity-rules'
 
 type CartLine = PegolottiSupplierCart['lines'][number]
 type NativeCartLine = {
@@ -87,6 +88,7 @@ function snapshot(root: Root, supplierId: PegolottiLiveSupplierId) {
         productId,
         name,
         quantity,
+        ...readPrestaShopQuantityRules(undefined, entry.minimal_quantity),
         amountCents: typeof entry.total === 'string' ? parseEuroCents(entry.total) : null,
         variant: labels.join(' · ').slice(0, 240) || null,
         variantKey: productId
@@ -108,7 +110,8 @@ export function createPrestaShopCart(
   path: string,
   transport: Transport
 ): NonNullable<SupplierAdapter['cart']> {
-  const read = async (account: string) => snapshot(await transport.read(path, account), supplierId)
+  const read = async (account: string) =>
+    snapshot(await transport.read(`${path}?action=show`, account), supplierId)
   async function apply(target: string, form: URLSearchParams) {
     if (!transport.post) {
       throw new Error('La modification de ce panier est indisponible.')
@@ -199,8 +202,8 @@ export function createPrestaShopCart(
         form = new URLSearchParams({ ajax: '1', action: 'update' })
         if (change.kind === 'set-quantity') {
           quantity = change.quantity
-          if (!isPegolottiCatalogueQuantityValid(quantity, {})) {
-            throw new Error('Le panier PrestaShop exige une quantité entière positive.')
+          if (!isPegolottiCatalogueQuantityValid(quantity, entry.line)) {
+            throw new Error('Cette quantité ne respecte pas le conditionnement du fournisseur.')
           }
           const delta = quantity - entry.line.quantity
           if (!delta) {

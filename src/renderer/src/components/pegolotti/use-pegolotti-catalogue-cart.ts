@@ -82,14 +82,21 @@ export function usePegolottiCatalogueCart(
               snapshot.current = next
               setCart(next)
             }
-          } catch {
+          } catch (failure) {
             if (isCurrent()) {
               snapshot.current = null
               setCart(null)
+              const reason =
+                failure instanceof Error
+                  ? failure.message
+                      .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+                      .trim()
+                      .slice(0, 400)
+                  : ''
               setError(
                 change
                   ? 'La quantité n’a pas pu être vérifiée. Actualise le panier avant de réessayer.'
-                  : 'Panier indisponible. Vérifie la connexion au fournisseur, puis réessaie.'
+                  : reason || 'Le panier n’a pas pu être lu. Actualise-le pour réessayer.'
               )
               if (change) {
                 toast.error(

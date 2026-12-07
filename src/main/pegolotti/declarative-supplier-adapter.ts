@@ -103,14 +103,17 @@ export function createDeclarativeSupplierAdapter(
           await requireAccount(accountKey)
           const response = await transport.read(path)
           requireSupplierResponse(response, new URL(manifest.loginPath, origin))
-          const expected =
-            path === routes.cart
-              ? prestaShopCartReadUrl(
-                  response.url,
-                  origin,
-                  requireDeclarativeSupplierRoute(manifest, 'cart')
-                ) !== null
-              : response.url === new URL(path, origin).href
+          const expected = prestaShopCartReadUrl(
+            path,
+            origin,
+            requireDeclarativeSupplierRoute(manifest, 'cart')
+          )
+            ? prestaShopCartReadUrl(
+                response.url,
+                origin,
+                requireDeclarativeSupplierRoute(manifest, 'cart')
+              ) !== null
+            : response.url === new URL(path, origin).href
           if (!expected || !/^text\/html\b/i.test(response.headers.get('content-type') ?? '')) {
             throw new SupplierPortalContractError(
               'Le document PrestaShop attendu est indisponible.'
@@ -241,7 +244,10 @@ export function createDeclarativeSupplierAdapter(
             return openCheckout(
               {
                 cartUrl: new URL(
-                  checkout.cartPath ?? requireDeclarativeSupplierRoute(manifest, 'cart'),
+                  checkout.cartPath ??
+                    (manifest.prestashopCart
+                      ? `${requireDeclarativeSupplierRoute(manifest, 'cart')}?action=show`
+                      : requireDeclarativeSupplierRoute(manifest, 'cart')),
                   origin
                 ).href,
                 reviewUrl: new URL(checkout.reviewPath, origin).href

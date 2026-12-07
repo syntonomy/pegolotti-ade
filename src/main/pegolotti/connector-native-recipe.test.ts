@@ -117,3 +117,38 @@ it('still refuses an anonymous account when the native account page is also the 
   })
   await expect(adapter.verifyAccount!()).rejects.toBeInstanceOf(SupplierLoginRequired)
 })
+
+it('opens the displayed native cart when no separate checkout cart path is declared', async () => {
+  const manifest = nativeManifest()
+  const read = async (path: string) => {
+    const response = new Response(
+      new URL(path, manifest.origin).pathname === '/mon-compte'
+        ? '<script>var prestashop = {"customer":{"is_logged":true,"email":"recipe@merchant.invalid"}};</script>'
+        : '<script>var prestashop = {"cart":{"products":[{"id_product":20,"name":"Tiramisu","cart_quantity":5}]}};</script>',
+      { headers: { 'content-type': 'text/html' } }
+    )
+    Object.defineProperty(response, 'url', { value: new URL(path, manifest.origin).href })
+    return response
+  }
+  let target: { cartUrl: string; reviewUrl: string } | undefined
+  const adapter = createDeclarativeSupplierAdapter(
+    'connector-0123456789abcdef',
+    { ...manifest, checkout: { state: 'supported', reviewPath: '/commande' } },
+    {
+      read,
+      readJson: read,
+      openLogin: async () => {},
+      postJson: async () => Response.json({}),
+      openCheckout: async (value) => {
+        target = value
+        return 'checkout'
+      }
+    }
+  )
+  const account = await adapter.verifyAccount!()
+  await expect(adapter.openCheckout!(account, () => {})).resolves.toBe('checkout')
+  expect(target).toEqual({
+    cartUrl: 'https://native.example.com/panier?action=show',
+    reviewUrl: 'https://native.example.com/commande'
+  })
+})

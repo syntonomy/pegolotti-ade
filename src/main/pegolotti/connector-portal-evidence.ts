@@ -263,11 +263,19 @@ export function describeConnectorPortalDocument(document: Root, location: URL) {
   const evidence: PegolottiConnectorPortalEvidence = {
     path:
       location.pathname +
-      (presta && /^\?page=[1-9]\d{0,3}$/.test(location.search) ? location.search : ''),
+      (presta &&
+      (/^\?page=[1-9]\d{0,3}$/.test(location.search) ||
+        presta.evidence.cartReadPath === location.pathname + location.search)
+        ? location.search
+        : ''),
     ...(presta && {
       catalogueProtocol: 'prestashop',
       prestashop: {
         ...presta.evidence,
+        cartReadPath:
+          presta.evidence.cartReadPath && prestaBrowsePaths.has(presta.evidence.cartReadPath)
+            ? presta.evidence.cartReadPath
+            : undefined,
         nextCataloguePath: nextCatalogueLink?.path,
         categoryPaths: categoryPaths.slice(0, 128),
         ...(categoryPaths.length > 128 && { categoryPathsIncomplete: true }),

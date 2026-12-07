@@ -5,6 +5,9 @@ import {
   readPrestaShopCataloguePagination
 } from './prestashop-catalogue-pagination'
 import { readPrestaShopPageData } from './prestashop-page-data'
+import { prestaShopCartReadUrl } from './prestashop-cart-routes'
+import { connectorObservedPath, isConnectorReadPath } from './connector-portal-route-policy'
+import { sameSupplierOrigin } from './supplier-portal-origin'
 import { attribute, elements, hasClass } from './supplier-html'
 
 const supportedPages = new Set(['index', 'category', 'product', 'my-account', 'history', 'cart'])
@@ -19,6 +22,8 @@ const productFields = [
   'quantity',
   'available_for_order',
   'allow_oosp',
+  'minimal_quantity',
+  'quantity_wanted',
   'url'
 ] as const
 
@@ -31,6 +36,29 @@ export function describePrestaShopPortal(document: Root, source: URL) {
   const pageName = body && attribute(body, 'id')
   const page = pageName && supportedPages.has(pageName) ? pageName : null
   const browsing = new Map<string, Element>()
+  const urls = state.urls
+  const pages = urls && typeof urls === 'object' && 'pages' in urls ? urls.pages : undefined
+  const cart = pages && typeof pages === 'object' && 'cart' in pages ? pages.cart : undefined
+  const cartUrl = typeof cart === 'string' ? sameSupplierOrigin(cart, source.origin) : null
+  const cartPath = cartUrl && connectorObservedPath(cartUrl.pathname, source.href)
+  let cartReadPath: string | undefined
+  if (
+    cartUrl &&
+    cartPath &&
+    isConnectorReadPath(cartPath) &&
+    prestaShopCartReadUrl(cartUrl.href, source.origin, cartPath)
+  ) {
+    for (const anchor of elements(document, (node) => node.tagName === 'a')) {
+      const link = prestaShopReadAnchor(anchor, source)
+      const target = link && prestaShopCartReadUrl(link.href, source.origin, cartPath)
+      if (target) {
+        browsing.set(target.pathname + target.search, anchor)
+        if (!cartReadPath || target.searchParams.get('action') === 'show') {
+          cartReadPath = target.pathname + target.search
+        }
+      }
+    }
+  }
   const menus = elements(
     document,
     (node) =>
@@ -87,6 +115,7 @@ export function describePrestaShopPortal(document: Root, source: URL) {
     evidence: {
       page,
       accountMarker,
+      ...(cartReadPath && { cartReadPath }),
       ...(nextCataloguePath && { nextCataloguePath }),
       ...(pagination?.incomplete && { paginationIncomplete: true }),
       ...(Object.keys(safeTypes).length && { productFields: safeTypes })

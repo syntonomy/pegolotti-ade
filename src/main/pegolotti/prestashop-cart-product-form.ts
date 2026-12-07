@@ -2,6 +2,7 @@ import type { Root } from 'hast'
 import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
 import type { SupplierCatalogueProduct } from './supplier-adapter'
 import { attribute, elements } from './supplier-html'
+import { readPrestaShopQuantityRules } from './prestashop-quantity-rules'
 import {
   prestaShopCartWriteUrl,
   prestaShopInteger,
@@ -64,11 +65,7 @@ export function readPrestaShopAddForm(
   const token = field('token')
   const hasVariantField = fields.some((node) => attribute(node, 'name') === 'id_product_attribute')
   const [input, extraInput] = fields.filter((node) => attribute(node, 'name') === 'qty')
-  const min = Math.max(
-    (input && prestaShopInteger(attribute(input, 'min'))) ?? 1,
-    prestaShopInteger(entry.minimal_quantity) ?? 1,
-    article.minQuantity ?? 1
-  )
+  const rules = readPrestaShopQuantityRules(input, entry.minimal_quantity)
   if (
     !button ||
     otherButton ||
@@ -80,10 +77,8 @@ export function readPrestaShopAddForm(
     field('id_product') !== String(product) ||
     (hasVariantField && prestaShopInteger(field('id_product_attribute')) !== variant) ||
     field('id_customization') !== '0' ||
-    !isPegolottiCatalogueQuantityValid(quantity, {
-      minQuantity: min,
-      quantityStep: article.quantityStep
-    })
+    !isPegolottiCatalogueQuantityValid(quantity, rules) ||
+    !isPegolottiCatalogueQuantityValid(quantity, article)
   ) {
     throw new Error(
       'Le formulaire PrestaShop ne confirme pas la référence et la quantité demandées.'
@@ -95,6 +90,7 @@ export function readPrestaShopAddForm(
     id_customization: '0',
     qty: String(quantity),
     add: '1',
+    ajax: '1',
     action: 'update'
   })
   if (variant > 0) {

@@ -97,6 +97,10 @@ export async function verifySupplierConnectorLiveRead(
           'Aucun article identifiable avec un prix exploitable n’a été vérifié.'
         )
       }
+      if (adapter.cart) {
+        await adapter.cart.read(accountKey)
+        assertCurrent()
+      }
       if ((await adapter.verifyAccount()) !== accountKey) {
         throw new SupplierLoginRequired('Le compte fournisseur a changé pendant la vérification.')
       }

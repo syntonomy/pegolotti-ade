@@ -16,7 +16,15 @@ export function connectorCheckoutRecipe(manifest: PegolottiConnectorManifest) {
       assert(!opened, 'La recette a ouvert plusieurs fenêtres de paiement.')
       const cartPath = checkout.cartPath ?? routes.cart
       assert(cartPath)
-      assert.equal(cartUrl, new URL(cartPath, origin).href)
+      assert.equal(
+        cartUrl,
+        new URL(
+          !checkout.cartPath && manifest.version === 1 && manifest.prestashopCart
+            ? `${cartPath}?action=show`
+            : cartPath,
+          origin
+        ).href
+      )
       assert.equal(reviewUrl, new URL(checkout.reviewPath, origin).href)
       assertCurrent()
       opened = true
