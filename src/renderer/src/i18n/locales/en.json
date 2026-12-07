@@ -32002,7 +32002,7 @@
       "checking": "Checking account and access…",
       "guidedDescription": "Pegolotti opens the macOS requests one at a time. Accept each request; when a system setting is needed, the correct panel opens directly.",
       "diskGuidance": "In Full Disk Access, enable {{application}}. If it is missing, drag the app selected in Finder into the list, then turn it on. Return here when finished.",
-      "settingsGuidance": "The correct macOS panel is open. Enable {{application}}, then return here. If macOS asks you to reopen the app, complete the remaining steps first.",
+      "settingsGuidance": "The correct macOS panel is open. Enable {{application}}, then return here. Your progress is saved if macOS asks you to reopen the app.",
       "promptGuidance": "Respond to the macOS request. If it offers to open System Settings, follow it and enable {{application}}. Return here after making your choice.",
       "checkingAccess": "Checking access…",
       "nextPermission": "I have responded, continue",
@@ -32014,6 +32014,8 @@
       "limitedAccess": "Some access remains denied. The affected features remain limited until macOS grants access.",
       "finishLimited": "Start with limited computer access",
       "unverifiedAccess": "macOS does not automatically report the status of some access.",
+      "resumedAccess": "Setup has resumed after restarting. If you have already responded to this request, continue. Otherwise, open this setting to finish.",
+      "confirmExistingAccess": "I have already allowed this access",
       "limitedChoiceInfo": "You chose to continue before completing computer access setup. You can resume these requests here."
     }
   },

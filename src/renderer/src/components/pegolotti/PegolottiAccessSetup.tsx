@@ -85,7 +85,9 @@ export function PegolottiAccessSetup({
                 'This edition uses the files and capabilities allowed by its distribution. Access to an additional file may require selecting it in the system dialog.'
               )}
         </p>
-        {!isMacAppStoreBuild && <PegolottiSystemAccess onProgress={setSystemAccess} />}
+        {!isMacAppStoreBuild && (
+          <PegolottiSystemAccess profileId={scope.profileId} onProgress={setSystemAccess} />
+        )}
         {failed && (
           <p role="alert" className="text-sm">
             {t(

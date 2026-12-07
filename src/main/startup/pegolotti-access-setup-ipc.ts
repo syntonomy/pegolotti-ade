@@ -1,9 +1,15 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import * as z from 'zod'
 import {
   PEGOLOTTI_AI_DISCLOSURE_VERSION,
   PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION
 } from '../../shared/pegolotti-ai-sharing'
 import { isMacAppStoreBuild } from '../../shared/mac-app-store'
+import { getDistributionChannel } from '../../shared/distribution/distribution-policy'
+import {
+  pegolottiSystemPermissionOrder,
+  type PegolottiSystemAccessReview
+} from '../../shared/pegolotti-system-access'
 import {
   pegolottiAiSharingLaunchSettingsFingerprint,
   readPegolottiAiSharingStatus
@@ -13,8 +19,98 @@ import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
 import { pegolottiConnectorDirectoryForProfile } from './pegolotti-connector-activation'
 import { readPegolottiCodexReadiness } from './pegolotti-codex-ipc'
+import type { Store } from '../persistence/loading-store/store'
 
 const requiresSystemAccessReview = process.platform === 'darwin' && !isMacAppStoreBuild
+const systemAccessPermission = z.enum(pegolottiSystemPermissionOrder)
+const systemAccessReviewSchema = z.strictObject({
+  version: z.literal(PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION),
+  permissions: z.partialRecord(
+    systemAccessPermission,
+    z.strictObject({
+      requestedAt: z.iso.datetime({ offset: true }).optional(),
+      reviewedAt: z.iso.datetime({ offset: true }).optional()
+    })
+  ),
+  limitedChoice: z.boolean().optional()
+})
+const systemAccessRecordInput = z.strictObject({
+  profileId: z.string().min(1).max(128),
+  permissionId: systemAccessPermission.optional(),
+  phase: z.enum(['requested', 'reviewed', 'limited'])
+})
+
+function requireSystemAccessProfile(event: IpcMainInvokeEvent, profileId: unknown) {
+  const { store, activeOrcaProfile } = state
+  const assertCurrent = () => {
+    requirePegolottiMainWindow(event)
+    if (
+      typeof profileId !== 'string' ||
+      profileId !== requirePegolottiActiveProfile() ||
+      !store?.isPegolottiDesktopProfile() ||
+      state.store !== store ||
+      state.activeOrcaProfile !== activeOrcaProfile
+    ) {
+      throw new Error('pegolotti_access_setup_profile_changed')
+    }
+  }
+  assertCurrent()
+  if (!store) {
+    throw new Error('pegolotti_access_setup_unavailable')
+  }
+  return { store, assertCurrent }
+}
+
+function readSystemAccessReview(store: Store): PegolottiSystemAccessReview | null {
+  const saved = systemAccessReviewSchema.safeParse(store.getSettings().pegolottiSystemAccessReview)
+  return saved.success ? saved.data : null
+}
+
+function registerSystemAccessReviewIpc(): void {
+  ipcMain.handle('pegolotti:aiSharing:readSystemAccessReview', (event, profileId: unknown) => {
+    const { store } = requireSystemAccessProfile(event, profileId)
+    return process.platform === 'darwin' && getDistributionChannel() === 'direct'
+      ? readSystemAccessReview(store)
+      : null
+  })
+  ipcMain.handle('pegolotti:aiSharing:recordSystemAccessReview', async (event, raw: unknown) => {
+    requirePegolottiMainWindow(event)
+    const parsed = systemAccessRecordInput.safeParse(raw)
+    if (!parsed.success) {
+      throw new Error('pegolotti_system_access_review_invalid')
+    }
+    const input = parsed.data
+    const { store, assertCurrent } = requireSystemAccessProfile(event, input.profileId)
+    if (process.platform !== 'darwin' || getDistributionChannel() !== 'direct') {
+      throw new Error('pegolotti_system_access_review_unsupported')
+    }
+    const prior = readSystemAccessReview(store)
+    const review: PegolottiSystemAccessReview = {
+      version: PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION,
+      permissions: { ...prior?.permissions }
+    }
+    if (input.phase === 'limited') {
+      if (input.permissionId !== undefined) {
+        throw new Error('pegolotti_system_access_review_invalid')
+      }
+      review.limitedChoice = true
+    } else {
+      const id = input.permissionId
+      if (id === undefined) {
+        throw new Error('pegolotti_system_access_review_invalid')
+      }
+      const timestamp = new Date().toISOString()
+      review.permissions[id] =
+        input.phase === 'requested'
+          ? { requestedAt: timestamp }
+          : { ...prior?.permissions[id], reviewedAt: timestamp }
+    }
+    store.updateSettings({ pegolottiSystemAccessReview: review }, { notifyListeners: true })
+    await store.flushPendingOrThrowAsync()
+    assertCurrent()
+    return review
+  })
+}
 
 async function prepare(event: IpcMainInvokeEvent, profileId: string) {
   const { runtime, store, activeOrcaProfile } = state
@@ -60,6 +156,7 @@ async function prepare(event: IpcMainInvokeEvent, profileId: string) {
 }
 
 export function registerPegolottiAccessSetupIpc(): void {
+  registerSystemAccessReviewIpc()
   ipcMain.handle('pegolotti:aiSharing:prepareSetup', async (event, profileId: string) => {
     requirePegolottiMainWindow(event)
     if (profileId !== requirePegolottiActiveProfile()) {

@@ -26834,7 +26834,7 @@
       "checking": "Vérification du compte et des accès…",
       "guidedDescription": "Pegolotti ouvre les demandes macOS une par une. Acceptez chaque demande ; lorsqu’un réglage système est nécessaire, le bon panneau s’ouvre directement.",
       "diskGuidance": "Dans Accès complet au disque, activez {{application}}. Si l’application manque, faites glisser celle sélectionnée dans le Finder dans la liste, puis activez-la. Revenez ici une fois terminé.",
-      "settingsGuidance": "Le bon panneau macOS est ouvert. Activez {{application}}, puis revenez ici. Si macOS demande de rouvrir l’application, terminez d’abord les étapes restantes.",
+      "settingsGuidance": "Le bon panneau macOS est ouvert. Activez {{application}}, puis revenez ici. Votre progression est enregistrée si macOS demande de rouvrir l’application.",
       "promptGuidance": "Répondez à la demande macOS. Si elle propose d’ouvrir les Réglages Système, suivez-la et activez {{application}}. Revenez ici après votre choix.",
       "checkingAccess": "Vérification des accès…",
       "nextPermission": "J’ai répondu, continuer",
@@ -26846,6 +26846,8 @@
       "limitedAccess": "Certains accès restent refusés. Les fonctions concernées restent limitées jusqu’à leur autorisation dans macOS.",
       "finishLimited": "Commencer avec un accès limité à l’ordinateur",
       "unverifiedAccess": "macOS ne communique pas automatiquement l’état de certains accès.",
+      "resumedAccess": "La configuration reprend après le redémarrage. Si vous avez déjà répondu à cette demande, continuez. Sinon, ouvrez ce réglage pour terminer.",
+      "confirmExistingAccess": "J’ai déjà autorisé ces accès",
       "limitedChoiceInfo": "Vous avez choisi de continuer sans terminer la configuration des accès à l’ordinateur. Vous pouvez reprendre ces demandes ici."
     }
   },

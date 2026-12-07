@@ -32,12 +32,14 @@ const permissions = [
 ] as const
 
 export function PegolottiSystemAccess({
+  profileId,
   onProgress
 }: {
+  profileId: string
   onProgress: (progress: PegolottiSystemAccessProgress) => void
 }) {
   const t = useTranslate()
-  const access = usePegolottiSystemAccess(onProgress)
+  const access = usePegolottiSystemAccess(profileId, onProgress)
   const supported = permissions.filter(([id]) =>
     access.states.some((state) => state.id === id && state.status !== 'unsupported')
   )
@@ -62,7 +64,7 @@ export function PegolottiSystemAccess({
     if (settings) {
       return t(
         'pegolotti.setup.settingsGuidance',
-        'The correct macOS panel is open. Enable {{application}}, then return here. If macOS asks you to reopen the app, complete the remaining steps first.',
+        'The correct macOS panel is open. Enable {{application}}, then return here. Your progress is saved if macOS asks you to reopen the app.',
         { application: desktopProduct.displayName }
       )
     }
@@ -104,7 +106,14 @@ export function PegolottiSystemAccess({
               : t('pegolotti.setup.checkingAccess', 'Checking access…')}
           </p>
           {access.step?.phase === 'waiting' && (
-            <p className="text-sm">{guidance(access.step.id, access.step.openedSettings)}</p>
+            <p className="text-sm">
+              {access.step.resumed
+                ? t(
+                    'pegolotti.setup.resumedAccess',
+                    'Setup has resumed after restarting. If you have already responded to this request, continue. Otherwise, open this setting to finish.'
+                  )
+                : guidance(access.step.id, access.step.openedSettings)}
+            </p>
           )}
           {!access.pending && access.step?.phase === 'waiting' && (
             <div className="flex flex-wrap gap-2">
@@ -133,11 +142,21 @@ export function PegolottiSystemAccess({
       )}
       {!access.running && (
         <div className="flex flex-wrap gap-2">
+          {access.canConfirmExisting && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={access.pending}
+              onClick={() => void access.confirmExisting()}
+            >
+              {t('pegolotti.setup.confirmExistingAccess', 'I have already allowed this access')}
+            </Button>
+          )}
           {remaining && (
             <Button
               type="button"
               size="sm"
-              variant={access.reviewed ? 'outline' : 'default'}
+              variant={access.reviewed || access.canConfirmExisting ? 'outline' : 'default'}
               disabled={access.pending || access.failed}
               onClick={() => void access.start()}
             >
@@ -145,7 +164,12 @@ export function PegolottiSystemAccess({
             </Button>
           )}
           {(access.attempted || access.failed) && !access.reviewed && !access.pending && (
-            <Button type="button" size="sm" variant="ghost" onClick={access.continueLimited}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => void access.continueLimited()}
+            >
               {t('pegolotti.setup.continueLimited', 'Continue with limited access')}
             </Button>
           )}

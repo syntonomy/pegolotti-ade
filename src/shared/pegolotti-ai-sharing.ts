@@ -1,4 +1,6 @@
 import type { GlobalSettings } from './settings/global-settings-types'
+import type { DeveloperPermissionId } from './app-lifecycle/permissions/developer-permissions-types'
+import type { PegolottiSystemAccessReview } from './pegolotti-system-access'
 
 export const PEGOLOTTI_AI_DISCLOSURE_VERSION = 1
 export const PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION = 1
@@ -10,6 +12,7 @@ export type PegolottiAiSharingConsent = {
 
 export type PegolottiAiSharingSettings = {
   pegolottiAiSharingConsents?: Record<string, PegolottiAiSharingConsent>
+  pegolottiSystemAccessReview?: PegolottiSystemAccessReview
   pegolottiAccessSetup?: {
     disclosureVersion: typeof PEGOLOTTI_AI_DISCLOSURE_VERSION
     destinationKey: string
@@ -48,6 +51,12 @@ export type PegolottiAiSharingApi = {
       profileId: string
     ) => Promise<{ scope: PegolottiAiSharingScope | null; completed: boolean }>
     completeSetup: (input: { profileId: string; destinationKey: string }) => Promise<void>
+    readSystemAccessReview: (profileId: string) => Promise<PegolottiSystemAccessReview | null>
+    recordSystemAccessReview: (input: {
+      profileId: string
+      permissionId?: DeveloperPermissionId
+      phase: 'requested' | 'reviewed' | 'limited'
+    }) => Promise<PegolottiSystemAccessReview>
     prepareReport: (input: { description: string; excerpt?: string }) => Promise<void>
     read: (scope: PegolottiAiSharingScope) => Promise<PegolottiAiSharingStatus>
     set: (decision: PegolottiAiSharingDecision) => Promise<PegolottiAiSharingStatus>

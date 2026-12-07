@@ -8,6 +8,7 @@ import type {
   DeveloperPermissionState,
   DeveloperPermissionRequestResult
 } from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
+import type { PegolottiSystemAccessReview } from '../../../../shared/pegolotti-system-access'
 import { PegolottiAccessSetup } from './PegolottiAccessSetup'
 import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
 
@@ -26,8 +27,10 @@ afterEach(() => {
 
 function setup(
   states: DeveloperPermissionState[],
-  request: (id: DeveloperPermissionId) => Promise<DeveloperPermissionRequestResult>
+  request: (id: DeveloperPermissionId) => Promise<DeveloperPermissionRequestResult>,
+  requestWriteFailure?: Error
 ) {
+  let review: PegolottiSystemAccessReview | null = null
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: {
@@ -37,6 +40,32 @@ function setup(
       },
       pegolotti: {
         aiSharing: {
+          readSystemAccessReview: async () => (review ? structuredClone(review) : null),
+          recordSystemAccessReview: async ({
+            permissionId,
+            phase
+          }: {
+            permissionId?: DeveloperPermissionId
+            phase: 'requested' | 'reviewed' | 'limited'
+          }) => {
+            if (phase === 'requested' && requestWriteFailure) {
+              throw requestWriteFailure
+            }
+            const next: PegolottiSystemAccessReview = review ?? { version: 1, permissions: {} }
+            if (phase === 'limited') {
+              next.limitedChoice = true
+            } else if (permissionId) {
+              if (phase === 'requested') {
+                delete next.limitedChoice
+              }
+              next.permissions[permissionId] = {
+                ...(phase === 'reviewed' ? next.permissions[permissionId] : {}),
+                [phase === 'requested' ? 'requestedAt' : 'reviewedAt']: '2026-12-07T10:00:00.000Z'
+              }
+            }
+            review = next
+            return structuredClone(review)
+          },
           read: async () => ({
             profileId: 'restaurant',
             agent: 'codex',
@@ -121,7 +150,6 @@ it('waits for the native response and the manual step before finishing with limi
   await waitFor(() => expect(finish).toHaveProperty('disabled', false))
   fireEvent.click(finish)
   await waitFor(() => expect(finished).toBe(true))
-  expect(states[1].status).toBe('denied')
 })
 
 it('does not open the next native request after the person stops an in-flight sequence', async () => {
@@ -156,7 +184,7 @@ it('does not open the next native request after the person stops an in-flight se
   expect(cameraOpened).toBe(false)
   expect(screen.getByRole('button', { name: /Commencer/ })).toHaveProperty('disabled', true)
   fireEvent.click(limited)
-  const finish = screen.getByRole('button', {
+  const finish = await screen.findByRole('button', {
     name: 'Commencer avec un accès limité à l’ordinateur'
   })
   await waitFor(() => expect(finish).toHaveProperty('disabled', false))
@@ -196,8 +224,126 @@ it('allows normal completion after responses to access macOS cannot verify autom
   await waitFor(() => expect(finish).toHaveProperty('disabled', false))
   fireEvent.click(finish)
   await waitFor(() => expect(finished).toBe(true))
-  expect(states[4].status).toBe('unknown')
-  expect(states[5].status).toBe('unknown')
+})
+
+it('resumes an interrupted macOS request and remembers reviewed unknown access before finishing', async () => {
+  const states = alreadyGranted()
+  states[4].status = 'unknown'
+  states[5].status = 'unknown'
+  states[6].status = 'unknown'
+  let diskRequestStarted: () => void = () => {}
+  const diskRequest = new Promise<void>((resolve) => {
+    diskRequestStarted = resolve
+  })
+  let restarted = false
+  let finished = false
+  setup(states, async (id) => {
+    if (restarted) {
+      throw new Error('Restarted access review must wait for the person, without opening macOS')
+    }
+    if (id === 'full-disk-access') {
+      diskRequestStarted()
+      return new Promise<DeveloperPermissionRequestResult>(() => {})
+    }
+    if (id !== 'local-network' && id !== 'automation') {
+      throw new Error('Access is already granted')
+    }
+    return { id, status: 'unknown', openedSystemSettings: false }
+  })
+  const setupView = (
+    <PegolottiAccessSetup
+      scope={{ profileId: 'restaurant', agent: 'codex', workspaceId: 'folder:connectors' }}
+      onFinish={async () => {
+        finished = true
+      }}
+    />
+  )
+  const first = render(setupView)
+  fireEvent.click(await screen.findByRole('button', { name: 'Autoriser les accès macOS' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'J’ai répondu, continuer' }))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'J’ai répondu, continuer' })).toHaveProperty(
+      'disabled',
+      false
+    )
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'J’ai répondu, continuer' }))
+  await diskRequest
+  first.unmount()
+  restarted = true
+
+  const resumed = render(setupView)
+  const next = await screen.findByRole('button', { name: 'J’ai répondu, continuer' })
+  expect(screen.getByRole('button', { name: /Commencer/ })).toHaveProperty('disabled', true)
+  fireEvent.click(next)
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Commencer à utiliser Pegolotti' })).toHaveProperty(
+      'disabled',
+      false
+    )
+  )
+  expect(finished).toBe(false)
+  resumed.unmount()
+
+  render(setupView)
+  const finish = await screen.findByRole('button', { name: 'Commencer à utiliser Pegolotti' })
+  await waitFor(() => expect(finish).toHaveProperty('disabled', false))
+  fireEvent.click(finish)
+  await waitFor(() => expect(finished).toBe(true))
+})
+
+it('keeps the native request closed when its restart checkpoint cannot be saved', async () => {
+  const states = alreadyGranted()
+  states[0].status = 'not-determined'
+  setup(
+    states,
+    async () => new Promise<DeveloperPermissionRequestResult>(() => {}),
+    new Error('Profile persistence unavailable')
+  )
+  render(
+    <PegolottiAccessSetup
+      scope={{ profileId: 'restaurant', agent: 'codex', workspaceId: 'folder:connectors' }}
+      onFinish={async () => {}}
+    />
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Autoriser les accès macOS' }))
+  await screen.findByRole('alert')
+  expect(screen.getByRole('button', { name: /Commencer/ })).toHaveProperty('disabled', true)
+})
+
+it('remembers confirmation of previously configured access across a restart before finishing', async () => {
+  const states = alreadyGranted()
+  states[4].status = 'unknown'
+  states[5].status = 'unknown'
+  states[6].status = 'unknown'
+  let finished = false
+  setup(states, async () => {
+    throw new Error('Confirming existing macOS settings must not open another request')
+  })
+  const setupView = (
+    <PegolottiAccessSetup
+      scope={{ profileId: 'restaurant', agent: 'codex', workspaceId: 'folder:connectors' }}
+      onFinish={async () => {
+        finished = true
+      }}
+    />
+  )
+  const first = render(setupView)
+  fireEvent.click(await screen.findByRole('button', { name: 'J’ai déjà autorisé ces accès' }))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Commencer à utiliser Pegolotti' })).toHaveProperty(
+      'disabled',
+      false
+    )
+  )
+  expect(finished).toBe(false)
+  first.unmount()
+
+  render(setupView)
+  const finish = await screen.findByRole('button', { name: 'Commencer à utiliser Pegolotti' })
+  await waitFor(() => expect(finish).toHaveProperty('disabled', false))
+  fireEvent.click(finish)
+  await waitFor(() => expect(finished).toBe(true))
 })
 
 it.each(['granted', 'unsupported'] as const)(
