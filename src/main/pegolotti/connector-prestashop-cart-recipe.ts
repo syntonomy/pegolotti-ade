@@ -71,6 +71,11 @@ export function prestaShopCartRecipe(
   return {
     initial,
     steps,
+    observeRead(requestPath: string): void {
+      if (requestPath === productPath) {
+        productRead = true
+      }
+    },
     read(requestPath: string, acceptsJson: boolean): Response | undefined {
       if (requestPath !== `${path}?action=show` && requestPath !== productPath) {
         return

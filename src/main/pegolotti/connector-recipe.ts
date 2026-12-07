@@ -76,12 +76,13 @@ async function executeConnectorRecipe(
     return runConnectorReadOnlyRecipe(manifest, id)
   }
   const catalogue = manifest.prestashopCatalogue
-  const fixtureManifest = catalogue
-    ? {
-        ...manifest,
-        prestashopCatalogue: { ...catalogue, categoryPaths: catalogue.categoryPaths.slice(0, 2) }
-      }
-    : manifest
+  const fixtureManifest =
+    catalogue && !manifest.programs?.catalogue
+      ? {
+          ...manifest,
+          prestashopCatalogue: { ...catalogue, categoryPaths: catalogue.categoryPaths.slice(0, 2) }
+        }
+      : manifest
   const fixture = connectorRecipeFixture(fixtureManifest)
   const checkoutRecipe = connectorCheckoutRecipe(manifest)
   const adapter = createDeclarativeSupplierAdapter(id, fixtureManifest, {
@@ -124,10 +125,11 @@ async function executeConnectorRecipe(
         fixture.pdf
       )
 
+      mark('catalogue')
       const analysis = await waitForConnectorRecipeChange(updates, async () => {
         const state = (await active.commerce.state(id)).status
         if (state === 'failed' || state === 'partial') {
-          throw new Error('Le catalogue de recette est incomplet.')
+          throw fixture.incompleteCatalogue()
         }
         return state === 'complete'
           ? ((await active.supplierInvoiceAnalysis(id, invoice.id)) ?? undefined)

@@ -21,7 +21,7 @@ export async function runConnectorReadOnlyRecipe(
   assert(checkout?.state === 'unavailable')
   const catalogueContract = manifest.prestashopCatalogue
   const fixtureManifest =
-    complete && catalogueContract
+    complete && catalogueContract && !manifest.programs?.catalogue
       ? {
           ...manifest,
           prestashopCatalogue: {
@@ -40,7 +40,7 @@ export async function runConnectorReadOnlyRecipe(
     await waitForConnectorRecipeChange(updates, async () => {
       const state = await service.commerce.state(id)
       if (state.status === 'failed' || (complete && state.status === 'partial')) {
-        throw new Error('Le catalogue de recette a échoué.')
+        throw fixture.incompleteCatalogue()
       }
       return state.status === (complete ? 'complete' : 'partial') ? state : undefined
     })

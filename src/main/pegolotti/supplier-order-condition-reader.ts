@@ -1,16 +1,20 @@
 import { createHash } from 'node:crypto'
 import type { Element, Root, RootContent } from 'hast'
 import type { PegolottiSupplierOrderCondition } from '../../shared/pegolotti-supplier-order-conditions'
-import { pegolottiConnectorCheckoutSchema } from '../../shared/pegolotti-connector-checkout'
 import {
   pegolottiSupplierOrderRequirementSchema,
+  supplierOrderRequirementIdentity,
   type PegolottiSupplierOrderRequirement
 } from '../../shared/pegolotti-supplier-order-requirements'
 import { parseConnectorHtml } from './declarative-supplier-response'
 import { attribute, parseEuroCents } from './supplier-html'
+import { readSupplierOrderCheckoutPath } from './supplier-order-checkout-link'
+import {
+  readSupplierOrderConditionScope,
+  readSupplierOrderProductIds
+} from './supplier-order-condition-scope'
 import {
   evaluateSupplierOrderRequirement,
-  normalizeSupplierOrderCategory,
   type SupplierOrderConditionCart
 } from './supplier-order-requirement-evaluation'
 export type { SupplierOrderConditionCart } from './supplier-order-requirement-evaluation'
@@ -35,18 +39,61 @@ function hidden(node: Element): boolean {
   )
 }
 
-function* visible(root: Root | RootContent): Generator<Element> {
+type VisibleOrderNode = { node: Element; productIds?: string[]; parent?: Element }
+
+function* visible(
+  root: Root | RootContent,
+  productIds?: string[],
+  parent?: Element
+): Generator<VisibleOrderNode> {
   if (root.type === 'element') {
     if (hidden(root)) {
       return
     }
-    yield root
+    const declaredIds = readSupplierOrderProductIds(root)
+    if (declaredIds !== undefined) {
+      productIds = declaredIds ?? undefined
+    }
+    yield { node: root, productIds, parent }
   }
   if ('children' in root) {
     for (const child of root.children) {
-      yield* visible(child)
+      yield* visible(child, productIds, root.type === 'element' ? root : parent)
     }
   }
+}
+
+function orderMessages(nodes: VisibleOrderNode[]) {
+  const candidates = nodes.flatMap((entry) => {
+    const node = entry.node
+    if (
+      !(
+        /^(?:p|div|section|li)$/u.test(node.tagName) ||
+        attribute(node, 'role') === 'alert' ||
+        /(?:^|\s)alert(?:-warning|-danger)?(?:\s|$)/u.test(attribute(node, 'className') ?? '')
+      )
+    ) {
+      return []
+    }
+    const message = visibleText(node).replace(/\s+/gu, ' ').trim()
+    return message.length <= 2000 && (minimumText.test(message) || blockerText.test(message))
+      ? [{ ...entry, message }]
+      : []
+  })
+  const parents = new Map<Element, Element | undefined>(
+    nodes.map(({ node, parent }) => [node, parent])
+  )
+  const containers = new Set<Element>()
+  for (const { node } of candidates) {
+    for (
+      let parent = parents.get(node);
+      parent && !containers.has(parent);
+      parent = parents.get(parent)
+    ) {
+      containers.add(parent)
+    }
+  }
+  return candidates.filter(({ node }) => !containers.has(node))
 }
 
 function visibleText(root: Root | RootContent): string {
@@ -82,59 +129,12 @@ function money(text: string) {
   return cents !== null && cents >= 0 ? { cents, taxBasis } : null
 }
 
-function scopeFromText(message: string, node: Element): PegolottiSupplierOrderRequirement['scope'] {
-  const fulfillment = /\b(?:livraison|delivery)\b/iu.test(message)
-    ? ('delivery' as const)
-    : /\b(?:retrait|pickup|pick-up)\b/iu.test(message)
-      ? ('pickup' as const)
-      : undefined
-  const category = /\b(?:cat[eé]gorie|category)\s+["«“']?([^()[\].,:;!?]{1,120})/iu
-    .exec(message)?.[1]
-    ?.trim()
-    .replace(/["»”']$/u, '')
-    .trim()
-  const products = attribute(node, 'data-product-ids') ?? attribute(node, 'data-product-id')
-  const declaredIds = products?.trim().split(/[\s,]+/u)
-  const productIds =
-    declaredIds &&
-    declaredIds.length <= 1000 &&
-    declaredIds.every((id) => /^[\w:.-]{1,240}$/u.test(id))
-      ? declaredIds
-      : undefined
-  if (category) {
-    return { kind: 'category', category, fulfillment }
-  }
-  if (productIds?.length) {
-    return { kind: 'products', productIds, fulfillment }
-  }
-  const cart =
-    /\b(?:panier|cart|minimum\s+(?:order|purchase)\s+(?:amount|quantity)|minimum\s+de\s+commande|montant\s+minimum\s+de\s+commande)\b/iu.test(
-      message
-    )
-  return { kind: cart ? 'cart' : 'unknown', fulfillment }
-}
-
-function signature(rule: PegolottiSupplierOrderRequirement): string {
-  const { scope } = rule
-  return JSON.stringify([
-    rule.kind,
-    new URL(rule.sourceUrl).origin,
-    rule.kind === 'minimum-quantity'
-      ? normalizeSupplierOrderCategory(rule.unit)
-      : [rule.currency, rule.taxBasis],
-    scope.kind,
-    scope.category && normalizeSupplierOrderCategory(scope.category),
-    scope.productIds?.toSorted(),
-    scope.fulfillment,
-    scope.kind === 'unknown'
-      ? rule.kind === 'minimum-quantity'
-        ? rule.minimum
-        : rule.minimumCents
-      : undefined
-  ])
-}
-
-function readMinimum(message: string, node: Element, sourceUrl: string, observedAt: string) {
+function readMinimum(
+  message: string,
+  sourceUrl: string,
+  observedAt: string,
+  productIds?: string[]
+) {
   const minimum = minimumText.exec(message)
   if (!minimum) {
     return null
@@ -142,7 +142,10 @@ function readMinimum(message: string, node: Element, sourceUrl: string, observed
   const tail = message.slice(minimum.index + minimum[0].length)
   const current = currentText.exec(message)
   const currentTail = current ? message.slice(current.index + current[0].length) : ''
-  const scope = scopeFromText(message, node)
+  const scope = readSupplierOrderConditionScope(message, productIds)
+  if (!scope) {
+    return null
+  }
   const amount = money(tail)
   const common = { id: 'observed', sourceUrl, scope }
   let rule: PegolottiSupplierOrderRequirement
@@ -194,50 +197,8 @@ function readMinimum(message: string, node: Element, sourceUrl: string, observed
   if (!parsed.success) {
     return null
   }
-  const id = `minimum-${createHash('sha256').update(signature(parsed.data)).digest('hex').slice(0, 20)}`
+  const id = `minimum-${createHash('sha256').update(supplierOrderRequirementIdentity(parsed.data)).digest('hex').slice(0, 20)}`
   return { requirement: { ...parsed.data, id }, condition: { ...condition, id } }
-}
-
-function checkoutPath(nodes: Element[], source: URL): string | undefined {
-  const paths = new Set<string>()
-  for (const node of nodes) {
-    if (node.tagName !== 'a' || Object.keys(node.properties).some((key) => /^on/i.test(key))) {
-      continue
-    }
-    const label = visibleText(node).replace(/\s+/gu, ' ').trim()
-    if (
-      !/^(?:commander|passer\s+(?:(?:la|ma|une|votre)\s+)?commande|continuer\s+(?:(?:la|ma|votre)\s+)?commande|checkout|(?:proceed|continue)(?:\s+to)?\s+checkout)$/iu.test(
-        label
-      )
-    ) {
-      continue
-    }
-    const method = attribute(node, 'data-method') ?? attribute(node, 'data-turbo-method')
-    if (method && !/^get$/iu.test(method)) {
-      continue
-    }
-    const target = URL.parse(attribute(node, 'href') ?? '', source.href)
-    if (
-      !target ||
-      target.origin !== source.origin ||
-      target.username ||
-      target.password ||
-      target.search ||
-      target.hash ||
-      target.pathname === source.pathname
-    ) {
-      continue
-    }
-    if (
-      pegolottiConnectorCheckoutSchema.safeParse({
-        state: 'supported',
-        reviewPath: target.pathname
-      }).success
-    ) {
-      paths.add(target.pathname)
-    }
-  }
-  return paths.size === 1 ? [...paths][0] : undefined
 }
 
 export function readSupplierOrderConditions(
@@ -249,27 +210,20 @@ export function readSupplierOrderConditions(
   const source = new URL(sourceUrl)
   const observedAt = new Date().toISOString()
   const nodes = [...visible(parseConnectorHtml(html))]
-  const requirements = new Map(previousRequirements.map((rule) => [signature(rule), rule]))
+  const requirements = new Map(
+    previousRequirements.map((rule) => [supplierOrderRequirementIdentity(rule), rule])
+  )
   const observed = new Map<string, PegolottiSupplierOrderCondition>()
   const messages = new Set<string>()
-  for (const node of nodes) {
-    if (
-      !(
-        node.tagName === 'p' ||
-        attribute(node, 'role') === 'alert' ||
-        /(?:^|\s)alert(?:-warning|-danger)?(?:\s|$)/u.test(attribute(node, 'className') ?? '')
-      )
-    ) {
+  for (const { message, productIds } of orderMessages(nodes)) {
+    const messageKey = JSON.stringify([message, productIds])
+    if (messages.has(messageKey)) {
       continue
     }
-    const message = visibleText(node).replace(/\s+/gu, ' ').trim().slice(0, 2000)
-    if (messages.has(message)) {
-      continue
-    }
-    messages.add(message)
-    const minimum = readMinimum(message, node, source.href, observedAt)
+    messages.add(messageKey)
+    const minimum = readMinimum(message, source.href, observedAt, productIds)
     if (minimum) {
-      const key = signature(minimum.requirement)
+      const key = supplierOrderRequirementIdentity(minimum.requirement)
       const requirement = {
         ...minimum.requirement,
         id: requirements.get(key)?.id ?? minimum.requirement.id
@@ -305,6 +259,10 @@ export function readSupplierOrderConditions(
   return {
     conditions: conditions.slice(0, 100),
     requirements: [...requirements.values()].slice(0, 100),
-    checkoutPath: checkoutPath(nodes, source)
+    checkoutPath: readSupplierOrderCheckoutPath(
+      nodes.map(({ node }) => node),
+      source,
+      visibleText
+    )
   }
 }

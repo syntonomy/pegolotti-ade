@@ -6,6 +6,7 @@ import { runConnectorProgram } from './connector-program-runtime'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { requireSupplierResponse } from './declarative-supplier-response'
+import { connectorProgramRouteDiagnostic } from './connector-program-route-diagnostic'
 export { connectorProgramIdentity } from './connector-program-runtime'
 
 type Transport = {
@@ -29,16 +30,19 @@ export async function runSupplierConnectorProgram(
   let requests = 0
   let bytes = 0
   let written = false
+  let route: ReturnType<typeof connectorProgramRouteDiagnostic>
   const budget = () => {
     if (++requests > 128) {
       throw new Error('program-request-limit')
     }
   }
   const readUrl = (path: string) => {
+    route = connectorProgramRouteDiagnostic(role, path, manifest.origin)
     const url = connectorProgramReadUrl(manifest, role, path)
     if (!url) {
       throw new Error('program-route-rejected')
     }
+    route = connectorProgramRouteDiagnostic(role, url.href, manifest.origin)
     return url
   }
   const response = async (reply: Response) => {
@@ -83,6 +87,7 @@ export async function runSupplierConnectorProgram(
       const target = readUrl(path)
       const reply = await transport.read(target.href)
       if (reply.url && !connectorProgramReadUrl(manifest, role, reply.url)) {
+        route = connectorProgramRouteDiagnostic(role, reply.url, manifest.origin)
         throw new Error('program-redirect-rejected')
       }
       return response(reply)
@@ -131,5 +136,10 @@ export async function runSupplierConnectorProgram(
           return response(reply)
         }
       })
+  }).catch((error: unknown) => {
+    if (error instanceof Error && route) {
+      Object.assign(error, { connectorProgramRoute: route })
+    }
+    throw error
   })
 }

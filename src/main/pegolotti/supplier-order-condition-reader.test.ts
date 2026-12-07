@@ -14,6 +14,42 @@ const cart: PegolottiSupplierCart = {
 const minimumWarning =
   '<p class="alert alert-warning">Attention : vous n’avez pas atteint la quantité minimum de 50 pour la composition de votre panier avec la catégorie Accueil (Actuellement vous en êtes à 20). Merci d’ajuster votre panier.</p>'
 
+it('keeps individual product minimums out of order requirements even when a DOM product identity is present', () => {
+  const product = readSupplierOrderConditions(
+    '<p>La quantité minimale pour pouvoir commander ce produit est 5.</p><p>The minimum quantity for this product is 5 items.</p>',
+    'https://supplier.example.com/products/dessert',
+    { lines: [] }
+  )
+  expect(product.requirements).toEqual([])
+  expect(product.conditions).toEqual([])
+  const identified = readSupplierOrderConditions(
+    '<article data-product-id="dessert-a"><p>La quantité minimale pour pouvoir commander ce produit est 5.</p></article>',
+    'https://supplier.example.com/products/dessert',
+    { lines: [] }
+  )
+  expect(identified.requirements).toEqual([])
+  expect(identified.conditions).toEqual([])
+})
+
+it('reads minimums from arbitrary visible banner blocks without treating a containing page as another rule', () => {
+  const result = readSupplierOrderConditions(
+    `<div>Minimum quantity: 9999 items.
+      <section><div id="arbitrary-order-banner">Attention : vous n’avez pas atteint la quantité minimum de 50 pour la composition de votre panier avec la catégorie Accueil (Actuellement vous en êtes à 20).</div></section>
+    </div>`,
+    source,
+    cart
+  )
+  expect(result.requirements).toHaveLength(1)
+  expect(result.conditions).toMatchObject([
+    {
+      kind: 'minimum-quantity',
+      minimum: 50,
+      current: 20,
+      scope: { kind: 'category', category: 'Accueil' }
+    }
+  ])
+})
+
 it('retains a category minimum and recomputes only the verified category after the warning disappears', () => {
   const initial = readSupplierOrderConditions(minimumWarning, source, cart)
   expect(initial.conditions).toMatchObject([

@@ -292,4 +292,4 @@ export type DeclarativeSupplierTransport = Pick<
       | 'readPrestaShopCatalogue'
       | 'readRenderedDocument'
     >
-  >
+  > & { onProgramFailure?: (role: string, error: unknown) => void }

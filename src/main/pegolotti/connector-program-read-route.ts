@@ -92,21 +92,36 @@ export function connectorProgramReadUrl(
         ((query && parameters[0]?.[0] === query && (parameters[0]?.[1].length ?? 0) <= 240) ||
           (['cart', 'cartChange', 'orderConditions'].includes(role) &&
             url.searchParams.get('action') === 'show'))))
-  return base || declared ? url : null
+  if (!base && !declared) {
+    return null
+  }
+  if (
+    manifest.prestashopCart &&
+    ['cart', 'cartChange', 'orderConditions'].includes(role) &&
+    url.pathname === manifest.routes.cart &&
+    !url.search
+  ) {
+    url.searchParams.set('action', 'show')
+  }
+  return url
 }
 
 export function anyConnectorProgramReadUrl(
   manifest: PegolottiDeclarativeSupplierManifest,
   value: string
 ) {
+  let allowed: URL | null = null
   for (const role of connectorProgramRoles) {
     if (!manifest.programs?.[role]) {
       continue
     }
     const url = connectorProgramReadUrl(manifest, role, value)
     if (url) {
-      return url
+      if (url.searchParams.get('action') === 'show') {
+        return url
+      }
+      allowed ??= url
     }
   }
-  return null
+  return allowed
 }

@@ -12,6 +12,7 @@ import { attribute, elements, parseHtml, rawText } from './supplier-html'
 import type { SupplierPortalSession } from './supplier-portal-session'
 
 type Transport = Pick<SupplierPortalSession, 'read' | 'readJson'> & {
+  onProgramFailure?: (role: ConnectorResponseRole, error: unknown) => void
   readRenderedNetwork?: <T>(
     pagePath: string,
     responsePath: string,
@@ -71,9 +72,14 @@ export async function readConnectorResponse<T>(
   schema: z.ZodType<T>
 ): Promise<T> {
   if (manifest.programs?.[role]) {
-    return schema.parse(
-      await runSupplierConnectorProgram(manifest, role, { path, role }, transport)
-    )
+    try {
+      return schema.parse(
+        await runSupplierConnectorProgram(manifest, role, { path, role }, transport)
+      )
+    } catch (error) {
+      transport.onProgramFailure?.(role, error)
+      throw error
+    }
   }
   const project = (value: unknown) => {
     const projection = manifest.responses?.[role]

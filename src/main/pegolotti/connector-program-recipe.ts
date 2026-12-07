@@ -6,7 +6,12 @@ import {
 } from '../../shared/pegolotti-connector-program'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import { runSupplierConnectorProgram } from './connector-program'
+import { connectorProgramReadUrl } from './connector-program-read-route'
 import { ConnectorRecipeFailure } from './connector-recipe-diagnostic'
+import {
+  ConnectorRecipeRequestFailure,
+  connectorRecipeRequest
+} from './connector-recipe-request-diagnostic'
 import {
   declarativeAccount,
   declarativeCatalogue,
@@ -69,9 +74,11 @@ export async function runConnectorProgramTest(
     assert(!url.username && !url.password && !url.hash, 'La fixture contient une adresse privée.')
     return url.pathname + url.search
   }
+  const readPath = (value: string) =>
+    path(connectorProgramReadUrl(manifest, test.role, value)?.href ?? value)
   const replies = new Map<string, typeof test.responses>()
   for (const reply of test.responses) {
-    const key = path(reply.path)
+    const key = readPath(reply.path)
     replies.set(key, [...(replies.get(key) ?? []), reply])
   }
   const respond = (sample: Omit<(typeof test.responses)[number], 'path'>, url: string) => {
@@ -82,9 +89,16 @@ export async function runConnectorProgramTest(
     Object.defineProperty(result, 'url', { value: new URL(url, manifest.origin).href })
     return result
   }
+  let missing: ConnectorRecipeRequestFailure | undefined
   const read = async (value: string) => {
-    const samples = replies.get(path(value))
-    assert(samples?.length, 'Ajoute une réponse fictive pour cette lecture du script.')
+    const samples = replies.get(readPath(value))
+    if (!samples?.length) {
+      missing = new ConnectorRecipeRequestFailure(
+        'fixture-request-missing',
+        connectorRecipeRequest(value, manifest.origin)
+      )
+      throw missing
+    }
     return respond(samples.length > 1 ? samples.shift()! : samples[0]!, value)
   }
   const writes = [...test.writes]
@@ -118,6 +132,9 @@ export async function runConnectorProgramTest(
     failure = error
   }
   try {
+    if (missing) {
+      throw missing
+    }
     if (test.expectedFailure) {
       assert(failure, 'Le script devait refuser cette fixture invalide.')
     } else {

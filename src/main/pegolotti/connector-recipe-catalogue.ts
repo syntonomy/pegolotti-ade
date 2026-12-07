@@ -76,7 +76,8 @@ export function connectorRecipeProductMetadata(
   const products = catalogue?.kind === 'record' ? catalogue.fields.products : undefined
   const item = products?.kind === 'list' ? products.item : undefined
   const fields = item?.kind === 'record' ? item.fields : undefined
-  const declared = (field: string) => !fields || Object.hasOwn(fields, field)
+  const declared = (field: string) =>
+    !manifest.programs?.catalogue && (!fields || Object.hasOwn(fields, field))
   const variantGroup = declared('variantGroupId')
   const packaging = declared('packaging')
   const attributes = declared('attributes')

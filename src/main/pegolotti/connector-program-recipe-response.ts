@@ -1,5 +1,6 @@
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
+import { prestaShopCartReadUrl } from './prestashop-cart-routes'
 
 export function serializeConnectorRecipeResponse(
   manifest: PegolottiDeclarativeSupplierManifest,
@@ -38,9 +39,19 @@ export function serializeConnectorRecipeResponse(
 export function readConnectorProgramFixtureResponse(
   manifest: PegolottiDeclarativeSupplierManifest,
   path: string,
-  parsePath: (path: string) => string
+  parsePath: (path: string) => string,
+  transport: 'http' | 'rendered' = 'http'
 ): Response | undefined {
-  const sample = manifest.recipe?.programReads?.find((entry) => parsePath(entry.path) === path)
+  const normalize = (value: string) =>
+    parsePath(
+      transport === 'rendered' && manifest.prestashopCart && manifest.routes.cart
+        ? (prestaShopCartReadUrl(value, manifest.origin, manifest.routes.cart)?.pathname ?? value)
+        : value
+    )
+  const sample = manifest.recipe?.programReads?.find(
+    (entry) =>
+      (entry.transport ?? 'http') === transport && normalize(entry.path) === normalize(path)
+  )
   if (!sample) {
     return undefined
   }
@@ -50,4 +61,22 @@ export function readConnectorProgramFixtureResponse(
   })
   Object.defineProperty(result, 'url', { value: new URL(path, manifest.origin).href })
   return result
+}
+
+export function connectorProgramRenderedFixtureReader(
+  manifest: PegolottiDeclarativeSupplierManifest,
+  parsePath: (path: string) => string,
+  onRead: (path: string) => void,
+  refuse: () => never
+) {
+  if (!manifest.recipe?.programReads?.some((sample) => sample.transport === 'rendered')) {
+    return undefined
+  }
+  return async (raw: string) => {
+    const path = parsePath(raw)
+    onRead(path)
+    const response =
+      readConnectorProgramFixtureResponse(manifest, path, parsePath, 'rendered') ?? refuse()
+    return response.text()
+  }
 }

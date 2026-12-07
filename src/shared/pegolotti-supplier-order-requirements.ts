@@ -20,6 +20,36 @@ export type PegolottiSupplierOrderRequirement = z.infer<
   typeof pegolottiSupplierOrderRequirementSchema
 >
 
+export function normalizeSupplierOrderCategory(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '')
+}
+
+export function supplierOrderRequirementIdentity(rule: PegolottiSupplierOrderRequirement): string {
+  const { scope } = rule
+  const source = new URL(rule.sourceUrl)
+  return JSON.stringify([
+    rule.kind,
+    source.origin + source.pathname.replace(/\/$/u, ''),
+    rule.kind === 'minimum-quantity'
+      ? normalizeSupplierOrderCategory(rule.unit)
+      : [rule.currency, rule.taxBasis],
+    scope.kind,
+    scope.category && normalizeSupplierOrderCategory(scope.category),
+    scope.productIds?.toSorted(),
+    scope.fulfillment,
+    scope.kind === 'unknown'
+      ? rule.kind === 'minimum-quantity'
+        ? rule.minimum
+        : rule.minimumCents
+      : undefined
+  ])
+}
+
 export function supplierOrderRequirementEvidence(
   requirement: PegolottiSupplierOrderRequirement
 ): PegolottiSupplierOrderRequirement | null {

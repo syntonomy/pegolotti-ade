@@ -21,9 +21,7 @@ export function connectorCheckoutRecipe(manifest: PegolottiConnectorManifest) {
       assert.equal(
         cartUrl,
         new URL(
-          !(checkout?.state === 'supported' && checkout.cartPath) && prestaCart
-            ? `${cartPath}?action=show`
-            : cartPath,
+          prestaCart && cartPath === routes.cart ? `${cartPath}?action=show` : cartPath,
           origin
         ).href
       )

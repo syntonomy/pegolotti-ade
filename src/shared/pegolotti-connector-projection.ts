@@ -131,17 +131,28 @@ export const connectorResponseRoleNames = [
 export function validateConnectorResponseProjections(
   {
     responses,
+    programs,
     htmlDom,
-    htmlJson
+    htmlJson,
+    renderedNetwork
   }: {
     responses?: Partial<Record<ConnectorResponseRole, ConnectorProjection>>
+    programs?: Partial<Record<ConnectorResponseRole, unknown>>
     htmlDom?: Partial<Record<ConnectorResponseRole, true>>
     htmlJson?: Partial<Record<ConnectorResponseRole, string>>
+    renderedNetwork?: Partial<Record<ConnectorResponseRole, unknown>>
   },
   context: z.RefinementCtx
 ): void {
   for (const role of connectorResponseRoleNames) {
-    if (htmlDom?.[role] && (htmlJson?.[role] || !responses?.[role])) {
+    if (programs?.[role] && (responses?.[role] || htmlJson?.[role] || renderedNetwork?.[role])) {
+      context.addIssue({
+        code: 'custom',
+        path: ['programs', role],
+        message: 'Le programme fournit seul la réponse de ce rôle, sans autre transformation.'
+      })
+    }
+    if (htmlDom?.[role] && (htmlJson?.[role] || (!responses?.[role] && !programs?.[role]))) {
       context.addIssue({
         code: 'custom',
         path: ['htmlDom', role],

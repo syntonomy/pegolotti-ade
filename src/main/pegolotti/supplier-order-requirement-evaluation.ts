@@ -1,20 +1,14 @@
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type { PegolottiSupplierOrderCondition } from '../../shared/pegolotti-supplier-order-conditions'
-import type { PegolottiSupplierOrderRequirement } from '../../shared/pegolotti-supplier-order-requirements'
+import {
+  normalizeSupplierOrderCategory,
+  type PegolottiSupplierOrderRequirement
+} from '../../shared/pegolotti-supplier-order-requirements'
 
 export type SupplierOrderConditionCart = Pick<
   PegolottiSupplierCart,
   'lines' | 'totalCents' | 'totalTaxBasis' | 'fulfillment'
 >
-
-export function normalizeSupplierOrderCategory(value: string): string {
-  return value
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-|-$/g, '')
-}
 
 function currentQuantity(
   requirement: PegolottiSupplierOrderRequirement,

@@ -15,6 +15,7 @@ export const pegolottiConnectorRecipeSamplesSchema = z.strictObject({
     .array(
       z.strictObject({
         path: z.string().min(1).max(2048),
+        transport: z.enum(['http', 'rendered']).optional(),
         body: z.string().max(128 * 1024),
         contentType: z.string().max(120).default('application/json'),
         status: z.number().int().min(200).max(599).default(200)

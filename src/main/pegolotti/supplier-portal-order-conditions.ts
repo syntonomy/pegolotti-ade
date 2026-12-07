@@ -1,9 +1,14 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
-import type { PegolottiSupplierOrderRequirement } from '../../shared/pegolotti-supplier-order-requirements'
+import {
+  supplierOrderConditionRequirement,
+  supplierOrderRequirementIdentity,
+  type PegolottiSupplierOrderRequirement
+} from '../../shared/pegolotti-supplier-order-requirements'
 import { readConnectorProgramOrderConditions } from './connector-program-order-conditions'
 import { readSupplierOrderConditions } from './supplier-order-condition-reader'
 import { requireSupplierResponse } from './declarative-supplier-response'
+import { SupplierPortalContractError } from './supplier-failure-log'
 
 export type SupplierOrderPortalConfiguration =
   | PegolottiConnectorManifest
@@ -21,7 +26,7 @@ export function supplierOrderCartPath(manifest: SupplierOrderPortalConfiguration
   return cartPath &&
     manifest.version === 1 &&
     manifest.prestashopCart &&
-    !(manifest.checkout?.state === 'supported' && manifest.checkout.cartPath)
+    cartPath === manifest.routes.cart
     ? `${cartPath}?action=show`
     : cartPath
 }
@@ -65,7 +70,43 @@ export function createSupplierOrderConditionReader(
           cart,
           requirements
         ).conditions
-        const conditions = [...inherited, ...(cart.orderConditions ?? []), ...programmed]
+        const nextRequirements = new Map(
+          requirements.map((rule) => [supplierOrderRequirementIdentity(rule), rule])
+        )
+        const identities = new Set<string>()
+        const normalized = programmed.map((condition) => {
+          const rule = supplierOrderConditionRequirement(condition)
+          if (!rule) {
+            return condition
+          }
+          const key = supplierOrderRequirementIdentity(rule)
+          identities.add(key)
+          const id = nextRequirements.get(key)?.id ?? rule.id
+          nextRequirements.set(key, { ...rule, id })
+          return { ...condition, id }
+        })
+        if (
+          inherited.some((condition) => {
+            const rule = supplierOrderConditionRequirement(condition)
+            return (
+              condition.blocksCheckout &&
+              rule &&
+              !identities.has(supplierOrderRequirementIdentity(rule))
+            )
+          })
+        ) {
+          throw new SupplierPortalContractError(
+            'Le programme des conditions a omis un minimum vérifié qui n’est pas atteint. Relis le message ou l’API du portail et déclare les chemins GET nécessaires au rendu dans programs.orderConditions.reads.'
+          )
+        }
+        requirements = [...nextRequirements.values()]
+        const retained = readSupplierOrderConditions(
+          '',
+          new URL(path, manifest.origin).href,
+          cart,
+          requirements
+        ).conditions
+        const conditions = [...retained, ...(cart.orderConditions ?? []), ...normalized]
         return {
           ...cart,
           orderConditions: [...new Map(conditions.map((rule) => [rule.id, rule])).values()]

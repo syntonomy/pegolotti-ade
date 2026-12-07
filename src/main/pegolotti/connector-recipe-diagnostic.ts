@@ -4,6 +4,10 @@ import {
   supplierObservationText
 } from './supplier-portal-observation-data'
 import { supplierFailureLog } from './supplier-failure-log'
+import {
+  ConnectorRecipeRequestFailure,
+  connectorRecipeProgramRequest
+} from './connector-recipe-request-diagnostic'
 
 export type ConnectorRecipeStage =
   | 'protocol'
@@ -49,9 +53,17 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
   const stage = error instanceof ConnectorRecipeFailure ? error.stage : fallback
   const failure = error instanceof ConnectorRecipeFailure ? error.failure : error
   const assertion = failure instanceof AssertionError
+  const request =
+    failure instanceof ConnectorRecipeRequestFailure
+      ? failure.request
+      : connectorRecipeProgramRequest(failure)
   return {
     stage,
-    code: assertion ? 'fixture-mismatch' : supplierFailureLog(failure).code,
+    code: assertion
+      ? 'fixture-mismatch'
+      : failure instanceof ConnectorRecipeRequestFailure
+        ? failure.code
+        : supplierFailureLog(failure).code,
     message:
       stage === 'portal'
         ? 'La lecture réelle du portail n’a pas confirmé le contrat. Reprends les observations de cette capacité.'
@@ -65,6 +77,7 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
       operator: failure.operator,
       expected: fixtureValue(failure.expected),
       actual: fixtureValue(failure.actual)
-    })
+    }),
+    ...(request && { request })
   }
 }
