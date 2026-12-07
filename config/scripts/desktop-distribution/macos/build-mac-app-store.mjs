@@ -23,6 +23,8 @@ import {
 } from './mas-build-environment.mjs'
 import { writeMasCodexModelCatalog } from './mas-codex-model-catalog.cjs'
 import { resolveMacAppStoreBuildVersion } from './mac-app-store-build-version.cjs'
+import { withMasPackagePermissions } from './mas-package-permissions.mjs'
+import { verifyMasInstallerPayloadPermissions } from './mas-installer-payload.mjs'
 
 const root = MAS_PROJECT_ROOT
 const workspace = MAS_WORK_DIRECTORY
@@ -221,21 +223,23 @@ try {
   await run('pnpm', ['run', 'build:mobile-web'], env)
   verifyMasBuildProofs()
   await run('pnpm', ['run', 'ensure:electron-runtime'], env)
-  await run(
-    'pnpm',
-    [
-      'exec',
-      'electron-builder',
-      '--config',
-      'config/electron-builder.mas.cjs',
-      '--mac',
-      development ? 'mas-dev' : 'mas',
-      `--${process.arch}`,
-      '--publish',
-      'never',
-      `--config.directories.output=${artifacts}`
-    ],
-    env
+  await withMasPackagePermissions(() =>
+    run(
+      'pnpm',
+      [
+        'exec',
+        'electron-builder',
+        '--config',
+        'config/electron-builder.mas.cjs',
+        '--mac',
+        development ? 'mas-dev' : 'mas',
+        `--${process.arch}`,
+        '--publish',
+        'never',
+        `--config.directories.output=${artifacts}`
+      ],
+      env
+    )
   )
   const outputs = collectArtifacts(artifacts, development ? '.app' : '.pkg')
   if (outputs.length !== 1) {
@@ -260,6 +264,7 @@ try {
     await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', outputs[0]], env)
   } else {
     await run('/usr/sbin/pkgutil', ['--check-signature', outputs[0]], env)
+    validation.installerPermissions = verifyMasInstallerPayloadPermissions(outputs[0])
     for (const app of collectArtifacts(artifacts, '.app')) {
       rmSync(app, { recursive: true })
     }

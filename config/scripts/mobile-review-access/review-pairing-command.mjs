@@ -10,6 +10,12 @@ import { decodePairingOffer } from '../../../src/shared/remote-runtime/pairing/p
 import { classifyRemotePairingHostname } from '../../../src/shared/remote-runtime/pairing/remote-pairing-address.ts'
 
 const absolutePath = z.string().min(1).refine(isAbsolute)
+const operatorCommandSchema = z
+  .object({
+    program: absolutePath,
+    prefixArgs: z.array(absolutePath).max(1).default([])
+  })
+  .strict()
 const configSchema = z
   .object({
     publicOrigin: z.string().url(),
@@ -19,12 +25,8 @@ const configSchema = z
     codexHome: absolutePath,
     secretFile: absolutePath,
     port: z.number().int().min(0).max(65535).default(38489),
-    command: z
-      .object({
-        program: absolutePath,
-        prefixArgs: z.array(absolutePath).max(1).default([])
-      })
-      .strict()
+    command: operatorCommandSchema,
+    runtimeCommand: operatorCommandSchema.optional()
   })
   .strict()
 
@@ -122,17 +124,17 @@ export async function loadReviewBrokerConfig(filename) {
   ) {
     throw new Error('A dedicated fictional review host is required')
   }
-  config.command.program = await realpath(config.command.program)
-  if (
-    /^(?:sh|bash|zsh|fish|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh(?:\.exe)?)$/i.test(
-      basename(config.command.program)
-    )
-  ) {
-    throw new Error('A direct CLI executable is required')
+  for (const command of [config.command, config.runtimeCommand].filter(Boolean)) {
+    command.program = await realpath(command.program)
+    if (
+      /^(?:sh|bash|zsh|fish|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh(?:\.exe)?)$/i.test(
+        basename(command.program)
+      )
+    ) {
+      throw new Error('A direct operator executable is required')
+    }
+    command.prefixArgs = await Promise.all(command.prefixArgs.map((value) => realpath(value)))
   }
-  config.command.prefixArgs = await Promise.all(
-    config.command.prefixArgs.map((value) => realpath(value))
-  )
   const secret = z
     .object({
       username: z
@@ -157,7 +159,14 @@ export async function loadReviewBrokerConfig(filename) {
 }
 
 export function createReviewPairingCommand(config) {
-  return async (signal) => {
+  return async (signal, scope = 'mobile') => {
+    if (scope !== 'mobile' && scope !== 'runtime') {
+      throw new Error('Unsupported review client')
+    }
+    const command = scope === 'mobile' ? config.command : config.runtimeCommand
+    if (!command) {
+      throw new Error('Runtime review is not configured')
+    }
     // Keep HOME unchanged; never inherit provider secrets, remote routing or a user's CODEX_HOME.
     const env = Object.fromEntries(
       ['PATH', 'HOME', 'USER', 'LOGNAME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL']
@@ -172,12 +181,10 @@ export function createReviewPairingCommand(config) {
       NO_COLOR: '1'
     })
     const result = await runProcess({
-      program: config.command.program,
+      program: command.program,
       args: [
-        ...config.command.prefixArgs,
-        'pair',
-        '--mobile',
-        '--new-device',
+        ...command.prefixArgs,
+        ...(scope === 'mobile' ? ['pair', '--mobile', '--new-device'] : []),
         '--address',
         config.expectedEndpoint,
         '--json'
@@ -201,22 +208,24 @@ export function createReviewPairingCommand(config) {
     }
     const response = JSON.parse(result.stdout)
     const offer = response.result
+    const now = Date.now()
+    const maximumLifetime = scope === 'mobile' ? 630_000 : 3_630_000
     if (
       response.ok !== true ||
       offer?.available !== true ||
-      offer.scope !== 'mobile' ||
+      offer.scope !== scope ||
       !z.uuid().safeParse(offer.deviceId).success ||
       offer.endpoint !== config.expectedEndpoint ||
       typeof offer.pairingUrl !== 'string' ||
       !Number.isSafeInteger(offer.offerExpiresAt) ||
-      offer.offerExpiresAt <= Date.now() ||
-      offer.offerExpiresAt > Date.now() + 630_000
+      offer.offerExpiresAt <= now ||
+      offer.offerExpiresAt > now + maximumLifetime
     ) {
-      throw new Error('Invalid mobile pairing result')
+      throw new Error('Invalid review pairing result')
     }
     const decoded = decodePairingOffer(offer.pairingUrl)
     if (
-      decoded.scope !== 'mobile' ||
+      decoded.scope !== scope ||
       decoded.endpoint !== config.expectedEndpoint ||
       decoded.relay ||
       decoded.publicKeyB64 !== config.expectedPublicKeyB64 ||
@@ -224,6 +233,6 @@ export function createReviewPairingCommand(config) {
     ) {
       throw new Error('Pairing identity does not match the review host')
     }
-    return { pairingUrl: offer.pairingUrl, expiresAt: offer.offerExpiresAt }
+    return { pairingUrl: offer.pairingUrl, expiresAt: offer.offerExpiresAt, scope }
   }
 }

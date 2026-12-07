@@ -20,8 +20,11 @@ function escapeHtml(value) {
   )
 }
 
-function page(content) {
-  return `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Accès de revue Pegolotti ADE</title><main><h1>Accès de revue Pegolotti ADE</h1><p>Environnement séparé contenant uniquement des données fictives. Chaque appareil reçoit sa propre invitation temporaire.</p>${content}<form method="post" action="/pair"><button name="action" value="pair">Préparer une invitation pour cet appareil</button></form><p>Le jumelage autorise cet appareil jusqu’à sa révocation. Ne partagez pas le lien reçu. Les réponses du modèle nécessitent un hôte et un fournisseur disponibles.</p></main></html>`
+function page(content, runtimeEnabled) {
+  const runtimeForm = runtimeEnabled
+    ? '<form method="post" action="/pair"><button name="action" value="pair-runtime">Préparer une invitation pour le bureau</button></form>'
+    : ''
+  return `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Accès de revue Pegolotti ADE</title><main><h1>Accès de revue Pegolotti ADE</h1><p>Environnement séparé contenant uniquement des données fictives. Chaque appareil reçoit sa propre invitation temporaire.</p>${content}<form method="post" action="/pair"><button name="action" value="pair">Préparer une invitation pour cet appareil</button></form>${runtimeForm}<p>Le jumelage autorise cet appareil jusqu’à sa révocation. Ne partagez pas le lien reçu. Les réponses du modèle nécessitent un hôte et un fournisseur disponibles.</p></main></html>`
 }
 
 async function readForm(request) {
@@ -30,22 +33,24 @@ async function readForm(request) {
       request.headers['content-type'] ?? ''
     )
   ) {
-    return false
+    return null
   }
   let bytes = 0
   const chunks = []
   for await (const chunk of request) {
     bytes += chunk.length
     if (bytes > 128) {
-      return false
+      return null
     }
     chunks.push(chunk)
   }
-  return Buffer.concat(chunks).toString('utf8') === 'action=pair'
+  const form = Buffer.concat(chunks).toString('utf8')
+  return form === 'action=pair' ? 'mobile' : form === 'action=pair-runtime' ? 'runtime' : null
 }
 
 export function createReviewBroker(config) {
   const issuePairing = createReviewPairingCommand(config)
+  const runtimeEnabled = Boolean(config.runtimeCommand)
   const recentRequests = []
   let activeCommand = null
   const server = createServer({ maxHeaderSize: 4096 }, async (request, response) => {
@@ -83,7 +88,7 @@ export function createReviewBroker(config) {
         return send(401, 'Authentification requise.')
       }
       if (request.method === 'GET' && request.url === '/') {
-        return send(200, page(''))
+        return send(200, page('', runtimeEnabled))
       }
       if (request.method !== 'POST' || request.url !== '/pair') {
         return send(404, 'Introuvable.')
@@ -94,7 +99,8 @@ export function createReviewBroker(config) {
       ) {
         return send(403, 'Origine refusée.')
       }
-      if (!(await readForm(request))) {
+      const scope = await readForm(request)
+      if (!scope || (scope === 'runtime' && !runtimeEnabled)) {
         return send(400, 'Demande invalide.')
       }
       const now = Date.now()
@@ -115,17 +121,29 @@ export function createReviewBroker(config) {
       }
       response.once('close', abandon)
       try {
-        const offer = await issuePairing(controller.signal)
+        const offer = await issuePairing(controller.signal, scope)
         if (controller.signal.aborted || response.destroyed) {
           return
         }
-        const { default: QRCode } = await import('qrcode')
-        const svg = await QRCode.toString(offer.pairingUrl, { type: 'svg', width: 320, margin: 4 })
-        const image = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+        let instructions
+        if (scope === 'mobile') {
+          const { default: QRCode } = await import('qrcode')
+          const svg = await QRCode.toString(offer.pairingUrl, {
+            type: 'svg',
+            width: 320,
+            margin: 4
+          })
+          const image = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+          instructions = `<img src="${image}" alt="Code QR de jumelage de cet appareil"><p><a rel="noreferrer" href="${escapeHtml(offer.pairingUrl)}">Ouvrir dans Pegolotti ADE mobile</a></p><p>Ou copiez le lien dans le champ de jumelage de l’application :</p>`
+        } else {
+          instructions =
+            '<p>Dans Pegolotti ADE sur votre ordinateur, ouvrez les paramètres des serveurs distants, ajoutez un serveur et collez ce lien :</p>'
+        }
         send(
           200,
           page(
-            `<h2>Invitation prête</h2><p>À utiliser avant ${escapeHtml(new Date(offer.expiresAt).toISOString())}.</p><img src="${image}" alt="Code QR de jumelage de cet appareil"><p><a rel="noreferrer" href="${escapeHtml(offer.pairingUrl)}">Ouvrir dans Pegolotti ADE mobile</a></p><p>Ou copiez le lien dans le champ de jumelage de l’application :</p><textarea readonly rows="5" cols="48" aria-label="Lien de jumelage">${escapeHtml(offer.pairingUrl)}</textarea>`
+            `<h2>Invitation prête</h2><p>À utiliser avant ${escapeHtml(new Date(offer.expiresAt).toISOString())}.</p>${instructions}<textarea readonly rows="5" cols="48" aria-label="Lien de jumelage">${escapeHtml(offer.pairingUrl)}</textarea>`,
+            runtimeEnabled
           )
         )
       } finally {
