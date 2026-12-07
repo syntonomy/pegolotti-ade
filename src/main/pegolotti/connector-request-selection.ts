@@ -35,7 +35,7 @@ export function connectorTaskId(
 }
 
 export type ConnectorRequestRevisions = AwaitableDatabaseMethods<
-  Pick<PegolottiConnectorActivationStore, 'read' | 'revisionForOrigin'>
+  Pick<PegolottiConnectorActivationStore, 'read' | 'revisionForOrigin' | 'activeDelivery'>
 >
 
 function connectorRequestTaskCandidates(
@@ -65,6 +65,14 @@ async function resumableConnectorRequestTaskId(
       continue
     }
     const dispatch = task && db.getDispatchContext(id)
+    const receipt = dispatch && (await store?.read(dispatch.id))
+    if (
+      task?.status === 'completed' &&
+      receipt?.status === 'activated' &&
+      (await store?.activeDelivery(receipt.supplierId))?.dispatchId !== dispatch?.id
+    ) {
+      continue
+    }
     if (task && requestedPortal && (task.status === 'ready' || task.status === 'failed')) {
       const line = task.spec.split('\n').find((value) => value.startsWith(connectorPortalPrefix))
       const savedPortal =
@@ -77,7 +85,7 @@ async function resumableConnectorRequestTaskId(
       task &&
       (task.status !== 'failed' ||
         (dispatch?.status === 'failed' && db.getWorkerDispatch(dispatch.id)?.state === 'failed')) &&
-      (!dispatch || (await store?.read(dispatch.id))?.status !== 'rejected')
+      (!dispatch || receipt?.status !== 'rejected')
     ) {
       return id
     }

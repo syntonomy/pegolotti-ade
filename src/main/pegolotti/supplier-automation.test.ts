@@ -59,7 +59,8 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
-it('stores provider stock through the scheduled collection for a linked connector', async () => {
+it('stores provider stock through manual collection and keeps the daily refresh cadence', async () => {
+  let stock = 17
   const supplier: SupplierAdapter = {
     id: 'connector-0123456789abcdef',
     name: 'Fournisseur de recette',
@@ -73,7 +74,11 @@ it('stores provider stock through the scheduled collection for a linked connecto
         {
           id: 'reference-5kg',
           name: 'Riz 5 kg',
-          stockEvidence: { reportedQuantity: 17, orderAllowed: true, outOfStockOrderAllowed: null }
+          stockEvidence: {
+            reportedQuantity: stock,
+            orderAllowed: true,
+            outOfStockOrderAllowed: null
+          }
         }
       ]
     })
@@ -84,21 +89,26 @@ it('stores provider stock through the scheduled collection for a linked connecto
   const service = supplierTestService(root, [supplier])
   try {
     await service.runSupplierCollection(supplier.id, 'manual-run', 'manual')
-    expect(
-      await service.commerce.stockHistory('connector-0123456789abcdef', 'reference-5kg')
-    ).toEqual([])
-    await service.runSupplierCollection(supplier.id, 'scheduled-run', 'scheduled')
     await vi.waitFor(async () =>
       expect(
         await service.commerce.stockHistory('connector-0123456789abcdef', 'reference-5kg')
       ).toMatchObject([{ reportedQuantity: 17, orderAllowed: true, outOfStockOrderAllowed: null }])
     )
+    await vi.waitFor(() => expect(service.commerce.isBusy(supplier.id)).toBe(false))
+    stock = 22
+    vi.setSystemTime(recordedAt + 60_000)
+    await service.runSupplierCollection(supplier.id, 'scheduled-run', 'scheduled')
+    await vi.waitFor(() => expect(service.commerce.isBusy(supplier.id)).toBe(false))
+    expect(await service.commerce.stockHistory(supplier.id, 'reference-5kg')).toMatchObject([
+      { reportedQuantity: 17 }
+    ])
   } finally {
     service.stop()
   }
 })
 
-it('refreshes catalogue prices on the native follow-up when the supplier publishes no stock', async () => {
+it('refreshes catalogue prices through manual and scheduled following without published stock', async () => {
+  let amountCents = 2550
   const supplier: SupplierAdapter = {
     id: 'connector-0123456789abcdef',
     name: 'Fournisseur de recette',
@@ -108,7 +118,7 @@ it('refreshes catalogue prices on the native follow-up when the supplier publish
     collect: async () => ({ prices: [], invoices: [] }),
     catalogue: async () => ({
       nextCursor: null,
-      products: [{ id: 'rice-5', name: 'Riz 5 kg', amountCents: 2550, taxBasis: 'HT' }]
+      products: [{ id: 'rice-5', name: 'Riz 5 kg', amountCents, taxBasis: 'HT' }]
     })
   }
   const root = join(testState.dir, 'suppliers')
@@ -126,10 +136,19 @@ it('refreshes catalogue prices on the native follow-up when the supplier publish
     false
   )
   const service = supplierTestService(root, [supplier])
-  await service.runSupplierCollection(supplier.id, 'scheduled-catalogue', 'scheduled')
+  await service.runSupplierCollection(supplier.id, 'manual-catalogue', 'manual')
   await vi.waitFor(async () =>
     expect(await service.commerce.product(supplier.id, 'rice-5')).toMatchObject({
       amountCents: 2550,
+      taxBasis: 'HT'
+    })
+  )
+  await vi.waitFor(() => expect(service.commerce.isBusy(supplier.id)).toBe(false))
+  amountCents = 2950
+  await service.runSupplierCollection(supplier.id, 'scheduled-catalogue', 'scheduled')
+  await vi.waitFor(async () =>
+    expect(await service.commerce.product(supplier.id, 'rice-5')).toMatchObject({
+      amountCents: 2950,
       taxBasis: 'HT'
     })
   )

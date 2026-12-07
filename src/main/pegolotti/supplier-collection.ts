@@ -194,7 +194,7 @@ export async function collectSupplierRun({
     if (documentOperation !== 'orders') {
       queueInvoiceAnalysis(id)
     }
-    if (trigger === 'scheduled' && !documentOperation && !firstOnly && accountKey) {
+    if (!documentOperation && !firstOnly && accountKey) {
       try {
         await refreshCatalogue?.(supplier, accountKey)
       } catch (error) {

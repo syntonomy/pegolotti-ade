@@ -1,3 +1,4 @@
+import * as z from 'zod'
 import type { PegolottiConnectorId, PegolottiLiveSupplierId } from './pegolotti'
 import type {
   PegolottiConnectorPortalStatus,
@@ -5,6 +6,10 @@ import type {
   PegolottiConnectorRequestResult
 } from './pegolotti-connector-checklist'
 import type { PegolottiConnectorActivationStatus } from './pegolotti-maintenance-validation'
+
+export const pegolottiConnectorContentVersionSchema = z
+  .string()
+  .regex(/^(?:[a-f\d]{40}|[a-f\d]{64}|sha256:[a-f\d]{64})$/u)
 
 export type PegolottiConnectorLifecycleScope = {
   profileId: string

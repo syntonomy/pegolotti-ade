@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
+import { pegolottiConnectorContentVersionSchema } from '../../shared/pegolotti-connector-lifecycle'
 import {
   isPegolottiConnectorId,
   isPegolottiLiveSupplierId,
@@ -34,7 +35,7 @@ const scope = z.strictObject({
 })
 const versionRequest = scope.extend({
   dispatchId: z.string().min(1).max(200),
-  commit: z.string().regex(/^(?:[a-f\d]{40}|[a-f\d]{64})$/u),
+  commit: pegolottiConnectorContentVersionSchema,
   revision: z.number().int().nonnegative()
 })
 const archiveRequest = versionRequest.extend({ supplierId: pegolottiConnectorIdSchema })

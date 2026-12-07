@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { pegolottiLiveSupplierIdSchema } from './pegolotti-supplier-id-schema'
+import { pegolottiConnectorContentVersionSchema } from './pegolotti-connector-lifecycle'
 
 export const PEGOLOTTI_PREPARE_CONNECTOR_LIFECYCLE_TOOL = 'preparer_action_connecteur'
 
@@ -10,7 +11,7 @@ export const pegolottiConnectorLifecycleChatInput = z.strictObject({
 
 const version = z.strictObject({
   dispatchId: z.string().min(1).max(200),
-  commit: z.string().regex(/^(?:[a-f\d]{40}|[a-f\d]{64})$/u),
+  commit: pegolottiConnectorContentVersionSchema,
   revision: z.int().nonnegative()
 })
 const active = z.strictObject({
