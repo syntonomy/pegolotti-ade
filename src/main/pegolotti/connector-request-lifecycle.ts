@@ -105,7 +105,6 @@ export async function cancelPegolottiConnectorRequest(
   if (!marked) {
     throw new Error('La demande a changé avant son annulation.')
   }
-  db.updateTaskStatus(task.id, task.status, result)
   closeConnectorPortal(context.profileId, task.id)
   if (dispatch) {
     await context.stop(dispatch.id, () => {
@@ -122,7 +121,7 @@ export async function cancelPegolottiConnectorRequest(
     throw new Error('L’arrêt de l’Agent Connecteurs n’est pas encore confirmé.')
   }
   const interrupted =
-    latest.task.result !== result && !cancellation(latest.task.result)
+    latest.task.result !== task.result && !cancellation(latest.task.result)
       ? (latest.task.result ?? undefined)
       : undefined
   db.updateTaskStatus(

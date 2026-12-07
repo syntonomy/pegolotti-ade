@@ -204,6 +204,53 @@ it('refuses a stale attempt and another profile without stopping the current req
   }
 })
 
+it('cancels a blocked request by settling its active worker before recording the cancellation result', async () => {
+  const fixture = await requestFixture()
+  try {
+    const { db, runtime, task, coordinator, context } = fixture
+    const { dispatch } = db.createStartingWorkerDispatch({
+      taskId: task.id,
+      creator: { kind: 'session', orcaSessionId: coordinator.sessionId },
+      maxDepth: 8,
+      startOptions: { agent: 'codex' }
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: 'term_connector',
+      paneKey: 'tab_worker:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      processIncarnation: 'worker-fixture',
+      worktreeId: 'folder:connectors',
+      effects: [],
+      setupState: 'not_configured'
+    })
+    db.markWorkerDispatchReady(dispatch.id)
+    db.updateTaskStatus(task.id, 'dispatched', 'Observation fournisseur conservée')
+    db.beginWorkerStop(dispatch.id, 'previous-runtime')
+    expect(
+      connectorRequestActions(runtime, db.getTask(task.id)!, db.getDispatchContext(task.id), null)
+    ).toMatchObject({ state: 'blocked', canCancel: true, canRetry: false })
+    await cancelPegolottiConnectorRequest({
+      ...context,
+      target: { ...context.target, dispatchId: dispatch.id },
+      stop: async (id, guard) => {
+        guard()
+        db.beginWorkerStop(id, 'current-runtime')
+        db.settleWorkerStop(id)
+      }
+    })
+    expect(
+      connectorRequestActions(runtime, db.getTask(task.id)!, db.getDispatchContext(task.id), null)
+    ).toMatchObject({ state: 'cancelled', canCancel: false, canRetry: true })
+    expect(JSON.parse(db.getTask(task.id)!.result!)).toEqual({
+      kind: 'pegolotti-connector-request-cancelled',
+      previousResult: 'Observation fournisseur conservée',
+      confirmed: true
+    })
+  } finally {
+    await fixture.dispose()
+  }
+})
+
 it('offers retry for a delivery rejected after the agent completed without rewriting its task status', async () => {
   const fixture = await requestFixture()
   try {
