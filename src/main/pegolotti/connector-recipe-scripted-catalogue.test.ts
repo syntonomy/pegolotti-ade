@@ -134,10 +134,13 @@ it('reports the catalogue role and failing detail keys when a script rejects an 
 
 it('reports a missing isolated fixture with safe route metadata and refuses an accidental negative pass', async () => {
   const manifest = scriptedManifest()
+  manifest.programs!.catalogue!.reads = [
+    { path: '/api/detail', queryParameters: { reference: null } }
+  ]
   const test = connectorProgramTestSchema.parse({
     name: 'Lecture manquante',
     role: 'catalogue',
-    input: { path: '/10-epicerie?page=private-query' },
+    input: { path: '/api/detail?reference=private-query' },
     responses: [],
     expectedFailure: true
   })
@@ -151,7 +154,7 @@ it('reports a missing isolated fixture with safe route metadata and refuses an a
   expect(diagnostic).toMatchObject({
     stage: 'program',
     code: 'fixture-request-missing',
-    request: { route: '/10-epicerie', queryKeys: ['page'] }
+    request: { route: '/api/detail', queryKeys: ['reference'] }
   })
   expect(JSON.stringify(diagnostic)).not.toContain('private-query')
   expect(JSON.stringify(diagnostic)).not.toContain('https://scripted.example.com')

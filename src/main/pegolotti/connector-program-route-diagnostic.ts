@@ -11,7 +11,7 @@ export function connectorProgramRouteDiagnostic(
     return undefined
   }
   const path = supplierObservationText(url.pathname.replace(/[^/]*%[^/]*/g, ':encoded'), 600)
-    .replace(/\/(?:\d+|[a-f\d-]{20,})(?=\/|$)/gi, '/:id')
+    .replace(/\/(?:\d+|[a-f\d-]{20,}|[A-Za-z0-9_-]{40,})(?=\/|$)/gi, '/:id')
     .replace(/(\/(?:account|customer|client|user|compte|profile?)s?\/)[^/]+/gi, '$1:id')
   return {
     role,

@@ -5,6 +5,7 @@ import {
 } from '../../shared/pegolotti-connector-program'
 import { isConnectorReadPath } from './connector-portal-route-policy'
 import { sameSupplierOrigin } from './supplier-portal-origin'
+import { isPrestaShopCategoryPath } from '../../shared/pegolotti-connector-routes'
 
 function matchesProgramPath(path: string, value: string): boolean {
   const expected = path.split('/')
@@ -47,17 +48,26 @@ export function connectorProgramReadUrl(
   value: string
 ): URL | null {
   const url = sameSupplierOrigin(value, manifest.origin)
+  if (!url || url.hash || url.href.length > 2000) {
+    return null
+  }
+  const catalogue = role === 'catalogue' ? manifest.prestashopCatalogue : undefined
+  if (catalogue && url.pathname === catalogue.indexPath) {
+    return !url.search && isConnectorReadPath(url.pathname) ? url : null
+  }
+  if (catalogue?.categoryPaths.includes(url.pathname)) {
+    return isPrestaShopCategoryPath(url.pathname) &&
+      (!url.search ||
+        (url.searchParams.size === 1 && /^[1-9]\d{0,3}$/.test(url.searchParams.get('page') ?? '')))
+      ? url
+      : null
+  }
   const checkout =
     role === 'orderConditions' &&
     manifest.checkout?.state === 'supported' &&
-    url?.pathname === manifest.checkout.reviewPath &&
+    url.pathname === manifest.checkout.reviewPath &&
     !url.search
-  if (
-    !url ||
-    url.hash ||
-    url.href.length > 2000 ||
-    (!checkout && !isConnectorReadPath(url.pathname))
-  ) {
+  if (!checkout && !isConnectorReadPath(url.pathname)) {
     return null
   }
   const parameters = [...url.searchParams]
