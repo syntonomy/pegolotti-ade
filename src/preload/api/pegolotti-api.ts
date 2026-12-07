@@ -96,6 +96,7 @@ import type {
 import type { PegolottiRestaurantStoreApi } from '../../shared/pegolotti-restaurant-store'
 import type { PegolottiPurchaseStatisticsApi } from '../../shared/pegolotti-purchase-statistics'
 import type { PegolottiConnectorLifecycleApi } from '../../shared/pegolotti-connector-lifecycle'
+import type { PegolottiConnectorRequestsOverview } from '../../shared/pegolotti-connector-requests'
 import type {
   PegolottiMission,
   PegolottiMissionHistoryPage,
@@ -145,6 +146,7 @@ export type PegolottiApi = PegolottiAssistantApi &
   PegolottiApplicationApi
 
 type PegolottiApplicationApi = {
+  connectorRequests: () => Promise<PegolottiConnectorRequestsOverview>
   orchestratedWork: () => Promise<PegolottiOrchestratedWorkUpdate>
   restaurantStore: PegolottiRestaurantStoreApi
   restaurantMenu: PegolottiRestaurantMenuApi

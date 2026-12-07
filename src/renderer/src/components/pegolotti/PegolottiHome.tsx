@@ -31,6 +31,7 @@ import { PegolottiSuppliers, type PegolottiSupplierFilter } from './PegolottiSup
 import { PegolottiPage, PegolottiPageContent } from './PegolottiPageHeader'
 import { PegolottiSupplierRecordsHeader } from './PegolottiSupplierRecordsHeader'
 import { PegolottiConnectorRequest } from './PegolottiConnectorRequest'
+import { PegolottiConnectorRequests } from './PegolottiConnectorRequests'
 import { PegolottiConnectorLifecycle } from './PegolottiConnectorLifecycle'
 import { usePegolottiInvoiceOpening } from './use-pegolotti-invoice-opening'
 import { formatPegolottiInvoiceTitle } from './pegolotti-format'
@@ -82,6 +83,7 @@ export function PegolottiHome({
   onOpenSupplierAgent: (id: PegolottiSupplierId, name: string) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  const [connectorRevision, setConnectorRevision] = useState(0)
   const { recordsState, records, metroBackfill, loadError, refresh } = usePegolottiSupplierRecords(
     api,
     view
@@ -238,6 +240,7 @@ export function PegolottiHome({
             key={initialConnectorRequest?.task.taskId}
             initial={initialConnectorRequest}
             request={api.requestConnector}
+            onSaved={() => setConnectorRevision((value) => value + 1)}
             inspect={api.inspectConnectorCandidate}
             onOpenChat={onOpenChat}
           />
@@ -282,6 +285,14 @@ export function PegolottiHome({
           </p>
         )}
 
+        {view === 'suppliers' && (
+          <PegolottiConnectorRequests
+            api={api}
+            revision={connectorRevision}
+            onSaved={() => setConnectorRevision((value) => value + 1)}
+            onOpenChat={onOpenChat}
+          />
+        )}
         {records?.view === 'suppliers' && (
           <PegolottiSuppliers
             suppliers={suppliers}

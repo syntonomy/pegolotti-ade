@@ -68,4 +68,10 @@ it('admits a priced partial catalogue without declaring cart or complete paginat
     orders: 'invoice',
     checkout: { state: 'unavailable' }
   })
+  expect(
+    pegolottiDeclarativeSupplierManifestSchema.safeParse({
+      ...candidate,
+      recipe: { catalogueFirst: candidate.recipe?.catalogueFirst }
+    }).success
+  ).toBe(false)
 })

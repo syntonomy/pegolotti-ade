@@ -11,6 +11,77 @@ import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 
 type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
 
+export type ConnectorManifestIssue = {
+  path: (string | number)[]
+  code: string
+  message: string
+}
+
+type ManifestIssueReporter = (issues: ConnectorManifestIssue[]) => void
+const diagnosticFields = new Set([
+  'version',
+  'mode',
+  'catalogueCoverage',
+  'name',
+  'origin',
+  'loginPath',
+  'routes',
+  'account',
+  'catalogue',
+  'orders',
+  'invoices',
+  'invoicePdf',
+  'cart',
+  'cartMutation',
+  'invoiceImport',
+  'promotions',
+  'dispatchOffer',
+  'orderSource',
+  'prestashopDocuments',
+  'prestashopCatalogue',
+  'indexPath',
+  'categoryPaths',
+  'queryParameters',
+  'catalogueCursor',
+  'invoiceId',
+  'responses',
+  'htmlJson',
+  'htmlDom',
+  'renderedNetwork',
+  'cartVariants',
+  'cartWrites',
+  'prestashopCart',
+  'checkout',
+  'recipe',
+  'catalogueFirst',
+  'catalogueNext',
+  'writes',
+  'promotionChecks',
+  'dispatchOffers',
+  'portalPreview'
+])
+
+function manifestIssues(
+  issues: readonly { path: PropertyKey[]; code: string; message: string }[]
+): ConnectorManifestIssue[] {
+  return issues.slice(0, 16).map((issue) => ({
+    path: issue.path
+      .slice(0, 8)
+      .map((part) =>
+        typeof part === 'number'
+          ? part
+          : typeof part === 'string' && diagnosticFields.has(part)
+            ? part
+            : '*'
+      ),
+    code: issue.code,
+    message:
+      issue.code === 'custom'
+        ? issue.message.slice(0, 240)
+        : 'Cette valeur doit respecter le schéma du contrat.'
+  }))
+}
+
 export function matchesCompletedConnectorRequest(
   source: ConnectorRequest | null,
   request: ConnectorRequest
@@ -28,18 +99,19 @@ export function matchesCompletedConnectorRequest(
 
 export function parseConnectorCandidateManifest(
   blob: string | null,
-  request: ConnectorRequest
+  request: ConnectorRequest,
+  reportIssues?: ManifestIssueReporter
 ): PegolottiConnectorManifest | PegolottiConnectorRejection {
   if (blob === null) {
     return 'manifest-missing'
   }
   try {
     const parsed = pegolottiConnectorManifestSchema.safeParse(JSON.parse(blob))
-    if (
-      parsed.success &&
-      parsed.data.name === request.name &&
-      parsed.data.origin === request.origin
-    ) {
+    if (!parsed.success) {
+      reportIssues?.(manifestIssues(parsed.error.issues))
+      return 'manifest-invalid'
+    }
+    if (parsed.data.name === request.name && parsed.data.origin === request.origin) {
       if (request.requiresPortalPreview && !parsed.data.portalPreview) {
         return 'portal-preview-missing'
       }
@@ -48,7 +120,19 @@ export function parseConnectorCandidateManifest(
       }
       return parsed.data
     }
+    reportIssues?.(
+      (['name', 'origin'] as const)
+        .filter((field) => parsed.data[field] !== request[field])
+        .map((field) => ({
+          path: [field],
+          code: 'task-identity-mismatch',
+          message: 'Cette identité doit correspondre à la demande de connecteur.'
+        }))
+    )
   } catch {
+    reportIssues?.([
+      { path: [], code: 'invalid-json', message: 'Le manifeste doit être un document JSON valide.' }
+    ])
     // An invalid blob is a failed delivery, including files that are not plain JSON.
   }
   return 'manifest-invalid'
@@ -57,9 +141,10 @@ export function parseConnectorCandidateManifest(
 export async function inspectConnectorCandidateManifest(
   blob: string | null,
   request: ConnectorRequest,
-  store: AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
+  store: AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>,
+  reportIssues?: ManifestIssueReporter
 ): Promise<PegolottiConnectorManifest | PegolottiConnectorRejection> {
-  const result = parseConnectorCandidateManifest(blob, request)
+  const result = parseConnectorCandidateManifest(blob, request, reportIssues)
   if (!request.repair || typeof result === 'string') {
     return result
   }

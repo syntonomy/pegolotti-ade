@@ -115,6 +115,13 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     validateConnectorRenderedNetwork(manifest, context)
     validateConnectorDocumentImport(manifest, context)
     validateConnectorResponseProjections(manifest, context)
+    if (manifest.recipe && !manifest.prestashopDocuments && manifest.recipe.account === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['recipe', 'account'],
+        message: 'La recette doit inclure une réponse du portail pour le compte.'
+      })
+    }
     if (validateConnectorReadOnlyManifest(manifest, context)) {
       return
     }

@@ -1,0 +1,127 @@
+import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
+import { redactString } from '../../shared/observability/redactor'
+import type { PegolottiConnectorRequestsOverview } from '../../shared/pegolotti-connector-requests'
+import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
+import type { AgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store'
+import type { DispatchContextRow } from '../runtime/orchestration/db/orchestration-records'
+import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/runs/run-coordinator-orca-session'
+import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { resolveStructuredWorkerForDispatch } from '../runtime/rpc/methods/orchestration/structured-workers/orchestration-structured-worker-lifecycle'
+import { workerResultSummary } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
+import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
+import {
+  maintenanceWorkspaceKind,
+  type PegolottiMaintenanceCoordinator
+} from './maintenance-coordinator'
+
+export async function readPegolottiConnectorRequests({
+  runtime,
+  profileId,
+  coordinators,
+  records,
+  readReceipt,
+  assertCurrent
+}: {
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
+  profileId: string
+  coordinators: readonly PegolottiMaintenanceCoordinator[]
+  records: Pick<AgentSessionRecordStore, 'getRecord'>
+  readReceipt: (
+    dispatchId: string
+  ) => PegolottiConnectorReceipt | null | Promise<PegolottiConnectorReceipt | null>
+  assertCurrent: () => void
+}): Promise<PegolottiConnectorRequestsOverview> {
+  assertCurrent()
+  const db = runtime.getOrchestrationDb()
+  const owned = coordinators.filter((coordinator) => {
+    const record = records.getRecord(coordinator.sessionId)
+    const run = db.getRun(coordinator.runId)
+    return (
+      record?.provider === 'codex' &&
+      isNativeLocalLocation(record.location) &&
+      record.location.workspaceId === coordinator.workspaceId &&
+      record.location.workspaceKind === maintenanceWorkspaceKind(coordinator) &&
+      run &&
+      currentRunCoordinatorOrcaSessionId(run) === coordinator.sessionId
+    )
+  })
+  const tasks = owned
+    .flatMap((coordinator) =>
+      db.listTasks({ runId: coordinator.runId }).flatMap((task) => {
+        const request = readPegolottiConnectorTaskRequest(runtime, task.id)
+        return request && !request.repair && request.runId === coordinator.runId
+          ? [{ task, coordinator }]
+          : []
+      })
+    )
+    .toSorted((left, right) => right.task.created_at.localeCompare(left.task.created_at))
+  const unique = [...new Map(tasks.map((entry) => [entry.task.id, entry])).values()]
+  const requests = await Promise.all(
+    unique.slice(0, 500).map(async ({ task, coordinator }) => {
+      const attempted = db.getDispatchContext(task.id)
+      const belongs = (dispatch: DispatchContextRow | undefined): dispatch is DispatchContextRow =>
+        Boolean(
+          dispatch &&
+          dispatch.run_id === coordinator.runId &&
+          dispatch.task_id === task.id &&
+          dispatch.creator_orca_session_id === coordinator.sessionId
+        )
+      const receipt = belongs(attempted) ? await readReceipt(attempted.id) : null
+      assertCurrent()
+      const currentTask = db.getTask(task.id, coordinator.runId)
+      const request = readPegolottiConnectorTaskRequest(runtime, task.id)
+      if (!currentTask || !request || request.repair || request.runId !== coordinator.runId) {
+        return []
+      }
+      const latest = db.getDispatchContext(task.id)
+      const dispatch = belongs(latest) ? latest : undefined
+      const currentReceipt = dispatch?.id === attempted?.id ? receipt : null
+      const structured = dispatch ? resolveStructuredWorkerForDispatch(db, dispatch.id) : null
+      const sessionId = structured?.sessionId ?? dispatch?.assignee_orca_session_id
+      const record = sessionId ? records.getRecord(sessionId) : null
+      const workspaceId = structured?.worktreeId ?? coordinator.workspaceId
+      const conversation =
+        record?.provider === 'codex' &&
+        isNativeLocalLocation(record.location) &&
+        record.location.workspaceId === workspaceId &&
+        record.location.workspaceKind === maintenanceWorkspaceKind(coordinator)
+          ? { sessionId: record.sessionId, worktreeId: workspaceId }
+          : undefined
+      const observedAt = Date.parse(
+        exposeUtcTimestamp(
+          dispatch?.completed_at ??
+            dispatch?.dispatched_at ??
+            currentTask.completed_at ??
+            currentTask.created_at
+        ) ?? ''
+      )
+      const failed = currentTask.status === 'failed' || currentTask.status === 'blocked'
+      const summary = failed && currentTask.result ? workerResultSummary(currentTask.result) : null
+      const failure =
+        currentReceipt?.status === 'rejected'
+          ? currentReceipt.reason
+          : failed
+            ? summary
+              ? redactString(summary).slice(0, 1000)
+              : 'worker-failed'
+            : undefined
+      return [
+        {
+          card: {
+            kind: 'connector-request' as const,
+            profileId,
+            name: request.name,
+            agent: dispatch?.status === 'dispatched' ? ('started' as const) : ('waiting' as const),
+            task: { runId: request.runId, taskId: request.taskId, status: request.status }
+          },
+          ...(Number.isFinite(observedAt) && { observedAt }),
+          ...(conversation && { conversation }),
+          ...(failure && { failure })
+        }
+      ]
+    })
+  )
+  assertCurrent()
+  return { profileId, requests: requests.flat(), ...(unique.length > 500 && { truncated: true }) }
+}

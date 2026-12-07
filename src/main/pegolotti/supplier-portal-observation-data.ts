@@ -6,7 +6,10 @@ import { describeConnectorPortalStructure } from './connector-portal-structure'
 
 const privateKey =
   /password|passwd|secret|token|cookie|authorization|authentication|credential|csrf|nonce|session|otp|verificationcode|authcode|clientkey|apikey|accesskey|privatekey|signingkey/i
-export function supplierObservationResourceUrl(value: string): URL | null {
+export function supplierObservationResourceUrl(
+  value: string,
+  observedReadPath?: (url: URL) => boolean
+): URL | null {
   const url = URL.parse(value)
   if (
     url?.protocol !== 'https:' ||
@@ -14,7 +17,7 @@ export function supplierObservationResourceUrl(value: string): URL | null {
     url.password ||
     url.hash ||
     url.href.length > 8192 ||
-    !isConnectorReadPath(url.pathname) ||
+    (!isConnectorReadPath(url.pathname) && !observedReadPath?.(url)) ||
     /(?:^|\/)(?:oauth2?|auth|token|userinfo|session)(?:\/|$)/i.test(url.pathname) ||
     url.searchParams.size > 40
   ) {
@@ -29,6 +32,17 @@ export function supplierObservationResourceUrl(value: string): URL | null {
     }
   }
   return url
+}
+
+export function supplierObservationReadUrl(
+  readUrl: (value: string) => URL | null,
+  observedReadPath?: (url: URL) => boolean
+) {
+  return (value: string) =>
+    supplierObservationResourceUrl(
+      value,
+      (url) => observedReadPath?.(url) === true && readUrl(url.href) !== null
+    )
 }
 
 export function supplierObservationAddress(url: URL) {

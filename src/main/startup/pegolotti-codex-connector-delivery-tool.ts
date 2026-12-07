@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { translateMain } from '../i18n/main-i18n'
 import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
-import { inspectConnectorCandidateManifest } from '../pegolotti/connector-candidate-manifest'
+import {
+  inspectConnectorCandidateManifest,
+  type ConnectorManifestIssue
+} from '../pegolotti/connector-candidate-manifest'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
@@ -60,13 +63,20 @@ export function pegolottiCodexConnectorDeliveryTool(
           }
         }
         const store = pegolottiConnectorStoreForProfile(scope.profileId)
+        let issues: ConnectorManifestIssue[] | undefined
         const manifest = await inspectConnectorCandidateManifest(
           parsed.data.manifeste,
           scope.request,
-          store
+          store,
+          (details) => {
+            issues = details
+          }
         )
         if (typeof manifest === 'string') {
-          return { success: false, text: JSON.stringify({ code: manifest }) }
+          return {
+            success: false,
+            text: JSON.stringify({ code: manifest, ...(issues && { issues }) })
+          }
         }
         try {
           await runPegolottiConnectorRecipe(manifest)

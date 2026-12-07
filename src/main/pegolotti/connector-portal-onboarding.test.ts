@@ -9,6 +9,7 @@ import {
   hasConnectedConnectorPortal,
   openConnectorPortal,
   inspectConnectorPublicPortal,
+  observeConnectorRenderedPortal,
   prepareConnectorPortal,
   readConnectorDocumentDiagnosisPortal,
   readConnectorPortalEvidence,
@@ -115,6 +116,10 @@ function mockPortal(initial: Response) {
     return {
       read,
       postReadForm,
+      observeRenderedPage: async (target: { kind: string; url?: string }) => ({
+        url: target.url,
+        links: []
+      }),
       confirmLoginDestination: async () => {},
       async openLogin(_onReturn: () => void, observe?: (attached: BrowserWindow) => void) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer reads only the fixture's webContents and implemented window lifecycle.
@@ -341,6 +346,28 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   expect(observed.catalogueProtocol).toBe('prestashop')
   expect(observed.links.map(({ path }) => path)).toEqual(['/compte', '/10-commander'])
   expect(JSON.stringify(observed)).not.toMatch(/private|331/)
+  await expect(
+    observeConnectorRenderedPortal(
+      input.profileId,
+      input.taskId,
+      'native-category',
+      { kind: 'open', url: `${origin}/10-commander` },
+      new AbortController().signal,
+      () => true
+    )
+  ).resolves.toMatchObject({ url: `${origin}/10-commander` })
+  for (const path of ['/11-commander', '/12-supprimer', '/13-catalogue', '/cart/checkout']) {
+    await expect(
+      observeConnectorRenderedPortal(
+        input.profileId,
+        input.taskId,
+        'native-category',
+        { kind: 'open', url: `${origin}${path}` },
+        new AbortController().signal,
+        () => true
+      )
+    ).rejects.toBeInstanceOf(ConnectorPortalAgentActionError)
+  }
   await expect(discovery.readEvidence('/10-commander?page=2', () => true)).rejects.toThrow()
   const category = await discovery.readEvidence('/10-commander', () => true)
   expect(category.links.map(({ path }) => path)).toContain('/10-commander?page=2')

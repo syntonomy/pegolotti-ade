@@ -33,7 +33,7 @@ import type {
   SupplierPortalRenderedRequest
 } from '../../shared/supplier-portal-rendered-observation'
 import { SupplierPortalRenderedObserver } from './supplier-portal-rendered-observation'
-import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
+import { supplierObservationReadUrl } from './supplier-portal-observation-data'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
@@ -171,26 +171,29 @@ export class SupplierPortalSession {
 
   observeRenderedPage(
     request: SupplierPortalRenderedRequest,
-    context: SupplierPortalObservationContext
+    context: SupplierPortalObservationContext,
+    observedReadPath?: (url: URL) => boolean
   ) {
     this.extension.requireNativePage()
+    const readUrl = supplierObservationReadUrl(this.policy.readUrl, observedReadPath)
     this.rendered ??= new SupplierPortalRenderedObserver(
       this.profileId,
       this.lifetime.signal,
       (value, observed) =>
         this.mayNavigate(value) &&
-        Boolean(supplierObservationResourceUrl(value)) &&
+        readUrl(value) !== null &&
         (observed || this.policy.readUrl(value) !== null),
       (url, signal, beforeOpen) =>
         this.openReadOnlyPage(
           url,
           (value) =>
-            Boolean(supplierObservationResourceUrl(value.href)) ||
+            readUrl(value.href) !== null ||
             /\.(?:m?js|css|woff2?|png|jpg|svg)$/i.test(value.pathname),
           signal,
           { enableScripts: true },
           beforeOpen
-        )
+        ),
+      readUrl
     )
     return this.rendered.observe(request, context)
   }

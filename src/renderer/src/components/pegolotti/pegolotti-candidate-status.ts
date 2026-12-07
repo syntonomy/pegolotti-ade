@@ -1,3 +1,4 @@
+import type { PegolottiConnectorRequestResult } from '../../../../shared/pegolotti-connector-checklist'
 import type {
   PegolottiConnectorRejection,
   PegolottiMaintenanceDeliveryStage,
@@ -15,6 +16,10 @@ const rejectionMessages: Record<PegolottiConnectorRejection, string> = {
   'replacement-stale': 'Le connecteur actif a changé pendant cette réparation.',
   'repair-contract-changed':
     'La réparation proposée change la connexion ou les capacités du connecteur.'
+}
+
+export function pegolottiConnectorRejectionMessage(reason: string): string | undefined {
+  return Object.entries(rejectionMessages).find(([code]) => code === reason)?.[1]
 }
 
 const deliveryMessages: Record<PegolottiMaintenanceDeliveryStage, string> = {
@@ -104,4 +109,18 @@ export function pegolottiCandidateStatus(
     case 'failed':
       return 'La livraison a échoué au contrôle.'
   }
+}
+
+export function pegolottiConnectorRequestStatus(
+  result: Extract<PegolottiConnectorRequestResult, { task: unknown }>
+): string {
+  if (result.task.status === 'failed' || result.task.status === 'blocked') {
+    return 'La tâche a été enregistrée. L’agent n’a pas pu terminer cette tentative.'
+  }
+  if (result.task.status === 'completed') {
+    return 'L’agent a remis sa livraison.'
+  }
+  return result.agent === 'started'
+    ? 'La tâche a été enregistrée et l’Agent Connecteurs a démarré.'
+    : 'La demande est enregistrée.'
 }

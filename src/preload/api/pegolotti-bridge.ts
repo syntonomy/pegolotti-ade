@@ -68,6 +68,7 @@ export const pegolottiApi: PegolottiApi = {
   logs: (filters) => ipcRenderer.invoke('pegolotti:logs', filters),
   maintenanceSettings: () => ipcRenderer.invoke('pegolotti:maintenanceSettings'),
   requestConnector: (input) => ipcRenderer.invoke('pegolotti:requestConnector', input),
+  connectorRequests: () => ipcRenderer.invoke('pegolotti:connectorRequests'),
   orchestratedWork: () => ipcRenderer.invoke(PEGOLOTTI_ORCHESTRATED_WORK_CHANNEL),
   connectorLifecycle: (input) => ipcRenderer.invoke('pegolotti:connectorLifecycle', input),
   archiveConnector: (input) => ipcRenderer.invoke('pegolotti:archiveConnector', input),

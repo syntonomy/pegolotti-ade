@@ -100,7 +100,7 @@ export async function observeConnectorRenderedPortal(
       url.search ||
       url.hash ||
       !entry.paths.has(url.pathname) ||
-      !isConnectorReadPath(url.pathname) ||
+      (!isConnectorReadPath(url.pathname) && !entry.prestaBrowsePaths.has(url.pathname)) ||
       entry.blockedPaths.has(url.pathname.toLowerCase())
     ) {
       throw new ConnectorPortalAgentActionError(
@@ -108,12 +108,11 @@ export async function observeConnectorRenderedPortal(
       )
     }
   }
-  const observed = await entry.session.observeRenderedPage(request, {
-    profileId,
-    scope,
-    signal,
-    isCurrent: owns
-  })
+  const observed = await entry.session.observeRenderedPage(
+    request,
+    { profileId, scope, signal, isCurrent: owns },
+    (url) => entry.prestaBrowsePaths.has(url.pathname + url.search)
+  )
   if (!owns()) {
     throw new ConnectorPortalAgentActionError('La demande de connecteur a changé.')
   }

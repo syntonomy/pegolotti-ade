@@ -8,7 +8,7 @@ const write = z.discriminatedUnion('encoding', [
 ])
 
 export const pegolottiConnectorRecipeSamplesSchema = z.strictObject({
-  account: json,
+  account: json.optional(),
   catalogueFirst: json,
   catalogueNext: json.optional(),
   invoices: json.optional(),

@@ -35,7 +35,8 @@ export class SupplierPortalRenderedObserver {
     private readonly profileId: string,
     private readonly lifetime: AbortSignal,
     private readonly allowed: (url: string, observed: boolean) => boolean,
-    private readonly open: OpenPage
+    private readonly open: OpenPage,
+    private readonly readUrl: (value: string) => URL | null = supplierObservationResourceUrl
   ) {}
 
   close(): void {
@@ -91,7 +92,7 @@ export class SupplierPortalRenderedObserver {
     if (this.busy) {
       throw new Error('supplier_observation_busy')
     }
-    const url = supplierObservationResourceUrl(this.destination(request, context.scope))
+    const url = this.readUrl(this.destination(request, context.scope))
     if (!url || !this.allowed(url.href, request.kind !== 'open')) {
       throw new Error('supplier_observation_address_refused')
     }
@@ -105,7 +106,8 @@ export class SupplierPortalRenderedObserver {
         capture = await observeSupplierPortalNetwork(
           contents,
           (value) => this.allowed(value, true),
-          current
+          current,
+          this.readUrl
         )
         return () => capture?.close()
       })
@@ -113,7 +115,7 @@ export class SupplierPortalRenderedObserver {
       const network = await capture!.settle(signal)
       const document = await readSupplierRenderedDocument(page.contents)
       current()
-      const actual = supplierObservationResourceUrl(page.contents.getURL())
+      const actual = this.readUrl(page.contents.getURL())
       if (!actual || actual.href !== url.href) {
         throw new Error('supplier_observation_document_changed')
       }
@@ -152,7 +154,7 @@ export class SupplierPortalRenderedObserver {
       }
       const remember = (value: string, search?: string) => {
         const target = URL.parse(value, actual)
-        const safe = target && supplierObservationResourceUrl(target.href)
+        const safe = target && this.readUrl(target.href)
         if (!safe || !this.allowed(safe.href, true) || this.references.size >= 100) {
           return null
         }
