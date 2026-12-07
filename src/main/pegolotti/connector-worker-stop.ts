@@ -26,15 +26,16 @@ export async function stopPegolottiConnectorWorker(
     import('../runtime/rpc/methods/orchestration/worker/worker-stop')
   ])
   assertCurrent()
+  const attemptId = randomUUID()
   const response = await new RpcDispatcher({
     runtime,
     methods: ORCHESTRATION_WORKER_STOP_METHODS
   }).dispatch(
     {
-      id: randomUUID(),
+      id: attemptId,
       authToken: '',
       method: 'orchestration.workerStop',
-      orchestrationRequestId: `pegolotti-connector-worker-stop-${dispatchId}`,
+      orchestrationRequestId: `pegolotti-connector-worker-stop-${dispatchId}-${attemptId}`,
       orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
       orchestrationCompatibilityEvidence: { agentSessionId: caller.sessionId },
       params: { dispatch: dispatchId }
