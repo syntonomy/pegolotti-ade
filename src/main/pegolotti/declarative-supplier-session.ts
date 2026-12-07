@@ -5,6 +5,8 @@ import { declarativeSupplierReference } from './declarative-supplier-payloads'
 import { readSupplierRenderedNetwork } from './supplier-portal-rendered-network'
 import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
 import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
+import { readPrestaShopReadOnlyCatalogue } from './prestashop-catalogue-traversal'
+import { SupplierPortalContractError } from './supplier-failure-log'
 import { prestaShopDocumentLink, prestaShopHistoryPage } from './prestashop-document-routes'
 import {
   prestaShopCartReadUrl,
@@ -28,7 +30,8 @@ import {
 
 function declarativePortalPolicy(
   id: PegolottiLiveSupplierId,
-  manifest: PegolottiDeclarativeSupplierManifest
+  manifest: PegolottiDeclarativeSupplierManifest,
+  observedCataloguePaths: ReadonlySet<string>
 ): SupplierPortalPolicy {
   const { origin, name, loginPath, routes } = manifest
   if (manifest.mode === 'catalogue-read-only') {
@@ -41,11 +44,17 @@ function declarativePortalPolicy(
       jsonPostPaths: [],
       readUrl(value) {
         const url = sameSupplierOrigin(value, origin)
+        const path = url?.pathname
+        const native = manifest.prestashopAccount && manifest.prestashopCatalogue
         return url &&
           !url.search &&
           !url.hash &&
-          isConnectorReadPath(url.pathname) &&
-          [routes.account, routes.catalogue].includes(url.pathname)
+          (native
+            ? ((path === routes.account || path === native.indexPath) &&
+                isConnectorReadPath(path)) ||
+              (path === routes.catalogue && observedCataloguePaths.has(path))
+            : isConnectorReadPath(url.pathname) &&
+              [routes.account, routes.catalogue].includes(url.pathname))
           ? url
           : null
       }
@@ -141,13 +150,31 @@ function declarativePortalPolicy(
 }
 
 export class DeclarativeSupplierSession extends SupplierPortalSession {
+  private readonly observedCataloguePaths: Set<string>
   constructor(
     profileId: string,
     id: PegolottiLiveSupplierId,
     private readonly manifest: PegolottiDeclarativeSupplierManifest,
     options?: { passive?: true }
   ) {
-    super(profileId, declarativePortalPolicy(id, manifest), options)
+    const observedCataloguePaths = new Set<string>()
+    super(profileId, declarativePortalPolicy(id, manifest, observedCataloguePaths), options)
+    this.observedCataloguePaths = observedCataloguePaths
+  }
+
+  async readPrestaShopCatalogue(accountKey: string) {
+    this.observedCataloguePaths.clear()
+    try {
+      return await readPrestaShopReadOnlyCatalogue(this, this.manifest, accountKey, (path) => {
+        this.lifetime.signal.throwIfAborted()
+        if (path !== this.manifest.routes.catalogue) {
+          throw new SupplierPortalContractError('Cette catégorie ne fait pas partie du contrat.')
+        }
+        this.observedCataloguePaths.add(path)
+      })
+    } finally {
+      this.observedCataloguePaths.clear()
+    }
   }
 
   readRenderedNetwork<T>(
@@ -236,5 +263,6 @@ export type DeclarativeSupplierTransport = Pick<
       | 'openCheckout'
       | 'confirmLoginDestination'
       | 'readRenderedNetwork'
+      | 'readPrestaShopCatalogue'
     >
   >

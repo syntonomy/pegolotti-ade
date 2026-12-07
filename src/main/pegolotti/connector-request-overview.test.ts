@@ -95,10 +95,12 @@ it('keeps failed and undispatched requests visible with the last historical chat
         { sessionId, runId: run.id, workspaceId: 'folder:connectors', connectorMode: 'native' }
       ],
       records: { getRecord: (id) => records.get(id) ?? null },
-      readReceipt: async (id) => ({
-        status: 'rejected',
-        reason: id === 'ctx_222222222222' ? 'manifest-invalid' : 'recipe-failed'
-      }),
+      readReceipt: async (id) =>
+        id === 'ctx_222222222222'
+          ? { status: 'rejected', reason: 'manifest-invalid' }
+          : id === 'ctx_111111111111'
+            ? { status: 'rejected', reason: 'recipe-failed' }
+            : null,
       assertCurrent: () => {}
     })
     expect(result.requests.map(({ card }) => card.name).sort()).toEqual(['Desserts', 'Primeur'])

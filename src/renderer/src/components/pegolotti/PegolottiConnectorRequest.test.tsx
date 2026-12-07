@@ -101,3 +101,33 @@ it('keeps the original request pending until the person permits the provider and
     expect(started).toEqual({ name: 'Marché de test', portal: 'https://supplier.example/account' })
   )
 })
+
+it('closes a newly created request and opens an empty form for the next supplier', async () => {
+  useAppStore.setState({
+    activeOrcaProfileId: 'restaurant',
+    orcaProfileSwitching: false,
+    settings: createGlobalSettingsFixture()
+  })
+  render(
+    <PegolottiConnectorRequest
+      onCreated={() => {}}
+      request={async () => ({
+        task: { runId: 'run_connector', taskId: 'task_123456789abc', status: 'ready' },
+        agent: 'waiting'
+      })}
+    />
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Demander un fournisseur' }))
+  fireEvent.change(screen.getByLabelText('Nom du fournisseur'), {
+    target: { value: 'Marché de test' }
+  })
+  fireEvent.change(screen.getByLabelText('Adresse du portail officiel'), {
+    target: { value: 'https://supplier.example/account' }
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Créer la tâche' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Demander un fournisseur' }))
+  expect(screen.getByLabelText('Nom du fournisseur')).toHaveProperty('value', '')
+  expect(screen.getByLabelText('Adresse du portail officiel')).toHaveProperty('value', '')
+  expect(screen.getByRole('button', { name: 'Créer la tâche' })).not.toBeNull()
+})

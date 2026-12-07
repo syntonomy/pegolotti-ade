@@ -1,51 +1,177 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { z } from 'zod'
+import type { PegolottiConnectorRequestTarget } from '../../shared/pegolotti-connector-requests'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
 import { readPegolottiConnectorRequests } from '../pegolotti/connector-request-overview'
+import {
+  cancelPegolottiConnectorRequest,
+  requireConnectorRequestTarget,
+  retryPegolottiConnectorRequest
+} from '../pegolotti/connector-request-lifecycle'
+import { readConnectorPortalStatus } from '../pegolotti/connector-portal-onboarding'
+import { stopPegolottiConnectorWorker } from '../pegolotti/connector-worker-stop'
+import { startPegolottiMaintenanceWorker } from '../pegolotti/incident-orchestration'
+import { easyCmdActivationKey } from '../pegolotti/connector-easycmd-activation'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
-import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
+import {
+  pegolottiConnectorDirectoryForProfile,
+  pegolottiConnectorStoreForProfile,
+  refreshPegolottiConnectorActivation
+} from './pegolotti-connector-activation'
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
+import { openPegolottiConnectorPortal } from './pegolotti-connector-request-ipc'
+import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 import { requirePegolottiActiveProfile } from './pegolotti-main-window'
+
+const targetSchema = z.strictObject({
+  profileId: z.string().min(1).max(128),
+  runId: z.string().min(1).max(128),
+  taskId: z.string().regex(/^task_[a-f0-9]{12}$/),
+  dispatchId: z
+    .string()
+    .regex(/^ctx_[a-f0-9]{12}$/)
+    .nullable()
+})
+const pending = new WeakMap<OrcaRuntimeService, Set<string>>()
 
 export function registerPegolottiConnectorRequestsIpc(
   requireMainWindow: (event: IpcMainInvokeEvent) => void,
   getLogs: () => PegolottiLogStore
 ): void {
-  ipcMain.handle('pegolotti:connectorRequests', async (event) => {
+  async function context(event: IpcMainInvokeEvent) {
     requireMainWindow(event)
     const profileId = requirePegolottiActiveProfile()
-    const { runtime, activeOrcaProfile: profile } = state
-    const assertCurrent = () => {
+    const { runtime, activeOrcaProfile: profile, store: profileStore } = state
+    const assertProfile = () => {
       requireMainWindow(event)
-      if (!runtime || state.runtime !== runtime || state.activeOrcaProfile !== profile) {
+      if (
+        !runtime ||
+        state.runtime !== runtime ||
+        state.activeOrcaProfile !== profile ||
+        state.store !== profileStore
+      ) {
         throw new Error('Le profil a changé pendant la lecture des demandes.')
       }
     }
-    assertCurrent()
-    if (!runtime) {
+    assertProfile()
+    if (!runtime || !profileStore?.isPegolottiDesktopProfile()) {
       throw new Error('Le profil Pegolotti est en cours de démarrage.')
     }
     await runtime.ensureStructuredAgentSessionHost()
-    assertCurrent()
+    assertProfile()
     const records = getStructuredAgentSessionHost()?.deps.store
     const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, getLogs())
-    assertCurrent()
+    assertProfile()
     if (!snapshot || !records) {
       throw new Error('Le suivi des demandes de connecteurs est indisponible.')
     }
-    const store = pegolottiConnectorStoreForProfile(profileId)
-    return readPegolottiConnectorRequests({
+    const assertCurrent = () => {
+      assertProfile()
+      if (!snapshot.isCurrent() || getStructuredAgentSessionHost()?.deps.store !== records) {
+        throw new Error('La coordination des demandes de connecteurs a changé.')
+      }
+    }
+    return {
       runtime,
       profileId,
-      coordinators: snapshot.coordinators,
+      profileStore,
       records,
-      readReceipt: (dispatchId) => store.read(dispatchId),
-      assertCurrent: () => {
-        assertCurrent()
-        if (!snapshot.isCurrent() || getStructuredAgentSessionHost()?.deps.store !== records) {
-          throw new Error('La coordination des demandes de connecteurs a changé.')
-        }
-      }
+      snapshot,
+      assertCurrent,
+      store: pegolottiConnectorStoreForProfile(profileId)
+    }
+  }
+  async function overview(current: Awaited<ReturnType<typeof context>>) {
+    const result = await readPegolottiConnectorRequests({
+      ...current,
+      coordinators: current.snapshot.coordinators,
+      readReceipt: (dispatchId) => current.store.read(dispatchId)
     })
-  })
+    current.assertCurrent()
+    return {
+      ...result,
+      requests: result.requests.map((request) => ({
+        ...request,
+        portalStatus: readConnectorPortalStatus(current.profileId, request.card.task.taskId)
+      }))
+    }
+  }
+  ipcMain.handle('pegolotti:connectorRequests', async (event) => overview(await context(event)))
+  async function change(event: IpcMainInvokeEvent, input: unknown, action: 'cancel' | 'retry') {
+    const target: PegolottiConnectorRequestTarget = targetSchema.parse(input)
+    const current = await context(event)
+    const { runtime, profileId, snapshot, assertCurrent } = current
+    const coordinator = snapshot.coordinators.find((entry) => entry.runId === target.runId)
+    if (target.profileId !== profileId || !coordinator) {
+      throw new Error('Cette demande appartient à un autre profil.')
+    }
+    const busy = pending.get(runtime) ?? new Set<string>()
+    if (busy.has(target.taskId)) {
+      throw new Error('Cette demande est déjà en cours de modification.')
+    }
+    pending.set(runtime, busy)
+    busy.add(target.taskId)
+    try {
+      const base = { runtime, profileId, coordinator, target, receipt: null, assertCurrent }
+      requireConnectorRequestTarget(base)
+      const receipt =
+        (target.dispatchId ? await current.store.read(target.dispatchId) : null) ??
+        (await current.store.read(easyCmdActivationKey(target.taskId)))
+      const mutation = { ...base, receipt }
+      requireConnectorRequestTarget(mutation)
+      if (action === 'cancel') {
+        await cancelPegolottiConnectorRequest({
+          ...mutation,
+          stop: (dispatchId, guard) =>
+            stopPegolottiConnectorWorker(runtime, coordinator, dispatchId, guard)
+        })
+      } else {
+        const sharing = await readPegolottiConnectorSharingRequirement(
+          runtime,
+          profileId,
+          pegolottiConnectorDirectoryForProfile(profileId),
+          () => current.profileStore.getSettings(),
+          () => {
+            requireConnectorRequestTarget(mutation)
+          },
+          coordinator
+        )
+        if (sharing) {
+          throw new Error(
+            'Configure le compte IA et son partage dans Connexions avant de relancer.'
+          )
+        }
+        await retryPegolottiConnectorRequest({
+          ...mutation,
+          prepare: () =>
+            openPegolottiConnectorPortal(runtime, profileId, getLogs, target.taskId, true),
+          start: async (task, previous, guard) => {
+            await startPegolottiMaintenanceWorker(
+              runtime,
+              coordinator,
+              task,
+              app.getVersion(),
+              guard,
+              previous
+            )
+          }
+        })
+      }
+      assertCurrent()
+      refreshPegolottiConnectorActivation()
+      publishPegolottiLogs(profileId)
+      return await overview(current)
+    } finally {
+      busy.delete(target.taskId)
+    }
+  }
+  ipcMain.handle('pegolotti:cancelConnectorRequest', (event, input: unknown) =>
+    change(event, input, 'cancel')
+  )
+  ipcMain.handle('pegolotti:retryConnectorRequest', (event, input: unknown) =>
+    change(event, input, 'retry')
+  )
 }

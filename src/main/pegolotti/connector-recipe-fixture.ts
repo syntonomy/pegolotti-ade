@@ -14,6 +14,7 @@ import type { DeclarativeSupplierTransport } from './declarative-supplier-adapte
 import { prestaShopCartRecipe } from './connector-prestashop-cart-recipe'
 import { withPrestaShopCartProductId } from './prestashop-cart'
 import { connectorRecipeRenderedReader } from './connector-recipe-rendered-reader'
+import { readPrestaShopReadOnlyCatalogue } from './prestashop-catalogue-traversal'
 
 export function connectorRecipeFixture(
   manifest: Extract<PegolottiConnectorManifest, { version: 1 }>
@@ -86,7 +87,7 @@ export function connectorRecipeFixture(
         (category, index) => `<a href="${category}">Catégorie ${index + 1}</a>`
       )
       const response = new Response(
-        `<body id="index"><nav id="top-menu">${links.join('')}</nav><script>var prestashop = {};</script></body>`,
+        `<body id="index"><nav id="top-menu">${links.join('')}</nav><script>var prestashop = ${manifest.prestashopAccount ? '{"customer":{"is_logged":true,"email":"recipe@merchant.invalid"}}' : '{}'};</script></body>`,
         { headers: { 'content-type': 'text/html' } }
       )
       Object.defineProperty(response, 'url', { value: new URL(path, manifest.origin).href })
@@ -99,7 +100,7 @@ export function connectorRecipeFixture(
       Object.defineProperty(response, 'url', { value: new URL(path, manifest.origin).href })
       return response
     }
-    if (manifest.prestashopDocuments) {
+    if (manifest.prestashopDocuments || manifest.prestashopAccount) {
       const document =
         path === routes.account
           ? '<body id="my-account"><main id="content"></main></body>'
@@ -249,6 +250,8 @@ export function connectorRecipeFixture(
   }
 
   const transport: DeclarativeSupplierTransport = {
+    readPrestaShopCatalogue: (accountKey) =>
+      readPrestaShopReadOnlyCatalogue(transport, manifest, accountKey, () => {}),
     readRenderedNetwork: connectorRecipeRenderedReader(manifest, (path) =>
       serve(parsePath(path), true)
     ),
@@ -283,7 +286,7 @@ export function connectorRecipeFixture(
         (readOnly || reads.has(catalogueNext)) &&
         (!prestashopCatalogue ||
           (reads.has(prestashopCatalogue.indexPath) &&
-            prestashopCatalogue.categoryPaths.every((path) => reads.has(path)))) &&
+            (readOnly || prestashopCatalogue.categoryPaths.every((path) => reads.has(path))))) &&
         (!routes.invoices || reads.has(routes.invoices)) &&
         (!invoicePdf || reads.has(invoicePdf)) &&
         quotePaths.every((path) => reads.has(path)) &&

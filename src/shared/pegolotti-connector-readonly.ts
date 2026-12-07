@@ -5,6 +5,7 @@ import type { PegolottiConnectorRecipeSamples } from './pegolotti-connector-reci
 type Manifest = {
   mode?: 'catalogue-read-only'
   catalogueCoverage?: 'partial'
+  loginPath: string
   routes: {
     account: string
     catalogue: string
@@ -26,7 +27,8 @@ type Manifest = {
   cartVariants?: unknown
   cartWrites?: unknown
   prestashopDocuments?: true
-  prestashopCatalogue?: unknown
+  prestashopAccount?: true
+  prestashopCatalogue?: { indexPath: string; categoryPaths: string[] }
   prestashopCart?: true
 }
 
@@ -102,6 +104,12 @@ export function validateConnectorReadOnlyManifest(
     context.addIssue({ code: 'custom', path, message })
   }
   if (manifest.mode !== 'catalogue-read-only') {
+    if (manifest.prestashopAccount) {
+      issue(
+        ['prestashopAccount'],
+        'Cette lecture native du compte demande le catalogue en lecture seule.'
+      )
+    }
     for (const role of ['orders', 'cart', 'cartMutation'] as const) {
       if (manifest.routes[role] === undefined) {
         issue(['routes', role], 'Le connecteur complet demande cette route du portail.')
@@ -124,6 +132,40 @@ export function validateConnectorReadOnlyManifest(
   if (manifest.checkout?.state !== 'unavailable') {
     issue(['checkout'], 'Ce mode ne propose aucune commande depuis le portail.')
   }
+  if (manifest.prestashopAccount) {
+    const catalogue = manifest.prestashopCatalogue
+    if (
+      !catalogue ||
+      catalogue.indexPath === manifest.loginPath ||
+      catalogue.indexPath === manifest.routes.account ||
+      catalogue.indexPath === manifest.routes.catalogue ||
+      catalogue.categoryPaths[0] !== manifest.routes.catalogue ||
+      manifest.htmlDom?.catalogue !== true ||
+      manifest.htmlJson?.catalogue ||
+      manifest.renderedNetwork
+    ) {
+      issue(
+        ['prestashopCatalogue'],
+        'Le catalogue natif partiel demande un index distinct et sa catégorie HTML observée.'
+      )
+    }
+    if (
+      manifest.responses?.account ||
+      manifest.htmlDom?.account ||
+      manifest.htmlJson?.account ||
+      manifest.recipe?.account !== undefined
+    ) {
+      issue(
+        ['prestashopAccount'],
+        'Le lecteur natif fournit seul le compte authentifié et sa recette.'
+      )
+    }
+  } else if (manifest.prestashopCatalogue) {
+    issue(
+      ['prestashopCatalogue'],
+      'Le catalogue PrestaShop partiel demande son compte natif authentifié.'
+    )
+  }
   for (const [role, path] of Object.entries(manifest.routes)) {
     if (role !== 'account' && role !== 'catalogue' && path !== undefined) {
       issue(['routes', role], 'Ce mode ne déclare que les lectures compte et catalogue.')
@@ -135,7 +177,6 @@ export function validateConnectorReadOnlyManifest(
     'cartVariants',
     'cartWrites',
     'prestashopDocuments',
-    'prestashopCatalogue',
     'prestashopCart'
   ] as const) {
     if (manifest[field] !== undefined) {

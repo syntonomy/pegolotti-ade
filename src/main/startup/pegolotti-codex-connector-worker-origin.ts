@@ -10,6 +10,7 @@ import { resolveStructuredWorkerIdentityForSession } from '../runtime/orchestrat
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
 import { mainProcessState as state } from './main-process-state'
 import { maintenanceWorkspaceKind } from '../pegolotti/maintenance-coordinator'
+import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
 
 export async function pegolottiCodexConnectorWorkerOrigin(
   runtime: OrcaRuntimeService,
@@ -72,6 +73,7 @@ export async function pegolottiCodexConnectorWorkerOrigin(
       (task?.status === 'dispatched' ||
         task?.status === 'completed' ||
         task?.status === 'failed') &&
+      !isPegolottiConnectorRequestCancelled(task) &&
       run !== undefined &&
       currentRunCoordinatorOrcaSessionId(run) === coordinator.sessionId
     )

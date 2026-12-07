@@ -5,6 +5,7 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
+import { pegolottiConnectorCancellationSpec } from '../pegolotti/connector-request-cancellation'
 import { pegolottiCodexConnectorPortalTool } from './pegolotti-codex-connector-portal-tool'
 
 const fixture = vi.hoisted(() => {
@@ -16,6 +17,13 @@ const fixture = vi.hoisted(() => {
   return {
     state,
     record,
+    task: {
+      id: 'task_0123456789ab',
+      run_id: 'run-fixture',
+      status: 'dispatched',
+      spec: 'Connecteur Pegolotti ADE https://supplier.example.com\nFournisseur demandé Fournisseur fictif',
+      result: null
+    },
     host: { deps: { store: { getRecord: record } } },
     dispatch: {
       id: 'ctx-first',
@@ -74,7 +82,7 @@ vi.mock('./pegolotti-codex-connector-progress', () => ({ readConnectorImportProg
 const db = {
   getActiveDispatchForIdentity: () => fixture.dispatch,
   getDispatchContext: () => fixture.dispatch,
-  getTask: () => ({ status: 'dispatched' }),
+  getTask: () => fixture.task,
   getRun: () => ({
     id: 'run-fixture',
     coordinator_orca_session_id: 'coordinator',
@@ -114,6 +122,9 @@ beforeEach(() => {
   fixture.state.runtime = runtime
   fixture.state.activeOrcaProfile = { profile: { id: 'restaurant' } }
   fixture.dispatch = { ...fixture.dispatch, id: 'ctx-first' }
+  fixture.task.spec =
+    'Connecteur Pegolotti ADE https://supplier.example.com\nFournisseur demandé Fournisseur fictif'
+  fixture.task.result = null
   fixture.record.mockReturnValue(nativeRecord())
   fixture.snapshot.mockResolvedValue({
     coordinators: [{ runId: 'run-fixture', sessionId: 'coordinator', connectorMode: 'native' }],
@@ -173,4 +184,20 @@ it('discards an old observation when a retry takes over during its read', async 
   const current = await tool.invoke(call())
   expect(current.success).toBe(true)
   expect(JSON.parse(current.text)).toEqual({ path: '/catalogue', dispatch: 'ctx-retry' })
+})
+
+it('discards an in-flight observation and refuses further portal access after cancellation', async () => {
+  const entered = Promise.withResolvers<void>()
+  const observation = Promise.withResolvers<{ path: string; dispatch: string }>()
+  fixture.readEvidence.mockImplementationOnce(() => {
+    entered.resolve()
+    return observation.promise
+  })
+  const tool = (await pegolottiCodexConnectorPortalTool(runtime, getLogs)(origin))!
+  const pending = tool.invoke(call())
+  await entered.promise
+  fixture.task.spec = pegolottiConnectorCancellationSpec(fixture.task.spec, true)
+  observation.resolve({ path: '/catalogue', dispatch: 'ctx-first' })
+  expect((await pending).success).toBe(false)
+  expect((await tool.invoke(call())).success).toBe(false)
 })

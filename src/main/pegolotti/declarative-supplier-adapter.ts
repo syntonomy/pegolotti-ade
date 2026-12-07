@@ -60,12 +60,16 @@ export function createDeclarativeSupplierAdapter(
     prestashopCatalogue: manifest.prestashopCatalogue
   }
   const readAccount = async () => {
-    if (manifest.prestashopDocuments) {
+    if (manifest.prestashopDocuments || manifest.prestashopAccount) {
+      const accountUrl = new URL(routes.account, origin)
+      const loginUrl = new URL(manifest.loginPath, origin)
       return (
         await readPrestaShopProtectedPage(
           (path, accept) => transport.read(path, accept),
-          new URL(routes.account, origin),
-          new URL(manifest.loginPath, origin)
+          accountUrl,
+          manifest.prestashopAccount && accountUrl.pathname === loginUrl.pathname
+            ? undefined
+            : loginUrl
         )
       ).account
     }
@@ -152,14 +156,28 @@ export function createDeclarativeSupplierAdapter(
     await requireAccount(accountKey)
     const path =
       cursor === null ? routes.catalogue : withParameter(routes.catalogue, catalogueCursor, cursor)
-    const page: SupplierCataloguePage = prestaCatalogue
-      ? await readPrestaShopCategoryCatalogue(transport, prestaCatalogue, cursor)
-      : await readConnectorResponse(transport, manifest, 'catalogue', path, declarativeCatalogue)
+    if (manifest.prestashopAccount && !transport.readPrestaShopCatalogue) {
+      throw new SupplierPortalContractError(
+        'La lecture native du catalogue PrestaShop est indisponible.'
+      )
+    }
+    const page: SupplierCataloguePage =
+      manifest.prestashopAccount && transport.readPrestaShopCatalogue
+        ? await transport.readPrestaShopCatalogue(accountKey)
+        : prestaCatalogue
+          ? await readPrestaShopCategoryCatalogue(transport, prestaCatalogue, cursor)
+          : await readConnectorResponse(
+              transport,
+              manifest,
+              'catalogue',
+              path,
+              declarativeCatalogue
+            )
     await requireAccount(accountKey)
     return {
       ...page,
       ...(partial && { nextCursor: null }),
-      ...(!prestaCatalogue &&
+      ...((manifest.mode === 'catalogue-read-only' || !prestaCatalogue) &&
         (hasPrestaShopCategoryCatalogue(manifest) || partial) && {
           incomplete: true,
           partialReason: 'portal-limit'

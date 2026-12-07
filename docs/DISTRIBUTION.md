@@ -44,6 +44,8 @@ Un fournisseur de modèles nécessitant une commande auxiliaire d’authentifica
 
 Le mode CLI `--oss` est refusé pour ce moteur local, car son initialisation peut lancer un programme LM Studio avant même la création d’une conversation. Un service de modèles déjà disponible peut être configuré comme fournisseur HTTP compatible.
 
+Le manifeste V1 peut proposer un catalogue PrestaShop partiel en lecture seule avec `prestashopAccount` et `prestashopCatalogue`. Le lecteur natif vérifie le compte, l’index authentifié et les liens GET exacts avant la première page de catégorie ; l’activation exige encore un prix exploitable et le même compte avant et après lecture. Cette portée ne déclare ni panier, ni commandes du portail, ni pagination, ni écritures. Le contrat et son exemple fictif sont fournis par l’outil natif de consultation, y compris pour les conversations existantes.
+
 ## Compiler
 
 Installer Node.js 24, la version de pnpm déclarée dans `package.json`, les dépendances racine et celles de `mobile/`. Les prérequis natifs sont décrits dans [development.md](development.md). Les constructions Windows s’effectuent sur un runner Windows et les constructions Apple sur macOS.

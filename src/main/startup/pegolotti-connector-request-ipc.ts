@@ -32,6 +32,7 @@ import {
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 import { recordConnectorCommercialSelection } from '../pegolotti/connector-commercial-selection'
 import { startConnectorTask } from '../pegolotti/connector-onboarding-worker'
+import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
 import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
 
 const connectorTaskId = z.string().regex(/^task_[a-f0-9]{12}$/)
@@ -51,14 +52,17 @@ async function connectorPortalRequest(
   if (!coordinator || !snapshot) {
     return undefined
   }
-  const isCurrent = snapshot.isCurrent
+  const isCurrent = () => {
+    const task = runtime.getOrchestrationDb().getTask(taskId)
+    return snapshot.isCurrent() && Boolean(task && !isPegolottiConnectorRequestCancelled(task))
+  }
   if (!isCurrent()) {
     return undefined
   }
   return { request, coordinator, isCurrent }
 }
 
-async function openPegolottiConnectorPortal(
+export async function openPegolottiConnectorPortal(
   runtime: OrcaRuntimeService,
   profileId: string,
   getLogs: () => PegolottiLogStore,

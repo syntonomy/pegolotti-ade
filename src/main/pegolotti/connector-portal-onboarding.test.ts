@@ -189,6 +189,7 @@ it('reselects an observed destination after a public opening without losing the 
   mockSelectablePortal(false)
   const input = { ...request('task_reselect_public'), onDestinationSelected: () => {} }
   prepareConnectorPortal(input)
+  expect(readConnectorPortalStatus(input.profileId, input.taskId)).toBe('ready')
   const inspect = (action: { siteRef?: string; select?: boolean }) =>
     inspectConnectorPublicPortal(
       input.profileId,

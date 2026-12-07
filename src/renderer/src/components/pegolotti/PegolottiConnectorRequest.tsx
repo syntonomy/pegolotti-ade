@@ -40,6 +40,7 @@ export function PegolottiConnectorRequest({
   triggerLabel,
   prefill,
   onSaved,
+  onCreated,
   onOpenChat
 }: {
   request: (input: Request) => Promise<PegolottiConnectorRequestResult>
@@ -49,6 +50,7 @@ export function PegolottiConnectorRequest({
   triggerLabel?: string
   prefill?: Request
   onSaved?: () => void
+  onCreated?: (card: PegolottiConnectorRequestCard) => void
   onOpenChat?: () => void
 }) {
   const t = useTranslate()
@@ -210,6 +212,21 @@ export function PegolottiConnectorRequest({
           setResult({ profileId, value })
           if (currentProfile()) {
             onSaved?.()
+            if (onCreated && 'task' in value) {
+              setOpen(false)
+              onCreated({
+                kind: 'connector-request',
+                profileId,
+                name,
+                agent: value.agent,
+                task: {
+                  runId: value.task.runId,
+                  taskId: value.task.taskId,
+                  status: value.task.status
+                }
+              })
+              reset()
+            }
           }
         } catch {
           if (currentProfile()) {

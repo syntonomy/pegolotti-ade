@@ -66,6 +66,13 @@ export function release(entry: ConnectorPortalEntry): void {
   entry.session.close()
 }
 
+export function closeConnectorPortal(profileId: string, taskId: string): void {
+  const entry = portals.get(portalKey(profileId, taskId))
+  if (entry) {
+    release(entry)
+  }
+}
+
 export function prepareConnectorPortal(
   input: ConnectorPortalRequest
 ): ConnectorPortalEntry | undefined {
@@ -89,7 +96,7 @@ export function prepareConnectorPortal(
   entry = {
     input,
     ...createConnectorObservationSession(input),
-    state: 'opening',
+    state: 'ready',
     sawChallenge: false
   }
   portals.set(key, entry)

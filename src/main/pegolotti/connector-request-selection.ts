@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
+import { isPegolottiConnectorRequestCancelled } from './connector-request-cancellation'
 
 export const connectorMarkerPrefix = 'Connecteur Pegolotti ADE '
 export const connectorPortalPrefix = 'Adresse de départ du portail '
@@ -60,6 +61,9 @@ async function resumableConnectorRequestTaskId(
   const db = runtime.getOrchestrationDb()
   for (const id of candidates) {
     const task = db.getTask(id)
+    if (task && isPegolottiConnectorRequestCancelled(task)) {
+      continue
+    }
     const dispatch = task && db.getDispatchContext(id)
     if (task && requestedPortal && (task.status === 'ready' || task.status === 'failed')) {
       const line = task.spec.split('\n').find((value) => value.startsWith(connectorPortalPrefix))

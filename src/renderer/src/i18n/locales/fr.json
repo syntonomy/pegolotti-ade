@@ -26861,7 +26861,14 @@
       "unavailable": "Les demandes de connexion n’ont pas pu être chargées.",
       "truncated": "Seules les demandes récentes sont affichées. Les anciennes tentatives restent dans l’historique d’équipe.",
       "workerFailed": "L’agent n’a pas pu terminer cette tentative. Ouvrez sa conversation pour consulter le détail.",
-      "follow": "Suivre la demande"
+      "follow": "Suivre la demande",
+      "cancelled": "Annulée",
+      "actionFailed": "La demande n’a pas pu être mise à jour. Réessayez.",
+      "retry": "Relancer",
+      "retrying": "Relance…",
+      "cancel": "Annuler",
+      "cancelling": "Annulation…",
+      "portalReady": "Le portail est prêt à être connecté."
     }
   },
   "skills": {

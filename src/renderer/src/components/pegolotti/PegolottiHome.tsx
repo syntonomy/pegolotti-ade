@@ -27,7 +27,7 @@ import { PegolottiManualInvoiceImport } from './PegolottiManualInvoiceImport'
 import { PegolottiMetroInvoiceProgress } from './PegolottiMetroInvoiceProgress'
 import { PegolottiOrdersView } from './PegolottiOrdersView'
 import { PegolottiSupplierCard, type SupplierAction } from './PegolottiSupplierCard'
-import { PegolottiSuppliers, type PegolottiSupplierFilter } from './PegolottiSuppliers'
+import type { PegolottiSupplierFilter } from './PegolottiSuppliers'
 import { PegolottiPage, PegolottiPageContent } from './PegolottiPageHeader'
 import { PegolottiSupplierRecordsHeader } from './PegolottiSupplierRecordsHeader'
 import { PegolottiConnectorRequest } from './PegolottiConnectorRequest'
@@ -84,6 +84,10 @@ export function PegolottiHome({
 }): React.JSX.Element {
   const t = useTranslate()
   const [connectorRevision, setConnectorRevision] = useState(0)
+  const [createdRequest, setCreatedRequest] = useState<{
+    card: PegolottiConnectorRequestCard
+    revision: number
+  } | null>(null)
   const { recordsState, records, metroBackfill, loadError, refresh } = usePegolottiSupplierRecords(
     api,
     view
@@ -237,10 +241,16 @@ export function PegolottiHome({
       <PegolottiSupplierRecordsHeader api={api} view={view} onOpenChat={onOpenChat}>
         {view === 'suppliers' && api.requestConnector && (
           <PegolottiConnectorRequest
-            key={initialConnectorRequest?.task.taskId}
-            initial={initialConnectorRequest}
             request={api.requestConnector}
             onSaved={() => setConnectorRevision((value) => value + 1)}
+            onCreated={(card) => {
+              setCreatedRequest((previous) => ({ card, revision: (previous?.revision ?? 0) + 1 }))
+              void api.openConnectorPortal(card.task.taskId).catch(() => {
+                toast.error(
+                  t('pegolotti.connectors.e867d6706a18', 'The portal could not be opened.')
+                )
+              })
+            }}
             inspect={api.inspectConnectorCandidate}
             onOpenChat={onOpenChat}
           />
@@ -285,20 +295,23 @@ export function PegolottiHome({
           </p>
         )}
 
-        {view === 'suppliers' && (
+        {records?.view === 'suppliers' && (
           <PegolottiConnectorRequests
+            key={
+              createdRequest
+                ? `${createdRequest.card.task.taskId}:${createdRequest.revision}`
+                : initialConnectorRequest?.task.taskId
+            }
             api={api}
             revision={connectorRevision}
-            onSaved={() => setConnectorRevision((value) => value + 1)}
             onOpenChat={onOpenChat}
-          />
-        )}
-        {records?.view === 'suppliers' && (
-          <PegolottiSuppliers
             suppliers={suppliers}
-            initialSupplier={initialSupplier}
-            initialQuery={initialSupplierQuery}
-            initialFilter={initialSupplierFilter}
+            initialSupplier={createdRequest ? undefined : initialSupplier}
+            initialRequest={
+              createdRequest?.card.task.taskId ?? initialConnectorRequest?.task.taskId
+            }
+            initialQuery={createdRequest ? '' : initialSupplierQuery}
+            initialFilter={createdRequest ? 'all' : initialSupplierFilter}
             renderDetails={renderSupplierDetails}
           />
         )}

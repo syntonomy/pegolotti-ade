@@ -76,6 +76,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     promotions: pegolottiConnectorPromotionsSchema.optional(),
     dispatchOffer: dispatchOffer.optional(),
     orderSource: z.enum(['portal', 'invoice']),
+    prestashopAccount: z.literal(true).optional(),
     prestashopDocuments: z.literal(true).optional(),
     prestashopCatalogue: prestaShopCatalogueSchema.optional(),
     queryParameters: z
@@ -115,7 +116,12 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     validateConnectorRenderedNetwork(manifest, context)
     validateConnectorDocumentImport(manifest, context)
     validateConnectorResponseProjections(manifest, context)
-    if (manifest.recipe && !manifest.prestashopDocuments && manifest.recipe.account === undefined) {
+    if (
+      manifest.recipe &&
+      !manifest.prestashopDocuments &&
+      !manifest.prestashopAccount &&
+      manifest.recipe.account === undefined
+    ) {
       context.addIssue({
         code: 'custom',
         path: ['recipe', 'account'],

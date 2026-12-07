@@ -13,6 +13,7 @@ import { createPegolottiWorkerReportTool } from './pegolotti-codex-worker-report
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { connectorAuthoringSeed } from '../pegolotti/connector-authoring-seed'
 import { runPegolottiConnectorRecipe } from '../pegolotti/connector-recipe'
+import { PEGOLOTTI_CONNECTOR_PRESTASHOP_READONLY_RECIPE } from '../../shared/pegolotti-connector-checklist'
 
 const input = z.strictObject({
   manifeste: z
@@ -155,9 +156,11 @@ export function pegolottiCodexConnectorContractTool(
           success: true,
           text: JSON.stringify({
             schema: JSON.parse(seed['connector.schema.json']!),
+            instructions: PEGOLOTTI_CONNECTOR_PRESTASHOP_READONLY_RECIPE,
             examples: [
               JSON.parse(seed['connector-json.example.json']!),
-              JSON.parse(seed['connector-odoo.example.json']!)
+              JSON.parse(seed['connector-odoo.example.json']!),
+              JSON.parse(seed['connector-prestashop-readonly.example.json']!)
             ]
           })
         }

@@ -9,11 +9,60 @@ import {
 } from './declarative-supplier-response'
 import { SupplierPortalContractError, SupplierPortalHttpError } from './supplier-failure-log'
 import type { SupplierCataloguePage } from './supplier-adapter'
+import { readPrestaShopProtectedPage } from './prestashop-supplier-documents'
+import { projectConnectorResponse } from './declarative-supplier-projection'
 
 type PrestaCatalogueManifest = PegolottiDeclarativeSupplierManifest & {
   prestashopCatalogue: NonNullable<PegolottiDeclarativeSupplierManifest['prestashopCatalogue']>
 }
 type PortalReader = Parameters<typeof readConnectorResponse>[0]
+
+export async function readPrestaShopReadOnlyCatalogue(
+  transport: PortalReader,
+  manifest: PegolottiDeclarativeSupplierManifest,
+  accountKey: string,
+  authorizeCategory: (path: string) => void
+): Promise<SupplierCataloguePage> {
+  const catalogue = manifest.prestashopCatalogue
+  if (manifest.mode !== 'catalogue-read-only' || !manifest.prestashopAccount || !catalogue) {
+    throw new SupplierPortalContractError('Ce catalogue natif ne fait pas partie du contrat.')
+  }
+  const login = new URL(manifest.loginPath, manifest.origin)
+  const index = new URL(catalogue.indexPath, manifest.origin)
+  const { document } = await readPrestaShopProtectedPage(
+    (path, accept) => transport.read(path, accept),
+    index,
+    login,
+    accountKey
+  )
+  const { prestaBrowsePaths } = describeConnectorPortalDocument(document, index)
+  if (
+    catalogue.categoryPaths[0] !== manifest.routes.catalogue ||
+    !catalogue.categoryPaths.every((path) => prestaBrowsePaths.has(path))
+  ) {
+    throw new SupplierPortalContractError(
+      'La catégorie ne figure pas dans l’index PrestaShop authentifié.'
+    )
+  }
+  const target = new URL(manifest.routes.catalogue, manifest.origin)
+  authorizeCategory(target.pathname)
+  const category = await readPrestaShopProtectedPage(
+    (path, accept) => transport.read(path, accept),
+    target,
+    login,
+    accountKey
+  )
+  const projection = manifest.responses?.catalogue
+  const page =
+    projection &&
+    declarativeCatalogue.safeParse(projectConnectorResponse(category.document, projection))
+  if (!page || !page.success) {
+    throw new SupplierPortalContractError(
+      'La réponse du portail ne respecte pas le contrat Pegolotti.'
+    )
+  }
+  return { ...page.data, nextCursor: null, incomplete: true, partialReason: 'portal-limit' }
+}
 
 export function hasPrestaShopCategoryCatalogue(manifest: PegolottiDeclarativeSupplierManifest) {
   return Boolean(

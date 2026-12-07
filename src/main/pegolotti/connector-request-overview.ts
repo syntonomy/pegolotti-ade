@@ -10,6 +10,9 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { resolveStructuredWorkerForDispatch } from '../runtime/rpc/methods/orchestration/structured-workers/orchestration-structured-worker-lifecycle'
 import { workerResultSummary } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
 import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
+import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
+import { connectorRequestActions } from './connector-request-lifecycle'
+import { easyCmdActivationKey } from './connector-easycmd-activation'
 import {
   maintenanceWorkspaceKind,
   type PegolottiMaintenanceCoordinator
@@ -67,7 +70,9 @@ export async function readPegolottiConnectorRequests({
           dispatch.task_id === task.id &&
           dispatch.creator_orca_session_id === coordinator.sessionId
         )
-      const receipt = belongs(attempted) ? await readReceipt(attempted.id) : null
+      const receipt =
+        (belongs(attempted) ? await readReceipt(attempted.id) : null) ??
+        (await readReceipt(easyCmdActivationKey(task.id)))
       assertCurrent()
       const currentTask = db.getTask(task.id, coordinator.runId)
       const request = readPegolottiConnectorTaskRequest(runtime, task.id)
@@ -92,22 +97,36 @@ export async function readPegolottiConnectorRequests({
         exposeUtcTimestamp(
           dispatch?.completed_at ??
             dispatch?.dispatched_at ??
+            dispatch?.created_at ??
             currentTask.completed_at ??
             currentTask.created_at
         ) ?? ''
       )
       const failed = currentTask.status === 'failed' || currentTask.status === 'blocked'
+      const actions = connectorRequestActions(runtime, currentTask, dispatch, currentReceipt)
       const summary = failed && currentTask.result ? workerResultSummary(currentTask.result) : null
       const failure =
-        currentReceipt?.status === 'rejected'
-          ? currentReceipt.reason
-          : failed
-            ? summary
-              ? redactString(summary).slice(0, 1000)
-              : 'worker-failed'
-            : undefined
+        actions.state === 'cancelled'
+          ? undefined
+          : currentReceipt?.status === 'rejected'
+            ? currentReceipt.reason
+            : failed
+              ? summary
+                ? redactString(summary).slice(0, 1000)
+                : 'worker-failed'
+              : undefined
       return [
         {
+          ...actions,
+          origin: request.origin,
+          portal: request.portal,
+          supplierId: pegolottiConnectorIdForOrigin(request.origin),
+          target: {
+            profileId,
+            runId: request.runId,
+            taskId: request.taskId,
+            dispatchId: dispatch?.id ?? null
+          },
           card: {
             kind: 'connector-request' as const,
             profileId,

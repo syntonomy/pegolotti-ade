@@ -23,14 +23,15 @@ import {
 import { isSupplierDocumentOperation } from './connector-activation-record'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import { easyCmdActivationKey } from './connector-easycmd-activation'
-import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
+import { readPegolottiConnectorTaskRequest as readRequest } from './connector-onboarding'
+import { isPegolottiConnectorRequestCancelled } from './connector-request-cancellation'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
 import { PegolottiCandidateValidation } from './maintenance-candidate-validation'
 
 type CoordinatorValue = PegolottiMaintenanceCoordinator | PegolottiMaintenanceCoordinator[] | null
 
 type ActivationRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'showManagedWorktree'>
-type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
+type ConnectorRequest = NonNullable<ReturnType<typeof readRequest>>
 
 export function followPegolottiConnectorActivations({
   runtime,
@@ -132,9 +133,9 @@ export function followPegolottiConnectorActivations({
     ) {
       return false
     }
-    const source = readPegolottiConnectorTaskRequest(runtime, request.taskId)
     return (
-      matchesCompletedConnectorRequest(source, request) &&
+      !isPegolottiConnectorRequestCancelled(db.getTask(request.taskId)) &&
+      matchesCompletedConnectorRequest(readRequest(runtime, request.taskId), request) &&
       db.getDispatchContext(request.taskId)?.id === dispatchId
     )
   }
@@ -228,7 +229,7 @@ export function followPegolottiConnectorActivations({
       if (stopped || !sameCoordinator(expected, forRun(expected.runId))) {
         return
       }
-      const request = readPegolottiConnectorTaskRequest(runtime, task.id)
+      const request = readRequest(runtime, task.id)
       const dispatch = request && db.getDispatchContext(request.taskId)
       if (
         !request ||
@@ -297,7 +298,7 @@ export function followPegolottiConnectorActivations({
     },
     async status(taskId: string): Promise<PegolottiConnectorActivationStatus | null> {
       await loadCoordinators()
-      const request = readPegolottiConnectorTaskRequest(runtime, taskId)
+      const request = readRequest(runtime, taskId)
       if (stopped || !request || !forRun(request.runId)) {
         return null
       }
