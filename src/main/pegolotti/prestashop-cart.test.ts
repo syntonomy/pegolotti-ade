@@ -63,3 +63,48 @@ it('rejects a quantity that violates the product form step even without cached c
     )
   ).toBe('10')
 })
+
+it.each([
+  ['{"success":true,"errors":[]}', true],
+  ['<html><body>Erreur du portail</body></html>', false],
+  ['{}', false],
+  ['{"success":true,"errors":["Quantité refusée"]}', false]
+] as const)(
+  'checks the cart state after a mutation response advertised as HTML: %s',
+  async (body, accepted) => {
+    let quantity = 5
+    const cart = createPrestaShopCart(
+      'connector-0123456789abcdef',
+      'https://supplier.example.com',
+      '/panier',
+      {
+        async read() {
+          return parseConnectorHtml(`<script>var prestashop = {
+          "cart": {"products": [
+            {"id_product":20,"name":"Tiramisu","cart_quantity":${quantity},
+              "update_quantity_url":"/panier?update=1&id_product=20&token=fixture-cart-token"},
+            {"id_product":21,"name":"Cheesecake","cart_quantity":5}
+          ]}
+        };</script>`)
+        },
+        async post() {
+          quantity = 10
+          return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+        }
+      }
+    )
+    const result = cart.change('verified-account', {
+      kind: 'set-quantity',
+      lineId: '20:0:0',
+      quantity: 10
+    })
+    await (accepted
+      ? expect(result).resolves.toMatchObject({
+          lines: [
+            { productId: '20:0', quantity: 10 },
+            { productId: '21:0', quantity: 5 }
+          ]
+        })
+      : expect(result).rejects.toThrow())
+  }
+)

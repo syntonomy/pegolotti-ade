@@ -118,10 +118,10 @@ export function createPrestaShopCart(
     }
     const reply = await transport.post(target, form)
     requireSupplierResponse(reply)
-    const json = reply.headers.get('content-type')?.toLowerCase().includes('application/json')
-    const result = json && object(await reply.json().catch(() => null))
+    const result = object(await reply.json().catch(() => null))
     if (
       !result ||
+      (result.success !== true && result.hasError !== false) ||
       result.hasError === true ||
       result.success === false ||
       (Array.isArray(result.errors) && result.errors.length > 0) ||
