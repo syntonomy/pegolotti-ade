@@ -37,6 +37,37 @@ function distributionOutputDirectory(root = process.cwd(), channel = resolveDist
     : join(root, '.build', 'pegolotti-distributions.noindex', channel, 'out')
 }
 
+function resolveDistributionDesktopProduct({
+  root = resolve(__dirname, '..'),
+  channel = resolveDistributionChannel(),
+  platform = process.platform
+} = {}) {
+  const product = JSON.parse(readFileSync(join(root, 'resources/pegolotti/product.json'), 'utf8'))
+  return channel === 'direct' && platform === 'darwin'
+    ? {
+        ...product,
+        name: 'Pegolotti ADE Direct',
+        displayName: 'Pegolotti ADE Direct',
+        profileDirectoryName: product.name,
+        keychainName: product.name,
+        appId: 'com.pegolotti.ade.direct',
+        protocol: 'pegolotti-ade-direct',
+        releaseUpdates: false,
+        automaticUpdatesByDefault: false
+      }
+    : product
+}
+
+function distributionBuildDefines(options = {}) {
+  const channel = options.channel ?? resolveDistributionChannel()
+  return {
+    PEGOLOTTI_DISTRIBUTION: JSON.stringify(channel),
+    PEGOLOTTI_DESKTOP_PRODUCT: JSON.stringify(
+      resolveDistributionDesktopProduct({ ...options, channel })
+    )
+  }
+}
+
 function sha256File(path) {
   if (!lstatSync(path).isFile()) {
     throw new Error(`Distribution build input must be a regular file: ${path}`)
@@ -56,7 +87,7 @@ function prepareDistributionCliResources({ root, outputDirectory }) {
   }
 }
 
-function writeDistributionBuildProof({ directory, target, sourceCommit, channel, files }) {
+function writeDistributionBuildProof({ directory, target, sourceCommit, channel, files, root }) {
   writeFileSync(
     join(directory, DISTRIBUTION_BUILD_PROOF),
     JSON.stringify({
@@ -64,6 +95,9 @@ function writeDistributionBuildProof({ directory, target, sourceCommit, channel,
       target,
       sourceCommit,
       distribution: channel,
+      ...(channel === 'direct'
+        ? { desktopProduct: resolveDistributionDesktopProduct({ root, channel }) }
+        : {}),
       files: Object.fromEntries(files.map((file) => [file, sha256File(join(directory, file))])),
       ...(target === 'cli'
         ? {
@@ -117,6 +151,13 @@ function verifyDistributionBuildProofs({
       !Object.keys(proof.files).length
     ) {
       throw new Error(`The compiled ${target} JavaScript is not a current ${channel} build`)
+    }
+    if (
+      channel === 'direct' &&
+      JSON.stringify(proof.desktopProduct) !==
+        JSON.stringify(resolveDistributionDesktopProduct({ root, channel }))
+    ) {
+      throw new Error(`The compiled ${target} JavaScript targets another desktop identity`)
     }
     const listedFiles = Object.keys(proof.files).sort()
     const actualFiles = javascriptOutputFiles(directory).sort()
@@ -184,6 +225,8 @@ module.exports = {
   DISTRIBUTION_BUILD_PROOF,
   CLI_RUNTIME_RESOURCES,
   resolveDistributionChannel,
+  resolveDistributionDesktopProduct,
+  distributionBuildDefines,
   distributionOutputDirectory,
   prepareDistributionCliResources,
   writeDistributionBuildProof,

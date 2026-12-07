@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../../shared/distribution/desktop-product'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
 export const getGeneralSupportSearchEntries = createLocalizedCatalog(() =>

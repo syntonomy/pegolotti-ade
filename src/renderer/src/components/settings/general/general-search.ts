@@ -1,5 +1,5 @@
 import { getAutomaticUpdatesSettingCopy } from '../updates/automatic-updates-copy'
-import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../../shared/distribution/desktop-product'
 import { releaseUpdatesEnabled } from '../../../../../shared/updater/release-update-policy'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'

@@ -1,5 +1,5 @@
 import { BrowserWindow, Menu, app } from 'electron'
-import desktopProduct from '../../../resources/pegolotti/product.json'
+import desktopProduct from '../../shared/distribution/desktop-product'
 import { releaseUpdatesEnabled } from '../../shared/updater/release-update-policy'
 import { formatKeybindingList } from '../../shared/keybindings/formatting'
 import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'

@@ -1,4 +1,4 @@
-import desktopProduct from '../../../resources/pegolotti/product.json'
+import desktopProduct from '../distribution/desktop-product'
 import { releaseUpdatesEnabled } from './release-update-policy'
 
 export function isAutomaticUpdatesEnabled(value: boolean | undefined): boolean {

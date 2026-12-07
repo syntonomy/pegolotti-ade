@@ -1,5 +1,5 @@
 import { Suspense, type JSX } from 'react'
-import desktopProduct from '../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../shared/distribution/desktop-product'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'

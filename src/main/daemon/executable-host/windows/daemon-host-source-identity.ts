@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join, win32 as winPath } from 'node:path'
-import desktopProduct from '../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../shared/distribution/desktop-product'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { toPosixRelative, type DaemonHostSources } from './daemon-host-manifest'
 

@@ -1,5 +1,5 @@
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
-import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../../shared/distribution/desktop-product'
 import { releaseUpdatesEnabled } from '../../../../../shared/updater/release-update-policy'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'

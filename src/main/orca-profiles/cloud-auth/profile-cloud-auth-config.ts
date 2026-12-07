@@ -4,7 +4,7 @@ import {
 } from '../../../shared/network/cloud-service-url'
 import { resolvePushGatewayOrigin } from '../../runtime/push/push-gateway-origin'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import product from '../../../../resources/pegolotti/product.json'
+import product from '../../../shared/distribution/desktop-product'
 
 export type OrcaCloudAuthConfig = {
   apiBaseUrl: string

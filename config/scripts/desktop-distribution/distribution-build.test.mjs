@@ -7,7 +7,8 @@ import { expect, it } from 'vitest'
 const {
   assertDistributionPackagingTarget,
   distributionOutputDirectory,
-  verifyDistributionBuildProofs
+  verifyDistributionBuildProofs,
+  writeDistributionBuildProof
 } = createRequire(import.meta.url)('../../pegolotti-distribution-build.cjs')
 
 it('keeps distribution outputs separate and refuses another channel or modified JavaScript', async () => {
@@ -107,4 +108,35 @@ it('rejects store output packaged through a direct installer and the inverse', (
   expect(() => assertDistributionPackagingTarget('direct', 'mas', ['mas'])).toThrow()
   expect(() => assertDistributionPackagingTarget('microsoft-store', 'win32', ['nsis'])).toThrow()
   expect(() => assertDistributionPackagingTarget('mac-app-store', 'darwin', ['dmg'])).toThrow()
+})
+
+it('refuses Direct JavaScript sealed for another desktop identity', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-direct-identity.noindex-'))
+  try {
+    await mkdir(join(root, 'resources/pegolotti'), { recursive: true })
+    await writeFile(join(root, 'resources/pegolotti/product.json'), '{"name":"Pegolotti ADE"}\n')
+    const outputDirectory = distributionOutputDirectory(root, 'direct')
+    const sourceCommit = 'release-commit'
+    for (const target of ['main', 'preload', 'renderer', 'cli', 'shared']) {
+      const directory = join(outputDirectory, target)
+      await mkdir(directory, { recursive: true })
+      await writeFile(join(directory, 'entry.js'), 'console.log("final")\n')
+      writeDistributionBuildProof({
+        root,
+        directory,
+        target,
+        sourceCommit,
+        channel: 'direct',
+        files: ['entry.js']
+      })
+    }
+    const options = { root, outputDirectory, channel: 'direct', sourceCommit }
+    expect(() => verifyDistributionBuildProofs(options)).not.toThrow()
+    const path = join(outputDirectory, 'main/pegolotti-distribution-build.json')
+    const proof = JSON.parse(await readFile(path, 'utf8'))
+    await writeFile(path, JSON.stringify({ ...proof, desktopProduct: { name: 'another edition' } }))
+    expect(() => verifyDistributionBuildProofs(options)).toThrow()
+  } finally {
+    await rm(root, { force: true, recursive: true })
+  }
 })

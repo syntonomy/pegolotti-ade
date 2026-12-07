@@ -1,14 +1,15 @@
 const { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } = require('node:fs')
 const { execFileSync } = require('node:child_process')
 const { join, relative, resolve, sep } = require('node:path')
-const desktopProduct = require('../resources/pegolotti/product.json')
 const {
   resolveDistributionChannel,
+  resolveDistributionDesktopProduct,
   distributionOutputDirectory,
   verifyDistributionBuildProofs,
   assertDistributionPackagingTarget
 } = require('./pegolotti-distribution-build.cjs')
 const distributionChannel = resolveDistributionChannel()
+const desktopProduct = resolveDistributionDesktopProduct({ channel: distributionChannel })
 const distributionOutput = distributionOutputDirectory(
   resolve(__dirname, '..'),
   distributionChannel
@@ -761,6 +762,7 @@ module.exports = {
     ],
     extendInfo: {
       ...macUsageDescriptions,
+      ...(desktopProduct.keychainName ? { CFBundleName: desktopProduct.keychainName } : {}),
       CFBundleDevelopmentRegion: 'fr',
       CFBundleLocalizations: ['fr', 'en']
     },

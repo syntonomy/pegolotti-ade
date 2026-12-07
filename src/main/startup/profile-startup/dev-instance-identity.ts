@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import desktopProduct from '../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../shared/distribution/desktop-product'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
 
 const BASE_APP_NAME = desktopProduct.name

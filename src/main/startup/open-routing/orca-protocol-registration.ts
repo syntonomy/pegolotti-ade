@@ -1,5 +1,5 @@
 import type { App } from 'electron'
-import desktopProduct from '../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../shared/distribution/desktop-product'
 import { getDistributionChannel } from '../../../shared/distribution/distribution-policy'
 
 /**

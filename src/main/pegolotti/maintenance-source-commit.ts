@@ -1,4 +1,4 @@
-import desktopProduct from '../../../resources/pegolotti/product.json'
+import canonicalProduct from '../../../resources/pegolotti/product.json'
 import { pegolottiBuildSourceRef } from '../../shared/pegolotti-maintenance-validation'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 
@@ -32,7 +32,7 @@ export async function readPegolottiMaintenanceSourceCommit(
       typeof marker !== 'object' ||
       marker === null ||
       !('appId' in marker) ||
-      marker.appId !== desktopProduct.appId
+      marker.appId !== canonicalProduct.appId
     ) {
       throw new Error('invalid_pegolotti_source')
     }

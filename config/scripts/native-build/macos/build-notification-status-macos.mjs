@@ -2,9 +2,13 @@
 // Embed target CFBundleIdentifier in __TEXT,__info_plist so later release/ad-hoc codesign preserves the identifier macOS uses for notification records (native/notification-status-macos/main.swift).
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import desktopProduct from '../../../../resources/pegolotti/product.json' with { type: 'json' }
+const { resolveDistributionDesktopProduct } = createRequire(import.meta.url)(
+  '../../../pegolotti-distribution-build.cjs'
+)
+const desktopProduct = resolveDistributionDesktopProduct()
 
 const repoRoot = path.resolve(import.meta.dirname, '../../../..')
 const sourcePath = path.join(repoRoot, 'native', 'notification-status-macos', 'main.swift')

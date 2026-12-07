@@ -1,5 +1,11 @@
 # Distribution de Pegolotti ADE
 
+## Consigne de publication et applications locales
+
+Depuis le 7 décembre 2026, aucune nouvelle modification ne doit être envoyée aux Stores sans une nouvelle demande explicite de l’utilisateur. Les dossiers déjà en cours restent tels quels. Ce gel inclut les paquets, fiches, justificatifs, soumissions de revue et publications ; il ne bloque pas le développement ni les installations locales.
+
+L’utilisateur demande la coexistence de l’édition normale et de la Lite sur son Mac. L’édition normale doit redevenir son application quotidienne ; la Lite conserve son identité Apple et son profil existants. Avant leur installation simultanée, séparer les identités de l’édition directe, les noms d’installation, les protocoles et la découverte des services locaux. Ne pas modifier une identité déjà envoyée à Apple pour résoudre une collision locale. Les bases des deux applications restent séparées : aucune ouverture concurrente d’un même profil, aucune synchronisation implicite et aucune migration avant inventaire des données et sauvegarde des données uniques.
+
 ## Une base commune, trois canaux
 
 `main` contient le code commun. Les interfaces, les schémas de données et les modules métier évoluent dans les mêmes fichiers pour toutes les distributions. Une branche par système ou par Store ne doit pas devenir une seconde base de produit.
@@ -99,11 +105,11 @@ pnpm package:mac:lite --app "/chemin/Pegolotti ADE.app" \
 
 La chaîne refuse une application de développement et les preuves d’un autre canal. Elle vérifie la source et sa copie avant toute signature, retire uniquement les profils et les attestations propres à la signature Store, conserve le groupe du sandbox et l’équipe Electron, puis signe tous les composants Developer ID avec hardened runtime et horodatage sécurisé. Elle exige la notarisation, les tickets agrafés et l’acceptation Gatekeeper de l’application et du DMG ; son diagnostic conserve les versions, les preuves et les empreintes des deux archives.
 
-Une Lite installée depuis ce DMG ou ZIP reçoit ses mises à jour manuellement, par remplacement par une nouvelle archive signée. Aucun updater externe n’est ajouté ; les installations provenant de l’App Store restent mises à jour par Apple. Choisir une seule édition installée : le passage d’une signature Store à Developer ID peut demander une nouvelle autorisation macOS pour le conteneur et les accès protégés. Ne pas promettre une migration transparente ni déplacer les données sans sauvegarde et validation.
+Une Lite installée depuis ce DMG ou ZIP reçoit ses mises à jour manuellement, par remplacement par une nouvelle archive signée. Aucun updater externe n’est ajouté ; les installations provenant de l’App Store restent mises à jour par Apple. Conserver une seule installation de la Lite, avec une seule origine de signature : le passage d’une signature Store à Developer ID peut demander une nouvelle autorisation macOS pour le conteneur et les accès protégés. La normale Direct peut être installée à côté avec son identité et son profil distincts. Ne pas promettre une migration transparente ni déplacer les données sans sauvegarde et validation.
 
 ## Identités et signatures
 
-Les identifiants publics existants sont centralisés dans `resources/pegolotti/product.json`. Conserver les identifiants persistants lors d’une évolution d’interface. Une éventuelle installation simultanée de deux éditions demande une décision explicite sur leurs noms, protocoles et profils.
+Les identifiants publics existants sont centralisés dans `resources/pegolotti/product.json`. Conserver les identifiants persistants lors d’une évolution d’interface. La coexistence demandée des éditions normale et Lite doit préserver l’identité Apple existante ; ne pas considérer deux noms de fichiers `.app` comme une séparation suffisante de leurs identités, protocoles et profils.
 
 Pour la distribution directe Mac, utiliser un certificat Developer ID Application et la notarisation. Pour Apple Store, utiliser Apple Distribution, Mac Installer Distribution et un profil associé à l’application. La procédure détaillée est dans [PEGOLOTTI-ADE.md](PEGOLOTTI-ADE.md#édition-mac-app-store). Une signature Developer ID ne remplace pas la signature Store.
 
@@ -155,7 +161,7 @@ Un paquet préparé avant une modification des sources ne qualifie pas les sourc
 
 Les branches `codex/<sujet>` sont temporaires. Après intégration et validation sur `main`, supprimer celles dont les commits sont déjà intégrés. Les tags gardent la provenance des livraisons. Ne pas maintenir de branche permanente « Windows », « Mac » ou « Lite ».
 
-Après une livraison validée, garder une seule application dans `/Applications`, un seul secours compact dans un dossier `.noindex`, et les paquets utiles identifiés. Supprimer uniquement les sorties reproductibles et les doublons créés pour la livraison ; préserver le profil habituel et les données uniques.
+Après une livraison validée, garder au maximum une application normale et une Lite dans `/Applications`, un seul secours compact par édition dans un dossier `.noindex`, et les paquets utiles identifiés. Supprimer uniquement les sorties reproductibles et les doublons créés pour la livraison ; préserver les profils et les données uniques.
 
 ## Compagnons iPhone et Android
 

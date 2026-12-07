@@ -1,4 +1,4 @@
-import product from '../../../resources/pegolotti/product.json'
+import product from '../distribution/desktop-product'
 
 const inheritedFeatures: Record<string, readonly [english: string, french: string]> = {
   'orca mobile': ['mobile companion', 'compagnon mobile'],

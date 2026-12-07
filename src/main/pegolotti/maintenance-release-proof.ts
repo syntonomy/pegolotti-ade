@@ -3,7 +3,7 @@ import type { Stats } from 'node:fs'
 import { lstat, realpath } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import { z } from 'zod'
-import desktopProduct from '../../../resources/pegolotti/product.json'
+import desktopProduct from '../../shared/distribution/desktop-product'
 import {
   compareAppVersions,
   isValidAppVersion

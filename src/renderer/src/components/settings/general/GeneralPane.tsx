@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect, useRef } from 'react'
-import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../../shared/distribution/desktop-product'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../store/index'
 import { CliSection } from '../cli/install/CliSection'

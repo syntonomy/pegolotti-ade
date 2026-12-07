@@ -1,7 +1,8 @@
 const { readdirSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { execFileSync } = require('node:child_process')
-const desktopProduct = require('../../../../resources/pegolotti/product.json')
+const { resolveDistributionDesktopProduct } = require('../../../pegolotti-distribution-build.cjs')
+const desktopProduct = resolveDistributionDesktopProduct()
 
 const MACOS_FOLDER_USAGE_DESCRIPTIONS = {
   NSDesktopFolderUsageDescription: `${desktopProduct.name} allows terminal tools to access the user's Desktop folder when requested.`,

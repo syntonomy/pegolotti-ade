@@ -1,4 +1,4 @@
-import desktopProduct from '../../../resources/pegolotti/product.json'
+import desktopProduct from '../distribution/desktop-product'
 
 export const RELEASE_REPOSITORY = desktopProduct.releaseRepository
 export const RELEASES_URL = `https://github.com/${RELEASE_REPOSITORY}/releases`
