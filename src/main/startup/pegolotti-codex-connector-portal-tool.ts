@@ -3,12 +3,8 @@ import { connectorPortalToolDescription } from './pegolotti-codex-connector-port
 import { z } from 'zod'
 import { invokeConnectorObservationAction } from './pegolotti-codex-connector-observation-actions'
 import { connectorPortalToolInput as input } from './pegolotti-codex-connector-portal-input'
-import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
-import { agentSessionLeaseAdmitsWriter } from '../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
 import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
+import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
 import { CONNECTOR_PORTAL_TOOL_NAME } from '../pegolotti/connector-onboarding-worker'
 import {
   getConnectorPortalDiscovery,
@@ -26,11 +22,7 @@ import {
   SupplierPortalHttpError,
   SupplierPortalTransportError
 } from '../pegolotti/supplier-failure-log'
-import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/runs/run-coordinator-orca-session'
-import { resolveStructuredWorkerIdentityForSession } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { mainProcessState as state } from './main-process-state'
-import { maintenanceWorkspaceKind } from '../pegolotti/maintenance-coordinator'
 import {
   activatePegolottiEasyCmdConnector,
   pegolottiConnectorStoreForProfile
@@ -43,111 +35,73 @@ export function pegolottiCodexConnectorPortalTool(
   getLogs: () => PegolottiLogStore
 ): AsyncCodexStructuredDynamicToolResolver {
   return async (origin) => {
-    const profile = state.activeOrcaProfile
-    const host = getStructuredAgentSessionHost()
-    if (!profile || !host || state.runtime !== runtime) {
-      return
-    }
-    const profileId = profile.profile.id
-    const db = runtime.getOrchestrationDb()
-    const identity = resolveStructuredWorkerIdentityForSession(origin.sessionId, db)
-    if (!identity || identity.worktreeId !== origin.workspaceId) {
-      return
-    }
-    const dispatch = db.getActiveDispatchForIdentity(identity.handle, identity.paneKey)
+    const initial = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin, {
+      allowLegacy: true
+    })
     if (
-      !dispatch ||
-      dispatch.assignee_orca_session_id !== identity.sessionId ||
-      dispatch.creator_dispatch_id
+      !initial ||
+      initial.request.status !== 'dispatched' ||
+      (initial.request.repair && !initial.request.repair.diagnosis)
     ) {
       return
     }
-    const request = readPegolottiConnectorTaskRequest(runtime, dispatch.task_id)
-    if (!request || (request.repair && !request.repair.diagnosis)) {
-      return
-    }
-    const diagnosis = request.repair
-    const connectorStore = diagnosis && pegolottiConnectorStoreForProfile(profileId)
-    const scope = { dispatchId: dispatch.id, logs: getLogs() }
-    let selfActivated = false
-    let proof:
+    let cached:
       | {
-          snapshot: NonNullable<Awaited<ReturnType<typeof readPegolottiCoordinatorSnapshot>>>
-          replacementMatches: boolean
+          dispatchId: string
+          selfActivated: boolean
+          diagnosisPortal?: Awaited<ReturnType<typeof readConnectorDocumentDiagnosisPortal>>
         }
-      | undefined
-    async function refreshProof(): Promise<boolean> {
-      const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, scope.logs)
-      const delivery = diagnosis ? await connectorStore?.activeDelivery(diagnosis.supplierId) : null
-      if (!snapshot?.isCurrent()) {
-        return false
-      }
-      proof = {
-        snapshot,
-        replacementMatches:
-          !diagnosis ||
-          delivery?.dispatchId === diagnosis.replacesDispatchId ||
-          (selfActivated && delivery?.dispatchId === scope.dispatchId)
-      }
-      return isCurrent()
-    }
-    const isCurrent = (): boolean => {
-      if (
-        !proof ||
-        !proof.snapshot.isCurrent() ||
-        state.runtime !== runtime ||
-        state.activeOrcaProfile !== profile ||
-        host !== getStructuredAgentSessionHost()
-      ) {
-        return false
-      }
-      const record = host.deps.store.getRecord(origin.sessionId)
-      const current = db.getActiveDispatchForIdentity(identity.handle, identity.paneKey)
-      const run = db.getRun(request.runId)
-      return Boolean(
-        record?.provider === 'codex' &&
-        isNativeLocalLocation(record.location) &&
-        record.location.workspaceId === origin.workspaceId &&
-        record.lease.runtimeFence === origin.fence &&
-        agentSessionLeaseAdmitsWriter(record.lease) &&
-        current?.id === scope.dispatchId &&
-        !current.capability_revoked_at &&
-        db.getDispatchContext(request.taskId)?.id === scope.dispatchId &&
-        db.getTask(request.taskId, request.runId)?.status === 'dispatched' &&
-        proof.replacementMatches &&
-        run &&
-        proof.snapshot.coordinators.some(
-          (coordinator) =>
-            coordinator.runId === run.id &&
-            record.location.workspaceKind === maintenanceWorkspaceKind(coordinator) &&
-            dispatch.creator_orca_session_id === coordinator.sessionId &&
-            currentRunCoordinatorOrcaSessionId(run) === coordinator.sessionId
-        )
-      )
-    }
-    if (!(await refreshProof().catch(() => false))) {
-      return
-    }
-    let diagnosisPortal:
-      | Awaited<ReturnType<typeof readConnectorDocumentDiagnosisPortal>>
       | undefined
     return {
       descriptor: {
         name: CONNECTOR_PORTAL_TOOL_NAME,
         get description() {
-          return connectorPortalToolDescription(Boolean(diagnosis))
+          return connectorPortalToolDescription(Boolean(initial.request.repair))
         },
         inputSchema: z.toJSONSchema(input)
       },
       async invoke(call) {
         const parsed = input.safeParse(call.arguments)
-        const stillOwnsTask = () =>
+        if (
+          !parsed.success ||
+          call.signal.aborted ||
+          call.sessionId !== origin.sessionId ||
+          call.workspaceId !== origin.workspaceId ||
+          call.fence !== origin.fence
+        ) {
+          return unavailable
+        }
+        const scope = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin, {
+          allowLegacy: true
+        }).catch(() => undefined)
+        if (
+          !scope ||
+          scope.profileId !== initial.profileId ||
+          scope.request.taskId !== initial.request.taskId ||
+          (scope.request.repair && !scope.request.repair.diagnosis)
+        ) {
+          return unavailable
+        }
+        const { profileId, request } = scope
+        const diagnosis = request.repair
+        const cache =
+          cached?.dispatchId === scope.dispatchId
+            ? cached
+            : (cached = { dispatchId: scope.dispatchId, selfActivated: false })
+        const ownsCall = () =>
           !call.signal.aborted &&
-          call.sessionId === origin.sessionId &&
-          call.workspaceId === origin.workspaceId &&
-          call.fence === origin.fence &&
-          isCurrent()
-        if (!parsed.success || !(await refreshProof().catch(() => false)) || !stillOwnsTask()) {
+          scope.isCurrent() &&
+          runtime.getOrchestrationDb().getTask(request.taskId, request.runId)?.status ===
+            'dispatched'
+        const delivery = diagnosis
+          ? await pegolottiConnectorStoreForProfile(profileId).activeDelivery(diagnosis.supplierId)
+          : null
+        const replacementMatches =
+          !diagnosis ||
+          delivery?.dispatchId === diagnosis.replacesDispatchId ||
+          (cache.selfActivated && delivery?.dispatchId === scope.dispatchId)
+        const stillOwnsTask = () => ownsCall() && scope.isCoordinatorCurrent() && replacementMatches
+        if (!stillOwnsTask()) {
           return unavailable
         }
         try {
@@ -190,7 +144,7 @@ export function pegolottiCodexConnectorPortalTool(
             isCurrent: stillOwnsTask
           })
           if (observed) {
-            return observed
+            return stillOwnsTask() ? observed : unavailable
           }
           if (diagnosis) {
             await getPegolottiServiceForProfile(profileId).verifyConnectorPortalAccount(
@@ -199,15 +153,18 @@ export function pegolottiCodexConnectorPortalTool(
             if (!stillOwnsTask()) {
               return unavailable
             }
-            diagnosisPortal ??= await readConnectorDocumentDiagnosisPortal(
+            cache.diagnosisPortal ??= await readConnectorDocumentDiagnosisPortal(
               {
                 profileId,
                 name: request.name,
                 origin: request.origin,
                 portal: request.portal
               },
-              isCurrent
+              stillOwnsTask
             )
+            if (!stillOwnsTask()) {
+              return unavailable
+            }
           }
           if (suivi) {
             const progress = await readConnectorImportProgress(profileId, request.taskId)
@@ -220,8 +177,8 @@ export function pegolottiCodexConnectorPortalTool(
               scope.dispatchId,
               stillOwnsTask
             )
-            selfActivated ||= activated
-            return activated || stillOwnsTask()
+            cache.selfActivated ||= activated
+            return (activated ? ownsCall() : stillOwnsTask())
               ? {
                   success: activated,
                   text: activated
@@ -231,7 +188,7 @@ export function pegolottiCodexConnectorPortalTool(
               : unavailable
           }
           const discovery = diagnosis
-            ? diagnosisPortal
+            ? cache.diagnosisPortal
             : getConnectorPortalDiscovery(profileId, request.taskId)
           if (!discovery) {
             return unavailable

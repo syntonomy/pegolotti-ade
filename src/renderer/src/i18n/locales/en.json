@@ -8638,19 +8638,6 @@
           "workspace": "workspace folder"
         }
       },
-      "connectorRequests": {
-        "title": "Supplier connection requests",
-        "pending": "Waiting to start",
-        "ready": "Ready to start",
-        "dispatched": "In progress",
-        "completed": "Agent work completed",
-        "failed": "Failed",
-        "blocked": "Blocked",
-        "unavailable": "Connection requests could not be loaded.",
-        "truncated": "Only recent requests are shown. Older attempts remain in team history.",
-        "workerFailed": "The agent could not complete this attempt. Open its conversation for details.",
-        "follow": "Track request"
-      },
       "setup": {
         "guide": {
           "SetupGuideModal": {
@@ -32030,6 +32017,19 @@
       "resumedAccess": "Setup has resumed after restarting. If you have already responded to this request, continue. Otherwise, open this setting to finish.",
       "confirmExistingAccess": "I have already allowed this access",
       "limitedChoiceInfo": "You chose to continue before completing computer access setup. You can resume these requests here."
+    },
+    "connectorRequests": {
+      "title": "Supplier connection requests",
+      "pending": "Waiting to start",
+      "ready": "Ready to start",
+      "dispatched": "In progress",
+      "completed": "Agent work completed",
+      "failed": "Failed",
+      "blocked": "Blocked",
+      "unavailable": "Connection requests could not be loaded.",
+      "truncated": "Only recent requests are shown. Older attempts remain in team history.",
+      "workerFailed": "The agent could not complete this attempt. Open its conversation for details.",
+      "follow": "Track request"
     }
   },
   "skills": {

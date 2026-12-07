@@ -9,11 +9,13 @@ import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/
 import { resolveStructuredWorkerIdentityForSession } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
 import { mainProcessState as state } from './main-process-state'
+import { maintenanceWorkspaceKind } from '../pegolotti/maintenance-coordinator'
 
 export async function pegolottiCodexConnectorWorkerOrigin(
   runtime: OrcaRuntimeService,
   getLogs: () => PegolottiLogStore,
-  origin: CodexStructuredDynamicToolOrigin
+  origin: CodexStructuredDynamicToolOrigin,
+  options: { allowLegacy?: boolean } = {}
 ) {
   const profile = state.activeOrcaProfile
   const host = getStructuredAgentSessionHost()
@@ -41,7 +43,7 @@ export async function pegolottiCodexConnectorWorkerOrigin(
     (entry) =>
       entry.runId === request.runId &&
       entry.sessionId === dispatch.creator_orca_session_id &&
-      entry.connectorMode === 'native'
+      (options.allowLegacy || entry.connectorMode === 'native')
   )
   if (!snapshot?.isCurrent() || !coordinator) {
     return
@@ -57,7 +59,7 @@ export async function pegolottiCodexConnectorWorkerOrigin(
       host === getStructuredAgentSessionHost() &&
       record?.provider === 'codex' &&
       isNativeLocalLocation(record.location) &&
-      record.location.workspaceKind === 'folder' &&
+      record.location.workspaceKind === maintenanceWorkspaceKind(coordinator) &&
       record.location.workspaceId === origin.workspaceId &&
       record.lease.runtimeFence === origin.fence &&
       agentSessionLeaseAdmitsWriter(record.lease) &&
@@ -80,7 +82,8 @@ export async function pegolottiCodexConnectorWorkerOrigin(
         request,
         dispatchId: dispatch.id,
         workerSessionId: identity.sessionId,
-        isCurrent
+        isCurrent,
+        isCoordinatorCurrent: snapshot.isCurrent
       }
     : undefined
 }

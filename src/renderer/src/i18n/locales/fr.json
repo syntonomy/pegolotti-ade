@@ -7360,19 +7360,6 @@
           "workspace": "dossier de l'espace de travail"
         }
       },
-      "connectorRequests": {
-        "title": "Demandes de connexion fournisseur",
-        "pending": "En attente de démarrage",
-        "ready": "Prête à démarrer",
-        "dispatched": "En cours",
-        "completed": "Travail de l’agent terminé",
-        "failed": "Échec",
-        "blocked": "Bloquée",
-        "unavailable": "Les demandes de connexion n’ont pas pu être chargées.",
-        "truncated": "Seules les demandes récentes sont affichées. Les anciennes tentatives restent dans l’historique d’équipe.",
-        "workerFailed": "L’agent n’a pas pu terminer cette tentative. Ouvrez sa conversation pour consulter le détail.",
-        "follow": "Suivre la demande"
-      },
       "setup": {
         "guide": {
           "SetupGuideModal": {
@@ -26862,6 +26849,19 @@
       "resumedAccess": "La configuration reprend après le redémarrage. Si vous avez déjà répondu à cette demande, continuez. Sinon, ouvrez ce réglage pour terminer.",
       "confirmExistingAccess": "J’ai déjà autorisé ces accès",
       "limitedChoiceInfo": "Vous avez choisi de continuer sans terminer la configuration des accès à l’ordinateur. Vous pouvez reprendre ces demandes ici."
+    },
+    "connectorRequests": {
+      "title": "Demandes de connexion fournisseur",
+      "pending": "En attente de démarrage",
+      "ready": "Prête à démarrer",
+      "dispatched": "En cours",
+      "completed": "Travail de l’agent terminé",
+      "failed": "Échec",
+      "blocked": "Bloquée",
+      "unavailable": "Les demandes de connexion n’ont pas pu être chargées.",
+      "truncated": "Seules les demandes récentes sont affichées. Les anciennes tentatives restent dans l’historique d’équipe.",
+      "workerFailed": "L’agent n’a pas pu terminer cette tentative. Ouvrez sa conversation pour consulter le détail.",
+      "follow": "Suivre la demande"
     }
   },
   "skills": {
