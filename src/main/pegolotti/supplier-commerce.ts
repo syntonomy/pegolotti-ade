@@ -256,16 +256,16 @@ export class SupplierCommerce {
     }
   }
 
-  async refreshStock(supplier: SupplierAdapter, accountKey: string): Promise<void> {
+  async refreshCatalogue(supplier: SupplierAdapter, accountKey: string): Promise<void> {
     const { id } = supplier
     if (
       supplier.catalogue &&
-      supplier.catalogueStockPublished &&
       isPegolottiLiveSupplierId(id) &&
       this.adapter(id) === supplier &&
       !this.isBusy(id) &&
       !this.checkingOffers.has(id) &&
-      (await this.products.canRefreshStock(id, accountKey, supplier.catalogueSourceVersion ?? 0))
+      (!supplier.catalogueStockPublished ||
+        (await this.products.canRefreshStock(id, accountKey, supplier.catalogueSourceVersion ?? 0)))
     ) {
       await this.beginImport(id, accountKey)
     }

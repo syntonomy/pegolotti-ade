@@ -48,7 +48,8 @@ export function createDeclarativeSupplierAdapter(
 ): SupplierAdapter {
   const { name, origin, routes, orderSource } = manifest
   const partial =
-    manifest.mode === 'catalogue-read-only' || Boolean(manifest.renderedNetwork?.catalogue)
+    (manifest.mode === 'catalogue-read-only' && manifest.catalogueCoverage !== 'complete') ||
+    Boolean(manifest.renderedNetwork?.catalogue)
   const checkout = manifest.checkout
   const openCheckout = transport.openCheckout?.bind(transport)
   const quote = manifest.dispatchOffer
@@ -163,7 +164,7 @@ export function createDeclarativeSupplierAdapter(
     }
     const page: SupplierCataloguePage =
       manifest.prestashopAccount && transport.readPrestaShopCatalogue
-        ? await transport.readPrestaShopCatalogue(accountKey)
+        ? await transport.readPrestaShopCatalogue(accountKey, cursor)
         : prestaCatalogue
           ? await readPrestaShopCategoryCatalogue(transport, prestaCatalogue, cursor)
           : await readConnectorResponse(
@@ -177,7 +178,7 @@ export function createDeclarativeSupplierAdapter(
     return {
       ...page,
       ...(partial && { nextCursor: null }),
-      ...((manifest.mode === 'catalogue-read-only' || !prestaCatalogue) &&
+      ...((partial || !prestaCatalogue) &&
         (hasPrestaShopCategoryCatalogue(manifest) || partial) && {
           incomplete: true,
           partialReason: 'portal-limit'

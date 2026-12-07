@@ -50,6 +50,7 @@ export function connectorRecipeFixture(
     : []
   const reads = new Set<string | undefined>()
   const readOnly = manifest.mode === 'catalogue-read-only'
+  const partialReadOnly = readOnly && manifest.catalogueCoverage !== 'complete'
   const actions: PegolottiCartChange[] = []
   const promotionSource = manifest.promotions?.mode === 'catalogue' ? manifest.promotions : null
   let promotionCheck: 'partial' | 'settled' | undefined
@@ -250,8 +251,8 @@ export function connectorRecipeFixture(
   }
 
   const transport: DeclarativeSupplierTransport = {
-    readPrestaShopCatalogue: (accountKey) =>
-      readPrestaShopReadOnlyCatalogue(transport, manifest, accountKey, () => {}),
+    readPrestaShopCatalogue: (accountKey, cursor = null) =>
+      readPrestaShopReadOnlyCatalogue(transport, manifest, accountKey, () => {}, cursor),
     readRenderedNetwork: connectorRecipeRenderedReader(manifest, (path) =>
       serve(parsePath(path), true)
     ),
@@ -283,10 +284,11 @@ export function connectorRecipeFixture(
         !forbidden &&
         reads.has(routes.account) &&
         reads.has(routes.catalogue) &&
-        (readOnly || reads.has(catalogueNext)) &&
+        (partialReadOnly || reads.has(catalogueNext)) &&
         (!prestashopCatalogue ||
           (reads.has(prestashopCatalogue.indexPath) &&
-            (readOnly || prestashopCatalogue.categoryPaths.every((path) => reads.has(path))))) &&
+            (partialReadOnly ||
+              prestashopCatalogue.categoryPaths.every((path) => reads.has(path))))) &&
         (!routes.invoices || reads.has(routes.invoices)) &&
         (!invoicePdf || reads.has(invoicePdf)) &&
         quotePaths.every((path) => reads.has(path)) &&

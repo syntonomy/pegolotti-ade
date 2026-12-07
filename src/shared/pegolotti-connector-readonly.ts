@@ -4,7 +4,7 @@ import type { PegolottiConnectorRecipeSamples } from './pegolotti-connector-reci
 
 type Manifest = {
   mode?: 'catalogue-read-only'
-  catalogueCoverage?: 'partial'
+  catalogueCoverage?: 'partial' | 'complete'
   loginPath: string
   routes: {
     account: string
@@ -21,7 +21,7 @@ type Manifest = {
   responses?: Partial<Record<ConnectorResponseRole, ConnectorProjection>>
   htmlDom?: Partial<Record<ConnectorResponseRole, true>>
   htmlJson?: Partial<Record<ConnectorResponseRole, string>>
-  queryParameters?: unknown
+  queryParameters?: { catalogueCursor?: string; invoiceId?: string }
   promotions?: { mode: 'catalogue' | 'unavailable' }
   dispatchOffer?: unknown
   cartVariants?: unknown
@@ -123,8 +123,22 @@ export function validateConnectorReadOnlyManifest(
     }
     return false
   }
-  if (manifest.catalogueCoverage !== 'partial') {
-    issue(['catalogueCoverage'], 'Le catalogue en lecture seule déclare sa couverture partielle.')
+  const complete = manifest.catalogueCoverage === 'complete'
+  if (!complete && manifest.catalogueCoverage !== 'partial') {
+    issue(['catalogueCoverage'], 'Le catalogue en lecture seule déclare sa couverture.')
+  }
+  if (
+    complete &&
+    (!manifest.prestashopAccount ||
+      !manifest.prestashopCatalogue ||
+      manifest.queryParameters?.catalogueCursor !== 'page' ||
+      manifest.queryParameters.invoiceId !== undefined ||
+      manifest.recipe?.catalogueNext === undefined)
+  ) {
+    issue(
+      ['catalogueCoverage'],
+      'Le catalogue complet demande l’index PrestaShop authentifié et sa recette de pagination.'
+    )
   }
   if (manifest.invoiceImport?.mode !== 'manual' || manifest.orderSource !== 'invoice') {
     issue(['invoiceImport'], 'Ce mode utilise les factures importées manuellement.')
@@ -171,8 +185,10 @@ export function validateConnectorReadOnlyManifest(
       issue(['routes', role], 'Ce mode ne déclare que les lectures compte et catalogue.')
     }
   }
+  if (!complete && manifest.queryParameters !== undefined) {
+    issue(['queryParameters'], 'La pagination ne fait pas partie du catalogue partiel.')
+  }
   for (const field of [
-    'queryParameters',
     'dispatchOffer',
     'cartVariants',
     'cartWrites',
@@ -197,8 +213,16 @@ export function validateConnectorReadOnlyManifest(
     issue(['recipe'], 'La recette doit vérifier le compte et le catalogue lus sur le portail.')
   } else {
     for (const [field, value] of Object.entries(manifest.recipe)) {
-      if (field !== 'account' && field !== 'catalogueFirst' && value !== undefined) {
-        issue(['recipe', field], 'Ce mode ne simule ni pagination ni opération du portail.')
+      if (
+        field !== 'account' &&
+        field !== 'catalogueFirst' &&
+        !(complete && field === 'catalogueNext') &&
+        value !== undefined
+      ) {
+        issue(
+          ['recipe', field],
+          'La recette doit correspondre aux seules lectures du catalogue déclarées.'
+        )
       }
     }
   }

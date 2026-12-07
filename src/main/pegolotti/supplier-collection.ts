@@ -42,7 +42,7 @@ export async function collectSupplierRun({
   runId = randomUUID(),
   nextRun,
   queueInvoiceAnalysis,
-  refreshStock,
+  refreshCatalogue,
   onSupplierChange,
   report
 }: {
@@ -58,7 +58,7 @@ export async function collectSupplierRun({
   runId?: string
   nextRun: () => string
   queueInvoiceAnalysis: (id: PegolottiSupplierId) => void
-  refreshStock?: (supplier: SupplierAdapter, accountKey: string) => void | Promise<void>
+  refreshCatalogue?: (supplier: SupplierAdapter, accountKey: string) => void | Promise<void>
   onSupplierChange?: (id: PegolottiSupplierId) => void
   report?: PegolottiLogReporter
 }): Promise<SupplierInvoiceBackfillResult | void> {
@@ -196,7 +196,7 @@ export async function collectSupplierRun({
     }
     if (trigger === 'scheduled' && !documentOperation && !firstOnly && accountKey) {
       try {
-        await refreshStock?.(supplier, accountKey)
+        await refreshCatalogue?.(supplier, accountKey)
       } catch (error) {
         reportReadFailure('catalogue', error)
       }

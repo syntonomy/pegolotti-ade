@@ -14,7 +14,7 @@ export type PegolottiConnectorLiveReadProof = z.infer<typeof pegolottiConnectorL
 export const pegolottiConnectorRecipeProofSchema = z
   .strictObject({
     scope: z.literal('catalogue-read-only').optional(),
-    catalogueCoverage: z.literal('partial').optional(),
+    catalogueCoverage: z.enum(['partial', 'complete']).optional(),
     source: z.literal('fixture'),
     liveRead: pegolottiConnectorLiveReadProofSchema.optional(),
     session: z.literal('verified'),
@@ -46,9 +46,9 @@ export const pegolottiConnectorRecipeProofSchema = z
     const limited = proof.scope === 'catalogue-read-only'
     if (
       limited
-        ? proof.catalogueCoverage !== 'partial' ||
+        ? proof.catalogueCoverage === undefined ||
           proof.cart.length !== 0 ||
-          proof.catalogue.includes('pagination') ||
+          proof.catalogue.includes('pagination') !== (proof.catalogueCoverage === 'complete') ||
           !proof.catalogue.includes('references') ||
           !proof.catalogue.includes('prices') ||
           proof.invoices.mode !== 'manual' ||

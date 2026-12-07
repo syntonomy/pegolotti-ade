@@ -22,7 +22,7 @@ type CollectionServices = Pick<
   | 'storage'
   | 'connections'
   | 'queueInvoiceAnalysis'
-  | 'refreshStock'
+  | 'refreshCatalogue'
   | 'onSupplierChange'
   | 'report'
 > & {
@@ -259,7 +259,7 @@ export class SupplierCollectionLifecycle {
       storage,
       connections,
       queueInvoiceAnalysis,
-      refreshStock,
+      refreshCatalogue,
       onSupplierChange,
       report,
       monitor,
@@ -281,7 +281,7 @@ export class SupplierCollectionLifecycle {
           runId: id,
           nextRun: () => deadline ?? nextSupplierRun(),
           queueInvoiceAnalysis,
-          refreshStock,
+          refreshCatalogue,
           onSupplierChange,
           report
         })

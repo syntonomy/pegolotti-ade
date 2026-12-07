@@ -154,6 +154,8 @@ function missingRequiredConnectorRecipeProof(
     return false
   }
   return (
+    (manifest.mode === 'catalogue-read-only' &&
+      (proof?.scope !== manifest.mode || proof.catalogueCoverage !== manifest.catalogueCoverage)) ||
     (manifest.invoiceImport?.mode === 'manual' &&
       !isDeepStrictEqual(manifest.invoiceImport, proof?.invoices)) ||
     (manifest.promotions !== undefined &&

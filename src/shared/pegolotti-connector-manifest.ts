@@ -60,7 +60,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
   .strictObject({
     version: z.literal(1),
     mode: z.literal('catalogue-read-only').optional(),
-    catalogueCoverage: z.literal('partial').optional(),
+    catalogueCoverage: z.enum(['partial', 'complete']).optional(),
     ...connectorIdentity,
     loginPath,
     routes: z.strictObject({

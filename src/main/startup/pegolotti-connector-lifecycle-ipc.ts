@@ -71,7 +71,6 @@ export async function provisionConnectedSupplier(
   readLease: ReadConnectorLease
 ): Promise<void> {
   const lease = readLease(profileId)
-  await lease?.deployment.refresh()
   const store = state.store
   if (
     !store ||

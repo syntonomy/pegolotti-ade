@@ -16,6 +16,7 @@ const portal = vi.hoisted(() => ({
   indexAccount: 'restaurant.fixture@example.invalid',
   indexLink: '<a href="/10-commander">Commander</a>',
   price: '249',
+  categoryPages: new Map<string, { html: string; account?: string }>(),
   afterCatalogue: () => {}
 }))
 vi.mock('./supplier-portal-session', async () => ({
@@ -33,8 +34,10 @@ vi.mock('./supplier-portal-session', async () => ({
       }
       const marker = (email: string) =>
         `<script>var prestashop = ${JSON.stringify({ customer: { is_logged: portal.authenticated, email } })};</script>`
-      const html =
-        url.pathname === '/compte'
+      const category = portal.categoryPages.get(url.pathname + url.search)
+      const html = category
+        ? `<body id="category">${marker(category.account ?? portal.account)}${category.html}</body>`
+        : url.pathname === '/compte'
           ? `<body id="my-account">${marker(portal.account)}</body>`
           : url.pathname === '/'
             ? `<body id="index">${marker(portal.indexAccount)}<nav id="top-menu">${portal.indexLink}</nav></body>`
@@ -128,6 +131,7 @@ beforeEach(() => {
   portal.authenticated = true
   portal.indexLink = '<a href="/10-commander">Commander</a>'
   portal.price = '249'
+  portal.categoryPages.clear()
   portal.afterCatalogue = () => {}
 })
 
@@ -215,5 +219,93 @@ it('rejects unusable prices and refuses extra portal capabilities on the partial
     expect(
       pegolottiDeclarativeSupplierManifestSchema.safeParse({ ...definition, ...extra }).success
     ).toBe(false)
+  }
+})
+
+it('imports every protected category and observed next page without enabling purchases', async () => {
+  const candidate = pegolottiDeclarativeSupplierManifestSchema.parse({
+    ...definition,
+    catalogueCoverage: 'complete',
+    queryParameters: { catalogueCursor: 'page' },
+    prestashopCatalogue: {
+      indexPath: '/',
+      categoryPaths: ['/10-commander', '/11-fruits', '/12-vide']
+    },
+    recipe: { ...definition.recipe, catalogueNext: definition.recipe.catalogueFirst }
+  })
+  portal.indexLink =
+    '<a href="/10-commander">Commander</a><a href="/11-fruits">Fruits</a><a href="/12-vide">Vide</a>'
+  portal.categoryPages.set('/10-commander', {
+    html: '<article data-id="CAR-1" data-name="Carottes" data-cents="249"></article><a rel="next" href="?page=2">Suite</a>'
+  })
+  portal.categoryPages.set('/10-commander?page=2', {
+    html: '<article data-id="POM-2" data-name="Pommes" data-cents="179"></article>'
+  })
+  portal.categoryPages.set('/11-fruits', {
+    html: '<article data-id="POM-2" data-name="Pommes" data-cents="179"></article><article data-id="POI-3" data-name="Poires" data-cents="199"></article>'
+  })
+  portal.categoryPages.set('/12-vide', { html: '<p>Aucun produit.</p>' })
+  const session = createDeclarativeSupplierSession(
+    'restaurant',
+    'connector-0123456789abcdef',
+    candidate
+  )
+  try {
+    const adapter = createDeclarativeSupplierAdapter(
+      'connector-0123456789abcdef',
+      candidate,
+      session
+    )
+    const account = await adapter.verifyAccount!()
+    const pages: {
+      products: (string | number | null | undefined)[][]
+      nextCursor: string | null
+      incomplete: boolean
+    }[] = []
+    let cursor: string | null = null
+    do {
+      const page = await adapter.catalogue!(account, cursor)
+      pages.push({
+        products: page.products.map(({ id, amountCents }) => [id, amountCents]),
+        nextCursor: page.nextCursor,
+        incomplete: Boolean(page.incomplete)
+      })
+      cursor = page.nextCursor
+    } while (cursor !== null)
+    expect(pages).toEqual([
+      { products: [['CAR-1', 249]], nextCursor: '0:2', incomplete: false },
+      { products: [['POM-2', 179]], nextCursor: '1:1', incomplete: false },
+      {
+        products: [
+          ['POM-2', 179],
+          ['POI-3', 199]
+        ],
+        nextCursor: '2:1',
+        incomplete: false
+      },
+      { products: [], nextCursor: null, incomplete: false }
+    ])
+    await expect(session.read('/10-commander?page=2')).rejects.toThrow()
+    await expect(session.read('/panier')).rejects.toThrow()
+    expect(adapter.cart).toBeUndefined()
+    portal.indexLink += '<a href="/13-nouveau">Nouveautés</a>'
+    await expect(adapter.catalogue!(account, null)).resolves.toMatchObject({
+      incomplete: true,
+      partialReason: 'portal-limit'
+    })
+    portal.categoryPages.set('/11-fruits', {
+      account: 'different-account@example.invalid',
+      html: '<article data-id="POM-2" data-name="Pommes" data-cents="179"></article>'
+    })
+    await expect(adapter.catalogue!(account, '1:1')).rejects.toBeInstanceOf(SupplierLoginRequired)
+    portal.categoryPages.set('/11-fruits', {
+      html: '<article data-id="POM-2" data-name="Pommes"></article>'
+    })
+    await expect(adapter.catalogue!(account, '1:1')).resolves.toMatchObject({
+      incomplete: true,
+      partialReason: 'missing-details'
+    })
+  } finally {
+    session.close()
   }
 })

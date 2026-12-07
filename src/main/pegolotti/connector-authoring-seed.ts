@@ -53,10 +53,11 @@ const prestaShopReadOnlyExample = pegolottiConnectorManifestSchema.parse({
   origin,
   loginPath: '/compte',
   mode: 'catalogue-read-only',
-  catalogueCoverage: 'partial',
+  catalogueCoverage: 'complete',
   routes: { account: '/compte', catalogue: '/10-commander' },
   prestashopAccount: true,
   prestashopCatalogue: { indexPath: '/', categoryPaths: ['/10-commander'] },
+  queryParameters: { catalogueCursor: 'page' },
   invoiceImport: { mode: 'manual', reason: 'Seule la lecture du catalogue est vérifiée.' },
   orderSource: 'invoice',
   checkout: { state: 'unavailable', reason: 'Aucun parcours de commande vérifié.' },
@@ -90,7 +91,9 @@ const prestaShopReadOnlyExample = pegolottiConnectorManifestSchema.parse({
   },
   recipe: {
     catalogueFirst:
-      '<body id="category"><script>var prestashop = {"customer":{"is_logged":true,"email":"recipe@merchant.invalid"}};</script><article data-id="rice-5" data-name="Riz basmati" data-cents="2100"></article></body>'
+      '<body id="category"><script>var prestashop = {"customer":{"is_logged":true,"email":"recipe@merchant.invalid"}};</script><article data-id="rice-5" data-name="Riz basmati" data-cents="2100"></article><a rel="next" href="?page=2">Suivante</a></body>',
+    catalogueNext:
+      '<body id="category"><script>var prestashop = {"customer":{"is_logged":true,"email":"recipe@merchant.invalid"}};</script><article data-id="rice-10" data-name="Riz basmati" data-cents="3900"></article></body>'
   }
 })
 

@@ -85,9 +85,9 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     connections,
     snapshot,
     queueInvoiceAnalysis: (id) => invoiceWorkflow.analysis.enqueue(id),
-    refreshStock: async (adapter, accountKey) => {
+    refreshCatalogue: async (adapter, accountKey) => {
       if (!isStopped()) {
-        await commerce.refreshStock(adapter, accountKey)
+        await commerce.refreshCatalogue(adapter, accountKey)
       }
     },
     promotionsRunning: (id) => commerce.promotions?.isRunning(id),

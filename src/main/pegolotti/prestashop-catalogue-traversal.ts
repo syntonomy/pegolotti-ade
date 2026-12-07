@@ -21,7 +21,8 @@ export async function readPrestaShopReadOnlyCatalogue(
   transport: PortalReader,
   manifest: PegolottiDeclarativeSupplierManifest,
   accountKey: string,
-  authorizeCategory: (path: string) => void
+  authorizeCategory: (path: string) => void,
+  cursor: string | null = null
 ): Promise<SupplierCataloguePage> {
   const catalogue = manifest.prestashopCatalogue
   if (manifest.mode !== 'catalogue-read-only' || !manifest.prestashopAccount || !catalogue) {
@@ -44,8 +45,51 @@ export async function readPrestaShopReadOnlyCatalogue(
       'La catégorie ne figure pas dans l’index PrestaShop authentifié.'
     )
   }
-  const target = new URL(manifest.routes.catalogue, manifest.origin)
-  authorizeCategory(target.pathname)
+  const complete = manifest.catalogueCoverage === 'complete'
+  const target = new URL(
+    complete ? cataloguePosition(cursor, catalogue.categoryPaths).path : manifest.routes.catalogue,
+    manifest.origin
+  )
+  authorizeCategory(target.pathname + target.search)
+  if (complete) {
+    const page = await readPrestaShopCategoryCatalogue(
+      {
+        read: async (path, accept) => {
+          const response = await transport.read(path, accept)
+          const protectedResponse = response.clone()
+          Object.defineProperties(protectedResponse, {
+            url: { value: response.url },
+            redirected: { value: response.redirected }
+          })
+          await readPrestaShopProtectedPage(
+            async () => protectedResponse,
+            new URL(path, manifest.origin),
+            login,
+            accountKey
+          )
+          return response
+        },
+        readJson: (path) => transport.readJson(path)
+      },
+      { ...manifest, prestashopCatalogue: catalogue },
+      cursor
+    )
+    const missingPrices = page.products.some(
+      ({ amountCents, taxBasis }) =>
+        typeof amountCents !== 'number' ||
+        !Number.isSafeInteger(amountCents) ||
+        amountCents < 0 ||
+        (taxBasis !== 'HT' && taxBasis !== 'TTC')
+    )
+    return {
+      ...page,
+      ...(missingPrices &&
+        !page.incomplete && {
+          incomplete: true,
+          partialReason: 'missing-details'
+        })
+    }
+  }
   const category = await readPrestaShopProtectedPage(
     (path, accept) => transport.read(path, accept),
     target,

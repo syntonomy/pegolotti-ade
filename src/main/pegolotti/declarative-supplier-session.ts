@@ -47,13 +47,14 @@ function declarativePortalPolicy(
         const path = url?.pathname
         const native = manifest.prestashopAccount && manifest.prestashopCatalogue
         return url &&
-          !url.search &&
           !url.hash &&
           (native
-            ? ((path === routes.account || path === native.indexPath) &&
+            ? (!url.search &&
+                (path === routes.account || path === native.indexPath) &&
                 isConnectorReadPath(path)) ||
-              (path === routes.catalogue && observedCataloguePaths.has(path))
-            : isConnectorReadPath(url.pathname) &&
+              observedCataloguePaths.has(url.pathname + url.search)
+            : !url.search &&
+              isConnectorReadPath(url.pathname) &&
               [routes.account, routes.catalogue].includes(url.pathname))
           ? url
           : null
@@ -162,16 +163,32 @@ export class DeclarativeSupplierSession extends SupplierPortalSession {
     this.observedCataloguePaths = observedCataloguePaths
   }
 
-  async readPrestaShopCatalogue(accountKey: string) {
+  async readPrestaShopCatalogue(accountKey: string, cursor: string | null = null) {
     this.observedCataloguePaths.clear()
     try {
-      return await readPrestaShopReadOnlyCatalogue(this, this.manifest, accountKey, (path) => {
-        this.lifetime.signal.throwIfAborted()
-        if (path !== this.manifest.routes.catalogue) {
-          throw new SupplierPortalContractError('Cette catégorie ne fait pas partie du contrat.')
-        }
-        this.observedCataloguePaths.add(path)
-      })
+      return await readPrestaShopReadOnlyCatalogue(
+        this,
+        this.manifest,
+        accountKey,
+        (path) => {
+          this.lifetime.signal.throwIfAborted()
+          const target = new URL(path, this.manifest.origin)
+          const complete = this.manifest.catalogueCoverage === 'complete'
+          const category = complete
+            ? this.manifest.prestashopCatalogue?.categoryPaths.includes(target.pathname)
+            : target.pathname === this.manifest.routes.catalogue
+          if (
+            target.origin !== this.manifest.origin ||
+            target.hash ||
+            !category ||
+            (target.search && (!complete || !/^\?page=[1-9]\d{0,3}$/.test(target.search)))
+          ) {
+            throw new SupplierPortalContractError('Cette catégorie ne fait pas partie du contrat.')
+          }
+          this.observedCataloguePaths.add(target.pathname + target.search)
+        },
+        cursor
+      )
     } finally {
       this.observedCataloguePaths.clear()
     }

@@ -98,6 +98,43 @@ it('stores provider stock through the scheduled collection for a linked connecto
   }
 })
 
+it('refreshes catalogue prices on the native follow-up when the supplier publishes no stock', async () => {
+  const supplier: SupplierAdapter = {
+    id: 'connector-0123456789abcdef',
+    name: 'Fournisseur de recette',
+    description: '',
+    catalogueStockPublished: false,
+    verifyAccount: async () => 'linked-account',
+    collect: async () => ({ prices: [], invoices: [] }),
+    catalogue: async () => ({
+      nextCursor: null,
+      products: [{ id: 'rice-5', name: 'Riz 5 kg', amountCents: 2550, taxBasis: 'HT' }]
+    })
+  }
+  const root = join(testState.dir, 'suppliers')
+  const storage = new SupplierStorage(root, [supplier])
+  storage.bindAccount(supplier.id, 'linked-account')
+  const scan = storage.catalogueProducts.begin(supplier.id)
+  storage.catalogueProducts.commitPage(
+    supplier.id,
+    scan.scanId,
+    {
+      products: [{ id: 'rice-5', name: 'Riz 5 kg', amountCents: 2100, taxBasis: 'HT' }],
+      nextCursor: null
+    },
+    'linked-account',
+    false
+  )
+  const service = supplierTestService(root, [supplier])
+  await service.runSupplierCollection(supplier.id, 'scheduled-catalogue', 'scheduled')
+  await vi.waitFor(async () =>
+    expect(await service.commerce.product(supplier.id, 'rice-5')).toMatchObject({
+      amountCents: 2550,
+      taxBasis: 'HT'
+    })
+  )
+})
+
 it('automatically checks a new connector’s live preview when its account is linked', async () => {
   const proof = Promise.withResolvers<void>()
   const image = Promise.withResolvers<{ jpegBase64: string; url: string }>()
