@@ -111,6 +111,15 @@ Une Lite installée depuis ce DMG ou ZIP reçoit ses mises à jour manuellement,
 
 Les identifiants publics existants sont centralisés dans `resources/pegolotti/product.json`. Conserver les identifiants persistants lors d’une évolution d’interface. La coexistence demandée des éditions normale et Lite doit préserver l’identité Apple existante ; ne pas considérer deux noms de fichiers `.app` comme une séparation suffisante de leurs identités, protocoles et profils.
 
+Sur macOS, `resolveDistributionDesktopProduct` dérive l’identité Direct sans modifier le JSON canonique utilisé par les Stores :
+
+| Édition        | Installation locale                    | Bundle ID                  | Protocole              | Profil par défaut                                                                       |
+| -------------- | -------------------------------------- | -------------------------- | ---------------------- | --------------------------------------------------------------------------------------- |
+| Normale Direct | `/Applications/Pegolotti ADE.app`      | `com.pegolotti.ade.direct` | `pegolotti-ade-direct` | `~/Library/Application Support/Pegolotti ADE`                                           |
+| Lite           | `/Applications/Pegolotti ADE Lite.app` | `com.pegolotti.ade`        | `pegolotti-ade`        | `~/Library/Containers/com.pegolotti.ade/Data/Library/Application Support/Pegolotti ADE` |
+
+La normale conserve son ancien répertoire de profil et son `CFBundleName` pour le trousseau. Son nom affiché et son exécutable deviennent `Pegolotti ADE Direct`. Les helpers Electron gardent le préfixe correspondant au `CFBundleName`. Les mises à jour externes de cette nouvelle identité Direct restent désactivées tant qu’aucune chaîne de livraison compatible n’a été validée. La Lite installée est seulement déplacée vers son nom distinct, sans réécriture du bundle signé.
+
 Pour la distribution directe Mac, utiliser un certificat Developer ID Application et la notarisation. Pour Apple Store, utiliser Apple Distribution, Mac Installer Distribution et un profil associé à l’application. La procédure détaillée est dans [PEGOLOTTI-ADE.md](PEGOLOTTI-ADE.md#édition-mac-app-store). Une signature Developer ID ne remplace pas la signature Store.
 
 Pour Microsoft Store, réserver d’abord la fiche dans Partner Center et fournir ces variables au runner :

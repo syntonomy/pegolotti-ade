@@ -282,12 +282,13 @@ const macUsageDescriptions = {
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: desktopProduct.name,
+  // Electron discovers helper apps by CFBundleName, independently of the main executable.
+  productName: desktopProduct.keychainName ?? desktopProduct.name,
   protocols: [{ name: desktopProduct.name, schemes: [desktopProduct.protocol] }],
   toolsets: { appimage: '1.0.3' },
   extraMetadata: {
     name: desktopProduct.packageName,
-    productName: desktopProduct.name,
+    productName: desktopProduct.keychainName ?? desktopProduct.name,
     pegolottiDistribution: distributionChannel,
     description: 'Environnement de travail pour les achats et les fournisseurs Pegolotti',
     ...(desktopVersion ? { version: desktopVersion } : {})
@@ -506,7 +507,7 @@ module.exports = {
       if (!isMacAppStore) {
         applyMacHelperFolderUsageDescriptions(
           join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
-          context.packager.appInfo.productFilename
+          context.packager.appInfo.sanitizedProductName
         )
       }
       if (!isMacLocalUnsigned) {
@@ -721,6 +722,7 @@ module.exports = {
     include: resolve(__dirname, '../resources/pegolotti/installer.nsh')
   },
   mac: {
+    ...(desktopProduct.keychainName ? { executableName: desktopProduct.name } : {}),
     artifactName: 'pegolotti-ade-${version}-${arch}.${ext}',
     // Alternate rank preserves Finder’s default; one entry per extension because app-builder globs the value as a string.
     fileAssociations: [
@@ -762,7 +764,12 @@ module.exports = {
     ],
     extendInfo: {
       ...macUsageDescriptions,
-      ...(desktopProduct.keychainName ? { CFBundleName: desktopProduct.keychainName } : {}),
+      ...(desktopProduct.keychainName
+        ? {
+            CFBundleName: desktopProduct.keychainName,
+            CFBundleDisplayName: desktopProduct.displayName
+          }
+        : {}),
       CFBundleDevelopmentRegion: 'fr',
       CFBundleLocalizations: ['fr', 'en']
     },
