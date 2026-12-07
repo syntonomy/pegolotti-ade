@@ -2,7 +2,10 @@ import { expect, it } from 'vitest'
 import { pegolottiOdooSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { PegolottiSupplierOrderRequirement } from '../../shared/pegolotti-supplier-order-requirements'
-import { connectorObservedCapabilityIssues } from './connector-observed-capabilities'
+import {
+  connectorObservedCapabilityIssues,
+  type ConnectorCapabilityEvidence
+} from './connector-observed-capabilities'
 
 it('requires a minimum discovered by the real cart read even without prior page evidence and on Odoo V2', () => {
   const manifest = pegolottiOdooSupplierManifestSchema.parse({
@@ -49,4 +52,40 @@ it('requires a minimum discovered by the real cart read even without prior page 
       live
     )
   ).toMatchObject([{ path: ['orderRequirements'], code: 'observed-capability-omitted' }])
+  const global = {
+    ...requirement,
+    id: 'minimum-cart-50',
+    scope: { kind: 'cart' },
+    sourceUrl: 'https://supplier.example.com/terms'
+  } satisfies PegolottiSupplierOrderRequirement
+  const discovery = [
+    {
+      capability: 'orderRequirements',
+      state: 'verified',
+      source: '/shop/cart',
+      requirements: [requirement]
+    }
+  ] satisfies ConnectorCapabilityEvidence[]
+  const globalRead = { ...live, orderRequirements: [global] }
+  expect(
+    connectorObservedCapabilityIssues(
+      { ...manifest, orderRequirements: [global] },
+      discovery,
+      globalRead
+    )
+  ).toMatchObject([{ path: ['orderRequirements'], code: 'observed-capability-omitted' }])
+  expect(
+    connectorObservedCapabilityIssues(
+      { ...manifest, orderRequirements: [requirement] },
+      discovery,
+      globalRead
+    )
+  ).toMatchObject([{ path: ['orderRequirements'], code: 'observed-capability-omitted' }])
+  expect(
+    connectorObservedCapabilityIssues(
+      { ...manifest, orderRequirements: [requirement, global] },
+      discovery,
+      globalRead
+    )
+  ).toEqual([])
 })

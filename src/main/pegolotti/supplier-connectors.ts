@@ -28,7 +28,7 @@ import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connecto
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { readConnectorLiveCatalogue } from './connector-live-catalogue-read'
-import { withConnectorLiveReadStage } from './connector-recipe-diagnostic'
+import { createConnectorLiveReadProgress } from './connector-recipe-diagnostic'
 import {
   createConnectorProgramFailureObserver,
   type ConnectorProgramSessionOptions
@@ -76,73 +76,77 @@ export async function verifySupplierConnectorLiveRead(
     }
   }
   assertCurrent()
+  const progress = createConnectorLiveReadProgress(manifest.origin)
   const programFailures = createConnectorProgramFailureObserver()
   const { session, adapter } = createSupplierConnector(profileId, manifest, {
     passive: true,
-    onProgramFailure: programFailures.onProgramFailure
+    onProgramFailure: programFailures.onProgramFailure,
+    onReadRequest: progress.request
   })
   try {
-    return await withConnectorLiveReadDeadline(deadline, () =>
-      withPegolottiDatabaseAuthority(assertCurrent, async () => {
-        const accountKey = await withConnectorLiveReadStage('account', async () => {
-          if (!adapter.verifyAccount) {
-            throw new SupplierPortalContractError(
-              'La lecture du compte et du catalogue est indisponible.'
+    return await withConnectorLiveReadDeadline(
+      deadline,
+      () =>
+        withPegolottiDatabaseAuthority(assertCurrent, async () => {
+          const accountKey = await progress.read('account', async () => {
+            if (!adapter.verifyAccount) {
+              throw new SupplierPortalContractError(
+                'La lecture du compte et du catalogue est indisponible.'
+              )
+            }
+            const account = await adapter.verifyAccount()
+            if (!account) {
+              throw new SupplierPortalContractError('Le compte fournisseur n’a pas été vérifié.')
+            }
+            return account
+          })
+          assertCurrent()
+          const catalogue = await progress.read('catalogue', () =>
+            readConnectorLiveCatalogue(
+              manifest,
+              adapter,
+              accountKey,
+              assertCurrent,
+              deadline,
+              programFailures
             )
-          }
-          const account = await adapter.verifyAccount()
-          if (!account) {
-            throw new SupplierPortalContractError('Le compte fournisseur n’a pas été vérifié.')
-          }
-          return account
-        })
-        assertCurrent()
-        const catalogue = await withConnectorLiveReadStage('catalogue', () =>
-          readConnectorLiveCatalogue(
+          )
+          const cart = await progress.read('cart', async () => adapter.cart?.read(accountKey))
+          assertCurrent()
+          const orderRequirements = [
+            ...new Map(
+              (cart?.orderConditions ?? []).flatMap((condition) => {
+                const rule = supplierOrderConditionRequirement(condition)
+                return rule ? [[rule.id, rule] as const] : []
+              })
+            ).values()
+          ]
+          const capabilities = await readConnectorLiveCapabilities(
             manifest,
             adapter,
             accountKey,
+            catalogue.products[0],
             assertCurrent,
             deadline,
-            programFailures
+            progress
           )
-        )
-        const cart = await withConnectorLiveReadStage('cart', async () =>
-          adapter.cart?.read(accountKey)
-        )
-        assertCurrent()
-        const orderRequirements = [
-          ...new Map(
-            (cart?.orderConditions ?? []).flatMap((condition) => {
-              const rule = supplierOrderConditionRequirement(condition)
-              return rule ? [[rule.id, rule] as const] : []
-            })
-          ).values()
-        ]
-        const capabilities = await readConnectorLiveCapabilities(
-          manifest,
-          adapter,
-          accountKey,
-          catalogue.products[0],
-          assertCurrent,
-          deadline
-        )
-        await withConnectorLiveReadStage('account', async () => {
-          if ((await adapter.verifyAccount!()) !== accountKey) {
-            throw new SupplierLoginRequired(
-              'Le compte fournisseur a changé pendant la vérification.'
-            )
+          await progress.read('account', async () => {
+            if ((await adapter.verifyAccount!()) !== accountKey) {
+              throw new SupplierLoginRequired(
+                'Le compte fournisseur a changé pendant la vérification.'
+              )
+            }
+          })
+          assertCurrent()
+          return {
+            accountKey,
+            ...capabilities,
+            ...(orderRequirements.length && { orderRequirements }),
+            catalogueRead: catalogue.proof,
+            ...(adapter.cart && { cartRead: true as const })
           }
-        })
-        assertCurrent()
-        return {
-          accountKey,
-          ...capabilities,
-          ...(orderRequirements.length && { orderRequirements }),
-          catalogueRead: catalogue.proof,
-          ...(adapter.cart && { cartRead: true as const })
-        }
-      })
+        }),
+      progress.failure
     )
   } finally {
     session.close()

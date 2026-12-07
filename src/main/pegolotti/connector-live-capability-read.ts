@@ -9,7 +9,11 @@ import { connectorManifestId } from './connector-activation-record'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { readSupplierPortalPdf } from './supplier-portal-pdf'
 import { sameSupplierOrigin } from './supplier-portal-origin'
-import { connectorLiveReadFailure, withConnectorLiveReadStage } from './connector-recipe-diagnostic'
+import {
+  connectorLiveReadFailure,
+  withConnectorLiveReadStage,
+  type ConnectorLiveReadProgress
+} from './connector-recipe-diagnostic'
 
 type CapabilityReadProof = Pick<
   PegolottiConnectorLiveReadProof,
@@ -18,11 +22,14 @@ type CapabilityReadProof = Pick<
 
 export async function withConnectorLiveReadDeadline<T>(
   deadline: number,
-  read: () => Promise<T>
+  read: () => Promise<T>,
+  onTimeout: (error: SupplierPortalContractError) => SupplierPortalContractError = (error) => error
 ): Promise<T> {
   const remaining = deadline - Date.now()
   if (remaining <= 0) {
-    throw new SupplierPortalContractError('La recette réelle du fournisseur a dépassé son budget.')
+    throw onTimeout(
+      new SupplierPortalContractError('La recette réelle du fournisseur a dépassé son budget.')
+    )
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -32,8 +39,10 @@ export async function withConnectorLiveReadDeadline<T>(
         timer = setTimeout(
           () =>
             reject(
-              new SupplierPortalContractError(
-                'La recette réelle du fournisseur a dépassé son budget.'
+              onTimeout(
+                new SupplierPortalContractError(
+                  'La recette réelle du fournisseur a dépassé son budget.'
+                )
               )
             ),
           remaining
@@ -53,9 +62,11 @@ export async function readConnectorLiveCapabilities(
   accountKey: string,
   product: SupplierCatalogueProduct | undefined,
   assertCurrent: () => void,
-  deadline: number
+  deadline: number,
+  progress?: ConnectorLiveReadProgress
 ): Promise<CapabilityReadProof> {
   const proof: CapabilityReadProof = {}
+  const readStage = progress?.read ?? withConnectorLiveReadStage
   const collectDocuments = adapter.collectDocuments?.bind(adapter)
   const readDispatchOffer = adapter.readDispatchOffer?.bind(adapter)
   const promotions = adapter.promotions?.bind(adapter)
@@ -78,6 +89,7 @@ export async function readConnectorLiveCapabilities(
   ): SupplierCollectionContext => ({
     accountKey,
     documentOperation,
+    documentDetailLimit: 3,
     knownInvoices: new Set<string>(),
     knownOrderDetails: new Set<string>(),
     deferredInvoiceFiles: new Set<string>(),
@@ -134,7 +146,7 @@ export async function readConnectorLiveCapabilities(
     )
   }
   if (orders && collectDocuments) {
-    await withConnectorLiveReadStage('orders', async () => {
+    await readStage('orders', async () => {
       assertActive()
       const result = await collectDocuments(0, context('orders'))
       assertActive()
@@ -155,7 +167,7 @@ export async function readConnectorLiveCapabilities(
     })
   }
   if (invoices && collectDocuments) {
-    await withConnectorLiveReadStage('invoices', async () => {
+    await readStage('invoices', async () => {
       assertActive()
       const result = await collectDocuments(0, context('invoice-list'))
       assertActive()
@@ -177,7 +189,7 @@ export async function readConnectorLiveCapabilities(
     )
   }
   if (readDispatchOffer) {
-    await withConnectorLiveReadStage('offer', async () => {
+    await readStage('offer', async () => {
       assertActive()
       if (!product) {
         throw new SupplierPortalContractError(
@@ -205,7 +217,7 @@ export async function readConnectorLiveCapabilities(
     )
   }
   if (promotions) {
-    await withConnectorLiveReadStage('promotions', async () => {
+    await readStage('promotions', async () => {
       assertActive()
       const result = await promotions(
         accountKey,

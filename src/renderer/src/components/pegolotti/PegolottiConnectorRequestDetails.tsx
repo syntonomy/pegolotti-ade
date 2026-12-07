@@ -1,5 +1,5 @@
 import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { MessageSquare, RefreshCw, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,8 @@ export function PegolottiConnectorRequestDetails({
   const t = useTranslate()
   const mounted = useMountedGuard()
   const [busy, setBusy] = useState<'cancel' | 'retry' | null>(null)
+  const mutating = useRef(false)
+  const generation = useRef(0)
   const [error, setError] = useState(false)
   const state = pegolottiConnectorRequestState(entry, t)
   const profileId = entry.card.profileId
@@ -42,9 +44,12 @@ export function PegolottiConnectorRequestDetails({
     return active.activeOrcaProfileId === profileId && !active.orcaProfileSwitching
   }
   async function changeRequest(action: 'cancel' | 'retry'): Promise<void> {
-    if (busy || !current()) {
+    if (mutating.current || !current()) {
       return
     }
+    mutating.current = true
+    const request = ++generation.current
+    const isCurrent = () => request === generation.current && mounted() && current()
     setBusy(action)
     setError(false)
     onActionStart()
@@ -54,29 +59,38 @@ export function PegolottiConnectorRequestDetails({
           let result = await (action === 'cancel'
             ? api.cancelConnectorRequest(entry.target)
             : api.retryConnectorRequest(entry.target))
-          if (action === 'retry' && mounted() && current()) {
+          if (!isCurrent()) {
+            return
+          }
+          if (action === 'retry') {
+            onChanged(result)
+            mutating.current = false
+            setBusy(null)
             await api.openConnectorPortal(entry.target.taskId)
-            if (!mounted() || !current()) {
+            if (!isCurrent()) {
               return
             }
             result = await api.connectorRequests()
           }
-          if (mounted() && current()) {
+          if (isCurrent()) {
             onChanged(result)
           }
         } catch {
-          if (mounted() && current()) {
+          if (isCurrent()) {
             setError(true)
             const latest = await api.connectorRequests().catch(() => undefined)
-            if (latest && mounted() && current()) {
+            if (latest && isCurrent()) {
               onChanged(latest)
             }
           }
         }
       },
       () => {
-        if (mounted()) {
-          setBusy(null)
+        if (request === generation.current) {
+          mutating.current = false
+          if (mounted()) {
+            setBusy(null)
+          }
         }
       }
     )
@@ -135,7 +149,6 @@ export function PegolottiConnectorRequestDetails({
               <Button
                 type="button"
                 variant="outline"
-                disabled={Boolean(busy)}
                 onClick={() => {
                   if (current() && entry.conversation) {
                     void openPegolottiConversation({

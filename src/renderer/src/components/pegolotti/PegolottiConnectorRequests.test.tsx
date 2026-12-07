@@ -4,7 +4,10 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
-import type { PegolottiConnectorRequestsOverview } from '../../../../shared/pegolotti-connector-requests'
+import type {
+  PegolottiConnectorRequestTarget,
+  PegolottiConnectorRequestsOverview
+} from '../../../../shared/pegolotti-connector-requests'
 import { PegolottiConnectorRequests } from './PegolottiConnectorRequests'
 import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
 
@@ -247,9 +250,10 @@ it('refreshes a late rejection without hiding the newest reinstall', async () =>
   expect(screen.getByRole('button', { name: 'Relancer' })).not.toBeNull()
 })
 
-it('keeps a filtered retry selected when the native worker update precedes its reply', async () => {
+it('keeps a filtered retry visible and lets the user inspect or cancel while the supplier portal is still opening', async () => {
   const user = userEvent.setup()
   const retryResult = Promise.withResolvers<PegolottiConnectorRequestsOverview>()
+  const portalResult = Promise.withResolvers<void>()
   let workerChanged = () => {}
   let portalOpened = false
   let overview: PegolottiConnectorRequestsOverview = {
@@ -292,6 +296,22 @@ it('keeps a filtered retry selected when the native worker update precedes its r
         readConnectorPortalStatus: async () => 'ready',
         openConnectorPortal: async () => {
           portalOpened = true
+          await portalResult.promise
+        },
+        cancelConnectorRequest: async (target: PegolottiConnectorRequestTarget) => {
+          if (target.dispatchId !== 'ctx_restarted') {
+            throw new Error('The previous attempt cannot cancel the restarted worker')
+          }
+          overview = {
+            ...overview,
+            requests: overview.requests.map((entry) => ({
+              ...entry,
+              state: 'cancelled',
+              canCancel: false,
+              canRetry: true
+            }))
+          }
+          return structuredClone(overview)
         },
         retryConnectorRequest: () => {
           overview = {
@@ -302,6 +322,7 @@ it('keeps a filtered retry selected when the native worker update precedes its r
               canCancel: true,
               canRetry: false,
               card: { ...entry.card, task: { ...entry.card.task, status: 'dispatched' } },
+              conversation: { sessionId: 'native-conversation', worktreeId: 'folder:connectors' },
               target: { ...entry.target, dispatchId: 'ctx_restarted' }
             }))
           }
@@ -348,6 +369,10 @@ it('keeps a filtered retry selected when the native worker update precedes its r
   expect(restarted.getAttribute('aria-selected')).toBe('true')
   expect(screen.getByRole('tab', { name: /METRO/ })).not.toBeNull()
   expect(screen.getByRole('button', { name: 'Annuler' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: 'Voir la conversation' })).toHaveProperty(
+    'disabled',
+    false
+  )
   expect(screen.queryByText('Aucun fournisseur ne correspond aux filtres.')).toBeNull()
   retryResult.resolve(structuredClone(overview))
   await waitFor(() =>
@@ -357,4 +382,11 @@ it('keeps a filtered retry selected when the native worker update precedes its r
   expect(
     screen.getByRole('tab', { name: /Fournisseur Test.*En cours/ }).getAttribute('aria-selected')
   ).toBe('true')
+  await user.click(screen.getByRole('button', { name: 'Annuler' }))
+  await screen.findByRole('tab', { name: /Fournisseur Test.*Annulée/ })
+  await act(async () => portalResult.reject(new Error('Opening was stopped after cancellation')))
+  expect(
+    screen.getByRole('tab', { name: /Fournisseur Test.*Annulée/ }).getAttribute('aria-selected')
+  ).toBe('true')
+  expect(screen.queryByRole('alert')).toBeNull()
 })

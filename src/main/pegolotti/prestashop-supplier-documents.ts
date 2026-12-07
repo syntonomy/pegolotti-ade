@@ -153,15 +153,12 @@ async function downloadInvoice(
   }
 }
 
-function detailBatch(pending: PrestaShopOrderSummary[], revision: number) {
-  if (pending.length <= maxPrestaShopDocumentDetails) {
+function detailBatch(pending: PrestaShopOrderSummary[], revision: number, limit: number) {
+  if (pending.length <= limit) {
     return pending
   }
-  const offset = ((Math.max(1, revision) - 1) * maxPrestaShopDocumentDetails) % pending.length
-  return [...pending.slice(offset), ...pending.slice(0, offset)].slice(
-    0,
-    maxPrestaShopDocumentDetails
-  )
+  const offset = ((Math.max(1, revision) - 1) * limit) % pending.length
+  return [...pending.slice(offset), ...pending.slice(0, offset)].slice(0, limit)
 }
 
 export async function collectPrestaShopDocuments(
@@ -173,6 +170,14 @@ export async function collectPrestaShopDocuments(
   context: SupplierCollectionContext
 ): Promise<SupplierDocumentCollection> {
   const login = new URL(manifest.loginPath, manifest.origin)
+  const detailLimit = context.documentDetailLimit ?? maxPrestaShopDocumentDetails
+  if (
+    !Number.isInteger(detailLimit) ||
+    detailLimit < 0 ||
+    detailLimit > maxPrestaShopDocumentDetails
+  ) {
+    throw new SupplierPortalContractError('La limite de détails documentaires est invalide.')
+  }
   const history = new URL(requireDeclarativeSupplierRoute(manifest, 'orders'), manifest.origin)
   const page = (url: URL) => readPrestaShopProtectedPage(read, url, login, account)
   const summaries = await readPrestaShopOrderHistory(page, history)
@@ -191,12 +196,12 @@ export async function collectPrestaShopDocuments(
           !context.knownInvoices.has(declarativeSupplierFingerprint(supplierId, summary.orderId))
       )
     : []
-  const orderDetails = detailBatch([...pending], revision)
+  const orderDetails = detailBatch([...pending], revision, detailLimit)
   const selected = new Set([
     ...orderDetails,
-    ...detailBatch(invoiceDetails, revision).slice(
+    ...detailBatch(invoiceDetails, revision, detailLimit).slice(
       0,
-      maxPrestaShopDocumentDetails - orderDetails.length
+      detailLimit - orderDetails.length
     )
   ])
   const orders = new Map<string, SupplierOrder>()

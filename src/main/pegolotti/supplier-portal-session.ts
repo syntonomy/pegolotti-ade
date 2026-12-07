@@ -38,6 +38,7 @@ import { supplierObservationReadUrl } from './supplier-portal-observation-data'
 import { readSupplierPortalRenderedMarkup } from './supplier-portal-rendered-markup'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
+import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 
 export { sameSupplierOrigin } from './supplier-portal-origin'
@@ -58,7 +59,7 @@ export class SupplierPortalSession {
   constructor(
     private readonly profileId: string,
     private readonly policy: SupplierPortalPolicy,
-    options?: { passive?: true }
+    private readonly options?: SupplierPortalSessionOptions
   ) {
     const profileKey = createHash('sha256').update(profileId).digest('hex')
     this.portal = session.fromPartition(`persist:pegolotti-${policy.partition}-${profileKey}`, {
@@ -239,14 +240,16 @@ export class SupplierPortalSession {
   }
 
   read(path: string, accept?: string): Promise<Response> {
+    this.options?.onReadRequest?.(path, 'http')
     return this.request(this.policy.readUrl(path), undefined, accept)
   }
 
   readJson(path: string): Promise<Response> {
-    return this.request(this.policy.readUrl(path), undefined, 'application/json')
+    return this.read(path, 'application/json')
   }
 
   readRenderedDocument(path: string): Promise<string> {
+    this.options?.onReadRequest?.(path, 'rendered')
     return readSupplierPortalRenderedMarkup(
       path,
       this.policy,

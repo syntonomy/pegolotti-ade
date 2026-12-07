@@ -1,8 +1,8 @@
 import type { ConnectorResponseRole } from '../../shared/pegolotti-connector-projection'
+import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 
 export type ConnectorProgramFailureObserver = (role: ConnectorResponseRole, error: unknown) => void
-export type ConnectorProgramSessionOptions = {
-  passive?: true
+export type ConnectorProgramSessionOptions = SupplierPortalSessionOptions & {
   onProgramFailure?: ConnectorProgramFailureObserver
 }
 

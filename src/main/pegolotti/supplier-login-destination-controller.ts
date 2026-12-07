@@ -18,6 +18,7 @@ import {
   activateSupplierRenderedLoginLink
 } from './supplier-login-rendered-destination'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
+import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
 
 export class SupplierLoginDestinationController {
   private readonly root: string
@@ -171,8 +172,10 @@ export class SupplierLoginDestinationController {
 
   observe(window: BrowserWindow): void {
     const contents = window.webContents
+    const captureDocument = createSupplierPortalDocumentReadiness(window)
     const inspect = async () => {
-      if (this.lifetime.aborted || contents.isDestroyed() || contents.isLoadingMainFrame()) {
+      const isDocumentCurrent = captureDocument()
+      if (this.lifetime.aborted || !isDocumentCurrent) {
         return
       }
       const location = contents.getURL()
@@ -184,7 +187,7 @@ export class SupplierLoginDestinationController {
         const document = await readSupplierRenderedDocument(contents)
         if (
           !this.lifetime.aborted &&
-          !contents.isDestroyed() &&
+          isDocumentCurrent() &&
           contents.getURL() === location &&
           document.url === location
         ) {

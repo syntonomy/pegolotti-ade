@@ -90,6 +90,7 @@ export type SupplierCollectionContext = {
   knownInvoices: ReadonlySet<string>
   deferredInvoiceFiles?: ReadonlySet<string>
   knownOrderDetails?: ReadonlySet<string>
+  documentDetailLimit?: number
   catalogueSources?: SupplierCatalogueSourceStatus
   reportCatalogueFailure?: (error: unknown) => void
   reportReadFailure?: (operation: SupplierDocumentOperation, error: unknown) => void

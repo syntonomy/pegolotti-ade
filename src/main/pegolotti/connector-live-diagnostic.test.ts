@@ -89,3 +89,36 @@ it('does not disclose raw native errors, assertions, Zod issues or script-invent
     expect(diagnostic).not.toHaveProperty('expected')
   }
 })
+
+it('reports the pending capability on deadline with only its last known request and elapsed phase time', async () => {
+  const { vi } = await import('vitest')
+  const { createConnectorLiveReadProgress } = await import('./connector-recipe-diagnostic')
+  const { withConnectorLiveReadDeadline } = await import('./connector-live-capability-read')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+  try {
+    const progress = createConnectorLiveReadProgress('https://supplier.example.com')
+    const failure = withConnectorLiveReadDeadline(
+      Date.now() + 1000,
+      () =>
+        progress.read('orders', async () => {
+          progress.request('/index.php?controller=order-detail&id_order=private-reference', 'http')
+          return new Promise<never>(() => {})
+        }),
+      progress.failure
+    ).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(1000)
+    const error = await failure
+    expect(error).toBeInstanceOf(SupplierPortalContractError)
+    const diagnostic = connectorRecipeDiagnostic(error, 'portal')
+    expect(diagnostic).toMatchObject({
+      stage: 'orders',
+      elapsedMs: 1000,
+      substep: 'http-read',
+      lastRequest: { route: '/index.php', queryKeys: ['controller', 'id_order'] }
+    })
+    expect(diagnostic).not.toHaveProperty('request')
+    expect(JSON.stringify(diagnostic)).not.toContain('private-reference')
+  } finally {
+    vi.useRealTimers()
+  }
+})

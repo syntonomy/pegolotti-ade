@@ -8,7 +8,9 @@ import { connectorLiveDiagnosticMessage } from './connector-live-diagnostic'
 import { isSupplierOrderConditionsNotRetrievedError } from './supplier-order-condition-failure'
 import {
   ConnectorRecipeRequestFailure,
-  connectorRecipeProgramRequest
+  connectorRecipeProgramRequest,
+  connectorRecipeRequest,
+  type ConnectorRecipeRequest
 } from './connector-recipe-request-diagnostic'
 
 export type ConnectorRecipeStage =
@@ -35,25 +37,76 @@ export class ConnectorRecipeFailure extends Error {
   }
 }
 
-const liveReadStages = new WeakMap<object, ConnectorRecipeStage>()
+type LiveReadPhase = {
+  stage: ConnectorRecipeStage
+  startedAt: number
+  request?: ConnectorRecipeRequest
+  substep?: 'http-read' | 'rendered-read'
+}
+type LiveReadDiagnostic = {
+  stage: ConnectorRecipeStage
+  request?: ConnectorRecipeRequest
+  substep?: LiveReadPhase['substep']
+  elapsedMs?: number
+}
+const liveReadStages = new WeakMap<object, LiveReadDiagnostic>()
 
-export function connectorLiveReadFailure<T>(stage: ConnectorRecipeStage, error: T): T {
+export function connectorLiveReadFailure<T>(
+  stage: ConnectorRecipeStage,
+  error: T,
+  phase?: LiveReadPhase
+): T {
   if (error && typeof error === 'object' && !liveReadStages.has(error)) {
-    liveReadStages.set(error, stage)
+    liveReadStages.set(error, {
+      stage,
+      ...(phase && {
+        request: phase.request,
+        substep: phase.substep,
+        elapsedMs: Math.max(0, Math.round(performance.now() - phase.startedAt))
+      })
+    })
   }
   return error
 }
 
 export async function withConnectorLiveReadStage<T>(
   stage: ConnectorRecipeStage,
-  read: () => Promise<T>
+  read: () => Promise<T>,
+  phase?: LiveReadPhase
 ): Promise<T> {
   try {
     return await read()
   } catch (error) {
-    throw connectorLiveReadFailure(stage, error)
+    throw connectorLiveReadFailure(stage, error, phase)
   }
 }
+
+export function createConnectorLiveReadProgress(origin: string) {
+  let active: LiveReadPhase | undefined
+  return {
+    async read<T>(stage: ConnectorRecipeStage, read: () => Promise<T>) {
+      const phase: LiveReadPhase = { stage, startedAt: performance.now() }
+      active = phase
+      try {
+        return await withConnectorLiveReadStage(stage, read, phase)
+      } finally {
+        if (active === phase) {
+          active = undefined
+        }
+      }
+    },
+    request(path: string, operation: 'http' | 'rendered') {
+      if (active) {
+        active.request = connectorRecipeRequest(path, origin)
+        active.substep = operation === 'rendered' ? 'rendered-read' : 'http-read'
+      }
+    },
+    failure<T>(error: T): T {
+      return active ? connectorLiveReadFailure(active.stage, error, active) : error
+    }
+  }
+}
+export type ConnectorLiveReadProgress = ReturnType<typeof createConnectorLiveReadProgress>
 
 function fixtureValue(value: unknown): unknown {
   if (value instanceof Uint8Array) {
@@ -75,9 +128,10 @@ function fixtureValue(value: unknown): unknown {
 
 export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRecipeStage) {
   const failure = error instanceof ConnectorRecipeFailure ? error.failure : error
-  const liveStage = failure && typeof failure === 'object' ? liveReadStages.get(failure) : undefined
-  const stage = liveStage ?? (error instanceof ConnectorRecipeFailure ? error.stage : fallback)
-  const live = fallback === 'portal' || liveStage !== undefined
+  const liveRead = failure && typeof failure === 'object' ? liveReadStages.get(failure) : undefined
+  const stage =
+    liveRead?.stage ?? (error instanceof ConnectorRecipeFailure ? error.stage : fallback)
+  const live = fallback === 'portal' || liveRead !== undefined
   const assertion = !live && failure instanceof AssertionError
   const conditions = isSupplierOrderConditionsNotRetrievedError(failure) ? failure : undefined
   const request =
@@ -109,6 +163,11 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
       actual: fixtureValue(failure.actual)
     }),
     ...(request && { request }),
+    ...(liveRead?.request && { lastRequest: liveRead.request }),
+    ...(liveRead?.elapsedMs !== undefined && {
+      elapsedMs: liveRead.elapsedMs,
+      substep: liveRead.substep
+    }),
     ...(conditions && { requirements: conditions.requirements })
   }
 }

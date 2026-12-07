@@ -51,8 +51,14 @@ function notifyConnected(entry: ConnectorPortalEntry): void {
     })
 }
 
-async function checkConnection(entry: ConnectorPortalEntry, page: string | null, signOut: boolean) {
-  if (!current(entry) || hasVerifiedSession(entry) || entry.checking) {
+async function checkConnection(
+  entry: ConnectorPortalEntry,
+  page: string | null,
+  signOut: boolean,
+  isDocumentCurrent: () => boolean = () => true
+) {
+  const valid = () => current(entry) && isDocumentCurrent()
+  if (!valid() || hasVerifiedSession(entry) || entry.checking) {
     return entry.checking
   }
   const now = Date.now()
@@ -65,9 +71,12 @@ async function checkConnection(entry: ConnectorPortalEntry, page: string | null,
   }
   entry.checking = (async () => {
     const protectedHome = await entry.homeChallenge
+    if (!valid()) {
+      return
+    }
     const observed = await observePath(entry, entry.home)
     if (
-      !current(entry) ||
+      !valid() ||
       observed.challenge ||
       !observed.evidence ||
       !(observed.signOut || signOut || protectedHome?.challenge)
@@ -75,11 +84,11 @@ async function checkConnection(entry: ConnectorPortalEntry, page: string | null,
       return
     }
     await entry.session.confirmLoginDestination(() => {
-      if (!current(entry)) {
+      if (!valid()) {
         throw new Error('La demande de connexion a changé.')
       }
     })
-    if (!current(entry)) {
+    if (!valid()) {
       return
     }
     entry.state = 'connected'
@@ -122,7 +131,7 @@ export async function openConnectorPortal(input: ConnectorPortalRequest): Promis
     const observer = createConnectorPortalLoginObserver(opened, checkConnection)
     await opened.session.openLogin(() => {}, observer.native, observer.external)
   } catch {
-    if (current(opened)) {
+    if (current(opened) && !hasVerifiedSession(opened)) {
       opened.state = 'failed'
     }
   }
