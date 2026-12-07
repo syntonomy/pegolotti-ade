@@ -1,6 +1,16 @@
 import { chmodSync, lstatSync, readdirSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 
+export async function withMasPackagePermissions(packageApplication) {
+  // productbuild copies its staging root's permissions into the installer payload.
+  const previous = process.umask(0o022)
+  try {
+    return await packageApplication()
+  } finally {
+    process.umask(previous)
+  }
+}
+
 function bundleEntries(appPath) {
   const app = resolve(appPath)
   if (!app.endsWith('.app') || lstatSync(app).isSymbolicLink() || !lstatSync(app).isDirectory()) {
