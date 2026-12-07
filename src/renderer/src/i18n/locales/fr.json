@@ -26843,8 +26843,10 @@
       "requestMacAccess": "Autoriser les accès macOS",
       "continueLimited": "Continuer avec un accès limité",
       "stoppingRequests": "Terminez la demande macOS en cours. Aucune autre demande ne s’ouvrira.",
-      "limitedAccess": "Certains accès restent refusés ou non vérifiés. Les fonctions concernées restent limitées jusqu’à leur autorisation dans macOS.",
-      "finishLimited": "Commencer avec un accès limité à l’ordinateur"
+      "limitedAccess": "Certains accès restent refusés. Les fonctions concernées restent limitées jusqu’à leur autorisation dans macOS.",
+      "finishLimited": "Commencer avec un accès limité à l’ordinateur",
+      "unverifiedAccess": "macOS ne communique pas automatiquement l’état de certains accès.",
+      "limitedChoiceInfo": "Vous avez choisi de continuer sans terminer la configuration des accès à l’ordinateur. Vous pouvez reprendre ces demandes ici."
     }
   },
   "skills": {

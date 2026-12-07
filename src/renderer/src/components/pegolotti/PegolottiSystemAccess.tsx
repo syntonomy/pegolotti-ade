@@ -170,10 +170,20 @@ export function PegolottiSystemAccess({
       )}
       {access.reviewed && remaining && (
         <p className="text-sm text-muted-foreground">
-          {t(
-            'pegolotti.setup.limitedAccess',
-            'Some access remains denied or unverified. These features remain limited until macOS grants access.'
-          )}
+          {access.limitedChoice
+            ? t(
+                'pegolotti.setup.limitedChoiceInfo',
+                'You chose to continue before completing computer access setup. You can resume these requests here.'
+              )
+            : access.limited
+              ? t(
+                  'pegolotti.setup.limitedAccess',
+                  'Some access remains denied. The affected features remain limited until macOS grants access.'
+                )
+              : t(
+                  'pegolotti.setup.unverifiedAccess',
+                  'macOS does not automatically report the status of some access.'
+                )}
         </p>
       )}
     </section>

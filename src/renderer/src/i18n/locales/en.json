@@ -32011,8 +32011,10 @@
       "requestMacAccess": "Allow macOS access",
       "continueLimited": "Continue with limited access",
       "stoppingRequests": "Finish responding to the current macOS request. No further request will open.",
-      "limitedAccess": "Some access remains denied or unverified. These features remain limited until macOS grants access.",
-      "finishLimited": "Start with limited computer access"
+      "limitedAccess": "Some access remains denied. The affected features remain limited until macOS grants access.",
+      "finishLimited": "Start with limited computer access",
+      "unverifiedAccess": "macOS does not automatically report the status of some access.",
+      "limitedChoiceInfo": "You chose to continue before completing computer access setup. You can resume these requests here."
     }
   },
   "skills": {

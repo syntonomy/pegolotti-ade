@@ -77,7 +77,7 @@ function alreadyGranted(): DeveloperPermissionState[] {
 it('waits for the native response and the manual step before finishing with limited access', async () => {
   const states = alreadyGranted()
   states[0].status = 'not-determined'
-  states[1].status = 'unknown'
+  states[1].status = 'denied'
   let acceptMicrophone: (result: DeveloperPermissionRequestResult) => void = () => {}
   const microphone = new Promise<DeveloperPermissionRequestResult>((resolve) => {
     acceptMicrophone = resolve
@@ -92,7 +92,7 @@ it('waits for the native response and the manual step before finishing with limi
     }
     if (id === 'camera') {
       cameraOpened = true
-      return { id, status: 'unknown', openedSystemSettings: true }
+      return { id, status: 'denied', openedSystemSettings: true }
     }
     throw new Error('Already granted access must not prompt again')
   })
@@ -121,7 +121,7 @@ it('waits for the native response and the manual step before finishing with limi
   await waitFor(() => expect(finish).toHaveProperty('disabled', false))
   fireEvent.click(finish)
   await waitFor(() => expect(finished).toBe(true))
-  expect(states[1].status).toBe('unknown')
+  expect(states[1].status).toBe('denied')
 })
 
 it('does not open the next native request after the person stops an in-flight sequence', async () => {
@@ -133,6 +133,7 @@ it('does not open the next native request after the person stops an in-flight se
     answer = resolve
   })
   let cameraOpened = false
+  let finished = false
   setup(states, async (id) => {
     if (id === 'microphone') {
       return microphone
@@ -144,16 +145,59 @@ it('does not open the next native request after the person stops an in-flight se
     <PegolottiAccessSetup
       scope={{ profileId: 'restaurant', agent: 'codex', workspaceId: 'folder:connectors' }}
       onFinish={async () => {
-        throw new Error('Unreviewed access cannot finish')
+        finished = true
       }}
     />
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Autoriser les accès macOS' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Arrêter les demandes' }))
   answer({ id: 'microphone', status: 'denied', openedSystemSettings: false })
-  await screen.findByRole('button', { name: 'Continuer avec un accès limité' })
+  const limited = await screen.findByRole('button', { name: 'Continuer avec un accès limité' })
   expect(cameraOpened).toBe(false)
   expect(screen.getByRole('button', { name: /Commencer/ })).toHaveProperty('disabled', true)
+  fireEvent.click(limited)
+  const finish = screen.getByRole('button', {
+    name: 'Commencer avec un accès limité à l’ordinateur'
+  })
+  await waitFor(() => expect(finish).toHaveProperty('disabled', false))
+  fireEvent.click(finish)
+  await waitFor(() => expect(finished).toBe(true))
+})
+
+it('allows normal completion after responses to access macOS cannot verify automatically', async () => {
+  const states = alreadyGranted()
+  states[4].status = 'unknown'
+  states[5].status = 'unknown'
+  let finished = false
+  setup(states, async (id) => {
+    if (id !== 'local-network' && id !== 'automation') {
+      throw new Error('Access is already granted')
+    }
+    return { id, status: 'unknown', openedSystemSettings: false }
+  })
+  render(
+    <PegolottiAccessSetup
+      scope={{ profileId: 'restaurant', agent: 'codex', workspaceId: 'folder:connectors' }}
+      onFinish={async () => {
+        finished = true
+      }}
+    />
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Autoriser les accès macOS' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'J’ai répondu, continuer' }))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'J’ai répondu, continuer' })).toHaveProperty(
+      'disabled',
+      false
+    )
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'J’ai répondu, continuer' }))
+  const finish = await screen.findByRole('button', { name: 'Commencer à utiliser Pegolotti' })
+  await waitFor(() => expect(finish).toHaveProperty('disabled', false))
+  fireEvent.click(finish)
+  await waitFor(() => expect(finished).toBe(true))
+  expect(states[4].status).toBe('unknown')
+  expect(states[5].status).toBe('unknown')
 })
 
 it.each(['granted', 'unsupported'] as const)(

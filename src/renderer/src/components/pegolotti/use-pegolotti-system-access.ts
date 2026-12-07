@@ -35,11 +35,24 @@ type AccessView = {
   attempted: boolean
   reviewed: boolean
   running: boolean
+  limitedChoice: boolean
 }
 
 function settled(states: DeveloperPermissionState[], id: DeveloperPermissionId): boolean {
   const status = states.find((state) => state.id === id)?.status
   return status === 'granted' || status === 'ready' || status === 'unsupported'
+}
+
+function hasLimitedAccess(view: AccessView): boolean {
+  return (
+    view.failed ||
+    view.limitedChoice ||
+    view.states.some(
+      ({ id, status }) =>
+        pegolottiSystemPermissionOrder.some((permission) => permission === id) &&
+        (status === 'denied' || status === 'restricted')
+    )
+  )
 }
 
 const initialAccessView: AccessView = {
@@ -49,7 +62,8 @@ const initialAccessView: AccessView = {
   failed: false,
   attempted: false,
   reviewed: false,
-  running: false
+  running: false,
+  limitedChoice: false
 }
 
 export function usePegolottiSystemAccess(
@@ -71,9 +85,7 @@ export function usePegolottiSystemAccess(
       onProgress({
         busy: nativePending.current || run.current !== null,
         reviewed: state.current.reviewed,
-        limited:
-          state.current.failed ||
-          !pegolottiSystemPermissionOrder.every((id) => settled(state.current.states, id))
+        limited: hasLimitedAccess(state.current)
       })
     },
     [onProgress]
@@ -87,7 +99,8 @@ export function usePegolottiSystemAccess(
           states,
           failed: false,
           ...(pegolottiSystemPermissionOrder.every((id) => settled(states, id)) && {
-            reviewed: true
+            reviewed: true,
+            limitedChoice: false
           })
         })
       }
@@ -174,7 +187,7 @@ export function usePegolottiSystemAccess(
     }
     const active = { next: 0 }
     run.current = active
-    publish({ reviewed: false })
+    publish({ reviewed: false, limitedChoice: false })
     await advance(active)
   }
   async function retry(): Promise<void> {
@@ -199,7 +212,7 @@ export function usePegolottiSystemAccess(
     ) {
       return
     }
-    publish({ reviewed: true })
+    publish({ reviewed: true, limitedChoice: true })
   }
 
   useEffect(() => {
@@ -225,5 +238,14 @@ export function usePegolottiSystemAccess(
     }
   }, [advance, refresh])
 
-  return { ...view, start, retry, stop, continueLimited, checkAndContinue, refresh }
+  return {
+    ...view,
+    limited: hasLimitedAccess(view),
+    start,
+    retry,
+    stop,
+    continueLimited,
+    checkAndContinue,
+    refresh
+  }
 }
