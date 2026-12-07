@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import type { SupplierAdapter } from './supplier-adapter'
 import { readConnectorLiveCapabilities } from './connector-live-capability-read'
+import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
 
 it('rejects document read failures reported through a callback while accepting empty orders and invoices', async () => {
   const manifest = pegolottiDeclarativeSupplierManifestSchema.parse({
@@ -34,16 +35,16 @@ it('rejects document read failures reported through a callback while accepting e
       return omitOrders ? { invoices: [] } : { orders: [], invoices: [] }
     }
   }
-  await expect(
-    readConnectorLiveCapabilities(
-      manifest,
-      adapter,
-      'verified-account',
-      undefined,
-      () => {},
-      Date.now() + 90000
-    )
-  ).rejects.toThrow('Fictional document failure')
+  const failure = await readConnectorLiveCapabilities(
+    manifest,
+    adapter,
+    'verified-account',
+    undefined,
+    () => {},
+    Date.now() + 90000
+  ).catch((error: unknown) => connectorRecipeDiagnostic(error, 'portal'))
+  expect(failure).toMatchObject({ stage: 'orders', code: 'operation-failed' })
+  expect(JSON.stringify(failure)).not.toContain('Fictional document failure')
   fail = false
   omitOrders = true
   await expect(

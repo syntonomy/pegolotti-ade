@@ -8,7 +8,7 @@ import {
 import { readConnectorProgramOrderConditions } from './connector-program-order-conditions'
 import { readSupplierOrderConditions } from './supplier-order-condition-reader'
 import { requireSupplierResponse } from './declarative-supplier-response'
-import { SupplierPortalContractError } from './supplier-failure-log'
+import { SupplierOrderConditionsNotRetrievedError } from './supplier-order-condition-failure'
 
 export type SupplierOrderPortalConfiguration =
   | PegolottiConnectorManifest
@@ -85,19 +85,16 @@ export function createSupplierOrderConditionReader(
           nextRequirements.set(key, { ...rule, id })
           return { ...condition, id }
         })
-        if (
-          inherited.some((condition) => {
-            const rule = supplierOrderConditionRequirement(condition)
-            return (
-              condition.blocksCheckout &&
-              rule &&
-              !identities.has(supplierOrderRequirementIdentity(rule))
-            )
-          })
-        ) {
-          throw new SupplierPortalContractError(
-            'Le programme des conditions a omis un minimum vérifié qui n’est pas atteint. Relis le message ou l’API du portail et déclare les chemins GET nécessaires au rendu dans programs.orderConditions.reads.'
-          )
+        const missing = inherited.flatMap((condition) => {
+          const rule = supplierOrderConditionRequirement(condition)
+          return condition.blocksCheckout &&
+            rule &&
+            !identities.has(supplierOrderRequirementIdentity(rule))
+            ? [rule]
+            : []
+        })
+        if (missing.length) {
+          throw new SupplierOrderConditionsNotRetrievedError(missing)
         }
         requirements = [...nextRequirements.values()]
         const retained = readSupplierOrderConditions(

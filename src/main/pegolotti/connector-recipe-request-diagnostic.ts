@@ -1,6 +1,7 @@
 import { attribute, elements, parseHtml } from './supplier-html'
 import { connectorProgramRoles } from '../../shared/pegolotti-connector-program'
 import { connectorProgramRouteDiagnostic } from './connector-program-route-diagnostic'
+import { connectorProgramFailureDiagnostic } from './connector-program-failure-diagnostic'
 
 export type ConnectorRecipeRequest = {
   route: string
@@ -54,7 +55,7 @@ export function connectorRecipeProgramRequest(error: unknown): ConnectorRecipeRe
   return {
     ...connectorRecipeRequest(path, 'https://fixture.invalid'),
     role,
-    failureCode: error instanceof Error ? error.message.match(/program-[a-z-]+/)?.[0] : undefined
+    failureCode: connectorProgramFailureDiagnostic(error)
   }
 }
 

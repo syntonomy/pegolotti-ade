@@ -9,6 +9,7 @@ import { connectorManifestId } from './connector-activation-record'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { readSupplierPortalPdf } from './supplier-portal-pdf'
 import { sameSupplierOrigin } from './supplier-portal-origin'
+import { connectorLiveReadFailure, withConnectorLiveReadStage } from './connector-recipe-diagnostic'
 
 type CapabilityReadProof = Pick<
   PegolottiConnectorLiveReadProof,
@@ -55,6 +56,9 @@ export async function readConnectorLiveCapabilities(
   deadline: number
 ): Promise<CapabilityReadProof> {
   const proof: CapabilityReadProof = {}
+  const collectDocuments = adapter.collectDocuments?.bind(adapter)
+  const readDispatchOffer = adapter.readDispatchOffer?.bind(adapter)
+  const promotions = adapter.promotions?.bind(adapter)
   const assertActive = () => {
     assertCurrent()
     if (Date.now() >= deadline) {
@@ -123,80 +127,97 @@ export async function readConnectorLiveCapabilities(
       }
     }
   })
-  if ((orders || invoices) && !adapter.collectDocuments) {
-    throw new SupplierPortalContractError('La lecture des documents annoncés est indisponible.')
-  }
-  if (orders && adapter.collectDocuments) {
-    assertActive()
-    const result = await adapter.collectDocuments(0, context('orders'))
-    assertActive()
-    if (documentFailure) {
-      throw documentFailure.error
-    }
-    if (!Array.isArray(result.orders)) {
-      throw new SupplierPortalContractError(
-        'La lecture des commandes annoncées n’a pas renvoyé de liste.'
-      )
-    }
-    proof.ordersRead = {
-      listed: result.orders.length,
-      detailed: result.orders.filter((order) => order.detailsStatus === 'available').length,
-      lines: result.orders.reduce((total, order) => total + order.lines.length, 0),
-      sampled: true
-    }
-  }
-  if (invoices && adapter.collectDocuments) {
-    assertActive()
-    const result = await adapter.collectDocuments(0, context('invoice-list'))
-    assertActive()
-    if (documentFailure) {
-      throw documentFailure.error
-    }
-    proof.invoicesRead = {
-      documents: result.invoices.length,
-      pdfsVerified,
-      deferredPdfReads,
-      sampled: true
-    }
-  }
-  if (manifest.version === 1 && manifest.dispatchOffer && !adapter.readDispatchOffer) {
-    throw new SupplierPortalContractError('La lecture de l’offre annoncée est indisponible.')
-  }
-  if (adapter.readDispatchOffer) {
-    assertActive()
-    if (!product) {
-      throw new SupplierPortalContractError(
-        'Aucune référence réelle ne permet de vérifier l’offre.'
-      )
-    }
-    const offer = await adapter.readDispatchOffer(accountKey, {
-      ...product,
-      supplierId: connectorManifestId(manifest),
-      observedAt: new Date().toISOString()
-    })
-    assertActive()
-    if (offer.product.id !== product.id || offer.product.supplierId !== adapter.id) {
-      throw new SupplierPortalContractError(
-        'L’offre ne correspond pas à la référence réelle vérifiée.'
-      )
-    }
-    proof.offerRead = { products: 1, sampled: true }
-  }
-  if (manifest.version === 1 && manifest.promotions?.mode === 'catalogue' && !adapter.promotions) {
-    throw new SupplierPortalContractError('La lecture des promotions annoncées est indisponible.')
-  }
-  if (adapter.promotions) {
-    assertActive()
-    const result = await adapter.promotions(
-      accountKey,
-      AbortSignal.timeout(Math.max(1, deadline - Date.now()))
+  if ((orders || invoices) && !collectDocuments) {
+    throw connectorLiveReadFailure(
+      orders ? 'orders' : 'invoices',
+      new SupplierPortalContractError('La lecture des documents annoncés est indisponible.')
     )
-    assertActive()
-    proof.promotionsRead = {
-      products: result.products.length,
-      coverage: result.coverage,
-      sampled: true
-    }
+  }
+  if (orders && collectDocuments) {
+    await withConnectorLiveReadStage('orders', async () => {
+      assertActive()
+      const result = await collectDocuments(0, context('orders'))
+      assertActive()
+      if (documentFailure) {
+        throw documentFailure.error
+      }
+      if (!Array.isArray(result.orders)) {
+        throw new SupplierPortalContractError(
+          'La lecture des commandes annoncées n’a pas renvoyé de liste.'
+        )
+      }
+      proof.ordersRead = {
+        listed: result.orders.length,
+        detailed: result.orders.filter((order) => order.detailsStatus === 'available').length,
+        lines: result.orders.reduce((total, order) => total + order.lines.length, 0),
+        sampled: true
+      }
+    })
+  }
+  if (invoices && collectDocuments) {
+    await withConnectorLiveReadStage('invoices', async () => {
+      assertActive()
+      const result = await collectDocuments(0, context('invoice-list'))
+      assertActive()
+      if (documentFailure) {
+        throw documentFailure.error
+      }
+      proof.invoicesRead = {
+        documents: result.invoices.length,
+        pdfsVerified,
+        deferredPdfReads,
+        sampled: true
+      }
+    })
+  }
+  if (manifest.version === 1 && manifest.dispatchOffer && !readDispatchOffer) {
+    throw connectorLiveReadFailure(
+      'offer',
+      new SupplierPortalContractError('La lecture de l’offre annoncée est indisponible.')
+    )
+  }
+  if (readDispatchOffer) {
+    await withConnectorLiveReadStage('offer', async () => {
+      assertActive()
+      if (!product) {
+        throw new SupplierPortalContractError(
+          'Aucune référence réelle ne permet de vérifier l’offre.'
+        )
+      }
+      const offer = await readDispatchOffer(accountKey, {
+        ...product,
+        supplierId: connectorManifestId(manifest),
+        observedAt: new Date().toISOString()
+      })
+      assertActive()
+      if (offer.product.id !== product.id || offer.product.supplierId !== adapter.id) {
+        throw new SupplierPortalContractError(
+          'L’offre ne correspond pas à la référence réelle vérifiée.'
+        )
+      }
+      proof.offerRead = { products: 1, sampled: true }
+    })
+  }
+  if (manifest.version === 1 && manifest.promotions?.mode === 'catalogue' && !promotions) {
+    throw connectorLiveReadFailure(
+      'promotions',
+      new SupplierPortalContractError('La lecture des promotions annoncées est indisponible.')
+    )
+  }
+  if (promotions) {
+    await withConnectorLiveReadStage('promotions', async () => {
+      assertActive()
+      const result = await promotions(
+        accountKey,
+        AbortSignal.timeout(Math.max(1, deadline - Date.now()))
+      )
+      assertActive()
+      proof.promotionsRead = {
+        products: result.products.length,
+        coverage: result.coverage,
+        sampled: true
+      }
+    })
   }
   return proof
 }

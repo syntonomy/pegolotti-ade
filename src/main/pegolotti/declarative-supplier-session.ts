@@ -1,4 +1,8 @@
 import { anyConnectorProgramReadUrl } from './connector-program-read-route'
+import type {
+  ConnectorProgramSessionOptions,
+  ConnectorProgramFailureObserver
+} from './connector-program-failure-observer'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import { isConnectorReadPath } from './connector-portal-route-policy'
@@ -161,15 +165,17 @@ function declarativePortalPolicy(
 
 export class DeclarativeSupplierSession extends SupplierPortalSession {
   private readonly observedCataloguePaths: Set<string>
+  readonly onProgramFailure?: ConnectorProgramFailureObserver
   constructor(
     profileId: string,
     id: PegolottiLiveSupplierId,
     private readonly manifest: PegolottiDeclarativeSupplierManifest,
-    options?: { passive?: true }
+    options?: ConnectorProgramSessionOptions
   ) {
     const observedCataloguePaths = new Set<string>()
     super(profileId, declarativePortalPolicy(id, manifest, observedCataloguePaths), options)
     this.observedCataloguePaths = observedCataloguePaths
+    this.onProgramFailure = options?.onProgramFailure
   }
 
   async readPrestaShopCatalogue(accountKey: string, cursor: string | null = null) {
@@ -272,7 +278,7 @@ export function createDeclarativeSupplierSession(
   profileId: string,
   id: PegolottiLiveSupplierId,
   manifest: PegolottiDeclarativeSupplierManifest,
-  options?: { passive?: true }
+  options?: ConnectorProgramSessionOptions
 ): DeclarativeSupplierSession {
   return new DeclarativeSupplierSession(profileId, id, manifest, options)
 }
@@ -292,4 +298,4 @@ export type DeclarativeSupplierTransport = Pick<
       | 'readPrestaShopCatalogue'
       | 'readRenderedDocument'
     >
-  > & { onProgramFailure?: (role: string, error: unknown) => void }
+  > & { onProgramFailure?: ConnectorProgramFailureObserver }

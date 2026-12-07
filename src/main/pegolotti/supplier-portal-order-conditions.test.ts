@@ -53,7 +53,18 @@ it('rejects a missing warning below a verified minimum and retains that minimum 
     supplierId: 'connector-0123456789abcdef',
     lines: [{ id: 'dessert', productId: 'dessert', name: 'Dessert', quantity: 20 }]
   }
-  await expect(reader.read(cart, 'account')).rejects.toThrow('programs.orderConditions.reads')
+  const failure = reader.read(cart, 'account')
+  await expect(failure).rejects.toHaveProperty('code', 'order-conditions-not-retrieved')
+  await expect(failure).rejects.toHaveProperty('requirements', [
+    {
+      id: 'minimum-items',
+      kind: 'minimum-quantity',
+      minimum: 50,
+      unit: 'articles',
+      scope: { kind: 'cart' },
+      sourceUrl: 'https://script.example.com/cart'
+    }
+  ])
   const reached = await reader.read(
     { ...cart, lines: [{ ...cart.lines[0]!, quantity: 50 }] },
     'account'

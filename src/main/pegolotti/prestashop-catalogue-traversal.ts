@@ -54,6 +54,7 @@ export async function readPrestaShopReadOnlyCatalogue(
   if (complete) {
     const page = await readPrestaShopCategoryCatalogue(
       {
+        onProgramFailure: transport.onProgramFailure,
         read: async (path, accept) => {
           const response = await transport.read(path, accept)
           const protectedResponse = response.clone()

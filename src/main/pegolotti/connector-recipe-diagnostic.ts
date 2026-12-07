@@ -4,6 +4,8 @@ import {
   supplierObservationText
 } from './supplier-portal-observation-data'
 import { supplierFailureLog } from './supplier-failure-log'
+import { connectorLiveDiagnosticMessage } from './connector-live-diagnostic'
+import { isSupplierOrderConditionsNotRetrievedError } from './supplier-order-condition-failure'
 import {
   ConnectorRecipeRequestFailure,
   connectorRecipeProgramRequest
@@ -13,6 +15,8 @@ export type ConnectorRecipeStage =
   | 'protocol'
   | 'account'
   | 'documents'
+  | 'orders'
+  | 'invoices'
   | 'catalogue'
   | 'cart'
   | 'checkout'
@@ -28,6 +32,26 @@ export class ConnectorRecipeFailure extends Error {
     readonly failure: unknown
   ) {
     super(failure instanceof Error ? failure.message : 'La recette du connecteur a échoué.')
+  }
+}
+
+const liveReadStages = new WeakMap<object, ConnectorRecipeStage>()
+
+export function connectorLiveReadFailure<T>(stage: ConnectorRecipeStage, error: T): T {
+  if (error && typeof error === 'object' && !liveReadStages.has(error)) {
+    liveReadStages.set(error, stage)
+  }
+  return error
+}
+
+export async function withConnectorLiveReadStage<T>(
+  stage: ConnectorRecipeStage,
+  read: () => Promise<T>
+): Promise<T> {
+  try {
+    return await read()
+  } catch (error) {
+    throw connectorLiveReadFailure(stage, error)
   }
 }
 
@@ -50,23 +74,29 @@ function fixtureValue(value: unknown): unknown {
 }
 
 export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRecipeStage) {
-  const stage = error instanceof ConnectorRecipeFailure ? error.stage : fallback
   const failure = error instanceof ConnectorRecipeFailure ? error.failure : error
-  const assertion = failure instanceof AssertionError
+  const liveStage = failure && typeof failure === 'object' ? liveReadStages.get(failure) : undefined
+  const stage = liveStage ?? (error instanceof ConnectorRecipeFailure ? error.stage : fallback)
+  const live = fallback === 'portal' || liveStage !== undefined
+  const assertion = !live && failure instanceof AssertionError
+  const conditions = isSupplierOrderConditionsNotRetrievedError(failure) ? failure : undefined
   const request =
     failure instanceof ConnectorRecipeRequestFailure
       ? failure.request
       : connectorRecipeProgramRequest(failure)
   return {
     stage,
-    code: assertion
-      ? 'fixture-mismatch'
-      : failure instanceof ConnectorRecipeRequestFailure
-        ? failure.code
-        : supplierFailureLog(failure).code,
-    message:
-      stage === 'portal'
-        ? 'La lecture réelle du portail n’a pas confirmé le contrat. Reprends les observations de cette capacité.'
+    code: conditions
+      ? conditions.code
+      : assertion
+        ? 'fixture-mismatch'
+        : failure instanceof ConnectorRecipeRequestFailure
+          ? failure.code
+          : supplierFailureLog(failure).code,
+    message: conditions
+      ? conditions.hint
+      : live
+        ? connectorLiveDiagnosticMessage(failure)
         : assertion
           ? 'Les champs du résultat ne correspondent pas aux valeurs fictives attendues.'
           : supplierObservationText(
@@ -78,6 +108,7 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
       expected: fixtureValue(failure.expected),
       actual: fixtureValue(failure.actual)
     }),
-    ...(request && { request })
+    ...(request && { request }),
+    ...(conditions && { requirements: conditions.requirements })
   }
 }
