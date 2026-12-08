@@ -16,6 +16,7 @@ vi.mock('../worker-thread-child-process/worker-thread-child-process', async (ori
 }))
 
 function scriptedManifest(firstPrice = 21) {
+  const emptyCategories = Array.from({ length: 63 }, (_, index) => `/${30 + index * 10}-vide`)
   const page = (variant: number, next = '') => `<body id="category">
     <article data-id-product="101"><a href="/rayon/101-riz-${variant}.html">Voir</a></article>${next}</body>`
   const detail = (
@@ -48,7 +49,10 @@ function scriptedManifest(firstPrice = 21) {
     },
     prestashopDocuments: true,
     prestashopCart: true,
-    prestashopCatalogue: { indexPath: '/', categoryPaths: ['/10-epicerie', '/20-riz', '/30-vide'] },
+    prestashopCatalogue: {
+      indexPath: '/',
+      categoryPaths: ['/10-epicerie', '/20-riz', ...emptyCategories]
+    },
     invoiceImport: { mode: 'portal' },
     orderSource: 'portal',
     queryParameters: { catalogueCursor: 'page' },
@@ -89,7 +93,11 @@ return {products: products, nextCursor: next ? '2' : null};`,
         { path: '/rayon/101-riz-5.html', contentType: 'text/html', body: detail(5, firstPrice) },
         { path: '/rayon/101-riz-10.html', contentType: 'text/html', body: detail(10, 39) },
         { path: '/20-riz', contentType: 'text/html', body: '<body id="category"></body>' },
-        { path: '/30-vide', contentType: 'text/html', body: '<body id="category"></body>' }
+        ...emptyCategories.map((path) => ({
+          path,
+          contentType: 'text/html',
+          body: '<body id="category"></body>'
+        }))
       ]
     }
   })

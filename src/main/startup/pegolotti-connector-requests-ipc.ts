@@ -6,6 +6,8 @@ import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector
 import { readPegolottiConnectorRequests } from '../pegolotti/connector-request-overview'
 import { createConnectorProgressReader } from '../pegolotti/connector-progress-reader'
 import { projectConnectorProgress } from '../pegolotti/connector-progress'
+import { readConnectorWorkflowOverview } from './pegolotti-connector-workflow-overview'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   cancelPegolottiConnectorRequest,
@@ -94,6 +96,9 @@ export function registerPegolottiConnectorRequestsIpc(
     }
   }
   async function overview(current: Awaited<ReturnType<typeof context>>) {
+    let supplierRecords:
+      | ReturnType<ReturnType<typeof getPegolottiServiceForProfile>['supplierRecords']>
+      | undefined
     let readProgress = current.host ? progressReaders.get(current.host) : undefined
     if (!readProgress && current.host) {
       const host = current.host
@@ -103,6 +108,27 @@ export function registerPegolottiConnectorRequestsIpc(
     const result = await readPegolottiConnectorRequests({
       ...current,
       coordinators: current.snapshot.coordinators,
+      readWorkflow: (taskId, origin, dispatchId, receipt) =>
+        readConnectorWorkflowOverview({
+          taskId,
+          origin,
+          dispatchId,
+          receipt,
+          store: current.store,
+          current: current.assertCurrent,
+          readImport: async (supplierId) => {
+            const service = getPegolottiServiceForProfile(current.profileId)
+            supplierRecords ??= service.supplierRecords('suppliers')
+            const [catalogue, records] = await Promise.all([
+              service.commerce.state(supplierId),
+              supplierRecords
+            ])
+            return {
+              catalogue,
+              supplier: records.suppliers.find((supplier) => supplier.id === supplierId)
+            }
+          }
+        }),
       readProgress: async (scope, allowRead) => {
         const scoped = {
           ...scope,

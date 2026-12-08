@@ -1,0 +1,142 @@
+import { z } from 'zod'
+import { connectorProgramRoles } from './pegolotti-connector-program'
+import { pegolottiConnectorRecipeProofSchema } from './pegolotti-connector-recipe-proof'
+
+export const connectorWorkflowPhases = [
+  'decouvrir',
+  'construire',
+  'recette-fictive',
+  'recette-portail',
+  'activer',
+  'importer'
+] as const
+export const connectorWorkflowStates = [
+  'locked',
+  'ready',
+  'running',
+  'verified',
+  'needs-fix',
+  'waiting-user',
+  'unsupported'
+] as const
+export const connectorWorkflowOwnerSchema = z.strictObject({
+  dispatchId: z.string().regex(/^ctx_[a-f0-9]{12}$/),
+  sessionId: z.string().min(1).max(256),
+  fence: z.number().int().nonnegative()
+})
+const digest = z.string().regex(/^[a-f0-9]{64}$/)
+const code = z.string().regex(/^[a-z][a-z0-9._-]{0,95}$/)
+export const connectorWorkflowStepSchema = z.strictObject({
+  phase: z.enum(connectorWorkflowPhases),
+  state: z.enum(connectorWorkflowStates),
+  blockedBy: z.array(z.enum(connectorWorkflowPhases)).max(6),
+  proofKind: z
+    .enum([
+      'native-observation',
+      'native-draft',
+      'native-fixture',
+      'native-read',
+      'native-cart',
+      'native-activation',
+      'native-import'
+    ])
+    .optional(),
+  diagnosticCode: code.optional(),
+  lastDiagnosticCode: code.optional()
+})
+export const connectorWorkflowRoleSchema = z.strictObject({
+  role: z.enum(connectorProgramRoles),
+  implementation: z.enum(['native', 'program']),
+  implementationHash: digest,
+  evidenceDigest: digest.optional(),
+  fixtureHash: digest.optional(),
+  steps: z.array(connectorWorkflowStepSchema).max(6)
+})
+export const connectorWorkflowRecoverySchema = z.strictObject({
+  attempts: z.number().int().min(0).max(100),
+  limit: z.number().int().min(1).max(100).optional(),
+  signature: z.string().min(1).max(128),
+  signatures: z
+    .array(z.strictObject({ signature: digest, attempts: z.number().int().min(1).max(8) }))
+    .max(8)
+    .optional(),
+  nextAt: z.number().finite().nonnegative(),
+  state: z.enum(['scheduled', 'running', 'waiting-user', 'blocked']),
+  code: code.optional()
+})
+export const connectorWorkflowRecordSchema = z
+  .strictObject({
+    schemaVersion: z.literal(1),
+    taskId: z.string().regex(/^task_[a-f0-9]{12}$/),
+    origin: z.string().url().max(2048),
+    revision: z.number().int().nonnegative(),
+    owner: connectorWorkflowOwnerSchema,
+    updatedAt: z.number().finite().nonnegative(),
+    steps: z.array(connectorWorkflowStepSchema).max(6),
+    roles: z.array(connectorWorkflowRoleSchema).max(8),
+    draft: z
+      .strictObject({
+        manifest: z.string().max(512 * 1024),
+        tests: z.array(z.json()).max(128)
+      })
+      .optional(),
+    fixture: z
+      .strictObject({
+        manifestDigest: digest,
+        roleHashes: z
+          .array(z.strictObject({ role: z.enum(connectorProgramRoles), hash: digest }))
+          .max(8),
+        recipeProof: pegolottiConnectorRecipeProofSchema.optional()
+      })
+      .optional(),
+    portal: z
+      .strictObject({
+        manifestDigest: digest,
+        owner: connectorWorkflowOwnerSchema,
+        accountFingerprint: digest,
+        cartRestored: z.boolean().optional(),
+        verifiedAt: z.number().finite().nonnegative()
+      })
+      .optional(),
+    recovery: connectorWorkflowRecoverySchema.optional()
+  })
+  .superRefine((record, context) => {
+    if (
+      record.draft &&
+      new TextEncoder().encode(JSON.stringify(record.draft)).byteLength > 1024 * 1024
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['draft'],
+        message: 'connector-workflow-draft-too-large'
+      })
+    }
+    const origin = URL.parse(record.origin)
+    if (
+      !origin ||
+      origin.protocol !== 'https:' ||
+      origin.origin !== record.origin ||
+      origin.username ||
+      origin.password
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['origin'],
+        message: 'connector-workflow-origin-invalid'
+      })
+    }
+  })
+
+export type ConnectorWorkflowPhase = (typeof connectorWorkflowPhases)[number]
+export type ConnectorWorkflowState = (typeof connectorWorkflowStates)[number]
+export type ConnectorWorkflowOwner = z.infer<typeof connectorWorkflowOwnerSchema>
+export type ConnectorWorkflowStep = z.infer<typeof connectorWorkflowStepSchema>
+export type ConnectorWorkflowRecord = z.infer<typeof connectorWorkflowRecordSchema>
+export type ConnectorWorkflowSummary = Pick<
+  ConnectorWorkflowRecord,
+  'taskId' | 'origin' | 'revision' | 'updatedAt' | 'steps' | 'roles'
+> & {
+  dispatchId: string
+  hasDraft: boolean
+  recovery?: Omit<NonNullable<ConnectorWorkflowRecord['recovery']>, 'signature' | 'signatures'>
+}

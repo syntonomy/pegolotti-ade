@@ -23,7 +23,10 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { PegolottiConnectorRequestOverview } from '../../../../shared/pegolotti-connector-requests'
-import { pegolottiConnectorRequestState } from './pegolotti-connector-request-state'
+import {
+  pegolottiConnectorRequestState,
+  pegolottiConnectorWorkflowPending
+} from './pegolotti-connector-request-state'
 
 const EMPTY_REQUESTS: readonly PegolottiConnectorRequestOverview[] = []
 
@@ -65,7 +68,10 @@ function requestMatchesFilter(
   return Boolean(
     request &&
     ((filter === 'pending' && ['pending', 'ready'].includes(request.state)) ||
-      (filter === 'working' && (request.state === 'dispatched' || request.activationPending)) ||
+      (filter === 'working' &&
+        (request.state === 'dispatched' ||
+          request.activationPending ||
+          (request.state === 'completed' && pegolottiConnectorWorkflowPending(request)))) ||
       (filter === 'failed' && ['failed', 'blocked'].includes(request.state)) ||
       (filter === 'cancelled' && request.state === 'cancelled'))
   )
@@ -175,7 +181,11 @@ export function PegolottiSuppliers({
     ...suppliers.map((supplier) => {
       const latest = latestRequests.get(supplier.id)
       const request =
-        latest?.state === 'completed' && !latest.activationPending ? undefined : latest
+        latest?.state === 'completed' &&
+        !latest.activationPending &&
+        !pegolottiConnectorWorkflowPending(latest)
+          ? undefined
+          : latest
       return {
         kind: 'supplier' as const,
         id: supplier.id,

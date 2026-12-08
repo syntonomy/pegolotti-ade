@@ -105,6 +105,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
   ],
   maintenanceDelivery: ['read', 'readActive', 'readSourceReview'],
   connectors: [
+    'readWorkflow',
     'nativeCandidate',
     'activated',
     'read',

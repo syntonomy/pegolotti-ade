@@ -15,8 +15,16 @@ function invalidateRevision(root: string): void {
 function clientFor(root: string): PegolottiDatabaseClient {
   let client = clients.get(root)
   if (!client) {
-    client = new PegolottiDatabaseClient({ root }, undefined, undefined, 60_000, () =>
-      invalidateRevision(root)
+    client = new PegolottiDatabaseClient(
+      { root },
+      undefined,
+      undefined,
+      60_000,
+      (target, operation) => {
+        if (target !== 'connectors' || operation !== 'saveWorkflow') {
+          invalidateRevision(root)
+        }
+      }
     )
     clients.set(root, client)
   }
@@ -41,6 +49,8 @@ export class PegolottiConnectorActivationStore {
   readonly complete: Remote['complete']
   readonly stageNativeCandidate: Remote['stageNativeCandidate']
   readonly nativeCandidate: Remote['nativeCandidate']
+  readonly readWorkflow: Remote['readWorkflow']
+  readonly saveWorkflow: Remote['saveWorkflow']
   constructor(root: string) {
     this.revision = () => connectorStorageRevision(root)
     const remote = clientFor(root).methods<ConnectorStore, keyof Remote>(
@@ -59,6 +69,8 @@ export class PegolottiConnectorActivationStore {
     this.complete = remote.complete
     this.stageNativeCandidate = remote.stageNativeCandidate
     this.nativeCandidate = remote.nativeCandidate
+    this.readWorkflow = remote.readWorkflow
+    this.saveWorkflow = remote.saveWorkflow
   }
 }
 

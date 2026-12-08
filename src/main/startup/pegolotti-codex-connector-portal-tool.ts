@@ -1,4 +1,5 @@
 import { readConnectorImportProgress } from './pegolotti-codex-connector-progress'
+import { checkpointConnectorPortalObservation } from './pegolotti-codex-connector-workflow-observation'
 import { connectorPortalToolDescription } from './pegolotti-codex-connector-portal-description'
 import { z } from 'zod'
 import { invokeConnectorObservationAction } from './pegolotti-codex-connector-observation-actions'
@@ -144,6 +145,15 @@ export function pegolottiCodexConnectorPortalTool(
             isCurrent: stillOwnsTask
           })
           if (observed) {
+            if (observed.success && stillOwnsTask()) {
+              let value: unknown
+              try {
+                value = JSON.parse(observed.text)
+              } catch {
+                value = undefined
+              }
+              await checkpointConnectorPortalObservation(scope, origin, parsed.data, value)
+            }
             return stillOwnsTask() ? observed : unavailable
           }
           if (diagnosis) {
@@ -228,6 +238,10 @@ export function pegolottiCodexConnectorPortalTool(
                 }
               : page
           }
+          if (!stillOwnsTask()) {
+            return unavailable
+          }
+          await checkpointConnectorPortalObservation(scope, origin, parsed.data, evidence)
           return stillOwnsTask() ? { success: true, text: JSON.stringify(evidence) } : unavailable
         } catch (error) {
           if (!stillOwnsTask()) {

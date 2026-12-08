@@ -139,7 +139,8 @@ export async function verifySupplierConnectorLiveRead(
             catalogue.products[0],
             assertCurrent,
             deadline,
-            progress
+            progress,
+            catalogue.promotions
           )
           await progress.read('account', async () => {
             if ((await adapter.verifyAccount!()) !== accountKey) {

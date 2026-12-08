@@ -25205,37 +25205,5 @@
     "sending": "送信中…",
     "sendReport": "レポートを送信"
   },
-  "pegolotti": {
-    "connectorProgress": {
-      "title": "作成の進捗",
-      "function": "機能",
-      "discovery": "検出",
-      "script": "スクリプト",
-      "test": "テスト",
-      "connection": "接続",
-      "products": "商品 / 価格",
-      "promotions": "キャンペーン",
-      "orders": "注文",
-      "invoices": "請求書",
-      "cart": "カート / 決済",
-      "quantities": "最低数量 / 注文単位",
-      "activationTests": "テスト / 有効化",
-      "pending": "未着手",
-      "running": "進行中",
-      "verified": "確認済み",
-      "failed": "要確認",
-      "unsupported": "非対応",
-      "notApplicable": "対象外",
-      "native": "組み込み",
-      "lastActivity": "最近の操作",
-      "tests": "テスト",
-      "activation": "有効化",
-      "imagesUnverified": "画像は未確認",
-      "checkoutUnverified": "決済は未確認",
-      "sampled": "サンプル確認済み",
-      "partial": "一部のみ対応",
-      "legend": "状態の凡例",
-      "partlyVerified": "一部確認済み"
-    }
-  }
+  "pegolotti": {}
 }

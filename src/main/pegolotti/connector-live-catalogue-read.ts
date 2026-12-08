@@ -3,6 +3,7 @@ import type { SupplierAdapter } from './supplier-adapter'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { declarativeCatalogue } from './declarative-supplier-payloads'
 import type { ConnectorProgramReadObserver } from './connector-program-failure-observer'
+import { createSupplierPromotionCatalogue } from './supplier-promotion-catalogue'
 
 export async function readConnectorLiveCatalogue(
   manifest: PegolottiConnectorManifest,
@@ -15,6 +16,10 @@ export async function readConnectorLiveCatalogue(
   if (!adapter.catalogue) {
     throw new SupplierPortalContractError('La lecture du compte et du catalogue est indisponible.')
   }
+  const promotions =
+    manifest.version === 1 && manifest.promotions?.mode === 'catalogue'
+      ? createSupplierPromotionCatalogue(manifest.promotions.coverage)
+      : undefined
   const readPage = async (cursor: string | null) => {
     const read = () => adapter.catalogue!(accountKey, cursor)
     const captured = programFailures
@@ -23,6 +28,7 @@ export async function readConnectorLiveCatalogue(
     if (captured.value.incomplete && 'failure' in captured && captured.failure) {
       throw captured.failure.error
     }
+    promotions?.observe(captured.value)
     return captured.value
   }
   let catalogue = await readPage(null)
@@ -89,6 +95,9 @@ export async function readConnectorLiveCatalogue(
   const observed = [...products.values()]
   return {
     products: observed,
+    ...(promotions && {
+      promotions: promotions.result(!incomplete && catalogue.nextCursor === null)
+    }),
     proof: {
       complete: !incomplete && catalogue.nextCursor === null,
       pages,

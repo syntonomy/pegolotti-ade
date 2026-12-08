@@ -9,6 +9,7 @@ import { createPegolottiWorkerReportTool } from './pegolotti-codex-worker-report
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { connectorAuthoringSeed } from '../pegolotti/connector-authoring-seed'
 import { validateConnectorAuthoring } from '../pegolotti/connector-authoring-validation'
+import { connectorSkillSteps, readConnectorWorkerGuide } from './pegolotti-codex-connector-workflow'
 import { PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES } from '../../shared/pegolotti-connector-program'
 import {
   CONNECTOR_PROGRAM_AUTHORING_INSTRUCTIONS,
@@ -82,7 +83,17 @@ export function pegolottiCodexConnectorDeliveryTool(
             scope.workerSessionId
           ]),
           current,
-          mode: 'delivery'
+          mode: 'delivery',
+          workflow: scope.request.repair
+            ? undefined
+            : {
+                store,
+                owner: {
+                  dispatchId: scope.dispatchId,
+                  sessionId: scope.workerSessionId,
+                  fence: origin.fence
+                }
+              }
         })
         if (!validated.success) {
           return { success: false, text: JSON.stringify(validated.report) }
@@ -137,11 +148,23 @@ export function pegolottiCodexConnectorContractTool(
             'Read the JSON schema and fictional examples for this connector task. Adapt routes and capabilities to portal observations, then deliver the JSON with livrer_manifeste_connecteur.'
           )
         },
-        inputSchema: z.toJSONSchema(z.strictObject({}))
+        inputSchema: z.toJSONSchema(
+          z.strictObject({
+            etape: z.enum(connectorSkillSteps).optional(),
+            brouillon: z.boolean().optional()
+          })
+        )
       },
       async invoke(call) {
+        const selection = z
+          .strictObject({
+            etape: z.enum(connectorSkillSteps).optional(),
+            brouillon: z.boolean().optional()
+          })
+          .safeParse(call.arguments)
         const scope = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin)
         if (
+          !selection.success ||
           call.signal.aborted ||
           call.sessionId !== origin.sessionId ||
           call.workspaceId !== origin.workspaceId ||
@@ -153,11 +176,24 @@ export function pegolottiCodexConnectorContractTool(
             text: JSON.stringify({ code: 'connector_contract_unavailable' })
           }
         }
+        const guide = await readConnectorWorkerGuide(
+          scope,
+          origin,
+          selection.data.etape,
+          selection.data.brouillon
+        )
+        if (
+          selection.data.etape &&
+          !['construire', 'recette-fictive'].includes(selection.data.etape)
+        ) {
+          return { success: true, text: JSON.stringify(guide) }
+        }
         const seed = connectorAuthoringSeed(scope.profileId)
         const nativeExample = await connectorPrestaShopAuthoringExample()
         return {
           success: true,
           text: JSON.stringify({
+            ...guide,
             schema: JSON.parse(seed['connector.schema.json']!),
             instructions: [
               PEGOLOTTI_CONNECTOR_ADAPTER_RECIPE,

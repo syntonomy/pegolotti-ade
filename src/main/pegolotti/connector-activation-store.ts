@@ -1,5 +1,9 @@
 import type Database from '../sqlite/sync-database'
 import {
+  readConnectorWorkflowRecord,
+  saveConnectorWorkflowRecord
+} from './connector-workflow-store'
+import {
   readNativeConnectorCandidate,
   saveNativeConnectorCandidate
 } from './connector-native-candidate'
@@ -82,6 +86,17 @@ export class PegolottiConnectorActivationStore {
 
   nativeCandidate(dispatchId: string) {
     return readNativeConnectorCandidate(this.profileDirectory, dispatchId)
+  }
+
+  readWorkflow(taskId: string, origin: string) {
+    return readConnectorWorkflowRecord(this.profileDirectory, taskId, origin)
+  }
+
+  saveWorkflow(
+    record: Parameters<typeof saveConnectorWorkflowRecord>[1],
+    expectedRevision: number
+  ) {
+    return saveConnectorWorkflowRecord(this.profileDirectory, record, expectedRevision)
   }
 
   activated(): ActivatedPegolottiConnector[] {

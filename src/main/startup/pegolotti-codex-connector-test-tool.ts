@@ -11,6 +11,7 @@ import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activat
 const input = z.strictObject({
   manifeste: z.string().min(1).max(PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES),
   tests: z.array(connectorProgramTestSchema).max(48).default([]),
+  etape: z.enum(['fictive', 'portail']).optional(),
   panierReel: z.literal(true).optional()
 })
 
@@ -27,7 +28,7 @@ export function pegolottiCodexConnectorTestTool(
       descriptor: {
         name: 'tester_manifeste_connecteur',
         description:
-          'Test this task’s connector before immutable delivery. Provide fictional cases for every script: role, input, responses, expected output and expected writes. Never include account credentials or real customer documents. Reads and writes in these cases use an isolated fixture transport. ADE also runs the integration recipe and authenticated read-only coverage checks. For a declared cart, panierReel:true performs a scope-bound reversible quantity/add/remove probe and restores the complete baseline; it never submits an order or payment. The delivery requires its successful restoration receipt, returning the failing stage and safe field diagnostics. Successful tests are bound to this manifest and task attempt; changed scripts must be tested again.',
+          'Test this task’s connector before immutable delivery. Provide fictional cases for every script: role, input, responses, expected output and expected writes. Never include account credentials or real customer documents. Reads and writes in these cases use an isolated fixture transport. Use etape:"fictive" for fictional scripts and integration recipe first, then etape:"portail" for authenticated coverage. Read the matching step skill from consulter_contrat_connecteur. A prerequisite that has not passed blocks the next stage; it is not a failed test. For a declared cart, panierReel:true performs a scope-bound reversible quantity/add/remove probe and restores the complete baseline; it never submits an order or payment. The delivery requires its successful restoration receipt, returning the failing stage and safe field diagnostics. Successful tests are bound to this manifest and task attempt; changed scripts must be tested again.',
         inputSchema: z.toJSONSchema(input)
       },
       async invoke(call) {
@@ -63,7 +64,18 @@ export function pegolottiCodexConnectorTestTool(
           current,
           tests: parsed.data.tests,
           mode: 'test',
-          liveCart: parsed.data.panierReel
+          liveCart: parsed.data.panierReel,
+          phase: parsed.data.etape,
+          workflow: scope.request.repair
+            ? undefined
+            : {
+                store: pegolottiConnectorStoreForProfile(scope.profileId),
+                owner: {
+                  dispatchId: scope.dispatchId,
+                  sessionId: scope.workerSessionId,
+                  fence: origin.fence
+                }
+              }
         })
         return { success: result.success, text: JSON.stringify(result.report) }
       }

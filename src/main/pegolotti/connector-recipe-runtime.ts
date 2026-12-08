@@ -7,6 +7,7 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiCartChange, PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type { SupplierAdapter } from './supplier-adapter'
 import { PegolottiService } from './index'
+import { registerInMemorySupplierCatalogue } from './supplier-catalogue-cadence'
 
 export function waitForConnectorRecipeChange<T>(
   updates: EventEmitter,
@@ -47,6 +48,7 @@ export async function withConnectorRecipe<Result>(
 ): Promise<Result> {
   const root = await mkdtemp(join(tmpdir(), 'pegolotti-connector-recipe-'))
   const updates = new EventEmitter()
+  const releaseCadence = registerInMemorySupplierCatalogue(adapter.catalogue)
   let service: PegolottiService | undefined
   try {
     service = new PegolottiService(root, [adapter], () => updates.emit('change'))
@@ -54,6 +56,7 @@ export async function withConnectorRecipe<Result>(
     return await verify(service, updates)
   } finally {
     service?.stop()
+    releaseCadence()
     await rm(root, { recursive: true, force: true })
   }
 }

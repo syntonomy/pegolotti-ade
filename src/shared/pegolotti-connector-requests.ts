@@ -1,6 +1,7 @@
 import type { PegolottiConnectorRequestCard } from './pegolotti-connector-request-card'
 import type { PegolottiConnectorPortalStatus } from './pegolotti-connector-checklist'
 import type { PegolottiLiveSupplierId } from './pegolotti'
+import type { ConnectorWorkflowSummary } from './pegolotti-connector-workflow'
 import type { PegolottiConnectorProgress } from './pegolotti-connector-progress'
 
 export type PegolottiConnectorRequestTarget = {
@@ -25,6 +26,7 @@ export type PegolottiConnectorRequestOverview = {
   canRetry: boolean
   activationPending?: boolean
   progress?: PegolottiConnectorProgress
+  workflow?: ConnectorWorkflowSummary
 }
 
 export type PegolottiConnectorRequestsOverview = {

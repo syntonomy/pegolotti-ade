@@ -18,7 +18,7 @@ export async function updateConnectorWorkerDiscovery(
   dispatchId: string,
   assertCurrent: () => void,
   instructions: string,
-  phase: 'preparation' | 'authenticated' = 'authenticated',
+  phase: 'preparation' | 'authenticated' | 'workflow' = 'authenticated',
   resumeKey = ''
 ): Promise<void> {
   const caller = await requireMaintenanceChat(runtime, coordinator)
@@ -66,11 +66,16 @@ export async function updateConnectorWorkerDiscovery(
         run: coordinator.runId,
         to: `dispatch:${dispatchId}`,
         type: 'status',
-        subject: 'Reprendre la recherche du catalogue',
+        subject:
+          phase === 'workflow'
+            ? 'Poursuivre la création du connecteur'
+            : 'Reprendre la recherche du catalogue',
         body: `${
-          phase === 'authenticated'
-            ? 'La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.'
-            : 'Reprends la préparation de cette demande fournisseur dans son espace de travail existant. Vérifie les destinations publiques puis ouvre le parcours de connexion officiel si nécessaire ; aucune connexion au compte n’est encore établie par cette reprise.'
+          phase === 'workflow'
+            ? 'Reprends la première étape non vérifiée du workflow natif et le brouillon conservé. Ne recommence pas le travail déjà établi. La session privée doit être contrôlée par ADE avant les lectures ; ce message ne constitue pas une preuve de connexion.'
+            : phase === 'authenticated'
+              ? 'La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.'
+              : 'Reprends la préparation de cette demande fournisseur dans son espace de travail existant. Vérifie les destinations publiques puis ouvre le parcours de connexion officiel si nécessaire ; aucune connexion au compte n’est encore établie par cette reprise.'
         }\n\n${instructions}`
       }
     },

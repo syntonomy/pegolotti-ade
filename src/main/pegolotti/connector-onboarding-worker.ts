@@ -12,10 +12,11 @@ import { CONNECTOR_PROGRAM_AUTHORING_INSTRUCTIONS } from './connector-program-au
 
 export const CONNECTOR_PORTAL_TOOL_NAME = 'observer_portail_fournisseur'
 export const CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS = [
+  'La création suit le workflow natif persistant, avec dépendances et preuves par lecteur. Commence par consulter_contrat_connecteur({etape:"decouvrir"}). Charge ensuite le skill de l’étape indiquée dans workflow : construire, recette-fictive, recette-portail, activer. N’exécute pas une étape verrouillée. Un brouillon existant se récupère avec consulter_contrat_connecteur({brouillon:true}) ; conserve les observations et lecteurs inchangés.',
   'Travaille avec les outils natifs de cette tâche. Consulte consulter_contrat_connecteur pour le schéma et les exemples fictifs, puis observer_portail_fournisseur pour les faits du portail authentifié.',
   'Réutilise les lecteurs natifs vérifiés et complète leurs particularités par des scripts déterministes dans programs. Établis l’inventaire du catalogue exhaustif, des fiches et variantes, des prix, photos, stocks, minimums et pas, promotions, commandes, factures, panier, conditions de commande et récapitulatif avant paiement. Vérifie chaque rôle ; distingue une impossibilité prouvée d’une capacité encore non découverte. Une limite de recette exige une correction ou un échec explicite, jamais une suppression de capacité pour annoncer le fournisseur terminé.',
   CONNECTOR_PROGRAM_AUTHORING_INSTRUCTIONS,
-  'Appelle tester_manifeste_connecteur avec les fixtures fictives de chaque script. Corrige tous ses diagnostics et vérifie l’inventaire des lectures réelles. Livre ensuite le même manifeste JSON avec livrer_manifeste_connecteur. La livraison est identifiée par son empreinte SHA-256. ADE exécute la recette et active le connecteur uniquement après une clôture réussie de la tâche et des contrôles réussis.',
+  'Appelle tester_manifeste_connecteur avec etape:"fictive" pour vérifier les scripts et la recette sans accès au portail. Corrige le rôle indiqué puis reprends la recette ; les rôles inchangés restent conservés. Quand workflow confirme la recette fictive, appelle etape:"portail" pour les lectures réelles et panierReel:true pour la sonde réversible si un panier est déclaré. Livre ensuite exactement le même manifeste avec livrer_manifeste_connecteur. L’activation exige encore une clôture réussie, les contrôles natifs et le compte inchangé.',
   'Pour terminer, appelle worker_done avec outcome et report. Cette tâche utilise un dossier géré : aucun dépôt Git, fichier à écrire, commit ou commande CLI n’est requis. Si le contrat ne couvre pas le portail, rends un échec avec la capacité manquante plutôt que de prétendre le fournisseur ajouté.'
 ].join('\n')
 export const CONNECTOR_DISCOVERY_INSTRUCTIONS = [
@@ -46,12 +47,18 @@ export const CONNECTOR_SIGNED_IN_INSTRUCTIONS = [
 ].join('\n')
 
 export function connectorDiscoveryInstructions(native: boolean, signedIn = false): string {
+  if (native) {
+    return [
+      signedIn
+        ? 'La destination commerciale est fixée et ADE a vérifié la connexion. Reprends le travail conservé sans refaire la sélection ni la connexion.'
+        : 'Utilise les étapes guidées pour établir la destination et la session autorisées. Un brouillon conservé fournit la destination déjà choisie ; contrôle la session avant les lectures privées.',
+      CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS
+    ].join('\n\n')
+  }
   const instructions = signedIn
     ? CONNECTOR_SIGNED_IN_INSTRUCTIONS
     : CONNECTOR_DISCOVERY_INSTRUCTIONS
-  return native
-    ? instructions.replace(WORKER_DONE_DELIVERY_GUIDANCE, CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS)
-    : instructions
+  return instructions
 }
 
 export async function startConnectorTask(

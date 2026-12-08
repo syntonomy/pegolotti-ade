@@ -21,6 +21,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { connectorObservedDocumentIssues } from '../pegolotti/connector-observed-documents'
 import { connectorObservedCapabilityIssues } from '../pegolotti/connector-observed-capabilities'
+import { startConnectorWorkflowRecovery } from './pegolotti-connector-workflow-recovery'
 
 let activation:
   | {
@@ -28,6 +29,7 @@ let activation:
       profileId: string
       profile: NonNullable<typeof state.activeOrcaProfile>
       service: ReturnType<typeof followPegolottiConnectorActivations>
+      recovery: ReturnType<typeof startConnectorWorkflowRecovery>
     }
   | undefined
 
@@ -53,6 +55,7 @@ export async function readPegolottiConnectorCoordinators(
 }
 
 export function stopPegolottiConnectorActivation(): void {
+  activation?.recovery.stop()
   activation?.service.stop()
   activation = undefined
 }
@@ -156,11 +159,18 @@ export function startPegolottiConnectorActivation(
       onReceipt?.(receipt)
     }
   })
-  activation = { runtime, profileId, profile, service }
+  const recovery = startConnectorWorkflowRecovery(
+    runtime,
+    profileId,
+    logs,
+    () => state.runtime === runtime && state.activeOrcaProfile === profile
+  )
+  activation = { runtime, profileId, profile, service, recovery }
 }
 
 export function refreshPegolottiConnectorActivation(): void {
   activation?.service.refresh()
+  activation?.recovery.refresh()
 }
 
 export function readPegolottiConnectorActivation(taskId: string) {

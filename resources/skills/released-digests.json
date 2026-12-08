@@ -183,6 +183,22 @@
       "ee559224b6047d01db02d9aabdfbcc94475394e6f11f4076ce785c42faee63c6",
       "f3bae76495657f27458969fe2d6510098f39b429580870f5e79fac3493f891ee",
       "f7da0dd40d8681e2b0303fa0fa2f7ee4e36f2eca6495a4af57b92b9857dff732"
+    ],
+    "pegolotti-connecteur-activer": [
+      "e3f13b59cf60bc4afbda26f09dfbc17f4bf54879525278025b13474e2f6b5fec"
+    ],
+    "pegolotti-connecteur-construire": [
+      "e3fcdb2cad5b8261f872890f608d0531751a78c177341a5095abd495bfc5655a"
+    ],
+    "pegolotti-connecteur-decouvrir": [
+      "e2fac56c211e71432603c89b37e28bcd5ca60a138d12c9756731631bb98817de",
+      "ecc18cb7798b028f74f124d0d1cc836e674daf89ac0bac338c8c9f02903d4502"
+    ],
+    "pegolotti-connecteur-recette-fictive": [
+      "da80f2436c25c32594af11f81bed4fb3254b7edc6e43b94df18e7ae391260210"
+    ],
+    "pegolotti-connecteur-recette-portail": [
+      "7b9f95aef88808c6878cf9dfcadad1dc113015f21386c155cff9c9e1fba9f8e1"
     ]
   }
 }

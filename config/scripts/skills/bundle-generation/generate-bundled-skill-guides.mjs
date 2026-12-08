@@ -24,7 +24,12 @@ const CANONICAL_GUIDE_NAMES = [
   'orca-linear',
   'orca-per-workspace-env',
   'orca-plugin-authoring',
-  'orchestration'
+  'orchestration',
+  'pegolotti-connecteur-decouvrir',
+  'pegolotti-connecteur-construire',
+  'pegolotti-connecteur-recette-fictive',
+  'pegolotti-connecteur-recette-portail',
+  'pegolotti-connecteur-activer'
 ]
 
 // Aliases preserve renamed discovery stubs; append ledger entries, never remove them.
@@ -39,7 +44,12 @@ const GUIDE_ALIASES = {
   'orca-linear': [],
   'orca-per-workspace-env': [],
   'orca-plugin-authoring': [],
-  orchestration: []
+  orchestration: [],
+  'pegolotti-connecteur-decouvrir': [],
+  'pegolotti-connecteur-construire': [],
+  'pegolotti-connecteur-recette-fictive': [],
+  'pegolotti-connecteur-recette-portail': [],
+  'pegolotti-connecteur-activer': []
 }
 
 // Stubbed topics install thin projections but skills get serves full version-matched guides.

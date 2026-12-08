@@ -1,0 +1,184 @@
+import type { Translate } from '@/i18n/use-translate'
+
+export function connectorWorkflowCopy(t: Translate) {
+  return {
+    titles: {
+      decouvrir: t('pegolotti.connectorWorkflow.phase.decouvrir', 'Discover the supplier'),
+      construire: t('pegolotti.connectorWorkflow.phase.construire', 'Prepare readers and scripts'),
+      'recette-fictive': t(
+        'pegolotti.connectorWorkflow.phase.recette-fictive',
+        'Test with fictional data'
+      ),
+      'recette-portail': t(
+        'pegolotti.connectorWorkflow.phase.recette-portail',
+        'Verify the connected portal'
+      ),
+      activer: t('pegolotti.connectorWorkflow.phase.activer', 'Activate the connector'),
+      importer: t('pegolotti.connectorWorkflow.phase.importer', 'Import supplier data')
+    },
+    descriptions: {
+      decouvrir: t(
+        'pegolotti.connectorWorkflow.description.decouvrir',
+        'Verify the connection and identify the functions available on this portal.'
+      ),
+      construire: t(
+        'pegolotti.connectorWorkflow.description.construire',
+        'Prepare deterministic readers and scripts from the observed supplier formats.'
+      ),
+      'recette-fictive': t(
+        'pegolotti.connectorWorkflow.description.recette-fictive',
+        'Check formats, pagination and quantities with fictional data, without accessing the supplier account.'
+      ),
+      'recette-portail': t(
+        'pegolotti.connectorWorkflow.description.recette-portail',
+        'Verify account reads. Test cart changes only with the controlled probe and confirmed restoration.'
+      ),
+      activer: t(
+        'pegolotti.connectorWorkflow.description.activer',
+        'Register the connector after its required checks succeed.'
+      ),
+      importer: t(
+        'pegolotti.connectorWorkflow.description.importer',
+        'Import the supported products, prices, orders and invoices into Pegolotti.'
+      )
+    },
+    states: {
+      locked: t('pegolotti.connectorWorkflow.state.locked', 'Prerequisites required'),
+      ready: t('pegolotti.connectorWorkflow.state.ready', 'Ready'),
+      running: t('pegolotti.connectorWorkflow.state.running', 'In progress'),
+      verified: t('pegolotti.connectorWorkflow.state.verified', 'Verified'),
+      'needs-fix': t('pegolotti.connectorWorkflow.state.needs-fix', 'Needs correction'),
+      'waiting-user': t('pegolotti.connectorWorkflow.state.waiting-user', 'Your action is needed'),
+      unsupported: t('pegolotti.connectorWorkflow.state.unsupported', 'Not supported')
+    },
+    proofs: {
+      'native-observation': t(
+        'pegolotti.connectorWorkflow.proof.native-observation',
+        'Portal observation'
+      ),
+      'native-draft': t('pegolotti.connectorWorkflow.proof.native-draft', 'Saved reader or script'),
+      'native-fixture': t(
+        'pegolotti.connectorWorkflow.proof.native-fixture',
+        'Fictional data test'
+      ),
+      'native-read': t('pegolotti.connectorWorkflow.proof.native-read', 'Connected account read'),
+      'native-cart': t('pegolotti.connectorWorkflow.proof.native-cart', 'Controlled cart test'),
+      'native-activation': t(
+        'pegolotti.connectorWorkflow.proof.native-activation',
+        'Connector activation'
+      ),
+      'native-import': t('pegolotti.connectorWorkflow.proof.native-import', 'Supplier import')
+    },
+    roles: {
+      account: t('pegolotti.connectorWorkflow.role.account', 'Account and connection'),
+      catalogue: t('pegolotti.connectorWorkflow.role.catalogue', 'Products, prices and quantities'),
+      offer: t('pegolotti.connectorWorkflow.role.offer', 'Supplier offers'),
+      orders: t('pegolotti.connectorWorkflow.role.orders', 'Orders'),
+      invoices: t('pegolotti.connectorWorkflow.role.invoices', 'Invoices'),
+      cart: t('pegolotti.connectorWorkflow.role.cart', 'Cart reading'),
+      cartChange: t('pegolotti.connectorWorkflow.role.cartChange', 'Controlled cart changes'),
+      orderConditions: t(
+        'pegolotti.connectorWorkflow.role.orderConditions',
+        'Order minimums and conditions'
+      )
+    },
+    implementations: {
+      native: t('pegolotti.connectorWorkflow.implementation.native', 'Built-in reader'),
+      program: t('pegolotti.connectorWorkflow.implementation.program', 'Deterministic script')
+    },
+    recovery: {
+      scheduled: t(
+        'pegolotti.connectorWorkflow.recovery.scheduled',
+        'Automatic recovery scheduled'
+      ),
+      running: t('pegolotti.connectorWorkflow.recovery.running', 'Automatic recovery in progress'),
+      'waiting-user': t(
+        'pegolotti.connectorWorkflow.recovery.waiting-user',
+        'Recovery is waiting for your action'
+      ),
+      blocked: t('pegolotti.connectorWorkflow.recovery.blocked', 'Automatic recovery is paused')
+    }
+  }
+}
+
+export function connectorWorkflowDiagnostic(
+  code: string | undefined,
+  t: Translate
+): string | undefined {
+  if (!code) {
+    return undefined
+  }
+  const known: Record<string, string> = {
+    'cart-restoration-unverified': t(
+      'pegolotti.connectorWorkflow.diagnostic.cart-restoration-unverified',
+      'The supplier cart may have changed during an interrupted test. Its restoration must be checked before any further cart test.'
+    ),
+    'ai-configuration-required': t(
+      'pegolotti.connectorWorkflow.diagnostic.ai-configuration-required',
+      'Complete the AI account configuration in Connections to resume.'
+    ),
+    'portal-user-action-required': t(
+      'pegolotti.connectorWorkflow.diagnostic.portal-user-action-required',
+      'Complete the supplier sign-in in the portal window to resume.'
+    ),
+    'recovery-engine-check-required': t(
+      'pegolotti.connectorWorkflow.diagnostic.recovery-engine-check-required',
+      'Automatic recovery has reached its limit. The saved work is retained for diagnosis.'
+    ),
+    'worker-authority-unverified': t(
+      'pegolotti.connectorWorkflow.diagnostic.worker-authority-unverified',
+      'The current agent must be verified before an automatic recovery can be sent.'
+    ),
+    'portal-authority-unverified': t(
+      'pegolotti.connectorWorkflow.diagnostic.portal-authority-unverified',
+      'The portal session must be verified before recovery.'
+    ),
+    'recipe-failed': t(
+      'pegolotti.connectorWorkflow.diagnostic.recipe-failed',
+      'The fictional integration test did not succeed.'
+    ),
+    'program-test-failed': t(
+      'pegolotti.connectorWorkflow.diagnostic.program-test-failed',
+      'A script did not return the expected fictional result.'
+    ),
+    'portal-read-failed': t(
+      'pegolotti.connectorWorkflow.diagnostic.portal-read-failed',
+      'A connected portal read could not be verified.'
+    ),
+    'incompatible-response': t(
+      'pegolotti.connectorWorkflow.diagnostic.incompatible-response',
+      'A supplier response does not match the reader’s expected format.'
+    ),
+    'fixture-mismatch': t(
+      'pegolotti.connectorWorkflow.diagnostic.fixture-mismatch',
+      'The test result differs from the expected fictional result.'
+    ),
+    'program-tests-required': t(
+      'pegolotti.connectorWorkflow.diagnostic.program-tests-required',
+      'Some scripts still need their fictional tests.'
+    ),
+    'live-cart-test-required': t(
+      'pegolotti.connectorWorkflow.diagnostic.live-cart-test-required',
+      'The controlled cart test and its restoration still need verification.'
+    ),
+    'live-cart-test-failed': t(
+      'pegolotti.connectorWorkflow.diagnostic.live-cart-test-failed',
+      'The controlled cart test did not succeed. Its restoration must be checked before another change.'
+    ),
+    'login-required': t(
+      'pegolotti.connectorWorkflow.diagnostic.login-required',
+      'Complete the supplier connection to continue.'
+    ),
+    'replacement-stale': t(
+      'pegolotti.connectorWorkflow.diagnostic.replacement-stale',
+      'The active connector changed. Its replacement needs a new check.'
+    )
+  }
+  return (
+    known[code] ??
+    t(
+      'pegolotti.connectorWorkflow.diagnostic.unverified',
+      'This check has not succeeded. The saved work needs review before continuing.'
+    )
+  )
+}

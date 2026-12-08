@@ -1,11 +1,7 @@
-import { createHash } from 'node:crypto'
 import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
-import {
-  connectorProgramRoles,
-  type ConnectorProgramRole
-} from '../../shared/pegolotti-connector-program'
+import { connectorProgramRoles } from '../../shared/pegolotti-connector-program'
 import {
   inspectConnectorCandidateManifest,
   type ConnectorManifestIssue
@@ -18,23 +14,30 @@ import {
   connectorObservedCapabilityIssues,
   connectorObservedOrderRequirements
 } from './connector-observed-capabilities'
-import { runConnectorProgramTest, type ConnectorProgramTest } from './connector-program-recipe'
-import { verifySupplierConnectorLiveRead } from './supplier-connectors'
-import { connectorAuthoringCoverage } from './connector-authoring-coverage'
+import type { ConnectorProgramTest } from './connector-program-recipe'
 import {
-  probeConnectorLiveCart,
-  ConnectorLiveCartProbeFailure,
-  type ConnectorLiveCartProbe
-} from './connector-live-cart-probe'
+  checkConnectorWorkflowFixtures,
+  connectorWorkflowFixtureState,
+  connectorAuthoringTestReceipts as testedPrograms
+} from './connector-workflow-fixtures'
+import { connectorWorkflowDigest } from './connector-workflow-plan'
+import type {
+  ConnectorWorkflowRecord,
+  ConnectorWorkflowOwner
+} from '../../shared/pegolotti-connector-workflow'
+import type { ConnectorWorkflowStore } from './connector-workflow-authoring'
+export { validateConnectorAuthoring } from './connector-workflow-validation'
+import { verifySupplierConnectorLiveRead } from './supplier-connectors'
+import {
+  connectorWorkflowValidationReport,
+  connectorAuthoringChanged as changed
+} from './connector-workflow-validation-report'
+import { probeConnectorLiveCart, ConnectorLiveCartProbeFailure } from './connector-live-cart-probe'
 
 type Request = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
 type Store = AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
-const testedPrograms = new Map<
-  string,
-  { digest: string; roles: Set<ConnectorProgramRole>; cart?: ConnectorLiveCartProbe }
->()
 
-export async function validateConnectorAuthoring(input: {
+export type ConnectorAuthoringInput = {
   blob: string
   profileId: string
   request: Request
@@ -44,11 +47,12 @@ export async function validateConnectorAuthoring(input: {
   tests?: ConnectorProgramTest[]
   mode: 'test' | 'delivery'
   liveCart?: boolean
-}) {
-  const changed = () => ({
-    success: false as const,
-    report: { code: 'connector_delivery_changed' }
-  })
+  phase?: 'fictive' | 'portail'
+  workflow?: { store: ConnectorWorkflowStore; owner: ConnectorWorkflowOwner }
+  preparedWorkflow?: ConnectorWorkflowRecord
+}
+
+export async function runConnectorAuthoringValidation(input: ConnectorAuthoringInput) {
   if (!input.current()) {
     return changed()
   }
@@ -62,7 +66,10 @@ export async function validateConnectorAuthoring(input: {
     }
   )
   if (typeof manifest === 'string') {
-    return { success: false as const, report: { code: manifest, issues } }
+    return {
+      success: false as const,
+      report: { code: manifest, issues, failurePhase: 'construire' as const }
+    }
   }
   const discovery = getConnectorPortalDiscovery(input.profileId, input.request.taskId)
   const evidence = () =>
@@ -79,39 +86,57 @@ export async function validateConnectorAuthoring(input: {
       success: false as const,
       report: {
         code: 'manifest-invalid',
+        failurePhase: 'construire' as const,
         issues: missing,
         portal: { orderRequirements: connectorObservedOrderRequirements(evidence()) }
       }
     }
   }
-  const digest = createHash('sha256').update(JSON.stringify(manifest)).digest('hex')
+  const digest = connectorWorkflowDigest(manifest)
   const receipt = testedPrograms.get(input.scopeKey)
-  const checked = receipt?.digest === digest ? receipt.roles : new Set<ConnectorProgramRole>()
-  for (const test of input.tests ?? []) {
-    try {
-      await runConnectorProgramTest(manifest, test)
-      if (!test.expectedFailure) {
-        checked.add(test.role)
+  const workflow = input.preparedWorkflow
+  const { checked, priorRecipe, saved, tests } = connectorWorkflowFixtureState(
+    workflow,
+    digest,
+    receipt,
+    input.tests ?? []
+  )
+  const phase = input.mode === 'delivery' && input.workflow ? 'portail' : input.phase
+  if (phase === 'portail' && !priorRecipe) {
+    return {
+      success: false as const,
+      report: {
+        status: 'waiting',
+        code: 'workflow-prerequisite-required',
+        blockedBy: ['recette-fictive']
       }
-    } catch (error) {
-      testedPrograms.delete(input.scopeKey)
-      return {
-        success: false as const,
-        report: {
-          code: 'program-test-failed',
-          role: test.role,
-          diagnostic: connectorRecipeDiagnostic(error, 'program')
-        }
-      }
-    }
-    if (!input.current()) {
-      return changed()
     }
   }
-  const saved = {
-    digest,
-    roles: checked,
-    cart: receipt?.digest === digest ? receipt.cart : undefined
+  const failed =
+    phase === 'portail'
+      ? undefined
+      : await checkConnectorWorkflowFixtures(
+          manifest,
+          tests,
+          checked,
+          input.current,
+          Boolean(workflow)
+        )
+  if (failed) {
+    testedPrograms.delete(input.scopeKey)
+    return {
+      success: false as const,
+      report: {
+        code: 'program-test-failed',
+        failurePhase: 'recette-fictive' as const,
+        role: failed.role,
+        testedRoles: [...checked],
+        diagnostic: connectorRecipeDiagnostic(failed.error, 'program')
+      }
+    }
+  }
+  if (!input.current()) {
+    return changed()
   }
   testedPrograms.set(input.scopeKey, saved)
   while (testedPrograms.size > 64) {
@@ -127,6 +152,8 @@ export async function validateConnectorAuthoring(input: {
       success: false as const,
       report: {
         code: 'program-tests-required',
+        failurePhase: 'recette-fictive' as const,
+        status: 'waiting',
         roles: untested,
         testedRoles: [...checked],
         next: 'Teste chaque script avec une fixture fictive et un résultat attendu avant livraison.'
@@ -138,21 +165,44 @@ export async function validateConnectorAuthoring(input: {
       success: false as const,
       report: {
         code: 'live-cart-test-required',
+        status: 'waiting',
+        failurePhase: 'recette-portail' as const,
         next: 'Appelle tester_manifeste_connecteur avec panierReel:true pour vérifier et rétablir le panier réel avant livraison.'
       }
     }
   }
   let recipe
   try {
-    recipe = await runPegolottiConnectorRecipe(manifest)
+    recipe =
+      phase === 'portail' && input.mode !== 'delivery' && priorRecipe
+        ? priorRecipe
+        : await runPegolottiConnectorRecipe(manifest)
+    saved.recipe = recipe
   } catch (error) {
     return {
       success: false as const,
-      report: { code: 'recipe-failed', diagnostic: connectorRecipeDiagnostic(error, 'protocol') }
+      report: {
+        code: 'recipe-failed',
+        failurePhase: 'recette-fictive' as const,
+        testedRoles: [...checked],
+        diagnostic: connectorRecipeDiagnostic(error, 'protocol')
+      }
     }
   }
   if (!input.current()) {
     return changed()
+  }
+  if (phase === 'fictive') {
+    return {
+      success: true as const,
+      manifest,
+      recipeProof: recipe,
+      report: {
+        status: 'fixtures-validated',
+        source: 'fixture',
+        programTests: { roles: [...checked], cases: tests.length }
+      }
+    }
   }
   try {
     const live = await verifySupplierConnectorLiveRead(input.profileId, manifest, input.current)
@@ -173,7 +223,11 @@ export async function validateConnectorAuthoring(input: {
         }
       }
     }
-    if (saved.cart && saved.cart.accountKey !== live.accountKey) {
+    if (
+      saved.cart &&
+      saved.cart.accountKey !== live.accountKey &&
+      workflow?.portal?.accountFingerprint !== connectorWorkflowDigest(live.accountKey)
+    ) {
       saved.cart = undefined
       return {
         success: false as const,
@@ -207,34 +261,31 @@ export async function validateConnectorAuthoring(input: {
         }
       }
     }
+    if (phase === 'portail' && manifest.routes.cart && !saved.cart?.restored) {
+      return {
+        success: false as const,
+        report: {
+          status: 'waiting',
+          code: 'live-cart-test-required',
+          blockedBy: ['recette-portail']
+        }
+      }
+    }
     return {
       success: true as const,
       manifest,
-      report: {
-        status: 'validated',
-        source: 'fixture-and-native-read',
-        fixture: {
-          catalogue: recipe.catalogue,
-          cart: recipe.cart,
-          orders: recipe.orders,
-          invoices: recipe.invoices
-        },
-        portal: {
-          catalogue: live.catalogueRead,
-          cartRead: live.cartRead,
-          orderRequirements: connectorObservedOrderRequirements(evidence(), live),
-          ordersRead: live.ordersRead,
-          invoicesRead: live.invoicesRead,
-          offerRead: live.offerRead,
-          promotionsRead: live.promotionsRead
-        },
-        programTests: { roles: [...checked], cases: input.tests?.length ?? 0 },
-        liveCart: saved.cart && {
-          operations: saved.cart.operations,
-          restored: saved.cart.restored
-        },
-        coverage: connectorAuthoringCoverage(manifest, evidence(), documents(), live, saved.cart)
-      }
+      recipeProof: recipe,
+      accountFingerprint: connectorWorkflowDigest(live.accountKey),
+      report: connectorWorkflowValidationReport({
+        manifest,
+        recipe,
+        live,
+        evidence: evidence(),
+        documents: documents(),
+        checked,
+        tests: tests.length,
+        cart: saved.cart
+      })
     }
   } catch (error) {
     return {

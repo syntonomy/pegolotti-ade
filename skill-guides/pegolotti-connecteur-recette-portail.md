@@ -1,0 +1,50 @@
+---
+name: pegolotti-connecteur-recette-portail
+description: >-
+  Vérifier un connecteur natif Pegolotti sur sa session fournisseur authentifiée,
+  après sa recette fictive, avec lectures réelles et sonde panier réversible native
+  lorsqu’un panier est déclaré. Ne transmet aucune commande ni aucun paiement.
+---
+
+# Recette sur le portail authentifié
+
+## Prérequis
+
+Lis `consulter_contrat_connecteur({etape:"recette-portail"})`. La recette fictive doit
+avoir réussi pour le même manifeste et la tentative courante. ADE doit confirmer
+la session du fournisseur ; ne déplace pas la destination ni le compte pour
+contourner un échec.
+
+## Vérification
+
+Appelle `tester_manifeste_connecteur` avec `etape:"portail"` et le même `manifeste`.
+Ajoute `panierReel:true` si le manifeste déclare un panier. Cet outil natif est la
+seule voie de test autorisée à le modifier : il borne les gestes, conserve le panier
+initial et vérifie sa restauration complète. Hors de cette sonde, les outils
+d’observation restent en lecture. Aucune commande finale ni aucun paiement ne doit
+être transmis.
+
+Lis le rapport réel par capacité et sa couverture. Distingue un échantillon de
+documents du relevé exhaustif ; un nombre de commandes listées ne prouve pas la
+lecture de tous leurs détails. Une URL de photo ou une fixture ne prouve pas son
+chargement natif. Une liste sans promotions n’en prouve l’absence que pour la
+couverture effectivement consultée. Compare les capacités observées et celles du
+manifeste sans dégrader les premières pour terminer.
+
+Pour le panier, contrôle le reçu des opérations, les conditions découvertes et
+`restored:true`. Les seuils de quantité atteignables avec une portée vérifiée sont
+essayés par la sonde native, y compris l’état où l’avertissement disparaît. Un seuil
+hors budget ou sans portée attribuable reste non testé ; ne prétends pas l’avoir
+validé et n’augmente pas la mutation pour forcer son essai.
+
+## Livrable et reprise
+
+Le livrable est un reçu de lectures réelles et, pour le panier déclaré, de sonde
+réussie avec restauration confirmée, liés au manifeste et au compte courants.
+
+En cas d’échec, distingue le diagnostic initial et celui d’une éventuelle
+restauration. Si la restauration est inconnue ou échoue, arrête les nouveaux essais
+et signale ce blocage ; ne réécris pas librement le panier. Sinon, corrige le rôle
+diagnostiqué, repasse sa recette fictive puis réelle sur la nouvelle empreinte.
+Un simple `restored:true` n’efface pas l’échec du candidat. Après succès, charge
+`consulter_contrat_connecteur({etape:"activer"})`.

@@ -1,6 +1,18 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { PegolottiConnectorRequestOverview } from '../../../../shared/pegolotti-connector-requests'
 
+export function pegolottiConnectorWorkflowPending(
+  request: PegolottiConnectorRequestOverview
+): boolean {
+  return Boolean(
+    request.workflow &&
+    request.workflow.steps.some(
+      (step) =>
+        step.phase === 'importer' && step.state !== 'verified' && step.state !== 'unsupported'
+    )
+  )
+}
+
 export function pegolottiConnectorRequestState(
   request: PegolottiConnectorRequestOverview,
   t: Translate
@@ -20,6 +32,35 @@ export function pegolottiConnectorRequestState(
     cancelled: t('pegolotti.connectorRequests.cancelled', 'Cancelled')
   }
   const failed = request.state === 'failed' || request.state === 'blocked'
+  if (
+    request.workflow?.recovery &&
+    ['scheduled', 'running'].includes(request.workflow.recovery.state)
+  ) {
+    return {
+      label: t('pegolotti.connectorWorkflow.recovering', 'Automatic recovery'),
+      variant: 'secondary',
+      needsAttention: false
+    }
+  }
+  if (request.workflow?.steps.some((step) => step.state === 'waiting-user')) {
+    return {
+      label: t('pegolotti.connectorWorkflow.waitingUser', 'Your action is required'),
+      variant: 'warning',
+      needsAttention: true
+    }
+  }
+  if (request.state === 'completed' && pegolottiConnectorWorkflowPending(request)) {
+    const needsFix = request.workflow?.steps.some(
+      (step) => step.phase === 'importer' && step.state === 'needs-fix'
+    )
+    return {
+      label: needsFix
+        ? t('pegolotti.connectorWorkflow.importFailed', 'Import needs attention')
+        : t('pegolotti.connectorWorkflow.importRunning', 'Initial import in progress'),
+      variant: needsFix ? 'warning' : 'secondary',
+      needsAttention: Boolean(needsFix)
+    }
+  }
   if (request.activationPending) {
     return {
       label: t('pegolotti.suppliers.f47983e39304', 'Checking'),

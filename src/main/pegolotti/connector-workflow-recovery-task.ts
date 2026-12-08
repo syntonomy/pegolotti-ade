@@ -1,0 +1,292 @@
+import type { DispatchContextRow } from '../runtime/orchestration/db/orchestration-records'
+import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/runs/run-coordinator-orca-session'
+import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
+import { isPegolottiConnectorRequestCancelled } from './connector-request-cancellation'
+import {
+  connectorRequestActions,
+  retryPegolottiConnectorRequest
+} from './connector-request-lifecycle'
+import { easyCmdActivationKey } from './connector-easycmd-activation'
+import { updateConnectorWorkerDiscovery } from './connector-worker-discovery'
+import { mutateConnectorWorkflow, saveConnectorWorkflowDraft } from './connector-workflow-authoring'
+import { connectorWorkflowDigest, connectorWorkflowStep } from './connector-workflow-plan'
+import {
+  connectorRecoveryDecision,
+  connectorRecoveryFailure,
+  connectorRecoveryInstructions,
+  connectorRecoverySignature,
+  reserveConnectorRecovery
+} from './connector-workflow-recovery-policy'
+import type { ConnectorRecoveryWorker } from './connector-workflow-recovery-worker'
+import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
+import type { ConnectorWorkflowRecoveryPorts } from './connector-workflow-recovery-contract'
+
+export async function recoverConnectorWorkflowTask(
+  ports: ConnectorWorkflowRecoveryPorts & {
+    coordinator: PegolottiMaintenanceCoordinator
+    taskId: string
+    origin: string
+    observe: (
+      dispatch: DispatchContextRow,
+      assertCurrent: () => void
+    ) => Promise<ConnectorRecoveryWorker>
+    resume?: typeof updateConnectorWorkerDiscovery
+    now?: () => number
+  }
+): Promise<void> {
+  const { runtime, coordinator, taskId, origin } = ports
+  const db = runtime.getOrchestrationDb()
+  const current = () => {
+    const task = db.getTask(taskId, coordinator.runId)
+    const request = readPegolottiConnectorTaskRequest(runtime, taskId)
+    const run = db.getRun(coordinator.runId)
+    return Boolean(
+      ports.current() &&
+      coordinator.connectorMode === 'native' &&
+      task &&
+      !isPegolottiConnectorRequestCancelled(task) &&
+      request &&
+      !request.repair &&
+      request.origin === origin &&
+      request.runId === coordinator.runId &&
+      run &&
+      currentRunCoordinatorOrcaSessionId(run) === coordinator.sessionId
+    )
+  }
+  const assertCurrent = () => {
+    if (!current()) {
+      throw new Error('connector-workflow-recovery-changed')
+    }
+  }
+  if (!current()) {
+    return
+  }
+  const dispatch = db.getDispatchContext(taskId)
+  if (
+    !dispatch ||
+    dispatch.run_id !== coordinator.runId ||
+    dispatch.creator_orca_session_id !== coordinator.sessionId ||
+    dispatch.creator_dispatch_id ||
+    db.getFederatedDispatch(dispatch.id)
+  ) {
+    return
+  }
+  const assertAttempt = () => {
+    assertCurrent()
+    if (db.getDispatchContext(taskId)?.id !== dispatch.id) {
+      throw new Error('connector-workflow-recovery-attempt-changed')
+    }
+  }
+  const receipt =
+    (await ports.readReceipt(dispatch.id)) ??
+    (await ports.readReceipt(easyCmdActivationKey(taskId)))
+  assertAttempt()
+  if (receipt?.status === 'activated') {
+    return
+  }
+  const task = db.getTask(taskId, coordinator.runId)!
+  const actions = connectorRequestActions(runtime, task, dispatch, receipt)
+  if (actions.activationPending) {
+    return
+  }
+  const worker = await ports.observe(dispatch, assertAttempt)
+  assertAttempt()
+  const assertWorker = () => {
+    assertAttempt()
+    if (worker.current && !worker.current()) {
+      throw new Error('connector-workflow-worker-changed')
+    }
+  }
+  const workerCurrent = () => {
+    assertWorker()
+    return true
+  }
+  const previous = await ports.store.readWorkflow(taskId, origin)
+  assertWorker()
+  if (worker.state === 'working') {
+    return
+  }
+  if (!worker.owner || (worker.state === 'settled' && !actions.canRetry)) {
+    return
+  }
+  const context = {
+    store: ports.store,
+    taskId,
+    origin,
+    owner: worker.owner,
+    current: workerCurrent
+  }
+  let record = previous
+  if (!record?.draft && worker.state === 'settled' && worker.legacyDraft) {
+    const draft = await worker.legacyDraft()
+    assertWorker()
+    if (draft) {
+      record = await saveConnectorWorkflowDraft({
+        ...context,
+        blob: draft.manifest,
+        tests: draft.tests
+      })
+      if (draft.failure) {
+        const failure = draft.failure
+        record = await mutateConnectorWorkflow(context, (value) => {
+          Object.assign(connectorWorkflowStep(value, failure.phase), {
+            state: 'needs-fix',
+            blockedBy: [],
+            diagnosticCode: failure.code
+          })
+        })
+      }
+    }
+  }
+  record ??= await mutateConnectorWorkflow(context, () => {})
+  if (record.steps.every((step) => ['verified', 'unsupported'].includes(step.state))) {
+    return
+  }
+  const evidence = {
+    ...worker,
+    key: connectorWorkflowDigest({
+      worker: worker.key,
+      failure: connectorRecoverySignature(record)
+    })
+  }
+  const now = ports.now?.() ?? Date.now()
+  const decision = connectorRecoveryDecision(record, evidence, now)
+  const pause = async (state: 'blocked' | 'waiting-user', code: string) => {
+    if (record?.recovery?.state === state && record.recovery.code === code) {
+      return
+    }
+    record = await mutateConnectorWorkflow(context, (value) => {
+      value.recovery = {
+        attempts: value.recovery?.attempts ?? 0,
+        limit: 8,
+        signature: evidence.key,
+        signatures: value.recovery?.signatures ?? [],
+        nextAt: now,
+        state,
+        code
+      }
+    })
+    ports.publish()
+  }
+  if (decision === 'wait') {
+    return
+  }
+  if (decision === 'waiting-user' || decision === 'blocked') {
+    await pause(
+      decision,
+      decision === 'blocked'
+        ? 'recovery-engine-check-required'
+        : worker.state === 'unknown'
+          ? 'worker-authority-unverified'
+          : connectorRecoveryFailure(record).code
+    )
+    return
+  }
+  const prepared = await ports.prepare(taskId, assertAttempt)
+  assertAttempt()
+  if (prepared.state !== 'ready') {
+    await pause(
+      'waiting-user',
+      prepared.code && /^[a-z][a-z0-9._-]{0,95}$/.test(prepared.code)
+        ? prepared.code
+        : prepared.state === 'unknown'
+          ? 'portal-authority-unverified'
+          : 'portal-user-action-required'
+    )
+    return
+  }
+  const unchangedWorker = async () => {
+    const observed = await ports.observe(dispatch, assertAttempt)
+    assertAttempt()
+    return (
+      observed.state === worker.state &&
+      observed.key === worker.key &&
+      observed.owner?.sessionId === worker.owner?.sessionId &&
+      observed.owner?.fence === worker.owner?.fence &&
+      !db.awaitsAnswerToLatestQuestion(dispatch.id)
+    )
+  }
+  if (!(await unchangedWorker())) {
+    return
+  }
+  const signature = connectorRecoverySignature(record)
+  record = await mutateConnectorWorkflow(context, (value) => {
+    if (connectorRecoverySignature(value) !== signature) {
+      throw new Error('connector-workflow-recovery-draft-changed')
+    }
+    reserveConnectorRecovery(value, evidence, now)
+  })
+  ports.publish()
+  if (!(await unchangedWorker())) {
+    return
+  }
+  const instructions = connectorRecoveryInstructions(record)
+  if (worker.state === 'idle') {
+    await (ports.resume ?? updateConnectorWorkerDiscovery)(
+      runtime,
+      coordinator,
+      db.getTask(taskId)!,
+      dispatch.id,
+      assertWorker,
+      instructions,
+      'workflow',
+      evidence.key
+    )
+    return
+  }
+  assertWorker()
+  const latest = db.getTask(taskId, coordinator.runId)!
+  if (
+    !latest.spec.includes(instructions) &&
+    !db.updateTaskSpec(taskId, `${latest.spec}\n\n${instructions}`, {
+      runId: coordinator.runId,
+      spec: latest.spec
+    })
+  ) {
+    throw new Error('connector-workflow-recovery-spec-changed')
+  }
+  await retryPegolottiConnectorRequest({
+    runtime,
+    profileId: ports.profileId,
+    coordinator,
+    receipt,
+    target: {
+      profileId: ports.profileId,
+      runId: coordinator.runId,
+      taskId,
+      dispatchId: dispatch.id
+    },
+    assertCurrent,
+    prepare: async () => assertWorker(),
+    start: (target, previousId, guard) => ports.start(coordinator, target, previousId, guard)
+  })
+  assertCurrent()
+  const next = db.getDispatchContext(taskId)
+  if (next && next.id !== dispatch.id) {
+    const assertNext = () => {
+      assertCurrent()
+      if (db.getDispatchContext(taskId)?.id !== next.id) {
+        throw new Error('connector-workflow-recovery-attempt-changed')
+      }
+    }
+    const observed = await ports.observe(next, assertNext)
+    assertNext()
+    if (observed.owner && (observed.state === 'idle' || observed.state === 'working')) {
+      await mutateConnectorWorkflow(
+        {
+          ...context,
+          owner: observed.owner,
+          current: () => {
+            assertNext()
+            if (observed.current && !observed.current()) {
+              throw new Error('connector-workflow-worker-changed')
+            }
+            return true
+          }
+        },
+        () => {}
+      )
+    }
+  }
+  ports.publish()
+}

@@ -3,7 +3,8 @@ import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-con
 import type {
   SupplierAdapter,
   SupplierCatalogueProduct,
-  SupplierCollectionContext
+  SupplierCollectionContext,
+  SupplierPromotionCollection
 } from './supplier-adapter'
 import { connectorManifestId } from './connector-activation-record'
 import { SupplierPortalContractError } from './supplier-failure-log'
@@ -63,7 +64,8 @@ export async function readConnectorLiveCapabilities(
   product: SupplierCatalogueProduct | undefined,
   assertCurrent: () => void,
   deadline: number,
-  progress?: ConnectorLiveReadProgress
+  progress?: ConnectorLiveReadProgress,
+  cataloguePromotions?: SupplierPromotionCollection
 ): Promise<CapabilityReadProof> {
   const proof: CapabilityReadProof = {}
   const readStage = progress?.read ?? withConnectorLiveReadStage
@@ -219,10 +221,10 @@ export async function readConnectorLiveCapabilities(
   if (promotions) {
     await readStage('promotions', async () => {
       assertActive()
-      const result = await promotions(
-        accountKey,
-        AbortSignal.timeout(Math.max(1, deadline - Date.now()))
-      )
+      const result =
+        manifest.version === 1 && manifest.promotions?.mode === 'catalogue' && cataloguePromotions
+          ? cataloguePromotions
+          : await promotions(accountKey, AbortSignal.timeout(Math.max(1, deadline - Date.now())))
       assertActive()
       proof.promotionsRead = {
         products: result.products.length,

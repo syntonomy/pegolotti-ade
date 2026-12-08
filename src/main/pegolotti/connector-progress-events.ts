@@ -114,6 +114,13 @@ function discoveredDocuments(input: unknown, result: unknown, running: boolean):
   return capabilities
 }
 
+export function connectorObservedProgressCapabilities(
+  input: unknown,
+  result: Record<string, unknown> | undefined
+): Capability[] {
+  return [...discovered(result), ...discoveredDocuments(input, result, false)]
+}
+
 function failedCapabilities(report: Record<string, unknown> | undefined) {
   const diagnostic = connectorProgressRecord(report?.diagnostic)
   const request = connectorProgressRecord(diagnostic?.request)

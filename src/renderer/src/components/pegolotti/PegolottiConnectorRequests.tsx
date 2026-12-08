@@ -79,6 +79,9 @@ export function PegolottiConnectorRequests({
     (request) =>
       ['pending', 'ready', 'dispatched'].includes(request.state) ||
       request.activationPending ||
+      request.workflow?.steps.some((step) => step.state === 'running') ||
+      (request.workflow?.recovery &&
+        ['scheduled', 'running'].includes(request.workflow.recovery.state)) ||
       request.progress?.historyPending
   )
   useEffect(() => {

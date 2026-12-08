@@ -230,6 +230,8 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'cancelUnstartedInstall'
   ],
   connectors: [
+    'readWorkflow',
+    'saveWorkflow',
     'stageNativeCandidate',
     'nativeCandidate',
     'activated',

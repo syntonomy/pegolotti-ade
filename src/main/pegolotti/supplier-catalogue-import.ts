@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
-import { setTimeout as delay } from 'node:timers/promises'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiCatalogueState } from '../../shared/pegolotti-catalogue'
 import type { SupplierCatalogueProducts } from './supplier-commerce'
 import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { SupplierPaginationError, supplierFailureLog } from './supplier-failure-log'
+import { waitForSupplierCataloguePage } from './supplier-catalogue-cadence'
 
-const pageSpacingMs = 750
 const maxCataloguePages = 20_000
 
 export async function scanSupplierCatalogue({
@@ -80,7 +79,7 @@ export async function scanSupplierCatalogue({
         }
         return
       }
-      await delay(pageSpacingMs, undefined, { signal })
+      await waitForSupplierCataloguePage(catalogue, signal)
     }
     throw new Error('Le relevé a atteint sa limite de pages. Relancez-le pour reprendre.')
   } catch (error) {

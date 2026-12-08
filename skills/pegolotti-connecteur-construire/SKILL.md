@@ -1,0 +1,56 @@
+---
+name: pegolotti-connecteur-construire
+description: >-
+  Construire ou corriger le manifeste et les lecteurs déterministes d’un connecteur
+  fournisseur natif Pegolotti à partir de parcours observés. Utiliser après
+  l’inventaire du portail, avant ses recettes fictive et réelle.
+---
+
+# Construire les lecteurs du connecteur
+
+## Prérequis
+
+Lis `consulter_contrat_connecteur({etape:"construire"})` et son schéma courant.
+L’inventaire doit distinguer les données disponibles, les impossibilités prouvées et
+les inconnues. En réparation, pars du manifeste actif fourni par ADE ; conserve son
+identité, le compte et les capacités hors du défaut concerné.
+
+## Construction
+
+Réutilise les lecteurs natifs vérifiés. Adapte les projections au format observé ;
+ajoute un rôle `programs` seulement lorsqu’il faut compléter ces lecteurs. Le contrat
+décrit `account`, `catalogue`, `offer`, `orders`, `invoices`, `cart`, `cartChange` et
+`orderConditions`, leurs sorties et le broker disponible. Aucun accès Node, import,
+shell ni réseau libre n’est admis. En Lite, les programmes fournisseur sont interdits :
+utilise les capacités déclaratives admises ou indique précisément la capacité moteur
+manquante, sans proposer de contournement.
+
+Pour chaque lecteur, conserve les liens de preuve : identifiants de références et
+variantes, catégories, pagination, prix et base fiscale. Couvre toutes les pages et
+catégories observées ; ne présente pas un échantillon comme catalogue complet.
+Déclare dans `reads` les dépendances supplémentaires, y compris les XHR/fetch de
+lecture requis par `broker.render`. Une route doit avoir été observée et rester dans
+le périmètre du contrat.
+
+Extrais minimum et pas de preuves distinctes lorsque le portail les distingue. Une
+valeur par défaut ne suffit pas. Conserve séparément les `orderRequirements` globaux,
+par catégorie, groupe de produits ou mode de retrait/livraison réellement établi.
+Ne traite pas un minimum produit comme minimum de commande. Pour une catégorie,
+calcule le courant seulement depuis des appartenances vérifiées ; l’égalité avec le
+total du panier n’établit pas cette appartenance. Conserve unités, devise et base HT
+ou TTC ; un montant inconnu ne vaut pas zéro.
+
+Les URL de photos proviennent des attributs observés et respectent le contrat natif ;
+ne fabrique pas une miniature. Préserve les commandes exploitables si les PDF sont
+absents. Le checkout reste distinct d’un minimum actuellement non atteint : conserve
+le parcours officiel vérifié sans ajouter d’envoi de commande ni de paiement.
+
+## Livrable et reprise
+
+Livre comme entrée de recette un manifeste JSON complet, sans secrets ni documents
+client copiés. Pour un jeton de formulaire, le programme peut utiliser la valeur
+dans une requête autorisée ; il ne la renvoie pas dans ses résultats.
+
+Corrige le rôle indiqué par le diagnostic puis reprends la recette sur la nouvelle
+empreinte. Ne retire pas une capacité observée pour obtenir un succès. Charge
+`consulter_contrat_connecteur({etape:"recette-fictive"})` avant les tests.

@@ -23479,37 +23479,5 @@
     "sending": "正在傳送…",
     "sendReport": "傳送報告"
   },
-  "pegolotti": {
-    "connectorProgress": {
-      "title": "建立進度",
-      "function": "功能",
-      "discovery": "探索",
-      "script": "指令碼",
-      "test": "測試",
-      "connection": "連線",
-      "products": "產品 / 價格",
-      "promotions": "促銷",
-      "orders": "訂單",
-      "invoices": "發票",
-      "cart": "購物車 / 結帳",
-      "quantities": "最低數量 / 增量",
-      "activationTests": "測試 / 啟用",
-      "pending": "待處理",
-      "running": "進行中",
-      "verified": "已驗證",
-      "failed": "需處理",
-      "unsupported": "不支援",
-      "notApplicable": "不適用",
-      "native": "內建",
-      "lastActivity": "最近活動",
-      "tests": "測試",
-      "activation": "啟用",
-      "imagesUnverified": "圖片尚未驗證",
-      "checkoutUnverified": "結帳尚未驗證",
-      "sampled": "樣本已驗證",
-      "partial": "部分涵蓋",
-      "legend": "狀態圖例",
-      "partlyVerified": "部分已驗證"
-    }
-  }
+  "pegolotti": {}
 }

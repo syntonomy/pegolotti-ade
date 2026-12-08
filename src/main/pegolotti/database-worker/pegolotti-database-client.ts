@@ -38,7 +38,7 @@ export class PegolottiDatabaseClient {
     private readonly onEvent: (event: PegolottiDatabaseEvent) => void = () => {},
     factory: WorkerThreadFactory = spawnPegolottiDatabaseWorker,
     idleTeardownMs: number | null = null,
-    private readonly onMutation?: () => void,
+    private readonly onMutation?: (target?: PegolottiDatabaseTarget, operation?: string) => void,
     private readonly assertAccess?: () => void
   ) {
     Atomics.store(new Int32Array(this.authority), 0, 1)
@@ -57,7 +57,10 @@ export class PegolottiDatabaseClient {
         'Le stockage Pegolotti n’a pas répondu. Une écriture peut avoir été enregistrée ; relis les données avant de recommencer.',
       describeExit: (code) => `Le stockage Pegolotti s’est arrêté (${code}).`,
       describeCrashLoop: () => 'Le stockage Pegolotti ne peut pas redémarrer.',
-      onUnavailable: (error) => console.warn('[pegolotti] Stockage indisponible', error)
+      onUnavailable: (error) => {
+        this.invalidate()
+        console.warn('[pegolotti] Stockage indisponible', error)
+      }
     })
   }
 
@@ -79,7 +82,7 @@ export class PegolottiDatabaseClient {
     let requestId: number | undefined
     const mutates = !isPegolottiDatabaseRead(target, operation)
     if (mutates) {
-      this.invalidate()
+      this.invalidate(target, operation)
     }
     let settled = false
     try {
@@ -103,7 +106,7 @@ export class PegolottiDatabaseClient {
         requireSynchronousAuthority(guard)
       }
       if (mutates) {
-        this.invalidate()
+        this.invalidate(target, operation)
       }
       settled = true
       for (const event of response.events) {
@@ -117,7 +120,7 @@ export class PegolottiDatabaseClient {
       return response.value
     } finally {
       if (mutates && !settled) {
-        this.invalidate()
+        this.invalidate(target, operation)
       }
       if (requestId !== undefined) {
         this.hostAuthorities.delete(requestId)
@@ -161,9 +164,9 @@ export class PegolottiDatabaseClient {
     return this.currentRevision
   }
 
-  private invalidate(): void {
+  private invalidate(target?: PegolottiDatabaseTarget, operation?: string): void {
     this.currentRevision++
-    this.onMutation?.()
+    this.onMutation?.(target, operation)
   }
 
   methods<T, K extends keyof T>(

@@ -15,6 +15,7 @@ import { connectorRequestActions } from './connector-request-lifecycle'
 import { easyCmdActivationKey } from './connector-easycmd-activation'
 import type { ConnectorProgressScope } from './connector-progress'
 import type { PegolottiConnectorProgress } from '../../shared/pegolotti-connector-progress'
+import type { ConnectorWorkflowSummary } from '../../shared/pegolotti-connector-workflow'
 import {
   maintenanceWorkspaceKind,
   type PegolottiMaintenanceCoordinator
@@ -27,6 +28,7 @@ export async function readPegolottiConnectorRequests({
   records,
   readReceipt,
   readProgress,
+  readWorkflow,
   assertCurrent
 }: {
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
@@ -40,6 +42,12 @@ export async function readPegolottiConnectorRequests({
     scope: ConnectorProgressScope,
     allowRead: boolean
   ) => Promise<PegolottiConnectorProgress>
+  readWorkflow?: (
+    taskId: string,
+    origin: string,
+    dispatchId: string | null,
+    receipt: PegolottiConnectorReceipt | null
+  ) => Promise<ConnectorWorkflowSummary | null>
   assertCurrent: () => void
 }): Promise<PegolottiConnectorRequestsOverview> {
   assertCurrent()
@@ -68,6 +76,7 @@ export async function readPegolottiConnectorRequests({
     .toSorted((left, right) => right.task.created_at.localeCompare(left.task.created_at))
   const unique = [...new Map(tasks.map((entry) => [entry.task.id, entry])).values()]
   let progressReads = 0
+  let workflowReads = 0
   const requests = await Promise.all(
     unique.slice(0, 500).map(async ({ task, coordinator }) => {
       const attempted = db.getDispatchContext(task.id)
@@ -126,6 +135,10 @@ export async function readPegolottiConnectorRequests({
         },
         Boolean(conversation && dispatch && progressReads++ < 8)
       )
+      const workflow =
+        workflowReads++ < 32
+          ? await readWorkflow?.(task.id, request.origin, dispatch?.id ?? null, currentReceipt)
+          : null
       assertCurrent()
       if (db.getDispatchContext(task.id)?.id !== dispatch?.id) {
         return []
@@ -163,7 +176,8 @@ export async function readPegolottiConnectorRequests({
           ...(Number.isFinite(observedAt) && { observedAt }),
           ...(conversation && { conversation }),
           ...(failure && { failure }),
-          ...(progress && { progress })
+          ...(progress && { progress }),
+          ...(workflow && { workflow })
         }
       ]
     })

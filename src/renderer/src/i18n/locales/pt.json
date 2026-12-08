@@ -24892,37 +24892,5 @@
     "sending": "Enviando…",
     "sendReport": "Enviar relatório"
   },
-  "pegolotti": {
-    "connectorProgress": {
-      "title": "Progresso da criação",
-      "function": "Função",
-      "discovery": "Descoberta",
-      "script": "Script",
-      "test": "Teste",
-      "connection": "Conexão",
-      "products": "Produtos / preços",
-      "promotions": "Promoções",
-      "orders": "Pedidos",
-      "invoices": "Faturas",
-      "cart": "Carrinho / pagamento",
-      "quantities": "Mínimos / incrementos",
-      "activationTests": "Testes / ativação",
-      "pending": "A fazer",
-      "running": "Em andamento",
-      "verified": "Verificado",
-      "failed": "Revisar",
-      "unsupported": "Não compatível",
-      "notApplicable": "Não se aplica",
-      "native": "Integrado",
-      "lastActivity": "Última atividade",
-      "tests": "Testes",
-      "activation": "Ativação",
-      "imagesUnverified": "Imagens a verificar",
-      "checkoutUnverified": "Pagamento a verificar",
-      "sampled": "Amostra verificada",
-      "partial": "Cobertura parcial",
-      "legend": "Legenda de estados",
-      "partlyVerified": "Parcialmente verificado"
-    }
-  }
+  "pegolotti": {}
 }

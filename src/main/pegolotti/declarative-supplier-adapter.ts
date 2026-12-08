@@ -285,7 +285,8 @@ export function createDeclarativeSupplierAdapter(
           collectDeclarativePromotions(
             (cursor) => catalogue(accountKey, cursor),
             promotionSource.coverage,
-            signal
+            signal,
+            catalogue
           )
       : undefined,
     collectDocuments,

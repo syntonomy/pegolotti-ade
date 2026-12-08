@@ -4,6 +4,7 @@ import type Database from '../sqlite/sync-database'
 import { join } from 'node:path'
 import { connectorDocumentRecoveriesSchema } from './connector-document-recoveries'
 import { connectorRegistryTableExists } from './connector-registry-table'
+import { connectorWorkflowSchema } from './connector-workflow-schema'
 
 export const connectorDeliveriesTable = 'pegolottiConnectorDeliveries'
 export const connectorSchedulePausesTable = 'pegolottiConnectorSchedulePauses'
@@ -28,6 +29,7 @@ export function connectorRegistryPath(profileDirectory: string): string {
 }
 
 export const connectorActivationSchema = `
+  ${connectorWorkflowSchema}
   CREATE TABLE IF NOT EXISTS ${connectorDeliveriesTable} (
     dispatchId TEXT PRIMARY KEY, taskId TEXT NOT NULL, commitHash TEXT NOT NULL,
     status TEXT NOT NULL, reason TEXT, origin TEXT, manifest TEXT, recipeProof TEXT

@@ -24273,37 +24273,5 @@
     "sending": "Enviando…",
     "sendReport": "Enviar informe"
   },
-  "pegolotti": {
-    "connectorProgress": {
-      "title": "Progreso de creación",
-      "function": "Función",
-      "discovery": "Detección",
-      "script": "Script",
-      "test": "Prueba",
-      "connection": "Conexión",
-      "products": "Productos / precios",
-      "promotions": "Promociones",
-      "orders": "Pedidos",
-      "invoices": "Facturas",
-      "cart": "Carrito / pago",
-      "quantities": "Mínimos / incrementos",
-      "activationTests": "Pruebas / activación",
-      "pending": "Pendiente",
-      "running": "En curso",
-      "verified": "Verificado",
-      "failed": "Revisar",
-      "unsupported": "No compatible",
-      "notApplicable": "No aplicable",
-      "native": "Integrado",
-      "lastActivity": "Última actividad",
-      "tests": "Pruebas",
-      "activation": "Activación",
-      "imagesUnverified": "Imágenes por verificar",
-      "checkoutUnverified": "Pago por verificar",
-      "sampled": "Muestra verificada",
-      "partial": "Cobertura parcial",
-      "legend": "Leyenda de estados",
-      "partlyVerified": "Verificado en parte"
-    }
-  }
+  "pegolotti": {}
 }

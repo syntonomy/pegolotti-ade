@@ -15,7 +15,7 @@ import type {
 import { PegolottiConnectorPortal } from './PegolottiConnectorPortal'
 import { pegolottiConnectorRequestState } from './pegolotti-connector-request-state'
 import { pegolottiConnectorRejectionMessage } from './pegolotti-candidate-status'
-import { PegolottiConnectorProgress } from './PegolottiConnectorProgress'
+import { PegolottiConnectorWorkflow } from './PegolottiConnectorWorkflow'
 
 type Api = NonNullable<Window['api']['pegolotti']>
 
@@ -116,12 +116,15 @@ export function PegolottiConnectorRequestDetails({
             </div>
             <Badge variant={state.variant}>{state.label}</Badge>
           </header>
-          {failure && (
+          {failure && !entry.workflow && (
             <p role="status" className="text-sm wrap-anywhere text-muted-foreground">
               {failure}
             </p>
           )}
-          <PegolottiConnectorProgress progress={entry.progress} />
+          <PegolottiConnectorWorkflow
+            workflow={entry.workflow}
+            hasPreviousProgress={Boolean(entry.progress)}
+          />
           {entry.state !== 'cancelled' && entry.state !== 'completed' && (
             <PegolottiConnectorPortal taskId={entry.card.task.taskId} />
           )}
