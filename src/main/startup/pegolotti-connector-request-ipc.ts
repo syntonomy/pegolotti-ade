@@ -84,6 +84,7 @@ export async function openPegolottiConnectorPortal(
     origin: request.origin,
     portal: request.portal,
     isCurrent,
+    ownerWindow: () => (isCurrent() ? (state.mainWindow ?? undefined) : undefined),
     onDestinationSelected: (candidate: Parameters<typeof recordConnectorCommercialSelection>[3]) =>
       recordConnectorCommercialSelection(runtime, taskId, request.seedOrigin, candidate, isCurrent),
     onConnected: async () => {

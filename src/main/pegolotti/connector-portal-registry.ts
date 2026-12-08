@@ -1,4 +1,5 @@
 import type { SupplierPortalLoginHandle } from './supplier-portal-login-observation'
+import type { BrowserWindow } from 'electron'
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import type { observeConnectorPortalPage } from './connector-portal-observation'
 import { createConnectorObservationSession } from './connector-portal-observation'
@@ -16,6 +17,7 @@ export type ConnectorPortalRequest = {
   portal: string
   isCurrent: () => boolean
   onConnected: () => void | Promise<void>
+  ownerWindow?: () => BrowserWindow | undefined
   onDestinationSelected?: (candidate: SupplierCommercialCandidate) => void
 }
 

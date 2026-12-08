@@ -123,6 +123,7 @@ export async function openConnectorPortal(input: ConnectorPortalRequest): Promis
     return
   }
   if (entry.login && !entry.login.isDestroyed()) {
+    await entry.session.openLogin(() => {})
     return
   }
   const opened = entry

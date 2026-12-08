@@ -2,6 +2,7 @@ import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
+import { safelyRevealWindow } from '../window/activation/focus-existing-window'
 import { SupplierLoginIdentity } from './supplier-login-identity'
 import type { SupplierPortalLogin, SupplierPortalPolicy } from './supplier-portal-browser-policy'
 import { SupplierLoginDestinationStore } from './database-worker/supplier-login-destination-client'
@@ -59,6 +60,12 @@ export class SupplierLoginDestinationController {
     onReturn: () => void
     observe?: (window: BrowserWindow) => void
   }): Promise<void> {
+    const existing = ports.current()
+    if (existing && !existing.window.isDestroyed()) {
+      existing.onReturn = ports.onReturn
+      safelyRevealWindow(existing.window)
+      return
+    }
     if (this.opening) {
       return this.opening
     }
@@ -77,14 +84,6 @@ export class SupplierLoginDestinationController {
     ports: Parameters<SupplierLoginDestinationController['open']>[0]
   ): Promise<void> {
     this.lifetime.throwIfAborted()
-    const existing = ports.current()
-    if (existing && !existing.window.isDestroyed()) {
-      existing.onReturn = ports.onReturn
-      if (!isBackgroundLaunch()) {
-        existing.window.show()
-      }
-      return
-    }
     const destination = await this.select()
     this.lifetime.throwIfAborted()
     const scope = new AbortController()

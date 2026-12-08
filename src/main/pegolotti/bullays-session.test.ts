@@ -400,6 +400,10 @@ describe('BullaysSession catalogue preview', () => {
       isCrashed: () => false,
       debugger: { attach() {}, detach() {}, isAttached: () => false, sendCommand }
     })
+    window.loadURL.mockImplementation(async () => {
+      window.webContents.emit('did-navigate', {}, url, 200, 'OK')
+      window.webContents.emit('dom-ready')
+    })
     createWindow.mockReturnValueOnce(window)
 
     await supplier.openCataloguePreview(
