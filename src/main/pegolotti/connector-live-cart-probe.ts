@@ -144,7 +144,9 @@ export async function probeConnectorLiveCart(
       }
       await verify()
       const channel = restoring ? recovery : cart
-      const before = await channel.read(account)
+      const { cart: before, contextKey } = channel.readWithContext
+        ? await channel.readWithContext(account)
+        : { cart: await channel.read(account), contextKey: null }
       const line = before.lines.find((entry) => entry.productId === selected.id)
       if ((line?.quantity ?? 0) !== requestedQuantity) {
         throw new ConnectorLiveCartProbeError('tested-line-changed')
@@ -170,7 +172,7 @@ export async function probeConnectorLiveCart(
           : line
             ? { kind: 'set-quantity', lineId: line.id, quantity: target }
             : { kind: 'add', productId: selected.id, quantity: target }
-      const expected = pinPegolottiCartChange(before, action, line, null)
+      const expected = pinPegolottiCartChange(before, action, line, contextKey)
       requestedQuantity = target
       attempted = true
       await channel.change(account, action, selected, expected, verify)

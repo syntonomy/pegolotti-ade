@@ -26973,7 +26973,7 @@
         "fixture-mismatch": "Le résultat du test diffère du résultat fictif attendu.",
         "program-tests-required": "Certains scripts doivent encore passer leurs tests fictifs.",
         "live-cart-test-required": "Le test contrôlé du panier et sa restauration restent à vérifier.",
-        "live-cart-test-failed": "Le test contrôlé du panier n’a pas abouti. Sa restauration doit être vérifiée avant toute nouvelle modification.",
+        "live-cart-test-failed": "Le test contrôlé du panier n’a pas abouti. Consulte le diagnostic et le résultat de la restauration avant de relancer.",
         "quantity-constraints-unverified": "Le test du panier demande une référence commandable dont le minimum et le pas de quantité sont vérifiés.",
         "no-orderable-reference": "La lecture du catalogue n’a fourni aucune référence commandable pour le test du panier.",
         "no-eligible-reference": "Aucune référence du catalogue ne permet une modification réversible depuis le panier initial.",

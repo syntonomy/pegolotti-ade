@@ -208,8 +208,60 @@ it('persists Easy CMD activation and its verified account for deployment', async
   const offer = connectorWorkflowRole(prior, 'offer')
   offer.implementation = 'program'
   offer.fixtureHash = 'b'.repeat(64)
+  const conditions = connectorWorkflowRole(prior, 'orderConditions')
+  Object.assign(
+    conditions.steps.find(({ phase }) => phase === 'decouvrir')!,
+    {
+      state: 'verified',
+      blockedBy: [],
+      proofKind: 'native-observation'
+    }
+  )
   await store.saveWorkflow(prior, 0)
-  expect((await activate()).success).toBe(true)
+  const entered = Promise.withResolvers<void>()
+  const probe = Promise.withResolvers<{
+    operations: string[]
+    restored: boolean
+    accountKey: string
+  }>()
+  fixture.probe.mockImplementationOnce(() => {
+    entered.resolve()
+    return probe.promise
+  })
+  const pending = activate()
+  await entered.promise
+  try {
+    const running = await store.readWorkflow(fixture.request.taskId, fixture.request.origin)
+    expect(running?.steps.find(({ phase }) => phase === 'decouvrir')).toMatchObject({
+      state: 'verified'
+    })
+    expect(running?.steps.find(({ phase }) => phase === 'recette-portail')).toMatchObject({
+      state: 'running',
+      blockedBy: []
+    })
+    for (const role of ['account', 'catalogue', 'cart', 'cartChange']) {
+      expect(
+        running?.roles
+          .find((entry) => entry.role === role)
+          ?.steps.find(({ phase }) => phase === 'recette-portail')
+      ).toMatchObject({ state: 'running', blockedBy: [] })
+    }
+    expect(
+      running?.roles
+        .find(({ role }) => role === 'orderConditions')
+        ?.steps.find(({ phase }) => phase === 'recette-portail')
+    ).toMatchObject({ state: 'locked', blockedBy: ['recette-portail'] })
+    expect(running?.portal).toBeUndefined()
+    await expect(store.read('bundled:task_0123456789ab')).resolves.toBeNull()
+  } finally {
+    probe.resolve({
+      operations: ['read', 'add', 'set-quantity', 'restore'],
+      restored: true,
+      accountKey: 'faee776f791fff56ca8b0be26bb0edabe0fbc48190d010b629594eb43a60178e'
+    })
+    await pending
+  }
+  expect((await pending).success).toBe(true)
   const workflow = await store.readWorkflow(fixture.request.taskId, fixture.request.origin)
   expect(workflow?.roles.find(({ role }) => role === 'cart')).toMatchObject({
     implementation: 'native'
@@ -220,6 +272,11 @@ it('persists Easy CMD activation and its verified account for deployment', async
     fixtureHash: 'b'.repeat(64)
   })
   expect(workflow?.fixture).toBeUndefined()
+  expect(
+    workflow?.roles
+      .find(({ role }) => role === 'orderConditions')
+      ?.steps.find(({ phase }) => phase === 'recette-portail')
+  ).toMatchObject({ state: 'ready', blockedBy: [] })
   await expect(
     pegolottiConnectorStoreForProfile('restaurant').read('bundled:task_0123456789ab')
   ).resolves.toMatchObject({
@@ -284,6 +341,15 @@ it('keeps an uncertain native restoration blocked without producing an activatio
   const workflow = await store.readWorkflow(fixture.request.taskId, fixture.request.origin)
   expect(workflow?.steps.find(({ phase }) => phase === 'recette-portail')).toMatchObject({
     state: 'waiting-user',
+    diagnosticCode: 'cart-restoration-unverified'
+  })
+  expect(
+    workflow?.roles
+      .find(({ role }) => role === 'cart')
+      ?.steps.find(({ phase }) => phase === 'recette-portail')
+  ).toMatchObject({
+    state: 'waiting-user',
+    blockedBy: [],
     diagnosticCode: 'cart-restoration-unverified'
   })
   expect(workflow?.fixture).toBeUndefined()

@@ -174,7 +174,7 @@ export function connectorWorkflowDiagnostic(
     ),
     'live-cart-test-failed': t(
       'pegolotti.connectorWorkflow.diagnostic.live-cart-test-failed',
-      'The controlled cart test did not succeed. Its restoration must be checked before another change.'
+      'The controlled cart test did not succeed. Review its diagnostic and restoration result before retrying.'
     ),
     'quantity-constraints-unverified': t(
       'pegolotti.connectorWorkflow.diagnostic.quantity-constraints-unverified',

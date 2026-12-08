@@ -182,6 +182,79 @@ it('restores a native Easy CMD draft and refuses a different qualified account b
   })
 })
 
+it('pins each write to the current draft context and restores the initially absent draft', async () => {
+  let draftId: string | null = null
+  let quantity = 0
+  const read = async (): Promise<PegolottiSupplierCart> => ({
+    supplierId: 'connector-0123456789abcdef',
+    totalCents: 153 * quantity,
+    lines: quantity
+      ? [
+          {
+            id: '73-dessert',
+            productId: 'dessert',
+            name: 'Dessert',
+            quantity,
+            amountCents: 153 * quantity
+          }
+        ]
+      : []
+  })
+  fixture.adapter = {
+    id: 'connector-0123456789abcdef',
+    name: 'Fixture',
+    description: '',
+    verifyAccount: async () => 'same-account',
+    catalogue: async () => ({
+      products: [{ id: 'dessert', name: 'Dessert', amountCents: 153, taxBasis: 'HT' }],
+      nextCursor: null
+    }),
+    cart: {
+      read,
+      readWithContext: async () => ({
+        cart: await read(),
+        contextKey: ['same-account', draftId ?? 'new'],
+        establishment: 'Fixture'
+      }),
+      change: async (_account, change, _product, expected, authorize) => {
+        await authorize?.()
+        if (
+          expected?.contextKey?.length !== 2 ||
+          expected.contextKey[0] !== 'same-account' ||
+          expected.contextKey[1] !== (draftId ?? 'new')
+        ) {
+          throw new Error('The draft context was not pinned to its latest identity')
+        }
+        if (change.kind === 'set-variant') {
+          throw new Error('Unsupported variant change')
+        }
+        if (change.kind === 'add') {
+          if (draftId !== null) {
+            throw new Error('A draft already exists')
+          }
+          draftId = '73'
+        } else if (draftId !== '73' || change.lineId !== '73-dessert') {
+          throw new Error('The selected draft line changed')
+        }
+        quantity = change.kind === 'remove' ? 0 : change.quantity
+        if (quantity === 0) {
+          draftId = null
+        }
+        return read()
+      }
+    }
+  }
+  await expect(probeConnectorLiveCart('fixture', manifest, () => true)).resolves.toMatchObject({
+    restored: true
+  })
+  expect(draftId).toBeNull()
+  expect(await read()).toEqual({
+    supplierId: 'connector-0123456789abcdef',
+    totalCents: 0,
+    lines: []
+  })
+})
+
 it.each([
   {
     initial: 10,

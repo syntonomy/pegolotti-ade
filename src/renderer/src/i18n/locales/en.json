@@ -32154,7 +32154,7 @@
         "fixture-mismatch": "The test result differs from the expected fictional result.",
         "program-tests-required": "Some scripts still need their fictional tests.",
         "live-cart-test-required": "The controlled cart test and its restoration still need verification.",
-        "live-cart-test-failed": "The controlled cart test did not succeed. Its restoration must be checked before another change.",
+        "live-cart-test-failed": "The controlled cart test did not succeed. Review its diagnostic and restoration result before retrying.",
         "quantity-constraints-unverified": "The cart test needs an orderable reference with a verified minimum quantity and quantity step.",
         "no-orderable-reference": "The catalogue read did not provide an orderable reference for the cart test.",
         "no-eligible-reference": "No catalogue reference supports a reversible change from the initial cart.",
