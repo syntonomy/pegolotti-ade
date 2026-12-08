@@ -65,7 +65,7 @@ function requestMatchesFilter(
   return Boolean(
     request &&
     ((filter === 'pending' && ['pending', 'ready'].includes(request.state)) ||
-      (filter === 'working' && request.state === 'dispatched') ||
+      (filter === 'working' && (request.state === 'dispatched' || request.activationPending)) ||
       (filter === 'failed' && ['failed', 'blocked'].includes(request.state)) ||
       (filter === 'cancelled' && request.state === 'cancelled'))
   )
@@ -174,7 +174,8 @@ export function PegolottiSuppliers({
   const entries = [
     ...suppliers.map((supplier) => {
       const latest = latestRequests.get(supplier.id)
-      const request = latest?.state === 'completed' ? undefined : latest
+      const request =
+        latest?.state === 'completed' && !latest.activationPending ? undefined : latest
       return {
         kind: 'supplier' as const,
         id: supplier.id,
@@ -204,7 +205,9 @@ export function PegolottiSuppliers({
             (filter === 'manual' &&
               !entry.supplier.connectorArchived &&
               entry.supplier.invoiceImport === 'manual') ||
-            (filter === 'archived' && entry.supplier.connectorArchived) ||
+            (filter === 'archived' &&
+              entry.supplier.connectorArchived &&
+              !entry.request?.activationPending) ||
             (filter === 'failed' && entry.supplier.connectionStatus === 'failed') ||
             requestMatchesFilter(entry.request, filter)
           : requestMatchesFilter(entry.request, filter)))
@@ -329,7 +332,9 @@ export function PegolottiSuppliers({
                       setFilter('all')
                       setSelectedId(entry.id)
                     })}
-                  {entry.kind === 'supplier' && renderDetails(entry.supplier)}
+                  {entry.kind === 'supplier' &&
+                    !(entry.request?.activationPending && entry.supplier.connectorArchived) &&
+                    renderDetails(entry.supplier)}
                 </div>
               )}
             </TabsContent>

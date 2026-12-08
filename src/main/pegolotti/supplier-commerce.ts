@@ -53,7 +53,8 @@ export class SupplierCommerce {
       products,
       adapter,
       account,
-      (id) => this.promotions?.isRunning(id) === true
+      (id) => this.promotions?.isRunning(id) === true,
+      report
     )
     this.readCart = this.carts.readCart
     this.readCartEvidence = this.carts.readCartEvidence

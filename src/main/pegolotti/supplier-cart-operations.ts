@@ -1,6 +1,8 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiSupplierCheckoutInput } from '../../shared/pegolotti-catalogue'
 import type { SupplierAdapter } from './supplier-adapter'
+import type { PegolottiLogReporter } from './pegolotti-logs'
+import { withSupplierCartFailure } from './supplier-cart-failure'
 import {
   assertSupplierCartAdapter,
   projectSupplierCartRead,
@@ -11,7 +13,8 @@ export async function openVerifiedSupplierCheckout(
   { profileId, supplierId, proof }: PegolottiSupplierCheckoutInput,
   adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter,
   account: (supplier: SupplierAdapter) => Promise<string>,
-  assertActiveProfile: () => void
+  assertActiveProfile: () => void,
+  report?: PegolottiLogReporter
 ) {
   const supplier = adapter(supplierId)
   if (!supplier.openCheckout) {
@@ -24,7 +27,13 @@ export async function openVerifiedSupplierCheckout(
   assertCurrent()
   const accountKey = await account(supplier)
   assertCurrent()
-  const evidence = await readSupplierCartEvidence(supplierId, adapter, async () => accountKey)
+  const evidence = await readSupplierCartEvidence(
+    supplierId,
+    adapter,
+    async () => accountKey,
+    undefined,
+    report
+  )
   assertCurrent()
   const current = projectSupplierCartRead(profileId, evidence)
   if (!current.lines.some(({ quantity }) => quantity > 0)) {
@@ -36,7 +45,13 @@ export async function openVerifiedSupplierCheckout(
   ) {
     throw new Error('Le panier fournisseur a changé. Actualise-le avant de poursuivre.')
   }
-  return supplier.openCheckout(accountKey, assertCurrent)
+  const open = supplier.openCheckout
+  return withSupplierCartFailure(
+    supplierId,
+    report,
+    () => open(accountKey, assertCurrent),
+    assertCurrent
+  )
 }
 
 export async function withSupplierCartOperation<T>(

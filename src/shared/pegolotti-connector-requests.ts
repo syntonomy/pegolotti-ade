@@ -22,6 +22,7 @@ export type PegolottiConnectorRequestOverview = {
   target: PegolottiConnectorRequestTarget
   canCancel: boolean
   canRetry: boolean
+  activationPending?: boolean
 }
 
 export type PegolottiConnectorRequestsOverview = {

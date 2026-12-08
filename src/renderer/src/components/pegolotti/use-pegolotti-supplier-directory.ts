@@ -3,7 +3,10 @@ import { useAppStore } from '@/store'
 import type { PegolottiSupplierDirectoryEntry } from '../../../../shared/pegolotti'
 
 type Api = Partial<
-  Pick<NonNullable<Window['api']['pegolotti']>, 'supplierDirectory' | 'onSupplierChange'>
+  Pick<
+    NonNullable<Window['api']['pegolotti']>,
+    'supplierDirectory' | 'onSupplierChange' | 'connectorRequests' | 'onLogsChange'
+  >
 >
 
 const emptyDirectory: readonly PegolottiSupplierDirectoryEntry[] = []
@@ -22,6 +25,7 @@ export function usePegolottiSupplierDirectoryState(api?: Api) {
     profileId: string | null
     suppliers: readonly PegolottiSupplierDirectoryEntry[]
     failed: boolean
+    activationPending: boolean
   }>()
   useEffect(() => {
     if (!api?.supplierDirectory || switching) {
@@ -31,31 +35,54 @@ export function usePegolottiSupplierDirectoryState(api?: Api) {
     let generation = 0
     const refresh = () => {
       const current = (generation += 1)
-      void api
-        .supplierDirectory?.()
-        .then((items) => {
+      void Promise.all([
+        api.supplierDirectory?.(),
+        api.connectorRequests?.().catch(() => undefined)
+      ])
+        .then(([items, requests]) => {
           if (Array.isArray(items) && active && generation === current) {
-            setRead({ api, profileId, suppliers: items, failed: false })
+            setRead({
+              api,
+              profileId,
+              suppliers: items,
+              failed: false,
+              activationPending:
+                requests?.profileId === profileId &&
+                requests.requests.some((request) => request.activationPending)
+            })
           }
         })
         .catch(() => {
           if (active && generation === current) {
-            setRead({ api, profileId, suppliers: emptyDirectory, failed: true })
+            setRead({
+              api,
+              profileId,
+              suppliers: emptyDirectory,
+              failed: true,
+              activationPending: false
+            })
           }
         })
     }
     refresh()
     const unsubscribe = api.onSupplierChange?.(refresh)
+    const unsubscribeRequests = api.connectorRequests ? api.onLogsChange?.(refresh) : undefined
     return () => {
       active = false
       unsubscribe?.()
+      unsubscribeRequests?.()
     }
   }, [api, profileId, switching])
   if (!switching && read && read.api === api && read.profileId === profileId) {
-    return { suppliers: read.suppliers, status: read.failed ? 'failed' : 'ready' } as const
+    return {
+      suppliers: read.suppliers,
+      status: read.failed ? 'failed' : 'ready',
+      activationPending: read.activationPending
+    } as const
   }
   return {
     suppliers: emptyDirectory,
+    activationPending: false,
     status: api?.supplierDirectory ? 'loading' : 'failed'
   } as const
 }

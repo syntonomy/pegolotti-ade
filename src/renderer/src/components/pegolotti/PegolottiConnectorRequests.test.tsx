@@ -390,3 +390,63 @@ it('keeps a filtered retry visible and lets the user inspect or cancel while the
   ).toBe('true')
   expect(screen.queryByRole('alert')).toBeNull()
 })
+
+it('keeps a completed request in the working supplier list until activation replaces its removed predecessor', async () => {
+  const { PegolottiSuppliers } = await import('./PegolottiSuppliers')
+  const request = {
+    card: {
+      kind: 'connector-request' as const,
+      profileId: 'restaurant',
+      name: 'Fournisseur Test',
+      agent: 'waiting' as const,
+      task: { runId: 'run_connector', taskId: 'task_123456abcdef', status: 'completed' as const }
+    },
+    origin: 'https://supplier.example',
+    portal: 'https://supplier.example/account',
+    supplierId: 'connector-123456abcdef1234' as const,
+    state: 'completed' as const,
+    activationPending: true,
+    canCancel: true,
+    canRetry: false,
+    target: {
+      profileId: 'restaurant',
+      runId: 'run_connector',
+      taskId: 'task_123456abcdef',
+      dispatchId: 'ctx_pending'
+    }
+  }
+  const supplier = {
+    id: 'connector-123456abcdef1234' as const,
+    name: 'Fournisseur Test',
+    description: '',
+    lastSyncedAt: null,
+    nextRunAt: null,
+    monitoring: false,
+    error: null,
+    status: 'idle' as const,
+    connectorArchived: true as const
+  }
+  const view = render(
+    <PegolottiSuppliers
+      suppliers={[supplier]}
+      requests={[request]}
+      initialFilter="working"
+      renderDetails={() => <p>Archived supplier details</p>}
+      renderRequestDetails={() => <button>Follow activation</button>}
+    />
+  )
+  expect(screen.getByRole('tab', { name: /Fournisseur Test/ })).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'Follow activation' })).not.toBeNull()
+  expect(screen.queryByText('Archived supplier details')).toBeNull()
+  view.rerender(
+    <PegolottiSuppliers
+      suppliers={[supplier]}
+      requests={[{ ...request, activationPending: undefined, canCancel: false }]}
+      initialFilter="working"
+      renderDetails={() => <p>Archived supplier details</p>}
+      renderRequestDetails={() => <button>Follow activation</button>}
+    />
+  )
+  expect(screen.queryByRole('tab', { name: /Fournisseur Test/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Follow activation' })).toBeNull()
+})

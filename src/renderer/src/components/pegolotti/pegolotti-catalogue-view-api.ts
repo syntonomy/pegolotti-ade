@@ -11,4 +11,5 @@ export type PegolottiCatalogueViewApi = PegolottiCatalogueApi &
     | 'readSupplierCart'
     | 'setCatalogueCartQuantity'
     | 'prepareSuppliersAssistant'
-  >
+  > &
+  Partial<Pick<NonNullable<Window['api']['pegolotti']>, 'connectorRequests' | 'onLogsChange'>>

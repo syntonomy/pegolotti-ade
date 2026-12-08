@@ -39,6 +39,7 @@ import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
 import { createDeclarativeSupplierCart } from './declarative-supplier-cart-adapter'
 import { createSupplierOrderConditionReader } from './supplier-portal-order-conditions'
 import { createSupplierCheckout } from './supplier-portal-checkout'
+import { withSupplierCartOrderConditions } from './supplier-cart-order-conditions'
 
 function withParameter(path: string, key: string, value: string): string {
   return `${path}?${new URLSearchParams([[key, value]])}`
@@ -47,7 +48,8 @@ function withParameter(path: string, key: string, value: string): string {
 export function createDeclarativeSupplierAdapter(
   id: PegolottiLiveSupplierId,
   manifest: PegolottiDeclarativeSupplierManifest,
-  transport: DeclarativeSupplierTransport
+  transport: DeclarativeSupplierTransport,
+  captureProtocolCart?: (cart: SupplierAdapter['cart']) => void
 ): SupplierAdapter {
   if (manifest.programs && distributionChannel === 'mac-app-store') {
     throw new SupplierPortalContractError(
@@ -108,39 +110,38 @@ export function createDeclarativeSupplierAdapter(
     }
   }
   const orderConditions = createSupplierOrderConditionReader(manifest, transport, requireAccount)
-  const prestaCart =
-    manifest.prestashopCart && !manifest.programs?.cart
-      ? createPrestaShopCart(id, origin, requireDeclarativeSupplierRoute(manifest, 'cart'), {
-          read: async (path, accountKey) => {
-            await requireAccount(accountKey)
-            const response = await transport.read(path)
-            requireSupplierResponse(response, new URL(manifest.loginPath, origin))
-            const expected = prestaShopCartReadUrl(
-              path,
-              origin,
-              requireDeclarativeSupplierRoute(manifest, 'cart')
+  const prestaCart = manifest.prestashopCart
+    ? createPrestaShopCart(id, origin, requireDeclarativeSupplierRoute(manifest, 'cart'), {
+        read: async (path, accountKey) => {
+          await requireAccount(accountKey)
+          const response = await transport.read(path)
+          requireSupplierResponse(response, new URL(manifest.loginPath, origin))
+          const expected = prestaShopCartReadUrl(
+            path,
+            origin,
+            requireDeclarativeSupplierRoute(manifest, 'cart')
+          )
+            ? prestaShopCartReadUrl(
+                response.url,
+                origin,
+                requireDeclarativeSupplierRoute(manifest, 'cart')
+              ) !== null
+            : response.url === new URL(path, origin).href
+          if (!expected || !/^text\/html\b/i.test(response.headers.get('content-type') ?? '')) {
+            throw new SupplierPortalContractError(
+              'Le document PrestaShop attendu est indisponible.'
             )
-              ? prestaShopCartReadUrl(
-                  response.url,
-                  origin,
-                  requireDeclarativeSupplierRoute(manifest, 'cart')
-                ) !== null
-              : response.url === new URL(path, origin).href
-            if (!expected || !/^text\/html\b/i.test(response.headers.get('content-type') ?? '')) {
-              throw new SupplierPortalContractError(
-                'Le document PrestaShop attendu est indisponible.'
-              )
-            }
-            const document = parseConnectorHtml(await response.text())
-            await requireAccount(accountKey)
-            return document
-          },
-          post: transport.postCart?.bind(transport)
-        })
-      : undefined
-  const readCart = async (accountKey: string): Promise<PegolottiSupplierCart> => {
-    if (prestaCart) {
-      return orderConditions.read(await prestaCart.read(accountKey), accountKey)
+          }
+          const document = parseConnectorHtml(await response.text())
+          await requireAccount(accountKey)
+          return document
+        },
+        post: transport.postCart?.bind(transport)
+      })
+    : undefined
+  const readProtocolCart = async (accountKey: string): Promise<PegolottiSupplierCart> => {
+    if (prestaCart && !manifest.programs?.cart) {
+      return prestaCart.read(accountKey)
     }
     await requireAccount(accountKey)
     const cart = await readConnectorResponse(
@@ -154,8 +155,13 @@ export function createDeclarativeSupplierAdapter(
     if (new Set(cart.lines.map(({ id }) => id)).size !== cart.lines.length) {
       throw new Error('Le panier contient plusieurs lignes avec le même identifiant.')
     }
-    return orderConditions.read({ ...cart, supplierId: id }, accountKey)
+    return { ...cart, supplierId: id }
   }
+  captureProtocolCart?.(
+    prestaCart ?? createDeclarativeSupplierCart(manifest, transport, readProtocolCart)
+  )
+  const readCart = async (accountKey: string) =>
+    orderConditions.read(await readProtocolCart(accountKey), accountKey)
 
   const collectDocuments = (revision: number, context: SupplierCollectionContext) =>
     collectDeclarativeSupplierDocuments(id, manifest, transport, revision, context, requireAccount)
@@ -287,13 +293,8 @@ export function createDeclarativeSupplierAdapter(
       return { prices: [], ...(await collectDocuments(revision, context)) }
     },
     cart:
-      prestaCart && !manifest.programs?.cartChange
-        ? {
-            ...prestaCart,
-            read: readCart,
-            change: async (account, ...args) =>
-              orderConditions.read(await prestaCart.change(account, ...args), account)
-          }
+      prestaCart && !manifest.programs?.cart && !manifest.programs?.cartChange
+        ? withSupplierCartOrderConditions(prestaCart, orderConditions.read)
         : createDeclarativeSupplierCart(manifest, transport, readCart)
   }
 }

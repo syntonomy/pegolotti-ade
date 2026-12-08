@@ -20,6 +20,13 @@ export function pegolottiConnectorRequestState(
     cancelled: t('pegolotti.connectorRequests.cancelled', 'Cancelled')
   }
   const failed = request.state === 'failed' || request.state === 'blocked'
+  if (request.activationPending) {
+    return {
+      label: t('pegolotti.suppliers.f47983e39304', 'Checking'),
+      variant: 'secondary',
+      needsAttention: false
+    }
+  }
   return {
     label: labels[request.state],
     variant: failed ? 'warning' : request.state === 'dispatched' ? 'secondary' : 'outline',

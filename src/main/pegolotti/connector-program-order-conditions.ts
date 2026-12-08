@@ -3,6 +3,7 @@ import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import { pegolottiSupplierOrderConditionsSchema } from '../../shared/pegolotti-supplier-order-conditions'
 import { runSupplierConnectorProgram } from './connector-program'
 import { sameSupplierOrigin } from './supplier-portal-origin'
+import { SupplierPortalContractError } from './supplier-failure-log'
 
 export async function readConnectorProgramOrderConditions(
   manifest: PegolottiDeclarativeSupplierManifest,
@@ -24,13 +25,18 @@ export async function readConnectorProgramOrderConditions(
     },
     transport
   )
-  const conditions = pegolottiSupplierOrderConditionsSchema.parse(
+  const parsed = pegolottiSupplierOrderConditionsSchema.safeParse(
     result && typeof result === 'object' && 'orderConditions' in result
       ? result.orderConditions
       : null
   )
-  if (conditions.some(({ sourceUrl }) => !sameSupplierOrigin(sourceUrl, manifest.origin))) {
-    throw new Error('Les conditions doivent provenir du portail fournisseur.')
+  if (
+    !parsed.success ||
+    parsed.data.some(({ sourceUrl }) => !sameSupplierOrigin(sourceUrl, manifest.origin))
+  ) {
+    throw new SupplierPortalContractError(
+      'Les conditions doivent respecter le contrat du portail fournisseur.'
+    )
   }
-  return conditions
+  return parsed.data
 }

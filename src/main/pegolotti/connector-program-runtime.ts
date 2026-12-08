@@ -1,11 +1,30 @@
 import { createHash } from 'node:crypto'
-import { newQuickJSAsyncWASMModuleFromVariant } from 'quickjs-emscripten-core'
+import { newQuickJSAsyncWASMModuleFromVariant, type QuickJSHandle } from 'quickjs-emscripten-core'
 import variant from '@jitl/quickjs-singlefile-cjs-release-asyncify'
 import type { ConnectorProgram } from '../../shared/pegolotti-connector-program'
 import { connectorProgramSchema } from '../../shared/pegolotti-connector-program'
 import { distributionChannel } from '../../shared/distribution/distribution-policy'
 import { selectConnectorProgramHtml } from './connector-program-html'
-import { SupplierPortalContractError } from './supplier-failure-log'
+import {
+  SupplierPortalContractError,
+  SupplierPortalHttpError,
+  SupplierPortalTransportError,
+  SupplierPaginationError,
+  SupplierPortalContextError
+} from './supplier-failure-log'
+import { SupplierLoginRequired } from './supplier-adapter'
+import { connectorProgramFailureDiagnostic } from './connector-program-failure-diagnostic'
+
+function nativeBrokerError(error: unknown): error is Error {
+  return (
+    error instanceof SupplierLoginRequired ||
+    error instanceof SupplierPortalHttpError ||
+    error instanceof SupplierPortalTransportError ||
+    error instanceof SupplierPaginationError ||
+    error instanceof SupplierPortalContextError ||
+    error instanceof SupplierPortalContractError
+  )
+}
 
 const identities = new Map<string, string>()
 const maximumJsonBytes = 8 * 1024 * 1024
@@ -60,6 +79,7 @@ export async function runConnectorProgram(
   let interrupts = 0
   let operations = 0
   let active = true
+  const nativeErrors = new Map<QuickJSHandle, Error>()
   const assertActive = () => {
     if (!active || Date.now() >= deadline) {
       throw new Error('program-deadline')
@@ -117,11 +137,15 @@ export async function runConnectorProgram(
             }
           }
         } catch (error) {
-          const reason =
-            error instanceof Error && /^program-[a-z0-9-]{1,60}$/.test(error.message)
-              ? error.message
-              : 'program-broker-rejected'
-          return { error: vm.newError(reason) }
+          const native = nativeBrokerError(error)
+          const reason = native
+            ? 'program-broker-rejected'
+            : (connectorProgramFailureDiagnostic(error) ?? 'program-broker-rejected')
+          const failure = vm.newError(reason)
+          if (native) {
+            nativeErrors.set(failure.dup(), error)
+          }
+          return { error: failure }
         }
       }).consume((handle) => vm.setProp(vm.global, `__${name}`, handle))
     }
@@ -163,11 +187,17 @@ export async function runConnectorProgram(
       ));`
     const result = await vm.evalCodeAsync(source, `connector-${identity}.js`, { type: 'global' })
     if (result.error) {
+      const native = [...nativeErrors].find(([handle]) => vm.sameValue(result.error, handle))?.[1]
+      if (native) {
+        result.error.dispose()
+        throw native
+      }
       const name = vm.getProp(result.error, 'name').consume(vm.getString)
       const message = vm.getProp(result.error, 'message').consume(vm.getString)
       result.error.dispose()
-      const reason = /^program-[a-z0-9-]{1,60}$/.test(message)
-        ? message
+      const nativeCode = connectorProgramFailureDiagnostic(new Error(message))
+      const reason = nativeCode
+        ? nativeCode
         : message === 'interrupted'
           ? 'program-execution-limit'
           : ['SyntaxError', 'TypeError', 'RangeError', 'ReferenceError', 'InternalError'].includes(
@@ -187,15 +217,18 @@ export async function runConnectorProgram(
       result.value.dispose()
     }
   } catch (error) {
-    const reason =
-      error instanceof Error && /^program-[a-z0-9-]{1,60}$/.test(error.message)
-        ? error.message
-        : 'program-output-invalid'
+    if ([...nativeErrors.values()].some((native) => native === error)) {
+      throw error
+    }
+    const reason = connectorProgramFailureDiagnostic(error) ?? 'program-output-invalid'
     throw new SupplierPortalContractError(
       `Le programme fournisseur ${identity.slice(0, 12)} n’a pas satisfait son contrat (${reason}).`
     )
   } finally {
     active = false
+    for (const handle of nativeErrors.keys()) {
+      handle.dispose()
+    }
     vm.dispose()
   }
 }

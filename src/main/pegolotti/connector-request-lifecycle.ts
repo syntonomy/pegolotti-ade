@@ -39,6 +39,7 @@ export function connectorRequestActions(
   const active = receipt?.status === 'activated'
   return {
     state,
+    ...(task.status === 'completed' && !receipt && !intent && { activationPending: true }),
     canCancel: !active && state !== 'cancelled',
     canRetry:
       !active &&

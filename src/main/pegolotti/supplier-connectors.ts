@@ -44,19 +44,30 @@ export type SupplierConnectorRegistration = {
 export function createSupplierConnector(
   profileId: string,
   manifest: ConnectorDeliveryManifest,
-  options?: ConnectorProgramSessionOptions
+  options?: ConnectorProgramSessionOptions,
+  captureProtocolCart?: (cart: SupplierAdapter['cart']) => void
 ): { session: SupplierPortalSession; adapter: SupplierAdapter } {
   const id = connectorManifestId(manifest)
   if (manifest.version === 2) {
     const session = createOdooSupplierSession(profileId, id, manifest, options)
-    return { session, adapter: createOdooSupplierAdapter(manifest, id, session) }
+    return {
+      session,
+      adapter: createOdooSupplierAdapter(manifest, id, session, captureProtocolCart)
+    }
   }
   if (manifest.version === 4) {
     const session = createEasyCmdSupplierSession(profileId, id, manifest)
-    return { session, adapter: createEasyCmdSupplierAdapter(id, manifest, session) }
+    const adapter = createEasyCmdSupplierAdapter(id, manifest, session)
+    if (adapter.cart) {
+      captureProtocolCart?.(adapter.cart)
+    }
+    return { session, adapter }
   }
   const session = createDeclarativeSupplierSession(profileId, id, manifest, options)
-  return { session, adapter: createDeclarativeSupplierAdapter(id, manifest, session) }
+  return {
+    session,
+    adapter: createDeclarativeSupplierAdapter(id, manifest, session, captureProtocolCart)
+  }
 }
 
 export async function verifySupplierConnectorLiveRead(

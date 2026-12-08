@@ -268,3 +268,32 @@ it('offers retry for a delivery rejected after the agent completed without rewri
     await fixture.dispose()
   }
 })
+
+it('keeps completed agent work pending until its activation receipt without changing task success', async () => {
+  const fixture = await requestFixture()
+  try {
+    fixture.db.updateTaskStatus(fixture.task.id, 'completed', 'Manifest delivered')
+    const task = fixture.db.getTask(fixture.task.id)!
+    expect(connectorRequestActions(fixture.runtime, task, undefined, null)).toMatchObject({
+      state: 'completed',
+      activationPending: true,
+      canCancel: true,
+      canRetry: false
+    })
+    const activated = connectorRequestActions(fixture.runtime, task, undefined, {
+      status: 'activated',
+      supplierId: 'connector-0123456789abcdef',
+      commit: 'fixture'
+    })
+    expect(activated).not.toHaveProperty('activationPending')
+    expect(activated.canCancel).toBe(false)
+    const rejected = connectorRequestActions(fixture.runtime, task, undefined, {
+      status: 'rejected',
+      reason: 'recipe-failed'
+    })
+    expect(rejected).toMatchObject({ state: 'failed', canRetry: true })
+    expect(rejected).not.toHaveProperty('activationPending')
+  } finally {
+    await fixture.dispose()
+  }
+})

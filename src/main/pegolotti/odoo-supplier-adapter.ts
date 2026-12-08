@@ -26,6 +26,7 @@ import { readOdooSupplierInvoice } from './supplier-invoice-parser'
 import type { PegolottiSupplierOrderRequirement } from '../../shared/pegolotti-supplier-order-requirements'
 import { createSupplierOrderConditionReader } from './supplier-portal-order-conditions'
 import { createSupplierCheckout } from './supplier-portal-checkout'
+import { withSupplierCartOrderConditions } from './supplier-cart-order-conditions'
 
 const maximumCataloguePages = 20
 const requestSpacing = 250
@@ -85,11 +86,15 @@ export function buildOdooSupplierAdapter(
   id: PegolottiLiveSupplierId,
   profile?: OdooReadProfile,
   checkout?: CheckoutPaths,
-  orderRequirements?: readonly PegolottiSupplierOrderRequirement[]
+  orderRequirements?: readonly PegolottiSupplierOrderRequirement[],
+  captureProtocolCart?: (cart: NonNullable<SupplierAdapter['cart']>) => void
 ): SupplierAdapter {
   const portal = odooTransportPortal(transport)
   const { name, origin } = portal
   const nativeCart = transport.postJson ? createOdooCart(transport, id) : undefined
+  if (nativeCart) {
+    captureProtocolCart?.(nativeCart)
+  }
   const orderPortal = {
     origin,
     routes: { cart: portal.routes.cart },
@@ -101,12 +106,7 @@ export function buildOdooSupplierAdapter(
     transport,
     verifyCollectionAccount
   )
-  const cart: SupplierAdapter['cart'] = nativeCart && {
-    ...nativeCart,
-    read: async (account: string) => orderConditions.read(await nativeCart.read(account), account),
-    change: async (account, ...args) =>
-      orderConditions.read(await nativeCart.change(account, ...args), account)
-  }
+  const cart = withSupplierCartOrderConditions(nativeCart, orderConditions.read)
   async function verifyCollectionAccount(accountKey: string): Promise<void> {
     if ((await verifyOdooAccount(transport)) !== accountKey) {
       throw new SupplierLoginRequired(`Le compte ${name} a changé pendant la collecte.`)
@@ -227,7 +227,8 @@ export function buildOdooSupplierAdapter(
 export function createOdooSupplierAdapter(
   manifest: PegolottiOdooSupplierManifest,
   id: PegolottiLiveSupplierId,
-  transport: Omit<OdooTransport, 'odooPortal'>
+  transport: Omit<OdooTransport, 'odooPortal'>,
+  captureProtocolCart?: (cart: NonNullable<SupplierAdapter['cart']>) => void
 ): SupplierAdapter {
   const scoped = {
     odooPortal: manifest,
@@ -244,7 +245,8 @@ export function createOdooSupplierAdapter(
       id,
       undefined,
       manifest.checkout?.state === 'supported' ? manifest.checkout : undefined,
-      manifest.orderRequirements
+      manifest.orderRequirements,
+      captureProtocolCart
     ),
     catalogueSourceVersion: manifest.version,
     openCataloguePreview:

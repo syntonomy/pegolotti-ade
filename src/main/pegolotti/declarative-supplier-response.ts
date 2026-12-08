@@ -73,9 +73,12 @@ export async function readConnectorResponse<T>(
 ): Promise<T> {
   if (manifest.programs?.[role]) {
     try {
-      return schema.parse(
-        await runSupplierConnectorProgram(manifest, role, { path, role }, transport)
-      )
+      const output = await runSupplierConnectorProgram(manifest, role, { path, role }, transport)
+      const parsed = schema.safeParse(output)
+      if (!parsed.success) {
+        throw invalidConnectorResponse()
+      }
+      return parsed.data
     } catch (error) {
       transport.onProgramFailure?.(role, error)
       throw error
