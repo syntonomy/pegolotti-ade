@@ -152,6 +152,10 @@ it('stops automatic recovery for uncertain restoration or authority and enforces
     connectorRecoveryDecision(record, { state: 'settled', key: 'fourth-attempt' }, 3_000_000)
   ).toBe('blocked')
   record.steps[2]!.diagnosticCode = 'changed-script-failure'
+  record.recovery!.state = 'blocked'
+  expect(
+    connectorRecoveryDecision(record, { state: 'settled', key: 'new-diagnostic' }, 3_000_000)
+  ).toBe('resume')
   record.recovery!.attempts = 8
   expect(
     connectorRecoveryDecision(record, { state: 'settled', key: 'new-diagnostic' }, 3_000_000)

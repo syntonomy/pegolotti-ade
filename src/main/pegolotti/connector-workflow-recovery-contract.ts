@@ -6,6 +6,13 @@ import type {
   PegolottiMaintenanceCoordinator
 } from './incident-orchestration'
 
+export type ConnectorWorkflowRecoveryOutcome =
+  | 'resumed'
+  | 'busy'
+  | 'waiting-user'
+  | 'blocked'
+  | 'unavailable'
+
 export type ConnectorWorkflowRecoveryPorts = {
   runtime: OrcaRuntimeService
   profileId: string

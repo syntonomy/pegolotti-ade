@@ -7,7 +7,11 @@ import {
   type ConnectorWorkflowState,
   type ConnectorWorkflowStep
 } from '../../shared/pegolotti-connector-workflow'
-import { pegolottiConnectorManifestSchema } from '../../shared/pegolotti-connector-manifest'
+import {
+  pegolottiConnectorManifestSchema,
+  type PegolottiConnectorManifest
+} from '../../shared/pegolotti-connector-manifest'
+import { loginPath } from '../../shared/pegolotti-connector-routes'
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
 import type { ConnectorProgramTest } from './connector-program-recipe'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
@@ -37,6 +41,31 @@ export type ConnectorWorkflowContext = {
   origin: string
   owner: ConnectorWorkflowOwner
   current: () => boolean
+}
+
+function bindObservedCatalogue(
+  record: ConnectorWorkflowRecord,
+  manifest: PegolottiConnectorManifest
+): void {
+  if (!record.observedPaths?.length) {
+    return
+  }
+  const found = record.observedPaths.includes(manifest.routes.catalogue)
+  const catalogue = connectorWorkflowStep(record, 'decouvrir', 'catalogue')
+  Object.assign(catalogue, { state: found ? 'verified' : 'ready', blockedBy: [] })
+  if (found) {
+    catalogue.proofKind = 'native-observation'
+  } else {
+    delete catalogue.proofKind
+  }
+  delete catalogue.diagnosticCode
+  const discovery = connectorWorkflowStep(record, 'decouvrir')
+  if (discovery.diagnosticCode) {
+    discovery.lastDiagnosticCode = discovery.diagnosticCode
+  }
+  Object.assign(discovery, { state: 'ready', blockedBy: [] })
+  delete discovery.diagnosticCode
+  delete discovery.proofKind
 }
 
 export async function mutateConnectorWorkflow(
@@ -98,6 +127,7 @@ export async function saveConnectorWorkflowDraft(
     const parsed = pegolottiConnectorManifestSchema.safeParse(value)
     if (parsed.success && parsed.data.origin === input.origin) {
       updateConnectorWorkflowDraft(record, parsed.data, input.blob, input.tests ?? [])
+      bindObservedCatalogue(record, parsed.data)
     } else {
       record.draft = {
         manifest: input.blob,
@@ -122,6 +152,53 @@ export async function saveConnectorWorkflowDraft(
         blockedBy: [],
         diagnosticCode: 'manifest-invalid'
       })
+    }
+  })
+}
+
+export async function recordConnectorWorkflowSource(
+  input: ConnectorWorkflowContext & { sourceUrl: string; authenticated: boolean }
+): Promise<ConnectorWorkflowRecord> {
+  const source = input.sourceUrl.length <= 2048 ? URL.parse(input.sourceUrl, input.origin) : null
+  if (
+    !input.authenticated ||
+    !source ||
+    source.origin !== input.origin ||
+    source.username ||
+    source.password ||
+    !loginPath.safeParse(source.pathname).success
+  ) {
+    throw new Error('connector-workflow-source-unverified')
+  }
+  return mutateConnectorWorkflow(input, (record) => {
+    connectorWorkflowRole(record, 'account')
+    const account = connectorWorkflowStep(record, 'decouvrir', 'account')
+    Object.assign(account, {
+      state: 'verified',
+      blockedBy: [],
+      proofKind: 'native-observation'
+    })
+    delete account.diagnosticCode
+    const discovery = connectorWorkflowStep(record, 'decouvrir')
+    if (discovery.diagnosticCode) {
+      discovery.lastDiagnosticCode = discovery.diagnosticCode
+    }
+    Object.assign(discovery, { state: 'ready', blockedBy: [] })
+    delete discovery.diagnosticCode
+    delete discovery.proofKind
+    record.observedPaths = [
+      ...(record.observedPaths ?? []).filter((path) => path !== source.pathname),
+      source.pathname
+    ].slice(-128)
+    let value: unknown
+    try {
+      value = JSON.parse(record.draft?.manifest ?? 'null')
+    } catch {
+      return
+    }
+    const manifest = pegolottiConnectorManifestSchema.safeParse(value)
+    if (manifest.success && manifest.data.origin === record.origin) {
+      bindObservedCatalogue(record, manifest.data)
     }
   })
 }

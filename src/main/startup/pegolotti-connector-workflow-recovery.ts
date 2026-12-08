@@ -2,7 +2,13 @@ import { app } from 'electron'
 import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
 import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 import { readConnectorPortalStatus } from '../pegolotti/connector-portal-onboarding'
-import { followConnectorWorkflowRecovery } from '../pegolotti/connector-workflow-recovery'
+import {
+  followConnectorWorkflowRecovery,
+  latestConnectorWorkflowRequests
+} from '../pegolotti/connector-workflow-recovery'
+import { recoverConnectorWorkflowTask } from '../pegolotti/connector-workflow-recovery-task'
+import { observeConnectorRecoveryWorker } from '../pegolotti/connector-workflow-recovery-worker'
+import type { PegolottiMaintenanceCoordinator } from '../pegolotti/maintenance-coordinator'
 import { startPegolottiMaintenanceWorker } from '../pegolotti/incident-orchestration'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -15,15 +21,15 @@ import {
 import { openPegolottiConnectorPortal } from './pegolotti-connector-request-ipc'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 
-export function startConnectorWorkflowRecovery(
+function recoveryPorts(
   runtime: OrcaRuntimeService,
   profileId: string,
   logs: PegolottiLogStore,
   current: () => boolean
-) {
+): Parameters<typeof followConnectorWorkflowRecovery>[0] {
   const store = pegolottiConnectorStoreForProfile(profileId)
   const profileStore = state.store
-  return followConnectorWorkflowRecovery({
+  return {
     runtime,
     profileId,
     store,
@@ -72,5 +78,50 @@ export function startConnectorWorkflowRecovery(
       )
     },
     publish: () => publishPegolottiLogs(profileId)
+  }
+}
+
+export function startConnectorWorkflowRecovery(
+  runtime: OrcaRuntimeService,
+  profileId: string,
+  logs: PegolottiLogStore,
+  current: () => boolean
+) {
+  return followConnectorWorkflowRecovery(recoveryPorts(runtime, profileId, logs, current))
+}
+
+export async function resumeConnectorWorkflowRecoveryForUser(
+  runtime: OrcaRuntimeService,
+  profileId: string,
+  logs: PegolottiLogStore,
+  coordinator: PegolottiMaintenanceCoordinator,
+  taskId: string,
+  assertCurrent: () => void
+) {
+  const request = readPegolottiConnectorTaskRequest(runtime, taskId)
+  if (!request || request.runId !== coordinator.runId || coordinator.connectorMode !== 'native') {
+    return 'unavailable'
+  }
+  const coordinators = await readPegolottiConnectorCoordinators(profileId, logs)
+  const current = () => {
+    assertCurrent()
+    return (
+      latestConnectorWorkflowRequests(runtime, coordinators).get(request.origin)?.task.id === taskId
+    )
+  }
+  return recoverConnectorWorkflowTask({
+    ...recoveryPorts(runtime, profileId, logs, current),
+    coordinator,
+    taskId,
+    origin: request.origin,
+    manual: true,
+    observe: (dispatch, guard) =>
+      observeConnectorRecoveryWorker({
+        runtime,
+        coordinator,
+        dispatch,
+        origin: request.origin,
+        assertCurrent: guard
+      })
   })
 }

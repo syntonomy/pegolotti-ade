@@ -32,6 +32,13 @@ export function pegolottiConnectorRequestState(
     cancelled: t('pegolotti.connectorRequests.cancelled', 'Cancelled')
   }
   const failed = request.state === 'failed' || request.state === 'blocked'
+  if (request.workflow?.recovery?.state === 'blocked') {
+    return {
+      label: t('pegolotti.connectorRequests.blocked', 'Blocked'),
+      variant: 'warning',
+      needsAttention: true
+    }
+  }
   if (
     request.workflow?.recovery &&
     ['scheduled', 'running'].includes(request.workflow.recovery.state)
@@ -42,7 +49,10 @@ export function pegolottiConnectorRequestState(
       needsAttention: false
     }
   }
-  if (request.workflow?.steps.some((step) => step.state === 'waiting-user')) {
+  if (
+    request.workflow?.recovery?.state === 'waiting-user' ||
+    request.workflow?.steps.some((step) => step.state === 'waiting-user')
+  ) {
     return {
       label: t('pegolotti.connectorWorkflow.waitingUser', 'Your action is required'),
       variant: 'warning',

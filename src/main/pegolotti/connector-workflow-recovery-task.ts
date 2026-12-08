@@ -19,7 +19,11 @@ import {
 } from './connector-workflow-recovery-policy'
 import type { ConnectorRecoveryWorker } from './connector-workflow-recovery-worker'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
-import type { ConnectorWorkflowRecoveryPorts } from './connector-workflow-recovery-contract'
+import type {
+  ConnectorWorkflowRecoveryPorts,
+  ConnectorWorkflowRecoveryOutcome
+} from './connector-workflow-recovery-contract'
+import { refreshConnectorRecoveryOwner } from './connector-workflow-recovery-handoff'
 
 export async function recoverConnectorWorkflowTask(
   ports: ConnectorWorkflowRecoveryPorts & {
@@ -32,8 +36,9 @@ export async function recoverConnectorWorkflowTask(
     ) => Promise<ConnectorRecoveryWorker>
     resume?: typeof updateConnectorWorkerDiscovery
     now?: () => number
+    manual?: true
   }
-): Promise<void> {
+): Promise<ConnectorWorkflowRecoveryOutcome> {
   const { runtime, coordinator, taskId, origin } = ports
   const db = runtime.getOrchestrationDb()
   const current = () => {
@@ -59,7 +64,7 @@ export async function recoverConnectorWorkflowTask(
     }
   }
   if (!current()) {
-    return
+    return 'unavailable'
   }
   const dispatch = db.getDispatchContext(taskId)
   if (
@@ -69,7 +74,7 @@ export async function recoverConnectorWorkflowTask(
     dispatch.creator_dispatch_id ||
     db.getFederatedDispatch(dispatch.id)
   ) {
-    return
+    return 'unavailable'
   }
   const assertAttempt = () => {
     assertCurrent()
@@ -82,12 +87,12 @@ export async function recoverConnectorWorkflowTask(
     (await ports.readReceipt(easyCmdActivationKey(taskId)))
   assertAttempt()
   if (receipt?.status === 'activated') {
-    return
+    return 'unavailable'
   }
   const task = db.getTask(taskId, coordinator.runId)!
   const actions = connectorRequestActions(runtime, task, dispatch, receipt)
   if (actions.activationPending) {
-    return
+    return 'busy'
   }
   const worker = await ports.observe(dispatch, assertAttempt)
   assertAttempt()
@@ -104,10 +109,10 @@ export async function recoverConnectorWorkflowTask(
   const previous = await ports.store.readWorkflow(taskId, origin)
   assertWorker()
   if (worker.state === 'working') {
-    return
+    return 'busy'
   }
   if (!worker.owner || (worker.state === 'settled' && !actions.canRetry)) {
-    return
+    return worker.owner ? 'unavailable' : 'waiting-user'
   }
   const context = {
     store: ports.store,
@@ -140,7 +145,7 @@ export async function recoverConnectorWorkflowTask(
   }
   record ??= await mutateConnectorWorkflow(context, () => {})
   if (record.steps.every((step) => ['verified', 'unsupported'].includes(step.state))) {
-    return
+    return 'unavailable'
   }
   const evidence = {
     ...worker,
@@ -150,7 +155,7 @@ export async function recoverConnectorWorkflowTask(
     })
   }
   const now = ports.now?.() ?? Date.now()
-  const decision = connectorRecoveryDecision(record, evidence, now)
+  const decision = connectorRecoveryDecision(record, evidence, now, ports.manual)
   const pause = async (state: 'blocked' | 'waiting-user', code: string) => {
     if (record?.recovery?.state === state && record.recovery.code === code) {
       return
@@ -169,7 +174,7 @@ export async function recoverConnectorWorkflowTask(
     ports.publish()
   }
   if (decision === 'wait') {
-    return
+    return 'busy'
   }
   if (decision === 'waiting-user' || decision === 'blocked') {
     await pause(
@@ -180,7 +185,7 @@ export async function recoverConnectorWorkflowTask(
           ? 'worker-authority-unverified'
           : connectorRecoveryFailure(record).code
     )
-    return
+    return decision
   }
   const prepared = await ports.prepare(taskId, assertAttempt)
   assertAttempt()
@@ -193,7 +198,7 @@ export async function recoverConnectorWorkflowTask(
           ? 'portal-authority-unverified'
           : 'portal-user-action-required'
     )
-    return
+    return 'waiting-user'
   }
   const unchangedWorker = async () => {
     const observed = await ports.observe(dispatch, assertAttempt)
@@ -207,18 +212,18 @@ export async function recoverConnectorWorkflowTask(
     )
   }
   if (!(await unchangedWorker())) {
-    return
+    return 'busy'
   }
   const signature = connectorRecoverySignature(record)
   record = await mutateConnectorWorkflow(context, (value) => {
     if (connectorRecoverySignature(value) !== signature) {
       throw new Error('connector-workflow-recovery-draft-changed')
     }
-    reserveConnectorRecovery(value, evidence, now)
+    reserveConnectorRecovery(value, evidence, now, ports.manual)
   })
   ports.publish()
   if (!(await unchangedWorker())) {
-    return
+    return 'busy'
   }
   const instructions = connectorRecoveryInstructions(record)
   if (worker.state === 'idle') {
@@ -230,9 +235,11 @@ export async function recoverConnectorWorkflowTask(
       assertWorker,
       instructions,
       'workflow',
-      evidence.key
+      ports.manual ? `${evidence.key}:manual:${record.revision}` : evidence.key,
+      () => refreshConnectorRecoveryOwner(context, dispatch, ports.observe, assertAttempt, true)
     )
-    return
+    ports.publish()
+    return 'resumed'
   }
   assertWorker()
   const latest = db.getTask(taskId, coordinator.runId)!
@@ -269,24 +276,8 @@ export async function recoverConnectorWorkflowTask(
         throw new Error('connector-workflow-recovery-attempt-changed')
       }
     }
-    const observed = await ports.observe(next, assertNext)
-    assertNext()
-    if (observed.owner && (observed.state === 'idle' || observed.state === 'working')) {
-      await mutateConnectorWorkflow(
-        {
-          ...context,
-          owner: observed.owner,
-          current: () => {
-            assertNext()
-            if (observed.current && !observed.current()) {
-              throw new Error('connector-workflow-worker-changed')
-            }
-            return true
-          }
-        },
-        () => {}
-      )
-    }
+    await refreshConnectorRecoveryOwner(context, next, ports.observe, assertNext)
   }
   ports.publish()
+  return 'resumed'
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { connectorProgramRoles } from './pegolotti-connector-program'
 import { pegolottiConnectorRecipeProofSchema } from './pegolotti-connector-recipe-proof'
+import { loginPath } from './pegolotti-connector-routes'
 
 export const connectorWorkflowPhases = [
   'decouvrir',
@@ -74,6 +75,7 @@ export const connectorWorkflowRecordSchema = z
     updatedAt: z.number().finite().nonnegative(),
     steps: z.array(connectorWorkflowStepSchema).max(6),
     roles: z.array(connectorWorkflowRoleSchema).max(8),
+    observedPaths: z.array(loginPath).max(128).optional(),
     draft: z
       .strictObject({
         manifest: z.string().max(512 * 1024),

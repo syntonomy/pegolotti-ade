@@ -55,6 +55,9 @@ Le budget persistant est de huit reprises, dont trois pour le même diagnostic e
 le même brouillon. Une connexion humaine, une autorisation révoquée ou une
 restauration panier incertaine exige une intervention explicite. L’épuisement du
 budget affiche le besoin d’un contrôle du moteur ; il ne fabrique pas une réussite.
+Le bouton « Relancer » ouvre une nouvelle série de reprises après vérification
+native du même agent au repos. Il conserve le brouillon et les blocages de connexion
+ou de restauration ; un agent occupé ne reçoit pas une seconde relance.
 
 Les limites de réseau, d’autorité et d’écriture restent celles du broker natif.
 Aucune commande finale ni aucun paiement n’est transmis par ces tests. Ce registre

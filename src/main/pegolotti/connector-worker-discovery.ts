@@ -19,7 +19,8 @@ export async function updateConnectorWorkerDiscovery(
   assertCurrent: () => void,
   instructions: string,
   phase: 'preparation' | 'authenticated' | 'workflow' = 'authenticated',
-  resumeKey = ''
+  resumeKey = '',
+  afterAccepted?: () => Promise<void>
 ): Promise<void> {
   const caller = await requireMaintenanceChat(runtime, coordinator)
   const [{ RpcDispatcher }, { ORCHESTRATION_SEND_METHODS }] = await Promise.all([
@@ -97,7 +98,11 @@ export async function updateConnectorWorkerDiscovery(
   ) {
     throw new Error('La reprise de la recherche du catalogue n’a pas été confirmée.')
   }
-  assertCurrent()
+  if (afterAccepted) {
+    await afterAccepted()
+  } else {
+    assertCurrent()
+  }
   if (!task.spec.includes(instructions)) {
     db.db
       .prepare('UPDATE tasks SET spec = ? WHERE id = ? AND run_id = ? AND spec = ?')

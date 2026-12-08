@@ -1,7 +1,11 @@
 import type { CodexStructuredDynamicToolOrigin } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import type { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
 import { connectorWorkerWorkflowContext } from './pegolotti-codex-connector-workflow'
-import { recordConnectorWorkflowObservation } from '../pegolotti/connector-workflow-authoring'
+import {
+  recordConnectorWorkflowObservation,
+  recordConnectorWorkflowSource
+} from '../pegolotti/connector-workflow-authoring'
+import { readConnectorPortalStatus } from '../pegolotti/connector-portal-onboarding'
 import { connectorObservedProgressCapabilities } from '../pegolotti/connector-progress-events'
 import { connectorProgressRecord } from '../pegolotti/connector-progress-report'
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
@@ -43,6 +47,18 @@ export async function checkpointConnectorPortalObservation(
     }
   }
   const context = connectorWorkerWorkflowContext(scope, origin)
+  const portal = readConnectorPortalStatus(scope.profileId, scope.request.taskId)
+  const authenticated = portal === 'connected' || portal === 'resume-failed'
+  const source =
+    !action?.script &&
+    (typeof result.path === 'string'
+      ? new URL(result.path, scope.request.origin).href
+      : action?.pageRendue && typeof result.url === 'string'
+        ? result.url
+        : undefined)
+  if (source && authenticated) {
+    await recordConnectorWorkflowSource({ ...context, sourceUrl: source, authenticated })
+  }
   const saved = await context.store.readWorkflow(context.taskId, context.origin)
   for (const [role, state] of proven) {
     if (!scope.isCurrent()) {

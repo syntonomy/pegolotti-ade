@@ -3,10 +3,12 @@ import { z } from 'zod'
 import type { PegolottiConnectorRequestTarget } from '../../shared/pegolotti-connector-requests'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
+import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 import { readPegolottiConnectorRequests } from '../pegolotti/connector-request-overview'
 import { createConnectorProgressReader } from '../pegolotti/connector-progress-reader'
 import { projectConnectorProgress } from '../pegolotti/connector-progress'
 import { readConnectorWorkflowOverview } from './pegolotti-connector-workflow-overview'
+import { resumeConnectorWorkflowRecoveryForUser } from './pegolotti-connector-workflow-recovery'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -192,21 +194,50 @@ export function registerPegolottiConnectorRequestsIpc(
             'Configure le compte IA et son partage dans Connexions avant de relancer.'
           )
         }
-        await retryPegolottiConnectorRequest({
-          ...mutation,
-          prepare: () =>
-            openPegolottiConnectorPortal(runtime, profileId, getLogs, target.taskId, true),
-          start: async (task, previous, guard) => {
-            await startPegolottiMaintenanceWorker(
-              runtime,
-              coordinator,
-              task,
-              app.getVersion(),
-              guard,
-              previous
+        const requestState = requireConnectorRequestTarget(mutation)
+        const workflow = await current.store.readWorkflow(
+          target.taskId,
+          readPegolottiConnectorTaskRequest(runtime, target.taskId)?.origin ?? ''
+        )
+        requireConnectorRequestTarget(mutation)
+        if (
+          workflow?.recovery?.state === 'blocked' &&
+          requestState.task.status !== 'blocked' &&
+          receipt?.status !== 'activated' &&
+          coordinator.connectorMode === 'native'
+        ) {
+          const result = await resumeConnectorWorkflowRecoveryForUser(
+            runtime,
+            profileId,
+            getLogs(),
+            coordinator,
+            target.taskId,
+            () => {
+              requireConnectorRequestTarget(mutation)
+            }
+          )
+          if (result === 'busy' || result === 'unavailable' || result === 'blocked') {
+            throw new Error(
+              'L’agent n’est pas disponible pour cette relance. Vérifie le suivi de la demande.'
             )
           }
-        })
+        } else {
+          await retryPegolottiConnectorRequest({
+            ...mutation,
+            prepare: () =>
+              openPegolottiConnectorPortal(runtime, profileId, getLogs, target.taskId, true),
+            start: async (task, previous, guard) => {
+              await startPegolottiMaintenanceWorker(
+                runtime,
+                coordinator,
+                task,
+                app.getVersion(),
+                guard,
+                previous
+              )
+            }
+          })
+        }
       }
       assertCurrent()
       refreshPegolottiConnectorActivation()

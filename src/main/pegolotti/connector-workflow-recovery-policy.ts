@@ -34,7 +34,8 @@ export function connectorRecoveryNeedsUser(code: string): boolean {
 export function connectorRecoveryDecision(
   record: ConnectorWorkflowRecord,
   evidence: ConnectorRecoveryEvidence,
-  now: number
+  now: number,
+  manual = false
 ): 'resume' | 'wait' | 'waiting-user' | 'blocked' {
   if (evidence.state === 'working') {
     return 'wait'
@@ -52,10 +53,9 @@ export function connectorRecoveryDecision(
   const signature = connectorRecoverySignature(record)
   if (
     (prior?.attempts ?? 0) >= 8 ||
-    (prior?.signatures?.find((entry) => entry.signature === signature)?.attempts ?? 0) >= 3 ||
-    prior?.state === 'blocked'
+    (prior?.signatures?.find((entry) => entry.signature === signature)?.attempts ?? 0) >= 3
   ) {
-    return 'blocked'
+    return manual ? 'resume' : 'blocked'
   }
   if (
     prior &&
@@ -76,20 +76,23 @@ export function connectorRecoverySignature(record: ConnectorWorkflowRecord): str
 export function reserveConnectorRecovery(
   record: ConnectorWorkflowRecord,
   evidence: ConnectorRecoveryEvidence,
-  now: number
+  now: number,
+  manual = false
 ): void {
-  if (connectorRecoveryDecision(record, evidence, now) !== 'resume') {
+  const reset = manual && connectorRecoveryDecision(record, evidence, now) === 'blocked'
+  if (connectorRecoveryDecision(record, evidence, now, manual) !== 'resume') {
     throw new Error('connector-workflow-recovery-not-admitted')
   }
   const signature = connectorRecoverySignature(record)
-  const signatures = [...(record.recovery?.signatures ?? [])].map((entry) => ({ ...entry }))
+  const recovery = reset ? undefined : record.recovery
+  const signatures = [...(recovery?.signatures ?? [])].map((entry) => ({ ...entry }))
   const prior = signatures.find((entry) => entry.signature === signature)
   if (prior) {
     prior.attempts++
   } else {
     signatures.push({ signature, attempts: 1 })
   }
-  const attempts = (record.recovery?.attempts ?? 0) + 1
+  const attempts = (recovery?.attempts ?? 0) + 1
   record.recovery = {
     attempts,
     limit: 8,

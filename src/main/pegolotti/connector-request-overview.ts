@@ -157,6 +157,15 @@ export async function readPegolottiConnectorRequests({
       return [
         {
           ...actions,
+          canRetry:
+            actions.canRetry ||
+            Boolean(
+              workflow?.recovery?.state === 'blocked' &&
+              coordinator.connectorMode === 'native' &&
+              currentTask.status === 'dispatched' &&
+              currentReceipt?.status !== 'activated' &&
+              actions.state !== 'cancelled'
+            ),
           origin: request.origin,
           portal: request.portal,
           supplierId: pegolottiConnectorIdForOrigin(request.origin),
