@@ -6,15 +6,17 @@ import {
 import { isConnectorReadPath } from './connector-portal-route-policy'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { isPrestaShopCategoryPath } from '../../shared/pegolotti-connector-routes'
+import { prestaShopProductPath } from './prestashop-cart-routes'
 
-function matchesProgramPath(path: string, value: string): boolean {
+function matchesProgramPath(path: string, value: string, maximumIdentifierLength: number): boolean {
   const expected = path.split('/')
   const observed = value.split('/')
   return (
     expected.length === observed.length &&
     expected.every((segment, index) =>
       segment.startsWith(':')
-        ? /^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/.test(observed[index] ?? '')
+        ? (observed[index]?.length ?? 0) <= maximumIdentifierLength &&
+          /^[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(observed[index] ?? '')
         : segment === observed[index]
     )
   )
@@ -67,7 +69,14 @@ export function connectorProgramReadUrl(
     manifest.checkout?.state === 'supported' &&
     url.pathname === manifest.checkout.reviewPath &&
     !url.search
-  if (!checkout && !isConnectorReadPath(url.pathname)) {
+  const nativeProduct = Boolean(
+    catalogue &&
+    !url.search &&
+    url.pathname.length <= 240 &&
+    prestaShopProductPath(url.href, manifest.origin) &&
+    isConnectorReadPath(url.pathname.slice(0, url.pathname.lastIndexOf('/') + 1))
+  )
+  if (!checkout && !nativeProduct && !isConnectorReadPath(url.pathname)) {
     return null
   }
   const parameters = [...url.searchParams]
@@ -77,7 +86,7 @@ export function connectorProgramReadUrl(
   const program = manifest.programs?.[role]
   const declared = program?.reads?.some(
     ({ path, queryParameters = {} }) =>
-      matchesProgramPath(path, url.pathname) &&
+      matchesProgramPath(path, url.pathname, nativeProduct ? 240 : 160) &&
       parameters.length === Object.keys(queryParameters).length &&
       parameters.every(
         ([key, value]) =>
@@ -102,7 +111,7 @@ export function connectorProgramReadUrl(
         ((query && parameters[0]?.[0] === query && (parameters[0]?.[1].length ?? 0) <= 240) ||
           (['cart', 'cartChange', 'orderConditions'].includes(role) &&
             url.searchParams.get('action') === 'show'))))
-  if (!base && !declared) {
+  if (!declared && (!base || nativeProduct)) {
     return null
   }
   if (

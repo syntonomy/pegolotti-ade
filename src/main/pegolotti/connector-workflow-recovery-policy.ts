@@ -31,6 +31,24 @@ export function connectorRecoveryNeedsUser(code: string): boolean {
   )
 }
 
+export function connectorRecoveryWaitCode(
+  record: ConnectorWorkflowRecord,
+  evidence: ConnectorRecoveryEvidence & { waitReason?: 'coordinator' }
+): string {
+  const failure = connectorRecoveryFailure(record)
+  const human = [...record.steps, ...record.roles.flatMap((role) => role.steps)].find(
+    (step) => step.state === 'waiting-user'
+  )
+  if (human || connectorRecoveryNeedsUser(failure.code)) {
+    return human?.diagnosticCode ?? failure.code
+  }
+  return evidence.waitReason === 'coordinator'
+    ? 'coordinator-answer-pending'
+    : evidence.state === 'unknown'
+      ? 'worker-authority-unverified'
+      : failure.code
+}
+
 export function connectorRecoveryDecision(
   record: ConnectorWorkflowRecord,
   evidence: ConnectorRecoveryEvidence,

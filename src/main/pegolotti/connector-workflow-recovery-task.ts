@@ -12,7 +12,7 @@ import { mutateConnectorWorkflow, saveConnectorWorkflowDraft } from './connector
 import { connectorWorkflowDigest, connectorWorkflowStep } from './connector-workflow-plan'
 import {
   connectorRecoveryDecision,
-  connectorRecoveryFailure,
+  connectorRecoveryWaitCode,
   connectorRecoveryInstructions,
   connectorRecoverySignature,
   reserveConnectorRecovery
@@ -24,6 +24,7 @@ import type {
   ConnectorWorkflowRecoveryOutcome
 } from './connector-workflow-recovery-contract'
 import { refreshConnectorRecoveryOwner } from './connector-workflow-recovery-handoff'
+import { recordConnectorRecoveryWorking } from './connector-workflow-recovery-status'
 
 export async function recoverConnectorWorkflowTask(
   ports: ConnectorWorkflowRecoveryPorts & {
@@ -109,6 +110,15 @@ export async function recoverConnectorWorkflowTask(
   const previous = await ports.store.readWorkflow(taskId, origin)
   assertWorker()
   if (worker.state === 'working') {
+    if (
+      worker.owner &&
+      (await recordConnectorRecoveryWorking(
+        { store: ports.store, taskId, origin, owner: worker.owner, current: workerCurrent },
+        () => db.awaitsAnswerToLatestQuestion(dispatch.id)
+      ))
+    ) {
+      ports.publish()
+    }
     return 'busy'
   }
   if (!worker.owner || (worker.state === 'settled' && !actions.canRetry)) {
@@ -181,9 +191,7 @@ export async function recoverConnectorWorkflowTask(
       decision,
       decision === 'blocked'
         ? 'recovery-engine-check-required'
-        : worker.state === 'unknown'
-          ? 'worker-authority-unverified'
-          : connectorRecoveryFailure(record).code
+        : connectorRecoveryWaitCode(record, worker)
     )
     return decision
   }

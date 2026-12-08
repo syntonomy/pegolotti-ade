@@ -32154,12 +32154,14 @@
         "portal-user-action-required": "Complete the supplier sign-in in the portal window to resume.",
         "recovery-engine-check-required": "Automatic recovery has reached its limit. The saved work is retained for diagnosis.",
         "worker-authority-unverified": "The current agent must be verified before an automatic recovery can be sent.",
-        "portal-authority-unverified": "The portal session must be verified before recovery."
+        "portal-authority-unverified": "The portal session must be verified before recovery.",
+        "coordinator-answer-pending": "The agent is waiting for its coordinator to continue the correction."
       },
       "recovering": "Automatic recovery",
       "waitingUser": "Your action is required",
       "importFailed": "Import needs attention",
-      "importRunning": "Initial import in progress"
+      "importRunning": "Initial import in progress",
+      "waitingCoordinator": "Waiting for the coordinator"
     }
   },
   "skills": {

@@ -1,6 +1,9 @@
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ConnectorWorkflowSummary } from '../../../../shared/pegolotti-connector-workflow'
-import { connectorWorkflowPhases } from '../../../../shared/pegolotti-connector-workflow'
+import {
+  connectorWorkflowPhases,
+  connectorWorkflowWaitsForCoordinator
+} from '../../../../shared/pegolotti-connector-workflow'
 import {
   ConnectorWorkflowStatus,
   PegolottiConnectorWorkflowStep
@@ -43,6 +46,7 @@ export function PegolottiConnectorWorkflow({
     workflow.steps.filter((step) => step.phase === phase)
   )
   const recovery = workflow.recovery
+  const coordinatorWait = connectorWorkflowWaitsForCoordinator(workflow)
   const pending =
     steps.find((step) => step.state === 'running') ??
     steps.find((step) => step.state === 'needs-fix' || step.state === 'waiting-user') ??
@@ -50,7 +54,10 @@ export function PegolottiConnectorWorkflow({
     steps.find((step) => step.state === 'locked') ??
     steps.at(-1)
   const current =
-    pending && recovery?.state === 'waiting-user' && pending.state !== 'verified'
+    pending &&
+    recovery?.state === 'waiting-user' &&
+    !coordinatorWait &&
+    pending.state !== 'verified'
       ? { ...pending, state: 'waiting-user' as const, diagnosticCode: recovery.code }
       : pending
   const format = (timestamp: number) => {
@@ -110,7 +117,11 @@ export function PegolottiConnectorWorkflow({
       )}
       {recovery && (
         <div className="space-y-1 rounded-md border border-border p-3" role="status">
-          <p className="text-sm font-medium">{copy.recovery[recovery.state]}</p>
+          <p className="text-sm font-medium">
+            {coordinatorWait
+              ? t('pegolotti.connectorWorkflow.waitingCoordinator', 'Waiting for the coordinator')
+              : copy.recovery[recovery.state]}
+          </p>
           <p className="text-xs text-muted-foreground">
             {recovery.limit !== undefined
               ? t(

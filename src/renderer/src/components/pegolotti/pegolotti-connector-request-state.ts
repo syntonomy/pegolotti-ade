@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { PegolottiConnectorRequestOverview } from '../../../../shared/pegolotti-connector-requests'
+import { connectorWorkflowWaitsForCoordinator } from '../../../../shared/pegolotti-connector-workflow'
 
 export function pegolottiConnectorWorkflowPending(
   request: PegolottiConnectorRequestOverview
@@ -32,6 +33,13 @@ export function pegolottiConnectorRequestState(
     cancelled: t('pegolotti.connectorRequests.cancelled', 'Cancelled')
   }
   const failed = request.state === 'failed' || request.state === 'blocked'
+  if (connectorWorkflowWaitsForCoordinator(request.workflow)) {
+    return {
+      label: t('pegolotti.connectorWorkflow.waitingCoordinator', 'Waiting for the coordinator'),
+      variant: 'secondary',
+      needsAttention: false
+    }
+  }
   if (request.workflow?.recovery?.state === 'blocked') {
     return {
       label: t('pegolotti.connectorRequests.blocked', 'Blocked'),

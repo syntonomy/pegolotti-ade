@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import { readConnectorResponse } from './declarative-supplier-response'
 import { declarativeCatalogue } from './declarative-supplier-payloads'
+import { connectorProgramReadUrl } from './connector-program-read-route'
 
 function manifest() {
   return pegolottiDeclarativeSupplierManifestSchema.parse({
@@ -113,4 +114,49 @@ it('does not turn a command endpoint into an index read by declaring it as the n
       declarativeCatalogue
     )
   ).rejects.toThrow('program-route-rejected')
+})
+
+it('reads declared native product details with long SEO names without widening other read scopes', async () => {
+  const path =
+    '/accueil/42-sauce-additif-edition-speciale-pour-la-restauration-collective-en-conditionnement-familial-avec-bouteilles-reutilisables-et-fermeture-hermetique-pour-les-professionnels-de-la-cuisine.html'
+  const definition = manifest()
+  definition.programs!.catalogue!.reads = [{ path: '/:category/:id' }]
+  const read = async (target: string) => {
+    const response = Response.json({
+      products: [{ id: '42', name: 'Sauce', amountCents: 153 }],
+      nextCursor: null
+    })
+    Object.defineProperty(response, 'url', { value: target })
+    return response
+  }
+  await expect(
+    readConnectorResponse(
+      { read, readJson: read },
+      definition,
+      'catalogue',
+      path,
+      declarativeCatalogue
+    )
+  ).resolves.toEqual({
+    products: [{ id: '42', name: 'Sauce', amountCents: 153 }],
+    nextCursor: null
+  })
+  for (const rejected of [
+    `${path}?add=1`,
+    `${path}?page=2`,
+    `${path}#cart`,
+    `https://outside.example.com${path}`,
+    `${path}/remove`,
+    `/checkout/${path.split('/').at(-1)}`,
+    `/accueil/42-${'a'.repeat(240)}.html`
+  ]) {
+    expect(connectorProgramReadUrl(definition, 'catalogue', rejected)).toBeNull()
+  }
+  expect(connectorProgramReadUrl(definition, 'account', path)).toBeNull()
+  definition.programs!.catalogue!.reads = []
+  expect(connectorProgramReadUrl(definition, 'catalogue', path)).toBeNull()
+  definition.programs!.catalogue!.reads = [{ path: '/:category/:id' }]
+  delete definition.prestashopCatalogue
+  expect(connectorProgramReadUrl(definition, 'catalogue', path)).toBeNull()
+  expect(connectorProgramReadUrl(definition, 'catalogue', `/details/${'a'.repeat(161)}`)).toBeNull()
 })

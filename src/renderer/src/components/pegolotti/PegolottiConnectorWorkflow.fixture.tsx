@@ -44,7 +44,7 @@ const workflow: ConnectorWorkflowSummary = {
       implementationHash: 'b'.repeat(64),
       steps: [
         { phase: 'recette-fictive', state: 'verified', blockedBy: [], proofKind: 'native-fixture' },
-        { phase: 'recette-portail', state: 'verified', blockedBy: [], proofKind: 'native-read' }
+        { phase: 'recette-portail', state: 'locked', blockedBy: ['recette-fictive'] }
       ]
     },
     {
@@ -75,6 +75,25 @@ const render = () => (
 )
 export const desktop = defineFixture({ width: 900, render })
 export const narrow = defineFixture({ width: 420, render })
+export const coordinator = defineFixture({
+  width: 900,
+  render: () => (
+    <div className="bg-card p-4 text-card-foreground">
+      <PegolottiConnectorWorkflow
+        workflow={{
+          ...workflow,
+          recovery: {
+            attempts: 1,
+            limit: 8,
+            nextAt: 1796716860000,
+            state: 'waiting-user',
+            code: 'coordinator-answer-pending'
+          }
+        }}
+      />
+    </div>
+  )
+})
 export const legacy = defineFixture({
   width: 420,
   render: () => (

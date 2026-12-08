@@ -109,6 +109,10 @@ export function connectorWorkflowDiagnostic(
     return undefined
   }
   const known: Record<string, string> = {
+    'coordinator-answer-pending': t(
+      'pegolotti.connectorWorkflow.diagnostic.coordinator-answer-pending',
+      'The agent is waiting for its coordinator to continue the correction.'
+    ),
     'cart-restoration-unverified': t(
       'pegolotti.connectorWorkflow.diagnostic.cart-restoration-unverified',
       'The supplier cart may have changed during an interrupted test. Its restoration must be checked before any further cart test.'

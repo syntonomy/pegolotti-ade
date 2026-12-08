@@ -22,6 +22,7 @@ import type { ConnectorRecoveryEvidence } from './connector-workflow-recovery-po
 
 export type ConnectorRecoveryWorker = ConnectorRecoveryEvidence & {
   owner?: ConnectorWorkflowOwner
+  waitReason?: 'coordinator'
   current?: () => boolean
   legacyDraft?: () => Promise<ConnectorLegacyDraft | undefined>
 }
@@ -101,11 +102,13 @@ export async function observeConnectorRecoveryWorker(input: {
   })
   if (
     latestRecord.sleptAt ||
-    db.awaitsAnswerToLatestQuestion(dispatch.id) ||
     latest?.turn.outcome === 'cancellation' ||
     latestRecord.lastTurn?.outcome === 'cancellation'
   ) {
     return { state: 'waiting-user', key, owner, current }
+  }
+  if (db.awaitsAnswerToLatestQuestion(dispatch.id)) {
+    return { state: 'waiting-user', waitReason: 'coordinator', key, owner, current }
   }
   if (work?.working() || work?.owesAnySend()) {
     return { state: 'working', key, owner, current }

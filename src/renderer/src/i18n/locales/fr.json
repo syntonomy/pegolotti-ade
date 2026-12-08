@@ -26974,7 +26974,8 @@
         "portal-user-action-required": "Termine la connexion fournisseur dans la fenêtre du portail pour reprendre.",
         "recovery-engine-check-required": "La reprise automatique a atteint sa limite. Le travail est conservé pour le diagnostic.",
         "worker-authority-unverified": "L’agent actif doit être vérifié avant de pouvoir lui envoyer une reprise automatique.",
-        "portal-authority-unverified": "La session du portail doit être vérifiée avant la reprise."
+        "portal-authority-unverified": "La session du portail doit être vérifiée avant la reprise.",
+        "coordinator-answer-pending": "L’agent attend la réponse de son coordinateur pour poursuivre la correction."
       },
       "proposed": "Proposé",
       "blockedBy": "En attente de : {{phases}}",
@@ -26991,7 +26992,8 @@
       "recovering": "Reprise automatique",
       "waitingUser": "Une action est nécessaire",
       "importFailed": "Import à reprendre",
-      "importRunning": "Premier import en cours"
+      "importRunning": "Premier import en cours",
+      "waitingCoordinator": "En attente du coordinateur"
     }
   },
   "skills": {

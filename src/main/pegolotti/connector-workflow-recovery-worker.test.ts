@@ -106,6 +106,18 @@ it('resumes the same addressable worker after a proven clean process exit, while
         fence: 1
       }
     })
+    db.createQuestion({
+      runId: coordinator.runId,
+      dispatchId: next.dispatch.id,
+      askerHandle: native.identity.handle,
+      question: 'Which native reader should be corrected?'
+    })
+    expect(await observeConnectorRecoveryWorker(input)).toMatchObject({
+      state: 'waiting-user',
+      waitReason: 'coordinator'
+    })
+    db.closeQuestionsForDispatch(next.dispatch.id)
+    expect((await observeConnectorRecoveryWorker(input)).state).toBe('idle')
     for (const change of [
       { reservedSpawnToken: 'pending-reservation' },
       { handoffOperationId: 'pending-handoff' },

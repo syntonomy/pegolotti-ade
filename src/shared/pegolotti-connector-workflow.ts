@@ -142,3 +142,13 @@ export type ConnectorWorkflowSummary = Pick<
   hasDraft: boolean
   recovery?: Omit<NonNullable<ConnectorWorkflowRecord['recovery']>, 'signature' | 'signatures'>
 }
+
+export function connectorWorkflowWaitsForCoordinator(
+  workflow: Pick<ConnectorWorkflowSummary, 'steps' | 'recovery'> | undefined
+): boolean {
+  return Boolean(
+    workflow?.recovery?.state === 'waiting-user' &&
+    workflow.recovery.code === 'coordinator-answer-pending' &&
+    !workflow.steps.some((step) => step.state === 'waiting-user')
+  )
+}
