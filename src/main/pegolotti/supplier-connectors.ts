@@ -64,7 +64,7 @@ export async function verifySupplierConnectorLiveRead(
   manifest: PegolottiConnectorManifest,
   isCurrent: () => boolean
 ): Promise<PegolottiConnectorLiveReadProof> {
-  const deadline = Date.now() + 90_000
+  const deadline = Date.now() + 180_000
   const assertCurrent = () => {
     if (Date.now() >= deadline) {
       throw new SupplierPortalContractError(

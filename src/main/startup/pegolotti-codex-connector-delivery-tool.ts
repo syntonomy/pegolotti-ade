@@ -17,6 +17,7 @@ import {
   CONNECTOR_PROGRAM_ROLE_EXAMPLES
 } from '../pegolotti/connector-program-authoring'
 import { connectorProgramOutputSchemas } from '../pegolotti/connector-program-recipe'
+import { connectorPrestaShopAuthoringExample } from '../pegolotti/connector-prestashop-authoring-example'
 import {
   PEGOLOTTI_CONNECTOR_ADAPTER_RECIPE,
   PEGOLOTTI_CONNECTOR_CHECKOUT_RECIPE,
@@ -153,6 +154,7 @@ export function pegolottiCodexConnectorContractTool(
           }
         }
         const seed = connectorAuthoringSeed(scope.profileId)
+        const nativeExample = await connectorPrestaShopAuthoringExample()
         return {
           success: true,
           text: JSON.stringify({
@@ -168,9 +170,15 @@ export function pegolottiCodexConnectorContractTool(
               JSON.parse(seed['connector-json.example.json']!),
               JSON.parse(seed['connector-odoo.example.json']!),
               JSON.parse(seed['connector-prestashop-readonly.example.json']!),
-              CONNECTOR_PROGRAM_AUTHORING_EXAMPLE
+              CONNECTOR_PROGRAM_AUTHORING_EXAMPLE,
+              nativeExample.manifest
             ],
             programTestExample: CONNECTOR_PROGRAM_TEST_EXAMPLE,
+            programTestExamples: [
+              CONNECTOR_PROGRAM_TEST_EXAMPLE,
+              nativeExample.orderConditionsTest
+            ],
+            nativeCartRecipe: nativeExample.nativeCartRecipe,
             programRoleExamples: CONNECTOR_PROGRAM_ROLE_EXAMPLES,
             programOutputs: Object.fromEntries(
               Object.entries(connectorProgramOutputSchemas).map(([role, schema]) => [
