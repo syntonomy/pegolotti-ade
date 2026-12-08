@@ -35,10 +35,8 @@ import {
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
 import { connectorLiveCartProbeFailureReport } from './connector-live-cart-probe-failure'
 import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
-
 type Request = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
 type Store = AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
-
 export type ConnectorAuthoringInput = {
   blob: string
   profileId: string
@@ -162,7 +160,11 @@ export async function runConnectorAuthoringValidation(input: ConnectorAuthoringI
       }
     }
   }
-  if (input.mode === 'delivery' && manifest.routes.cart && !saved.cart?.restored) {
+  if (
+    (input.mode === 'delivery' || (phase === 'portail' && !input.liveCart)) &&
+    manifest.routes.cart &&
+    !saved.cart?.restored
+  ) {
     return {
       success: false as const,
       report: {
