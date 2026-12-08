@@ -21,8 +21,7 @@ import {
   readSupplierPromotionRunReceipt,
   writeSupplierPromotionRunReceipt
 } from './supplier-promotion-run-receipts'
-
-const maxOffers = 1_000
+import { SUPPLIER_PROMOTION_PRODUCT_LIMIT } from './supplier-promotion-catalogue'
 
 export function initializeSupplierPromotionSchema(db: Database): void {
   db.exec(`
@@ -83,6 +82,18 @@ export class SupplierPromotionStorage {
 
   latest(supplierId: PegolottiLiveSupplierId): PegolottiPromotionDailyCheck | null {
     return this.withDatabase((db) => readLatestCheck(db, supplierId))
+  }
+
+  invalidate(supplierId: PegolottiLiveSupplierId): void {
+    this.withDatabase((db) =>
+      db
+        .prepare(`
+          UPDATE supplierPromotionChecks SET runId = NULL, status = NULL,
+            checkedAt = NULL, coverage = NULL, count = NULL
+          WHERE supplierId = ?
+        `)
+        .run(supplierId)
+    )
   }
 
   receipt(supplierId: PegolottiLiveSupplierId, runId: string): PegolottiPromotionRunReceipt | null {
@@ -168,11 +179,14 @@ export class SupplierPromotionStorage {
           INSERT INTO supplierPromotionProducts (supplierId, id, label, keywords, document)
           VALUES (?, ?, ?, ?, ?)
         `)
-        for (const { id, label, keywords, document } of snapshot.slice(0, maxOffers)) {
+        for (const { id, label, keywords, document } of snapshot.slice(
+          0,
+          SUPPLIER_PROMOTION_PRODUCT_LIMIT
+        )) {
           insert.run(supplierId, id, label, keywords, document)
         }
-        const coverage = rows.size > maxOffers ? 'partial' : result.coverage
-        const count = Math.min(maxOffers, rows.size)
+        const coverage = rows.size > SUPPLIER_PROMOTION_PRODUCT_LIMIT ? 'partial' : result.coverage
+        const count = Math.min(SUPPLIER_PROMOTION_PRODUCT_LIMIT, rows.size)
         writeSupplierPromotionRunReceipt(db, supplierId, runId, {
           status: 'done',
           checkedAt,

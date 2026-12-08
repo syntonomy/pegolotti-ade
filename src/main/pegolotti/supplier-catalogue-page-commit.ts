@@ -8,6 +8,7 @@ import { normalizeCatalogueIdentity } from './supplier-catalogue-identity'
 import { supplierCatalogueSourceUrl } from './supplier-catalogue-source-status'
 import { commitCatalogueImportProgress } from './supplier-catalogue-state'
 import { supplierStockWriter } from './supplier-stock-history'
+import { readPegolottiCatalogueProduct } from './product-measurements'
 
 const maxProductBytes = 64 * 1024
 function listingUrl(value: string | null | undefined): string | null | undefined {
@@ -22,7 +23,8 @@ function searchable(product: PegolottiCatalogueProduct): string {
       product.brand,
       product.category,
       product.variant,
-      product.packaging
+      product.packaging,
+      product.format
     ]
       .filter(Boolean)
       .join(' ')
@@ -49,14 +51,16 @@ export function commitSupplierCataloguePage(
     const saveStock = supplierStockWriter(db, supplierId, accountKey)
     let rejectedProducts = false
     for (const item of page.products) {
-      const product: PegolottiCatalogueProduct = {
-        ...item,
-        supplierId,
-        observedAt: now,
-        identity: normalizeCatalogueIdentity(item.identity),
-        sourceUrl: listingUrl(item.sourceUrl),
-        imageUrl: listingUrl(item.imageUrl)
-      }
+      const product: PegolottiCatalogueProduct = readPegolottiCatalogueProduct(
+        JSON.stringify({
+          ...item,
+          supplierId,
+          observedAt: now,
+          identity: normalizeCatalogueIdentity(item.identity),
+          sourceUrl: listingUrl(item.sourceUrl),
+          imageUrl: listingUrl(item.imageUrl)
+        })
+      )
       const document = JSON.stringify(product)
       if (
         !product.id ||

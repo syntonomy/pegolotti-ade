@@ -50,6 +50,9 @@ export async function projectCatalogueCart(
         return product
           ? {
               ...line,
+              packaging: line.packaging ?? product.packaging,
+              format: line.format ?? product.format,
+              unit: line.unit ?? product.unit,
               minQuantity: line.minQuantity ?? product.minQuantity,
               quantityStep: line.quantityStep ?? product.quantityStep
             }

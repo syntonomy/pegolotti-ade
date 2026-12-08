@@ -6,13 +6,15 @@ import { closeTestStores, createStore, testState } from '../persistence/persiste
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { connectorTaskId, checkoutConnectorProtocol } from './connector-request-selection'
+import { connectorRepairTaskId } from './connector-repair-task'
+import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import type { ConnectorWorkflowRecoveryPorts } from './connector-workflow-recovery-contract'
 import {
   readConnectorWorkflowRecord,
   saveConnectorWorkflowRecord
 } from './connector-workflow-store'
 const origin = 'https://grossiste.example.com'
-export async function recoveryFixture() {
+export async function recoveryFixture(repair = false) {
   const directory = await mkdtemp(join(tmpdir(), 'pegolotti-workflow-recovery-'))
   testState.dir = directory
   const db = new OrchestrationDb(':memory:')
@@ -27,10 +29,14 @@ export async function recoveryFixture() {
     coordinatorOrcaSessionId: sessionId
   })
   const marker = `Connecteur Pegolotti ADE ${origin}`
+  const supplierId = pegolottiConnectorIdForOrigin(origin)
+  const incidentId = '729d11f2-4c65-400c-b018-c92fd4c74228'
   const task = db.createTask({
-    id: connectorTaskId(marker, run.id, checkoutConnectorProtocol),
+    id: repair
+      ? connectorRepairTaskId(run.id, supplierId, incidentId)
+      : connectorTaskId(marker, run.id, checkoutConnectorProtocol),
     runId: run.id,
-    spec: `${marker}\nFournisseur demandé Grossiste`
+    spec: `${marker}\nFournisseur demandé Grossiste${repair ? `\nRéparation du connecteur ${supplierId} ${incidentId} ctx_222222222222\nOpération catalogue` : ''}`
   })
   const coordinator = {
     sessionId,

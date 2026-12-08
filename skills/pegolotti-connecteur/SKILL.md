@@ -42,6 +42,13 @@ Charge le détail de la première étape non vérifiée avec
 | `recette-portail` | `pegolotti-connecteur-recette-portail` | Lectures authentifiées et sonde panier réversible validées    |
 | `activer`         | `pegolotti-connecteur-activer`         | Livraison admise, puis activation et import natifs distingués |
 
+Pour les données commerciales, charge
+`consulter_contrat_connecteur({mission:"commerce"})` : modes de prix, base facturée,
+format, conditionnement et mesures doivent être conservés lorsqu’ils sont publiés.
+Charge `consulter_contrat_connecteur({mission:"promotions"})` pour examiner leurs
+sources, leur pagination et leur reçu natif, notamment si leur couverture reste
+partielle. Ces missions complètent la checklist sans créer de nouvelles phases.
+
 Pour examiner les quantités, charge la mission opérationnelle avec
 `consulter_contrat_connecteur({mission:"quantites"})`. Elle détaille les sources à
 lire et les essais : sans règle spéciale détectée après cet examen, poursuis en
@@ -72,5 +79,9 @@ résultat natif. Une activation ou un import en cours garde sa place dans le pla
 ne termine pas la mission au seul reçu de livraison. Actualise le même plan et rends
 le bilan final après confirmation native de l’activation et de l’import, avec les
 comptes réellement reçus. Un échec garde sa cause et les gardes de reprise natives.
+Un résultat encore partiel malgré des données accessibles demande de poursuivre
+l’examen du lecteur concerné ; nomme la cause et corrige-la plutôt que terminer
+avec cette seule réserve. Les limites réellement imposées par le fournisseur
+restent explicites.
 Aucune commande finale, aucun paiement ni aucune publication Store ne fait partie
 de cette mission.

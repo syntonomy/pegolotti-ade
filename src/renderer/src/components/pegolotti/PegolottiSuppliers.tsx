@@ -155,7 +155,10 @@ export function PegolottiSuppliers({
   initialRequest?: string
   initialQuery?: string
   initialFilter?: PegolottiSupplierFilter
-  renderDetails: (supplier: PegolottiSupplier) => ReactNode
+  renderDetails: (
+    supplier: PegolottiSupplier,
+    request?: PegolottiConnectorRequestOverview
+  ) => ReactNode
   renderRequestDetails?: (
     request: PegolottiConnectorRequestOverview,
     onActionStart: () => void
@@ -344,7 +347,7 @@ export function PegolottiSuppliers({
                     })}
                   {entry.kind === 'supplier' &&
                     !(entry.request?.activationPending && entry.supplier.connectorArchived) &&
-                    renderDetails(entry.supplier)}
+                    renderDetails(entry.supplier, entry.request)}
                 </div>
               )}
             </TabsContent>

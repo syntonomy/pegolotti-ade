@@ -72,6 +72,8 @@ export class PegolottiLogStore {
   }
 
   readonly incidentIds: Remote['incidentIds'] = (...args) => this.remote.incidentIds(...args)
+  readonly recordConnectorReview: Remote['recordConnectorReview'] = (...args) =>
+    this.remote.recordConnectorReview(...args)
   readonly get: Remote['get'] = (...args) => this.remote.get(...args)
   readonly maintenance: Remote['maintenance'] = (...args) => this.remote.maintenance(...args)
   readonly automaticIncidents: Remote['automaticIncidents'] = (...args) =>

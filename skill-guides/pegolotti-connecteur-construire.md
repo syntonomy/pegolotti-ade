@@ -43,6 +43,12 @@ Déclare dans `reads` les dépendances supplémentaires, y compris les XHR/fetch
 lecture requis par `broker.render`. Une route doit avoir été observée et rester dans
 le périmètre du contrat.
 
+Applique les missions `commerce` et `promotions` au lecteur : enrichis chaque fiche
+lorsque ses données utiles ne sont pas dans les listes. Ne limite pas la sortie au
+nom et au prix principal si d’autres tarifs, formats, conditionnements ou unités
+sont publiés. Les champs du schéma courant doivent traverser la recette et
+l’import ; les placer dans une propriété non admise ne les conserve pas.
+
 Ajoute une fixture négative (`expectedFailure:true`) où le conteneur produit manque : sans marqueur de
 catégorie vide vérifié, le lecteur doit refuser ce format plutôt que retourner une
 liste vide. Une page de connexion ou un format inconnu ne prouve pas une absence de

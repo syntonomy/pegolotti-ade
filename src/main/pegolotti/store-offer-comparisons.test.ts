@@ -126,6 +126,30 @@ it('withholds a unit price for a changed or ambiguous pack', () => {
   ])
 })
 
+it('does not normalize a conflicted measurement even when the previous approved label is unchanged', () => {
+  const conflicted: PegolottiCatalogueProduct = {
+    ...current,
+    measurements: [
+      {
+        key: 'netWeight',
+        unit: 'g',
+        value: null,
+        status: 'conflict',
+        sources: [
+          { name: 'Poids net', value: '2 kg' },
+          { name: 'Poids net produit', value: '3 kg' }
+        ]
+      }
+    ]
+  }
+  const comparison = readStoreOfferComparison(
+    { product, offers: [{ ...link, offer: conflicted, offerWhenLinked: conflicted }] },
+    [{ ...terms, product: conflicted }],
+    '2026-11-19'
+  )
+  expect(comparison.rows[0]).toMatchObject({ unitPrice: null, packQuantity: null })
+})
+
 it('can prepare a proven Bullay’s pack while the delivery date remains unknown', () => {
   const item = { ...current, supplierId: 'bullays' as const }
   const store = { ...product, id: '2a8a3567-7f47-43d8-a950-a61b351e2071' }

@@ -93,16 +93,14 @@ export function pegolottiCodexConnectorDeliveryTool(
           ]),
           current,
           mode: 'delivery',
-          workflow: scope.request.repair
-            ? undefined
-            : {
-                store,
-                owner: {
-                  dispatchId: scope.dispatchId,
-                  sessionId: scope.workerSessionId,
-                  fence: origin.fence
-                }
-              }
+          workflow: {
+            store,
+            owner: {
+              dispatchId: scope.dispatchId,
+              sessionId: scope.workerSessionId,
+              fence: origin.fence
+            }
+          }
         })
         if (!validated.success) {
           return { success: false, text: JSON.stringify(validated.report) }

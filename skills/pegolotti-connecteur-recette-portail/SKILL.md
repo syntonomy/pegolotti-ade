@@ -38,6 +38,11 @@ chargement natif. Une liste sans promotions n’en prouve l’absence que pour l
 couverture effectivement consultée. Compare les capacités observées et celles du
 manifeste sans dégrader les premières pour terminer.
 
+Relis des fiches représentatives avec les missions `commerce` et `promotions`.
+Compare les données importées à leurs sources : tarifs par mode, unité facturée,
+format, conditionnement et marqueurs promotionnels. Un prix publié perdu par le
+lecteur se corrige ; il ne devient pas un champ facultatif absent du fournisseur.
+
 Pour le panier, contrôle le reçu des opérations, les conditions découvertes et
 `restored:true`. Les seuils de quantité atteignables avec une portée vérifiée sont
 essayés par la sonde native, y compris l’état où l’avertissement disparaît. Un seuil

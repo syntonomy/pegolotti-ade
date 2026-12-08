@@ -20,7 +20,7 @@ export function latestConnectorWorkflowRequests(
         .slice(-500)
         .flatMap((task) => {
           const request = readPegolottiConnectorTaskRequest(runtime, task.id)
-          return request && !request.repair && request.runId === coordinator.runId
+          return request && !request.repair?.diagnosis && request.runId === coordinator.runId
             ? [{ coordinator, task, request }]
             : []
         })

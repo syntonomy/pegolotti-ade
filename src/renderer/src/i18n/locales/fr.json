@@ -25685,7 +25685,6 @@
       "c6083d63534e": "Autorise les alternatives dans le besoin pour inclure cette référence.",
       "869850b5cc13": "À vérifier",
       "5cf178302bdc": "Date non renseignée",
-      "e35b4abe384e": "Inconnu",
       "7130875baa81": "par unité vendue",
       "8623e5f5a34a": "Utiliser cette référence",
       "cf68655d77ef": "Fiche catalogue",
@@ -26427,7 +26426,8 @@
       "6750eafbb40f_other": "{{count}} offres observées",
       "6750eafbb40f_many": "{{count}} offres observées",
       "631790ad10ab": "Première observation le",
-      "cd5d3d406a22": "Première observation le "
+      "cd5d3d406a22": "Première observation le ",
+      "currentSelectionVerified": "Sélection actuelle du portail vérifiée"
     },
     "menu": {
       "444e9709be31": "pages",
@@ -26816,7 +26816,14 @@
       "b8e69fa4f664": "Articles",
       "b13934e55c47_one": "{{count}} article",
       "b13934e55c47_other": "{{count}} articles",
-      "b13934e55c47_many": "{{count}} articles"
+      "b13934e55c47_many": "{{count}} articles",
+      "priceNotPublished": "Prix non publié",
+      "format": "Format",
+      "priceUnit": {
+        "pack": "colis",
+        "unit": "unité"
+      },
+      "vatRate": "TVA"
     },
     "maintenance": {
       "dc20661b5672": "Installer la version signée",
@@ -27010,6 +27017,26 @@
       "importFailed": "Import à reprendre",
       "importRunning": "Premier import en cours",
       "waitingCoordinator": "En attente du coordinateur"
+    },
+    "connectorReview": {
+      "trigger": "Vérifier et compléter",
+      "title": "Vérifier le connecteur de {{name}}",
+      "description": "L’agent examine les points signalés, adapte les lecteurs et teste le résultat avant d’activer la correction.",
+      "reason": "Informations manquantes ou points à vérifier",
+      "placeholder": "Par exemple : tarifs livraison/retrait, conditionnement, références absentes…",
+      "failed": "La demande n’a pas pu être enregistrée. Réessaie.",
+      "configuration": "Vérifie la configuration IA dans Connexions avant de lancer l’agent.",
+      "start": "Lancer la vérification"
+    },
+    "catalogueQuality": {
+      "badge": "Informations incohérentes",
+      "packQuantity": "Quantités de conditionnement incohérentes",
+      "unitPrice": "Prix unitaire incohérent",
+      "title": "Informations fournisseur à vérifier",
+      "preserved": "Les valeurs publiées par le fournisseur sont conservées. Vérifie le conditionnement ou le tarif avant de commander.",
+      "count": "Références concernées : {{count}}",
+      "view": "Voir les références à vérifier",
+      "calculation": "Calcul de contrôle"
     }
   },
   "skills": {

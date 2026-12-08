@@ -45,6 +45,11 @@ commandes détaillées et de factures effectivement connus. Des compteurs seuls 
 un catalogue terminé ne prouvent pas la fin des autres collectes. Un état absent
 ou partiel reste explicite, sans nombre extrapolé depuis les fixtures.
 
+Vérifie aussi le reçu courant des promotions avec la mission `promotions` et les
+champs commerciaux avec la mission `commerce`. Une portée partielle dont la cause
+peut encore être corrigée garde une action dans le plan ; elle ne termine pas la
+mission par une simple réserve. Préserve les données existantes pendant la reprise.
+
 Actualise le même plan avec `update_plan` ou `mettre_a_jour_plan_connecteur` après
 ces résultats natifs. Termine les étapes d’activation
 et d’import seulement lorsque leurs preuves sont confirmées, puis rends le bilan

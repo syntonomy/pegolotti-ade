@@ -45,9 +45,7 @@ export function pegolottiCodexConnectorPortalTool(
       return
     }
     if (initial.request.repair && !initial.request.repair.diagnosis) {
-      return initial.request.status === 'dispatched'
-        ? createConnectorRepairPortalTool(runtime, getLogs, origin)
-        : undefined
+      return createConnectorRepairPortalTool(runtime, getLogs, origin)
     }
     let cached:
       | {

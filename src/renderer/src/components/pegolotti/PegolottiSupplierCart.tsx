@@ -28,6 +28,9 @@ function SupplierCartLine({
   onChange: (quantity: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const packaging = [...new Set([line.format, line.packaging, line.unit, line.variant])]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <li className="space-y-2.5 px-3 py-3">
       <div className="flex items-start gap-2.5">
@@ -37,8 +40,8 @@ function SupplierCartLine({
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-snug font-medium wrap-anywhere">{line.name}</p>
           <PegolottiQuantityRules minQuantity={line.minQuantity} quantityStep={line.quantityStep} />
-          {line.variant && (
-            <p className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">{line.variant}</p>
+          {packaging && (
+            <p className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">{packaging}</p>
           )}
         </div>
         {line.amountCents != null && (
@@ -108,12 +111,21 @@ export function PegolottiSupplierCart({
     <aside aria-labelledby={headingId} className={cn('flex min-h-0 min-w-0 flex-col', className)}>
       <Card size="sm" className="min-h-0 gap-0 overflow-hidden border-border py-0">
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2.5">
-          <h2 id={headingId} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-            <ShoppingBasket aria-hidden="true" className="size-4 shrink-0" />
-            <span className="wrap-anywhere">
-              {t('pegolotti.suppliers.b0a62de0adca', 'Cart ·')} {supplierName}
-            </span>
-          </h2>
+          <div className="min-w-0 space-y-0.5">
+            <h2 id={headingId} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+              <ShoppingBasket aria-hidden="true" className="size-4 shrink-0" />
+              <span className="wrap-anywhere">
+                {t('pegolotti.suppliers.b0a62de0adca', 'Cart ·')} {supplierName}
+              </span>
+            </h2>
+            {cart?.fulfillment && (
+              <p className="text-xs text-muted-foreground">
+                {cart.fulfillment === 'delivery'
+                  ? t('pegolotti.catalogue.1fbb01d4b2a4', 'Delivery')
+                  : t('pegolotti.catalogue.423d6a94396a', 'Withdrawal')}
+              </p>
+            )}
+          </div>
           <Button
             type="button"
             variant="ghost"
@@ -168,7 +180,11 @@ export function PegolottiSupplierCart({
         {cart?.totalCents != null && (
           <dl className="flex shrink-0 flex-wrap items-baseline justify-between gap-2 border-t border-border px-3 py-2.5 text-sm">
             <dt>{t('pegolotti.suppliers.ff3a266afeb5', 'Supplier total')}</dt>
-            <dd className="font-semibold tabular-nums">{formatPegolottiAmount(cart.totalCents)}</dd>
+            <dd className="font-semibold tabular-nums">
+              {[formatPegolottiAmount(cart.totalCents), cart.totalTaxBasis]
+                .filter(Boolean)
+                .join(' ')}
+            </dd>
           </dl>
         )}
         {cart && cart.lines.length > 0 && (

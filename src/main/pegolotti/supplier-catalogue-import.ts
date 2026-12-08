@@ -6,6 +6,8 @@ import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { SupplierPaginationError, supplierFailureLog } from './supplier-failure-log'
 import { waitForSupplierCataloguePage } from './supplier-catalogue-cadence'
+import { createSupplierPromotionCatalogue } from './supplier-promotion-catalogue'
+import type { SupplierPromotions } from './supplier-promotions'
 
 const maxCataloguePages = 20_000
 
@@ -19,6 +21,8 @@ export async function scanSupplierCatalogue({
   products,
   account,
   state,
+  promotions,
+  isCurrent,
   onChange,
   report
 }: {
@@ -31,10 +35,17 @@ export async function scanSupplierCatalogue({
   products: SupplierCatalogueProducts
   account: (supplier: SupplierAdapter) => Promise<string>
   state: (supplierId: PegolottiLiveSupplierId) => Promise<PegolottiCatalogueState>
+  promotions?: Pick<SupplierPromotions['observations'], 'record'>
+  isCurrent?: () => boolean
   onChange?: (supplierId: PegolottiLiveSupplierId) => void
   report?: PegolottiLogReporter
 }): Promise<void> {
   const { scanId } = checkpoint
+  const sourceVersion = supplier.catalogueSourceVersion
+  const promotionObservations =
+    promotions && checkpoint.cursor === null && supplier.cataloguePromotionCoverage
+      ? createSupplierPromotionCatalogue(supplier.cataloguePromotionCoverage)
+      : undefined
   let cursor = checkpoint.cursor
   const visited = new Set<string>()
   const cursorHash = (value: string) => createHash('sha256').update(value).digest('base64url')
@@ -53,6 +64,7 @@ export async function scanSupplierCatalogue({
         throw new SupplierPaginationError('Le portail répète la même page du catalogue.')
       }
       await products.commitPage(supplierId, scanId, page, key, supplier.catalogueStockPublished)
+      promotionObservations?.observe(page)
       if (page.missingProducts) {
         report?.({
           code: 'product-unavailable',
@@ -66,6 +78,20 @@ export async function scanSupplierCatalogue({
       cursor = page.nextCursor
       if (cursor === null) {
         const result = await state(supplierId)
+        if (
+          promotionObservations &&
+          promotions &&
+          result.status === 'complete' &&
+          result.runId === scanId &&
+          supplier.catalogueSourceVersion === sourceVersion &&
+          (isCurrent?.() ?? true) &&
+          (await account(supplier)) === key
+        ) {
+          signal.throwIfAborted()
+          if (supplier.catalogueSourceVersion === sourceVersion && (isCurrent?.() ?? true)) {
+            await promotions.record(supplierId, scanId, promotionObservations.result(true))
+          }
+        }
         if (result.status === 'partial') {
           report?.({
             code:

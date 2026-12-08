@@ -26,6 +26,10 @@ remplace pas un cas positif de ce rôle.
 Couvre les différences qui changent le résultat : pagination et catégories,
 variantes, champs absents, prix et base fiscale, minimum/pas non unitaires,
 commandes avec détails et factures indisponibles lorsque ce cas a été observé.
+Les missions `commerce` et `promotions` précisent les cas à couvrir pour les
+tarifs par mode, leurs unités, les conditionnements et les marqueurs promotionnels.
+Vérifie leurs valeurs attendues dans les sorties, y compris les contradictions
+sourcées ; un test qui ne conserve que le prix principal ne couvre pas ces champs.
 Pour les conditions de commande, distingue règle globale et règle par catégorie ;
 teste sous le seuil, au seuil et la disparition complète de l’avertissement. Un
 message négatif dont seul le compteur change ne reproduit pas sa disparition.

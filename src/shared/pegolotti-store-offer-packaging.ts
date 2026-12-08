@@ -15,6 +15,7 @@ export function isSameStoreOfferPackaging(
 ): boolean {
   return (
     (offer.packaging ?? null) === (previous.packaging ?? null) &&
+    (offer.format ?? null) === (previous.format ?? null) &&
     (offer.unit ?? null) === (previous.unit ?? null) &&
     (offer.variant ?? null) === (previous.variant ?? null) &&
     packMeasurementSignature(offer) === packMeasurementSignature(previous)
@@ -31,6 +32,8 @@ export function confirmedStorePackQuantity(
     product &&
     product.supplierId === link.supplierId &&
     product.id === link.supplierProductId &&
+    !product.measurements?.some(({ status }) => status === 'conflict') &&
+    !product.qualityIssues?.some(({ code }) => code === 'pack-quantity-conflict') &&
     !link.packagingChanged &&
     isSameStoreOfferPackaging(product, link.offerWhenLinked) &&
     (product.minQuantity ?? 1) === 1 &&

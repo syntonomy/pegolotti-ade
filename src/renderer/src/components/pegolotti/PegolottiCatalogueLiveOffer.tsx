@@ -9,7 +9,8 @@ import type {
   PegolottiCatalogueLiveOffer as LiveOffer,
   PegolottiCatalogueLiveOfferRequest
 } from '../../../../shared/pegolotti-catalogue-live-offer'
-import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
+import { formatPegolottiDate } from './pegolotti-format'
+import { PegolottiCataloguePrices } from './PegolottiCataloguePrices'
 import {
   PegolottiOfferAvailability,
   PegolottiSupplierStockDetails
@@ -35,10 +36,6 @@ function LiveOfferFacts({
   stockInProduct: boolean
 }) {
   const t = useTranslate()
-  const price =
-    offer.amountCents === null
-      ? 'Prix indisponible'
-      : `${formatPegolottiAmount(offer.amountCents)} ${offer.taxBasis ?? '· Base fiscale inconnue'}`
   const stock = offer.metroPurchaseModeUnconfirmed
     ? 'Mode de retrait ou de livraison METRO à confirmer'
     : offer.stockPacks === null
@@ -46,18 +43,19 @@ function LiveOfferFacts({
       : `${offer.stockPacks.toLocaleString('fr-FR')} colis disponibles`
   return (
     <div className="space-y-1 border-l-2 border-border pl-3" role="status">
-      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-        <span className="tabular-nums">{price}</span>
+      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+        <PegolottiCataloguePrices product={offer} />
         {!stockInProduct && (
           <PegolottiOfferAvailability
             availability={offer.availability}
             stockEvidence={offer.stockEvidence}
           />
         )}
-      </p>
+      </div>
       {!stockInProduct && <PegolottiSupplierStockDetails stockEvidence={offer.stockEvidence} />}
       <p className="text-xs text-muted-foreground">
         {stock}
+        {offer.format && ` · ${offer.format}`}
         {offer.packaging && ` · ${offer.packaging}`}
       </p>
       {(offer.fulfillment || offer.deliveryOn) && (

@@ -27,6 +27,7 @@ import {
   supplierStockWriter
 } from './supplier-stock-history'
 import { supplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
+import { readPegolottiCatalogueProduct } from './product-measurements'
 
 export { initializeSupplierCatalogueProducts } from './supplier-catalogue-state'
 
@@ -46,6 +47,18 @@ export class SupplierCatalogueProducts {
 
   sourceStatus(supplierId: PegolottiLiveSupplierId, accountKey: string) {
     return supplierCatalogueSourceStatus(this.withDatabase, supplierId, accountKey)
+  }
+
+  invalidate(supplierId: PegolottiLiveSupplierId): void {
+    this.facets.delete(supplierId)
+    this.withDatabase((db) =>
+      db
+        .prepare(`UPDATE supplierCatalogueImports SET status='idle', cursor=NULL,
+        incomplete=0, error=NULL, partialReason=NULL, failureReason=NULL, retryAt=NULL,
+        stockChecked=0, progressUnit=NULL, missingCount=NULL, batches=0, inspectedCount=0,
+        expectedCount=NULL, updatedAt=? WHERE supplierId=?`)
+        .run(timestamp(), supplierId)
+    )
   }
 
   checkSource(supplierId: PegolottiLiveSupplierId, accountKey: string, value: string) {
@@ -71,7 +84,16 @@ export class SupplierCatalogueProducts {
         .get(supplierId)
       return {
         ...readCatalogueImportProgress(db, supplierId, sourceVersion),
-        count: Number(count?.total ?? 0)
+        count: Number(count?.total ?? 0),
+        qualityWarningCount: Number(
+          db
+            .prepare(`SELECT count(*) AS total
+          FROM supplierCatalogueProducts AS product
+          JOIN supplierCatalogueImports AS imported ON imported.supplierId=product.supplierId
+          WHERE product.supplierId=? AND product.scanId=imported.scanId
+          AND json_array_length(json_extract(product.document, '$.qualityIssues')) > 0`)
+            .get(supplierId)?.total ?? 0
+        )
       }
     })
   }
@@ -167,22 +189,28 @@ export class SupplierCatalogueProducts {
     ) {
       return observed
     }
-    const fresh: PegolottiCatalogueProduct = {
-      ...previous,
-      amountCents: observed.amountCents,
-      taxBasis: observed.taxBasis,
-      availability: observed.availability,
-      stockEvidence: observed.stockEvidence,
-      minQuantity: observed.minQuantity ?? previous.minQuantity,
-      quantityStep: observed.quantityStep ?? previous.quantityStep,
-      observedAt: observed.observedAt
-    }
+    const fresh = readPegolottiCatalogueProduct(
+      JSON.stringify({
+        ...previous,
+        amountCents: observed.amountCents,
+        taxBasis: observed.taxBasis,
+        vatRate: observed.vatRate,
+        priceBasis: observed.priceBasis,
+        fulfillment: observed.fulfillment,
+        prices: observed.prices,
+        availability: observed.availability,
+        stockEvidence: observed.stockEvidence,
+        minQuantity: observed.minQuantity ?? previous.minQuantity,
+        quantityStep: observed.quantityStep ?? previous.quantityStep,
+        observedAt: observed.observedAt
+      })
+    )
     return this.withDatabase((db) =>
       db
         .prepare(`UPDATE supplierCatalogueProducts SET document=?
         WHERE supplierId=? AND id=? AND json_extract(document, '$.observedAt')=? RETURNING id`)
         .get(JSON.stringify(fresh), previous.supplierId, previous.id, previous.observedAt)
-        ? observed
+        ? readPegolottiCatalogueProduct(JSON.stringify(observed))
         : null
     )
   }

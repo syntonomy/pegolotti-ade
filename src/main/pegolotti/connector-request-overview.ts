@@ -68,7 +68,7 @@ export async function readPegolottiConnectorRequests({
     .flatMap((coordinator) =>
       db.listTasks({ runId: coordinator.runId }).flatMap((task) => {
         const request = readPegolottiConnectorTaskRequest(runtime, task.id)
-        return request && !request.repair && request.runId === coordinator.runId
+        return request && !request.repair?.diagnosis && request.runId === coordinator.runId
           ? [{ task, coordinator }]
           : []
       })
@@ -94,7 +94,12 @@ export async function readPegolottiConnectorRequests({
       assertCurrent()
       const currentTask = db.getTask(task.id, coordinator.runId)
       const request = readPegolottiConnectorTaskRequest(runtime, task.id)
-      if (!currentTask || !request || request.repair || request.runId !== coordinator.runId) {
+      if (
+        !currentTask ||
+        !request ||
+        request.repair?.diagnosis ||
+        request.runId !== coordinator.runId
+      ) {
         return []
       }
       const latest = db.getDispatchContext(task.id)
@@ -170,6 +175,7 @@ export async function readPegolottiConnectorRequests({
           origin: request.origin,
           portal: request.portal,
           supplierId: pegolottiConnectorIdForOrigin(request.origin),
+          ...(request.repair && { repair: true as const }),
           target: {
             profileId,
             runId: request.runId,

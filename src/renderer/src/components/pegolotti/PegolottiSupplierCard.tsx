@@ -8,7 +8,11 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { isPegolottiLiveSupplierId, type PegolottiSupplier } from '../../../../shared/pegolotti'
+import {
+  isPegolottiConnectorId,
+  isPegolottiLiveSupplierId,
+  type PegolottiSupplier
+} from '../../../../shared/pegolotti'
 import type { PegolottiSupplierOverviewRecords } from '../../../../shared/pegolotti-supplier-records'
 import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
@@ -16,6 +20,8 @@ import { PegolottiChatButton } from './PegolottiChatButton'
 import { PegolottiSupplierConditions } from './PegolottiSupplierConditions'
 import { PegolottiSupplierConnection } from './PegolottiSupplierConnection'
 import { PegolottiSupplierCapabilities } from './PegolottiSupplierCapabilities'
+import { PegolottiConnectorReview } from './PegolottiConnectorReview'
+import { PegolottiSupplierQualityNotice } from './PegolottiSupplierQualityNotice'
 import {
   PegolottiSupplierOverview,
   PegolottiSupplierRecordPreview,
@@ -29,6 +35,7 @@ export type SupplierAction = 'sync' | 'agent' | 'connect' | 'checkConnection' | 
 
 export function PegolottiSupplierCard({
   supplier,
+  reviewPending,
   openConditions,
   openImports,
   focusConnection,
@@ -45,6 +52,7 @@ export function PegolottiSupplierCard({
   onOpenAgent
 }: {
   supplier: PegolottiSupplier
+  reviewPending?: boolean
   openConditions?: boolean
   openImports?: boolean
   focusConnection?: boolean
@@ -182,8 +190,21 @@ export function PegolottiSupplierCard({
             invoiceCount={invoiceCount}
             onOpenTab={setTab}
           />
+          {active && supplierId && <PegolottiSupplierQualityNotice supplierId={supplierId} />}
           <div className="flex flex-wrap gap-2 empty:hidden">
             {archived && connectorLifecycle}
+            {active &&
+              !reviewPending &&
+              connection === 'connected' &&
+              isPegolottiConnectorId(id) &&
+              api?.requestConnectorReview && (
+                <PegolottiConnectorReview
+                  supplierId={id}
+                  supplierName={name}
+                  request={api.requestConnectorReview}
+                  disabled={Boolean(pending || supplier.portalBusy)}
+                />
+              )}
             {supplierId && active && workspace && (
               <Button
                 type="button"

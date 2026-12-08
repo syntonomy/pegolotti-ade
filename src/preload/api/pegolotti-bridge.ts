@@ -68,6 +68,7 @@ export const pegolottiApi: PegolottiApi = {
   logs: (filters) => ipcRenderer.invoke('pegolotti:logs', filters),
   maintenanceSettings: () => ipcRenderer.invoke('pegolotti:maintenanceSettings'),
   requestConnector: (input) => ipcRenderer.invoke('pegolotti:requestConnector', input),
+  requestConnectorReview: (input) => ipcRenderer.invoke('pegolotti:requestConnectorReview', input),
   connectorRequests: () => ipcRenderer.invoke('pegolotti:connectorRequests'),
   cancelConnectorRequest: (target) =>
     ipcRenderer.invoke('pegolotti:cancelConnectorRequest', target),

@@ -23,6 +23,14 @@ export async function supplierCatalogueState(
   promotions?: SupplierPromotionStorage
 ): Promise<PegolottiCatalogueState> {
   const saved = await products.progress(supplierId, supplier.catalogueSourceVersion)
+  const promotionCheck = supplier.promotions
+    ? ((await promotions?.latest(supplierId)) ?? null)
+    : null
+  const currentPromotionCheck =
+    promotionCheck?.status === 'done' &&
+    (saved.status === 'idle' ||
+      (saved.updatedAt !== null &&
+        Date.parse(promotionCheck.checkedAt) >= Date.parse(saved.updatedAt)))
   return {
     ...saved,
     supplierId,
@@ -32,14 +40,14 @@ export async function supplierCatalogueState(
     canChangeVariant: supplier.cart?.canChangeVariant === true,
     ...(supplier.readDispatchOffer &&
       !supplier.connectorArchived && { liveOfferAvailable: true as const }),
-    ...(supplier.promotions
-      ? { promotionCheck: (await promotions?.latest(supplierId)) ?? null }
-      : {}),
+    ...(supplier.promotions ? { promotionCheck } : {}),
     promotionCoverage:
       supplier.catalogueMetadata?.promotions === 'product-indicator'
-        ? saved.count > 0
-          ? 'partial'
-          : 'unknown'
+        ? currentPromotionCheck && promotionCheck.coverage
+          ? promotionCheck.coverage
+          : saved.count > 0
+            ? 'partial'
+            : 'unknown'
         : 'unavailable'
   }
 }

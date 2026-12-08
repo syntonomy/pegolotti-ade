@@ -261,6 +261,14 @@ it('compares documented unit prices independently by source while ignoring recon
         focus: { ...scope, source: 'invoice', documentId: 'FAC-2', line: 1 }
       }
     ])
+    expect(
+      readCataloguePriceLinks(
+        db,
+        scope.profileId,
+        { ...product, fulfillment: 'pickup' },
+        reference
+      ).map(({ source }) => source)
+    ).toEqual(['order', 'invoice'])
     db.exec(`INSERT INTO supplierCatalogueProducts (supplierId, id, scanId, label, keywords, document)
       SELECT supplierId, 'same-code', scanId, label, keywords, document FROM supplierCatalogueProducts
       WHERE supplierId = 'halal-food-service' AND id = 'pois-6'`)

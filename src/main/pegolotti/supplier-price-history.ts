@@ -79,6 +79,14 @@ function cataloguePortalReference(db: Database, product: PegolottiCatalogueProdu
     const hall = product.attributes?.find(({ name }) => name === 'Halle METRO')?.value
     return hall ? (metroPriceObservations([product], hall)[0]?.reference ?? null) : null
   }
+  if (
+    product.fulfillment != null ||
+    product.prices?.length ||
+    product.format != null ||
+    (product.priceBasis != null && product.priceBasis !== 'pack')
+  ) {
+    return null
+  }
   const candidates = db
     .prepare(`
     SELECT DISTINCT reference FROM priceObservations

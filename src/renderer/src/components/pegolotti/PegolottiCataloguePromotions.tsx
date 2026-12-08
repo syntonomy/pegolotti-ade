@@ -19,12 +19,6 @@ import {
 import { PegolottiPromotionRunActions } from './PegolottiPromotionRunActions'
 import { useTranslate } from '@/i18n/use-translate'
 
-const coverageStatus: Record<PegolottiPromotionCoverage, string> = {
-  partial: 'Couverture partielle. Offres signalées sur les fiches du catalogue importé.',
-  unknown: 'Couverture inconnue. Importe le catalogue pour relever les promotions documentées.',
-  unavailable: 'Le connecteur ne relève pas encore les promotions de ce fournisseur.'
-}
-
 export function PegolottiPromotionNotice({
   coverage = 'unknown',
   check,
@@ -37,6 +31,16 @@ export function PegolottiPromotionNotice({
   onSchedule?: (() => void) | false
 }): React.JSX.Element {
   const t = useTranslate()
+  const listed = t(
+    'pegolotti.promotions.currentSelectionVerified',
+    'Current portal selection verified'
+  )
+  const coverageStatus: Record<PegolottiPromotionCoverage, string> = {
+    listed,
+    partial: 'Couverture partielle. Offres signalées sur les fiches du catalogue importé.',
+    unknown: 'Couverture inconnue. Importe le catalogue pour relever les promotions documentées.',
+    unavailable: 'Le connecteur ne relève pas encore les promotions de ce fournisseur.'
+  }
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
@@ -44,7 +48,7 @@ export function PegolottiPromotionNotice({
     ? [
         `Relevé du ${formatPegolottiDate(check.lastSuccessAt)}`,
         check.count != null && `${check.count} offres`,
-        check.coverage === 'listed' && 'Sélection du portail',
+        check.coverage === 'listed' && listed,
         check.coverage === 'partial' && 'Couverture partielle'
       ]
         .filter(Boolean)

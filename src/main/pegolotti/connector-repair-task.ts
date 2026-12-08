@@ -40,6 +40,7 @@ export type ConnectorRepair = {
   replacesDispatchId: string
   operation: PegolottiLogOperation
   diagnosis?: true
+  reviewId?: string
 }
 
 export function isConnectorDocumentDiagnosis(dispatchId: string, operation: unknown): boolean {
@@ -49,9 +50,14 @@ export function isConnectorDocumentDiagnosis(dispatchId: string, operation: unkn
 export function connectorRepairTaskId(
   runId: string,
   supplierId: PegolottiLiveSupplierId,
-  incidentId: string
+  incidentId: string,
+  reviewId?: string
 ): string {
-  const key = JSON.stringify([runId, `${connectorRepairPrefix}${supplierId} ${incidentId}`])
+  const key = JSON.stringify([
+    runId,
+    `${connectorRepairPrefix}${supplierId} ${incidentId}`,
+    ...(reviewId ? [reviewId] : [])
+  ])
   return `task_${createHash('sha256').update(key).digest('hex').slice(0, 12)}`
 }
 
@@ -100,10 +106,17 @@ export function connectorRepairSpecificationDetails(
   return [
     `Code de diagnostic ${log.code}`,
     `Statut HTTP ${httpStatus}`,
+    ...(log.connectorReview
+      ? [
+          'Demande explicite du restaurateur : examiner et compléter les informations nécessaires aux achats et aux commandes.',
+          `Motif saisi par le restaurateur : ${JSON.stringify(log.connectorReview.reason)}`
+        ]
+      : []),
     ...(native
       ? [
           'Cette réparation utilise le dossier métier de l’Agent Connecteurs et ses outils natifs, sans mode Expert, dépôt Git, fichier à écrire, commit ni commande CLI.',
-          `Lis les skills avec consulter_contrat_connecteur({etape:"decouvrir"}), puis {etape:"construire"}. Utilise ${CONNECTOR_PORTAL_TOOL_NAME} uniquement sur les routes de lecture du connecteur actif : chemin, pageRendue={action:"ouvrir",chemin:"…"}, ou script pour une ressource observée. La destination et le compte restent fixes. Ne sélectionne pas de site public, ne reconnecte pas le compte et n’active pas de connecteur depuis cet outil.`,
+          'Commence par consulter_contrat_connecteur({brouillon:true}) et lis le skill principal. Tiens le même plan de mission ; délègue les analyses indépendantes avec les sous-agents Codex, puis intègre leurs propositions dans le candidat unique. Charge les missions commerce, promotions et quantites selon les points signalés.',
+          `Lis ensuite les skills avec consulter_contrat_connecteur({etape:"decouvrir"}), puis {etape:"construire"}. Utilise ${CONNECTOR_PORTAL_TOOL_NAME} uniquement sur les routes de lecture du connecteur actif : chemin, pageRendue={action:"ouvrir",chemin:"…"}, ou script pour une ressource observée. La destination et le compte restent fixes. Ne sélectionne pas de site public, ne reconnecte pas le compte et n’active pas de connecteur depuis cet outil.`,
           'Lis le skill {etape:"recette-fictive"}, puis teste tous les scripts du manifeste corrigé avec tester_manifeste_connecteur({etape:"fictive",manifeste,tests}) sur fixtures fictives. Lis ensuite {etape:"recette-portail"} et teste le même manifeste avec etape:"portail". Pour un panier déclaré, réalise ensuite son test natif borné avec panierReel:true, y compris les conditions et seuils établis. Ce seul outil peut effectuer la sonde réversible et rétablir le panier initial. Une restauration non confirmée bloque la livraison. Livre ensuite exactement ce JSON avec livrer_manifeste_connecteur, puis termine avec worker_done. ADE conserve la livraison par son empreinte et contrôle le remplacement du connecteur actif.'
         ]
       : [`Livre le manifeste corrigé dans ${manifestPath}.`]),
@@ -125,7 +138,7 @@ export function readConnectorRepairHeader(
   runId: string,
   taskId: string
 ): ConnectorRepair | null {
-  const [supplierId, incidentId, replacesDispatchId, extra] = header
+  const [supplierId, incidentId, replacesDispatchId, reviewId, ...extra] = header
     .slice(connectorRepairPrefix.length)
     .split(' ')
   const operation = PEGOLOTTI_LOG_OPERATIONS.find(
@@ -134,7 +147,8 @@ export function readConnectorRepairHeader(
   const diagnosis =
     replacesDispatchId && isConnectorDocumentDiagnosis(replacesDispatchId, operation)
   if (
-    extra !== undefined ||
+    extra.length > 0 ||
+    (reviewId !== undefined && !incidentIdPattern.test(reviewId)) ||
     !supplierId ||
     !isPegolottiConnectorId(supplierId) ||
     !operation ||
@@ -146,7 +160,7 @@ export function readConnectorRepairHeader(
     (!diagnosis && !isGeneratedId(replacesDispatchId, 'ctx')) ||
     (diagnosis
       ? connectorDocumentDiagnosisTaskId(runId, supplierId, replacesDispatchId, operation)
-      : connectorRepairTaskId(runId, supplierId, incidentId)) !== taskId
+      : connectorRepairTaskId(runId, supplierId, incidentId, reviewId)) !== taskId
   ) {
     return null
   }
@@ -155,6 +169,7 @@ export function readConnectorRepairHeader(
     incidentId,
     replacesDispatchId,
     operation,
-    ...(diagnosis && { diagnosis: true })
+    ...(diagnosis && { diagnosis: true }),
+    ...(reviewId && { reviewId })
   }
 }

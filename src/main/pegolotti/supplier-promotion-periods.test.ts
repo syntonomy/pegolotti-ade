@@ -36,6 +36,45 @@ afterEach(() => {
   db = undefined
 })
 
+it('invalidates the current promotion check without losing its schedule, receipt or observed history', () => {
+  const storage = openStore()
+  storage.markScheduleProvisioned('bullays')
+  storage.record('bullays', 'qualified-reader', { coverage: 'listed', products: [flour] })
+  storage.invalidate('bullays')
+  expect(storage.latest('bullays')).toBeNull()
+  expect(storage.hasProvisionedSchedule('bullays')).toBe(true)
+  expect(storage.receipt('bullays', 'qualified-reader')).toMatchObject({
+    status: 'done',
+    provenance: 'recorded',
+    coverage: 'listed',
+    count: 1
+  })
+  expect(
+    storage.list('bullays', '', 0, 10, { promotionHistory: true }).products.map(({ id }) => id)
+  ).toEqual(['flour-2kg'])
+})
+
+it('retains a verified promotion selection beyond one thousand offers', () => {
+  const storage = openStore()
+  storage.record('bullays', 'large-selection', {
+    coverage: 'listed',
+    products: Array.from({ length: 1001 }, (_, index) => ({
+      ...flour,
+      id: `reference-${index + 1}`,
+      name: `Farine ${index + 1}`
+    }))
+  })
+  expect(storage.latest('bullays')).toMatchObject({
+    status: 'done',
+    coverage: 'listed',
+    count: 1001
+  })
+  expect(storage.list('bullays', '', 0, 1).total).toBe(1001)
+  expect(storage.list('bullays', 'Farine 1001', 0, 1).products).toMatchObject([
+    { id: 'reference-1001', amountCents: 250 }
+  ])
+})
+
 it('preserves promotion periods through partial or failed scans and closes only in the observed Halle', () => {
   const storage = openStore()
   vi.useFakeTimers()

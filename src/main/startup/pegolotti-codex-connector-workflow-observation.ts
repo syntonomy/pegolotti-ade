@@ -25,11 +25,12 @@ export async function checkpointConnectorPortalObservation(
   scope: Scope,
   origin: CodexStructuredDynamicToolOrigin,
   input: unknown,
-  value: unknown
+  value: unknown,
+  options: { authenticated?: true } = {}
 ): Promise<void> {
   const action = connectorProgressRecord(input)
   const result = connectorProgressRecord(value)
-  if (scope.request.repair || action?.sitePublic || !result || !scope.isCurrent()) {
+  if (scope.request.repair?.diagnosis || action?.sitePublic || !result || !scope.isCurrent()) {
     return
   }
   const proven = new Map<ConnectorProgramRole, 'verified' | 'unsupported'>()
@@ -48,7 +49,8 @@ export async function checkpointConnectorPortalObservation(
   }
   const context = connectorWorkerWorkflowContext(scope, origin)
   const portal = readConnectorPortalStatus(scope.profileId, scope.request.taskId)
-  const authenticated = portal === 'connected' || portal === 'resume-failed'
+  const authenticated =
+    options.authenticated || portal === 'connected' || portal === 'resume-failed'
   const source =
     !action?.script &&
     (typeof result.path === 'string'

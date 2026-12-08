@@ -1,5 +1,6 @@
 import type { PegolottiLiveSupplierId } from './pegolotti'
 import type { PegolottiDesktopSourceReview } from './pegolotti-maintenance-validation'
+import type { PegolottiConnectorReviewProvenance } from './pegolotti-connector-review'
 
 export const PEGOLOTTI_LOG_OPERATIONS = [
   'connection',
@@ -53,6 +54,7 @@ export type PegolottiLog = {
   retryAt: string | null
   lastInvoiceId?: string
   metroInvoiceShape?: PegolottiMetroInvoiceShape
+  connectorReview?: PegolottiConnectorReviewProvenance
   task?: PegolottiLogTask | null
   connectorRepairAvailable?: true
 }

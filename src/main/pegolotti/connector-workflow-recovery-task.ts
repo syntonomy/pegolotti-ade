@@ -52,7 +52,7 @@ export async function recoverConnectorWorkflowTask(
       task &&
       !isPegolottiConnectorRequestCancelled(task) &&
       request &&
-      !request.repair &&
+      !request.repair?.diagnosis &&
       request.origin === origin &&
       request.runId === coordinator.runId &&
       run &&

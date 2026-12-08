@@ -5,7 +5,7 @@ import type {
 } from './supplier-adapter'
 
 export const SUPPLIER_PROMOTION_PAGE_LIMIT = 200
-const productLimit = 20_000
+export const SUPPLIER_PROMOTION_PRODUCT_LIMIT = 20_000
 
 export function createSupplierPromotionCatalogue(
   declaredCoverage: SupplierPromotionCollection['coverage']
@@ -29,7 +29,7 @@ export function createSupplierPromotionCatalogue(
           conflicts.add(product.id)
           complete = false
         }
-        if (!previous && observed.size >= productLimit) {
+        if (!previous && observed.size >= SUPPLIER_PROMOTION_PRODUCT_LIMIT) {
           complete = false
           continue
         }

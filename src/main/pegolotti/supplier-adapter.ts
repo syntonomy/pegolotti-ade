@@ -150,6 +150,7 @@ export type SupplierAdapter = SupplierIdentity & {
     sources?: SupplierCatalogueSourceStatus
   ) => Promise<SupplierCataloguePage>
   catalogueSourceVersion?: number
+  cataloguePromotionCoverage?: SupplierPromotionCollection['coverage']
   catalogueStockPublished?: boolean
   readDispatchOffer?: (
     accountKey: string,

@@ -42,6 +42,12 @@ impossibilité prouvée ou encore inconnue. Examine :
   minimums de commande, catégories concernées, franco et récapitulatif avant paiement.
   Distingue l’ajout modifiable du geste qui transmet réellement une commande.
 
+Charge les missions `commerce` et `promotions` par `consulter_contrat_connecteur`.
+Examine les prix par mode de livraison/retrait, l’unité facturée, le format et le
+contenu des colis sur les fiches ; la liste seule peut les masquer. Conserve les
+informations contradictoires avec leurs sources au lieu de choisir une valeur.
+Pour les promotions, établis aussi comment vérifier toute la sélection courante.
+
 Chaque rôle déclaré doit avoir une source privée observée par ADE ou une
 indisponibilité prouvée avant que sa préparation soit validée. Lis notamment le
 panier avec un GET natif authentifié : il identifie aussi la source de ses

@@ -76,7 +76,7 @@ export function requireConnectorRequestTarget(context: RequestMutation) {
     currentRunCoordinatorOrcaSessionId(run) !== coordinator.sessionId ||
     !task ||
     !request ||
-    request.repair ||
+    request.repair?.diagnosis ||
     request.runId !== target.runId ||
     (dispatch?.id ?? null) !== target.dispatchId ||
     (dispatch &&

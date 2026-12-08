@@ -30810,7 +30810,6 @@
       "c6083d63534e": "Allow alternatives in the requirement to include this reference.",
       "869850b5cc13": "To verify",
       "5cf178302bdc": "Date not provided",
-      "e35b4abe384e": "Unknown",
       "7130875baa81": "per unit sold",
       "8623e5f5a34a": "Use this reference",
       "cf68655d77ef": "Catalogue sheet",
@@ -31549,7 +31548,8 @@
       "6750eafbb40f_one": "{{count}} offer observed",
       "6750eafbb40f_other": "{{count}} offers observed",
       "631790ad10ab": "First observation on",
-      "cd5d3d406a22": "First observation on "
+      "cd5d3d406a22": "First observation on ",
+      "currentSelectionVerified": "Current portal selection verified"
     },
     "menu": {
       "444e9709be31": "pages",
@@ -31941,7 +31941,14 @@
       "751c4191c793": "to link",
       "b8e69fa4f664": "Items",
       "b13934e55c47_one": "{{count}} item",
-      "b13934e55c47_other": "{{count}} items"
+      "b13934e55c47_other": "{{count}} items",
+      "priceNotPublished": "Price not published",
+      "format": "Format",
+      "priceUnit": {
+        "pack": "pack",
+        "unit": "unit"
+      },
+      "vatRate": "VAT"
     },
     "maintenance": {
       "dc20661b5672": "Install signed version",
@@ -32178,6 +32185,26 @@
       "importFailed": "Import needs attention",
       "importRunning": "Initial import in progress",
       "waitingCoordinator": "Waiting for the coordinator"
+    },
+    "connectorReview": {
+      "trigger": "Verify and complete",
+      "title": "Verify the connector for {{name}}",
+      "description": "The agent examines the reported points, updates the readers and tests the result before enabling the correction.",
+      "reason": "Missing information or points to verify",
+      "placeholder": "For example: delivery and pickup prices, pack sizes, missing references…",
+      "failed": "The request could not be saved. Try again.",
+      "configuration": "Check the AI configuration in Connections before starting the agent.",
+      "start": "Start verification"
+    },
+    "catalogueQuality": {
+      "badge": "Conflicting information",
+      "packQuantity": "Conflicting pack quantities",
+      "unitPrice": "Inconsistent unit price",
+      "title": "Supplier information to verify",
+      "preserved": "The supplier values are preserved. Check the pack size or price before ordering.",
+      "count": "Affected references: {{count}}",
+      "view": "View the references to verify",
+      "calculation": "Check calculation"
     }
   },
   "skills": {

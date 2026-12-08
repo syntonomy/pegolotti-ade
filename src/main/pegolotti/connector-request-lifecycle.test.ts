@@ -14,6 +14,8 @@ import {
 } from './connector-request-selection'
 import { resumePegolottiConnectorAfterLogin } from './connector-onboarding-resume'
 import * as connectorWorkerDiscovery from './connector-worker-discovery'
+import { connectorRepairTaskId } from './connector-repair-task'
+import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import {
   cancelPegolottiConnectorRequest,
   connectorRequestActions,
@@ -163,6 +165,43 @@ it('persists cancellation before dispatch, refuses login resumption, and retries
     })
     expect(db.getTask(task.id)?.status).toBe('dispatched')
     expect(db.listTasks({ runId: coordinator.runId }).map((entry) => entry.id)).toEqual([task.id])
+  } finally {
+    await fixture.dispose()
+  }
+})
+
+it('cancels and restarts a repair without recreating the supplier request', async () => {
+  const fixture = await requestFixture()
+  try {
+    const { db, runtime, context, coordinator } = fixture
+    const supplierId = pegolottiConnectorIdForOrigin('https://dessert.example.com')
+    const incidentId = 'c0c6b88f-ab92-4842-afc0-812c7806719a'
+    const task = db.createTask({
+      id: connectorRepairTaskId(coordinator.runId, supplierId, incidentId),
+      runId: coordinator.runId,
+      spec: `Connecteur Pegolotti ADE https://dessert.example.com\nFournisseur demandé Desserts\nRéparation du connecteur ${supplierId} ${incidentId} ctx_222222222222\nOpération catalogue`
+    })
+    const repair = { ...context, target: { ...context.target, taskId: task.id } }
+    await cancelPegolottiConnectorRequest({ ...repair, stop: async () => {} })
+    expect(connectorRequestActions(runtime, db.getTask(task.id)!, undefined, null)).toMatchObject({
+      state: 'cancelled',
+      canCancel: false,
+      canRetry: true
+    })
+    await retryPegolottiConnectorRequest({
+      ...repair,
+      prepare: async () => {},
+      start: async (target, _previous, guard) => {
+        guard()
+        db.createStartingWorkerDispatch({
+          taskId: target.taskId,
+          creator: { kind: 'session', orcaSessionId: coordinator.sessionId },
+          maxDepth: 8,
+          startOptions: { agent: 'codex' }
+        })
+      }
+    })
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
   } finally {
     await fixture.dispose()
   }

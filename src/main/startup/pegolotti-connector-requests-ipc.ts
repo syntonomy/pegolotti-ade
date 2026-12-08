@@ -195,10 +195,16 @@ export function registerPegolottiConnectorRequestsIpc(
           )
         }
         const requestState = requireConnectorRequestTarget(mutation)
-        const workflow = await current.store.readWorkflow(
-          target.taskId,
-          readPegolottiConnectorTaskRequest(runtime, target.taskId)?.origin ?? ''
-        )
+        const request = readPegolottiConnectorTaskRequest(runtime, target.taskId)
+        if (
+          request?.repair &&
+          (await current.store.activeDelivery(request.repair.supplierId))?.dispatchId !==
+            request.repair.replacesDispatchId
+        ) {
+          throw new Error('Le connecteur actif a changé depuis cette demande de réparation.')
+        }
+        requireConnectorRequestTarget(mutation)
+        const workflow = await current.store.readWorkflow(target.taskId, request?.origin ?? '')
         requireConnectorRequestTarget(mutation)
         if (
           workflow?.recovery?.state === 'blocked' &&
@@ -224,8 +230,13 @@ export function registerPegolottiConnectorRequestsIpc(
         } else {
           await retryPegolottiConnectorRequest({
             ...mutation,
-            prepare: () =>
-              openPegolottiConnectorPortal(runtime, profileId, getLogs, target.taskId, true),
+            prepare: async () => {
+              await (request?.repair
+                ? getPegolottiServiceForProfile(profileId).verifyConnectorPortalAccount(
+                    request.repair.supplierId
+                  )
+                : openPegolottiConnectorPortal(runtime, profileId, getLogs, target.taskId, true))
+            },
             start: async (task, previous, guard) => {
               await startPegolottiMaintenanceWorker(
                 runtime,

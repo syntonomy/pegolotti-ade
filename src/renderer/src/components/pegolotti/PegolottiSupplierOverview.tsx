@@ -17,6 +17,7 @@ import {
   formatPegolottiInvoiceTitle
 } from './pegolotti-format'
 import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
+import { PegolottiCataloguePrices } from './PegolottiCataloguePrices'
 import { useTranslate } from '@/i18n/use-translate'
 
 const countFormat = new Intl.NumberFormat('fr-FR')
@@ -142,14 +143,12 @@ export function SupplierCataloguePreview({
                     {product.name}
                   </th>
                   <td className="px-3 py-2.5 text-muted-foreground">
-                    {product.packaging || product.unit || '—'}
+                    {[...new Set([product.format, product.packaging, product.unit])]
+                      .filter(Boolean)
+                      .join(' · ') || '—'}
                   </td>
                   <td className="px-3 py-2.5 tabular-nums whitespace-nowrap">
-                    {product.amountCents == null
-                      ? '—'
-                      : [formatPegolottiAmount(product.amountCents), product.taxBasis]
-                          .filter(Boolean)
-                          .join(' ')}
+                    <PegolottiCataloguePrices product={product} />
                   </td>
                   <td className="px-3 py-2.5">
                     <PegolottiOfferAvailability availability={product.availability} />

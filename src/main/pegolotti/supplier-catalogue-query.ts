@@ -97,6 +97,9 @@ export function readSupplierCataloguePage(
   if (filters?.promotionOnly && source !== 'history') {
     conditions.push("json_extract(document, '$.promotion') = 'active'")
   }
+  if (filters?.qualityIssuesOnly) {
+    conditions.push("json_array_length(json_extract(document, '$.qualityIssues')) > 0")
+  }
 
   const where = conditions.join(' AND ')
   const document = source === 'history' ? "json_remove(document, '$.invoicePromotion')" : 'document'

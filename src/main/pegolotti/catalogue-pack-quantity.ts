@@ -1,0 +1,181 @@
+import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
+import type { PegolottiStoreUnit } from '../../shared/pegolotti-restaurant-store'
+import { foldCatalogueText } from './supplier-catalogue'
+import { packagingEvidence } from './supplier-document-price-evidence'
+import { purchasePackSize } from './purchase-pack-size'
+
+type Source = { name: string; value: string }
+export type CataloguePackQuantity = {
+  unit: PegolottiStoreUnit
+  amount: number
+  pieces: number
+  perPiece: number
+  source: Source
+}
+
+function parse(source: Source): CataloguePackQuantity | undefined {
+  const text = foldCatalogueText(source.value)
+    .replace(/[×*]/g, 'x')
+    .replace(/(\d),(\d)/g, '$1.$2')
+    .replace(/(\d+)\s+[\p{L}' -]{1,60}?\s+(?:de|d')\s*(?=\d)/gu, '$1x')
+    .replace(
+      /(\d+)\s+(?:briques?|sachets?|bouteilles?|boites?|barquettes?|paquets?|sacs?|pots?)\s*(?=\d)/gu,
+      '$1x'
+    )
+    .replace(/(\d+(?:\.\d+)?)\s*(kg|g|mg|l|ml|cl|dl)\s*x\s*(\d+)\b/gu, '$3x$1$2')
+  const evidence = packagingEvidence(text)
+  if (
+    !evidence ||
+    (text.match(/\d+(?:\.\d+)?/g)?.length ?? 0) !== (evidence.match(/\d+(?:\.\d+)?/g)?.length ?? 0)
+  ) {
+    return undefined
+  }
+  const parsed = purchasePackSize(evidence)
+  return parsed.amount !== null && parsed.pieces !== null
+    ? {
+        unit: parsed.unit,
+        amount: parsed.amount,
+        pieces: parsed.pieces,
+        perPiece: parsed.amount / parsed.pieces,
+        source
+      }
+    : undefined
+}
+
+function declaredCount(product: PegolottiCatalogueProduct) {
+  if (product.identity?.containedUnits) {
+    return {
+      count: product.identity.containedUnits,
+      source: { name: 'Unités contenues', value: String(product.identity.containedUnits) }
+    }
+  }
+  const attributes = product.attributes ?? []
+  const count = (names: string[]) =>
+    attributes.flatMap((source) => {
+      if (
+        !names.includes(foldCatalogueText(source.name).trim()) ||
+        !/^\d+$/.test(source.value.trim())
+      ) {
+        return []
+      }
+      const value = Number(source.value)
+      return Number.isSafeInteger(value) && value > 0 ? [{ count: value, source }] : []
+    })
+  const outer = count(['sous-colis par colis', 'pcb (sous-colis par colis)'])
+  const inner = count(['unites par sous-colis', 'spcb (unites par sous-colis)'])
+  if (outer.length === 1 && inner.length === 1) {
+    return {
+      count: outer[0]!.count * inner[0]!.count,
+      source: { name: 'PCB × SPCB', value: `${outer[0]!.source.value} × ${inner[0]!.source.value}` }
+    }
+  }
+  const counts = count(['unites par colis', 'nombre par colis', 'pieces par colis', 'pcb'])
+  return counts.length && new Set(counts.map((entry) => entry.count)).size === 1
+    ? counts[0]
+    : undefined
+}
+
+function combineQuantity(primary?: CataloguePackQuantity, perUnit?: CataloguePackQuantity) {
+  if (primary?.unit !== 'piece' || !perUnit || perUnit.unit === 'piece') {
+    return primary
+  }
+  if (perUnit.pieces > 1) {
+    return primary.amount === perUnit.pieces ? perUnit : undefined
+  }
+  return {
+    ...perUnit,
+    pieces: primary.amount,
+    amount: primary.amount * perUnit.amount,
+    source: {
+      name: 'Quantité par colis calculée',
+      value: `${primary.source.value} × ${perUnit.source.value}`
+    }
+  }
+}
+
+function conflictingCounts(
+  quantities: (CataloguePackQuantity | undefined)[],
+  declared: ReturnType<typeof declaredCount>
+) {
+  const counts = quantities.flatMap((quantity) =>
+    quantity && (quantity.unit === 'piece' || quantity.pieces > 1)
+      ? [
+          {
+            count: quantity.unit === 'piece' ? quantity.amount : quantity.pieces,
+            source: quantity.source
+          }
+        ]
+      : []
+  )
+  if (declared) {
+    counts.push(declared)
+  }
+  const first = counts[0]
+  const other = first && counts.find(({ count }) => count !== first.count)
+  return first && other
+    ? [first, other].map(({ count, source }) => ({
+        unit: 'piece' as const,
+        amount: count,
+        pieces: count,
+        perPiece: 1,
+        source
+      }))
+    : undefined
+}
+
+export function cataloguePackQuantities(product: PegolottiCatalogueProduct) {
+  const format = product.format ? parse({ name: 'Format', value: product.format }) : undefined
+  const packaging = product.packaging
+    ? parse({ name: 'Conditionnement', value: product.packaging })
+    : undefined
+  const unit = (product.attributes ?? []).flatMap((source) =>
+    ['quantite unitaire', 'poids net unitaire', 'contenance unitaire'].includes(
+      foldCatalogueText(source.name).trim()
+    )
+      ? [parse(source)].filter((value) => value !== undefined)
+      : []
+  )
+  const perUnit = unit.length === 1 ? unit[0] : format || undefined
+  const count = declaredCount(product)
+  const derived =
+    unit.length === 1 && perUnit && perUnit.pieces === 1 && count
+      ? {
+          ...perUnit,
+          amount: perUnit.amount * count.count,
+          pieces: count.count,
+          source: {
+            name: 'Quantité par colis calculée',
+            value: `${count.source.value} × ${perUnit.source.value}`
+          }
+        }
+      : undefined
+  const primary = packaging || derived || format || undefined
+  const quantity = combineQuantity(primary, perUnit)
+  const declaredButUnresolved =
+    (product.identity?.containedUnits !== undefined ||
+      product.attributes?.some(({ name }) =>
+        /^(?:pcb|spcb|sous-colis par colis|unites par sous-colis|unites par colis|nombre par colis|pieces par colis)(?:\b|$)/.test(
+          foldCatalogueText(name).trim()
+        )
+      )) &&
+    (!count || count.count > 1) &&
+    !derived &&
+    quantity?.pieces === 1
+  const sources = [format, packaging, ...unit, derived].filter((value) => value !== undefined)
+  const comparable = quantity && sources.filter((candidate) => candidate.unit === quantity.unit)
+  const quantityConflict =
+    quantity &&
+    comparable?.find(
+      (candidate) =>
+        Math.abs(candidate.amount - quantity.amount) > 0.000001 &&
+        !(candidate.pieces === 1 && Math.abs(candidate.amount - quantity.perPiece) <= 0.000001)
+    )
+  const conflict =
+    conflictingCounts([format, packaging], count) ||
+    (quantityConflict && quantity ? [quantity, quantityConflict] : undefined)
+  return {
+    quantity: conflict || declaredButUnresolved ? undefined : quantity,
+    conflict,
+    sources: [...sources.map((value) => value.source), ...(count ? [count.source] : [])]
+  }
+}

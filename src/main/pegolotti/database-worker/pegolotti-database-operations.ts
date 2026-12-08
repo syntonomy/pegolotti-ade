@@ -165,6 +165,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
   invoiceDocuments: ['receipt', 'proof'],
   orderReviews: ['progress', 'incomplete'],
   catalogueProducts: [
+    'invalidate',
     'checkSource',
     'recordSourceUnavailable',
     'recordSourceAvailable',
@@ -184,6 +185,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
   promotions: [
     'hasProvisionedSchedule',
     'markScheduleProvisioned',
+    'invalidate',
     'latest',
     'receipt',
     'periods',
@@ -209,6 +211,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'catalogueLinks'
   ],
   logs: [
+    'recordConnectorReview',
     'incidentIds',
     'get',
     'maintenanceMetrics',

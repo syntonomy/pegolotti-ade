@@ -20,6 +20,7 @@ import {
 } from './pegolotti-connector-activation'
 import { openPegolottiConnectorPortal } from './pegolotti-connector-request-ipc'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 function recoveryPorts(
   runtime: OrcaRuntimeService,
@@ -55,6 +56,32 @@ function recoveryPorts(
       )
       if (sharing) {
         return { state: 'waiting-user', code: 'ai-configuration-required' }
+      }
+      if (request?.repair) {
+        const repair = request.repair
+        const revision = store.revision()
+        const active = await store.activeDelivery(repair.supplierId)
+        assertCurrent()
+        if (
+          repair.diagnosis ||
+          store.revision() !== revision ||
+          active?.dispatchId !== repair.replacesDispatchId ||
+          active.manifest.origin !== request.origin
+        ) {
+          return { state: 'unknown', code: 'replacement-stale' }
+        }
+        try {
+          await getPegolottiServiceForProfile(profileId).verifyConnectorPortalAccount(
+            repair.supplierId
+          )
+          assertCurrent()
+          return store.revision() === revision
+            ? { state: 'ready', authenticated: true }
+            : { state: 'unknown', code: 'replacement-stale' }
+        } catch {
+          assertCurrent()
+          return { state: 'waiting-user', code: 'portal-user-action-required' }
+        }
       }
       await openPegolottiConnectorPortal(runtime, profileId, () => logs, taskId, true)
       assertCurrent()

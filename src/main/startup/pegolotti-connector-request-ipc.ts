@@ -34,6 +34,7 @@ import { recordConnectorCommercialSelection } from '../pegolotti/connector-comme
 import { startConnectorTask } from '../pegolotti/connector-onboarding-worker'
 import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
 import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
+import { requestPegolottiConnectorReview } from './pegolotti-connector-review-request'
 
 const connectorTaskId = z.string().regex(/^task_[a-f0-9]{12}$/)
 
@@ -245,6 +246,17 @@ export function registerPegolottiConnectorRequestIpc(
       return { agent: 'not-configured' } as const
     }
     return requestPegolottiConnectorInProfile(runtime, profileId, input, getLogs)
+  })
+  ipcMain.handle('pegolotti:requestConnectorReview', (event, input: unknown) => {
+    requireMainWindow(event)
+    return requestPegolottiConnectorReview(requireRuntime(), input, getLogs, () => {
+      try {
+        requireMainWindow(event)
+        return true
+      } catch {
+        return false
+      }
+    })
   })
 
   ipcMain.handle('pegolotti:inspectConnectorCandidate', async (event, id: unknown) => {

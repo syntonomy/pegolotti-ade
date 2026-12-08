@@ -113,9 +113,9 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
       Boolean(collections.active(id)) ||
       commerce.isBusy(id),
     analyzing: (id) => invoiceWorkflow.analysis.isBusy(id),
-    afterReplacement: (id, archived, replacement) => {
+    afterReplacement: async (id, archived, replacement) => {
       connections.resetAdapter(id)
-      commerce.onConnectorReplaced(id, replacement)
+      await commerce.onConnectorReplaced(id, { ...replacement, archived })
       if (!archived) {
         invoiceWorkflow.analysis.enqueue(id)
       }

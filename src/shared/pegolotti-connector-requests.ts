@@ -1,5 +1,9 @@
 import type { PegolottiConnectorRequestCard } from './pegolotti-connector-request-card'
-import type { PegolottiConnectorPortalStatus } from './pegolotti-connector-checklist'
+import type {
+  PegolottiConnectorPortalStatus,
+  PegolottiConnectorRequestResult
+} from './pegolotti-connector-checklist'
+import type { PegolottiConnectorReviewInput } from './pegolotti-connector-review'
 import type { PegolottiLiveSupplierId } from './pegolotti'
 import type { ConnectorWorkflowSummary } from './pegolotti-connector-workflow'
 import type { PegolottiConnectorProgress } from './pegolotti-connector-progress'
@@ -19,6 +23,7 @@ export type PegolottiConnectorRequestOverview = {
   origin: string
   portal: string
   supplierId: PegolottiLiveSupplierId
+  repair?: true
   portalStatus?: PegolottiConnectorPortalStatus
   state: PegolottiConnectorRequestCard['task']['status'] | 'cancelled'
   target: PegolottiConnectorRequestTarget
@@ -36,6 +41,9 @@ export type PegolottiConnectorRequestsOverview = {
 }
 
 export type PegolottiConnectorRequestsApi = {
+  requestConnectorReview: (
+    input: PegolottiConnectorReviewInput
+  ) => Promise<PegolottiConnectorRequestResult>
   connectorRequests: () => Promise<PegolottiConnectorRequestsOverview>
   cancelConnectorRequest: (
     target: PegolottiConnectorRequestTarget

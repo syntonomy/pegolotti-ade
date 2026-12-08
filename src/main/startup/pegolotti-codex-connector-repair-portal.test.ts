@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { pegolottiCodexConnectorPortalTool } from './pegolotti-codex-connector-portal-tool'
@@ -8,6 +8,8 @@ const fixture = vi.hoisted(() => ({
   account: 'attached-account',
   current: true,
   active: 'ctx_0123456789ab',
+  status: 'dispatched',
+  progress: vi.fn(),
   read: vi.fn(),
   rendered: vi.fn()
 }))
@@ -18,7 +20,7 @@ vi.mock('./pegolotti-codex-connector-worker-origin', () => ({
     request: {
       taskId: 'task_0123456789ab',
       runId: 'run-native',
-      status: 'dispatched',
+      status: fixture.status,
       origin: 'https://supplier.example.com',
       portal: 'https://supplier.example.com/',
       repair: { supplierId: 'connector-0123456789abcdef', replacesDispatchId: 'ctx_0123456789ab' }
@@ -58,7 +60,21 @@ vi.mock('./pegolotti-profile-service', () => ({
 }))
 vi.mock('./pegolotti-codex-connector-observation-actions', () => ({}))
 vi.mock('../pegolotti/connector-portal-onboarding', () => ({}))
-vi.mock('./pegolotti-codex-connector-progress', () => ({}))
+vi.mock('./pegolotti-codex-connector-progress', () => ({
+  readConnectorImportProgress: fixture.progress
+}))
+vi.mock('./pegolotti-codex-connector-workflow-observation', () => ({
+  checkpointConnectorPortalObservation: async () => {}
+}))
+
+beforeEach(() => {
+  fixture.revision = 1
+  fixture.account = 'attached-account'
+  fixture.current = true
+  fixture.active = 'ctx_0123456789ab'
+  fixture.status = 'dispatched'
+  fixture.progress.mockReset()
+})
 
 it('allows native repair reads and discards results after an account or active-delivery change', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the current task reader is used at this tool boundary.
@@ -121,4 +137,39 @@ it('allows native repair reads and discards results after an account or active-d
   expect(stale.text).not.toContain('OLD SOURCE')
   fixture.active = 'ctx_111111111111'
   expect((await tool.invoke(invoke({ chemin: '/compte' }))).success).toBe(false)
+})
+
+it('follows a completed repair without reopening its replaced portal and rejects stale progress', async () => {
+  fixture.status = 'completed'
+  fixture.active = 'ctx_abcdef012345'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this boundary only reads the task status; portal and origin dependencies have dedicated fixtures.
+  const runtime = {
+    getOrchestrationDb: () => ({ getTask: () => ({ status: fixture.status }) })
+  } as unknown as OrcaRuntimeService
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the origin authority is replaced at its own boundary.
+  const logs = () => ({}) as PegolottiLogStore
+  const origin = { sessionId: 'worker', workspaceId: 'connector-folder', fence: 7 }
+  const call = (arguments_: unknown) => ({
+    ...origin,
+    arguments: arguments_,
+    signal: new AbortController().signal,
+    acquisitionGeneration: 'acquisition',
+    threadId: 'thread',
+    turnId: 'turn',
+    callId: 'call'
+  })
+  const result = {
+    success: true,
+    text: '{"activation":{"status":"activated"},"import":{"status":"complete"}}'
+  }
+  fixture.progress.mockResolvedValue(result)
+  const tool = (await pegolottiCodexConnectorPortalTool(runtime, logs)(origin))!
+  expect(await tool.invoke(call({ suivi: true }))).toEqual(result)
+  expect((await tool.invoke(call({ chemin: '/compte' }))).success).toBe(false)
+  expect((await tool.invoke(call({ connexion: true }))).success).toBe(false)
+  fixture.progress.mockImplementation(async () => {
+    fixture.current = false
+    return result
+  })
+  expect((await tool.invoke(call({ suivi: true }))).success).toBe(false)
 })

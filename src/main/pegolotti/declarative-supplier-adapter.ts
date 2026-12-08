@@ -15,6 +15,7 @@ import {
   declarativeCatalogue,
   declarativeDispatchOffer,
   declarativeSupplierFingerprint,
+  declarativeSupplierPrices,
   declarativeSupplierProductUrl
 } from './declarative-supplier-payloads'
 import {
@@ -213,6 +214,7 @@ export function createDeclarativeSupplierAdapter(
         }),
         sourceUrl: declarativeSupplierProductUrl(origin, product.sourceUrl),
         imageUrl: declarativeSupplierProductUrl(origin, product.imageUrl),
+        prices: declarativeSupplierPrices(origin, product.prices),
         ...(promotionSource &&
           product.promotion === 'active' && {
             promotionEvidence: {
@@ -243,6 +245,7 @@ export function createDeclarativeSupplierAdapter(
     orderHistory: orderSource === 'portal',
     orderSource,
     catalogueSourceVersion: manifest.version,
+    ...(promotionSource && { cataloguePromotionCoverage: promotionSource.coverage }),
     catalogueStockPublished: manifest.mode !== 'catalogue-read-only',
     connect: (onReturn) => transport.openLogin(onReturn),
     verifyAccount,

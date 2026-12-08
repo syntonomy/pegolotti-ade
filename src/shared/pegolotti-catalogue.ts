@@ -2,6 +2,8 @@ import type { PegolottiLiveSupplierId, PegolottiPriceFocus } from './pegolotti'
 import type { PegolottiLog } from './pegolotti-logs'
 import type { PegolottiProductMeasurement } from './pegolotti-product-measurements'
 import type { PegolottiSupplierOrderCondition } from './pegolotti-supplier-order-conditions'
+import type { PegolottiCataloguePrice } from './pegolotti-catalogue-prices'
+import type { PegolottiCatalogueQualityIssue } from './pegolotti-catalogue-quality'
 
 export type PegolottiPromotionEvidence =
   | { kind: 'struck-price' | 'delivery-discount'; previousAmountCents: number }
@@ -9,7 +11,7 @@ export type PegolottiPromotionEvidence =
   | { kind: 'store-promotion'; label: string }
   | { kind: 'supplier-listing'; label: string }
 
-export type PegolottiPromotionCoverage = 'partial' | 'unknown' | 'unavailable'
+export type PegolottiPromotionCoverage = 'listed' | 'partial' | 'unknown' | 'unavailable'
 
 export type PegolottiPromotionDailyCheck = {
   runId?: string
@@ -82,11 +84,16 @@ export type PegolottiCatalogueProduct = {
   brand?: string | null
   category?: string | null
   packaging?: string | null
+  format?: string | null
   unit?: string | null
   variant?: string | null
   variantGroupId?: string | null
   amountCents?: number | null
   taxBasis?: 'HT' | 'TTC' | null
+  vatRate?: number | null
+  priceBasis?: PegolottiCataloguePrice['priceBasis']
+  fulfillment?: PegolottiCataloguePrice['fulfillment'] | null
+  prices?: PegolottiCataloguePrice[]
   promotion?: 'active' | 'inactive' | null
   promotionEvidence?: PegolottiPromotionEvidence
   promotionPeriods?: PegolottiPromotionPeriod[]
@@ -97,6 +104,7 @@ export type PegolottiCatalogueProduct = {
   attributes?: { name: string; value: string }[]
   measurements?: PegolottiProductMeasurement[]
   identity?: PegolottiCatalogueIdentityEvidence
+  qualityIssues?: PegolottiCatalogueQualityIssue[]
 }
 
 export type PegolottiCatalogueRelation = {
@@ -145,6 +153,7 @@ export type PegolottiCatalogueState = {
   liveOfferAvailable?: true
   promotionCoverage?: PegolottiPromotionCoverage
   promotionCheck?: PegolottiPromotionDailyCheck | null
+  qualityWarningCount?: number
 }
 
 export type PegolottiCataloguePage = {
@@ -160,6 +169,7 @@ export type PegolottiCatalogueFilters = {
   availability?: NonNullable<PegolottiCatalogueProduct['availability']>
   promotionOnly?: boolean
   promotionHistory?: boolean
+  qualityIssuesOnly?: boolean
   sort?: 'name' | 'recent' | 'price-asc' | 'price-desc'
 }
 
@@ -216,6 +226,9 @@ export type PegolottiSupplierCart = {
     category?: string | null
     variant?: string | null
     variantKey?: string | null
+    packaging?: string | null
+    format?: string | null
+    unit?: string | null
     minQuantity?: number | null
     quantityStep?: number | null
   }[]

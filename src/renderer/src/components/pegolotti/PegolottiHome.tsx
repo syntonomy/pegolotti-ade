@@ -20,6 +20,8 @@ import type { PegolottiSupplierRecordsView } from '../../../../shared/pegolotti-
 import type { PegolottiInvoiceFilters } from '../../../../shared/pegolotti-invoice-record-filters'
 import type { PegolottiAssistantViewFilters } from '../../../../shared/pegolotti-assistant-view'
 import type { PegolottiConnectorRequestCard } from '../../../../shared/pegolotti-connector-request-card'
+import type { PegolottiConnectorRequestOverview } from '../../../../shared/pegolotti-connector-requests'
+import { pegolottiConnectorWorkflowPending } from './pegolotti-connector-request-state'
 import { PegolottiRecordView } from './PegolottiRecordView'
 import { PegolottiInvoiceImportMenu } from './PegolottiInvoiceImportMenu'
 import { PegolottiInvoicePreview } from './PegolottiInvoicePreview'
@@ -195,12 +197,21 @@ export function PegolottiHome({
     )
   }
 
-  function renderSupplierDetails(supplier: PegolottiSupplier): React.JSX.Element {
+  function renderSupplierDetails(
+    supplier: PegolottiSupplier,
+    request?: PegolottiConnectorRequestOverview
+  ): React.JSX.Element {
     const { id } = supplier
     return (
       <PegolottiSupplierCard
         key={id}
         supplier={supplier}
+        reviewPending={Boolean(
+          request &&
+          (['pending', 'ready', 'dispatched'].includes(request.state) ||
+            request.activationPending ||
+            (request.state === 'completed' && pegolottiConnectorWorkflowPending(request)))
+        )}
         openConditions={initialConditions === id}
         openImports={initialImports === id}
         focusConnection={initialConnection === id}

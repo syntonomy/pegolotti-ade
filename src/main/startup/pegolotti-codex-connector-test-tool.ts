@@ -66,16 +66,14 @@ export function pegolottiCodexConnectorTestTool(
           mode: 'test',
           liveCart: parsed.data.panierReel,
           phase: parsed.data.etape,
-          workflow: scope.request.repair
-            ? undefined
-            : {
-                store: pegolottiConnectorStoreForProfile(scope.profileId),
-                owner: {
-                  dispatchId: scope.dispatchId,
-                  sessionId: scope.workerSessionId,
-                  fence: origin.fence
-                }
-              }
+          workflow: {
+            store: pegolottiConnectorStoreForProfile(scope.profileId),
+            owner: {
+              dispatchId: scope.dispatchId,
+              sessionId: scope.workerSessionId,
+              fence: origin.fence
+            }
+          }
         })
         return { success: result.success, text: JSON.stringify(result.report) }
       }

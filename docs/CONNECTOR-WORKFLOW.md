@@ -78,6 +78,52 @@ Le guide opérationnel `pegolotti-connecteur-quantites` est accessible avec
 `consulter_contrat_connecteur({mission:"quantites"})`. Il décrit l’examen des
 contrôles et règles de quantité ; il peut évoluer sans ajouter d’étape native.
 
+Les missions `commerce` et `promotions` utilisent le même mécanisme. La première
+guide les lecteurs propres à chaque fournisseur pour les prix par mode, la base
+facturée, le format, le conditionnement et les caractéristiques. La seconde
+guide l’examen des sélections promotionnelles et leur couverture. Ces missions
+complètent les étapes et la checklist existantes ; elles ne créent pas un autre
+ordonnanceur.
+
+## Données commerciales et couverture
+
+Le contrat conserve séparément `format`, `packaging`, `unit`, les caractéristiques
+`attributes` et les identités de variantes. Les mesures normalisées proviennent
+des attributs explicitement observés ; leurs conflits conservent leurs sources.
+Un format « 12 kg » et « 5 sachets de 2 kg » restent deux indications brutes. Le
+contrôle peut calculer dix kilogrammes depuis le contenu explicitement annoncé
+et signaler l’écart, sans corriger la saisie du fournisseur. Un format unitaire
+d’un litre et un pack de six briques d’un litre sont cohérents. Les calculs de prix
+rapportés distinguent aussi un poids d’un prix au kilogramme et tiennent compte
+du mode, de la base fiscale et de l’arrondi.
+
+Un avertissement de cohérence est conservé avec ses sources et son calcul. Il
+reste visible sur la référence et dans le bilan du catalogue ; la référence reste
+commandable. Seule une conversion automatique insuffisamment établie est écartée.
+Une preuve documentaire ultérieure ne remplace pas silencieusement le portail.
+
+`prices` conserve les tarifs observés par mode `delivery`/`pickup`, leurs unités,
+bases fiscales et provenance. `amountCents` reste le prix courant établi, avec son
+mode et sa base lorsqu’ils sont connus. Le prix le moins élevé n’est pas choisi
+automatiquement. `priceBasis: pack` désigne l’unité commandable, y compris une
+pièce ; un tarif au kilogramme ou à l’unité contenue ne vaut pas prix de colis.
+Les paniers relus chez le fournisseur gardent leurs propres montants et leur mode.
+Un devis ou un rapprochement ne peut réutiliser un prix devenu incompatible avec
+le conditionnement, la base ou le mode de vente courant.
+
+L’import d’un catalogue et la preuve d’une sélection promotionnelle ont des portées
+distinctes. Le moteur réutilise les pages du même import vérifié pour son contrôle
+promotionnel lorsque le lecteur en fournit les marqueurs. `listed` exige une fin
+de parcours, des états connus sans conflit et la continuité du compte, de la
+source et de l’adaptateur. Cette preuve concerne la sélection courante, pas un
+historique exhaustif. Une ancienne preuve n’efface pas une collecte plus récente
+incomplète. Les absences ou limites réellement observées restent explicites.
+
+Un remplacement de lecteur invalide les relevés courants et reprend la collecte
+complète, même lorsque la version du format de manifeste reste identique.
+L’invalidation conserve les anciens produits et l’historique ; elle n’efface pas
+les données du profil pour simuler une installation neuve.
+
 La découverte établit les routes, les formats et les règles de pagination sur des
 échantillons. Le lecteur déterministe réalise ensuite le parcours complet ; le
 worker ne doit pas relever manuellement chaque produit avant de construire.

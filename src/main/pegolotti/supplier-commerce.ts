@@ -89,9 +89,16 @@ export class SupplierCommerce {
     this.importing.forEach((importRun) => importRun.abort())
   }
 
-  onConnectorReplaced(id: PegolottiLiveSupplierId, { documentRepair = false } = {}): void {
+  async onConnectorReplaced(
+    id: PegolottiLiveSupplierId,
+    { documentRepair = false, archived = false } = {}
+  ): Promise<void> {
     if (!documentRepair) {
       this.carts.clearSupplierIntents(id)
+      if (!archived) {
+        await this.products.invalidate(id)
+        await this.promotions?.observations.invalidate(id)
+      }
     }
   }
 
@@ -220,6 +227,8 @@ export class SupplierCommerce {
             products: this.products,
             account: this.account,
             state: this.state,
+            promotions: this.promotions?.observations,
+            isCurrent: () => this.adapter(supplierId) === supplier,
             onChange: this.onChange,
             report: this.report
           })

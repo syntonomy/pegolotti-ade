@@ -23,6 +23,45 @@ const owner = { dispatchId: 'ctx_111111111111', sessionId: 'old-worker', fence: 
 const blob = JSON.stringify(CONNECTOR_PROGRAM_AUTHORING_EXAMPLE)
 const tests = [connectorProgramTestSchema.parse(CONNECTOR_PROGRAM_TEST_EXAMPLE)]
 
+it('resumes an ordinary failed repair through its own ordered workflow', async () => {
+  const fixture = await recoveryFixture(true)
+  try {
+    const { task, coordinator, started, store, ports, db } = fixture
+    expect(latestConnectorWorkflowRequests(ports.runtime, [coordinator]).get(origin)?.task.id).toBe(
+      task.id
+    )
+    const outcome = await recoverConnectorWorkflowTask({
+      ...ports,
+      coordinator,
+      taskId: task.id,
+      origin,
+      prepare: async () => ({ state: 'ready', authenticated: true }),
+      observe: async (dispatch) =>
+        dispatch.id === started.dispatch.id
+          ? {
+              state: 'settled',
+              key: 'repair-failed',
+              owner: { ...owner, dispatchId: dispatch.id },
+              legacyDraft: async () => ({
+                manifest: blob,
+                tests,
+                failure: { phase: 'recette-fictive', code: 'catalogue-timeout' }
+              })
+            }
+          : {
+              state: 'working',
+              key: 'repair-resumed',
+              owner: { dispatchId: dispatch.id, sessionId: 'new-worker', fence: 8 }
+            }
+    })
+    expect(outcome).toBe('resumed')
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+    expect(store.readWorkflow(task.id, origin)?.draft?.manifest).toBe(blob)
+  } finally {
+    await fixture.dispose()
+  }
+})
+
 function nativePage(
   items: AgentJournalRenderItem[],
   sessionId = 'old-worker'

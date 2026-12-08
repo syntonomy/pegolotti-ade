@@ -68,7 +68,9 @@ export function PegolottiConnectorRequestDetails({
             onChanged(result)
             mutating.current = false
             setBusy(null)
-            await api.openConnectorPortal(entry.target.taskId)
+            if (!entry.repair) {
+              await api.openConnectorPortal(entry.target.taskId)
+            }
             if (!isCurrent()) {
               return
             }
@@ -134,7 +136,7 @@ export function PegolottiConnectorRequestDetails({
               hasPreviousProgress={Boolean(entry.progress)}
             />
           )}
-          {entry.state !== 'cancelled' && entry.state !== 'completed' && (
+          {!entry.repair && entry.state !== 'cancelled' && entry.state !== 'completed' && (
             <PegolottiConnectorPortal taskId={entry.card.task.taskId} />
           )}
           {error && (

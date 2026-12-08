@@ -56,6 +56,54 @@ it('opens review for the current cart and refuses a changed or empty cart', asyn
   )
 })
 
+it('projects sale-unit facts only for the exact catalogue variant in the supplier cart', async () => {
+  const product: PegolottiCatalogueProduct = {
+    supplierId: 'bullays',
+    id: 'sauce',
+    name: 'Sauce',
+    observedAt: '2026-12-08T10:00:00Z',
+    packaging: '5 sachets de 2 kg',
+    format: '12 kg',
+    unit: 'colis'
+  }
+  const supplier: SupplierAdapter = {
+    id: 'bullays',
+    name: 'Fournisseur',
+    description: '',
+    cart: {
+      read: async () => ({
+        supplierId: 'bullays',
+        lines: [
+          { id: 'exact', productId: 'sauce', name: 'Sauce', quantity: 1, variantKey: 'sauce' },
+          {
+            id: 'other',
+            productId: 'sauce',
+            name: 'Autre variante',
+            quantity: 1,
+            variantKey: 'other'
+          }
+        ]
+      }),
+      change: async () => {
+        throw new Error('Unexpected cart write')
+      }
+    }
+  }
+  const carts = new SupplierCarts(
+    { product: () => product },
+    () => supplier,
+    async () => 'account',
+    () => false
+  )
+  const cart = await carts.readCatalogueCart('bullays', 'restaurant')
+  expect(cart.lines[0]).toMatchObject({
+    packaging: '5 sachets de 2 kg',
+    format: '12 kg',
+    unit: 'colis'
+  })
+  expect(cart.lines[1]).not.toHaveProperty('packaging')
+})
+
 it('synchronizes an absolute catalogue quantity without adding to an existing supplier line', async () => {
   const product: PegolottiCatalogueProduct = {
     id: 'p-1',

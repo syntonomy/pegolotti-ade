@@ -21,7 +21,11 @@ export function supplierAdapterLifecycle({
   persist: (adapter: SupplierAdapter) => Promise<void>
   busy: (id: PegolottiLiveSupplierId) => boolean
   analyzing: (id: PegolottiLiveSupplierId) => boolean
-  afterReplacement: (id: PegolottiLiveSupplierId, archived: boolean, options?: Replacement) => void
+  afterReplacement: (
+    id: PegolottiLiveSupplierId,
+    archived: boolean,
+    options?: Replacement
+  ) => void | Promise<void>
   afterReactivation: (adapter: SupplierAdapter) => void
   reschedule: () => Promise<void>
 }) {
@@ -58,7 +62,7 @@ export function supplierAdapterLifecycle({
       await withPegolottiDatabaseAuthority(assertCurrent, () => persist(adapter))
       assertCurrent()
       suppliers[index] = adapter
-      afterReplacement(id, adapter.connectorArchived === true, options)
+      await afterReplacement(id, adapter.connectorArchived === true, options)
     } finally {
       changing.delete(id)
     }

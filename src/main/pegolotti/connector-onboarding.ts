@@ -223,12 +223,13 @@ export function readPegolottiConnectorRepairTask(
         diagnosisDispatchId,
         log.operation
       )
-    : connectorRepairTaskId(coordinator.runId, log.supplierId, log.id)
+    : connectorRepairTaskId(coordinator.runId, log.supplierId, log.id, log.connectorReview?.id)
   const request = readPegolottiConnectorTaskRequest(runtime, taskId)
   return request?.repair &&
     (diagnosisDispatchId
       ? request.repair.diagnosis && request.repair.replacesDispatchId === diagnosisDispatchId
-      : request.repair.incidentId === log.id) &&
+      : request.repair.incidentId === log.id &&
+        request.repair.reviewId === log.connectorReview?.id) &&
     request.repair.supplierId === log.supplierId &&
     request.repair.operation === log.operation
     ? { taskId, runId: request.runId, status: request.status }
@@ -249,6 +250,7 @@ export async function requestPegolottiConnectorRepair(
   const active = await store.activeDelivery(log.supplierId)
   if (
     !active ||
+    (log.connectorReview && log.connectorReview.replacesDispatchId !== active.dispatchId) ||
     store.revision() !== revision ||
     !isCurrent() ||
     (active.manifest.version === 4
@@ -271,7 +273,7 @@ export async function requestPegolottiConnectorRepair(
         diagnosisDispatchId,
         log.operation
       )
-    : connectorRepairTaskId(coordinator.runId, log.supplierId, log.id)
+    : connectorRepairTaskId(coordinator.runId, log.supplierId, log.id, log.connectorReview?.id)
   const task = await queuePegolottiMaintenanceTask(
     runtime,
     coordinator,
@@ -285,7 +287,7 @@ export async function requestPegolottiConnectorRepair(
       spec: [
         marker,
         `${connectorNamePrefix}${name}`,
-        `${connectorRepairPrefix}${log.supplierId} ${log.id} ${active.dispatchId}`,
+        `${connectorRepairPrefix}${log.supplierId} ${log.id} ${active.dispatchId}${log.connectorReview ? ` ${log.connectorReview.id}` : ''}`,
         `${connectorRepairOperationPrefix}${log.operation}`,
         ...connectorRepairSpecificationDetails(
           log,

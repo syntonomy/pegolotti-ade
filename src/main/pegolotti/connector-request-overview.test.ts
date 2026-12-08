@@ -4,6 +4,8 @@ import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readPegolottiConnectorRequests } from './connector-request-overview'
 import { checkoutConnectorProtocol, connectorTaskId } from './connector-request-selection'
+import { connectorRepairTaskId } from './connector-repair-task'
+import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 
 it('keeps failed and undispatched requests visible with the last historical chat and isolates owned runs', async () => {
   const db = new OrchestrationDb(':memory:')
@@ -140,6 +142,21 @@ it('keeps failed and undispatched requests visible with the last historical chat
         .filter(({ origin }) => origin === 'https://dessert.example.com')
         .map(({ card }) => card.name)
     ).toEqual(['Desserts recréés', 'Desserts'])
+    const supplierId = pegolottiConnectorIdForOrigin('https://dessert.example.com')
+    const incidentId = 'c0c6b88f-ab92-4842-afc0-812c7806719a'
+    const repairId = connectorRepairTaskId(run.id, supplierId, incidentId)
+    db.createTask({
+      id: repairId,
+      runId: run.id,
+      spec: `Connecteur Pegolotti ADE https://dessert.example.com\nFournisseur demandé Desserts\nRéparation du connecteur ${supplierId} ${incidentId} ctx_222222222222\nOpération catalogue`
+    })
+    const repaired = await readPegolottiConnectorRequests(options)
+    expect(repaired.requests.find(({ target }) => target.taskId === repairId)).toMatchObject({
+      supplierId,
+      repair: true,
+      card: { name: 'Desserts', task: { status: 'ready' } },
+      canCancel: true
+    })
   } finally {
     db.close()
   }

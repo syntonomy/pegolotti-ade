@@ -23,11 +23,8 @@ import type {
   PegolottiStoreOfferComparison as Comparison,
   PegolottiStoreOfferComparisonTarget
 } from '../../../../shared/pegolotti-store-offer-comparison'
-import {
-  formatPegolottiAmount,
-  formatPegolottiDate,
-  formatPegolottiUnitPrice
-} from './pegolotti-format'
+import { formatPegolottiDate, formatPegolottiUnitPrice } from './pegolotti-format'
+import { PegolottiCataloguePrices } from './PegolottiCataloguePrices'
 import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
 import { restaurantUnitLabels } from './PegolottiStoreSelect'
 import { useTranslate } from '@/i18n/use-translate'
@@ -201,6 +198,11 @@ export function PegolottiStoreOfferComparison({
                     </th>
                     <td className="min-w-28 px-4 py-2 whitespace-normal">
                       {offer.packaging ?? t('pegolotti.desktop.869850b5cc13', 'To verify')}
+                      {offer.format && (
+                        <p className="text-xs text-muted-foreground">
+                          {t('pegolotti.products.format', 'Format')} · {offer.format}
+                        </p>
+                      )}
                       {offer.packQuantity !== null && (
                         <p className="text-xs text-muted-foreground tabular-nums">
                           {offer.packQuantity.toLocaleString('fr-FR')} {unit}{' '}
@@ -209,10 +211,15 @@ export function PegolottiStoreOfferComparison({
                       )}
                     </td>
                     <td className="px-4 py-2 tabular-nums">
-                      {offer.observedAmountCents === null
-                        ? t('pegolotti.desktop.e35b4abe384e', 'Unknown')
-                        : formatPegolottiAmount(offer.observedAmountCents)}{' '}
-                      {offer.taxBasis}
+                      <PegolottiCataloguePrices
+                        product={{
+                          amountCents: offer.observedAmountCents,
+                          taxBasis: offer.taxBasis,
+                          prices: offer.prices,
+                          fulfillment: offer.fulfillment,
+                          priceBasis: offer.priceBasis
+                        }}
+                      />
                       <p className="text-xs text-muted-foreground">
                         {Number.isFinite(Date.parse(offer.observedAt))
                           ? formatPegolottiDate(offer.observedAt)
@@ -226,6 +233,13 @@ export function PegolottiStoreOfferComparison({
                         </span>
                       ) : (
                         `${formatPegolottiUnitPrice(offer.unitPrice * 1_000_000)} ${offer.taxBasis}`
+                      )}
+                      {offer.fulfillment && (
+                        <p className="text-xs text-muted-foreground">
+                          {offer.fulfillment === 'delivery'
+                            ? t('pegolotti.catalogue.1fbb01d4b2a4', 'Delivery')
+                            : t('pegolotti.catalogue.423d6a94396a', 'Withdrawal')}
+                        </p>
                       )}
                     </td>
                     <td className="min-w-32 px-4 py-2 whitespace-normal">

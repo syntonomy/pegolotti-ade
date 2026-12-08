@@ -27,6 +27,10 @@ export type PegolottiStoreOfferComparison = {
     reference: string | null
     name: string
     packaging: string | null
+    format?: string | null
+    fulfillment?: PegolottiCatalogueProduct['fulfillment']
+    priceBasis?: PegolottiCatalogueProduct['priceBasis']
+    prices?: PegolottiCatalogueProduct['prices']
     observedAt: string
     availability: NonNullable<PegolottiCatalogueProduct['availability']>
     observedAmountCents: number | null

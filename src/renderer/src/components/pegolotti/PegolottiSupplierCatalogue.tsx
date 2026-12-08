@@ -1,10 +1,7 @@
-import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { PackageOpen } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 
 import { openSupplierAutomation } from '@/components/automations/open-supplier-automation'
@@ -21,7 +18,8 @@ import {
   PegolottiCatalogueImport,
   PegolottiCatalogueImportActions
 } from './PegolottiCatalogueImport'
-import { PegolottiAgentButton } from './PegolottiAgentButton'
+import { PegolottiCatalogueProductAssistant } from './PegolottiCatalogueProductAssistant'
+import { PegolottiCatalogueQualityNotice } from './PegolottiCatalogueQualityIssues'
 import { PegolottiCatalogueProduct } from './PegolottiCatalogueProduct'
 import { PegolottiCataloguePagination } from './PegolottiCataloguePagination'
 import {
@@ -83,9 +81,7 @@ export function CatalogueForSupplier({
   const [selection, setSelection] = useState(focus?.productId ?? null)
   const [checkedOffers, setCheckedOffers] = useState<Record<string, CatalogueVerifiedOffer>>({})
   const productTrigger = useRef<HTMLButtonElement | null>(null)
-  const [starting, setStarting] = useState(false)
-  const mounted = useMountedRef()
-  const { page, setPage, loadError, retry } = usePegolottiCataloguePage(
+  const { page, loadError, retry, starting, startCatalogue } = usePegolottiCataloguePage(
     api,
     supplier,
     { query: searchQuery, filters, offset, limit: pageSize, productId: focusedProductId },
@@ -111,36 +107,6 @@ export function CatalogueForSupplier({
     return () => window.clearTimeout(timer)
   }, [query, searchQuery])
 
-  async function startCatalogue(): Promise<void> {
-    setStarting(true)
-    await finishPegolottiAction(
-      async () => {
-        try {
-          const next = await api.importCatalogue(supplier)
-          if (mounted.current) {
-            setPage((previous) =>
-              previous && (previous.state.updatedAt ?? '') <= (next.updatedAt ?? '')
-                ? { ...previous, state: next }
-                : previous
-            )
-          }
-        } catch {
-          if (mounted.current) {
-            toast.error(
-              t('pegolotti.catalogue.faa680312a57', "Could not start this supplier's import."),
-              { closeButton: true }
-            )
-          }
-        }
-      },
-      () => {
-        if (mounted.current) {
-          setStarting(false)
-        }
-      }
-    )
-  }
-
   const running = state?.status === 'running' || starting
   const total = page?.total ?? 0
   const gallery = view === 'gallery'
@@ -150,7 +116,8 @@ export function CatalogueForSupplier({
     filters.brand ||
     filters.availability ||
     filters.promotionOnly ||
-    filters.promotionHistory
+    filters.promotionHistory ||
+    filters.qualityIssuesOnly
   )
   const mode = catalogueMode(filters)
   const canAdd =
@@ -227,6 +194,17 @@ export function CatalogueForSupplier({
             onShowAll={focusedProductId ? clearProductFocus : undefined}
           />
           <PegolottiCatalogueImport state={state} starting={starting} />
+          <PegolottiCatalogueQualityNotice
+            count={state?.qualityWarningCount}
+            filtered={filters.qualityIssuesOnly}
+            onView={() => {
+              setFilters({ qualityIssuesOnly: !filters.qualityIssuesOnly })
+              setQuery('')
+              setSearchQuery('')
+              setOffset(0)
+              clearProductFocus()
+            }}
+          />
           {loadError && page?.mode !== mode && (
             <div className="flex flex-wrap items-center gap-3 px-1 text-sm" role="status">
               <p>{t('pegolotti.catalogue.f1b8af5d37b9', 'Could not display the catalogue.')}</p>
@@ -377,18 +355,14 @@ export function CatalogueForSupplier({
           assistantAction={
             onOpenChat &&
             api.prepareSuppliersAssistant && (
-              <PegolottiAgentButton
-                name="Demander sur ce produit"
-                iconOnly
+              <PegolottiCatalogueProductAssistant
+                product={selectedProduct}
+                supplierName={supplierName}
                 prepare={api.prepareSuppliersAssistant}
                 onOpened={() => {
                   productTrigger.current = null
                   setSelection(null)
                   onOpenChat()
-                }}
-                draft={{
-                  text: `Quel est le prix de « ${[selectedProduct.name, selectedProduct.variant, selectedProduct.packaging].filter(Boolean).join(' · ')} » chez ${supplierName} ? Est-ce disponible ?`,
-                  context: `Consulte la fiche exacte avec rechercher_catalogue_fournisseur et ${JSON.stringify({ fournisseur: supplier, produit: selectedProduct.id })}. Présente le prix observé, la disponibilité et le colisage, avec la date de la source.`
                 }}
               />
             )
