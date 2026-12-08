@@ -7,7 +7,6 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useMountedGuard } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
-import { openPegolottiConversation } from '@/lib/agent-session/open/open-pegolotti-conversation'
 import type {
   PegolottiConnectorRequestOverview,
   PegolottiConnectorRequestsOverview
@@ -25,13 +24,13 @@ export function PegolottiConnectorRequestDetails({
   api,
   onChanged,
   onActionStart,
-  onOpenChat
+  onOpenConversation
 }: {
   entry: PegolottiConnectorRequestOverview
   api: Api
   onChanged: (overview: PegolottiConnectorRequestsOverview) => void
   onActionStart: () => void
-  onOpenChat: () => void
+  onOpenConversation: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const mounted = useMountedGuard()
@@ -162,21 +161,7 @@ export function PegolottiConnectorRequestDetails({
               </Button>
             )}
             {entry.conversation && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  if (current() && entry.conversation) {
-                    void openPegolottiConversation({
-                      ...entry.conversation,
-                      profileId,
-                      target: { kind: 'local' },
-                      displayName: entry.card.name,
-                      onOpened: onOpenChat
-                    })
-                  }
-                }}
-              >
+              <Button type="button" variant="ghost" onClick={onOpenConversation}>
                 <MessageSquare aria-hidden="true" />
                 {t('pegolotti.maintenance.778b081cc601', 'View conversation')}
               </Button>

@@ -199,7 +199,8 @@ export function PegolottiHome({
 
   function renderSupplierDetails(
     supplier: PegolottiSupplier,
-    request?: PegolottiConnectorRequestOverview
+    request?: PegolottiConnectorRequestOverview,
+    onOpenConnectorConversation?: () => void
   ): React.JSX.Element {
     const { id } = supplier
     return (
@@ -238,6 +239,7 @@ export function PegolottiHome({
         }
         onSync={() => void runSupplierAction(id, 'sync', () => api.sync(id))}
         onOpenChat={onOpenChat}
+        onOpenConnectorConversation={onOpenConnectorConversation}
         onOpenAgent={
           expertMode
             ? () => runSupplierAction(id, 'agent', () => onOpenSupplierAgent(id, supplier.name))

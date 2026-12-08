@@ -1,4 +1,4 @@
-import { Box, ChevronRight, RefreshCw, Store } from 'lucide-react'
+import { Box, ChevronRight, MessageSquare, RefreshCw, Store } from 'lucide-react'
 import { useContext, useState, type ReactNode } from 'react'
 import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
 import { SupplierInvoiceCadence } from '@/components/automations/details/SupplierInvoiceCadence'
@@ -49,6 +49,7 @@ export function PegolottiSupplierCard({
   onCheckConnection,
   onSync,
   onOpenChat,
+  onOpenConnectorConversation,
   onOpenAgent
 }: {
   supplier: PegolottiSupplier
@@ -66,6 +67,7 @@ export function PegolottiSupplierCard({
   onCheckConnection: () => void
   onSync: () => void
   onOpenChat?: () => void
+  onOpenConnectorConversation?: () => void
   onOpenAgent?: () => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -193,6 +195,12 @@ export function PegolottiSupplierCard({
           {active && supplierId && <PegolottiSupplierQualityNotice supplierId={supplierId} />}
           <div className="flex flex-wrap gap-2 empty:hidden">
             {archived && connectorLifecycle}
+            {onOpenConnectorConversation && (
+              <Button type="button" variant="ghost" onClick={onOpenConnectorConversation}>
+                <MessageSquare aria-hidden="true" />
+                {t('pegolotti.connectorRequests.conversation', 'Connector conversation')}
+              </Button>
+            )}
             {active &&
               !reviewPending &&
               connection === 'connected' &&

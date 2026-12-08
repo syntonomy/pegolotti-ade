@@ -32059,6 +32059,7 @@
       "limitedChoiceInfo": "You chose to continue before completing computer access setup. You can resume these requests here."
     },
     "connectorRequests": {
+      "conversation": "Connector conversation",
       "pending": "Waiting to start",
       "ready": "Ready to start",
       "dispatched": "In progress",

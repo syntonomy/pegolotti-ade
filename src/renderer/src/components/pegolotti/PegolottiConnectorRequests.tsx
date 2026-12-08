@@ -3,7 +3,11 @@ import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PegolottiConnectorRequestsOverview } from '../../../../shared/pegolotti-connector-requests'
+import { openPegolottiConversation } from '@/lib/agent-session/open/open-pegolotti-conversation'
+import type {
+  PegolottiConnectorRequestOverview,
+  PegolottiConnectorRequestsOverview
+} from '../../../../shared/pegolotti-connector-requests'
 import { PegolottiConnectorRequestDetails } from './PegolottiConnectorRequestDetails'
 import { PegolottiSuppliers } from './PegolottiSuppliers'
 
@@ -18,7 +22,10 @@ export function PegolottiConnectorRequests({
   api: Api
   revision: number
   onOpenChat: () => void
-} & Omit<ComponentProps<typeof PegolottiSuppliers>, 'requests' | 'renderRequestDetails'>) {
+} & Omit<
+  ComponentProps<typeof PegolottiSuppliers>,
+  'requests' | 'renderRequestDetails' | 'onOpenRequestConversation'
+>) {
   const t = useTranslate()
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
@@ -74,7 +81,29 @@ export function PegolottiConnectorRequests({
       document.removeEventListener('visibilitychange', visible)
     }
   }, [api, invalidate, refresh, revision])
-  const requests = result?.profileId === profileId ? result.requests : []
+  const requests =
+    result?.profileId === profileId
+      ? result.requests.filter(
+          (entry) => entry.card.profileId === profileId && entry.target.profileId === profileId
+        )
+      : []
+  const openRequestConversation = (entry: PegolottiConnectorRequestOverview) => {
+    const active = useAppStore.getState()
+    if (
+      entry.conversation &&
+      entry.card.profileId === active.activeOrcaProfileId &&
+      entry.target.profileId === active.activeOrcaProfileId &&
+      !active.orcaProfileSwitching
+    ) {
+      void openPegolottiConversation({
+        ...entry.conversation,
+        profileId: entry.card.profileId,
+        target: { kind: 'local' },
+        displayName: entry.card.name,
+        onOpened: onOpenChat
+      })
+    }
+  }
   const active = requests.some(
     (request) =>
       request.state !== 'cancelled' &&
@@ -123,12 +152,13 @@ export function PegolottiConnectorRequests({
       <PegolottiSuppliers
         {...supplierList}
         requests={requests}
+        onOpenRequestConversation={openRequestConversation}
         renderRequestDetails={(entry, onActionStart) => (
           <PegolottiConnectorRequestDetails
             key={entry.card.task.taskId}
             entry={entry}
             api={api}
-            onOpenChat={onOpenChat}
+            onOpenConversation={() => openRequestConversation(entry)}
             onActionStart={onActionStart}
             onChanged={(loaded) => {
               const active = useAppStore.getState()

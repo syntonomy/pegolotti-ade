@@ -147,7 +147,8 @@ export function PegolottiSuppliers({
   initialQuery = '',
   initialFilter = 'all',
   renderDetails,
-  renderRequestDetails
+  renderRequestDetails,
+  onOpenRequestConversation
 }: {
   suppliers: readonly PegolottiSupplier[]
   requests?: readonly PegolottiConnectorRequestOverview[]
@@ -157,12 +158,14 @@ export function PegolottiSuppliers({
   initialFilter?: PegolottiSupplierFilter
   renderDetails: (
     supplier: PegolottiSupplier,
-    request?: PegolottiConnectorRequestOverview
+    request?: PegolottiConnectorRequestOverview,
+    onOpenConnectorConversation?: () => void
   ) => ReactNode
   renderRequestDetails?: (
     request: PegolottiConnectorRequestOverview,
     onActionStart: () => void
   ) => ReactNode
+  onOpenRequestConversation?: (request: PegolottiConnectorRequestOverview) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const supplierFilters = getSupplierFilters(t)
@@ -175,9 +178,18 @@ export function PegolottiSuppliers({
 
   const matches = pegolottiRecordSearch(query)
   const latestRequests = new Map<string, PegolottiConnectorRequestOverview>()
+  const conversations = new Map<string, PegolottiConnectorRequestOverview>()
   for (const request of requests) {
     if (!latestRequests.has(request.supplierId)) {
       latestRequests.set(request.supplierId, request)
+    }
+    const previous = conversations.get(request.supplierId)
+    if (
+      request.conversation &&
+      request.origin === latestRequests.get(request.supplierId)?.origin &&
+      (!previous || (previous.state === 'cancelled' && request.state !== 'cancelled'))
+    ) {
+      conversations.set(request.supplierId, request)
     }
   }
   const entries = [
@@ -189,12 +201,17 @@ export function PegolottiSuppliers({
         !pegolottiConnectorWorkflowPending(latest)
           ? undefined
           : latest
+      const conversation = conversations.get(supplier.id)
       return {
         kind: 'supplier' as const,
         id: supplier.id,
         name: supplier.name,
         supplier,
         request,
+        onOpenConnectorConversation:
+          conversation && conversation !== request && onOpenRequestConversation
+            ? () => onOpenRequestConversation(conversation)
+            : undefined,
         state: request ? pegolottiConnectorRequestState(request, t) : supplierState(supplier, t)
       }
     }),
@@ -347,7 +364,7 @@ export function PegolottiSuppliers({
                     })}
                   {entry.kind === 'supplier' &&
                     !(entry.request?.activationPending && entry.supplier.connectorArchived) &&
-                    renderDetails(entry.supplier, entry.request)}
+                    renderDetails(entry.supplier, entry.request, entry.onOpenConnectorConversation)}
                 </div>
               )}
             </TabsContent>

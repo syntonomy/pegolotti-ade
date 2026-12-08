@@ -26891,6 +26891,7 @@
       "limitedChoiceInfo": "Vous avez choisi de continuer sans terminer la configuration des accès à l’ordinateur. Vous pouvez reprendre ces demandes ici."
     },
     "connectorRequests": {
+      "conversation": "Conversation du connecteur",
       "pending": "En attente de démarrage",
       "ready": "Prête à démarrer",
       "dispatched": "En cours",
