@@ -153,6 +153,13 @@ export async function recoverConnectorWorkflowTask(
       }
     }
   }
+  const ownerChanged =
+    record?.owner.dispatchId !== context.owner.dispatchId ||
+    record?.owner.sessionId !== context.owner.sessionId ||
+    record?.owner.fence !== context.owner.fence
+  if ((worker.state === 'idle' || worker.state === 'settled') && ownerChanged) {
+    record = await mutateConnectorWorkflow(context, () => {})
+  }
   record ??= await mutateConnectorWorkflow(context, () => {})
   if (record.steps.every((step) => ['verified', 'unsupported'].includes(step.state))) {
     return 'unavailable'
