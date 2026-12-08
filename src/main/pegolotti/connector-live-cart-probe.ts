@@ -11,6 +11,12 @@ import {
   assertConnectorCartThreshold,
   connectorLiveCartThresholds
 } from './connector-live-cart-threshold'
+import {
+  ConnectorLiveCartProbeFailure,
+  connectorLiveCartProbeDiagnostic,
+  type ConnectorLiveCartProbePhase
+} from './connector-live-cart-probe-failure'
+export { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
 
 export type ConnectorLiveCartProbe = {
   operations: string[]
@@ -28,16 +34,6 @@ function sameCart(current: PegolottiSupplierCart, baseline: PegolottiSupplierCar
     )
   )
 }
-export class ConnectorLiveCartProbeFailure extends Error {
-  constructor(readonly proof: ConnectorLiveCartProbe) {
-    super(
-      proof.restored
-        ? 'Le test réel du panier a échoué ; le panier initial a été conservé ou rétabli.'
-        : 'Le test réel du panier a échoué et sa restauration n’a pas été confirmée. Ne relance pas une écriture avant vérification.'
-    )
-  }
-}
-
 export async function probeConnectorLiveCart(
   profileId: string,
   manifest: PegolottiConnectorManifest,
@@ -59,7 +55,16 @@ export async function probeConnectorLiveCart(
   let requestedQuantity = 0
   let attempted = false
   let restored = false
-  let failure: unknown
+  let phase: ConnectorLiveCartProbePhase = 'account'
+  let failure: ReturnType<typeof connectorLiveCartProbeDiagnostic> | undefined
+  let restorationFailure: typeof failure
+  const recordFailure = (error: unknown) => {
+    const diagnostic = connectorLiveCartProbeDiagnostic(error, phase, manifest)
+    if (failure && phase.startsWith('restore-')) {
+      restorationFailure ??= diagnostic
+    }
+    failure ??= diagnostic
+  }
   let verifiedAccount: string | undefined
   const assertCurrent = () => {
     if (!current()) {
@@ -82,8 +87,10 @@ export async function probeConnectorLiveCart(
       assertCurrent()
     }
     await verify()
+    phase = 'baseline-read'
     baseline = await cart.read(account)
     const recovery = protocolCart ?? cart
+    phase = 'baseline-recovery-read'
     if (!sameCart(await recovery.read(account), baseline)) {
       throw new Error('La lecture de restauration ne correspond pas au panier initial.')
     }
@@ -91,6 +98,7 @@ export async function probeConnectorLiveCart(
     let cursor: string | null = null
     const deadline = Date.now() + 90_000
     const cursors = new Set<string>()
+    phase = 'catalogue-read'
     do {
       await verify()
       const page = await adapter.catalogue(account, cursor)
@@ -136,6 +144,11 @@ export async function probeConnectorLiveCart(
     requestedQuantity = baselineQuantity
     const initialThresholds = connectorLiveCartThresholds(baseline, selected)
     const change = async (target: number, restoring = false) => {
+      if (restoring) {
+        phase = 'restore-write'
+      } else if (initialThresholds.checks.some((check) => check.quantity <= target)) {
+        phase = 'minimum-quantity-change'
+      }
       await verify()
       const channel = restoring ? recovery : cart
       const before = await channel.read(account)
@@ -170,10 +183,12 @@ export async function probeConnectorLiveCart(
       operations.push(restoring ? 'restore' : action.kind)
     }
     try {
+      phase = 'quantity-change'
       if (!original) {
         await change(selected.minQuantity!)
       }
       await change((original?.quantity ?? selected.minQuantity!) + selected.quantityStep!)
+      phase = 'minimum-quantity-planning'
       await verify()
       const thresholds = connectorLiveCartThresholds(
         await cart.read(account),
@@ -195,8 +210,10 @@ export async function probeConnectorLiveCart(
         (left, right) => left - right
       )) {
         if (target !== requestedQuantity) {
+          phase = 'minimum-quantity-change'
           await change(target)
         }
+        phase = 'minimum-quantity-verification'
         await verify()
         const checked = await cart.read(account)
         for (const check of checks.filter((entry) => entry.quantity === target)) {
@@ -205,10 +222,11 @@ export async function probeConnectorLiveCart(
         operations.push('minimum-quantity')
       }
     } catch (error) {
-      failure = error
+      recordFailure(error)
     } finally {
       if (attempted) {
         try {
+          phase = 'restore-read'
           await verify()
           const actual = await recovery.read(account)
           const quantity =
@@ -217,23 +235,25 @@ export async function probeConnectorLiveCart(
             await change(baselineQuantity, true)
           }
         } catch (error) {
-          failure = error
+          recordFailure(error)
         }
       }
+      phase = 'restore-verification'
       await verify()
       const final = await recovery.read(account)
       restored = sameCart(final, baseline)
       if (!restored) {
-        failure = new Error('Le panier initial n’a pas été retrouvé.')
+        recordFailure(new Error('Le panier initial n’a pas été retrouvé.'))
       } else {
+        phase = 'restored-candidate-read'
         const candidate = await cart.read(account)
         if (!sameCart(candidate, baseline)) {
-          failure = new Error('Le lecteur du candidat ne confirme pas le panier rétabli.')
+          recordFailure(new Error('Le lecteur du candidat ne confirme pas le panier rétabli.'))
         }
       }
     }
   } catch (error) {
-    failure = error
+    recordFailure(error)
     if (!attempted) {
       restored = true
     }
@@ -242,7 +262,11 @@ export async function probeConnectorLiveCart(
   }
   const proof = { operations, restored, accountKey: verifiedAccount }
   if (failure || !restored) {
-    throw new ConnectorLiveCartProbeFailure(proof)
+    throw new ConnectorLiveCartProbeFailure(
+      proof,
+      failure ?? connectorLiveCartProbeDiagnostic(undefined, 'restore-verification', manifest),
+      restorationFailure
+    )
   }
   return proof
 }

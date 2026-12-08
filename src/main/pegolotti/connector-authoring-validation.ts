@@ -194,8 +194,15 @@ export async function validateConnectorAuthoring(input: {
             code: 'live-cart-test-failed',
             ...(error instanceof ConnectorLiveCartProbeFailure && {
               cart: { operations: error.proof.operations, restored: error.proof.restored },
-              message: error.message
-            })
+              message: error.message,
+              ...(error.restorationDiagnostic && {
+                restorationDiagnostic: error.restorationDiagnostic
+              })
+            }),
+            diagnostic:
+              error instanceof ConnectorLiveCartProbeFailure
+                ? error.diagnostic
+                : connectorRecipeDiagnostic(error, 'portal')
           }
         }
       }
