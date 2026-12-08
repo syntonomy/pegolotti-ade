@@ -34,7 +34,10 @@ import {
   type ConnectorProgramSessionOptions
 } from './connector-program-failure-observer'
 import { hasConnectedConnectorPortal, releaseConnectorPortal } from './connector-portal-onboarding'
-import { connectorLiveReadDeadline } from './connector-live-read-budget'
+import {
+  connectorLiveReadDeadline,
+  ConnectorLiveReadBudgetExceeded
+} from './connector-live-read-budget'
 
 type ActiveConnector = { signature: string; session: SupplierPortalSession }
 export type SupplierConnectorRegistration = {
@@ -79,9 +82,7 @@ export async function verifySupplierConnectorLiveRead(
   const deadline = connectorLiveReadDeadline(manifest, Date.now())
   const assertCurrent = () => {
     if (Date.now() >= deadline) {
-      throw new SupplierPortalContractError(
-        'La recette réelle du fournisseur a dépassé son budget.'
-      )
+      throw new ConnectorLiveReadBudgetExceeded()
     }
     if (!isCurrent()) {
       throw new Error('La demande de connexion fournisseur a changé.')

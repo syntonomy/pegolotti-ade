@@ -6,6 +6,7 @@ import {
 import { supplierFailureLog } from './supplier-failure-log'
 import { connectorLiveDiagnosticMessage } from './connector-live-diagnostic'
 import { isSupplierOrderConditionsNotRetrievedError } from './supplier-order-condition-failure'
+import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
 import {
   ConnectorRecipeRequestFailure,
   connectorRecipeProgramRequest,
@@ -140,13 +141,16 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
       : connectorRecipeProgramRequest(failure)
   return {
     stage,
-    code: conditions
-      ? conditions.code
-      : assertion
-        ? 'fixture-mismatch'
-        : failure instanceof ConnectorRecipeRequestFailure
-          ? failure.code
-          : supplierFailureLog(failure).code,
+    code:
+      failure instanceof ConnectorLiveReadBudgetExceeded
+        ? failure.code
+        : conditions
+          ? conditions.code
+          : assertion
+            ? 'fixture-mismatch'
+            : failure instanceof ConnectorRecipeRequestFailure
+              ? failure.code
+              : supplierFailureLog(failure).code,
     message: conditions
       ? conditions.hint
       : live

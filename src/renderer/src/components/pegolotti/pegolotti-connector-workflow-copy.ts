@@ -153,6 +153,10 @@ export function connectorWorkflowDiagnostic(
       'pegolotti.connectorWorkflow.diagnostic.incompatible-response',
       'A supplier response does not match the reader’s expected format.'
     ),
+    'live-read-budget-exceeded': t(
+      'pegolotti.connectorWorkflow.diagnostic.live-read-budget-exceeded',
+      'The connected portal verification reached its time limit. Its full reads still need verification.'
+    ),
     'fixture-mismatch': t(
       'pegolotti.connectorWorkflow.diagnostic.fixture-mismatch',
       'The test result differs from the expected fictional result.'

@@ -10,6 +10,7 @@ import { connectorManifestId } from './connector-activation-record'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { readSupplierPortalPdf } from './supplier-portal-pdf'
 import { sameSupplierOrigin } from './supplier-portal-origin'
+import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
 import {
   connectorLiveReadFailure,
   withConnectorLiveReadStage,
@@ -28,9 +29,7 @@ export async function withConnectorLiveReadDeadline<T>(
 ): Promise<T> {
   const remaining = deadline - Date.now()
   if (remaining <= 0) {
-    throw onTimeout(
-      new SupplierPortalContractError('La recette réelle du fournisseur a dépassé son budget.')
-    )
+    throw onTimeout(new ConnectorLiveReadBudgetExceeded())
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -38,14 +37,7 @@ export async function withConnectorLiveReadDeadline<T>(
       read(),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
-          () =>
-            reject(
-              onTimeout(
-                new SupplierPortalContractError(
-                  'La recette réelle du fournisseur a dépassé son budget.'
-                )
-              )
-            ),
+          () => reject(onTimeout(new ConnectorLiveReadBudgetExceeded())),
           remaining
         )
       })
@@ -75,9 +67,7 @@ export async function readConnectorLiveCapabilities(
   const assertActive = () => {
     assertCurrent()
     if (Date.now() >= deadline) {
-      throw new SupplierPortalContractError(
-        'La recette réelle du fournisseur a dépassé son budget.'
-      )
+      throw new ConnectorLiveReadBudgetExceeded()
     }
   }
   const orders = manifest.orderSource === 'portal'

@@ -96,6 +96,11 @@ it('keeps a legacy recipe failure behind undiscovered prerequisites while retain
     expect(
       discovered?.steps.find(({ phase }) => phase === 'recette-fictive')?.proofKind
     ).toBeUndefined()
+    expect(
+      discovered?.roles
+        .find(({ role }) => role === 'catalogue')
+        ?.steps.find(({ phase }) => phase === 'recette-portail')
+    ).toMatchObject({ state: 'locked', blockedBy: ['recette-fictive'] })
     expect(discovered?.steps.find(({ phase }) => phase === 'recette-portail')).toMatchObject({
       state: 'locked',
       blockedBy: ['recette-fictive']

@@ -1,4 +1,12 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import { SupplierPortalContractError } from './supplier-failure-log'
+
+export class ConnectorLiveReadBudgetExceeded extends SupplierPortalContractError {
+  readonly code = 'live-read-budget-exceeded'
+  constructor() {
+    super('La recette réelle du fournisseur a dépassé son budget.')
+  }
+}
 
 export function connectorLiveReadDeadline(
   manifest: PegolottiConnectorManifest,

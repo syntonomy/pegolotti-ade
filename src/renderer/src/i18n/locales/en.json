@@ -32142,6 +32142,7 @@
         "program-test-failed": "A script did not return the expected fictional result.",
         "portal-read-failed": "A connected portal read could not be verified.",
         "incompatible-response": "A supplier response does not match the reader’s expected format.",
+        "live-read-budget-exceeded": "The connected portal verification reached its time limit. Its full reads still need verification.",
         "fixture-mismatch": "The test result differs from the expected fictional result.",
         "program-tests-required": "Some scripts still need their fictional tests.",
         "live-cart-test-required": "The controlled cart test and its restoration still need verification.",

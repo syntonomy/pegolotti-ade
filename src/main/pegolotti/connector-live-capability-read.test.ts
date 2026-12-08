@@ -1,8 +1,25 @@
 import { expect, it } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import type { SupplierAdapter } from './supplier-adapter'
-import { readConnectorLiveCapabilities } from './connector-live-capability-read'
+import {
+  readConnectorLiveCapabilities,
+  withConnectorLiveReadDeadline
+} from './connector-live-capability-read'
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
+import { SupplierPortalContractError } from './supplier-failure-log'
+
+it('distinguishes a native live-read deadline from an incompatible supplier response, regardless of message text', async () => {
+  const deadline = await withConnectorLiveReadDeadline(0, async () => 'unreachable').catch(
+    (error: unknown) => connectorRecipeDiagnostic(error, 'portal')
+  )
+  expect(deadline).toMatchObject({ stage: 'portal', code: 'live-read-budget-exceeded' })
+  expect(
+    connectorRecipeDiagnostic(
+      new SupplierPortalContractError('La recette réelle du fournisseur a dépassé son budget.'),
+      'portal'
+    )
+  ).toMatchObject({ stage: 'portal', code: 'incompatible-response' })
+})
 
 it('rejects document read failures reported through a callback while accepting empty orders and invoices', async () => {
   const manifest = pegolottiDeclarativeSupplierManifestSchema.parse({

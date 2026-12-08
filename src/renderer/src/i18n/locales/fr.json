@@ -26962,6 +26962,7 @@
         "program-test-failed": "Un script ne renvoie pas le résultat fictif attendu.",
         "portal-read-failed": "Une lecture du portail connecté n’a pas pu être vérifiée.",
         "incompatible-response": "Une réponse du fournisseur ne correspond pas au format attendu par le lecteur.",
+        "live-read-budget-exceeded": "La vérification du portail connecté a atteint son délai maximal. Ses lectures complètes restent à vérifier.",
         "fixture-mismatch": "Le résultat du test diffère du résultat fictif attendu.",
         "program-tests-required": "Certains scripts doivent encore passer leurs tests fictifs.",
         "live-cart-test-required": "Le test contrôlé du panier et sa restauration restent à vérifier.",

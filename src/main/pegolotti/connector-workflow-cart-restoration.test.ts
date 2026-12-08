@@ -97,6 +97,19 @@ it('persists uncertain cart restoration and prevents a new owner or draft from s
     expect(await validateConnectorAuthoring({ ...input, phase: 'fictive' })).toMatchObject({
       success: true
     })
+    input.workflow = { store, owner: { ...owner, dispatchId: 'ctx_555555555555', fence: 2 } }
+    await recordConnectorWorkflowObservation({
+      ...context,
+      ...input.workflow,
+      role: 'account',
+      state: 'verified'
+    })
+    expect(
+      store
+        .readWorkflow(context.taskId, manifest.origin)
+        ?.roles.find(({ role }) => role === 'cart')
+        ?.steps.find(({ phase }) => phase === 'recette-portail')
+    ).toMatchObject({ state: 'ready', blockedBy: [] })
     probe.restored = true
     await validateConnectorAuthoring({ ...input, phase: 'portail' })
     expect(
@@ -111,11 +124,17 @@ it('persists uncertain cart restoration and prevents a new owner or draft from s
         .readWorkflow(context.taskId, manifest.origin)
         ?.steps.find(({ phase }) => phase === 'recette-portail')
     ).toMatchObject({ state: 'waiting-user', diagnosticCode: 'cart-restoration-unverified' })
+    expect(
+      store
+        .readWorkflow(context.taskId, manifest.origin)
+        ?.roles.find(({ role }) => role === 'cart')
+        ?.steps.find(({ phase }) => phase === 'recette-portail')?.state
+    ).toBe('locked')
     probe.restored = true
     const rebound = {
       ...input,
       blob: JSON.stringify({ ...manifest, name: 'Revised fixture' }),
-      workflow: { store, owner: { ...owner, dispatchId: 'ctx_222222222222', fence: 2 } }
+      workflow: { store, owner: { ...owner, dispatchId: 'ctx_222222222222', fence: 3 } }
     }
     expect(await validateConnectorAuthoring({ ...rebound, phase: 'portail' })).toMatchObject({
       success: false,

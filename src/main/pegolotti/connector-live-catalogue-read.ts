@@ -4,6 +4,7 @@ import { SupplierPortalContractError } from './supplier-failure-log'
 import { declarativeCatalogue } from './declarative-supplier-payloads'
 import type { ConnectorProgramReadObserver } from './connector-program-failure-observer'
 import { createSupplierPromotionCatalogue } from './supplier-promotion-catalogue'
+import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
 
 export async function readConnectorLiveCatalogue(
   manifest: PegolottiConnectorManifest,
@@ -61,7 +62,10 @@ export async function readConnectorLiveCatalogue(
   let incomplete = Boolean(catalogue.incomplete)
   while (catalogue.nextCursor !== null && !partialReadOnly) {
     const cursor = catalogue.nextCursor
-    if (cursors.has(cursor) || pages >= 200 || Date.now() > deadline) {
+    if (Date.now() > deadline) {
+      throw new ConnectorLiveReadBudgetExceeded()
+    }
+    if (cursors.has(cursor) || pages >= 200) {
       throw new SupplierPortalContractError(
         'Le catalogue dépasse la recette réelle bornée ou répète son point de reprise.'
       )

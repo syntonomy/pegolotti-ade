@@ -17,7 +17,10 @@ import {
   type ConnectorLiveCartProbePhase
 } from './connector-live-cart-probe-failure'
 export { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
-import { connectorLiveReadDeadline } from './connector-live-read-budget'
+import {
+  connectorLiveReadDeadline,
+  ConnectorLiveReadBudgetExceeded
+} from './connector-live-read-budget'
 
 export type ConnectorLiveCartProbe = {
   operations: string[]
@@ -102,12 +105,12 @@ export async function probeConnectorLiveCart(
     phase = 'catalogue-read'
     do {
       if (Date.now() >= deadline) {
-        throw new Error('Aucune référence avec minimum et pas vérifiés dans la lecture bornée.')
+        throw new ConnectorLiveReadBudgetExceeded()
       }
       await verify()
       const page = await adapter.catalogue(account, cursor)
       if (Date.now() >= deadline) {
-        throw new Error('Aucune référence avec minimum et pas vérifiés dans la lecture bornée.')
+        throw new ConnectorLiveReadBudgetExceeded()
       }
       const candidates = page.products.filter((candidate) => {
         const lines = baseline!.lines.filter((line) => line.productId === candidate.id)
@@ -135,7 +138,10 @@ export async function probeConnectorLiveCart(
         ) ??
         candidates[0]
       cursor = page.nextCursor
-      if (cursor && (cursors.has(cursor) || cursors.size >= 200 || Date.now() > deadline)) {
+      if (Date.now() > deadline) {
+        throw new ConnectorLiveReadBudgetExceeded()
+      }
+      if (cursor && (cursors.has(cursor) || cursors.size >= 200)) {
         throw new Error('Aucune référence avec minimum et pas vérifiés dans la lecture bornée.')
       }
       if (cursor) {
