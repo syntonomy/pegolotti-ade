@@ -1,7 +1,10 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import { connectorProgramRoles } from '../../shared/pegolotti-connector-program'
 import { connectorProgramIdentity } from './connector-program'
-import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
+import { ConnectorRecipeFailure, connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
+import { connectorLiveCartProbeNativeDiagnostic } from './connector-live-cart-probe-error'
+import { SupplierPortalContextError } from './supplier-failure-log'
 import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
 
 export type ConnectorLiveCartProbePhase =
@@ -24,11 +27,22 @@ export function connectorLiveCartProbeDiagnostic(
   manifest: PegolottiConnectorManifest
 ) {
   const diagnostic = connectorRecipeDiagnostic(error, 'portal')
+  const failure = error instanceof ConnectorRecipeFailure ? error.failure : error
+  const native = connectorLiveCartProbeNativeDiagnostic(failure)
+  const context =
+    failure instanceof SupplierPortalContextError
+      ? {
+          code: 'portal-context-missing',
+          message: 'Le contexte authentifié du portail est indisponible pour le test du panier.'
+        }
+      : undefined
   const role = connectorProgramRoles.find((role) => role === diagnostic.request?.role)
   const program = manifest.version === 1 && role ? manifest.programs?.[role] : undefined
   return {
     phase,
     ...diagnostic,
+    ...native,
+    ...context,
     ...(program && { program: { role, fingerprint: connectorProgramIdentity(program) } })
   }
 }
@@ -46,5 +60,37 @@ export class ConnectorLiveCartProbeFailure extends Error {
         ? 'Le test réel du panier a échoué ; le panier initial a été conservé ou rétabli.'
         : 'Le test réel du panier a échoué et sa restauration n’a pas été confirmée. Ne relance pas une écriture avant vérification.'
     )
+  }
+}
+
+export function connectorLiveCartProbeFailureReport(
+  error: unknown,
+  catalogueRead?: PegolottiConnectorLiveReadProof['catalogueRead']
+) {
+  return {
+    code: 'live-cart-test-failed' as const,
+    ...(catalogueRead && {
+      catalogueRead: {
+        complete: catalogueRead.complete,
+        pages: catalogueRead.pages,
+        products: catalogueRead.products,
+        pricedProducts: catalogueRead.pricedProducts,
+        imageUrls: catalogueRead.imageUrls,
+        minimums: catalogueRead.minimums,
+        quantitySteps: catalogueRead.quantitySteps,
+        stockEvidence: catalogueRead.stockEvidence
+      }
+    }),
+    ...(error instanceof ConnectorLiveCartProbeFailure && {
+      cart: { operations: error.proof.operations, restored: error.proof.restored },
+      message: error.message,
+      ...(error.restorationDiagnostic && {
+        restorationDiagnostic: error.restorationDiagnostic
+      })
+    }),
+    diagnostic:
+      error instanceof ConnectorLiveCartProbeFailure
+        ? error.diagnostic
+        : connectorRecipeDiagnostic(error, 'portal')
   }
 }

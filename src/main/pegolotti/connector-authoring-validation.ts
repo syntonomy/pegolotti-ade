@@ -32,7 +32,9 @@ import {
   connectorWorkflowValidationReport,
   connectorAuthoringChanged as changed
 } from './connector-workflow-validation-report'
-import { probeConnectorLiveCart, ConnectorLiveCartProbeFailure } from './connector-live-cart-probe'
+import { probeConnectorLiveCart } from './connector-live-cart-probe'
+import { connectorLiveCartProbeFailureReport } from './connector-live-cart-probe-failure'
+import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
 
 type Request = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
 type Store = AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
@@ -205,7 +207,15 @@ export async function runConnectorAuthoringValidation(input: ConnectorAuthoringI
     }
   }
   try {
-    const live = await verifySupplierConnectorLiveRead(input.profileId, manifest, input.current)
+    let catalogue: VerifiedConnectorLiveCatalogue | undefined
+    const live = await verifySupplierConnectorLiveRead(
+      input.profileId,
+      manifest,
+      input.current,
+      (verified) => {
+        catalogue = verified
+      }
+    )
     if (!input.current()) {
       return changed()
     }
@@ -239,25 +249,17 @@ export async function runConnectorAuthoringValidation(input: ConnectorAuthoringI
     }
     if (input.liveCart && manifest.routes.cart) {
       try {
-        saved.cart = await probeConnectorLiveCart(input.profileId, manifest, input.current)
+        saved.cart = await probeConnectorLiveCart(
+          input.profileId,
+          manifest,
+          input.current,
+          catalogue
+        )
       } catch (error) {
         testedPrograms.delete(input.scopeKey)
         return {
           success: false as const,
-          report: {
-            code: 'live-cart-test-failed',
-            ...(error instanceof ConnectorLiveCartProbeFailure && {
-              cart: { operations: error.proof.operations, restored: error.proof.restored },
-              message: error.message,
-              ...(error.restorationDiagnostic && {
-                restorationDiagnostic: error.restorationDiagnostic
-              })
-            }),
-            diagnostic:
-              error instanceof ConnectorLiveCartProbeFailure
-                ? error.diagnostic
-                : connectorRecipeDiagnostic(error, 'portal')
-          }
+          report: connectorLiveCartProbeFailureReport(error, live.catalogueRead)
         }
       }
     }

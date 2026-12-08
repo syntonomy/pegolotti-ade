@@ -1,12 +1,9 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiCartChange, PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
-import {
-  isPegolottiCatalogueQuantityValid,
-  PEGOLOTTI_CART_MAX_QUANTITY
-} from '../../shared/pegolotti-cart-schema'
+import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
 import { createSupplierConnector } from './supplier-connectors'
 import { cartRetainsLines, pinPegolottiCartChange } from './supplier-cart-expectation'
-import type { SupplierAdapter, SupplierCatalogueProduct } from './supplier-adapter'
+import type { SupplierAdapter } from './supplier-adapter'
 import {
   assertConnectorCartThreshold,
   connectorLiveCartThresholds
@@ -17,10 +14,11 @@ import {
   type ConnectorLiveCartProbePhase
 } from './connector-live-cart-probe-failure'
 export { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
+import { ConnectorLiveCartProbeError } from './connector-live-cart-probe-error'
 import {
-  connectorLiveReadDeadline,
-  ConnectorLiveReadBudgetExceeded
-} from './connector-live-read-budget'
+  readConnectorLiveCartProduct,
+  type VerifiedConnectorLiveCatalogue
+} from './connector-live-cart-catalogue'
 
 export type ConnectorLiveCartProbe = {
   operations: string[]
@@ -41,7 +39,8 @@ function sameCart(current: PegolottiSupplierCart, baseline: PegolottiSupplierCar
 export async function probeConnectorLiveCart(
   profileId: string,
   manifest: PegolottiConnectorManifest,
-  current: () => boolean
+  current: () => boolean,
+  verifiedCatalogue?: VerifiedConnectorLiveCatalogue
 ): Promise<ConnectorLiveCartProbe> {
   let protocolCart: SupplierAdapter['cart']
   const { adapter, session } = createSupplierConnector(
@@ -54,7 +53,6 @@ export async function probeConnectorLiveCart(
   )
   const operations: string[] = []
   let baseline: PegolottiSupplierCart | undefined
-  let product: SupplierCatalogueProduct | undefined
   let baselineQuantity = 0
   let requestedQuantity = 0
   let attempted = false
@@ -72,21 +70,30 @@ export async function probeConnectorLiveCart(
   let verifiedAccount: string | undefined
   const assertCurrent = () => {
     if (!current()) {
-      throw new Error('La demande de connecteur a changé.')
+      throw new ConnectorLiveCartProbeError('request-changed')
     }
   }
   try {
     assertCurrent()
     const cart = adapter.cart
     if (!cart || !adapter.verifyAccount || !adapter.catalogue) {
-      throw new Error('La lecture du compte, du catalogue et du panier est nécessaire.')
+      throw new ConnectorLiveCartProbeError('cart-capabilities-unavailable')
     }
     const account = await adapter.verifyAccount()
     verifiedAccount = account
+    if (verifiedCatalogue) {
+      if (verifiedCatalogue.profileId !== profileId || verifiedCatalogue.manifest !== manifest) {
+        throw new ConnectorLiveCartProbeError('request-changed')
+      }
+      verifiedCatalogue.assertCurrent()
+      if (verifiedCatalogue.accountKey !== account) {
+        throw new ConnectorLiveCartProbeError('account-changed')
+      }
+    }
     const verify = async () => {
       assertCurrent()
       if ((await adapter.verifyAccount!()) !== account) {
-        throw new Error('Le compte fournisseur a changé.')
+        throw new ConnectorLiveCartProbeError('account-changed')
       }
       assertCurrent()
     }
@@ -96,62 +103,18 @@ export async function probeConnectorLiveCart(
     const recovery = protocolCart ?? cart
     phase = 'baseline-recovery-read'
     if (!sameCart(await recovery.read(account), baseline)) {
-      throw new Error('La lecture de restauration ne correspond pas au panier initial.')
+      throw new ConnectorLiveCartProbeError('baseline-recovery-mismatch')
     }
     operations.push('read')
-    let cursor: string | null = null
-    const deadline = connectorLiveReadDeadline(manifest, Date.now())
-    const cursors = new Set<string>()
     phase = 'catalogue-read'
-    do {
-      if (Date.now() >= deadline) {
-        throw new ConnectorLiveReadBudgetExceeded()
-      }
-      await verify()
-      const page = await adapter.catalogue(account, cursor)
-      if (Date.now() >= deadline) {
-        throw new ConnectorLiveReadBudgetExceeded()
-      }
-      const candidates = page.products.filter((candidate) => {
-        const lines = baseline!.lines.filter((line) => line.productId === candidate.id)
-        const quantity = lines[0]?.quantity ?? 0
-        return (
-          candidate.amountCents != null &&
-          candidate.taxBasis != null &&
-          candidate.availability !== 'unavailable' &&
-          lines.length <= 1 &&
-          Number.isSafeInteger(candidate.minQuantity) &&
-          Number.isSafeInteger(candidate.quantityStep) &&
-          (candidate.minQuantity ?? 0) > 0 &&
-          (candidate.quantityStep ?? 0) > 0 &&
-          (!quantity || isPegolottiCatalogueQuantityValid(quantity, candidate)) &&
-          quantity + (candidate.minQuantity ?? 0) + (candidate.quantityStep ?? 0) <=
-            PEGOLOTTI_CART_MAX_QUANTITY
-        )
-      })
-      product =
-        candidates.find(
-          (candidate) => connectorLiveCartThresholds(baseline!, candidate).checks.length
-        ) ??
-        candidates.find((candidate) =>
-          baseline!.lines.some((line) => line.productId === candidate.id)
-        ) ??
-        candidates[0]
-      cursor = page.nextCursor
-      if (Date.now() > deadline) {
-        throw new ConnectorLiveReadBudgetExceeded()
-      }
-      if (cursor && (cursors.has(cursor) || cursors.size >= 200)) {
-        throw new Error('Aucune référence avec minimum et pas vérifiés dans la lecture bornée.')
-      }
-      if (cursor) {
-        cursors.add(cursor)
-      }
-    } while (!product && cursor !== null)
-    if (!product) {
-      throw new Error('Le test réel demande une référence dont le minimum et le pas sont établis.')
-    }
-    const selected = product
+    const selected = await readConnectorLiveCartProduct(
+      manifest,
+      adapter,
+      account,
+      baseline,
+      verify,
+      verifiedCatalogue
+    )
     const original = baseline.lines.find((line) => line.productId === selected.id)
     baselineQuantity = original?.quantity ?? 0
     requestedQuantity = baselineQuantity
@@ -167,10 +130,10 @@ export async function probeConnectorLiveCart(
       const before = await channel.read(account)
       const line = before.lines.find((entry) => entry.productId === selected.id)
       if ((line?.quantity ?? 0) !== requestedQuantity) {
-        throw new Error('La ligne testée a changé en dehors du test.')
+        throw new ConnectorLiveCartProbeError('tested-line-changed')
       }
       if (!restoring && !sameCart(before, baseline!) && !attempted) {
-        throw new Error('Le panier a changé avant le test.')
+        throw new ConnectorLiveCartProbeError('baseline-cart-changed')
       }
       if (
         (target &&
@@ -181,7 +144,7 @@ export async function probeConnectorLiveCart(
           baseline!.lines.filter((entry) => entry.id !== original?.id)
         )
       ) {
-        throw new Error('Les règles ou les autres lignes du panier ont changé.')
+        throw new ConnectorLiveCartProbeError('cart-constraints-changed')
       }
       const action: PegolottiCartChange =
         target === 0
@@ -256,12 +219,12 @@ export async function probeConnectorLiveCart(
       const final = await recovery.read(account)
       restored = sameCart(final, baseline)
       if (!restored) {
-        recordFailure(new Error('Le panier initial n’a pas été retrouvé.'))
+        recordFailure(new ConnectorLiveCartProbeError('restoration-mismatch'))
       } else {
         phase = 'restored-candidate-read'
         const candidate = await cart.read(account)
         if (!sameCart(candidate, baseline)) {
-          recordFailure(new Error('Le lecteur du candidat ne confirme pas le panier rétabli.'))
+          recordFailure(new ConnectorLiveCartProbeError('restored-candidate-mismatch'))
         }
       }
     }

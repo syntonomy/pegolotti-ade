@@ -176,6 +176,62 @@ export function connectorWorkflowDiagnostic(
       'pegolotti.connectorWorkflow.diagnostic.live-cart-test-failed',
       'The controlled cart test did not succeed. Its restoration must be checked before another change.'
     ),
+    'quantity-constraints-unverified': t(
+      'pegolotti.connectorWorkflow.diagnostic.quantity-constraints-unverified',
+      'The cart test needs an orderable reference with a verified minimum quantity and quantity step.'
+    ),
+    'no-orderable-reference': t(
+      'pegolotti.connectorWorkflow.diagnostic.no-orderable-reference',
+      'The catalogue read did not provide an orderable reference for the cart test.'
+    ),
+    'no-eligible-reference': t(
+      'pegolotti.connectorWorkflow.diagnostic.no-eligible-reference',
+      'No catalogue reference supports a reversible change from the initial cart.'
+    ),
+    'catalogue-traversal-incomplete': t(
+      'pegolotti.connectorWorkflow.diagnostic.catalogue-traversal-incomplete',
+      'The catalogue read could not verify a reference for the cart test within its limits.'
+    ),
+    'account-changed': t(
+      'pegolotti.connectorWorkflow.diagnostic.account-changed',
+      'The supplier account changed between verified reads. Verify the intended account before continuing.'
+    ),
+    'request-changed': t(
+      'pegolotti.connectorWorkflow.diagnostic.request-changed',
+      'The connector request changed during the cart test.'
+    ),
+    'cart-capabilities-unavailable': t(
+      'pegolotti.connectorWorkflow.diagnostic.cart-capabilities-unavailable',
+      'Account, catalogue and cart reads are required for the reversible cart test.'
+    ),
+    'portal-context-missing': t(
+      'pegolotti.connectorWorkflow.diagnostic.portal-context-missing',
+      'The authenticated portal context is unavailable for the cart test.'
+    ),
+    'baseline-recovery-mismatch': t(
+      'pegolotti.connectorWorkflow.diagnostic.baseline-recovery-mismatch',
+      'The recovery reader does not confirm the initial cart before the test.'
+    ),
+    'tested-line-changed': t(
+      'pegolotti.connectorWorkflow.diagnostic.tested-line-changed',
+      'The tested cart line changed outside the controlled test.'
+    ),
+    'baseline-cart-changed': t(
+      'pegolotti.connectorWorkflow.diagnostic.baseline-cart-changed',
+      'The cart changed before the first test modification.'
+    ),
+    'cart-constraints-changed': t(
+      'pegolotti.connectorWorkflow.diagnostic.cart-constraints-changed',
+      'Quantity rules or other cart lines changed during the test.'
+    ),
+    'restoration-mismatch': t(
+      'pegolotti.connectorWorkflow.diagnostic.restoration-mismatch',
+      'The recovery reader does not confirm the initial cart.'
+    ),
+    'restored-candidate-mismatch': t(
+      'pegolotti.connectorWorkflow.diagnostic.restored-candidate-mismatch',
+      'The candidate reader does not confirm the cart restored by the recovery reader.'
+    ),
     'login-required': t(
       'pegolotti.connectorWorkflow.diagnostic.login-required',
       'Complete the supplier connection to continue.'

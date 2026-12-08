@@ -38,6 +38,7 @@ import {
   connectorLiveReadDeadline,
   ConnectorLiveReadBudgetExceeded
 } from './connector-live-read-budget'
+import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
 
 type ActiveConnector = { signature: string; session: SupplierPortalSession }
 export type SupplierConnectorRegistration = {
@@ -77,7 +78,8 @@ export function createSupplierConnector(
 export async function verifySupplierConnectorLiveRead(
   profileId: string,
   manifest: PegolottiConnectorManifest,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  onVerifiedCatalogue?: (catalogue: VerifiedConnectorLiveCatalogue) => void
 ): Promise<PegolottiConnectorLiveReadProof> {
   const deadline = connectorLiveReadDeadline(manifest, Date.now())
   const assertCurrent = () => {
@@ -151,6 +153,16 @@ export async function verifySupplierConnectorLiveRead(
               )
             }
           })
+          assertCurrent()
+          if (catalogue.proof.complete) {
+            onVerifiedCatalogue?.({
+              profileId,
+              manifest,
+              accountKey,
+              products: catalogue.products,
+              assertCurrent
+            })
+          }
           assertCurrent()
           return {
             accountKey,
