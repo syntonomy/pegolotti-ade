@@ -122,9 +122,11 @@ it.each([
   },
   {
     id: 'structured-pack',
+    identity: { containedUnits: 12 },
     attributes: [
       { name: 'PCB (sous-colis par colis)', value: '2' },
       { name: 'SPCB (unités par sous-colis)', value: '6' },
+      { name: 'Unités par colis', value: '12' },
       { name: 'Quantité unitaire', value: '250 g' }
     ],
     unit: 'kg' as const,
@@ -223,6 +225,50 @@ it('retains a warning when the explicit format and sale packaging disagree on th
     const product = catalogue.product('bullays', 'steak')!
     expect(product.qualityIssues?.map(({ code }) => code)).toEqual(['pack-quantity-conflict'])
     expect(catalogueStorePackQuantity(product, 'kg')).toBeNull()
+  } finally {
+    db.close()
+  }
+})
+
+it('preserves both contradictory contained-unit declarations without inventing a sale quantity', () => {
+  const db = new Database(':memory:')
+  try {
+    initializeSupplierSchema(db)
+    db.exec("INSERT INTO suppliers(id) VALUES ('bullays')")
+    const catalogue = new SupplierCatalogueProducts((work) => work(db))
+    const { scanId } = catalogue.begin('bullays')
+    catalogue.commitPage('bullays', scanId, {
+      products: [
+        {
+          id: 'water',
+          name: 'Eau',
+          amountCents: 1200,
+          availability: 'available',
+          identity: { containedUnits: 12 },
+          attributes: [
+            { name: 'Unités par colis', value: '6' },
+            { name: 'Quantité unitaire', value: '1 L' }
+          ]
+        }
+      ],
+      nextCursor: null
+    })
+    const product = catalogue.product('bullays', 'water')!
+    expect(product).toMatchObject({
+      amountCents: 1200,
+      availability: 'available',
+      qualityIssues: [
+        {
+          code: 'pack-quantity-conflict',
+          sources: expect.arrayContaining([
+            { name: 'Unités contenues', value: '12' },
+            { name: 'Unités par colis', value: '6' }
+          ])
+        }
+      ]
+    })
+    expect(catalogueStorePackQuantity(product, 'l')).toBeNull()
+    expect(catalogue.progress('bullays').qualityWarningCount).toBe(1)
   } finally {
     db.close()
   }

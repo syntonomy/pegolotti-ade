@@ -42,13 +42,7 @@ function parse(source: Source): CataloguePackQuantity | undefined {
     : undefined
 }
 
-function declaredCount(product: PegolottiCatalogueProduct) {
-  if (product.identity?.containedUnits) {
-    return {
-      count: product.identity.containedUnits,
-      source: { name: 'Unités contenues', value: String(product.identity.containedUnits) }
-    }
-  }
+function declaredCounts(product: PegolottiCatalogueProduct) {
   const attributes = product.attributes ?? []
   const count = (names: string[]) =>
     attributes.flatMap((source) => {
@@ -63,16 +57,35 @@ function declaredCount(product: PegolottiCatalogueProduct) {
     })
   const outer = count(['sous-colis par colis', 'pcb (sous-colis par colis)'])
   const inner = count(['unites par sous-colis', 'spcb (unites par sous-colis)'])
-  if (outer.length === 1 && inner.length === 1) {
-    return {
-      count: outer[0]!.count * inner[0]!.count,
-      source: { name: 'PCB × SPCB', value: `${outer[0]!.source.value} × ${inner[0]!.source.value}` }
-    }
-  }
-  const counts = count(['unites par colis', 'nombre par colis', 'pieces par colis', 'pcb'])
-  return counts.length && new Set(counts.map((entry) => entry.count)).size === 1
-    ? counts[0]
-    : undefined
+  const nested =
+    outer.length === 1 && inner.length === 1
+      ? [
+          {
+            count: outer[0]!.count * inner[0]!.count,
+            source: {
+              name: 'PCB × SPCB',
+              value: `${outer[0]!.source.value} × ${inner[0]!.source.value}`
+            }
+          }
+        ]
+      : []
+  return [
+    ...(product.identity?.containedUnits
+      ? [
+          {
+            count: product.identity.containedUnits,
+            source: { name: 'Unités contenues', value: String(product.identity.containedUnits) }
+          }
+        ]
+      : []),
+    ...count([
+      'unites par colis',
+      'nombre par colis',
+      'pieces par colis',
+      ...(!outer.length && !inner.length ? ['pcb'] : [])
+    ]),
+    ...nested
+  ]
 }
 
 function combineQuantity(primary?: CataloguePackQuantity, perUnit?: CataloguePackQuantity) {
@@ -95,7 +108,7 @@ function combineQuantity(primary?: CataloguePackQuantity, perUnit?: CataloguePac
 
 function conflictingCounts(
   quantities: (CataloguePackQuantity | undefined)[],
-  declared: ReturnType<typeof declaredCount>
+  declared: ReturnType<typeof declaredCounts>
 ) {
   const counts = quantities.flatMap((quantity) =>
     quantity && (quantity.unit === 'piece' || quantity.pieces > 1)
@@ -107,9 +120,7 @@ function conflictingCounts(
         ]
       : []
   )
-  if (declared) {
-    counts.push(declared)
-  }
+  counts.push(...declared)
   const first = counts[0]
   const other = first && counts.find(({ count }) => count !== first.count)
   return first && other
@@ -136,7 +147,8 @@ export function cataloguePackQuantities(product: PegolottiCatalogueProduct) {
       : []
   )
   const perUnit = unit.length === 1 ? unit[0] : format || undefined
-  const count = declaredCount(product)
+  const counts = declaredCounts(product)
+  const count = new Set(counts.map((entry) => entry.count)).size === 1 ? counts[0] : undefined
   const derived =
     unit.length === 1 && perUnit && perUnit.pieces === 1 && count
       ? {
@@ -171,11 +183,11 @@ export function cataloguePackQuantities(product: PegolottiCatalogueProduct) {
         !(candidate.pieces === 1 && Math.abs(candidate.amount - quantity.perPiece) <= 0.000001)
     )
   const conflict =
-    conflictingCounts([format, packaging], count) ||
+    conflictingCounts([format, packaging], counts) ||
     (quantityConflict && quantity ? [quantity, quantityConflict] : undefined)
   return {
     quantity: conflict || declaredButUnresolved ? undefined : quantity,
     conflict,
-    sources: [...sources.map((value) => value.source), ...(count ? [count.source] : [])]
+    sources: [...sources.map((value) => value.source), ...counts.map((value) => value.source)]
   }
 }
