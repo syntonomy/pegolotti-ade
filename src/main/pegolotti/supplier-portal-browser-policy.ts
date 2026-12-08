@@ -14,6 +14,7 @@ export type SupplierPortalPolicy = {
 }
 
 import type { BrowserWindow, Session } from 'electron'
+import { isCookieDebuggerHelperRequest } from '../browser/cookies/browser-cookie-debugger-session'
 import { sameSupplierOrigin } from './supplier-portal-http-request'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import { supplierReadOnlyRequest } from './supplier-portal-readonly-registry'
@@ -58,6 +59,10 @@ export function configureSupplierPortalBrowser(
   browserSession.setPermissionCheckHandler(() => false)
   browserSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false))
   browserSession.webRequest.onBeforeRequest((details, answer) => {
+    if (isCookieDebuggerHelperRequest(browserSession, details)) {
+      answer({ cancel: false })
+      return
+    }
     const login =
       !temporary &&
       details.webContentsId !== undefined &&

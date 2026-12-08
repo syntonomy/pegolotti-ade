@@ -199,3 +199,32 @@ it('keeps supplier sign-out through another restore request and the quit snapsho
   await restoreSupplierPortalSessionCookies('profile-one', PARTITION_ONE, directory)
   expect(await cookies.get({})).toEqual([])
 })
+
+it('saves a first supplier sign-in and restores it in a new launch', async () => {
+  const { restoreSupplierPortalSessionCookies, flushBrowserSessionCookiesOnQuit } =
+    await import('./browser-session-cookie-restore')
+  const { supplierSnapshotPath } = await import('./browser-session-cookie-snapshot-file')
+  const directory = join(root, 'profile-one')
+  const file = supplierSnapshotPath('profile-one', PARTITION_ONE, directory)
+  await restoreSupplierPortalSessionCookies('profile-one', PARTITION_ONE, directory)
+  await partitions.get(PARTITION_ONE)!.cookies.set({
+    url: 'https://portal.example/',
+    name: 'portal-session',
+    value: 'fresh-sign-in',
+    secure: true,
+    httpOnly: true
+  })
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(existsSync(file)).toBe(true)
+  expect(readFileSync(file, 'utf8')).not.toContain('fresh-sign-in')
+  await flushBrowserSessionCookiesOnQuit()
+
+  vi.resetModules()
+  partitions.clear()
+  sessions.clear()
+  const restarted = await import('./browser-session-cookie-restore')
+  await restarted.restoreSupplierPortalSessionCookies('profile-one', PARTITION_ONE, directory)
+  expect((await partitions.get(PARTITION_ONE)!.cookies.get({})).map(({ value }) => value)).toEqual([
+    'fresh-sign-in'
+  ])
+})
