@@ -42,6 +42,8 @@ Teste les cas fictifs applicables : plusieurs pages, dernière page, sélection
 vide reconnue, référence active et inactive, doublon cohérent, états contradictoires
 et réponse sans marqueur attendu. Une page de connexion ou un format inconnu doit
 être refusé, pas interprété comme une liste vide de promotions.
+Si une projection bornée masque la suite d’une page longue, applique le contrôle
+de la réponse complète et la fixture de pagination du skill de construction.
 
 Lis ensuite le reçu natif du relevé courant. Une sélection courante vérifiée
 (`listed`) exige une fin de parcours, des états exploitables sans contradiction ni
