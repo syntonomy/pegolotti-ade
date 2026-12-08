@@ -45,8 +45,9 @@ La sonde panier réutilise le catalogue complet de la même recette après une
 nouvelle vérification du compte. Cette transmission reste locale à l’appel,
 liée au profil, au manifeste, à l’autorité et à la durée de validité initiale.
 Un échec de sélection conserve un diagnostic fermé et des compteurs bornés dans
-le brouillon ; une nouvelle tentative peut ainsi corriger les preuves de quantité
-manquantes sans perdre la cause ni interpréter une lecture comme un test réussi.
+le brouillon. Une contrainte de quantité détectée est respectée ; en son absence,
+la sonde utilise les quantités unitaires usuelles sans inventer de métadonnée
+observée. Des champs minimum ou pas absents ne bloquent pas le connecteur.
 
 À chaque lecture du registre, les anciens suivis sont normalisés selon ces mêmes
 dépendances, sans réécriture automatique. Les verts incohérents deviennent
@@ -57,11 +58,25 @@ restent liées à leur propriétaire natif et ne sont jamais promues par ce calc
 
 ## Skills exécutables
 
-Les cinq guides `pegolotti-connecteur-*` sont intégrés dans le bundle de skills.
-Le worker les charge avec `consulter_contrat_connecteur({etape})`, sans accès shell
-ni chemin privé. `brouillon:true` retrouve le manifeste et les tests conservés.
+Le skill principal `pegolotti-connecteur` porte la mission et route vers les cinq
+guides d’étape. Ils sont intégrés dans le bundle de skills. Le worker charge le
+principal avec `consulter_contrat_connecteur({brouillon:true})`, puis le détail avec
+`{etape}`, sans accès shell ni chemin privé. Le brouillon conserve le manifeste et
+les tests.
 La phase d’import appartient au moteur métier, elle ne demande pas un script agent
 supplémentaire.
+
+Le principal tient sa checklist avec `update_plan` lorsqu’il est exposé, sinon
+avec `mettre_a_jour_plan_connecteur`. Ces outils utilisent le même format de plan
+et le journal natif, sans second stockage. La fiche fournisseur
+projette ce plan depuis son journal natif, sans remplacer les preuves du moteur.
+Les plans des sous-agents ne remplacent pas celui du principal. Celui-ci peut
+déléguer les analyses et propositions de lecteurs indépendantes aux sous-agents
+natifs Codex avec le contrat et les faits nécessaires. Il intègre leurs résultats
+et garde les appels ADE, les recettes et la livraison du candidat unique.
+Le guide opérationnel `pegolotti-connecteur-quantites` est accessible avec
+`consulter_contrat_connecteur({mission:"quantites"})`. Il décrit l’examen des
+contrôles et règles de quantité ; il peut évoluer sans ajouter d’étape native.
 
 La découverte établit les routes, les formats et les règles de pagination sur des
 échantillons. Le lecteur déterministe réalise ensuite le parcours complet ; le

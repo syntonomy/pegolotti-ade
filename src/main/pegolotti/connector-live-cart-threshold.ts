@@ -12,11 +12,39 @@ import { evaluateSupplierOrderRequirement } from './supplier-order-requirement-e
 import type { SupplierCatalogueProduct } from './supplier-adapter'
 
 const maximumAdditionalQuantity = 100
+type QuantityRules = Pick<SupplierCatalogueProduct, 'minQuantity' | 'quantityStep'>
+
+export function nextConnectorLiveCartQuantity(
+  product: QuantityRules,
+  line?: QuantityRules,
+  after = 0,
+  maximum = PEGOLOTTI_CART_MAX_QUANTITY
+) {
+  for (
+    let quantity = Math.max(
+      1,
+      Math.floor(after) + 1,
+      Math.ceil(product.minQuantity ?? 1),
+      Math.ceil(line?.minQuantity ?? 1)
+    );
+    quantity <= maximum;
+    quantity++
+  ) {
+    if (
+      isPegolottiCatalogueQuantityValid(quantity, product) &&
+      (!line || isPegolottiCatalogueQuantityValid(quantity, line))
+    ) {
+      return quantity
+    }
+  }
+  return undefined
+}
 
 export function connectorLiveCartThresholds(
   cart: PegolottiSupplierCart,
   product: SupplierCatalogueProduct,
-  initialQuantity?: number
+  initialQuantity?: number,
+  baselineRules?: QuantityRules
 ) {
   const lines = cart.lines.filter((line) => line.productId === product.id)
   const line = lines.length === 1 ? lines[0] : undefined
@@ -44,31 +72,26 @@ export function connectorLiveCartThresholds(
       current === null ||
       (condition.current !== null && condition.current !== current) ||
       !Number.isSafeInteger(condition.minimum) ||
-      !Number.isSafeInteger(product.minQuantity) ||
-      !Number.isSafeInteger(product.quantityStep) ||
-      (product.minQuantity ?? 0) <= 0 ||
-      (product.quantityStep ?? 0) <= 0 ||
       current >= condition.minimum
     ) {
       untested++
       return []
     }
-    const minimum = product.minQuantity!
-    const step = product.quantityStep!
-    const first =
-      minimum +
-      Math.ceil(Math.max(0, line.quantity + condition.minimum - current - minimum) / step) * step
     const maximum = Math.min(
       PEGOLOTTI_CART_MAX_QUANTITY,
       (initialQuantity ?? line.quantity) + maximumAdditionalQuantity
     )
-    for (let quantity = first; quantity <= maximum; quantity += step) {
-      if (
-        isPegolottiCatalogueQuantityValid(quantity, product) &&
-        isPegolottiCatalogueQuantityValid(quantity, line)
-      ) {
-        return [{ quantity, identity: supplierOrderRequirementIdentity(condition) }]
-      }
+    const quantity = nextConnectorLiveCartQuantity(
+      product,
+      {
+        minQuantity: line.minQuantity ?? baselineRules?.minQuantity,
+        quantityStep: line.quantityStep ?? baselineRules?.quantityStep
+      },
+      line.quantity + condition.minimum - current - 1,
+      maximum
+    )
+    if (quantity !== undefined) {
+      return [{ quantity, identity: supplierOrderRequirementIdentity(condition) }]
     }
     untested++
     return []

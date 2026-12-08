@@ -62,6 +62,10 @@ l’absence d’une capacité. Garde les valeurs privées dans la session native
 Le livrable est un inventaire sourcé et les routes observées, avec les inconnues
 restantes. Un champ affichant une quantité par défaut ne prouve ni minimum ni pas.
 Un minimum produit reste distinct d’un minimum global ou par catégorie.
+Pour établir ces règles, lis la mission
+`consulter_contrat_connecteur({mission:"quantites"})`. Si la procédure ne révèle
+aucune règle spéciale, les quantités unitaires usuelles permettent de poursuivre,
+sans inscrire de minimum ou pas observé fictif.
 
 Reprends seulement les observations manquantes ou invalidées. Après un même refus,
 essaie un autre parcours réellement observé ; sans nouvelle piste, rends la source,

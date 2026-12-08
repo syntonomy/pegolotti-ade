@@ -59,3 +59,12 @@ une fixture correspondante, puis une correction du programme. N’abandonne pas
 une correction de lecteur au seul motif que la première recette réelle a échoué.
 Un simple `restored:true` n’efface pas l’échec du candidat. Après succès, charge
 `consulter_contrat_connecteur({etape:"activer"})`.
+
+Pour un ancien `quantity-constraints-unverified`, charge
+`consulter_contrat_connecteur({mission:"quantites"})`. Après examen des sources, si
+aucune règle spéciale n’est détectée, poursuis la sonde en quantités unitaires
+usuelles sans inventer de métadonnées observées. L’absence de minimum ou de pas ne
+bloque pas à elle seule le connecteur. `no-eligible-reference` signale qu’aucune
+référence lue ne convient au changement réversible depuis le panier initial.
+`portal-context-missing` demande de revérifier la session native. Ces diagnostics
+n’autorisent aucune écriture en dehors de la sonde.

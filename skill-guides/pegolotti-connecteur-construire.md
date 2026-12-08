@@ -20,6 +20,12 @@ ADE conserve les sources lues dans la session native. Le premier brouillon ratta
 correspondants ; tu peux donc préparer ce brouillon après l’inventaire même si le
 suivi attend encore ce rattachement. Enregistrer un brouillon ne valide aucun test.
 
+Le premier appel à `tester_manifeste_connecteur({etape:"fictive",manifeste,tests})`
+enregistre ce brouillon. Si le résultat attend encore une source de découverte,
+retrouve-le avec `consulter_contrat_connecteur({brouillon:true})`, observe les sources
+manquantes des rôles déclarés, puis reprends le test. Un prérequis manquant ne prouve
+ni l’échec du lecteur ni la réussite de la recette.
+
 ## Construction
 
 Réutilise les lecteurs natifs vérifiés. Adapte les projections au format observé ;
@@ -37,14 +43,20 @@ Déclare dans `reads` les dépendances supplémentaires, y compris les XHR/fetch
 lecture requis par `broker.render`. Une route doit avoir été observée et rester dans
 le périmètre du contrat.
 
-Prévois une catégorie vide explicitement reconnue par le portail : elle doit laisser
-le parcours continuer vers les autres catégories. Distingue ce cas d’une page de
-connexion ou d’un format inconnu ; l’absence du conteneur produit ne prouve pas à
-elle seule une catégorie vide. Ajoute sa fixture, avec le marqueur de catégorie et
-le message ou compteur vide réellement observés.
+Ajoute une fixture négative (`expectedFailure:true`) où le conteneur produit manque : sans marqueur de
+catégorie vide vérifié, le lecteur doit refuser ce format plutôt que retourner une
+liste vide. Une page de connexion ou un format inconnu ne prouve pas une absence de
+produits. Si une catégorie réellement vide a été observée, ajoute sa fixture
+positive avec son marqueur et son message ou compteur ; le parcours continue alors
+vers les autres catégories. Sinon, ne cherche pas à imposer une catégorie vide
+réelle et n’invente pas son marqueur pour réussir le test.
 
-Extrais minimum et pas de preuves distinctes lorsque le portail les distingue. Une
-valeur par défaut ne suffit pas. Conserve séparément les `orderRequirements` globaux,
+Charge `consulter_contrat_connecteur({mission:"quantites"})` pour examiner les
+attributs produit/panier, les API, les contrôles du thème et les refus du serveur.
+Extrais minimum et pas de sources distinctes lorsque le portail les distingue.
+Sans règle spéciale détectée après cette procédure, conserve les champs observés
+inconnus et utilise les quantités unitaires usuelles ; leur absence ne bloque pas
+le connecteur. Conserve séparément les `orderRequirements` globaux,
 par catégorie, groupe de produits ou mode de retrait/livraison réellement établi.
 Ne traite pas un minimum produit comme minimum de commande. Pour une catégorie,
 calcule le courant seulement depuis des appartenances vérifiées ; l’égalité avec le

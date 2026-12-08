@@ -16,6 +16,7 @@ export const connectorSkillSteps = [
   'recette-portail',
   'activer'
 ] as const
+export const connectorSkillMissions = ['quantites'] as const
 
 export function connectorWorkerWorkflowContext(
   scope: Scope,
@@ -34,7 +35,8 @@ export async function readConnectorWorkerGuide(
   scope: Scope,
   origin: CodexStructuredDynamicToolOrigin,
   phase?: ConnectorWorkflowPhase,
-  draft = false
+  draft = false,
+  selectedMission?: (typeof connectorSkillMissions)[number]
 ) {
   const context = connectorWorkerWorkflowContext(scope, origin)
   let record = await context.store.readWorkflow(context.taskId, context.origin)
@@ -73,9 +75,22 @@ export async function readConnectorWorkerGuide(
         entry.name ===
         `pegolotti-connecteur-${selectedPhase === 'importer' ? 'activer' : selectedPhase}`
     )
+  const mission = BUNDLED_SKILL_GUIDES.find(
+    (entry) =>
+      entry.name ===
+      (selectedMission ? `pegolotti-connecteur-${selectedMission}` : 'pegolotti-connecteur')
+  )
   return {
     workflow: readConnectorWorkflowSummary(record),
+    ...((selectedMission || phase === undefined) &&
+      mission && {
+        mission: { name: mission.name, instructions: mission.markdown }
+      }),
     etapes: connectorSkillSteps.map((etape) => ({ etape, skill: `pegolotti-connecteur-${etape}` })),
+    missions: connectorSkillMissions.map((name) => ({
+      mission: name,
+      skill: `pegolotti-connecteur-${name}`
+    })),
     ...(guide && { skill: { name: guide.name, instructions: guide.markdown } }),
     ...((draft || phase === undefined) && record.draft && { brouillon: record.draft }),
     prochaineEtape: nextPhase,

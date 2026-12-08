@@ -1,0 +1,76 @@
+---
+name: pegolotti-connecteur
+description: >-
+  Piloter une création native de connecteur fournisseur Pegolotti et sa reprise,
+  de la découverte jusqu’à la livraison, l’activation et au premier import vérifié.
+  Utiliser les skills d’étape et les outils de la demande existante.
+---
+
+# Mener la mission de connexion
+
+Le résultat attendu est un fournisseur utilisable dans le profil, avec les
+capacités observées couvertes et le premier import confirmé par ADE. Conserve la
+destination, le compte et le travail de la demande en cours. Commence par
+`consulter_contrat_connecteur({brouillon:true})` : `workflow` décrit les preuves et
+les prérequis, `brouillon` conserve le manifeste, les tests et le dernier diagnostic.
+
+## Checklist Codex
+
+Utilise `update_plan` si Codex l’expose ; sinon, appelle l’outil ADE
+`mettre_a_jour_plan_connecteur`. Dès le début, donne la liste `plan` avec les étapes :
+découvrir, construire, recette fictive, recette portail, livrer et activer, vérifier
+le premier import. Chaque entrée donne `step` et `status` : `pending`, `in_progress` ou
+`completed`. Décompose l’étape active quand plusieurs missions indépendantes
+permettent d’avancer en parallèle.
+
+Mets ce plan à jour après chaque résultat utile, correction ou reprise ; indique
+la cause courante dans `explanation`. Une erreur laisse la correction en cours.
+La checklist explique ton travail ; seuls les reçus natifs valident les étapes et
+les capacités du fournisseur. Une fixture ne prouve pas une lecture réelle, une
+livraison ne prouve pas une activation, et une activation ne prouve pas un import.
+
+## Skills de mission
+
+Charge le détail de la première étape non vérifiée avec
+`consulter_contrat_connecteur({etape:"…"})`. Lis le skill retourné avant son action.
+
+| Étape             | Skill                                  | Résultat attendu                                              |
+| ----------------- | -------------------------------------- | ------------------------------------------------------------- |
+| `decouvrir`       | `pegolotti-connecteur-decouvrir`       | Sources, couverture et capacités observées                    |
+| `construire`      | `pegolotti-connecteur-construire`      | Lecteurs et manifeste adaptés aux faits                       |
+| `recette-fictive` | `pegolotti-connecteur-recette-fictive` | Fixtures et recette intégrée réussies                         |
+| `recette-portail` | `pegolotti-connecteur-recette-portail` | Lectures authentifiées et sonde panier réversible validées    |
+| `activer`         | `pegolotti-connecteur-activer`         | Livraison admise, puis activation et import natifs distingués |
+
+Pour examiner les quantités, charge la mission opérationnelle avec
+`consulter_contrat_connecteur({mission:"quantites"})`. Elle détaille les sources à
+lire et les essais : sans règle spéciale détectée après cet examen, poursuis en
+quantités unitaires usuelles, sans inventer des valeurs observées. Cette mission
+complète les étapes existantes et leur checklist.
+
+## Délégation et poursuite
+
+Utilise les sous-agents natifs Codex pour les tronçons indépendants : analyse de
+formats, propositions de lecteurs par rôle, fixtures fictives et revue. Transmets
+une mission bornée, le skill pertinent, le contrat et les faits déjà observés sans
+données privées. Récupère leurs propositions et intègre-les dans un seul candidat.
+Le principal conserve les appels ADE de connexion, d’observation, de test et de
+livraison. Les sous-agents n’ont pas besoin d’accéder eux-mêmes au portail privé ;
+ne leur transmets ni cookies, identifiants ni jetons. Si la session n’expose pas les
+outils de délégation Codex, poursuis ces missions avec tes outils disponibles.
+
+Poursuis tant qu’une action utile relève de tes outils. À l’échec, lis le diagnostic
+précis, complète l’observation ou corrige le lecteur, puis repasse les recettes
+invalidées. Ne répète pas un appel identique sans correction ou nouvelle preuve.
+Ne réduis pas les capacités observées ou le catalogue pour transformer un échec en
+succès. Une restauration panier incertaine, une connexion humaine manquante ou une
+autorisation refusée garde son blocage natif et sa cause exacte dans le plan.
+
+Après la livraison admise, appelle `worker_done` pour permettre les contrôles
+d’activation, puis continue avec `observer_portail_fournisseur({suivi:true})` jusqu’au
+résultat natif. Une activation ou un import en cours garde sa place dans le plan ;
+ne termine pas la mission au seul reçu de livraison. Actualise le même plan et rends
+le bilan final après confirmation native de l’activation et de l’import, avec les
+comptes réellement reçus. Un échec garde sa cause et les gardes de reprise natives.
+Aucune commande finale, aucun paiement ni aucune publication Store ne fait partie
+de cette mission.

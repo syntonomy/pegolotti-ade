@@ -103,11 +103,7 @@ export function connectorLiveCartCatalogueSelectionError(
   summary: ConnectorLiveCartCatalogueSummary
 ): ConnectorLiveCartProbeError {
   return new ConnectorLiveCartProbeError(
-    summary.orderableCount === 0
-      ? 'no-orderable-reference'
-      : summary.orderableQuantityConstraintsKnownCount === 0
-        ? 'quantity-constraints-unverified'
-        : 'no-eligible-reference',
+    summary.orderableCount === 0 ? 'no-orderable-reference' : 'no-eligible-reference',
     summary
   )
 }

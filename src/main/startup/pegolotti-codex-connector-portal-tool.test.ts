@@ -35,7 +35,8 @@ const fixture = vi.hoisted(() => {
       status: 'dispatched'
     },
     snapshot: vi.fn(),
-    readEvidence: vi.fn()
+    readEvidence: vi.fn(),
+    readProgress: vi.fn()
   }
 })
 vi.mock('./main-process-state', () => ({ mainProcessState: fixture.state }))
@@ -60,7 +61,7 @@ vi.mock('../pegolotti/connector-onboarding', () => ({
     name: 'Fournisseur fictif',
     origin: 'https://supplier.example.com',
     portal: 'https://supplier.example.com/',
-    status: 'dispatched'
+    status: fixture.task.status
   })
 }))
 vi.mock('./pegolotti-connector-coordinator-snapshot', () => ({
@@ -70,20 +71,29 @@ vi.mock('../pegolotti/connector-portal-onboarding', () => ({
   getConnectorPortalDiscovery: () => ({ readEvidence: fixture.readEvidence })
 }))
 vi.mock('./pegolotti-codex-connector-observation-actions', () => ({
-  invokeConnectorObservationAction: async () => undefined
+  invokeConnectorObservationAction: async () => {
+    if (fixture.task.status !== 'dispatched') {
+      throw new Error('A completed task cannot prepare or observe its private portal.')
+    }
+    return undefined
+  }
 }))
 vi.mock('./pegolotti-connector-activation', () => ({
   pegolottiConnectorStoreForProfile: () => ({}),
   activatePegolottiEasyCmdConnector: async () => false
 }))
 vi.mock('./pegolotti-profile-service', () => ({ getPegolottiServiceForProfile: () => ({}) }))
-vi.mock('./pegolotti-codex-connector-progress', () => ({ readConnectorImportProgress: vi.fn() }))
+vi.mock('./pegolotti-codex-connector-progress', () => ({
+  readConnectorImportProgress: fixture.readProgress
+}))
 vi.mock('./pegolotti-codex-connector-workflow-observation', () => ({
   checkpointConnectorPortalObservation: async () => {}
 }))
 
 const db = {
-  getActiveDispatchForIdentity: () => fixture.dispatch,
+  getActiveDispatchForIdentity: () =>
+    fixture.dispatch.status === 'dispatched' ? fixture.dispatch : undefined,
+  getLatestDispatchForTerminal: () => fixture.dispatch,
   getDispatchContext: () => fixture.dispatch,
   getTask: () => fixture.task,
   getRun: () => ({
@@ -124,7 +134,13 @@ beforeEach(() => {
   vi.resetAllMocks()
   fixture.state.runtime = runtime
   fixture.state.activeOrcaProfile = { profile: { id: 'restaurant' } }
-  fixture.dispatch = { ...fixture.dispatch, id: 'ctx-first' }
+  fixture.dispatch = {
+    ...fixture.dispatch,
+    id: 'ctx-first',
+    status: 'dispatched',
+    capability_revoked_at: null
+  }
+  fixture.task.status = 'dispatched'
   fixture.task.spec =
     'Connecteur Pegolotti ADE https://supplier.example.com\nFournisseur demandé Fournisseur fictif'
   fixture.task.result = null
@@ -137,6 +153,51 @@ beforeEach(() => {
     path: '/catalogue',
     dispatch: fixture.dispatch.id
   }))
+  fixture.readProgress.mockResolvedValue({
+    success: true,
+    text: JSON.stringify({ activation: { status: 'activated' }, import: { status: 'complete' } })
+  })
+})
+
+it('allows only its completed native task progress after delivery and discards a superseded read', async () => {
+  const tool = (await pegolottiCodexConnectorPortalTool(runtime, getLogs)(origin))!
+  fixture.task.status = 'completed'
+  fixture.dispatch.status = 'completed'
+  const completed = await tool.invoke({ ...call(), arguments: { suivi: true } })
+  expect(completed.success).toBe(true)
+  expect(JSON.parse(completed.text)).toMatchObject({
+    activation: { status: 'activated' },
+    import: { status: 'complete' }
+  })
+  const reopened = (await pegolottiCodexConnectorPortalTool(runtime, getLogs)(origin))!
+  expect(reopened).toBeDefined()
+  expect((await reopened.invoke({ ...call(), arguments: { suivi: true } })).success).toBe(true)
+  for (const action of [
+    { chemin: '/catalogue' },
+    { connexion: true },
+    { sitePublic: {} },
+    { activer: 'easycmd' }
+  ]) {
+    expect((await reopened.invoke({ ...call(), arguments: action })).success).toBe(false)
+  }
+  const entered = Promise.withResolvers<void>()
+  const progress = Promise.withResolvers<{ success: boolean; text: string }>()
+  fixture.readProgress.mockImplementationOnce(() => {
+    entered.resolve()
+    return progress.promise
+  })
+  const pending = reopened.invoke({ ...call(), arguments: { suivi: true } })
+  await entered.promise
+  fixture.dispatch = { ...fixture.dispatch, id: 'ctx-retry' }
+  progress.resolve({ success: true, text: JSON.stringify({ privateOldImport: true }) })
+  const stale = await pending
+  expect(stale.success).toBe(false)
+  expect(stale.text).not.toContain('privateOldImport')
+  fixture.snapshot.mockResolvedValue({
+    coordinators: [{ runId: 'run-fixture', sessionId: 'coordinator' }],
+    isCurrent: () => true
+  })
+  expect(await pegolottiCodexConnectorPortalTool(runtime, getLogs)(origin)).toBeUndefined()
 })
 
 it.each(['native', 'legacy'])(

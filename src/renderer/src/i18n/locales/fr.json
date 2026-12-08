@@ -24678,7 +24678,7 @@
       },
       "connectorNative": {
         "requestUnavailable": "La préparation de l’Agent Connecteurs est indisponible. Aucun fournisseur ajouté n’est confirmé.",
-        "contractDescription": "Consulte le schéma JSON et les exemples fictifs du manifeste pour cette tâche de connecteur. Adapte les routes et capacités aux observations du portail, puis livre le JSON avec livrer_manifeste_connecteur.",
+        "contractDescription": "Charge la mission principale du connecteur, son brouillon et le suivi actuel. Sélectionne etape pour son skill détaillé ; construire et recette-fictive incluent le schéma JSON et les exemples. Sélectionne mission:quantites pour la procédure d’examen des quantités.",
         "deliveryDescriptionWithValidation": "Livre le manifeste JSON du connecteur de cette tâche après observation du portail. Utilise le contrat sans identifiant de connexion, cookie ni jeton. Exécute d’abord tester_manifeste_connecteur pour chaque script et corrige ses diagnostics. ADE vérifie les recettes fictives et les lectures authentifiées, puis conserve la livraison acceptée de façon immuable. Aucun fichier, commande shell ou commit Git n’est requis. Après acceptation, rends le résultat avec worker_done. L’activation exige la clôture réussie de la tâche et tous les contrôles d’activation."
       },
       "connectorPortal": {
@@ -26903,6 +26903,7 @@
       "updateFailedRefresh": "La demande n’a pas pu être mise à jour. Actualise son état et réessaie."
     },
     "connectorWorkflow": {
+      "agentPlan": "Plan de l’agent",
       "phase": {
         "decouvrir": "Découvrir le fournisseur",
         "construire": "Préparer les lecteurs et scripts",

@@ -30,7 +30,7 @@ const manifest = pegolottiDeclarativeSupplierManifestSchema.parse({
   invoiceImport: { mode: 'manual', reason: 'Pas de PDF dans cette fixture.' }
 })
 
-it('distinguishes unverified orderable quantities from known quantities on unavailable references', () => {
+it('reports failed reversible selection separately from how much quantity metadata was observed', () => {
   const priced = {
     id: 'private-reference',
     name: 'private-product-name',
@@ -56,7 +56,7 @@ it('distinguishes unverified orderable quantities from known quantities on unava
   )
   expect(diagnostic).toMatchObject({
     phase: 'catalogue-read',
-    code: 'quantity-constraints-unverified',
+    code: 'no-eligible-reference',
     catalogueRead: {
       productCount: 4,
       minQuantityKnownCount: 3,

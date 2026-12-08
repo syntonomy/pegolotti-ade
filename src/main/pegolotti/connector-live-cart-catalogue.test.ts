@@ -177,25 +177,14 @@ it('retains the original read authority when another caller tries to reuse its c
   expect(portal.quantity).toBe(5)
 })
 
-it('reports missing quantity evidence from the verified full read without trying an unavailable reread', async () => {
+it('tests and restores ordinary unit quantities when the full read finds no special quantity rules', async () => {
   portal.quantityRules = false
   const catalogue = await readVerifiedCatalogue()
   await expect(
     probeConnectorLiveCart('fixture', manifest, () => true, catalogue)
-  ).rejects.toMatchObject({
-    proof: { operations: ['read'], restored: true },
-    diagnostic: {
-      phase: 'catalogue-read',
-      code: 'quantity-constraints-unverified',
-      catalogueRead: {
-        productCount: 2,
-        minQuantityKnownCount: 0,
-        quantityStepKnownCount: 0,
-        quantityConstraintsKnownCount: 0,
-        orderableCount: 2,
-        eligibleCount: 0
-      }
-    }
+  ).resolves.toMatchObject({
+    operations: ['read', 'set-quantity', 'restore'],
+    restored: true
   })
   expect(portal.quantity).toBe(5)
 })

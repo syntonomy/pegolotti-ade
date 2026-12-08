@@ -1,11 +1,11 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
-import {
-  isPegolottiCatalogueQuantityValid,
-  PEGOLOTTI_CART_MAX_QUANTITY
-} from '../../shared/pegolotti-cart-schema'
+import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
 import type { SupplierAdapter, SupplierCatalogueProduct } from './supplier-adapter'
-import { connectorLiveCartThresholds } from './connector-live-cart-threshold'
+import {
+  connectorLiveCartThresholds,
+  nextConnectorLiveCartQuantity
+} from './connector-live-cart-threshold'
 import {
   ConnectorLiveReadBudgetExceeded,
   connectorLiveReadDeadline
@@ -30,30 +30,36 @@ function selectConnectorLiveCartProduct(
 ) {
   const candidates = products.filter((candidate) => {
     const lines = baseline.lines.filter((line) => line.productId === candidate.id)
-    const quantity = lines[0]?.quantity ?? 0
+    const line = lines[0]
+    const quantity = line?.quantity ?? nextConnectorLiveCartQuantity(candidate)
     return (
       candidate.amountCents != null &&
       candidate.taxBasis != null &&
       candidate.availability !== 'unavailable' &&
       lines.length <= 1 &&
-      Number.isSafeInteger(candidate.minQuantity) &&
-      Number.isSafeInteger(candidate.quantityStep) &&
-      (candidate.minQuantity ?? 0) > 0 &&
-      (candidate.quantityStep ?? 0) > 0 &&
-      (!quantity || isPegolottiCatalogueQuantityValid(quantity, candidate)) &&
-      quantity + (candidate.minQuantity ?? 0) + (candidate.quantityStep ?? 0) <=
-        PEGOLOTTI_CART_MAX_QUANTITY
+      quantity !== undefined &&
+      isPegolottiCatalogueQuantityValid(quantity, candidate) &&
+      (!line || isPegolottiCatalogueQuantityValid(quantity, line)) &&
+      nextConnectorLiveCartQuantity(candidate, line, quantity) !== undefined
     )
   })
+  const established = candidates.filter((candidate) => {
+    const line = baseline.lines.find((entry) => entry.productId === candidate.id)
+    return [candidate, line].some(
+      (rules) => rules?.minQuantity != null || rules?.quantityStep != null
+    )
+  })
+  const preferred = established.length ? established : candidates
   return {
     product:
-      candidates.find(
+      preferred.find(
         (candidate) => connectorLiveCartThresholds(baseline, candidate).checks.length
       ) ??
-      candidates.find((candidate) =>
+      preferred.find((candidate) =>
         baseline.lines.some((line) => line.productId === candidate.id)
       ) ??
-      candidates[0],
+      preferred[0],
+    established: established.length > 0,
     summary: summarizeConnectorLiveCartCatalogue(products, candidates.length)
   }
 }
@@ -96,7 +102,7 @@ export async function readConnectorLiveCartProduct(
     if (page.incomplete || (cursor && (cursors.has(cursor) || cursors.size >= 200))) {
       throw new ConnectorLiveCartProbeError('catalogue-traversal-incomplete', selected.summary)
     }
-    if (selected.product) {
+    if (selected.product && (selected.established || cursor === null)) {
       return selected.product
     }
     if (cursor) {

@@ -1,3 +1,5 @@
+import type { NativeChatTaskList } from './native-chat/input/task-lists/native-chat-task-list'
+
 export type PegolottiConnectorProgressState =
   | 'pending'
   | 'running'
@@ -46,6 +48,7 @@ export type PegolottiConnectorProgressCapability = {
 export type PegolottiConnectorProgress = {
   dispatchId: string | null
   historyPending?: boolean
+  agentPlan?: NativeChatTaskList
   steps: PegolottiConnectorProgressStep[]
   capabilities: PegolottiConnectorProgressCapability[]
   lastActivity?: {

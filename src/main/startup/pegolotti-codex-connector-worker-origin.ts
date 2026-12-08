@@ -16,7 +16,7 @@ export async function pegolottiCodexConnectorWorkerOrigin(
   runtime: OrcaRuntimeService,
   getLogs: () => PegolottiLogStore,
   origin: CodexStructuredDynamicToolOrigin,
-  options: { allowLegacy?: boolean } = {}
+  options: { allowLegacy?: boolean; allowCompleted?: boolean } = {}
 ) {
   const profile = state.activeOrcaProfile
   const host = getStructuredAgentSessionHost()
@@ -25,7 +25,12 @@ export async function pegolottiCodexConnectorWorkerOrigin(
   }
   const db = runtime.getOrchestrationDb()
   const identity = resolveStructuredWorkerIdentityForSession(origin.sessionId, db)
-  const dispatch = identity && db.getActiveDispatchForIdentity(identity.handle, identity.paneKey)
+  const dispatch =
+    identity &&
+    (db.getActiveDispatchForIdentity(identity.handle, identity.paneKey) ??
+      (options.allowCompleted
+        ? db.getLatestDispatchForTerminal(identity.handle, identity.paneKey)
+        : undefined))
   if (
     !identity ||
     identity.worktreeId !== origin.workspaceId ||
@@ -47,6 +52,12 @@ export async function pegolottiCodexConnectorWorkerOrigin(
       (options.allowLegacy || entry.connectorMode === 'native')
   )
   if (!snapshot?.isCurrent() || !coordinator) {
+    return
+  }
+  if (
+    request.status === 'completed' &&
+    (!options.allowCompleted || coordinator.connectorMode !== 'native')
+  ) {
     return
   }
   const isCurrent = () => {

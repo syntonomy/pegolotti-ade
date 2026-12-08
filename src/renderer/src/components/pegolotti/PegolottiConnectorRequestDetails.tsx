@@ -16,6 +16,7 @@ import { PegolottiConnectorPortal } from './PegolottiConnectorPortal'
 import { pegolottiConnectorRequestState } from './pegolotti-connector-request-state'
 import { pegolottiConnectorRejectionMessage } from './pegolotti-candidate-status'
 import { PegolottiConnectorWorkflow } from './PegolottiConnectorWorkflow'
+import { NativeChatTaskList } from '../native-chat/tools/tasks/NativeChatTaskList'
 
 type Api = NonNullable<Window['api']['pegolotti']>
 
@@ -120,6 +121,12 @@ export function PegolottiConnectorRequestDetails({
             <p role="status" className="text-sm wrap-anywhere text-muted-foreground">
               {failure}
             </p>
+          )}
+          {entry.state !== 'cancelled' && entry.progress?.agentPlan && (
+            <NativeChatTaskList
+              list={entry.progress.agentPlan}
+              title={t('pegolotti.connectorWorkflow.agentPlan', "Agent's plan")}
+            />
           )}
           {entry.state !== 'cancelled' && (
             <PegolottiConnectorWorkflow

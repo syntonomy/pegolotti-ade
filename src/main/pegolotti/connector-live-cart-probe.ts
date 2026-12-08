@@ -6,7 +6,8 @@ import { cartRetainsLines, pinPegolottiCartChange } from './supplier-cart-expect
 import type { SupplierAdapter } from './supplier-adapter'
 import {
   assertConnectorCartThreshold,
-  connectorLiveCartThresholds
+  connectorLiveCartThresholds,
+  nextConnectorLiveCartQuantity
 } from './connector-live-cart-threshold'
 import {
   ConnectorLiveCartProbeFailure,
@@ -102,8 +103,20 @@ export async function probeConnectorLiveCart(
     baseline = await cart.read(account)
     const recovery = protocolCart ?? cart
     phase = 'baseline-recovery-read'
-    if (!sameCart(await recovery.read(account), baseline)) {
+    const nativeBaseline = await recovery.read(account)
+    if (!sameCart(nativeBaseline, baseline)) {
       throw new ConnectorLiveCartProbeError('baseline-recovery-mismatch')
+    }
+    const quantityBaseline = {
+      ...baseline,
+      lines: baseline.lines.map((line) => {
+        const native = nativeBaseline.lines.find((entry) => entry.id === line.id)
+        return {
+          ...line,
+          minQuantity: line.minQuantity ?? native?.minQuantity,
+          quantityStep: line.quantityStep ?? native?.quantityStep
+        }
+      })
     }
     operations.push('read')
     phase = 'catalogue-read'
@@ -111,14 +124,14 @@ export async function probeConnectorLiveCart(
       manifest,
       adapter,
       account,
-      baseline,
+      quantityBaseline,
       verify,
       verifiedCatalogue
     )
-    const original = baseline.lines.find((line) => line.productId === selected.id)
+    const original = quantityBaseline.lines.find((line) => line.productId === selected.id)
     baselineQuantity = original?.quantity ?? 0
     requestedQuantity = baselineQuantity
-    const initialThresholds = connectorLiveCartThresholds(baseline, selected)
+    const initialThresholds = connectorLiveCartThresholds(quantityBaseline, selected)
     const change = async (target: number, restoring = false) => {
       if (restoring) {
         phase = 'restore-write'
@@ -138,6 +151,7 @@ export async function probeConnectorLiveCart(
       if (
         (target &&
           (!isPegolottiCatalogueQuantityValid(target, selected) ||
+            (original && !isPegolottiCatalogueQuantityValid(target, original)) ||
             (line && !isPegolottiCatalogueQuantityValid(target, line)))) ||
         !cartRetainsLines(
           before,
@@ -160,16 +174,25 @@ export async function probeConnectorLiveCart(
     }
     try {
       phase = 'quantity-change'
-      if (!original) {
-        await change(selected.minQuantity!)
+      const initial = original?.quantity ?? nextConnectorLiveCartQuantity(selected)
+      const next =
+        initial === undefined
+          ? undefined
+          : nextConnectorLiveCartQuantity(selected, original, initial)
+      if (initial === undefined || next === undefined) {
+        throw new ConnectorLiveCartProbeError('cart-constraints-changed')
       }
-      await change((original?.quantity ?? selected.minQuantity!) + selected.quantityStep!)
+      if (!original) {
+        await change(initial)
+      }
+      await change(next)
       phase = 'minimum-quantity-planning'
       await verify()
       const thresholds = connectorLiveCartThresholds(
         await cart.read(account),
         selected,
-        baselineQuantity
+        baselineQuantity,
+        original
       )
       const checks = [
         ...new Map(

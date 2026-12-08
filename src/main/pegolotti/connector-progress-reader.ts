@@ -5,10 +5,12 @@ import type {
 import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import { connectorProgressEvent, type ConnectorProgressEvent } from './connector-progress-events'
 import { projectConnectorProgress, type ConnectorProgressScope } from './connector-progress'
+import { connectorAgentPlan, type ConnectorAgentPlan } from './connector-agent-plan'
 
 type History = (request: AgentSessionHistoryRequest) => Promise<AgentSessionHistoryResult>
 type Entry = {
   events: Map<string, ConnectorProgressEvent>
+  plans: Map<string, ConnectorAgentPlan>
   cursor?: AgentJournalCursor
   readAt: number
   pending?: Promise<void>
@@ -66,7 +68,7 @@ export function createConnectorProgressReader(history: History, now = Date.now) 
     ])
     let entry = entries.get(key)
     if (!entry) {
-      entry = { events: new Map(), readAt: -Infinity }
+      entry = { events: new Map(), plans: new Map(), readAt: -Infinity }
       entries.set(key, entry)
       while (entries.size > 64) {
         entries.delete(entries.keys().next().value!)
@@ -91,14 +93,23 @@ export function createConnectorProgressReader(history: History, now = Date.now) 
           }
           if (!result.ok) {
             current.events.clear()
+            current.plans.clear()
           }
           const collect = (page: typeof result.page) => {
             for (const id of page.removedItemIds) {
               current.events.delete(id)
+              current.plans.delete(id)
             }
             for (const item of page.items) {
               if (item.observedAt < scope.startedAt!) {
                 continue
+              }
+              const plan = connectorAgentPlan(item)
+              const previousPlan = current.plans.get(item.itemId)
+              if (plan && (!previousPlan || previousPlan.revision <= plan.revision)) {
+                current.plans.set(item.itemId, plan)
+              } else if (!plan && previousPlan && previousPlan.revision <= item.revision) {
+                current.plans.delete(item.itemId)
               }
               const event = connectorProgressEvent(item)
               if (!event) {
@@ -137,6 +148,11 @@ export function createConnectorProgressReader(history: History, now = Date.now) 
           }
           current.readAt = now()
           retainProgressEvents(current)
+          for (const plan of [...current.plans.values()]
+            .sort((a, b) => b.sequence - a.sequence)
+            .slice(8)) {
+            current.plans.delete(plan.itemId)
+          }
         } catch {
           // A missing journal leaves lifecycle evidence available; it cannot prove a failed capability.
           current.readAt = now()
@@ -147,11 +163,13 @@ export function createConnectorProgressReader(history: History, now = Date.now) 
       })
     }
     await entry.pending
+    const plan = [...entry.plans.values()].sort((a, b) => b.sequence - a.sequence)[0]?.list
     return {
       ...projectConnectorProgress(
         scope,
         [...entry.events.values()].sort((a, b) => a.sequence - b.sequence)
       ),
+      ...(plan && { agentPlan: plan }),
       ...(historyPending(entry) && { historyPending: true })
     }
   }

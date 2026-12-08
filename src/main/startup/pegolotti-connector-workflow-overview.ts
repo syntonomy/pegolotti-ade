@@ -5,6 +5,31 @@ import type { ConnectorWorkflowSummary } from '../../shared/pegolotti-connector-
 import { readConnectorWorkflowSummary } from '../pegolotti/connector-workflow-plan'
 import type { PegolottiConnectorActivationStore } from '../pegolotti/database-worker/connector-storage-client'
 
+export function connectorInitialImportProgress(
+  catalogue: PegolottiCatalogueState,
+  supplier: PegolottiSupplier | undefined
+) {
+  const complete =
+    catalogue.status === 'complete' && supplier?.status === 'done' && supplier.lastSyncedAt
+  const code =
+    catalogue.status === 'failed'
+      ? 'catalogue-import-failed'
+      : supplier?.status === 'failed'
+        ? 'documents-import-failed'
+        : 'initial-import-pending'
+  return {
+    status: complete
+      ? ('complete' as const)
+      : code === 'initial-import-pending'
+        ? ('running' as const)
+        : ('failed' as const),
+    catalogue: catalogue.status,
+    documents: supplier?.status ?? 'pending',
+    ...(supplier?.lastSyncedAt && { lastSyncedAt: supplier.lastSyncedAt }),
+    ...(!complete && { code })
+  }
+}
+
 export async function readConnectorWorkflowOverview(input: {
   taskId: string
   origin: string
@@ -36,20 +61,15 @@ export async function readConnectorWorkflowOverview(input: {
   }
   const { catalogue, supplier } = await input.readImport(input.receipt.supplierId)
   input.current()
-  if (catalogue.status === 'complete' && supplier?.status === 'done' && supplier.lastSyncedAt) {
+  const progress = connectorInitialImportProgress(catalogue, supplier)
+  if (progress.status === 'complete') {
     Object.assign(imported, { state: 'verified', blockedBy: [], proofKind: 'native-import' })
     delete imported.diagnosticCode
   } else {
     Object.assign(imported, {
-      state:
-        catalogue.status === 'failed' || supplier?.status === 'failed' ? 'needs-fix' : 'running',
+      state: progress.status === 'failed' ? 'needs-fix' : 'running',
       blockedBy: [],
-      diagnosticCode:
-        catalogue.status === 'failed'
-          ? 'catalogue-import-failed'
-          : supplier?.status === 'failed'
-            ? 'documents-import-failed'
-            : 'initial-import-pending'
+      diagnosticCode: progress.code
     })
   }
   return summary

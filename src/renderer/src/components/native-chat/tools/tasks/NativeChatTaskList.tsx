@@ -94,13 +94,15 @@ export function NativeChatTaskList({
   list,
   previous,
   presentation = 'inline',
-  disclosureKey
+  disclosureKey,
+  title
 }: {
   list: TaskList
   previous?: TaskList
   presentation?: 'inline' | 'composer'
   /** Identity the full list's open state is remembered under while its row is unmounted. */
   disclosureKey?: string
+  title?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const fullList = useNativeChatDisclosure(disclosureKey, false)
@@ -111,7 +113,7 @@ export function NativeChatTaskList({
         <CollapsibleTrigger className="group flex w-full items-center gap-1.5 rounded-md px-3 py-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ListChecks aria-hidden className="size-4 shrink-0" />
           <span className="flex-1 font-medium">
-            {t('components.native-chat.taskList.title', 'Tasks')}
+            {title ?? t('components.native-chat.taskList.title', 'Tasks')}
           </span>
           <span
             className="tabular-nums"
@@ -139,7 +141,9 @@ export function NativeChatTaskList({
     <div className="space-y-1 py-1 text-sm text-chat-foreground-faint">
       <div className="flex items-center gap-1.5 text-xs text-chat-foreground-faint">
         <ListChecks aria-hidden className="size-4 shrink-0" />
-        <span className="font-medium">{t('components.native-chat.taskList.title', 'Tasks')}</span>
+        <span className="font-medium">
+          {title ?? t('components.native-chat.taskList.title', 'Tasks')}
+        </span>
         <span
           className="tabular-nums"
           aria-label={taskProgressLabel(completed, list.tasks.length, t)}

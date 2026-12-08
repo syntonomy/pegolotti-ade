@@ -24,10 +24,11 @@ En cas de rejet, corrige la cause signalée, reprends la première recette inval
 et soumets la nouvelle empreinte. Ne réessaie pas une livraison identique après un
 rejet inchangé.
 
-Après acceptation, termine avec `worker_done`, son `outcome` et son `report`. Aucun
-fichier de connecteur, commit Git ni commande CLI n’est nécessaire. Une livraison
-acceptée ne signifie pas encore que le fournisseur est activé : ADE attend une
-clôture réussie de la tâche et ses contrôles d’activation. Les limites de l’édition
+Après acceptation, appelle `worker_done` avec son `outcome` et son `report` pour
+clôturer la livraison et permettre les contrôles d’activation. Continue ensuite la
+mission avec `observer_portail_fournisseur({suivi:true})`, en lecture seule :
+`worker_done` ne prouve ni l’activation ni l’import terminé. Aucun fichier de
+connecteur, commit Git ni commande CLI n’est nécessaire. Les limites de l’édition
 restent applicables, notamment l’interdiction des programmes fournisseur dans Lite.
 
 ## Résultat à annoncer et reprise
@@ -36,12 +37,22 @@ Distingue dans le rapport les capacités vérifiées, les impossibilités établ
 les inconnues. Mentionne les contrôles effectivement reçus et toute couverture
 partielle, sans annoncer un import depuis un résultat de fixture.
 
-L’application contrôle ensuite l’activation et le relevé initial. Annonce leurs
-résultats seulement à partir de leurs états et bilans réellement publiés : produits,
-prix, commandes détaillées, factures et limites. Si le relevé est encore en cours,
-conserve cet état ; n’invente pas de nombres à partir de la recette. Un incident
-d’import doit conserver son diagnostic et son périmètre pour une réparation native,
-sans refaire la connexion ou remplacer les données existantes par défaut.
+Consulte le suivi tant que l’activation ou l’import sont en cours, en espaçant les
+lectures. `success:true` confirme seulement la lecture du suivi. Vérifie
+`activation.status` égal à `activated`, puis `import.status` égal à `complete`.
+Le bilan conserve aussi l’état du catalogue et les nombres de commandes, de
+commandes détaillées et de factures effectivement connus. Des compteurs seuls ou
+un catalogue terminé ne prouvent pas la fin des autres collectes. Un état absent
+ou partiel reste explicite, sans nombre extrapolé depuis les fixtures.
+
+Actualise le même plan avec `update_plan` ou `mettre_a_jour_plan_connecteur` après
+ces résultats natifs. Termine les étapes d’activation
+et d’import seulement lorsque leurs preuves sont confirmées, puis rends le bilan
+final de la mission. Si le suivi ou une collecte échoue, conserve le diagnostic et
+le périmètre exacts pour la reprise native ; ne masque pas un refus d’autorité et ne
+relivre pas un candidat uniquement pour obtenir un nouveau suivi. Une correction
+encore possible se poursuit avec les outils admis, sans refaire la connexion ni
+remplacer les données existantes par défaut.
 
 Cette livraison concerne le connecteur du profil ; elle ne publie aucune application
 ni extension sur un Store.

@@ -38,13 +38,16 @@ export function pegolottiCodexConnectorPortalTool(
 ): AsyncCodexStructuredDynamicToolResolver {
   return async (origin) => {
     const initial = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin, {
-      allowLegacy: true
+      allowLegacy: true,
+      allowCompleted: true
     })
-    if (!initial || initial.request.status !== 'dispatched') {
+    if (!initial || !['dispatched', 'completed'].includes(initial.request.status)) {
       return
     }
     if (initial.request.repair && !initial.request.repair.diagnosis) {
-      return createConnectorRepairPortalTool(runtime, getLogs, origin)
+      return initial.request.status === 'dispatched'
+        ? createConnectorRepairPortalTool(runtime, getLogs, origin)
+        : undefined
     }
     let cached:
       | {
@@ -73,7 +76,8 @@ export function pegolottiCodexConnectorPortalTool(
           return unavailable
         }
         const scope = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin, {
-          allowLegacy: true
+          allowLegacy: true,
+          allowCompleted: true
         }).catch(() => undefined)
         if (
           !scope ||
@@ -85,6 +89,20 @@ export function pegolottiCodexConnectorPortalTool(
         }
         const { profileId, request } = scope
         const diagnosis = request.repair
+        if (parsed.data.suivi && !diagnosis) {
+          const current = () =>
+            !call.signal.aborted &&
+            scope.isCurrent() &&
+            scope.isCoordinatorCurrent() &&
+            ['dispatched', 'completed'].includes(
+              runtime.getOrchestrationDb().getTask(request.taskId, request.runId)?.status ?? ''
+            )
+          if (!current()) {
+            return unavailable
+          }
+          const progress = await readConnectorImportProgress(profileId, request.taskId)
+          return current() ? progress : unavailable
+        }
         const cache =
           cached?.dispatchId === scope.dispatchId
             ? cached
@@ -189,10 +207,6 @@ export function pegolottiCodexConnectorPortalTool(
             if (!stillOwnsTask()) {
               return unavailable
             }
-          }
-          if (suivi) {
-            const progress = await readConnectorImportProgress(profileId, request.taskId)
-            return stillOwnsTask() ? progress : unavailable
           }
           if (activer) {
             const activated = await activatePegolottiEasyCmdConnector(

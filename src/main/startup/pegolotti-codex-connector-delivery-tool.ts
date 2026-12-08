@@ -9,7 +9,11 @@ import { createPegolottiWorkerReportTool } from './pegolotti-codex-worker-report
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { connectorAuthoringSeed } from '../pegolotti/connector-authoring-seed'
 import { validateConnectorAuthoring } from '../pegolotti/connector-authoring-validation'
-import { connectorSkillSteps, readConnectorWorkerGuide } from './pegolotti-codex-connector-workflow'
+import {
+  connectorSkillSteps,
+  connectorSkillMissions,
+  readConnectorWorkerGuide
+} from './pegolotti-codex-connector-workflow'
 import { PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES } from '../../shared/pegolotti-connector-program'
 import {
   CONNECTOR_PROGRAM_AUTHORING_INSTRUCTIONS,
@@ -27,6 +31,11 @@ import {
 
 const input = z.strictObject({
   manifeste: z.string().min(1).max(PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES)
+})
+const contractInput = z.strictObject({
+  etape: z.enum(connectorSkillSteps).optional(),
+  mission: z.enum(connectorSkillMissions).optional(),
+  brouillon: z.boolean().optional()
 })
 
 export function pegolottiCodexConnectorDeliveryTool(
@@ -145,23 +154,13 @@ export function pegolottiCodexConnectorContractTool(
         get description() {
           return translateMain(
             'pegolotti.startup.connectorNative.contractDescription',
-            'Read the JSON schema and fictional examples for this connector task. Adapt routes and capabilities to portal observations, then deliver the JSON with livrer_manifeste_connecteur.'
+            'Load the principal connector mission, saved draft and current progress. Select etape for its detailed skill; construire and recette-fictive include the JSON schema and examples. Select mission:quantites for the quantity examination procedure.'
           )
         },
-        inputSchema: z.toJSONSchema(
-          z.strictObject({
-            etape: z.enum(connectorSkillSteps).optional(),
-            brouillon: z.boolean().optional()
-          })
-        )
+        inputSchema: z.toJSONSchema(contractInput)
       },
       async invoke(call) {
-        const selection = z
-          .strictObject({
-            etape: z.enum(connectorSkillSteps).optional(),
-            brouillon: z.boolean().optional()
-          })
-          .safeParse(call.arguments)
+        const selection = contractInput.safeParse(call.arguments)
         const scope = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin)
         if (
           !selection.success ||
@@ -180,10 +179,12 @@ export function pegolottiCodexConnectorContractTool(
           scope,
           origin,
           selection.data.etape,
-          selection.data.brouillon
+          selection.data.brouillon,
+          selection.data.mission
         )
         if (
-          selection.data.etape &&
+          selection.data.mission ||
+          !selection.data.etape ||
           !['construire', 'recette-fictive'].includes(selection.data.etape)
         ) {
           return { success: true, text: JSON.stringify(guide) }
