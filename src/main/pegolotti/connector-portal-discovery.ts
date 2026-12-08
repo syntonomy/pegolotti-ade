@@ -24,12 +24,13 @@ import { createConnectorPrestaShopDocumentDiscovery } from './connector-prestash
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
 import { supplierObservationText } from './supplier-portal-observation-data'
 import { createEasyCmdDraftDiscovery } from './connector-easycmd-draft-evidence'
+import {
+  readEasyCmdCatalogueSelection,
+  type ConnectorCatalogueSelection
+} from './connector-easycmd-catalogue-selection'
 
 type ObservationSession = ReturnType<typeof createConnectorObservationSession>
 type ConnectorOrderState = keyof typeof easyCmdOrderPaths
-type ConnectorCatalogueSelection =
-  | { scope: 'familles' }
-  | { scope: 'sous-familles' | 'articles'; id: string }
 
 function assertCurrent(isCurrent: () => boolean) {
   if (!isCurrent()) {
@@ -207,7 +208,11 @@ export function createConnectorPortalDiscovery(
       }
     },
 
-    async readCatalogue(selection: ConnectorCatalogueSelection, isCurrent: () => boolean) {
+    async readCatalogue(
+      selection: ConnectorCatalogueSelection,
+      isCurrent: () => boolean,
+      replayAccountKey?: string
+    ) {
       const valid = () => isConnected() && isCurrent()
       assertCurrent(valid)
       if (!catalogue) {
@@ -215,12 +220,12 @@ export function createConnectorPortalDiscovery(
           'Le sélecteur d’articles du portail connecté est indisponible.'
         )
       }
-      const result =
-        selection.scope === 'familles'
-          ? await catalogue.readFamilies()
-          : selection.scope === 'sous-familles'
-            ? await catalogue.readSubfamilies(selection.id)
-            : await catalogue.readArticles(selection.id)
+      const result = await readEasyCmdCatalogueSelection(
+        catalogue,
+        selection,
+        () => assertCurrent(valid),
+        replayAccountKey
+      )
       assertCurrent(valid)
       const rows = result.rows.slice(0, selection.scope === 'articles' ? 8 : 160)
       return { count: result.count, rows, sampled: result.count > rows.length }

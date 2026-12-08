@@ -123,7 +123,11 @@ export async function invokeConnectorNativeRepair(
     if (input.commande) {
       evidence = await discovery.readOrderDraftEvidence(current)
     } else if (connectorPortalCatalogueSelection(input)) {
-      evidence = await discovery.readCatalogue(connectorPortalCatalogueSelection(input)!, current)
+      evidence = await discovery.readCatalogue(
+        connectorPortalCatalogueSelection(input)!,
+        current,
+        active.verifiedAccountKey
+      )
     } else if (input.commandes) {
       evidence = await discovery.readOrderEvidence(
         input.commandes === 'en-attente' ? 'pending' : 'validated',
