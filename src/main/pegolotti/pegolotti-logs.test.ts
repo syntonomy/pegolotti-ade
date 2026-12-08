@@ -131,3 +131,48 @@ it('filters by the last occurrence in the selected period without dropping group
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('preserves a native catalogue review proof without attributing it to the user', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-agent-review-'))
+  try {
+    const journal = new PegolottiLogStore(root, '42.0.0')
+    const proof = {
+      taskId: 'task_111111111111',
+      dispatchId: 'ctx_222222222222',
+      query: 'fr11',
+      scanId: '550e8400-e29b-41d4-a716-446655440000',
+      productIds: ['125:0'],
+      observedAt: '2026-12-08T10:00:00.000Z',
+      commit: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      origin: 'https://supplier.example.com'
+    }
+    const incident = journal.recordConnectorReview({
+      supplierId: 'connector-0123456789abcdef',
+      reason: 'Le format publié est absent du produit importé.',
+      replacesDispatchId: 'ctx_222222222222',
+      origin: { source: 'agent', proof }
+    })
+    const persisted = new PegolottiLogStore(root, '42.0.0').get(incident.id)!
+    expect(persisted).toMatchObject({
+      httpStatus: null,
+      connectorReview: {
+        source: 'agent',
+        reason: 'Le format publié est absent du produit importé.',
+        replacesDispatchId: 'ctx_222222222222',
+        proof
+      }
+    })
+    const user = journal.recordConnectorReview({
+      supplierId: 'connector-0123456789abcdef',
+      reason: 'Vérifier le tarif en livraison.',
+      replacesDispatchId: 'ctx_222222222222'
+    })
+    expect(new PegolottiLogStore(root, '42.0.0').get(user.id)?.connectorReview).toMatchObject({
+      source: 'user',
+      reason: 'Vérifier le tarif en livraison.'
+    })
+    expect(persisted.connectorReview?.id).not.toBe(user.connectorReview?.id)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
-import { pegolottiConnectorReviewInputSchema } from '../../shared/pegolotti-connector-review'
+import {
+  pegolottiConnectorReviewInputSchema,
+  pegolottiConnectorReviewLocalProofSchema,
+  type PegolottiConnectorReviewNativeOrigin
+} from '../../shared/pegolotti-connector-review'
 import type { PegolottiConnectorRequestResult } from '../../shared/pegolotti-connector-checklist'
 import type { PegolottiLog } from '../../shared/pegolotti-logs'
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
@@ -20,6 +24,9 @@ import {
   refreshPegolottiConnectorActivation
 } from './pegolotti-connector-activation'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
+import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
+import { connectorInitialImportProgress } from './pegolotti-connector-workflow-overview'
+type ReviewResult = PegolottiConnectorRequestResult & { cancelled?: true }
 
 const pending = new Map<
   string,
@@ -34,8 +41,9 @@ export async function requestPegolottiConnectorReview(
   runtime: OrcaRuntimeService,
   value: unknown,
   getLogs: () => PegolottiLogStore,
-  isOriginCurrent: () => boolean
-): Promise<PegolottiConnectorRequestResult> {
+  isOriginCurrent: () => boolean,
+  nativeOrigin?: PegolottiConnectorReviewNativeOrigin
+): Promise<ReviewResult> {
   const input = pegolottiConnectorReviewInputSchema.parse(value)
   const profile = state.activeOrcaProfile
   const current = () =>
@@ -49,12 +57,16 @@ export async function requestPegolottiConnectorReview(
   if (!state.store?.isPegolottiDesktopProfile()) {
     return { agent: 'not-configured' }
   }
+  if (nativeOrigin) {
+    pegolottiConnectorReviewLocalProofSchema.parse(nativeOrigin.proof)
+    await assertNativeReviewSource(runtime, input, nativeOrigin, current)
+  }
   const key = JSON.stringify([input.profileId, input.supplierId])
   const previous = pending.get(key)
   if (previous?.profile === profile && previous.runtime === runtime) {
     return previous.promise
   }
-  const promise = reviewConnector(runtime, input, getLogs(), current)
+  const promise = reviewConnector(runtime, input, getLogs(), current, nativeOrigin)
   const entry = { profile, runtime, promise }
   pending.set(key, entry)
   try {
@@ -66,12 +78,66 @@ export async function requestPegolottiConnectorReview(
   }
 }
 
+async function assertNativeReviewSource(
+  runtime: OrcaRuntimeService,
+  input: ReturnType<typeof pegolottiConnectorReviewInputSchema.parse>,
+  origin: PegolottiConnectorReviewNativeOrigin,
+  current: () => boolean
+) {
+  const proof = origin.proof
+  const db = runtime.getOrchestrationDb()
+  const task = db.getTask(proof.taskId)
+  const dispatch = db.getDispatchContext(proof.taskId)
+  const active = await pegolottiConnectorStoreForProfile(input.profileId).activeDelivery(
+    input.supplierId
+  )
+  if (
+    origin.source !== 'agent' ||
+    !current() ||
+    task?.status !== 'completed' ||
+    dispatch?.id !== proof.dispatchId ||
+    dispatch.status !== 'completed' ||
+    active?.dispatchId !== proof.dispatchId ||
+    active.commit !== proof.commit ||
+    active.manifest.origin !== proof.origin ||
+    Date.now() - Date.parse(proof.observedAt) < 0 ||
+    Date.now() - Date.parse(proof.observedAt) > 300_000
+  ) {
+    throw new Error('La preuve de lecture locale ne correspond plus à la livraison active.')
+  }
+  const service = getPegolottiServiceForProfile(input.profileId)
+  const page = await service.commerce.list(input.supplierId, proof.query, 0, 10)
+  const records = await service.supplierRecords('suppliers')
+  const supplier = records.suppliers.find(({ id }) => id === input.supplierId)
+  const afterState = await service.commerce.state(input.supplierId)
+  const after = await pegolottiConnectorStoreForProfile(input.profileId).activeDelivery(
+    input.supplierId
+  )
+  if (
+    !current() ||
+    page.state.runId !== proof.scanId ||
+    afterState.runId !== proof.scanId ||
+    afterState.status !== 'complete' ||
+    afterState.updatedAt !== page.state.updatedAt ||
+    connectorInitialImportProgress(page.state, supplier).status !== 'complete' ||
+    JSON.stringify(page.products.map(({ id }) => id).sort()) !==
+      JSON.stringify([...proof.productIds].sort()) ||
+    after?.dispatchId !== proof.dispatchId ||
+    after.commit !== proof.commit ||
+    after.manifest.origin !== proof.origin ||
+    getPegolottiServiceForProfile(input.profileId) !== service
+  ) {
+    throw new Error('Le catalogue local a changé ou son import n’est pas terminé.')
+  }
+}
+
 async function reviewConnector(
   runtime: OrcaRuntimeService,
   input: ReturnType<typeof pegolottiConnectorReviewInputSchema.parse>,
   logs: PegolottiLogStore,
-  current: () => boolean
-): Promise<PegolottiConnectorRequestResult> {
+  current: () => boolean,
+  nativeOrigin?: PegolottiConnectorReviewNativeOrigin
+): Promise<ReviewResult> {
   const store = pegolottiConnectorStoreForProfile(input.profileId)
   const active = await store.activeDelivery(input.supplierId)
   if (
@@ -98,7 +164,7 @@ async function reviewConnector(
     retryAt: null,
     connectorReview: {
       id: randomUUID(),
-      source: 'user',
+      ...(nativeOrigin ?? { source: 'user' as const }),
       reason: input.reason,
       replacesDispatchId: active.dispatchId
     }
@@ -118,15 +184,23 @@ async function reviewConnector(
   }
   context.assertCurrent()
   return withPegolottiDatabaseAuthority(context.assertCurrent, async () => {
-    for (const task of runtime
+    if (nativeOrigin) {
+      await assertNativeReviewSource(runtime, input, nativeOrigin, context.isCurrent)
+    }
+    const repairs = runtime
       .getOrchestrationDb()
-      .listTasks({ runId: context.coordinator.runId })) {
-      const existing = readPegolottiConnectorTaskRequest(runtime, task.id)
+      .listTasks({ runId: context.coordinator.runId })
+      .flatMap((task) => {
+        const repair = readPegolottiConnectorTaskRequest(runtime, task.id)?.repair
+        return repair?.supplierId === input.supplierId &&
+          repair.replacesDispatchId === active.dispatchId
+          ? [{ task, repair }]
+          : []
+      })
+    for (const { task } of repairs) {
       if (
         ['pending', 'ready', 'dispatched'].includes(task.status) &&
-        !isPegolottiConnectorRequestCancelled(task) &&
-        existing?.repair?.supplierId === input.supplierId &&
-        existing.repair.replacesDispatchId === active.dispatchId
+        !isPegolottiConnectorRequestCancelled(task)
       ) {
         return startConnectorTask(
           runtime,
@@ -137,10 +211,28 @@ async function reviewConnector(
         )
       }
     }
+    if (nativeOrigin) {
+      for (const { task, repair } of repairs) {
+        const previous = repair.reviewOrigin
+        if (
+          previous?.source === 'agent' &&
+          previous.proof.taskId === nativeOrigin.proof.taskId &&
+          previous.proof.dispatchId === nativeOrigin.proof.dispatchId &&
+          previous.proof.commit === nativeOrigin.proof.commit
+        ) {
+          return {
+            task: { runId: task.run_id, taskId: task.id, status: task.status },
+            agent: 'waiting',
+            ...(isPegolottiConnectorRequestCancelled(task) && { cancelled: true as const })
+          }
+        }
+      }
+    }
     const incident = await logs.recordConnectorReview({
       supplierId: input.supplierId,
       reason: input.reason,
-      replacesDispatchId: active.dispatchId
+      replacesDispatchId: active.dispatchId,
+      ...(nativeOrigin && { origin: nativeOrigin })
     })
     context.assertCurrent()
     const result = await requestPegolottiConnectorRepair(

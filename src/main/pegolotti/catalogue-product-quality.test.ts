@@ -86,12 +86,28 @@ it('keeps contradictory packaging commandable while saving its warning and withh
 })
 
 it.each([
-  { id: 'milk', format: '1 L', packaging: '6 briques de 1 L', unit: 'l' as const, expected: 6 },
+  {
+    id: 'uninterpreted-pack',
+    format: '33 cl',
+    packaging: '24 / pack',
+    amountCents: 1149,
+    availability: 'available' as const,
+    targetUnit: 'l' as const,
+    expected: null
+  },
+  {
+    id: 'milk',
+    format: '1 L',
+    packaging: '6 briques de 1 L',
+    targetUnit: 'l' as const,
+    expected: 6
+  },
   {
     id: 'steak',
     format: '48 × 100 g',
     packaging: '48 steaks de 100 g',
-    unit: 'kg' as const,
+    targetUnit: 'kg' as const,
+    unit: 'colis',
     expected: 4.8,
     amountCents: 4000,
     priceBasis: 'pack' as const,
@@ -110,14 +126,14 @@ it.each([
     id: 'nested-pack',
     format: '250 g',
     packaging: '2 packs de 6 unités de 250 g',
-    unit: 'kg' as const,
+    targetUnit: 'kg' as const,
     expected: 3
   },
   {
     id: 'counted-steak-pack',
     format: '48 × 100 g',
     packaging: '48 pièces',
-    unit: 'kg' as const,
+    targetUnit: 'kg' as const,
     expected: 4.8
   },
   {
@@ -129,7 +145,7 @@ it.each([
       { name: 'Unités par colis', value: '12' },
       { name: 'Quantité unitaire', value: '250 g' }
     ],
-    unit: 'kg' as const,
+    targetUnit: 'kg' as const,
     expected: 3
   },
   {
@@ -139,7 +155,7 @@ it.each([
       { name: 'SPCB', value: '6' },
       { name: 'Prix affiché', value: '8,33' }
     ],
-    unit: 'kg' as const,
+    targetUnit: 'kg' as const,
     expected: null
   }
 ])(
@@ -151,14 +167,17 @@ it.each([
       db.exec("INSERT INTO suppliers(id) VALUES ('bullays')")
       const catalogue = new SupplierCatalogueProducts((work) => work(db))
       const { scanId } = catalogue.begin('bullays')
-      const { unit, expected, ...article } = sample
+      const { targetUnit, expected, ...article } = sample
       catalogue.commitPage('bullays', scanId, {
         products: [{ ...article, name: sample.id }],
         nextCursor: null
       })
       const product = catalogue.product('bullays', sample.id)!
       expect(product.qualityIssues).toBeUndefined()
-      expect(catalogueStorePackQuantity(product, unit)).toBe(expected)
+      if (sample.id === 'uninterpreted-pack') {
+        expect(product).toMatchObject({ amountCents: 1149, availability: 'available' })
+      }
+      expect(catalogueStorePackQuantity(product, targetUnit)).toBe(expected)
       expect(catalogue.progress('bullays').qualityWarningCount).toBe(0)
     } finally {
       db.close()
@@ -176,6 +195,7 @@ it('compares a reported unit price only in the same fulfillment and tax context'
     const product: SupplierCatalogueProduct = {
       id: 'steak',
       name: 'Steaks',
+      unit: 'colis',
       format: '48 × 100 g',
       amountCents: 4000,
       priceBasis: 'pack',

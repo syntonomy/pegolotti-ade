@@ -173,6 +173,11 @@ it('allows only its completed native task progress after delivery and discards a
   expect(reopened).toBeDefined()
   expect((await reopened.invoke({ ...call(), arguments: { suivi: true } })).success).toBe(true)
   for (const action of [
+    { rechercheLocale: 'fr11' },
+    { suivi: true, signalerLectureLocale: 'Unité non établie.' },
+    { suivi: true, rechercheLocale: '' },
+    { suivi: true, rechercheLocale: 'x'.repeat(121) },
+    { suivi: true, rechercheLocale: 'fr11', chemin: '/catalogue' },
     { chemin: '/catalogue' },
     { connexion: true },
     { sitePublic: {} },

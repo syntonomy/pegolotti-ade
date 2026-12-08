@@ -57,6 +57,13 @@ nom et au prix principal si d’autres tarifs, formats, conditionnements ou unit
 sont publiés. Les champs du schéma courant doivent traverser la recette et
 l’import ; les placer dans une propriété non admise ne les conserve pas.
 
+Les libellés peuvent être fragmentés par le HTML : `C<span>onditionnement</span>`
+ou des espaces entre leurs fragments ne doivent pas faire disparaître ce champ.
+Teste ces structures dans une fixture : garde le format et le conditionnement
+séparés, sans absorber le second libellé dans la valeur du premier. Conserve leurs
+valeurs brutes même si elles sont incohérentes, puis applique la mission `commerce`
+pour leur interprétation et l’unité de prix.
+
 Ajoute une fixture négative (`expectedFailure:true`) où le conteneur produit manque : sans marqueur de
 catégorie vide vérifié, le lecteur doit refuser ce format plutôt que retourner une
 liste vide. Une page de connexion ou un format inconnu ne prouve pas une absence de

@@ -11,7 +11,7 @@ export function readPegolottiLog(row: SqliteRow): PegolottiLog {
       : undefined
   let metroInvoiceShape: PegolottiLog['metroInvoiceShape']
   let connectorReview: PegolottiLog['connectorReview']
-  if (typeof row.connectorReview === 'string' && row.connectorReview.length <= 12_000) {
+  if (typeof row.connectorReview === 'string' && row.connectorReview.length <= 48_000) {
     try {
       connectorReview = pegolottiConnectorReviewProvenanceSchema.safeParse(
         JSON.parse(row.connectorReview)

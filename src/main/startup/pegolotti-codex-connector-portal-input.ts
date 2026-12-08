@@ -46,6 +46,24 @@ export const connectorPortalToolInput = z
       .optional(),
     activer: z.literal('easycmd').optional(),
     suivi: z.literal(true).optional(),
+    rechercheLocale: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .describe(
+        'Only with suivi:true: search the saved ADE catalogue by reference or text. Reads at most 10 products from this task’s activated supplier; never opens or authenticates a portal.'
+      )
+      .optional(),
+    signalerLectureLocale: z
+      .string()
+      .trim()
+      .min(1)
+      .max(2000)
+      .describe(
+        'Only with suivi:true and rechercheLocale: report a concrete reader defect after this task’s own import is complete. ADE records fresh local evidence and starts or joins a correction task; an explicitly cancelled correction stays cancelled.'
+      )
+      .optional(),
     renouveler: z.literal(true).optional(),
     famille: z
       .string()
@@ -66,6 +84,8 @@ export const connectorPortalToolInput = z
       documentsPrestaShop,
       activer,
       suivi,
+      rechercheLocale,
+      signalerLectureLocale,
       famille,
       renouveler
     }) =>
@@ -84,5 +104,7 @@ export const connectorPortalToolInput = z
       ].filter(Boolean).length <= 1 &&
       Boolean(famille) === Boolean(catalogue && catalogue !== 'familles') &&
       (scriptOffset === undefined || script !== undefined) &&
+      (rechercheLocale === undefined || suivi === true) &&
+      (signalerLectureLocale === undefined || (suivi === true && rechercheLocale !== undefined)) &&
       (!renouveler || commandes !== undefined || factures === true)
   )

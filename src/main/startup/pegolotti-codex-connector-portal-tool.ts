@@ -98,7 +98,13 @@ export function pegolottiCodexConnectorPortalTool(
           if (!current()) {
             return unavailable
           }
-          const progress = await readConnectorImportProgress(profileId, request.taskId)
+          const { rechercheLocale: query, signalerLectureLocale: reason } = parsed.data
+          const progress = await readConnectorImportProgress(
+            profileId,
+            request.taskId,
+            { origin: request.origin, dispatchId: scope.dispatchId, query, reason },
+            { runtime, getLogs, current }
+          )
           return current() ? progress : unavailable
         }
         const cache =

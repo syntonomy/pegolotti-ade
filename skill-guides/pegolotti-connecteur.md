@@ -76,7 +76,12 @@ autorisation refusée garde son blocage natif et sa cause exacte dans le plan.
 Après la livraison admise, appelle `worker_done` pour permettre les contrôles
 d’activation, puis continue avec `observer_portail_fournisseur({suivi:true})` jusqu’au
 résultat natif. Une activation ou un import en cours garde sa place dans le plan ;
-ne termine pas la mission au seul reçu de livraison. Actualise le même plan et rends
+ne termine pas la mission au seul reçu de livraison. Vérifie aussi les champs
+persistés avec `observer_portail_fournisseur({suivi:true,rechercheLocale:"référence observée"})`
+dans le profil ADE de cette tâche, selon le skill `activer` ; des compteurs seuls
+ne prouvent pas leur conservation. Si la comparaison constate un défaut du lecteur,
+utilise `signalerLectureLocale` selon ce skill pour passer le relais à la réparation
+native du même fournisseur. Actualise le même plan et rends
 le bilan final après confirmation native de l’activation et de l’import, avec les
 comptes réellement reçus. Un échec garde sa cause et les gardes de reprise natives.
 Un résultat encore partiel malgré des données accessibles demande de poursuivre

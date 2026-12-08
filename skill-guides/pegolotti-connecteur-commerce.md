@@ -71,6 +71,14 @@ diffère de l’unité commandée ; `kg` et `l` sont des tarifs rapportés. Une 
 vendue à l’unité peut donc avoir `priceBasis:"pack"` et `unit:"pièce"`, sans être
 présentée comme un carton. La conversion repose sur le conditionnement établi.
 
+Distingue l’unité commandable et facturée du PCB logistique. « Conditionnement :
+12 bouteilles par carton » ne prouve pas que le prix affiché est celui du carton.
+Établis l’unité de prix depuis un libellé tarifaire ou le parcours de quantité et
+de panier de la référence exacte ; ni le seul conditionnement ni une opération
+arithmétique sans cette portée ne suffisent. Si elle reste indéterminée, conserve
+`unit:null`, les prix bruts publiés et les textes sourcés dans `attributes`, sans
+leur attribuer une unité supposée.
+
 ## Contrôler la cohérence sans exclure la référence
 
 Le format peut décrire une unité contenue ou le colis complet. Distingue PCB,
@@ -107,15 +115,25 @@ d’une supposition ou d’un document d’un autre conditionnement.
 
 Prépare des fixtures fictives reproduisant chaque structure utile : deux tarifs
 différents par mode, prix au kilo et au colis, variante, format et conditionnement
-distincts, données absentes et données contradictoires. Les valeurs attendues
-doivent inclure les champs commerciaux effectivement observés ; réussir avec le
+distincts, PCB sans unité de prix prouvée, données absentes et données
+contradictoires. Les valeurs attendues doivent inclure les champs commerciaux
+effectivement observés ; réussir avec le
 seul nom et un prix ne vérifie pas leur extraction.
 
 Après la recette réelle et le premier import, relis des références représentatives
-dans les données natives du catalogue et confronte-les à leurs sources. Vérifie
+avec `observer_portail_fournisseur({suivi:true,rechercheLocale:"nom ou référence observé"})`
+et confronte `catalogueLocal.products` à leurs sources exactes, en vérifiant
+l’identifiant et la variante. Cette lecture vise le profil ADE de la tâche, sans
+nouvelle connexion. Un import en cours ou partiel ne prouve pas les champs du
+nouveau lecteur ; vérifie les états complets selon le skill `activer`. Contrôle
 les deux tarifs, unités, format, conditionnement et mesures dans le stockage, pas
 seulement dans la réponse du programme. Une propriété ignorée par le contrat ou
 perdue à l’import est un défaut à corriger, pas une absence du fournisseur.
+Après activation, signale ce défaut avec `signalerLectureLocale` sur la même
+recherche native, selon la mission `activer`, pour transmettre la preuve à la
+réparation. Avant réparation, `local-before-repair` est le diagnostic de l’ancienne
+livraison. Des textes bruts contradictoires conservés ou une unité réellement
+indéterminée ne justifient pas de relancer la correction.
 
 Si une famille de fiches ne fournit pas les champs pourtant affichés, observe son
 format et corrige son parsing, puis repasse les recettes sur le même candidat.

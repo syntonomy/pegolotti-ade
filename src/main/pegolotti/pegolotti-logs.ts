@@ -13,7 +13,10 @@ import {
 } from '../../shared/pegolotti-logs'
 import type { PegolottiConnectorId, PegolottiSupplierId } from '../../shared/pegolotti'
 import { pegolottiConnectorIdSchema } from '../../shared/pegolotti-supplier-id-schema'
-import { pegolottiConnectorReviewProvenanceSchema } from '../../shared/pegolotti-connector-review'
+import {
+  pegolottiConnectorReviewProvenanceSchema,
+  type PegolottiConnectorReviewNativeOrigin
+} from '../../shared/pegolotti-connector-review'
 import { pegolottiInvoiceReviewTargetSchema } from '../../shared/pegolotti-invoice-review'
 import type Database from '../sqlite/sync-database'
 import {
@@ -63,11 +66,12 @@ export class PegolottiLogStore {
     supplierId: PegolottiConnectorId
     reason: string
     replacesDispatchId: string
+    origin?: PegolottiConnectorReviewNativeOrigin
   }): PegolottiLog {
     const supplierId = pegolottiConnectorIdSchema.parse(input.supplierId)
     const connectorReview = pegolottiConnectorReviewProvenanceSchema.parse({
       id: randomUUID(),
-      source: 'user',
+      ...(input.origin ?? { source: 'user' }),
       reason: input.reason,
       replacesDispatchId: input.replacesDispatchId
     })

@@ -2,20 +2,27 @@ import { createHash } from 'node:crypto'
 import { isPegolottiConnectorId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { PEGOLOTTI_CONNECTOR_ADAPTER_RECIPE } from '../../shared/pegolotti-connector-checklist'
 import {
+  pegolottiConnectorReviewNativeOriginSchema,
+  type PegolottiConnectorReviewNativeOrigin
+} from '../../shared/pegolotti-connector-review'
+import {
   PEGOLOTTI_LOG_OPERATIONS,
   type PegolottiLog,
   type PegolottiLogOperation
 } from '../../shared/pegolotti-logs'
 import { isGeneratedId } from '../runtime/orchestration/db/generated-id'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import {
   isSupplierDocumentOperation,
-  pegolottiConnectorIdForOrigin
+  pegolottiConnectorIdForOrigin,
+  type ActiveConnectorDelivery
 } from './connector-activation-record'
 import { CONNECTOR_PORTAL_TOOL_NAME } from './connector-onboarding-worker'
 
 export const connectorRepairPrefix = 'Réparation du connecteur '
 export const connectorRepairOperationPrefix = 'Opération '
+const connectorRepairReviewOriginPrefix = 'Origine de la réparation '
 const incidentIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/
 const easyCmdActivationPattern = /^bundled:task_[\da-f]{12}$/
 const repairOperations = new Set<PegolottiLog['operation']>([
@@ -41,6 +48,57 @@ export type ConnectorRepair = {
   operation: PegolottiLogOperation
   diagnosis?: true
   reviewId?: string
+  reviewOrigin?: PegolottiConnectorReviewNativeOrigin
+}
+
+function readConnectorRepairReviewOrigin(
+  line: string | undefined,
+  origin: string,
+  replacesDispatchId: string | undefined,
+  reviewId: string | undefined
+): PegolottiConnectorReviewNativeOrigin | null | undefined {
+  if (!line?.startsWith(connectorRepairReviewOriginPrefix)) {
+    return undefined
+  }
+  if (!reviewId || line.length > 48_000) {
+    return null
+  }
+  try {
+    const value = pegolottiConnectorReviewNativeOriginSchema.safeParse(
+      JSON.parse(line.slice(connectorRepairReviewOriginPrefix.length))
+    )
+    return value.success &&
+      value.data.proof.dispatchId === replacesDispatchId &&
+      value.data.proof.origin === origin
+      ? value.data
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function connectorRepairReviewMatches(
+  review: PegolottiLog['connectorReview'],
+  active: ActiveConnectorDelivery,
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
+): boolean {
+  if (!review) {
+    return true
+  }
+  if (review.replacesDispatchId !== active.dispatchId) {
+    return false
+  }
+  if (review.source === 'user') {
+    return true
+  }
+  const { proof } = review
+  const source = runtime.getOrchestrationDb().getDispatchContextById(proof.dispatchId)
+  return (
+    proof.dispatchId === active.dispatchId &&
+    proof.commit === active.commit &&
+    proof.origin === active.manifest.origin &&
+    (!source || source.task_id === proof.taskId)
+  )
 }
 
 export function isConnectorDocumentDiagnosis(dispatchId: string, operation: unknown): boolean {
@@ -104,13 +162,23 @@ export function connectorRepairSpecificationDetails(
       ? String(status)
       : 'inconnu'
   return [
+    ...(log.connectorReview?.source === 'agent'
+      ? [
+          `${connectorRepairReviewOriginPrefix}${JSON.stringify({ source: 'agent', proof: log.connectorReview.proof })}`
+        ]
+      : []),
     `Code de diagnostic ${log.code}`,
     `Statut HTTP ${httpStatus}`,
     ...(log.connectorReview
-      ? [
-          'Demande explicite du restaurateur : examiner et compléter les informations nécessaires aux achats et aux commandes.',
-          `Motif saisi par le restaurateur : ${JSON.stringify(log.connectorReview.reason)}`
-        ]
+      ? log.connectorReview.source === 'agent'
+        ? [
+            'Défaut d’extraction signalé par l’agent après vérification de son import local natif, sans nouvelle demande du restaurateur.',
+            `Défaut constaté par l’agent : ${JSON.stringify(log.connectorReview.reason)}`
+          ]
+        : [
+            'Demande explicite du restaurateur : examiner et compléter les informations nécessaires aux achats et aux commandes.',
+            `Motif saisi par le restaurateur : ${JSON.stringify(log.connectorReview.reason)}`
+          ]
       : []),
     ...(native
       ? [
@@ -136,7 +204,8 @@ export function readConnectorRepairHeader(
   operationLine: string | undefined,
   origin: string,
   runId: string,
-  taskId: string
+  taskId: string,
+  spec?: string
 ): ConnectorRepair | null {
   const [supplierId, incidentId, replacesDispatchId, reviewId, ...extra] = header
     .slice(connectorRepairPrefix.length)
@@ -146,7 +215,14 @@ export function readConnectorRepairHeader(
   )
   const diagnosis =
     replacesDispatchId && isConnectorDocumentDiagnosis(replacesDispatchId, operation)
+  const reviewOrigin = readConnectorRepairReviewOrigin(
+    spec?.split('\n', 5)[4],
+    origin,
+    replacesDispatchId,
+    reviewId
+  )
   if (
+    reviewOrigin === null ||
     extra.length > 0 ||
     (reviewId !== undefined && !incidentIdPattern.test(reviewId)) ||
     !supplierId ||
@@ -170,6 +246,7 @@ export function readConnectorRepairHeader(
     replacesDispatchId,
     operation,
     ...(diagnosis && { diagnosis: true }),
-    ...(reviewId && { reviewId })
+    ...(reviewId && { reviewId }),
+    ...(reviewOrigin && { reviewOrigin })
   }
 }

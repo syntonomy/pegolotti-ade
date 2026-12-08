@@ -31945,7 +31945,6 @@
       "priceNotPublished": "Price not published",
       "format": "Format",
       "priceUnit": {
-        "pack": "pack",
         "unit": "unit"
       },
       "vatRate": "VAT"

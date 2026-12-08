@@ -185,8 +185,14 @@ export function cataloguePackQuantities(product: PegolottiCatalogueProduct) {
   const conflict =
     conflictingCounts([format, packaging], counts) ||
     (quantityConflict && quantity ? [quantity, quantityConflict] : undefined)
+  const unresolvedPackaging = product.packaging && /\d/u.test(product.packaging) && !packaging
+  const unresolvedSaleUnit =
+    product.prices?.length && !product.unit?.trim() && quantity && quantity.pieces > 1
   return {
-    quantity: conflict || declaredButUnresolved ? undefined : quantity,
+    quantity:
+      conflict || declaredButUnresolved || unresolvedPackaging || unresolvedSaleUnit
+        ? undefined
+        : quantity,
     conflict,
     sources: [...sources.map((value) => value.source), ...counts.map((value) => value.source)]
   }

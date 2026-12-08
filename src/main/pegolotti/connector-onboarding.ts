@@ -29,6 +29,7 @@ import {
   connectorDocumentDiagnosisTaskId,
   connectorRepairOperationPrefix,
   connectorRepairPrefix,
+  connectorRepairReviewMatches,
   connectorRepairSpecificationDetails,
   connectorRepairTaskId,
   isConnectorDocumentDiagnosis,
@@ -102,14 +103,14 @@ function readConnectorTask(
   if (!task || !marker?.startsWith(connectorMarkerPrefix)) {
     return null
   }
-  const { run_id: runId, status } = task
+  const { run_id: runId, status, spec } = task
   const origin = marker.slice(connectorMarkerPrefix.length)
   const originUrl = parsePegolottiConnectorPortal(origin)
   if (originUrl?.origin !== origin) {
     return null
   }
   if (revisionLine?.startsWith(connectorRepairPrefix)) {
-    const repair = readConnectorRepairHeader(revisionLine, operation, origin, runId, taskId)
+    const repair = readConnectorRepairHeader(revisionLine, operation, origin, runId, taskId, spec)
     if (!repair) {
       return null
     }
@@ -250,7 +251,7 @@ export async function requestPegolottiConnectorRepair(
   const active = await store.activeDelivery(log.supplierId)
   if (
     !active ||
-    (log.connectorReview && log.connectorReview.replacesDispatchId !== active.dispatchId) ||
+    !connectorRepairReviewMatches(log.connectorReview, active, runtime) ||
     store.revision() !== revision ||
     !isCurrent() ||
     (active.manifest.version === 4

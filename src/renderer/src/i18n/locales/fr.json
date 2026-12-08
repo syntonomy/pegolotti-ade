@@ -26820,7 +26820,6 @@
       "priceNotPublished": "Prix non publié",
       "format": "Format",
       "priceUnit": {
-        "pack": "colis",
         "unit": "unité"
       },
       "vatRate": "TVA"

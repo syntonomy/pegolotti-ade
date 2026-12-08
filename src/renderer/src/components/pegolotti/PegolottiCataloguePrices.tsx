@@ -16,7 +16,6 @@ export function PegolottiCataloguePrices({
   const t = useTranslate()
   const locale = useIntlLocale()
   const units = {
-    pack: t('pegolotti.products.priceUnit.pack', 'pack'),
     unit: t('pegolotti.products.priceUnit.unit', 'unit'),
     kg: 'kg',
     l: 'l'
@@ -51,7 +50,9 @@ export function PegolottiCataloguePrices({
   return (
     <dl className="space-y-1">
       {[...prices.values()].map((price) => {
-        const unit = price.unit || (price.priceBasis && units[price.priceBasis])
+        const unit =
+          price.unit ||
+          (price.priceBasis && price.priceBasis !== 'pack' ? units[price.priceBasis] : null)
         return (
           <div key={JSON.stringify(price)} className="space-y-0.5">
             <dt className="text-xs text-muted-foreground">

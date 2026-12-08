@@ -85,7 +85,18 @@ export async function createConnectorRepairPortalTool(
         if (!current()) {
           return unavailable
         }
-        const progress = await readConnectorImportProgress(scope.profileId, scope.request.taskId)
+        const progress = await readConnectorImportProgress(
+          scope.profileId,
+          scope.request.taskId,
+          {
+            origin: scope.request.origin,
+            dispatchId: scope.dispatchId,
+            query: input.rechercheLocale,
+            reason: input.signalerLectureLocale,
+            repair
+          },
+          { runtime, getLogs, current }
+        )
         return current() ? progress : unavailable
       }
       if (

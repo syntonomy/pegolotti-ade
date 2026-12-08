@@ -26,7 +26,7 @@ rejet inchangé.
 
 Après acceptation, appelle `worker_done` avec son `outcome` et son `report` pour
 clôturer la livraison et permettre les contrôles d’activation. Continue ensuite la
-mission avec `observer_portail_fournisseur({suivi:true})`, en lecture seule :
+mission avec `observer_portail_fournisseur({suivi:true})` pour lire le suivi :
 `worker_done` ne prouve ni l’activation ni l’import terminé. Aucun fichier de
 connecteur, commit Git ni commande CLI n’est nécessaire. Les limites de l’édition
 restent applicables, notamment l’interdiction des programmes fournisseur dans Lite.
@@ -44,6 +44,32 @@ Le bilan conserve aussi l’état du catalogue et les nombres de commandes, de
 commandes détaillées et de factures effectivement connus. Des compteurs seuls ou
 un catalogue terminé ne prouvent pas la fin des autres collectes. Un état absent
 ou partiel reste explicite, sans nombre extrapolé depuis les fixtures.
+
+Relis les produits persistés avec
+`observer_portail_fournisseur({suivi:true,rechercheLocale:"nom ou référence observé"})`.
+`catalogueLocal` est une lecture du profil ADE de cette tâche ; contrôle sa source
+`local-import`, son fournisseur et son origine. La réponse est bornée à dix produits :
+ce n’est pas tout le catalogue. Lis `import.status` et `catalogueLocal.state.status` ;
+un import en cours ou partiel peut mêler des données anciennes et nouvelles.
+Attends leur état complet, puis compare les champs exacts aux sources avec la
+mission `commerce`, avant de terminer le plan. Pour cette validation locale,
+n’utilise pas de connecteur SaaS, de pilotage d’interface (CUA) ni d’accès SQLite
+direct. La lecture native réutilise le périmètre et les autorisations de la tâche.
+
+Si cette comparaison révèle un défaut corrigeable du lecteur, appelle
+`observer_portail_fournisseur({suivi:true,rechercheLocale:"référence observée",signalerLectureLocale:"champ affiché sur la source mais absent ou mal interprété dans l’import"})`.
+ADE relit les données et rattache sa preuve native à une réparation du même
+connecteur ; passe le relais à la tâche `correction` retournée, sans relancer
+une nouvelle demande fournisseur ni annoncer son import comme déjà corrigé.
+Si `correction.cancelled:true`, respecte cette annulation : ne renouvelle pas
+automatiquement le signalement. Une tâche déjà terminée en attente d’activation
+ne demande pas non plus de créer une autre correction du même import.
+Le signalement exige ton propre import complet
+et courant, de source `local-import`. Une lecture `local-before-repair` sert au
+diagnostic du connecteur à remplacer, sans autoriser ce signalement. Une donnée
+réellement absente, une unité inconnue ou des textes fournisseur contradictoires
+correctement conservés ne sont pas un défaut d’extraction : garde leurs avertissements
+et ne déclenche pas une boucle de réparations pour les faire disparaître.
 
 Vérifie aussi le reçu courant des promotions avec la mission `promotions` et les
 champs commerciaux avec la mission `commerce`. Une portée partielle dont la cause
