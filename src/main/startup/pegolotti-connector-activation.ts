@@ -244,7 +244,7 @@ export async function activatePegolottiEasyCmdConnector(
   profileId: string,
   taskId: string,
   dispatchId: string,
-  isCurrent: () => boolean
+  isCurrent: (ownMutation?: boolean) => boolean
 ): Promise<boolean> {
   const lease = activation
   const discovery = getConnectorPortalDiscovery(profileId, taskId)
@@ -253,7 +253,7 @@ export async function activatePegolottiEasyCmdConnector(
         taskId,
         dispatchId,
         discovery,
-        () => activation === lease && isCurrent()
+        (ownMutation) => activation === lease && isCurrent(ownMutation)
       )
     : false
 }

@@ -61,7 +61,10 @@ export function connectorWorkflowStep(
   return step
 }
 
-export function connectorWorkflowRole(record: ConnectorWorkflowRecord, role: ConnectorProgramRole) {
+export function connectorWorkflowRole(
+  record: Pick<ConnectorWorkflowRecord, 'roles'>,
+  role: ConnectorProgramRole
+) {
   let entry = record.roles.find((value) => value.role === role)
   if (!entry) {
     entry = {

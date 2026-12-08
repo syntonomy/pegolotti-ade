@@ -2,7 +2,10 @@ import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenan
 import type { PegolottiCatalogueState } from '../../shared/pegolotti-catalogue'
 import type { PegolottiSupplier } from '../../shared/pegolotti'
 import type { ConnectorWorkflowSummary } from '../../shared/pegolotti-connector-workflow'
-import { readConnectorWorkflowSummary } from '../pegolotti/connector-workflow-plan'
+import {
+  connectorWorkflowRole,
+  readConnectorWorkflowSummary
+} from '../pegolotti/connector-workflow-plan'
 import type { PegolottiConnectorActivationStore } from '../pegolotti/database-worker/connector-storage-client'
 import { rejectConnectorWorkflowActivation } from '../pegolotti/connector-workflow-invalidation'
 
@@ -54,6 +57,36 @@ export async function readConnectorWorkflowOverview(input: {
   }
   if (input.receipt?.status !== 'activated') {
     return summary
+  }
+  if (input.receipt.portalProof?.protocol === 'easycmd') {
+    connectorWorkflowRole(summary, 'account')
+    connectorWorkflowRole(summary, 'catalogue')
+    summary.steps = summary.steps.filter(
+      ({ phase }) => phase !== 'construire' && phase !== 'recette-fictive'
+    )
+    summary.roles = summary.roles.map((role) => ({
+      ...role,
+      steps: role.steps.filter(({ phase }) => summary.steps.some((step) => step.phase === phase))
+    }))
+    const observedSteps = [
+      ...summary.steps,
+      ...summary.roles
+        .filter(
+          ({ role, implementation }) =>
+            implementation === 'native' && (role === 'account' || role === 'catalogue')
+        )
+        .flatMap(({ steps }) => steps)
+    ]
+    for (const [phase, proofKind] of [
+      ['decouvrir', 'native-observation'],
+      ['recette-portail', 'native-read']
+    ] as const) {
+      for (const step of observedSteps.filter((step) => step.phase === phase)) {
+        Object.assign(step, { state: 'verified', blockedBy: [], proofKind })
+        delete step.diagnosticCode
+      }
+    }
+    delete summary.recovery
   }
   const activation = summary.steps.find((step) => step.phase === 'activer')
   if (activation) {

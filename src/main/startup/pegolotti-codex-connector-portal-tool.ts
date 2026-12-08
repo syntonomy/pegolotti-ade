@@ -123,7 +123,8 @@ export function pegolottiCodexConnectorPortalTool(
           !diagnosis ||
           delivery?.dispatchId === diagnosis.replacesDispatchId ||
           (cache.selfActivated && delivery?.dispatchId === scope.dispatchId)
-        const stillOwnsTask = () => ownsCall() && scope.isCoordinatorCurrent() && replacementMatches
+        const stillOwnsTask = (ownMutation = false) =>
+          ownsCall() && scope.isCoordinatorCurrent(ownMutation) && replacementMatches
         if (!stillOwnsTask()) {
           return unavailable
         }

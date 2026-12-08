@@ -39,7 +39,7 @@ export function createEasyCmdTaskActivation({
     taskId: string,
     workerDispatchId: string,
     discovery: EasyCmdActivationDiscovery,
-    isCurrent: () => boolean
+    isCurrent: (ownMutation?: boolean) => boolean
   ): Promise<boolean> {
     await loadCoordinators()
     const request = readPegolottiConnectorTaskRequest(runtime, taskId)
@@ -50,7 +50,7 @@ export function createEasyCmdTaskActivation({
     const currentRequest = (ownMutation = false) => {
       if (
         isStopped() ||
-        !isCurrent() ||
+        !isCurrent(ownMutation) ||
         !sameCoordinator(expected, coordinatorForRun(expected.runId, ownMutation))
       ) {
         return false

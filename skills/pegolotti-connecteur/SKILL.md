@@ -88,5 +88,8 @@ Un résultat encore partiel malgré des données accessibles demande de poursuiv
 l’examen du lecteur concerné ; nomme la cause et corrige-la plutôt que terminer
 avec cette seule réserve. Les limites réellement imposées par le fournisseur
 restent explicites.
+Si ADE identifie `catalogueProtocol: "easycmd"`, utilise son lecteur intégré :
+le skill `activer` décrit ce parcours et son reçu natif, sans manifeste JSON à
+construire. Les consultations POST de ce protocole passent par les outils natifs.
 Aucune commande finale, aucun paiement ni aucune publication Store ne fait partie
 de cette mission.

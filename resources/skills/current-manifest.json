@@ -180,32 +180,32 @@
     {
       "name": "pegolotti-connecteur",
       "sourcePath": "skills/pegolotti-connecteur",
-      "packageDigest": "fcab4427ccdb233e131290775e7ace6f15b70b834a1a388587254499dff8b22c",
+      "packageDigest": "19a30fc10f7cbaca85f9049012c7397b78cf6f8f7631b408a75f49d5de23a5f6",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 6057,
+          "size": 6302,
           "executable": false,
           "classification": "text",
-          "exactSha256": "b79745af996edaf541d16432249d1e3fbf4f1a072bc50a387fb51db97c9f1067",
-          "textNormalizedSha256": "b79745af996edaf541d16432249d1e3fbf4f1a072bc50a387fb51db97c9f1067",
-          "identitySha256": "b79745af996edaf541d16432249d1e3fbf4f1a072bc50a387fb51db97c9f1067"
+          "exactSha256": "cc5939733c723e24d0c9a023926fdbb206df99c4b79b400f1c26850a98784ff8",
+          "textNormalizedSha256": "cc5939733c723e24d0c9a023926fdbb206df99c4b79b400f1c26850a98784ff8",
+          "identitySha256": "cc5939733c723e24d0c9a023926fdbb206df99c4b79b400f1c26850a98784ff8"
         }
       ]
     },
     {
       "name": "pegolotti-connecteur-activer",
       "sourcePath": "skills/pegolotti-connecteur-activer",
-      "packageDigest": "17d9bace7fd0bd12575945e87a1e2278bde6316e37cf4d44872dddd1d607bf60",
+      "packageDigest": "cc947dc59ac1e86ba3c1dba261c4b87270f4e04e1210278ffb925207400ad221",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 5484,
+          "size": 6514,
           "executable": false,
           "classification": "text",
-          "exactSha256": "bae552efcf50ed12c3b4090e2276301656e64ed70e2f72e5f88aaa4aa4166f0f",
-          "textNormalizedSha256": "bae552efcf50ed12c3b4090e2276301656e64ed70e2f72e5f88aaa4aa4166f0f",
-          "identitySha256": "bae552efcf50ed12c3b4090e2276301656e64ed70e2f72e5f88aaa4aa4166f0f"
+          "exactSha256": "7918a28388fc65d3b01e38e51b04269d5a105436ea42de899901270ffaedd142",
+          "textNormalizedSha256": "7918a28388fc65d3b01e38e51b04269d5a105436ea42de899901270ffaedd142",
+          "identitySha256": "7918a28388fc65d3b01e38e51b04269d5a105436ea42de899901270ffaedd142"
         }
       ]
     },

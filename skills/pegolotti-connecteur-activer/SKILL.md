@@ -1,14 +1,29 @@
 ---
 name: pegolotti-connecteur-activer
 description: >-
-  Livrer le manifeste testé d’une tâche native Pegolotti puis distinguer sa livraison,
-  son activation et son premier import effectif. Utiliser après les recettes fictive
-  et réelle, sans soumission à un Store.
+  Activer le lecteur intégré ou livrer le manifeste testé d’une tâche native
+  Pegolotti, puis vérifier son premier import effectif, sans soumission à un Store.
 ---
 
 # Livrer, activer et vérifier l’import
 
-## Prérequis
+## Lecteur intégré Easy CMD
+
+Lorsque l’observation native identifie `catalogueProtocol: "easycmd"`, vérifie un
+relevé d’articles dans une sous-famille observée et consulte les commandes en attente,
+les commandes validées et les factures avec `observer_portail_fournisseur`. Si une
+famille contient des sous-familles, lis leurs articles plutôt que demander ceux du
+parent. Le lecteur natif prend en charge les POST de consultation du protocole.
+
+Appelle `observer_portail_fournisseur({activer:"easycmd"})` pendant que la tâche est
+encore en cours, avant `worker_done`. ADE produit et vérifie le manifeste V4 intégré ;
+ce parcours ne demande pas de livraison JSON V1/V2 ni de fixtures de scripts
+fournisseur. Son reçu d’activation constitue la livraison. Appelle ensuite
+`worker_done`, puis vérifie l’import et les produits persistés avec `suivi:true`
+comme décrit ci-dessous. Le portail de commande ne prouve pas un panier modifiable
+dans ADE ; conserve les capacités et les limites effectivement observées.
+
+## Manifestes JSON V1/V2 : prérequis
 
 Lis `consulter_contrat_connecteur({etape:"activer"})`. Les recettes requises doivent
 être réussies sur l’empreinte courante et le compte doit être inchangé. Pour un
@@ -16,7 +31,7 @@ panier déclaré, sa restauration complète doit être confirmée. Les gardes na
 d’ADE décident de l’admission ; une étape annoncée dans un compte rendu ne remplace
 pas son reçu.
 
-## Livraison native
+## Manifestes JSON V1/V2 : livraison native
 
 Appelle `livrer_manifeste_connecteur` avec exactement le JSON testé. ADE conserve la
 livraison immuable par son empreinte et contrôle son rattachement à cette tâche.

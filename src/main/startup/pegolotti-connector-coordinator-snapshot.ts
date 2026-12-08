@@ -20,10 +20,11 @@ export async function readPegolottiCoordinatorSnapshot(
   const connectorRevision = connectorStorageRevision(directory)
   const coordinatorRevision = logs.coordinatorRevision
   const coordinators = await readPegolottiConnectorCoordinators(profileId, logs)
-  const isCurrent = (): boolean =>
+  const isCurrent = (ownMutation = false): boolean =>
     state.runtime === runtime &&
     state.activeOrcaProfile === profile &&
-    connectorStorageRevision(directory) === connectorRevision &&
+    (connectorStorageRevision(directory) === connectorRevision ||
+      (ownMutation && connectorStorageRevision(directory) === connectorRevision + 1)) &&
     logs.coordinatorRevision === coordinatorRevision
   return isCurrent() ? { coordinators, isCurrent } : null
 }
