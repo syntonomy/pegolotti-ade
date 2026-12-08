@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { parameter } from './pegolotti-connector-routes'
 
 export const PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES = 512 * 1024
+export const connectorProgramReadManyPathsSchema = z.array(z.string().min(1).max(2000)).max(12)
 export const connectorProgramRoles = [
   'account',
   'catalogue',

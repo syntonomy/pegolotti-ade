@@ -57,6 +57,20 @@ nom et au prix principal si d’autres tarifs, formats, conditionnements ou unit
 sont publiés. Les champs du schéma courant doivent traverser la recette et
 l’import ; les placer dans une propriété non admise ne les conserve pas.
 
+Pour plusieurs fiches HTTP indépendantes, utilise `broker.readMany(chemins)` par
+lots d’au plus 12 chemins observés : le moteur effectue au plus trois GET à la fois
+et rend les réponses dans l’ordre des chemins. Les autorisations et budgets de
+`broker.read` restent applicables à chaque lecture. Le programme reste synchrone ;
+`Promise.all` n’est pas disponible. Garde `broker.read` pour une dépendance dont le
+chemin exige le résultat de la lecture précédente et `broker.render` pour le DOM
+rendu. Teste le rattachement de chaque réponse à sa référence et ses variantes.
+
+Déduplique les chemins identiques dans une invocation sans perdre leurs produits.
+La VM repart à chaque page ; une variable globale ne conserve donc pas les fiches
+déjà lues. Le curseur natif PrestaShop décrit la catégorie et la page, pas un
+registre cumulatif d’identifiants. Ne retire pas une catégorie ou ses fiches pour
+éviter une relecture si sa couverture par une autre source n’est pas démontrée.
+
 Les libellés peuvent être fragmentés par le HTML : `C<span>onditionnement</span>`
 ou des espaces entre leurs fragments ne doivent pas faire disparaître ce champ.
 Teste ces structures dans une fixture : garde le format et le conditionnement

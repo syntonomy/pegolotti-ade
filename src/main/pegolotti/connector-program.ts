@@ -7,6 +7,7 @@ import { SupplierPortalContractError } from './supplier-failure-log'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { requireSupplierResponse } from './declarative-supplier-response'
 import { connectorProgramRouteDiagnostic } from './connector-program-route-diagnostic'
+import { currentPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 export { connectorProgramIdentity } from './connector-program-runtime'
 
 type Transport = {
@@ -28,6 +29,7 @@ export async function runSupplierConnectorProgram(
     throw new SupplierPortalContractError('Le programme demandé n’est pas livré.')
   }
   let requests = 0
+  const authorities = currentPegolottiDatabaseAuthority()
   let bytes = 0
   let written = false
   let route: ReturnType<typeof connectorProgramRouteDiagnostic>
@@ -59,6 +61,25 @@ export async function runSupplierConnectorProgram(
       body
     }
   }
+  const read = async (path: string) => {
+    let requestRoute = connectorProgramRouteDiagnostic(role, path, manifest.origin)
+    try {
+      budget()
+      const target = readUrl(path)
+      requestRoute = connectorProgramRouteDiagnostic(role, target.href, manifest.origin)
+      const reply = await transport.read(target.href)
+      if (reply.url && !connectorProgramReadUrl(manifest, role, reply.url)) {
+        requestRoute = connectorProgramRouteDiagnostic(role, reply.url, manifest.origin)
+        throw new Error('program-redirect-rejected')
+      }
+      return await response(reply)
+    } catch (error) {
+      if (error instanceof Error && requestRoute) {
+        Object.assign(error, { connectorProgramRoute: requestRoute })
+      }
+      throw error
+    }
+  }
   return runConnectorProgram(program, input, {
     resolve(request) {
       if (
@@ -82,15 +103,41 @@ export async function runSupplierConnectorProgram(
       }
       return url.href
     },
-    async read(path) {
-      budget()
-      const target = readUrl(path)
-      const reply = await transport.read(target.href)
-      if (reply.url && !connectorProgramReadUrl(manifest, role, reply.url)) {
-        route = connectorProgramRouteDiagnostic(role, reply.url, manifest.origin)
-        throw new Error('program-redirect-rejected')
+    read,
+    async readMany(paths, assertActive) {
+      const current = () => {
+        assertActive()
+        for (const authority of authorities) {
+          authority()
+        }
       }
-      return response(reply)
+      current()
+      paths.forEach(readUrl)
+      const results: Awaited<ReturnType<typeof read>>[] = []
+      let next = 0
+      let failed = false
+      let failure: unknown
+      const worker = async () => {
+        while (!failed && next < paths.length) {
+          const index = next++
+          try {
+            current()
+            results[index] = await read(paths[index]!)
+            current()
+          } catch (error) {
+            if (!failed) {
+              failed = true
+              failure = error
+            }
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(3, paths.length) }, worker))
+      if (failed) {
+        throw failure
+      }
+      current()
+      return results
     },
     async render(path) {
       budget()
@@ -137,7 +184,7 @@ export async function runSupplierConnectorProgram(
         }
       })
   }).catch((error: unknown) => {
-    if (error instanceof Error && route) {
+    if (error instanceof Error && route && !('connectorProgramRoute' in error)) {
       Object.assign(error, { connectorProgramRoute: route })
     }
     throw error

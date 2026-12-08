@@ -62,6 +62,12 @@ Pour un `program-execution-failed`, utilise la position source renvoyée avec la
 route. Une catégorie vide ou un format particulier demande une observation et
 une fixture correspondante, puis une correction du programme. N’abandonne pas
 une correction de lecteur au seul motif que la première recette réelle a échoué.
+Pour `live-read-budget-exceeded`, relis l’étape, la dernière route et le temps du
+diagnostic natif. Examine les lectures répétées et utilise les lots HTTP du SDK
+pour les fiches indépendantes. Repasse les fixtures du lecteur optimisé, notamment
+le rattachement des tarifs et conditionnements aux références. La recette doit
+toujours couvrir les mêmes catégories, pages, variantes et données ; diminuer le
+périmètre ou déclarer un échantillon complet ne corrige pas ce dépassement.
 Un simple `restored:true` n’efface pas l’échec du candidat. Après succès, charge
 `consulter_contrat_connecteur({etape:"activer"})`.
 

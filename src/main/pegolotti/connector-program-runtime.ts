@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { newQuickJSAsyncWASMModuleFromVariant, type QuickJSHandle } from 'quickjs-emscripten-core'
 import variant from '@jitl/quickjs-singlefile-cjs-release-asyncify'
 import type { ConnectorProgram } from '../../shared/pegolotti-connector-program'
-import { connectorProgramSchema } from '../../shared/pegolotti-connector-program'
+import {
+  connectorProgramSchema,
+  connectorProgramReadManyPathsSchema
+} from '../../shared/pegolotti-connector-program'
 import { distributionChannel } from '../../shared/distribution/distribution-policy'
 import { selectConnectorProgramHtml } from './connector-program-html'
 import {
@@ -47,6 +50,7 @@ export function connectorProgramIdentity(program: ConnectorProgram): string {
 
 export type ConnectorProgramBroker = {
   read?: (path: string) => Promise<unknown>
+  readMany?: (paths: string[], assertActive: () => void) => Promise<unknown>
   render?: (path: string) => Promise<unknown>
   write?: (request: unknown, assertActive: () => void) => Promise<unknown>
   resolve?: (request: unknown) => string
@@ -101,7 +105,7 @@ export async function runConnectorProgram(
     }
   }
   try {
-    for (const name of ['read', 'render', 'write'] as const) {
+    for (const name of ['read', 'readMany', 'render', 'write'] as const) {
       vm.newAsyncifiedFunction(`__${name}`, async (handle) => {
         try {
           assertBudget()
@@ -110,8 +114,20 @@ export async function runConnectorProgram(
           if (!fn) {
             throw new Error('program-operation-unavailable')
           }
+          const batch =
+            name === 'readMany'
+              ? connectorProgramReadManyPathsSchema.safeParse(argument)
+              : undefined
           const request =
-            name === 'write' ? argument : typeof argument === 'string' ? argument : null
+            name === 'write'
+              ? argument
+              : name === 'readMany'
+                ? batch?.success
+                  ? batch.data
+                  : null
+                : typeof argument === 'string'
+                  ? argument
+                  : null
           if (request === null) {
             throw new Error('program-operation-invalid')
           }
@@ -121,9 +137,11 @@ export async function runConnectorProgram(
             const pending =
               name === 'write'
                 ? broker.write!(request, assertActive)
-                : typeof request === 'string'
-                  ? broker[name]!(request)
-                  : Promise.reject(new Error('program-operation-invalid'))
+                : name === 'readMany' && batch?.success
+                  ? broker.readMany!(batch.data, assertActive)
+                  : typeof request === 'string' && (name === 'read' || name === 'render')
+                    ? broker[name]!(request)
+                    : Promise.reject(new Error('program-operation-invalid'))
             const result = await Promise.race([
               pending,
               new Promise<never>((_resolve, reject) => {
@@ -146,8 +164,18 @@ export async function runConnectorProgram(
             ? 'program-broker-rejected'
             : (connectorProgramFailureDiagnostic(error) ?? 'program-broker-rejected')
           const failure = vm.newError(reason)
-          if (native) {
-            nativeErrors.set(failure.dup(), error)
+          const scoped = native
+            ? error
+            : error instanceof Error && 'connectorProgramRoute' in error
+              ? Object.assign(
+                  new SupplierPortalContractError(
+                    `Le programme fournisseur ${identity.slice(0, 12)} n’a pas satisfait son contrat (${reason}).`
+                  ),
+                  { connectorProgramRoute: error.connectorProgramRoute }
+                )
+              : undefined
+          if (scoped) {
+            nativeErrors.set(failure.dup(), scoped)
           }
           return { error: failure }
         }
@@ -184,6 +212,7 @@ export async function runConnectorProgram(
     const source = `${prefix}${program.source}\n})(
         JSON.parse(${JSON.stringify(serialized(input))}), Object.freeze({
           read: path => JSON.parse(__read(JSON.stringify(path))),
+          readMany: paths => JSON.parse(__readMany(JSON.stringify(paths))),
           resolve: (value, base) => JSON.parse(__resolve(JSON.stringify({value,base}))),
           render: path => JSON.parse(__render(JSON.stringify(path))),
           write: request => JSON.parse(__write(JSON.stringify(request))),
