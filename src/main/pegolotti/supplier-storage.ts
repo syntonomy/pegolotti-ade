@@ -31,7 +31,7 @@ import {
 import { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import { supplierInvoiceDelegationAssignments } from './pegolotti-invoice-delegation-store'
 import { MetroInvoiceBackfillStore } from './metro-invoice-backfill-store'
-import { readConfiguredSupplierOrders } from './supplier-orders'
+import { forgetCancelledPortalOrder, readConfiguredSupplierOrders } from './supplier-orders'
 import { readReconstructedOrderId } from './supplier-order-queries'
 import { SupplierOrderCatalogueCases } from './supplier-order-catalogue-cases'
 import {
@@ -120,7 +120,7 @@ export class SupplierStorage {
     private readonly root: string,
     suppliers: readonly SupplierIdentity[],
     private readonly report?: PegolottiLogReporter,
-    onSupplierChange?: (supplierId: PegolottiSupplierId) => void
+    private readonly onSupplierChange?: (supplierId: PegolottiSupplierId) => void
   ) {
     this.suppliers = [...suppliers]
     this.ids = suppliers.map(({ id }) => id)
@@ -295,6 +295,16 @@ export class SupplierStorage {
     this.restaurantStore.invalidatePurchases()
     if (data.orders?.length) {
       this.reconcileRestaurantPurchases(id, 'collection')
+    }
+  }
+
+  forgetCancelledPortalOrder(id: PegolottiSupplierId, accountKey: string, orderId: string): void {
+    const removed = this.withDatabase((db) =>
+      forgetCancelledPortalOrder(db, id, accountKey, orderId)
+    )
+    if (removed) {
+      this.restaurantStore.invalidatePurchases()
+      this.onSupplierChange?.(id)
     }
   }
 

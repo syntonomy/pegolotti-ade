@@ -130,15 +130,19 @@ it('imports observed order lines through the authenticated detail link', async (
     '/Home/CommandesValide': `
       <table class="table-striped"><tr><th>Date de validation</th><th>Commande</th></tr></table>`
   }
-  const result = await readEasyCmdOrders(origin, async (path) => {
-    const html = pages[path]
-    if (html === undefined) {
-      throw new Error(`Route inattendue: ${path}`)
-    }
-    const response = new Response(html, { headers: { 'content-type': 'text/html' } })
-    Object.defineProperty(response, 'url', { value: `${origin}${path}` })
-    return response
-  })
+  const result = await readEasyCmdOrders(
+    origin,
+    async (path) => {
+      const html = pages[path]
+      if (html === undefined) {
+        throw new Error(`Route inattendue: ${path}`)
+      }
+      const response = new Response(html, { headers: { 'content-type': 'text/html' } })
+      Object.defineProperty(response, 'url', { value: `${origin}${path}` })
+      return response
+    },
+    { knownOrderDetails: new Set(['CM000135']) }
+  )
 
   expect(result).toMatchObject({
     orders: [

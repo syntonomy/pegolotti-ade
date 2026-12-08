@@ -7,6 +7,7 @@ import { readEasyCmdOrders } from './easycmd-order-reader'
 import { createEasyCmdSupplierCatalogue } from './easycmd-supplier-catalogue'
 import { createEasyCmdCart } from './easycmd-cart'
 import type { createEasyCmdCartSelection } from './easycmd-cart-selection'
+import type { EasyCmdDraftDiscarded } from './easycmd-cart-draft'
 import {
   SupplierLoginRequired,
   type SupplierAdapter,
@@ -24,7 +25,8 @@ export function createEasyCmdSupplierAdapter(
   id: PegolottiLiveSupplierId,
   { version, name, origin, documents, orderDraft }: PegolottiEasyCmdSupplierManifest,
   transport: EasyCmdSupplierTransport,
-  selection?: ReturnType<typeof createEasyCmdCartSelection>
+  selection?: ReturnType<typeof createEasyCmdCartSelection>,
+  onDiscarded?: EasyCmdDraftDiscarded
 ): SupplierAdapter {
   const reader = createEasyCmdCatalogueReader(origin, {
     readHtml: (path) => transport.read(path),
@@ -46,7 +48,8 @@ export function createEasyCmdSupplierAdapter(
             openCheckout: transport.openCheckout.bind(transport)
           },
           reader,
-          selection
+          selection,
+          onDiscarded
         )
       : undefined
   const verifyAccount = async () => {

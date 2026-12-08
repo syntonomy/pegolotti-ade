@@ -57,11 +57,11 @@ export async function openVerifiedSupplierCheckout(
 export async function withSupplierCartOperation<T>(
   supplierId: PegolottiLiveSupplierId,
   changing: Set<PegolottiLiveSupplierId>,
-  promotionsRunning: (id: PegolottiLiveSupplierId) => boolean,
+  collectionRunning: (id: PegolottiLiveSupplierId) => boolean,
   action: () => Promise<T>
 ): Promise<T> {
-  if (promotionsRunning(supplierId)) {
-    throw new Error('Le relevé des promotions de ce fournisseur est déjà en cours.')
+  if (collectionRunning(supplierId)) {
+    throw new Error('Une collecte de ce fournisseur est déjà en cours.')
   }
   if (changing.has(supplierId)) {
     throw new Error('Une modification de ce panier est déjà en cours.')

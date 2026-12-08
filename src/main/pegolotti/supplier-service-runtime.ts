@@ -90,7 +90,7 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
         await commerce.refreshCatalogue(adapter, accountKey)
       }
     },
-    promotionsRunning: (id) => commerce.promotions?.isRunning(id),
+    commerceBusy: (id) => commerce.cartRunning(id) || commerce.promotions?.isRunning(id),
     canResumeDocuments: (id) => adapters.canReplaceSupplier(id),
     monitor,
     onSupplierChange,

@@ -53,7 +53,7 @@ export class SupplierCommerce {
       products,
       adapter,
       account,
-      (id) => this.promotions?.isRunning(id) === true,
+      (id) => collectionRunning?.(id) === true || this.promotions?.isRunning(id) === true,
       report
     )
     this.readCart = this.carts.readCart
@@ -78,6 +78,7 @@ export class SupplierCommerce {
   readonly supportsCart = (id: PegolottiLiveSupplierId): boolean => Boolean(this.adapter(id).cart)
 
   readonly catalogueRunning = (id: PegolottiLiveSupplierId) => this.importing.has(id)
+  readonly cartRunning = (id: PegolottiLiveSupplierId) => this.carts.isChanging(id)
   readonly isBusy = (id: PegolottiLiveSupplierId): boolean =>
     this.catalogueRunning(id) ||
     this.carts.isChanging(id) ||

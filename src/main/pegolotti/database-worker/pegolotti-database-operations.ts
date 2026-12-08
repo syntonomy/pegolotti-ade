@@ -41,6 +41,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'collectionReferences',
     'resumeMonitoring',
     'completeRun',
+    'forgetCancelledPortalOrder',
     'reconcileRestaurantPurchases',
     'recoverInterrupted',
     'scheduled',

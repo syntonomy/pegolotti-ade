@@ -93,7 +93,17 @@ async function createProfileService(profileId: string, generation: number): Prom
   try {
     const directory = join(getOrcaProfileDirectory(profileId), 'pegolotti-ade')
     const browserBridge = await getActiveSupplierBrowserBridge()
-    const connectors = await openPegolottiSupplierConnectors(profileId, directory)
+    const connectors = await openPegolottiSupplierConnectors(
+      profileId,
+      directory,
+      async (supplierId, account, order) => {
+        const lease = readConnectorLease(profileId)
+        if (!lease || lease.profile !== profile || lease.service !== candidate) {
+          throw new Error('Le profil Pegolotti a changé pendant l’annulation du brouillon.')
+        }
+        await lease.service.forgetCancelledPortalOrder(supplierId, account, order)
+      }
+    )
     closeSessions = connectors.close
     const service = new PegolottiService(
       directory,

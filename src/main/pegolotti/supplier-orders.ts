@@ -9,7 +9,12 @@ import type {
 import type Database from '../sqlite/sync-database'
 import { configuredOrderSources, orderFilters, type OrderPage } from './supplier-order-queries'
 import { readHalalOrderInvoiceProof } from './halal-order-invoice-proof'
-import type { SupplierIdentity, SupplierOrder } from './supplier-adapter'
+import {
+  SupplierLoginRequired,
+  type SupplierIdentity,
+  type SupplierOrder
+} from './supplier-adapter'
+import { readBoundSupplierAccount } from './supplier-account-binding'
 import {
   initializeSupplierOrderCatalogueIndex,
   readOrderCatalogueMatches
@@ -120,6 +125,29 @@ export function writeSupplierOrders(
       order.sourceInvoiceIssuedOn ?? null,
       order.reconstructionStatus ?? null
     )
+  }
+}
+
+export function forgetCancelledPortalOrder(
+  db: Database,
+  supplierId: PegolottiSupplierId,
+  accountKey: string,
+  orderId: string
+): boolean {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    if (!accountKey.trim() || readBoundSupplierAccount(db, supplierId) !== accountKey) {
+      throw new SupplierLoginRequired('Le compte lié au fournisseur a changé.')
+    }
+    const removed = db
+      .prepare(`DELETE FROM supplierOrders
+        WHERE supplierId = ? AND id = ? AND source = 'portal' AND status = 'En attente'`)
+      .run(supplierId, orderId)
+    db.exec('COMMIT')
+    return Number(removed.changes) > 0
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
   }
 }
 

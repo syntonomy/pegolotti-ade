@@ -133,6 +133,7 @@ export class SupplierStorageClient {
   readonly collectionReferences = this.suppliers.collectionReferences
   readonly resumeMonitoring = this.suppliers.resumeMonitoring
   readonly completeRun = this.suppliers.completeRun
+  readonly forgetCancelledPortalOrder = this.suppliers.forgetCancelledPortalOrder
   readonly reconcileRestaurantPurchases = this.suppliers.reconcileRestaurantPurchases
   readonly recoverInterrupted = this.suppliers.recoverInterrupted
   readonly scheduled = this.suppliers.scheduled

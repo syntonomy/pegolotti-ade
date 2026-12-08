@@ -12,7 +12,11 @@ import {
   assertPegolottiCartQuantity,
   cartRetainsLines
 } from './supplier-cart-expectation'
-import { createEasyCmdDraftAccess, easyCmdDraftContext } from './easycmd-cart-draft'
+import {
+  createEasyCmdDraftAccess,
+  easyCmdDraftContext,
+  type EasyCmdDraftDiscarded
+} from './easycmd-cart-draft'
 import { freshEasyCmdCartArticle } from './easycmd-cart-article'
 import { easyCmdOrderPaths } from './easycmd-order-reader'
 
@@ -40,9 +44,17 @@ export function createEasyCmdCart(
   origin: string,
   transport: Transport,
   reader: ReturnType<typeof createEasyCmdCatalogueReader>,
-  selection: Selection
+  selection: Selection,
+  onDiscarded?: EasyCmdDraftDiscarded
 ) {
-  const drafts = createEasyCmdDraftAccess(supplierId, origin, transport, reader, selection)
+  const drafts = createEasyCmdDraftAccess(
+    supplierId,
+    origin,
+    transport,
+    reader,
+    selection,
+    onDiscarded
+  )
   const readDraft = drafts.read
   const cart: NonNullable<SupplierAdapter['cart']> = {
     canChangeVariant: false,

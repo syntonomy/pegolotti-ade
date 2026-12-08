@@ -51,7 +51,7 @@ export class SupplierCarts {
     private readonly products: Pick<SupplierCatalogueProducts, 'product'>,
     private readonly adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter,
     private readonly account: (supplier: SupplierAdapter) => Promise<string>,
-    private readonly promotionsRunning: (supplierId: PegolottiLiveSupplierId) => boolean,
+    private readonly collectionRunning: (supplierId: PegolottiLiveSupplierId) => boolean,
     private readonly report?: PegolottiLogReporter
   ) {}
 
@@ -280,7 +280,7 @@ export class SupplierCarts {
   }
 
   private withCartWrite<T>(supplierId: PegolottiLiveSupplierId, action: () => Promise<T>) {
-    return withSupplierCartOperation(supplierId, this.changing, this.promotionsRunning, action)
+    return withSupplierCartOperation(supplierId, this.changing, this.collectionRunning, action)
   }
 
   private writeCartChange(

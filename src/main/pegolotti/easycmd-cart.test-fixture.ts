@@ -210,7 +210,7 @@ export function createEasyCmdCartFixture(initialId: string | null = null, initia
       throw new Error('Envoi final interdit par la fixture')
     }
   }
-  const adapter = () =>
+  const adapter = (onDiscarded?: (accountKey: string, orderId: string) => Promise<void>) =>
     createEasyCmdSupplierAdapter(
       'connector-fixture',
       {
@@ -221,7 +221,8 @@ export function createEasyCmdCartFixture(initialId: string | null = null, initia
         orderDraft: true
       },
       transport,
-      selection
+      selection,
+      onDiscarded
     )
   const product = (weighted = false): SupplierCatalogueProduct => ({
     id: weighted ? '202' : '101',

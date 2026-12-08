@@ -9,7 +9,10 @@ import { readEasyCmdDraftForm } from './easycmd-cart-reader'
 it('creates, changes and cancels only its own emptied draft before reopening a new empty cart', async () => {
   const fixture = createEasyCmdCartFixture()
   fixture.state.drafts.set('88', new Map([['202', 3]]))
-  const supplier = fixture.adapter()
+  const forgotten: string[] = []
+  const supplier = fixture.adapter(async (_account, id) => {
+    forgotten.push(id)
+  })
   const account = await supplier.verifyAccount!()
   expect((await supplier.cart!.read(account)).lines).toEqual([])
   expect(fixture.state.drafts.get('88')?.get('202')).toBe(3)
@@ -38,6 +41,7 @@ it('creates, changes and cancels only its own emptied draft before reopening a n
   expect(emptied.lines).toEqual([])
   expect(fixture.state.selected).toBeNull()
   expect([...fixture.state.drafts]).toEqual([['88', new Map([['202', 3]])]])
+  expect(forgotten).toEqual(['CM000041'])
   expect(fixture.state.sent).toEqual([
     { path: '/Home/addArticleToCommande', fields: ['listArticleToAdd', 'idCommande', 'idClient'] },
     { path: '/Home/ChangeArticleQuantite', fields: ['idArticle', 'idCommande', 'nb'] },
@@ -179,6 +183,36 @@ it('does not cancel its emptied draft after write authority is revoked', async (
     })
   ).rejects.toThrow('Autorité révoquée')
   expect([...fixture.state.drafts]).toEqual([['52', new Map([['101', 0]])]])
+  expect(fixture.state.selected).toBe('52')
+})
+
+it('rechecks authority before forgetting the positively cancelled order', async () => {
+  const fixture = createEasyCmdCartFixture('52', 1)
+  const forgotten: string[] = []
+  const supplier = fixture.adapter(async (_account, id) => {
+    forgotten.push(id)
+  })
+  const account = await supplier.verifyAccount!()
+  await expect(
+    supplier.cart!.change(account, { kind: 'remove', lineId: '101' }, undefined, undefined, () => {
+      if (!fixture.state.drafts.has('52')) {
+        throw new Error('Autorité révoquée')
+      }
+    })
+  ).rejects.toThrow('Autorité révoquée')
+  expect(forgotten).toEqual([])
+  expect(fixture.state.selected).toBe('52')
+})
+
+it('does not report successful cancellation when local order removal fails', async () => {
+  const fixture = createEasyCmdCartFixture('52', 1)
+  const supplier = fixture.adapter(async () => {
+    throw new Error('Historique indisponible')
+  })
+  const account = await supplier.verifyAccount!()
+  await expect(supplier.cart!.change(account, { kind: 'remove', lineId: '101' })).rejects.toThrow(
+    'Historique indisponible'
+  )
   expect(fixture.state.selected).toBe('52')
 })
 

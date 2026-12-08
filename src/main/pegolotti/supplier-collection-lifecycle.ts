@@ -29,7 +29,7 @@ type CollectionServices = Pick<
   supplier: (id: PegolottiSupplierId) => SupplierAdapter
   snapshot: () => Promise<PegolottiSnapshot>
   monitor: SupplierMonitor
-  promotionsRunning: (id: PegolottiLiveSupplierId) => boolean | undefined
+  commerceBusy: (id: PegolottiLiveSupplierId) => boolean | undefined
   canResumeDocuments: (id: PegolottiLiveSupplierId) => boolean
 }
 
@@ -205,7 +205,7 @@ export class SupplierCollectionLifecycle {
     trigger: PegolottiSupplierRun['trigger'],
     options?: CollectionOptions
   ): Promise<PegolottiSupplierRun | null> {
-    const { storage, connections, promotionsRunning } = this.services
+    const { storage, connections, commerceBusy } = this.services
     const previous = await storage.run(supplierId, runId)
     if (
       previous &&
@@ -218,7 +218,7 @@ export class SupplierCollectionLifecycle {
     ) {
       return previous
     }
-    if (isPegolottiLiveSupplierId(supplierId) && promotionsRunning(supplierId)) {
+    if (isPegolottiLiveSupplierId(supplierId) && commerceBusy(supplierId)) {
       return null
     }
     const active = this.running.get(supplierId)?.job
@@ -253,6 +253,9 @@ export class SupplierCollectionLifecycle {
       (!requested ? this.requested.get(supplierId)?.job : undefined)
     if (existing) {
       return existing
+    }
+    if (isPegolottiLiveSupplierId(supplierId) && this.services.commerceBusy(supplierId)) {
+      throw new Error('Une opération de ce fournisseur est déjà en cours.')
     }
     const {
       supplier,

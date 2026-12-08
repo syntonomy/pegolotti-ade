@@ -5,80 +5,37 @@ import {
 import { supplierOrderConditionRequirement } from '../../shared/pegolotti-supplier-order-requirements'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import { createOdooSupplierAdapter } from './odoo-supplier-adapter'
-import { createOdooSupplierSession } from './odoo-supplier-session'
 import {
   readActivatedPegolottiConnectors,
   PegolottiConnectorActivationStore,
   type ActivatedPegolottiConnector
 } from './database-worker/connector-storage-client'
 import { connectorManifestId } from './connector-activation-record'
-import { createDeclarativeSupplierAdapter } from './declarative-supplier-adapter'
-import { createDeclarativeSupplierSession } from './declarative-supplier-session'
-import { createEasyCmdSupplierAdapter } from './easycmd-supplier-adapter'
-import { createEasyCmdSupplierSession } from './easycmd-supplier-session'
-import { createEasyCmdCartSelection } from './easycmd-cart-selection'
 import {
   describeSupplierConnector,
   SupplierLoginRequired,
   type SupplierAdapter
 } from './supplier-adapter'
 import type { SupplierPortalSession } from './supplier-portal-session'
-import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { readConnectorLiveCatalogue } from './connector-live-catalogue-read'
 import { createConnectorLiveReadProgress } from './connector-recipe-diagnostic'
-import {
-  createConnectorProgramFailureObserver,
-  type ConnectorProgramSessionOptions
-} from './connector-program-failure-observer'
+import { createConnectorProgramFailureObserver } from './connector-program-failure-observer'
 import { hasConnectedConnectorPortal, releaseConnectorPortal } from './connector-portal-onboarding'
 import {
   connectorLiveReadDeadline,
   ConnectorLiveReadBudgetExceeded
 } from './connector-live-read-budget'
 import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
+import { createSupplierConnector, type OrderDraftDiscarded } from './supplier-connector-factory'
+export { createSupplierConnector } from './supplier-connector-factory'
 
 type ActiveConnector = { signature: string; session: SupplierPortalSession }
 export type SupplierConnectorRegistration = {
   canReplace: (id: PegolottiLiveSupplierId) => boolean
   register: (adapter: SupplierAdapter, replacing: boolean, documentRepair: boolean) => Promise<void>
-}
-
-export function createSupplierConnector(
-  profileId: string,
-  manifest: ConnectorDeliveryManifest,
-  options?: ConnectorProgramSessionOptions,
-  captureProtocolCart?: (cart: SupplierAdapter['cart']) => void
-): { session: SupplierPortalSession; adapter: SupplierAdapter } {
-  const id = connectorManifestId(manifest)
-  if (manifest.version === 2) {
-    const session = createOdooSupplierSession(profileId, id, manifest, options)
-    return {
-      session,
-      adapter: createOdooSupplierAdapter(manifest, id, session, captureProtocolCart)
-    }
-  }
-  if (manifest.version === 4) {
-    const session = createEasyCmdSupplierSession(profileId, id, manifest, options)
-    const adapter = createEasyCmdSupplierAdapter(
-      id,
-      manifest,
-      session,
-      manifest.orderDraft ? createEasyCmdCartSelection(profileId, id) : undefined
-    )
-    if (adapter.cart) {
-      captureProtocolCart?.(adapter.cart)
-    }
-    return { session, adapter }
-  }
-  const session = createDeclarativeSupplierSession(profileId, id, manifest, options)
-  return {
-    session,
-    adapter: createDeclarativeSupplierAdapter(id, manifest, session, captureProtocolCart)
-  }
 }
 
 export async function verifySupplierConnectorLiveRead(
@@ -187,7 +144,11 @@ export async function readVerifiedSupplierAccount(adapter: SupplierAdapter): Pro
   return account
 }
 
-export async function openPegolottiSupplierConnectors(profileId: string, directory: string) {
+export async function openPegolottiSupplierConnectors(
+  profileId: string,
+  directory: string,
+  onOrderDraftDiscarded?: OrderDraftDiscarded
+) {
   const manifestEntries = await readActivatedPegolottiConnectors(directory)
   const historical = await new PegolottiConnectorActivationStore(directory).archived()
   const sessions = new Set<{ close: () => void }>()
@@ -218,7 +179,21 @@ export async function openPegolottiSupplierConnectors(profileId: string, directo
     }
     let candidate: SupplierPortalSession | undefined
     try {
-      const created = createSupplierConnector(profileId, manifest)
+      const created = createSupplierConnector(profileId, manifest, {
+        onOrderDraftDiscarded: onOrderDraftDiscarded
+          ? (supplierId, account, order) => {
+              const assertCurrent = () => {
+                if (closed || active.get(id)?.session !== candidate) {
+                  throw new Error('Le connecteur a changé pendant l’annulation du brouillon.')
+                }
+              }
+              assertCurrent()
+              return withPegolottiDatabaseAuthority(assertCurrent, () =>
+                onOrderDraftDiscarded(supplierId, account, order)
+              )
+            }
+          : undefined
+      })
       candidate = created.session
       let adapter = created.adapter
       adapter = {

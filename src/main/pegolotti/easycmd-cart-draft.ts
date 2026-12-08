@@ -13,6 +13,8 @@ import { requireSupplierResponse } from './declarative-supplier-response'
 import { readEasyCmdOrders } from './easycmd-order-reader'
 import { discardEmptyEasyCmdDraft } from './easycmd-cart-discard'
 
+export type EasyCmdDraftDiscarded = (accountKey: string, orderId: string) => Promise<void>
+
 export function easyCmdDraftContext(draft: EasyCmdDraftForm) {
   const prices = createHash('sha256')
     .update(
@@ -42,7 +44,8 @@ export function createEasyCmdDraftAccess(
   origin: string,
   transport: Pick<SupplierPortalSession, 'read' | 'postCart'>,
   reader: Pick<ReturnType<typeof createEasyCmdCatalogueReader>, 'verifyAccount'>,
-  selection: ReturnType<typeof createEasyCmdCartSelection>
+  selection: ReturnType<typeof createEasyCmdCartSelection>,
+  onDiscarded?: EasyCmdDraftDiscarded
 ) {
   const initialEmpty = new Map<string, boolean>()
   const key = (account: string, id: string) => JSON.stringify([account, id])
@@ -116,6 +119,10 @@ export function createEasyCmdDraftAccess(
         await requireAccount(account)
         if ((await selection.read(account)) !== id) {
           throw new Error('Le brouillon Easy CMD sélectionné a changé après son annulation.')
+        }
+        if (onDiscarded) {
+          await authorizeWrite?.()
+          await onDiscarded(account, `CM${id.padStart(6, '0')}`)
         }
         await selection.save(account, null)
         initialEmpty.delete(key(account, id))
