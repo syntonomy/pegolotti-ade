@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { connectorWorkflowStep, newConnectorWorkflow } from './connector-workflow-plan'
+import {
+  connectorWorkflowRole,
+  connectorWorkflowStep,
+  newConnectorWorkflow
+} from './connector-workflow-plan'
 import { recoveryFixture } from './connector-workflow-recovery.test-fixture'
 import { recoverConnectorWorkflowTask } from './connector-workflow-recovery-task'
 
@@ -60,20 +64,60 @@ it('clears a resolved internal-question wait when the same native worker works, 
       fixture: { manifestDigest: 'a'.repeat(64), roleHashes: [] }
     })
     expect(store.readWorkflow(task.id, origin)?.steps).toEqual(record.steps)
-    for (const code of [
-      'portal-user-action-required',
-      'ai-configuration-required',
-      'cart-restoration-unverified'
-    ]) {
-      const waiting = store.readWorkflow(task.id, origin)!
-      waiting.recovery = { ...waiting.recovery!, state: 'waiting-user', code }
-      store.saveWorkflow(waiting, waiting.revision)
-      await recoverConnectorWorkflowTask(input)
-      expect(store.readWorkflow(task.id, origin)?.recovery).toMatchObject({
-        state: 'waiting-user',
-        code,
-        attempts: 2
+    const blocked = store.readWorkflow(task.id, origin)!
+    blocked.recovery = {
+      ...blocked.recovery!,
+      state: 'blocked',
+      code: 'recovery-engine-check-required',
+      attempts: 3
+    }
+    store.saveWorkflow(blocked, blocked.revision)
+    const activeInput = {
+      ...input,
+      store: {
+        ...store,
+        readWorkflow: (id: string, value: string) => {
+          const current = store.readWorkflow(id, value)
+          if (current) {
+            connectorWorkflowRole(current, 'cart')
+            connectorWorkflowStep(current, 'recette-portail').state = 'running'
+          }
+          return current
+        }
+      }
+    }
+    await recoverConnectorWorkflowTask({
+      ...activeInput,
+      observe: async () => ({
+        state: 'working',
+        key: 'another-owner',
+        owner: { ...owner, fence: 8 },
+        current: () => true
       })
+    })
+    expect(store.readWorkflow(task.id, origin)?.recovery?.state).toBe('blocked')
+    await recoverConnectorWorkflowTask(activeInput)
+    expect(store.readWorkflow(task.id, origin)?.recovery).toMatchObject({
+      state: 'running',
+      code: 'workflow-incomplete',
+      attempts: 3
+    })
+    for (const state of ['waiting-user', 'blocked'] as const) {
+      for (const code of [
+        'portal-user-action-required',
+        'ai-configuration-required',
+        'cart-restoration-unverified'
+      ]) {
+        const waiting = store.readWorkflow(task.id, origin)!
+        waiting.recovery = { ...waiting.recovery!, state, code }
+        store.saveWorkflow(waiting, waiting.revision)
+        await recoverConnectorWorkflowTask(input)
+        expect(store.readWorkflow(task.id, origin)?.recovery).toMatchObject({
+          state,
+          code,
+          attempts: 3
+        })
+      }
     }
     const human = store.readWorkflow(task.id, origin)!
     human.recovery!.code = 'workflow-incomplete'
