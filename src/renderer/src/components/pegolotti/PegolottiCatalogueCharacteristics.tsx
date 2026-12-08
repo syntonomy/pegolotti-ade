@@ -39,9 +39,18 @@ export function PegolottiCatalogueCharacteristics({
             ? `${value.toLocaleString('fr-FR')} ${unit}`
             : 'Unité ou valeur à vérifier',
       sources: status === 'observed' ? [] : sources
-    })),
-    ...(product.attributes ?? [])
+    }))
   ].filter(({ value }) => value != null && value !== '')
+  for (const attribute of product.attributes ?? []) {
+    if (
+      attribute.value !== '' &&
+      !properties.some(
+        ({ name, value }) => name === attribute.name && String(value) === attribute.value
+      )
+    ) {
+      properties.push(attribute)
+    }
+  }
 
   return (
     <div className="space-y-4">

@@ -36,6 +36,13 @@ const product: PegolottiCatalogueProduct = {
       sourceLabel: 'Prix sur place'
     }
   ],
+  attributes: [
+    { name: 'Format', value: '12 kg' },
+    { name: 'Conditionnement', value: '5 sachets de 2 kg/colis' },
+    { name: 'Format', value: '10 kg' },
+    { name: 'Prix unitaire', value: '4.16€ HT/ kilo' },
+    { name: 'Conservation', value: 'Produit frais' }
+  ],
   measurements: [
     {
       key: 'netWeight',
