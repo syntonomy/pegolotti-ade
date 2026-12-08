@@ -5,6 +5,7 @@ import {
 } from '../../shared/pegolotti-connector-workflow'
 import { connectorRegistryPath, withRegistryTable } from './connector-activation-schema'
 import { connectorWorkflowSchema, connectorWorkflowsTable } from './connector-workflow-schema'
+import { refreshConnectorWorkflowPlan } from './connector-workflow-plan'
 import { withPegolottiRequestDatabase } from './database-worker/pegolotti-request-database'
 
 export function readConnectorWorkflowRecord(
@@ -21,9 +22,11 @@ export function readConnectorWorkflowRecord(
     }
     try {
       const parsed = connectorWorkflowRecordSchema.safeParse(JSON.parse(row.record))
-      return parsed.success && parsed.data.taskId === taskId && parsed.data.origin === origin
-        ? parsed.data
-        : null
+      if (!parsed.success || parsed.data.taskId !== taskId || parsed.data.origin !== origin) {
+        return null
+      }
+      refreshConnectorWorkflowPlan(parsed.data)
+      return parsed.data
     } catch {
       return null
     }

@@ -25,10 +25,21 @@ export async function invokeConnectorObservationAction(
 ): Promise<{ success: boolean; text: string } | undefined> {
   const { sitePublic, connexion, pageRendue } = input
   const { runtime, profileId, taskId, dispatchId, signal, isCurrent } = scope
-  if (Object.keys(input).length === 0) {
+  if (!sitePublic && !connexion && !pageRendue && !input.suivi && !input.activer) {
     const portal = readPreparedConnectorPortalState(profileId, taskId)
     if (portal && portal.state !== 'connected' && portal.state !== 'resume-failed') {
-      return isCurrent() ? { success: true, text: JSON.stringify(portal) } : unavailable
+      return isCurrent()
+        ? {
+            success: true,
+            text: JSON.stringify({
+              ...portal,
+              code: 'portal-session-unverified',
+              next: { tool: 'observer_portail_fournisseur', arguments: { connexion: true } },
+              instruction:
+                'Appelle connexion:true pour vérifier la session existante ou ouvrir la connexion officielle. renouveler:true relit une observation et ne connecte pas le portail. Attends l’utilisateur seulement si ADE renvoie awaiting-login.'
+            })
+          }
+        : unavailable
     }
   }
   if (sitePublic) {

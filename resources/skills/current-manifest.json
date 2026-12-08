@@ -212,16 +212,16 @@
     {
       "name": "pegolotti-connecteur-decouvrir",
       "sourcePath": "skills/pegolotti-connecteur-decouvrir",
-      "packageDigest": "0fbe6f5a95abdbef331980bf4811023ad12c2dff27823ea459fe766d1077e2a6",
+      "packageDigest": "3d3d48441a053ad4ce4ec0608c2ef29f898bfd76e5c329b480a396f3212d86d4",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3094,
+          "size": 3561,
           "executable": false,
           "classification": "text",
-          "exactSha256": "e2fac56c211e71432603c89b37e28bcd5ca60a138d12c9756731631bb98817de",
-          "textNormalizedSha256": "e2fac56c211e71432603c89b37e28bcd5ca60a138d12c9756731631bb98817de",
-          "identitySha256": "e2fac56c211e71432603c89b37e28bcd5ca60a138d12c9756731631bb98817de"
+          "exactSha256": "db7fc2648685011a109d049e29440a9f33899fc41c62a133809c8583ca2f8bdb",
+          "textNormalizedSha256": "db7fc2648685011a109d049e29440a9f33899fc41c62a133809c8583ca2f8bdb",
+          "identitySha256": "db7fc2648685011a109d049e29440a9f33899fc41c62a133809c8583ca2f8bdb"
         }
       ]
     },

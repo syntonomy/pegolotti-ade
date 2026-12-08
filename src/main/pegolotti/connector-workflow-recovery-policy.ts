@@ -111,7 +111,7 @@ export function connectorRecoveryInstructions(record: ConnectorWorkflowRecord): 
       ? 'Le manifeste et ses tests sont conservés dans le brouillon natif. Reprends ces artefacts ; corrige seulement le diagnostic et ses prérequis manquants.'
       : 'Aucun brouillon natif complet n’a été retrouvé. Consulte les observations de cette même demande, sans inventer des preuves.',
     'Les preuves existantes restent celles du registre : un script proposé ne prouve ni une lecture réelle ni un test réussi.',
-    'Revalide la session par l’outil natif avant toute lecture privée. Si une connexion humaine, une autorisation ou une restauration incertaine bloque, attends l’utilisateur.',
+    'Si le portail est ready, closed ou failed, appelle observer_portail_fournisseur({connexion:true}) pour contrôler la session existante. renouveler:true ne connecte pas le portail. Poursuis seulement après connected ; attends l’utilisateur si ADE renvoie awaiting-login, une autorisation manquante ou une restauration incertaine.',
     'Observe librement en lecture seule ; les écritures sont réservées à tester_manifeste_connecteur(panierReel:true), avec sonde bornée et restauration. Aucune commande finale ni paiement.',
     'Exécute recette-fictive puis recette-portail selon leurs prérequis, livre le même connecteur seulement après validation native. Ne marque aucune étape toi-même.',
     'Si le même diagnostic persiste après correction, conserve le brouillon et indique le code natif précis ; ne masque pas une limite du moteur par un catalogue partiel.'

@@ -22,6 +22,13 @@ la tâche attend encore ce choix, puis son parcours de connexion. Une fois la
 destination et la session vérifiées par ADE, poursuis sur ce compte ; une réparation
 ne doit ni sélectionner une autre boutique ni recommencer la connexion.
 
+Pour une création dont la destination est déjà fixée, si ADE renvoie `ready`,
+`closed` ou `failed`, appelle `observer_portail_fournisseur({connexion:true})`.
+Ce contrôle réutilise la session existante ; il ouvre la connexion si elle manque.
+Continue les lectures privées après `connected` ; si ADE renvoie `awaiting-login`,
+attends la connexion de l’utilisateur. `renouveler:true` rafraîchit une observation,
+il ne démarre pas le contrôle de connexion.
+
 Établis pour chaque capacité sa source, la couverture et son état : vérifiée,
 impossibilité prouvée ou encore inconnue. Examine :
 

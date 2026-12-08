@@ -56,11 +56,7 @@ export function invalidateConnectorWorkflowFixtures(
 export function lockConnectorWorkflowDescendants(record: ConnectorWorkflowRecord): void {
   for (let index = 1; index < record.steps.length; index++) {
     const step = record.steps[index]!
-    if (
-      step.state === 'verified' ||
-      step.state === 'unsupported' ||
-      step.diagnosticCode === 'cart-restoration-unverified'
-    ) {
+    if (step.diagnosticCode === 'cart-restoration-unverified') {
       continue
     }
     const previous = record.steps[index - 1]!
