@@ -11,7 +11,11 @@ const products = broker.select(page.body, {tag: 'article'}).map(function(row) {
   const detail = broker.read(path);
   const node = broker.select(detail.body, {id: 'fixture-product'})[0];
   const product = JSON.parse(node.rawText);
-  return Object.assign({}, product, {sourceUrl: broker.resolve(path)});
+  const thumbnail = broker.select(row.html, {tag: 'img'})[0];
+  const image = thumbnail || broker.select(detail.body, {tag: 'img'})[0];
+  const imagePath = image && (image.attributes.src || image.attributes['data-image-medium-src']);
+  return Object.assign({}, product, {sourceUrl: broker.resolve(path),
+    imageUrl: imagePath ? broker.resolve(imagePath, thumbnail ? page.url : detail.url) : null});
 });
 const next = broker.select(page.body, {tag: 'a'}).find(function(node) { return node.attributes.rel === 'next'; });
 return {products: products, nextCursor: next ? '2' : null};`
