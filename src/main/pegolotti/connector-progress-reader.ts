@@ -14,6 +14,11 @@ type Entry = {
   pending?: Promise<void>
   before?: AgentJournalCursor
   backfillPages?: number
+  forwardPending?: boolean
+}
+
+function historyPending(entry: Entry): boolean {
+  return entry.forwardPending === true || Boolean(entry.before && (entry.backfillPages ?? 0) < 4)
 }
 
 function retainProgressEvents(entry: Entry) {
@@ -27,6 +32,9 @@ function retainProgressEvents(entry: Entry) {
     milestones.set(`step:${event.step.id}`, event.itemId)
     if (event.manifestDigest !== undefined) {
       milestones.set('manifest', event.itemId)
+    }
+    if (event.connectionVerified) {
+      milestones.set('connection-proof', event.itemId)
     }
     for (const capability of event.capabilities) {
       for (const phase of ['discovery', 'script', 'test'] as const) {
@@ -64,7 +72,7 @@ export function createConnectorProgressReader(history: History, now = Date.now) 
         entries.delete(entries.keys().next().value!)
       }
     }
-    const active = scope.state === 'dispatched' || scope.activationPending
+    const active = scope.state === 'dispatched' || scope.activationPending || historyPending(entry)
     const mayRead =
       allowRead && scope.sessionId && scope.dispatchId && Number.isFinite(scope.startedAt)
     if (mayRead && now() - entry.readAt >= (active ? 3_000 : 60_000)) {
@@ -103,6 +111,7 @@ export function createConnectorProgressReader(history: History, now = Date.now) 
             }
           }
           collect(result.page)
+          current.forwardPending = result.page.hasNewer
           current.cursor = result.page.window.nextCursor
           if (result.page.direction === 'tail') {
             current.cursor = result.page.liveCursor ?? current.cursor
@@ -138,9 +147,12 @@ export function createConnectorProgressReader(history: History, now = Date.now) 
       })
     }
     await entry.pending
-    return projectConnectorProgress(
-      scope,
-      [...entry.events.values()].sort((a, b) => a.sequence - b.sequence)
-    )
+    return {
+      ...projectConnectorProgress(
+        scope,
+        [...entry.events.values()].sort((a, b) => a.sequence - b.sequence)
+      ),
+      ...(historyPending(entry) && { historyPending: true })
+    }
   }
 }

@@ -77,7 +77,9 @@ export function PegolottiConnectorRequests({
   const requests = result?.profileId === profileId ? result.requests : []
   const active = requests.some(
     (request) =>
-      ['pending', 'ready', 'dispatched'].includes(request.state) || request.activationPending
+      ['pending', 'ready', 'dispatched'].includes(request.state) ||
+      request.activationPending ||
+      request.progress?.historyPending
   )
   useEffect(() => {
     if (!active) {

@@ -79,15 +79,9 @@ function nativeReceiptCapabilities(receipt: PegolottiConnectorReceipt | null): C
   })
 }
 
-function mergeCapability(before: Capability, next: Capability): Capability {
-  const phases = { ...before.phases }
-  for (const phase of ['discovery', 'script', 'test'] as const) {
-    if (next.phases[phase] !== 'pending') {
-      phases[phase] = next.phases[phase]
-    }
-  }
+function capabilityState(phases: Capability['phases']): Capability['state'] {
   const states = Object.values(phases)
-  const state = states.every((entry) => entry === 'unsupported')
+  return states.every((entry) => entry === 'unsupported')
     ? 'unsupported'
     : states.includes('failed')
       ? 'failed'
@@ -96,7 +90,16 @@ function mergeCapability(before: Capability, next: Capability): Capability {
         : states.every((entry) => entry === 'verified')
           ? 'verified'
           : 'pending'
-  return { ...before, ...next, phases, state }
+}
+
+function mergeCapability(before: Capability, next: Capability): Capability {
+  const phases = { ...before.phases }
+  for (const phase of ['discovery', 'script', 'test'] as const) {
+    if (next.phases[phase] !== 'pending') {
+      phases[phase] = next.phases[phase]
+    }
+  }
+  return { ...before, ...next, phases, state: capabilityState(phases) }
 }
 
 export function projectConnectorProgress(
@@ -136,6 +139,20 @@ export function projectConnectorProgress(
     const step = progress.steps.find((entry) => entry.id === event.step.id)
     if (step) {
       Object.assign(step, event.step)
+    }
+    if (event.connectionVerified) {
+      Object.assign(progress.steps[0]!, { state: 'verified', observedAt: event.observedAt })
+    }
+    if (event.validated) {
+      progress.capabilities = progress.capabilities.map((capability) => {
+        const phases = { ...capability.phases }
+        for (const phase of ['discovery', 'script', 'test'] as const) {
+          if (phases[phase] === 'failed' || phases[phase] === 'running') {
+            phases[phase] = 'pending'
+          }
+        }
+        return { ...capability, phases, state: capabilityState(phases) }
+      })
     }
     for (const next of event.capabilities) {
       const index = progress.capabilities.findIndex((entry) => entry.id === next.id)
@@ -184,10 +201,41 @@ export function projectConnectorProgress(
   const activation = progress.steps[4]!
   if (scope.receipt?.status === 'activated') {
     activation.state = 'verified'
+    if (progress.lastActivity?.kind === 'activation') {
+      progress.lastActivity.state = 'verified'
+    }
   } else if (scope.receipt?.status === 'rejected') {
     activation.state = 'failed'
   } else if (scope.activationPending) {
     activation.state = 'running'
+  }
+  if (
+    !scope.activationPending &&
+    ['failed', 'blocked', 'cancelled', 'completed'].includes(scope.state)
+  ) {
+    progress.capabilities = progress.capabilities.map((capability) => {
+      const phases = { ...capability.phases }
+      for (const phase of ['discovery', 'script', 'test'] as const) {
+        if (phases[phase] === 'running') {
+          phases[phase] = 'pending'
+        }
+      }
+      return mergeCapability(emptyConnectorProgressCapability(capability.id), {
+        ...capability,
+        phases
+      })
+    })
+    for (const step of progress.steps) {
+      if (step.id !== 'connection' && step.state === 'running') {
+        step.state = 'pending'
+      }
+    }
+    if (
+      progress.lastActivity?.kind !== 'connection' &&
+      progress.lastActivity?.state === 'running'
+    ) {
+      progress.lastActivity.state = 'pending'
+    }
   }
   return progress
 }

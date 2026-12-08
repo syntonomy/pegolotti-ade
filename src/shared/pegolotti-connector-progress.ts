@@ -45,6 +45,7 @@ export type PegolottiConnectorProgressCapability = {
 
 export type PegolottiConnectorProgress = {
   dispatchId: string | null
+  historyPending?: boolean
   steps: PegolottiConnectorProgressStep[]
   capabilities: PegolottiConnectorProgressCapability[]
   lastActivity?: {

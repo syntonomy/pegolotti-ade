@@ -1,5 +1,6 @@
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { createHash } from 'node:crypto'
+import { z } from 'zod'
 import type {
   PegolottiConnectorProgressCapability as Capability,
   PegolottiConnectorProgressStep as Step
@@ -23,6 +24,7 @@ export type ConnectorProgressEvent = {
   capabilities: Capability[]
   validated?: true
   manifestDigest?: string | null
+  connectionVerified?: true
 }
 
 function resultOf(head: string | undefined) {
@@ -52,6 +54,64 @@ function discovered(result: Record<string, unknown> | undefined): Capability[] {
       }
     ]
   })
+}
+
+const documentObservation = z.object({
+  accountPath: z.string().min(1).max(2048),
+  historyPath: z.string().min(1).max(2048),
+  orderCount: z.number().int().min(0).max(1e9),
+  historyPages: z.number().int().min(1).max(1e9),
+  checkedOrderDetails: z.number().int().min(0).max(1e9),
+  details: z.enum(['verified', 'unavailable', 'not-observed']),
+  invoices: z.enum(['verified', 'unavailable', 'not-observed']),
+  incomplete: z.boolean(),
+  invoiceUnavailableReason: z.literal('disabled-by-supplier').optional()
+})
+
+function discoveredDocuments(input: unknown, result: unknown, running: boolean): Capability[] {
+  const action = connectorProgressRecord(connectorProgressRecord(input)?.documentsPrestaShop)
+  if (typeof action?.compte !== 'string' || typeof action.commandes !== 'string') {
+    return []
+  }
+  if (running) {
+    return (['orders', 'invoices'] as const).map((id) => ({
+      ...emptyConnectorProgressCapability(id),
+      state: 'running',
+      phases: { discovery: 'running', script: 'pending', test: 'pending' }
+    }))
+  }
+  const parsed = documentObservation.safeParse(result)
+  if (!parsed.success) {
+    return []
+  }
+  const proof = parsed.data
+  const capabilities: Capability[] = []
+  if (proof.details === 'verified' && proof.checkedOrderDetails > 0 && proof.orderCount > 0) {
+    capabilities.push({
+      ...emptyConnectorProgressCapability('orders'),
+      source: 'native-read',
+      count: proof.orderCount,
+      detail: proof.incomplete ? 'partial' : 'sampled',
+      phases: { discovery: 'verified', script: 'pending', test: 'pending' }
+    })
+  }
+  if (proof.invoices === 'verified') {
+    capabilities.push({
+      ...emptyConnectorProgressCapability('invoices'),
+      source: 'native-read',
+      count: 1,
+      detail: 'sampled',
+      phases: { discovery: 'verified', script: 'pending', test: 'pending' }
+    })
+  } else if (proof.invoiceUnavailableReason === 'disabled-by-supplier') {
+    capabilities.push({
+      ...emptyConnectorProgressCapability('invoices'),
+      state: 'unsupported',
+      source: 'supplier-disabled',
+      phases: { discovery: 'unsupported', script: 'unsupported', test: 'unsupported' }
+    })
+  }
+  return capabilities
 }
 
 function failedCapabilities(report: Record<string, unknown> | undefined) {
@@ -112,6 +172,9 @@ export function connectorProgressEvent(
       : report
         ? connectorProgressNativeReport(report, connectorProgressPrograms(tool.input))
         : []
+  if (kind === 'discovery' && !failed) {
+    capabilities.push(...discoveredDocuments(tool.input, result, tool.state === 'running'))
+  }
   const validated =
     manifestDigest && report?.status === 'validated' && report.source === 'fixture-and-native-read'
   if (submitted && !manifestDigest) {
@@ -157,6 +220,14 @@ export function connectorProgressEvent(
     observedAt: item.observedAt,
     step: { id: kind, state, observedAt: item.observedAt },
     capabilities,
+    ...(kind === 'discovery' &&
+      tool.state === 'completed' &&
+      !failed &&
+      !connectorProgressRecord(tool.input)?.sitePublic &&
+      capabilities.some(
+        (capability) =>
+          capability.phases.discovery === 'verified' || capability.source === 'supplier-disabled'
+      ) && { connectionVerified: true }),
     ...(submitted && { manifestDigest }),
     ...(validated && { validated: true })
   }
