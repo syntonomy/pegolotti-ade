@@ -7,25 +7,46 @@ propriétaire exact : tâche, origine, tentative, session et fence.
 
 ## Ordre et preuves
 
-| Étape           | Prérequis                                 | Preuve qui autorise la suite                                                                         |
-| --------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Découvrir       | Fournisseur et destination fixés          | Session et source catalogue observées par les outils natifs ; inventaire des autres capacités        |
-| Construire      | Découverte du compte et de la source      | Manifeste conforme, routes et lecteurs natifs ou programmes déterministes, fixtures sauvegardées     |
-| Recette fictive | Brouillon conforme et découverte vérifiée | Fixtures de chaque programme, puis recette intégrée sans réseau fournisseur                          |
-| Recette portail | Recette fictive du même manifeste         | Lectures authentifiées, pagination, compte stable et sonde panier bornée avec restauration confirmée |
-| Activer         | Preuves portail de cette tentative        | Livraison immuable, clôture réussie du worker et reçu natif d’activation                             |
-| Importer        | Activation confirmée                      | État natif du catalogue complet et fin des premières collectes du fournisseur                        |
+| Étape           | Prérequis                                  | Preuve qui autorise la suite                                                                         |
+| --------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Découvrir       | Fournisseur et destination fixés           | Sources privées observées ou indisponibilité native prouvée pour chaque rôle déclaré                 |
+| Construire      | Découverte globale et propre à chaque rôle | Manifeste conforme, routes et lecteurs natifs ou programmes déterministes, fixtures sauvegardées     |
+| Recette fictive | Brouillon conforme et découverte vérifiée  | Fixtures de chaque programme, puis recette intégrée sans réseau fournisseur                          |
+| Recette portail | Recette fictive du même manifeste          | Lectures authentifiées, pagination, compte stable et sonde panier bornée avec restauration confirmée |
+| Activer         | Preuves portail de cette tentative         | Livraison immuable, clôture réussie du worker et reçu natif d’activation                             |
+| Importer        | Activation confirmée                       | État natif du catalogue complet et fin des premières collectes du fournisseur                        |
 
 Chaque lecteur affiche aussi ses propres preuves : compte, produits/prix,
 promotions, commandes, factures, panier, écritures réversibles et conditions de
 commande. Une capacité indisponible exige une observation native ; une recherche
 incomplète reste inconnue. Les commandes restent exploitables sans PDF disponible.
 
+La découverte globale agrège tous les rôles du connecteur, pas seulement le compte
+et le catalogue. Une lecture privée authentifiée ne rattache que sa route exacte
+aux lecteurs déclarés : catalogue, commandes, factures, offre ou panier. La source
+panier effectivement observée fournit aussi le point d’entrée natif des
+modifications et des conditions. Ce rattachement prouve une source de travail,
+jamais une écriture, l’exhaustivité, un minimum ou un pas de commande. Ces valeurs
+et comportements restent à établir par les scripts puis les recettes natives.
+
+Chaque étape d’un rôle dépend de sa propre étape précédente et du prérequis
+global. Un brouillon sauvegardé ne rend donc pas sa préparation verte si la source
+reste inconnue. L’identification du panier ne demande aucune mutation préalable :
+les sondes réversibles arrivent après la recette fictive, ce qui évite une
+dépendance circulaire pour les règles visibles seulement sous un seuil.
+
 Un prérequis manquant verrouille l’étape suivante. Une erreur de schéma appartient
 à la construction ; une fixture échouée appartient à la recette fictive. Aucune
 erreur de ces étapes ne devient un test portail échoué. Les changements de script
 invalident les preuves concernées ; un changement de tentative invalide les preuves
 portail et d’activation, en conservant le travail préparé.
+
+À chaque lecture du registre, les anciens suivis sont normalisés selon ces mêmes
+dépendances, sans réécriture automatique. Les verts incohérents deviennent
+verrouillés et les diagnostics antérieurs restent dans l’historique ; les
+brouillons, fixtures et empreintes sont conservés. Une observation manquante
+complétée peut rétablir les preuves fictives du même script. Les preuves privées
+restent liées à leur propriétaire natif et ne sont jamais promues par ce calcul.
 
 ## Skills exécutables
 

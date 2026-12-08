@@ -189,9 +189,11 @@
     ],
     "pegolotti-connecteur-construire": [
       "655636102b9a270bebbd8c104f995be66a490c2001266ff878afdd40db89efa1",
+      "7a2031840a14d70af2035cfd7608edced643a24be23bd6ac60c4437d3c0ec573",
       "e3fcdb2cad5b8261f872890f608d0531751a78c177341a5095abd495bfc5655a"
     ],
     "pegolotti-connecteur-decouvrir": [
+      "1d5c372e867ac5a53ce0d7359b92b25ce281a6b6d39263c6fdb3e1c2932dd93e",
       "db7fc2648685011a109d049e29440a9f33899fc41c62a133809c8583ca2f8bdb",
       "e2fac56c211e71432603c89b37e28bcd5ca60a138d12c9756731631bb98817de",
       "ecc18cb7798b028f74f124d0d1cc836e674daf89ac0bac338c8c9f02903d4502"
@@ -200,6 +202,7 @@
       "da80f2436c25c32594af11f81bed4fb3254b7edc6e43b94df18e7ae391260210"
     ],
     "pegolotti-connecteur-recette-portail": [
+      "3c1eaf0a540e34a35d3ac929176545b5333e27f588261f7c6c28b79be17bca6f",
       "7b9f95aef88808c6878cf9dfcadad1dc113015f21386c155cff9c9e1fba9f8e1"
     ]
   }

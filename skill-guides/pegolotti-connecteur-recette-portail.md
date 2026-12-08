@@ -15,6 +15,13 @@ avoir réussi pour le même manifeste et la tentative courante. ADE doit confirm
 la session du fournisseur ; ne déplace pas la destination ni le compte pour
 contourner un échec.
 
+Après un redémarrage, appelle `observer_portail_fournisseur({connexion:true})` pour
+revérifier la session persistante. `ready` ou `closed` ne signifient pas que
+l’utilisateur doit se reconnecter ; attends seulement un retour natif
+`awaiting-login` ou une autorisation manquante. Si une ancienne route n’est plus
+dans les liens observés de la session, relis l’accueil puis ses catégories parentes
+avec les outils natifs pour retrouver le lien avant de l’observer.
+
 ## Vérification
 
 Appelle `tester_manifeste_connecteur` avec `etape:"portail"` et le même `manifeste`.
@@ -46,5 +53,9 @@ En cas d’échec, distingue le diagnostic initial et celui d’une éventuelle
 restauration. Si la restauration est inconnue ou échoue, arrête les nouveaux essais
 et signale ce blocage ; ne réécris pas librement le panier. Sinon, corrige le rôle
 diagnostiqué, repasse sa recette fictive puis réelle sur la nouvelle empreinte.
+Pour un `program-execution-failed`, utilise la position source renvoyée avec la
+route. Une catégorie vide ou un format particulier demande une observation et
+une fixture correspondante, puis une correction du programme. N’abandonne pas
+une correction de lecteur au seul motif que la première recette réelle a échoué.
 Un simple `restored:true` n’efface pas l’échec du candidat. Après succès, charge
 `consulter_contrat_connecteur({etape:"activer"})`.

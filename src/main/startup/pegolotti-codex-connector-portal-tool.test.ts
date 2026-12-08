@@ -78,6 +78,9 @@ vi.mock('./pegolotti-connector-activation', () => ({
 }))
 vi.mock('./pegolotti-profile-service', () => ({ getPegolottiServiceForProfile: () => ({}) }))
 vi.mock('./pegolotti-codex-connector-progress', () => ({ readConnectorImportProgress: vi.fn() }))
+vi.mock('./pegolotti-codex-connector-workflow-observation', () => ({
+  checkpointConnectorPortalObservation: async () => {}
+}))
 
 const db = {
   getActiveDispatchForIdentity: () => fixture.dispatch,

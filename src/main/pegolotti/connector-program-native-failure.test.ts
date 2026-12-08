@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { runConnectorProgram, type ConnectorProgramBroker } from './connector-program-runtime'
 import { SupplierLoginRequired } from './supplier-adapter'
+import { connectorProgramSourcePosition } from './connector-program-source-position'
 import {
   SupplierPortalContractError,
   SupplierPortalHttpError,
@@ -13,6 +14,17 @@ const operations = [
   { operation: 'render', source: "return broker.render('/document');" },
   { operation: 'write', source: "return broker.write({path:'/cart',encoding:'json',body:{}});" }
 ] as const
+
+it('reports the failing script line without disclosing the thrown supplier value', async () => {
+  const failure: unknown = await runConnectorProgram(
+    { source: 'const value = input.secret;\nthrow new Error(value);' },
+    { secret: 'private-account token=private-token' }
+  ).catch((error: unknown) => error)
+  expect(failure).toBeInstanceOf(SupplierPortalContractError)
+  expect(connectorProgramSourcePosition(failure)).toMatchObject({ line: 2 })
+  expect(String(failure)).not.toContain('private-account')
+  expect(String(failure)).not.toContain('private-token')
+})
 
 it.each(operations)(
   'preserves native authentication, HTTP and transport errors escaping $operation',

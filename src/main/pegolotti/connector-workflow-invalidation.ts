@@ -72,22 +72,4 @@ export function lockConnectorWorkflowDescendants(record: ConnectorWorkflowRecord
       Object.assign(step, { state: 'ready', blockedBy: [] })
     }
   }
-  if (record.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified')) {
-    return
-  }
-  const fixturesReady =
-    record.steps.find((step) => step.phase === 'recette-fictive')?.state === 'verified'
-  for (const role of record.roles) {
-    const portal = role.steps.find((step) => step.phase === 'recette-portail')
-    if (!portal || (portal.state !== 'locked' && portal.state !== 'ready')) {
-      continue
-    }
-    const ready =
-      fixturesReady &&
-      role.steps.find((step) => step.phase === 'recette-fictive')?.state === 'verified'
-    Object.assign(portal, {
-      state: ready ? 'ready' : 'locked',
-      blockedBy: ready ? [] : ['recette-fictive']
-    })
-  }
 }

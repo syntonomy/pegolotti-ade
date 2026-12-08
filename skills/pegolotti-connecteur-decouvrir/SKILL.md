@@ -37,9 +37,17 @@ impossibilité prouvée ou encore inconnue. Examine :
   conditionnement, minimum et pas. Le script parcourra ensuite toutes les références.
 - Promotions, historique de commandes et détails, factures et PDF éventuels. Des
   factures absentes n’annulent pas des commandes exploitables, avec leurs montants.
-- Panier ou brouillon, lectures et première écriture, statut après rechargement,
+- Panier ou brouillon, source de lecture et mécanisme de modification observé,
+  statut après rechargement,
   minimums de commande, catégories concernées, franco et récapitulatif avant paiement.
   Distingue l’ajout modifiable du geste qui transmet réellement une commande.
+
+Chaque rôle déclaré doit avoir une source privée observée par ADE ou une
+indisponibilité prouvée avant que sa préparation soit validée. Lis notamment le
+panier avec un GET natif authentifié : il identifie aussi la source de ses
+modifications et des conditions, sans prouver une écriture ni un seuil. Les
+écritures restent réservées à la recette native réversible, après les fixtures ;
+n’en effectue aucune pendant cette découverte.
 
 N’effectue pas une collecte exhaustive manuelle avant d’écrire le lecteur :
 cartographie la couverture, puis fais contrôler son exhaustivité par la recette

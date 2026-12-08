@@ -121,10 +121,12 @@ export function PegolottiConnectorRequestDetails({
               {failure}
             </p>
           )}
-          <PegolottiConnectorWorkflow
-            workflow={entry.workflow}
-            hasPreviousProgress={Boolean(entry.progress)}
-          />
+          {entry.state !== 'cancelled' && (
+            <PegolottiConnectorWorkflow
+              workflow={entry.workflow}
+              hasPreviousProgress={Boolean(entry.progress)}
+            />
+          )}
           {entry.state !== 'cancelled' && entry.state !== 'completed' && (
             <PegolottiConnectorPortal taskId={entry.card.task.taskId} />
           )}

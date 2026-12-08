@@ -2,6 +2,7 @@ import { attribute, elements, parseHtml } from './supplier-html'
 import { connectorProgramRoles } from '../../shared/pegolotti-connector-program'
 import { connectorProgramRouteDiagnostic } from './connector-program-route-diagnostic'
 import { connectorProgramFailureDiagnostic } from './connector-program-failure-diagnostic'
+import { connectorProgramSourcePosition } from './connector-program-source-position'
 
 export type ConnectorRecipeRequest = {
   route: string
@@ -9,6 +10,7 @@ export type ConnectorRecipeRequest = {
   responseKeys?: string[]
   role?: string
   failureCode?: string
+  sourcePosition?: { line: number; column?: number }
 }
 
 export class ConnectorRecipeRequestFailure extends Error {
@@ -52,10 +54,12 @@ export function connectorRecipeProgramRequest(error: unknown): ConnectorRecipeRe
   const role =
     'role' in metadata ? connectorProgramRoles.find((role) => role === metadata.role) : undefined
   const path = `${metadata.path}?${new URLSearchParams(query.map((key) => [key, '']))}`
+  const sourcePosition = connectorProgramSourcePosition(error)
   return {
     ...connectorRecipeRequest(path, 'https://fixture.invalid'),
     role,
-    failureCode: connectorProgramFailureDiagnostic(error)
+    failureCode: connectorProgramFailureDiagnostic(error),
+    ...(sourcePosition && { sourcePosition })
   }
 }
 

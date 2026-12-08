@@ -85,7 +85,24 @@ it('binds only authenticated native sources to the exact draft catalogue route i
         .find(({ role }) => role === 'catalogue')
         ?.steps.find(({ phase }) => phase === 'decouvrir')
     ).toMatchObject({ state: 'verified', proofKind: 'native-observation' })
-    expect(observed?.steps.find(({ phase }) => phase === 'recette-fictive')?.state).toBe('ready')
+    expect(observed?.steps.find(({ phase }) => phase === 'decouvrir')?.state).toBe('ready')
+    expect(
+      observed?.roles
+        .find(({ role }) => role === 'cart')
+        ?.steps.find(({ phase }) => phase === 'construire')
+    ).toMatchObject({ state: 'locked', blockedBy: ['decouvrir'] })
+    await recordConnectorWorkflowSource({
+      ...context,
+      sourceUrl: `${origin}/cart?action=show`,
+      authenticated: true
+    })
+    const complete = store.readWorkflow(context.taskId, origin)
+    expect(complete?.steps.find(({ phase }) => phase === 'recette-fictive')?.state).toBe('ready')
+    expect(
+      complete?.roles
+        .find(({ role }) => role === 'orderConditions')
+        ?.steps.find(({ phase }) => phase === 'decouvrir')
+    ).toMatchObject({ state: 'verified', proofKind: 'native-observation' })
     expect(observed?.steps.find(({ phase }) => phase === 'recette-portail')?.state).toBe('locked')
     const revised = { ...manifest, routes: { ...manifest.routes, catalogue: '/products' } }
     await saveConnectorWorkflowDraft({ ...context, blob: JSON.stringify(revised) })
@@ -106,6 +123,16 @@ it('binds only authenticated native sources to the exact draft catalogue route i
     await recordConnectorWorkflowSource({
       ...prior,
       sourceUrl: `${origin}/catalogue`,
+      authenticated: true
+    })
+    await recordConnectorWorkflowSource({
+      ...prior,
+      sourceUrl: `${origin}/orders`,
+      authenticated: true
+    })
+    await recordConnectorWorkflowSource({
+      ...prior,
+      sourceUrl: `${origin}/cart`,
       authenticated: true
     })
     expect(

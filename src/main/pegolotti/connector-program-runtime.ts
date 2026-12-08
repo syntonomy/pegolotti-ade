@@ -14,6 +14,10 @@ import {
 } from './supplier-failure-log'
 import { SupplierLoginRequired } from './supplier-adapter'
 import { connectorProgramFailureDiagnostic } from './connector-program-failure-diagnostic'
+import {
+  copyConnectorProgramSourcePosition,
+  recordConnectorProgramSourcePosition
+} from './connector-program-source-position'
 
 function nativeBrokerError(error: unknown): error is Error {
   return (
@@ -172,11 +176,12 @@ export async function runConnectorProgram(
         return { error: vm.newError('program-html-rejected') }
       }
     }).consume((handle) => vm.setProp(vm.global, '__select', handle))
-    const source = `
+    const prefix = `
       globalThis.Date = undefined; globalThis.Promise = undefined;
       globalThis.eval = undefined; globalThis.Function = undefined;
       Math.random = undefined; Object.freeze(Math);
-      JSON.stringify((function(input, broker) { 'use strict';\n${program.source}\n})(
+      JSON.stringify((function(input, broker) { 'use strict';\n`
+    const source = `${prefix}${program.source}\n})(
         JSON.parse(${JSON.stringify(serialized(input))}), Object.freeze({
           read: path => JSON.parse(__read(JSON.stringify(path))),
           resolve: (value, base) => JSON.parse(__resolve(JSON.stringify({value,base}))),
@@ -194,6 +199,7 @@ export async function runConnectorProgram(
       }
       const name = vm.getProp(result.error, 'name').consume(vm.getString)
       const message = vm.getProp(result.error, 'message').consume(vm.getString)
+      const stack = vm.getProp(result.error, 'stack').consume(vm.getString)
       result.error.dispose()
       const nativeCode = connectorProgramFailureDiagnostic(new Error(message))
       const reason = nativeCode
@@ -205,7 +211,9 @@ export async function runConnectorProgram(
               )
             ? `program-${name.toLowerCase()}`
             : 'program-execution-failed'
-      throw new Error(reason)
+      const failure = new Error(reason)
+      recordConnectorProgramSourcePosition(failure, stack, identity, program.source, prefix)
+      throw failure
     }
     try {
       const output = vm.getString(result.value)
@@ -221,9 +229,11 @@ export async function runConnectorProgram(
       throw error
     }
     const reason = connectorProgramFailureDiagnostic(error) ?? 'program-output-invalid'
-    throw new SupplierPortalContractError(
+    const failure = new SupplierPortalContractError(
       `Le programme fournisseur ${identity.slice(0, 12)} n’a pas satisfait son contrat (${reason}).`
     )
+    copyConnectorProgramSourcePosition(error, failure)
+    throw failure
   } finally {
     active = false
     for (const handle of nativeErrors.keys()) {

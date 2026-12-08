@@ -94,9 +94,34 @@ it('persists uncertain cart restoration and prevents a new owner or draft from s
   try {
     await recordConnectorWorkflowObservation({ ...context, role: 'account', state: 'verified' })
     await recordConnectorWorkflowObservation({ ...context, role: 'catalogue', state: 'verified' })
+    await recordConnectorWorkflowObservation({ ...context, role: 'orders', state: 'verified' })
+    await recordConnectorWorkflowObservation({ ...context, role: 'cart', state: 'verified' })
     expect(await validateConnectorAuthoring({ ...input, phase: 'fictive' })).toMatchObject({
       success: true
     })
+    const legacy = store.readWorkflow(context.taskId, manifest.origin)!
+    for (const role of legacy.roles.filter(({ role }) =>
+      ['cart', 'cartChange', 'orderConditions'].includes(role)
+    )) {
+      const discovery = role.steps.find(({ phase }) => phase === 'decouvrir')!
+      Object.assign(discovery, { state: 'ready', blockedBy: [] })
+      delete discovery.proofKind
+    }
+    store.saveWorkflow(legacy, legacy.revision)
+    const normalized = store.readWorkflow(context.taskId, manifest.origin)
+    expect(normalized?.steps.find(({ phase }) => phase === 'decouvrir')?.state).toBe('ready')
+    expect(
+      normalized?.roles
+        .find(({ role }) => role === 'cart')
+        ?.steps.find(({ phase }) => phase === 'construire')
+    ).toMatchObject({ state: 'locked', blockedBy: ['decouvrir'] })
+    expect(normalized?.fixture?.recipeProof?.source).toBe('fixture')
+    await recordConnectorWorkflowObservation({ ...context, role: 'cart', state: 'verified' })
+    expect(
+      store
+        .readWorkflow(context.taskId, manifest.origin)
+        ?.steps.find(({ phase }) => phase === 'recette-fictive')?.state
+    ).toBe('verified')
     input.workflow = { store, owner: { ...owner, dispatchId: 'ctx_555555555555', fence: 2 } }
     await recordConnectorWorkflowObservation({
       ...context,
@@ -193,6 +218,8 @@ it('retains the cart uncertainty of an interrupted native phase across owner cha
   try {
     await recordConnectorWorkflowObservation({ ...context, role: 'account', state: 'verified' })
     await recordConnectorWorkflowObservation({ ...context, role: 'catalogue', state: 'verified' })
+    await recordConnectorWorkflowObservation({ ...context, role: 'orders', state: 'verified' })
+    await recordConnectorWorkflowObservation({ ...context, role: 'cart', state: 'verified' })
     expect(await validateConnectorAuthoring({ ...input, phase: 'fictive' })).toMatchObject({
       success: true
     })

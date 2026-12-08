@@ -104,6 +104,7 @@ it('keeps unchanged role fixtures while invalidating a changed program, integrat
     }
   })
   const record = newConnectorWorkflow(taskId, origin, owner)
+  record.observedPaths = ['/api/catalogue']
   updateConnectorWorkflowDraft(record, first, JSON.stringify(first), [])
   for (const role of record.roles) {
     role.fixtureHash = role.implementationHash
@@ -251,6 +252,19 @@ it('runs the fictional phase without a portal and preserves that proof after the
       await validateConnectorAuthoring({ ...input, phase: 'portail', tests: undefined })
     ).toMatchObject({ success: true })
     expect((await store.readWorkflow(taskId, origin))?.portal).toBeDefined()
+    const historical = store.readWorkflow(taskId, origin)!
+    Object.assign(connectorWorkflowStep(historical, 'decouvrir', 'catalogue'), {
+      state: 'ready',
+      blockedBy: []
+    })
+    delete connectorWorkflowStep(historical, 'decouvrir', 'catalogue').proofKind
+    store.saveWorkflow(historical, historical.revision)
+    expect(
+      store
+        .readWorkflow(taskId, origin)
+        ?.roles.find(({ role }) => role === 'catalogue')
+        ?.steps.find(({ phase }) => phase === 'decouvrir')
+    ).toMatchObject({ state: 'verified', proofKind: 'native-read' })
     portal.fail = true
     expect(
       await validateConnectorAuthoring({ ...input, phase: 'portail', tests: undefined })

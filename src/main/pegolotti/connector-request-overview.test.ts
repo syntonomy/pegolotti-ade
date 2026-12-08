@@ -88,7 +88,7 @@ it('keeps failed and undispatched requests visible with the last historical chat
         })
       ])
     )
-    const result = await readPegolottiConnectorRequests({
+    const options: Parameters<typeof readPegolottiConnectorRequests>[0] = {
       runtime: { getOrchestrationDb: () => db },
       profileId: 'restaurant',
       coordinators: [
@@ -102,7 +102,8 @@ it('keeps failed and undispatched requests visible with the last historical chat
             ? { status: 'rejected', reason: 'recipe-failed' }
             : null,
       assertCurrent: () => {}
-    })
+    }
+    const result = await readPegolottiConnectorRequests(options)
     expect(result.requests.map(({ card }) => card.name).sort()).toEqual(['Desserts', 'Primeur'])
     expect(result.requests.find(({ card }) => card.name === 'Desserts')).toMatchObject({
       card: { task: { status: 'failed' } },
@@ -121,6 +122,24 @@ it('keeps failed and undispatched requests visible with the last historical chat
     expect(result.requests.find(({ card }) => card.name === 'Primeur')).not.toHaveProperty(
       'failure'
     )
+    const replacement = connectorTaskId(
+      'Connecteur Pegolotti ADE https://dessert.example.com',
+      run.id,
+      checkoutConnectorProtocol,
+      1
+    )
+    task.run(
+      replacement,
+      run.id,
+      'Connecteur Pegolotti ADE https://dessert.example.com\nFournisseur demandé Desserts recréés\nRévision du connecteur 1',
+      'ready'
+    )
+    const recreated = await readPegolottiConnectorRequests(options)
+    expect(
+      recreated.requests
+        .filter(({ origin }) => origin === 'https://dessert.example.com')
+        .map(({ card }) => card.name)
+    ).toEqual(['Desserts recréés', 'Desserts'])
   } finally {
     db.close()
   }

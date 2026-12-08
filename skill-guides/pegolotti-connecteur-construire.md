@@ -37,6 +37,12 @@ Déclare dans `reads` les dépendances supplémentaires, y compris les XHR/fetch
 lecture requis par `broker.render`. Une route doit avoir été observée et rester dans
 le périmètre du contrat.
 
+Prévois une catégorie vide explicitement reconnue par le portail : elle doit laisser
+le parcours continuer vers les autres catégories. Distingue ce cas d’une page de
+connexion ou d’un format inconnu ; l’absence du conteneur produit ne prouve pas à
+elle seule une catégorie vide. Ajoute sa fixture, avec le marqueur de catégorie et
+le message ou compteur vide réellement observés.
+
 Extrais minimum et pas de preuves distinctes lorsque le portail les distingue. Une
 valeur par défaut ne suffit pas. Conserve séparément les `orderRequirements` globaux,
 par catégorie, groupe de produits ou mode de retrait/livraison réellement établi.
@@ -59,3 +65,6 @@ dans une requête autorisée ; il ne la renvoie pas dans ses résultats.
 Corrige le rôle indiqué par le diagnostic puis reprends la recette sur la nouvelle
 empreinte. Ne retire pas une capacité observée pour obtenir un succès. Charge
 `consulter_contrat_connecteur({etape:"recette-fictive"})` avant les tests.
+Le diagnostic `request.sourcePosition` indique la ligne et la colonne du programme
+fourni, sans exposer de valeur du compte. Relis cette ligne puis observe la route
+en échec pour corriger le lecteur ; ne renvoie pas le même candidat sans changement.

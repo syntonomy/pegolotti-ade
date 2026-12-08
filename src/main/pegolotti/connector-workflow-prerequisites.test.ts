@@ -77,13 +77,19 @@ it('keeps a legacy recipe failure behind undiscovered prerequisites while retain
       saved?.roles
         .find(({ role }) => role === 'catalogue')
         ?.steps.find(({ phase }) => phase === 'construire')
-    ).toMatchObject({ state: 'verified', proofKind: 'native-draft' })
+    ).toMatchObject({ state: 'locked', blockedBy: ['decouvrir'] })
     await recordConnectorWorkflowObservation({ ...context, role: 'account', state: 'verified' })
     expect(
       store.readWorkflow(context.taskId, origin)?.steps.find(({ phase }) => phase === 'construire')
         ?.state
     ).toBe('locked')
     await recordConnectorWorkflowObservation({ ...context, role: 'catalogue', state: 'verified' })
+    expect(
+      store.readWorkflow(context.taskId, origin)?.steps.find(({ phase }) => phase === 'decouvrir')
+        ?.state
+    ).toBe('ready')
+    await recordConnectorWorkflowObservation({ ...context, role: 'orders', state: 'verified' })
+    await recordConnectorWorkflowObservation({ ...context, role: 'cart', state: 'verified' })
     const discovered = store.readWorkflow(context.taskId, origin)
     expect(discovered?.steps.find(({ phase }) => phase === 'construire')).toMatchObject({
       state: 'verified',

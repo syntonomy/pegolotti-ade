@@ -77,12 +77,13 @@ export function PegolottiConnectorRequests({
   const requests = result?.profileId === profileId ? result.requests : []
   const active = requests.some(
     (request) =>
-      ['pending', 'ready', 'dispatched'].includes(request.state) ||
-      request.activationPending ||
-      request.workflow?.steps.some((step) => step.state === 'running') ||
-      (request.workflow?.recovery &&
-        ['scheduled', 'running'].includes(request.workflow.recovery.state)) ||
-      request.progress?.historyPending
+      request.state !== 'cancelled' &&
+      (['pending', 'ready', 'dispatched'].includes(request.state) ||
+        request.activationPending ||
+        request.workflow?.steps.some((step) => step.state === 'running') ||
+        (request.workflow?.recovery &&
+          ['scheduled', 'running'].includes(request.workflow.recovery.state)) ||
+        request.progress?.historyPending)
   )
   useEffect(() => {
     if (!active) {

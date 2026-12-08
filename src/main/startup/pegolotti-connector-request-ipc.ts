@@ -67,13 +67,18 @@ export async function openPegolottiConnectorPortal(
   profileId: string,
   getLogs: () => PegolottiLogStore,
   taskId: string,
-  prepareOnly = false
+  prepareOnly = false,
+  isOriginCurrent: () => boolean = () => true
 ): Promise<void> {
-  const context = await connectorPortalRequest(runtime, profileId, getLogs, taskId)
-  if (!context) {
+  if (!isOriginCurrent()) {
     throw new Error('Cette demande de connecteur est indisponible dans le profil actif.')
   }
-  const { request, coordinator, isCurrent } = context
+  const context = await connectorPortalRequest(runtime, profileId, getLogs, taskId)
+  if (!context || !isOriginCurrent()) {
+    throw new Error('Cette demande de connecteur est indisponible dans le profil actif.')
+  }
+  const { request, coordinator } = context
+  const isCurrent = () => context.isCurrent() && isOriginCurrent()
   if ((await readPegolottiConnectorActivation(taskId))?.status === 'activated') {
     return
   }

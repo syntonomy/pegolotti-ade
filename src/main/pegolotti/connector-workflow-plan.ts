@@ -7,10 +7,7 @@ import {
   type ConnectorWorkflowStep,
   type ConnectorWorkflowSummary
 } from '../../shared/pegolotti-connector-workflow'
-import {
-  connectorProgramRoles,
-  type ConnectorProgramRole
-} from '../../shared/pegolotti-connector-program'
+import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import { pegolottiConnectorManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import { connectorProgramTestSchema, type ConnectorProgramTest } from './connector-program-recipe'
@@ -18,6 +15,13 @@ import {
   invalidateConnectorWorkflowFixtures,
   lockConnectorWorkflowDescendants
 } from './connector-workflow-invalidation'
+import {
+  connectorWorkflowDraftManifest,
+  connectorWorkflowRequiredRoles,
+  bindConnectorWorkflowRoleSources,
+  refreshConnectorWorkflowRolePhase,
+  resetConnectorWorkflowRoleSources
+} from './connector-workflow-role-plan'
 
 export const connectorWorkflowDigest = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -75,19 +79,24 @@ export function connectorWorkflowRole(record: ConnectorWorkflowRecord, role: Con
 }
 
 export function refreshConnectorWorkflowPlan(record: ConnectorWorkflowRecord): void {
+  const manifest = connectorWorkflowDraftManifest(record)
+  if (manifest) {
+    bindConnectorWorkflowRoleSources(record, manifest, connectorWorkflowDigest(manifest))
+  }
   for (const phase of connectorWorkflowPhases.slice(0, 4)) {
-    if (
-      phase === 'decouvrir' &&
-      !['account', 'catalogue'].every((role) => record.roles.some((entry) => entry.role === role))
-    ) {
-      continue
+    if (phase !== 'decouvrir') {
+      refreshConnectorWorkflowRolePhase(record, phase, manifest)
     }
-    if (phase === 'recette-fictive' && !record.fixture?.recipeProof) {
-      continue
-    }
-    if (phase === 'recette-portail' && !record.portal) {
-      continue
-    }
+    const admitted =
+      phase === 'decouvrir'
+        ? ['account', 'catalogue'].every((role) =>
+            record.roles.some((entry) => entry.role === role)
+          )
+        : phase === 'recette-fictive'
+          ? Boolean(record.fixture?.recipeProof)
+          : phase === 'recette-portail'
+            ? Boolean(record.portal)
+            : true
     const step = connectorWorkflowStep(record, phase)
     if (
       (phase === 'decouvrir' || phase === 'construire') &&
@@ -95,12 +104,9 @@ export function refreshConnectorWorkflowPlan(record: ConnectorWorkflowRecord): v
     ) {
       continue
     }
-    const applicable = record.roles
-      .filter(
-        (role) => phase !== 'decouvrir' || role.role === 'account' || role.role === 'catalogue'
-      )
-      .map((role) => connectorWorkflowStep(record, phase, role.role))
+    const applicable = record.roles.map((role) => connectorWorkflowStep(record, phase, role.role))
     if (
+      admitted &&
       applicable.length &&
       applicable.every((entry) => entry.state === 'verified' || entry.state === 'unsupported')
     ) {
@@ -117,6 +123,9 @@ export function refreshConnectorWorkflowPlan(record: ConnectorWorkflowRecord): v
                 : 'native-read'
       })
       delete step.diagnosticCode
+    } else if (step.state === 'verified') {
+      Object.assign(step, { state: 'ready', blockedBy: [] })
+      delete step.proofKind
     }
   }
   lockConnectorWorkflowDescendants(record)
@@ -203,27 +212,12 @@ export function updateConnectorWorkflowDraft(
   }
   const programs = manifest.version === 1 ? manifest.programs : undefined
   const retained = [...tests.values()].filter((test) => programs?.[test.role])
+  resetConnectorWorkflowRoleSources(record, connectorWorkflowDraftManifest(record), manifest)
   record.draft = { manifest: blob, tests: retained }
   const { programs: ignored, ...bindings } =
     manifest.version === 1 ? manifest : { ...manifest, programs: undefined }
   void ignored
-  const required = new Set<ConnectorProgramRole>([
-    'account',
-    'catalogue',
-    ...Object.keys(programs ?? {}).filter((role): role is ConnectorProgramRole =>
-      connectorProgramRoles.some((known) => known === role)
-    )
-  ])
-  if ('orders' in manifest.routes && manifest.routes.orders) {
-    required.add('orders')
-  }
-  if (manifest.routes.invoices) {
-    required.add('invoices')
-  }
-  if (manifest.routes.cart) {
-    required.add('cart')
-    required.add('cartChange')
-  }
+  const required = connectorWorkflowRequiredRoles(manifest)
   const changed = new Set<ConnectorProgramRole>()
   for (const role of required) {
     const entry = connectorWorkflowRole(record, role)
@@ -249,14 +243,6 @@ export function updateConnectorWorkflowDraft(
       }
     }
     entry.implementation = programs?.[role] ? 'program' : 'native'
-    const build = connectorWorkflowStep(record, 'construire', role)
-    if (build.state !== 'unsupported') {
-      Object.assign(build, { state: 'verified', blockedBy: [], proofKind: 'native-draft' })
-    }
-    const fixture = connectorWorkflowStep(record, 'recette-fictive', role)
-    if (fixture.state !== 'verified' && fixture.state !== 'unsupported') {
-      Object.assign(fixture, { state: 'ready', blockedBy: [] })
-    }
   }
   const digest = connectorWorkflowDigest(manifest)
   if (changed.size || record.fixture?.manifestDigest !== digest) {

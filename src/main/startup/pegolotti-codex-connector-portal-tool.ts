@@ -142,7 +142,21 @@ export function pegolottiCodexConnectorPortalTool(
             taskId: request.taskId,
             dispatchId: scope.dispatchId,
             signal: call.signal,
-            isCurrent: stillOwnsTask
+            isCurrent: stillOwnsTask,
+            preparePortal: diagnosis
+              ? undefined
+              : async () => {
+                  const { openPegolottiConnectorPortal } =
+                    await import('./pegolotti-connector-request-ipc')
+                  await openPegolottiConnectorPortal(
+                    runtime,
+                    profileId,
+                    getLogs,
+                    request.taskId,
+                    true,
+                    stillOwnsTask
+                  )
+                }
           })
           if (observed) {
             if (observed.success && stillOwnsTask()) {

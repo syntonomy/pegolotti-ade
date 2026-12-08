@@ -73,7 +73,8 @@ export async function readPegolottiConnectorRequests({
           : []
       })
     )
-    .toSorted((left, right) => right.task.created_at.localeCompare(left.task.created_at))
+    .toSorted((left, right) => left.task.created_at.localeCompare(right.task.created_at))
+    .toReversed()
   const unique = [...new Map(tasks.map((entry) => [entry.task.id, entry])).values()]
   let progressReads = 0
   let workflowReads = 0

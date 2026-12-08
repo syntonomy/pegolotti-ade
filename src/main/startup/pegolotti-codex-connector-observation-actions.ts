@@ -16,6 +16,7 @@ type Scope = {
   dispatchId: string
   signal: AbortSignal
   isCurrent: () => boolean
+  preparePortal?: () => Promise<void>
 }
 const unavailable = { success: false, text: 'Cette observation du fournisseur est indisponible.' }
 
@@ -25,6 +26,13 @@ export async function invokeConnectorObservationAction(
 ): Promise<{ success: boolean; text: string } | undefined> {
   const { sitePublic, connexion, pageRendue } = input
   const { runtime, profileId, taskId, dispatchId, signal, isCurrent } = scope
+  if (signal.aborted || !isCurrent()) {
+    return unavailable
+  }
+  await scope.preparePortal?.()
+  if (signal.aborted || !isCurrent()) {
+    return unavailable
+  }
   if (!sitePublic && !connexion && !pageRendue && !input.suivi && !input.activer) {
     const portal = readPreparedConnectorPortalState(profileId, taskId)
     if (portal && portal.state !== 'connected' && portal.state !== 'resume-failed') {

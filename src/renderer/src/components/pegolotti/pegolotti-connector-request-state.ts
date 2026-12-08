@@ -32,6 +32,9 @@ export function pegolottiConnectorRequestState(
     blocked: t('pegolotti.connectorRequests.blocked', 'Blocked'),
     cancelled: t('pegolotti.connectorRequests.cancelled', 'Cancelled')
   }
+  if (request.state === 'cancelled') {
+    return { label: labels.cancelled, variant: 'outline', needsAttention: false }
+  }
   const failed = request.state === 'failed' || request.state === 'blocked'
   if (connectorWorkflowWaitsForCoordinator(request.workflow)) {
     return {

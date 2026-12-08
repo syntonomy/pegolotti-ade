@@ -43,6 +43,17 @@ it('keeps cancellation and retry in the existing supplier list without opening a
         state: 'pending',
         canCancel: true,
         canRetry: false,
+        workflow: {
+          taskId: 'task_123456abcdef',
+          origin: 'https://supplier.example',
+          dispatchId: 'ctx_123456abcdef',
+          revision: 1,
+          updatedAt: 0,
+          hasDraft: true,
+          steps: [{ phase: 'decouvrir', state: 'ready', blockedBy: [] }],
+          roles: [],
+          recovery: { attempts: 7, limit: 8, state: 'blocked', nextAt: 0 }
+        },
         target: {
           profileId: 'restaurant',
           runId: 'run_connector',
@@ -79,6 +90,7 @@ it('keeps cancellation and retry in the existing supplier list without opening a
               state: 'ready',
               canCancel: true,
               canRetry: false,
+              workflow: entry.workflow && { ...entry.workflow, recovery: undefined },
               card: { ...entry.card, task: { ...entry.card.task, status: 'ready' } }
             }))
           }
@@ -119,8 +131,10 @@ it('keeps cancellation and retry in the existing supplier list without opening a
   const request = await screen.findByRole('tab', { name: /Fournisseur Test/ })
   expect(screen.getByRole('tab', { name: /METRO/ })).not.toBeNull()
   await user.click(request)
+  expect(screen.getByRole('region', { name: 'Création du connecteur' })).not.toBeNull()
   await user.click(await screen.findByRole('button', { name: 'Annuler' }))
   await screen.findByRole('tab', { name: /Fournisseur Test.*Annulée/ })
+  expect(screen.queryByRole('region', { name: 'Création du connecteur' })).toBeNull()
   expect(screen.queryByRole('dialog')).toBeNull()
   await user.click(screen.getByRole('tab', { name: /METRO/ }))
   expect(screen.getByText('Catalogue existant')).not.toBeNull()
