@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import { z } from 'zod'
 import {
   connectorLoginObservation,
   observeConnectorPortalPage
@@ -15,7 +16,7 @@ import {
   isConnectorSignInPath
 } from './connector-portal-route-policy'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
-import { SUPPLIER_PORTAL_DOM_WORLD_ID } from './supplier-portal-dom-world'
+import { readSupplierPortalIsolatedScript } from './supplier-portal-isolated-script'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import type {
   SupplierPortalLoginHandle,
@@ -30,6 +31,7 @@ type CheckConnection = (
   signOut: boolean,
   isDocumentCurrent?: () => boolean
 ) => Promise<unknown>
+const loginFlags = z.strictObject({ challenge: z.boolean(), signOut: z.boolean() })
 
 export function createConnectorPortalLoginObserver(
   entry: ConnectorPortalEntry,
@@ -113,10 +115,9 @@ export function createConnectorPortalLoginObserver(
       }
       sampling = true
       try {
-        const result: { challenge: boolean; signOut: boolean } =
-          await contents.executeJavaScriptInIsolatedWorld(SUPPLIER_PORTAL_DOM_WORLD_ID, [
-            { code: connectorLoginObservation }
-          ])
+        const result = loginFlags.parse(
+          await readSupplierPortalIsolatedScript(contents, connectorLoginObservation)
+        )
         if (!current(entry) || !isDocumentCurrent()) {
           return
         }

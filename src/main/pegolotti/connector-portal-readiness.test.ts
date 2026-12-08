@@ -31,13 +31,32 @@ function response(html: string) {
 function portal(proof: Promise<Response>) {
   let destroyed = false
   let location = `${origin}/compte`
+  let documentId = 0
   const attached = Promise.withResolvers<void>()
   const readStarted = Promise.withResolvers<void>()
   const assets = Promise.withResolvers<void>()
   const contents = Object.assign(new EventEmitter(), {
     isDestroyed: () => destroyed,
     isLoadingMainFrame: () => true,
+    isLoading: () => true,
     getURL: () => location,
+    debugger: {
+      isAttached: () => true,
+      sendCommand: async (method: string) => {
+        if (method === 'Page.getFrameTree') {
+          return {
+            frameTree: { frame: { id: 'login', loaderId: String(documentId), url: location } }
+          }
+        }
+        if (method === 'Page.createIsolatedWorld') {
+          return { executionContextId: 31 }
+        }
+        if (method === 'Runtime.evaluate') {
+          return { result: { value: { challenge: false, signOut: true } } }
+        }
+        throw new Error('Unsupported fixture command')
+      }
+    },
     executeJavaScriptInIsolatedWorld: async () => ({ challenge: false, signOut: true })
   })
   const window = Object.assign(new EventEmitter(), {
@@ -76,6 +95,7 @@ function portal(proof: Promise<Response>) {
     ready: () => contents.emit('dom-ready'),
     commit: () => contents.emit('did-navigate', {}, location, 200, 'OK'),
     navigate(path: string) {
+      documentId++
       location = new URL(path, origin).href
       contents.emit('did-start-navigation', {
         isMainFrame: true,

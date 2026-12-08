@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { attribute, elements, parseHtml, textContent } from './supplier-html'
 import { describeConnectorPortalStructure } from './connector-portal-structure'
 import { supplierObservationText } from './supplier-portal-observation-data'
-import { SUPPLIER_PORTAL_DOM_WORLD_ID } from './supplier-portal-dom-world'
+import { readSupplierPortalIsolatedScript } from './supplier-portal-isolated-script'
 import { SUPPLIER_RENDERED_DOCUMENT_SCRIPT } from '../../shared/pegolotti-supplier-rendered-document-script'
 import { readSupplierOrderConditions } from './supplier-order-condition-reader'
 
@@ -17,19 +17,13 @@ const snapshot = z.strictObject({
   challenge: z.boolean(),
   truncated: z.boolean()
 })
-async function readSupplierRenderedSnapshot(
-  contents: Pick<WebContents, 'executeJavaScriptInIsolatedWorld'>
-) {
+async function readSupplierRenderedSnapshot(contents: WebContents) {
   return snapshot.parse(
-    await contents.executeJavaScriptInIsolatedWorld(SUPPLIER_PORTAL_DOM_WORLD_ID, [
-      { code: SUPPLIER_RENDERED_DOCUMENT_SCRIPT }
-    ])
+    await readSupplierPortalIsolatedScript(contents, SUPPLIER_RENDERED_DOCUMENT_SCRIPT)
   )
 }
 
-export async function readSupplierRenderedMarkup(
-  contents: Pick<WebContents, 'executeJavaScriptInIsolatedWorld'>
-): Promise<string> {
+export async function readSupplierRenderedMarkup(contents: WebContents): Promise<string> {
   const value = await readSupplierRenderedSnapshot(contents)
   if (value.challenge || value.truncated) {
     throw new Error('Le document rendu du fournisseur est incomplet ou déconnecté.')
@@ -37,9 +31,7 @@ export async function readSupplierRenderedMarkup(
   return value.markup
 }
 
-export async function readSupplierRenderedDocument(
-  contents: Pick<WebContents, 'executeJavaScriptInIsolatedWorld'>
-) {
+export async function readSupplierRenderedDocument(contents: WebContents) {
   const value = await readSupplierRenderedSnapshot(contents)
   const document = parseHtml(value.markup)
   const nodes = elements(document, () => true)

@@ -1,7 +1,10 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { ConnectorDocumentRequirements } from './connector-observed-documents'
-import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
+import {
+  connectorObservedOrderRequirements,
+  type ConnectorCapabilityEvidence
+} from './connector-observed-capabilities'
 
 export function connectorAuthoringCoverage(
   manifest: PegolottiConnectorManifest,
@@ -12,6 +15,7 @@ export function connectorAuthoringCoverage(
 ) {
   const found = (capability: string) => evidence.find((entry) => entry.capability === capability)
   const catalogue = live.catalogueRead
+  const requirements = connectorObservedOrderRequirements(evidence, live)
   const record = (
     capability: string,
     verified: boolean | undefined,
@@ -91,16 +95,32 @@ export function connectorAuthoringCoverage(
             ? `${live.invoicesRead.pdfsVerified} PDF réellement vérifiés ; les autres téléchargements restent à effectuer.`
             : 'Un PDF disponible doit être réellement vérifié.'
         ),
-    ...(['checkout', 'orderRequirements'] as const).map(
-      (capability) =>
-        found(capability) ??
+    found('checkout') ??
+      record(
+        'checkout',
+        false,
+        'non-observé',
+        'Distingue une condition actuellement bloquante d’une capacité absente.'
+      ),
+    requirements.length
+      ? {
+          ...record(
+            'orderRequirements',
+            true,
+            live.orderRequirements?.length
+              ? 'native-live-read'
+              : (found('orderRequirements')?.source ?? 'non-observé'),
+            'Conditions de commande vérifiées, avec leurs portées et sources distinctes.'
+          ),
+          requirements
+        }
+      : (found('orderRequirements') ??
         record(
-          capability,
+          'orderRequirements',
           false,
           'non-observé',
           'Distingue une condition actuellement bloquante d’une capacité absente.'
-        )
-    ),
+        )),
     record(
       'promotions',
       Boolean(live.promotionsRead),

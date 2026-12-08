@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { runInNewContext } from 'node:vm'
 import { net, type BrowserWindow, type ClientRequest, type Session } from 'electron'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { verifyEasyCmdActivation } from './connector-easycmd-activation'
 import {
   getConnectorPortalDiscovery,
@@ -22,7 +22,7 @@ import {
 } from './connector-portal-observation'
 import { readPreparedConnectorPortalState } from './connector-portal-registry'
 import { requestSupplierPortal } from './supplier-portal-http-request'
-import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
+import { SupplierPortalSession } from './supplier-portal-session'
 import { connectorObservedDocumentIssues } from './connector-observed-documents'
 import { connectorDocumentCapabilityFixtures } from './connector-observed-documents.test-fixture'
 
@@ -88,6 +88,7 @@ function mockPortal(initial: Response) {
   const contents = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
     isLoadingMainFrame: () => false,
+    isLoading: () => false,
     getURL: vi.fn(() => `${origin}/Account/Login`),
     executeJavaScriptInIsolatedWorld: vi.fn(
       async (_world: number, _scripts: Electron.WebSource[]) => ({
@@ -146,10 +147,6 @@ function request(taskId: string, onConnected = vi.fn()) {
   }
 }
 
-beforeEach(() => {
-  vi.mocked(sameSupplierOrigin).mockClear()
-  vi.mocked(SupplierPortalSession).mockClear()
-})
 afterEach(() => releaseConnectorPortalsForProfile('profile'))
 
 function mockSelectablePortal(challengeVisible: boolean): void {
@@ -158,6 +155,7 @@ function mockSelectablePortal(challengeVisible: boolean): void {
     const contents = Object.assign(new EventEmitter(), {
       isDestroyed: () => closed,
       isLoadingMainFrame: () => false,
+      isLoading: () => false,
       getURL: () => policy.loginUrl,
       executeJavaScriptInIsolatedWorld: async () => ({
         challenge: challengeVisible,
