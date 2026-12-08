@@ -17,6 +17,7 @@ import {
   type ConnectorLiveCartProbePhase
 } from './connector-live-cart-probe-failure'
 export { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
+import { connectorLiveReadDeadline } from './connector-live-read-budget'
 
 export type ConnectorLiveCartProbe = {
   operations: string[]
@@ -96,12 +97,18 @@ export async function probeConnectorLiveCart(
     }
     operations.push('read')
     let cursor: string | null = null
-    const deadline = Date.now() + 90_000
+    const deadline = connectorLiveReadDeadline(manifest, Date.now())
     const cursors = new Set<string>()
     phase = 'catalogue-read'
     do {
+      if (Date.now() >= deadline) {
+        throw new Error('Aucune référence avec minimum et pas vérifiés dans la lecture bornée.')
+      }
       await verify()
       const page = await adapter.catalogue(account, cursor)
+      if (Date.now() >= deadline) {
+        throw new Error('Aucune référence avec minimum et pas vérifiés dans la lecture bornée.')
+      }
       const candidates = page.products.filter((candidate) => {
         const lines = baseline!.lines.filter((line) => line.productId === candidate.id)
         const quantity = lines[0]?.quantity ?? 0

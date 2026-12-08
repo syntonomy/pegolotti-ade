@@ -34,6 +34,7 @@ import {
   type ConnectorProgramSessionOptions
 } from './connector-program-failure-observer'
 import { hasConnectedConnectorPortal, releaseConnectorPortal } from './connector-portal-onboarding'
+import { connectorLiveReadDeadline } from './connector-live-read-budget'
 
 type ActiveConnector = { signature: string; session: SupplierPortalSession }
 export type SupplierConnectorRegistration = {
@@ -75,7 +76,7 @@ export async function verifySupplierConnectorLiveRead(
   manifest: PegolottiConnectorManifest,
   isCurrent: () => boolean
 ): Promise<PegolottiConnectorLiveReadProof> {
-  const deadline = Date.now() + 180_000
+  const deadline = connectorLiveReadDeadline(manifest, Date.now())
   const assertCurrent = () => {
     if (Date.now() >= deadline) {
       throw new SupplierPortalContractError(
