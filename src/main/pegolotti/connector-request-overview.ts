@@ -13,6 +13,8 @@ import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import { connectorRequestActions } from './connector-request-lifecycle'
 import { easyCmdActivationKey } from './connector-easycmd-activation'
+import type { ConnectorProgressScope } from './connector-progress'
+import type { PegolottiConnectorProgress } from '../../shared/pegolotti-connector-progress'
 import {
   maintenanceWorkspaceKind,
   type PegolottiMaintenanceCoordinator
@@ -24,6 +26,7 @@ export async function readPegolottiConnectorRequests({
   coordinators,
   records,
   readReceipt,
+  readProgress,
   assertCurrent
 }: {
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
@@ -33,6 +36,10 @@ export async function readPegolottiConnectorRequests({
   readReceipt: (
     dispatchId: string
   ) => PegolottiConnectorReceipt | null | Promise<PegolottiConnectorReceipt | null>
+  readProgress?: (
+    scope: ConnectorProgressScope,
+    allowRead: boolean
+  ) => Promise<PegolottiConnectorProgress>
   assertCurrent: () => void
 }): Promise<PegolottiConnectorRequestsOverview> {
   assertCurrent()
@@ -60,6 +67,7 @@ export async function readPegolottiConnectorRequests({
     )
     .toSorted((left, right) => right.task.created_at.localeCompare(left.task.created_at))
   const unique = [...new Map(tasks.map((entry) => [entry.task.id, entry])).values()]
+  let progressReads = 0
   const requests = await Promise.all(
     unique.slice(0, 500).map(async ({ task, coordinator }) => {
       const attempted = db.getDispatchContext(task.id)
@@ -104,6 +112,24 @@ export async function readPegolottiConnectorRequests({
       )
       const failed = currentTask.status === 'failed' || currentTask.status === 'blocked'
       const actions = connectorRequestActions(runtime, currentTask, dispatch, currentReceipt)
+      const startedAt = Date.parse(exposeUtcTimestamp(dispatch?.created_at ?? null) ?? '')
+      const progress = await readProgress?.(
+        {
+          profileId,
+          taskId: task.id,
+          dispatchId: dispatch?.id ?? null,
+          sessionId: conversation?.sessionId,
+          ...(Number.isFinite(startedAt) && { startedAt }),
+          state: actions.state,
+          activationPending: actions.activationPending,
+          receipt: currentReceipt
+        },
+        Boolean(conversation && dispatch && progressReads++ < 8)
+      )
+      assertCurrent()
+      if (db.getDispatchContext(task.id)?.id !== dispatch?.id) {
+        return []
+      }
       const summary = failed && currentTask.result ? workerResultSummary(currentTask.result) : null
       const failure =
         actions.state === 'cancelled'
@@ -136,7 +162,8 @@ export async function readPegolottiConnectorRequests({
           },
           ...(Number.isFinite(observedAt) && { observedAt }),
           ...(conversation && { conversation }),
-          ...(failure && { failure })
+          ...(failure && { failure }),
+          ...(progress && { progress })
         }
       ]
     })

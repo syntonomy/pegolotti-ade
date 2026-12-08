@@ -24571,5 +24571,38 @@
     "dontSend": "Не отправлять",
     "sending": "Отправка…",
     "sendReport": "Отправить отчёт"
+  },
+  "pegolotti": {
+    "connectorProgress": {
+      "title": "Ход создания",
+      "function": "Функция",
+      "discovery": "Обнаружение",
+      "script": "Скрипт",
+      "test": "Тест",
+      "connection": "Подключение",
+      "products": "Товары / цены",
+      "promotions": "Акции",
+      "orders": "Заказы",
+      "invoices": "Счета",
+      "cart": "Корзина / оплата",
+      "quantities": "Минимумы / шаг",
+      "activationTests": "Тесты / активация",
+      "pending": "Предстоит",
+      "running": "В процессе",
+      "verified": "Проверено",
+      "failed": "Нужна проверка",
+      "unsupported": "Не поддерживается",
+      "notApplicable": "Не применимо",
+      "native": "Встроено",
+      "lastActivity": "Последнее действие",
+      "tests": "Тесты",
+      "activation": "Активация",
+      "imagesUnverified": "Изображения не проверены",
+      "checkoutUnverified": "Оплата не проверена",
+      "sampled": "Выборка проверена",
+      "partial": "Частичный охват",
+      "legend": "Обозначения состояний",
+      "partlyVerified": "Частично проверено"
+    }
   }
 }

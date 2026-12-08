@@ -25654,5 +25654,38 @@
     "includeRecentLogsRedacted": "包含近期日志（已脱敏）",
     "details": "详情",
     "sending": "正在发送…"
+  },
+  "pegolotti": {
+    "connectorProgress": {
+      "title": "创建进度",
+      "function": "功能",
+      "discovery": "发现",
+      "script": "脚本",
+      "test": "测试",
+      "connection": "连接",
+      "products": "产品 / 价格",
+      "promotions": "促销",
+      "orders": "订单",
+      "invoices": "发票",
+      "cart": "购物车 / 结账",
+      "quantities": "最低数量 / 增量",
+      "activationTests": "测试 / 启用",
+      "pending": "待处理",
+      "running": "进行中",
+      "verified": "已验证",
+      "failed": "需处理",
+      "unsupported": "不支持",
+      "notApplicable": "不适用",
+      "native": "内置",
+      "lastActivity": "最近活动",
+      "tests": "测试",
+      "activation": "启用",
+      "imagesUnverified": "图片尚未验证",
+      "checkoutUnverified": "结账尚未验证",
+      "sampled": "样本已验证",
+      "partial": "部分覆盖",
+      "legend": "状态图例",
+      "partlyVerified": "部分已验证"
+    }
   }
 }

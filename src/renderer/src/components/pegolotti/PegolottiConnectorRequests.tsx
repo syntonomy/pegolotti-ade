@@ -59,15 +59,46 @@ export function PegolottiConnectorRequests({
     const changed = () => void refresh()
     const stop = window.api.runtime?.onOrchestrationSessionWorkersChanged?.(changed)
     const stopLogs = api.onLogsChange?.(changed)
+    const visible = () => {
+      if (document.visibilityState === 'visible') {
+        changed()
+      }
+    }
     window.addEventListener('focus', changed)
+    document.addEventListener('visibilitychange', visible)
     return () => {
       invalidate()
       stop?.()
       stopLogs?.()
       window.removeEventListener('focus', changed)
+      document.removeEventListener('visibilitychange', visible)
     }
   }, [api, invalidate, refresh, revision])
   const requests = result?.profileId === profileId ? result.requests : []
+  const active = requests.some(
+    (request) =>
+      ['pending', 'ready', 'dispatched'].includes(request.state) || request.activationPending
+  )
+  useEffect(() => {
+    if (!active) {
+      return
+    }
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const update = async () => {
+      if (document.visibilityState === 'visible') {
+        await refresh()
+      }
+      if (!stopped) {
+        timer = setTimeout(() => void update(), 3000)
+      }
+    }
+    timer = setTimeout(() => void update(), 3000)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [active, refresh])
   return (
     <>
       {failed && (

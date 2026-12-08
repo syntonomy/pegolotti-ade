@@ -23957,5 +23957,38 @@
     "dontSend": "Gönderme",
     "sending": "Gönderiliyor…",
     "sendReport": "Raporu gönder"
+  },
+  "pegolotti": {
+    "connectorProgress": {
+      "title": "Oluşturma ilerlemesi",
+      "function": "İşlev",
+      "discovery": "Keşif",
+      "script": "Betik",
+      "test": "Test",
+      "connection": "Bağlantı",
+      "products": "Ürünler / fiyatlar",
+      "promotions": "Promosyonlar",
+      "orders": "Siparişler",
+      "invoices": "Faturalar",
+      "cart": "Sepet / ödeme",
+      "quantities": "Asgari miktar / adım",
+      "activationTests": "Testler / etkinleştirme",
+      "pending": "Yapılacak",
+      "running": "Sürüyor",
+      "verified": "Doğrulandı",
+      "failed": "İncelenmeli",
+      "unsupported": "Desteklenmiyor",
+      "notApplicable": "Uygulanamaz",
+      "native": "Yerleşik",
+      "lastActivity": "Son etkinlik",
+      "tests": "Testler",
+      "activation": "Etkinleştirme",
+      "imagesUnverified": "Görseller doğrulanmadı",
+      "checkoutUnverified": "Ödeme doğrulanmadı",
+      "sampled": "Örnek doğrulandı",
+      "partial": "Kısmi kapsam",
+      "legend": "Durum açıklamaları",
+      "partlyVerified": "Kısmen doğrulandı"
+    }
   }
 }

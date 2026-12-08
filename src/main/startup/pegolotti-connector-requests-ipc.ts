@@ -4,6 +4,9 @@ import type { PegolottiConnectorRequestTarget } from '../../shared/pegolotti-con
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
 import { readPegolottiConnectorRequests } from '../pegolotti/connector-request-overview'
+import { createConnectorProgressReader } from '../pegolotti/connector-progress-reader'
+import { projectConnectorProgress } from '../pegolotti/connector-progress'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   cancelPegolottiConnectorRequest,
   requireConnectorRequestTarget,
@@ -36,6 +39,10 @@ const targetSchema = z.strictObject({
     .nullable()
 })
 const pending = new WeakMap<OrcaRuntimeService, Set<string>>()
+const progressReaders = new WeakMap<
+  StructuredAgentSessionHost,
+  ReturnType<typeof createConnectorProgressReader>
+>()
 
 export function registerPegolottiConnectorRequestsIpc(
   requireMainWindow: (event: IpcMainInvokeEvent) => void,
@@ -63,6 +70,7 @@ export function registerPegolottiConnectorRequestsIpc(
     await runtime.ensureStructuredAgentSessionHost()
     assertProfile()
     const records = getStructuredAgentSessionHost()?.deps.store
+    const host = getStructuredAgentSessionHost()
     const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, getLogs())
     assertProfile()
     if (!snapshot || !records) {
@@ -79,15 +87,29 @@ export function registerPegolottiConnectorRequestsIpc(
       profileId,
       profileStore,
       records,
+      host,
       snapshot,
       assertCurrent,
       store: pegolottiConnectorStoreForProfile(profileId)
     }
   }
   async function overview(current: Awaited<ReturnType<typeof context>>) {
+    let readProgress = current.host ? progressReaders.get(current.host) : undefined
+    if (!readProgress && current.host) {
+      const host = current.host
+      readProgress = createConnectorProgressReader((request) => host.history(request, 'own-agent'))
+      progressReaders.set(host, readProgress)
+    }
     const result = await readPegolottiConnectorRequests({
       ...current,
       coordinators: current.snapshot.coordinators,
+      readProgress: async (scope, allowRead) => {
+        const scoped = {
+          ...scope,
+          portalStatus: readConnectorPortalStatus(current.profileId, scope.taskId)
+        }
+        return readProgress ? readProgress(scoped, allowRead) : projectConnectorProgress(scoped, [])
+      },
       readReceipt: (dispatchId) => current.store.read(dispatchId)
     })
     current.assertCurrent()
