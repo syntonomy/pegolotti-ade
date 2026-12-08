@@ -45,6 +45,18 @@ export function connectorWorkflowRequiredRoles(manifest: PegolottiConnectorManif
   return required
 }
 
+export function retireConnectorWorkflowRoles(
+  record: ConnectorWorkflowRecord,
+  manifest: PegolottiConnectorManifest
+) {
+  const declared = connectorWorkflowRequiredRoles(manifest)
+  record.roles = record.roles.filter(
+    (role) =>
+      declared.has(role.role) ||
+      role.steps.some((step) => step.phase === 'decouvrir' && step.state === 'unsupported')
+  )
+}
+
 function roleSource(manifest: PegolottiConnectorManifest, role: ConnectorProgramRole) {
   if (role === 'cartChange' || role === 'orderConditions') {
     return manifest.routes.cart
@@ -75,7 +87,11 @@ export function resetConnectorWorkflowRoleSources(
   if (!previous) {
     return
   }
+  const declared = connectorWorkflowRequiredRoles(manifest)
   for (const role of record.roles) {
+    if (!declared.has(role.role)) {
+      continue
+    }
     if (roleSource(previous, role.role) === roleSource(manifest, role.role)) {
       continue
     }

@@ -20,7 +20,8 @@ import {
   connectorWorkflowRequiredRoles,
   bindConnectorWorkflowRoleSources,
   refreshConnectorWorkflowRolePhase,
-  resetConnectorWorkflowRoleSources
+  resetConnectorWorkflowRoleSources,
+  retireConnectorWorkflowRoles
 } from './connector-workflow-role-plan'
 
 export const connectorWorkflowDigest = (value: unknown) =>
@@ -81,6 +82,7 @@ export function connectorWorkflowRole(record: ConnectorWorkflowRecord, role: Con
 export function refreshConnectorWorkflowPlan(record: ConnectorWorkflowRecord): void {
   const manifest = connectorWorkflowDraftManifest(record)
   if (manifest) {
+    retireConnectorWorkflowRoles(record, manifest)
     bindConnectorWorkflowRoleSources(record, manifest, connectorWorkflowDigest(manifest))
   }
   for (const phase of connectorWorkflowPhases.slice(0, 4)) {
@@ -212,6 +214,7 @@ export function updateConnectorWorkflowDraft(
   }
   const programs = manifest.version === 1 ? manifest.programs : undefined
   const retained = [...tests.values()].filter((test) => programs?.[test.role])
+  retireConnectorWorkflowRoles(record, manifest)
   resetConnectorWorkflowRoleSources(record, connectorWorkflowDraftManifest(record), manifest)
   record.draft = { manifest: blob, tests: retained }
   const { programs: ignored, ...bindings } =

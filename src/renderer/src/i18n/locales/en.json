@@ -32119,7 +32119,7 @@
       },
       "role": {
         "account": "Account and connection",
-        "catalogue": "Products, prices and quantities",
+        "catalogue": "Products, prices, promotions and quantities",
         "offer": "Supplier offers",
         "orders": "Orders",
         "invoices": "Invoices",

@@ -71,7 +71,10 @@ export function connectorWorkflowCopy(t: Translate) {
     },
     roles: {
       account: t('pegolotti.connectorWorkflow.role.account', 'Account and connection'),
-      catalogue: t('pegolotti.connectorWorkflow.role.catalogue', 'Products, prices and quantities'),
+      catalogue: t(
+        'pegolotti.connectorWorkflow.role.catalogue',
+        'Products, prices, promotions and quantities'
+      ),
       offer: t('pegolotti.connectorWorkflow.role.offer', 'Supplier offers'),
       orders: t('pegolotti.connectorWorkflow.role.orders', 'Orders'),
       invoices: t('pegolotti.connectorWorkflow.role.invoices', 'Invoices'),
