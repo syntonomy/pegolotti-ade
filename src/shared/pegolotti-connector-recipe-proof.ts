@@ -110,6 +110,7 @@ export type PegolottiConnectorRecipeProof = z.infer<typeof pegolottiConnectorRec
 export const pegolottiEasyCmdPortalProofSchema = z.strictObject({
   source: z.literal('portal'),
   protocol: z.literal('easycmd'),
+  accountKey: pegolottiConnectorLiveReadProofSchema.shape.accountKey.optional(),
   session: z.literal('verified'),
   catalogue: z.literal('sample-verified'),
   orderEntry: z.literal('direct')

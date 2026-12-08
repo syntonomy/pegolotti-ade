@@ -81,7 +81,8 @@ export function readActiveConnectorDelivery(
     return null
   }
   const proof = readStoredProof(manifest, row.recipeProof)
-  const verifiedAccountKey = proof?.source === 'fixture' ? proof.liveRead?.accountKey : undefined
+  const verifiedAccountKey =
+    proof?.source === 'fixture' ? proof.liveRead?.accountKey : proof?.accountKey
   const revision = Number(row.revision)
   const documentRecoveries: ConnectorDocumentRecovery[] = []
   let documentRepair = false

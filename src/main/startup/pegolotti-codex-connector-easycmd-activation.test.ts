@@ -32,6 +32,7 @@ const fixture = vi.hoisted(() => {
     state,
     record: vi.fn(),
     articles: vi.fn(),
+    verifyAccount: vi.fn(),
     coordinatorRevision: 0,
     coordinator: {
       runId: 'run-fixture',
@@ -88,6 +89,7 @@ vi.mock('../pegolotti/connector-onboarding', () => ({
 vi.mock('../pegolotti/connector-portal-onboarding', () => ({
   getConnectorPortalDiscovery: () => ({
     origin: 'https://grossiste.example.com',
+    verifyEasyCmdAccount: fixture.verifyAccount,
     readEvidence: async () => ({ catalogueProtocol: 'easycmd' }),
     readCatalogue: async ({ scope }: { scope: string }) =>
       scope === 'articles' ? fixture.articles() : { rows: [{ id: '12', label: 'Produits' }] },
@@ -133,6 +135,9 @@ beforeEach(async () => {
   fixture.coordinatorRevision = 0
   fixture.coordinator.sessionId = 'coordinator'
   fixture.articles.mockResolvedValue(articlePage)
+  fixture.verifyAccount.mockResolvedValue(
+    'faee776f791fff56ca8b0be26bb0edabe0fbc48190d010b629594eb43a60178e'
+  )
   const record = agentSessionRecordFixture(agentSessionLeaseFixture(origin))
   record.provider = 'codex'
   record.location.workspaceId = origin.workspaceId
@@ -160,7 +165,7 @@ async function activate() {
   })
 }
 
-it('persists Easy CMD activation through its asynchronous storage write', async () => {
+it('persists Easy CMD activation and its verified account for deployment', async () => {
   expect((await activate()).success).toBe(true)
   await expect(
     pegolottiConnectorStoreForProfile('restaurant').read('bundled:task_0123456789ab')
@@ -168,6 +173,11 @@ it('persists Easy CMD activation through its asynchronous storage write', async 
     status: 'activated',
     supplierId: 'connector-97850c1158aeaedb',
     portalProof: { source: 'portal', catalogue: 'sample-verified' }
+  })
+  await expect(
+    pegolottiConnectorStoreForProfile('restaurant').activeDelivery('connector-97850c1158aeaedb')
+  ).resolves.toMatchObject({
+    verifiedAccountKey: 'faee776f791fff56ca8b0be26bb0edabe0fbc48190d010b629594eb43a60178e'
   })
 })
 
@@ -192,6 +202,19 @@ it('refuses activation when coordinator authority changes during portal verifica
 it('refuses a foreign registry mutation during portal verification', async () => {
   fixture.articles.mockImplementationOnce(async () => {
     await reservePegolottiConnectorSession(join(fixture.root, 'pegolotti-ade'), 'native')
+    return articlePage
+  })
+  expect((await activate()).success).toBe(false)
+  await expect(
+    pegolottiConnectorStoreForProfile('restaurant').read('bundled:task_0123456789ab')
+  ).resolves.toBeNull()
+})
+
+it('refuses activation when the account changes during portal verification', async () => {
+  fixture.articles.mockImplementationOnce(async () => {
+    fixture.verifyAccount.mockResolvedValue(
+      '98c841cc06d43cd1439679af8985cf8f160cc3481e87d2c8064bbb4eac514f60'
+    )
     return articlePage
   })
   expect((await activate()).success).toBe(false)

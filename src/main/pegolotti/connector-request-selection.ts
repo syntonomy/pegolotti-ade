@@ -4,6 +4,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
 import { isPegolottiConnectorRequestCancelled } from './connector-request-cancellation'
+import { easyCmdActivationKey } from './connector-easycmd-activation'
 
 export const connectorMarkerPrefix = 'Connecteur Pegolotti ADE '
 export const connectorPortalPrefix = 'Adresse de départ du portail '
@@ -65,11 +66,19 @@ async function resumableConnectorRequestTaskId(
       continue
     }
     const dispatch = task && db.getDispatchContext(id)
-    const receipt = dispatch && (await store?.read(dispatch.id))
+    const dispatchedReceipt = dispatch && (await store?.read(dispatch.id))
+    const bundledId = easyCmdActivationKey(id)
+    const bundledReceipt = task && !dispatchedReceipt ? await store?.read(bundledId) : undefined
+    const receipt =
+      dispatchedReceipt ??
+      (bundledReceipt?.status === 'activated' && bundledReceipt.portalProof?.protocol === 'easycmd'
+        ? bundledReceipt
+        : undefined)
+    const receiptOwner = dispatchedReceipt ? dispatch?.id : bundledId
     if (
       task?.status === 'completed' &&
       receipt?.status === 'activated' &&
-      (await store?.activeDelivery(receipt.supplierId))?.dispatchId !== dispatch?.id
+      (await store?.activeDelivery(receipt.supplierId))?.dispatchId !== receiptOwner
     ) {
       continue
     }

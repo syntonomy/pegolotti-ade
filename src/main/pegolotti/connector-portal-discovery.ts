@@ -125,6 +125,18 @@ export function createConnectorPortalDiscovery(
 
   return {
     origin,
+    async verifyEasyCmdAccount(isCurrent: () => boolean) {
+      const valid = () => isConnected() && isCurrent()
+      assertCurrent(valid)
+      if (!catalogue) {
+        throw new SupplierPortalContextError(
+          'Le sélecteur d’articles du portail connecté est indisponible.'
+        )
+      }
+      const accountKey = await catalogue.verifyAccount()
+      assertCurrent(valid)
+      return accountKey
+    },
     async readEvidence(path: string | undefined, isCurrent: () => boolean) {
       const valid = () => isConnected() && isCurrent()
       assertCurrent(valid)

@@ -8,7 +8,12 @@ import type { createConnectorPortalDiscovery } from './connector-portal-discover
 
 export type EasyCmdActivationDiscovery = Pick<
   ReturnType<typeof createConnectorPortalDiscovery>,
-  'origin' | 'readEvidence' | 'readCatalogue' | 'readOrderEvidence' | 'readInvoiceEvidence'
+  | 'origin'
+  | 'verifyEasyCmdAccount'
+  | 'readEvidence'
+  | 'readCatalogue'
+  | 'readOrderEvidence'
+  | 'readInvoiceEvidence'
 >
 
 export function easyCmdActivationKey(taskId: string): string {
@@ -62,6 +67,10 @@ export async function verifyEasyCmdActivation(
   if (evidence.catalogueProtocol !== 'easycmd') {
     return null
   }
+  const accountKey = await discovery.verifyEasyCmdAccount(isCurrent)
+  if (!isCurrent()) {
+    return null
+  }
   const families = await discovery.readCatalogue({ scope: 'familles' }, isCurrent)
   for (const family of families.rows.slice(0, 3)) {
     const subfamilies = await discovery.readCatalogue(
@@ -77,7 +86,8 @@ export async function verifyEasyCmdActivation(
           discovery.readOrderEvidence('validated', isCurrent).catch(() => null)
         ])
         const invoices = await discovery.readInvoiceEvidence(isCurrent).catch(() => null)
-        if (!isCurrent()) {
+        const verifiedAccountKey = await discovery.verifyEasyCmdAccount(isCurrent)
+        if (!isCurrent() || verifiedAccountKey !== accountKey) {
           return null
         }
         const orderDetails = Boolean(pending?.details?.orderLines || validated?.details?.orderLines)
@@ -101,6 +111,7 @@ export async function verifyEasyCmdActivation(
           proof: {
             source: 'portal',
             protocol: 'easycmd',
+            accountKey,
             session: 'verified',
             catalogue: 'sample-verified',
             orderEntry: 'direct'

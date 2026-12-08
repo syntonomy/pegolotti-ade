@@ -56,6 +56,71 @@ it('opens a new attempt when the user corrects the entry URL of a failed portal'
   ).toEqual({ id: taskId, revision: 0 })
 })
 
+it('resumes the active integrated reader but creates a new revision after archival or replacement', async () => {
+  const db = {
+    getTask: (id: string) => {
+      if (id === 'task_e30a42047d91') {
+        return { status: 'blocked', spec: pegolottiConnectorCancellationSpec('', true) }
+      }
+      return id === 'task_b2eee59031ff' ? { status: 'completed', spec: '' } : undefined
+    },
+    getDispatchContext: (id: string) =>
+      id === 'task_b2eee59031ff' ? { id: 'ctx_111111111111', status: 'completed' } : undefined
+  }
+  const runtime = { getOrchestrationDb: () => db } as unknown as Parameters<
+    typeof nextConnectorRequestTask
+  >[0]
+  let archived = false
+  let owner: string | null = 'bundled:task_b2eee59031ff'
+  const store: ConnectorRequestRevisions = {
+    revisionForOrigin: () => (archived ? 1 : 0),
+    read: (id) =>
+      id === 'bundled:task_b2eee59031ff'
+        ? {
+            status: 'activated',
+            supplierId: 'connector-1111111111111111',
+            commit: 'a'.repeat(64),
+            portalProof: {
+              source: 'portal',
+              protocol: 'easycmd',
+              session: 'verified',
+              catalogue: 'sample-verified',
+              orderEntry: 'direct'
+            }
+          }
+        : null,
+    activeDelivery: () =>
+      owner
+        ? {
+            id: 'connector-1111111111111111',
+            dispatchId: owner,
+            commit: 'a'.repeat(64),
+            manifest: {
+              version: 4,
+              protocol: 'easycmd',
+              name: 'Fournisseur',
+              origin: 'https://supplier.example'
+            }
+          }
+        : null
+  }
+  const select = () =>
+    nextConnectorRequestTask(
+      runtime,
+      'https://supplier.example',
+      'run_demo',
+      'https://supplier.example/',
+      store
+    )
+
+  expect(await select()).toEqual({ id: 'task_b2eee59031ff', revision: 1 })
+  archived = true
+  owner = null
+  expect(await select()).toEqual({ id: 'task_81395b118fd5', revision: 2 })
+  owner = 'ctx_222222222222'
+  expect(await select()).toEqual({ id: 'task_81395b118fd5', revision: 2 })
+})
+
 it('creates revision two after a cancelled first task and an activated then archived second task', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pegolotti-request-archive-'))
   const db = new OrchestrationDb(':memory:')

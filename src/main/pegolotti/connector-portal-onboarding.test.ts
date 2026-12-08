@@ -524,6 +524,7 @@ it('recognises Easy CMD only after reading an article from its authenticated sel
     proof: {
       source: 'portal',
       protocol: 'easycmd',
+      accountKey: '7b04b434fa99ef6f5bfdb364bd5ca350286e7722277c86f93d6fc19dc9f2cbb1',
       session: 'verified',
       catalogue: 'sample-verified',
       orderEntry: 'direct'
