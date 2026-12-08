@@ -31,36 +31,53 @@ export function createSupplierPortalWindow(
         : {})
     }
   })
+  const contents = window.webContents
   markNativeBrowserPopupWindow(window)
   installNativeWebEditContextMenu(window)
   window.on('page-title-updated', (event) => event.preventDefault())
+  const allowsNavigation = (navigation: SupplierPortalNavigation, redirect?: true): boolean => {
+    try {
+      return (
+        !window.isDestroyed() &&
+        !contents.isDestroyed() &&
+        mayNavigate(navigation, contents.getURL(), redirect)
+      )
+    } catch {
+      return false
+    }
+  }
   const guardNavigation = (
     event: Electron.Event<SupplierPortalNavigation>,
     redirect?: true
   ): void => {
-    if (!mayNavigate(event, window.webContents.getURL(), redirect)) {
+    if (!allowsNavigation(event, redirect)) {
       event.preventDefault()
     }
   }
-  window.webContents.on('will-frame-navigate', (event) => guardNavigation(event))
-  window.webContents.on('will-navigate', (event) => guardNavigation(event))
-  window.webContents.on('will-redirect', (event) => guardNavigation(event, true))
-  window.webContents.setWindowOpenHandler(({ url, referrer, postBody }) => {
-    const frame = window.webContents.mainFrame
-    if (
-      mayNavigate({ url, isMainFrame: true, frame, initiator: frame }, window.webContents.getURL())
-    ) {
-      void window
-        .loadURL(url, {
-          httpReferrer: referrer,
-          ...(postBody && {
-            postData: postBody.data,
-            extraHeaders: `Content-Type: ${postBody.contentType}${
-              postBody.boundary ? `; boundary=${postBody.boundary}` : ''
-            }`
+  contents.on('will-frame-navigate', (event) => guardNavigation(event))
+  contents.on('will-navigate', (event) => guardNavigation(event))
+  contents.on('will-redirect', (event) => guardNavigation(event, true))
+  contents.setWindowOpenHandler(({ url, referrer, postBody }) => {
+    try {
+      if (window.isDestroyed() || contents.isDestroyed()) {
+        return { action: 'deny' }
+      }
+      const frame = contents.mainFrame
+      if (allowsNavigation({ url, isMainFrame: true, frame, initiator: frame })) {
+        void window
+          .loadURL(url, {
+            httpReferrer: referrer,
+            ...(postBody && {
+              postData: postBody.data,
+              extraHeaders: `Content-Type: ${postBody.contentType}${
+                postBody.boundary ? `; boundary=${postBody.boundary}` : ''
+              }`
+            })
           })
-        })
-        .catch(() => undefined)
+          .catch(() => undefined)
+      }
+    } catch {
+      return { action: 'deny' }
     }
     return { action: 'deny' }
   })

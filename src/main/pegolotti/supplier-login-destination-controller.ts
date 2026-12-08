@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { safelyRevealWindow } from '../window/activation/focus-existing-window'
+import { isAbortedNavigationError } from '../browser/agent-browser/commands/agent-browser-navigation-settle'
 import { SupplierLoginIdentity } from './supplier-login-identity'
 import type { SupplierPortalLogin, SupplierPortalPolicy } from './supplier-portal-browser-policy'
 import { SupplierLoginDestinationStore } from './database-worker/supplier-login-destination-client'
@@ -92,6 +93,7 @@ export class SupplierLoginDestinationController {
       AbortSignal.any([this.lifetime, scope.signal])
     )
     const window = ports.createWindow(identity)
+    const contents = window.webContents
     window.setTitle(this.title())
     const login = { window, onReturn: ports.onReturn, identity }
     ports.assign(login)
@@ -120,8 +122,16 @@ export class SupplierLoginDestinationController {
       this.observe(window)
       ports.observe?.(window)
       await window.loadURL(destination)
-    } catch {
+    } catch (error) {
       if (!window.isDestroyed()) {
+        if (
+          isAbortedNavigationError(error) &&
+          !this.lifetime.aborted &&
+          !contents.isDestroyed() &&
+          ports.current() === login
+        ) {
+          return
+        }
         failedToOpen = true
         window.destroy()
         throw new Error(`Impossible d’ouvrir le portail ${this.policy.name}.`)
