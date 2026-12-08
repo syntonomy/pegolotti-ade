@@ -42,12 +42,17 @@ export function PegolottiConnectorWorkflow({
   const steps = connectorWorkflowPhases.flatMap((phase) =>
     workflow.steps.filter((step) => step.phase === phase)
   )
-  const current =
+  const recovery = workflow.recovery
+  const pending =
     steps.find((step) => step.state === 'running') ??
     steps.find((step) => step.state === 'needs-fix' || step.state === 'waiting-user') ??
     steps.find((step) => step.state === 'ready') ??
     steps.find((step) => step.state === 'locked') ??
     steps.at(-1)
+  const current =
+    pending && recovery?.state === 'waiting-user' && pending.state !== 'verified'
+      ? { ...pending, state: 'waiting-user' as const, diagnosticCode: recovery.code }
+      : pending
   const format = (timestamp: number) => {
     const date = new Date(timestamp)
     return Number.isFinite(date.getTime())
@@ -60,7 +65,6 @@ export function PegolottiConnectorWorkflow({
       : undefined
   }
   const updated = format(workflow.updatedAt)
-  const recovery = workflow.recovery
   const next =
     recovery?.state === 'scheduled' && recovery.nextAt > 0 ? format(recovery.nextAt) : undefined
   return (
@@ -134,7 +138,7 @@ export function PegolottiConnectorWorkflow({
         {steps.map((step, index) => (
           <PegolottiConnectorWorkflowStep
             key={`${workflow.dispatchId}:${step.phase}:${step.phase === current?.phase}`}
-            step={step}
+            step={step.phase === current?.phase ? current : step}
             index={index}
             workflow={workflow}
             current={step.phase === current?.phase}

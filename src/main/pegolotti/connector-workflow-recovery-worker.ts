@@ -1,4 +1,8 @@
-import { agentSessionLeaseAdmitsWriter } from '../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import {
+  agentSessionLeaseAdmitsWriter,
+  agentSessionLeaseMayBeHeld,
+  agentSessionLeaseOwnerVerdict
+} from '../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
 import type { ConnectorWorkflowOwner } from '../../shared/pegolotti-connector-workflow'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -140,7 +144,10 @@ export async function observeConnectorRecoveryWorker(input: {
     dispatch.status === 'dispatched' &&
     authority &&
     observation.addressable === true &&
-    agentSessionLeaseAdmitsWriter(record.lease) &&
+    (agentSessionLeaseAdmitsWriter(record.lease) ||
+      (observation.status === 'exited' &&
+        !agentSessionLeaseMayBeHeld(record.lease) &&
+        agentSessionLeaseOwnerVerdict(record.lease) === 'exited')) &&
     work?.allowsObservation() &&
     latest?.turn.state !== 'unverifiable'
   ) {
