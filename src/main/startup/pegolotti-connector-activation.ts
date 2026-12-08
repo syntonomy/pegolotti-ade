@@ -17,10 +17,16 @@ import type { PegolottiMaintenanceCoordinator } from '../pegolotti/incident-orch
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { SupplierLoginRequired } from '../pegolotti/supplier-adapter'
 import { verifySupplierConnectorLiveRead } from '../pegolotti/supplier-connectors'
+import { verifySupplierConnectorAccount } from '../pegolotti/connector-activation-account'
+import { freshConnectorWorkflowLiveProof } from '../pegolotti/connector-workflow-live-proof'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { connectorObservedDocumentIssues } from '../pegolotti/connector-observed-documents'
-import { connectorObservedCapabilityIssues } from '../pegolotti/connector-observed-capabilities'
+import {
+  connectorObservedCapabilityIssues,
+  ConnectorObservedManifestOmissions
+} from '../pegolotti/connector-observed-capabilities'
 import { startConnectorWorkflowRecovery } from './pegolotti-connector-workflow-recovery'
 
 let activation:
@@ -85,7 +91,7 @@ export function startPegolottiConnectorActivation(
       state.runtime === runtime && state.activeOrcaProfile === profile
         ? readPegolottiConnectorCoordinators(profileId, logs)
         : [],
-    async verifyLiveRead(taskId, manifest, isCurrent) {
+    async verifyLiveRead(taskId, manifest, isCurrent, recipe) {
       const request = readPegolottiConnectorTaskRequest(runtime, taskId)
       const current = () =>
         state.runtime === runtime && state.activeOrcaProfile === profile && isCurrent()
@@ -93,26 +99,83 @@ export function startPegolottiConnectorActivation(
         return false
       }
       const discovery = getConnectorPortalDiscovery(profileId, taskId)
-      if (
-        discovery?.origin === manifest.origin &&
-        (connectorObservedDocumentIssues(manifest, discovery.readDocumentRequirements()).length ||
-          connectorObservedCapabilityIssues(manifest, discovery.readCapabilityRequirements())
-            .length)
-      ) {
-        return false
-      }
-      try {
-        const proof = await verifySupplierConnectorLiveRead(profileId, manifest, current)
-        if (
-          discovery?.origin === manifest.origin &&
-          connectorObservedCapabilityIssues(manifest, discovery.readCapabilityRequirements(), proof)
-            .length
-        ) {
-          return false
+      if (discovery?.origin === manifest.origin) {
+        const issues = [
+          ...connectorObservedDocumentIssues(manifest, discovery.readDocumentRequirements()),
+          ...connectorObservedCapabilityIssues(manifest, discovery.readCapabilityRequirements())
+        ]
+        if (issues.length) {
+          throw new ConnectorObservedManifestOmissions(issues)
         }
-        return current() ? proof : undefined
+      }
+      let validationCurrent = current
+      try {
+        const dispatch = runtime.getOrchestrationDb().getDispatchContext(taskId)
+        const host = getStructuredAgentSessionHost()
+        const sessionId = dispatch?.assignee_orca_session_id
+        const record = sessionId && host?.deps.store.getRecord(sessionId)
+        const owner =
+          dispatch &&
+          sessionId &&
+          record &&
+          !record.lease.unreconciled &&
+          record.lease.claimStatus !== 'conflicted'
+            ? { dispatchId: dispatch.id, sessionId, fence: record.lease.runtimeFence }
+            : undefined
+        const proofCurrent = () => {
+          if (
+            !sessionId ||
+            !owner ||
+            !host ||
+            host !== getStructuredAgentSessionHost() ||
+            !current()
+          ) {
+            return false
+          }
+          const currentRecord = host.deps.store.getRecord(sessionId)
+          return (
+            currentRecord?.lease.runtimeFence === owner.fence &&
+            !currentRecord.lease.unreconciled &&
+            currentRecord.lease.claimStatus !== 'conflicted'
+          )
+        }
+        if (owner) {
+          validationCurrent = proofCurrent
+        }
+        const fresh =
+          recipe && owner
+            ? await freshConnectorWorkflowLiveProof({
+                manifest,
+                recipe,
+                workflow: await pegolottiConnectorStoreForProfile(profileId).readWorkflow(
+                  taskId,
+                  manifest.origin
+                ),
+                taskId,
+                owner,
+                current: proofCurrent,
+                verifyAccount: () =>
+                  verifySupplierConnectorAccount(profileId, manifest, proofCurrent)
+              })
+            : undefined
+        if (!validationCurrent()) {
+          return undefined
+        }
+        const proof =
+          fresh ?? (await verifySupplierConnectorLiveRead(profileId, manifest, validationCurrent))
+        if (discovery?.origin === manifest.origin) {
+          const issues = connectorObservedCapabilityIssues(
+            manifest,
+            discovery.readCapabilityRequirements(),
+            proof
+          )
+          if (issues.length) {
+            throw new ConnectorObservedManifestOmissions(issues)
+          }
+        }
+        return validationCurrent() ? proof : undefined
       } catch (error) {
-        if (!current()) {
+        if (!validationCurrent()) {
           return undefined
         }
         if (error instanceof SupplierLoginRequired) {

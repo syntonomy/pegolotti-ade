@@ -9,6 +9,10 @@ import {
 } from './connector-native-candidate'
 import { mkdirSync } from 'node:fs'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import {
+  pegolottiConnectorRecipeDiagnosticSchema,
+  type PegolottiConnectorRecipeDiagnostic
+} from '../../shared/pegolotti-connector-recipe-diagnostic'
 import type {
   PegolottiConnectorReceipt,
   PegolottiConnectorRejection
@@ -37,7 +41,7 @@ import {
   connectorDeliveriesTable as deliveriesTable,
   connectorRegistryPath,
   connectorSchedulePausesTable,
-  ensureConnectorRecipeProofColumn,
+  ensureConnectorReceiptColumns,
   withRegistryTable
 } from './connector-activation-schema'
 import type { SupplierDocumentOperation } from './supplier-adapter'
@@ -189,7 +193,8 @@ export class PegolottiConnectorActivationStore {
   complete(
     candidate: ConnectorCandidate,
     result: ConnectorDeliveryManifest | PegolottiConnectorRejection,
-    proof?: ConnectorActivationProof
+    proof?: ConnectorActivationProof,
+    diagnostic?: PegolottiConnectorRecipeDiagnostic
   ): PegolottiConnectorReceipt {
     mkdirSync(this.profileDirectory, { recursive: true, mode: 0o700 })
     return withPegolottiRequestDatabase(this.path, { timeout: 1000 }, (db) => {
@@ -227,10 +232,14 @@ export class PegolottiConnectorActivationStore {
           db.prepare(`UPDATE pegolottiConnectorDeliveries SET status = 'archived'
           WHERE dispatchId = ? AND status = 'activated'`).run(candidate.replacesDispatchId)
         }
-        ensureConnectorRecipeProofColumn(db)
+        ensureConnectorReceiptColumns(db)
+        const failure =
+          reason && diagnostic
+            ? pegolottiConnectorRecipeDiagnosticSchema.parse(diagnostic)
+            : undefined
         db.prepare(`INSERT INTO pegolottiConnectorDeliveries
-        (dispatchId, taskId, commitHash, status, reason, origin, manifest, recipeProof)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        (dispatchId, taskId, commitHash, status, reason, origin, manifest, recipeProof, diagnostic)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
           candidate.dispatchId,
           candidate.taskId,
           candidate.commit,
@@ -238,7 +247,8 @@ export class PegolottiConnectorActivationStore {
           reason,
           reason ? null : manifest!.origin,
           reason ? null : JSON.stringify(manifest),
-          reason || !proof ? null : JSON.stringify(proof)
+          reason || !proof ? null : JSON.stringify(proof),
+          failure ? JSON.stringify(failure) : null
         )
         if (!reason && candidate.replacesDispatchId) {
           recordConnectorDocumentRecoveries(
@@ -250,7 +260,7 @@ export class PegolottiConnectorActivationStore {
         }
         db.exec('COMMIT')
         return reason
-          ? { status: 'rejected', reason }
+          ? { status: 'rejected', reason, ...(failure && { diagnostic: failure }) }
           : activatedReceipt(manifest!, candidate.commit, proof)
       } finally {
         if (db.isTransaction) {

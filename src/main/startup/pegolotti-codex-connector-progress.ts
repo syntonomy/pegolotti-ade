@@ -33,6 +33,18 @@ export async function readConnectorImportProgress(
 ) {
   const receipt = await readPegolottiConnectorActivation(taskId)
   const activated = receipt?.status === 'activated' ? receipt : undefined
+  const activationStatus = receipt
+    ? {
+        status: receipt.status,
+        ...('reason' in receipt && { reason: receipt.reason }),
+        ...(receipt.status === 'rejected' &&
+          receipt.diagnostic && { diagnostic: receipt.diagnostic })
+      }
+    : { status: 'pending' }
+  const awaitingImport =
+    receipt && ['rejected', 'failed', 'blocked'].includes(receipt.status)
+      ? { status: 'blocked', ...('reason' in receipt && { code: receipt.reason }) }
+      : { status: 'waiting-activation' }
   const prior = !activated && scope.query !== undefined ? scope.repair : undefined
   if (scope.reason && (!activated || !scope.query || !reporting?.current())) {
     return unavailable()
@@ -41,15 +53,8 @@ export async function readConnectorImportProgress(
     return {
       success: true,
       text: JSON.stringify({
-        activation: receipt
-          ? { status: receipt.status, ...('reason' in receipt && { reason: receipt.reason }) }
-          : { status: 'pending' },
-        import: {
-          status:
-            receipt && ['rejected', 'failed', 'blocked'].includes(receipt.status)
-              ? 'blocked'
-              : 'waiting-activation'
-        },
+        activation: activationStatus,
+        import: awaitingImport,
         ...((!receipt || receipt.status === 'validating' || receipt.status === 'waiting') && {
           nextCheckAfterMs: 30_000
         })
@@ -100,9 +105,7 @@ export async function readConnectorImportProgress(
       records.view === 'suppliers'
         ? records.overview.find((entry) => entry.supplierId === supplierId)
         : undefined
-    const progress = activated
-      ? connectorInitialImportProgress(state, supplier)
-      : { status: 'waiting-activation' }
+    const progress = activated ? connectorInitialImportProgress(state, supplier) : awaitingImport
     if (!(await matchesSource()) || getPegolottiServiceForProfile(profileId) !== service) {
       return unavailable()
     }
@@ -159,9 +162,7 @@ export async function readConnectorImportProgress(
     return {
       success: true,
       text: JSON.stringify({
-        activation: activated
-          ? { status: activated.status, supplierId }
-          : { status: receipt?.status ?? 'pending' },
+        activation: activated ? { status: activated.status, supplierId } : activationStatus,
         import: progress,
         ...(progress.status === 'running' && { nextCheckAfterMs: 30_000 }),
         catalogue: state,

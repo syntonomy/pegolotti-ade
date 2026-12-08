@@ -103,18 +103,9 @@ export async function verifySupplierConnectorLiveRead(
       deadline,
       () =>
         withPegolottiDatabaseAuthority(assertCurrent, async () => {
-          const accountKey = await progress.read('account', async () => {
-            if (!adapter.verifyAccount) {
-              throw new SupplierPortalContractError(
-                'La lecture du compte et du catalogue est indisponible.'
-              )
-            }
-            const account = await adapter.verifyAccount()
-            if (!account) {
-              throw new SupplierPortalContractError('Le compte fournisseur n’a pas été vérifié.')
-            }
-            return account
-          })
+          const accountKey = await progress.read('account', () =>
+            readVerifiedSupplierAccount(adapter)
+          )
           assertCurrent()
           const catalogue = await progress.read('catalogue', () =>
             readConnectorLiveCatalogue(
@@ -177,6 +168,17 @@ export async function verifySupplierConnectorLiveRead(
   } finally {
     session.close()
   }
+}
+
+export async function readVerifiedSupplierAccount(adapter: SupplierAdapter): Promise<string> {
+  if (!adapter.verifyAccount) {
+    throw new SupplierPortalContractError('La lecture du compte et du catalogue est indisponible.')
+  }
+  const account = await adapter.verifyAccount()
+  if (!account) {
+    throw new SupplierPortalContractError('Le compte fournisseur n’a pas été vérifié.')
+  }
+  return account
 }
 
 export async function openPegolottiSupplierConnectors(profileId: string, directory: string) {

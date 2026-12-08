@@ -9,6 +9,12 @@ import {
 } from '../../shared/pegolotti-supplier-order-requirements'
 import { attribute, elements } from './supplier-html'
 
+export class ConnectorObservedManifestOmissions extends Error {
+  constructor(readonly issues: ConnectorManifestIssue[]) {
+    super('Des capacités observées ne sont pas couvertes par le connecteur.')
+  }
+}
+
 export type ConnectorObservedCapability =
   | 'photos'
   | 'minQuantity'

@@ -4,6 +4,7 @@ import type { PegolottiSupplier } from '../../shared/pegolotti'
 import type { ConnectorWorkflowSummary } from '../../shared/pegolotti-connector-workflow'
 import { readConnectorWorkflowSummary } from '../pegolotti/connector-workflow-plan'
 import type { PegolottiConnectorActivationStore } from '../pegolotti/database-worker/connector-storage-client'
+import { rejectConnectorWorkflowActivation } from '../pegolotti/connector-workflow-invalidation'
 
 export function connectorInitialImportProgress(
   catalogue: PegolottiCatalogueState,
@@ -34,7 +35,7 @@ export async function readConnectorWorkflowOverview(input: {
   taskId: string
   origin: string
   dispatchId: string | null
-  store: PegolottiConnectorActivationStore
+  store: Pick<PegolottiConnectorActivationStore, 'readWorkflow'>
   receipt: PegolottiConnectorReceipt | null
   current: () => void
   readImport: (
@@ -47,6 +48,10 @@ export async function readConnectorWorkflowOverview(input: {
     return null
   }
   const summary = readConnectorWorkflowSummary(record)
+  if (input.receipt?.status === 'rejected') {
+    rejectConnectorWorkflowActivation(summary, input.receipt)
+    return summary
+  }
   if (input.receipt?.status !== 'activated') {
     return summary
   }

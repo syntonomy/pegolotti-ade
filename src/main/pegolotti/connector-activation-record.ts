@@ -19,6 +19,7 @@ import {
 } from './connector-delivery-manifest'
 import { easyCmdActivationKey, easyCmdActivationVersion } from './connector-easycmd-activation'
 import type { SupplierDocumentOperation } from './supplier-adapter'
+import { pegolottiConnectorRecipeDiagnosticSchema } from '../../shared/pegolotti-connector-recipe-diagnostic'
 
 type ConnectorDocumentRecovery = { runId: string; operation: SupplierDocumentOperation }
 export type ConnectorActivationProof = PegolottiConnectorRecipeProof | PegolottiEasyCmdPortalProof
@@ -241,5 +242,17 @@ export function readConnectorReceipt(row: SqliteRow | undefined): PegolottiConne
       : null
   }
   const reason = rejectionReasons.find((entry) => entry === row.reason)
-  return row.status === 'rejected' && reason ? { status: 'rejected', reason } : null
+  if (row.status !== 'rejected' || !reason) {
+    return null
+  }
+  let diagnostic
+  try {
+    const parsed = pegolottiConnectorRecipeDiagnosticSchema.safeParse(
+      JSON.parse(String(row.diagnostic))
+    )
+    diagnostic = parsed.success ? parsed.data : undefined
+  } catch {
+    /* Older receipts have no native diagnostic. */
+  }
+  return { status: 'rejected', reason, ...(diagnostic && { diagnostic }) }
 }

@@ -25,6 +25,7 @@ import type {
 } from './connector-workflow-recovery-contract'
 import { refreshConnectorRecoveryOwner } from './connector-workflow-recovery-handoff'
 import { recordConnectorRecoveryWorking } from './connector-workflow-recovery-status'
+import { rejectConnectorWorkflowActivation } from './connector-workflow-invalidation'
 
 export async function recoverConnectorWorkflowTask(
   ports: ConnectorWorkflowRecoveryPorts & {
@@ -51,9 +52,8 @@ export async function recoverConnectorWorkflowTask(
       coordinator.connectorMode === 'native' &&
       task &&
       !isPegolottiConnectorRequestCancelled(task) &&
-      request &&
+      request?.origin === origin &&
       !request.repair?.diagnosis &&
-      request.origin === origin &&
       request.runId === coordinator.runId &&
       run &&
       currentRunCoordinatorOrcaSessionId(run) === coordinator.sessionId
@@ -90,8 +90,7 @@ export async function recoverConnectorWorkflowTask(
   if (receipt?.status === 'activated') {
     return 'unavailable'
   }
-  const task = db.getTask(taskId, coordinator.runId)!
-  const actions = connectorRequestActions(runtime, task, dispatch, receipt)
+  const actions = connectorRequestActions(runtime, db.getTask(taskId)!, dispatch, receipt)
   if (actions.activationPending) {
     return 'busy'
   }
@@ -107,7 +106,7 @@ export async function recoverConnectorWorkflowTask(
     assertWorker()
     return true
   }
-  const previous = await ports.store.readWorkflow(taskId, origin)
+  let record = await ports.store.readWorkflow(taskId, origin)
   assertWorker()
   if (worker.state === 'working') {
     if (
@@ -131,7 +130,6 @@ export async function recoverConnectorWorkflowTask(
     owner: worker.owner,
     current: workerCurrent
   }
-  let record = previous
   if (!record?.draft && worker.state === 'settled' && worker.legacyDraft) {
     const draft = await worker.legacyDraft()
     assertWorker()
@@ -161,6 +159,11 @@ export async function recoverConnectorWorkflowTask(
     record = await mutateConnectorWorkflow(context, () => {})
   }
   record ??= await mutateConnectorWorkflow(context, () => {})
+  if (receipt?.status === 'rejected' && rejectConnectorWorkflowActivation(record, receipt)) {
+    record = await mutateConnectorWorkflow(context, (value) => {
+      rejectConnectorWorkflowActivation(value, receipt)
+    })
+  }
   if (record.steps.every((step) => ['verified', 'unsupported'].includes(step.state))) {
     return 'unavailable'
   }
@@ -240,7 +243,7 @@ export async function recoverConnectorWorkflowTask(
   if (!(await unchangedWorker())) {
     return 'busy'
   }
-  const instructions = connectorRecoveryInstructions(record)
+  const instructions = connectorRecoveryInstructions(record, receipt)
   if (worker.state === 'idle') {
     await (ports.resume ?? updateConnectorWorkerDiscovery)(
       runtime,

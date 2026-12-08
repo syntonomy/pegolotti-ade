@@ -251,7 +251,12 @@ it('runs the fictional phase without a portal and preserves that proof after the
     expect(
       await validateConnectorAuthoring({ ...input, phase: 'portail', tests: undefined })
     ).toMatchObject({ success: true })
-    expect((await store.readWorkflow(taskId, origin))?.portal).toBeDefined()
+    expect(
+      (await store.readWorkflow(taskId, origin))?.fixture?.recipeProof?.liveRead
+    ).toMatchObject({
+      accountKey: 'fixture-account',
+      catalogueRead: { complete: true, pages: 2, products: 2 }
+    })
     const historical = store.readWorkflow(taskId, origin)!
     Object.assign(connectorWorkflowStep(historical, 'decouvrir', 'catalogue'), {
       state: 'ready',

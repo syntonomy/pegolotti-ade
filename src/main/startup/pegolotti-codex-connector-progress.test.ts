@@ -112,10 +112,37 @@ it('distinguishes rejected activation, an unfinished first import, and confirmed
     activation: { status: 'pending' },
     import: { status: 'waiting-activation' }
   })
-  fixture.activation = { status: 'rejected', reason: 'recipe-failed' }
+  fixture.activation = {
+    status: 'rejected',
+    reason: 'recipe-failed',
+    diagnostic: {
+      stage: 'catalogue',
+      code: 'live-read-budget-exceeded',
+      message: 'Budget exceeded.'
+    }
+  }
   expect(await read()).toMatchObject({
-    activation: { status: 'rejected', reason: 'recipe-failed' },
+    activation: {
+      status: 'rejected',
+      reason: 'recipe-failed',
+      diagnostic: { stage: 'catalogue', code: 'live-read-budget-exceeded' }
+    },
     import: { status: 'blocked' }
+  })
+  const rejectedLocal = await readConnectorImportProgress('restaurant', 'task_0123456789ab', {
+    origin: 'https://supplier.example.com',
+    dispatchId: 'ctx_222222222222',
+    query: 'fr11',
+    repair: { supplierId: 'connector-0123456789abcdef', replacesDispatchId: 'ctx_abcdef012345' }
+  })
+  expect(JSON.parse(rejectedLocal.text)).toMatchObject({
+    activation: {
+      status: 'rejected',
+      reason: 'recipe-failed',
+      diagnostic: { code: 'live-read-budget-exceeded' }
+    },
+    import: { status: 'blocked', code: 'recipe-failed' },
+    catalogueLocal: { source: 'local-before-repair' }
   })
   fixture.activation = {
     status: 'checks-required',

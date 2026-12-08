@@ -7,6 +7,7 @@ import { supplierFailureLog } from './supplier-failure-log'
 import { connectorLiveDiagnosticMessage } from './connector-live-diagnostic'
 import { isSupplierOrderConditionsNotRetrievedError } from './supplier-order-condition-failure'
 import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
+import { ConnectorObservedManifestOmissions } from './connector-observed-capabilities'
 import {
   ConnectorRecipeRequestFailure,
   connectorRecipeProgramRequest,
@@ -135,14 +136,16 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
   const live = fallback === 'portal' || liveRead !== undefined
   const assertion = !live && failure instanceof AssertionError
   const conditions = isSupplierOrderConditionsNotRetrievedError(failure) ? failure : undefined
+  const omissions = failure instanceof ConnectorObservedManifestOmissions ? failure : undefined
   const request =
     failure instanceof ConnectorRecipeRequestFailure
       ? failure.request
       : connectorRecipeProgramRequest(failure)
   return {
     stage,
-    code:
-      failure instanceof ConnectorLiveReadBudgetExceeded
+    code: omissions
+      ? 'observed-capability-omitted'
+      : failure instanceof ConnectorLiveReadBudgetExceeded
         ? failure.code
         : conditions
           ? conditions.code
@@ -151,16 +154,18 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
             : failure instanceof ConnectorRecipeRequestFailure
               ? failure.code
               : supplierFailureLog(failure).code,
-    message: conditions
-      ? conditions.hint
-      : live
-        ? connectorLiveDiagnosticMessage(failure)
-        : assertion
-          ? 'Les champs du résultat ne correspondent pas aux valeurs fictives attendues.'
-          : supplierObservationText(
-              failure instanceof Error ? failure.message : 'La recette du connecteur a échoué.',
-              600
-            ),
+    message: omissions
+      ? 'Des capacités observées ne sont pas couvertes par le connecteur.'
+      : conditions
+        ? conditions.hint
+        : live
+          ? connectorLiveDiagnosticMessage(failure)
+          : assertion
+            ? 'Les champs du résultat ne correspondent pas aux valeurs fictives attendues.'
+            : supplierObservationText(
+                failure instanceof Error ? failure.message : 'La recette du connecteur a échoué.',
+                600
+              ),
     ...(assertion && {
       operator: failure.operator,
       expected: fixtureValue(failure.expected),
@@ -172,6 +177,15 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
       elapsedMs: liveRead.elapsedMs,
       substep: liveRead.substep
     }),
-    ...(conditions && { requirements: conditions.requirements })
+    ...(conditions && { requirements: conditions.requirements }),
+    ...(omissions && {
+      issues: omissions.issues.slice(0, 64).map((issue) => ({
+        path: issue.path
+          .slice(0, 24)
+          .map((part) => (typeof part === 'string' ? supplierObservationText(part, 160) : part)),
+        code: supplierObservationText(issue.code, 96),
+        message: supplierObservationText(issue.message, 600)
+      }))
+    })
   }
 }

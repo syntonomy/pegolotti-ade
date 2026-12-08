@@ -1,4 +1,5 @@
 import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
+import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
 import { connectorWorkflowDigest } from './connector-workflow-plan'
 
 export type ConnectorRecoveryFailure = { code: string; phase: string }
@@ -122,11 +123,17 @@ export function reserveConnectorRecovery(
   }
 }
 
-export function connectorRecoveryInstructions(record: ConnectorWorkflowRecord): string {
+export function connectorRecoveryInstructions(
+  record: ConnectorWorkflowRecord,
+  receipt?: PegolottiConnectorReceipt | null
+): string {
   const { phase, code } = connectorRecoveryFailure(record)
   return [
     'Reprise automatique du workflow de création existant, sans nouveau fournisseur ni nouvelle sélection publique.',
     `Destination déjà fixée : ${record.origin}. Étape à reprendre : ${phase}. Diagnostic natif : ${code}.`,
+    ...(receipt?.status === 'rejected' && receipt.diagnostic
+      ? [`Diagnostic natif de l’activation rejetée : ${JSON.stringify(receipt.diagnostic)}`]
+      : []),
     ...(record.draft?.diagnostic
       ? [
           `Dernier diagnostic natif de panier conservé pour ce brouillon : ${JSON.stringify(record.draft.diagnostic)}. Ce diagnostic ne prouve pas une nouvelle lecture ni un test réussi.`

@@ -1,5 +1,44 @@
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
 import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
+import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
+
+export function rejectConnectorWorkflowActivation(
+  record: Pick<ConnectorWorkflowRecord, 'steps'>,
+  receipt: Extract<PegolottiConnectorReceipt, { status: 'rejected' }>
+): boolean {
+  const activation = record.steps.find((step) => step.phase === 'activer')
+  const imported = record.steps.find((step) => step.phase === 'importer')
+  const code = receipt.diagnostic?.code ?? receipt.reason
+  if (
+    (!activation ||
+      (activation.state === 'needs-fix' &&
+        activation.diagnosticCode === code &&
+        !activation.proofKind &&
+        !activation.blockedBy.length)) &&
+    (!imported ||
+      (imported.state === 'locked' &&
+        imported.blockedBy.length === 1 &&
+        imported.blockedBy[0] === 'activer' &&
+        !imported.proofKind &&
+        !imported.diagnosticCode))
+  ) {
+    return false
+  }
+  if (activation) {
+    Object.assign(activation, {
+      state: 'needs-fix',
+      blockedBy: [],
+      diagnosticCode: code
+    })
+    delete activation.proofKind
+  }
+  if (imported) {
+    Object.assign(imported, { state: 'locked', blockedBy: ['activer'] })
+    delete imported.proofKind
+    delete imported.diagnosticCode
+  }
+  return true
+}
 
 const dependants: Partial<Record<ConnectorProgramRole, ConnectorProgramRole[]>> = {
   catalogue: ['offer', 'cartChange'],

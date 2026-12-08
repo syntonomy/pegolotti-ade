@@ -278,7 +278,7 @@ export async function runConnectorAuthoringValidation(input: ConnectorAuthoringI
     return {
       success: true as const,
       manifest,
-      recipeProof: recipe,
+      recipeProof: { ...recipe, liveRead: live },
       accountFingerprint: connectorWorkflowDigest(live.accountKey),
       report: connectorWorkflowValidationReport({
         manifest,

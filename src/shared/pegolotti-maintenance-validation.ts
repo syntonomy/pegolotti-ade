@@ -4,6 +4,7 @@ import type {
   PegolottiEasyCmdPortalProof
 } from './pegolotti-connector-recipe-proof'
 import type { PegolottiVerifiedSignedInstall } from './pegolotti-signed-install-chat'
+import type { PegolottiConnectorRecipeDiagnostic } from './pegolotti-connector-recipe-diagnostic'
 
 export type PegolottiCandidatePreflight =
   | { status: 'waiting'; reason: 'worker-pending' | 'inspection-busy' }
@@ -45,7 +46,11 @@ export type PegolottiConnectorReceipt =
       recipeProof?: PegolottiConnectorRecipeProof
       portalProof?: PegolottiEasyCmdPortalProof
     }
-  | { status: 'rejected'; reason: PegolottiConnectorRejection }
+  | {
+      status: 'rejected'
+      reason: PegolottiConnectorRejection
+      diagnostic?: PegolottiConnectorRecipeDiagnostic
+    }
 
 export type PegolottiConnectorActivationStatus =
   | PegolottiCandidatePreflight

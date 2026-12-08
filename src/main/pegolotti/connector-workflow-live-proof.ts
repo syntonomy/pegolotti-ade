@@ -1,0 +1,68 @@
+import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import {
+  pegolottiConnectorRecipeProofSchema,
+  type PegolottiConnectorLiveReadProof,
+  type PegolottiConnectorRecipeProof
+} from '../../shared/pegolotti-connector-recipe-proof'
+import type {
+  ConnectorWorkflowOwner,
+  ConnectorWorkflowRecord
+} from '../../shared/pegolotti-connector-workflow'
+import { connectorWorkflowDigest } from './connector-workflow-plan'
+import { SupplierLoginRequired } from './supplier-adapter'
+
+export async function freshConnectorWorkflowLiveProof(input: {
+  manifest: PegolottiConnectorManifest
+  recipe: PegolottiConnectorRecipeProof
+  workflow: ConnectorWorkflowRecord | null
+  taskId: string
+  owner: ConnectorWorkflowOwner
+  current: () => boolean
+  verifyAccount: () => Promise<string | null>
+  now?: () => number
+}): Promise<PegolottiConnectorLiveReadProof | undefined> {
+  const { manifest, workflow, recipe, current } = input
+  const portal = workflow?.portal
+  const fixture = workflow?.fixture
+  const live = fixture?.recipeProof?.liveRead
+  const now = input.now ?? Date.now
+  const recent = () => portal && now() >= portal.verifiedAt && now() - portal.verifiedAt < 300_000
+  if (
+    !current() ||
+    !workflow ||
+    !portal ||
+    !fixture?.recipeProof ||
+    !live?.catalogueRead?.complete ||
+    live.catalogueRead.products === 0 ||
+    live.catalogueRead.pricedProducts !== live.catalogueRead.products ||
+    workflow.taskId !== input.taskId ||
+    workflow.origin !== manifest.origin ||
+    connectorWorkflowDigest(workflow.owner) !== connectorWorkflowDigest(input.owner) ||
+    connectorWorkflowDigest(portal.owner) !== connectorWorkflowDigest(workflow.owner) ||
+    fixture.manifestDigest !== connectorWorkflowDigest(manifest) ||
+    portal.manifestDigest !== fixture.manifestDigest ||
+    portal.accountFingerprint !== connectorWorkflowDigest(live.accountKey) ||
+    (manifest.routes.cart && (!portal.cartRestored || !live.cartRead)) ||
+    !['decouvrir', 'construire', 'recette-fictive', 'recette-portail'].every((phase) =>
+      workflow.steps.some((step) => step.phase === phase && step.state === 'verified')
+    ) ||
+    !recent()
+  ) {
+    return undefined
+  }
+  const { liveRead: _live, ...prior } = fixture.recipeProof
+  if (
+    JSON.stringify(pegolottiConnectorRecipeProofSchema.parse(prior)) !==
+    JSON.stringify(pegolottiConnectorRecipeProofSchema.parse(recipe))
+  ) {
+    return undefined
+  }
+  const account = await input.verifyAccount()
+  if (!current() || !recent()) {
+    return undefined
+  }
+  if (!account || connectorWorkflowDigest(account) !== portal.accountFingerprint) {
+    throw new SupplierLoginRequired('Le compte fournisseur a changé depuis la recette réelle.')
+  }
+  return live
+}

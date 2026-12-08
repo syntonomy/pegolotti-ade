@@ -5,6 +5,7 @@ import {
   withoutPegolottiDatabaseAuthority
 } from './database-worker/pegolotti-database-authority'
 import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-connector-recipe-proof'
+import type { PegolottiConnectorRecipeDiagnostic } from '../../shared/pegolotti-connector-recipe-diagnostic'
 import type {
   PegolottiConnectorActivationStatus,
   PegolottiConnectorReceipt
@@ -91,13 +92,7 @@ export function followPegolottiConnectorActivations({
         : []
     }
     const current = coordinator()
-    return current instanceof Promise
-      ? []
-      : Array.isArray(current)
-        ? current
-        : current
-          ? [current]
-          : []
+    return current instanceof Promise ? [] : current ? [current].flat() : []
   }
 
   const forRun = (runId: string, ownMutation = false) =>
@@ -166,22 +161,23 @@ export function followPegolottiConnectorActivations({
         validator,
         isCurrent
       })
-      if (!source) {
+      if (!source || !isCurrent()) {
         return
       }
       const { blob, contentVersion } = source
-      if (!isCurrent()) {
-        return
-      }
       let result = await inspectConnectorCandidateManifest(blob, request, store)
       let recipeProof: PegolottiConnectorRecipeProof | undefined
+      let diagnostic: PegolottiConnectorRecipeDiagnostic | undefined
       if (typeof result !== 'string') {
         const verdict = await verifyConnectorCandidateRecipe(
           result,
           request.taskId,
           () => isCurrent(),
           request.repair ? async () => true : verifyPrestaShopDocuments,
-          verifyLiveRead
+          verifyLiveRead,
+          (failure) => {
+            diagnostic = failure
+          }
         )
         if (verdict === undefined) {
           return
@@ -214,7 +210,8 @@ export function followPegolottiConnectorActivations({
               })
             },
             result,
-            recipeProof
+            recipeProof,
+            diagnostic
           )
       )
       settled.add(dispatchId)

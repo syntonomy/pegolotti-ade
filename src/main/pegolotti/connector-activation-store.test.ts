@@ -13,11 +13,48 @@ import {
 import { easyCmdActivationVersion } from './connector-easycmd-activation'
 import { readConnectorLifecycle, restoreActiveConnector } from './connector-lifecycle'
 import { connectorRepairTaskId, readConnectorRepairHeader } from './connector-repair-task'
+import Database from '../sqlite/sync-database'
 
 vi.mock('../google/google-pdf-text-client', async (importOriginal) => ({
   ...(await importOriginal<typeof PdfTextClient>()),
   pdfTextViaWorker: (await import('../google/google-pdf-text')).pdfText
 }))
+
+it('adds durable activation diagnostics to an existing registry without changing legacy receipts', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-activation-diagnostic-'))
+  try {
+    const database = new Database(join(root, 'connector-activation.sqlite3'))
+    database.exec(`CREATE TABLE pegolottiConnectorDeliveries (
+      dispatchId TEXT PRIMARY KEY, taskId TEXT NOT NULL, commitHash TEXT NOT NULL,
+      status TEXT NOT NULL, reason TEXT, origin TEXT, manifest TEXT, recipeProof TEXT
+    ); INSERT INTO pegolottiConnectorDeliveries VALUES
+      ('ctx_111111111111', 'task_111111111111', 'old', 'rejected', 'manifest-invalid', NULL, NULL, NULL)`)
+    database.close()
+    const store = new PegolottiConnectorActivationStore(root)
+    store.complete(
+      { taskId: 'task_222222222222', dispatchId: 'ctx_222222222222', commit: 'new' },
+      'recipe-failed',
+      undefined,
+      {
+        stage: 'catalogue',
+        code: 'live-read-budget-exceeded',
+        message: 'Budget exceeded.'
+      }
+    )
+    const reread = new PegolottiConnectorActivationStore(root)
+    expect(reread.read('ctx_111111111111')).toEqual({
+      status: 'rejected',
+      reason: 'manifest-invalid'
+    })
+    expect(reread.read('ctx_222222222222')).toMatchObject({
+      status: 'rejected',
+      reason: 'recipe-failed',
+      diagnostic: { stage: 'catalogue', code: 'live-read-budget-exceeded' }
+    })
+  } finally {
+    rmSync(root, { force: true, recursive: true })
+  }
+})
 
 it('stores a verified native binding on the existing task and reloads it for that profile', () => {
   const tempRoot = realpathSync(tmpdir())
