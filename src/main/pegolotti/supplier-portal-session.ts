@@ -12,7 +12,6 @@ import {
 import { session, type BrowserWindow, type Session, type WebContents } from 'electron'
 import { createHash } from 'node:crypto'
 import {
-  requestSupplierPortal,
   supplierPortalForm,
   supplierPortalJson,
   type SupplierPortalPost
@@ -39,6 +38,7 @@ import { readSupplierPortalRenderedMarkup } from './supplier-portal-rendered-mar
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
+import { SupplierPortalSessionAccess } from './supplier-portal-session-access'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 
 export { sameSupplierOrigin } from './supplier-portal-origin'
@@ -55,6 +55,7 @@ export class SupplierPortalSession {
   private readonly checkoutRequests = new Map<number, ReadonlySet<string>>()
   private readonly loginDestination: SupplierLoginDestinationController
   private rendered: SupplierPortalRenderedObserver | undefined
+  private readonly access: SupplierPortalSessionAccess
 
   constructor(
     private readonly profileId: string,
@@ -62,9 +63,8 @@ export class SupplierPortalSession {
     private readonly options?: SupplierPortalSessionOptions
   ) {
     const profileKey = createHash('sha256').update(profileId).digest('hex')
-    this.portal = session.fromPartition(`persist:pegolotti-${policy.partition}-${profileKey}`, {
-      cache: false
-    })
+    const partition = `persist:pegolotti-${policy.partition}-${profileKey}`
+    this.portal = session.fromPartition(partition, { cache: false })
     this.loginDestination = new SupplierLoginDestinationController(
       profileId,
       policy,
@@ -75,6 +75,14 @@ export class SupplierPortalSession {
       policy,
       this.lifetime.signal,
       this.loginDestination
+    )
+    this.access = new SupplierPortalSessionAccess(
+      profileId,
+      partition,
+      policy,
+      this.portal,
+      this.extension,
+      this.lifetime.signal
     )
     if (!options?.passive || !supplierPortalBrowserConfigured(this.portal)) {
       this.restoreBrowserPolicy()
@@ -110,11 +118,13 @@ export class SupplierPortalSession {
     )
   }
 
-  openCheckout(target: SupplierCheckoutTarget, assertCurrent: () => void) {
+  async openCheckout(target: SupplierCheckoutTarget, assertCurrent: () => void) {
     const external = this.extension.provider
     if (external) {
       return this.extension.openCheckout(external, target, assertCurrent)
     }
+    await this.access.restoreNativeSession()
+    assertCurrent()
     return openSupplierCheckoutWindow(target, {
       name: this.policy.name,
       mayNavigate: (value) => this.mayNavigate(value),
@@ -152,6 +162,7 @@ export class SupplierPortalSession {
     if (external) {
       return this.extension.openLogin(external, onReturn, externalObserver)
     }
+    await this.access.restoreNativeSession()
     this.extension.close()
     return this.loginDestination.open({
       current: () => this.login,
@@ -203,6 +214,7 @@ export class SupplierPortalSession {
 
   async withPage<T>(url: string, work: (contents: WebContents) => Promise<T>): Promise<T> {
     this.extension.requireNativePage()
+    await this.access.restoreNativeSession()
     return withSupplierPortalPage(url, work, {
       name: this.policy.name,
       mayNavigate: (value) => this.mayNavigate(value),
@@ -219,6 +231,7 @@ export class SupplierPortalSession {
     beforeOpen?: (contents: WebContents) => Promise<() => void>
   ): Promise<{ contents: WebContents; close: () => void }> {
     this.extension.requireNativePage()
+    await this.access.restoreNativeSession()
     return openSupplierReadOnlyPage(
       {
         portal: this.portal,
@@ -284,25 +297,12 @@ export class SupplierPortalSession {
     post?: SupplierPortalPost,
     accept?: string
   ): Promise<Response> {
-    const external = this.extension.provider
     this.requests += 1
-    const operation = external
-      ? this.extension.request(external, initial, post, accept)
-      : requestSupplierPortal(
-          {
-            session: this.portal,
-            name: this.policy.name,
-            readUrl: (url) => this.policy.readUrl(url),
-            loginRedirectUrl: this.policy.loginRedirectUrl,
-            lifetime: this.lifetime.signal
-          },
-          initial,
-          post,
-          accept
-        )
-    return operation.finally(() => {
+    try {
+      return await this.access.request(initial, post, accept)
+    } finally {
       this.requests -= 1
-    })
+    }
   }
 
   close(): void {

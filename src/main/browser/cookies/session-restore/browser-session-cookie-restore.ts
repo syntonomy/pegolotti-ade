@@ -25,6 +25,7 @@ import {
   removeSessionCookieSnapshot,
   routeSnapshotPath,
   snapshotPath,
+  supplierSnapshotPath,
   writeSessionCookieSnapshot
 } from './browser-session-cookie-snapshot-file'
 import { cancelPendingSave, type SessionCookieTracker } from './browser-session-cookie-tracker'
@@ -41,7 +42,7 @@ const SAVE_PRIORITY = 1
 let quitting = false
 // Why keyed by file path: the same browser profile id ('default') exists in every Orca profile.
 const trackers = new Map<string, SessionCookieTracker>()
-const routeRestores = new Map<string, Promise<void>>()
+const partitionRestores = new Map<string, Promise<void>>()
 
 type SnapshotTarget = { label: string; filePath: string; partition: string }
 
@@ -63,15 +64,33 @@ export async function restoreBrowserSessionCookies(
  * go back before its first page loads. Once per launch: later pages share the live jar.
  */
 export async function restoreBrowserRoutePartitionSessionCookies(partition: string): Promise<void> {
-  const filePath = routeSnapshotPath(partition)
-  let restore = routeRestores.get(filePath)
+  return restorePartitionSessionCookies('route partition', routeSnapshotPath(partition), partition)
+}
+
+export async function restoreSupplierPortalSessionCookies(
+  profileId: string,
+  partition: string,
+  directory: string
+): Promise<void> {
+  return restorePartitionSessionCookies(
+    'supplier partition',
+    supplierSnapshotPath(profileId, partition, directory),
+    partition
+  )
+}
+
+function restorePartitionSessionCookies(
+  label: string,
+  filePath: string,
+  partition: string
+): Promise<void> {
+  let restore = partitionRestores.get(filePath)
   if (!restore) {
     // Never rejects: a jar that can't be restored still opens, signed out.
-    restore = restoreSnapshotTargets([{ label: 'route partition', filePath, partition }]).catch(
-      (error: unknown) =>
-        console.warn('[browser-session-cookies] Route partition restore failed:', error)
+    restore = restoreSnapshotTargets([{ label, filePath, partition }]).catch((error: unknown) =>
+      console.warn('[browser-session-cookies] Restore failed for', label, error)
     )
-    routeRestores.set(filePath, restore)
+    partitionRestores.set(filePath, restore)
   }
   return restore
 }
@@ -89,11 +108,11 @@ export async function forgetBrowserRoutePartitionSessionCookies(partition: strin
   } finally {
     // One that read it already (or ran past its page's timeout) finishes before the jar is cleared,
     // and the next restore tracks the jar again even when the file could not go.
-    const restore = routeRestores.get(filePath)
+    const restore = partitionRestores.get(filePath)
     await restore
     // Only after it settles, so an overlapping retirement waits for the same restore.
-    if (routeRestores.get(filePath) === restore) {
-      routeRestores.delete(filePath)
+    if (partitionRestores.get(filePath) === restore) {
+      partitionRestores.delete(filePath)
     }
   }
 }

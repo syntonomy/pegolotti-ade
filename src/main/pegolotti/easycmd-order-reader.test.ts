@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { readEasyCmdOrders } from './easycmd-order-reader'
+import { SupplierPortalContractError } from './supplier-failure-log'
 
 const origin = 'https://supplier.example'
 
@@ -10,6 +11,76 @@ const pendingPage = (orders: string, pagination: string) => `
   </table>
   ${pagination}
 `
+
+const emptyPendingPage = `<title>Commandes en attente - Grossiste de recette</title>
+  <div class="container body-content">
+    <h2>Commandes en attente</h2><h4>Aucune commandes en attentes</h4>
+    <div class="modal"><h4>Modal title</h4><form></form></div>
+  </div>`
+
+function orderPageResponse(path: string, html: string) {
+  const response = new Response(html, { headers: { 'content-type': 'text/html' } })
+  Object.defineProperty(response, 'url', { value: `${origin}${path}` })
+  return response
+}
+
+it('imports ten validated orders with their lines after the official empty pending list', async () => {
+  const ids = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110]
+  const pages: Record<string, string> = {
+    '/Home/CommandesEnAttente': emptyPendingPage,
+    '/Home/CommandesValide': `<table class="table-striped">
+      <tr><th>Date de validation</th><th>Commande</th><th></th></tr>
+      ${ids.map((id) => `<tr><td>08/12/2026</td><td>CM000${id}</td><td><a class="detail" data-url="/Home/_DetailCommande?idCommande=${id}">Détails</a></td></tr>`).join('')}
+    </table>`
+  }
+  for (const id of ids) {
+    pages[`/Home/_DetailCommande?idCommande=${id}`] = `<table>
+      <tr><th>Article</th><th>Quantité</th><th>P.U. HT €</th><th>Total HT €</th></tr>
+      <tr><td>Pain</td><td>2</td><td>4,20</td><td>8,40</td></tr></table>`
+  }
+  const result = await readEasyCmdOrders(origin, async (path) => {
+    const html = pages[path]
+    if (html === undefined) {
+      throw new Error(`Route inattendue: ${path}`)
+    }
+    return orderPageResponse(path, html)
+  })
+
+  expect(result.orders.filter(({ status }) => status === 'En attente')).toEqual([])
+  expect(
+    result.orders.map(({ reference, status, detailsStatus, lines }) => [
+      reference,
+      status,
+      detailsStatus,
+      lines.map(({ name, quantity, totalCents }) => [name, quantity, totalCents])
+    ])
+  ).toEqual([
+    ['CM000101', 'Validée', 'available', [['Pain', 2, 840]]],
+    ['CM000102', 'Validée', 'available', [['Pain', 2, 840]]],
+    ['CM000103', 'Validée', 'available', [['Pain', 2, 840]]],
+    ['CM000104', 'Validée', 'available', [['Pain', 2, 840]]],
+    ['CM000105', 'Validée', 'available', [['Pain', 2, 840]]],
+    ['CM000106', 'Validée', 'available', [['Pain', 2, 840]]],
+    ['CM000107', 'Validée', 'available', [['Pain', 2, 840]]],
+    ['CM000108', 'Validée', 'available', [['Pain', 2, 840]]],
+    ['CM000109', 'Validée', 'available', [['Pain', 2, 840]]],
+    ['CM000110', 'Validée', 'available', [['Pain', 2, 840]]]
+  ])
+  expect(result.notice).toBeUndefined()
+})
+
+it.each([
+  ['unknown empty page', '<h2>Commandes en attente</h2>'],
+  ['incomplete page', emptyPendingPage.replace('<h4>Aucune commandes en attentes</h4>', '')],
+  ['error page', emptyPendingPage.replace('Commandes en attente - Grossiste de recette', 'Erreur')],
+  ['login page', `${emptyPendingPage}<input type="password">`],
+  ['unrecognized table', `${emptyPendingPage}<table><tr><td>Inconnu</td></tr></table>`],
+  ['contradictory pagination', `${emptyPendingPage}<a href="?Page_no=2">2</a>`]
+])('rejects an %s instead of treating it as an empty pending list', async (_label, html) => {
+  await expect(
+    readEasyCmdOrders(origin, async (path) => orderPageResponse(path, html))
+  ).rejects.toBeInstanceOf(SupplierPortalContractError)
+})
 
 it('imports pending orders across linked pages and preserves the validated status of a shared order', async () => {
   const pages: Record<string, string> = {

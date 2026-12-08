@@ -94,6 +94,22 @@ function createPortalRequestClient(unavailable = false) {
 
 function createRequest() {
   const client = createPortalRequestClient()
+  const pending: Parameters<typeof client.emit>[] = []
+  const emit = client.emit.bind(client)
+  let sent = false
+  client.emit = (name, ...args) => {
+    if (!sent && (name === 'redirect' || name === 'response')) {
+      pending.push([name, ...args])
+      return true
+    }
+    return emit(name, ...args)
+  }
+  client.end = () => {
+    sent = true
+    for (const event of pending) {
+      emit(...event)
+    }
+  }
   request.mockReturnValue(client)
   return client
 }

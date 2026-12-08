@@ -55,25 +55,69 @@ function orderedDate(value: string): string | null {
   return Number.isFinite(date.valueOf()) && date.toISOString().startsWith(isoDate) ? isoDate : null
 }
 
+function isEmptyPendingOrderList(
+  document: ReturnType<typeof parseConnectorHtml>,
+  page: URL
+): boolean {
+  if (
+    page.search ||
+    elements(
+      document,
+      (node) => node.tagName === 'input' && attribute(node, 'type')?.toLowerCase() === 'password'
+    ).length > 0
+  ) {
+    return false
+  }
+  const [title, ...otherTitles] = elements(document, (node) => node.tagName === 'title')
+  const [content, ...otherContents] = elements(
+    document,
+    (node) =>
+      node.tagName === 'div' && hasClass(node, 'container') && hasClass(node, 'body-content')
+  )
+  if (
+    !title ||
+    otherTitles.length ||
+    !/^Commandes en attente(?: - .+)?$/u.test(textContent(title)) ||
+    !content ||
+    otherContents.length
+  ) {
+    return false
+  }
+  const [heading, message, ...otherHeadings] = content.children.filter(
+    (node): node is Element =>
+      node.type === 'element' && (node.tagName === 'h2' || node.tagName === 'h4')
+  )
+  return (
+    otherHeadings.length === 0 &&
+    heading?.tagName === 'h2' &&
+    textContent(heading) === 'Commandes en attente' &&
+    message?.tagName === 'h4' &&
+    textContent(message) === 'Aucune commandes en attentes' &&
+    !pendingNextPage(document, page, 1)
+  )
+}
+
 function readOrderTable(
   document: ReturnType<typeof parseConnectorHtml>,
   page: URL,
   kind: keyof typeof easyCmdOrderPaths
 ): OrderSummary[] {
   const dateHeader = kind === 'pending' ? 'Date' : 'Date de validation'
-  const tables = elements(
-    document,
-    (node) => node.tagName === 'table' && hasClass(node, 'table-striped')
-  )
-  const matches = tables.flatMap((table) => {
-    const [header, ...rows] = easyCmdTableRows(table)
-    const headers = header ? cells(header, 'th').map(textContent) : []
-    const dateColumn = headers.indexOf(dateHeader)
-    const referenceColumn = headers.indexOf('Commande')
-    return dateColumn === -1 || referenceColumn === -1
-      ? []
-      : [{ rows, dateColumn, referenceColumn }]
-  })
+  const tables = elements(document, (node) => node.tagName === 'table')
+  if (kind === 'pending' && tables.length === 0 && isEmptyPendingOrderList(document, page)) {
+    return []
+  }
+  const matches = tables
+    .filter((table) => hasClass(table, 'table-striped'))
+    .flatMap((table) => {
+      const [header, ...rows] = easyCmdTableRows(table)
+      const headers = header ? cells(header, 'th').map(textContent) : []
+      const dateColumn = headers.indexOf(dateHeader)
+      const referenceColumn = headers.indexOf('Commande')
+      return dateColumn === -1 || referenceColumn === -1
+        ? []
+        : [{ rows, dateColumn, referenceColumn }]
+    })
   const [table] = matches
   if (!table || matches.length !== 1) {
     throw new SupplierPortalContractError('La liste des commandes Easy CMD n’a pas été reconnue.')
