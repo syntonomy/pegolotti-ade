@@ -1,4 +1,4 @@
-import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
 import type { SupplierAdapter, SupplierCatalogueProduct } from './supplier-adapter'
@@ -18,7 +18,7 @@ import {
 
 export type VerifiedConnectorLiveCatalogue = Readonly<{
   profileId: string
-  manifest: PegolottiConnectorManifest
+  manifest: ConnectorDeliveryManifest
   accountKey: string
   products: readonly SupplierCatalogueProduct[]
   assertCurrent: () => void
@@ -65,7 +65,7 @@ function selectConnectorLiveCartProduct(
 }
 
 export async function readConnectorLiveCartProduct(
-  manifest: PegolottiConnectorManifest,
+  manifest: ConnectorDeliveryManifest,
   adapter: SupplierAdapter,
   accountKey: string,
   baseline: PegolottiSupplierCart,

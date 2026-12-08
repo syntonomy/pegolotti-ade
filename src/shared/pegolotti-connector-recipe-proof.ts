@@ -107,13 +107,42 @@ export const pegolottiConnectorRecipeProofSchema = z
 
 export type PegolottiConnectorRecipeProof = z.infer<typeof pegolottiConnectorRecipeProofSchema>
 
-export const pegolottiEasyCmdPortalProofSchema = z.strictObject({
-  source: z.literal('portal'),
-  protocol: z.literal('easycmd'),
-  accountKey: pegolottiConnectorLiveReadProofSchema.shape.accountKey.optional(),
-  session: z.literal('verified'),
-  catalogue: z.literal('sample-verified'),
-  orderEntry: z.literal('direct')
-})
+export const pegolottiEasyCmdPortalProofSchema = z
+  .strictObject({
+    source: z.literal('portal'),
+    protocol: z.literal('easycmd'),
+    accountKey: pegolottiConnectorLiveReadProofSchema.shape.accountKey.optional(),
+    session: z.literal('verified'),
+    catalogue: z.literal('sample-verified'),
+    orderEntry: z.enum(['direct', 'editable-draft']),
+    orderDraft: z
+      .strictObject({
+        source: z.literal('native-observation'),
+        form: z.literal('editable-with-separate-submit'),
+        routes: z.literal('verified'),
+        cart: z.strictObject({
+          operations: z.array(z.string().min(1).max(64)).min(1).max(32),
+          restored: z.literal(true)
+        })
+      })
+      .optional()
+  })
+  .superRefine((proof, context) => {
+    if (
+      (proof.orderEntry === 'editable-draft' &&
+        (!proof.accountKey ||
+          !proof.orderDraft ||
+          !['read', 'set-quantity', 'restore'].every((operation) =>
+            proof.orderDraft!.cart.operations.includes(operation)
+          ))) ||
+      (proof.orderEntry === 'direct' && proof.orderDraft)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message:
+          'Le brouillon exige sa qualification native et sa sonde réelle restaurée sur le même compte.'
+      })
+    }
+  })
 
 export type PegolottiEasyCmdPortalProof = z.infer<typeof pegolottiEasyCmdPortalProofSchema>

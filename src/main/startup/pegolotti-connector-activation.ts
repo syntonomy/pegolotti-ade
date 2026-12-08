@@ -1,4 +1,6 @@
 import { join } from 'node:path'
+import type { ConnectorWorkflowContext } from '../pegolotti/connector-workflow-authoring'
+import type { EasyCmdActivationDiscovery } from '../pegolotti/connector-easycmd-activation'
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import {
@@ -244,16 +246,19 @@ export async function activatePegolottiEasyCmdConnector(
   profileId: string,
   taskId: string,
   dispatchId: string,
-  isCurrent: (ownMutation?: boolean) => boolean
+  isCurrent: (ownMutation?: boolean) => boolean,
+  workflow: ConnectorWorkflowContext,
+  observedDiscovery?: EasyCmdActivationDiscovery
 ): Promise<boolean> {
   const lease = activation
-  const discovery = getConnectorPortalDiscovery(profileId, taskId)
+  const discovery = observedDiscovery ?? getConnectorPortalDiscovery(profileId, taskId)
   return lease?.profileId === profileId && discovery
     ? await lease.service.activateEasyCmd(
         taskId,
         dispatchId,
         discovery,
-        (ownMutation) => activation === lease && isCurrent(ownMutation)
+        (ownMutation) => activation === lease && isCurrent(ownMutation),
+        { profileId, workflow }
       )
     : false
 }

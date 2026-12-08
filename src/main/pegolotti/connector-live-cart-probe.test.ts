@@ -1,7 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { SupplierAdapter, SupplierCatalogueProduct } from './supplier-adapter'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
-import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
+import {
+  pegolottiDeclarativeSupplierManifestSchema,
+  pegolottiEasyCmdSupplierManifestSchema
+} from '../../shared/pegolotti-connector-manifest'
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
 import { SupplierPortalContractError } from './supplier-failure-log'
 
@@ -109,6 +112,74 @@ it('restores the original cart after a mutation was applied but its response fai
     proof: { restored: true }
   })
   expect(quantity).toBe(5)
+})
+
+it('restores a native Easy CMD draft and refuses a different qualified account before changing it', async () => {
+  const nativeManifest = pegolottiEasyCmdSupplierManifestSchema.parse({
+    version: 4,
+    protocol: 'easycmd',
+    name: 'Fournisseur natif',
+    origin: 'https://supplier.example.com',
+    orderDraft: true
+  })
+  let quantity = 0
+  const read = async (): Promise<PegolottiSupplierCart> => ({
+    supplierId: 'connector-0123456789abcdef',
+    totalCents: 150 + 153 * quantity,
+    lines: [
+      { id: 'preserved', productId: 'fruit', name: 'Fruit', quantity: 3, amountCents: 150 },
+      ...(quantity
+        ? [
+            {
+              id: 'selected',
+              productId: 'dessert',
+              name: 'Dessert',
+              quantity,
+              amountCents: 153 * quantity
+            }
+          ]
+        : [])
+    ]
+  })
+  fixture.adapter = {
+    id: 'connector-0123456789abcdef',
+    name: 'Fournisseur natif',
+    description: '',
+    verifyAccount: async () => 'qualified-account',
+    catalogue: async () => ({
+      products: [{ id: 'dessert', name: 'Dessert', amountCents: 153, taxBasis: 'HT' }],
+      nextCursor: null
+    }),
+    cart: {
+      read,
+      change: async (_account, change, _product, _expected, authorize) => {
+        await authorize?.()
+        if (change.kind === 'set-variant') {
+          throw new Error('Unsupported variant change')
+        }
+        quantity = change.kind === 'remove' ? 0 : change.quantity
+        return read()
+      }
+    }
+  }
+  await expect(
+    probeConnectorLiveCart('fixture', nativeManifest, () => true, undefined, 'qualified-account')
+  ).resolves.toEqual({
+    operations: ['read', 'add', 'set-quantity', 'restore'],
+    restored: true,
+    accountKey: 'qualified-account'
+  })
+  await expect(
+    probeConnectorLiveCart('fixture', nativeManifest, () => true, undefined, 'obsolete-account')
+  ).rejects.toMatchObject({
+    proof: { operations: [], restored: true },
+    diagnostic: { phase: 'account', code: 'account-changed' }
+  })
+  expect(await read()).toEqual({
+    supplierId: 'connector-0123456789abcdef',
+    totalCents: 150,
+    lines: [{ id: 'preserved', productId: 'fruit', name: 'Fruit', quantity: 3, amountCents: 150 }]
+  })
 })
 
 it.each([

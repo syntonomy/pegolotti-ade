@@ -5,7 +5,6 @@ import {
 } from '../../shared/pegolotti-connector-checklist'
 import type { PegolottiLog } from '../../shared/pegolotti-logs'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { isGeneratedId } from '../runtime/orchestration/db/generated-id'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import {
   checkoutConnectorProtocol,
@@ -32,7 +31,7 @@ import {
   connectorRepairReviewMatches,
   connectorRepairSpecificationDetails,
   connectorRepairTaskId,
-  isConnectorDocumentDiagnosis,
+  canRepairConnectorDelivery,
   readConnectorRepairHeader,
   repairableConnectorIncident
 } from './connector-repair-task'
@@ -254,13 +253,12 @@ export async function requestPegolottiConnectorRepair(
     !connectorRepairReviewMatches(log.connectorReview, active, runtime) ||
     store.revision() !== revision ||
     !isCurrent() ||
-    (active.manifest.version === 4
-      ? !isConnectorDocumentDiagnosis(active.dispatchId, log.operation)
-      : !isGeneratedId(active.dispatchId, 'ctx'))
+    !canRepairConnectorDelivery(active, log, coordinator.connectorMode === 'native')
   ) {
     return null
   }
-  const diagnosisDispatchId = active.manifest.version === 4 ? active.dispatchId : undefined
+  const diagnosisDispatchId =
+    active.manifest.version === 4 && !log.connectorReview ? active.dispatchId : undefined
   const previous = readPegolottiConnectorRepairTask(runtime, coordinator, log, diagnosisDispatchId)
   if (previous) {
     return startConnectorTask(runtime, coordinator, previous, log.build, isCurrent)
@@ -281,10 +279,9 @@ export async function requestPegolottiConnectorRepair(
     {
       id,
       marker,
-      title:
-        active.manifest.version === 4
-          ? `Diagnostiquer les documents de ${name}`
-          : `Réparer le connecteur ${name}`,
+      title: diagnosisDispatchId
+        ? `Diagnostiquer les documents de ${name}`
+        : `Réparer le connecteur ${name}`,
       spec: [
         marker,
         `${connectorNamePrefix}${name}`,

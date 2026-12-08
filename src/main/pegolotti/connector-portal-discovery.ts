@@ -23,6 +23,7 @@ import { SupplierPortalContextError, SupplierPortalContractError } from './suppl
 import { createConnectorPrestaShopDocumentDiscovery } from './connector-prestashop-document-discovery'
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
 import { supplierObservationText } from './supplier-portal-observation-data'
+import { createEasyCmdDraftDiscovery } from './connector-easycmd-draft-evidence'
 
 type ObservationSession = ReturnType<typeof createConnectorObservationSession>
 type ConnectorOrderState = keyof typeof easyCmdOrderPaths
@@ -83,6 +84,7 @@ export function createConnectorPortalDiscovery(
     Awaited<ReturnType<typeof observeConnectorOrderHistory>>
   >()
   const observedInvoiceListings = new Set<string>()
+  const verifyEasyCmdOrderDraft = createEasyCmdDraftDiscovery(session, origin, isConnected)
   async function readOrderEvidence(
     state: ConnectorOrderState,
     isCurrent: () => boolean,
@@ -125,6 +127,18 @@ export function createConnectorPortalDiscovery(
 
   return {
     origin,
+    verifyEasyCmdOrderDraft,
+    async readOrderDraftEvidence(isCurrent: () => boolean) {
+      if (!catalogue) {
+        throw new SupplierPortalContextError('Le protocole de commande reste à identifier.')
+      }
+      const { accountKey: ignored, ...evidence } = await verifyEasyCmdOrderDraft(isCurrent)
+      void ignored
+      return {
+        ...evidence,
+        capabilities: [{ capability: 'cart', state: 'verified', source: evidence.path }]
+      }
+    },
     async verifyEasyCmdAccount(isCurrent: () => boolean) {
       const valid = () => isConnected() && isCurrent()
       assertCurrent(valid)

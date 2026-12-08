@@ -6,6 +6,7 @@ export const pegolottiEasyCmdSupplierManifestSchema = z.strictObject({
   version: z.literal(4),
   protocol: z.literal('easycmd'),
   ...connectorIdentity,
+  orderDraft: z.literal(true).optional(),
   documents: z
     .strictObject({
       orderDetails: z.literal(true).optional(),

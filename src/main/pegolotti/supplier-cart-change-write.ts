@@ -5,8 +5,11 @@ import type { SupplierCatalogueProducts } from './supplier-catalogue-cart'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import {
   assertSupplierCartAdapter,
+  projectSupplierCartRead,
+  readSupplierCartEvidence,
   supplierCartAccountProof,
-  type SupplierCartAuthorization
+  type SupplierCartAuthorization,
+  type SupplierCartEvidence
 } from './supplier-cart-intents'
 import {
   assertSupplierCartChangeQuantity,
@@ -17,6 +20,41 @@ import {
   type PegolottiCartExpectation
 } from './supplier-cart-expectation'
 import { withSupplierCartFailure } from './supplier-cart-failure'
+import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
+
+export async function readSupplierCartChangeEvidence(
+  profileId: string,
+  before: SupplierCartEvidence,
+  result: PegolottiSupplierCart,
+  source: {
+    adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter
+    account: (supplier: SupplierAdapter) => Promise<string>
+    report?: PegolottiLogReporter
+  }
+): Promise<SupplierCartEvidence> {
+  const { supplierId } = result
+  const after = await readSupplierCartEvidence(
+    supplierId,
+    source.adapter,
+    async (supplier) => {
+      const account = await source.account(supplier)
+      if (
+        supplierCartAccountProof(supplierId, account, before.contextKey) !== before.accountProof
+      ) {
+        throw new Error('Le compte fournisseur a changé. Relis le panier.')
+      }
+      return account
+    },
+    undefined,
+    source.report
+  )
+  const confirmed = projectSupplierCartRead(profileId, after)
+  const expected = projectSupplierCartRead(profileId, { ...after, cart: result })
+  if (confirmed.proof.contentFingerprint !== expected.proof.contentFingerprint) {
+    throw new Error('Le panier fournisseur a changé après la modification. Relis le panier.')
+  }
+  return after
+}
 
 export async function writeSupplierCartChange(
   supplierId: PegolottiLiveSupplierId,

@@ -59,21 +59,32 @@ export async function readConnectorWorkflowOverview(input: {
     return summary
   }
   if (input.receipt.portalProof?.protocol === 'easycmd') {
+    const draft =
+      input.receipt.portalProof.orderEntry === 'editable-draft' &&
+      input.receipt.portalProof.orderDraft?.cart.restored === true
+    const nativeRoles = draft
+      ? ['account', 'catalogue', 'cart', 'cartChange']
+      : ['account', 'catalogue']
     connectorWorkflowRole(summary, 'account')
     connectorWorkflowRole(summary, 'catalogue')
+    connectorWorkflowRole(summary, 'cart')
+    if (draft) {
+      connectorWorkflowRole(summary, 'cartChange')
+    }
     summary.steps = summary.steps.filter(
       ({ phase }) => phase !== 'construire' && phase !== 'recette-fictive'
     )
     summary.roles = summary.roles.map((role) => ({
       ...role,
-      steps: role.steps.filter(({ phase }) => summary.steps.some((step) => step.phase === phase))
+      steps: nativeRoles.includes(role.role)
+        ? role.steps.filter(({ phase }) => summary.steps.some((step) => step.phase === phase))
+        : role.steps
     }))
     const observedSteps = [
       ...summary.steps,
       ...summary.roles
         .filter(
-          ({ role, implementation }) =>
-            implementation === 'native' && (role === 'account' || role === 'catalogue')
+          ({ role, implementation }) => implementation === 'native' && nativeRoles.includes(role)
         )
         .flatMap(({ steps }) => steps)
     ]
@@ -82,8 +93,33 @@ export async function readConnectorWorkflowOverview(input: {
       ['recette-portail', 'native-read']
     ] as const) {
       for (const step of observedSteps.filter((step) => step.phase === phase)) {
-        Object.assign(step, { state: 'verified', blockedBy: [], proofKind })
+        const cart = summary.roles.some(
+          (role) =>
+            (role.role === 'cart' || role.role === 'cartChange') && role.steps.includes(step)
+        )
+        Object.assign(step, {
+          state: 'verified',
+          blockedBy: [],
+          proofKind: cart && phase === 'recette-portail' ? 'native-cart' : proofKind
+        })
         delete step.diagnosticCode
+      }
+    }
+    if (!draft) {
+      for (const step of [
+        summary.steps.find(({ phase }) => phase === 'decouvrir'),
+        summary.roles
+          .find(({ role }) => role === 'cart')
+          ?.steps.find(({ phase }) => phase === 'decouvrir')
+      ]) {
+        if (step) {
+          Object.assign(step, {
+            state: 'needs-fix',
+            blockedBy: [],
+            diagnosticCode: 'order-workflow-unverified'
+          })
+          delete step.proofKind
+        }
       }
     }
     delete summary.recovery

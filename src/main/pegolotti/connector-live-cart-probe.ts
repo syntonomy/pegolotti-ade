@@ -1,4 +1,4 @@
-import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import type { PegolottiCartChange, PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
 import { createSupplierConnector } from './supplier-connectors'
@@ -39,9 +39,10 @@ function sameCart(current: PegolottiSupplierCart, baseline: PegolottiSupplierCar
 }
 export async function probeConnectorLiveCart(
   profileId: string,
-  manifest: PegolottiConnectorManifest,
+  manifest: ConnectorDeliveryManifest,
   current: () => boolean,
-  verifiedCatalogue?: VerifiedConnectorLiveCatalogue
+  verifiedCatalogue?: VerifiedConnectorLiveCatalogue,
+  expectedAccountKey?: string
 ): Promise<ConnectorLiveCartProbe> {
   let protocolCart: SupplierAdapter['cart']
   const { adapter, session } = createSupplierConnector(
@@ -81,6 +82,9 @@ export async function probeConnectorLiveCart(
       throw new ConnectorLiveCartProbeError('cart-capabilities-unavailable')
     }
     const account = await adapter.verifyAccount()
+    if (expectedAccountKey !== undefined && account !== expectedAccountKey) {
+      throw new ConnectorLiveCartProbeError('account-changed')
+    }
     verifiedAccount = account
     if (verifiedCatalogue) {
       if (verifiedCatalogue.profileId !== profileId || verifiedCatalogue.manifest !== manifest) {

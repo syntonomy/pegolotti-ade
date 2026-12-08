@@ -16,7 +16,7 @@ export const connectorSkillSteps = [
   'recette-portail',
   'activer'
 ] as const
-export const connectorSkillMissions = ['commerce', 'promotions', 'quantites'] as const
+export const connectorSkillMissions = ['commerce', 'promotions', 'quantites', 'panier'] as const
 
 export function connectorWorkerWorkflowContext(
   scope: Scope,

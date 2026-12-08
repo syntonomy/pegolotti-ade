@@ -80,14 +80,22 @@ export function isEasyCmdCatalogueHome(document: Root, pageUrl: URL): boolean {
   )
 }
 
-function readPreparation(html: string, origin: string): { clientId: string; accountKey: string } {
-  const document = parseConnectorHtml(html)
-  const byId = (id: string) => elements(document, (node) => attribute(node, 'id') === id)
-  const [client, ...otherClients] = byId('clientID')
+export function readEasyCmdAccount(document: Root, origin: string) {
+  const [client, ...otherClients] = elements(
+    document,
+    (node) => attribute(node, 'id') === 'clientID'
+  )
   const clientId = client && attribute(client, 'value')
   if (!client || otherClients.length || !clientId || !catalogueId.test(clientId)) {
     throw new SupplierLoginRequired('Le compte Easy CMD doit être vérifié à nouveau.')
   }
+  return { clientId, accountKey: declarativeSupplierFingerprint(origin, clientId) }
+}
+
+function readPreparation(html: string, origin: string): { clientId: string; accountKey: string } {
+  const document = parseConnectorHtml(html)
+  const account = readEasyCmdAccount(document, origin)
+  const byId = (id: string) => elements(document, (node) => attribute(node, 'id') === id)
   const script = elements(document, (node) => {
     const src = node.tagName === 'script' ? attribute(node, 'src') : null
     const url = src && URL.parse(src, origin)
@@ -114,7 +122,7 @@ function readPreparation(html: string, origin: string): { clientId: string; acco
   ) {
     throw new SupplierPortalContextError('Le portail Easy CMD ne présente pas une commande vierge.')
   }
-  return { clientId, accountKey: declarativeSupplierFingerprint(origin, clientId) }
+  return account
 }
 
 async function readJsonReply(response: Response): Promise<unknown> {

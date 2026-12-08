@@ -9,7 +9,6 @@ import {
 } from '../../shared/pegolotti-connector-workflow'
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
-import { pegolottiConnectorManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import { connectorProgramTestSchema, type ConnectorProgramTest } from './connector-program-recipe'
 import {
   invalidateConnectorWorkflowFixtures,
@@ -23,6 +22,8 @@ import {
   resetConnectorWorkflowRoleSources,
   retireConnectorWorkflowRoles
 } from './connector-workflow-role-plan'
+import { refreshEasyCmdWorkflow } from './connector-easycmd-workflow-plan'
+import { connectorDeliveryManifestSchema } from './connector-delivery-manifest'
 
 export const connectorWorkflowDigest = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -83,6 +84,9 @@ export function connectorWorkflowRole(
 }
 
 export function refreshConnectorWorkflowPlan(record: ConnectorWorkflowRecord): void {
+  if (refreshEasyCmdWorkflow(record)) {
+    return
+  }
   const manifest = connectorWorkflowDraftManifest(record)
   if (manifest) {
     retireConnectorWorkflowRoles(record, manifest)
@@ -155,10 +159,12 @@ export function rebindConnectorWorkflowOwner(
     portal.state === 'waiting-user' && portal.diagnosticCode === 'cart-restoration-unverified'
   if (portal.state === 'running' && record.cartProbeStarted !== false) {
     try {
-      const draft = pegolottiConnectorManifestSchema.safeParse(
+      const draft = connectorDeliveryManifestSchema.safeParse(
         JSON.parse(record.draft?.manifest ?? 'null')
       )
-      interruptedCart = draft.success && Boolean(draft.data.routes.cart)
+      interruptedCart =
+        draft.success &&
+        Boolean(draft.data.version === 4 ? draft.data.orderDraft : draft.data.routes.cart)
     } catch {
       interruptedCart = record.roles.some((role) => role.role === 'cart')
     }

@@ -33,7 +33,11 @@ export const pegolottiConnectorReviewNativeOriginSchema = z.strictObject({
 })
 
 export const pegolottiConnectorReviewProvenanceSchema = z.discriminatedUnion('source', [
-  z.strictObject({ ...provenance, source: z.literal('user') }),
+  z.strictObject({
+    ...provenance,
+    source: z.literal('user'),
+    replacesDispatchId: z.union([dispatchId, z.string().regex(/^bundled:task_[a-f0-9]{12}$/)])
+  }),
   z.strictObject({ ...provenance, ...pegolottiConnectorReviewNativeOriginSchema.shape })
 ])
 

@@ -5,6 +5,7 @@ import {
 } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiEasyCmdPortalProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
+import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
 
 export type EasyCmdActivationDiscovery = Pick<
   ReturnType<typeof createConnectorPortalDiscovery>,
@@ -14,6 +15,7 @@ export type EasyCmdActivationDiscovery = Pick<
   | 'readCatalogue'
   | 'readOrderEvidence'
   | 'readInvoiceEvidence'
+  | 'verifyEasyCmdOrderDraft'
 >
 
 export function easyCmdActivationKey(taskId: string): string {
@@ -25,7 +27,8 @@ export function easyCmdActivationVersion({
   protocol,
   name,
   origin,
-  documents
+  documents,
+  orderDraft
 }: PegolottiEasyCmdSupplierManifest): string {
   const invoices = documents?.invoices
   return createHash('sha256')
@@ -40,7 +43,8 @@ export function easyCmdActivationVersion({
               documents.orderDetails === true,
               invoices ? [invoices.listPath, invoices.pdfPath, invoices.idParameter] : null
             ]
-          : [])
+          : []),
+        ...(orderDraft ? ['order-draft'] : [])
       ])
     )
     .digest('hex')
@@ -49,7 +53,11 @@ export function easyCmdActivationVersion({
 export async function verifyEasyCmdActivation(
   request: { name: string; origin: string },
   discovery: EasyCmdActivationDiscovery,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  testCart: (
+    manifest: PegolottiEasyCmdSupplierManifest,
+    accountKey: string
+  ) => Promise<ConnectorLiveCartProbe>
 ): Promise<{
   manifest: PegolottiEasyCmdSupplierManifest
   proof: PegolottiEasyCmdPortalProof
@@ -69,6 +77,10 @@ export async function verifyEasyCmdActivation(
   }
   const accountKey = await discovery.verifyEasyCmdAccount(isCurrent)
   if (!isCurrent()) {
+    return null
+  }
+  const draft = await discovery.verifyEasyCmdOrderDraft(isCurrent)
+  if (!isCurrent() || draft.accountKey !== accountKey) {
     return null
   }
   const families = await discovery.readCatalogue({ scope: 'familles' }, isCurrent)
@@ -101,9 +113,14 @@ export async function verifyEasyCmdActivation(
             : undefined
         const verified = pegolottiEasyCmdSupplierManifestSchema.safeParse({
           ...manifest.data,
+          orderDraft: true,
           ...(documents && { documents })
         })
         if (!verified.success) {
+          return null
+        }
+        const cart = await testCart(verified.data, accountKey)
+        if (!isCurrent() || !cart.restored || cart.accountKey !== accountKey) {
           return null
         }
         return {
@@ -114,7 +131,13 @@ export async function verifyEasyCmdActivation(
             accountKey,
             session: 'verified',
             catalogue: 'sample-verified',
-            orderEntry: 'direct'
+            orderEntry: 'editable-draft',
+            orderDraft: {
+              source: draft.source,
+              form: draft.form,
+              routes: draft.routes,
+              cart: { operations: cart.operations, restored: true }
+            }
           }
         }
       }

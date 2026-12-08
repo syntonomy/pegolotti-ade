@@ -41,6 +41,15 @@ impossibilité prouvée ou encore inconnue. Examine :
   statut après rechargement,
   minimums de commande, catégories concernées, franco et récapitulatif avant paiement.
   Distingue l’ajout modifiable du geste qui transmet réellement une commande.
+  Examine aussi « nouvelle commande », « passer commande » et les formulaires de
+  préparation : leur nom ne dit pas si l’ajout crée un brouillon éditable.
+  Charge la mission `panier` ; conserve la première écriture, le statut relu et
+  l’action finale séparée. Une inspection incomplète reste inconnue.
+
+Pour Easy CMD, `observer_portail_fournisseur({commande:true})` qualifie en lecture
+le formulaire et les routes des scripts effectivement servis. L’activation native
+exécute ensuite la sonde réversible et exige la restauration du panier complet,
+y compris l’absence de brouillon lorsqu’elle constituait l’état initial.
 
 Charge les missions `commerce` et `promotions` par `consulter_contrat_connecteur`.
 Examine les prix par mode de livraison/retrait, l’unité facturée, le format et le

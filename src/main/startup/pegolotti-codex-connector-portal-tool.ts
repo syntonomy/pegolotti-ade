@@ -3,7 +3,10 @@ import { checkpointConnectorPortalObservation } from './pegolotti-codex-connecto
 import { connectorPortalToolDescription } from './pegolotti-codex-connector-portal-description'
 import { z } from 'zod'
 import { invokeConnectorObservationAction } from './pegolotti-codex-connector-observation-actions'
-import { connectorPortalToolInput as input } from './pegolotti-codex-connector-portal-input'
+import {
+  connectorPortalToolInput as input,
+  connectorPortalCatalogueSelection
+} from './pegolotti-codex-connector-portal-input'
 import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
 import { CONNECTOR_PORTAL_TOOL_NAME } from '../pegolotti/connector-onboarding-worker'
@@ -24,12 +27,14 @@ import {
   SupplierPortalTransportError
 } from '../pegolotti/supplier-failure-log'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import {
-  activatePegolottiEasyCmdConnector,
-  pegolottiConnectorStoreForProfile
-} from './pegolotti-connector-activation'
+import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { createConnectorRepairPortalTool } from './pegolotti-codex-connector-repair-portal'
+import { invokeConnectorNativeActivation } from './pegolotti-codex-connector-native-activation'
+import {
+  ConnectorLiveCartProbeFailure,
+  connectorLiveCartProbeFailureReport
+} from '../pegolotti/connector-live-cart-probe-failure'
 
 const unavailable = { success: false, text: 'Le portail authentifié demandé est indisponible.' }
 export function pegolottiCodexConnectorPortalTool(
@@ -130,27 +135,25 @@ export function pegolottiCodexConnectorPortalTool(
         }
         try {
           const {
-            sitePublic,
-            connexion,
-            pageRendue,
             chemin,
             script,
             catalogue,
             commandes,
             factures,
+            commande,
             documentsPrestaShop,
             activer,
             suivi,
-            famille,
             renouveler
           } = parsed.data
           if (
             diagnosis &&
-            (sitePublic ||
-              connexion ||
-              pageRendue ||
+            (parsed.data.sitePublic ||
+              parsed.data.connexion ||
+              parsed.data.pageRendue ||
               activer ||
               catalogue ||
+              commande ||
               suivi ||
               documentsPrestaShop)
           ) {
@@ -214,21 +217,14 @@ export function pegolottiCodexConnectorPortalTool(
             }
           }
           if (activer) {
-            const activated = await activatePegolottiEasyCmdConnector(
-              profileId,
-              request.taskId,
-              scope.dispatchId,
-              stillOwnsTask
+            const result = await invokeConnectorNativeActivation(
+              scope,
+              origin,
+              stillOwnsTask,
+              ownsCall
             )
-            cache.selfActivated ||= activated
-            return (activated ? ownsCall() : stillOwnsTask())
-              ? {
-                  success: activated,
-                  text: activated
-                    ? 'Connecteur activé dans ADE. Les collectes du fournisseur démarrent automatiquement. Utilise suivi=true pour vérifier le résultat.'
-                    : 'ADE n’a pas confirmé le protocole Easy CMD pour ce portail. Poursuis l’exploration de cette demande.'
-                }
-              : unavailable
+            cache.selfActivated ||= result.activated
+            return result.response
           }
           const discovery = diagnosis
             ? cache.diagnosisPortal
@@ -236,15 +232,12 @@ export function pegolottiCodexConnectorPortalTool(
           if (!discovery) {
             return unavailable
           }
-          const selection =
-            catalogue === 'familles'
-              ? ({ scope: catalogue } as const)
-              : catalogue && famille
-                ? ({ scope: catalogue, id: famille } as const)
-                : undefined
+          const selection = connectorPortalCatalogueSelection(parsed.data)
           let evidence: unknown
           if (script) {
             evidence = await discovery.readScript(script, stillOwnsTask, parsed.data.scriptOffset)
+          } else if (commande) {
+            evidence = await discovery.readOrderDraftEvidence(stillOwnsTask)
           } else if (documentsPrestaShop) {
             evidence = await discovery.verifyPrestaShopDocuments(
               documentsPrestaShop.compte,
@@ -279,6 +272,12 @@ export function pegolottiCodexConnectorPortalTool(
         } catch (error) {
           if (!stillOwnsTask()) {
             return unavailable
+          }
+          if (error instanceof ConnectorLiveCartProbeFailure) {
+            return {
+              success: false,
+              text: JSON.stringify(connectorLiveCartProbeFailureReport(error))
+            }
           }
           const diagnosed =
             error instanceof ConnectorPortalAgentActionError ||

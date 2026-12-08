@@ -25,6 +25,7 @@ import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activat
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { readConnectorImportProgress } from './pegolotti-codex-connector-progress'
 import { checkpointConnectorPortalObservation } from './pegolotti-codex-connector-workflow-observation'
+import { invokeConnectorNativeRepair } from './pegolotti-codex-connector-native-repair'
 
 const unavailable = { success: false, text: 'Cette lecture de réparation est indisponible.' }
 
@@ -98,6 +99,9 @@ export async function createConnectorRepairPortalTool(
           { runtime, getLogs, current }
         )
         return current() ? progress : unavailable
+      }
+      if (repair.reviewId && repair.replacesDispatchId.startsWith('bundled:')) {
+        return invokeConnectorNativeRepair(runtime, scope, origin, call, input)
       }
       if (
         scope.request.status !== 'dispatched' ||

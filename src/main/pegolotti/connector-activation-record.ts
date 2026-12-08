@@ -138,7 +138,14 @@ function missingRequiredConnectorRecipeProof(
   candidateProof?: ConnectorActivationProof
 ): boolean {
   if (manifest.version === 4) {
-    return !pegolottiEasyCmdPortalProofSchema.safeParse(candidateProof).success
+    const proof = pegolottiEasyCmdPortalProofSchema.safeParse(candidateProof)
+    return (
+      !proof.success ||
+      Boolean(
+        manifest.orderDraft &&
+        (proof.data.orderEntry !== 'editable-draft' || !proof.data.orderDraft?.cart.restored)
+      )
+    )
   }
   const proof = candidateProof?.source === 'fixture' ? candidateProof : undefined
   if (manifest.checkout && !isDeepStrictEqual(manifest.checkout, proof?.checkout)) {
@@ -178,7 +185,7 @@ export function connectorActivationRejection(
     manifest.version === 4 &&
     (identity.dispatchId !== easyCmdActivationKey(identity.taskId) ||
       identity.commit !== easyCmdActivationVersion(manifest) ||
-      identity.replacesDispatchId)
+      (identity.replacesDispatchId && !manifest.orderDraft))
   ) {
     return 'manifest-invalid'
   }

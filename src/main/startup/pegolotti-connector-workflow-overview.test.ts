@@ -84,7 +84,13 @@ it('projects an activated integrated reader from its portal proof and waits for 
         protocol: 'easycmd' as const,
         session: 'verified' as const,
         catalogue: 'sample-verified' as const,
-        orderEntry: 'direct' as const
+        orderEntry: 'editable-draft' as const,
+        orderDraft: {
+          source: 'native-observation' as const,
+          form: 'editable-with-separate-submit' as const,
+          routes: 'verified' as const,
+          cart: { operations: ['read', 'add', 'set-quantity', 'restore'], restored: true as const }
+        }
       }
     },
     current: () => {},
@@ -128,6 +134,20 @@ it('projects an activated integrated reader from its portal proof and waits for 
         { phase: 'decouvrir', state: 'verified', blockedBy: [], proofKind: 'native-observation' },
         { phase: 'recette-portail', state: 'verified', blockedBy: [], proofKind: 'native-read' }
       ]
+    },
+    {
+      role: 'cart',
+      steps: [
+        { phase: 'decouvrir', state: 'verified', proofKind: 'native-observation' },
+        { phase: 'recette-portail', state: 'verified', proofKind: 'native-cart' }
+      ]
+    },
+    {
+      role: 'cartChange',
+      steps: [
+        { phase: 'decouvrir', state: 'verified', proofKind: 'native-observation' },
+        { phase: 'recette-portail', state: 'verified', proofKind: 'native-cart' }
+      ]
     }
   ])
   expect(running?.recovery).toBeUndefined()
@@ -140,6 +160,24 @@ it('projects an activated integrated reader from its portal proof and waits for 
     blockedBy: [],
     proofKind: 'native-import'
   })
+  const legacy = await readConnectorWorkflowOverview({
+    ...input,
+    receipt: {
+      ...input.receipt,
+      portalProof: {
+        source: 'portal',
+        protocol: 'easycmd',
+        session: 'verified',
+        catalogue: 'sample-verified',
+        orderEntry: 'direct'
+      }
+    }
+  })
+  expect(legacy?.steps.find(({ phase }) => phase === 'decouvrir')).toMatchObject({
+    state: 'needs-fix',
+    diagnosticCode: 'order-workflow-unverified'
+  })
+  expect(legacy?.steps.at(-1)).toMatchObject({ state: 'verified', proofKind: 'native-import' })
 
   const scripted = await readConnectorWorkflowOverview({
     ...input,

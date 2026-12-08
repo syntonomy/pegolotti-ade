@@ -1,7 +1,6 @@
 import * as z from 'zod'
+import { isConnectorOrderSubmission } from '../../shared/pegolotti-connector-order-submission'
 
-const irreversible =
-  /(?:checkout|payment|placeorder|submitorder|confirmorder|validateorder|createorder|purchase|paynow|chargecard)/i
 export const connectorProgramWriteSchema = z.strictObject({
   path: z.string().max(2000),
   encoding: z.enum(['form', 'json']),
@@ -13,17 +12,14 @@ export const connectorProgramWriteSchema = z.strictObject({
       if (++count > 2000 || item.depth > 12) {
         return false
       }
-      if (
-        typeof item.value === 'string' &&
-        irreversible.test(item.value.replace(/[^A-Za-z]/g, ''))
-      ) {
+      if (typeof item.value === 'string' && isConnectorOrderSubmission(item.value)) {
         return false
       }
       if (item.value && typeof item.value === 'object') {
         for (const [key, child] of Object.entries(item.value)) {
           if (
             ['__proto__', 'prototype', 'constructor'].includes(key) ||
-            irreversible.test(key.replace(/[^A-Za-z]/g, ''))
+            isConnectorOrderSubmission(key)
           ) {
             return false
           }

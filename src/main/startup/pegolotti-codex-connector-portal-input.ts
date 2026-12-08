@@ -41,6 +41,7 @@ export const connectorPortalToolInput = z
     catalogue: z.enum(['familles', 'sous-familles', 'articles']).optional(),
     commandes: z.enum(['en-attente', 'validées']).optional(),
     factures: z.literal(true).optional(),
+    commande: z.literal(true).optional(),
     documentsPrestaShop: z
       .strictObject({ compte: observedPath, commandes: observedPath })
       .optional(),
@@ -81,6 +82,7 @@ export const connectorPortalToolInput = z
       catalogue,
       commandes,
       factures,
+      commande,
       documentsPrestaShop,
       activer,
       suivi,
@@ -98,6 +100,7 @@ export const connectorPortalToolInput = z
         catalogue,
         commandes,
         factures,
+        commande,
         documentsPrestaShop,
         activer,
         suivi
@@ -108,3 +111,14 @@ export const connectorPortalToolInput = z
       (signalerLectureLocale === undefined || (suivi === true && rechercheLocale !== undefined)) &&
       (!renouveler || commandes !== undefined || factures === true)
   )
+
+export function connectorPortalCatalogueSelection({
+  catalogue,
+  famille
+}: z.infer<typeof connectorPortalToolInput>) {
+  return catalogue === 'familles'
+    ? ({ scope: catalogue } as const)
+    : catalogue && famille
+      ? ({ scope: catalogue, id: famille } as const)
+      : undefined
+}

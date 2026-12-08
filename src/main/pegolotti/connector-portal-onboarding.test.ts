@@ -477,7 +477,7 @@ it('reopens an expired task session and resumes after its next login', async () 
   await vi.waitFor(() => expect(resumedState).toBe('connected'))
 })
 
-it('recognises Easy CMD only after reading an article from its authenticated selector', async () => {
+it('does not activate an Easy CMD catalogue without its editable ordering qualification', async () => {
   const { contents, read, postReadForm } = mockPortal(
     portalDocument(`${origin}/Account/Login`, challenge)
   )
@@ -519,22 +519,13 @@ it('recognises Easy CMD only after reading an article from its authenticated sel
     postReadForm.mockResolvedValueOnce(reply)
   }
   const discovery = getConnectorPortalDiscovery('profile', input.taskId)!
-  await expect(verifyEasyCmdActivation(input, discovery, () => true)).resolves.toEqual({
-    manifest: { version: 4, protocol: 'easycmd', name: 'Supplier', origin },
-    proof: {
-      source: 'portal',
-      protocol: 'easycmd',
-      accountKey: '7b04b434fa99ef6f5bfdb364bd5ca350286e7722277c86f93d6fc19dc9f2cbb1',
-      session: 'verified',
-      catalogue: 'sample-verified',
-      orderEntry: 'direct'
-    }
-  })
+  await expect(verifyEasyCmdActivation(input, discovery, () => true, vi.fn())).rejects.toThrow()
   await expect(
     verifyEasyCmdActivation(
       { ...input, origin: 'https://other.example.com' },
       discovery,
-      () => true
+      () => true,
+      vi.fn()
     )
   ).resolves.toBeNull()
 })

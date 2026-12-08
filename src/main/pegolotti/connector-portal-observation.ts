@@ -109,13 +109,15 @@ export function createConnectorObservationSession({
   name,
   origin,
   portal,
-  passive
+  passive,
+  documentOnly = passive === true
 }: {
   profileId: string
   name: string
   origin: string
   portal: string
   passive?: true
+  documentOnly?: boolean
 }) {
   const url = sameSupplierOrigin(portal, origin)
   if (!url || url.search || url.hash) {
@@ -152,7 +154,7 @@ export function createConnectorObservationSession({
         return target
       }
       if (
-        !passive &&
+        !documentOnly &&
         prestaBrowsePaths.has(target.pathname + target.search) &&
         !blockedPaths.has(target.pathname.toLowerCase())
       ) {
@@ -161,7 +163,7 @@ export function createConnectorObservationSession({
       return !target.search &&
         (scriptPages.has(target.pathname) ||
           (paths.has(target.pathname) &&
-            (passive ? isConnectorDocumentReadPath : isConnectorReadPath)(target.pathname))) &&
+            (documentOnly ? isConnectorDocumentReadPath : isConnectorReadPath)(target.pathname))) &&
         !blockedPaths.has(target.pathname.toLowerCase())
         ? target
         : null

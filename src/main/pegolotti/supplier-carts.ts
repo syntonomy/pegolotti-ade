@@ -15,7 +15,10 @@ import {
 
 import type { SupplierAdapter } from './supplier-adapter'
 import type { PegolottiLogReporter } from './pegolotti-logs'
-import { writeSupplierCartChange } from './supplier-cart-change-write'
+import {
+  readSupplierCartChangeEvidence,
+  writeSupplierCartChange
+} from './supplier-cart-change-write'
 import {
   catalogueCartLine,
   hasCatalogueCartIdentity,
@@ -165,7 +168,13 @@ export class SupplierCarts {
       ) {
         throw new Error('Le portail n’a pas confirmé la quantité demandée. Relis le panier.')
       }
-      return this.projectCatalogueCart(profileId, { ...evidence, cart: result })
+      const confirmed = await readSupplierCartChangeEvidence(profileId, evidence, result, {
+        adapter: this.adapter,
+        account: this.account,
+        report: this.report
+      })
+      assertActiveProfile()
+      return this.projectCatalogueCart(profileId, confirmed)
     })
 
   async prepareCartChange(

@@ -5,6 +5,8 @@ import { createEasyCmdCatalogueReader, easyCmdCataloguePaths } from './easycmd-c
 import { readEasyCmdInvoices } from './easycmd-invoice-reader'
 import { readEasyCmdOrders } from './easycmd-order-reader'
 import { createEasyCmdSupplierCatalogue } from './easycmd-supplier-catalogue'
+import { createEasyCmdCart } from './easycmd-cart'
+import type { createEasyCmdCartSelection } from './easycmd-cart-selection'
 import {
   SupplierLoginRequired,
   type SupplierAdapter,
@@ -16,18 +18,37 @@ export type EasyCmdSupplierTransport = Pick<
   SupplierPortalSession,
   'read' | 'postReadForm' | 'openLogin' | 'openCheckout'
 > &
-  Partial<Pick<SupplierPortalSession, 'confirmLoginDestination'>>
+  Partial<Pick<SupplierPortalSession, 'confirmLoginDestination' | 'postCart' | 'postJson'>>
 
 export function createEasyCmdSupplierAdapter(
   id: PegolottiLiveSupplierId,
-  { version, name, origin, documents }: PegolottiEasyCmdSupplierManifest,
-  transport: EasyCmdSupplierTransport
+  { version, name, origin, documents, orderDraft }: PegolottiEasyCmdSupplierManifest,
+  transport: EasyCmdSupplierTransport,
+  selection?: ReturnType<typeof createEasyCmdCartSelection>
 ): SupplierAdapter {
   const reader = createEasyCmdCatalogueReader(origin, {
     readHtml: (path) => transport.read(path),
     postReadForm: (path, body) => transport.postReadForm(path, body)
   })
   const catalogue = createEasyCmdSupplierCatalogue(origin, reader)
+  if (orderDraft && (!selection || !transport.postCart || !transport.postJson)) {
+    throw new Error('Le brouillon Easy CMD qualifié exige sa sélection et son transport natifs.')
+  }
+  const ordering =
+    orderDraft && selection && transport.postCart && transport.postJson
+      ? createEasyCmdCart(
+          id,
+          origin,
+          {
+            read: transport.read.bind(transport),
+            postCart: transport.postCart.bind(transport),
+            postJson: transport.postJson.bind(transport),
+            openCheckout: transport.openCheckout.bind(transport)
+          },
+          reader,
+          selection
+        )
+      : undefined
   const verifyAccount = async () => {
     const key = await reader.verifyAccount()
     await transport.confirmLoginDestination?.()
@@ -91,6 +112,7 @@ export function createEasyCmdSupplierAdapter(
     connect: (onReturn) => transport.openLogin(onReturn),
     verifyAccount,
     catalogue,
+    ...(ordering && { cart: ordering.cart, openCheckout: ordering.openCheckout }),
     promotions(accountKey, signal) {
       return collectDeclarativePromotions(
         (cursor) => catalogue(accountKey, cursor),
@@ -106,6 +128,9 @@ export function createEasyCmdSupplierAdapter(
       assertCurrent()
       try {
         await requireAccount(accountKey)
+        if (ordering) {
+          return await ordering.openOrderPortal(accountKey, assertCurrent)
+        }
       } catch (error) {
         if (error instanceof SupplierLoginRequired) {
           return { status: 'session-required' }

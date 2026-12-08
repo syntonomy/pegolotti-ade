@@ -143,8 +143,9 @@ async function reviewConnector(
   if (
     !current() ||
     !active ||
-    active.manifest.version === 4 ||
-    !isGeneratedId(active.dispatchId, 'ctx')
+    (active.manifest.version === 4
+      ? nativeOrigin !== undefined || !/^bundled:task_[a-f0-9]{12}$/u.test(active.dispatchId)
+      : !isGeneratedId(active.dispatchId, 'ctx'))
   ) {
     throw new Error('Ce connecteur actif ne peut pas être vérifié par cette demande.')
   }

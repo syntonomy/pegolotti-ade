@@ -105,6 +105,20 @@ export function isConnectorDocumentDiagnosis(dispatchId: string, operation: unkn
   return isSupplierDocumentOperation(operation) && easyCmdActivationPattern.test(dispatchId)
 }
 
+export function canRepairConnectorDelivery(
+  active: ActiveConnectorDelivery,
+  log: PegolottiLog,
+  native: boolean
+): boolean {
+  return active.manifest.version === 4
+    ? log.connectorReview
+      ? log.connectorReview.source === 'user' &&
+        native &&
+        easyCmdActivationPattern.test(active.dispatchId)
+      : isConnectorDocumentDiagnosis(active.dispatchId, log.operation)
+    : isGeneratedId(active.dispatchId, 'ctx')
+}
+
 export function connectorRepairTaskId(
   runId: string,
   supplierId: PegolottiLiveSupplierId,
@@ -149,6 +163,14 @@ export function connectorRepairSpecificationDetails(
   native = false
 ): string[] {
   if (manifest.version === 4) {
+    if (log.connectorReview && native) {
+      return [
+        'Demande explicite du restaurateur : vérifier et compléter ce connecteur Easy CMD existant, y compris son panier et le parcours nouvelle commande.',
+        'La destination et le compte restent fixes. Commence par consulter_contrat_connecteur({brouillon:true}) et les skills decouvrir, panier et activer. Observe le catalogue et les documents avec observer_portail_fournisseur, puis commande:true pour qualifier le formulaire de brouillon et les scripts réellement servis.',
+        'Appelle observer_portail_fournisseur({activer:"easycmd"}) avant worker_done. ADE exige le même compte, vérifie le brouillon modifiable et l’action finale séparée, exécute la sonde native réversible avec restauration complète puis remplace uniquement la livraison active désignée par cette réparation. Aucun JSON V4, aucune commande finale ni aucun paiement.',
+        'Une qualification absente ou une restauration non confirmée reste bloquante. Préserve les données importées et les capacités du connecteur actif ; vérifie ensuite activation et import avec suivi:true.'
+      ]
+    }
     return [
       `Utilise ${CONNECTOR_PORTAL_TOOL_NAME} pour examiner le portail officiel authentifié dans ADE. Commence par commandes=en-attente, commandes=validées et factures=true.`,
       'Vérifie les détails de commandes qui échouent et cherche d’autres chemins de consultation effectivement visibles, depuis l’accueil, les listes et les pages de détail. Pour chaque chemin, relève les liens ou scripts observés, la méthode de lecture, le statut et la présence de lignes ou d’un PDF. Réessaie les lectures interrompues avec renouveler=true.',
@@ -214,7 +236,7 @@ export function readConnectorRepairHeader(
     (entry) => operationLine === `${connectorRepairOperationPrefix}${entry}`
   )
   const diagnosis =
-    replacesDispatchId && isConnectorDocumentDiagnosis(replacesDispatchId, operation)
+    !reviewId && replacesDispatchId && isConnectorDocumentDiagnosis(replacesDispatchId, operation)
   const reviewOrigin = readConnectorRepairReviewOrigin(
     spec?.split('\n', 5)[4],
     origin,
@@ -233,7 +255,9 @@ export function readConnectorRepairHeader(
     !incidentId ||
     !incidentIdPattern.test(incidentId) ||
     !replacesDispatchId ||
-    (!diagnosis && !isGeneratedId(replacesDispatchId, 'ctx')) ||
+    (!diagnosis &&
+      !isGeneratedId(replacesDispatchId, 'ctx') &&
+      !(reviewId && easyCmdActivationPattern.test(replacesDispatchId))) ||
     (diagnosis
       ? connectorDocumentDiagnosisTaskId(runId, supplierId, replacesDispatchId, operation)
       : connectorRepairTaskId(runId, supplierId, incidentId, reviewId)) !== taskId

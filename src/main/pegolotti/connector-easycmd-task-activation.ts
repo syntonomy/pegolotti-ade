@@ -11,6 +11,8 @@ import {
 } from './connector-easycmd-activation'
 import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
+import type { ConnectorWorkflowContext } from './connector-workflow-authoring'
+import { testEasyCmdOrderDraft } from './connector-easycmd-workflow'
 import { samePegolottiCoordinator as sameCoordinator } from './orchestrated-work'
 
 export function createEasyCmdTaskActivation({
@@ -39,12 +41,13 @@ export function createEasyCmdTaskActivation({
     taskId: string,
     workerDispatchId: string,
     discovery: EasyCmdActivationDiscovery,
-    isCurrent: (ownMutation?: boolean) => boolean
+    isCurrent: (ownMutation?: boolean) => boolean,
+    test: { profileId: string; workflow: ConnectorWorkflowContext }
   ): Promise<boolean> {
     await loadCoordinators()
     const request = readPegolottiConnectorTaskRequest(runtime, taskId)
     const expected = request && coordinatorForRun(request.runId)
-    if (!request || request.repair || !expected) {
+    if (!request || request.repair?.diagnosis || !expected) {
       return false
     }
     const currentRequest = (ownMutation = false) => {
@@ -62,7 +65,7 @@ export function createEasyCmdTaskActivation({
         latest.origin === request.origin &&
         latest.name === request.name &&
         latest.status === 'dispatched' &&
-        !latest.repair &&
+        JSON.stringify(latest.repair) === JSON.stringify(request.repair) &&
         worker?.id === workerDispatchId &&
         worker.status === 'dispatched' &&
         worker.run_id === expected.runId &&
@@ -76,13 +79,45 @@ export function createEasyCmdTaskActivation({
     const dispatchId = easyCmdActivationKey(taskId)
     const supplierId = pegolottiConnectorIdForOrigin(request.origin)
     const active = await store.activeDelivery(supplierId)
+    if (!currentRequest()) {
+      return false
+    }
     if (active) {
-      return active.dispatchId === dispatchId && (await bundledReceipt(taskId)) !== null
+      if (active.dispatchId === dispatchId) {
+        return (await bundledReceipt(taskId)) !== null
+      }
+      if (
+        !request.repair ||
+        request.repair.supplierId !== supplierId ||
+        request.repair.replacesDispatchId !== active.dispatchId ||
+        active.manifest.version !== 4 ||
+        !active.verifiedAccountKey
+      ) {
+        return false
+      }
+    } else if (request.repair) {
+      return false
     }
     checking.add(taskId)
     let receipt: PegolottiConnectorReceipt
     try {
-      const verified = await verifyEasyCmdActivation(request, discovery, currentRequest)
+      const verified = await verifyEasyCmdActivation(
+        request,
+        discovery,
+        currentRequest,
+        async (manifest, accountKey) => {
+          if (active && accountKey !== active.verifiedAccountKey) {
+            throw new Error('connector-account-changed')
+          }
+          if (active?.manifest.version === 4 && active.manifest.documents) {
+            manifest.documents = { ...active.manifest.documents, ...manifest.documents }
+          }
+          return testEasyCmdOrderDraft(test.profileId, manifest, accountKey, {
+            ...test.workflow,
+            current: currentRequest
+          })
+        }
+      )
       if (!verified || !currentRequest()) {
         return false
       }
@@ -97,13 +132,16 @@ export function createEasyCmdTaskActivation({
       }
       receipt = await withPegolottiDatabaseAuthority(authority, () =>
         store.complete(
-          { taskId, dispatchId, commit: easyCmdActivationVersion(verified.manifest) },
+          {
+            taskId,
+            dispatchId,
+            commit: easyCmdActivationVersion(verified.manifest),
+            ...(active && { replacesDispatchId: active.dispatchId })
+          },
           verified.manifest,
           verified.proof
         )
       )
-    } catch {
-      return false
     } finally {
       checking.delete(taskId)
       onSettled()

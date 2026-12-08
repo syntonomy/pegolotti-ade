@@ -1,4 +1,4 @@
-import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import { connectorProgramRoles } from '../../shared/pegolotti-connector-program'
 import { connectorProgramIdentity } from './connector-program'
@@ -12,7 +12,7 @@ export type { ConnectorLiveCartProbePhase } from '../../shared/pegolotti-connect
 export function connectorLiveCartProbeDiagnostic(
   error: unknown,
   phase: ConnectorLiveCartProbePhase,
-  manifest: PegolottiConnectorManifest
+  manifest: ConnectorDeliveryManifest
 ) {
   const diagnostic = connectorRecipeDiagnostic(error, 'portal')
   const failure = error instanceof ConnectorRecipeFailure ? error.failure : error

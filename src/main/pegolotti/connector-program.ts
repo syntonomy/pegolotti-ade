@@ -165,6 +165,7 @@ export async function runSupplierConnectorProgram(
             written ||
             !target ||
             target.hash ||
+            target.search ||
             !paths.includes(target.pathname) ||
             Buffer.byteLength(JSON.stringify(request.body)) > 64 * 1024
           ) {

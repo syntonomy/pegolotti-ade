@@ -1,4 +1,4 @@
-import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import { SupplierPortalContractError } from './supplier-failure-log'
 
 export class ConnectorLiveReadBudgetExceeded extends SupplierPortalContractError {
@@ -9,7 +9,7 @@ export class ConnectorLiveReadBudgetExceeded extends SupplierPortalContractError
 }
 
 export function connectorLiveReadDeadline(
-  manifest: PegolottiConnectorManifest,
+  manifest: ConnectorDeliveryManifest,
   startedAt: number
 ): number {
   let budget = 180_000

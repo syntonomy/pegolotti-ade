@@ -17,6 +17,7 @@ import { createDeclarativeSupplierAdapter } from './declarative-supplier-adapter
 import { createDeclarativeSupplierSession } from './declarative-supplier-session'
 import { createEasyCmdSupplierAdapter } from './easycmd-supplier-adapter'
 import { createEasyCmdSupplierSession } from './easycmd-supplier-session'
+import { createEasyCmdCartSelection } from './easycmd-cart-selection'
 import {
   describeSupplierConnector,
   SupplierLoginRequired,
@@ -61,8 +62,13 @@ export function createSupplierConnector(
     }
   }
   if (manifest.version === 4) {
-    const session = createEasyCmdSupplierSession(profileId, id, manifest)
-    const adapter = createEasyCmdSupplierAdapter(id, manifest, session)
+    const session = createEasyCmdSupplierSession(profileId, id, manifest, options)
+    const adapter = createEasyCmdSupplierAdapter(
+      id,
+      manifest,
+      session,
+      manifest.orderDraft ? createEasyCmdCartSelection(profileId, id) : undefined
+    )
     if (adapter.cart) {
       captureProtocolCart?.(adapter.cart)
     }

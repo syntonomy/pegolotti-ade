@@ -15,10 +15,21 @@ les commandes validées et les factures avec `observer_portail_fournisseur`. Si 
 famille contient des sous-familles, lis leurs articles plutôt que demander ceux du
 parent. Le lecteur natif prend en charge les POST de consultation du protocole.
 
+Charge la mission `panier` et appelle `observer_portail_fournisseur({commande:true})`.
+ADE doit qualifier le formulaire « nouvelle commande », ses routes de scripts,
+le brouillon modifiable et l’action finale distincte. Sans cette preuve, poursuis
+la découverte ou la correction : ne conclus pas à un fournisseur complet.
+
 Appelle `observer_portail_fournisseur({activer:"easycmd"})` pendant que la tâche est
 encore en cours, avant `worker_done`. ADE produit et vérifie le manifeste V4 intégré ;
 ce parcours ne demande pas de livraison JSON V1/V2 ni de fixtures de scripts
-fournisseur. Son reçu d’activation constitue la livraison. Appelle ensuite
+fournisseur. Avant toute activation, ADE effectue la sonde panier réelle et exige
+la restauration complète, y compris la suppression de son seul brouillon créé
+si l’état initial était vide. Le reçu doit porter `orderEntry:"editable-draft"`
+et `orderDraft.cart.restored:true` ; aucune fixture ne remplace cette preuve.
+« Vérifier et compléter » applique les mêmes contrôles pour mettre à jour une
+livraison V4 existante dans son périmètre natif, sans effacer ses données importées.
+Son reçu d’activation constitue la livraison. Appelle ensuite
 `worker_done`, puis vérifie l’import et les produits persistés avec `suivi:true`
 comme décrit ci-dessous. Le portail de commande ne prouve pas un panier modifiable
 dans ADE ; conserve les capacités et les limites effectivement observées.

@@ -10,6 +10,10 @@ description: >-
 
 Le résultat attendu est un fournisseur utilisable dans le profil, avec les
 capacités observées couvertes et le premier import confirmé par ADE. Conserve la
+préparation des achats : qualifie pour chaque fournisseur le panier ou le parcours
+« nouvelle commande », y compris un brouillon modifiable avec envoi final distinct.
+Une lecture de catalogue et un historique importé ne prouvent pas cette capacité.
+Conserve la
 destination, le compte et le travail de la demande en cours. Commence par
 `consulter_contrat_connecteur({brouillon:true})` : `workflow` décrit les preuves et
 les prérequis, `brouillon` conserve le manifeste, les tests et le dernier diagnostic.
@@ -30,6 +34,11 @@ les capacités du fournisseur. Une fixture ne prouve pas une lecture réelle, un
 livraison ne prouve pas une activation, et une activation ne prouve pas un import.
 
 ## Skills de mission
+
+Charge `consulter_contrat_connecteur({mission:"panier"})` pour toute création ou
+complétion de fournisseur. Une commande peut commencer par un formulaire sans le
+mot panier ; poursuis sa qualification et son intégration avant de clore la mission.
+Une source inconnue ou une capacité moteur manquante conserve son blocage natif.
 
 Charge le détail de la première étape non vérifiée avec
 `consulter_contrat_connecteur({etape:"…"})`. Lis le skill retourné avant son action.

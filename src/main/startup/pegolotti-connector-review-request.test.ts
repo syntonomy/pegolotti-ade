@@ -12,7 +12,30 @@ import {
 import { requestPegolottiConnectorReview } from './pegolotti-connector-review-request'
 import { readConnectorImportProgress } from './pegolotti-codex-connector-progress'
 import { pegolottiConnectorCancellationSpec } from '../pegolotti/connector-request-cancellation'
+import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 const ports = connectorReviewTestPorts()
+
+it('creates an owned native upgrade for a user review of an existing bundled connector', async () => {
+  ports.version = 4
+  ports.activeDispatch = 'bundled:task_111111111111'
+  const result = await requestPegolottiConnectorReview(
+    runtime,
+    { ...input, reason: 'Intégrer le brouillon de commande modifiable.' },
+    logs,
+    () => true
+  )
+  if (!('task' in result)) {
+    throw new Error('Missing native upgrade')
+  }
+  expect(readPegolottiConnectorTaskRequest(runtime, result.task.taskId)?.repair).toMatchObject({
+    supplierId: 'connector-97850c1158aeaedb',
+    replacesDispatchId: 'bundled:task_111111111111',
+    operation: 'catalogue'
+  })
+  expect(
+    readPegolottiConnectorTaskRequest(runtime, result.task.taskId)?.repair?.diagnosis
+  ).toBeUndefined()
+})
 
 it('keeps the user reason durable, joins an active repair and admits a new review after it finishes', async () => {
   const first = await requestPegolottiConnectorReview(runtime, input, logs, () => true)
