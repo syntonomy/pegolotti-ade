@@ -175,6 +175,20 @@ it('stops automatic recovery for uncertain restoration or authority and enforces
   expect(
     connectorRecoveryDecision(interrupted, { state: 'settled', key: 'crashed-probe' }, 100)
   ).toBe('waiting-user')
+  interrupted.portal = {
+    manifestDigest: 'a'.repeat(64),
+    owner,
+    accountFingerprint: 'b'.repeat(64),
+    cartRestored: true,
+    verifiedAt: 1
+  }
+  expect(
+    connectorRecoveryDecision(
+      interrupted,
+      { state: 'settled', key: 'legacy-interrupted-probe' },
+      100
+    )
+  ).toBe('waiting-user')
   expect(interrupted.owner).toEqual({
     dispatchId: 'ctx_111111111111',
     sessionId: 'old-worker',

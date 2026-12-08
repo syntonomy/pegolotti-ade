@@ -52,7 +52,10 @@ export type ConnectorAuthoringInput = {
   preparedWorkflow?: ConnectorWorkflowRecord
 }
 
-export async function runConnectorAuthoringValidation(input: ConnectorAuthoringInput) {
+export async function runConnectorAuthoringValidation(
+  input: ConnectorAuthoringInput,
+  beforeCartProbe?: () => Promise<unknown>
+) {
   if (!input.current()) {
     return changed()
   }
@@ -92,13 +95,10 @@ export async function runConnectorAuthoringValidation(input: ConnectorAuthoringI
       }
     }
   }
-  const digest = connectorWorkflowDigest(manifest)
-  const receipt = testedPrograms.get(input.scopeKey)
-  const workflow = input.preparedWorkflow
   const { checked, priorRecipe, saved, tests } = connectorWorkflowFixtureState(
-    workflow,
-    digest,
-    receipt,
+    input.preparedWorkflow,
+    connectorWorkflowDigest(manifest),
+    testedPrograms.get(input.scopeKey),
     input.tests ?? []
   )
   const phase = input.mode === 'delivery' && input.workflow ? 'portail' : input.phase
@@ -120,7 +120,7 @@ export async function runConnectorAuthoringValidation(input: ConnectorAuthoringI
           tests,
           checked,
           input.current,
-          Boolean(workflow)
+          Boolean(input.preparedWorkflow)
         )
   if (failed) {
     testedPrograms.delete(input.scopeKey)
@@ -142,11 +142,10 @@ export async function runConnectorAuthoringValidation(input: ConnectorAuthoringI
   while (testedPrograms.size > 64) {
     testedPrograms.delete(testedPrograms.keys().next().value!)
   }
-  const roles =
+  const untested =
     manifest.version === 1
-      ? connectorProgramRoles.filter((role) => manifest.programs?.[role] !== undefined)
+      ? connectorProgramRoles.filter((role) => manifest.programs?.[role] && !checked.has(role))
       : []
-  const untested = roles.filter((role) => !checked.has(role))
   if (untested.length) {
     return {
       success: false as const,
@@ -238,7 +237,8 @@ export async function runConnectorAuthoringValidation(input: ConnectorAuthoringI
     if (
       saved.cart &&
       saved.cart.accountKey !== live.accountKey &&
-      workflow?.portal?.accountFingerprint !== connectorWorkflowDigest(live.accountKey)
+      input.preparedWorkflow?.portal?.accountFingerprint !==
+        connectorWorkflowDigest(live.accountKey)
     ) {
       saved.cart = undefined
       return {
@@ -251,6 +251,7 @@ export async function runConnectorAuthoringValidation(input: ConnectorAuthoringI
     }
     if (input.liveCart && manifest.routes.cart) {
       try {
+        await beforeCartProbe?.()
         saved.cart = await probeConnectorLiveCart(
           input.profileId,
           manifest,

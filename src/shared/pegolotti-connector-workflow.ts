@@ -77,6 +77,7 @@ export const connectorWorkflowRecordSchema = z
     steps: z.array(connectorWorkflowStepSchema).max(6),
     roles: z.array(connectorWorkflowRoleSchema).max(8),
     observedPaths: z.array(loginPath).max(128).optional(),
+    cartProbeStarted: z.boolean().optional(),
     draft: z
       .strictObject({
         manifest: z.string().max(512 * 1024),

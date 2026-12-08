@@ -1,6 +1,27 @@
 import { z } from 'zod'
 import { pegolottiConnectorCartDiagnosticSchema } from '../../shared/pegolotti-connector-cart-diagnostic'
 import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
+import {
+  mutateConnectorWorkflow,
+  type ConnectorWorkflowContext
+} from './connector-workflow-authoring'
+import { connectorWorkflowStep } from './connector-workflow-plan'
+
+export function recordConnectorWorkflowCartProbeStart(
+  context: ConnectorWorkflowContext,
+  blob: string
+) {
+  return mutateConnectorWorkflow(context, (record) => {
+    if (
+      record.draft?.manifest !== blob ||
+      connectorWorkflowStep(record, 'recette-portail').state !== 'running'
+    ) {
+      throw new Error('connector-workflow-source-changed')
+    }
+    record.cartProbeStarted = true
+    delete record.portal
+  })
+}
 
 const failure = z.object({
   code: z.literal('live-cart-test-failed'),

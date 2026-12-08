@@ -22,7 +22,7 @@ import {
   readConnectorWorkflowSummary
 } from './connector-workflow-plan'
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
-import { recordConnectorWorkflowCartDiagnostic } from './connector-workflow-cart-diagnostic'
+import * as cartWorkflow from './connector-workflow-cart-diagnostic'
 
 const reportSchema = z.object({
   status: z.string().optional(),
@@ -55,7 +55,9 @@ async function beginValidation(
 ): Promise<ConnectorWorkflowRecord> {
   await saveConnectorWorkflowDraft({ ...context, blob: input.blob, tests: input.tests })
   const phase: ConnectorWorkflowPhase =
-    input.mode === 'delivery' || input.phase === 'portail' ? 'recette-portail' : 'recette-fictive'
+    (input.liveCart && !input.phase) || input.mode === 'delivery' || input.phase === 'portail'
+      ? 'recette-portail'
+      : 'recette-fictive'
   return mutateConnectorWorkflow(context, (record) => {
     if (uncertainRestoration(record)) {
       return
@@ -79,13 +81,13 @@ async function beginValidation(
     const fixtureReady =
       record.fixture?.manifestDigest === connectorWorkflowDigest(parsed.data) &&
       record.fixture.recipeProof
-    if (!discoveryReady) {
-      return
-    }
-    if (phase === 'recette-portail' && !fixtureReady) {
+    if (!discoveryReady || (phase === 'recette-portail' && !fixtureReady)) {
       return
     }
     Object.assign(step, { state: 'running', blockedBy: [] })
+    if (phase === 'recette-portail') {
+      record.cartProbeStarted = false
+    }
     delete step.diagnosticCode
   })
 }
@@ -106,7 +108,7 @@ async function finishValidation(
     ) {
       throw new Error('connector-workflow-source-changed')
     }
-    recordConnectorWorkflowCartDiagnostic(record, result)
+    cartWorkflow.recordConnectorWorkflowCartDiagnostic(record, result)
     const tested = new Set(report.testedRoles ?? report.programTests?.roles ?? [])
     for (const role of record.roles) {
       if (tested.has(role.role) || (result.success && role.implementation === 'native')) {
@@ -202,8 +204,7 @@ async function finishValidation(
       }
       const waiting =
         report.status === 'waiting' ||
-        code === 'program-tests-required' ||
-        code === 'live-cart-test-required'
+        ['program-tests-required', 'live-cart-test-required'].includes(code ?? '')
       const step = connectorWorkflowStep(record, phase, report.role)
       Object.assign(step, {
         state: uncertainCart
@@ -273,7 +274,9 @@ export async function validateConnectorAuthoring(
   }
   let result: Awaited<ReturnType<typeof runConnectorAuthoringValidation>>
   try {
-    result = await runConnectorAuthoringValidation({ ...input, preparedWorkflow: record })
+    result = await runConnectorAuthoringValidation({ ...input, preparedWorkflow: record }, () =>
+      cartWorkflow.recordConnectorWorkflowCartProbeStart(context, input.blob)
+    )
   } catch (error) {
     const failure = {
       success: false as const,

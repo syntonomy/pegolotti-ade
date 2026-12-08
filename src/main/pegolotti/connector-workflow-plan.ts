@@ -100,6 +100,9 @@ export function refreshConnectorWorkflowPlan(record: ConnectorWorkflowRecord): v
             ? Boolean(record.portal)
             : true
     const step = connectorWorkflowStep(record, phase)
+    if (phase === 'recette-portail' && step.state === 'running') {
+      continue
+    }
     if (
       (phase === 'decouvrir' || phase === 'construire') &&
       (step.state === 'needs-fix' || step.state === 'waiting-user')
@@ -147,7 +150,7 @@ export function rebindConnectorWorkflowOwner(
   const portal = connectorWorkflowStep(record, 'recette-portail')
   let interruptedCart =
     portal.state === 'waiting-user' && portal.diagnosticCode === 'cart-restoration-unverified'
-  if (portal.state === 'running') {
+  if (portal.state === 'running' && record.cartProbeStarted !== false) {
     try {
       const draft = pegolottiConnectorManifestSchema.safeParse(
         JSON.parse(record.draft?.manifest ?? 'null')
@@ -158,6 +161,7 @@ export function rebindConnectorWorkflowOwner(
     }
   }
   record.owner = owner
+  delete record.cartProbeStarted
   delete record.portal
   for (const step of [...record.steps, ...record.roles.flatMap((entry) => entry.steps)]) {
     if (step.phase === 'recette-fictive' && step.state === 'running') {

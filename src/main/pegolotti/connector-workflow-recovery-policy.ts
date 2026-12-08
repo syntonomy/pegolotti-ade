@@ -14,7 +14,7 @@ export function connectorRecoveryFailure(
   if (
     record.roles.some((role) => role.role === 'cart') &&
     record.steps.some((step) => step.phase === 'recette-portail' && step.state === 'running') &&
-    record.portal?.cartRestored !== true
+    record.cartProbeStarted !== false
   ) {
     return { code: 'cart-restoration-unverified', phase: 'recette-portail' }
   }
