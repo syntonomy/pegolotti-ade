@@ -1,4 +1,9 @@
 import type { SupplierCatalogueProduct } from './supplier-adapter'
+import type {
+  ConnectorLiveCartCatalogueSummary,
+  ConnectorLiveCartNativeDiagnostic
+} from '../../shared/pegolotti-connector-cart-diagnostic'
+export type { ConnectorLiveCartCatalogueSummary } from '../../shared/pegolotti-connector-cart-diagnostic'
 
 const messages = {
   'quantity-constraints-unverified':
@@ -23,19 +28,12 @@ const messages = {
   'restoration-mismatch': 'Le lecteur de restauration ne confirme pas le panier initial.',
   'restored-candidate-mismatch':
     'Le lecteur du candidat ne confirme pas le panier rétabli par le lecteur de restauration.'
-} as const
+} as const satisfies Record<
+  Exclude<ConnectorLiveCartNativeDiagnostic['code'], 'portal-context-missing'>,
+  string
+>
 
 export type ConnectorLiveCartProbeErrorCode = keyof typeof messages
-
-export type ConnectorLiveCartCatalogueSummary = {
-  productCount: number
-  minQuantityKnownCount: number
-  quantityStepKnownCount: number
-  quantityConstraintsKnownCount: number
-  orderableQuantityConstraintsKnownCount: number
-  orderableCount: number
-  eligibleCount: number
-}
 
 function boundedCount(count: number, maximum = 20_000): number {
   return Number.isSafeInteger(count) && count >= 0 ? Math.min(count, maximum) : 0

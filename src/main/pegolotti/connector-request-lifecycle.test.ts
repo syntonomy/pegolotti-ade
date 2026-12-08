@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import type { PegolottiConnectorRequestTarget } from '../../shared/pegolotti-connector-requests'
 import { createStore, closeTestStores, testState } from '../persistence/persistence-test-harness'
@@ -13,6 +13,7 @@ import {
   nextConnectorRequestTask
 } from './connector-request-selection'
 import { resumePegolottiConnectorAfterLogin } from './connector-onboarding-resume'
+import * as connectorWorkerDiscovery from './connector-worker-discovery'
 import {
   cancelPegolottiConnectorRequest,
   connectorRequestActions,
@@ -79,6 +80,45 @@ async function requestFixture() {
     }
   }
 }
+
+it('preserves the current native worker when its portal connects without the legacy activation marker', async () => {
+  const fixture = await requestFixture()
+  const resume = vi
+    .spyOn(connectorWorkerDiscovery, 'updateConnectorWorkerDiscovery')
+    .mockImplementation(async (_runtime, _coordinator, _task, _dispatchId, assertCurrent) => {
+      assertCurrent()
+    })
+  try {
+    const { db, runtime, task, coordinator } = fixture
+    const { dispatch } = db.createStartingWorkerDispatch({
+      taskId: task.id,
+      creator: { kind: 'session', orcaSessionId: coordinator.sessionId },
+      maxDepth: 8,
+      startOptions: { agent: 'codex' }
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: 'term:connected-native-worker',
+      paneKey: 'tab_worker:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      processIncarnation: 'native-worker-fixture',
+      worktreeId: coordinator.workspaceId,
+      effects: [],
+      setupState: 'not_configured'
+    })
+    db.markWorkerDispatchReady(dispatch.id)
+    await resumePegolottiConnectorAfterLogin(runtime, coordinator, task.id, () => true, 'test')
+    await resumePegolottiConnectorAfterLogin(runtime, coordinator, task.id, () => true, 'test')
+    expect(db.getDispatchContext(task.id)).toMatchObject({
+      id: dispatch.id,
+      status: 'dispatched'
+    })
+    expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('ready')
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+  } finally {
+    resume.mockRestore()
+    await fixture.dispose()
+  }
+})
 
 it('persists cancellation before dispatch, refuses login resumption, and retries the same request', async () => {
   const fixture = await requestFixture()

@@ -64,6 +64,7 @@ async function stopConnectorWorkerForResume(
       hasPortalLoginQuestion(db, coordinator.runId, dispatchId, 'pending')
     if (
       task?.status !== 'dispatched' ||
+      coordinator.connectorMode === 'native' ||
       task.spec.includes(nativeActivationMarker) ||
       dispatch?.id !== dispatchId ||
       dispatch.status !== 'dispatched' ||
@@ -119,7 +120,8 @@ export async function resumePegolottiConnectorAfterLogin(
     throw new Error('La demande de connecteur appartient à une autre conversation.')
   }
   const specContainsPortalInstructions = task.spec.includes(CONNECTOR_PORTAL_TOOL_NAME)
-  const currentPortalTool = task.spec.includes(nativeActivationMarker)
+  const currentPortalTool =
+    coordinator.connectorMode === 'native' || task.spec.includes(nativeActivationMarker)
   // Existing Codex threads keep the dynamic tool schema advertised when they started.
   if (task.status === 'dispatched') {
     if (currentPortalTool) {

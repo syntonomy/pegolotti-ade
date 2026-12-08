@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { connectorProgramRoles } from './pegolotti-connector-program'
 import { pegolottiConnectorRecipeProofSchema } from './pegolotti-connector-recipe-proof'
+import { pegolottiConnectorCartDiagnosticSchema } from './pegolotti-connector-cart-diagnostic'
 import { loginPath } from './pegolotti-connector-routes'
 
 export const connectorWorkflowPhases = [
@@ -79,7 +80,8 @@ export const connectorWorkflowRecordSchema = z
     draft: z
       .strictObject({
         manifest: z.string().max(512 * 1024),
-        tests: z.array(z.json()).max(128)
+        tests: z.array(z.json()).max(128),
+        diagnostic: pegolottiConnectorCartDiagnosticSchema.optional()
       })
       .optional(),
     fixture: z

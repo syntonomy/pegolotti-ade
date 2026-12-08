@@ -214,9 +214,18 @@ export function updateConnectorWorkflowDraft(
   }
   const programs = manifest.version === 1 ? manifest.programs : undefined
   const retained = [...tests.values()].filter((test) => programs?.[test.role])
+  const diagnostic = record.draft?.diagnostic
+  const previousManifest = connectorWorkflowDraftManifest(record)
+  const sameManifest =
+    previousManifest &&
+    connectorWorkflowDigest(previousManifest) === connectorWorkflowDigest(manifest)
   retireConnectorWorkflowRoles(record, manifest)
-  resetConnectorWorkflowRoleSources(record, connectorWorkflowDraftManifest(record), manifest)
-  record.draft = { manifest: blob, tests: retained }
+  resetConnectorWorkflowRoleSources(record, previousManifest, manifest)
+  record.draft = {
+    manifest: blob,
+    tests: retained,
+    ...(sameManifest && diagnostic && { diagnostic })
+  }
   const { programs: ignored, ...bindings } =
     manifest.version === 1 ? manifest : { ...manifest, programs: undefined }
   void ignored

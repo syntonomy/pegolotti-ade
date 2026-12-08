@@ -41,6 +41,13 @@ erreur de ces étapes ne devient un test portail échoué. Les changements de sc
 invalident les preuves concernées ; un changement de tentative invalide les preuves
 portail et d’activation, en conservant le travail préparé.
 
+La sonde panier réutilise le catalogue complet de la même recette après une
+nouvelle vérification du compte. Cette transmission reste locale à l’appel,
+liée au profil, au manifeste, à l’autorité et à la durée de validité initiale.
+Un échec de sélection conserve un diagnostic fermé et des compteurs bornés dans
+le brouillon ; une nouvelle tentative peut ainsi corriger les preuves de quantité
+manquantes sans perdre la cause ni interpréter une lecture comme un test réussi.
+
 À chaque lecture du registre, les anciens suivis sont normalisés selon ces mêmes
 dépendances, sans réécriture automatique. Les verts incohérents deviennent
 verrouillés et les diagnostics antérieurs restent dans l’historique ; les
@@ -71,6 +78,9 @@ Le registre réserve chaque reprise avant son envoi. Un worker disponible reçoi
 la prochaine étape ; un worker clôturé en échec est relancé par le cycle natif de
 la même demande. La reprise conserve le brouillon et le diagnostic. Les anciens
 brouillons sont récupérés uniquement dans le journal natif du worker propriétaire.
+Le mode natif enregistré du coordinateur identifie le contrat de connexion actuel.
+Une reconnexion ne reclasse pas ce worker selon un marqueur textuel EasyCMD et ne
+l’arrête pas pour le remplacer.
 
 Le budget persistant est de huit reprises, dont trois pour le même diagnostic et
 le même brouillon. Une connexion humaine, une autorisation révoquée ou une

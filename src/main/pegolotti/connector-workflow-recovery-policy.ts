@@ -127,6 +127,11 @@ export function connectorRecoveryInstructions(record: ConnectorWorkflowRecord): 
   return [
     'Reprise automatique du workflow de création existant, sans nouveau fournisseur ni nouvelle sélection publique.',
     `Destination déjà fixée : ${record.origin}. Étape à reprendre : ${phase}. Diagnostic natif : ${code}.`,
+    ...(record.draft?.diagnostic
+      ? [
+          `Dernier diagnostic natif de panier conservé pour ce brouillon : ${JSON.stringify(record.draft.diagnostic)}. Ce diagnostic ne prouve pas une nouvelle lecture ni un test réussi.`
+        ]
+      : []),
     'Utilise le skill de création de connecteurs et consulte consulter_contrat_connecteur avec {"brouillon":true}.',
     record.draft
       ? 'Le manifeste et ses tests sont conservés dans le brouillon natif. Reprends ces artefacts ; corrige seulement le diagnostic et ses prérequis manquants.'

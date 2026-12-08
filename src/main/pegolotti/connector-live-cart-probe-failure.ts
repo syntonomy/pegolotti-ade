@@ -6,20 +6,8 @@ import { ConnectorRecipeFailure, connectorRecipeDiagnostic } from './connector-r
 import { connectorLiveCartProbeNativeDiagnostic } from './connector-live-cart-probe-error'
 import { SupplierPortalContextError } from './supplier-failure-log'
 import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
-
-export type ConnectorLiveCartProbePhase =
-  | 'account'
-  | 'baseline-read'
-  | 'baseline-recovery-read'
-  | 'catalogue-read'
-  | 'quantity-change'
-  | 'minimum-quantity-planning'
-  | 'minimum-quantity-change'
-  | 'minimum-quantity-verification'
-  | 'restore-read'
-  | 'restore-write'
-  | 'restore-verification'
-  | 'restored-candidate-read'
+import type { ConnectorLiveCartProbePhase } from '../../shared/pegolotti-connector-cart-diagnostic'
+export type { ConnectorLiveCartProbePhase } from '../../shared/pegolotti-connector-cart-diagnostic'
 
 export function connectorLiveCartProbeDiagnostic(
   error: unknown,

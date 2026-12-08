@@ -22,6 +22,7 @@ import {
   readConnectorWorkflowSummary
 } from './connector-workflow-plan'
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
+import { recordConnectorWorkflowCartDiagnostic } from './connector-workflow-cart-diagnostic'
 
 const reportSchema = z.object({
   status: z.string().optional(),
@@ -105,6 +106,7 @@ async function finishValidation(
     ) {
       throw new Error('connector-workflow-source-changed')
     }
+    recordConnectorWorkflowCartDiagnostic(record, result)
     const tested = new Set(report.testedRoles ?? report.programTests?.roles ?? [])
     for (const role of record.roles) {
       if (tested.has(role.role) || (result.success && role.implementation === 'native')) {
