@@ -11,6 +11,59 @@ import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordina
 import { mainProcessState as state } from './main-process-state'
 import { maintenanceWorkspaceKind } from '../pegolotti/maintenance-coordinator'
 import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
+import type { StructuredWorkerIdentity } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+
+function readConnectorWorkerRequest(
+  runtime: OrcaRuntimeService,
+  identity: StructuredWorkerIdentity,
+  allowCompleted: boolean
+) {
+  const db = runtime.getOrchestrationDb()
+  const head =
+    db.getActiveDispatchForIdentity(identity.handle, identity.paneKey) ??
+    (allowCompleted
+      ? db.getLatestDispatchForTerminal(identity.handle, identity.paneKey)
+      : undefined)
+  const seen = new Set<string>()
+  for (let dispatch = head; head && dispatch && seen.size < 16;) {
+    if (
+      seen.has(dispatch.id) ||
+      dispatch.creator_dispatch_id ||
+      dispatch.run_id !== head.run_id ||
+      dispatch.creator_orca_session_id !== head.creator_orca_session_id ||
+      dispatch.assignee_orca_session_id !== identity.sessionId ||
+      dispatch.assignee_handle !== head.assignee_handle ||
+      dispatch.assignee_pane_key !== head.assignee_pane_key ||
+      dispatch.process_incarnation !== head.process_incarnation
+    ) {
+      return
+    }
+    seen.add(dispatch.id)
+    const request = readPegolottiConnectorTaskRequest(runtime, dispatch.task_id)
+    if (request) {
+      return dispatch.id === head.id || request.status === 'completed'
+        ? { head, dispatch, request }
+        : undefined
+    }
+    const task = db.getTask(dispatch.task_id, dispatch.run_id)
+    if (
+      !allowCompleted ||
+      !dispatch.follow_up_of_dispatch_id ||
+      !task ||
+      isPegolottiConnectorRequestCancelled(task) ||
+      !(
+        (task.status === 'dispatched' &&
+          ['pending', 'dispatched'].includes(dispatch.status) &&
+          !dispatch.capability_revoked_at) ||
+        (task.status === 'completed' && dispatch.status === 'completed')
+      )
+    ) {
+      return
+    }
+    dispatch = db.getDispatchContextById(dispatch.follow_up_of_dispatch_id)
+  }
+  return undefined
+}
 
 export async function pegolottiCodexConnectorWorkerOrigin(
   runtime: OrcaRuntimeService,
@@ -25,25 +78,12 @@ export async function pegolottiCodexConnectorWorkerOrigin(
   }
   const db = runtime.getOrchestrationDb()
   const identity = resolveStructuredWorkerIdentityForSession(origin.sessionId, db)
-  const dispatch =
-    identity &&
-    (db.getActiveDispatchForIdentity(identity.handle, identity.paneKey) ??
-      (options.allowCompleted
-        ? db.getLatestDispatchForTerminal(identity.handle, identity.paneKey)
-        : undefined))
-  if (
-    !identity ||
-    identity.worktreeId !== origin.workspaceId ||
-    !dispatch ||
-    dispatch.creator_dispatch_id ||
-    dispatch.assignee_orca_session_id !== identity.sessionId
-  ) {
+  const working =
+    identity && readConnectorWorkerRequest(runtime, identity, options.allowCompleted === true)
+  if (!identity || identity.worktreeId !== origin.workspaceId || !working) {
     return
   }
-  const request = readPegolottiConnectorTaskRequest(runtime, dispatch.task_id)
-  if (!request) {
-    return
-  }
+  const { dispatch, request, head } = working
   const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profile.profile.id, getLogs())
   const coordinator = snapshot?.coordinators.find(
     (entry) =>
@@ -65,6 +105,9 @@ export async function pegolottiCodexConnectorWorkerOrigin(
     const current = db.getDispatchContext(request.taskId)
     const task = db.getTask(request.taskId, request.runId)
     const run = db.getRun(request.runId)
+    const latest = options.allowCompleted
+      ? readConnectorWorkerRequest(runtime, identity, true)
+      : undefined
     return (
       state.runtime === runtime &&
       state.activeOrcaProfile === profile &&
@@ -75,6 +118,8 @@ export async function pegolottiCodexConnectorWorkerOrigin(
       record.location.workspaceId === origin.workspaceId &&
       record.lease.runtimeFence === origin.fence &&
       agentSessionLeaseAdmitsWriter(record.lease) &&
+      (!options.allowCompleted ||
+        (latest?.head.id === head.id && latest.dispatch.id === dispatch.id)) &&
       current?.id === dispatch.id &&
       (!current.capability_revoked_at ||
         (task?.status === 'completed' && current.status === 'completed') ||

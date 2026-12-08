@@ -139,7 +139,7 @@ export function PegolottiConnectorWorkflowStep({
                 ))}
               </ul>
             )}
-            {step.state !== 'verified' && step.state !== 'unsupported' && !step.proofKind && (
+            {(step.state === 'needs-fix' || step.state === 'waiting-user') && !step.proofKind && (
               <p className="text-xs text-muted-foreground">
                 {t(
                   'pegolotti.connectorWorkflow.proofMissing',

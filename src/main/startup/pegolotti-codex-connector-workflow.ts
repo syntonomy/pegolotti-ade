@@ -43,6 +43,15 @@ export async function readConnectorWorkerGuide(
   if (!context.current()) {
     throw new Error('connector-workflow-changed')
   }
+  const completed = scope.request.status === 'completed'
+  if (
+    completed &&
+    (!record ||
+      record.owner.dispatchId !== scope.dispatchId ||
+      record.owner.sessionId !== scope.workerSessionId)
+  ) {
+    throw new Error('connector-workflow-unavailable')
+  }
   const ownerChanged =
     record &&
     (record.owner.dispatchId !== context.owner.dispatchId ||
@@ -52,13 +61,16 @@ export async function readConnectorWorkerGuide(
     phase &&
     ['decouvrir', 'construire'].includes(phase) &&
     record?.steps.some((step) => step.phase === phase && step.state === 'ready')
-  if (!record || ownerChanged || startsPreparation) {
+  if (!completed && (!record || ownerChanged || startsPreparation)) {
     record = await mutateConnectorWorkflow(context, (value) => {
       const step = value.steps.find((entry) => entry.phase === phase)
       if (startsPreparation && step?.state === 'ready') {
         step.state = 'running'
       }
     })
+  }
+  if (!record) {
+    throw new Error('connector-workflow-unavailable')
   }
   const { BUNDLED_SKILL_GUIDES } = await import('../../shared/skills/bundled/bundled-skill-guides')
   if (!context.current()) {
@@ -82,6 +94,7 @@ export async function readConnectorWorkerGuide(
   )
   return {
     workflow: readConnectorWorkflowSummary(record),
+    ...(completed && { lectureSeule: true }),
     ...((selectedMission || phase === undefined) &&
       mission && {
         mission: { name: mission.name, instructions: mission.markdown }
@@ -94,7 +107,8 @@ export async function readConnectorWorkerGuide(
     ...(guide && { skill: { name: guide.name, instructions: guide.markdown } }),
     ...((draft || phase === undefined) && record.draft && { brouillon: record.draft }),
     prochaineEtape: nextPhase,
-    instructionsDeReprise:
-      'Reprends la première étape non vérifiée avec son skill et le brouillon conservé. Corrige seulement le diagnostic indiqué. Les étapes verrouillées attendent leurs prérequis ; aucune validation ne peut être déclarée par le texte de la conversation.'
+    instructionsDeReprise: completed
+      ? 'La livraison de cette demande est clôturée. Consulte observer_portail_fournisseur({suivi:true}) pour les résultats natifs d’activation et d’import ; cette lecture ne relance ni préparation ni recette.'
+      : 'Reprends la première étape non vérifiée avec son skill et le brouillon conservé. Corrige seulement le diagnostic indiqué. Les étapes verrouillées attendent leurs prérequis ; aucune validation ne peut être déclarée par le texte de la conversation.'
   }
 }

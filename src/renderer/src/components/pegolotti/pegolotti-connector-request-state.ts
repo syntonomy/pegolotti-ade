@@ -70,6 +70,13 @@ export function pegolottiConnectorRequestState(
       needsAttention: true
     }
   }
+  if (request.activationPending) {
+    return {
+      label: t('pegolotti.suppliers.f47983e39304', 'Checking'),
+      variant: 'secondary',
+      needsAttention: false
+    }
+  }
   if (request.state === 'completed' && pegolottiConnectorWorkflowPending(request)) {
     const needsFix = request.workflow?.steps.some(
       (step) => step.phase === 'importer' && step.state === 'needs-fix'
@@ -80,13 +87,6 @@ export function pegolottiConnectorRequestState(
         : t('pegolotti.connectorWorkflow.importRunning', 'Initial import in progress'),
       variant: needsFix ? 'warning' : 'secondary',
       needsAttention: Boolean(needsFix)
-    }
-  }
-  if (request.activationPending) {
-    return {
-      label: t('pegolotti.suppliers.f47983e39304', 'Checking'),
-      variant: 'secondary',
-      needsAttention: false
     }
   }
   return {

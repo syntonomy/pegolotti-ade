@@ -108,7 +108,7 @@ export function connectorWorkflowDiagnostic(
   code: string | undefined,
   t: Translate
 ): string | undefined {
-  if (!code) {
+  if (!code || code === 'initial-import-pending') {
     return undefined
   }
   const known: Record<string, string> = {

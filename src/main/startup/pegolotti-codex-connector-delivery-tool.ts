@@ -145,7 +145,10 @@ export function pegolottiCodexConnectorContractTool(
   getLogs: () => PegolottiLogStore
 ): AsyncCodexStructuredDynamicToolResolver {
   return async (origin) => {
-    if (!(await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin))) {
+    const initial = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin, {
+      allowCompleted: true
+    })
+    if (!initial) {
       return
     }
     return {
@@ -161,14 +164,20 @@ export function pegolottiCodexConnectorContractTool(
       },
       async invoke(call) {
         const selection = contractInput.safeParse(call.arguments)
-        const scope = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin)
+        const scope = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin, {
+          allowCompleted: true
+        })
         if (
           !selection.success ||
           call.signal.aborted ||
           call.sessionId !== origin.sessionId ||
           call.workspaceId !== origin.workspaceId ||
           call.fence !== origin.fence ||
-          !scope?.isCurrent()
+          !scope?.isCurrent() ||
+          !scope.isCoordinatorCurrent() ||
+          scope.profileId !== initial.profileId ||
+          scope.request.taskId !== initial.request.taskId ||
+          scope.dispatchId !== initial.dispatchId
         ) {
           return {
             success: false,
