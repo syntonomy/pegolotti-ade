@@ -20,6 +20,7 @@ import {
   refreshPegolottiConnectorActivation
 } from './pegolotti-connector-activation'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
+import { pegolottiConnectorIncidentContext } from './pegolotti-connector-incident-context'
 
 export async function pegolottiMaintenanceContext(
   runtime: OrcaRuntimeService,
@@ -30,12 +31,12 @@ export async function pegolottiMaintenanceContext(
 ) {
   const profile = state.activeOrcaProfile
   const revision = logs.coordinatorRevision
-  const isCurrent = () =>
+  const hasOrigin = () =>
     state.runtime === runtime &&
     profile?.profile.id === profileId &&
     state.activeOrcaProfile === profile &&
-    isOriginCurrent() &&
-    logs.coordinatorRevision === revision
+    isOriginCurrent()
+  const isCurrent = () => hasOrigin() && logs.coordinatorRevision === revision
   const assertCurrent = () => {
     if (!isCurrent()) {
       throw new Error('Le profil ou la coordination de l’incident a changé.')
@@ -47,7 +48,20 @@ export async function pegolottiMaintenanceContext(
     logs.maintenance()
   ])
   assertCurrent()
-  if (incident?.category !== 'incident' || !coordinator) {
+  if (incident?.category !== 'incident') {
+    throw new Error('L’incident ou la coordination de maintenance est indisponible.')
+  }
+  const business = await pegolottiConnectorIncidentContext(
+    runtime,
+    profileId,
+    logs,
+    incident,
+    hasOrigin
+  )
+  if (business) {
+    return { ...business, delivery: pegolottiMaintenanceDeliveryProof(logs, business.isCurrent) }
+  }
+  if (!coordinator) {
     throw new Error('L’incident ou la coordination de maintenance est indisponible.')
   }
   const delivery = pegolottiMaintenanceDeliveryProof(logs, isCurrent)
@@ -59,20 +73,42 @@ export async function pegolottiMaintenanceContext(
     runtime,
     isCurrent: delivery.isCurrent,
     assertCurrent: delivery.assertCurrent,
-    delivery
+    delivery,
+    business: false as const
   }
 }
 
-export type MaintenanceContext = Awaited<ReturnType<typeof pegolottiMaintenanceContext>>
+export type MaintenanceContext = Omit<
+  Awaited<ReturnType<typeof pegolottiMaintenanceContext>>,
+  'business'
+> & { business?: boolean }
 
 export async function openPegolottiMaintenanceTask({
   runtime,
   coordinator,
   incident,
   profileId,
-  assertCurrent
+  assertCurrent,
+  isCurrent,
+  business
 }: MaintenanceContext) {
   return withPegolottiDatabaseAuthority(assertCurrent, async () => {
+    if (business) {
+      const repair = await requestPegolottiConnectorRepair(
+        runtime,
+        coordinator,
+        incident,
+        isCurrent,
+        pegolottiConnectorStoreForProfile(profileId)
+      )
+      assertCurrent()
+      if (!repair || !('task' in repair)) {
+        throw new Error('La réparation native du connecteur est indisponible.')
+      }
+      refreshPegolottiConnectorActivation()
+      publishPegolottiLogs(profileId)
+      return repair.task
+    }
     const task =
       readPegolottiConnectorRepairTask(runtime, coordinator, incident) ??
       (await openPegolottiIncidentTask(runtime, coordinator, incident, assertCurrent))
@@ -88,7 +124,8 @@ export async function runPegolottiMaintenanceTask({
   incident,
   profileId,
   isCurrent,
-  assertCurrent
+  assertCurrent,
+  business
 }: MaintenanceContext) {
   return withPegolottiDatabaseAuthority(assertCurrent, async () => {
     try {
@@ -103,6 +140,9 @@ export async function runPegolottiMaintenanceTask({
       if (repair && 'task' in repair) {
         refreshPegolottiConnectorActivation()
         return repair.task
+      }
+      if (business) {
+        throw new Error('La réparation native du connecteur est indisponible.')
       }
       const task = await openPegolottiIncidentTask(runtime, coordinator, incident, assertCurrent)
       const result = await startPegolottiMaintenanceWorker(

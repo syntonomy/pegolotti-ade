@@ -290,7 +290,8 @@ export async function requestPegolottiConnectorRepair(
         ...connectorRepairSpecificationDetails(
           log,
           active.manifest,
-          pegolottiConnectorManifestPath(id)
+          pegolottiConnectorManifestPath(id),
+          coordinator.connectorMode === 'native'
         )
       ].join('\n')
     },

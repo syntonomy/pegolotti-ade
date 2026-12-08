@@ -26834,6 +26834,7 @@
       "2c69cd5eaa0f": "Choisir une conversation",
       "2d115c74aca0": "Chargement des conversations…",
       "167586e880d5": "À configurer",
+      "connectorUnavailable": "Le diagnostic du connecteur n’a pas pu démarrer. Vérifie le compte IA et le partage des données dans Configurer Pegolotti.",
       "48a40db7971c": "Tâches à la demande",
       "d0295daf667e": "Tâches automatiques",
       "6784ca91ee29": "Coordination de maintenance",

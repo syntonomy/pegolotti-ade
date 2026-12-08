@@ -227,9 +227,12 @@ export function registerPegolottiMaintenanceIpc(
   ipcMain.handle('pegolotti:openMaintenanceTask', async (event, id: unknown) =>
     openPegolottiMaintenanceTask(await incidentContext(event, id))
   )
-  ipcMain.handle('pegolotti:startMaintenanceWorker', async (event, id: unknown) =>
-    runPegolottiMaintenanceTask(await incidentContext(event, id, true))
-  )
+  ipcMain.handle('pegolotti:startMaintenanceWorker', async (event, id: unknown) => {
+    const context = await incidentContext(event, id)
+    return runPegolottiMaintenanceTask(
+      context.business ? context : await incidentContext(event, id, true)
+    )
+  })
   ipcMain.handle(
     'pegolotti:inspectMaintenanceCandidate',
     async (event, id: unknown): Promise<PegolottiMaintenanceInspection> =>

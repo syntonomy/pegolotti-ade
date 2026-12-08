@@ -136,7 +136,11 @@ export async function projectPegolottiOrchestratedWork(
       }
     }
   }
-  if (!canReadMaintenance && !request?.repair?.diagnosis) {
+  if (
+    !canReadMaintenance &&
+    !(request?.repair && coordinator.connectorMode === 'native') &&
+    !request?.repair?.diagnosis
+  ) {
     return null
   }
   const incidentId = request?.repair?.incidentId ?? pegolottiIncidentIdForTask(task)

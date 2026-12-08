@@ -54,6 +54,7 @@ export type PegolottiLog = {
   lastInvoiceId?: string
   metroInvoiceShape?: PegolottiMetroInvoiceShape
   task?: PegolottiLogTask | null
+  connectorRepairAvailable?: true
 }
 
 export type PegolottiLogFilters = {

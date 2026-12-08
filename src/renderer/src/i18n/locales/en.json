@@ -31959,6 +31959,7 @@
       "2c69cd5eaa0f": "Choose a conversation",
       "2d115c74aca0": "Loading conversations…",
       "167586e880d5": "To configure",
+      "connectorUnavailable": "The connector diagnostic could not start. Check the AI account and data sharing in Configure Pegolotti.",
       "48a40db7971c": "On-demand tasks",
       "d0295daf667e": "Automatic tasks",
       "6784ca91ee29": "Maintenance coordination",

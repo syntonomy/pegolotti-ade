@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { PEGOLOTTI_LOG_OPERATIONS, PEGOLOTTI_LOG_PERIOD_DAYS } from '../../shared/pegolotti-logs'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
 import { readPegolottiConnectorRepairTask } from '../pegolotti/connector-onboarding'
+import { repairableConnectorIncident } from '../pegolotti/connector-repair-task'
 import {
   readPegolottiIncidentTask,
   readPegolottiIncidentWorker,
@@ -58,6 +59,9 @@ export function registerPegolottiLogsIpc(
         try {
           const activeConnector =
             log.supplierId && (await connectorStore.activeDelivery(log.supplierId))
+          if (activeConnector && repairableConnectorIncident(log)) {
+            log.connectorRepairAvailable = true
+          }
           const repair =
             activeConnector && activeConnector.manifest.version === 4
               ? connectorCoordinators
@@ -70,7 +74,9 @@ export function registerPegolottiLogsIpc(
                     )
                   )
                   .find((task) => task !== null)
-              : coordinator && readPegolottiConnectorRepairTask(runtime, coordinator, log)
+              : connectorCoordinators
+                  .map((owner) => readPegolottiConnectorRepairTask(runtime, owner, log))
+                  .find((task) => task !== null)
           if (repair) {
             const task = readPegolottiMaintenanceWorker(runtime, repair) ?? repair
             const receipt = await readPegolottiConnectorActivation(task.taskId)

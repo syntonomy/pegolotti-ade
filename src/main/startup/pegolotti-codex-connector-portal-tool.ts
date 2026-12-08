@@ -28,6 +28,7 @@ import {
   pegolottiConnectorStoreForProfile
 } from './pegolotti-connector-activation'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
+import { createConnectorRepairPortalTool } from './pegolotti-codex-connector-repair-portal'
 
 const unavailable = { success: false, text: 'Le portail authentifié demandé est indisponible.' }
 export function pegolottiCodexConnectorPortalTool(
@@ -38,12 +39,11 @@ export function pegolottiCodexConnectorPortalTool(
     const initial = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin, {
       allowLegacy: true
     })
-    if (
-      !initial ||
-      initial.request.status !== 'dispatched' ||
-      (initial.request.repair && !initial.request.repair.diagnosis)
-    ) {
+    if (!initial || initial.request.status !== 'dispatched') {
       return
+    }
+    if (initial.request.repair && !initial.request.repair.diagnosis) {
+      return createConnectorRepairPortalTool(runtime, getLogs, origin)
     }
     let cached:
       | {

@@ -24,8 +24,58 @@ import {
 } from './pegolotti-connector-activation'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { pegolottiConnectorIncidentContext } from './pegolotti-connector-incident-context'
 
 const draining = new Map<string, { retry: boolean }>()
+const businessIncidentSince = new Date().toISOString()
+
+async function resumeBusinessConnectorIncidents(
+  profileId: string,
+  logs: PegolottiLogStore,
+  runtime: OrcaRuntimeService,
+  isCurrent: () => boolean
+) {
+  for (const log of await logs.automaticIncidents(businessIncidentSince)) {
+    if (!isCurrent()) {
+      return
+    }
+    if (!repairableConnectorIncident(log)) {
+      continue
+    }
+    try {
+      const context = await pegolottiConnectorIncidentContext(
+        runtime,
+        profileId,
+        logs,
+        log,
+        isCurrent,
+        false
+      )
+      if (!context) {
+        continue
+      }
+      const prior = readPegolottiConnectorRepairTask(runtime, context.coordinator, log)
+      if (prior && !['ready', 'pending'].includes(prior.status)) {
+        continue
+      }
+      const repair = await requestPegolottiConnectorRepair(
+        runtime,
+        context.coordinator,
+        log,
+        context.isCurrent,
+        pegolottiConnectorStoreForProfile(profileId)
+      )
+      if (repair && context.isCurrent()) {
+        refreshPegolottiConnectorActivation()
+        publishPegolottiLogs(profileId)
+      }
+    } catch {
+      if (!isCurrent()) {
+        return
+      }
+    }
+  }
+}
 
 export function publishPegolottiLogs(profileId: string): void {
   const window = state.mainWindow
@@ -128,6 +178,7 @@ export function resumePegolottiIncidentTasks(profileId: string, logs: PegolottiL
       const isActiveProfile = () =>
         state.runtime === runtime && state.activeOrcaProfile?.profile.id === profileId
       await resumeConnectorDocumentDiagnoses(profileId, logs, runtime, isActiveProfile)
+      await resumeBusinessConnectorIncidents(profileId, logs, runtime, isActiveProfile)
       const coordinatorRevision = logs.coordinatorRevision
       const settings = await logs.maintenance()
       if (!isActiveProfile() || !settings.coordinator || !settings.automaticSince) {
