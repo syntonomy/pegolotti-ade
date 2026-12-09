@@ -8,6 +8,7 @@ import { connectorLiveDiagnosticMessage } from './connector-live-diagnostic'
 import { isSupplierOrderConditionsNotRetrievedError } from './supplier-order-condition-failure'
 import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
 import { ConnectorObservedManifestOmissions } from './connector-observed-capabilities'
+import { ConnectorResponseContractError } from './connector-response-contract-error'
 import {
   ConnectorRecipeRequestFailure,
   connectorRecipeProgramRequest,
@@ -153,7 +154,9 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
             ? 'fixture-mismatch'
             : failure instanceof ConnectorRecipeRequestFailure
               ? failure.code
-              : supplierFailureLog(failure).code,
+              : failure instanceof ConnectorResponseContractError
+                ? failure.code
+                : supplierFailureLog(failure).code,
     message: omissions
       ? 'Des capacités observées ne sont pas couvertes par le connecteur.'
       : conditions
@@ -172,6 +175,17 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
       actual: fixtureValue(failure.actual)
     }),
     ...(request && { request }),
+    ...(failure instanceof ConnectorRecipeRequestFailure &&
+      failure.coverage &&
+      !live && {
+        expected: {
+          missingReads: [],
+          unexpectedReads: [],
+          rejected: false,
+          actions: failure.coverage.expectedActions
+        },
+        actual: failure.coverage.actual
+      }),
     ...(liveRead?.request && { lastRequest: liveRead.request }),
     ...(liveRead?.elapsedMs !== undefined && {
       elapsedMs: liveRead.elapsedMs,
@@ -182,6 +196,8 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
         transport: failure.transport
       }),
     ...(conditions && { requirements: conditions.requirements }),
+    ...(failure instanceof ConnectorResponseContractError &&
+      failure.issues.length && { issues: failure.issues }),
     ...(omissions && {
       issues: omissions.issues.slice(0, 64).map((issue) => ({
         path: issue.path

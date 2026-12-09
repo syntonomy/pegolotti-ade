@@ -80,7 +80,7 @@ export async function runConnectorReadOnlyRecipe(
     })
     assert.equal(saved.invoices[0]?.source, 'manual')
     assert.equal(saved.orders?.[0]?.source, 'invoice')
-    assert(fixture.receivedAll([]), 'La recette a détecté une opération hors lecture.')
+    fixture.verifyRequests([])
     return {
       source: 'fixture',
       session: 'verified',

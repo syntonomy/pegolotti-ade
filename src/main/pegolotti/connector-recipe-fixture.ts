@@ -264,27 +264,35 @@ export function connectorRecipeFixture(
     setPromotionCheck(check: 'partial' | 'settled'): void {
       promotionCheck = check
     },
-    receivedAll(expectedActions: PegolottiCartChange['kind'][]): boolean {
-      return (
-        !forbidden &&
-        reads.has(routes.account) &&
-        reads.has(routes.catalogue) &&
-        (partialReadOnly || reads.has(catalogueNext)) &&
-        (!prestashopCatalogue ||
-          (reads.has(prestashopCatalogue.indexPath) &&
-            (partialReadOnly ||
-              prestashopCatalogue.categoryPaths.every((path) => reads.has(path))))) &&
-        (!routes.invoices || reads.has(routes.invoices)) &&
-        (!invoicePdf || reads.has(invoicePdf)) &&
-        quotePaths.every((path) => reads.has(path)) &&
-        (recipe?.programReads ?? [])
-          .filter((sample) => sample.transport !== 'rendered')
-          .every((sample) => reads.has(parsePath(sample.path))) &&
-        reads.has(routes.orders) === (manifest.orderSource === 'portal') &&
-        (readOnly ||
-          reads.has(manifest.prestashopCart ? `${routes.cart}?action=show` : routes.cart)) &&
-        actions.map(({ kind }) => kind).join(',') === expectedActions.join(',')
-      )
+    verifyRequests(expectedActions: PegolottiCartChange['kind'][]): void {
+      diagnostics.verify({
+        reads,
+        refused: forbidden,
+        required: [
+          routes.account,
+          routes.catalogue,
+          ...(!partialReadOnly ? [catalogueNext] : []),
+          ...(prestashopCatalogue
+            ? [
+                prestashopCatalogue.indexPath,
+                ...(!partialReadOnly ? prestashopCatalogue.categoryPaths : [])
+              ]
+            : []),
+          routes.invoices,
+          invoicePdf,
+          ...quotePaths,
+          ...(recipe?.programReads ?? [])
+            .filter((sample) => sample.transport !== 'rendered')
+            .map((sample) => parsePath(sample.path)),
+          ...(manifest.orderSource === 'portal' ? [routes.orders] : []),
+          ...(!readOnly
+            ? [manifest.prestashopCart ? `${routes.cart}?action=show` : routes.cart]
+            : [])
+        ],
+        forbidden: manifest.orderSource === 'portal' ? [] : [routes.orders],
+        expectedActions,
+        actions: actions.map(({ kind }) => kind)
+      })
     }
   }
 }

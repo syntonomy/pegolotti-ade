@@ -13,15 +13,30 @@ export type ConnectorRecipeRequest = {
   sourcePosition?: { line: number; column?: number }
 }
 
+type RequestCoverage = {
+  rejected: boolean
+  missingCount: number
+  missingReads: ConnectorRecipeRequest[]
+  unexpectedCount: number
+  unexpectedReads: ConnectorRecipeRequest[]
+  actions: string[]
+}
+
 export class ConnectorRecipeRequestFailure extends Error {
   constructor(
-    readonly code: 'fixture-request-missing' | 'fixture-catalogue-incomplete',
-    readonly request: ConnectorRecipeRequest | undefined
+    readonly code:
+      | 'fixture-request-missing'
+      | 'fixture-catalogue-incomplete'
+      | 'fixture-requests-incomplete',
+    readonly request: ConnectorRecipeRequest | undefined,
+    readonly coverage?: { expectedActions: string[]; actual: RequestCoverage }
   ) {
     super(
       code === 'fixture-request-missing'
         ? 'Appel inattendu pendant la recette isolée. Ajoute une réponse fictive adaptée à cette route dans recipe.programReads.'
-        : 'Le catalogue de recette est incomplet. Vérifie la dernière réponse fictive et les champs attendus par le programme.'
+        : code === 'fixture-catalogue-incomplete'
+          ? 'Le catalogue de recette est incomplet. Vérifie la dernière réponse fictive et les champs attendus par le programme.'
+          : 'Le contrat des requêtes fictives n’est pas satisfait. Examine la première requête refusée, les lectures manquantes et les actions attendues.'
     )
   }
 }
@@ -107,16 +122,60 @@ function responseKeys(body: string): string[] {
 export function createConnectorRecipeRequestDiagnostics(origin: string) {
   let latest: ConnectorRecipeRequest | undefined
   let failed: ConnectorRecipeRequest | undefined
+  let rejected: ConnectorRecipeRequest | undefined
   return {
     request(value: string) {
       latest = connectorRecipeRequest(value, origin)
     },
     missing() {
       failed ??= latest
+      rejected ??= latest
       return new ConnectorRecipeRequestFailure('fixture-request-missing', latest)
     },
     incomplete() {
       return new ConnectorRecipeRequestFailure('fixture-catalogue-incomplete', failed ?? latest)
+    },
+    verify({
+      reads,
+      required,
+      forbidden,
+      expectedActions,
+      actions,
+      refused
+    }: {
+      reads: ReadonlySet<string | undefined>
+      required: readonly (string | undefined)[]
+      forbidden: readonly (string | undefined)[]
+      expectedActions: string[]
+      actions: string[]
+      refused: boolean
+    }) {
+      const missing = [...new Set(required)].filter(
+        (path): path is string => !!path && !reads.has(path)
+      )
+      const unexpected = [...new Set(forbidden)].filter(
+        (path): path is string => !!path && reads.has(path)
+      )
+      if (
+        refused ||
+        missing.length ||
+        unexpected.length ||
+        actions.join(',') !== expectedActions.join(',')
+      ) {
+        throw new ConnectorRecipeRequestFailure('fixture-requests-incomplete', rejected, {
+          expectedActions,
+          actual: {
+            rejected: refused,
+            missingCount: missing.length,
+            missingReads: missing.slice(0, 24).map((path) => connectorRecipeRequest(path, origin)),
+            unexpectedCount: unexpected.length,
+            unexpectedReads: unexpected
+              .slice(0, 24)
+              .map((path) => connectorRecipeRequest(path, origin)),
+            actions
+          }
+        })
+      }
     },
     programFailure(role: string, error: unknown) {
       const request = connectorRecipeProgramRequest(error) ?? latest

@@ -325,3 +325,71 @@ it('reopens local decisions for enriched current identity evidence but preserves
       ])
     })
   }))
+
+it('preserves local receipts when a new link snapshot repeats current evidence already examined', () =>
+  fixture((storage) => {
+    const { review, delivery: initial } = preparePair(storage)
+    const refresh = (description: string) => {
+      const { scanId } = storage.catalogueProducts.begin('halal-food-service')
+      storage.catalogueProducts.commitPage('halal-food-service', scanId, {
+        nextCursor: null,
+        products: [
+          { id: 'sel', name: 'Sel fin 1 kg', reference: 'SEL', packaging: '1 kg' },
+          { id: 'sauce', name: 'Sauce tomate maison', packaging: '1 kg', description }
+        ]
+      })
+    }
+    refresh('Tomates et sel.')
+    const link = {
+      productId: initial.article.id,
+      supplierId: 'halal-food-service',
+      supplierProductId: 'sauce',
+      kind: 'alternative',
+      quantityPerPack: 1
+    } as const
+    storage.restaurantStore.linkOffer(link)
+    refresh('Tomates, huile et sel : composition complète documentée.')
+    const delivery = review.delivery('products', scope)!
+    const context = {
+      articleId: delivery.article.id,
+      revision: delivery.revision,
+      localRevision: delivery.localRevision
+    }
+    const peer = delivery.relatedArticleIds![0]!
+    review.recordArticleRead('products', scope, delivery.article.id, context)
+    review.recordArticleRead('products', scope, peer, context)
+    review.completeArticle('products', scope, {
+      articleId: delivery.article.id,
+      revision: delivery.revision,
+      phase: 'local-duplicates',
+      localRevision: delivery.localRevision,
+      outcome: 'reviewed',
+      examinedSuppliers: [],
+      summary: 'Les recettes restent distinctes après lecture complète.',
+      results: [
+        {
+          articleId: peer,
+          outcome: 'distinct',
+          evidence: 'La recette au basilic diffère de la recette maison publiée.'
+        }
+      ]
+    })
+    expect(review.acknowledge(delivery)).toBe(true)
+    storage.restaurantStore.linkOffer({
+      ...link,
+      usageComment: 'Référence réattestée pour la cuisine.'
+    })
+    expect(review.progress('products', scope)?.local).toEqual({
+      total: 1,
+      completed: 1,
+      pending: 0,
+      unresolved: 0
+    })
+    refresh('Tomates, BASILIC et huile : nouvelle composition publiée.')
+    expect(review.progress('products', scope)?.local).toEqual({
+      total: 1,
+      completed: 0,
+      pending: 1,
+      unresolved: 0
+    })
+  }))

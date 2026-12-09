@@ -89,16 +89,15 @@ export function localArticleFingerprint(
     WHERE link.productId = ? AND link.supplierId IN (SELECT value FROM json_each(?))
     ORDER BY link.supplierId, link.supplierProductId, link.id`)
     .all(canonical, JSON.stringify(suppliers))
-    .map(({ supplierId, supplierProductId, offerWhenLinked, document }) => {
+    .flatMap(({ supplierId, supplierProductId, offerWhenLinked, document }) => {
       const offer =
         typeof offerWhenLinked === 'string' ? readPegolottiCatalogueProduct(offerWhenLinked) : null
       const current = typeof document === 'string' ? readPegolottiCatalogueProduct(document) : null
-      return JSON.stringify([
-        supplierId,
-        supplierProductId,
-        offer ? catalogueProductReviewFacts(offer) : null,
-        current ? catalogueProductReviewFacts(current) : null
-      ])
+      return [offer, current].flatMap((evidence) =>
+        evidence
+          ? [JSON.stringify([supplierId, supplierProductId, catalogueProductReviewFacts(evidence)])]
+          : []
+      )
     })
   const purchases = db
     .prepare(`SELECT identity FROM restaurantPurchaseProductKeys WHERE productId = ?

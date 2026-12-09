@@ -24,6 +24,9 @@ const nativeMessages = new Set([
   'Le panier PrestaShop contient des lignes ambiguës.',
   'La pagination rendue du catalogue n’est pas vérifiée.',
   'La lecture native du catalogue PrestaShop est indisponible.',
+  'L’identifiant de la référence PrestaShop est incomplet.',
+  'Le document PrestaShop ne correspond pas à la page attendue.',
+  'La réponse du portail ne respecte pas le contrat Pegolotti.',
   'Les programmes fournisseur ne sont pas disponibles dans cette édition.'
 ])
 

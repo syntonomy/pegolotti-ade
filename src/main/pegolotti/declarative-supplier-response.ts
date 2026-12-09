@@ -4,10 +4,11 @@ import type * as z from 'zod'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import type { ConnectorResponseRole } from '../../shared/pegolotti-connector-projection'
 import { projectConnectorResponse } from './declarative-supplier-projection'
+import { ConnectorResponseContractError } from './connector-response-contract-error'
 import { readPrestaShopCataloguePagination } from './prestashop-catalogue-pagination'
 import { readPrestaShopPageData } from './prestashop-page-data'
 import { SupplierLoginRequired } from './supplier-adapter'
-import { SupplierPortalContractError, SupplierPortalHttpError } from './supplier-failure-log'
+import { SupplierPortalHttpError } from './supplier-failure-log'
 import { attribute, elements, parseHtml, rawText } from './supplier-html'
 import type { SupplierPortalSession } from './supplier-portal-session'
 
@@ -18,12 +19,6 @@ type Transport = Pick<SupplierPortalSession, 'read' | 'readJson'> & {
     responsePath: string,
     project: (value: unknown) => T
   ) => Promise<T>
-}
-
-function invalidConnectorResponse(): SupplierPortalContractError {
-  return new SupplierPortalContractError(
-    'La réponse du portail ne respecte pas le contrat Pegolotti.'
-  )
 }
 
 export function requireSupplierResponse(response: Response, login?: URL): void {
@@ -76,7 +71,7 @@ export async function readConnectorResponse<T>(
       const output = await runSupplierConnectorProgram(manifest, role, { path, role }, transport)
       const parsed = schema.safeParse(output)
       if (!parsed.success) {
-        throw invalidConnectorResponse()
+        throw new ConnectorResponseContractError(role, path, manifest.origin, parsed.error)
       }
       return parsed.data
     } catch (error) {
@@ -103,7 +98,7 @@ export async function readConnectorResponse<T>(
     role === 'account' || role === 'catalogue' ? manifest.renderedNetwork?.[role] : undefined
   if (network) {
     if (!transport.readRenderedNetwork || path !== network.pagePath) {
-      throw invalidConnectorResponse()
+      throw new ConnectorResponseContractError(role, path, manifest.origin)
     }
     return transport.readRenderedNetwork(network.pagePath, network.responsePath, (value) => {
       try {
@@ -112,7 +107,7 @@ export async function readConnectorResponse<T>(
         if (error instanceof SupplierLoginRequired) {
           throw error
         }
-        throw invalidConnectorResponse()
+        throw new ConnectorResponseContractError(role, network.responsePath, manifest.origin, error)
       }
     })
   }
@@ -164,6 +159,6 @@ export async function readConnectorResponse<T>(
     if (error instanceof SupplierLoginRequired) {
       throw error
     }
-    throw invalidConnectorResponse()
+    throw new ConnectorResponseContractError(role, path, manifest.origin, error)
   }
 }

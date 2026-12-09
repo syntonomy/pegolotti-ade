@@ -235,7 +235,7 @@ async function executeConnectorRecipe(
         await verifyConnectorDispatchOffers(active.commerce, id, firstProduct, secondProduct)
       }
       mark('requests')
-      assert(fixture.receivedAll(actions), 'La recette a détecté un appel hors contrat.')
+      fixture.verifyRequests(actions)
       return {
         source: 'fixture',
         session: 'verified',
