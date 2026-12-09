@@ -40,10 +40,25 @@ export type PegolottiPurchaseEvidenceLine = Pick<
   documentLabel: string
   documentDate: string | null
   lineNumber: number
+  fingerprint?: string
   orderedQuantity: number | null
   storeQuantity: number | null
   unitPriceMicros: number | null
   amountHtCents: number | null
+  originalLine?: Pick<
+    PegolottiOrderLine,
+    | 'name'
+    | 'reference'
+    | 'gtin'
+    | 'quantity'
+    | 'billingUnit'
+    | 'printedPackQuantity'
+    | 'unitPriceCents'
+    | 'unitPriceDecimal'
+    | 'totalCents'
+    | 'taxBasis'
+    | 'promotion'
+  >
   referenceRelation?: 'default' | PegolottiStoreProposalKind
   defaultReference?: {
     supplierId: PegolottiLiveSupplierId

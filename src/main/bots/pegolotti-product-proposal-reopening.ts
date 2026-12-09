@@ -20,16 +20,12 @@ export async function completePublishedProductProposals(
   productId: string,
   suppliers: readonly PegolottiLiveSupplierId[]
 ): Promise<void> {
-  const ownerStatus = items.ownerStatus
-  if (!ownerStatus) {
-    return
-  }
   await completePegolottiProductProposals(
     {
       proposals: service.restaurantStore.productProposals,
       items: () => ({
         get: (...args) => items.get(...args),
-        ownerStatus: (...args) => ownerStatus(...args)
+        set: (...args) => items.set(...args)
       }),
       isCurrent: () => suppliers.every((id) => canRead(id)),
       changed: () => changed()

@@ -39,6 +39,11 @@ export function PegolottiStoreMatchingProgress({
     'needs-review': t('pegolotti.products.matchUncertain', 'Evidence to clarify')
   }
   const active = progress.items.find((item) => item.articleId === progress.activeArticleId)
+  const retries = progress.items.flatMap((item) =>
+    item.status === 'pending' && item.articleId !== active?.articleId && item.retryAt !== null
+      ? [item.retryAt]
+      : []
+  )
   return (
     <section className="space-y-2 rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -58,14 +63,12 @@ export function PegolottiStoreMatchingProgress({
           {t('pegolotti.products.matchCurrent', 'Reviewing {{name}}', { name: active.name })}
         </p>
       )}
-      {progress.retrying > 0 && (
+      {retries.length > 0 && (
         <p className="text-sm text-muted-foreground">
           {t('pegolotti.products.matchRetry', 'Automatic retry scheduled for {{count}} items.', {
-            count: progress.retrying
-          })}
-          {progress.nextRetryAt !== null && (
-            <> {new Date(progress.nextRetryAt).toLocaleTimeString(locale)}</>
-          )}
+            count: retries.length
+          })}{' '}
+          {new Date(Math.min(...retries)).toLocaleTimeString(locale)}
         </p>
       )}
       <Collapsible className="group">

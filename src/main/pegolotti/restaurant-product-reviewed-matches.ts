@@ -16,74 +16,22 @@ import { mergeRestaurantStoreProductGroup } from './restaurant-store-consolidati
 import { linkRestaurantStoreOffer } from './restaurant-store-links-write'
 import { readProduct } from './restaurant-store-records'
 import { acceptRestaurantProductProposal } from './restaurant-product-proposals'
-import { catalogueProductGtins } from './supplier-catalogue-gtins'
-import { readCataloguePack } from './supplier-catalogue-identity'
-import { foldCatalogueText } from './supplier-catalogue'
+import { contradictoryStoreMatchIdentity } from './restaurant-product-match-identity'
+import {
+  readPurchasedStoreMatchReference,
+  type ReviewedStorePurchaseAnchor
+} from './restaurant-product-purchase-anchor'
 
 export type ReviewedStoreMatch = {
   offer: PegolottiCatalogueProduct
   reference: PegolottiCatalogueProduct | null
+  purchase?: ReviewedStorePurchaseAnchor
   relationship: PegolottiStoreProposalKind
   unresolved?: string
   authorizedSuppliers: readonly PegolottiLiveSupplierId[]
 }
 
 export class ReviewedRestaurantMatchPending extends Error {}
-
-function contradictoryIdentity(
-  reference: PegolottiCatalogueProduct,
-  offer: PegolottiCatalogueProduct,
-  relationship: PegolottiStoreProposalKind
-): string | null {
-  const brand = (item: PegolottiCatalogueProduct) => foldCatalogueText(item.brand ?? '').trim()
-  if (brand(reference) && brand(offer) && brand(reference) !== brand(offer)) {
-    return 'Les marques publiées diffèrent : conserve une alternative distincte.'
-  }
-  const containsBrand = (name: string, value: string) =>
-    foldCatalogueText(name)
-      .replace(/[^\p{L}\p{N}]/gu, '')
-      .includes(value.replace(/[^\p{L}\p{N}]/gu, ''))
-  if (
-    (brand(reference) && !brand(offer) && !containsBrand(offer.name, brand(reference))) ||
-    (brand(offer) && !brand(reference) && !containsBrand(reference.name, brand(offer)))
-  ) {
-    return 'La marque commune n’est pas attestée dans les deux références ; conserve les articles distincts.'
-  }
-  const important = /^(?:composition|ingredients?|allergenes?|saveur|parfum|recette)$/u
-  for (const fact of reference.attributes ?? []) {
-    const key = foldCatalogueText(fact.name).trim()
-    const compared = offer.attributes?.find(({ name }) => foldCatalogueText(name).trim() === key)
-    if (
-      important.test(key) &&
-      compared &&
-      foldCatalogueText(fact.value) !== foldCatalogueText(compared.value)
-    ) {
-      return `Les données publiées divergent sur ${fact.name}.`
-    }
-  }
-  if (relationship === 'identique') {
-    const sourcePack = readCataloguePack(reference)
-    const targetPack = readCataloguePack(offer)
-    if (
-      sourcePack.conflictingCount ||
-      targetPack.conflictingCount ||
-      (sourcePack.form && targetPack.form && sourcePack.form !== targetPack.form) ||
-      (sourcePack.units && targetPack.units && sourcePack.units !== targetPack.units) ||
-      (sourcePack.measurement &&
-        targetPack.measurement &&
-        (sourcePack.measurement.unit !== targetPack.measurement.unit ||
-          Math.abs(sourcePack.measurement.amount - targetPack.measurement.amount) > 0.000001))
-    ) {
-      return 'Les formats publiés diffèrent : examine le rapprochement comme autre conditionnement.'
-    }
-    const codes = catalogueProductGtins(reference)
-    const compared = catalogueProductGtins(offer)
-    if (codes.length && compared.length && !codes.some((code) => compared.includes(code))) {
-      return 'Les codes-barres publiés ne désignent pas la même référence commerciale.'
-    }
-  }
-  return null
-}
 
 export function applyReviewedRestaurantMatch(
   db: Database,
@@ -162,23 +110,50 @@ export function applyReviewedRestaurantMatch(
       'La disponibilité de cette référence reste à vérifier.'
     )
   }
-  const defaultOfferLinkId = details.defaultOfferLinkId
+  const observedReference = match.reference
   const referenceLink =
-    details.offers.find((link) => link.id === defaultOfferLinkId) ??
-    details.offers.find((link) => link.kind === 'exact')
+    observedReference &&
+    details.offers.find(
+      (link) =>
+        link.kind === 'exact' &&
+        link.supplierId === observedReference.supplierId &&
+        link.supplierProductId === observedReference.id
+    )
   if (match.relationship !== 'alternative') {
-    if (
-      !match.reference ||
-      !referenceLink ||
-      referenceLink.supplierId !== match.reference.supplierId ||
-      referenceLink.supplierProductId !== match.reference.id
-    ) {
+    const purchased = match.purchase
+      ? readPurchasedStoreMatchReference(
+          db,
+          details.product.id,
+          match.purchase,
+          match.authorizedSuppliers
+        )
+      : null
+    const reference =
+      match.reference && referenceLink
+        ? readStoreMatchReference(db, match.reference, referenceLink)
+        : purchased?.reference
+    if (!reference) {
+      if (purchased) {
+        throw new ReviewedRestaurantMatchPending(
+          'Retrouve la référence exacte ou le GTIN de cet achat dans son catalogue avant de créer le premier lien.'
+        )
+      }
       throw new ReviewedRestaurantMatchStale(
-        'Relis la référence de départ et ses preuves avant de confirmer l’identité.'
+        'Relis la référence de départ ou le sélecteur d’achat avant de confirmer l’identité.'
       )
     }
-    const reference = readStoreMatchReference(db, match.reference, referenceLink)
-    const contradiction = contradictoryIdentity(reference, offer, match.relationship)
+    if (
+      !referenceLink &&
+      !details.offers.some((link) => link.kind === 'exact') &&
+      (offer.supplierId !== reference.supplierId || offer.id !== reference.id)
+    ) {
+      throw new ReviewedRestaurantMatchPending(
+        'Crée d’abord le lien exact de la référence identifiée chez le fournisseur de cet achat, puis rapproche les autres fournisseurs.'
+      )
+    }
+    const contradiction =
+      (purchased && contradictoryStoreMatchIdentity(purchased.purchase, reference, 'identique')) ||
+      contradictoryStoreMatchIdentity(reference, offer, match.relationship)
     if (contradiction) {
       throw new ReviewedRestaurantMatchPending(contradiction)
     }

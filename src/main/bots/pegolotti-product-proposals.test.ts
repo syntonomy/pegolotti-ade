@@ -355,12 +355,12 @@ it('completes only the current exact group after all references are linked and k
       },
       items: () => ({
         get: async (...args: Parameters<typeof items.get>) => items.get(...args),
-        ownerStatus: async (...args: Parameters<typeof items.ownerStatus>) => {
-          if (workerUnavailable && args[0].uids.includes(current.uid)) {
+        set: async (...args: Parameters<typeof items.set>) => {
+          if (workerUnavailable && args[0] === current.uid) {
             workerUnavailable = false
             throw new Error('Native store temporarily unavailable')
           }
-          if (args[0].uids.includes(ownerClosed.uid)) {
+          if (args[0] === ownerClosed.uid) {
             items.ownerStatus(
               {
                 uids: [ownerClosed.uid],
@@ -370,7 +370,7 @@ it('completes only the current exact group after all references are linked and k
               { kind: 'owner' }
             )
           }
-          return items.ownerStatus(...args)
+          return items.set(...args)
         }
       }),
       isCurrent: () => true,

@@ -19,7 +19,8 @@ function withRenewedReference(
   let db: Database | undefined
   try {
     const storage = new SupplierStorage(root, [
-      { id: 'bullays', name: 'Fournisseur', description: '' }
+      { id: 'bullays', name: 'Fournisseur', description: '' },
+      { id: 'metro', name: 'Autre fournisseur', description: '' }
     ])
     const original = storage.catalogueProducts.begin('bullays')
     storage.catalogueProducts.commitPage('bullays', original.scanId, {
@@ -80,7 +81,7 @@ function withRenewedReference(
         reference: reference.offerWhenLinked,
         offer,
         relationship: 'identique',
-        authorizedSuppliers: ['bullays']
+        authorizedSuppliers: ['bullays', 'metro']
       },
       db
     )
@@ -117,6 +118,64 @@ it('uses an immutable historical reference and follows the renewed supplier ID w
     ).toEqual([
       { supplierProductId: 'old-dessert', active: 0, format: null },
       { supplierProductId: 'new-dessert:0', active: 1, format: '130g' }
+    ])
+  })
+})
+
+it('keeps the original exact reference as the batch anchor after following its renewed default ID', () => {
+  withRenewedReference((storage, productId, match) => {
+    const scan = storage.catalogueProducts.begin('metro')
+    storage.catalogueProducts.commitPage('metro', scan.scanId, {
+      nextCursor: null,
+      products: [
+        {
+          id: 'cross-dessert',
+          reference: 'M005',
+          name: 'DESSERT MANGUE',
+          format: '130g',
+          description: 'Dessert au mascarpone et à la mangue.'
+        }
+      ]
+    })
+    const cross = storage.catalogueProducts.product('metro', 'cross-dessert')!
+    const recorded = storage.restaurantStore.productProposals.record({
+      uid: 'renewal',
+      botId: 'products',
+      productId,
+      newItem: true,
+      candidates: [
+        {
+          supplierId: 'bullays',
+          supplierProductId: match.offer.id,
+          kind: 'identique',
+          evidence: 'Même référence 005 et même recette documentée, poids désormais publié.'
+        },
+        {
+          supplierId: 'metro',
+          supplierProductId: cross.id,
+          kind: 'identique',
+          evidence: 'Même recette et produit documentés chez le second fournisseur, format 130g.'
+        }
+      ]
+    })
+    const result = storage.restaurantStore.productProposals.applyReviewed(
+      'renewal',
+      recorded.revision,
+      [match, { ...match, offer: cross }]
+    )
+    expect(result.a_verifier).toEqual([])
+    const details = storage.restaurantStore.product(productId)!
+    expect(
+      details.offers.find(({ id }) => id === details.defaultOfferLinkId)?.supplierProductId
+    ).toBe('new-dessert:0')
+    expect(
+      details.offers
+        .map(({ supplierId, supplierProductId }) => [supplierId, supplierProductId])
+        .sort()
+    ).toEqual([
+      ['bullays', 'new-dessert:0'],
+      ['bullays', 'old-dessert'],
+      ['metro', 'cross-dessert']
     ])
   })
 })

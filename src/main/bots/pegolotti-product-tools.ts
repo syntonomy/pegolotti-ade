@@ -141,6 +141,44 @@ export function registerPegolottiProductTools(
           const offers = supplier
             ? details.offers.filter((link) => link.supplierId === supplier)
             : []
+          const purchaseSuppliers = new Set(
+            (details.purchasedFrom ?? []).filter(
+              (id) => (!supplier || id === supplier) && canRead(id)
+            )
+          )
+          const purchases = purchaseSuppliers.size
+            ? await restaurantStore.purchaseStatistics?.(
+                'all',
+                details.product.id,
+                purchaseSuppliers
+              )
+            : undefined
+          if (![...purchaseSuppliers].every((id) => canRead(id))) {
+            throw new Error('Les autorisations des justificatifs d’achat ont changé.')
+          }
+          const purchaseSources = (purchases?.products ?? [])
+            .filter(({ product }) => product.id === details.product.id)
+            .flatMap(({ evidence }) => evidence)
+            .filter(({ supplierId }) => purchaseSuppliers.has(supplierId) && canRead(supplierId))
+            .flatMap((purchase) =>
+              (purchase.lines ?? [])
+                .filter(
+                  (line) =>
+                    line.supplierId === purchase.supplierId && line.originalLine && line.fingerprint
+                )
+                .map((line) => ({
+                  achat: {
+                    sourceId: purchase.id,
+                    lineId: line.lineNumber,
+                    fingerprint: line.fingerprint
+                  },
+                  supplierId: line.supplierId,
+                  source: line.source,
+                  documentId: line.documentId,
+                  documentDate: line.documentDate,
+                  originalLine: line.originalLine
+                }))
+            )
           return {
             article: {
               id: details.product.id,
@@ -148,6 +186,8 @@ export function registerPegolottiProductTools(
               unit: details.product.unit
             },
             fournisseursAchetes: details.purchasedFrom?.filter((id) => canRead(id)) ?? [],
+            achatsSources: purchaseSources.slice(0, 30),
+            achatsSourcesTronques: purchaseSources.length > 30,
             ...(review && { revueAutomatique: review }),
             ...(scope?.productReview && {
               propositions: await scope.productReview.pending(article)

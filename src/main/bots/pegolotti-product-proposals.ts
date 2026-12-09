@@ -1,14 +1,15 @@
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { createHash } from 'node:crypto'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { z } from 'zod'
 import { isOpenBotItemStatus, BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import { PEGOLOTTI_PROPOSAL_KINDS } from '../../shared/pegolotti-restaurant-store'
-import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
 import type { PegolottiService } from '../pegolotti'
 import { reviewPegolottiProductCandidates } from './pegolotti-product-reviewed-candidates'
+import {
+  pegolottiProductProposalSchema,
+  type PegolottiProductProposal
+} from './pegolotti-product-proposal-schema'
 import {
   automaticProductMatchNote,
   completePublishedProductProposals,
@@ -20,25 +21,8 @@ import type { BotItemsRemote } from './bot-items-ops'
 import { pegolottiToolResult } from './pegolotti-supplier-mcp-access'
 import { productProposalFailure } from './pegolotti-product-proposal-failure'
 
-export const pegolottiProductProposalOffers = z
-  .array(
-    z.object({
-      fournisseur: pegolottiLiveSupplierIdSchema,
-      produit: z.string().trim().min(1).max(240),
-      type: z.enum(PEGOLOTTI_PROPOSAL_KINDS),
-      preuves: z.string().trim().min(12).max(800),
-      points_a_verifier: z.string().trim().max(500).optional(),
-      conversion_a_verifier: z.string().trim().max(500).optional()
-    })
-  )
-  .min(1)
-  .max(6)
-const proposal = z.object({
-  article: z.uuid(),
-  offres: pegolottiProductProposalOffers
-})
-
-export type PegolottiProductProposal = z.infer<typeof proposal>
+export { pegolottiProductProposalOffers } from './pegolotti-product-proposal-schema'
+export type { PegolottiProductProposal } from './pegolotti-product-proposal-schema'
 export type SavePegolottiProductProposal = (
   input: PegolottiProductProposal
 ) => ReturnType<typeof savePegolottiProductProposal>
@@ -51,8 +35,8 @@ export function registerPegolottiProductProposals(
     'proposer_rapprochement_produit',
     {
       description:
-        'Enregistre les preuves puis applique les rapprochements documentés dans Mon magasin. Classe identique (même produit et format), autre_conditionnement (même produit sous un autre format) ou alternative (produit distinct qui convient au même usage). Une ambiguïté sur l’identité doit figurer dans points_a_verifier et empêche son application. Une unité vendue ou conversion inconnue se signale séparément dans conversion_a_verifier : l’identité peut être rapprochée avec quantité null. Peut réattester une référence devenue obsolète. Ne passe aucune commande.',
-      inputSchema: proposal.shape,
+        'Enregistre les preuves puis applique les rapprochements documentés dans Mon magasin. Classe identique (même produit et format), autre_conditionnement (même produit sous un autre format) ou alternative (produit distinct qui convient au même usage). Une ambiguïté sur l’identité doit figurer dans points_a_verifier et empêche son application. Une unité vendue ou conversion inconnue se signale séparément dans conversion_a_verifier : l’identité peut être rapprochée avec quantité null. Pour un premier lien sans référence active, recopie achat depuis achatsSources de consulter_article_magasin ; crée d’abord la référence exacte retrouvée chez le fournisseur de cet achat. Peut réattester une référence devenue obsolète. Ne passe aucune commande.',
+      inputSchema: pegolottiProductProposalSchema.shape,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,

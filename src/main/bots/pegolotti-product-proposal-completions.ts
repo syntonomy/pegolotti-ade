@@ -2,6 +2,7 @@ import type { PegolottiService } from '../pegolotti'
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { BotItemError } from './bot-item-error'
 import type { BotItemsRemote } from './bot-items-ops'
+import { automaticProductMatchNote } from './pegolotti-product-proposal-reopening'
 import {
   pegolottiProductProposalUid,
   withPegolottiProductProposalItem
@@ -12,7 +13,7 @@ type CompletionInputs = {
     PegolottiService['restaurantStore']['productProposals'],
     'pendingNativeItems' | 'completion' | 'synchronized'
   >
-  items: () => Pick<BotItemsRemote, 'get' | 'ownerStatus'>
+  items: () => Pick<BotItemsRemote, 'get' | 'set'>
   isCurrent: () => boolean
   changed: (botId: string) => void
 }
@@ -45,15 +46,12 @@ export async function completePegolottiProductProposals(
         item.version === completion.nativeVersion
       ) {
         try {
-          await store.ownerStatus(
-            {
-              uids: [uid],
-              to: 'done',
-              reason:
-                'Les références proposées pour cet article ont été traitées dans Mon magasin.',
-              expectedVersion: completion.nativeVersion
-            },
-            { kind: 'owner' }
+          await store.set(
+            uid,
+            { status: 'done', note: automaticProductMatchNote },
+            { kind: 'bot', botId: completion.botId, chatId: item.chatId },
+            undefined,
+            completion.nativeVersion
           )
           if (isCurrent()) {
             changed(completion.botId)

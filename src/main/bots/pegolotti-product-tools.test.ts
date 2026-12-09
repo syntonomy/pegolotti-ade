@@ -69,6 +69,63 @@ it('keeps linked catalogue snapshots and candidate searches inside the granted s
     restaurantStore: {
       listProducts: async () => [product],
       product: async () => details,
+      purchaseStatistics: async () => ({
+        purchases: 2,
+        purchasesWithoutLines: 0,
+        matchedLines: 2,
+        unmatchedLines: 0,
+        undatedPurchases: 0,
+        creditsExcluded: 0,
+        invoicesToReview: 0,
+        products: [
+          {
+            product,
+            purchases: 2,
+            quantity: null,
+            amountHtCents: null,
+            quantityUnknown: 2,
+            amountHtUnknown: 2,
+            evidence: [approved, denied].map((offer) => ({
+              id: offer.supplierId === 'bullays' ? 'authorized-purchase' : 'denied-purchase',
+              orderId: 'original-order',
+              orderReference: null,
+              orderProvenance: 'portal' as const,
+              supplierId: offer.supplierId,
+              labels: [],
+              date: '2026-11-01',
+              quantity: null,
+              amountHtCents: null,
+              lines: [
+                {
+                  supplierId: offer.supplierId,
+                  source: 'order' as const,
+                  documentId: 'original-order',
+                  documentLabel: 'Achat',
+                  documentDate: '2026-11-01',
+                  lineNumber: 2,
+                  fingerprint: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                  name: offer.name,
+                  reference: offer.id,
+                  taxBasis: null,
+                  orderedQuantity: 3,
+                  storeQuantity: null,
+                  unitPriceMicros: null,
+                  amountHtCents: null,
+                  originalLine: {
+                    name: offer.name,
+                    reference: offer.id,
+                    gtin: '4006381333931',
+                    quantity: 3,
+                    unitPriceCents: 500,
+                    totalCents: 1500,
+                    taxBasis: 'HT' as const
+                  }
+                }
+              ]
+            }))
+          }
+        ]
+      }),
       productReview: { articles: reviewArticles }
     },
     commerce: { list, readCart: vi.fn(), prepareCartChange: vi.fn() },
@@ -98,8 +155,37 @@ it('keeps linked catalogue snapshots and candidate searches inside the granted s
     expect(JSON.stringify(await call('lister_articles_magasin'))).toContain('Farine du restaurant')
     const general = await call('consulter_article_magasin', { article })
     expect(general.isError).toBeUndefined()
-    expect(JSON.stringify(general)).not.toContain('farine-bullays')
     expect(JSON.stringify(general)).not.toContain('halal-food-service')
+    expect(JSON.stringify(general)).not.toContain('denied-purchase')
+    const generalText = Array.isArray(general.content)
+      ? general.content.find(
+          (part: unknown): part is { type: 'text'; text: string } =>
+            typeof part === 'object' &&
+            part !== null &&
+            'type' in part &&
+            part.type === 'text' &&
+            'text' in part &&
+            typeof part.text === 'string'
+        )
+      : undefined
+    expect(generalText?.type === 'text' && JSON.parse(generalText.text)).toMatchObject({
+      references: [],
+      achatsSources: [
+        {
+          achat: {
+            sourceId: 'authorized-purchase',
+            lineId: 2,
+            fingerprint: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+          },
+          originalLine: {
+            gtin: '4006381333931',
+            quantity: 3,
+            unitPriceCents: 500,
+            totalCents: 1500
+          }
+        }
+      ]
+    })
     const authorized = await call('consulter_article_magasin', { article, fournisseur: 'bullays' })
     expect(JSON.stringify(authorized)).toContain('farine-bullays')
     expect(JSON.stringify(authorized)).not.toContain('ref-hfs-secret')

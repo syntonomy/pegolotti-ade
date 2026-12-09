@@ -16,7 +16,7 @@ import {
   readSupplierPurchases,
   type SupplierPurchaseOrderDocument
 } from './supplier-purchase-documents'
-import { merchandiseLinePositions } from './supplier-purchase-lineage'
+import { merchandiseLinePositions, supplierLineFingerprint } from './supplier-purchase-lineage'
 
 function calendarDay(date: Date): string {
   return [
@@ -94,6 +94,7 @@ function lineEvidence(
     documentLabel: order.label,
     documentDate: order.date,
     lineNumber: position,
+    fingerprint: supplierLineFingerprint(ordered),
     name: ordered.name,
     reference: ordered.reference,
     billingUnit: ordered.billingUnit,
@@ -103,7 +104,20 @@ function lineEvidence(
     unitPriceMicros: documentUnitPrice(priced)?.micros ?? null,
     amountHtCents: amountBeforeTax(priced),
     orderedQuantity: ordered.quantity,
-    storeQuantity
+    storeQuantity,
+    originalLine: {
+      name: ordered.name,
+      reference: ordered.reference,
+      gtin: ordered.gtin,
+      quantity: ordered.quantity,
+      billingUnit: ordered.billingUnit,
+      printedPackQuantity: ordered.printedPackQuantity,
+      unitPriceCents: ordered.unitPriceCents,
+      unitPriceDecimal: ordered.unitPriceDecimal,
+      totalCents: ordered.totalCents,
+      taxBasis: ordered.taxBasis,
+      promotion: ordered.promotion
+    }
   }
 }
 
