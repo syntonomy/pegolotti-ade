@@ -23,6 +23,7 @@ const caseStatus = {
   assigned: 'Confié à l’Agent Produits',
   incomplete: 'Examen sans conclusion',
   'insufficient-evidence': 'Preuves insuffisantes',
+  'store-product': 'Article rattaché',
   proposal: 'Proposition enregistrée'
 } satisfies Record<InvoiceProductProcessingEntry['status'], string>
 

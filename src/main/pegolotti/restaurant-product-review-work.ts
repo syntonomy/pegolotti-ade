@@ -2,6 +2,7 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiStoreReviewSearch } from '../../shared/pegolotti-store-review'
 import type { BotRunSend } from '../bots/bot-run-turn-watch'
 import type Database from '../sqlite/sync-database'
+import { readRestaurantCommercialProductGroups } from './restaurant-product-commercial-identity'
 import {
   productReviewSearchCoverage,
   readProductReviewSearches,
@@ -18,6 +19,7 @@ export type ProductReviewMaterial = {
 
 export type ProductReviewDelivery = ProductReviewMaterial & {
   article: { id: string; name: string; unit: string }
+  relatedArticleIds?: string[]
   notBefore: number
   receipt?: BotRunSend
 }
@@ -85,6 +87,10 @@ export function readProductReviewDelivery(
   db: Database,
   material: ProductReviewMaterial
 ): ProductReviewDelivery | null {
+  const groups = readRestaurantCommercialProductGroups(db)
+  const priorities = Object.fromEntries(
+    groups.flatMap(({ productIds }) => productIds.map((id) => [id, productIds.length]))
+  )
   const row = db
     .prepare(`SELECT work.*, article.name, article.unit
     FROM restaurantProductReviewArticles AS work
@@ -93,8 +99,9 @@ export function readProductReviewDelivery(
     ORDER BY (work.assigned = 1 AND work.sessionId IS NOT NULL AND work.clientMessageId IS NOT NULL) DESC,
       CASE WHEN work.retryAt <= ? THEN 0 ELSE 1 END,
       CASE WHEN work.retryAt > ? THEN work.retryAt ELSE 0 END,
+      coalesce((SELECT value FROM json_each(?) WHERE key = work.productId), 0) DESC,
       article.createdAt, article.id LIMIT 1`)
-    .get(material.scope, material.revision, Date.now(), Date.now())
+    .get(material.scope, material.revision, Date.now(), Date.now(), JSON.stringify(priorities))
   if (!row) {
     return null
   }
@@ -105,9 +112,13 @@ export function readProductReviewDelivery(
     row.productId
   )
   const { sessionId, clientMessageId, fingerprint } = row
+  const relatedArticleIds = groups
+    .find(({ productIds }) => productIds.includes(String(row.productId)))
+    ?.productIds.filter((id) => id !== row.productId)
   return {
     ...material,
     article: { id: String(row.productId), name: String(row.name), unit: String(row.unit) },
+    ...(relatedArticleIds?.length && { relatedArticleIds }),
     notBefore: Number(row.retryAt),
     ...(typeof sessionId === 'string' &&
     typeof clientMessageId === 'string' &&

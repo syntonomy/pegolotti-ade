@@ -9,6 +9,23 @@ import type {
   SupplierOrderCatalogueReviewSession
 } from './supplier-order-catalogue-case-delivery'
 import type { SupplierOrderCatalogueCaseRef } from './supplier-order-catalogue-cases'
+import { readCurrentCase } from './supplier-order-catalogue-evidence'
+import { readPendingCaseRefs } from './supplier-order-catalogue-case-results'
+
+export function reserveNextSupplierOrderCatalogueCaseDelivery(
+  db: Database,
+  scope: readonly PegolottiLiveSupplierId[],
+  destination: SupplierOrderCatalogueReviewSession,
+  prompt: (ref: SupplierOrderCatalogueCaseRef) => string
+) {
+  const reserved = readReservedSupplierOrderCatalogueCaseRefs(db, scope, destination, 8)
+  const ref =
+    reserved.find((candidate) => readCurrentCase(db, candidate) !== null) ??
+    readPendingCaseRefs(db, scope, 8, null, true).find(
+      (candidate) => readCurrentCase(db, candidate) !== null
+    )
+  return ref ? reserveSupplierOrderCatalogueCaseDelivery(db, ref, destination, prompt(ref)) : null
+}
 import { initializeSupplierOrderCatalogueCaseRetries } from './supplier-order-catalogue-case-retries'
 import { initializeSupplierOrderCataloguePublicationAttempts } from './supplier-order-catalogue-publication-attempts'
 

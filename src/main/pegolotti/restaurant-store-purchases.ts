@@ -23,6 +23,13 @@ import { supplierOrderLineSchema } from './supplier-orders'
 import { readSupplierPurchases } from './supplier-purchase-documents'
 import { isSupplierMerchandiseLine } from './supplier-purchase-line'
 import { selectSingleDefaultReferences } from './restaurant-store-reference-history'
+import { createRestaurantCommercialProductLookup } from './restaurant-product-commercial-identity'
+import {
+  createRestaurantPurchaseProductIdentityLookup,
+  readRestaurantPurchaseProductCandidates
+} from './restaurant-purchase-product-candidates'
+import { canonicalRestaurantProductId } from './restaurant-store-records'
+import { mergeRestaurantStoreProductGroup } from './restaurant-store-consolidation-write'
 
 export function initializeRestaurantPurchaseProducts(db: Database): void {
   db.exec(`
@@ -57,7 +64,7 @@ function purchaseIdentityKeys(
     (line.gtin && normalizeSupplierGtin(line.gtin)) ||
     (offerCodes.length === 1 ? offerCodes[0] : undefined)
   const shared = gtin && pack ? [JSON.stringify(['gtin', gtin, packIdentity(pack)])] : []
-  return [...catalogueKey, ...shared, purchaseProductKey(supplierId, line)]
+  return [...catalogueKey, purchaseProductKey(supplierId, line), ...shared]
 }
 
 function projectPurchaseProducts(
@@ -66,12 +73,11 @@ function projectPurchaseProducts(
 ): void {
   const findCatalogueMatch = readOrderCatalogueMatches(db)
   const findAlternative = readOrderAlternativeLookup(db)
+  const findCommercialTargets = createRestaurantCommercialProductLookup(db)
   const readOffer = db.prepare(
     'SELECT document FROM supplierCatalogueProducts WHERE supplierId = ? AND id = ?'
   )
-  const findIdentity = db.prepare(
-    'SELECT productId FROM restaurantPurchaseProductKeys WHERE identity = ?'
-  )
+  const findIdentity = createRestaurantPurchaseProductIdentityLookup(db)
   const remember = db.prepare(
     'INSERT OR IGNORE INTO restaurantPurchaseProductKeys VALUES (?, ?, ?)'
   )
@@ -98,8 +104,8 @@ function projectPurchaseProducts(
   `)
   const addLink = db.prepare(`
     INSERT OR IGNORE INTO restaurantProductOffers
-      (id, productId, supplierId, supplierProductId, kind, quantityPerPack, linkedAt, offerWhenLinked, provenance)
-    VALUES (?, ?, ?, ?, 'exact', ?, ?, ?, 'purchase')
+      (id, productId, supplierId, supplierProductId, kind, relationship, quantityPerPack, linkedAt, offerWhenLinked, provenance)
+    VALUES (?, ?, ?, ?, 'exact', ?, ?, ?, ?, 'purchase')
   `)
   const fillMissingPurchaseQuantity = db.prepare(`
     UPDATE restaurantProductOffers SET quantityPerPack = ?, offerWhenLinked = ?
@@ -157,15 +163,50 @@ function projectPurchaseProducts(
           (date && typeof link.linkedDay === 'string' && link.linkedDay < date))
           ? link
           : null
-      let productId = keys
-        .map((key) => findIdentity.get(key)?.productId)
-        .find((id) => typeof id === 'string')
+      let productId = findIdentity(
+        keys,
+        visibleOffer ?? {
+          supplierId,
+          id: identity,
+          name: line.name,
+          reference: line.reference,
+          observedAt: date ?? ''
+        },
+        unit
+      )
       productId = typeof linked?.productId === 'string' ? linked.productId : productId
       if (visibleOffer && !linked) {
         const alternative = findAlternative(supplierId, visibleOffer.id, date)
         if (alternative && (!productId || productId === alternative.product.id)) {
           continue
         }
+      }
+      let relationship: 'identique' | 'autre_conditionnement' = 'identique'
+      if (typeof productId !== 'string' && visibleOffer) {
+        const [target, ...others] = findCommercialTargets(visibleOffer, unit)
+        if (
+          target &&
+          (!others.length ||
+            mergeRestaurantStoreProductGroup(
+              db,
+              target.productId,
+              others.map(({ productId }) => productId),
+              true
+            ))
+        ) {
+          productId = target.productId
+          relationship = target.relationship
+        }
+      }
+      if (
+        typeof productId !== 'string' &&
+        readRestaurantPurchaseProductCandidates(db, {
+          line,
+          offer: visibleOffer,
+          unit: pack ? unit : null
+        }).length
+      ) {
+        continue
       }
       if (typeof productId !== 'string') {
         productId = randomUUID()
@@ -176,7 +217,10 @@ function projectPurchaseProducts(
           visibleOffer
         )
         addProduct.run(productId, name, `${foldCatalogueText(name)}\u001f${productId}`, unit, now)
-      } else if (
+      } else {
+        productId = canonicalRestaurantProductId(db, productId)
+      }
+      if (
         visibleOffer &&
         unit === 'piece' &&
         documentPack &&
@@ -218,6 +262,7 @@ function projectPurchaseProducts(
             productId,
             supplierId,
             visibleOffer.id,
+            relationship,
             quantity,
             now,
             String(document)
@@ -237,6 +282,7 @@ export function reconcileRestaurantPurchaseProducts(
   db.exec('BEGIN IMMEDIATE')
   try {
     const { purchases } = readSupplierPurchases(db)
+    consolidateRestaurantStoreProducts(db)
     projectPurchaseProducts(db, purchases)
     consolidateRestaurantStoreProducts(db)
     const linkedAt = new Date().toISOString()

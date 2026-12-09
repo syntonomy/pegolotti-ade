@@ -124,7 +124,7 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
         if (!articleId) {
           return {
             success: false,
-            text: 'Ce dossier n’a pas encore d’article dans Mon magasin. Indique le motif dans une conclusion de preuves insuffisantes.'
+            text: 'Décide d’abord de l’article avec la conclusion store-product : rattache cet achat à un storeCandidates existant ou crée le nouvel article justifié par les preuves.'
           }
         }
         const refusal = validateOrderCatalogueProposalOffers(

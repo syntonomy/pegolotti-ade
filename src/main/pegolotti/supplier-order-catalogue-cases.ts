@@ -6,9 +6,8 @@ import {
   ownsSupplierOrderCatalogueReviewSession,
   parkSupplierOrderCatalogueReview,
   readLatestSupplierOrderCatalogueReviewSession,
-  readReservedSupplierOrderCatalogueCaseRefs,
   readSupplierOrderCatalogueCaseDelivery,
-  reserveSupplierOrderCatalogueCaseDelivery,
+  reserveNextSupplierOrderCatalogueCaseDelivery,
   type SupplierOrderCatalogueIncompleteReview
 } from './supplier-order-catalogue-case-reservations'
 import type {
@@ -23,7 +22,7 @@ import {
 import { supplierOrderCatalogueReviewReader } from './supplier-order-catalogue-progress'
 import {
   initializeSupplierOrderCatalogueCaseResults,
-  persistSupplierOrderCatalogueCaseResult,
+  writeCurrentSupplierOrderCatalogueCaseResult,
   readPendingCaseRefs,
   readSupplierOrderCatalogueCaseReceipt,
   type RecordSupplierOrderCatalogueCaseResult,
@@ -77,7 +76,8 @@ export class SupplierOrderCatalogueCases {
 
   constructor(
     private readonly withDatabase: <T>(work: (db: Database) => T) => T,
-    private readonly acceptsSupplier: (supplierId: PegolottiLiveSupplierId) => boolean
+    private readonly acceptsSupplier: (supplierId: PegolottiLiveSupplierId) => boolean,
+    private readonly purchaseProductResolved: () => void = () => {}
   ) {}
 
   private write<T>(work: (db: Database) => T): T {
@@ -211,19 +211,9 @@ export class SupplierOrderCatalogueCases {
     if (!scope.length) {
       return null
     }
-    return this.write((db) => {
-      const limit = 8
-      const reserved = readReservedSupplierOrderCatalogueCaseRefs(db, scope, destination, limit)
-      const existing = reserved.find((ref) => readCurrentCase(db, ref) !== null)
-      const ref =
-        existing ??
-        readPendingCaseRefs(db, scope, limit, null, true).find(
-          (candidate) => readCurrentCase(db, candidate) !== null
-        )
-      return ref
-        ? reserveSupplierOrderCatalogueCaseDelivery(db, ref, destination, prompt(ref))
-        : null
-    })
+    return this.write((db) =>
+      reserveNextSupplierOrderCatalogueCaseDelivery(db, scope, destination, prompt)
+    )
   }
 
   parkReview(operationId: string, reason: SupplierOrderCatalogueIncompleteReview): boolean {
@@ -281,7 +271,8 @@ export class SupplierOrderCatalogueCases {
       return null
     }
     return this.write((db) => {
-      if (!readCurrentCase(db, ref)?.articleId) {
+      const currentCase = readCurrentCase(db, ref)
+      if (!currentCase || (!currentCase.articleId && !currentCase.storeCandidates?.length)) {
         return null
       }
       const available = readPendingCaseRefs(db, scope, 8, null, true)
@@ -310,14 +301,15 @@ export class SupplierOrderCatalogueCases {
     if (!this.acceptsSupplier(ref.supplierId)) {
       return { status: 'case-unavailable' }
     }
-    return this.write((db) => {
+    const outcome = this.write<RecordSupplierOrderCatalogueCaseResult>((db) => {
       if (operationId && !isCurrentSupplierOrderCatalogueDelivery(db, ref, operationId)) {
         return { status: 'case-unavailable' }
       }
-      const current = readCurrentCase(db, ref)
-      return current
-        ? persistSupplierOrderCatalogueCaseResult(db, ref, current, botId, result)
-        : { status: 'case-unavailable' }
+      return writeCurrentSupplierOrderCatalogueCaseResult(db, ref, botId, result)
     })
+    if ('receipt' in outcome && outcome.receipt.result.kind === 'store-product') {
+      this.purchaseProductResolved()
+    }
+    return outcome
   }
 }

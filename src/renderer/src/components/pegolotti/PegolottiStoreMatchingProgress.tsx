@@ -15,13 +15,16 @@ export function PegolottiStoreMatchingProgress({
   const t = useTranslate()
   const locale = useIntlLocale()
   const [progress, setProgress] = useState<PegolottiStoreReviewProgress | null>(null)
+  const [importsPending, setImportsPending] = useState(0)
   const previous = useRef<string | null>(null)
   useEffect(
     () =>
       subscribeToProductReviewActivity(profileId, (feed) => {
         const next = feed?.generalReview ?? null
         setProgress(next)
-        const revision = next && JSON.stringify([next.revision, next.completed])
+        const imports = feed?.orderCases?.storeProductsToResolve ?? 0
+        setImportsPending(imports)
+        const revision = JSON.stringify([next?.revision, next?.completed, imports])
         if (previous.current !== revision) {
           previous.current = revision
           onChanged()
@@ -29,7 +32,7 @@ export function PegolottiStoreMatchingProgress({
       }),
     [profileId, onChanged]
   )
-  if (!progress?.total) {
+  if (!progress?.total && !importsPending) {
     return null
   }
   const statuses = {
@@ -38,12 +41,13 @@ export function PegolottiStoreMatchingProgress({
     'no-match': t('pegolotti.products.matchNone', 'No match found'),
     'needs-review': t('pegolotti.products.matchUncertain', 'Evidence to clarify')
   }
-  const active = progress.items.find((item) => item.articleId === progress.activeArticleId)
-  const retries = progress.items.flatMap((item) =>
-    item.status === 'pending' && item.articleId !== active?.articleId && item.retryAt !== null
-      ? [item.retryAt]
-      : []
-  )
+  const active = progress?.items.find((item) => item.articleId === progress?.activeArticleId)
+  const retries =
+    progress?.items.flatMap((item) =>
+      item.status === 'pending' && item.articleId !== active?.articleId && item.retryAt !== null
+        ? [item.retryAt]
+        : []
+    ) ?? []
   return (
     <section className="space-y-2 rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -51,13 +55,24 @@ export function PegolottiStoreMatchingProgress({
           {t('pegolotti.products.matchAutomatic', 'Automatic product matching')}
         </h3>
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          {progress.pending > 0 && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
+          {(Boolean(progress?.pending) || importsPending > 0) && (
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          )}
           {t('pegolotti.products.matchCount', '{{done}} / {{total}} items reviewed', {
-            done: progress.completed,
-            total: progress.total
+            done: progress?.completed ?? 0,
+            total: progress?.total ?? 0
           })}
         </p>
       </div>
+      {importsPending > 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t(
+            'pegolotti.products.matchImportsPending',
+            '{{count}} purchases are being matched before creating new items.',
+            { count: importsPending }
+          )}
+        </p>
+      )}
       {active && (
         <p className="text-sm text-muted-foreground">
           {t('pegolotti.products.matchCurrent', 'Reviewing {{name}}', { name: active.name })}
@@ -78,12 +93,12 @@ export function PegolottiStoreMatchingProgress({
         </CollapsibleTrigger>
         <CollapsibleContent>
           <ul className="max-h-72 divide-y overflow-y-auto scrollbar-sleek">
-            {progress.items.map((item) => (
+            {progress?.items.map((item) => (
               <li key={item.articleId} className="space-y-1 py-2 text-sm">
                 <div className="flex flex-wrap justify-between gap-2">
                   <span>{item.name}</span>
                   <span className="text-muted-foreground">
-                    {item.articleId === progress.activeArticleId
+                    {item.articleId === progress?.activeArticleId
                       ? t('pegolotti.products.matchWorking', 'In progress')
                       : statuses[item.status]}
                   </span>

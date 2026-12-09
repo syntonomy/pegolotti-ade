@@ -18,7 +18,7 @@ export function registerPegolottiOrderCatalogueCaseTool(
     'consulter_cas_rapprochement_commande',
     {
       description:
-        'Lit le dossier exact confié à l’Agent Produits, avec les références attestées et leur disponibilité datée. Écarte les offres signalées indisponibles. Avec preuve_complete, ouvre la preuve conservée correspondant à la révision explicite, sans proposer un nouveau lien.',
+        'Lit le dossier exact confié à l’Agent Produits, avec les références attestées et leur disponibilité datée. Avant création d’un article, storeCandidates indique les articles existants à examiner pour rattacher l’achat. Ces candidats ne prouvent pas une identité. Écarte les offres signalées indisponibles. Avec preuve_complete, ouvre la preuve conservée correspondant à la révision explicite, sans proposer un nouveau lien.',
       inputSchema: {
         fournisseur: pegolottiLiveSupplierIdSchema,
         cas: digest,

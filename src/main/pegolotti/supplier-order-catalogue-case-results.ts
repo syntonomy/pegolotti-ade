@@ -1,6 +1,8 @@
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
+import { resolveRestaurantPurchaseProduct } from './restaurant-purchase-product-resolution'
+import { readCurrentCase } from './supplier-order-catalogue-evidence'
 import type {
   SupplierOrderCatalogueCase,
   SupplierOrderCatalogueCaseRef
@@ -48,10 +50,11 @@ export function readPendingCaseRefs(
   return db
     .prepare(`SELECT entry.supplierId, entry.caseId, entry.evidenceRevision
       FROM supplierOrderCatalogueCases AS entry
-      JOIN supplierCatalogueImports AS catalogue ON catalogue.supplierId = entry.supplierId
+      LEFT JOIN supplierCatalogueImports AS catalogue ON catalogue.supplierId = entry.supplierId
       LEFT JOIN supplierOrderCatalogueCaseResults AS result ON result.supplierId = entry.supplierId
         AND result.caseId = entry.caseId AND result.evidenceRevision = entry.evidenceRevision
-      WHERE entry.current = 1 AND result.caseId IS NULL AND catalogue.status IN ('complete', 'partial')
+      WHERE entry.current = 1 AND result.caseId IS NULL AND (catalogue.status IN ('complete', 'partial')
+        OR coalesce(json_array_length(entry.evidenceJson, '$.storeCandidates'), 0) > 0)
         AND entry.supplierId IN (${parameters}) AND entry.caseId > ?
         ${
           unreserved
@@ -60,7 +63,8 @@ export function readPendingCaseRefs(
             AND delivery.evidenceRevision = entry.evidenceRevision)`
             : ''
         }
-      ORDER BY entry.caseId LIMIT ?`)
+      ORDER BY ${after === null && unreserved ? "coalesce(json_array_length(entry.evidenceJson, '$.storeCandidates'), 0) > 0 DESC, json_extract(entry.evidenceJson, '$.purchaseIdentity')," : ''}
+        entry.caseId LIMIT ?`)
     .all(...suppliers, after ?? '', limit)
     .map((row) => ({
       supplierId: pegolottiLiveSupplierIdSchema.parse(row.supplierId),
@@ -139,6 +143,9 @@ export function persistSupplierOrderCatalogueCaseResult(
   if (result.kind === 'proposal' && !confirmedProposal(db, current, botId, result)) {
     return { status: 'proposal-unconfirmed' }
   }
+  if (result.kind === 'store-product' && !resolveRestaurantPurchaseProduct(db, current, result)) {
+    return { status: 'case-unavailable' }
+  }
   const recordedAt = new Date().toISOString()
   db.prepare(`INSERT INTO supplierOrderCatalogueCaseResults
     (supplierId, caseId, evidenceRevision, botId, result, recordedAt) VALUES (?, ?, ?, ?, ?, ?)`).run(
@@ -150,4 +157,22 @@ export function persistSupplierOrderCatalogueCaseResult(
     recordedAt
   )
   return { status: 'recorded', receipt: { ...ref, botId, result, recordedAt } }
+}
+
+export function writeCurrentSupplierOrderCatalogueCaseResult(
+  db: Database,
+  ref: SupplierOrderCatalogueCaseRef,
+  botId: string,
+  result: SupplierOrderCatalogueCaseResult
+): RecordSupplierOrderCatalogueCaseResult {
+  const saved = readSupplierOrderCatalogueCaseReceipt(db, ref)
+  if (saved && result.kind === 'store-product') {
+    return saved.botId === botId && JSON.stringify(saved.result) === JSON.stringify(result)
+      ? { status: 'replayed', receipt: saved }
+      : { status: 'result-conflict' }
+  }
+  const current = readCurrentCase(db, ref)
+  return current
+    ? persistSupplierOrderCatalogueCaseResult(db, ref, current, botId, result)
+    : { status: 'case-unavailable' }
 }

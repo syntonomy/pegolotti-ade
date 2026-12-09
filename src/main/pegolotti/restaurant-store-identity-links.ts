@@ -8,6 +8,7 @@ import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
 import { isVisibleStoreProduct } from './restaurant-store-records'
 import { readCatalogueIdentityRelations } from './supplier-catalogue-identity'
 import { foldCatalogueText } from './supplier-catalogue'
+import { hasRestaurantCommercialProductConflict } from './restaurant-product-commercial-identity'
 
 export function linkVerifiedCatalogueReferences(
   db: Database,
@@ -93,6 +94,7 @@ export function linkVerifiedCatalogueReferences(
       const quantity = catalogueStorePackQuantity(offer, unit)
       if (
         offer.availability === 'unavailable' ||
+        hasRestaurantCommercialProductConflict(db, productId, offer, unit) ||
         quantity === null ||
         (quantity === row.quantityPerPack) !== (relationship === 'identique') ||
         !mayLink.get(offer.supplierId, offer.id, productId, offer.supplierId, offer.id, productId)

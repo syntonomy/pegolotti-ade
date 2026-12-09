@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
 import { pegolottiProductProposalOffers } from '../bots/pegolotti-product-proposals'
-import { supplierOrderCatalogueInsufficientEvidenceSchema } from '../pegolotti/supplier-order-catalogue-case-result-contract'
+import {
+  supplierOrderCatalogueInsufficientEvidenceSchema,
+  supplierOrderStoreProductResultSchema
+} from '../pegolotti/supplier-order-catalogue-case-result-contract'
 import type { SupplierOrderCatalogueCaseRef } from '../pegolotti/supplier-order-catalogue-cases'
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
@@ -15,7 +18,8 @@ export const pegolottiProductCaseConclusionSchema = z.strictObject({
   ...caseReference.shape,
   outcome: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('proposal'), offers: pegolottiProductProposalOffers }),
-    supplierOrderCatalogueInsufficientEvidenceSchema
+    supplierOrderCatalogueInsufficientEvidenceSchema,
+    supplierOrderStoreProductResultSchema
   ])
 })
 

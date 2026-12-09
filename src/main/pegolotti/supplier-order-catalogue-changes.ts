@@ -1,5 +1,6 @@
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
+import { readOrderCaseEvidenceCandidates } from './supplier-order-catalogue-evidence'
 
 export type SupplierOrderCatalogueChange = { supplierId: PegolottiLiveSupplierId; orderId: string }
 
@@ -51,6 +52,24 @@ export function initializeSupplierOrderCatalogueChanges(db: Database): void {
       ON CONFLICT (supplierId, orderId) DO NOTHING;
     END;
   `)
+  for (const [table, name, event] of [
+    ['restaurantProducts', 'ProductAdded', 'INSERT'],
+    ['restaurantProducts', 'ProductChanged', 'UPDATE OF name, unit, mergedInto'],
+    ['restaurantProducts', 'ProductRemoved', 'DELETE'],
+    ['restaurantProductOffers', 'ReferenceAdded', 'INSERT'],
+    ['restaurantProductOffers', 'ReferenceChanged', 'UPDATE OF offerWhenLinked, productId'],
+    ['restaurantProductOffers', 'ReferenceRemoved', 'DELETE']
+  ]) {
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) {
+      db.exec(`CREATE TRIGGER IF NOT EXISTS supplierOrderCatalogueStore${name}
+        AFTER ${event} ON ${table} BEGIN
+          INSERT INTO supplierOrderCatalogueChanges
+          SELECT DISTINCT supplierId, orderId FROM supplierOrderCatalogueCases
+          WHERE current = 1 AND coalesce(json_array_length(evidenceJson, '$.storeCandidates'), 0) > 0
+          ON CONFLICT (supplierId, orderId) DO NOTHING;
+        END;`)
+    }
+  }
 }
 
 export function enqueueHistoricalSupplierOrderCatalogueChanges(db: Database): void {
@@ -95,15 +114,30 @@ export function readReadySupplierOrderCatalogueChanges(
   limit: number
 ): SupplierOrderCatalogueChange[] {
   const parameters = suppliers.map(() => '?').join(', ')
-  return db
-    .prepare(`SELECT change.supplierId, change.orderId FROM supplierOrderCatalogueChanges AS change
-      JOIN supplierCatalogueImports AS catalogue ON catalogue.supplierId = change.supplierId
-      WHERE change.supplierId IN (${parameters}) AND catalogue.status IN ('complete', 'partial')
-      ORDER BY change.rowid LIMIT ?`)
-    .all(...suppliers, limit)
-    .flatMap(({ supplierId, orderId }) =>
-      isPegolottiLiveSupplierId(supplierId) && typeof orderId === 'string'
-        ? [{ supplierId, orderId }]
-        : []
-    )
+  const changes = db
+    .prepare(`SELECT change.supplierId, change.orderId, catalogue.status,
+      orders.id AS existingOrder FROM supplierOrderCatalogueChanges AS change
+      LEFT JOIN supplierCatalogueImports AS catalogue ON catalogue.supplierId = change.supplierId
+      LEFT JOIN supplierOrders AS orders ON orders.supplierId = change.supplierId AND orders.id = change.orderId
+      WHERE change.supplierId IN (${parameters}) ORDER BY change.rowid`)
+    .iterate(...suppliers)
+  const ready: SupplierOrderCatalogueChange[] = []
+  for (const { supplierId, orderId, status, existingOrder } of changes) {
+    if (
+      isPegolottiLiveSupplierId(supplierId) &&
+      typeof orderId === 'string' &&
+      (status === 'complete' ||
+        status === 'partial' ||
+        existingOrder === null ||
+        readOrderCaseEvidenceCandidates(db, supplierId, orderId)?.some(
+          ({ storeCandidates }) => storeCandidates?.length
+        ))
+    ) {
+      ready.push({ supplierId, orderId })
+      if (ready.length >= limit) {
+        break
+      }
+    }
+  }
+  return ready
 }

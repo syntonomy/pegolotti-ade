@@ -1,5 +1,19 @@
 import { z } from 'zod'
 import type { SupplierOrderCatalogueCaseRef } from './supplier-order-catalogue-cases'
+import { PEGOLOTTI_STORE_UNITS } from '../../shared/pegolotti-restaurant-store'
+
+export const supplierOrderStoreProductResultSchema = z.strictObject({
+  kind: z.literal('store-product'),
+  target: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('existing'), productId: z.string().min(1).max(128) }),
+    z.strictObject({
+      kind: z.literal('new'),
+      name: z.string().trim().min(1).max(240),
+      unit: z.enum(PEGOLOTTI_STORE_UNITS)
+    })
+  ]),
+  evidence: z.string().trim().min(10).max(2000)
+})
 
 export const supplierOrderCatalogueInsufficientEvidenceSchema = z.strictObject({
   kind: z.literal('insufficient-evidence'),
@@ -13,7 +27,8 @@ export const supplierOrderCatalogueCaseResultSchema = z.discriminatedUnion('kind
     proposalRevision: z.int().positive(),
     nativeItemVersion: z.int().positive()
   }),
-  supplierOrderCatalogueInsufficientEvidenceSchema
+  supplierOrderCatalogueInsufficientEvidenceSchema,
+  supplierOrderStoreProductResultSchema
 ])
 
 export type SupplierOrderCatalogueCaseResult = z.infer<

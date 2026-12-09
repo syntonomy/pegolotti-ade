@@ -41,7 +41,6 @@ function pegolottiProductReview(profileId: string) {
   let retryAt = 0
   let caseRetryAfter: string | null = null
   let nextCaseAt: number | null = 0
-  let preferGeneral = true
 
   const current = () => !stopped && state.activeOrcaProfile?.profile.id === profileId
 
@@ -78,7 +77,7 @@ function pegolottiProductReview(profileId: string) {
       return progress
     }
     const progress = await publish()
-    if (!preferGeneral || !progress?.pending) {
+    if (!progress?.activeArticleId) {
       const caseRun = await runPegolottiProductOrderCase(
         runtime,
         profileId,
@@ -92,7 +91,6 @@ function pegolottiProductReview(profileId: string) {
       if (caseRun.retryAt) {
         scheduleNextWork(progress, caseRun.retryAt)
       }
-      preferGeneral = true
       changed ||= caseRun.more || (caseRun.handled && Boolean(progress?.pending))
       if (caseRun.handled || !current() || state.runtime !== runtime) {
         return
@@ -103,11 +101,9 @@ function pegolottiProductReview(profileId: string) {
       return
     }
     if (delivery.notBefore > Date.now()) {
-      preferGeneral = false
       scheduleNextWork(progress, delivery.notBefore)
       return
     }
-    preferGeneral = false
     const host = await requireStructuredHost(runtime)
     const watch = watchBotTurnEnds(host)
     try {
@@ -137,10 +133,12 @@ function pegolottiProductReview(profileId: string) {
               articleId: delivery.article.id,
               name: delivery.article.name,
               unit: delivery.article.unit,
+              articlesApparentes: delivery.relatedArticleIds ?? [],
               revision: delivery.revision,
               fournisseurs: suppliers
             }),
             'Lis cet article avec consulter_article_magasin et ses références existantes. Recherche ensuite les candidats chez chacun des fournisseurs indiqués, y compris le fournisseur d’origine. Une recherche peut légitimement ne rien trouver ; une erreur de lecture doit être corrigée et ne compte jamais comme une recherche terminée.',
+            'Examine d’abord les articlesApparentes et leurs références : ils désignent une même famille commerciale à vérifier ensemble, sans présumer une identité. Résous leurs rapprochements avant d’étendre la recherche aux alternatives.',
             'Compare toutes les références pertinentes et leurs preuves ; conserve les différences de marque, recette, format et conditionnement. Enregistre les résultats étayés avec proposer_rapprochement_produit, en regroupant les offres par article. Les liens sûrs seront appliqués et les ambiguïtés resteront visibles.',
             'Après les lectures et résultats enregistrés, appelle conclure_revue_article_magasin avec exactement articleId et revision ci-dessus, examinedSuppliers contenant tous les fournisseurs indiqués, un résumé des liens appliqués et réserves, et outcome reviewed, no-match ou needs-review. Aucun reçu de conclusion ne doit être publié si un outil a échoué et n’a pas été repris avec succès.',
             'Traite cet article jusqu’au reçu métier ; le système distribue ensuite le suivant. Pour les outils paginés, limite ne dépasse jamais 20 et les pages suivantes utilisent decalage.',

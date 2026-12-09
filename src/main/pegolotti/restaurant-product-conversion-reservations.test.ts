@@ -59,14 +59,25 @@ function withPurchases(
         }
       ])
     }
+    db.exec(`INSERT INTO restaurantProducts(id,name,searchName,unit,createdAt,nameOrigin) VALUES
+      ('source','Eau source','eau source','l','2026-11-20','manual'),
+      ('duplicate','Eau homologue','eau homologue','l','2026-11-20','manual')`)
+    for (const [supplierId, productId] of [
+      ['bullays', 'source'],
+      ['metro', 'duplicate']
+    ]) {
+      db.prepare(`INSERT INTO restaurantProductOffers
+        (id,productId,supplierId,supplierProductId,kind,quantityPerPack,linkedAt,offerWhenLinked,provenance)
+        SELECT ?,?,supplierId,id,'exact',12,'2026-11-20',document,'purchase'
+        FROM supplierCatalogueProducts WHERE supplierId=? AND id='water'`).run(
+        `legacy-${productId}`,
+        productId,
+        supplierId
+      )
+    }
     storage.restaurantStore.invalidatePurchases()
     storage.restaurantStore.listProducts()
-    run(
-      storage,
-      db,
-      storage.restaurantStore.catalogueProductTarget('bullays', 'water')!,
-      storage.restaurantStore.catalogueProductTarget('metro', 'water')!
-    )
+    run(storage, db, 'source', 'duplicate')
   } finally {
     db?.close()
     rmSync(root, { recursive: true, force: true })

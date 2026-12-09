@@ -36,7 +36,8 @@ export function initializeSupplierOrderCatalogueCaseRetries(db: Database): void 
 }
 
 const sharedEligibility = `
-  entry.current = 1 AND result.caseId IS NULL AND product.productId IS NOT NULL
+  entry.current = 1 AND result.caseId IS NULL AND (product.productId IS NOT NULL
+    OR coalesce(json_array_length(entry.evidenceJson, '$.storeCandidates'), 0) > 0)
   AND CASE WHEN retry.operationId IS NULL THEN parked.reason ELSE retry.incompleteReason END = 'turn-without-result'
 `
 
@@ -44,7 +45,7 @@ const retryEligibilityJoins = `
   JOIN supplierOrderCatalogueCases AS entry ON entry.supplierId = delivery.supplierId
     AND entry.caseId = delivery.caseId AND entry.evidenceRevision = delivery.evidenceRevision
   JOIN supplierOrderCatalogueIncompleteReviews AS parked ON parked.operationId = delivery.operationId
-  JOIN restaurantPurchaseProductKeys AS product ON product.supplierId = entry.supplierId
+  LEFT JOIN restaurantPurchaseProductKeys AS product ON product.supplierId = entry.supplierId
     AND product.identity = json_extract(entry.evidenceJson, '$.purchaseIdentity')
   LEFT JOIN supplierOrderCatalogueCaseResults AS result ON result.supplierId = delivery.supplierId
     AND result.caseId = delivery.caseId AND result.evidenceRevision = delivery.evidenceRevision

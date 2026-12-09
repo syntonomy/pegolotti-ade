@@ -79,7 +79,9 @@ export function readInvoiceProductReceipt(
       return []
     }
     const status =
-      row.outcome === 'proposal' || row.outcome === 'insufficient-evidence'
+      row.outcome === 'proposal' ||
+      row.outcome === 'insufficient-evidence' ||
+      row.outcome === 'store-product'
         ? row.outcome
         : row.reason
           ? 'incomplete'

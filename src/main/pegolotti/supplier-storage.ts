@@ -11,7 +11,6 @@ import { PegolottiCommercialModulesStore } from './commercial-module-store'
 import {
   isPegolottiLiveSupplierId,
   type PegolottiLiveSupplierId,
-  type PegolottiSnapshot,
   type PegolottiSupplierId
 } from '../../shared/pegolotti'
 import type { SupplierCollection, SupplierIdentity } from './supplier-adapter'
@@ -102,7 +101,8 @@ export class SupplierStorage {
   )
   readonly orderCatalogueCases = new SupplierOrderCatalogueCases(
     this.withDatabase.bind(this),
-    (id) => this.ids.includes(id)
+    (id) => this.ids.includes(id),
+    () => this.restaurantStore.invalidatePurchases()
   )
   readonly catalogueProducts = new SupplierCatalogueProducts(this.withDatabase.bind(this), (id) =>
     this.reconcileRestaurantPurchases(id, 'catalogue')
@@ -170,7 +170,7 @@ export class SupplierStorage {
     this.suppliers.push(identity)
   }
 
-  snapshot(): PegolottiSnapshot {
+  snapshot() {
     this.restaurantStore.reconcilePurchases()
     return this.withDatabase((db) => ({
       ...readSupplierSnapshot(db, this.suppliers, this.ids, this.ids.map(() => '?').join(', ')),

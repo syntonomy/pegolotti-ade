@@ -34,7 +34,13 @@ export type InvoiceProductProcessingEntry = {
   lineNumber: number
   name: string
   page: number
-  status: 'pending' | 'assigned' | 'incomplete' | 'insufficient-evidence' | 'proposal'
+  status:
+    | 'pending'
+    | 'assigned'
+    | 'incomplete'
+    | 'insufficient-evidence'
+    | 'proposal'
+    | 'store-product'
   hasDelivery: boolean
   recordedAt?: string
 }

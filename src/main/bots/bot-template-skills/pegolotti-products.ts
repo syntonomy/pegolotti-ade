@@ -3,6 +3,8 @@ name: pegolotti-rapprocher-produits
 description: Unifier les articles achetés du magasin et rapprocher leurs références entre fournisseurs après un import ou une mise à jour.
 ---
 
+Si ADE confie un dossier d’achat avant création, applique d’abord le parcours « Import avant création » ci-dessous. La revue exhaustive d’un article existant vient ensuite ; elle ne doit pas retarder le rattachement de la ligne importée.
+
 1. Identifie l’article avec lister_articles_magasin puis consulter_article_magasin. En révision automatique, traite l’article précis confié par ADE et compare la révision du prompt avec revueAutomatique.revision avant de poursuivre. Applique la règle d’affectation remplacée ci-dessous si elles diffèrent. Lis ses références actuelles et leurs instantanés, l’unité magasin et les achats sources. Réexamine aussi un lien dont le conditionnement a changé ou dont la quantité par colis ne correspond plus aux données actuelles.
 2. Appelle rechercher_candidats_catalogue pour chaque fournisseur autorisé annoncé par la revue. Cherche avec les mots distinctifs, les synonymes et les références observées. Reprends les recherches conservées dans revueAutomatique.searches à nextOffset avec la même query ; poursuis prochainDecalage jusqu’à la fin des résultats pertinents. Les premiers résultats ne prouvent pas que les autres références sont absentes. Une couverture incomplète ou une erreur de lecture reste une limite visible.
 3. Qualifie l’identité commerciale : marque, gamme, recette ou parfum, caractéristiques pertinentes et unité vendue. Un GTIN au même niveau d’emballage ou une référence fabricant attestée sont des preuves fortes. Leur absence n’interdit pas un rapprochement lorsque les autres données précises concordent sans contradiction importante. La ressemblance du nom ou un code interne commun ne suffit pas. Distingue « identique » (même produit et même format), « autre_conditionnement » (même produit avec format ou lot différent) et « alternative » (produit distinct répondant au même usage). Ne fusionne jamais les articles de marques ou recettes différentes sous une identité commune.
@@ -15,10 +17,18 @@ description: Unifier les articles achetés du magasin et rapprocher leurs réfé
 
 - ADE confie un article et une révision avec les fournisseurs à examiner. La revue reprend après une interruption ; les rapprochements déjà appliqués ne sont pas à recréer.
 - Pour une demande générale sans article réservé, utilise lister_articles_achetes et parcours les pages. Priorise les liens à réattester et les références manquantes chez d’autres fournisseurs.
+- Lorsque ADE fournit articlesApparentes, lis leurs références d’abord et examine cette famille ensemble. Ces identifiants sont des pistes à vérifier ; conserve les différences de marque, recette et variante. Applique les rapprochements documentés avant de rechercher longuement des alternatives.
 - En révision automatique, une préférence inconnue ou une ambiguïté produit ne doit pas suspendre la file dans l’attente d’une réponse : conserve les réserves, conclus needs-review et laisse les autres articles avancer.
 - Termine l’article réservé avec conclure_revue_article_magasin, en reprenant articleId et revision confiés : reviewed après application et relecture, no-match après recherche sans résultat pertinent, needs-review pour une ambiguïté matérielle persistante expliquée. Donne les fournisseurs réellement examinés. Une couverture partielle exige needs-review et incompleteReason précis. Ne conclus pas après une erreur de lecture : reprends l’étape qui a échoué.
 
 ### Affectation remplacée : terminer le tour sans clôturer l’article
 
 Si la lecture renvoie superseded:true, si l’affectation n’est plus active ou si revueAutomatique.revision diffère de la révision du prompt ciblé, termine proprement ce tour pour laisser ADE traiter la file courante. N’adopte pas la nouvelle révision dans cet ancien tour : ne relis pas en boucle, ne recherche plus, ne republie pas, ne corrige pas et ne conclus pas l’ancienne affectation. Un reçu recorded:false avec nextAction « finish-turn-and-yield-to-current-work » confirme qu’aucune clôture de l’article n’a été enregistrée ; il demande uniquement la fin du tour obsolète. La nouvelle affectation est poursuivie automatiquement par ADE.
+
+## Import avant création
+
+1. Lis le dossier exact avec consulter_cas_rapprochement_commande. Si articleId est absent et storeCandidates est renseigné, l’import attend ton choix ; aucun nouvel article n’a été créé. Vérifie la ligne achetée, son format et ses preuves, puis consulte les articles candidats et leurs références. La proximité des libellés sert à trouver les candidats, jamais à décider l’identité.
+2. Choisis l’article existant si les faits concordent. Sinon, conserve une recette, marque ou variante distincte avec un nouvel article et l’unité magasin documentée. Ne cherche pas toutes les alternatives fournisseur avant cette décision de rattachement.
+3. Appelle conclure_examen_commande avec les identifiants et la révision du dossier, outcome store-product, target {kind:existing,productId} ou {kind:new,name,unit}, et evidence explicitant les faits décisifs. Le système vérifie de nouveau les candidats et rattache la ligne dans la même transaction que le reçu.
+4. Lis le reçu avant de terminer. L’achat et ses références seront projetés sur l’article choisi, puis la revue des autres fournisseurs pourra continuer. Si le dossier a changé, relis sa version actuelle ; une erreur technique ne constitue pas un motif pour créer un doublon.
 `
