@@ -8,7 +8,6 @@ import type {
 } from '../../shared/pegolotti-store-review'
 import {
   acknowledgeProductReviewArticle,
-  completeProductReviewArticle,
   dispatchProductReviewArticle,
   initializeRestaurantProductReviewWork,
   interruptProductReviewArticle,
@@ -29,6 +28,8 @@ import {
 } from './supplier-order-catalogue-material-evidence'
 import { supplierOrderLineSchema } from './supplier-orders'
 import { readProductReviewProgress } from './restaurant-product-review-progress'
+import { completeProductReviewArticle } from './restaurant-product-review-conclusion'
+import { PEGOLOTTI_STORE_REVIEW_WORKFLOW } from '../../shared/pegolotti-store-review'
 
 function catalogueReviewEvidence(db: Database, supplierId: string): string {
   const hash = createHash('sha256')
@@ -135,14 +136,21 @@ function readRestaurantProductReview(
   if (!catalogues.length || (!orders.length && !invoices.length)) {
     return null
   }
-  const scope = JSON.stringify([4, botId, [...suppliers].sort()])
+  const scope = JSON.stringify([PEGOLOTTI_STORE_REVIEW_WORKFLOW, botId, [...suppliers].sort()])
   const evidence = catalogues.map(({ supplierId, scanId, batches, status }) => [
     supplierId,
     status,
     catalogueEvidence(String(supplierId), JSON.stringify([scanId, batches]))
   ])
   const materialRevision = createHash('sha256')
-    .update(JSON.stringify([purchaseMaterial(orders), purchaseMaterial(invoices), evidence]))
+    .update(
+      JSON.stringify([
+        PEGOLOTTI_STORE_REVIEW_WORKFLOW,
+        purchaseMaterial(orders),
+        purchaseMaterial(invoices),
+        evidence
+      ])
+    )
     .digest('hex')
   const complete = catalogues.map(({ supplierId }) => [
     supplierId,
@@ -197,14 +205,14 @@ export class RestaurantProductReview {
     botId: string,
     suppliers: readonly PegolottiLiveSupplierId[],
     conclusion: PegolottiStoreReviewConclusion
-  ): void {
-    const completed = this.withMaterial(botId, suppliers, (db, material) => {
+  ) {
+    const completed = this.withMaterial(botId, suppliers, (db, material) =>
       completeProductReviewArticle(db, material, suppliers, conclusion)
-      return true
-    })
+    )
     if (!completed) {
       throw new Error('Les catalogues ne sont pas prêts pour conclure cette revue.')
     }
+    return completed
   }
 
   recordArticleRead(

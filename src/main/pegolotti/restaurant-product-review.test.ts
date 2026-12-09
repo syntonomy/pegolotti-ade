@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import Database from '../sqlite/sync-database'
 import { SupplierStorage } from './supplier-storage'
 
@@ -283,7 +283,7 @@ it('persists incomplete work and retry errors across restarts without falsely co
         }
       ]
     })
-    expect(() =>
+    expect(
       updated.restaurantStore.productReview.completeArticle('products', scope, {
         articleId: next.article.id,
         revision: next.revision,
@@ -291,13 +291,101 @@ it('persists incomplete work and retry errors across restarts without falsely co
         summary: 'Ancienne preuve',
         examinedSuppliers: [...scope]
       })
-    ).toThrow('Relis la révision courante')
+    ).toMatchObject({
+      recorded: false,
+      superseded: true,
+      nextAction: 'finish-turn-and-yield-to-current-work'
+    })
     expect(updated.restaurantStore.productReview.progress('products', scope)).toMatchObject({
       completed: 0,
       pending: 2,
       retrying: 0
     })
   } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('yields obsolete or unassigned recovery turns after restart without completing the current delivery', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-obsolete-'))
+  try {
+    const review = prepare(root)
+    const current = review.delivery('products', scope)!
+    const receipt = {
+      sessionId: 'native',
+      clientMessageId: 'current-message',
+      fingerprint: 'current-prompt'
+    }
+    review.dispatched(current, receipt)
+    const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    const conclusion = {
+      articleId: current.article.id,
+      revision: current.revision,
+      outcome: 'no-match' as const,
+      summary: 'Aucune référence équivalente après recherche.',
+      examinedSuppliers: [...scope]
+    }
+    expect(
+      reopened.completeArticle('products', scope, { ...conclusion, revision: '0'.repeat(64) })
+    ).toMatchObject({
+      recorded: false,
+      superseded: true,
+      nextArticleId: current.article.id,
+      nextAction: 'finish-turn-and-yield-to-current-work'
+    })
+    const other = reopened.articles(scope, 0, 20).find(({ id }) => id !== current.article.id)!
+    expect(reopened.recordArticleRead('products', scope, String(other.id))).toMatchObject({
+      superseded: true
+    })
+    expect(
+      reopened.completeArticle('products', scope, { ...conclusion, articleId: String(other.id) })
+    ).toMatchObject({ recorded: false, superseded: true })
+    expect(reopened.progress('products', scope)).toMatchObject({
+      completed: 0,
+      pending: 2,
+      activeArticleId: current.article.id
+    })
+    expect(reopened.delivery('products', scope)?.receipt).toEqual(receipt)
+    reopened.recordArticleRead('products', scope, current.article.id)
+    reopened.recordSupplierSearch('products', scope, { ...completeSearch, supplierId: 'metro' })
+    reopened.recordSupplierSearch('products', scope, {
+      ...completeSearch,
+      supplierId: 'halal-food-service'
+    })
+    expect(reopened.completeArticle('products', scope, conclusion)).toMatchObject({
+      recorded: true,
+      articleId: current.article.id
+    })
+    expect(reopened.acknowledge(current)).toBe(true)
+    expect(reopened.delivery('products', scope)?.article.id).toBe(other.id)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('takes an expired retry alongside fresh work and preserves an already dispatched article', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-retry-order-'))
+  try {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-21T10:00:00.000Z'))
+    const review = prepare(root)
+    const first = review.delivery('products', scope)!
+    review.interrupted(first, 'Lecture interrompue.')
+    vi.setSystemTime(new Date('2026-11-21T10:02:00.000Z'))
+    expect(review.delivery('products', scope)?.article.id).toBe(first.article.id)
+    review.interrupted(first, 'Nouvelle interruption.')
+    const fresh = review.delivery('products', scope)!
+    expect(fresh.article.id).not.toBe(first.article.id)
+    review.dispatched(fresh, {
+      sessionId: 'native',
+      clientMessageId: 'fresh-message',
+      fingerprint: 'fresh-prompt'
+    })
+    vi.setSystemTime(new Date('2026-11-21T10:05:00.000Z'))
+    const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(reopened.delivery('products', scope)?.article.id).toBe(fresh.article.id)
+  } finally {
+    vi.useRealTimers()
     rmSync(root, { recursive: true, force: true })
   }
 })

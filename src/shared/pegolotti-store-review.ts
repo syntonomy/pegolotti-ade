@@ -1,6 +1,21 @@
 import type { PegolottiLiveSupplierId } from './pegolotti'
 import type { PegolottiCatalogueState } from './pegolotti-catalogue'
 
+export const PEGOLOTTI_STORE_REVIEW_WORKFLOW = 4
+
+export type PegolottiStoreReviewReceipt =
+  | { recorded: true; articleId: string; revision: string }
+  | {
+      recorded: false
+      superseded: true
+      articleId: string
+      revision: string
+      currentRevision: string
+      canonicalArticleId: string | null
+      nextArticleId: string | null
+      nextAction: 'finish-turn-and-yield-to-current-work'
+    }
+
 export type PegolottiStoreReviewSearch = {
   supplierId: PegolottiLiveSupplierId
   query: string
@@ -24,6 +39,8 @@ export type PegolottiStoreReviewArticleRead = {
   revision: string
   searches: PegolottiStoreReviewSearchCoverage[]
   publicationError?: string | null
+  superseded?: true
+  nextAction?: 'finish-turn-and-yield-to-current-work'
 }
 
 export type PegolottiStoreReviewConclusion = {

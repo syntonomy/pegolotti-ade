@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type {
   PegolottiStoreReviewArticleRead,
   PegolottiStoreReviewConclusion,
+  PegolottiStoreReviewReceipt,
   PegolottiStoreReviewSearch
 } from '../../shared/pegolotti-store-review'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
@@ -11,7 +12,7 @@ import { pegolottiToolResult } from './pegolotti-supplier-mcp-access'
 export type PegolottiArticleReviewTools = {
   readArticle(articleId: string): Promise<PegolottiStoreReviewArticleRead | null>
   searchSupplier(search: PegolottiStoreReviewSearch): Promise<void>
-  conclude(conclusion: PegolottiStoreReviewConclusion): Promise<void>
+  conclude(conclusion: PegolottiStoreReviewConclusion): Promise<PegolottiStoreReviewReceipt>
 }
 
 export function registerPegolottiProductReviewCompletionTool(
@@ -40,13 +41,7 @@ export function registerPegolottiProductReviewCompletionTool(
     },
     async (conclusion) => {
       try {
-        await review.conclude(conclusion)
-        return pegolottiToolResult({
-          articleId: conclusion.articleId,
-          revision: conclusion.revision,
-          outcome: conclusion.outcome,
-          recorded: true
-        })
+        return pegolottiToolResult(await review.conclude(conclusion))
       } catch (error) {
         return {
           ...pegolottiToolResult(

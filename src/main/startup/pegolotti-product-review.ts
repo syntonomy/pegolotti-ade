@@ -106,13 +106,27 @@ function pegolottiProductReview(profileId: string) {
       return
     }
     preferGeneral = false
-    const watch = watchBotTurnEnds(await requireStructuredHost(runtime))
+    const host = await requireStructuredHost(runtime)
+    const watch = watchBotTurnEnds(host)
     try {
       if (!current() || state.runtime !== runtime) {
         return
       }
       let receipt = delivery.receipt
       if (!receipt) {
+        if (bot.chatSessionId && host.deps.store.getConversation(bot.chatSessionId)) {
+          const [work, history] = await Promise.all([
+            host.currentWork(bot.chatSessionId),
+            host.history({ sessionId: bot.chatSessionId, direction: 'tail' })
+          ])
+          if (
+            work?.activeTurn() ||
+            history.page.queuedMessages?.some((message) => message.state === 'waiting')
+          ) {
+            scheduleRetry(Date.now() + 10_000)
+            return
+          }
+        }
         const { outcome, sessionId, fingerprint } = await runtimeBotChats(runtime).sendToChat(
           bot.id,
           [

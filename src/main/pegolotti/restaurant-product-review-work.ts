@@ -1,12 +1,8 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import type {
-  PegolottiStoreReviewConclusion,
-  PegolottiStoreReviewSearch
-} from '../../shared/pegolotti-store-review'
+import type { PegolottiStoreReviewSearch } from '../../shared/pegolotti-store-review'
 import type { BotRunSend } from '../bots/bot-run-turn-watch'
 import type Database from '../sqlite/sync-database'
 import {
-  assertProductReviewSearchCoverage,
   productReviewSearchCoverage,
   readProductReviewSearches,
   recordProductReviewSearchPage
@@ -94,8 +90,11 @@ export function readProductReviewDelivery(
     FROM restaurantProductReviewArticles AS work
     JOIN restaurantProducts AS article ON article.id = work.productId
     WHERE work.scope = ? AND work.revision = ? AND work.completedAt IS NULL
-    ORDER BY work.retryAt, article.createdAt, article.id LIMIT 1`)
-    .get(material.scope, material.revision)
+    ORDER BY (work.assigned = 1 AND work.sessionId IS NOT NULL AND work.clientMessageId IS NOT NULL) DESC,
+      CASE WHEN work.retryAt <= ? THEN 0 ELSE 1 END,
+      CASE WHEN work.retryAt > ? THEN work.retryAt ELSE 0 END,
+      article.createdAt, article.id LIMIT 1`)
+    .get(material.scope, material.revision, Date.now(), Date.now())
   if (!row) {
     return null
   }
@@ -135,59 +134,6 @@ export function dispatchProductReviewArticle(
   )
 }
 
-export function completeProductReviewArticle(
-  db: Database,
-  material: ProductReviewMaterial,
-  suppliers: readonly PegolottiLiveSupplierId[],
-  conclusion: PegolottiStoreReviewConclusion
-): void {
-  const examined = [...new Set(conclusion.examinedSuppliers)].sort()
-  if (
-    conclusion.revision !== material.revision ||
-    JSON.stringify(examined) !== JSON.stringify([...suppliers].sort()) ||
-    !conclusion.summary.trim()
-  ) {
-    throw new Error(
-      'Relis la révision courante et examine tous les fournisseurs avant de conclure cet article.'
-    )
-  }
-  const proof = db
-    .prepare(`SELECT articleReadAt, searches, publicationError FROM restaurantProductReviewArticles
-    WHERE scope = ? AND revision = ? AND productId = ?`)
-    .get(material.scope, material.revision, conclusion.articleId)
-  if (typeof proof?.publicationError === 'string') {
-    throw new Error(
-      `Le rapprochement doit être repris avant de conclure : ${proof.publicationError}`
-    )
-  }
-  const searches = productReviewSearchCoverage(readProductReviewSearches(proof?.searches))
-  if (
-    !proof?.articleReadAt ||
-    suppliers.some((supplier) => !searches.some((search) => search.supplierId === supplier))
-  ) {
-    throw new Error(
-      'La lecture de cet article et une recherche réussie chez chaque fournisseur doivent précéder sa conclusion.'
-    )
-  }
-  assertProductReviewSearchCoverage(searches, conclusion)
-  const result = db
-    .prepare(`UPDATE restaurantProductReviewArticles
-    SET outcome = ?, summary = ?, examinedSuppliers = ?, completedAt = ?, lastError = NULL, retryAt = 0
-    WHERE scope = ? AND revision = ? AND productId = ? AND assigned = 1`)
-    .run(
-      conclusion.outcome,
-      [conclusion.summary.trim(), conclusion.incompleteReason?.trim()].filter(Boolean).join('\n'),
-      JSON.stringify(examined),
-      new Date().toISOString(),
-      material.scope,
-      material.revision,
-      conclusion.articleId
-    )
-  if (!result.changes) {
-    throw new Error('Cet article ne correspond plus à une revue distribuée dans cette révision.')
-  }
-}
-
 export function recordProductReviewPublication(
   db: Database,
   material: ProductReviewMaterial,
@@ -217,16 +163,18 @@ export function recordProductReviewArticleRead(
     articleId
   )
   const row = db
-    .prepare(`SELECT searches, publicationError FROM restaurantProductReviewArticles
-    WHERE scope = ? AND revision = ? AND productId = ? AND assigned = 1 AND completedAt IS NULL`)
+    .prepare(`SELECT assigned, searches, publicationError FROM restaurantProductReviewArticles
+    WHERE scope = ? AND revision = ? AND productId = ?`)
     .get(material.scope, material.revision, articleId)
-  return row
-    ? {
-        revision: material.revision,
-        publicationError: typeof row.publicationError === 'string' ? row.publicationError : null,
-        searches: productReviewSearchCoverage(readProductReviewSearches(row.searches))
-      }
-    : null
+  return {
+    revision: material.revision,
+    publicationError: typeof row?.publicationError === 'string' ? row.publicationError : null,
+    searches: productReviewSearchCoverage(readProductReviewSearches(row?.searches)),
+    ...(row?.assigned !== 1 && {
+      superseded: true as const,
+      nextAction: 'finish-turn-and-yield-to-current-work' as const
+    })
+  }
 }
 
 export function recordProductReviewSupplierSearch(
