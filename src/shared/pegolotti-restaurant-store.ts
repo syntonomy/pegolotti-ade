@@ -108,6 +108,7 @@ export type PegolottiStoreProposalCandidate = {
   confirmedRelationship?: PegolottiStoreProposalKind
   quantityPerPack?: number | null
   evidence: string
+  conversionReservation?: string
   decision: 'pending' | 'accepted' | 'withdrawn' | 'rejected' | 'deferred'
   offer: PegolottiCatalogueProduct | null
 }

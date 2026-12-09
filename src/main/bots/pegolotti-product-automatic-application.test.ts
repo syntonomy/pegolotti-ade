@@ -51,6 +51,9 @@ it('replays a lost automatic publication and revisits a completed article after 
     quantityPerPack: 0.33
   })
   const db = new Database(join(root, 'suppliers.sqlite3'))
+  db.prepare("UPDATE restaurantProductOffers SET provenance = 'purchase' WHERE productId = ?").run(
+    article.id
+  )
   db.prepare('INSERT INTO restaurantPurchaseProductKeys VALUES (?, ?, ?)').run(
     'purchased-pack',
     article.id,
@@ -115,11 +118,24 @@ it('replays a lost automatic publication and revisits a completed article after 
           produit: 'pack',
           type: 'identique',
           preuves:
-            'Même marque et recette, même colis de 24 canettes de 33 cl chez le second fournisseur.'
+            'Même marque et recette, même colis de 24 canettes de 33 cl chez le second fournisseur.',
+          conversion_a_verifier:
+            'Unité vendue inconnue malgré le format physique 24 x 33 cl ; garder la conversion indéterminée.'
         }
       ]
     })
-    expect(next.appliques?.map(({ supplierId }) => supplierId)).toEqual(['metro'])
+    expect(
+      next.appliques?.map(({ supplierId, quantityPerPack }) => [supplierId, quantityPerPack])
+    ).toEqual([['metro', null]])
+    expect(
+      (await service.restaurantStore.productProposals.review(next.publication!.uid))?.candidates
+    ).toMatchObject([
+      {
+        supplierId: 'metro',
+        conversionReservation:
+          'Unité vendue inconnue malgré le format physique 24 x 33 cl ; garder la conversion indéterminée.'
+      }
+    ])
     expect(items.byNumber(1)?.status).toBe('done')
     expect(items.byNumber(2)).toBeNull()
     expect(

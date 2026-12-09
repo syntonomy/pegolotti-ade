@@ -78,6 +78,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
   productProposals: [
     'record',
     'applyReviewed',
+    'repairReviewedConversions',
     'review',
     'pendingForProduct',
     'pendingForProducts',

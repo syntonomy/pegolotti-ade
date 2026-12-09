@@ -7,6 +7,7 @@ import {
   type PegolottiStoreProposalDecision
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
+import { reservedRestaurantProductConversion } from './restaurant-product-conversion-reservations'
 import { readOrderCatalogueAvailabilityProofs } from './supplier-order-catalogue-proposal-evidence'
 
 export function readPendingRestaurantProductProposals(db: Database, productIds: readonly string[]) {
@@ -109,7 +110,7 @@ export function readRestaurantProductProposalReview(db: Database, uid: string) {
   }
   const rows = db
     .prepare(`
-    SELECT c.supplierId, c.supplierProductId, c.kind, c.evidence, c.acceptedLinkId, c.withdrawnAt,
+    SELECT c.supplierId, c.supplierProductId, c.kind, c.evidence, c.conversionReservation, c.acceptedLinkId, c.withdrawnAt,
       c.disposition, l.kind AS confirmedKind, l.relationship AS confirmedRelationship
     FROM restaurantProductProposalCandidates AS c
     LEFT JOIN restaurantProductOffers AS l ON l.id = c.acceptedLinkId
@@ -132,6 +133,9 @@ export function readRestaurantProductProposalReview(db: Database, uid: string) {
       supplierId: row.supplierId,
       supplierProductId: String(row.supplierProductId),
       evidence: String(row.evidence),
+      ...(reservedRestaurantProductConversion(row) && {
+        conversionReservation: reservedRestaurantProductConversion(row)!
+      }),
       decision: row.withdrawnAt
         ? 'withdrawn'
         : row.acceptedLinkId

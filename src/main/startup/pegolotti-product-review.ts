@@ -7,6 +7,7 @@ import { mainProcessState as state } from './main-process-state'
 import { prepareProductsAssistant } from './pegolotti-assistant-provisioning'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { runPegolottiProductOrderCase } from './pegolotti-product-case-runtime'
+import { repairPegolottiProductConversions } from './pegolotti-product-conversion-repair'
 import {
   publishPegolottiGeneralReviewProgress,
   watchPegolottiProductReviewActivity
@@ -69,6 +70,7 @@ function pegolottiProductReview(profileId: string) {
     const suppliers = service
       .liveSupplierIds()
       .filter((id) => hasPegolottiSupplierReadAccess(bot, id))
+    await repairPegolottiProductConversions(profileId, bot.id, suppliers)
     const review = service.restaurantStore.productReview
     const publish = async () => {
       const progress = await review.progress(bot.id, suppliers)

@@ -70,7 +70,10 @@ export async function readPegolottiProductProposal(
           return {
             ...candidate,
             offer,
-            quantityPerPack: offer && unit ? catalogueStorePackQuantity(offer, unit) : null
+            quantityPerPack:
+              offer && unit && !candidate.conversionReservation
+                ? catalogueStorePackQuantity(offer, unit)
+                : null
           }
         })
     )

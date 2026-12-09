@@ -39,13 +39,16 @@ export async function reviewPegolottiProductCandidates(
         }
         keys.add(key)
         const unit = details.product.unit
-        const pack = catalogueStorePackQuantity(candidate, unit)
+        const pack = conversion_a_verifier?.trim()
+          ? null
+          : catalogueStorePackQuantity(candidate, unit)
         const match: ReviewedStoreMatch = {
           offer: candidate,
           reference: reference?.offer ?? reference?.offerWhenLinked ?? null,
           relationship: type,
           ...(achat && { purchase: achat }),
           unresolved: points_a_verifier,
+          conversionReservation: conversion_a_verifier,
           authorizedSuppliers: (
             directory?.map(({ id }) => id) ?? [
               fournisseur,
@@ -64,7 +67,15 @@ export async function reviewPegolottiProductCandidates(
         const evidence = `${PEGOLOTTI_STORE_RELATIONSHIP_LABELS[type]} · ${supplierName} · ${candidate.name.slice(0, 200)}\nRéférence ${(candidate.reference ?? candidate.id).slice(0, 200)} · Format ${candidate.packaging?.slice(0, 200) ?? 'à vérifier'} · ${contents} · Relevé ${candidate.observedAt.slice(0, 40)}\nPreuves ${preuves}${purchaseEvidence}${points_a_verifier ? `\nÀ vérifier ${points_a_verifier}` : ''}${conversion_a_verifier ? `\nConversion à vérifier ${conversion_a_verifier}` : ''}`
         return {
           match,
-          candidate: { supplierId: fournisseur, supplierProductId: produit, kind: type, evidence }
+          candidate: {
+            supplierId: fournisseur,
+            supplierProductId: produit,
+            kind: type,
+            evidence,
+            ...(conversion_a_verifier?.trim() && {
+              conversionReservation: conversion_a_verifier.trim()
+            })
+          }
         }
       }
     )

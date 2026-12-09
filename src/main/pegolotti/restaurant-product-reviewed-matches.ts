@@ -17,6 +17,7 @@ import { linkRestaurantStoreOffer } from './restaurant-store-links-write'
 import { readProduct } from './restaurant-store-records'
 import { acceptRestaurantProductProposal } from './restaurant-product-proposals'
 import { contradictoryStoreMatchIdentity } from './restaurant-product-match-identity'
+import { reservedRestaurantProductConversion } from './restaurant-product-conversion-reservations'
 import {
   readPurchasedStoreMatchReference,
   type ReviewedStorePurchaseAnchor
@@ -28,6 +29,7 @@ export type ReviewedStoreMatch = {
   purchase?: ReviewedStorePurchaseAnchor
   relationship: PegolottiStoreProposalKind
   unresolved?: string
+  conversionReservation?: string
   authorizedSuppliers: readonly PegolottiLiveSupplierId[]
 }
 
@@ -49,7 +51,7 @@ export function applyReviewedRestaurantMatch(
   }
   const candidate = db
     .prepare(`
-    SELECT c.kind, c.disposition, c.withdrawnAt FROM restaurantProductProposalCandidates c
+    SELECT c.kind, c.disposition, c.withdrawnAt, c.evidence, c.conversionReservation FROM restaurantProductProposalCandidates c
     JOIN restaurantProductProposalSets p ON p.uid = c.uid AND p.revision = c.revision
     WHERE c.uid = ? AND c.revision = ? AND p.productId = ?
       AND c.supplierId = ? AND c.supplierProductId = ?
@@ -104,7 +106,11 @@ export function applyReviewedRestaurantMatch(
     )
   }
   const offer = readCurrentStoreMatchOffer(db, match.offer)
-  const quantity = catalogueStorePackQuantity(offer, details.product.unit)
+  const conversionReservation =
+    reservedRestaurantProductConversion(candidate) || match.conversionReservation?.trim()
+  const catalogueQuantity = conversionReservation
+    ? null
+    : catalogueStorePackQuantity(offer, details.product.unit)
   if (offer.availability === 'unavailable') {
     throw new ReviewedRestaurantMatchPending(
       'La disponibilité de cette référence reste à vérifier.'
@@ -161,8 +167,8 @@ export function applyReviewedRestaurantMatch(
     if (
       match.relationship === 'identique' &&
       sourceQuantity !== null &&
-      quantity !== null &&
-      Math.abs(sourceQuantity - quantity) > 0.000001
+      catalogueQuantity !== null &&
+      Math.abs(sourceQuantity - catalogueQuantity) > 0.000001
     ) {
       throw new ReviewedRestaurantMatchPending(
         'Les quantités par colis doivent être attestées et le conditionnement correctement classé.'
@@ -201,6 +207,16 @@ export function applyReviewedRestaurantMatch(
     }
     details = readProduct(db, details.product.id)!
   }
+  const manual =
+    conversionReservation &&
+    details.offers.find(
+      (link) =>
+        link.supplierId === supplierId &&
+        link.supplierProductId === supplierProductId &&
+        link.provenance === 'manual' &&
+        !link.packagingChanged
+    )
+  const quantity = manual ? manual.quantityPerPack : catalogueQuantity
   linkRestaurantStoreOffer(
     db,
     details,
@@ -211,7 +227,7 @@ export function applyReviewedRestaurantMatch(
       kind: storeRelationshipLinkKind(match.relationship),
       relationship: match.relationship,
       quantityPerPack: quantity,
-      ...(quantity !== null && { expectedPackQuantity: quantity })
+      ...(!manual && quantity !== null && { expectedPackQuantity: quantity })
     },
     'catalogue'
   )
