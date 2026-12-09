@@ -39,6 +39,9 @@ Charge `consulter_contrat_connecteur({mission:"panier"})` pour toute création o
 complétion de fournisseur. Une commande peut commencer par un formulaire sans le
 mot panier ; poursuis sa qualification et son intégration avant de clore la mission.
 Une source inconnue ou une capacité moteur manquante conserve son blocage natif.
+À l’ajout initial, un panier non examiné bloque la découverte et l’activation ;
+le skill `panier` décrit aussi la conclusion sourcée lorsqu’aucun brouillon
+réversible n’existe.
 
 Charge le détail de la première étape non vérifiée avec
 `consulter_contrat_connecteur({etape:"…"})`. Lis le skill retourné avant son action.

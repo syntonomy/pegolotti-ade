@@ -15,6 +15,15 @@ de commande et geste distinct qui transmet la commande finale. Le nom de l’éc
 un numéro attribué ou l’absence de méthode panier dans un lecteur ne prouve pas
 qu’une commande a été envoyée ni qu’un brouillon est indisponible.
 
+À l’ajout initial, ADE exige cette qualification avant de valider la découverte.
+Si l’examen de la navigation, du compte et des parcours de préparation ne trouve
+aucun panier ni brouillon, consigne ta conclusion avec
+`observer_portail_fournisseur({commande:{classification:"absent",sources:["/chemin-déjà-lu"],raison:"résultat de l’examen"}})`.
+Utilise `classification:"envoi-direct"` si les sources montrent que le premier ajout
+transmet directement une commande. ADE relit les sources authentifiées citées et
+enregistre ta revue, sans effectuer cette écriture. Une erreur de lecture ou un
+moteur incomplet reste un blocage à corriger ; ce n’est pas une absence de panier.
+
 Si le brouillon reste modifiable et si l’envoi final est distinct, réutilise les
 rôles `cart`, `cartChange`, `orderConditions` et le checkout du contrat existant.
 Pour un manifeste V1/V2, teste d’abord les scripts sur fixtures, puis demande

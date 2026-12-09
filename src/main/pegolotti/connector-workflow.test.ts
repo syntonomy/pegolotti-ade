@@ -17,7 +17,11 @@ import {
   rebindConnectorWorkflowOwner,
   connectorWorkflowDigest
 } from './connector-workflow-plan'
-import { recordConnectorWorkflowObservation } from './connector-workflow-authoring'
+import {
+  recordConnectorWorkflowObservation,
+  recordConnectorWorkflowSource
+} from './connector-workflow-authoring'
+import { recordConnectorCartReview } from './connector-cart-review'
 import { validateConnectorAuthoring } from './connector-authoring-validation'
 import {
   CONNECTOR_PROGRAM_AUTHORING_EXAMPLE,
@@ -234,6 +238,21 @@ it('runs the fictional phase without a portal and preserves that proof after the
     })
     await recordConnectorWorkflowObservation({ ...context, role: 'account', state: 'verified' })
     await recordConnectorWorkflowObservation({ ...context, role: 'catalogue', state: 'verified' })
+    expect(await validateConnectorAuthoring({ ...input, phase: 'fictive' })).toMatchObject({
+      success: false,
+      report: { code: 'cart-qualification-required' }
+    })
+    await recordConnectorWorkflowSource({
+      ...context,
+      sourceUrl: `${origin}/catalogue`,
+      authenticated: true
+    })
+    await recordConnectorCartReview(context, {
+      classification: 'absent',
+      sources: [{ path: '/catalogue', digest: 'c'.repeat(64) }],
+      reason:
+        'Cette fixture expose uniquement le catalogue authentifié après examen du parcours de commande.'
+    })
     const fictive = await validateConnectorAuthoring({ ...input, phase: 'fictive' })
     expect(fictive).toMatchObject({ success: true, report: { status: 'fixtures-validated' } })
     await recordConnectorWorkflowObservation({

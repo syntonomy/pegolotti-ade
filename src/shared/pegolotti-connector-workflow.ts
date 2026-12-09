@@ -28,6 +28,17 @@ export const connectorWorkflowOwnerSchema = z.strictObject({
 })
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const code = z.string().regex(/^[a-z][a-z0-9._-]{0,95}$/)
+export const connectorCartQualificationSchema = z.strictObject({
+  source: z.literal('agent-review'),
+  classification: z.enum(['absent', 'envoi-direct']),
+  sources: z
+    .array(z.strictObject({ path: loginPath, digest }))
+    .min(1)
+    .max(8),
+  reason: z.string().trim().min(1).max(1000),
+  owner: connectorWorkflowOwnerSchema,
+  reviewedAt: z.number().finite().nonnegative()
+})
 export const connectorWorkflowStepSchema = z.strictObject({
   phase: z.enum(connectorWorkflowPhases),
   state: z.enum(connectorWorkflowStates),
@@ -73,6 +84,8 @@ export const connectorWorkflowRecordSchema = z
     origin: z.string().url().max(2048),
     revision: z.number().int().nonnegative(),
     owner: connectorWorkflowOwnerSchema,
+    cartQualificationRequired: z.literal(true).optional(),
+    cartQualification: connectorCartQualificationSchema.optional(),
     updatedAt: z.number().finite().nonnegative(),
     steps: z.array(connectorWorkflowStepSchema).max(6),
     roles: z.array(connectorWorkflowRoleSchema).max(8),
@@ -139,7 +152,14 @@ export type ConnectorWorkflowStep = z.infer<typeof connectorWorkflowStepSchema>
 export type ConnectorWorkflowRecord = z.infer<typeof connectorWorkflowRecordSchema>
 export type ConnectorWorkflowSummary = Pick<
   ConnectorWorkflowRecord,
-  'taskId' | 'origin' | 'revision' | 'updatedAt' | 'steps' | 'roles'
+  | 'taskId'
+  | 'origin'
+  | 'revision'
+  | 'updatedAt'
+  | 'steps'
+  | 'roles'
+  | 'cartQualificationRequired'
+  | 'cartQualification'
 > & {
   dispatchId: string
   hasDraft: boolean

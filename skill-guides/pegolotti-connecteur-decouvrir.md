@@ -45,6 +45,8 @@ impossibilité prouvée ou encore inconnue. Examine :
   préparation : leur nom ne dit pas si l’ajout crée un brouillon éditable.
   Charge la mission `panier` ; conserve la première écriture, le statut relu et
   l’action finale séparée. Une inspection incomplète reste inconnue.
+  Si l’examen conclut à l’absence de préparation réversible, consigne la revue
+  sourcée selon cette mission ; omettre la route panier ne valide pas cette étape.
 
 Pour Easy CMD, `observer_portail_fournisseur({commande:true})` qualifie en lecture
 le formulaire et les routes des scripts effectivement servis. L’activation native

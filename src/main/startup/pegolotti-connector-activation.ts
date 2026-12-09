@@ -21,6 +21,7 @@ import { SupplierLoginRequired } from '../pegolotti/supplier-adapter'
 import { verifySupplierConnectorLiveRead } from '../pegolotti/supplier-connectors'
 import { verifySupplierConnectorAccount } from '../pegolotti/connector-activation-account'
 import { freshConnectorWorkflowLiveProof } from '../pegolotti/connector-workflow-live-proof'
+import { connectorCartQualificationIssue } from '../pegolotti/connector-cart-qualification'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
@@ -144,15 +145,27 @@ export function startPegolottiConnectorActivation(
         if (owner) {
           validationCurrent = proofCurrent
         }
+        const store = pegolottiConnectorStoreForProfile(profileId)
+        const native = !request.repair && dispatch ? await store.nativeCandidate(dispatch.id) : null
+        const workflow = owner || native ? await store.readWorkflow(taskId, manifest.origin) : null
+        if (!validationCurrent()) {
+          return undefined
+        }
+        if (native) {
+          if (native.taskId !== taskId || native.sessionId !== sessionId || !owner) {
+            return false
+          }
+          const issue = connectorCartQualificationIssue(workflow, manifest, owner)
+          if (issue) {
+            throw new ConnectorObservedManifestOmissions([issue])
+          }
+        }
         const fresh =
           recipe && owner
             ? await freshConnectorWorkflowLiveProof({
                 manifest,
                 recipe,
-                workflow: await pegolottiConnectorStoreForProfile(profileId).readWorkflow(
-                  taskId,
-                  manifest.origin
-                ),
+                workflow,
                 taskId,
                 owner,
                 current: proofCurrent,
@@ -162,6 +175,16 @@ export function startPegolottiConnectorActivation(
             : undefined
         if (!validationCurrent()) {
           return undefined
+        }
+        if (native && manifest.routes.cart && !fresh) {
+          throw new ConnectorObservedManifestOmissions([
+            {
+              path: ['cart'],
+              code: 'live-cart-test-required',
+              message:
+                'La nouvelle connexion exige sa recette panier réelle restaurée sur ce compte et cette tentative.'
+            }
+          ])
         }
         const proof =
           fresh ?? (await verifySupplierConnectorLiveRead(profileId, manifest, validationCurrent))

@@ -1,6 +1,11 @@
 import { z } from 'zod'
 
 const observedPath = z.string().min(1).max(512)
+export const connectorCartReviewInput = z.strictObject({
+  classification: z.enum(['absent', 'envoi-direct']),
+  sources: z.array(observedPath).min(1).max(8),
+  raison: z.string().trim().min(1).max(1000)
+})
 export const connectorPortalToolInput = z
   .strictObject({
     sitePublic: z
@@ -41,7 +46,7 @@ export const connectorPortalToolInput = z
     catalogue: z.enum(['familles', 'sous-familles', 'articles']).optional(),
     commandes: z.enum(['en-attente', 'validées']).optional(),
     factures: z.literal(true).optional(),
-    commande: z.literal(true).optional(),
+    commande: z.union([z.literal(true), connectorCartReviewInput]).optional(),
     documentsPrestaShop: z
       .strictObject({ compte: observedPath, commandes: observedPath })
       .optional(),

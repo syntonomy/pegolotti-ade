@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   connectorWorkflowPhases,
   type ConnectorWorkflowOwner,
@@ -24,9 +23,13 @@ import {
 } from './connector-workflow-role-plan'
 import { refreshEasyCmdWorkflow } from './connector-easycmd-workflow-plan'
 import { connectorDeliveryManifestSchema } from './connector-delivery-manifest'
-
-export const connectorWorkflowDigest = (value: unknown) =>
-  createHash('sha256').update(JSON.stringify(value)).digest('hex')
+import {
+  invalidateConnectorCartReview,
+  connectorCartQualificationSummary,
+  connectorQualificationDiscoveryRoles
+} from './connector-cart-qualification'
+import { connectorWorkflowDigest } from './connector-workflow-digest'
+export { connectorWorkflowDigest } from './connector-workflow-digest'
 
 export function newConnectorWorkflow(
   taskId: string,
@@ -98,7 +101,7 @@ export function refreshConnectorWorkflowPlan(record: ConnectorWorkflowRecord): v
     }
     const admitted =
       phase === 'decouvrir'
-        ? ['account', 'catalogue'].every((role) =>
+        ? connectorQualificationDiscoveryRoles(record).every((role) =>
             record.roles.some((entry) => entry.role === role)
           )
         : phase === 'recette-fictive'
@@ -170,6 +173,7 @@ export function rebindConnectorWorkflowOwner(
     }
   }
   record.owner = owner
+  invalidateConnectorCartReview(record)
   delete record.cartProbeStarted
   delete record.portal
   for (const step of [...record.steps, ...record.roles.flatMap((entry) => entry.steps)]) {
@@ -298,6 +302,7 @@ export function readConnectorWorkflowSummary(
       ...role,
       steps: role.steps.map((step) => ({ ...step }))
     })),
+    ...connectorCartQualificationSummary(record),
     ...(record.recovery && { recovery })
   }
 }

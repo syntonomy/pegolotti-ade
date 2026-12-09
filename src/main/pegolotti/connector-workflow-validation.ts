@@ -23,6 +23,7 @@ import {
 } from './connector-workflow-plan'
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
 import * as cartWorkflow from './connector-workflow-cart-diagnostic'
+import { connectorCartQualificationFailure } from './connector-cart-qualification-validation'
 
 const reportSchema = z.object({
   status: z.string().optional(),
@@ -239,7 +240,8 @@ export async function validateConnectorAuthoring(
     ...input.workflow,
     taskId: input.request.taskId,
     origin: input.request.origin,
-    current: input.current
+    current: input.current,
+    ...(!input.request.repair ? { requireCartQualification: true as const } : {})
   }
   let record: ConnectorWorkflowRecord
   try {
@@ -250,16 +252,9 @@ export async function validateConnectorAuthoring(
       report: { status: 'waiting', code: 'connector-workflow-unavailable' }
     }
   }
-  if (uncertainRestoration(record)) {
-    return {
-      success: false as const,
-      report: {
-        status: 'waiting-user',
-        code: 'cart-restoration-unverified',
-        blockedBy: ['recette-portail'],
-        workflow: readConnectorWorkflowSummary(record)
-      }
-    }
+  const qualification = connectorCartQualificationFailure(record, input.blob, context.owner)
+  if (qualification) {
+    return qualification
   }
   if (connectorWorkflowStep(record, 'decouvrir').state !== 'verified') {
     return {

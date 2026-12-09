@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { connectorPortalToolInput } from './pegolotti-codex-connector-portal-input'
+import type { createConnectorPortalDiscovery } from '../pegolotti/connector-portal-discovery'
 import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 import { readPreparedConnectorPortalState } from '../pegolotti/connector-portal-registry'
 import {
@@ -19,6 +20,18 @@ type Scope = {
   preparePortal?: () => Promise<void>
 }
 const unavailable = { success: false, text: 'Cette observation du fournisseur est indisponible.' }
+
+export async function readConnectorPage(
+  discovery: Pick<ReturnType<typeof createConnectorPortalDiscovery>, 'readEvidence'>,
+  path: string | undefined,
+  current: () => boolean,
+  documentsOnly: boolean
+) {
+  const page = await discovery.readEvidence(path, current)
+  return documentsOnly
+    ? { path: page.path, links: page.links.map(({ path }) => path), scripts: page.scripts }
+    : page
+}
 
 export async function invokeConnectorObservationAction(
   input: z.infer<typeof connectorPortalToolInput>,

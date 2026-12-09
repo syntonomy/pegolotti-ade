@@ -38,6 +38,7 @@ export type ConnectorWorkflowContext = {
   origin: string
   owner: ConnectorWorkflowOwner
   current: () => boolean
+  requireCartQualification?: true
 }
 
 export async function mutateConnectorWorkflow(
@@ -56,6 +57,10 @@ export async function mutateConnectorWorkflow(
       newConnectorWorkflow(context.taskId, context.origin, context.owner)
     assertCurrent()
     rebindConnectorWorkflowOwner(record, context.owner)
+    if (context.requireCartQualification) {
+      record.cartQualificationRequired = true
+      connectorWorkflowRole(record, 'cart')
+    }
     update(record)
     refreshConnectorWorkflowPlan(record)
     record.updatedAt = Date.now()
@@ -172,6 +177,9 @@ export async function recordConnectorWorkflowObservation(
   }
 ): Promise<ConnectorWorkflowRecord> {
   return mutateConnectorWorkflow(input, (record) => {
+    if (input.role === 'cart' && input.state === 'verified') {
+      delete record.cartQualification
+    }
     const roles: ConnectorProgramRole[] =
       input.role === 'cart' ? ['cart', 'cartChange', 'orderConditions'] : [input.role]
     const discovery = connectorWorkflowStep(record, 'decouvrir')

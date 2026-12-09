@@ -46,6 +46,7 @@ export async function invokeConnectorNativeRepair(
     input.connexion ||
     input.documentsPrestaShop ||
     input.pageRendue ||
+    (input.commande !== undefined && input.commande !== true) ||
     scope.request.status !== 'dispatched'
   ) {
     return unavailable

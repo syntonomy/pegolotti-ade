@@ -2,7 +2,10 @@ import { readConnectorImportProgress } from './pegolotti-codex-connector-progres
 import { checkpointConnectorPortalObservation } from './pegolotti-codex-connector-workflow-observation'
 import { connectorPortalToolDescription } from './pegolotti-codex-connector-portal-description'
 import { z } from 'zod'
-import { invokeConnectorObservationAction } from './pegolotti-codex-connector-observation-actions'
+import {
+  invokeConnectorObservationAction,
+  readConnectorPage
+} from './pegolotti-codex-connector-observation-actions'
 import {
   connectorPortalToolInput as input,
   connectorPortalCatalogueSelection
@@ -31,6 +34,7 @@ import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activat
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { createConnectorRepairPortalTool } from './pegolotti-codex-connector-repair-portal'
 import { invokeConnectorNativeActivation } from './pegolotti-codex-connector-native-activation'
+import { readConnectorOrderEntry as readOrderEntry } from './pegolotti-codex-connector-cart-review'
 import {
   ConnectorLiveCartProbeFailure,
   connectorLiveCartProbeFailureReport
@@ -237,7 +241,7 @@ export function pegolottiCodexConnectorPortalTool(
           if (script) {
             evidence = await discovery.readScript(script, stillOwnsTask, parsed.data.scriptOffset)
           } else if (commande) {
-            evidence = await discovery.readOrderDraftEvidence(stillOwnsTask)
+            evidence = await readOrderEntry(scope, origin, commande, discovery, stillOwnsTask)
           } else if (documentsPrestaShop) {
             evidence = await discovery.verifyPrestaShopDocuments(
               documentsPrestaShop.compte,
@@ -255,14 +259,7 @@ export function pegolottiCodexConnectorPortalTool(
           } else if (selection) {
             evidence = await discovery.readCatalogue(selection, stillOwnsTask)
           } else {
-            const page = await discovery.readEvidence(chemin, stillOwnsTask)
-            evidence = diagnosis
-              ? {
-                  path: page.path,
-                  links: page.links.map(({ path }) => path),
-                  scripts: page.scripts
-                }
-              : page
+            evidence = await readConnectorPage(discovery, chemin, stillOwnsTask, !!diagnosis)
           }
           if (!stillOwnsTask()) {
             return unavailable

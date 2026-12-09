@@ -27,7 +27,10 @@ export function connectorWorkerWorkflowContext(
     taskId: scope.request.taskId,
     origin: scope.request.origin,
     owner: { dispatchId: scope.dispatchId, sessionId: scope.workerSessionId, fence: origin.fence },
-    current: scope.isCurrent
+    current: scope.isCurrent,
+    ...(scope.request.status === 'dispatched' && !scope.request.repair
+      ? { requireCartQualification: true as const }
+      : {})
   }
 }
 
@@ -61,7 +64,13 @@ export async function readConnectorWorkerGuide(
     phase &&
     ['decouvrir', 'construire'].includes(phase) &&
     record?.steps.some((step) => step.phase === phase && step.state === 'ready')
-  if (!completed && (!record || ownerChanged || startsPreparation)) {
+  if (
+    !completed &&
+    (!record ||
+      ownerChanged ||
+      startsPreparation ||
+      (context.requireCartQualification && !record.cartQualificationRequired))
+  ) {
     record = await mutateConnectorWorkflow(context, (value) => {
       const step = value.steps.find((entry) => entry.phase === phase)
       if (startsPreparation && step?.state === 'ready') {

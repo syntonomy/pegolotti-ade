@@ -36,8 +36,26 @@ function resultOf(head: string | undefined) {
 }
 
 function discovered(result: Record<string, unknown> | undefined): Capability[] {
+  const review = connectorProgressRecord(result?.orderEntry)
+  const reviewedCart =
+    review?.status === 'reviewed' &&
+    review.source === 'agent-review' &&
+    ['absent', 'envoi-direct'].includes(String(review.classification))
   const rows = Array.isArray(result?.capabilities) ? result.capabilities.slice(0, 20) : []
-  return connectorProgressCapabilities.flatMap((id) => {
+  return connectorProgressCapabilities.flatMap((id): Capability[] => {
+    if (id === 'cart' && reviewedCart) {
+      return [
+        {
+          ...emptyConnectorProgressCapability(id),
+          state: 'unsupported' as const,
+          phases: {
+            discovery: 'unsupported' as const,
+            script: 'unsupported' as const,
+            test: 'unsupported' as const
+          }
+        }
+      ]
+    }
     const row = rows.map(connectorProgressRecord).find((entry) => entry?.capability === id)
     if (row?.state !== 'verified') {
       return []

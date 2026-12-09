@@ -7,6 +7,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { pegolottiConnectorCancellationSpec } from '../pegolotti/connector-request-cancellation'
 import { pegolottiCodexConnectorPortalTool } from './pegolotti-codex-connector-portal-tool'
+import type * as connectorObservationActions from './pegolotti-codex-connector-observation-actions'
 
 const fixture = vi.hoisted(() => {
   const record = vi.fn()
@@ -70,7 +71,8 @@ vi.mock('./pegolotti-connector-coordinator-snapshot', () => ({
 vi.mock('../pegolotti/connector-portal-onboarding', () => ({
   getConnectorPortalDiscovery: () => ({ readEvidence: fixture.readEvidence })
 }))
-vi.mock('./pegolotti-codex-connector-observation-actions', () => ({
+vi.mock('./pegolotti-codex-connector-observation-actions', async (original) => ({
+  ...(await original<typeof connectorObservationActions>()),
   invokeConnectorObservationAction: async () => {
     if (fixture.task.status !== 'dispatched') {
       throw new Error('A completed task cannot prepare or observe its private portal.')

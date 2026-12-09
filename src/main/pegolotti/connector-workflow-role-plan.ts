@@ -53,6 +53,9 @@ export function retireConnectorWorkflowRoles(
   record.roles = record.roles.filter(
     (role) =>
       declared.has(role.role) ||
+      (role.role === 'cart' &&
+        (record.cartQualificationRequired ||
+          role.steps.some((step) => step.phase === 'decouvrir' && step.state === 'verified'))) ||
       role.steps.some((step) => step.phase === 'decouvrir' && step.state === 'unsupported')
   )
 }

@@ -111,6 +111,7 @@ export async function createConnectorRepairPortalTool(
         input.catalogue ||
         input.commandes ||
         input.factures ||
+        input.commande ||
         input.documentsPrestaShop ||
         (input.pageRendue && input.pageRendue.action !== 'ouvrir')
       ) {
