@@ -3,8 +3,12 @@ import type { Session } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { requestSupplierPortal, supplierPortalForm } from './supplier-portal-http-request'
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
-import { SupplierPortalTransportError } from './supplier-failure-log'
+import { SupplierPortalContextError, SupplierPortalTransportError } from './supplier-failure-log'
 import { pegolottiConnectorRecipeDiagnosticSchema } from '../../shared/pegolotti-connector-recipe-diagnostic'
+import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
+import { CONNECTOR_PROGRAM_AUTHORING_EXAMPLE } from './connector-program-authoring'
+import { runSupplierConnectorProgram } from './connector-program'
+import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 
 const host = vi.hoisted(() => ({ request: vi.fn() }))
 vi.mock('electron', () => ({ net: { request: host.request } }))
@@ -64,6 +68,23 @@ function disconnected(beforeError?: () => void) {
 afterEach(() => {
   host.request.mockReset()
 })
+
+function runReadProgram(source: string) {
+  const manifest = pegolottiDeclarativeSupplierManifestSchema.parse({
+    ...CONNECTOR_PROGRAM_AUTHORING_EXAMPLE,
+    origin,
+    routes: { account: '/account', catalogue: '/catalogue' },
+    programs: { catalogue: { source } }
+  })
+  return runSupplierConnectorProgram(
+    manifest,
+    'catalogue',
+    {},
+    {
+      read: (path) => requestSupplierPortal(connection(), new URL(path))
+    }
+  )
+}
 
 it('completes an explicitly safe GET after network and server failures', async () => {
   disconnected()
@@ -144,4 +165,36 @@ it('preserves a successful cart POST authorized separately from read routes', as
     supplierPortalForm(new URLSearchParams({ qty: '2' }), false)
   )
   expect(await reply.text()).toBe('cart updated')
+})
+
+it('rejects native read recovery after the programme owner loses its authority', async () => {
+  let authorized = true
+  disconnected(() => {
+    authorized = false
+  })
+  response(200, '{"cents":153}')
+  const pending = withPegolottiDatabaseAuthority(
+    () => {
+      if (!authorized) {
+        throw new SupplierPortalContextError('The programme owner changed.')
+      }
+    },
+    () => runReadProgram("return JSON.parse(broker.read('/catalogue').body);")
+  )
+  await expect(pending).rejects.toBeInstanceOf(SupplierPortalContextError)
+})
+
+it('includes a recovered GET in the programme request budget', async () => {
+  disconnected()
+  for (let index = 0; index < 128; index++) {
+    response(200, '{"cents":153}')
+  }
+  await expect(
+    runReadProgram(`
+      for (let index = 0; index < 128; index++) {
+        broker.read('/catalogue');
+      }
+      return {accepted:true};
+    `)
+  ).rejects.toThrow('program-request-limit')
 })

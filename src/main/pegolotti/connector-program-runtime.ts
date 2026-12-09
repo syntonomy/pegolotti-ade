@@ -49,7 +49,7 @@ export function connectorProgramIdentity(program: ConnectorProgram): string {
 }
 
 export type ConnectorProgramBroker = {
-  read?: (path: string) => Promise<unknown>
+  read?: (path: string, assertActive: () => void) => Promise<unknown>
   readMany?: (paths: string[], assertActive: () => void) => Promise<unknown>
   render?: (path: string) => Promise<unknown>
   write?: (request: unknown, assertActive: () => void) => Promise<unknown>
@@ -139,9 +139,11 @@ export async function runConnectorProgram(
                 ? broker.write!(request, assertActive)
                 : name === 'readMany' && batch?.success
                   ? broker.readMany!(batch.data, assertActive)
-                  : typeof request === 'string' && (name === 'read' || name === 'render')
-                    ? broker[name]!(request)
-                    : Promise.reject(new Error('program-operation-invalid'))
+                  : typeof request === 'string' && name === 'read'
+                    ? broker.read!(request, assertActive)
+                    : typeof request === 'string' && name === 'render'
+                      ? broker.render!(request)
+                      : Promise.reject(new Error('program-operation-invalid'))
             const result = await Promise.race([
               pending,
               new Promise<never>((_resolve, reject) => {

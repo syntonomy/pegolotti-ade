@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseRetryAfterHeaderMs } from '../../shared/network/retry-after-header'
 import { SupplierPortalTransportError } from './supplier-failure-log'
+import { authorizeSupplierPortalReadAttempt } from './supplier-portal-read-attempt'
 
 export async function retrySupplierPortalRead(
   read: () => Promise<Response>,
@@ -10,6 +11,7 @@ export async function retrySupplierPortalRead(
   const startedAt = Date.now()
   for (let attempt = 1; ; attempt++) {
     lifetime.throwIfAborted()
+    authorizeSupplierPortalReadAttempt(attempt > 1)
     let response: Response | undefined
     let failure: SupplierPortalTransportError | undefined
     try {

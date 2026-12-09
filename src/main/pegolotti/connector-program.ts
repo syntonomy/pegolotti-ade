@@ -8,6 +8,7 @@ import { sameSupplierOrigin } from './supplier-portal-origin'
 import { requireSupplierResponse } from './declarative-supplier-response'
 import { connectorProgramRouteDiagnostic } from './connector-program-route-diagnostic'
 import { currentPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
+import { withSupplierPortalReadAttempt } from './supplier-portal-read-attempt'
 export { connectorProgramIdentity } from './connector-program-runtime'
 
 type Transport = {
@@ -61,18 +62,36 @@ export async function runSupplierConnectorProgram(
       body
     }
   }
-  const read = async (path: string) => {
+  const read = async (path: string, assertActive = () => {}) => {
+    const current = () => {
+      assertActive()
+      for (const authority of authorities) {
+        authority()
+      }
+    }
     let requestRoute = connectorProgramRouteDiagnostic(role, path, manifest.origin)
     try {
+      current()
       budget()
       const target = readUrl(path)
       requestRoute = connectorProgramRouteDiagnostic(role, target.href, manifest.origin)
-      const reply = await transport.read(target.href)
+      const reply = await withSupplierPortalReadAttempt(
+        (retry) => {
+          current()
+          if (retry) {
+            budget()
+          }
+        },
+        () => transport.read(target.href)
+      )
+      current()
       if (reply.url && !connectorProgramReadUrl(manifest, role, reply.url)) {
         requestRoute = connectorProgramRouteDiagnostic(role, reply.url, manifest.origin)
         throw new Error('program-redirect-rejected')
       }
-      return await response(reply)
+      const result = await response(reply)
+      current()
+      return result
     } catch (error) {
       if (error instanceof Error && requestRoute) {
         Object.assign(error, { connectorProgramRoute: requestRoute })
@@ -122,7 +141,7 @@ export async function runSupplierConnectorProgram(
           const index = next++
           try {
             current()
-            results[index] = await read(paths[index]!)
+            results[index] = await read(paths[index]!, current)
             current()
           } catch (error) {
             if (!failed) {
