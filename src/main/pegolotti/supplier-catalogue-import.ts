@@ -8,6 +8,7 @@ import { SupplierPaginationError, supplierFailureLog } from './supplier-failure-
 import { waitForSupplierCataloguePage } from './supplier-catalogue-cadence'
 import { createSupplierPromotionCatalogue } from './supplier-promotion-catalogue'
 import type { SupplierPromotions } from './supplier-promotions'
+import { supplierDocumentRecoveryWait } from './supplier-document-retry'
 
 const maxCataloguePages = 20_000
 
@@ -36,7 +37,7 @@ export async function scanSupplierCatalogue({
   account: (supplier: SupplierAdapter) => Promise<string>
   state: (supplierId: PegolottiLiveSupplierId) => Promise<PegolottiCatalogueState>
   promotions?: Pick<SupplierPromotions['observations'], 'record'>
-  isCurrent?: () => boolean
+  isCurrent?: () => boolean | Promise<boolean>
   onChange?: (supplierId: PegolottiLiveSupplierId) => void
   report?: PegolottiLogReporter
 }): Promise<void> {
@@ -49,17 +50,28 @@ export async function scanSupplierCatalogue({
   let cursor = checkpoint.cursor
   const visited = new Set<string>()
   const cursorHash = (value: string) => createHash('sha256').update(value).digest('base64url')
-  try {
+  const current = async () =>
+    !signal.aborted &&
+    supplier.catalogueSourceVersion === sourceVersion &&
+    ((await isCurrent?.()) ?? true)
+  const assertCurrent = async () => {
     signal.throwIfAborted()
+    if (!(await current())) {
+      throw new Error('Le contexte du relevé de catalogue a changé.')
+    }
+  }
+  try {
+    await assertCurrent()
     const key = verifiedAccount ?? (await account(supplier))
+    await assertCurrent()
     const sources = products.sourceStatus(supplierId, key)
     for (let pageNumber = 0; pageNumber < maxCataloguePages; pageNumber += 1) {
-      signal.throwIfAborted()
+      await assertCurrent()
       if (cursor !== null) {
         visited.add(cursorHash(cursor))
       }
       const page = await catalogue(key, cursor, sources)
-      signal.throwIfAborted()
+      await assertCurrent()
       if (page.nextCursor !== null && visited.has(cursorHash(page.nextCursor))) {
         throw new SupplierPaginationError('Le portail répète la même page du catalogue.')
       }
@@ -84,11 +96,11 @@ export async function scanSupplierCatalogue({
           result.status === 'complete' &&
           result.runId === scanId &&
           supplier.catalogueSourceVersion === sourceVersion &&
-          (isCurrent?.() ?? true) &&
+          (await current()) &&
           (await account(supplier)) === key
         ) {
           signal.throwIfAborted()
-          if (supplier.catalogueSourceVersion === sourceVersion && (isCurrent?.() ?? true)) {
+          if (await current()) {
             await promotions.record(supplierId, scanId, promotionObservations.result(true))
           }
         }
@@ -109,12 +121,19 @@ export async function scanSupplierCatalogue({
     }
     throw new Error('Le relevé a atteint sa limite de pages. Relancez-le pour reprendre.')
   } catch (error) {
-    const diagnostic = signal.aborted ? undefined : supplierFailureLog(error)
+    const interrupted = !(await current())
+    const diagnostic = interrupted ? undefined : supplierFailureLog(error)
+    if (diagnostic?.code === 'temporary-unavailable') {
+      const wait = supplierDocumentRecoveryWait(diagnostic)
+      if (wait?.kind === 'until') {
+        diagnostic.retryAt = wait.retryAt
+      }
+    }
     await products.mark(
       supplierId,
       scanId,
-      signal.aborted ? 'paused' : 'failed',
-      signal.aborted
+      interrupted ? 'paused' : 'failed',
+      interrupted
         ? null
         : error instanceof SupplierLoginRequired
           ? error.message

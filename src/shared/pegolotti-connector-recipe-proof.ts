@@ -2,6 +2,7 @@ import { pegolottiSupplierOrderRequirementsSchema } from './pegolotti-supplier-o
 import * as z from 'zod'
 import { pegolottiConnectorCartVariantsSchema } from './pegolotti-connector-cart-writes'
 import { pegolottiConnectorCheckoutSchema } from './pegolotti-connector-checkout'
+import { pegolottiConnectorCheckoutProofSchema } from './pegolotti-connector-checkout-proof'
 import {
   pegolottiConnectorInvoiceImportSchema,
   pegolottiConnectorPromotionsSchema
@@ -22,6 +23,7 @@ export const pegolottiConnectorLiveReadProofSchema = z.strictObject({
     })
     .optional(),
   cartRead: z.literal(true).optional(),
+  checkout: pegolottiConnectorCheckoutProofSchema.optional(),
   orderRequirements: pegolottiSupplierOrderRequirementsSchema.optional(),
   ordersRead: z
     .strictObject({

@@ -5,7 +5,7 @@ import { connectorProgramIdentity } from './connector-program'
 import { ConnectorRecipeFailure, connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
 import { connectorLiveCartProbeNativeDiagnostic } from './connector-live-cart-probe-error'
 import { SupplierPortalContextError } from './supplier-failure-log'
-import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
+import type { PegolottiConnectorCheckoutProof } from '../../shared/pegolotti-connector-checkout-proof'
 import type { ConnectorLiveCartProbePhase } from '../../shared/pegolotti-connector-cart-diagnostic'
 export type { ConnectorLiveCartProbePhase } from '../../shared/pegolotti-connector-cart-diagnostic'
 
@@ -36,6 +36,12 @@ export function connectorLiveCartProbeDiagnostic(
 }
 
 type ProbeDiagnostic = ReturnType<typeof connectorLiveCartProbeDiagnostic>
+type ConnectorLiveCartProbe = {
+  operations: string[]
+  restored: boolean
+  accountKey?: string
+  checkout?: PegolottiConnectorCheckoutProof
+}
 
 export class ConnectorLiveCartProbeFailure extends Error {
   constructor(
@@ -70,7 +76,11 @@ export function connectorLiveCartProbeFailureReport(
       }
     }),
     ...(error instanceof ConnectorLiveCartProbeFailure && {
-      cart: { operations: error.proof.operations, restored: error.proof.restored },
+      cart: {
+        operations: error.proof.operations,
+        restored: error.proof.restored,
+        ...(error.proof.checkout && { checkout: error.proof.checkout })
+      },
       message: error.message,
       ...(error.restorationDiagnostic && {
         restorationDiagnostic: error.restorationDiagnostic

@@ -16,6 +16,9 @@ const boundary = vi.hoisted(() => ({
   pending: Promise.resolve()
 }))
 vi.mock('./connector-portal-onboarding', () => ({ getConnectorPortalDiscovery: () => undefined }))
+vi.mock('./connector-activation-account', () => ({
+  verifySupplierConnectorAccount: async () => 'fixture-account'
+}))
 vi.mock('./supplier-connectors', () => ({
   verifySupplierConnectorLiveRead: async () => {
     if (boundary.stage === 'catalogue') {

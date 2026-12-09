@@ -1,6 +1,7 @@
 import type { PegolottiLiveSupplierId } from './pegolotti'
 import type { PegolottiSupplierStockEvidence } from './pegolotti-catalogue'
 import type { PegolottiCataloguePrice } from './pegolotti-catalogue-prices'
+import type { PegolottiProductMeasurement } from './pegolotti-product-measurements'
 
 export type PegolottiCatalogueLiveOfferRequest = {
   profileId: string
@@ -19,6 +20,7 @@ export type PegolottiCatalogueLiveOffer =
       stockEvidence?: PegolottiSupplierStockEvidence
       packaging: string | null
       format?: string | null
+      measurements?: PegolottiProductMeasurement[]
       prices?: PegolottiCataloguePrice[]
       priceBasis?: PegolottiCataloguePrice['priceBasis']
       vatRate?: number | null

@@ -132,7 +132,43 @@ it('turns a fresh completed native local read into a sourced correction task wit
     }
   })
   expect((await read('sau41')).text).toContain(response.correction.task.taskId)
-  ports.db!.updateTaskStatus(response.correction.task.taskId, 'completed')
+  const failedDispatch = ports.db!.getDispatchContext(response.correction.task.taskId)!
+  ports.db!.settleWorkerReport({
+    taskId: response.correction.task.taskId,
+    dispatchId: failedDispatch.id,
+    outcome: 'failed',
+    result: 'Technical reader failure'
+  })
+  for (const recovery of ['busy', 'blocked', 'waiting-user'] as const) {
+    ports.recoveryOutcome = recovery
+    expect(JSON.parse((await read('sau41')).text).correction).toMatchObject({
+      agent: 'waiting',
+      recovery,
+      task: { taskId: response.correction.task.taskId, status: 'failed' }
+    })
+    expect(ports.db!.getDispatchContext(response.correction.task.taskId)?.id).toBe(
+      failedDispatch.id
+    )
+  }
+  ports.activeDispatch = 'ctx_222222222222'
+  expect((await read('sau41')).success).toBe(false)
+  expect(ports.db!.getTask(response.correction.task.taskId)?.status).toBe('failed')
+  ports.activeDispatch = dispatch.id
+  ports.recoveryOutcome = 'resumed'
+  expect(JSON.parse((await read('sau41')).text).correction).toMatchObject({
+    agent: 'started',
+    recovery: 'resumed',
+    task: { taskId: response.correction.task.taskId, status: 'dispatched' }
+  })
+  expect(ports.db!.getDispatchContext(response.correction.task.taskId)?.id).not.toBe(
+    failedDispatch.id
+  )
+  ports.db!.settleWorkerReport({
+    taskId: response.correction.task.taskId,
+    dispatchId: ports.db!.getDispatchContext(response.correction.task.taskId)!.id,
+    outcome: 'succeeded',
+    result: 'Corrected'
+  })
   expect(JSON.parse((await read('sau41')).text).correction).toMatchObject({
     agent: 'waiting',
     task: { taskId: response.correction.task.taskId, status: 'completed' }

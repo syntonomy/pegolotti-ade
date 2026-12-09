@@ -45,7 +45,11 @@ export function connectorWorkflowFixtureState(
     recipe: priorRecipe
   }
   if (workflow?.portal?.manifestDigest === digest && workflow.portal.cartRestored && !saved.cart) {
-    saved.cart = { operations: [], restored: true }
+    saved.cart = {
+      operations: [],
+      restored: true,
+      checkout: workflow.fixture?.recipeProof?.liveRead?.checkout
+    }
   }
   return {
     checked,

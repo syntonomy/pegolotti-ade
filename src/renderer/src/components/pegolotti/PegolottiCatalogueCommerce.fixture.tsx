@@ -136,3 +136,30 @@ export const productSheet = defineFixture({
     />
   )
 })
+
+export const publishedMeasure = defineFixture({
+  width: 900,
+  render: () => (
+    <ul className="rounded-xl border border-border bg-card">
+      <ProductRow
+        product={{
+          ...product,
+          name: 'Dessert de démonstration',
+          format: null,
+          packaging: null,
+          attributes: [{ name: 'Poids publié', value: '130g' }],
+          measurements: [],
+          qualityIssues: []
+        }}
+        gallery={false}
+        showPromotion={false}
+        readImage={async () => null}
+        canAdd
+        disabled={false}
+        quantity={0}
+        onSetQuantity={() => undefined}
+        onOpen={() => undefined}
+      />
+    </ul>
+  )
+})

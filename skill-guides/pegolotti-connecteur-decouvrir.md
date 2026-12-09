@@ -38,8 +38,10 @@ impossibilité prouvée ou encore inconnue. Examine :
 - Promotions, historique de commandes et détails, factures et PDF éventuels. Des
   factures absentes n’annulent pas des commandes exploitables, avec leurs montants.
 - Panier ou brouillon, source de lecture et mécanisme de modification observé,
-  statut après rechargement,
-  minimums de commande, catégories concernées, franco et récapitulatif avant paiement.
+  statut après rechargement, minimums de commande en quantité ou en montant,
+  devise et base HT/TTC publiées, portée globale, catégorie ou mode de livraison,
+  franco et récapitulatif avant paiement. Un minimum de montant ne devient pas un
+  minimum de quantité et le franco ne constitue pas un seuil bloquant sans preuve.
   Distingue l’ajout modifiable du geste qui transmet réellement une commande.
   Examine aussi « nouvelle commande », « passer commande » et les formulaires de
   préparation : leur nom ne dit pas si l’ajout crée un brouillon éditable.
@@ -47,6 +49,10 @@ impossibilité prouvée ou encore inconnue. Examine :
   l’action finale séparée. Une inspection incomplète reste inconnue.
   Si l’examen conclut à l’absence de préparation réversible, consigne la revue
   sourcée selon cette mission ; omettre la route panier ne valide pas cette étape.
+  Un panier vide ou sous un seuil peut masquer le lien de poursuite. Conserve
+  le blocage observé et qualifie ce parcours pendant la sonde native, après les
+  fixtures ; n’en déduis pas `checkout.state:"unavailable"`. Une indisponibilité
+  exige une limitation réellement établie par les sources du parcours.
 
 Pour Easy CMD, `observer_portail_fournisseur({commande:true})` qualifie en lecture
 le formulaire et les routes des scripts effectivement servis. L’activation native

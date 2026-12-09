@@ -23,6 +23,10 @@ import type { SupplierAdapter } from './supplier-adapter'
 import { readSupplierDispatchOffers } from './gpt-dispatch-offers'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { SupplierCarts } from './supplier-carts'
+import {
+  retrySupplierCatalogueImport,
+  type SupplierCatalogueResume
+} from './supplier-catalogue-retry'
 
 export class SupplierCommerce {
   private readonly importing = new Map<PegolottiLiveSupplierId, AbortController>()
@@ -44,10 +48,12 @@ export class SupplierCommerce {
     private readonly onChange?: (id: PegolottiLiveSupplierId) => void,
     private readonly report?: PegolottiLogReporter,
     promotionStorage?: SupplierPromotionStorage,
-    collectionRunning?: (id: PegolottiLiveSupplierId) => boolean,
+    private readonly collectionRunning?: (id: PegolottiLiveSupplierId) => boolean,
     private readonly boundAccount?: (
       id: PegolottiLiveSupplierId
-    ) => string | undefined | Promise<string | undefined>
+    ) => string | undefined | Promise<string | undefined>,
+    private readonly onCatalogueSettled?: () => void,
+    private readonly isActive?: () => boolean
   ) {
     this.carts = new SupplierCarts(
       products,
@@ -201,10 +207,11 @@ export class SupplierCommerce {
 
   async beginImport(
     supplierId: PegolottiLiveSupplierId,
-    verifiedAccount?: string
+    verifiedAccount?: string,
+    resume?: SupplierCatalogueResume
   ): Promise<PegolottiCatalogueState> {
     const supplier = this.adapter(supplierId)
-    if (!supplier.catalogue || !supplier.verifyAccount) {
+    if (!supplier.catalogue || !supplier.verifyAccount || supplier.connectorArchived) {
       throw new Error('La collecte de ce catalogue est indisponible.')
     }
     if (this.promotions?.isRunning(supplierId)) {
@@ -215,8 +222,13 @@ export class SupplierCommerce {
       this.importing.set(supplierId, controller)
       this.onChange?.(supplierId)
       try {
-        const checkpoint = await this.products.begin(supplierId, supplier.catalogueSourceVersion)
+        const checkpoint = await this.products.begin(
+          supplierId,
+          supplier.catalogueSourceVersion,
+          resume
+        )
         const catalogue = supplier.catalogue
+        let accountKey = verifiedAccount
         withoutPegolottiDatabaseAuthority(() => {
           void scanSupplierCatalogue({
             supplierId,
@@ -226,16 +238,22 @@ export class SupplierCommerce {
             signal: controller.signal,
             verifiedAccount,
             products: this.products,
-            account: this.account,
+            account: async (adapter) => (accountKey = await this.account(adapter)),
             state: this.state,
             promotions: this.promotions?.observations,
-            isCurrent: () => this.adapter(supplierId) === supplier,
+            isCurrent: async () =>
+              this.adapter(supplierId) === supplier &&
+              !supplier.connectorArchived &&
+              (!accountKey ||
+                !this.boundAccount ||
+                (await this.boundAccount(supplierId)) === accountKey),
             onChange: this.onChange,
             report: this.report
           })
             .finally(() => {
               this.importing.delete(supplierId)
               this.onChange?.(supplierId)
+              this.onCatalogueSettled?.()
             })
             .catch(() =>
               console.warn('[pegolotti] Impossible de conserver le résultat du catalogue.')
@@ -249,6 +267,17 @@ export class SupplierCommerce {
     }
 
     return this.state(supplierId)
+  }
+
+  retryImport(supplierId: PegolottiLiveSupplierId): Promise<void> {
+    return retrySupplierCatalogueImport(
+      this,
+      supplierId,
+      this.adapter,
+      this.boundAccount,
+      this.collectionRunning,
+      this.isActive
+    )
   }
 
   async beginFirstImport(supplier: SupplierAdapter, verifiedAccount?: string): Promise<void> {

@@ -27,7 +27,7 @@ import type {
 } from '../../shared/pegolotti-connector-workflow'
 import type { ConnectorWorkflowStore } from './connector-workflow-authoring'
 export { validateConnectorAuthoring } from './connector-workflow-validation'
-import { verifySupplierConnectorLiveRead } from './supplier-connectors'
+import { readConnectorWorkflowLiveProof } from './connector-workflow-live-proof'
 import {
   connectorWorkflowValidationReport,
   connectorAuthoringChanged as changed
@@ -35,12 +35,12 @@ import {
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
 import { connectorLiveCartProbeFailureReport } from './connector-live-cart-probe-failure'
 import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
-type Request = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
+import { connectorCheckoutQualificationFailure } from './connector-checkout-qualification-gate'
 type Store = AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
 export type ConnectorAuthoringInput = {
   blob: string
   profileId: string
-  request: Request
+  request: NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
   store: Store
   scopeKey: string
   current: () => boolean
@@ -159,20 +159,13 @@ export async function runConnectorAuthoringValidation(
       }
     }
   }
-  if (
-    (input.mode === 'delivery' || (phase === 'portail' && !input.liveCart)) &&
-    manifest.routes.cart &&
-    !saved.cart?.restored
-  ) {
-    return {
-      success: false as const,
-      report: {
-        code: 'live-cart-test-required',
-        status: 'waiting',
-        failurePhase: 'recette-portail' as const,
-        next: 'Appelle tester_manifeste_connecteur avec panierReel:true pour vérifier et rétablir le panier réel avant livraison.'
-      }
-    }
+  const cartFailure = connectorCheckoutQualificationFailure(
+    manifest,
+    saved.cart,
+    input.mode === 'delivery' || (phase === 'portail' && !input.liveCart)
+  )
+  if (cartFailure) {
+    return cartFailure
   }
   let recipe
   try {
@@ -209,10 +202,10 @@ export async function runConnectorAuthoringValidation(
   }
   try {
     let catalogue: VerifiedConnectorLiveCatalogue | undefined
-    const live = await verifySupplierConnectorLiveRead(
-      input.profileId,
+    const { live, verifiedAt } = await readConnectorWorkflowLiveProof(
+      input,
       manifest,
-      input.current,
+      recipe,
       (verified) => {
         catalogue = verified
       }
@@ -276,11 +269,15 @@ export async function runConnectorAuthoringValidation(
         }
       }
     }
+    if (saved.cart?.checkout) {
+      live.checkout = saved.cart.checkout
+    }
     return {
       success: true as const,
       manifest,
       recipeProof: { ...recipe, liveRead: live },
       accountFingerprint: connectorWorkflowDigest(live.accountKey),
+      portalVerifiedAt: verifiedAt,
       report: connectorWorkflowValidationReport({
         manifest,
         recipe,

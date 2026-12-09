@@ -55,6 +55,19 @@ async function resumeBusinessConnectorIncidents(
         continue
       }
       const prior = readPegolottiConnectorRepairTask(runtime, context.coordinator, log)
+      if (prior?.status === 'failed') {
+        const { resumeConnectorWorkflowRecovery } =
+          await import('./pegolotti-connector-workflow-recovery')
+        await resumeConnectorWorkflowRecovery(
+          runtime,
+          profileId,
+          logs,
+          context.coordinator,
+          prior.taskId,
+          context.assertCurrent
+        )
+        continue
+      }
       if (prior && !['ready', 'pending'].includes(prior.status)) {
         continue
       }

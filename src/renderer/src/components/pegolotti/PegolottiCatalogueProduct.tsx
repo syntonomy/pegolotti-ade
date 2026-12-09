@@ -1,3 +1,4 @@
+import { pegolottiCatalogueFormat } from '../../../../shared/pegolotti-product-measurements'
 import { ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -38,7 +39,14 @@ export function PegolottiCatalogueProduct({
   onOpen: (trigger: HTMLButtonElement) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const packaging = [...new Set([product.variant, product.format, product.packaging, product.unit])]
+  const packaging = [
+    ...new Set([
+      product.variant,
+      pegolottiCatalogueFormat(product),
+      product.packaging,
+      product.unit
+    ])
+  ]
     .filter(Boolean)
     .join(' · ')
   const latestPromotion = showPromotionHistory ? product.promotionPeriods?.[0] : undefined

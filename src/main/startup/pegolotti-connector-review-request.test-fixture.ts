@@ -9,6 +9,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { PegolottiLogStore } from '../pegolotti/pegolotti-logs'
 import type { PegolottiLogStore as RemoteLogs } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type * as connectorWorker from '../pegolotti/connector-onboarding-worker'
+import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-workflow-recovery-contract'
 
 const ports = vi.hoisted<{
   state: {
@@ -25,6 +26,7 @@ const ports = vi.hoisted<{
   catalogueStatus: string
   allowed: boolean
   afterSharing: () => void
+  recoveryOutcome: ConnectorWorkflowRecoveryOutcome
   db: OrchestrationDb | null
   coordinator: { sessionId: string; runId: string; workspaceId: string; connectorMode: 'native' }
 }>(() => ({
@@ -42,6 +44,7 @@ const ports = vi.hoisted<{
   catalogueStatus: 'complete',
   allowed: true,
   afterSharing: () => {},
+  recoveryOutcome: 'resumed',
   db: null,
   coordinator: {
     sessionId: '',
@@ -159,6 +162,42 @@ vi.mock('../pegolotti/connector-onboarding-worker', async (importOriginal) => ({
   }
 }))
 vi.mock('./pegolotti-incident-dispatch', () => ({ publishPegolottiLogs: () => {} }))
+vi.mock('./pegolotti-connector-workflow-recovery', () => ({
+  resumeConnectorWorkflowRecovery: async (
+    _runtime: unknown,
+    _profileId: string,
+    _logs: unknown,
+    _coordinator: unknown,
+    taskId: string,
+    assertCurrent: () => void
+  ) => {
+    assertCurrent()
+    if (ports.recoveryOutcome === 'resumed') {
+      const previous = ports.db!.getDispatchContext(taskId)!
+      const started = ports.db!.createStartingWorkerDispatch({
+        taskId,
+        creator: {
+          kind: 'session',
+          orcaSessionId: createOrcaSessionId(() => ports.coordinator.sessionId)
+        },
+        maxDepth: 8,
+        retryOf: previous.id,
+        startOptions: { agent: 'codex' }
+      })
+      ports.db!.prepareStartingWorkerAuthority({
+        dispatchId: started.dispatch.id,
+        handle: 'term:recovered-worker',
+        paneKey: 'tab_worker:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        processIncarnation: 'review-recovery-fixture',
+        worktreeId: ports.coordinator.workspaceId,
+        effects: [],
+        setupState: 'not_configured'
+      })
+      ports.db!.markWorkerDispatchReady(started.dispatch.id)
+    }
+    return ports.recoveryOutcome
+  }
+}))
 
 export let root: string
 export let journal: PegolottiLogStore
@@ -186,6 +225,7 @@ beforeEach(async () => {
   ports.revision = 0
   ports.allowed = true
   ports.afterSharing = () => {}
+  ports.recoveryOutcome = 'resumed'
   ports.state.activeOrcaProfile = { profile: { id: 'restaurant' } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Native admission and worker launch are isolated above; this test owns the real task database.
   runtime = { getOrchestrationDb: () => ports.db! } as OrcaRuntimeService

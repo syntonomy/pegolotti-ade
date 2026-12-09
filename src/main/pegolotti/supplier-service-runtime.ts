@@ -13,6 +13,8 @@ import { SupplierConnections } from './supplier-connection'
 import type { supplierInvoiceWorkflow } from './supplier-invoice-review'
 import { SupplierMonitor } from './supplier-monitor'
 import { SupplierOnboarding } from './supplier-onboarding'
+import { supplierCatalogueRetryAt } from './supplier-catalogue-retry'
+import { isPegolottiLiveSupplierId } from '../../shared/pegolotti'
 
 export type SupplierDeadline = Pick<PegolottiSupplier, 'monitoring' | 'nextRunAt'>
 
@@ -59,15 +61,60 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
   )
   const monitor = new SupplierMonitor(
     () => storage.recoverInterrupted(collections.activeIds()),
-    async () =>
-      (await storage.scheduled()).filter(
+    async () => {
+      const scheduledCollections = (await storage.scheduled()).filter(
         ({ id }) =>
           suppliers.some((adapter) => adapter.id === id && !adapter.connectorArchived) &&
           !migratedSchedules.has(id) &&
           !nativeSchedules.has(id) &&
           !connections.isPending(id)
-      ),
-    (id) => collections.sync(id, 'scheduled')
+      )
+      const catalogues = (
+        await Promise.all(
+          suppliers.map(async (adapter) => {
+            if (
+              isStopped() ||
+              adapter.connectorArchived ||
+              !isPegolottiLiveSupplierId(adapter.id) ||
+              !adapter.catalogue ||
+              !adapter.verifyAccount ||
+              !(await storage.hasBoundAccount(adapter.id))
+            ) {
+              return []
+            }
+            const nextRunAt = supplierCatalogueRetryAt(
+              await commerce.catalogueImportActivity(adapter.id)
+            )
+            const busy =
+              connections.isPending(adapter.id) ||
+              Boolean(collections.active(adapter.id)) ||
+              commerce.isBusy(adapter.id)
+            return nextRunAt
+              ? [
+                  {
+                    id: adapter.id,
+                    nextRunAt: busy
+                      ? new Date(Math.max(Date.parse(nextRunAt), Date.now() + 60_000)).toISOString()
+                      : nextRunAt,
+                    kind: 'catalogue' as const
+                  }
+                ]
+              : []
+          })
+        )
+      ).flat()
+      return [...scheduledCollections, ...catalogues].sort((a, b) =>
+        a.nextRunAt.localeCompare(b.nextRunAt)
+      )
+    },
+    (id, kind) => {
+      if (isStopped()) {
+        return Promise.resolve()
+      }
+      return kind === 'catalogue' && isPegolottiLiveSupplierId(id)
+        ? commerce.retryImport(id)
+        : collections.sync(id, 'scheduled')
+    }
   )
   const commerce = new SupplierCommerce(
     storage.catalogueProducts,
@@ -77,7 +124,11 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     report,
     storage.promotions,
     (id) => collections.active(id) !== undefined,
-    storage.boundAccount
+    storage.boundAccount,
+    () => {
+      void monitor.reschedule()
+    },
+    () => !isStopped()
   )
   collections = new SupplierCollectionLifecycle({
     supplier,

@@ -1,3 +1,4 @@
+import { pegolottiCatalogueFormat } from '../../../../shared/pegolotti-product-measurements'
 import { ArrowRight, BookOpen, ClipboardList, History, ReceiptText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -143,7 +144,13 @@ export function SupplierCataloguePreview({
                     {product.name}
                   </th>
                   <td className="px-3 py-2.5 text-muted-foreground">
-                    {[...new Set([product.format, product.packaging, product.unit])]
+                    {[
+                      ...new Set([
+                        pegolottiCatalogueFormat(product),
+                        product.packaging,
+                        product.unit
+                      ])
+                    ]
                       .filter(Boolean)
                       .join(' · ') || '—'}
                   </td>

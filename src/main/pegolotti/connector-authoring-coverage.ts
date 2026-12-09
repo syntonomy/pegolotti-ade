@@ -95,7 +95,14 @@ export function connectorAuthoringCoverage(
             ? `${live.invoicesRead.pdfsVerified} PDF réellement vérifiés ; les autres téléchargements restent à effectuer.`
             : 'Un PDF disponible doit être réellement vérifié.'
         ),
-    found('checkout') ??
+    (live.checkout?.reviewVerified
+      ? record(
+          'checkout',
+          true,
+          live.checkout.reviewPath ?? 'native-live-read',
+          'Récapitulatif lu sur un panier admissible, sans validation finale ; panier initial rétabli.'
+        )
+      : found('checkout')) ??
       record(
         'checkout',
         false,

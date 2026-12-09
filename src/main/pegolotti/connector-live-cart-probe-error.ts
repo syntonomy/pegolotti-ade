@@ -27,7 +27,13 @@ const messages = {
     'Les règles de quantité ou les autres lignes du panier ont changé pendant le test.',
   'restoration-mismatch': 'Le lecteur de restauration ne confirme pas le panier initial.',
   'restored-candidate-mismatch':
-    'Le lecteur du candidat ne confirme pas le panier rétabli par le lecteur de restauration.'
+    'Le lecteur du candidat ne confirme pas le panier rétabli par le lecteur de restauration.',
+  'checkout-qualification-required':
+    'Le panier reste bloqué ou ses conditions sont inconnues. Termine la qualification du récapitulatif avant de conclure à son indisponibilité.',
+  'checkout-route-discovered':
+    'Un récapitulatif a été découvert sur le panier admissible. Conserve sa route observée dans checkout puis repasse les recettes.',
+  'checkout-review-unverified':
+    'La route du récapitulatif a été observée mais sa lecture authentifiée reste à vérifier.'
 } as const satisfies Record<
   Exclude<ConnectorLiveCartNativeDiagnostic['code'], 'portal-context-missing'>,
   string

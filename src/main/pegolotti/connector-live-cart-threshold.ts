@@ -50,7 +50,7 @@ export function connectorLiveCartThresholds(
   const line = lines.length === 1 ? lines[0] : undefined
   let untested = 0
   const checks = (cart.orderConditions ?? []).flatMap((condition) => {
-    if (condition.kind !== 'minimum-quantity' || !condition.blocksCheckout) {
+    if (condition.kind === 'portal-blocker' || !condition.blocksCheckout) {
       return []
     }
     const rule = supplierOrderConditionRequirement(condition)
@@ -65,14 +65,36 @@ export function connectorLiveCartThresholds(
           normalizeSupplierOrderCategory(line.category) ===
             normalizeSupplierOrderCategory(scope.category)))
     const evaluated = rule && evaluateSupplierOrderRequirement(rule, cart, condition.observedAt)
-    const current = evaluated?.kind === 'minimum-quantity' ? evaluated.current : null
+    const current =
+      evaluated?.kind === 'minimum-quantity'
+        ? evaluated.current
+        : evaluated?.kind === 'minimum-amount'
+          ? evaluated.currentCents
+          : null
+    const minimum =
+      condition.kind === 'minimum-quantity' ? condition.minimum : condition.minimumCents
+    const publishedCurrent =
+      condition.kind === 'minimum-quantity' ? condition.current : condition.currentCents
+    const unitPrice =
+      line && Number.isSafeInteger(line.amountCents) && line.amountCents! > 0 && line.quantity > 0
+        ? line.amountCents! / line.quantity
+        : null
+    const amountEligible =
+      condition.kind !== 'minimum-amount' ||
+      (scope.kind === 'cart' &&
+        condition.currency === 'EUR' &&
+        condition.taxBasis !== null &&
+        condition.taxBasis === cart.totalTaxBasis &&
+        (!scope.fulfillment || scope.fulfillment === cart.fulfillment) &&
+        unitPrice !== null)
     if (
       !line ||
       !member ||
+      !amountEligible ||
       current === null ||
-      (condition.current !== null && condition.current !== current) ||
-      !Number.isSafeInteger(condition.minimum) ||
-      current >= condition.minimum
+      (publishedCurrent !== null && publishedCurrent !== current) ||
+      !Number.isSafeInteger(minimum) ||
+      current >= minimum
     ) {
       untested++
       return []
@@ -87,11 +109,15 @@ export function connectorLiveCartThresholds(
         minQuantity: line.minQuantity ?? baselineRules?.minQuantity,
         quantityStep: line.quantityStep ?? baselineRules?.quantityStep
       },
-      line.quantity + condition.minimum - current - 1,
+      line.quantity +
+        Math.ceil((minimum - current) / (condition.kind === 'minimum-amount' ? unitPrice! : 1)) -
+        1,
       maximum
     )
     if (quantity !== undefined) {
-      return [{ quantity, identity: supplierOrderRequirementIdentity(condition) }]
+      return [
+        { quantity, identity: supplierOrderRequirementIdentity(condition), kind: condition.kind }
+      ]
     }
     untested++
     return []
@@ -102,13 +128,25 @@ export function connectorLiveCartThresholds(
 export function assertConnectorCartThreshold(cart: PegolottiSupplierCart, identity: string): void {
   const condition = cart.orderConditions?.find(
     (entry) =>
-      entry.kind === 'minimum-quantity' && supplierOrderRequirementIdentity(entry) === identity
+      entry.kind !== 'portal-blocker' && supplierOrderRequirementIdentity(entry) === identity
   )
+  const current =
+    condition?.kind === 'minimum-quantity'
+      ? condition.current
+      : condition?.kind === 'minimum-amount'
+        ? condition.currentCents
+        : null
+  const minimum =
+    condition?.kind === 'minimum-quantity'
+      ? condition.minimum
+      : condition?.kind === 'minimum-amount'
+        ? condition.minimumCents
+        : null
   if (
     !condition ||
-    condition.kind !== 'minimum-quantity' ||
-    condition.current === null ||
-    condition.current < condition.minimum ||
+    current === null ||
+    minimum === null ||
+    current < minimum ||
     condition.blocksCheckout
   ) {
     throw new Error('La lecture du panier ne confirme pas le seuil de commande testé.')

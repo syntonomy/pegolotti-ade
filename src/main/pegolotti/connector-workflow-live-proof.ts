@@ -10,6 +10,10 @@ import type {
 } from '../../shared/pegolotti-connector-workflow'
 import { connectorWorkflowDigest } from './connector-workflow-plan'
 import { SupplierLoginRequired } from './supplier-adapter'
+import { verifySupplierConnectorAccount } from './connector-activation-account'
+import { verifySupplierConnectorLiveRead } from './supplier-connectors'
+import type { ConnectorAuthoringInput } from './connector-authoring-validation'
+import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
 
 export async function freshConnectorWorkflowLiveProof(input: {
   manifest: PegolottiConnectorManifest
@@ -65,4 +69,35 @@ export async function freshConnectorWorkflowLiveProof(input: {
     throw new SupplierLoginRequired('Le compte fournisseur a changé depuis la recette réelle.')
   }
   return live
+}
+
+export async function readConnectorWorkflowLiveProof(
+  input: ConnectorAuthoringInput,
+  manifest: PegolottiConnectorManifest,
+  recipe: PegolottiConnectorRecipeProof,
+  onVerifiedCatalogue: (catalogue: VerifiedConnectorLiveCatalogue) => void
+) {
+  const reused =
+    input.mode === 'delivery' && input.workflow
+      ? await freshConnectorWorkflowLiveProof({
+          manifest,
+          recipe,
+          workflow: input.preparedWorkflow ?? null,
+          taskId: input.request.taskId,
+          owner: input.workflow.owner,
+          current: input.current,
+          verifyAccount: () =>
+            verifySupplierConnectorAccount(input.profileId, manifest, input.current)
+        })
+      : undefined
+  return reused
+    ? { live: reused, verifiedAt: input.preparedWorkflow!.portal!.verifiedAt }
+    : {
+        live: await verifySupplierConnectorLiveRead(
+          input.profileId,
+          manifest,
+          input.current,
+          onVerifiedCatalogue
+        )
+      }
 }

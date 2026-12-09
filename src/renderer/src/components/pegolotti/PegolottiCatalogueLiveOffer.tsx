@@ -1,3 +1,4 @@
+import { pegolottiCatalogueFormat } from '../../../../shared/pegolotti-product-measurements'
 import { RefreshCw } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -55,7 +56,7 @@ function LiveOfferFacts({
       {!stockInProduct && <PegolottiSupplierStockDetails stockEvidence={offer.stockEvidence} />}
       <p className="text-xs text-muted-foreground">
         {stock}
-        {offer.format && ` · ${offer.format}`}
+        {pegolottiCatalogueFormat(offer) && ` · ${pegolottiCatalogueFormat(offer)}`}
         {offer.packaging && ` · ${offer.packaging}`}
       </p>
       {(offer.fulfillment || offer.deliveryOn) && (

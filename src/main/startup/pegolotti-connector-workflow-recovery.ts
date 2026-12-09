@@ -21,6 +21,7 @@ import {
 import { openPegolottiConnectorPortal } from './pegolotti-connector-request-ipc'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
+import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-workflow-recovery-contract'
 
 function recoveryPorts(
   runtime: OrcaRuntimeService,
@@ -125,6 +126,26 @@ export async function resumeConnectorWorkflowRecoveryForUser(
   taskId: string,
   assertCurrent: () => void
 ) {
+  return resumeConnectorWorkflowRecovery(
+    runtime,
+    profileId,
+    logs,
+    coordinator,
+    taskId,
+    assertCurrent,
+    true
+  )
+}
+
+export async function resumeConnectorWorkflowRecovery(
+  runtime: OrcaRuntimeService,
+  profileId: string,
+  logs: PegolottiLogStore,
+  coordinator: PegolottiMaintenanceCoordinator,
+  taskId: string,
+  assertCurrent: () => void,
+  manual = false
+): Promise<ConnectorWorkflowRecoveryOutcome> {
   const request = readPegolottiConnectorTaskRequest(runtime, taskId)
   if (!request || request.runId !== coordinator.runId || coordinator.connectorMode !== 'native') {
     return 'unavailable'
@@ -141,7 +162,7 @@ export async function resumeConnectorWorkflowRecoveryForUser(
     coordinator,
     taskId,
     origin: request.origin,
-    manual: true,
+    ...(manual && { manual: true as const }),
     observe: (dispatch, guard) =>
       observeConnectorRecoveryWorker({
         runtime,

@@ -16,27 +16,20 @@ import {
 } from './connector-live-cart-probe-failure'
 export { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
 import { ConnectorLiveCartProbeError } from './connector-live-cart-probe-error'
+import type { SupplierCheckoutProbe } from './supplier-checkout-probe'
+import type { PegolottiConnectorCheckoutProof } from '../../shared/pegolotti-connector-checkout-proof'
+import {
+  qualifyConnectorLiveCheckout,
+  failedConnectorCheckoutProof
+} from './connector-live-checkout-qualification'
+import { inspectSupplierCheckout } from './supplier-checkout-probe'
+import { sameConnectorLiveCartBaseline as sameCart } from './connector-live-cart-baseline'
 import {
   readConnectorLiveCartProduct,
   type VerifiedConnectorLiveCatalogue
 } from './connector-live-cart-catalogue'
 
-export type ConnectorLiveCartProbe = {
-  operations: string[]
-  restored: boolean
-  accountKey?: string
-}
-function sameCart(current: PegolottiSupplierCart, baseline: PegolottiSupplierCart) {
-  return (
-    current.lines.length === baseline.lines.length &&
-    current.totalCents === baseline.totalCents &&
-    cartRetainsLines(current, baseline.lines) &&
-    baseline.lines.every(
-      (before) =>
-        current.lines.find((after) => after.id === before.id)?.amountCents === before.amountCents
-    )
-  )
-}
+export type ConnectorLiveCartProbe = ConnectorLiveCartProbeFailure['proof']
 export async function probeConnectorLiveCart(
   profileId: string,
   manifest: ConnectorDeliveryManifest,
@@ -45,13 +38,23 @@ export async function probeConnectorLiveCart(
   expectedAccountKey?: string
 ): Promise<ConnectorLiveCartProbe> {
   let protocolCart: SupplierAdapter['cart']
+  let observedCheckout: SupplierCheckoutProbe | undefined
+  let checkout: PegolottiConnectorCheckoutProof | undefined
   const { adapter, session } = createSupplierConnector(
     profileId,
     manifest,
-    { passive: true },
-    (cart) => {
-      protocolCart = cart
-    }
+    {
+      passive: true,
+      checkoutProbe: (target, read) =>
+        inspectSupplierCheckout(
+          target,
+          manifest.origin,
+          read,
+          assertCurrent,
+          (proof) => (observedCheckout = proof)
+        )
+    },
+    (cart) => (protocolCart = cart)
   )
   const operations: string[] = []
   let baseline: PegolottiSupplierCart | undefined
@@ -63,7 +66,11 @@ export async function probeConnectorLiveCart(
   let failure: ReturnType<typeof connectorLiveCartProbeDiagnostic> | undefined
   let restorationFailure: typeof failure
   const recordFailure = (error: unknown) => {
-    const diagnostic = connectorLiveCartProbeDiagnostic(error, phase, manifest)
+    checkout = failedConnectorCheckoutProof(checkout, observedCheckout)
+    const diagnostic = {
+      ...connectorLiveCartProbeDiagnostic(error, phase, manifest),
+      ...(checkout && { checkout })
+    }
     if (failure && phase.startsWith('restore-')) {
       restorationFailure ??= diagnostic
     }
@@ -155,6 +162,8 @@ export async function probeConnectorLiveCart(
         throw new ConnectorLiveCartProbeError('baseline-cart-changed')
       }
       if (
+        (before.totalTaxBasis ?? null) !== (baseline!.totalTaxBasis ?? null) ||
+        (before.fulfillment ?? null) !== (baseline!.fulfillment ?? null) ||
         (target &&
           (!isPegolottiCatalogueQuantityValid(target, selected) ||
             (original && !isPegolottiCatalogueQuantityValid(target, original)) ||
@@ -224,8 +233,23 @@ export async function probeConnectorLiveCart(
         for (const check of checks.filter((entry) => entry.quantity === target)) {
           assertConnectorCartThreshold(checked, check.identity)
         }
-        operations.push('minimum-quantity')
+        operations.push(
+          checks.some((entry) => entry.quantity === target && entry.kind === 'minimum-amount')
+            ? 'minimum-amount'
+            : 'minimum-quantity'
+        )
       }
+      phase = 'checkout-qualification'
+      checkout = await qualifyConnectorLiveCheckout(
+        await cart.read(account),
+        adapter,
+        account,
+        verify,
+        assertCurrent,
+        () => observedCheckout,
+        (proof) => (checkout = proof),
+        manifest.version === 4 ? undefined : manifest.checkout
+      )
     } catch (error) {
       recordFailure(error)
     } finally {
@@ -265,7 +289,7 @@ export async function probeConnectorLiveCart(
   } finally {
     session.close()
   }
-  const proof = { operations, restored, accountKey: verifiedAccount }
+  const proof = { operations, restored, accountKey: verifiedAccount, ...(checkout && { checkout }) }
   if (failure || !restored) {
     throw new ConnectorLiveCartProbeFailure(
       proof,

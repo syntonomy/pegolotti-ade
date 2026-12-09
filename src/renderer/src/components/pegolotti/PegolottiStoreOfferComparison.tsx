@@ -1,3 +1,4 @@
+import { pegolottiCatalogueFormat } from '../../../../shared/pegolotti-product-measurements'
 import { useRef, useState } from 'react'
 import { ArrowRight, ListEnd } from 'lucide-react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -198,9 +199,10 @@ export function PegolottiStoreOfferComparison({
                     </th>
                     <td className="min-w-28 px-4 py-2 whitespace-normal">
                       {offer.packaging ?? t('pegolotti.desktop.869850b5cc13', 'To verify')}
-                      {offer.format && (
+                      {pegolottiCatalogueFormat(offer) && (
                         <p className="text-xs text-muted-foreground">
-                          {t('pegolotti.products.format', 'Format')} · {offer.format}
+                          {t('pegolotti.products.format', 'Format')} ·{' '}
+                          {pegolottiCatalogueFormat(offer)}
                         </p>
                       )}
                       {offer.packQuantity !== null && (

@@ -13,6 +13,9 @@ capacités observées couvertes et le premier import confirmé par ADE. Conserve
 préparation des achats : qualifie pour chaque fournisseur le panier ou le parcours
 « nouvelle commande », y compris un brouillon modifiable avec envoi final distinct.
 Une lecture de catalogue et un historique importé ne prouvent pas cette capacité.
+Cette qualification comprend les minimums de commande en quantité ou en montant
+et l’accès au récapitulatif avant confirmation. Un panier vide ou sous le seuil
+laisse ce dernier parcours à vérifier ; il ne prouve pas son indisponibilité.
 Conserve la
 destination, le compte et le travail de la demande en cours. Commence par
 `consulter_contrat_connecteur({brouillon:true})` : `workflow` décrit les preuves et

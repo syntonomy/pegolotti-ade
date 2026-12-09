@@ -27,6 +27,9 @@ const nativeMessages = new Set([
   'L’identifiant de la référence PrestaShop est incomplet.',
   'Le document PrestaShop ne correspond pas à la page attendue.',
   'La réponse du portail ne respecte pas le contrat Pegolotti.',
+  'La route du récapitulatif ne permet pas une lecture sans engagement.',
+  'Le récapitulatif ne confirme pas la page de lecture attendue.',
+  'Le récapitulatif ne confirme pas une page authentifiée exploitable.',
   'Les programmes fournisseur ne sont pas disponibles dans cette édition.'
 ])
 

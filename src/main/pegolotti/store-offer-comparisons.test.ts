@@ -38,6 +38,34 @@ const link: PegolottiStoreOfferLink = {
   offerWhenLinked: current
 }
 
+it('transports a published measure separately from format without inferring sale-pack conversion', () => {
+  const measured = {
+    ...current,
+    packaging: null,
+    format: null,
+    attributes: [{ name: 'Poids publié', value: '130g' }]
+  }
+  const measuredLink = {
+    ...link,
+    offer: measured,
+    offerWhenLinked: measured,
+    quantityPerPack: null
+  }
+  const result = readStoreOfferComparison(
+    { product, offers: [measuredLink] },
+    [{ ...terms, product: measured }],
+    '2026-11-19'
+  )
+  expect(result.rows).toMatchObject([
+    {
+      format: null,
+      measurements: [{ key: 'publishedWeight', unit: 'g', value: 130, status: 'observed' }],
+      packQuantity: null,
+      unitPrice: null
+    }
+  ])
+})
+
 it('compares the qualified pack without rounding and keeps a previous observation separate', () => {
   const historical = {
     ...current,

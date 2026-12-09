@@ -89,13 +89,10 @@ export class SupplierPortalSession {
     }
   }
 
-  isBusy(): boolean {
-    return Boolean(this.login || this.extension.isBusy() || this.pages.size || this.requests)
-  }
+  readonly isBusy = (): boolean =>
+    Boolean(this.login || this.extension.isBusy() || this.pages.size || this.requests)
 
-  restoreBrowserPolicy(): void {
-    this.configureBrowserSession(this.portal)
-  }
+  readonly restoreBrowserPolicy = (): void => this.configureBrowserSession(this.portal)
 
   private configureBrowserSession(browserSession: Session, temporary = false): void {
     configureSupplierPortalBrowser(
@@ -112,13 +109,16 @@ export class SupplierPortalSession {
     )
   }
 
-  private mayNavigate(url: string): boolean {
-    return [this.policy.origin, ...(this.policy.navigationOrigins ?? [])].some(
+  private readonly mayNavigate = (url: string): boolean =>
+    [this.policy.origin, ...(this.policy.navigationOrigins ?? [])].some(
       (origin) => sameSupplierOrigin(url, origin) !== null
     )
-  }
 
   async openCheckout(target: SupplierCheckoutTarget, assertCurrent: () => void) {
+    if (this.options?.checkoutProbe) {
+      assertCurrent()
+      return this.options.checkoutProbe(target, this.request.bind(this))
+    }
     const external = this.extension.provider
     if (external) {
       return this.extension.openCheckout(external, target, assertCurrent)

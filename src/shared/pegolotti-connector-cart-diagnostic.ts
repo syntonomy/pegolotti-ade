@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { pegolottiConnectorCheckoutProofSchema } from './pegolotti-connector-checkout-proof'
 
 const count = z.number().int().min(0).max(20_000)
 export const pegolottiConnectorCartCatalogueSummarySchema = z.object({
@@ -26,7 +27,10 @@ export const pegolottiConnectorCartDiagnosticSchema = z.object({
     'baseline-cart-changed',
     'cart-constraints-changed',
     'restoration-mismatch',
-    'restored-candidate-mismatch'
+    'restored-candidate-mismatch',
+    'checkout-qualification-required',
+    'checkout-route-discovered',
+    'checkout-review-unverified'
   ]),
   phase: z.enum([
     'account',
@@ -40,9 +44,12 @@ export const pegolottiConnectorCartDiagnosticSchema = z.object({
     'restore-read',
     'restore-write',
     'restore-verification',
-    'restored-candidate-read'
+    'restored-candidate-read',
+    'checkout-qualification',
+    'checkout-read'
   ]),
-  catalogueRead: pegolottiConnectorCartCatalogueSummarySchema.optional()
+  catalogueRead: pegolottiConnectorCartCatalogueSummarySchema.optional(),
+  checkout: pegolottiConnectorCheckoutProofSchema.optional()
 })
 
 export type ConnectorLiveCartCatalogueSummary = z.infer<

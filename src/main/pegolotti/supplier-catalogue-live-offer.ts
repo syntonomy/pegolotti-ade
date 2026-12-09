@@ -6,6 +6,7 @@ import {
   type SupplierDispatchOffer
 } from './supplier-adapter'
 import { SupplierPortalHttpError } from './supplier-failure-log'
+import { readPegolottiProductMeasurements } from '../../shared/pegolotti-product-measurements'
 
 export function isSupplierDispatchObservationForProduct(
   previous: PegolottiCatalogueProduct,
@@ -52,6 +53,7 @@ function projectLiveOffer(offer: SupplierDispatchOffer): PegolottiCatalogueLiveO
     ...(product.stockEvidence && { stockEvidence: product.stockEvidence }),
     packaging: product.packaging ?? null,
     format: product.format,
+    measurements: readPegolottiProductMeasurements(product.attributes ?? [], product.measurements),
     prices: product.prices,
     priceBasis: product.priceBasis,
     vatRate: offer.vatRate,

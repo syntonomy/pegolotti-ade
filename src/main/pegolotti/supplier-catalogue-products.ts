@@ -20,6 +20,7 @@ import {
   readSupplierCatalogueProduct
 } from './supplier-catalogue-query'
 import type { SupplierFailureDiagnostic } from './supplier-failure-log'
+import type { SupplierCatalogueResume } from './supplier-catalogue-retry'
 import { isSupplierDispatchObservationForProduct } from './supplier-catalogue-live-offer'
 import {
   canRefreshSupplierStock,
@@ -217,7 +218,8 @@ export class SupplierCatalogueProducts {
 
   begin(
     supplierId: PegolottiLiveSupplierId,
-    sourceVersion = 0
+    sourceVersion = 0,
+    resume?: SupplierCatalogueResume
   ): { scanId: string; cursor: string | null } {
     return this.withDatabase((db) => {
       const old = db
@@ -226,8 +228,20 @@ export class SupplierCatalogueProducts {
         )
         .get(supplierId)
       if (
+        resume &&
+        !db
+          .prepare(`SELECT 1 FROM supplierCatalogueImports imported
+        JOIN supplierAccounts account ON account.supplierId = imported.supplierId
+        WHERE imported.supplierId = ? AND imported.scanId = ? AND imported.sourceVersion = ?
+          AND imported.status = 'failed' AND imported.failureReason IN ('temporary-unavailable', 'rate-limited')
+          AND account.accountKey = ?`)
+          .get(supplierId, resume.scanId, sourceVersion, resume.accountKey)
+      ) {
+        throw new Error('Le compte, le connecteur ou le relevé à reprendre a changé.')
+      }
+      if (
         old?.sourceVersion === sourceVersion &&
-        typeof old.cursor === 'string' &&
+        (typeof old.cursor === 'string' || resume) &&
         (supplierId !== 'metro' || old.progressUnit === 'variants') &&
         ['running', 'paused', 'failed'].includes(String(old.status))
       ) {
@@ -236,7 +250,10 @@ export class SupplierCatalogueProducts {
             failureReason = NULL, retryAt = NULL
           WHERE supplierId = ?
         `).run(timestamp(), supplierId)
-        return { scanId: String(old.scanId), cursor: old.cursor }
+        return {
+          scanId: String(old.scanId),
+          cursor: typeof old.cursor === 'string' ? old.cursor : null
+        }
       }
       const scanId = randomUUID()
       db.prepare(`

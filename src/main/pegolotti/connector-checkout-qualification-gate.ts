@@ -1,0 +1,38 @@
+import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
+import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
+
+export function connectorCheckoutQualificationFailure(
+  manifest: PegolottiConnectorManifest,
+  cart: ConnectorLiveCartProbe | undefined,
+  required: boolean
+) {
+  if (!required || !manifest.routes.cart) {
+    return undefined
+  }
+  if (!cart?.restored) {
+    return {
+      success: false as const,
+      report: {
+        code: 'live-cart-test-required',
+        status: 'waiting',
+        failurePhase: 'recette-portail' as const,
+        next: 'Appelle tester_manifeste_connecteur avec panierReel:true pour vérifier et rétablir le panier réel avant livraison.'
+      }
+    }
+  }
+  if (
+    manifest.checkout?.state === 'unavailable' &&
+    manifest.orderRequirements?.length &&
+    !cart?.checkout?.eligible
+  ) {
+    return {
+      success: false as const,
+      report: {
+        code: 'checkout-qualification-required',
+        failurePhase: 'recette-portail' as const,
+        next: 'Le minimum de commande ne prouve pas une absence de récapitulatif. Relance la sonde native avec panierReel:true pour qualifier le panier admissible et restaurer son état initial.'
+      }
+    }
+  }
+  return undefined
+}

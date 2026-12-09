@@ -96,7 +96,11 @@ it.each([
       promotions,
       isCurrent: () => entry.scope !== 'adapter-replaced'
     })
-    expect(await state()).toMatchObject({ promotionCoverage: entry.coverage, count: 2 })
+    if (entry.scope === 'adapter-replaced') {
+      expect(await state()).toMatchObject({ promotionCoverage: 'unknown', count: 0 })
+    } else {
+      expect(await state()).toMatchObject({ promotionCoverage: entry.coverage, count: 2 })
+    }
     const receipt = promotions.receipt('bullays', checkpoint.scanId)
     if (entry.receipt) {
       expect(receipt).toMatchObject({

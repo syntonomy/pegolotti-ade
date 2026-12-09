@@ -1,3 +1,4 @@
+import { pegolottiCatalogueFormat } from '../../../../shared/pegolotti-product-measurements'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { ExternalLink } from 'lucide-react'
 import { useRef } from 'react'
@@ -99,7 +100,11 @@ export function PegolottiCatalogueProductDialog({
       ? [formatPegolottiAmount(product.amountCents), product.taxBasis].filter(Boolean).join(' ')
       : null
   const packaging = [
-    ...new Set([product.variant, offer.format, offer.packaging, product.unit].filter(Boolean))
+    ...new Set(
+      [product.variant, pegolottiCatalogueFormat(offer), offer.packaging, product.unit].filter(
+        Boolean
+      )
+    )
   ].join(' · ')
   const stockTab = !showPromotionHistory && Boolean(readStockHistory || offer.stockEvidence)
   const promotionTab = Boolean(

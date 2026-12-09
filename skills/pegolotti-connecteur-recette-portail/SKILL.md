@@ -44,10 +44,27 @@ format, conditionnement et marqueurs promotionnels. Un prix publié perdu par le
 lecteur se corrige ; il ne devient pas un champ facultatif absent du fournisseur.
 
 Pour le panier, contrôle le reçu des opérations, les conditions découvertes et
-`restored:true`. Les seuils de quantité atteignables avec une portée vérifiée sont
-essayés par la sonde native, y compris l’état où l’avertissement disparaît. Un seuil
-hors budget ou sans portée attribuable reste non testé ; ne prétends pas l’avoir
-validé et n’augmente pas la mutation pour forcer son essai.
+`restored:true`. La restauration doit retrouver exactement toutes les lignes et
+quantités initiales, y compris celles qui ne participent pas au test, et l’absence
+de brouillon si tel était l’état initial.
+
+La sonde native essaie les seuils en quantité et en montant atteignables dans son
+budget, avec leur portée et la base HT/TTC établies. Elle vérifie l’état admissible,
+puis la lecture du récapitulatif avant confirmation, sans transmettre de commande
+ni de paiement. Lis les preuves et diagnostics retournés par l’outil : disparition
+du blocage, accès au récapitulatif et restauration sont des résultats distincts.
+Dans `liveCart.checkout`, `reviewObserved:true` indique un lien trouvé ; seul
+`reviewVerified:true` atteste la lecture authentifiée du récapitulatif, avec
+`finalNotCommitted:true`. Un lien observé seul laisse la vérification à poursuivre.
+Utilise la route réellement observée dans cette preuve pour compléter le candidat,
+puis repasse les recettes invalidées par sa modification.
+
+Un panier vide ou sous le seuil ne prouve pas l’indisponibilité du checkout. Un
+seuil hors budget, une portée inconnue ou un récapitulatif encore bloqué restent
+non vérifiés, avec leur cause ; n’augmente pas librement les mutations et ne déclare
+pas `checkout.state:"unavailable"` pour terminer. Cette indisponibilité demande une
+limitation réellement établie par l’examen des parcours. Une restauration réussie
+ne suffit pas à valider un accès au récapitulatif qui n’a pas été lu.
 
 ## Livrable et reprise
 

@@ -13,7 +13,6 @@ import {
 } from './connector-authoring-validation'
 import {
   mutateConnectorWorkflow,
-  saveConnectorWorkflowDraft,
   type ConnectorWorkflowContext
 } from './connector-workflow-authoring'
 import {
@@ -24,6 +23,7 @@ import {
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
 import * as cartWorkflow from './connector-workflow-cart-diagnostic'
 import { connectorCartQualificationFailure } from './connector-cart-qualification-validation'
+import { beginConnectorWorkflowValidation } from './connector-workflow-validation-start'
 
 const reportSchema = z.object({
   status: z.string().optional(),
@@ -39,8 +39,6 @@ const reportSchema = z.object({
 })
 const safeCode = (value: string | undefined) =>
   value && /^[a-z][a-z0-9._-]{0,95}$/.test(value) ? value : undefined
-const uncertainRestoration = (record: ConnectorWorkflowRecord) =>
-  record.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified')
 
 function parsedManifest(blob: string) {
   try {
@@ -50,53 +48,16 @@ function parsedManifest(blob: string) {
   }
 }
 
-async function beginValidation(
-  context: ConnectorWorkflowContext,
-  input: ConnectorAuthoringInput
-): Promise<ConnectorWorkflowRecord> {
-  await saveConnectorWorkflowDraft({ ...context, blob: input.blob, tests: input.tests })
-  const phase: ConnectorWorkflowPhase =
-    (input.liveCart && !input.phase) || input.mode === 'delivery' || input.phase === 'portail'
-      ? 'recette-portail'
-      : 'recette-fictive'
-  return mutateConnectorWorkflow(context, (record) => {
-    if (uncertainRestoration(record)) {
-      return
-    }
-    const step = connectorWorkflowStep(record, phase)
-    const parsed = parsedManifest(input.blob)
-    if (!parsed?.success) {
-      return
-    }
-    const sameDraft = parsedManifest(record.draft?.manifest ?? '')
-    if (
-      !sameDraft?.success ||
-      connectorWorkflowDigest(sameDraft.data) !== connectorWorkflowDigest(parsed.data)
-    ) {
-      throw new Error('connector-workflow-source-changed')
-    }
-    if (step.state === 'running') {
-      throw new Error('connector-workflow-stage-busy')
-    }
-    const discoveryReady = connectorWorkflowStep(record, 'decouvrir').state === 'verified'
-    const fixtureReady =
-      record.fixture?.manifestDigest === connectorWorkflowDigest(parsed.data) &&
-      record.fixture.recipeProof
-    if (!discoveryReady || (phase === 'recette-portail' && !fixtureReady)) {
-      return
-    }
-    Object.assign(step, { state: 'running', blockedBy: [] })
-    if (phase === 'recette-portail') {
-      record.cartProbeStarted = false
-    }
-    delete step.diagnosticCode
-  })
-}
-
 async function finishValidation(
   context: ConnectorWorkflowContext,
   input: ConnectorAuthoringInput,
-  result: { success: boolean; report: unknown; recipeProof?: unknown; accountFingerprint?: string }
+  result: {
+    success: boolean
+    report: unknown
+    recipeProof?: unknown
+    accountFingerprint?: string
+    portalVerifiedAt?: number
+  }
 ): Promise<ConnectorWorkflowRecord> {
   const report = reportSchema.parse(result.report)
   const parsed = parsedManifest(input.blob)
@@ -145,7 +106,7 @@ async function finishValidation(
           manifestDigest: connectorWorkflowDigest(parsed.data),
           owner: context.owner,
           accountFingerprint: result.accountFingerprint,
-          verifiedAt: Date.now(),
+          verifiedAt: result.portalVerifiedAt ?? Date.now(),
           ...(report.liveCart && { cartRestored: report.liveCart.restored })
         }
         for (const role of record.roles) {
@@ -244,8 +205,11 @@ export async function validateConnectorAuthoring(
     ...(!input.request.repair ? { requireCartQualification: true as const } : {})
   }
   let record: ConnectorWorkflowRecord
+  let verified: ConnectorWorkflowRecord | undefined
   try {
-    record = await beginValidation(context, input)
+    const prepared = await beginConnectorWorkflowValidation(context, input)
+    record = prepared.record
+    verified = prepared.verified
   } catch {
     return {
       success: false as const,
@@ -269,8 +233,9 @@ export async function validateConnectorAuthoring(
   }
   let result: Awaited<ReturnType<typeof runConnectorAuthoringValidation>>
   try {
-    result = await runConnectorAuthoringValidation({ ...input, preparedWorkflow: record }, () =>
-      cartWorkflow.recordConnectorWorkflowCartProbeStart(context, input.blob)
+    result = await runConnectorAuthoringValidation(
+      { ...input, preparedWorkflow: verified ?? record },
+      () => cartWorkflow.recordConnectorWorkflowCartProbeStart(context, input.blob)
     )
   } catch (error) {
     const failure = {

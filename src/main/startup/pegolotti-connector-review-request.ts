@@ -26,7 +26,11 @@ import {
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { connectorInitialImportProgress } from './pegolotti-connector-workflow-overview'
-type ReviewResult = PegolottiConnectorRequestResult & { cancelled?: true }
+import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-workflow-recovery-contract'
+type ReviewResult = PegolottiConnectorRequestResult & {
+  cancelled?: true
+  recovery?: ConnectorWorkflowRecoveryOutcome
+}
 
 const pending = new Map<
   string,
@@ -221,6 +225,25 @@ async function reviewConnector(
           previous.proof.dispatchId === nativeOrigin.proof.dispatchId &&
           previous.proof.commit === nativeOrigin.proof.commit
         ) {
+          if (task.status === 'failed' && !isPegolottiConnectorRequestCancelled(task)) {
+            const { resumeConnectorWorkflowRecovery } =
+              await import('./pegolotti-connector-workflow-recovery')
+            const recovery = await resumeConnectorWorkflowRecovery(
+              runtime,
+              input.profileId,
+              logs,
+              context.coordinator,
+              task.id,
+              context.assertCurrent
+            )
+            context.assertCurrent()
+            const latest = runtime.getOrchestrationDb().getTask(task.id, task.run_id)
+            return {
+              task: { runId: task.run_id, taskId: task.id, status: latest?.status ?? task.status },
+              agent: recovery === 'resumed' ? 'started' : 'waiting',
+              recovery
+            }
+          }
           return {
             task: { runId: task.run_id, taskId: task.id, status: task.status },
             agent: 'waiting',

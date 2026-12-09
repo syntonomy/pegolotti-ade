@@ -164,7 +164,7 @@ it('restores a native Easy CMD draft and refuses a different qualified account b
   }
   await expect(
     probeConnectorLiveCart('fixture', nativeManifest, () => true, undefined, 'qualified-account')
-  ).resolves.toEqual({
+  ).resolves.toMatchObject({
     operations: ['read', 'add', 'set-quantity', 'restore'],
     restored: true,
     accountKey: 'qualified-account'

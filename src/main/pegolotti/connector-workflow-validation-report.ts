@@ -47,7 +47,11 @@ export function connectorWorkflowValidationReport(input: {
       promotionsRead: live.promotionsRead
     },
     programTests: { roles: [...checked], cases: tests },
-    liveCart: cart && { operations: cart.operations, restored: cart.restored },
+    liveCart: cart && {
+      operations: cart.operations,
+      restored: cart.restored,
+      ...(cart.checkout && { checkout: cart.checkout })
+    },
     coverage: connectorAuthoringCoverage(manifest, evidence, documents, live, cart)
   }
 }
