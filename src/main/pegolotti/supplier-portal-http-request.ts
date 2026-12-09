@@ -2,6 +2,7 @@ import { net, type Session } from 'electron'
 import { SupplierPortalTransportError } from './supplier-failure-log'
 import { SupplierLoginRequired } from './supplier-adapter'
 import { portalResponse } from './supplier-portal-response'
+import { retrySupplierPortalRead } from './supplier-portal-read-retry'
 export { sameSupplierOrigin } from './supplier-portal-origin'
 
 const requestTimeoutMs = 30_000
@@ -49,6 +50,8 @@ type SupplierPortalHttpConnection = {
   readUrl: (value: string) => URL | null
   loginRedirectUrl?: string
   lifetime: AbortSignal
+  retryReadUrl?: (url: URL) => boolean
+  readDeadline?: number
 }
 
 type PortalRedirectDenial = 'origin' | 'route' | 'parameters' | 'method' | 'limit'
@@ -86,15 +89,47 @@ function isLoginRedirect(value: string, loginUrl: string | undefined, initial: U
 }
 
 export async function requestSupplierPortal(
-  { session, name, readUrl, loginRedirectUrl, lifetime }: SupplierPortalHttpConnection,
+  connection: SupplierPortalHttpConnection,
   initial: URL | null,
   post?: SupplierPortalPost,
   accept = defaultAccept
 ): Promise<Response> {
+  const retryable = initial && !post && connection.retryReadUrl?.(initial)
+  const read = () => {
+    if (retryable && initial && connection.readUrl(initial.href)?.href !== initial.href) {
+      throw new Error(`Adresse ${connection.name} non autorisée.`)
+    }
+    return requestSupplierPortalOnce(connection, initial, post, accept)
+  }
+  return retryable
+    ? retrySupplierPortalRead(read, connection.lifetime, connection.readDeadline)
+    : read()
+}
+
+async function requestSupplierPortalOnce(
+  {
+    session,
+    name,
+    readUrl,
+    loginRedirectUrl,
+    lifetime,
+    readDeadline
+  }: SupplierPortalHttpConnection,
+  initial: URL | null,
+  post: SupplierPortalPost | undefined,
+  accept: string
+): Promise<Response> {
   if (!initial) {
     throw new Error(`Adresse ${name} non autorisée.`)
   }
-  const timeout = AbortSignal.timeout(requestTimeoutMs)
+  const remaining = readDeadline === undefined ? requestTimeoutMs : readDeadline - Date.now()
+  lifetime.throwIfAborted()
+  if (remaining <= 0) {
+    throw new SupplierPortalTransportError(`Le portail ${name} ne répond pas.`, {
+      reason: 'timeout'
+    })
+  }
+  const timeout = AbortSignal.timeout(Math.max(1, Math.min(requestTimeoutMs, remaining)))
   const signal = AbortSignal.any([lifetime, timeout])
   signal.throwIfAborted()
 
@@ -124,17 +159,31 @@ export async function requestSupplierPortal(
         request.abort()
       }
     }
-    const transportFailure = (message: string): void =>
-      fail(new SupplierPortalTransportError(message))
+    const transportFailure = (
+      message: string,
+      reason: 'timeout' | 'network' | 'interrupted',
+      error?: Error
+    ): void => {
+      const code = error?.message.match(/\bnet::(ERR_[A-Z0-9_]{1,64})\b/)?.[1]
+      fail(
+        new SupplierPortalTransportError(message, {
+          reason,
+          ...(code && { networkCode: code }),
+          ...(redirects > 0 && { retryable: false })
+        })
+      )
+    }
     const abort = (): void => {
       if (timeout.aborted) {
-        transportFailure(`Le portail ${name} ne répond pas.`)
+        transportFailure(`Le portail ${name} ne répond pas.`, 'timeout')
       } else {
         fail(new Error(`La session ${name} est fermée.`))
       }
     }
     signal.addEventListener('abort', abort, { once: true })
-    request.on('error', () => transportFailure(`Impossible de lire le portail ${name}.`))
+    request.on('error', (error) =>
+      transportFailure(`Impossible de lire le portail ${name}.`, 'network', error)
+    )
     request.on('redirect', (_status, method, url) => {
       const redirect = readUrl(url)
       if (!redirect) {
@@ -163,8 +212,8 @@ export async function requestSupplierPortal(
     request.on('response', (incoming) => {
       const chunks: Buffer[] = []
       let byteLength = 0
-      incoming.on('error', () =>
-        transportFailure(`La réponse du portail ${name} a été interrompue.`)
+      incoming.on('error', (error) =>
+        transportFailure(`La réponse du portail ${name} a été interrompue.`, 'interrupted', error)
       )
       incoming.on('data', (chunk: Buffer) => {
         if (settled) {

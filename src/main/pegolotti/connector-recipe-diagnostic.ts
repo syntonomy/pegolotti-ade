@@ -3,7 +3,7 @@ import {
   supplierObservationJson,
   supplierObservationText
 } from './supplier-portal-observation-data'
-import { supplierFailureLog } from './supplier-failure-log'
+import { supplierFailureLog, SupplierPortalTransportError } from './supplier-failure-log'
 import { connectorLiveDiagnosticMessage } from './connector-live-diagnostic'
 import { isSupplierOrderConditionsNotRetrievedError } from './supplier-order-condition-failure'
 import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
@@ -177,6 +177,10 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
       elapsedMs: liveRead.elapsedMs,
       substep: liveRead.substep
     }),
+    ...(failure instanceof SupplierPortalTransportError &&
+      failure.transport && {
+        transport: failure.transport
+      }),
     ...(conditions && { requirements: conditions.requirements }),
     ...(omissions && {
       issues: omissions.issues.slice(0, 64).map((issue) => ({

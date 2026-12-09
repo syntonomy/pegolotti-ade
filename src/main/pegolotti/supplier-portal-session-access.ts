@@ -4,9 +4,12 @@ import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 import type { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
 import { requestSupplierPortal, type SupplierPortalPost } from './supplier-portal-http-request'
+import { retrySupplierPortalRead } from './supplier-portal-read-retry'
 
 export class SupplierPortalSessionAccess {
   private cookiesRestored: Promise<void> | undefined
+  private readonly lifetime: AbortSignal
+  private readonly readDeadline: number | undefined
 
   constructor(
     private readonly profileId: string,
@@ -14,8 +17,11 @@ export class SupplierPortalSessionAccess {
     private readonly policy: SupplierPortalPolicy,
     private readonly portal: Session,
     private readonly extension: SupplierPortalExtensionSession,
-    private readonly lifetime: AbortSignal
-  ) {}
+    [lifetime, readDeadline]: readonly [lifetime: AbortSignal, readDeadline?: number]
+  ) {
+    this.lifetime = lifetime
+    this.readDeadline = readDeadline
+  }
 
   async restoreNativeSession(): Promise<void> {
     this.lifetime.throwIfAborted()
@@ -35,7 +41,10 @@ export class SupplierPortalSessionAccess {
   ): Promise<Response> {
     const external = this.extension.provider
     if (external) {
-      return this.extension.request(external, initial, post, accept)
+      const read = () => this.extension.request(external, initial, post, accept, this.readDeadline)
+      return initial && !post && this.policy.retryReadUrl?.(initial)
+        ? retrySupplierPortalRead(read, this.lifetime, this.readDeadline)
+        : read()
     }
     await this.restoreNativeSession()
     return requestSupplierPortal(
@@ -43,6 +52,8 @@ export class SupplierPortalSessionAccess {
         session: this.portal,
         name: this.policy.name,
         readUrl: (url) => this.policy.readUrl(url),
+        retryReadUrl: this.policy.retryReadUrl,
+        readDeadline: this.readDeadline,
         loginRedirectUrl: this.policy.loginRedirectUrl,
         lifetime: this.lifetime
       },

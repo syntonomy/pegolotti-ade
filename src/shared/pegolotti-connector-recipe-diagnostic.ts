@@ -15,6 +15,20 @@ const request = z.strictObject({
     .optional()
 })
 
+export const pegolottiSupplierTransportDiagnosticSchema = z.strictObject({
+  reason: z.enum(['timeout', 'network', 'interrupted']),
+  networkCode: z
+    .string()
+    .regex(/^ERR_[A-Z0-9_]{1,64}$/)
+    .optional(),
+  attempts: z.number().int().min(1).max(3).optional(),
+  elapsedMs: z.number().finite().nonnegative().optional(),
+  retryable: z.literal(false).optional()
+})
+export type PegolottiSupplierTransportDiagnostic = z.infer<
+  typeof pegolottiSupplierTransportDiagnosticSchema
+>
+
 export const pegolottiConnectorRecipeDiagnosticSchema = z
   .strictObject({
     stage: z.enum([
@@ -41,6 +55,7 @@ export const pegolottiConnectorRecipeDiagnosticSchema = z
     lastRequest: request.optional(),
     elapsedMs: z.number().finite().nonnegative().optional(),
     substep: z.enum(['http-read', 'rendered-read']).optional(),
+    transport: pegolottiSupplierTransportDiagnosticSchema.optional(),
     issues: z
       .array(
         z.strictObject({

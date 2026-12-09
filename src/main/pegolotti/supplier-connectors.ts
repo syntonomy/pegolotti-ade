@@ -58,6 +58,7 @@ export async function verifySupplierConnectorLiveRead(
   const programFailures = createConnectorProgramFailureObserver()
   const { session, adapter } = createSupplierConnector(profileId, manifest, {
     passive: true,
+    readDeadline: deadline,
     onProgramFailure: programFailures.onProgramFailure,
     onReadRequest: progress.request
   })

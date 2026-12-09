@@ -5,6 +5,7 @@ export type SupplierPortalPolicy = {
   loginUrl: string
   loginRedirectUrl?: string
   readUrl: (value: string) => URL | null
+  retryReadUrl?: (url: URL) => boolean
   navigationOrigins?: readonly string[]
   resourceOrigins?: readonly string[]
   formReadPaths?: ReadonlySet<string>

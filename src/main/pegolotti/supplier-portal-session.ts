@@ -82,7 +82,7 @@ export class SupplierPortalSession {
       policy,
       this.portal,
       this.extension,
-      this.lifetime.signal
+      [this.lifetime.signal, options?.readDeadline]
     )
     if (!options?.passive || !supplierPortalBrowserConfigured(this.portal)) {
       this.restoreBrowserPolicy()
