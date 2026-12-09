@@ -9,7 +9,15 @@ export function connectorCheckoutQualificationFailure(
   if (!required || !manifest.routes.cart) {
     return undefined
   }
-  if (!cart?.restored) {
+  const proof = cart?.checkout
+  const review = manifest.checkout
+  const missingReview =
+    review?.state === 'supported' &&
+    (!proof?.eligible ||
+      !proof.reviewObserved ||
+      !proof.reviewVerified ||
+      proof.reviewPath !== review.reviewPath)
+  if (!cart?.restored || missingReview) {
     return {
       success: false as const,
       report: {

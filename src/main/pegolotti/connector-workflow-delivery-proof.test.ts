@@ -60,7 +60,7 @@ function deferred() {
   return { pending, release }
 }
 
-async function verifiedWorkflow(minimumCheckout = false) {
+async function verifiedWorkflow(minimumCheckout: boolean | 'supported' = false) {
   portal.catalogueAvailable = true
   portal.account = 'fixture-account'
   portal.beforeAccount = async () => {}
@@ -88,20 +88,22 @@ async function verifiedWorkflow(minimumCheckout = false) {
     },
     invoiceImport: { mode: 'manual', reason: 'No invoice area in this fixture.' },
     orderSource: 'portal',
-    ...(minimumCheckout && {
-      checkout: { state: 'unavailable', reason: 'Le panier initial est sous le minimum.' },
-      orderRequirements: [
-        {
-          id: 'minimum',
-          kind: 'minimum-amount',
-          scope: { kind: 'cart' },
-          minimumCents: 30000,
-          currency: 'EUR',
-          taxBasis: 'HT',
-          sourceUrl: `${origin}/cart`
-        }
-      ]
-    })
+    ...(minimumCheckout === 'supported'
+      ? { checkout: { state: 'supported', reviewPath: '/review' } }
+      : minimumCheckout && {
+          checkout: { state: 'unavailable', reason: 'Le panier initial est sous le minimum.' },
+          orderRequirements: [
+            {
+              id: 'minimum',
+              kind: 'minimum-amount',
+              scope: { kind: 'cart' },
+              minimumCents: 30000,
+              currency: 'EUR',
+              taxBasis: 'HT',
+              sourceUrl: `${origin}/cart`
+            }
+          ]
+        })
   }
   const input = {
     blob: JSON.stringify(manifest),
@@ -218,3 +220,35 @@ it('requires checkout qualification when an older restored receipt only observed
     rmSync(fixture.root, { force: true, recursive: true })
   }
 })
+
+it.each(['legacy', 'verified', 'mismatch'] as const)(
+  'checks the persisted supported review before delivery: %s',
+  async (receipt) => {
+    const fixture = await verifiedWorkflow('supported')
+    try {
+      if (receipt !== 'legacy') {
+        const record = fixture.read()!
+        record.fixture!.recipeProof!.liveRead!.checkout = {
+          eligible: true,
+          reviewObserved: true,
+          reviewVerified: true,
+          reviewPath: receipt === 'verified' ? '/review' : '/other-review',
+          finalNotCommitted: true,
+          blockingRequirements: []
+        }
+        fixture.input.workflow.store.saveWorkflow(record, record.revision)
+      }
+      const delivery = await validateConnectorAuthoring({ ...fixture.input, mode: 'delivery' })
+      if (receipt === 'verified') {
+        expect(delivery).toMatchObject({ success: true, report: { status: 'validated' } })
+      } else {
+        expect(delivery).toMatchObject({
+          success: false,
+          report: { code: 'live-cart-test-required' }
+        })
+      }
+    } finally {
+      rmSync(fixture.root, { force: true, recursive: true })
+    }
+  }
+)
