@@ -10,7 +10,7 @@ import { BotNameSchema } from '../../shared/bot-types'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { getPegolottiBusinessPage } from '../../shared/pegolotti-business-modules'
-import { savePegolottiProductProposal } from '../bots/pegolotti-product-proposals'
+import { savePegolottiProductReview } from '../bots/pegolotti-product-review-publication'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
 import { createPegolottiAssistantInstructionsReader } from '../bots/pegolotti-assistant-instructions'
 import {
@@ -179,7 +179,7 @@ export function registerPegolottiAgentTools(): void {
               if (!runtime || !bot.chatSessionId) {
                 throw new Error('La conversation de l’Agent Produits est indisponible.')
               }
-              return savePegolottiProductProposal(
+              return savePegolottiProductReview(
                 {
                   botId: bot.id,
                   chatId: bot.chatSessionId,

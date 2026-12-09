@@ -38,6 +38,7 @@ export function PegolottiStoreMatchingProgress({
     'no-match': t('pegolotti.products.matchNone', 'No match found'),
     'needs-review': t('pegolotti.products.matchUncertain', 'Evidence to clarify')
   }
+  const active = progress.items.find((item) => item.articleId === progress.activeArticleId)
   return (
     <section className="space-y-2 rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -52,6 +53,11 @@ export function PegolottiStoreMatchingProgress({
           })}
         </p>
       </div>
+      {active && (
+        <p className="text-sm text-muted-foreground">
+          {t('pegolotti.products.matchCurrent', 'Reviewing {{name}}', { name: active.name })}
+        </p>
+      )}
       {progress.retrying > 0 && (
         <p className="text-sm text-muted-foreground">
           {t('pegolotti.products.matchRetry', 'Automatic retry scheduled for {{count}} items.', {
@@ -73,7 +79,11 @@ export function PegolottiStoreMatchingProgress({
               <li key={item.articleId} className="space-y-1 py-2 text-sm">
                 <div className="flex flex-wrap justify-between gap-2">
                   <span>{item.name}</span>
-                  <span className="text-muted-foreground">{statuses[item.status]}</span>
+                  <span className="text-muted-foreground">
+                    {item.articleId === progress.activeArticleId
+                      ? t('pegolotti.products.matchWorking', 'In progress')
+                      : statuses[item.status]}
+                  </span>
                 </div>
                 {(item.lastError || item.summary) && (
                   <p className="text-xs text-muted-foreground">{item.lastError || item.summary}</p>

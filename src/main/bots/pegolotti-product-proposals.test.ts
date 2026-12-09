@@ -91,7 +91,8 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
           fournisseur: 'metro' as const,
           produit: 'l-27',
           type: 'alternative' as const,
-          preuves: 'Lentilles de même variété et même usage.'
+          preuves: 'Lentilles de même variété et même usage.',
+          points_a_verifier: 'Le calibre de la référence reste inconnu.'
         }
       ]
     }

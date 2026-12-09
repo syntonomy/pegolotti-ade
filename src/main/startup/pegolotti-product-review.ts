@@ -162,6 +162,7 @@ function pegolottiProductReview(profileId: string) {
         receipt = { sessionId, clientMessageId: outcome.clientMessageId, fingerprint }
         await review.dispatched(delivery, receipt)
       }
+      await publish()
       const completion = await watchPegolottiProductReviewActivity(
         watch,
         {

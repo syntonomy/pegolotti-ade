@@ -18,6 +18,7 @@ import {
 } from './pegolotti-product-proposal-reopening'
 import type { BotItemsRemote } from './bot-items-ops'
 import { pegolottiToolResult } from './pegolotti-supplier-mcp-access'
+import { productProposalFailure } from './pegolotti-product-proposal-failure'
 
 export const pegolottiProductProposalOffers = z
   .array(
@@ -62,13 +63,8 @@ export function registerPegolottiProductProposals(
     async (input) => {
       try {
         return pegolottiToolResult(await save(input))
-      } catch {
-        return {
-          ...pegolottiToolResult(
-            'La proposition n’a pas été enregistrée. Vérifie les références, les accès et l’état du chat.'
-          ),
-          isError: true
-        }
+      } catch (error) {
+        return productProposalFailure(error)
       }
     }
   )

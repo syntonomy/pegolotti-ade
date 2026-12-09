@@ -31915,6 +31915,8 @@
       "matchCount": "{{done}} / {{total}} items reviewed",
       "matchRetry": "Automatic retry scheduled for {{count}} items.",
       "matchDetails": "View progress by item",
+      "matchCurrent": "Reviewing {{name}}",
+      "matchWorking": "In progress",
       "b93759fee1cd": "Item information",
       "265192067025": "Loading item…",
       "d8a4d23eedbd": "Retry",

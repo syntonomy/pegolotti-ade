@@ -76,11 +76,19 @@ it('requires a receipt for each article after real successful reads, including p
   const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-coverage-'))
   try {
     const review = prepare(root)
+    const previous = review.delivery('seed', scope)!
     const db = new Database(join(root, 'suppliers.sqlite3'))
     try {
       db.prepare('INSERT INTO restaurantProductReviewDelivery (scope, revision) VALUES (?, ?)').run(
         JSON.stringify([2, 'products', scope]),
         'legacy-acknowledged-review'
+      )
+      db.prepare(`INSERT INTO restaurantProductReviewArticles
+        (scope, productId, revision, outcome, summary, completedAt)
+        VALUES (?, ?, ?, 'needs-review', 'Un blocage technique avait été classé comme ambiguïté.', '2026-12-09T18:00:00.000Z')`).run(
+        JSON.stringify([3, 'products', [...scope].sort()]),
+        previous.article.id,
+        previous.revision
       )
     } finally {
       db.close()
@@ -107,6 +115,18 @@ it('requires a receipt for each article after real successful reads, including p
       'une recherche réussie chez chaque fournisseur'
     )
     review.recordSupplierSearch('products', scope, { ...completeSearch, supplierId: 'metro' })
+    review.recordPublicationResult(
+      'products',
+      scope,
+      delivery.article.id,
+      'Les données du catalogue ont changé pendant le rapprochement.'
+    )
+    const failed = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(() =>
+      failed.completeArticle('products', scope, { ...conclusion, outcome: 'needs-review' })
+    ).toThrow('Le rapprochement doit être repris avant de conclure')
+    expect(failed.progress('products', scope)?.completed).toBe(0)
+    failed.recordPublicationResult('products', scope, delivery.article.id, null)
     review.completeArticle('products', scope, conclusion)
     expect(review.acknowledge(delivery)).toBe(true)
     const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
@@ -229,9 +249,11 @@ it('persists incomplete work and retry errors across restarts without falsely co
       clientMessageId: 'message',
       fingerprint: 'prompt'
     })
+    expect(review.progress('products', scope)?.activeArticleId).toBe(delivery.article.id)
     review.interrupted(delivery, 'La lecture du catalogue a échoué.')
     const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
     expect(reopened.progress('products', scope)).toMatchObject({
+      activeArticleId: null,
       completed: 0,
       pending: 2,
       retrying: 1,

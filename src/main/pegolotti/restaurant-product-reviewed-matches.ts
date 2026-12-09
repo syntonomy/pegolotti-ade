@@ -5,7 +5,12 @@ import {
   type PegolottiStoreProposalKind
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
-import { readPegolottiCatalogueProduct } from './product-measurements'
+import {
+  readCurrentStoreMatchOffer,
+  readStoreMatchReference,
+  ReviewedRestaurantMatchStale
+} from './restaurant-product-match-evidence'
+import { followReplacementDefaultReference } from './restaurant-store-reference-history'
 import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
 import { mergeRestaurantStoreProductGroup } from './restaurant-store-consolidation-write'
 import { linkRestaurantStoreOffer } from './restaurant-store-links-write'
@@ -24,24 +29,6 @@ export type ReviewedStoreMatch = {
 }
 
 export class ReviewedRestaurantMatchPending extends Error {}
-
-function identitySnapshot(offer: PegolottiCatalogueProduct): string {
-  return JSON.stringify([
-    offer.name,
-    offer.brand,
-    offer.reference,
-    offer.format,
-    offer.packaging,
-    offer.unit,
-    offer.variant,
-    offer.identity,
-    offer.attributes,
-    offer.measurements,
-    offer.qualityIssues,
-    offer.category,
-    offer.description
-  ])
-}
 
 function contradictoryIdentity(
   reference: PegolottiCatalogueProduct,
@@ -98,20 +85,6 @@ function contradictoryIdentity(
   return null
 }
 
-function readCurrent(db: Database, observed: PegolottiCatalogueProduct) {
-  const row = db
-    .prepare(`SELECT document FROM supplierCatalogueProducts
-    WHERE supplierId = ? AND id = ?`)
-    .get(observed.supplierId, observed.id)
-  const current = row && readPegolottiCatalogueProduct(row.document)
-  if (!current || identitySnapshot(current) !== identitySnapshot(observed)) {
-    throw new ReviewedRestaurantMatchPending(
-      'Les informations du catalogue ont changé : relis les preuves avant de rapprocher.'
-    )
-  }
-  return current
-}
-
 export function applyReviewedRestaurantMatch(
   db: Database,
   productId: string,
@@ -124,9 +97,7 @@ export function applyReviewedRestaurantMatch(
     !match.authorizedSuppliers.includes(supplierId) ||
     (match.reference && !match.authorizedSuppliers.includes(match.reference.supplierId))
   ) {
-    throw new ReviewedRestaurantMatchPending(
-      'Le rapprochement exige des références fournisseurs autorisées.'
-    )
+    throw new Error('Le rapprochement exige des références fournisseurs autorisées.')
   }
   const candidate = db
     .prepare(`
@@ -137,7 +108,7 @@ export function applyReviewedRestaurantMatch(
   `)
     .get(uid, revision, productId, supplierId, supplierProductId)
   if (!candidate || candidate.kind !== match.relationship) {
-    throw new ReviewedRestaurantMatchPending(
+    throw new ReviewedRestaurantMatchStale(
       'La proposition a changé : reprends la revue de cet article.'
     )
   }
@@ -146,7 +117,9 @@ export function applyReviewedRestaurantMatch(
   }
   let details = readProduct(db, productId)
   if (!details) {
-    throw new ReviewedRestaurantMatchPending('Cet article n’est plus disponible dans Mon magasin.')
+    throw new ReviewedRestaurantMatchStale(
+      'Cet article n’est plus disponible dans Mon magasin. Relis les articles avant de reprendre.'
+    )
   }
   const canonicalProductId = details.product.id
   const declined = db
@@ -182,7 +155,7 @@ export function applyReviewedRestaurantMatch(
       'Le type de lien choisi par le restaurateur est conservé.'
     )
   }
-  const offer = readCurrent(db, match.offer)
+  const offer = readCurrentStoreMatchOffer(db, match.offer)
   const quantity = catalogueStorePackQuantity(offer, details.product.unit)
   if (offer.availability === 'unavailable') {
     throw new ReviewedRestaurantMatchPending(
@@ -200,11 +173,11 @@ export function applyReviewedRestaurantMatch(
       referenceLink.supplierId !== match.reference.supplierId ||
       referenceLink.supplierProductId !== match.reference.id
     ) {
-      throw new ReviewedRestaurantMatchPending(
+      throw new ReviewedRestaurantMatchStale(
         'Relis la référence de départ et ses preuves avant de confirmer l’identité.'
       )
     }
-    const reference = readCurrent(db, match.reference)
+    const reference = readStoreMatchReference(db, match.reference, referenceLink)
     const contradiction = contradictoryIdentity(reference, offer, match.relationship)
     if (contradiction) {
       throw new ReviewedRestaurantMatchPending(contradiction)
@@ -240,9 +213,7 @@ export function applyReviewedRestaurantMatch(
         `)
           .get(String(other.productId), JSON.stringify(match.authorizedSuppliers))
       ) {
-        throw new ReviewedRestaurantMatchPending(
-          'La fusion doit conserver les limites des fournisseurs autorisés.'
-        )
+        throw new Error('La fusion doit conserver les limites des fournisseurs autorisés.')
       }
     }
     if (
@@ -269,6 +240,9 @@ export function applyReviewedRestaurantMatch(
     },
     'catalogue'
   )
+  if (match.relationship === 'identique' && referenceLink) {
+    followReplacementDefaultReference(db, details.product.id, referenceLink, offer)
+  }
   for (const link of readProduct(db, details.product.id)!.offers) {
     if (!match.authorizedSuppliers.includes(link.supplierId)) {
       continue

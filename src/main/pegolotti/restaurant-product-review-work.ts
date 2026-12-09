@@ -1,7 +1,6 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiStoreReviewConclusion,
-  PegolottiStoreReviewProgress,
   PegolottiStoreReviewSearch
 } from '../../shared/pegolotti-store-review'
 import type { BotRunSend } from '../bots/bot-run-turn-watch'
@@ -33,7 +32,7 @@ export function initializeRestaurantProductReviewWork(db: Database): void {
     outcome TEXT, summary TEXT, examinedSuppliers TEXT, completedAt TEXT,
     articleReadAt TEXT, searches TEXT NOT NULL DEFAULT '[]',
     attempts INTEGER NOT NULL DEFAULT 0, retryAt INTEGER NOT NULL DEFAULT 0, lastError TEXT,
-    assigned INTEGER NOT NULL DEFAULT 0,
+    assigned INTEGER NOT NULL DEFAULT 0, publicationError TEXT,
     sessionId TEXT, clientMessageId TEXT, fingerprint TEXT,
     PRIMARY KEY (scope, productId)
   )`)
@@ -46,6 +45,14 @@ export function initializeRestaurantProductReviewWork(db: Database): void {
     db.exec(
       "ALTER TABLE restaurantProductReviewArticles ADD COLUMN searches TEXT NOT NULL DEFAULT '[]'"
     )
+  }
+  if (
+    !db
+      .prepare('PRAGMA table_info(restaurantProductReviewArticles)')
+      .all()
+      .some(({ name }) => name === 'publicationError')
+  ) {
+    db.exec('ALTER TABLE restaurantProductReviewArticles ADD COLUMN publicationError TEXT')
   }
 }
 
@@ -63,7 +70,7 @@ export function synchronizeProductReviewArticles(
     ON CONFLICT(scope, productId) DO UPDATE SET revision = excluded.revision,
       outcome = NULL, summary = NULL, examinedSuppliers = NULL, completedAt = NULL,
       articleReadAt = NULL, searches = '[]',
-      attempts = 0, retryAt = 0, lastError = NULL, assigned = 0,
+      attempts = 0, retryAt = 0, lastError = NULL, assigned = 0, publicationError = NULL,
       sessionId = NULL, clientMessageId = NULL, fingerprint = NULL
     WHERE restaurantProductReviewArticles.revision <> excluded.revision`).run(
     material.scope,
@@ -145,9 +152,14 @@ export function completeProductReviewArticle(
     )
   }
   const proof = db
-    .prepare(`SELECT articleReadAt, searches FROM restaurantProductReviewArticles
+    .prepare(`SELECT articleReadAt, searches, publicationError FROM restaurantProductReviewArticles
     WHERE scope = ? AND revision = ? AND productId = ?`)
     .get(material.scope, material.revision, conclusion.articleId)
+  if (typeof proof?.publicationError === 'string') {
+    throw new Error(
+      `Le rapprochement doit être repris avant de conclure : ${proof.publicationError}`
+    )
+  }
   const searches = productReviewSearchCoverage(readProductReviewSearches(proof?.searches))
   if (
     !proof?.articleReadAt ||
@@ -176,6 +188,22 @@ export function completeProductReviewArticle(
   }
 }
 
+export function recordProductReviewPublication(
+  db: Database,
+  material: ProductReviewMaterial,
+  articleId: string,
+  error: string | null
+): void {
+  db.prepare(`UPDATE restaurantProductReviewArticles SET publicationError = ?, lastError = ?
+    WHERE scope = ? AND revision = ? AND productId = ? AND assigned = 1 AND completedAt IS NULL`).run(
+    error?.slice(0, 1000) ?? null,
+    error?.slice(0, 1000) ?? null,
+    material.scope,
+    material.revision,
+    articleId
+  )
+}
+
 export function recordProductReviewArticleRead(
   db: Database,
   material: ProductReviewMaterial,
@@ -189,12 +217,13 @@ export function recordProductReviewArticleRead(
     articleId
   )
   const row = db
-    .prepare(`SELECT searches FROM restaurantProductReviewArticles
+    .prepare(`SELECT searches, publicationError FROM restaurantProductReviewArticles
     WHERE scope = ? AND revision = ? AND productId = ? AND assigned = 1 AND completedAt IS NULL`)
     .get(material.scope, material.revision, articleId)
   return row
     ? {
         revision: material.revision,
+        publicationError: typeof row.publicationError === 'string' ? row.publicationError : null,
         searches: productReviewSearchCoverage(readProductReviewSearches(row.searches))
       }
     : null
@@ -260,41 +289,4 @@ export function interruptProductReviewArticle(
     delivery.article.id
   )
   return retryAt
-}
-
-export function readProductReviewProgress(
-  db: Database,
-  material: ProductReviewMaterial
-): PegolottiStoreReviewProgress {
-  const rows = db
-    .prepare(`SELECT work.*, article.name
-    FROM restaurantProductReviewArticles AS work JOIN restaurantProducts AS article ON article.id = work.productId
-    WHERE work.scope = ? AND work.revision = ? ORDER BY article.name, article.id`)
-    .all(material.scope, material.revision)
-  const items: PegolottiStoreReviewProgress['items'] = rows.map((row) => ({
-    articleId: String(row.productId),
-    name: String(row.name),
-    status:
-      row.outcome === 'reviewed' || row.outcome === 'no-match' || row.outcome === 'needs-review'
-        ? row.outcome
-        : 'pending',
-    attempts: Number(row.attempts),
-    lastError: typeof row.lastError === 'string' ? row.lastError : null,
-    retryAt: Number(row.retryAt) > 0 ? Number(row.retryAt) : null,
-    summary: typeof row.summary === 'string' ? row.summary : null
-  }))
-  const completed = rows.filter((row) => row.completedAt !== null).length
-  const retries = items.flatMap((item) =>
-    item.status === 'pending' && item.retryAt !== null ? [item.retryAt] : []
-  )
-  return {
-    botId: material.botId,
-    revision: material.revision,
-    total: items.length,
-    completed,
-    pending: items.length - completed,
-    retrying: retries.length,
-    nextRetryAt: retries.length ? Math.min(...retries) : null,
-    items
-  }
 }

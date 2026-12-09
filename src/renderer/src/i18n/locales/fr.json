@@ -26789,6 +26789,8 @@
       "matchCount": "{{done}} / {{total}} articles examinés",
       "matchRetry": "Reprise automatique prévue pour {{count}} articles.",
       "matchDetails": "Voir le suivi par article",
+      "matchCurrent": "Examen de {{name}}",
+      "matchWorking": "En cours",
       "b93759fee1cd": "Informations sur l’article",
       "265192067025": "Chargement de l’article…",
       "d8a4d23eedbd": "Réessayer",

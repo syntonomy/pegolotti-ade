@@ -23,6 +23,7 @@ export type PegolottiStoreReviewSearchCoverage = {
 export type PegolottiStoreReviewArticleRead = {
   revision: string
   searches: PegolottiStoreReviewSearchCoverage[]
+  publicationError?: string | null
 }
 
 export type PegolottiStoreReviewConclusion = {
@@ -42,6 +43,7 @@ export type PegolottiStoreReviewProgress = {
   pending: number
   retrying: number
   nextRetryAt: number | null
+  activeArticleId: string | null
   items: {
     articleId: string
     name: string

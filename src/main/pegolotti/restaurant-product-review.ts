@@ -13,9 +13,9 @@ import {
   initializeRestaurantProductReviewWork,
   interruptProductReviewArticle,
   readProductReviewDelivery,
-  readProductReviewProgress,
   recordProductReviewArticleRead,
   recordProductReviewSupplierSearch,
+  recordProductReviewPublication,
   synchronizeProductReviewArticles,
   type ProductReviewDelivery,
   type ProductReviewMaterial
@@ -28,6 +28,7 @@ import {
   orderCatalogueReferenceMaterial
 } from './supplier-order-catalogue-material-evidence'
 import { supplierOrderLineSchema } from './supplier-orders'
+import { readProductReviewProgress } from './restaurant-product-review-progress'
 
 function catalogueReviewEvidence(db: Database, supplierId: string): string {
   const hash = createHash('sha256')
@@ -134,7 +135,7 @@ function readRestaurantProductReview(
   if (!catalogues.length || (!orders.length && !invoices.length)) {
     return null
   }
-  const scope = JSON.stringify([3, botId, [...suppliers].sort()])
+  const scope = JSON.stringify([4, botId, [...suppliers].sort()])
   const evidence = catalogues.map(({ supplierId, scanId, batches, status }) => [
     supplierId,
     status,
@@ -151,29 +152,6 @@ function readRestaurantProductReview(
     .update(JSON.stringify([orders, invoices, complete]))
     .digest('hex')
   return { botId, scope, revision: materialRevision, materialRevision, proofRevision }
-}
-
-function writeRestaurantProductReview(
-  db: Database,
-  { scope, revision, materialRevision, proofRevision }: ProductReviewMaterial,
-  receipt?: BotRunSend
-): void {
-  db.prepare(`
-    INSERT INTO restaurantProductReviewDelivery
-      (scope, revision, sessionId, clientMessageId, fingerprint, materialRevision, proofRevision)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(scope) DO UPDATE SET revision = excluded.revision, sessionId = excluded.sessionId,
-      clientMessageId = excluded.clientMessageId, fingerprint = excluded.fingerprint,
-      materialRevision = excluded.materialRevision, proofRevision = excluded.proofRevision
-  `).run(
-    scope,
-    revision,
-    receipt?.sessionId ?? null,
-    receipt?.clientMessageId ?? null,
-    receipt?.fingerprint ?? null,
-    materialRevision,
-    proofRevision
-  )
 }
 
 export class RestaurantProductReview {
@@ -251,16 +229,19 @@ export class RestaurantProductReview {
     }
   }
 
+  recordPublicationResult(
+    botId: string,
+    suppliers: readonly PegolottiLiveSupplierId[],
+    articleId: string,
+    error: string | null
+  ): void {
+    this.withMaterial(botId, suppliers, (db, material) =>
+      recordProductReviewPublication(db, material, articleId, error)
+    )
+  }
+
   acknowledge(delivery: ProductReviewDelivery): boolean {
-    return this.withDatabase((db) => {
-      if (!acknowledgeProductReviewArticle(db, delivery)) {
-        return false
-      }
-      if (readProductReviewProgress(db, delivery).pending === 0) {
-        writeRestaurantProductReview(db, delivery)
-      }
-      return true
-    })
+    return this.withDatabase((db) => acknowledgeProductReviewArticle(db, delivery))
   }
 
   dispatched(delivery: ProductReviewDelivery, receipt: BotRunSend): void {

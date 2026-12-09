@@ -1,4 +1,5 @@
 import type Database from '../sqlite/sync-database'
+import { ReviewedRestaurantMatchStale } from './restaurant-product-match-evidence'
 import {
   applyReviewedRestaurantMatch,
   ReviewedRestaurantMatchPending,
@@ -15,7 +16,9 @@ export function applyReviewedRestaurantMatches(
     .prepare('SELECT productId, revision FROM restaurantProductProposalSets WHERE uid = ?')
     .get(uid)
   if (!current || current.revision !== revision) {
-    throw new Error('La proposition a changé : reprends la revue de cet article.')
+    throw new ReviewedRestaurantMatchStale(
+      'La proposition a changé : reprends la revue de cet article.'
+    )
   }
   const applied: ReturnType<typeof applyReviewedRestaurantMatch>[] = []
   const pending: { supplierId: string; supplierProductId: string; reason: string }[] = []

@@ -72,7 +72,8 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'progress',
     'completeArticle',
     'recordArticleRead',
-    'recordSupplierSearch'
+    'recordSupplierSearch',
+    'recordPublicationResult'
   ],
   productProposals: [
     'record',
