@@ -7,6 +7,7 @@ import {
 import type { PegolottiConnectorRejection } from '../../shared/pegolotti-maintenance-validation'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
+import type { ConnectorRepair } from './connector-repair-task'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 
 type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
@@ -169,7 +170,7 @@ export async function inspectConnectorCandidateManifest(
   if (!active || active.dispatchId !== request.repair.replacesDispatchId) {
     return 'replacement-stale'
   }
-  return preservesConnectorRepairContract(active.manifest, result)
+  return preservesConnectorRepairContract(active.manifest, result, request.repair.operation)
     ? result
     : 'repair-contract-changed'
 }
@@ -218,13 +219,15 @@ function repairContract(manifest: PegolottiConnectorManifest) {
 
 export function preservesConnectorRepairContract(
   before: ConnectorDeliveryManifest,
-  after: ConnectorDeliveryManifest
+  after: ConnectorDeliveryManifest,
+  operation?: ConnectorRepair['operation']
 ) {
   if (before.version === 4 || after.version === 4) {
     return false
   }
   return (
-    isDeepStrictEqual(repairContract(before), repairContract(after)) &&
+    (isDeepStrictEqual(repairContract(before), repairContract(after)) ||
+      preservesCataloguePromotionAddition(before, after, operation)) &&
     (before.version !== 1 ||
       !before.prestashopCatalogue ||
       (after.version === 1 && !!after.prestashopCatalogue)) &&
@@ -238,5 +241,43 @@ export function preservesConnectorRepairContract(
         after.routes.invoicePdf,
         after.routes.orders
       ].some((path) => path !== undefined && /(?:^|\/)(?:cart|basket|panier)(?:\/|$)/i.test(path)))
+  )
+}
+
+function cataloguePromotionReadContract(
+  manifest: Extract<PegolottiConnectorManifest, { version: 1 }>
+) {
+  return {
+    routes: manifest.routes,
+    prestashopCatalogue: manifest.prestashopCatalogue,
+    queryParameters: manifest.queryParameters,
+    htmlDom: manifest.htmlDom,
+    htmlJson: manifest.htmlJson,
+    renderedNetwork: manifest.renderedNetwork,
+    dispatchOffer: manifest.dispatchOffer,
+    portalPreview: manifest.portalPreview,
+    orderRequirements: manifest.orderRequirements,
+    programReads: Object.fromEntries(
+      Object.entries(manifest.programs ?? {}).map(([role, program]) => [role, program.reads])
+    )
+  }
+}
+
+function preservesCataloguePromotionAddition(
+  before: PegolottiConnectorManifest,
+  after: PegolottiConnectorManifest,
+  operation: ConnectorRepair['operation'] | undefined
+): boolean {
+  return (
+    (operation === 'catalogue' || operation === 'promotions') &&
+    before.version === 1 &&
+    after.version === 1 &&
+    before.promotions?.mode !== 'catalogue' &&
+    after.promotions?.mode === 'catalogue' &&
+    isDeepStrictEqual(
+      repairContract(before),
+      repairContract({ ...after, promotions: before.promotions })
+    ) &&
+    isDeepStrictEqual(cataloguePromotionReadContract(before), cataloguePromotionReadContract(after))
   )
 }
