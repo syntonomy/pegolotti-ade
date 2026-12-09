@@ -23,13 +23,22 @@ export function initializeSupplierOrderCatalogueCaseRetries(db: Database): void 
       incompleteAt TEXT
     );
   `)
+  const columns = db.prepare('PRAGMA table_info(supplierOrderCatalogueCaseRetries)').all()
+  for (const [name, definition] of [
+    ['attempts', 'INTEGER NOT NULL DEFAULT 1'],
+    ['retryAt', 'INTEGER NOT NULL DEFAULT 0'],
+    ['history', "TEXT NOT NULL DEFAULT '[]'"]
+  ]) {
+    if (!columns.some((column) => column.name === name)) {
+      db.exec(`ALTER TABLE supplierOrderCatalogueCaseRetries ADD COLUMN ${name} ${definition}`)
+    }
+  }
 }
 
 const sharedEligibility = `
-  entry.current = 1 AND result.caseId IS NULL AND parked.reason = 'turn-without-result'
-  AND retry.operationId IS NULL AND product.productId IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM restaurantProductProposalSets AS proposal
-    WHERE proposal.productId = product.productId)`
+  entry.current = 1 AND result.caseId IS NULL AND product.productId IS NOT NULL
+  AND CASE WHEN retry.operationId IS NULL THEN parked.reason ELSE retry.incompleteReason END = 'turn-without-result'
+`
 
 const retryEligibilityJoins = `
   JOIN supplierOrderCatalogueCases AS entry ON entry.supplierId = delivery.supplierId
@@ -41,24 +50,33 @@ const retryEligibilityJoins = `
     AND result.caseId = delivery.caseId AND result.evidenceRevision = delivery.evidenceRevision
   LEFT JOIN supplierOrderCatalogueCaseRetries AS retry ON retry.previousOperationId = delivery.operationId`
 
+export type SupplierOrderCatalogueRetryRef = SupplierOrderCatalogueCaseRef & { notBefore?: number }
+
 export function readSupplierOrderCatalogueRetryRefs(
   db: Database,
   suppliers: readonly PegolottiLiveSupplierId[],
   { botId, workspaceId, sessionId }: SupplierOrderCatalogueReviewSession,
   after: string | null,
   limit: number
-): SupplierOrderCatalogueCaseRef[] {
+): SupplierOrderCatalogueRetryRef[] {
   return db
-    .prepare(`SELECT delivery.supplierId, delivery.caseId, delivery.evidenceRevision
+    .prepare(`SELECT delivery.supplierId, delivery.caseId, delivery.evidenceRevision, coalesce(retry.retryAt, 0) AS retryAt
     FROM supplierOrderCatalogueCaseDeliveries AS delivery ${retryEligibilityJoins}
     WHERE ${sharedEligibility} AND delivery.botId = ? AND delivery.workspaceId = ? AND delivery.sessionId = ?
       AND delivery.caseId > ? AND delivery.supplierId IN (${suppliers.map(() => '?').join(', ')})
     ORDER BY delivery.caseId LIMIT ?`)
     .all(botId, workspaceId, sessionId, after ?? '', ...suppliers, limit)
-    .flatMap(({ supplierId, caseId, evidenceRevision }) => {
+    .flatMap(({ supplierId, caseId, evidenceRevision, retryAt }) => {
       const supplier = suppliers.find((id) => id === supplierId)
       return supplier && typeof caseId === 'string' && typeof evidenceRevision === 'string'
-        ? [{ supplierId: supplier, caseId, evidenceRevision }]
+        ? [
+            {
+              supplierId: supplier,
+              caseId,
+              evidenceRevision,
+              ...(Number(retryAt) > 0 && { notBefore: Number(retryAt) })
+            }
+          ]
         : []
     })
 }
@@ -72,28 +90,48 @@ export function reserveSupplierOrderCatalogueRetry(
     return
   }
   const { ref, operationId, botId, workspaceId, sessionId, fingerprint } = original
+  const rootOperationId = original.retryOf ?? operationId
   const now = Date.now()
   db.prepare(`INSERT INTO supplierOrderCatalogueCaseRetries (previousOperationId, operationId,
       previousTurnItemId, previousTurnId, previousFence, previousCompletedAt, reservedAt)
     SELECT delivery.operationId, ?, ?, ?, ?, ?, ?
     FROM supplierOrderCatalogueCaseDeliveries AS delivery ${retryEligibilityJoins}
-    WHERE ${sharedEligibility} AND delivery.operationId = ? AND delivery.supplierId = ?
+    WHERE ${sharedEligibility} AND delivery.operationId = ? AND coalesce(retry.operationId, delivery.operationId) = ?
+      AND coalesce(retry.retryAt, 0) <= ? AND delivery.supplierId = ?
       AND delivery.caseId = ? AND delivery.evidenceRevision = ? AND delivery.botId = ?
       AND delivery.workspaceId = ? AND delivery.sessionId = ? AND delivery.fingerprint = ?
-    ON CONFLICT(previousOperationId) DO NOTHING`).run(
+    ON CONFLICT(previousOperationId) DO UPDATE SET
+      history = json_insert(supplierOrderCatalogueCaseRetries.history, '$[#]', json_object(
+        'operationId', supplierOrderCatalogueCaseRetries.operationId,
+        'previousTurnItemId', supplierOrderCatalogueCaseRetries.previousTurnItemId,
+        'previousTurnId', supplierOrderCatalogueCaseRetries.previousTurnId,
+        'previousFence', supplierOrderCatalogueCaseRetries.previousFence,
+        'previousCompletedAt', supplierOrderCatalogueCaseRetries.previousCompletedAt,
+        'reservedAt', supplierOrderCatalogueCaseRetries.reservedAt,
+        'incompleteReason', supplierOrderCatalogueCaseRetries.incompleteReason,
+        'incompleteAt', supplierOrderCatalogueCaseRetries.incompleteAt)),
+      operationId = excluded.operationId, previousTurnItemId = excluded.previousTurnItemId,
+      previousTurnId = excluded.previousTurnId, previousFence = excluded.previousFence,
+      previousCompletedAt = excluded.previousCompletedAt, reservedAt = excluded.reservedAt,
+      attempts = supplierOrderCatalogueCaseRetries.attempts + 1, retryAt = 0,
+      incompleteReason = NULL, incompleteAt = NULL
+    WHERE supplierOrderCatalogueCaseRetries.operationId = ?`).run(
     mintAgentSessionOperationId(now),
     proof.turnItemId,
     proof.turnId,
     proof.fence,
     proof.completedAt,
     new Date(now).toISOString(),
+    rootOperationId,
     operationId,
+    now,
     ref.supplierId,
     ref.caseId,
     ref.evidenceRevision,
     botId,
     workspaceId,
     sessionId,
-    fingerprint
+    fingerprint,
+    operationId
   )
 }

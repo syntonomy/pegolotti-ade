@@ -3,147 +3,277 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import Database from '../sqlite/sync-database'
-import type { SupplierOrder } from './supplier-adapter'
 import { SupplierStorage } from './supplier-storage'
 
-it('migrates an acknowledged review without dispatch and follows a new format once', () => {
-  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-material-'))
-  const suppliers = [
+const suppliers = [
+  { id: 'halal-food-service', name: 'Halal Food Service', description: '', orderSource: 'portal' },
+  { id: 'metro', name: 'METRO', description: '' }
+] as const
+const scope = ['halal-food-service', 'metro'] as const
+const completeSearch = {
+  query: 'lentilles',
+  offset: 0,
+  limit: 20,
+  returned: 1,
+  total: 1,
+  status: 'complete'
+} as const
+
+function prepare(root: string) {
+  const storage = new SupplierStorage(root, suppliers)
+  const revision = storage.beginRun('halal-food-service', 'original', 'manual')!
+  storage.completeRun(
+    'halal-food-service',
+    'original',
+    revision,
     {
-      id: 'halal-food-service',
-      name: 'Halal Food Service',
-      description: '',
-      orderSource: 'portal'
-    },
-    { id: 'metro', name: 'METRO', description: '' }
-  ] as const
-  const supplierScope = ['halal-food-service', 'metro'] as const
-  const botId = 'products'
-  try {
-    const storage = new SupplierStorage(root, suppliers)
-    const order: SupplierOrder = {
-      id: 'order-101',
-      reference: 'COMPTE-101',
-      orderedOn: '2026-11-15',
-      status: null,
-      totalCents: 250,
-      currency: 'EUR',
-      detailsStatus: 'available',
-      source: 'portal',
-      lines: [
+      prices: [],
+      invoices: [],
+      orders: [
         {
-          name: 'Lentilles 1 kg',
-          reference: 'L-10',
-          quantity: 1,
-          unitPriceCents: 250,
-          totalCents: 250,
-          taxBasis: 'HT'
+          id: 'order-101',
+          reference: 'COMPTE-101',
+          orderedOn: '2026-11-15',
+          status: null,
+          totalCents: 500,
+          currency: 'EUR',
+          detailsStatus: 'available',
+          source: 'portal',
+          lines: [
+            {
+              name: 'Lentilles 1 kg',
+              reference: 'L-10',
+              quantity: 1,
+              unitPriceCents: 250,
+              totalCents: 250,
+              taxBasis: 'HT'
+            },
+            {
+              name: 'Pois chiches 1 kg',
+              reference: 'P-20',
+              quantity: 1,
+              unitPriceCents: 250,
+              totalCents: 250,
+              taxBasis: 'HT'
+            }
+          ]
         }
       ]
-    }
-    const record = (runId: string, order: SupplierOrder) => {
-      const revision = storage.beginRun('halal-food-service', runId, 'manual')!
-      storage.completeRun(
-        'halal-food-service',
-        runId,
-        revision,
-        { prices: [], invoices: [], orders: [order] },
-        '2026-11-23T11:00:00.000Z'
-      )
-    }
-    const catalogue = (packaging: string, amountCents: number) => {
-      const { scanId } = storage.catalogueProducts.begin('metro')
-      storage.catalogueProducts.commitPage('metro', scanId, {
-        nextCursor: null,
-        products: [
-          { id: 'metro-l10', name: 'Lentilles', reference: 'M-10', packaging, amountCents }
-        ]
-      })
-    }
-    record('original', order)
-    catalogue('1 kg', 300)
+    },
+    '2026-11-23T11:00:00.000Z'
+  )
+  const { scanId } = storage.catalogueProducts.begin('metro')
+  storage.catalogueProducts.commitPage('metro', scanId, {
+    nextCursor: null,
+    products: [
+      { id: 'metro-l10', name: 'Lentilles', reference: 'M-10', packaging: '1 kg', amountCents: 300 }
+    ]
+  })
+  return storage.restaurantStore.productReview
+}
+
+it('requires a receipt for each article after real successful reads, including previously acknowledged reviews', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-coverage-'))
+  try {
+    const review = prepare(root)
     const db = new Database(join(root, 'suppliers.sqlite3'))
     try {
       db.prepare('INSERT INTO restaurantProductReviewDelivery (scope, revision) VALUES (?, ?)').run(
-        JSON.stringify([2, botId, supplierScope]),
-        'legacy-review-hash'
+        JSON.stringify([2, 'products', scope]),
+        'legacy-acknowledged-review'
       )
     } finally {
       db.close()
     }
-    const review = storage.restaurantStore.productReview
-    expect(review.delivery(botId, supplierScope)).toBeNull()
-    const priceUpdate = {
-      ...order,
-      orderedOn: '2026-11-16',
-      totalCents: 290,
-      lines: [
-        { ...order.lines[0]!, unitPriceCents: 290, totalCents: 290, taxBasis: 'TTC' as const }
-      ]
+    const delivery = review.delivery('products', scope)!
+    expect(review.progress('products', scope)).toMatchObject({ total: 2, completed: 0, pending: 2 })
+    expect(review.acknowledge(delivery)).toBe(false)
+    const conclusion = {
+      articleId: delivery.article.id,
+      revision: delivery.revision,
+      outcome: 'no-match' as const,
+      summary: 'Catalogue et références consultés ; aucune référence équivalente attestée.',
+      examinedSuppliers: [...scope]
     }
-    record('price-only', priceUpdate)
-    catalogue('1 kg', 305)
-    expect(review.delivery(botId, supplierScope)).toBeNull()
-
-    catalogue('2 x 1 kg', 310)
-    const pending = review.delivery(botId, supplierScope)!
-    expect(pending.materialRevision).not.toBe(pending.proofRevision)
-    const nativeReceipt = { sessionId: 'native', clientMessageId: 'message', fingerprint: 'prompt' }
-    review.dispatched(pending, nativeReceipt)
-    catalogue('2 x 1 kg', 319)
-    const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
-    expect(reopened.delivery(botId, supplierScope)).toEqual({
-      ...pending,
-      receipt: nativeReceipt
+    expect(() => review.completeArticle('products', scope, conclusion)).toThrow(
+      'La lecture de cet article'
+    )
+    review.recordArticleRead('products', scope, delivery.article.id)
+    review.recordSupplierSearch('products', scope, {
+      ...completeSearch,
+      supplierId: 'halal-food-service'
     })
-    reopened.acknowledge(pending)
-    expect(reopened.delivery(botId, supplierScope)).toBeNull()
+    expect(() => review.completeArticle('products', scope, conclusion)).toThrow(
+      'une recherche réussie chez chaque fournisseur'
+    )
+    review.recordSupplierSearch('products', scope, { ...completeSearch, supplierId: 'metro' })
+    review.completeArticle('products', scope, conclusion)
+    expect(review.acknowledge(delivery)).toBe(true)
+    const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(reopened.progress('products', scope)).toMatchObject({
+      total: 2,
+      completed: 1,
+      pending: 1
+    })
+    const next = reopened.delivery('products', scope.toReversed())!
+    expect(next.article.id).not.toBe(delivery.article.id)
+    reopened.recordArticleRead('products', scope, next.article.id)
+    reopened.recordSupplierSearch('products', scope, {
+      ...completeSearch,
+      supplierId: 'halal-food-service'
+    })
+    reopened.recordSupplierSearch('products', scope, { ...completeSearch, supplierId: 'metro' })
+    reopened.completeArticle('products', scope, {
+      ...conclusion,
+      articleId: next.article.id,
+      outcome: 'needs-review',
+      summary: 'Conditionnement absent : comparaison conservée sans lien appliqué.'
+    })
+    expect(reopened.acknowledge(next)).toBe(true)
+    expect(reopened.progress('products', scope)).toMatchObject({
+      total: 2,
+      completed: 2,
+      pending: 0
+    })
+    expect(reopened.delivery('products', scope)).toBeNull()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
-    const store = storage.restaurantStore
-    const article = store.listProducts()[0]!
-    const published = store.productProposals.record({
-      uid: 'proposal-other-pack',
-      botId,
-      productId: article.id,
-      newItem: true,
-      candidates: [
+it('resumes unread catalogue pages and refuses failed searches before an explicit coverage receipt', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-search-pages-'))
+  try {
+    const review = prepare(root)
+    const delivery = review.delivery('products', scope)!
+    review.recordArticleRead('products', scope, delivery.article.id)
+    review.recordSupplierSearch('products', scope, {
+      ...completeSearch,
+      supplierId: 'halal-food-service',
+      limit: 1,
+      total: 2
+    })
+    review.recordSupplierSearch('products', scope, { ...completeSearch, supplierId: 'metro' })
+    const conclusion = {
+      articleId: delivery.article.id,
+      revision: delivery.revision,
+      outcome: 'no-match' as const,
+      summary: 'Aucune référence correspondante dans les résultats lus.',
+      examinedSuppliers: [...scope]
+    }
+    expect(() => review.completeArticle('products', scope, conclusion)).toThrow()
+    const resumed = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(resumed.recordArticleRead('products', scope, delivery.article.id)).toMatchObject({
+      searches: expect.arrayContaining([
+        expect.objectContaining({
+          supplierId: 'halal-food-service',
+          total: 2,
+          inspected: 1,
+          nextOffset: 1
+        })
+      ])
+    })
+    resumed.recordSupplierSearch('products', scope, {
+      ...completeSearch,
+      supplierId: 'halal-food-service',
+      offset: 1,
+      limit: 1,
+      total: 2
+    })
+    resumed.recordSupplierSearch('products', scope, {
+      ...completeSearch,
+      supplierId: 'metro',
+      status: 'failed',
+      returned: 0
+    })
+    expect(() =>
+      resumed.completeArticle('products', scope, {
+        ...conclusion,
+        outcome: 'needs-review',
+        incompleteReason: 'Le catalogue ne répond pas.'
+      })
+    ).toThrow()
+    resumed.recordSupplierSearch('products', scope, { ...completeSearch, supplierId: 'metro' })
+    resumed.completeArticle('products', scope, conclusion)
+    expect(resumed.acknowledge(delivery)).toBe(true)
+    const next = resumed.delivery('products', scope)!
+    resumed.recordArticleRead('products', scope, next.article.id)
+    resumed.recordSupplierSearch('products', scope, {
+      ...completeSearch,
+      supplierId: 'halal-food-service'
+    })
+    resumed.recordSupplierSearch('products', scope, {
+      ...completeSearch,
+      supplierId: 'metro',
+      status: 'partial'
+    })
+    const partial = { ...conclusion, articleId: next.article.id, outcome: 'needs-review' as const }
+    expect(() => resumed.completeArticle('products', scope, partial)).toThrow()
+    resumed.completeArticle('products', scope, {
+      ...partial,
+      incompleteReason: 'Le catalogue fournisseur est partiel.'
+    })
+    expect(resumed.acknowledge(next)).toBe(true)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('persists incomplete work and retry errors across restarts without falsely completing its article', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-retry-'))
+  try {
+    const review = prepare(root)
+    const delivery = review.delivery('products', scope)!
+    review.dispatched(delivery, {
+      sessionId: 'native',
+      clientMessageId: 'message',
+      fingerprint: 'prompt'
+    })
+    review.interrupted(delivery, 'La lecture du catalogue a échoué.')
+    const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(reopened.progress('products', scope)).toMatchObject({
+      completed: 0,
+      pending: 2,
+      retrying: 1,
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          articleId: delivery.article.id,
+          status: 'pending',
+          attempts: 1,
+          lastError: 'La lecture du catalogue a échoué.'
+        })
+      ])
+    })
+    expect(reopened.acknowledge(delivery)).toBe(false)
+    const next = reopened.delivery('products', scope)!
+    expect(next.article.id).not.toBe(delivery.article.id)
+    const { scanId } = new SupplierStorage(root, suppliers).catalogueProducts.begin('metro')
+    const updated = new SupplierStorage(root, suppliers)
+    updated.catalogueProducts.commitPage('metro', scanId, {
+      nextCursor: null,
+      products: [
         {
-          supplierId: 'metro',
-          supplierProductId: 'metro-l10',
-          kind: 'autre_conditionnement',
-          evidence: 'Lentilles proposées en deux sachets de 1 kg.'
+          id: 'metro-l10',
+          name: 'Lentilles',
+          reference: 'M-10',
+          packaging: '2 x 1 kg',
+          amountCents: 600
         }
       ]
     })
-    const input = {
-      productId: article.id,
-      supplierId: 'metro',
-      supplierProductId: 'metro-l10',
-      kind: 'exact',
-      relationship: 'autre_conditionnement',
-      quantityPerPack: 2,
-      expectedPackQuantity: 2,
-      proposal: {
-        profileId: 'restaurant',
-        uid: 'proposal-other-pack',
-        revision: published.revision
-      }
-    } as const
-    expect(() => store.linkOffer({ ...input, expectedPackQuantity: 1 })).toThrow(
-      'Le colisage a changé'
-    )
-    const confirmed = store.linkOffer(input)
-    expect(confirmed.offers).toContainEqual(
-      expect.objectContaining({
-        kind: 'exact',
-        relationship: 'autre_conditionnement',
-        quantityPerPack: 2
+    expect(() =>
+      updated.restaurantStore.productReview.completeArticle('products', scope, {
+        articleId: next.article.id,
+        revision: next.revision,
+        outcome: 'reviewed',
+        summary: 'Ancienne preuve',
+        examinedSuppliers: [...scope]
       })
-    )
-    expect(store.linkOffer(input).offers).toEqual(confirmed.offers)
-    expect(store.productProposals.review('proposal-other-pack')?.candidates[0]).toMatchObject({
-      decision: 'accepted',
-      confirmedRelationship: 'autre_conditionnement'
+    ).toThrow('Relis la révision courante')
+    expect(updated.restaurantStore.productReview.progress('products', scope)).toMatchObject({
+      completed: 0,
+      pending: 2,
+      retrying: 0
     })
   } finally {
     rmSync(root, { recursive: true, force: true })

@@ -37,7 +37,10 @@ import { requirePegolottiMainWindow as assertMainWindow } from './pegolotti-main
 import { registerPegolottiPurchasingAccessIpc } from './pegolotti-purchasing-access-ipc'
 import { registerPegolottiChatDraftIpc } from './pegolotti-chat-draft-ipc'
 import { registerPegolottiPriceAssistantIpc } from './pegolotti-price-assistant-ipc'
-import { pegolottiProductReviewForAgent } from './pegolotti-restaurant-proposal-actions'
+import {
+  pegolottiArticleReviewForAgent,
+  pegolottiProductReviewForAgent
+} from './pegolotti-restaurant-proposal-actions'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   consultSupplierPortal,
@@ -131,9 +134,9 @@ export function registerPegolottiAgentTools(): void {
       await preparePegolottiServiceForProfile(currentAgent().profileId)
       currentAgent()
       const getService = () => getPegolottiServiceForProfile(currentAgent().profileId)
-      const canRead = (id: PegolottiLiveSupplierId, readService = getService) =>
+      const canRead = (id: PegolottiLiveSupplierId) =>
         hasPegolottiSupplierReadAccess(currentAgent().bot, id) &&
-        readService().liveSupplierIds().includes(id)
+        getService().liveSupplierIds().includes(id)
       if (isPegolottiCommercialAgentTool(scope.tools)) {
         await servePegolottiCommercialAgentTools({
           req,
@@ -230,6 +233,23 @@ export function registerPegolottiAgentTools(): void {
             const { bot } = currentAgent()
             return bot.agent === 'codex' && isPegolottiAssistantPermissionMode(bot.permissionMode)
           },
+          articleReview:
+            scope.tools === 'products'
+              ? pegolottiArticleReviewForAgent({
+                  botId,
+                  getService,
+                  canRead,
+                  assertCanConclude: () => {
+                    const { bot } = currentAgent()
+                    if (
+                      bot.agent !== 'codex' ||
+                      !isPegolottiAssistantPermissionMode(bot.permissionMode)
+                    ) {
+                      throw new Error('Le profil ou les droits de cet agent ont changé.')
+                    }
+                  }
+                })
+              : undefined,
           requireExtensionAccess: requirePegolottiCommercialAccess,
           startPromotionRun: startPegolottiPromotionRunForAgent(scope.profileId, canRead),
           productReview:

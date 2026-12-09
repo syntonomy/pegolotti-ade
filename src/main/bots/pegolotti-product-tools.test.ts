@@ -25,6 +25,7 @@ it('keeps linked catalogue snapshots and candidate searches inside the granted s
   } as const
   const details: PegolottiStoreProductDetails = {
     product,
+    purchasedFrom: ['bullays', 'halal-food-service'],
     history: [],
     offers: [approved, denied].map((offer) => ({
       id: `liaison-${offer.id}`,
@@ -80,11 +81,9 @@ it('keeps linked catalogue snapshots and candidate searches inside the granted s
     supplierInvoiceAnalysisProgress: vi.fn()
   }
   const permissions = new Set<PegolottiLiveSupplierId>(['bullays'])
-  const server = createPegolottiSupplierMcp(
-    'products',
-    () => readers,
-    (supplier) => permissions.has(supplier)
-  )
+  const canRead = (supplier: PegolottiLiveSupplierId, readPermissions = () => permissions) =>
+    readPermissions().has(supplier)
+  const server = createPegolottiSupplierMcp('products', () => readers, canRead)
   const client = new Client({ name: 'product-review-test', version: '1' })
   const [clientLink, serverLink] = InMemoryTransport.createLinkedPair()
   await server.connect(serverLink)
@@ -100,6 +99,7 @@ it('keeps linked catalogue snapshots and candidate searches inside the granted s
     const general = await call('consulter_article_magasin', { article })
     expect(general.isError).toBeUndefined()
     expect(JSON.stringify(general)).not.toContain('farine-bullays')
+    expect(JSON.stringify(general)).not.toContain('halal-food-service')
     const authorized = await call('consulter_article_magasin', { article, fournisseur: 'bullays' })
     expect(JSON.stringify(authorized)).toContain('farine-bullays')
     expect(JSON.stringify(authorized)).not.toContain('ref-hfs-secret')

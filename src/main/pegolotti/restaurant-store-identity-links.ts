@@ -53,7 +53,7 @@ export function linkVerifiedCatalogueReferences(
       SELECT 1 FROM restaurantProductProposalCandidates AS candidate
       JOIN restaurantProductProposalSets AS proposal ON proposal.uid = candidate.uid
       WHERE candidate.supplierId = ? AND candidate.supplierProductId = ?
-        AND proposal.productId = ? AND (candidate.revision = proposal.revision
+        AND COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) = ? AND (candidate.revision = proposal.revision
           OR candidate.disposition IS NOT NULL OR candidate.withdrawnAt IS NOT NULL)
     )
   `)

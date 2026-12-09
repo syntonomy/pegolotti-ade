@@ -147,9 +147,6 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
               items: runtime.botItems.store(),
               service,
               canRead: (id) => !call.signal.aborted && canRead(id),
-              protectExistingProposal:
-                chosen.destination.retryOf !== undefined ||
-                chosen.evidence.previousWorkRevision !== null,
               beforeProposalWrite: async () => {
                 if (!(await mayWrite(ref.supplierId))) {
                   throw new Error('Le tour ou ses autorisations ont changé.')
@@ -222,7 +219,7 @@ export async function runPegolottiProductOrderCase(
   bot: Bot,
   suppliers: readonly PegolottiLiveSupplierId[],
   retryAfter: string | null = null
-): Promise<{ handled: boolean; more: boolean; retryAfter: string | null }> {
+): Promise<{ handled: boolean; more: boolean; retryAfter: string | null; retryAt?: number }> {
   const publish = async () => {
     if (isCurrent(runtime, profileId)) {
       const current = runtime.bots.list().find(({ id }) => id === bot.id)
@@ -259,7 +256,8 @@ export async function runPegolottiProductOrderCase(
     return {
       handled: reserved.more || Boolean(retry?.nextCursor),
       more: reserved.more || Boolean(retry?.nextCursor),
-      retryAfter: retry?.nextCursor ?? null
+      retryAfter: retry?.nextCursor ?? null,
+      ...(retry?.retryAt && { retryAt: retry.retryAt })
     }
   }
   const review = createReview(runtime, profileId, service, host, delivery)

@@ -1,0 +1,88 @@
+import { ChevronRight, Loader2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import type { PegolottiStoreReviewProgress } from '../../../../shared/pegolotti-store-review'
+import { subscribeToProductReviewActivity } from './world/product-review-activity-feed'
+
+export function PegolottiStoreMatchingProgress({
+  profileId,
+  onChanged
+}: {
+  profileId: string
+  onChanged: () => void
+}) {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  const [progress, setProgress] = useState<PegolottiStoreReviewProgress | null>(null)
+  const previous = useRef<string | null>(null)
+  useEffect(
+    () =>
+      subscribeToProductReviewActivity(profileId, (feed) => {
+        const next = feed?.generalReview ?? null
+        setProgress(next)
+        const revision = next && JSON.stringify([next.revision, next.completed])
+        if (previous.current !== revision) {
+          previous.current = revision
+          onChanged()
+        }
+      }),
+    [profileId, onChanged]
+  )
+  if (!progress?.total) {
+    return null
+  }
+  const statuses = {
+    pending: t('pegolotti.products.matchPending', 'Pending'),
+    reviewed: t('pegolotti.products.matchReviewed', 'Reviewed'),
+    'no-match': t('pegolotti.products.matchNone', 'No match found'),
+    'needs-review': t('pegolotti.products.matchUncertain', 'Evidence to clarify')
+  }
+  return (
+    <section className="space-y-2 rounded-lg border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">
+          {t('pegolotti.products.matchAutomatic', 'Automatic product matching')}
+        </h3>
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          {progress.pending > 0 && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
+          {t('pegolotti.products.matchCount', '{{done}} / {{total}} items reviewed', {
+            done: progress.completed,
+            total: progress.total
+          })}
+        </p>
+      </div>
+      {progress.retrying > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t('pegolotti.products.matchRetry', 'Automatic retry scheduled for {{count}} items.', {
+            count: progress.retrying
+          })}
+          {progress.nextRetryAt !== null && (
+            <> {new Date(progress.nextRetryAt).toLocaleTimeString(locale)}</>
+          )}
+        </p>
+      )}
+      <Collapsible className="group">
+        <CollapsibleTrigger variant="summary" className="justify-start">
+          <ChevronRight aria-hidden="true" className="size-4 group-data-[state=open]:rotate-90" />
+          {t('pegolotti.products.matchDetails', 'View progress by item')}
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ul className="max-h-72 divide-y overflow-y-auto scrollbar-sleek">
+            {progress.items.map((item) => (
+              <li key={item.articleId} className="space-y-1 py-2 text-sm">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <span>{item.name}</span>
+                  <span className="text-muted-foreground">{statuses[item.status]}</span>
+                </div>
+                {(item.lastError || item.summary) && (
+                  <p className="text-xs text-muted-foreground">{item.lastError || item.summary}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
+    </section>
+  )
+}

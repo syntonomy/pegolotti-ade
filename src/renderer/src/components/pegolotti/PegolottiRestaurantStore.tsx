@@ -27,6 +27,7 @@ import {
 } from './PegolottiStoreProductPanel'
 import { PegolottiStoreReferences } from './PegolottiStoreReferences'
 import { PegolottiStoreProposalReview } from './PegolottiStoreProposalReview'
+import { PegolottiStoreMatchingProgress } from './PegolottiStoreMatchingProgress'
 import { PegolottiInventoryObservation } from './PegolottiInventoryObservation'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
 import { usePegolottiStorePreparation } from './use-pegolotti-store-preparation'
@@ -122,6 +123,7 @@ export function PegolottiRestaurantStore({
   }
   const candidate =
     typeof linking === 'object' && linking && 'candidate' in linking ? linking : null
+  const refreshMatches = useCallback(() => setCatalogueRevision((value) => value + 1), [])
 
   useEffect(() => {
     if (!activeProfile) {
@@ -161,6 +163,13 @@ export function PegolottiRestaurantStore({
       </PegolottiPageHeader>
       <PegolottiPageContent className="grid min-w-0 items-start gap-4 @4xl/store:grid-cols-[minmax(0,1fr)_clamp(16rem,25cqw,21rem)]">
         <div className="min-w-0 space-y-3">
+          {activeProfile && (
+            <PegolottiStoreMatchingProgress
+              key={activeProfile}
+              profileId={activeProfile}
+              onChanged={refreshMatches}
+            />
+          )}
           {selectedFocus && !currentFocus && (
             <p role="status" className="text-sm text-muted-foreground">
               {selectedFocus.proposalUid

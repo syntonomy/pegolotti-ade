@@ -58,6 +58,10 @@ import {
   registerPegolottiPriceViewTools,
   type PegolottiPriceViewReadings
 } from './pegolotti-price-view-tools'
+import {
+  registerPegolottiProductReviewCompletionTool,
+  type PegolottiArticleReviewTools
+} from './pegolotti-product-review-completion-tool'
 
 export { PEGOLOTTI_MCP_NAME }
 export const PEGOLOTTI_MCP_ROUTE = 'pegolotti-supplier-read'
@@ -93,6 +97,7 @@ type SupplierMcpContext = {
   requireExtensionAccess?: PegolottiProductToolScope['requireExtensionAccess']
   assertAssistantViewAccess?: (input: PegolottiAssistantViewToolInput) => Promise<void>
   productReview?: PegolottiProductProposalActions
+  articleReview?: PegolottiArticleReviewTools
 }
 
 export function createPegolottiSupplierMcp(
@@ -151,11 +156,15 @@ export function createPegolottiSupplierMcp(
             profileId: context.profileId,
             allowWrites: context.allowWrites ?? (() => false),
             requireExtensionAccess: context.requireExtensionAccess,
-            productReview: context.productReview
+            productReview: context.productReview,
+            articleReview: context.articleReview
           }
         : undefined
     )
     registerPegolottiOrderCatalogueCaseTool(server, read)
+    if (context?.articleReview) {
+      registerPegolottiProductReviewCompletionTool(server, context.articleReview)
+    }
     if (saveProposal) {
       registerPegolottiProductProposals(server, saveProposal)
     }

@@ -23,7 +23,8 @@ export function readStoreComparisonCandidates(
     SELECT DISTINCT candidate.supplierId, candidate.supplierProductId
     FROM restaurantProductProposalSets AS proposal
     JOIN restaurantProductProposalCandidates AS candidate ON candidate.uid = proposal.uid
-    WHERE proposal.productId = ? AND candidate.disposition = 'rejected'
+    WHERE COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) = ?
+      AND candidate.disposition = 'rejected'
   `)
     .all(details.product.id)
   const hidden = new Set(

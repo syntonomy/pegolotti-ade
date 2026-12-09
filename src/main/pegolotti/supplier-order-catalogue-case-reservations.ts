@@ -50,9 +50,19 @@ export function parkSupplierOrderCatalogueReview(
   operationId: string,
   reason: SupplierOrderCatalogueIncompleteReview
 ): boolean {
-  const recordedAt = new Date().toISOString()
+  const now = Date.now()
+  const recordedAt = new Date(now).toISOString()
+  const currentRetry = db
+    .prepare('SELECT attempts FROM supplierOrderCatalogueCaseRetries WHERE operationId = ?')
+    .get(operationId)
+  const retryAt =
+    now +
+    Math.min(
+      900_000,
+      60_000 * 2 ** Math.min(Math.max(0, Number(currentRetry?.attempts ?? 1) - 1), 4)
+    )
   const parkedRetry = db
-    .prepare(`UPDATE supplierOrderCatalogueCaseRetries SET incompleteReason = ?, incompleteAt = ?
+    .prepare(`UPDATE supplierOrderCatalogueCaseRetries SET incompleteReason = ?, incompleteAt = ?, retryAt = ?
       WHERE operationId = ? AND incompleteReason IS NULL AND EXISTS (
         SELECT 1 FROM supplierOrderCatalogueCaseDeliveries AS delivery
         JOIN supplierOrderCatalogueCases AS entry ON entry.supplierId = delivery.supplierId
@@ -61,7 +71,7 @@ export function parkSupplierOrderCatalogueReview(
           AND NOT EXISTS (SELECT 1 FROM supplierOrderCatalogueCaseResults AS result
             WHERE result.supplierId = delivery.supplierId AND result.caseId = delivery.caseId
               AND result.evidenceRevision = delivery.evidenceRevision))`)
-    .run(reason, recordedAt, operationId)
+    .run(reason, recordedAt, retryAt, operationId)
   return (
     parkedRetry.changes > 0 ||
     db

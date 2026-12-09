@@ -20,7 +20,8 @@ import {
 export function linkRestaurantStoreOffer(
   db: Database,
   product: PegolottiStoreProductDetails,
-  request: PegolottiStoreOfferInput
+  request: PegolottiStoreOfferInput,
+  provenance: 'manual' | 'catalogue' = 'manual'
 ): void {
   const input = { ...request, productId: product.product.id }
   const { productId, supplierId, supplierProductId, kind, quantityPerPack } = input
@@ -79,12 +80,13 @@ export function linkRestaurantStoreOffer(
   if (
     sameOffer?.kind === kind &&
     storeLinkRelationship(sameOffer) === relationship &&
-    sameOffer.provenance === 'manual' &&
+    (sameOffer.provenance === provenance ||
+      (provenance === 'catalogue' && sameOffer.provenance === 'manual')) &&
     !sameOffer.packagingChanged &&
     sameOffer.quantityPerPack === quantityPerPack &&
     (sameOffer.usageComment ?? null) === usageComment
   ) {
-    acceptRestaurantProductProposal(db, input, sameOffer.id)
+    acceptRestaurantProductProposal(db, input, sameOffer.id, provenance === 'catalogue')
     return
   }
   if (
@@ -111,8 +113,8 @@ export function linkRestaurantStoreOffer(
   db.prepare(`
     INSERT INTO restaurantProductOffers
       (id, productId, supplierId, supplierProductId, kind, relationship, quantityPerPack,
-       linkedAt, offerWhenLinked, usageComment, referenceLinkId)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       linkedAt, offerWhenLinked, usageComment, referenceLinkId, provenance)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     linkId,
     productId,
@@ -124,7 +126,8 @@ export function linkRestaurantStoreOffer(
     linkedAt,
     String(offer.document),
     usageComment,
-    product.defaultOfferLinkId ?? null
+    product.defaultOfferLinkId ?? null,
+    provenance
   )
   if (sameOffer && sameOffer.id === product.defaultOfferLinkId) {
     if (kind === 'exact') {
@@ -136,7 +139,7 @@ export function linkRestaurantStoreOffer(
   } else {
     selectSingleDefaultReferences(db, linkedAt, productId)
   }
-  acceptRestaurantProductProposal(db, input, linkId)
+  acceptRestaurantProductProposal(db, input, linkId, provenance === 'catalogue')
 }
 
 export function cleanAlternativeComment(comment: string): string | null {

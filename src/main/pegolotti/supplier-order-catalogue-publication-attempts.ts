@@ -92,15 +92,17 @@ export function haveExactPublicationRefusals(
   const { ref, botId, workspaceId, sessionId, operationId } = original
   const { turnId, turnItemId, fence, completedAt, publicationCallIds } = proof
   const calls = new Set(publicationCallIds)
-  if (calls.size !== publicationCallIds.length) {
+  const legacy = new Set(proof.legacyExistingProposalCallIds ?? [])
+  if (calls.size !== publicationCallIds.length || [...legacy].some((call) => !calls.has(call))) {
     return false
   }
   const rows = db
     .prepare(`SELECT callId,
     CASE WHEN supplierId = ? AND caseId = ? AND evidenceRevision = ? AND botId = ?
       AND workspaceId = ? AND sessionId = ? AND turnId = ? AND turnItemId = ? AND fence = ?
-      AND refusedAt IS NOT NULL AND refusedAt <= ?
-      AND json_extract(refusal, '$.kind') = 'refused-before-publication'
+      AND ((refusedAt IS NOT NULL AND refusedAt <= ?
+        AND json_extract(refusal, '$.kind') = 'refused-before-publication')
+        OR (refusedAt IS NULL AND refusal IS NULL AND callId IN (SELECT value FROM json_each(?))))
     THEN 1 ELSE 0 END AS verified
     FROM supplierOrderCataloguePublicationAttempts WHERE operationId = ?`)
     .all(
@@ -114,6 +116,7 @@ export function haveExactPublicationRefusals(
       turnItemId,
       fence,
       completedAt,
+      JSON.stringify([...legacy]),
       operationId
     )
   return (

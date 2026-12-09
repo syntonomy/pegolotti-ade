@@ -397,9 +397,9 @@ it('queues just one durable case and records an outcome only from its live turn 
     if (!articleId) {
       throw new Error('Le dossier possède un article dans Mon magasin.')
     }
-    expect(await finalStore.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)).toEqual(
-      [third.ref]
-    )
+    expect(
+      await finalStore.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)
+    ).toContainEqual(third.ref)
     await finalStore.restaurantStore.productProposals.record({
       uid: 'existing-proposal',
       botId: bot.id,
@@ -415,15 +415,15 @@ it('queues just one durable case and records an outcome only from its live turn 
       newItem: true,
       publicationBaseEvent: 0
     })
-    expect(await finalStore.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)).toEqual(
-      []
-    )
+    expect(
+      await finalStore.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)
+    ).toContainEqual(third.ref)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
 })
 
-it('restarts exactly once only when each publishing call has a refusal attested by that turn', async () => {
+it('resumes attested prepublication failures after backoff while leaving ambiguous publications unchanged', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pegolotti-publication-refusals-'))
   try {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -557,10 +557,77 @@ it('restarts exactly once only when each publishing call has a refusal attested 
     await expect(reopened.deliver(retry.ref)).resolves.toMatchObject({ kind: 'turn' })
     finishCurrentTurn([], completedAt)
     await expect(reopened.settle(retry.ref)).resolves.toEqual({ kind: 'incomplete' })
-    await expect(reopened.reserveRetry(['metro'], destination, null)).resolves.toEqual({
+    await expect(reopened.reserveRetry(['metro'], destination, null)).resolves.toMatchObject({
       delivery: null,
       nextCursor: null
     })
+
+    await writeOrderFixtures(root, store, ['E'])
+    const legacy = await start('case-turn-6', 'legacy-existing-proposal')
+    const articleId = (await store.orderCatalogueCases.read(legacy.delivery.ref))!.articleId!
+    await store.restaurantStore.productProposals.record({
+      uid: 'existing-proposal',
+      botId: bot.id,
+      productId: articleId,
+      candidates: [
+        {
+          supplierId: 'metro',
+          supplierProductId: 'dry',
+          kind: 'alternative',
+          evidence: 'Proposition existante à conserver pendant la reprise.'
+        }
+      ],
+      newItem: true,
+      publicationBaseEvent: 0
+    })
+    finishCurrentTurn(
+      [
+        {
+          ...journalCall('legacy-existing-proposal'),
+          output: {
+            head: '',
+            byteLength: 73,
+            digest: 'eb68c808cf6ccb3c0a387067b126f998bff8ac438ff867e90ab4fb324c169bf6',
+            truncated: true
+          }
+        }
+      ],
+      completedAt
+    )
+    await expect(review.settle(legacy.delivery.ref)).resolves.toEqual({ kind: 'incomplete' })
+    const continued = (await reopened.reserveRetry(['metro'], destination, null)).delivery!
+    expect(continued.ref).toEqual(legacy.delivery.ref)
+    await expect(reopened.deliver(continued.ref)).resolves.toMatchObject({ kind: 'turn' })
+    await expect(
+      reopened.recordForCall(
+        continued.ref,
+        { ...legacy.call, turnId: 'case-turn-7' },
+        {
+          kind: 'insufficient-evidence',
+          reason: 'Les variantes restent distinctes après relecture de la proposition existante.'
+        }
+      )
+    ).resolves.toMatchObject({ status: 'recorded' })
+    finishCurrentTurn([], completedAt)
+    vi.setSystemTime(new Date('2026-11-21T10:02:00.000Z'))
+    const afterRestart = openReview(new SupplierStorage(root, suppliers))
+    const secondRetry = (await afterRestart.reserveRetry(['metro'], destination, null)).delivery!
+    expect(secondRetry.ref).toEqual(safe.delivery.ref)
+    expect(secondRetry.operationId).not.toBe(retry.operationId)
+    expect(await store.orderCatalogueCases.readDelivery(safe.delivery.ref, true)).toEqual(
+      safe.delivery
+    )
+    await expect(afterRestart.deliver(secondRetry.ref)).resolves.toMatchObject({ kind: 'turn' })
+    await expect(
+      afterRestart.recordForCall(
+        secondRetry.ref,
+        { ...safe.call, turnId: 'case-turn-8' },
+        {
+          kind: 'insufficient-evidence',
+          reason: 'Les variantes ont été relues après reprise et restent distinctes.'
+        }
+      )
+    ).resolves.toMatchObject({ status: 'recorded' })
   } finally {
     vi.useRealTimers()
     await rm(root, { recursive: true, force: true })

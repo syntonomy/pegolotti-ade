@@ -2,6 +2,24 @@ import { createHash } from 'node:crypto'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type { BotRunSend } from '../bots/bot-run-turn-watch'
+import type {
+  PegolottiStoreReviewConclusion,
+  PegolottiStoreReviewSearch
+} from '../../shared/pegolotti-store-review'
+import {
+  acknowledgeProductReviewArticle,
+  completeProductReviewArticle,
+  dispatchProductReviewArticle,
+  initializeRestaurantProductReviewWork,
+  interruptProductReviewArticle,
+  readProductReviewDelivery,
+  readProductReviewProgress,
+  recordProductReviewArticleRead,
+  recordProductReviewSupplierSearch,
+  synchronizeProductReviewArticles,
+  type ProductReviewDelivery,
+  type ProductReviewMaterial
+} from './restaurant-product-review-work'
 import type Database from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import { catalogueProductGtins } from './supplier-catalogue-gtins'
@@ -57,6 +75,7 @@ function purchaseMaterial(rows: readonly SqliteRow[]) {
 }
 
 export function initializeRestaurantProductReview(db: Database): void {
+  initializeRestaurantProductReviewWork(db)
   db.exec(`
     CREATE TABLE IF NOT EXISTS restaurantProductReviewDelivery (
       scope TEXT PRIMARY KEY,
@@ -82,21 +101,13 @@ export function initializeRestaurantProductReview(db: Database): void {
   }
 }
 
-type ProductReviewDelivery = {
-  scope: string
-  revision: string
-  materialRevision: string
-  proofRevision: string
-  receipt?: BotRunSend
-}
-
 function readRestaurantProductReview(
   db: Database,
   botId: string,
   suppliers: readonly PegolottiLiveSupplierId[],
   catalogueEvidence: (supplierId: string, scan: string) => string
-): ProductReviewDelivery | null {
-  if (suppliers.length < 2) {
+): ProductReviewMaterial | null {
+  if (!suppliers.length) {
     return null
   }
   const parameters = suppliers.map(() => '?').join(', ')
@@ -120,16 +131,10 @@ function readRestaurantProductReview(
       WHERE supplierId IN (${parameters}) AND json_array_length(result, '$.lines') > 0
       ORDER BY supplierId, invoiceId`)
     .all(...suppliers)
-  const purchaseSuppliers = [
-    ...new Set([...orders, ...invoices].map(({ supplierId }) => supplierId))
-  ]
-  if (
-    !catalogues.some(({ supplierId }) => purchaseSuppliers.some((source) => source !== supplierId))
-  ) {
+  if (!catalogues.length || (!orders.length && !invoices.length)) {
     return null
   }
-  // The original records acknowledged admission, including interrupted turns.
-  const scope = JSON.stringify([2, botId, suppliers])
+  const scope = JSON.stringify([3, botId, [...suppliers].sort()])
   const evidence = catalogues.map(({ supplierId, scanId, batches, status }) => [
     supplierId,
     status,
@@ -138,47 +143,19 @@ function readRestaurantProductReview(
   const materialRevision = createHash('sha256')
     .update(JSON.stringify([purchaseMaterial(orders), purchaseMaterial(invoices), evidence]))
     .digest('hex')
-  const sent = db
-    .prepare(
-      'SELECT revision, sessionId, clientMessageId, fingerprint, materialRevision, proofRevision FROM restaurantProductReviewDelivery WHERE scope = ?'
-    )
-    .get(scope)
-  if (typeof sent?.revision === 'string' && sent.materialRevision === null) {
-    db.prepare(`UPDATE restaurantProductReviewDelivery
-      SET materialRevision = ?, proofRevision = revision
-      WHERE scope = ? AND revision = ? AND materialRevision IS NULL`).run(
-      materialRevision,
-      scope,
-      sent.revision
-    )
-  } else if (sent?.materialRevision !== materialRevision) {
-    const complete = catalogues.map(({ supplierId }) => [
-      supplierId,
-      catalogueProof(db, String(supplierId))
-    ])
-    const proofRevision = createHash('sha256')
-      .update(JSON.stringify([orders, invoices, complete]))
-      .digest('hex')
-    return { scope, revision: materialRevision, materialRevision, proofRevision }
-  }
-  const { revision, proofRevision, sessionId, clientMessageId, fingerprint } = sent ?? {}
-  return typeof revision === 'string' &&
-    typeof sessionId === 'string' &&
-    typeof clientMessageId === 'string' &&
-    typeof fingerprint === 'string'
-    ? {
-        scope,
-        revision,
-        materialRevision,
-        proofRevision: typeof proofRevision === 'string' ? proofRevision : revision,
-        receipt: { sessionId, clientMessageId, fingerprint }
-      }
-    : null
+  const complete = catalogues.map(({ supplierId }) => [
+    supplierId,
+    catalogueProof(db, String(supplierId))
+  ])
+  const proofRevision = createHash('sha256')
+    .update(JSON.stringify([orders, invoices, complete]))
+    .digest('hex')
+  return { botId, scope, revision: materialRevision, materialRevision, proofRevision }
 }
 
 function writeRestaurantProductReview(
   db: Database,
-  { scope, revision, materialRevision, proofRevision }: ProductReviewDelivery,
+  { scope, revision, materialRevision, proofRevision }: ProductReviewMaterial,
   receipt?: BotRunSend
 ): void {
   db.prepare(`
@@ -207,9 +184,13 @@ export class RestaurantProductReview {
     private readonly withPurchases: <T>(work: (db: Database) => T) => T
   ) {}
 
-  delivery(botId: string, suppliers: readonly PegolottiLiveSupplierId[]) {
-    return this.withDatabase((db) =>
-      readRestaurantProductReview(db, botId, suppliers, (supplierId, scan) => {
+  private withMaterial<T>(
+    botId: string,
+    suppliers: readonly PegolottiLiveSupplierId[],
+    work: (db: Database, material: ProductReviewMaterial) => T
+  ): T | null {
+    return this.withPurchases((db) => {
+      const material = readRestaurantProductReview(db, botId, suppliers, (supplierId, scan) => {
         const cached = this.catalogueEvidence.get(supplierId)
         if (cached?.scan === scan) {
           return cached.digest
@@ -218,24 +199,79 @@ export class RestaurantProductReview {
         this.catalogueEvidence.set(supplierId, { scan, digest })
         return digest
       })
+      if (!material) {
+        return null
+      }
+      synchronizeProductReviewArticles(db, material, suppliers)
+      return work(db, material)
+    })
+  }
+
+  delivery(botId: string, suppliers: readonly PegolottiLiveSupplierId[]) {
+    return this.withMaterial(botId, suppliers, readProductReviewDelivery)
+  }
+
+  progress(botId: string, suppliers: readonly PegolottiLiveSupplierId[]) {
+    return this.withMaterial(botId, suppliers, readProductReviewProgress)
+  }
+
+  completeArticle(
+    botId: string,
+    suppliers: readonly PegolottiLiveSupplierId[],
+    conclusion: PegolottiStoreReviewConclusion
+  ): void {
+    const completed = this.withMaterial(botId, suppliers, (db, material) => {
+      completeProductReviewArticle(db, material, suppliers, conclusion)
+      return true
+    })
+    if (!completed) {
+      throw new Error('Les catalogues ne sont pas prêts pour conclure cette revue.')
+    }
+  }
+
+  recordArticleRead(
+    botId: string,
+    suppliers: readonly PegolottiLiveSupplierId[],
+    articleId: string
+  ) {
+    return this.withMaterial(botId, suppliers, (db, material) =>
+      recordProductReviewArticleRead(db, material, articleId)
     )
   }
 
-  acknowledge(delivery: ProductReviewDelivery): void {
-    this.withDatabase((db) => writeRestaurantProductReview(db, delivery))
+  recordSupplierSearch(
+    botId: string,
+    suppliers: readonly PegolottiLiveSupplierId[],
+    search: PegolottiStoreReviewSearch
+  ): void {
+    if (suppliers.includes(search.supplierId)) {
+      this.withMaterial(botId, suppliers, (db, material) =>
+        recordProductReviewSupplierSearch(db, material, search)
+      )
+    }
+  }
+
+  acknowledge(delivery: ProductReviewDelivery): boolean {
+    return this.withDatabase((db) => {
+      if (!acknowledgeProductReviewArticle(db, delivery)) {
+        return false
+      }
+      if (readProductReviewProgress(db, delivery).pending === 0) {
+        writeRestaurantProductReview(db, delivery)
+      }
+      return true
+    })
   }
 
   dispatched(delivery: ProductReviewDelivery, receipt: BotRunSend): void {
-    this.withDatabase((db) => writeRestaurantProductReview(db, delivery, receipt))
+    this.withDatabase((db) => dispatchProductReviewArticle(db, delivery, receipt))
   }
 
-  interrupted({ scope, revision }: ProductReviewDelivery): void {
-    this.withDatabase((db) =>
-      db
-        .prepare(`DELETE FROM restaurantProductReviewDelivery
-      WHERE scope = ? AND revision = ? AND sessionId IS NOT NULL`)
-        .run(scope, revision)
-    )
+  interrupted(
+    delivery: ProductReviewDelivery,
+    reason = 'La revue a terminé sans reçu métier pour cet article.'
+  ): number {
+    return this.withDatabase((db) => interruptProductReviewArticle(db, delivery, reason))
   }
 
   articles(suppliers: readonly PegolottiLiveSupplierId[], offset: number, limit: number) {

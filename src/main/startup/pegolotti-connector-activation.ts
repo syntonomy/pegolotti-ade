@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { translateMain } from '../i18n/main-i18n'
 import type { ConnectorWorkflowContext } from '../pegolotti/connector-workflow-authoring'
 import type { EasyCmdActivationDiscovery } from '../pegolotti/connector-easycmd-activation'
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
@@ -181,8 +182,10 @@ export function startPegolottiConnectorActivation(
             {
               path: ['cart'],
               code: 'live-cart-test-required',
-              message:
-                'La nouvelle connexion exige sa recette panier réelle restaurée sur ce compte et cette tentative.'
+              message: translateMain(
+                'pegolotti.connectorReview.liveCartTestRequired',
+                'The new connection requires its restored live cart test for this account and attempt.'
+              )
             }
           ])
         }

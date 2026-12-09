@@ -98,6 +98,6 @@ describe('orca bot create --offer', () => {
         ['purpose', 'x'],
         ['template', 'shipping']
       ])
-    ).rejects.toThrow('--template is one of: pr-review, bug-investigation,')
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
   })
 })

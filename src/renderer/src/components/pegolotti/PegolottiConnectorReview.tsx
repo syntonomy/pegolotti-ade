@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useMountedGuard } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { finishPegolottiAction } from './pegolotti-action-lifecycle'
 import type { PegolottiConnectorId } from '../../../../shared/pegolotti'
 
 type Api = NonNullable<Window['api']['pegolotti']>
@@ -56,41 +57,46 @@ export function PegolottiConnectorReview({
     submitting.current = true
     setBusy(true)
     setFailure(null)
-    try {
-      const result = await request({ profileId, supplierId, reason: reason.trim() })
-      if (!current()) {
-        return
-      }
-      if ('task' in result) {
-        setOpen(false)
-        requestPegolottiNavigation({
-          destination: 'suppliers',
-          supplierId,
-          connectorRequest: {
-            kind: 'connector-request',
-            profileId,
-            name: supplierName,
-            agent: result.agent,
-            task: {
-              runId: result.task.runId,
-              taskId: result.task.taskId,
-              status: result.task.status
-            }
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const result = await request({ profileId, supplierId, reason: reason.trim() })
+          if (!current()) {
+            return
           }
-        })
-      } else {
-        setFailure('configuration')
+          if ('task' in result) {
+            setOpen(false)
+            requestPegolottiNavigation({
+              destination: 'suppliers',
+              supplierId,
+              connectorRequest: {
+                kind: 'connector-request',
+                profileId,
+                name: supplierName,
+                agent: result.agent,
+                task: {
+                  runId: result.task.runId,
+                  taskId: result.task.taskId,
+                  status: result.task.status
+                }
+              }
+            })
+          } else {
+            setFailure('configuration')
+          }
+        } catch {
+          if (current()) {
+            setFailure('request')
+          }
+        }
+      },
+      () => {
+        submitting.current = false
+        if (mounted()) {
+          setBusy(false)
+        }
       }
-    } catch {
-      if (current()) {
-        setFailure('request')
-      }
-    } finally {
-      submitting.current = false
-      if (mounted()) {
-        setBusy(false)
-      }
-    }
+    )
   }
   return (
     <Dialog open={open} onOpenChange={(value) => !busy && setOpen(value)}>

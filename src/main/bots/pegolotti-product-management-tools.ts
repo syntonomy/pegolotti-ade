@@ -16,6 +16,7 @@ import { compareCurrentStoreOffers } from '../pegolotti/store-offer-comparisons'
 import type { PegolottiProductProposalActions } from '../startup/pegolotti-restaurant-proposal-actions'
 import { pegolottiToolProductProposalSchema } from './pegolotti-product-proposal-review-tools'
 import type { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
+import type { PegolottiArticleReviewTools } from './pegolotti-product-review-completion-tool'
 
 export type PegolottiProductManagementReadings = {
   restaurantStore?: Pick<PegolottiService['restaurantStore'], 'product'> &
@@ -38,6 +39,7 @@ export type PegolottiProductToolScope = {
     profileId: string
   ) => Promise<() => void>
   productReview?: PegolottiProductProposalActions
+  articleReview?: PegolottiArticleReviewTools
 }
 const article = z.uuid()
 const produit = z.string().trim().min(1).max(240)
@@ -77,7 +79,7 @@ export function registerPegolottiProductManagementTools(
               .map(({ supplierId }) => supplierId)
               .filter((id) => (!fournisseur || id === fournisseur) && canRead(id))
           )
-          const isAllowed = () => isCurrent() && [...suppliers].every(canRead)
+          const isAllowed = () => isCurrent() && [...suppliers].every((id) => canRead(id))
           const comparison = await compareCurrentStoreOffers(
             article,
             {
@@ -137,12 +139,12 @@ export function registerPegolottiProductManagementTools(
           throw new Error('Les données d’achat sont indisponibles.')
         }
         const allSuppliers = supplierDirectory()
-        const suppliers = new Set(allSuppliers.map(({ id }) => id).filter(canRead))
+        const suppliers = new Set(allSuppliers.map(({ id }) => id).filter((id) => canRead(id)))
         if (!suppliers.size) {
           return { etat: 'acces_fournisseurs_requis' }
         }
         const stats = await restaurantStore.purchaseStatistics(periode, article, suppliers)
-        if (!isCurrent() || ![...suppliers].every(canRead)) {
+        if (!isCurrent() || ![...suppliers].every((id) => canRead(id))) {
           throw new Error('Les autorisations ont changé.')
         }
         const { products, ...totals } = stats

@@ -54,7 +54,8 @@ export function pegolottiToolReader<Service>(
         throw new Error('Le profil ou les droits de cet agent ont changé.')
       }
       return pegolottiToolResult(result, card?.(result))
-    } catch {
+    } catch (error) {
+      console.warn('[pegolotti-tools] Lecture métier indisponible', error)
       return {
         ...pegolottiToolResult(`Les données de ${name} sont indisponibles pour cet agent.`),
         isError: true

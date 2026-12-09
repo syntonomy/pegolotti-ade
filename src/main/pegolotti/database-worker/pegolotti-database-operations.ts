@@ -63,9 +63,20 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'setAlternativeComment',
     'withdrawLink'
   ],
-  productReview: ['delivery', 'acknowledge', 'dispatched', 'interrupted', 'articles'],
+  productReview: [
+    'delivery',
+    'acknowledge',
+    'dispatched',
+    'interrupted',
+    'articles',
+    'progress',
+    'completeArticle',
+    'recordArticleRead',
+    'recordSupplierSearch'
+  ],
   productProposals: [
     'record',
+    'applyReviewed',
     'review',
     'pendingForProduct',
     'pendingForProducts',

@@ -570,9 +570,30 @@ it('builds Mon magasin from existing orders and invoices, attaching only support
     review.dispatched(pending!, receipt)
     const recovered = new SupplierStorage(root, suppliers).restaurantStore.productReview
     expect(recovered.delivery('product-bot', suppliersWithAccess)?.receipt).toEqual(receipt)
-    recovered.interrupted(pending!)
-    expect(review.delivery('product-bot', suppliersWithAccess)).toEqual(pending)
-    review.acknowledge(pending!)
+    expect(recovered.acknowledge(pending!)).toBe(false)
+    for (const article of first) {
+      const delivery = recovered.delivery('product-bot', suppliersWithAccess)!
+      recovered.recordArticleRead('product-bot', suppliersWithAccess, delivery.article.id)
+      for (const supplier of suppliersWithAccess) {
+        recovered.recordSupplierSearch('product-bot', suppliersWithAccess, {
+          supplierId: supplier,
+          query: 'lentilles',
+          offset: 0,
+          limit: 20,
+          returned: 0,
+          total: 0,
+          status: 'complete'
+        })
+      }
+      recovered.completeArticle('product-bot', suppliersWithAccess, {
+        articleId: delivery.article.id,
+        revision: delivery.revision,
+        outcome: 'no-match',
+        summary: `Les références de ${article.name} ont été examinées.`,
+        examinedSuppliers: [...suppliersWithAccess]
+      })
+      expect(recovered.acknowledge(delivery)).toBe(true)
+    }
     const sameMetroCatalogue = storage.catalogueProducts.begin('metro')
     storage.catalogueProducts.commitPage('metro', sameMetroCatalogue.scanId, {
       nextCursor: null,

@@ -10,6 +10,8 @@ import { pegolottiProductProposalUid } from '../bots/pegolotti-product-proposals
 import type { PegolottiService } from '../pegolotti'
 import { catalogueStorePackQuantity } from '../pegolotti/restaurant-purchase-packaging'
 import { mainProcessState as state } from './main-process-state'
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
+import type { PegolottiArticleReviewTools } from '../bots/pegolotti-product-review-completion-tool'
 
 async function verifiedProductProposal(
   service: PegolottiService,
@@ -54,7 +56,7 @@ export async function readPegolottiProductProposal(
   return {
     profileId,
     uid,
-    productId: review.productId,
+    productId: review.canonicalProductId,
     revision: review.revision,
     canDecide,
     candidates: await Promise.all(
@@ -95,7 +97,7 @@ export async function linkPegolottiStoreOffer(
     if (
       !current ||
       current.review.revision !== revision ||
-      current.review.productId !== offer.productId ||
+      current.review.canonicalProductId !== offer.productId ||
       (!current.canDecide && !accepted)
     ) {
       throw stale()
@@ -119,8 +121,8 @@ export async function decidePegolottiProductProposal(
   }
   assertCurrent?.()
   await service.restaurantStore.productProposals.decide(input)
-  resumePegolottiProductProposalCompletions(service, current.review.productId)
-  return current.review.productId
+  resumePegolottiProductProposalCompletions(service, current.review.canonicalProductId)
+  return current.review.canonicalProductId
 }
 
 export function pegolottiProductReviewForAgent({
@@ -175,6 +177,51 @@ export function pegolottiProductReviewForAgent({
 }
 
 export type PegolottiProductProposalActions = ReturnType<typeof pegolottiProductReviewForAgent>
+
+export function pegolottiArticleReviewForAgent({
+  botId,
+  getService,
+  canRead,
+  assertCanConclude
+}: {
+  botId: string
+  getService: () => PegolottiService
+  canRead: (supplier: PegolottiLiveSupplierId) => boolean
+  assertCanConclude: () => void
+}): PegolottiArticleReviewTools {
+  const run = <T>(
+    operation: (service: PegolottiService, suppliers: PegolottiLiveSupplierId[]) => Promise<T>,
+    conclude = false
+  ): Promise<T> => {
+    const service = getService()
+    const suppliers = service.liveSupplierIds().filter((id) => canRead(id))
+    const assertCurrent = () => {
+      if (conclude) {
+        assertCanConclude()
+      }
+      if (getService() !== service || suppliers.some((id) => !canRead(id))) {
+        throw new Error('Le profil ou les droits de cet agent ont changé.')
+      }
+    }
+    return withPegolottiDatabaseAuthority(assertCurrent, () => operation(service, suppliers))
+  }
+  return {
+    readArticle: (articleId) =>
+      run((service, suppliers) =>
+        service.restaurantStore.productReview.recordArticleRead(botId, suppliers, articleId)
+      ),
+    searchSupplier: (search) =>
+      run((service, suppliers) =>
+        service.restaurantStore.productReview.recordSupplierSearch(botId, suppliers, search)
+      ),
+    conclude: (conclusion) =>
+      run(
+        (service, suppliers) =>
+          service.restaurantStore.productReview.completeArticle(botId, suppliers, conclusion),
+        true
+      )
+  }
+}
 
 export function resumePegolottiProductProposalCompletions(
   service: PegolottiService,

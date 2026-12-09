@@ -4,8 +4,10 @@ import { foldCatalogueText } from './supplier-catalogue'
 export function packagingEvidence(value: string): string | null {
   const normalized = foldCatalogueText(value)
     .replace(/[×*]/g, 'x')
+    .replace(/_/g, ' ')
     .replace(/(\d),(\d)/g, '$1.$2')
     .replace(/\b(?:pcs?|pieces?|unites?)\b/g, 'pc')
+    .replace(/(\d+(?:\.\d+)?)\s*(kg|mg|g|ml|cl|dl|l|pc)\s*x\s*(\d+)(?![\d.])/gu, '$3x$1$2')
   const signatures = new Set(
     [
       ...normalized.matchAll(

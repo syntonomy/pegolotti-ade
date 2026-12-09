@@ -6,7 +6,11 @@ import type {
   PegolottiStoreProposalKind
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
+import type { ReviewedStoreMatch } from './restaurant-product-reviewed-matches'
+import { applyReviewedRestaurantMatches } from './restaurant-product-match-application'
 import {
+  completedProductProposalQuery as unsynchronized,
+  readCompletableNativeProductProposals,
   decideRestaurantProductProposal,
   readPendingRestaurantProductProposals,
   readRestaurantProductProposalReview
@@ -92,19 +96,29 @@ export function initializeRestaurantProductProposals(db: Database): void {
 export function acceptRestaurantProductProposal(
   db: Database,
   { productId, supplierId, supplierProductId }: PegolottiStoreOfferInput,
-  linkId: string
+  linkId: string,
+  automatic = false
 ): void {
   db.prepare(`
     UPDATE restaurantProductProposalCandidates AS candidate
     SET acceptedLinkId = ?, disposition = NULL, decidedAt = ?
     WHERE supplierId = ? AND supplierProductId = ? AND acceptedLinkId IS NULL
       AND disposition IS NOT 'rejected'
+      AND (? = 0 OR (disposition IS NULL AND withdrawnAt IS NULL))
       AND EXISTS (
         SELECT 1 FROM restaurantProductProposalSets AS proposal
-        WHERE proposal.uid = candidate.uid AND proposal.productId = ?
+        WHERE proposal.uid = candidate.uid AND
+          COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) = ?
           AND proposal.revision = candidate.revision
       )
-  `).run(linkId, new Date().toISOString(), supplierId, supplierProductId, productId)
+  `).run(
+    linkId,
+    new Date().toISOString(),
+    supplierId,
+    supplierProductId,
+    Number(automatic),
+    productId
+  )
 }
 
 export function withdrawRestaurantProductProposal(
@@ -117,16 +131,6 @@ export function withdrawRestaurantProductProposal(
     WHERE acceptedLinkId = ? AND withdrawnAt IS NULL
   `).run(endedAt, linkId)
 }
-
-const unsynchronized = `
-  FROM restaurantProductProposalSets AS proposal
-  WHERE proposal.completeAutomatically = 1 AND proposal.synchronized = 0
-    AND NOT EXISTS (
-      SELECT 1 FROM restaurantProductProposalCandidates AS candidate
-      WHERE candidate.uid = proposal.uid AND candidate.revision = proposal.revision
-        AND candidate.acceptedLinkId IS NULL AND candidate.disposition IS NOT 'rejected'
-    )
-`
 
 export class RestaurantProductProposals {
   constructor(
@@ -154,7 +158,14 @@ export class RestaurantProductProposals {
           FROM restaurantProductProposalSets WHERE uid = ?
         `)
           .get(uid)
-        if (previous && (previous.botId !== botId || previous.productId !== productId)) {
+        const canonical = (id: unknown) =>
+          db
+            .prepare('SELECT COALESCE(mergedInto, id) AS id FROM restaurantProducts WHERE id = ?')
+            .get(String(id))?.id ?? String(id)
+        if (
+          previous &&
+          (previous.botId !== botId || canonical(previous.productId) !== canonical(productId))
+        ) {
           throw new Error('Cette proposition est rattachée à un autre article.')
         }
         const completeAutomatically = previous ? previous.completeAutomatically === 1 : newItem
@@ -228,6 +239,14 @@ export class RestaurantProductProposals {
   readonly review = (uid: string) =>
     this.withDatabase((db) => readRestaurantProductProposalReview(db, uid))
 
+  applyReviewed(uid: string, revision: number, matches: readonly ReviewedStoreMatch[]) {
+    const result = this.withDatabase((db) =>
+      applyReviewedRestaurantMatches(db, uid, revision, matches)
+    )
+    this.onRejection()
+    return result
+  }
+
   pendingForProduct(productId: string): string[] {
     return this.pendingForProducts([productId]).map(({ uid }) => uid)
   }
@@ -256,16 +275,7 @@ export class RestaurantProductProposals {
   }
 
   pendingNativeItems(productId?: string): string[] {
-    const productFilter = productId === undefined ? '' : 'AND proposal.productId = ?'
-    const args = productId === undefined ? [] : [productId]
-    return this.withDatabase((db) =>
-      db
-        .prepare(`
-      SELECT proposal.uid ${unsynchronized} ${productFilter}
-    `)
-        .all(...args)
-        .map(({ uid }) => String(uid))
-    )
+    return this.withDatabase((db) => readCompletableNativeProductProposals(db, productId))
   }
 
   completion(uid: string): ProductProposalCompletion | null {

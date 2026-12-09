@@ -59,7 +59,7 @@ export class RestaurantStore {
   )
   readonly productProposals = new RestaurantProductProposals(
     (work) => this.withDatabase(work),
-    () => (this.lastCandidates = undefined)
+    this.invalidatePurchases
   )
 
   private read<T>(work: (db: Database) => T): T {

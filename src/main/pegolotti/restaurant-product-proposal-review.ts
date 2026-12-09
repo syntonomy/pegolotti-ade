@@ -17,7 +17,8 @@ export function readPendingRestaurantProductProposals(db: Database, productIds: 
     .prepare(`
     SELECT proposal.uid, proposal.botId, proposal.productId
     FROM restaurantProductProposalSets AS proposal
-    WHERE proposal.productId IN (SELECT value FROM json_each(?))
+    LEFT JOIN restaurantProducts AS article ON article.id = proposal.productId
+    WHERE COALESCE(article.mergedInto, proposal.productId) IN (SELECT value FROM json_each(?))
       AND proposal.nativeVersion IS NOT NULL
       AND EXISTS (
         SELECT 1 FROM restaurantProductProposalCandidates AS candidate
@@ -51,10 +52,10 @@ export function requireRestaurantProductProposal(
     JOIN restaurantProductProposalSets AS proposal ON proposal.uid = candidate.uid
       AND proposal.revision = candidate.revision
     LEFT JOIN restaurantProductOffers AS link ON link.id = candidate.acceptedLinkId
-      AND link.productId = proposal.productId AND link.supplierId = candidate.supplierId
+      AND link.productId = COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) AND link.supplierId = candidate.supplierId
       AND link.supplierProductId = candidate.supplierProductId AND link.endedAt IS NULL
       AND link.kind = ? AND link.quantityPerPack IS ?
-    WHERE proposal.productId = ? AND candidate.uid = ? AND candidate.revision = ?
+    WHERE COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) = ? AND candidate.uid = ? AND candidate.revision = ?
       AND candidate.supplierId = ? AND candidate.supplierProductId = ?
   `)
     .get(
@@ -98,7 +99,9 @@ export function requireRestaurantProductProposal(
 export function readRestaurantProductProposalReview(db: Database, uid: string) {
   const proposal = db
     .prepare(`
-    SELECT botId, productId, revision FROM restaurantProductProposalSets WHERE uid = ?
+    SELECT botId, productId, revision,
+      COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = productId), productId) AS canonicalProductId
+    FROM restaurantProductProposalSets WHERE uid = ?
   `)
     .get(uid)
   if (!proposal) {
@@ -142,6 +145,7 @@ export function readRestaurantProductProposalReview(db: Database, uid: string) {
     uid,
     botId: String(proposal.botId),
     productId: String(proposal.productId),
+    canonicalProductId: String(proposal.canonicalProductId),
     revision: Number(proposal.revision),
     candidates
   }
@@ -184,4 +188,29 @@ export function decideRestaurantProductProposal(
   if (!result.changes) {
     throw new Error('Cette proposition a changé. Ouvre-la de nouveau pour vérifier la référence.')
   }
+}
+
+export const completedProductProposalQuery = `
+  FROM restaurantProductProposalSets AS proposal
+  WHERE proposal.completeAutomatically = 1 AND proposal.synchronized = 0
+    AND NOT EXISTS (
+      SELECT 1 FROM restaurantProductProposalCandidates AS candidate
+      WHERE candidate.uid = proposal.uid AND candidate.revision = proposal.revision
+        AND candidate.acceptedLinkId IS NULL AND candidate.disposition IS NOT 'rejected'
+    )
+`
+
+export function readCompletableNativeProductProposals(db: Database, productId?: string): string[] {
+  const productFilter =
+    productId === undefined
+      ? ''
+      : `AND COALESCE(
+    (SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) = ?`
+  const args = productId === undefined ? [] : [productId]
+  return db
+    .prepare(`
+    SELECT proposal.uid ${completedProductProposalQuery} ${productFilter}
+  `)
+    .all(...args)
+    .map(({ uid }) => String(uid))
 }

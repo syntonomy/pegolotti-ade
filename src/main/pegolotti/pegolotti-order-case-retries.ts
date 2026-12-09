@@ -23,6 +23,12 @@ type RetryDependencies = {
   ): Promise<ReviewLeaseRecord | null>
 }
 
+type RetryReservation = {
+  delivery: SupplierOrderCatalogueCaseDelivery | null
+  nextCursor: string | null
+  retryAt?: number
+}
+
 export function createPegolottiOrderCaseRetryReservations({
   cases,
   host,
@@ -33,12 +39,21 @@ export function createPegolottiOrderCaseRetryReservations({
     suppliers: readonly PegolottiLiveSupplierId[],
     destination: SupplierOrderCatalogueReviewSession,
     after: string | null
-  ) {
+  ): Promise<RetryReservation> {
     const scope = suppliers.filter((supplier) => ownsSupplier(destination, supplier))
     const size = 8
     const refs = await cases.retryRefs(scope, destination, after, size + 1)
+    let retryAt: number | undefined
     for (const ref of refs.slice(0, size)) {
-      const original = await cases.readDelivery(ref, true)
+      if (ref.notBefore && ref.notBefore > Date.now()) {
+        retryAt = Math.min(retryAt ?? ref.notBefore, ref.notBefore)
+        continue
+      }
+      const original = await cases.readDelivery({
+        supplierId: ref.supplierId,
+        caseId: ref.caseId,
+        evidenceRevision: ref.evidenceRevision
+      })
       if (!original || !(await managedSessionAuthority(original))) {
         continue
       }
@@ -50,7 +65,11 @@ export function createPegolottiOrderCaseRetryReservations({
         }
       }
     }
-    return { delivery: null, nextCursor: refs.length > size ? refs[size - 1]!.caseId : null }
+    return {
+      delivery: null,
+      nextCursor: refs.length > size ? refs[size - 1]!.caseId : null,
+      ...(retryAt && { retryAt })
+    }
   }
 
   const retryBatches = new Map<string, ReturnType<typeof reserveRetryBatch>>()

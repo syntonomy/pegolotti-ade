@@ -5,15 +5,18 @@ import { z } from 'zod'
 import { isOpenBotItemStatus, BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import {
-  PEGOLOTTI_PROPOSAL_KINDS,
-  PEGOLOTTI_STORE_RELATIONSHIP_LABELS
-} from '../../shared/pegolotti-restaurant-store'
+import { PEGOLOTTI_PROPOSAL_KINDS } from '../../shared/pegolotti-restaurant-store'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
 import type { PegolottiService } from '../pegolotti'
-import { catalogueStorePackQuantity } from '../pegolotti/restaurant-purchase-packaging'
+import { reviewPegolottiProductCandidates } from './pegolotti-product-reviewed-candidates'
+import {
+  automaticProductMatchNote,
+  completePublishedProductProposals,
+  confirmsPublication,
+  isAutomaticallyCompletedProductProposal,
+  reviewQuestion
+} from './pegolotti-product-proposal-reopening'
 import type { BotItemsRemote } from './bot-items-ops'
-import type { BotItemRecord } from './bot-items-schema'
 import { pegolottiToolResult } from './pegolotti-supplier-mcp-access'
 
 export const pegolottiProductProposalOffers = z
@@ -23,7 +26,8 @@ export const pegolottiProductProposalOffers = z
       produit: z.string().trim().min(1).max(240),
       type: z.enum(PEGOLOTTI_PROPOSAL_KINDS),
       preuves: z.string().trim().min(12).max(800),
-      points_a_verifier: z.string().trim().max(500).optional()
+      points_a_verifier: z.string().trim().max(500).optional(),
+      conversion_a_verifier: z.string().trim().max(500).optional()
     })
   )
   .min(1)
@@ -46,7 +50,7 @@ export function registerPegolottiProductProposals(
     'proposer_rapprochement_produit',
     {
       description:
-        'Enregistre une proposition dans la tâche native À valider. Classe une référence dans identique (même produit, même format), autre_conditionnement (même produit vendu sous un autre format) ou alternative (produit différent qui peut convenir). Donne les preuves d’identité et de format disponibles dans les catalogues autorisés.',
+        'Enregistre les preuves puis applique les rapprochements documentés dans Mon magasin. Classe identique (même produit et format), autre_conditionnement (même produit sous un autre format) ou alternative (produit distinct qui convient au même usage). Une ambiguïté sur l’identité doit figurer dans points_a_verifier et empêche son application. Une unité vendue ou conversion inconnue se signale séparément dans conversion_a_verifier : l’identité peut être rapprochée avec quantité null. Peut réattester une référence devenue obsolète. Ne passe aucune commande.',
       inputSchema: proposal.shape,
       annotations: {
         readOnlyHint: false,
@@ -71,9 +75,6 @@ export function registerPegolottiProductProposals(
 }
 
 const writing = new Map<string, Promise<void>>()
-const reviewQuestion =
-  'Vérifie les preuves ci-dessus. Pour retenir une offre, ouvre la décision dans Mon magasin.'
-
 export function pegolottiProductProposalUid(botId: string, productId: string): string {
   return `pegolotti-product-${createHash('sha256')
     .update(JSON.stringify([botId, productId]))
@@ -84,10 +85,11 @@ export function withPegolottiProductProposalItem<T>(uid: string, operation: () =
   return runKeyedSerializedOperation(writing, uid, operation)
 }
 
-type ProductProposalContext = {
+export type ProductProposalContext = {
   botId: string
   chatId: string
-  items: Pick<BotItemsRemote, 'get' | 'add' | 'set' | 'events'>
+  items: Pick<BotItemsRemote, 'get' | 'add' | 'set' | 'events'> &
+    Partial<Pick<BotItemsRemote, 'ownerStatus'>>
   service: {
     storageRevision: PegolottiService['storageRevision']
     restaurantStore: Pick<PegolottiService['restaurantStore'], 'product' | 'productProposals'>
@@ -100,35 +102,13 @@ type ProductProposalContext = {
   changed: () => void
 }
 
-async function confirmsPublication(
-  items: ProductProposalContext['items'],
-  item: BotItemRecord,
-  baseEvent: number | null,
-  botId: string,
-  chatId: string
-): Promise<boolean> {
-  if (baseEvent === null || item.questionEvent === null || item.questionEvent <= baseEvent) {
-    return false
-  }
-  const [question, status] = await items.events(item.uid, item.questionEvent - 1, 2)
-  const authoredByRole = [question, status].every(
-    (event) =>
-      event?.actor.kind === 'bot' && event.actor.botId === botId && event.actor.chatId === chatId
-  )
-  return (
-    authoredByRole &&
-    question?.id === item.questionEvent &&
-    question.kind === 'commented' &&
-    question.data.text === reviewQuestion &&
-    status?.id === item.lastEventId &&
-    status.kind === 'status' &&
-    status.data.to === 'needs_you'
-  )
-}
-
 type ProposalPublication = { uid: string; revision: number; nativeItemVersion: number }
 
 export class ExistingPegolottiProductProposal extends Error {}
+
+type ProductMatchApplication = Awaited<
+  ReturnType<PegolottiService['restaurantStore']['productProposals']['applyReviewed']>
+>
 
 export async function savePegolottiProductProposal(
   context: ProductProposalContext,
@@ -137,17 +117,31 @@ export async function savePegolottiProductProposal(
   tache: number
   etat: 'enregistree' | 'deja_cloturee'
   publication?: ProposalPublication
+  appliques?: ProductMatchApplication['appliques']
+  a_verifier?: ProductMatchApplication['a_verifier']
 }> {
   const { botId, chatId, items, service, canRead, changed } = context
-  const uid = pegolottiProductProposalUid(botId, input.article)
+  const pending = await service.restaurantStore.productProposals.pendingForProducts([input.article])
+  const uid =
+    pending.find((proposal) => proposal.botId === botId)?.uid ??
+    pegolottiProductProposalUid(botId, input.article)
+  let reviewedSuppliers: readonly PegolottiLiveSupplierId[] = []
   const assertAccess = (): void => {
-    if (!input.offres.every(({ fournisseur }) => canRead(fournisseur))) {
+    if (
+      !input.offres.every(({ fournisseur }) => canRead(fournisseur)) ||
+      !reviewedSuppliers.every((id) => canRead(id))
+    ) {
       throw new Error('Les droits de cette proposition ont changé.')
     }
   }
-  return withPegolottiDatabaseAuthority(assertAccess, () =>
+  const result = await withPegolottiDatabaseAuthority(assertAccess, () =>
     withPegolottiProductProposalItem(uid, async () => {
-      const existing = await items.get(uid)
+      let existing = await items.get(uid)
+      const automaticallyCompleted = await isAutomaticallyCompletedProductProposal(
+        items,
+        existing,
+        botId
+      )
       if (existing && existing.ownerBotId !== botId) {
         throw new Error('Cette tâche est rattachée à un autre assistant.')
       }
@@ -159,46 +153,20 @@ export async function savePegolottiProductProposal(
           'Cette nouvelle preuve doit être examinée avec la proposition existante.'
         )
       }
-      if (existing && !isOpenBotItemStatus(existing.status)) {
-        return { tache: existing.number, etat: 'deja_cloturee' }
+      if (existing && !isOpenBotItemStatus(existing.status) && !automaticallyCompleted) {
+        return { tache: existing.number, etat: 'deja_cloturee' as const }
       }
       await context.beforeProposalWrite?.()
       const details = await service.restaurantStore.product(input.article)
-      if (!details?.purchasedFrom?.some(canRead)) {
+      if (!details?.purchasedFrom?.some((id) => canRead(id))) {
         throw new Error('Aucun achat fournisseur autorisé pour cet article.')
       }
-      const keys = new Set<string>()
-      const directory = service.supplierDirectory?.()
-      const candidates = await Promise.all(
-        input.offres.map(async ({ fournisseur, produit, type, preuves, points_a_verifier }) => {
-          const key = JSON.stringify([fournisseur, produit])
-          const known = details.offers.some(
-            ({ supplierId, supplierProductId }) =>
-              supplierId === fournisseur && supplierProductId === produit
-          )
-          const candidate = canRead(fournisseur)
-            ? await service.commerce.product(fournisseur, produit)
-            : null
-          if (!candidate || known || keys.has(key) || candidate.availability === 'unavailable') {
-            throw new Error('La référence ne peut pas être proposée.')
-          }
-          keys.add(key)
-          const unit = details.product.unit
-          const pack = catalogueStorePackQuantity(candidate, unit)
-          const contents =
-            pack === null
-              ? 'Quantité par colis à vérifier'
-              : `${pack.toLocaleString('fr-FR')} ${unit === 'piece' ? 'pièces' : unit} par colis`
-          const supplierName =
-            directory?.find(({ id }) => id === fournisseur)?.name ?? 'Fournisseur'
-          const evidence = `${PEGOLOTTI_STORE_RELATIONSHIP_LABELS[type]} · ${supplierName} · ${candidate.name.slice(0, 200)}\nRéférence ${(candidate.reference ?? candidate.id).slice(0, 200)} · Format ${candidate.packaging?.slice(0, 200) ?? 'à vérifier'} · ${contents} · Relevé ${candidate.observedAt.slice(0, 40)}\nPreuves ${preuves}${points_a_verifier ? `\nÀ vérifier ${points_a_verifier}` : ''}`
-          return { supplierId: fournisseur, supplierProductId: produit, kind: type, evidence }
-        })
+      const { candidates, reviewedMatches } = await reviewPegolottiProductCandidates(
+        input,
+        details,
+        context
       )
-      const title = `Rapprochements à vérifier · ${details.product.name}`.slice(
-        0,
-        BOT_ITEM_LIMITS.title
-      )
+      reviewedSuppliers = reviewedMatches.flatMap((match) => match.authorizedSuppliers)
       const proposals = service.restaurantStore.productProposals
       const revision = service.storageRevision()
       await context.beforeProposalWrite?.()
@@ -219,9 +187,42 @@ export async function savePegolottiProductProposal(
           publicationBaseEvent: existing?.lastEventId ?? 0
         })
       )
-      const description = recorded.candidates.map(({ evidence }) => evidence).join('\n\n')
       const ownerChat = existing?.chatId ?? chatId
       const actor = { kind: 'bot', botId, chatId: ownerChat } as const
+      if (existing && automaticallyCompleted && recorded.changed) {
+        await items.set(uid, { status: 'working' }, actor, undefined, existing.version)
+        existing = await items.get(uid)
+      }
+      assertAccess()
+      const application = await withPegolottiDatabaseAuthority(assertAccess, () =>
+        proposals.applyReviewed(uid, recorded.revision, reviewedMatches)
+      )
+      if (existing && automaticallyCompleted && !recorded.changed) {
+        const nativeItemVersion =
+          recorded.nativeVersion ??
+          ((await proposals.bindNativeVersion(uid, recorded.revision, existing.version))
+            ? existing.version
+            : null)
+        return {
+          tache: existing.number,
+          etat: 'enregistree' as const,
+          ...application,
+          ...(nativeItemVersion !== null && {
+            publication: { uid, revision: recorded.revision, nativeItemVersion }
+          })
+        }
+      }
+      const allApplied =
+        application.appliques.length === candidates.length && application.a_verifier.length === 0
+      const title =
+        `${allApplied ? 'Rapprochements appliqués' : 'Rapprochements à vérifier'} · ${details.product.name}`.slice(
+          0,
+          BOT_ITEM_LIMITS.title
+        )
+      const reviewed = await proposals.review(uid)
+      const description = (reviewed?.candidates ?? recorded.candidates)
+        .map(({ evidence }) => evidence)
+        .join('\n\n')
       assertAccess()
       if (!existing) {
         await items.add(
@@ -253,8 +254,12 @@ export async function savePegolottiProductProposal(
           {
             title,
             description,
-            status: 'needs_you',
-            comment: reviewQuestion
+            status: allApplied ? 'done' : 'needs_you',
+            ...(allApplied
+              ? {
+                  note: automaticProductMatchNote
+                }
+              : { comment: reviewQuestion })
           },
           actor,
           undefined,
@@ -269,7 +274,7 @@ export async function savePegolottiProductProposal(
       let nativeItemVersion = recorded.nativeVersion
       if (
         nativeItemVersion === null &&
-        item.status === 'needs_you' &&
+        (item.status === 'needs_you' || (allApplied && item.status === 'done')) &&
         item.ownerBotId === botId &&
         item.chatId === ownerChat &&
         item.title === title &&
@@ -291,11 +296,14 @@ export async function savePegolottiProductProposal(
       }
       return {
         tache: item.number,
-        etat: 'enregistree',
+        etat: 'enregistree' as const,
+        ...application,
         ...(nativeItemVersion !== null && {
           publication: { uid, revision: recorded.revision, nativeItemVersion }
         })
       }
     })
   )
+  await completePublishedProductProposals(context, input.article, reviewedSuppliers)
+  return result
 }

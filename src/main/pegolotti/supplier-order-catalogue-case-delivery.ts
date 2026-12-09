@@ -32,6 +32,7 @@ export type SupplierOrderCatalogueRetryProof = {
   fence: number
   completedAt: number
   publicationCallIds: readonly string[]
+  legacyExistingProposalCallIds?: readonly string[]
 }
 
 export type SupplierOrderCatalogueCaseDeliveryObservation =
@@ -60,8 +61,9 @@ export type SupplierOrderCatalogueDeliveryHost = Pick<
 function publicationCalls(
   items: readonly AgentJournalRenderItem[],
   turnItemId: string
-): string[] | null {
+): { publicationCallIds: string[]; legacyExistingProposalCallIds: string[] } | null {
   const calls = new Set<string>()
+  const legacyExistingProposalCallIds: string[] = []
   for (const { body, turnScope } of items) {
     if (body.kind !== 'tool-call') {
       continue
@@ -85,8 +87,15 @@ function publicationCalls(
       return null
     }
     calls.add(body.callId)
+    // The legacy guard refused before publication without recording its refusal in SQLite.
+    if (
+      body.output?.byteLength === 73 &&
+      body.output.digest === 'eb68c808cf6ccb3c0a387067b126f998bff8ac438ff867e90ab4fb324c169bf6'
+    ) {
+      legacyExistingProposalCallIds.push(body.callId)
+    }
   }
-  return [...calls]
+  return { publicationCallIds: [...calls], legacyExistingProposalCallIds }
 }
 
 export async function observeSupplierOrderCatalogueCaseDelivery(
@@ -120,21 +129,24 @@ export async function observeSupplierOrderCatalogueCaseDelivery(
     })
     if (sent.kind === 'turn' && submission) {
       const { turn, itemId } = sent
-      const publicationCallIds = proveRetry ? publicationCalls(snapshot.items, itemId) : null
+      const calls = proveRetry ? publicationCalls(snapshot.items, itemId) : null
       const retryProof =
         proveRetry &&
         turn.state === 'completed' &&
-        turn.outcome === 'success' &&
+        (turn.outcome === 'success' || turn.outcome === 'failure') &&
         typeof turn.completedAt === 'number' &&
         Number.isSafeInteger(turn.completedAt) &&
         turn.completedAt > 0 &&
-        publicationCallIds !== null
+        calls !== null
           ? {
               turnItemId: itemId,
               turnId: turn.turnId,
               fence: submission.fence,
               completedAt: turn.completedAt,
-              publicationCallIds
+              publicationCallIds: calls.publicationCallIds,
+              ...(calls.legacyExistingProposalCallIds.length > 0 && {
+                legacyExistingProposalCallIds: calls.legacyExistingProposalCallIds
+              })
             }
           : undefined
       return {
