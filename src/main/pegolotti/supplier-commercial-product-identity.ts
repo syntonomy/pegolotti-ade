@@ -207,6 +207,10 @@ export function supplierCommercialProductIdentity(
       ([field, fact]) =>
         field.startsWith('sans ') &&
         /^(?:oui|true|1)$/u.test(fact) &&
+        (field !== 'sans alcool' ||
+          offer.attributes?.some(
+            ({ name }) => words(name).join(' ').replace(/s$/u, '') === field
+          )) &&
         !words(field).every((word) => terms.includes(word)) &&
         !(field === 'sans sucre' && terms.includes('zero'))
     )

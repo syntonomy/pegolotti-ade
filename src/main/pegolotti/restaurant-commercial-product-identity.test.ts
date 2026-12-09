@@ -27,7 +27,14 @@ function withCommercialProducts(
             id: 'slim',
             name: 'Coca Cola Cherry SLIM 24 x 33cl',
             brand: 'Coca Cola',
-            packaging: '24 x 33cl'
+            packaging: '24 x 33cl',
+            attributes: [
+              {
+                name: 'Description longue',
+                value:
+                  'Description La boisson classique halal sans alcool Coca Cola CHERRY est chez halal Food service Trouvez chez Halal Food le coca cola au bon gout de cerise . La boisson halal sans alcool la plus connue et bue au monde.'
+              }
+            ]
           },
           {
             id: 'bte',
@@ -93,6 +100,10 @@ it('groups a branded recipe across can presentations and distinct trade codes, w
     ).toEqual([ids[0], ids[3], ids[4], ids[5]].sort())
     expect(storage.restaurantStore.product(ids[1]!)?.product.id).toBe(ids[0])
     expect(storage.restaurantStore.product(ids[2]!)?.product.id).toBe(ids[0])
+    expect(storage.restaurantStore.product(ids[0]!)?.product.name).toBe('Coca Cola Cherry')
+    storage.restaurantStore.invalidatePurchases()
+    storage.restaurantStore.reconcilePurchases()
+    expect(storage.restaurantStore.product(ids[0]!)?.product.name).toBe('Coca Cola Cherry')
     expect(
       storage.restaurantStore
         .product(ids[0]!)
@@ -114,6 +125,18 @@ it('groups a branded recipe across can presentations and distinct trade codes, w
         )
         .all()
     ).toEqual([{ gtin: '5449000100001' }, { gtin: '5449000100002' }])
+  })
+})
+
+it('retains contradictory alcohol-free claims when the common product title omits them', () => {
+  withCommercialProducts((storage, db, ids) => {
+    db.prepare(
+      `UPDATE supplierCatalogueProducts SET document=json_set(document,'$.attributes',json(?)) WHERE supplierId='metro' AND id='bte'`
+    ).run(JSON.stringify([{ name: 'Sans alcool', value: 'Non' }]))
+    storage.restaurantStore.invalidatePurchases()
+    storage.restaurantStore.reconcilePurchases()
+    expect(storage.restaurantStore.product(ids[1]!)?.product.id).toBe(ids[1])
+    expect(storage.restaurantStore.product(ids[0]!)?.product.id).not.toBe(ids[1])
   })
 })
 

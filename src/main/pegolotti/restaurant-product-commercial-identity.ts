@@ -217,7 +217,11 @@ export function readRestaurantCommercialProductTargets(
 
 export function consolidateCommercialRestaurantProducts(db: Database) {
   const products = readCommercialProducts(db, readCatalogueCommercialBrands(db), true)
-  const names = new Map<string, string>()
+  const names = new Map(
+    readCommercialProducts(db, readCatalogueCommercialBrands(db))
+      .filter(({ manual, identities }) => !manual && identities.length > 1)
+      .map((product) => [product.productId, product.identities[0]!.name])
+  )
   for (const { productIds, name } of readRestaurantCommercialProductGroups(db)) {
     const [keeperId, ...sourceIds] = productIds
     if (keeperId && mergeRestaurantStoreProductGroup(db, keeperId, sourceIds, true)) {

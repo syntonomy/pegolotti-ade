@@ -36,6 +36,13 @@ it('reuses one purchased article before importing distinct supplier references f
           brand: 'Coca Cola',
           packaging: '24 / pack Origine : Allemagne',
           format: '33cl',
+          attributes: [
+            {
+              name: 'Description longue',
+              value:
+                'La boisson classique halal sans alcool Coca Cola CHERRY est chez halal Food service'
+            }
+          ],
           amountCents: 1350,
           taxBasis: 'HT'
         }
