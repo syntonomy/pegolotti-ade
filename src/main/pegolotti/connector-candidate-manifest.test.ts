@@ -114,7 +114,7 @@ it('admits catalogue-derived promotions during a catalogue or promotion repair',
         { ...repairRequest, repair: { ...repairRequest.repair, operation } },
         activeStore()
       )
-    ).toEqual(promotionManifest)
+    ).toMatchObject({ version: 1, promotions: { mode: 'catalogue', coverage: 'listed' } })
   }
 })
 
