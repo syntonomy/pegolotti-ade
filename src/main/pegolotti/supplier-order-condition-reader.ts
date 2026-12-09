@@ -20,8 +20,9 @@ import {
 export type { SupplierOrderConditionCart } from './supplier-order-requirement-evaluation'
 
 const minimumText = /\bminimum\b|\bminimale?\b|\bat\s+least\b/iu
+const sentenceBoundary = /(?<!excl\.)(?<!incl\.)(?<=[.!?;])\s+/iu
 const currentText =
-  /\b(?:actuellement|currently|current\s+(?:total|amount|quantity)|your\s+current\s+(?:total|quantity))\b/iu
+  /\b(?:actuellement|montant\s+actuel|currently|current\s+(?:total|amount|quantity)|your\s+current\s+(?:total|quantity))\b/iu
 const blockingText =
   /n[’']avez\s+pas\s+atteint|(?:pas|non)\s+atteint|below\s+(?:the\s+)?minimum|not\s+(?:yet\s+)?(?:met|reached)|must\s+(?:order|purchase|add)|commande\s+(?:impossible|bloqu[eé]e)|impossible\s+de\s+(?:commander|valider)|cannot\s+(?:checkout|place\s+(?:an?\s+)?order)|ordering\s+is\s+disabled/iu
 const blockerText =
@@ -111,16 +112,21 @@ function number(value: string): number | null {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
 }
 
-function money(text: string) {
-  const match =
-    /^[^\d€]{0,80}?((?:€|EUR)\s*)?(\d(?:[\d \u00a0]*\d)?(?:[.,]\d{1,2})?)\s*(€|EUR|euros?)?/iu.exec(
-      text
-    )
+const monetaryAmount = String.raw`((?:€|EUR)\s*)?(\d(?:[\d \u00a0]*\d)?(?:[.,]\d{1,2})?)\s*(€|EUR|euros?)?`
+const followingAmount = new RegExp(String.raw`^[^\d€]{0,80}?${monetaryAmount}`, 'iu')
+const precedingAmount = new RegExp(
+  String.raw`${monetaryAmount}(?=\s*(?:HT|TTC|hors\s+taxes?|(?:excl(?:uding)?|incl(?:uding)?)\.?\s+(?:tax|VAT))?\s*$)`,
+  'iu'
+)
+
+function money(text: string, beforeMinimum = false) {
+  const match = (beforeMinimum ? precedingAmount : followingAmount).exec(text)
   if (!match || (!match[1] && !match[3])) {
     return null
   }
   const cents = parseEuroCents(match[2]!)
-  const suffix = text.slice(match[0].length, match[0].length + 30)
+  const end = match.index + match[0].length
+  const suffix = text.slice(end, end + 30)
   const taxBasis = /^\s*(?:HT|hors\s+taxes?|excl(?:uding)?\.?\s+(?:tax|VAT))\b/iu.test(suffix)
     ? ('HT' as const)
     : /^\s*(?:TTC|incl(?:uding)?\.?\s+(?:tax|VAT))\b/iu.test(suffix)
@@ -139,14 +145,18 @@ function readMinimum(
   if (!minimum) {
     return null
   }
-  const tail = message.slice(minimum.index + minimum[0].length)
   const current = currentText.exec(message)
+  const tail = message.slice(
+    minimum.index + minimum[0].length,
+    current && current.index > minimum.index ? current.index : undefined
+  )
   const currentTail = current ? message.slice(current.index + current[0].length) : ''
-  const scope = readSupplierOrderConditionScope(message, productIds)
+  const clause = message.split(sentenceBoundary).find((text) => minimumText.test(text)) ?? message
+  const scope = readSupplierOrderConditionScope(clause, productIds)
   if (!scope) {
     return null
   }
-  const amount = money(tail)
+  const amount = money(message.slice(0, minimum.index), true) ?? money(tail)
   const common = { id: 'observed', sourceUrl, scope }
   let rule: PegolottiSupplierOrderRequirement
   let condition: PegolottiSupplierOrderCondition

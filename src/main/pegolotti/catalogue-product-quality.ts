@@ -5,6 +5,11 @@ import { cataloguePackQuantities } from './catalogue-pack-quantity'
 const number = (value: number) => String(Math.round(value * 1000000) / 1000000).replace('.', ',')
 const unitLabel = (unit: string) => (unit === 'piece' ? 'pièces' : unit)
 
+export function qualifyCatalogueProduct<T extends PegolottiCatalogueProduct>(product: T): T {
+  const issues = catalogueProductQualityIssues(product)
+  return { ...product, qualityIssues: issues.length ? issues : undefined }
+}
+
 export function catalogueProductQualityIssues(
   product: PegolottiCatalogueProduct
 ): PegolottiCatalogueQualityIssue[] {

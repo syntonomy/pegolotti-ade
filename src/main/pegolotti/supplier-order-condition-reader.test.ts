@@ -148,6 +148,52 @@ it('reads French and English monetary minimums and keeps their tax bases distinc
   expect(reached.conditions).toMatchObject([{ currentCents: 12000, blocksCheckout: false }])
 })
 
+it('reads a checkout minimum placed after its amount without mistaking free delivery thresholds for order minimums', () => {
+  const result = readSupplierOrderConditions(
+    `<section>
+      <p>Livraison gratuite : minimum de 1300,00 € HT par température.</p>
+      <p>Un montant total de 1300,00 € HT minimum est requis pour bénéficier de la livraison gratuite.</p>
+      <p>Un montant total de 300,00 € HT minimum est requis pour valider votre commande. Le montant actuel de votre commande est de 18,98 € HT.</p>
+    </section>`,
+    source,
+    { lines: [], totalCents: 1898, totalTaxBasis: 'HT' }
+  )
+  expect(result.requirements).toMatchObject([
+    {
+      kind: 'minimum-amount',
+      minimumCents: 30000,
+      taxBasis: 'HT',
+      scope: { kind: 'cart' }
+    }
+  ])
+  expect(result.conditions).toMatchObject([
+    {
+      kind: 'minimum-amount',
+      minimumCents: 30000,
+      currentCents: 1898,
+      taxBasis: 'HT',
+      scope: { kind: 'cart' },
+      blocksCheckout: true
+    }
+  ])
+})
+
+it('keeps an order minimum when a separate sentence in the same paragraph advertises free delivery', () => {
+  const result = readSupplierOrderConditions(
+    '<p>Montant minimum de commande : 300,00 € HT. Livraison gratuite à partir de 1 300,00 € HT.</p>',
+    source,
+    cart
+  )
+  expect(result.requirements).toMatchObject([
+    {
+      kind: 'minimum-amount',
+      minimumCents: 30000,
+      taxBasis: 'HT',
+      scope: { kind: 'cart', fulfillment: undefined }
+    }
+  ])
+})
+
 it('ignores hidden rules and unsafe destinations while discovering a visible GET review link', () => {
   const result = readSupplierOrderConditions(
     `

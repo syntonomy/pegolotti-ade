@@ -11,9 +11,13 @@ export type CataloguePackQuantity = {
   pieces: number
   perPiece: number
   source: Source
+  level: 'pack' | 'unit' | 'unknown'
 }
 
-function parse(source: Source): CataloguePackQuantity | undefined {
+function parse(
+  source: Source,
+  level: CataloguePackQuantity['level'] = 'unknown'
+): CataloguePackQuantity | undefined {
   const text = foldCatalogueText(source.value)
     .replace(/[×*]/g, 'x')
     .replace(/(\d),(\d)/g, '$1.$2')
@@ -37,7 +41,13 @@ function parse(source: Source): CataloguePackQuantity | undefined {
         amount: parsed.amount,
         pieces: parsed.pieces,
         perPiece: parsed.amount / parsed.pieces,
-        source
+        source,
+        level:
+          level !== 'unknown'
+            ? level
+            : parsed.unit === 'piece' || /\d\s*x\s*\d/u.test(evidence)
+              ? 'pack'
+              : 'unknown'
       }
     : undefined
 }
@@ -95,8 +105,12 @@ function combineQuantity(primary?: CataloguePackQuantity, perUnit?: CataloguePac
   if (perUnit.pieces > 1) {
     return primary.amount === perUnit.pieces ? perUnit : undefined
   }
+  if (perUnit.level !== 'unit') {
+    return undefined
+  }
   return {
     ...perUnit,
+    level: 'pack',
     pieces: primary.amount,
     amount: primary.amount * perUnit.amount,
     source: {
@@ -129,7 +143,8 @@ function conflictingCounts(
         amount: count,
         pieces: count,
         perPiece: 1,
-        source
+        source,
+        level: 'pack' as const
       }))
     : undefined
 }
@@ -143,7 +158,14 @@ export function cataloguePackQuantities(product: PegolottiCatalogueProduct) {
     ['quantite unitaire', 'poids net unitaire', 'contenance unitaire'].includes(
       foldCatalogueText(source.name).trim()
     )
-      ? [parse(source)].filter((value) => value !== undefined)
+      ? [parse(source, 'unit')].filter((value) => value !== undefined)
+      : []
+  )
+  const declaredPacks = (product.attributes ?? []).flatMap((source) =>
+    ['quantite par colis', 'poids net du colis', 'contenance par colis'].includes(
+      foldCatalogueText(source.name).trim()
+    )
+      ? [parse(source, 'pack')].filter((value) => value !== undefined)
       : []
   )
   const perUnit = unit.length === 1 ? unit[0] : format || undefined
@@ -153,6 +175,7 @@ export function cataloguePackQuantities(product: PegolottiCatalogueProduct) {
     unit.length === 1 && perUnit && perUnit.pieces === 1 && count
       ? {
           ...perUnit,
+          level: 'pack' as const,
           amount: perUnit.amount * count.count,
           pieces: count.count,
           source: {
@@ -161,7 +184,13 @@ export function cataloguePackQuantities(product: PegolottiCatalogueProduct) {
           }
         }
       : undefined
-  const primary = packaging || derived || format || undefined
+  const sources = [format, packaging, ...unit, ...declaredPacks, derived].filter(
+    (value) => value !== undefined
+  )
+  const primary =
+    [packaging, derived, format, ...declaredPacks].find((value) => value?.level === 'pack') ||
+    packaging ||
+    format
   const quantity = combineQuantity(primary, perUnit)
   const declaredButUnresolved =
     (product.identity?.containedUnits !== undefined ||
@@ -173,24 +202,53 @@ export function cataloguePackQuantities(product: PegolottiCatalogueProduct) {
     (!count || count.count > 1) &&
     !derived &&
     quantity?.pieces === 1
-  const sources = [format, packaging, ...unit, derived].filter((value) => value !== undefined)
-  const comparable = quantity && sources.filter((candidate) => candidate.unit === quantity.unit)
-  const quantityConflict =
-    quantity &&
-    comparable?.find(
+  const differs = (a: number, b: number) => Math.abs(a - b) > 0.000001
+  const comparable = sources.filter((candidate) => candidate.unit === quantity?.unit)
+  const sameLevelConflict = sources.flatMap((first) => {
+    const other = sources.find(
       (candidate) =>
-        Math.abs(candidate.amount - quantity.amount) > 0.000001 &&
-        !(candidate.pieces === 1 && Math.abs(candidate.amount - quantity.perPiece) <= 0.000001)
+        first.level !== 'unknown' &&
+        candidate.level === first.level &&
+        candidate.unit === first.unit &&
+        differs(candidate.amount, first.amount)
+    )
+    return other ? [[first, other]] : []
+  })[0]
+  const unitConflict =
+    quantity?.level === 'pack' && quantity.pieces > 1
+      ? comparable.find(
+          (candidate) => candidate.level === 'unit' && differs(candidate.amount, quantity.perPiece)
+        )
+      : undefined
+  const unresolvedLevel =
+    quantity &&
+    comparable.some(
+      (candidate) =>
+        differs(candidate.amount, quantity.amount) &&
+        !(quantity.pieces > 1 && !differs(candidate.amount, quantity.perPiece)) &&
+        (candidate.level === 'unknown' ||
+          quantity.level === 'unknown' ||
+          candidate.level === 'unit')
     )
   const conflict =
     conflictingCounts([format, packaging], counts) ||
-    (quantityConflict && quantity ? [quantity, quantityConflict] : undefined)
+    sameLevelConflict ||
+    (unitConflict && quantity
+      ? [
+          { ...quantity, amount: quantity.perPiece, pieces: 1, level: 'unit' as const },
+          unitConflict
+        ]
+      : undefined)
   const unresolvedPackaging = product.packaging && /\d/u.test(product.packaging) && !packaging
   const unresolvedSaleUnit =
     product.prices?.length && !product.unit?.trim() && quantity && quantity.pieces > 1
   return {
     quantity:
-      conflict || declaredButUnresolved || unresolvedPackaging || unresolvedSaleUnit
+      conflict ||
+      unresolvedLevel ||
+      declaredButUnresolved ||
+      unresolvedPackaging ||
+      unresolvedSaleUnit
         ? undefined
         : quantity,
     conflict,

@@ -8,6 +8,7 @@ import { MetroInvoiceBackfillStore } from './metro-invoice-backfill-store'
 import { initializeSupplierDocumentRecoveryState } from './supplier-document-recovery-state'
 import { initializeSupplierInvoiceVersions } from './supplier-invoice-versions'
 import { initializeSupplierInvoiceRelations } from './supplier-invoice-relation-schema'
+import { requalifyStoredCatalogueProducts } from './catalogue-product-quality-migration'
 
 const schema = `
   CREATE TABLE IF NOT EXISTS suppliers (
@@ -164,6 +165,10 @@ export function initializeSupplierSchema(db: Database): void {
       DROP TABLE IF EXISTS localSupplierOfferVersions;
       PRAGMA user_version = 7;
     `)
+  }
+  if (version < 8) {
+    requalifyStoredCatalogueProducts(db)
+    db.exec('PRAGMA user_version = 8')
   }
   db.exec('COMMIT')
 }

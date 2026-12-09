@@ -22,6 +22,7 @@ import {
   writeSupplierPromotionRunReceipt
 } from './supplier-promotion-run-receipts'
 import { SUPPLIER_PROMOTION_PRODUCT_LIMIT } from './supplier-promotion-catalogue'
+import { qualifyCatalogueProduct } from './catalogue-product-quality'
 
 export function initializeSupplierPromotionSchema(db: Database): void {
   db.exec(`
@@ -165,7 +166,9 @@ export class SupplierPromotionStorage {
               .filter(Boolean)
               .join(' ')
           ),
-          document: JSON.stringify({ ...offer, supplierId, observedAt: checkedAt })
+          document: JSON.stringify(
+            qualifyCatalogueProduct({ ...offer, supplierId, observedAt: checkedAt })
+          )
         }))
         recordSupplierPromotionPeriods(db, supplierId, {
           store: result.store,

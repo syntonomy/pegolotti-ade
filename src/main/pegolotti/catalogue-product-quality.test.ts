@@ -21,6 +21,7 @@ it('keeps contradictory packaging commandable while saving its warning and withh
           name: 'Mozzarella',
           format: '12 kg',
           packaging: '5 sachets de 2 kg',
+          attributes: [{ name: 'Poids net du colis', value: '12 kg' }],
           unit: 'colis',
           amountCents: 5499,
           taxBasis: 'HT',

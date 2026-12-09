@@ -1,7 +1,7 @@
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type { PegolottiProductMeasurement } from '../../shared/pegolotti-product-measurements'
 import { foldCatalogueText } from './supplier-catalogue'
-import { catalogueProductQualityIssues } from './catalogue-product-quality'
+import { qualifyCatalogueProduct } from './catalogue-product-quality'
 
 const definitions = [
   {
@@ -82,6 +82,5 @@ export function readPegolottiCatalogueProduct(document: unknown): PegolottiCatal
     })
   }
   const measured = measurements.length ? { ...product, measurements } : product
-  const issues = catalogueProductQualityIssues(measured)
-  return { ...measured, qualityIssues: issues.length ? issues : undefined }
+  return qualifyCatalogueProduct(measured)
 }
