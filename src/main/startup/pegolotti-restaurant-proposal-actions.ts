@@ -209,9 +209,9 @@ export function pegolottiArticleReviewForAgent({
     return withPegolottiDatabaseAuthority(assertCurrent, () => operation(service, suppliers))
   }
   return {
-    readArticle: (articleId) =>
+    readArticle: (articleId, review) =>
       run((service, suppliers) =>
-        service.restaurantStore.productReview.recordArticleRead(botId, suppliers, articleId)
+        service.restaurantStore.productReview.recordArticleRead(botId, suppliers, articleId, review)
       ),
     searchSupplier: (search) =>
       run((service, suppliers) =>

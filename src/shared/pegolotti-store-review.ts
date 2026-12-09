@@ -1,7 +1,19 @@
 import type { PegolottiLiveSupplierId } from './pegolotti'
 import type { PegolottiCatalogueState } from './pegolotti-catalogue'
 
-export const PEGOLOTTI_STORE_REVIEW_WORKFLOW = 4
+export const PEGOLOTTI_STORE_REVIEW_WORKFLOW = 5
+
+export type PegolottiStoreLocalReviewResult = {
+  articleId: string
+  outcome: 'merged' | 'distinct' | 'unresolved'
+  evidence: string
+}
+
+export type PegolottiStoreArticleReviewContext = {
+  articleId: string
+  revision: string
+  localRevision?: string
+}
 
 export type PegolottiStoreReviewReceipt =
   | { recorded: true; articleId: string; revision: string }
@@ -37,6 +49,10 @@ export type PegolottiStoreReviewSearchCoverage = {
 
 export type PegolottiStoreReviewArticleRead = {
   revision: string
+  phase?: 'local-duplicates'
+  localRevision?: string
+  relatedArticleIds?: string[]
+  comparison?: true
   searches: PegolottiStoreReviewSearchCoverage[]
   publicationError?: string | null
   superseded?: true
@@ -50,6 +66,9 @@ export type PegolottiStoreReviewConclusion = {
   summary: string
   examinedSuppliers: PegolottiLiveSupplierId[]
   incompleteReason?: string
+  phase?: 'local-duplicates'
+  localRevision?: string
+  results?: PegolottiStoreLocalReviewResult[]
 }
 
 export type PegolottiStoreReviewProgress = {
@@ -61,6 +80,8 @@ export type PegolottiStoreReviewProgress = {
   retrying: number
   nextRetryAt: number | null
   activeArticleId: string | null
+  phase?: 'local-duplicates'
+  local?: { total: number; completed: number; pending: number; unresolved: number }
   items: {
     articleId: string
     name: string

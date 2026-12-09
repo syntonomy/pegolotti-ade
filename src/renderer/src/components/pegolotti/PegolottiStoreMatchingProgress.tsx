@@ -24,7 +24,13 @@ export function PegolottiStoreMatchingProgress({
         setProgress(next)
         const imports = feed?.orderCases?.storeProductsToResolve ?? 0
         setImportsPending(imports)
-        const revision = JSON.stringify([next?.revision, next?.completed, imports])
+        const revision = JSON.stringify([
+          next?.revision,
+          next?.completed,
+          next?.local?.completed,
+          next?.local?.pending,
+          imports
+        ])
         if (previous.current !== revision) {
           previous.current = revision
           onChanged()
@@ -32,7 +38,7 @@ export function PegolottiStoreMatchingProgress({
       }),
     [profileId, onChanged]
   )
-  if (!progress?.total && !importsPending) {
+  if (!progress?.total && !progress?.local?.total && !importsPending) {
     return null
   }
   const statuses = {
@@ -55,7 +61,7 @@ export function PegolottiStoreMatchingProgress({
           {t('pegolotti.products.matchAutomatic', 'Automatic product matching')}
         </h3>
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          {(Boolean(progress?.pending) || importsPending > 0) && (
+          {(Boolean(progress?.pending || progress?.local?.pending) || importsPending > 0) && (
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />
           )}
           {t('pegolotti.products.matchCount', '{{done}} / {{total}} items reviewed', {
@@ -64,6 +70,27 @@ export function PegolottiStoreMatchingProgress({
           })}
         </p>
       </div>
+      {progress?.local && progress.local.total > 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t(
+            'pegolotti.products.matchLocalCount',
+            '{{done}} / {{total}} existing item comparisons checked',
+            {
+              done: progress.local.completed,
+              total: progress.local.total
+            }
+          )}
+          {progress.local.unresolved > 0 && (
+            <>
+              {' '}
+              ·{' '}
+              {t('pegolotti.products.matchLocalUnresolved', '{{count}} comparisons need evidence', {
+                count: progress.local.unresolved
+              })}
+            </>
+          )}
+        </p>
+      )}
       {importsPending > 0 && (
         <p role="status" className="text-sm text-muted-foreground">
           {t(
@@ -75,7 +102,11 @@ export function PegolottiStoreMatchingProgress({
       )}
       {active && (
         <p className="text-sm text-muted-foreground">
-          {t('pegolotti.products.matchCurrent', 'Reviewing {{name}}', { name: active.name })}
+          {progress?.phase === 'local-duplicates'
+            ? t('pegolotti.products.matchLocalCurrent', 'Checking duplicates for {{name}}', {
+                name: active.name
+              })
+            : t('pegolotti.products.matchCurrent', 'Reviewing {{name}}', { name: active.name })}
         </p>
       )}
       {retries.length > 0 && (

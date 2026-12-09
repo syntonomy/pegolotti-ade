@@ -7,6 +7,15 @@ import type { BotPackageApplyDeps } from './bot-package-apply'
 import { BOT_TEMPLATE_SKILL_TEXT } from './bot-template-skill-text'
 
 const previousSkillHashes = {
+  'pegolotti-rapprocher-produits': [
+    '7ba62c7009ba942fb26a6009c557738d1a8177aaae191c6003f85b7b0ea9e538',
+    '79543aa3438dea7f104ff6de9aac20efdef79466e996a0a22c8e2bbde6466d60',
+    'b68428f86c535dcc23dfbe022ec6fcfcbb7382ed0601e9686adcfce9801249e3',
+    '561f264b382da1b995985ae1b6f3ff8e7915bcc3e39a58acdb86090e3ae4ddf7',
+    'd8fd096c8bad53bb5ec4aad6d50f0cd796e00aac564b48df8d80d8932cd263aa',
+    '8eb99e8d7e0daefc174795e054fbbe33f159f4a253a4c99d32de4b294454f951',
+    '2110eea4beef74fc2407e7e6a0046c2ac8defadcd7d790cc267c7c8b8c41240f'
+  ],
   'pegolotti-consulter-factures': [
     '3ba343d78ff5d722526b39753efd41a026483afa87825b7508d8d9ea5737df65'
   ],

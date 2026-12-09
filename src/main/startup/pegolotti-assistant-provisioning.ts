@@ -143,6 +143,11 @@ export async function prepareProductsAssistant(profileId: string): Promise<Bot> 
     ) {
       throw new Error('Vérifie l’état et les autorisations de l’Agent Produits dans Équipe.')
     }
+    await refreshPegolottiManagedSkill(
+      botShareCreateDeps(runtime),
+      bot,
+      'pegolotti-rapprocher-produits'
+    )
     return bot
   })
 }

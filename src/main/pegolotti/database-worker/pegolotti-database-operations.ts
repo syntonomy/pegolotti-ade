@@ -65,6 +65,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
   ],
   productReview: [
     'delivery',
+    'hasResult',
     'acknowledge',
     'dispatched',
     'interrupted',

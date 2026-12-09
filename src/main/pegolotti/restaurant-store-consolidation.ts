@@ -16,6 +16,7 @@ import { foldCatalogueText } from './supplier-catalogue'
 import { catalogueProductGtins, normalizeSupplierGtin } from './supplier-catalogue-gtins'
 import { packagingEvidence } from './supplier-document-prices'
 import { consolidateCommercialRestaurantProducts } from './restaurant-product-commercial-identity'
+import { consolidateRestaurantPurchaseProductAliases } from './restaurant-purchase-product-aliases'
 
 type ProductEvidence = {
   id: string
@@ -54,9 +55,7 @@ function storeName(
   groupLiquidFormats = false
 ): string {
   const label = offer?.name ?? product.name
-  const titlePack = packagingEvidence(label)
-  const sellerPack = packagingEvidence(offer?.packaging ?? '')
-  const pack = titlePack ?? sellerPack
+  const pack = packagingEvidence(label) ?? packagingEvidence(offer?.packaging ?? '')
   return restaurantPurchaseProductName(
     label,
     product.unit,
@@ -249,6 +248,7 @@ function chooseName(product: ProductEvidence): string {
 }
 
 export function consolidateRestaurantStoreProducts(db: Database): void {
+  consolidateRestaurantPurchaseProductAliases(db)
   const commercial = consolidateCommercialRestaurantProducts(db)
   const products = readEvidence(db)
   const groups = readGroups(db, products)

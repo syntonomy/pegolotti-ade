@@ -7,6 +7,7 @@ import type Database from '../sqlite/sync-database'
 import type { ProductReviewMaterial } from './restaurant-product-review-work'
 import { canonicalRestaurantProductId } from './restaurant-store-records'
 import { readProductReviewProgress } from './restaurant-product-review-progress'
+import { completeLocalProductReview } from './restaurant-product-local-review'
 import {
   assertProductReviewSearchCoverage,
   productReviewSearchCoverage,
@@ -40,6 +41,16 @@ export function completeProductReviewArticle(
         null,
       nextAction: 'finish-turn-and-yield-to-current-work'
     }
+  }
+  if (conclusion.phase === 'local-duplicates') {
+    completeLocalProductReview(db, material, conclusion)
+    return { recorded: true, articleId: conclusion.articleId, revision: conclusion.revision }
+  }
+  const phase = db
+    .prepare(`SELECT phase FROM restaurantProductReviewArticles WHERE scope = ? AND productId = ?`)
+    .get(material.scope, conclusion.articleId)?.phase
+  if (phase === 'local-duplicates') {
+    throw new Error('Termine d’abord les décisions de la famille locale confiée.')
   }
   const examined = [...new Set(conclusion.examinedSuppliers)].sort()
   if (

@@ -31,7 +31,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'readInvoicePdf'
   ],
   restaurantStore: ['purchaseStatistics', 'listProducts', 'product', 'catalogueProductTarget'],
-  productReview: ['articles'],
+  productReview: ['articles', 'hasResult'],
   productProposals: [
     'review',
     'pendingForProduct',

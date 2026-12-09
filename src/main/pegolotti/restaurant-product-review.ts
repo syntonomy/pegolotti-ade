@@ -4,7 +4,8 @@ import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue
 import type { BotRunSend } from '../bots/bot-run-turn-watch'
 import type {
   PegolottiStoreReviewConclusion,
-  PegolottiStoreReviewSearch
+  PegolottiStoreReviewSearch,
+  PegolottiStoreArticleReviewContext
 } from '../../shared/pegolotti-store-review'
 import {
   acknowledgeProductReviewArticle,
@@ -21,29 +22,19 @@ import {
 } from './restaurant-product-review-work'
 import type Database from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
-import { catalogueProductGtins } from './supplier-catalogue-gtins'
-import {
-  orderCataloguePurchaseLineMaterial,
-  orderCatalogueReferenceMaterial
-} from './supplier-order-catalogue-material-evidence'
+import { orderCataloguePurchaseLineMaterial } from './supplier-order-catalogue-material-evidence'
 import { supplierOrderLineSchema } from './supplier-orders'
 import { readProductReviewProgress } from './restaurant-product-review-progress'
 import { completeProductReviewArticle } from './restaurant-product-review-conclusion'
 import { PEGOLOTTI_STORE_REVIEW_WORKFLOW } from '../../shared/pegolotti-store-review'
+import { catalogueProductReviewFacts } from './restaurant-product-local-candidates'
+import { hasProductReviewResult } from './restaurant-product-local-review'
 
 function catalogueReviewEvidence(db: Database, supplierId: string): string {
   const hash = createHash('sha256')
-  for (const { id, document } of catalogueDocuments(db, supplierId)) {
+  for (const { document } of catalogueDocuments(db, supplierId)) {
     const product = JSON.parse(String(document)) as PegolottiCatalogueProduct
-    hash.update(
-      JSON.stringify(
-        orderCatalogueReferenceMaterial({
-          ...product,
-          productId: String(id),
-          gtins: catalogueProductGtins(product)
-        })
-      )
-    )
+    hash.update(JSON.stringify(catalogueProductReviewFacts(product)))
   }
   return hash.digest('hex')
 }
@@ -159,7 +150,7 @@ function readRestaurantProductReview(
   const proofRevision = createHash('sha256')
     .update(JSON.stringify([orders, invoices, complete]))
     .digest('hex')
-  return { botId, scope, revision: materialRevision, materialRevision, proofRevision }
+  return { botId, scope, revision: materialRevision, materialRevision, proofRevision, suppliers }
 }
 
 export class RestaurantProductReview {
@@ -218,10 +209,11 @@ export class RestaurantProductReview {
   recordArticleRead(
     botId: string,
     suppliers: readonly PegolottiLiveSupplierId[],
-    articleId: string
+    articleId: string,
+    context?: PegolottiStoreArticleReviewContext
   ) {
     return this.withMaterial(botId, suppliers, (db, material) =>
-      recordProductReviewArticleRead(db, material, articleId)
+      recordProductReviewArticleRead(db, material, articleId, context)
     )
   }
 
@@ -250,6 +242,10 @@ export class RestaurantProductReview {
 
   acknowledge(delivery: ProductReviewDelivery): boolean {
     return this.withDatabase((db) => acknowledgeProductReviewArticle(db, delivery))
+  }
+
+  hasResult(delivery: ProductReviewDelivery): boolean {
+    return this.withDatabase((db) => hasProductReviewResult(db, delivery))
   }
 
   dispatched(delivery: ProductReviewDelivery, receipt: BotRunSend): void {

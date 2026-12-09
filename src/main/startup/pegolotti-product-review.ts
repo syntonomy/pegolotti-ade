@@ -7,6 +7,7 @@ import { mainProcessState as state } from './main-process-state'
 import { prepareProductsAssistant } from './pegolotti-assistant-provisioning'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { runPegolottiProductOrderCase } from './pegolotti-product-case-runtime'
+import { pegolottiProductReviewPrompt } from './pegolotti-product-review-prompt'
 import { repairPegolottiProductConversions } from './pegolotti-product-conversion-repair'
 import {
   publishPegolottiGeneralReviewProgress,
@@ -127,23 +128,7 @@ function pegolottiProductReview(profileId: string) {
         }
         const { outcome, sessionId, fingerprint } = await runtimeBotChats(runtime).sendToChat(
           bot.id,
-          [
-            'Reprends la revue de cet article précis de Mon magasin. Utilise le skill pegolotti-rapprocher-produits et uniquement les outils métier Pegolotti.',
-            JSON.stringify({
-              articleId: delivery.article.id,
-              name: delivery.article.name,
-              unit: delivery.article.unit,
-              articlesApparentes: delivery.relatedArticleIds ?? [],
-              revision: delivery.revision,
-              fournisseurs: suppliers
-            }),
-            'Lis cet article avec consulter_article_magasin et ses références existantes. Recherche ensuite les candidats chez chacun des fournisseurs indiqués, y compris le fournisseur d’origine. Une recherche peut légitimement ne rien trouver ; une erreur de lecture doit être corrigée et ne compte jamais comme une recherche terminée.',
-            'Examine d’abord les articlesApparentes et leurs références : ils désignent une même famille commerciale à vérifier ensemble, sans présumer une identité. Résous leurs rapprochements avant d’étendre la recherche aux alternatives.',
-            'Compare toutes les références pertinentes et leurs preuves ; conserve les différences de marque, recette, format et conditionnement. Enregistre les résultats étayés avec proposer_rapprochement_produit, en regroupant les offres par article. Les liens sûrs seront appliqués et les ambiguïtés resteront visibles.',
-            'Après les lectures et résultats enregistrés, appelle conclure_revue_article_magasin avec exactement articleId et revision ci-dessus, examinedSuppliers contenant tous les fournisseurs indiqués, un résumé des liens appliqués et réserves, et outcome reviewed, no-match ou needs-review. Aucun reçu de conclusion ne doit être publié si un outil a échoué et n’a pas été repris avec succès.',
-            'Traite cet article jusqu’au reçu métier ; le système distribue ensuite le suivant. Pour les outils paginés, limite ne dépasse jamais 20 et les pages suivantes utilisent decalage.',
-            'Reprends une recherche via consulter_article_magasin.revueAutomatique.searches : utilise le même query et nextOffset pour poursuivre ses pages. Une couverture partielle exige outcome needs-review avec incompleteReason précis ; une lecture failed, paused, idle ou running ne permet jamais de conclure.'
-          ].join('\n'),
+          pegolottiProductReviewPrompt(delivery, suppliers),
           {
             kind: 'agent',
             orchestration: null,
@@ -185,13 +170,7 @@ function pegolottiProductReview(profileId: string) {
           folderWorkspaceId: bot.folderWorkspaceId,
           isCurrent: () => current() && state.runtime === runtime,
           hasBusinessResult: async () => {
-            const progress = await review.progress(bot.id, suppliers)
-            return (
-              progress?.revision === delivery.revision &&
-              progress.items.some(
-                (item) => item.articleId === delivery.article.id && item.status !== 'pending'
-              ) === true
-            )
+            return await review.hasResult(delivery)
           }
         },
         receipt

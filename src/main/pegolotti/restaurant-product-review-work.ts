@@ -1,8 +1,17 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import type { PegolottiStoreReviewSearch } from '../../shared/pegolotti-store-review'
+import type {
+  PegolottiStoreReviewSearch,
+  PegolottiStoreArticleReviewContext
+} from '../../shared/pegolotti-store-review'
 import type { BotRunSend } from '../bots/bot-run-turn-watch'
 import type Database from '../sqlite/sync-database'
-import { readRestaurantCommercialProductGroups } from './restaurant-product-commercial-identity'
+export { initializeRestaurantProductReviewWork } from './restaurant-product-review-schema'
+import { readLocalReviewGraph, readLocalAssignment } from './restaurant-product-local-candidates'
+import {
+  hasProductReviewResult,
+  readLocalReviewArticle,
+  recordLocalReviewPublication
+} from './restaurant-product-local-review'
 import {
   productReviewSearchCoverage,
   readProductReviewSearches,
@@ -15,43 +24,16 @@ export type ProductReviewMaterial = {
   revision: string
   materialRevision: string
   proofRevision: string
+  suppliers: readonly PegolottiLiveSupplierId[]
 }
 
 export type ProductReviewDelivery = ProductReviewMaterial & {
   article: { id: string; name: string; unit: string }
   relatedArticleIds?: string[]
+  phase?: 'local-duplicates'
+  localRevision?: string
   notBefore: number
   receipt?: BotRunSend
-}
-
-export function initializeRestaurantProductReviewWork(db: Database): void {
-  db.exec(`CREATE TABLE IF NOT EXISTS restaurantProductReviewArticles (
-    scope TEXT NOT NULL, productId TEXT NOT NULL, revision TEXT NOT NULL,
-    outcome TEXT, summary TEXT, examinedSuppliers TEXT, completedAt TEXT,
-    articleReadAt TEXT, searches TEXT NOT NULL DEFAULT '[]',
-    attempts INTEGER NOT NULL DEFAULT 0, retryAt INTEGER NOT NULL DEFAULT 0, lastError TEXT,
-    assigned INTEGER NOT NULL DEFAULT 0, publicationError TEXT,
-    sessionId TEXT, clientMessageId TEXT, fingerprint TEXT,
-    PRIMARY KEY (scope, productId)
-  )`)
-  if (
-    !db
-      .prepare('PRAGMA table_info(restaurantProductReviewArticles)')
-      .all()
-      .some(({ name }) => name === 'searches')
-  ) {
-    db.exec(
-      "ALTER TABLE restaurantProductReviewArticles ADD COLUMN searches TEXT NOT NULL DEFAULT '[]'"
-    )
-  }
-  if (
-    !db
-      .prepare('PRAGMA table_info(restaurantProductReviewArticles)')
-      .all()
-      .some(({ name }) => name === 'publicationError')
-  ) {
-    db.exec('ALTER TABLE restaurantProductReviewArticles ADD COLUMN publicationError TEXT')
-  }
 }
 
 export function synchronizeProductReviewArticles(
@@ -59,66 +41,96 @@ export function synchronizeProductReviewArticles(
   material: ProductReviewMaterial,
   suppliers: readonly PegolottiLiveSupplierId[]
 ): void {
+  const participants = JSON.stringify(
+    readLocalReviewGraph(db, material.scope, suppliers).participants
+  )
   db.prepare(`INSERT INTO restaurantProductReviewArticles(scope, productId, revision)
     SELECT ?, article.id, ? FROM restaurantProducts AS article
     WHERE article.mergedInto IS NULL AND EXISTS (
       SELECT 1 FROM restaurantPurchaseProductKeys AS purchase
       WHERE purchase.productId = article.id AND purchase.supplierId IN (SELECT value FROM json_each(?))
-    )
+    ) OR (article.mergedInto IS NULL AND (article.id IN (SELECT value FROM json_each(?))
+      OR EXISTS (SELECT 1 FROM restaurantProductReviewArticles previous WHERE previous.scope = ?
+        AND previous.productId = article.id AND previous.localReceipt IS NOT NULL)))
     ON CONFLICT(scope, productId) DO UPDATE SET revision = excluded.revision,
       outcome = NULL, summary = NULL, examinedSuppliers = NULL, completedAt = NULL,
       articleReadAt = NULL, searches = '[]',
       attempts = 0, retryAt = 0, lastError = NULL, assigned = 0, publicationError = NULL,
+      phase = NULL, localAssignment = NULL, localReads = '[]', localReadFacts = '{}', localPublicationErrors = '{}',
       sessionId = NULL, clientMessageId = NULL, fingerprint = NULL
     WHERE restaurantProductReviewArticles.revision <> excluded.revision`).run(
     material.scope,
     material.revision,
-    JSON.stringify(suppliers)
+    JSON.stringify(suppliers),
+    participants,
+    material.scope
   )
   db.prepare(`DELETE FROM restaurantProductReviewArticles WHERE scope = ? AND (
-    revision <> ? OR NOT EXISTS (
-      SELECT 1 FROM restaurantProducts AS article WHERE article.id = productId AND article.mergedInto IS NULL
-        AND EXISTS (SELECT 1 FROM restaurantPurchaseProductKeys AS purchase
-          WHERE purchase.productId = article.id AND purchase.supplierId IN (SELECT value FROM json_each(?)))
-    ))`).run(material.scope, material.revision, JSON.stringify(suppliers))
+    revision <> ? OR (productId NOT IN (SELECT value FROM json_each(?))
+      AND NOT (coalesce(phase, '') = 'local-duplicates' AND assigned = 1)
+      AND NOT EXISTS (SELECT 1 FROM restaurantProducts AS article WHERE article.id = productId
+        AND article.mergedInto IS NULL AND (localReceipt IS NOT NULL OR EXISTS (SELECT 1 FROM restaurantPurchaseProductKeys AS purchase
+          WHERE purchase.productId = article.id AND purchase.supplierId IN (SELECT value FROM json_each(?))))))
+    )`).run(material.scope, material.revision, participants, JSON.stringify(suppliers))
 }
 
 export function readProductReviewDelivery(
   db: Database,
   material: ProductReviewMaterial
 ): ProductReviewDelivery | null {
-  const groups = readRestaurantCommercialProductGroups(db)
+  const graph = readLocalReviewGraph(db, material.scope, material.suppliers)
   const priorities = Object.fromEntries(
-    groups.flatMap(({ productIds }) => productIds.map((id) => [id, productIds.length]))
+    [...graph.assignments].map(([id, assignment]) => [id, assignment.relatedArticleIds.length])
   )
   const row = db
     .prepare(`SELECT work.*, article.name, article.unit
     FROM restaurantProductReviewArticles AS work
     JOIN restaurantProducts AS article ON article.id = work.productId
-    WHERE work.scope = ? AND work.revision = ? AND work.completedAt IS NULL
+    WHERE work.scope = ? AND work.revision = ? AND (
+      (work.assigned = 1 AND work.sessionId IS NOT NULL AND work.clientMessageId IS NOT NULL)
+      OR work.productId IN (SELECT key FROM json_each(?)) OR (? = 0 AND work.completedAt IS NULL AND article.mergedInto IS NULL AND EXISTS
+        (SELECT 1 FROM restaurantPurchaseProductKeys purchase WHERE purchase.productId = work.productId AND purchase.supplierId IN (SELECT value FROM json_each(?)))))
     ORDER BY (work.assigned = 1 AND work.sessionId IS NOT NULL AND work.clientMessageId IS NOT NULL) DESC,
       CASE WHEN work.retryAt <= ? THEN 0 ELSE 1 END,
       CASE WHEN work.retryAt > ? THEN work.retryAt ELSE 0 END,
       coalesce((SELECT value FROM json_each(?) WHERE key = work.productId), 0) DESC,
       article.createdAt, article.id LIMIT 1`)
-    .get(material.scope, material.revision, Date.now(), Date.now(), JSON.stringify(priorities))
+    .get(
+      material.scope,
+      material.revision,
+      JSON.stringify(priorities),
+      graph.progress.pending,
+      JSON.stringify(material.suppliers),
+      Date.now(),
+      Date.now(),
+      JSON.stringify(priorities)
+    )
   if (!row) {
     return null
   }
-  db.prepare(`UPDATE restaurantProductReviewArticles SET assigned = 1
+  const assignment =
+    row.phase === 'local-duplicates' && row.clientMessageId
+      ? readLocalAssignment(row.localAssignment)
+      : graph.assignments.get(String(row.productId))
+  db.prepare(`UPDATE restaurantProductReviewArticles SET assigned = 1, phase = ?, localAssignment = ?,
+    localReads = CASE WHEN localAssignment IS ? THEN localReads ELSE '[]' END,
+    localReadFacts = CASE WHEN localAssignment IS ? THEN localReadFacts ELSE '{}' END
     WHERE scope = ? AND revision = ? AND productId = ?`).run(
+    assignment ? 'local-duplicates' : null,
+    assignment ? JSON.stringify(assignment) : null,
+    assignment ? JSON.stringify(assignment) : null,
+    assignment ? JSON.stringify(assignment) : null,
     material.scope,
     material.revision,
     row.productId
   )
   const { sessionId, clientMessageId, fingerprint } = row
-  const relatedArticleIds = groups
-    .find(({ productIds }) => productIds.includes(String(row.productId)))
-    ?.productIds.filter((id) => id !== row.productId)
+  const relatedArticleIds = assignment?.relatedArticleIds
   return {
     ...material,
     article: { id: String(row.productId), name: String(row.name), unit: String(row.unit) },
     ...(relatedArticleIds?.length && { relatedArticleIds }),
+    ...(assignment && { phase: 'local-duplicates' as const, localRevision: assignment.revision }),
     notBefore: Number(row.retryAt),
     ...(typeof sessionId === 'string' &&
     typeof clientMessageId === 'string' &&
@@ -135,7 +147,7 @@ export function dispatchProductReviewArticle(
 ): void {
   db.prepare(`UPDATE restaurantProductReviewArticles
     SET sessionId = ?, clientMessageId = ?, fingerprint = ?
-    WHERE scope = ? AND revision = ? AND productId = ? AND completedAt IS NULL`).run(
+    WHERE scope = ? AND revision = ? AND productId = ? AND (completedAt IS NULL OR phase = 'local-duplicates')`).run(
     receipt.sessionId,
     receipt.clientMessageId,
     receipt.fingerprint,
@@ -152,20 +164,26 @@ export function recordProductReviewPublication(
   error: string | null
 ): void {
   db.prepare(`UPDATE restaurantProductReviewArticles SET publicationError = ?, lastError = ?
-    WHERE scope = ? AND revision = ? AND productId = ? AND assigned = 1 AND completedAt IS NULL`).run(
+    WHERE scope = ? AND revision = ? AND productId = ? AND assigned = 1 AND phase IS NULL AND completedAt IS NULL`).run(
     error?.slice(0, 1000) ?? null,
     error?.slice(0, 1000) ?? null,
     material.scope,
     material.revision,
     articleId
   )
+  recordLocalReviewPublication(db, material, articleId, error)
 }
 
 export function recordProductReviewArticleRead(
   db: Database,
   material: ProductReviewMaterial,
-  articleId: string
+  articleId: string,
+  context?: PegolottiStoreArticleReviewContext
 ) {
+  const local = readLocalReviewArticle(db, material, articleId, context)
+  if (local) {
+    return local
+  }
   db.prepare(`UPDATE restaurantProductReviewArticles SET articleReadAt = ?
     WHERE scope = ? AND revision = ? AND productId = ? AND assigned = 1 AND completedAt IS NULL`).run(
     new Date().toISOString(),
@@ -215,10 +233,13 @@ export function acknowledgeProductReviewArticle(
   db: Database,
   delivery: ProductReviewDelivery
 ): boolean {
+  if (!hasProductReviewResult(db, delivery)) {
+    return false
+  }
   const result = db
     .prepare(`UPDATE restaurantProductReviewArticles
-    SET sessionId = NULL, clientMessageId = NULL, fingerprint = NULL, assigned = 0
-    WHERE scope = ? AND revision = ? AND productId = ? AND completedAt IS NOT NULL`)
+    SET sessionId = NULL, clientMessageId = NULL, fingerprint = NULL, assigned = 0, phase = NULL, localAssignment = NULL, localReads = '[]'
+    WHERE scope = ? AND revision = ? AND productId = ?`)
     .run(delivery.scope, delivery.revision, delivery.article.id)
   return result.changes > 0
 }
@@ -230,7 +251,7 @@ export function interruptProductReviewArticle(
 ): number {
   const row = db
     .prepare(`SELECT attempts FROM restaurantProductReviewArticles
-    WHERE scope = ? AND revision = ? AND productId = ? AND completedAt IS NULL`)
+    WHERE scope = ? AND revision = ? AND productId = ? AND (completedAt IS NULL OR phase = 'local-duplicates')`)
     .get(delivery.scope, delivery.revision, delivery.article.id)
   if (!row) {
     return 0
@@ -238,8 +259,8 @@ export function interruptProductReviewArticle(
   const attempts = Number(row.attempts) + 1
   const retryAt = Date.now() + Math.min(900_000, 60_000 * 2 ** Math.min(attempts - 1, 4))
   db.prepare(`UPDATE restaurantProductReviewArticles
-    SET attempts = ?, retryAt = ?, lastError = ?, sessionId = NULL, clientMessageId = NULL, fingerprint = NULL, assigned = 0
-    WHERE scope = ? AND revision = ? AND productId = ? AND completedAt IS NULL`).run(
+    SET attempts = ?, retryAt = ?, lastError = ?, sessionId = NULL, clientMessageId = NULL, fingerprint = NULL, assigned = 0, phase = NULL, localAssignment = NULL, localReads = '[]'
+    WHERE scope = ? AND revision = ? AND productId = ? AND (completedAt IS NULL OR phase = 'local-duplicates')`).run(
     attempts,
     retryAt,
     error.slice(0, 1000),

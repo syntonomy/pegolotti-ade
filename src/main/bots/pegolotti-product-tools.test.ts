@@ -169,7 +169,12 @@ it('keeps linked catalogue snapshots and candidate searches inside the granted s
         )
       : undefined
     expect(generalText?.type === 'text' && JSON.parse(generalText.text)).toMatchObject({
-      references: [],
+      references: [
+        {
+          id: 'liaison-farine-bullays',
+          preuve: { id: 'farine-bullays', supplierId: 'bullays' }
+        }
+      ],
       achatsSources: [
         {
           achat: {

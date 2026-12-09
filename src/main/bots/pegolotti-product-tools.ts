@@ -122,11 +122,24 @@ export function registerPegolottiProductTools(
     'consulter_article_magasin',
     {
       description:
-        'Lit un article de Mon magasin. Indique un fournisseur autorisé pour voir les références associées de ce fournisseur.',
+        'Lit un article et ses références des fournisseurs autorisés. fournisseur limite la lecture à un fournisseur. En comparaison automatique, recopie le contexte revue confié pour le sujet et ses voisins.',
       annotations,
-      inputSchema: { article: z.uuid(), fournisseur: fournisseur.optional() }
+      inputSchema: {
+        article: z.uuid(),
+        fournisseur: fournisseur.optional(),
+        revue: z
+          .object({
+            articleId: z.uuid(),
+            revision: z.string().regex(/^[a-f0-9]{64}$/),
+            localRevision: z
+              .string()
+              .regex(/^[a-f0-9]{64}$/)
+              .optional()
+          })
+          .optional()
+      }
     },
-    ({ article, fournisseur: supplier }) =>
+    ({ article, fournisseur: supplier, revue: context }) =>
       read(
         supplier,
         async ({ restaurantStore }) => {
@@ -137,10 +150,10 @@ export function registerPegolottiProductTools(
           if (!details) {
             return { article: null }
           }
-          const review = await scope?.articleReview?.readArticle(article)
-          const offers = supplier
-            ? details.offers.filter((link) => link.supplierId === supplier)
-            : []
+          const review = await scope?.articleReview?.readArticle(article, context)
+          const offers = details.offers.filter(
+            (link) => (!supplier || link.supplierId === supplier) && canRead(link.supplierId)
+          )
           const purchaseSuppliers = new Set(
             (details.purchasedFrom ?? []).filter(
               (id) => (!supplier || id === supplier) && canRead(id)
@@ -153,7 +166,10 @@ export function registerPegolottiProductTools(
                 purchaseSuppliers
               )
             : undefined
-          if (![...purchaseSuppliers].every((id) => canRead(id))) {
+          if (
+            ![...purchaseSuppliers].every((id) => canRead(id)) ||
+            offers.some((link) => !canRead(link.supplierId))
+          ) {
             throw new Error('Les autorisations des justificatifs d’achat ont changé.')
           }
           const purchaseSources = (purchases?.products ?? [])

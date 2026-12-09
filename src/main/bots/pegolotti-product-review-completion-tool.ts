@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type {
   PegolottiStoreReviewArticleRead,
+  PegolottiStoreArticleReviewContext,
   PegolottiStoreReviewConclusion,
   PegolottiStoreReviewReceipt,
   PegolottiStoreReviewSearch
@@ -10,7 +11,10 @@ import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-i
 import { pegolottiToolResult } from './pegolotti-supplier-mcp-access'
 
 export type PegolottiArticleReviewTools = {
-  readArticle(articleId: string): Promise<PegolottiStoreReviewArticleRead | null>
+  readArticle(
+    articleId: string,
+    review?: PegolottiStoreArticleReviewContext
+  ): Promise<PegolottiStoreReviewArticleRead | null>
   searchSupplier(search: PegolottiStoreReviewSearch): Promise<void>
   conclude(conclusion: PegolottiStoreReviewConclusion): Promise<PegolottiStoreReviewReceipt>
 }
@@ -23,7 +27,7 @@ export function registerPegolottiProductReviewCompletionTool(
     'conclure_revue_article_magasin',
     {
       description:
-        'Enregistre le résultat métier de la revue automatique pour l’article et la révision confiés. Nécessite sa lecture et une recherche réussie chez chaque fournisseur. Une erreur de lecture reste à reprendre et ne permet pas de conclure.',
+        'Conclut la phase confiée de la revue automatique. local-duplicates exige la lecture et une décision étayée pour chaque voisin ; une fusion doit être appliquée. La revue catalogue exige une recherche réussie chez chaque fournisseur. Une erreur technique reste à reprendre.',
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -33,6 +37,21 @@ export function registerPegolottiProductReviewCompletionTool(
       inputSchema: {
         articleId: z.uuid(),
         revision: z.string().regex(/^[a-f0-9]{64}$/),
+        phase: z.literal('local-duplicates').optional(),
+        localRevision: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
+        results: z
+          .array(
+            z.object({
+              articleId: z.uuid(),
+              outcome: z.enum(['merged', 'distinct', 'unresolved']),
+              evidence: z.string().trim().min(1).max(4000)
+            })
+          )
+          .max(8)
+          .optional(),
         outcome: z.enum(['reviewed', 'no-match', 'needs-review']),
         summary: z.string().trim().min(1).max(4000),
         incompleteReason: z.string().trim().min(1).max(1000).optional(),
