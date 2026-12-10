@@ -5,28 +5,13 @@ import {
   readPrestaShopCataloguePagination
 } from './prestashop-catalogue-pagination'
 import { readPrestaShopPageData } from './prestashop-page-data'
+import { describePrestaShopProduct } from './prestashop-product-observation'
 import { prestaShopCartReadUrl } from './prestashop-cart-routes'
 import { connectorObservedPath, isConnectorReadPath } from './connector-portal-route-policy'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { attribute, elements, hasClass } from './supplier-html'
 
 const supportedPages = new Set(['index', 'category', 'product', 'my-account', 'history', 'cart'])
-const productFields = [
-  'id_product',
-  'id_product_attribute',
-  'reference',
-  'name',
-  'price',
-  'price_amount',
-  'price_tax_exc',
-  'quantity',
-  'available_for_order',
-  'allow_oosp',
-  'minimal_quantity',
-  'quantity_wanted',
-  'url'
-] as const
-
 export function describePrestaShopPortal(document: Root, source: URL) {
   const state = readPrestaShopPageData(document)
   if (!state) {
@@ -83,24 +68,6 @@ export function describePrestaShopPortal(document: Root, source: URL) {
   if (nextCataloguePath && pagination?.next) {
     browsing.set(nextCataloguePath, pagination.next.anchor)
   }
-  const [product] = elements(document, (node) => attribute(node, 'id') === 'product-details')
-  const safeTypes: Partial<Record<(typeof productFields)[number], string>> = {}
-  const json = product && attribute(product, 'data-product')
-  if (json && json.length <= 256_000) {
-    try {
-      const parsed: unknown = JSON.parse(json)
-      if (parsed && typeof parsed === 'object') {
-        for (const field of productFields) {
-          const value = Object.getOwnPropertyDescriptor(parsed, field)?.value
-          if (['string', 'number', 'boolean'].includes(typeof value)) {
-            safeTypes[field] = typeof value
-          }
-        }
-      }
-    } catch {
-      // An invalid embedded product record is left unobserved.
-    }
-  }
   const customer = state.customer
   const accountMarker = Boolean(
     customer &&
@@ -118,7 +85,7 @@ export function describePrestaShopPortal(document: Root, source: URL) {
       ...(cartReadPath && { cartReadPath }),
       ...(nextCataloguePath && { nextCataloguePath }),
       ...(pagination?.incomplete && { paginationIncomplete: true }),
-      ...(Object.keys(safeTypes).length && { productFields: safeTypes })
+      ...describePrestaShopProduct(document, source, page === 'product')
     },
     browsing
   }
