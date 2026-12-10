@@ -9,6 +9,7 @@ import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { runPegolottiProductOrderCase } from './pegolotti-product-case-runtime'
 import { pegolottiProductReviewPrompt } from './pegolotti-product-review-prompt'
 import { repairPegolottiProductConversions } from './pegolotti-product-conversion-repair'
+import { readProductReviewSupplierScope } from '../pegolotti/restaurant-product-review-supplier-scope'
 import {
   publishPegolottiGeneralReviewProgress,
   watchPegolottiProductReviewActivity
@@ -51,10 +52,6 @@ function pegolottiProductReview(profileId: string) {
       return
     }
     const service = getPegolottiServiceForProfile(profileId)
-    const available = service.liveSupplierIds()
-    if (!available.length) {
-      return
-    }
     const prepared = await prepareProductsAssistant(profileId)
     const bot = runtime.bots.list().find(({ id }) => id === prepared.id)
     if (
@@ -67,18 +64,22 @@ function pegolottiProductReview(profileId: string) {
     ) {
       return
     }
-    const suppliers = service
-      .liveSupplierIds()
-      .filter((id) => hasPegolottiSupplierReadAccess(bot, id))
+    const { localSuppliers, catalogueSuppliers: suppliers } = await readProductReviewSupplierScope(
+      service,
+      (id) => hasPegolottiSupplierReadAccess(bot, id)
+    )
+    if (!current() || state.runtime !== runtime || bot.paused) {
+      return
+    }
     await repairPegolottiProductConversions(profileId, bot.id, suppliers)
     const review = service.restaurantStore.productReview
     const publish = async () => {
-      const progress = await review.progress(bot.id, suppliers)
+      const progress = await review.progress(bot.id, localSuppliers, suppliers)
       publishPegolottiGeneralReviewProgress(profileId, progress)
       return progress
     }
     const progress = await publish()
-    if (!progress?.activeArticleId) {
+    if (!progress?.activeArticleId && suppliers.length) {
       const caseRun = await runPegolottiProductOrderCase(
         runtime,
         profileId,
@@ -97,7 +98,7 @@ function pegolottiProductReview(profileId: string) {
         return
       }
     }
-    const delivery = await review.delivery(bot.id, suppliers)
+    const delivery = await review.delivery(bot.id, localSuppliers, suppliers)
     if (!delivery || !current() || state.runtime !== runtime || bot.paused) {
       return
     }

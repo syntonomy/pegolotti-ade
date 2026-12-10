@@ -8,6 +8,7 @@ import type {
 import { completePegolottiProductProposals } from '../bots/pegolotti-product-proposal-completions'
 import { pegolottiProductProposalUid } from '../bots/pegolotti-product-proposals'
 import type { PegolottiService } from '../pegolotti'
+import { readProductReviewSupplierScope } from '../pegolotti/restaurant-product-review-supplier-scope'
 import { catalogueStorePackQuantity } from '../pegolotti/restaurant-purchase-packaging'
 import { mainProcessState as state } from './main-process-state'
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
@@ -192,35 +193,63 @@ export function pegolottiArticleReviewForAgent({
   canRead: (supplier: PegolottiLiveSupplierId) => boolean
   assertCanConclude: () => void
 }): PegolottiArticleReviewTools {
-  const run = <T>(
-    operation: (service: PegolottiService, suppliers: PegolottiLiveSupplierId[]) => Promise<T>,
+  const run = async <T>(
+    operation: (
+      service: PegolottiService,
+      suppliers: PegolottiLiveSupplierId[],
+      catalogueSuppliers: PegolottiLiveSupplierId[]
+    ) => Promise<T>,
     conclude = false
   ): Promise<T> => {
     const service = getService()
-    const suppliers = service.liveSupplierIds().filter((id) => canRead(id))
+    const { localSuppliers: suppliers, catalogueSuppliers } = await readProductReviewSupplierScope(
+      service,
+      canRead
+    )
     const assertCurrent = () => {
       if (conclude) {
         assertCanConclude()
       }
-      if (getService() !== service || suppliers.some((id) => !canRead(id))) {
+      if (
+        getService() !== service ||
+        [...suppliers, ...catalogueSuppliers].some((id) => !canRead(id))
+      ) {
         throw new Error('Le profil ou les droits de cet agent ont changé.')
       }
     }
-    return withPegolottiDatabaseAuthority(assertCurrent, () => operation(service, suppliers))
+    return withPegolottiDatabaseAuthority(assertCurrent, () =>
+      operation(service, suppliers, catalogueSuppliers)
+    )
   }
   return {
     readArticle: (articleId, review) =>
-      run((service, suppliers) =>
-        service.restaurantStore.productReview.recordArticleRead(botId, suppliers, articleId, review)
+      run((service, suppliers, catalogueSuppliers) =>
+        service.restaurantStore.productReview.recordArticleRead(
+          botId,
+          suppliers,
+          articleId,
+          review,
+          catalogueSuppliers
+        )
       ),
     searchSupplier: (search) =>
-      run((service, suppliers) =>
-        service.restaurantStore.productReview.recordSupplierSearch(botId, suppliers, search)
+      run((service, suppliers, catalogueSuppliers) =>
+        service.restaurantStore.productReview.recordSupplierSearch(
+          botId,
+          suppliers,
+          search,
+          catalogueSuppliers
+        )
       ),
     conclude: (conclusion) =>
       run(
-        (service, suppliers) =>
-          service.restaurantStore.productReview.completeArticle(botId, suppliers, conclusion),
+        (service, suppliers, catalogueSuppliers) =>
+          service.restaurantStore.productReview.completeArticle(
+            botId,
+            suppliers,
+            conclusion,
+            catalogueSuppliers
+          ),
         true
       )
   }

@@ -236,6 +236,7 @@ export function readLocalReviewGraph(
   }
   return {
     assignments,
+    articleIds: products.map(({ id }) => id),
     participants: [...new Set([...pairs.values()].flatMap(({ first, second }) => [first, second]))],
     progress: {
       total: pairs.size + merged.size,

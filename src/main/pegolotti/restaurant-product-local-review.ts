@@ -62,7 +62,7 @@ export function readLocalReviewArticle(
     .record(z.string(), z.string())
     .parse(typeof row.localReadFacts === 'string' ? JSON.parse(row.localReadFacts) : {})
   for (const id of members) {
-    facts[id] = localArticleFingerprint(db, id, material.suppliers)
+    facts[id] = localArticleFingerprint(db, id, material.localSuppliers)
   }
   db.prepare(`UPDATE restaurantProductReviewArticles SET localReads = ?, articleReadAt = coalesce(articleReadAt, ?)
     , localReadFacts = ?
@@ -142,7 +142,7 @@ export function completeLocalProductReview(
       if (
         !merged &&
         [assignment.articleId, result.articleId].some(
-          (id) => facts[id] !== localArticleFingerprint(db, id, material.suppliers)
+          (id) => facts[id] !== localArticleFingerprint(db, id, material.localSuppliers)
         )
       ) {
         throw new Error(
@@ -153,7 +153,7 @@ export function completeLocalProductReview(
         ...result,
         evidence: result.evidence.trim(),
         pairId: localPairIdentity(assignment.articleId, result.articleId),
-        pairKey: localPairKey(db, canonical, peer, material.suppliers)
+        pairKey: localPairKey(db, canonical, peer, material.localSuppliers)
       }
     })
   }

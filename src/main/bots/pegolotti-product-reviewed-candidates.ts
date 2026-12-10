@@ -19,6 +19,8 @@ export async function reviewPegolottiProductCandidates(
     details.offers.find((link) => link.kind === 'exact')
   const keys = new Set<string>()
   const directory = service.supplierDirectory?.()
+  const historicalSuppliers =
+    (await service.restaurantStore.productReview?.historicalSuppliers()) ?? []
   const reviewed = await Promise.all(
     input.offres.map(
       async ({
@@ -49,12 +51,15 @@ export async function reviewPegolottiProductCandidates(
           ...(achat && { purchase: achat }),
           unresolved: points_a_verifier,
           conversionReservation: conversion_a_verifier,
-          authorizedSuppliers: (
-            directory?.map(({ id }) => id) ?? [
-              fournisseur,
-              ...(reference ? [reference.supplierId] : [])
-            ]
-          ).filter((id) => canRead(id))
+          authorizedSuppliers: [
+            ...new Set([
+              ...(directory?.map(({ id }) => id) ?? [
+                fournisseur,
+                ...(reference ? [reference.supplierId] : [])
+              ]),
+              ...historicalSuppliers
+            ])
+          ].filter((id) => canRead(id))
         }
         const contents =
           pack === null

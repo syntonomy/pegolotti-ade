@@ -1,6 +1,4 @@
-import { createHash } from 'node:crypto'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type { BotRunSend } from '../bots/bot-run-turn-watch'
 import type {
   PegolottiStoreReviewConclusion,
@@ -21,51 +19,14 @@ import {
   type ProductReviewMaterial
 } from './restaurant-product-review-work'
 import type Database from '../sqlite/sync-database'
-import type { SqliteRow } from '../sqlite/sqlite-statement'
-import { orderCataloguePurchaseLineMaterial } from './supplier-order-catalogue-material-evidence'
-import { supplierOrderLineSchema } from './supplier-orders'
 import { readProductReviewProgress } from './restaurant-product-review-progress'
 import { completeProductReviewArticle } from './restaurant-product-review-conclusion'
-import { PEGOLOTTI_STORE_REVIEW_WORKFLOW } from '../../shared/pegolotti-store-review'
-import { catalogueProductReviewFacts } from './restaurant-product-local-candidates'
 import { hasProductReviewResult } from './restaurant-product-local-review'
-
-function catalogueReviewEvidence(db: Database, supplierId: string): string {
-  const hash = createHash('sha256')
-  for (const { document } of catalogueDocuments(db, supplierId)) {
-    const product = JSON.parse(String(document)) as PegolottiCatalogueProduct
-    hash.update(JSON.stringify(catalogueProductReviewFacts(product)))
-  }
-  return hash.digest('hex')
-}
-
-function catalogueDocuments(db: Database, supplierId: string) {
-  return db
-    .prepare(`SELECT id, document FROM supplierCatalogueProducts
-    WHERE supplierId = ? AND json_valid(document) ORDER BY id`)
-    .iterate(supplierId)
-}
-
-function catalogueProof(db: Database, supplierId: string): string {
-  const hash = createHash('sha256')
-  for (const row of catalogueDocuments(db, supplierId)) {
-    hash.update(JSON.stringify(row))
-  }
-  return hash.digest('hex')
-}
-
-function purchaseMaterial(rows: readonly SqliteRow[]) {
-  return rows.map(({ supplierId, id, invoiceId, lines }) => {
-    const raw: unknown = typeof lines === 'string' ? JSON.parse(lines) : null
-    const material = Array.isArray(raw)
-      ? raw.flatMap((line) => {
-          const parsed = supplierOrderLineSchema.safeParse(line)
-          return parsed.success ? [orderCataloguePurchaseLineMaterial(parsed.data)] : []
-        })
-      : []
-    return [supplierId, id ?? invoiceId, material]
-  })
-}
+import {
+  catalogueReviewEvidence,
+  readRestaurantProductReview,
+  readProductReviewHistoricalSuppliers
+} from './restaurant-product-review-material'
 
 export function initializeRestaurantProductReview(db: Database): void {
   initializeRestaurantProductReviewWork(db)
@@ -94,65 +55,6 @@ export function initializeRestaurantProductReview(db: Database): void {
   }
 }
 
-function readRestaurantProductReview(
-  db: Database,
-  botId: string,
-  suppliers: readonly PegolottiLiveSupplierId[],
-  catalogueEvidence: (supplierId: string, scan: string) => string
-): ProductReviewMaterial | null {
-  if (!suppliers.length) {
-    return null
-  }
-  const parameters = suppliers.map(() => '?').join(', ')
-  const imports = db
-    .prepare(`SELECT supplierId, scanId, status, batches FROM supplierCatalogueImports
-      WHERE supplierId IN (${parameters}) ORDER BY supplierId`)
-    .all(...suppliers)
-  if (imports.some(({ status }) => status === 'running')) {
-    return null
-  }
-  const catalogues = imports.filter(
-    ({ status, batches }) => (status === 'complete' || status === 'partial') && Number(batches) > 0
-  )
-  const orders = db
-    .prepare(`SELECT supplierId, id, linesJson AS lines FROM supplierOrders
-      WHERE supplierId IN (${parameters}) AND detailsStatus = 'available' AND linesJson <> '[]'
-      ORDER BY supplierId, id`)
-    .all(...suppliers)
-  const invoices = db
-    .prepare(`SELECT supplierId, invoiceId, json_extract(result, '$.lines') AS lines FROM supplierInvoiceAnalyses
-      WHERE supplierId IN (${parameters}) AND json_array_length(result, '$.lines') > 0
-      ORDER BY supplierId, invoiceId`)
-    .all(...suppliers)
-  if (!catalogues.length || (!orders.length && !invoices.length)) {
-    return null
-  }
-  const scope = JSON.stringify([PEGOLOTTI_STORE_REVIEW_WORKFLOW, botId, [...suppliers].sort()])
-  const evidence = catalogues.map(({ supplierId, scanId, batches, status }) => [
-    supplierId,
-    status,
-    catalogueEvidence(String(supplierId), JSON.stringify([scanId, batches]))
-  ])
-  const materialRevision = createHash('sha256')
-    .update(
-      JSON.stringify([
-        PEGOLOTTI_STORE_REVIEW_WORKFLOW,
-        purchaseMaterial(orders),
-        purchaseMaterial(invoices),
-        evidence
-      ])
-    )
-    .digest('hex')
-  const complete = catalogues.map(({ supplierId }) => [
-    supplierId,
-    catalogueProof(db, String(supplierId))
-  ])
-  const proofRevision = createHash('sha256')
-    .update(JSON.stringify([orders, invoices, complete]))
-    .digest('hex')
-  return { botId, scope, revision: materialRevision, materialRevision, proofRevision, suppliers }
-}
-
 export class RestaurantProductReview {
   private readonly catalogueEvidence = new Map<string, { scan: string; digest: string }>()
 
@@ -164,18 +66,25 @@ export class RestaurantProductReview {
   private withMaterial<T>(
     botId: string,
     suppliers: readonly PegolottiLiveSupplierId[],
-    work: (db: Database, material: ProductReviewMaterial) => T
+    work: (db: Database, material: ProductReviewMaterial) => T,
+    catalogueSuppliers: readonly PegolottiLiveSupplierId[] = suppliers
   ): T | null {
     return this.withPurchases((db) => {
-      const material = readRestaurantProductReview(db, botId, suppliers, (supplierId, scan) => {
-        const cached = this.catalogueEvidence.get(supplierId)
-        if (cached?.scan === scan) {
-          return cached.digest
-        }
-        const digest = catalogueReviewEvidence(db, supplierId)
-        this.catalogueEvidence.set(supplierId, { scan, digest })
-        return digest
-      })
+      const material = readRestaurantProductReview(
+        db,
+        botId,
+        suppliers,
+        (supplierId, scan) => {
+          const cached = this.catalogueEvidence.get(supplierId)
+          if (cached?.scan === scan) {
+            return cached.digest
+          }
+          const digest = catalogueReviewEvidence(db, supplierId)
+          this.catalogueEvidence.set(supplierId, { scan, digest })
+          return digest
+        },
+        catalogueSuppliers
+      )
       if (!material) {
         return null
       }
@@ -184,21 +93,37 @@ export class RestaurantProductReview {
     })
   }
 
-  delivery(botId: string, suppliers: readonly PegolottiLiveSupplierId[]) {
-    return this.withMaterial(botId, suppliers, readProductReviewDelivery)
+  historicalSuppliers() {
+    return this.withDatabase(readProductReviewHistoricalSuppliers)
   }
 
-  progress(botId: string, suppliers: readonly PegolottiLiveSupplierId[]) {
-    return this.withMaterial(botId, suppliers, readProductReviewProgress)
+  delivery(
+    botId: string,
+    suppliers: readonly PegolottiLiveSupplierId[],
+    catalogueSuppliers = suppliers
+  ) {
+    return this.withMaterial(botId, suppliers, readProductReviewDelivery, catalogueSuppliers)
+  }
+
+  progress(
+    botId: string,
+    suppliers: readonly PegolottiLiveSupplierId[],
+    catalogueSuppliers = suppliers
+  ) {
+    return this.withMaterial(botId, suppliers, readProductReviewProgress, catalogueSuppliers)
   }
 
   completeArticle(
     botId: string,
     suppliers: readonly PegolottiLiveSupplierId[],
-    conclusion: PegolottiStoreReviewConclusion
+    conclusion: PegolottiStoreReviewConclusion,
+    catalogueSuppliers = suppliers
   ) {
-    const completed = this.withMaterial(botId, suppliers, (db, material) =>
-      completeProductReviewArticle(db, material, suppliers, conclusion)
+    const completed = this.withMaterial(
+      botId,
+      suppliers,
+      (db, material) => completeProductReviewArticle(db, material, catalogueSuppliers, conclusion),
+      catalogueSuppliers
     )
     if (!completed) {
       throw new Error('Les catalogues ne sont pas prêts pour conclure cette revue.')
@@ -210,21 +135,29 @@ export class RestaurantProductReview {
     botId: string,
     suppliers: readonly PegolottiLiveSupplierId[],
     articleId: string,
-    context?: PegolottiStoreArticleReviewContext
+    context?: PegolottiStoreArticleReviewContext,
+    catalogueSuppliers = suppliers
   ) {
-    return this.withMaterial(botId, suppliers, (db, material) =>
-      recordProductReviewArticleRead(db, material, articleId, context)
+    return this.withMaterial(
+      botId,
+      suppliers,
+      (db, material) => recordProductReviewArticleRead(db, material, articleId, context),
+      catalogueSuppliers
     )
   }
 
   recordSupplierSearch(
     botId: string,
     suppliers: readonly PegolottiLiveSupplierId[],
-    search: PegolottiStoreReviewSearch
+    search: PegolottiStoreReviewSearch,
+    catalogueSuppliers = suppliers
   ): void {
-    if (suppliers.includes(search.supplierId)) {
-      this.withMaterial(botId, suppliers, (db, material) =>
-        recordProductReviewSupplierSearch(db, material, search)
+    if (catalogueSuppliers.includes(search.supplierId)) {
+      this.withMaterial(
+        botId,
+        suppliers,
+        (db, material) => recordProductReviewSupplierSearch(db, material, search),
+        catalogueSuppliers
       )
     }
   }
@@ -233,10 +166,14 @@ export class RestaurantProductReview {
     botId: string,
     suppliers: readonly PegolottiLiveSupplierId[],
     articleId: string,
-    error: string | null
+    error: string | null,
+    catalogueSuppliers = suppliers
   ): void {
-    this.withMaterial(botId, suppliers, (db, material) =>
-      recordProductReviewPublication(db, material, articleId, error)
+    this.withMaterial(
+      botId,
+      suppliers,
+      (db, material) => recordProductReviewPublication(db, material, articleId, error),
+      catalogueSuppliers
     )
   }
 

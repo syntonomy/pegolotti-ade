@@ -1,4 +1,5 @@
 import type { PegolottiService } from '../pegolotti'
+import { readProductReviewSupplierScope } from '../pegolotti/restaurant-product-review-supplier-scope'
 import {
   savePegolottiProductProposal,
   type PegolottiProductProposal,
@@ -10,13 +11,19 @@ export async function savePegolottiProductReview(
   proposal: PegolottiProductProposal
 ) {
   const { service, botId, canRead } = context
-  const record = (error: string | null) =>
-    service.restaurantStore.productReview.recordPublicationResult(
-      botId,
-      service.liveSupplierIds().filter((id) => canRead(id)),
-      proposal.article,
-      error
+  const record = async (error: string | null) => {
+    const { localSuppliers, catalogueSuppliers } = await readProductReviewSupplierScope(
+      service,
+      canRead
     )
+    await service.restaurantStore.productReview.recordPublicationResult(
+      botId,
+      localSuppliers,
+      proposal.article,
+      error,
+      catalogueSuppliers
+    )
+  }
   let result: Awaited<ReturnType<typeof savePegolottiProductProposal>>
   try {
     result = await savePegolottiProductProposal(context, proposal)

@@ -16,7 +16,8 @@ import { registerPegolottiProductProposalReviewTools } from './pegolotti-product
 
 export type PegolottiProductReadings = PegolottiProductManagementReadings & {
   restaurantStore?: Pick<PegolottiService['restaurantStore'], 'listProducts' | 'product'> & {
-    productReview: Pick<PegolottiService['restaurantStore']['productReview'], 'articles'>
+    productReview: Pick<PegolottiService['restaurantStore']['productReview'], 'articles'> &
+      Partial<Pick<PegolottiService['restaurantStore']['productReview'], 'historicalSuppliers'>>
   } & Partial<Pick<PegolottiService['restaurantStore'], 'catalogueProductTarget'>>
   commerce?: Pick<PegolottiService['commerce'], 'list'>
   supplierDirectory?: PegolottiService['supplierDirectory']
@@ -87,10 +88,14 @@ export function registerPegolottiProductTools(
         if (!restaurantStore) {
           throw new Error('Mon magasin est indisponible.')
         }
-        const suppliers = (service.supplierDirectory?.() ?? [])
-          .map(({ id }) => id)
-          .filter((id) => canRead(id))
+        const historical = (await restaurantStore.productReview.historicalSuppliers?.()) ?? []
+        const suppliers = [
+          ...new Set([...(service.supplierDirectory?.() ?? []).map(({ id }) => id), ...historical])
+        ].filter((id) => canRead(id))
         const products = await restaurantStore.productReview.articles(suppliers, offset, limit + 1)
+        if (suppliers.some((id) => !canRead(id))) {
+          throw new Error('Les autorisations des articles achetés ont changé.')
+        }
         return {
           fournisseursAutorises: suppliers,
           articles: products.slice(0, limit).map(({ id, name, unit }) => ({ id, name, unit })),

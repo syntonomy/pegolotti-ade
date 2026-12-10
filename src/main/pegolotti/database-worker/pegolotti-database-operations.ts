@@ -64,6 +64,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'withdrawLink'
   ],
   productReview: [
+    'historicalSuppliers',
     'delivery',
     'hasResult',
     'acknowledge',

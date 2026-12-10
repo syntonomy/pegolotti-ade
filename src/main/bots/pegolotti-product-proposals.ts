@@ -72,7 +72,12 @@ export type ProductProposalContext = {
     Partial<Pick<BotItemsRemote, 'ownerStatus'>>
   service: {
     storageRevision: PegolottiService['storageRevision']
-    restaurantStore: Pick<PegolottiService['restaurantStore'], 'product' | 'productProposals'>
+    restaurantStore: Pick<PegolottiService['restaurantStore'], 'product' | 'productProposals'> & {
+      productReview?: Pick<
+        PegolottiService['restaurantStore']['productReview'],
+        'historicalSuppliers'
+      >
+    }
     commerce: Pick<PegolottiService['commerce'], 'product'>
     supplierDirectory?: PegolottiService['supplierDirectory']
   }

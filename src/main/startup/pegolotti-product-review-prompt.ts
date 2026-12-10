@@ -19,6 +19,7 @@ export function pegolottiProductReviewPrompt(
       unit: delivery.article.unit,
       articlesApparentes: delivery.relatedArticleIds ?? [],
       fournisseurs: suppliers,
+      fournisseursHistoriqueLocal: delivery.localSuppliers,
       revue: context
     })
   ]
@@ -26,6 +27,7 @@ export function pegolottiProductReviewPrompt(
     return [
       ...introduction,
       'Priorité : unifier les doublons déjà présents. Lis le sujet et TOUS les articlesApparentes avec consulter_article_magasin en recopiant revue ci-dessus à chaque lecture. comparison:true désigne un voisin, pas une affectation remplacée.',
+      'Cette phase inclut les achats et références conservés des fournisseurs archivés. Leurs preuves sont locales ; ne demande ni connexion, ni import, ni portail à ces fournisseurs. Seuls les fournisseurs actifs indiqués dans fournisseurs peuvent faire l’objet d’une recherche catalogue.',
       'Compare leurs références, achatsSources et faits précis : marque, gamme, recette, parfum et unité. Les formats et lots restent sur les références fournisseur. Une quantité par colis encore inconnue ne suffit pas à séparer deux articles du même produit ; conserve la réserve de conversion.',
       'Applique les identités documentées avec proposer_rapprochement_produit. Ancre d’abord un achat dépourvu de référence à partir de son sélecteur achat exact ; une recherche catalogue ciblée est permise pour retrouver cette référence. Traite chaque voisin : fusion appliquée et relue, produit distinct avec preuve, ou ambiguïté métier précise restant à résoudre. Ne développe pas la recherche d’alternatives à cette phase.',
       'Relis les articles après application. Une proposition en attente n’est pas une fusion. Ne fabrique ni preuve ni conversion ; corrige les erreurs techniques et relis leurs reçus avant de poursuivre.',

@@ -25,6 +25,8 @@ export type ProductReviewMaterial = {
   materialRevision: string
   proofRevision: string
   suppliers: readonly PegolottiLiveSupplierId[]
+  localSuppliers: readonly PegolottiLiveSupplierId[]
+  catalogueReady: boolean
 }
 
 export type ProductReviewDelivery = ProductReviewMaterial & {
@@ -41,17 +43,13 @@ export function synchronizeProductReviewArticles(
   material: ProductReviewMaterial,
   suppliers: readonly PegolottiLiveSupplierId[]
 ): void {
-  const participants = JSON.stringify(
-    readLocalReviewGraph(db, material.scope, suppliers).participants
-  )
+  const graph = readLocalReviewGraph(db, material.scope, material.localSuppliers)
+  const participants = JSON.stringify(graph.articleIds)
   db.prepare(`INSERT INTO restaurantProductReviewArticles(scope, productId, revision)
     SELECT ?, article.id, ? FROM restaurantProducts AS article
-    WHERE article.mergedInto IS NULL AND EXISTS (
-      SELECT 1 FROM restaurantPurchaseProductKeys AS purchase
-      WHERE purchase.productId = article.id AND purchase.supplierId IN (SELECT value FROM json_each(?))
-    ) OR (article.mergedInto IS NULL AND (article.id IN (SELECT value FROM json_each(?))
+    WHERE article.mergedInto IS NULL AND (article.id IN (SELECT value FROM json_each(?))
       OR EXISTS (SELECT 1 FROM restaurantProductReviewArticles previous WHERE previous.scope = ?
-        AND previous.productId = article.id AND previous.localReceipt IS NOT NULL)))
+        AND previous.productId = article.id AND previous.localReceipt IS NOT NULL))
     ON CONFLICT(scope, productId) DO UPDATE SET revision = excluded.revision,
       outcome = NULL, summary = NULL, examinedSuppliers = NULL, completedAt = NULL,
       articleReadAt = NULL, searches = '[]',
@@ -61,7 +59,6 @@ export function synchronizeProductReviewArticles(
     WHERE restaurantProductReviewArticles.revision <> excluded.revision`).run(
     material.scope,
     material.revision,
-    JSON.stringify(suppliers),
     participants,
     material.scope
   )
@@ -78,7 +75,7 @@ export function readProductReviewDelivery(
   db: Database,
   material: ProductReviewMaterial
 ): ProductReviewDelivery | null {
-  const graph = readLocalReviewGraph(db, material.scope, material.suppliers)
+  const graph = readLocalReviewGraph(db, material.scope, material.localSuppliers)
   const priorities = Object.fromEntries(
     [...graph.assignments].map(([id, assignment]) => [id, assignment.relatedArticleIds.length])
   )
@@ -88,7 +85,7 @@ export function readProductReviewDelivery(
     JOIN restaurantProducts AS article ON article.id = work.productId
     WHERE work.scope = ? AND work.revision = ? AND (
       (work.assigned = 1 AND work.sessionId IS NOT NULL AND work.clientMessageId IS NOT NULL)
-      OR work.productId IN (SELECT key FROM json_each(?)) OR (? = 0 AND work.completedAt IS NULL AND article.mergedInto IS NULL AND EXISTS
+      OR work.productId IN (SELECT key FROM json_each(?)) OR (? = 0 AND ? = 1 AND work.completedAt IS NULL AND article.mergedInto IS NULL AND EXISTS
         (SELECT 1 FROM restaurantPurchaseProductKeys purchase WHERE purchase.productId = work.productId AND purchase.supplierId IN (SELECT value FROM json_each(?)))))
     ORDER BY (work.assigned = 1 AND work.sessionId IS NOT NULL AND work.clientMessageId IS NOT NULL) DESC,
       CASE WHEN work.retryAt <= ? THEN 0 ELSE 1 END,
@@ -100,6 +97,7 @@ export function readProductReviewDelivery(
       material.revision,
       JSON.stringify(priorities),
       graph.progress.pending,
+      Number(material.catalogueReady),
       JSON.stringify(material.suppliers),
       Date.now(),
       Date.now(),

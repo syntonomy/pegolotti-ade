@@ -7,7 +7,7 @@ export function readProductReviewProgress(
   db: Database,
   material: ProductReviewMaterial
 ): PegolottiStoreReviewProgress {
-  const local = readLocalReviewGraph(db, material.scope, material.suppliers)
+  const local = readLocalReviewGraph(db, material.scope, material.localSuppliers)
   const rows = db
     .prepare(`SELECT work.*, article.name, EXISTS (SELECT 1 FROM restaurantPurchaseProductKeys purchase
       WHERE purchase.productId = article.id AND purchase.supplierId IN (SELECT value FROM json_each(?))) AS catalogueEligible
