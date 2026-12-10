@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import type { SupplierAdapter } from './supplier-adapter'
 import {
@@ -7,6 +7,12 @@ import {
 } from './connector-live-capability-read'
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
 import { SupplierPortalContractError } from './supplier-failure-log'
+
+const fixtureNow = 1_800_000_000_000
+beforeEach(() => {
+  vi.useFakeTimers({ now: fixtureNow, toFake: ['Date'] })
+})
+afterEach(() => vi.useRealTimers())
 
 it('distinguishes a native live-read deadline from an incompatible supplier response, regardless of message text', async () => {
   const deadline = await withConnectorLiveReadDeadline(0, async () => 'unreachable').catch(
@@ -58,7 +64,7 @@ it('rejects document read failures reported through a callback while accepting e
     'verified-account',
     undefined,
     () => {},
-    Date.now() + 90000
+    fixtureNow + 90000
   ).catch((error: unknown) => connectorRecipeDiagnostic(error, 'portal'))
   expect(failure).toMatchObject({ stage: 'orders', code: 'operation-failed' })
   expect(JSON.stringify(failure)).not.toContain('Fictional document failure')
@@ -71,7 +77,7 @@ it('rejects document read failures reported through a callback while accepting e
       'verified-account',
       undefined,
       () => {},
-      Date.now() + 90000
+      fixtureNow + 90000
     )
   ).rejects.toThrow()
   omitOrders = false
@@ -82,7 +88,7 @@ it('rejects document read failures reported through a callback while accepting e
       'verified-account',
       undefined,
       () => {},
-      Date.now() + 90000
+      fixtureNow + 90000
     )
   ).resolves.toEqual({
     ordersRead: { listed: 0, detailed: 0, lines: 0, sampled: true },

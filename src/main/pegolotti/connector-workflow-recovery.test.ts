@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentSessionHistoryResult } from '../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { connectorTaskId, checkoutConnectorProtocol } from './connector-request-selection'
@@ -17,6 +17,12 @@ import {
 import { recoverConnectorWorkflowTask } from './connector-workflow-recovery-task'
 import { latestConnectorWorkflowRequests } from './connector-workflow-recovery'
 import { recoveryFixture } from './connector-workflow-recovery.test-fixture'
+
+const fixtureNow = 1_800_000_000_000
+beforeEach(() => {
+  vi.useFakeTimers({ now: fixtureNow, toFake: ['Date'] })
+})
+afterEach(() => vi.useRealTimers())
 
 const origin = 'https://grossiste.example.com'
 const owner = { dispatchId: 'ctx_111111111111', sessionId: 'old-worker', fence: 7 }
@@ -311,7 +317,7 @@ it('resumes a failed first creation once, conserves its exact draft, and obeys c
     await expect(
       recoverConnectorWorkflowTask({
         ...input,
-        now: () => Date.now() + 100_000,
+        now: () => fixtureNow + 100_000,
         observe: async () => ({
           state: 'settled',
           key: 'failed-new-turn',

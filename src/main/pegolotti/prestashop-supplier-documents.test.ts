@@ -1,11 +1,17 @@
 import type * as timers from 'node:timers/promises'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import { parseConnectorHtml } from './declarative-supplier-response'
 import {
   collectPrestaShopDocuments,
   readPrestaShopAccountKey
 } from './prestashop-supplier-documents'
+
+const fixtureNow = 1_800_000_000_000
+beforeEach(() => {
+  vi.useFakeTimers({ now: fixtureNow, toFake: ['Date'] })
+})
+afterEach(() => vi.useRealTimers())
 
 vi.mock('node:timers/promises', async (original) => ({
   ...(await original<typeof timers>()),
@@ -192,7 +198,7 @@ it('samples live-check details explicitly while keeping every summary and leavin
     account,
     undefined,
     () => {},
-    Date.now() + 90000
+    fixtureNow + 90000
   )
   expect(proof).toMatchObject({ ordersRead: { listed: 4, detailed: 3, lines: 3, sampled: true } })
   const result = await collectPrestaShopDocuments(

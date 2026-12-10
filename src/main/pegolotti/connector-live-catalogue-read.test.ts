@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import { connectorRecipeFixture } from './connector-recipe-fixture'
 import {
@@ -14,6 +14,12 @@ import {
 } from './connector-recipe-diagnostic'
 import type { SupplierAdapter } from './supplier-adapter'
 import { SupplierPortalContractError } from './supplier-failure-log'
+
+const fixtureNow = 1_800_000_000_000
+beforeEach(() => {
+  vi.useFakeTimers({ now: fixtureNow, toFake: ['Date'] })
+})
+afterEach(() => vi.useRealTimers())
 
 it('recovers the current SDK cause swallowed as an incomplete native category, including its safe request', async () => {
   const manifest = pegolottiDeclarativeSupplierManifestSchema.parse({
@@ -58,7 +64,7 @@ it('recovers the current SDK cause swallowed as an incomplete native category, i
   )
   const account = await adapter.verifyAccount!()
   const failure = await withConnectorLiveReadStage('catalogue', () =>
-    readConnectorLiveCatalogue(manifest, adapter, account, () => {}, Date.now() + 90000, observer)
+    readConnectorLiveCatalogue(manifest, adapter, account, () => {}, fixtureNow + 90000, observer)
   ).catch((error: unknown) => error)
   const diagnostic = connectorRecipeDiagnostic(failure, 'portal')
   expect(diagnostic).toMatchObject({
@@ -106,7 +112,7 @@ it('does not rethrow an SDK failure from a previous or different read as the cur
     }
   }
   const failure = await withConnectorLiveReadStage('catalogue', () =>
-    readConnectorLiveCatalogue(manifest, adapter, 'fixture', () => {}, Date.now() + 90000, observer)
+    readConnectorLiveCatalogue(manifest, adapter, 'fixture', () => {}, fixtureNow + 90000, observer)
   ).catch((error: unknown) => error)
   expect(connectorRecipeDiagnostic(failure, 'portal')).toMatchObject({
     stage: 'catalogue',

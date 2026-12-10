@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { validateConnectorAuthoring } from './connector-workflow-validation'
 import { recordConnectorWorkflowObservation } from './connector-workflow-authoring'
 import {
@@ -9,6 +9,12 @@ import {
   saveConnectorWorkflowRecord
 } from './connector-workflow-store'
 import { connectorRecoveryDecision } from './connector-workflow-recovery-policy'
+
+const fixtureNow = 1_800_000_000_000
+beforeEach(() => {
+  vi.useFakeTimers({ now: fixtureNow, toFake: ['Date'] })
+})
+afterEach(() => vi.useRealTimers())
 
 const boundary = vi.hoisted(() => ({
   stage: 'none',
@@ -161,7 +167,7 @@ async function interruptAt(stage: 'catalogue' | 'probe', alreadyValidated = fals
         state: 'settled',
         key: 'interrupted-validation'
       },
-      Date.now()
+      fixtureNow
     )
     oldCurrent = false
     boundary.stage = 'none'

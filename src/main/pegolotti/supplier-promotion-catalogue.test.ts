@@ -1,10 +1,16 @@
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import type { SupplierAdapter, SupplierCatalogueProduct } from './supplier-adapter'
 import { collectDeclarativePromotions } from './declarative-supplier-promotions'
 import { registerInMemorySupplierCatalogue } from './supplier-catalogue-cadence'
 import { readConnectorLiveCatalogue } from './connector-live-catalogue-read'
 import { readConnectorLiveCapabilities } from './connector-live-capability-read'
+
+const fixtureNow = 1_800_000_000_000
+beforeEach(() => {
+  vi.useFakeTimers({ now: fixtureNow, toFake: ['Date'] })
+})
+afterEach(() => vi.useRealTimers())
 
 const rice: SupplierCatalogueProduct = {
   id: 'rice',
@@ -120,7 +126,7 @@ it.each([
       adapter,
       'fixture-account',
       () => {},
-      Date.now() + 90_000
+      fixtureNow + 90_000
     )
     expect(catalogue.promotions).toEqual({
       products: [],
@@ -134,7 +140,7 @@ it.each([
         'fixture-account',
         catalogue.products[0],
         () => {},
-        Date.now() + 90_000,
+        fixtureNow + 90_000,
         undefined,
         catalogue.promotions
       )
