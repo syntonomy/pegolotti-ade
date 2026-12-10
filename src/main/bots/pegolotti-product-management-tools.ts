@@ -25,7 +25,11 @@ export type PegolottiProductManagementReadings = {
         PegolottiService['restaurantStore'],
         'purchaseStatistics' | 'createProduct' | 'linkOffer' | 'withdrawLink'
       >
-    >
+    > & {
+      productReview?: Partial<
+        Pick<PegolottiService['restaurantStore']['productReview'], 'historicalSuppliers'>
+      >
+    }
   commerce?: Partial<Pick<PegolottiService['commerce'], 'readDispatchOffers'>>
   supplierDirectory?: PegolottiService['supplierDirectory']
 }
@@ -40,6 +44,7 @@ export type PegolottiProductToolScope = {
   ) => Promise<() => void>
   productReview?: PegolottiProductProposalActions
   articleReview?: PegolottiArticleReviewTools
+  canReadActive?: (supplierId: PegolottiLiveSupplierId) => boolean
 }
 const article = z.uuid()
 const produit = z.string().trim().min(1).max(240)
@@ -58,6 +63,7 @@ export function registerPegolottiProductManagementTools(
   scope: PegolottiProductToolScope
 ): void {
   const { profileId, allowWrites, requireExtensionAccess } = scope
+  const canReadActive = scope.canReadActive ?? canRead
   server.registerTool(
     'comparer_offres_article_magasin',
     {
@@ -70,6 +76,9 @@ export function registerPegolottiProductManagementTools(
       read(
         fournisseur,
         async ({ restaurantStore, commerce }, isCurrent) => {
+          if (fournisseur && !canReadActive(fournisseur)) {
+            throw new Error('Ce fournisseur ne propose pas de lecture active.')
+          }
           const initial = await restaurantStore?.product(article)
           if (!restaurantStore || !commerce?.readDispatchOffers || !initial) {
             throw new Error('Cet article ou ses offres ne sont pas disponibles.')
@@ -77,9 +86,9 @@ export function registerPegolottiProductManagementTools(
           const suppliers = new Set(
             initial.offers
               .map(({ supplierId }) => supplierId)
-              .filter((id) => (!fournisseur || id === fournisseur) && canRead(id))
+              .filter((id) => (!fournisseur || id === fournisseur) && canReadActive(id))
           )
-          const isAllowed = () => isCurrent() && [...suppliers].every((id) => canRead(id))
+          const isAllowed = () => isCurrent() && [...suppliers].every((id) => canReadActive(id))
           const comparison = await compareCurrentStoreOffers(
             article,
             {
@@ -104,8 +113,8 @@ export function registerPegolottiProductManagementTools(
             fournisseursConsultes: [...suppliers],
             limiteAuxFournisseursAutorises: initial.offers.some(({ supplierId }) =>
               fournisseur
-                ? supplierId === fournisseur && !canRead(supplierId)
-                : !canRead(supplierId)
+                ? supplierId === fournisseur && !canReadActive(supplierId)
+                : !canReadActive(supplierId)
             )
           }
         },
@@ -138,8 +147,11 @@ export function registerPegolottiProductManagementTools(
         if (!restaurantStore?.purchaseStatistics || !supplierDirectory) {
           throw new Error('Les données d’achat sont indisponibles.')
         }
-        const allSuppliers = supplierDirectory()
-        const suppliers = new Set(allSuppliers.map(({ id }) => id).filter((id) => canRead(id)))
+        const historical = (await restaurantStore.productReview?.historicalSuppliers?.()) ?? []
+        const allSuppliers = [
+          ...new Set([...supplierDirectory().map(({ id }) => id), ...historical])
+        ]
+        const suppliers = new Set(allSuppliers.filter((id) => canRead(id)))
         if (!suppliers.size) {
           return { etat: 'acces_fournisseurs_requis' }
         }

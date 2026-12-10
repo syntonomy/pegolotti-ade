@@ -98,6 +98,7 @@ type SupplierMcpContext = {
   assertAssistantViewAccess?: (input: PegolottiAssistantViewToolInput) => Promise<void>
   productReview?: PegolottiProductProposalActions
   articleReview?: PegolottiArticleReviewTools
+  canReadActive?: ReadAccess
 }
 
 export function createPegolottiSupplierMcp(
@@ -142,8 +143,19 @@ export function createPegolottiSupplierMcp(
       scope === 'price-watch')
   ) {
     const suppliers = getReadings().supplierDirectory?.(true) ?? []
-    const consult = (id: Supplier, signal: AbortSignal) => read(id, () => consultPortal(id, signal))
-    registerSupplierPortalTools(server, suppliers, canRead, consult)
+    const active = context?.canReadActive ?? canRead
+    const consult = (id: Supplier, signal: AbortSignal) =>
+      read(id, async () => {
+        if (!active(id)) {
+          throw new Error('Ce portail fournisseur est indisponible.')
+        }
+        const result = await consultPortal(id, signal)
+        if (!active(id)) {
+          throw new Error('Les autorisations du portail ont changé.')
+        }
+        return result
+      })
+    registerSupplierPortalTools(server, suppliers, active, consult)
   }
   const annotations = { readOnlyHint: true, openWorldHint: false }
   if (scope === 'products') {
@@ -157,7 +169,8 @@ export function createPegolottiSupplierMcp(
             allowWrites: context.allowWrites ?? (() => false),
             requireExtensionAccess: context.requireExtensionAccess,
             productReview: context.productReview,
-            articleReview: context.articleReview
+            articleReview: context.articleReview,
+            canReadActive: context.canReadActive
           }
         : undefined
     )

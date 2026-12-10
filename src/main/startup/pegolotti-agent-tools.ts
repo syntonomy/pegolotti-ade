@@ -134,9 +134,11 @@ export function registerPegolottiAgentTools(): void {
       await preparePegolottiServiceForProfile(currentAgent().profileId)
       currentAgent()
       const getService = () => getPegolottiServiceForProfile(currentAgent().profileId)
+      const canReadStored = (id: PegolottiLiveSupplierId) =>
+        hasPegolottiSupplierReadAccess(currentAgent().bot, id)
       const canRead = (id: PegolottiLiveSupplierId) =>
-        hasPegolottiSupplierReadAccess(currentAgent().bot, id) &&
-        getService().liveSupplierIds().includes(id)
+        canReadStored(id) && getService().liveSupplierIds().includes(id)
+      const canReadProducts = scope.tools === 'products' ? canReadStored : canRead
       if (isPegolottiCommercialAgentTool(scope.tools)) {
         await servePegolottiCommercialAgentTools({
           req,
@@ -171,7 +173,7 @@ export function registerPegolottiAgentTools(): void {
         res,
         scope.tools,
         getService,
-        canRead,
+        canReadProducts,
         scope.tools === 'products'
           ? (proposal) => {
               const runtime = state.runtime
@@ -185,7 +187,7 @@ export function registerPegolottiAgentTools(): void {
                   chatId: bot.chatSessionId,
                   items: runtime.botItems.store(),
                   service: getPegolottiServiceForProfile(profileId),
-                  canRead,
+                  canRead: canReadProducts,
                   changed: () => runtime.botItems.changed([bot.id])
                 },
                 proposal
@@ -213,6 +215,7 @@ export function registerPegolottiAgentTools(): void {
           : undefined,
         {
           readInstructions,
+          canReadActive: canRead,
           profileId: scope.profileId,
           assertAssistantViewAccess:
             scope.bot.pegolottiManagedRole === 'main-assistant'
@@ -238,7 +241,7 @@ export function registerPegolottiAgentTools(): void {
               ? pegolottiArticleReviewForAgent({
                   botId,
                   getService,
-                  canRead,
+                  canRead: canReadProducts,
                   assertCanConclude: () => {
                     const { bot } = currentAgent()
                     if (
@@ -258,7 +261,7 @@ export function registerPegolottiAgentTools(): void {
                   profileId: scope.profileId,
                   botId,
                   getService,
-                  canRead
+                  canRead: canReadProducts
                 })
               : undefined,
           readPromotionRun: async (supplierId, runId) => {

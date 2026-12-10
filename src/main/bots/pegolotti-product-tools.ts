@@ -246,10 +246,17 @@ export function registerPegolottiProductTools(
     },
     ({ fournisseur: supplier, recherche: query, limite: limit = 10, decalage: offset = 0 }) =>
       read(supplier, async ({ commerce, restaurantStore }) => {
+        const active = scope?.canReadActive ?? canRead
+        if (!active(supplier)) {
+          throw new Error('Le catalogue de ce fournisseur est indisponible.')
+        }
         if (!commerce) {
           throw new Error('Le catalogue est indisponible.')
         }
         const { state, products, total } = await commerce.list(supplier, query, offset, limit)
+        if (!active(supplier)) {
+          throw new Error('Les autorisations du catalogue ont changé.')
+        }
         await scope?.articleReview?.searchSupplier({
           supplierId: supplier,
           query,
