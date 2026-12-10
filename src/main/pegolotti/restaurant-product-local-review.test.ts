@@ -393,3 +393,128 @@ it('preserves local receipts when a new link snapshot repeats current evidence a
       unresolved: 0
     })
   }))
+
+it('keeps local identity decisions after automatic alternatives and derived packs until a pack becomes the default', () =>
+  fixture((storage) => {
+    const { review, delivery: initial } = preparePair(storage)
+    const store = storage.restaurantStore
+    store.createProduct({ name: 'Velouté champignon forestier', unit: 'kg' })
+    const { scanId } = storage.catalogueProducts.begin('halal-food-service')
+    storage.catalogueProducts.commitPage('halal-food-service', scanId, {
+      nextCursor: null,
+      products: [
+        { id: 'sel', name: 'Sel fin 1 kg', reference: 'SEL', packaging: '1 kg' },
+        {
+          id: 'sauce',
+          name: 'Sauce tomate maison 1 kg',
+          brand: 'Cuisine Maison',
+          packaging: '1 kg',
+          description: 'Tomates et sel.'
+        },
+        {
+          id: 'pack',
+          name: 'Sauce tomate maison 2 kg',
+          brand: 'Cuisine Maison',
+          packaging: '2 kg',
+          description: 'Tomates et sel.'
+        },
+        {
+          id: 'alternative',
+          name: 'Velouté champignon forestier',
+          brand: 'Forêt',
+          packaging: '1 kg',
+          description: 'Champignons et crème.'
+        }
+      ]
+    })
+    store.linkOffer({
+      productId: initial.article.id,
+      supplierId: 'halal-food-service',
+      supplierProductId: 'sauce',
+      kind: 'exact',
+      quantityPerPack: 1
+    })
+    const delivery = review.delivery('products', scope)!
+    const peer = delivery.relatedArticleIds![0]!
+    const context = {
+      articleId: delivery.article.id,
+      revision: delivery.revision,
+      localRevision: delivery.localRevision
+    }
+    review.recordArticleRead('products', scope, delivery.article.id, context)
+    review.recordArticleRead('products', scope, peer, context)
+    review.completeArticle('products', scope, {
+      articleId: delivery.article.id,
+      revision: delivery.revision,
+      phase: 'local-duplicates',
+      localRevision: delivery.localRevision,
+      outcome: 'needs-review',
+      examinedSuppliers: [],
+      summary: 'La recette du voisin reste à documenter.',
+      results: [
+        {
+          articleId: peer,
+          outcome: 'unresolved',
+          evidence: 'La recette détaillée du voisin ne permet pas de confirmer son identité.'
+        }
+      ]
+    })
+    expect(review.acknowledge(delivery)).toBe(true)
+    const reference = storage.catalogueProducts.product('halal-food-service', 'sauce')!
+    const { revision } = store.productProposals.record({
+      uid: 'catalogue-review',
+      botId: 'products',
+      productId: delivery.article.id,
+      newItem: true,
+      candidates: [
+        {
+          supplierId: 'halal-food-service',
+          supplierProductId: 'pack',
+          kind: 'autre_conditionnement',
+          evidence: 'Même recette et marque publiées dans un conditionnement de 2 kg.'
+        },
+        {
+          supplierId: 'halal-food-service',
+          supplierProductId: 'alternative',
+          kind: 'alternative',
+          evidence: 'Autre recette et autre marque, proposée comme alternative.'
+        }
+      ]
+    })
+    expect(
+      store.productProposals.applyReviewed('catalogue-review', revision, [
+        {
+          reference,
+          offer: storage.catalogueProducts.product('halal-food-service', 'pack')!,
+          relationship: 'autre_conditionnement',
+          authorizedSuppliers: ['halal-food-service']
+        },
+        {
+          reference,
+          offer: storage.catalogueProducts.product('halal-food-service', 'alternative')!,
+          relationship: 'alternative',
+          authorizedSuppliers: ['halal-food-service']
+        }
+      ]).a_verifier
+    ).toEqual([])
+    const details = store.product(delivery.article.id)!
+    expect(details.offers.map(({ supplierProductId }) => supplierProductId).sort()).toEqual([
+      'alternative',
+      'pack',
+      'sauce'
+    ])
+    expect(review.progress('products', scope)?.local).toEqual({
+      total: 1,
+      completed: 1,
+      pending: 0,
+      unresolved: 1
+    })
+    const pack = details.offers.find(({ supplierProductId }) => supplierProductId === 'pack')!
+    store.setDefaultOffer(delivery.article.id, pack.id)
+    expect(review.progress('products', scope)?.local).toEqual({
+      total: 1,
+      completed: 0,
+      pending: 1,
+      unresolved: 0
+    })
+  }))

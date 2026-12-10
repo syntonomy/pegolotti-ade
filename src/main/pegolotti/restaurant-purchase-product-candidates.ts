@@ -5,6 +5,7 @@ import type Database from '../sqlite/sync-database'
 import { catalogueProductTerms } from './catalogue-product-terms'
 import { isVisibleStoreProduct, readProductRow } from './restaurant-store-records'
 import { hasRestaurantCommercialProductConflict } from './restaurant-product-commercial-identity'
+import { restaurantProductIdentityOfferPredicate } from './restaurant-product-identity-offer'
 
 export function createRestaurantPurchaseProductIdentityLookup(db: Database) {
   const find = db.prepare('SELECT productId FROM restaurantPurchaseProductKeys WHERE identity = ?')
@@ -50,7 +51,8 @@ export function readRestaurantPurchaseProductCandidates(
        WHERE previous.mergedInto = product.id) AS previousNames,
       (SELECT group_concat(json_extract(link.offerWhenLinked, '$.name'), ' ')
        FROM restaurantProductOffers link WHERE link.productId = product.id
-         AND json_valid(link.offerWhenLinked)) AS referenceNames
+         AND json_valid(link.offerWhenLinked)
+         AND ${restaurantProductIdentityOfferPredicate}) AS referenceNames
     FROM restaurantProducts product WHERE product.mergedInto IS NULL
       AND (? IS NULL OR product.unit = ?)
     ORDER BY product.createdAt, product.id

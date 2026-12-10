@@ -9,6 +9,7 @@ import { readRestaurantPurchaseProductCandidates } from './restaurant-purchase-p
 import { canonicalRestaurantProductId, readStoreProducts } from './restaurant-store-records'
 import { orderCatalogueReferenceMaterial } from './supplier-order-catalogue-material-evidence'
 import { catalogueProductGtins } from './supplier-catalogue-gtins'
+import { restaurantProductIdentityOfferPredicate } from './restaurant-product-identity-offer'
 
 export const localAssignmentSchema = z.object({
   articleId: z.string(),
@@ -87,6 +88,7 @@ export function localArticleFingerprint(
     FROM restaurantProductOffers link LEFT JOIN supplierCatalogueProducts current
       ON current.supplierId = link.supplierId AND current.id = link.supplierProductId
     WHERE link.productId = ? AND link.supplierId IN (SELECT value FROM json_each(?))
+      AND ${restaurantProductIdentityOfferPredicate}
     ORDER BY link.supplierId, link.supplierProductId, link.id`)
     .all(canonical, JSON.stringify(suppliers))
     .flatMap(({ supplierId, supplierProductId, offerWhenLinked, document }) => {
