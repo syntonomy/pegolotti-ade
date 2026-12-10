@@ -136,6 +136,10 @@ affectation ni interpréter une proposition en attente comme une fusion réussie
 
 ## Point bloqué Khadispal
 
+Le 10 décembre 2026, l’utilisateur a explicitement choisi **« Laisser Khadispal
+en attente »**. Conserver ce choix lors de la reprise par l’autre profil et ne pas
+relancer sa recette de panier sans une nouvelle demande.
+
 La demande Khadispal de la campagne reste en `waiting-user`, diagnostic
 `cart-restoration-unverified`. L’ancien test Easy CMD avait enregistré
 `read`, `add`, `set-quantity`, puis `restored:false` après une rupture réseau.
