@@ -39,6 +39,52 @@ function object(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+function cartTotalTaxBasis(
+  page: Record<string, unknown> | null,
+  totals: Record<string, unknown> | null,
+  totalCents: number | null
+) {
+  const total = object(totals?.total)
+  const labels = (entry: Record<string, unknown> | null) => {
+    const label = typeof entry?.label === 'string' ? entry.label : ''
+    return (['HT', 'TTC'] as const).filter((basis) => new RegExp(`\\b${basis}\\b`, 'i').test(label))
+  }
+  const published = labels(total)
+  const included = object(page?.configuration)?.display_prices_tax_incl
+  const configured = typeof included === 'boolean' ? (included ? 'TTC' : 'HT') : undefined
+  const basis = published[0] ?? configured
+  if (
+    totalCents === null ||
+    !basis ||
+    published.length > 1 ||
+    (configured && configured !== basis)
+  ) {
+    return undefined
+  }
+  const coherent = (entry: Record<string, unknown>) => {
+    const cents = typeof entry.value === 'string' ? parseEuroCents(entry.value) : null
+    return cents !== null &&
+      (entry.amount === undefined ||
+        (typeof entry.amount === 'number' && parseEuroCents(String(entry.amount)) === cents))
+      ? cents
+      : null
+  }
+  if (!total || coherent(total) !== totalCents) {
+    return undefined
+  }
+  const entries = [
+    ['HT', object(totals?.total_excluding_tax)],
+    ['TTC', object(totals?.total_including_tax)]
+  ] as const
+  for (const [tax, entry] of entries) {
+    if (entry && (coherent(entry) === null || labels(entry).some((label) => label !== tax))) {
+      return undefined
+    }
+  }
+  const selected = entries.find(([tax]) => tax === basis)?.[1]
+  return selected ? (coherent(selected) === totalCents ? basis : undefined) : published[0]
+}
+
 export function withPrestaShopCartProductId<
   T extends Pick<SupplierCatalogueProduct, 'id' | 'identity'>
 >(product: T): T {
@@ -51,7 +97,8 @@ export function withPrestaShopCartProductId<
 }
 
 function snapshot(root: Root, supplierId: PegolottiLiveSupplierId) {
-  const cart = object(readPrestaShopPageData(root)?.cart)
+  const page = readPrestaShopPageData(root)
+  const cart = object(page?.cart)
   if (!Array.isArray(cart?.products) || cart.products.length > 1000) {
     throw new SupplierPortalContractError('Le panier PrestaShop n’a pas été reconnu.')
   }
@@ -96,18 +143,14 @@ function snapshot(root: Root, supplierId: PegolottiLiveSupplierId) {
       }
     })
   }
-  const totalEntry = object(object(cart.totals)?.total)
-  const total = totalEntry?.value
-  const totalLabel = typeof totalEntry?.label === 'string' ? totalEntry.label : ''
-  const totalTaxBasis = /\bTTC\b/i.test(totalLabel)
-    ? 'TTC'
-    : /\bHT\b/i.test(totalLabel)
-      ? 'HT'
-      : undefined
+  const totals = object(cart.totals)
+  const total = object(totals?.total)?.value
+  const totalCents = typeof total === 'string' ? parseEuroCents(total) : null
+  const totalTaxBasis = cartTotalTaxBasis(page, totals, totalCents)
   const value: PegolottiSupplierCart = {
     supplierId,
     lines: [...lines.values()].map(({ line }) => line),
-    totalCents: typeof total === 'string' ? parseEuroCents(total) : null,
+    totalCents,
     ...(totalTaxBasis && { totalTaxBasis })
   }
   return { cart: value, lines }

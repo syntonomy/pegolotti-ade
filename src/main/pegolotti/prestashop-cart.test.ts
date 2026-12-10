@@ -43,6 +43,88 @@ it('reads the cart display route when the bare controller redirects to the store
   })
 })
 
+function readTaxCart(configuration: unknown, totals: Record<string, unknown>) {
+  return createPrestaShopCart(
+    'connector-0123456789abcdef',
+    'https://supplier.example.com',
+    '/panier',
+    {
+      async read() {
+        return parseConnectorHtml(
+          `<script>var prestashop = ${JSON.stringify({
+            configuration,
+            cart: {
+              products: [
+                { id_product: 314, name: 'Mozzarella', cart_quantity: 1, total: '54,99 €' }
+              ],
+              totals
+            }
+          })};</script>`
+        )
+      }
+    }
+  ).read('verified-account')
+}
+
+it('qualifies the configured displayed total against its matching structured tax total', async () => {
+  const taxes = {
+    total_excluding_tax: { label: 'Total HT :', amount: 54.99, value: '54,99 €' },
+    total_including_tax: { label: 'Total TTC', amount: 58.01, value: '58,01 €' }
+  }
+  await expect(
+    readTaxCart(
+      { display_prices_tax_incl: false },
+      { ...taxes, total: { label: 'Total', amount: 54.99, value: '54,99 €' } }
+    )
+  ).resolves.toMatchObject({ totalCents: 5499, totalTaxBasis: 'HT' })
+  await expect(
+    readTaxCart(
+      { display_prices_tax_incl: true },
+      { ...taxes, total: { label: 'Total', amount: 58.01, value: '58,01 €' } }
+    )
+  ).resolves.toMatchObject({ totalCents: 5801, totalTaxBasis: 'TTC' })
+})
+
+it('leaves fiscality unknown for equal unlabeled totals or contradictory published tax evidence', async () => {
+  const totals = {
+    total: { label: 'Total', amount: 54.99, value: '54,99 €' },
+    total_excluding_tax: { label: 'Total HT :', amount: 54.99, value: '54,99 €' },
+    total_including_tax: { label: 'Total TTC', amount: 54.99, value: '54,99 €' }
+  }
+  await expect(readTaxCart({ display_prices_tax_incl: false }, totals)).resolves.toMatchObject({
+    totalCents: 5499,
+    totalTaxBasis: 'HT'
+  })
+  await expect(readTaxCart({}, totals)).resolves.not.toHaveProperty('totalTaxBasis')
+  await expect(
+    readTaxCart({ display_prices_tax_incl: 'false' }, totals)
+  ).resolves.not.toHaveProperty('totalTaxBasis')
+  await expect(
+    readTaxCart(
+      { display_prices_tax_incl: true },
+      { ...totals, total: { label: 'Total HT', amount: 54.99, value: '54,99 €' } }
+    )
+  ).resolves.not.toHaveProperty('totalTaxBasis')
+  await expect(
+    readTaxCart(
+      { display_prices_tax_incl: false },
+      { ...totals, total_excluding_tax: { label: 'Total HT', amount: 54.99, value: '54,98 €' } }
+    )
+  ).resolves.not.toHaveProperty('totalTaxBasis')
+  await expect(
+    readTaxCart(
+      { display_prices_tax_incl: false },
+      { ...totals, total_excluding_tax: { label: 'Total HT', amount: 54.98, value: '54,98 €' } }
+    )
+  ).resolves.not.toHaveProperty('totalTaxBasis')
+  await expect(
+    readTaxCart(
+      { display_prices_tax_incl: false },
+      { ...totals, total_excluding_tax: { label: 'Total TTC', amount: 54.99, value: '54,99 €' } }
+    )
+  ).resolves.not.toHaveProperty('totalTaxBasis')
+})
+
 it('rejects a quantity that violates the product form step even without cached catalogue rules', () => {
   const root =
     parseConnectorHtml(`<div id="product-details" data-product='{"id_product":20,"id_product_attribute":0,"minimal_quantity":5}'></div>
