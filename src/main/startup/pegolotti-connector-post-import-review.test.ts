@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { getFollowUpDispatch } from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { reviewConnectorPostImport } from './pegolotti-connector-post-import-review'
@@ -21,6 +22,27 @@ it('wakes a released delivery only after its durable import and promotion receip
       coverage: 'partial',
       count: 1
     }
+    const active = (await fixture.ports.readActive())!
+    const previousKey = JSON.stringify([
+      active.id,
+      active.dispatchId,
+      active.commit,
+      active.manifest.origin,
+      active.verifiedAccountKey,
+      fixture.snapshot.catalogue.runId,
+      fixture.snapshot.catalogue.updatedAt
+    ])
+    // The former receipt could settle even though a failed ancestor hid every connector tool.
+    const previousRequest = {
+      callerFingerprint: fixture.db.getOrCreateLocalMutationCallerFingerprint(),
+      requestId: `pegolotti-post-import-${createHash('sha256')
+        .update(JSON.stringify(['restaurant', previousKey]))
+        .digest('hex')}`,
+      method: 'orchestration.send',
+      payloadHash: 'previous-review-with-unavailable-tools'
+    }
+    fixture.db.beginMutationReceipt(previousRequest)
+    fixture.db.completeMutationReceipt({ ...previousRequest, receipt: '{"state":"ready"}' })
     const recover = () =>
       recoverConnectorWorkflowTask({
         runtime: fixture.ports.runtime,

@@ -45,6 +45,7 @@ type PostImportPorts = {
     assertCurrent: () => void
   ) => Promise<void>
 }
+const postImportReviewContract = 'completed-lineage-v2'
 
 const ready = ({ catalogue, supplier, accountMatches }: ImportedSnapshot) =>
   accountMatches &&
@@ -131,7 +132,7 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
     return current() && ready(latest) && sourceKey(after, latest) === key
   }
   const fingerprint = createHash('sha256')
-    .update(JSON.stringify([ports.profileId, key]))
+    .update(JSON.stringify([ports.profileId, postImportReviewContract, key]))
     .digest('hex')
   const requestId = `pegolotti-post-import-${fingerprint}`
   const receipt = db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), requestId)

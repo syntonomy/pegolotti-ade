@@ -12,6 +12,39 @@ import { mainProcessState as state } from './main-process-state'
 import { maintenanceWorkspaceKind } from '../pegolotti/maintenance-coordinator'
 import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
 import type { StructuredWorkerIdentity } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import type { DispatchContextRow, TaskRow } from '../runtime/orchestration/db/orchestration-records'
+import { pegolottiConnectorIdForOrigin } from '../pegolotti/connector-activation-record'
+import { easyCmdActivationKey } from '../pegolotti/connector-easycmd-activation'
+import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
+
+function historicalWorkerFailure(dispatch: DispatchContextRow, task: TaskRow): boolean {
+  if (
+    dispatch.status !== 'failed' ||
+    task.status !== 'failed' ||
+    !dispatch.completed_at ||
+    !task.completed_at ||
+    dispatch.termination_reason !== null ||
+    !task.result ||
+    dispatch.last_failure !== task.result
+  ) {
+    return false
+  }
+  try {
+    const report: unknown = JSON.parse(task.result)
+    return (
+      report !== null &&
+      typeof report === 'object' &&
+      'provenance' in report &&
+      report.provenance === 'worker_report' &&
+      'outcome' in report &&
+      report.outcome === 'failed' &&
+      'reportedBy' in report &&
+      report.reportedBy === dispatch.assignee_handle
+    )
+  } catch {
+    return false
+  }
+}
 
 function readConnectorWorkerRequest(
   runtime: OrcaRuntimeService,
@@ -25,6 +58,7 @@ function readConnectorWorkerRequest(
       ? db.getLatestDispatchForTerminal(identity.handle, identity.paneKey)
       : undefined)
   const seen = new Set<string>()
+  let crossedFailedFollowUp = false
   for (let dispatch = head; head && dispatch && seen.size < 16;) {
     if (
       seen.has(dispatch.id) ||
@@ -41,11 +75,23 @@ function readConnectorWorkerRequest(
     seen.add(dispatch.id)
     const request = readPegolottiConnectorTaskRequest(runtime, dispatch.task_id)
     if (request) {
+      if (
+        crossedFailedFollowUp &&
+        (request.status !== 'completed' || dispatch.status !== 'completed')
+      ) {
+        return
+      }
       return dispatch.id === head.id || request.status === 'completed'
-        ? { head, dispatch, request }
+        ? { head, dispatch, request, crossedFailedFollowUp }
         : undefined
     }
     const task = db.getTask(dispatch.task_id, dispatch.run_id)
+    const failedFollowUp =
+      dispatch.id !== head.id &&
+      head.status === 'dispatched' &&
+      !head.capability_revoked_at &&
+      task !== undefined &&
+      historicalWorkerFailure(dispatch, task)
     if (
       !allowCompleted ||
       !dispatch.follow_up_of_dispatch_id ||
@@ -55,11 +101,13 @@ function readConnectorWorkerRequest(
         (task.status === 'dispatched' &&
           ['pending', 'dispatched'].includes(dispatch.status) &&
           !dispatch.capability_revoked_at) ||
-        (task.status === 'completed' && dispatch.status === 'completed')
+        (task.status === 'completed' && dispatch.status === 'completed') ||
+        failedFollowUp
       )
     ) {
       return
     }
+    crossedFailedFollowUp ||= failedFollowUp
     dispatch = db.getDispatchContextById(dispatch.follow_up_of_dispatch_id)
   }
   return undefined
@@ -83,7 +131,7 @@ export async function pegolottiCodexConnectorWorkerOrigin(
   if (!identity || identity.worktreeId !== origin.workspaceId || !working) {
     return
   }
-  const { dispatch, request, head } = working
+  const { dispatch, request, head, crossedFailedFollowUp } = working
   const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profile.profile.id, getLogs())
   const coordinator = snapshot?.coordinators.find(
     (entry) =>
@@ -93,6 +141,16 @@ export async function pegolottiCodexConnectorWorkerOrigin(
   )
   if (!snapshot?.isCurrent() || !coordinator) {
     return
+  }
+  if (crossedFailedFollowUp) {
+    const active = await pegolottiConnectorStoreForProfile(profile.profile.id).activeDelivery(
+      pegolottiConnectorIdForOrigin(request.origin)
+    )
+    const owner =
+      active?.manifest.version === 4 ? easyCmdActivationKey(request.taskId) : dispatch.id
+    if (!snapshot.isCurrent() || active?.dispatchId !== owner) {
+      return
+    }
   }
   if (
     request.status === 'completed' &&
@@ -111,6 +169,7 @@ export async function pegolottiCodexConnectorWorkerOrigin(
     return (
       state.runtime === runtime &&
       state.activeOrcaProfile === profile &&
+      (!crossedFailedFollowUp || snapshot.isCurrent()) &&
       host === getStructuredAgentSessionHost() &&
       record?.provider === 'codex' &&
       isNativeLocalLocation(record.location) &&

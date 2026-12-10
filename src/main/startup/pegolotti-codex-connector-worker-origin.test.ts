@@ -22,6 +22,7 @@ import {
 } from '../pegolotti/connector-request-selection'
 import { PegolottiConnectorActivationStore } from '../pegolotti/connector-activation-store'
 import { newConnectorWorkflow } from '../pegolotti/connector-workflow-plan'
+import { pegolottiConnectorCancellationSpec } from '../pegolotti/connector-request-cancellation'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
 import { readConnectorWorkerGuide } from './pegolotti-codex-connector-workflow'
@@ -126,14 +127,37 @@ async function setup() {
     return dispatch
   }
   const root = start(task.id)
-  const settle = (dispatch: typeof root) =>
+  const settle = (
+    dispatch: typeof root,
+    outcome: 'succeeded' | 'failed' = 'succeeded',
+    provenance = 'worker_report'
+  ) =>
     db.settleWorkerReport({
       taskId: dispatch.task_id,
       dispatchId: dispatch.id,
-      outcome: 'succeeded',
-      result: 'Résultat natif conservé'
+      outcome,
+      result: JSON.stringify({ provenance, outcome, reportedBy: identity.handle })
     })
   settle(root)
+  fixture.store.complete(
+    { taskId: task.id, dispatchId: root.id, commit: 'a'.repeat(40) },
+    {
+      version: 1,
+      name: 'Grossiste',
+      origin: portal,
+      loginPath: '/login',
+      routes: {
+        account: '/account',
+        catalogue: '/products',
+        invoices: '/invoices',
+        invoicePdf: '/invoice.pdf',
+        orders: '/orders',
+        cart: '/cart',
+        cartMutation: '/cart'
+      },
+      orderSource: 'portal'
+    }
+  )
   const mail = (followUpOf?: string, creator = coordinatorId) =>
     start(
       db.createTask({ runId: run.id, spec: 'New messages\nRead the new messages.' }).id,
@@ -161,53 +185,97 @@ afterEach(() => {
   fixture.record = null
 })
 
-it('retains read authority through native mail follow-ups without rebinding the completed workflow', async () => {
-  const active = await setup()
-  try {
-    const followUp = active.mail(active.root.id)
-    const scope = (await pegolottiCodexConnectorWorkerOrigin(active.runtime, getLogs, origin, {
-      allowCompleted: true
-    }))!
-    expect(scope.request).toMatchObject({ taskId: active.task.id, status: 'completed' })
-    expect(scope.dispatchId).toBe(active.root.id)
-    expect(scope.isCurrent()).toBe(true)
-    expect(
-      await pegolottiCodexConnectorWorkerOrigin(active.runtime, getLogs, origin)
-    ).toBeUndefined()
-    const record = newConnectorWorkflow(active.task.id, portal, {
-      dispatchId: active.root.id,
-      sessionId,
-      fence: 6
-    })
-    record.portal = {
-      owner: record.owner,
-      manifestDigest: 'a'.repeat(64),
-      accountFingerprint: 'b'.repeat(64),
-      verifiedAt: 1,
-      cartRestored: true
+it.each(['completed', 'failed'] as const)(
+  'retains read authority through a %s follow-up without rebinding the completed workflow',
+  async (outcome) => {
+    const active = await setup()
+    try {
+      const previous = active.mail(active.root.id)
+      active.settle(previous, outcome === 'failed' ? 'failed' : 'succeeded')
+      const followUp = active.mail(previous.id)
+      const scope = (await pegolottiCodexConnectorWorkerOrigin(active.runtime, getLogs, origin, {
+        allowCompleted: true
+      }))!
+      expect(scope.request).toMatchObject({ taskId: active.task.id, status: 'completed' })
+      expect(scope.dispatchId).toBe(active.root.id)
+      expect(scope.isCurrent()).toBe(true)
+      expect(
+        await pegolottiCodexConnectorWorkerOrigin(active.runtime, getLogs, origin)
+      ).toBeUndefined()
+      const record = newConnectorWorkflow(active.task.id, portal, {
+        dispatchId: active.root.id,
+        sessionId,
+        fence: 6
+      })
+      record.portal = {
+        owner: record.owner,
+        manifestDigest: 'a'.repeat(64),
+        accountFingerprint: 'b'.repeat(64),
+        verifiedAt: 1,
+        cartRestored: true
+      }
+      fixture.store!.saveWorkflow(record, 0)
+      const guide = await readConnectorWorkerGuide(scope, origin, 'decouvrir', true)
+      expect(guide.lectureSeule).toBe(true)
+      expect(fixture.store!.readWorkflow(active.task.id, portal)).toMatchObject({
+        revision: 1,
+        owner: { fence: 6 },
+        portal: { verifiedAt: 1, cartRestored: true }
+      })
+      expect(fixture.store!.read(active.root.id)).toMatchObject({
+        status: 'activated',
+        commit: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+      })
+      active.settle(followUp)
+      active.mail(followUp.id)
+      expect(scope.isCurrent()).toBe(false)
+      const next = await pegolottiCodexConnectorWorkerOrigin(active.runtime, getLogs, origin, {
+        allowCompleted: true
+      })
+      expect(next?.request.taskId).toBe(active.task.id)
+      expect(next?.isCurrent()).toBe(true)
+      fixture.record!.lease.runtimeFence = 8
+      expect(next?.isCurrent()).toBe(false)
+    } finally {
+      await active.dispose()
     }
-    fixture.store!.saveWorkflow(record, 0)
-    const guide = await readConnectorWorkerGuide(scope, origin, 'decouvrir', true)
-    expect(guide.lectureSeule).toBe(true)
-    expect(fixture.store!.readWorkflow(active.task.id, portal)).toMatchObject({
-      revision: 1,
-      owner: { fence: 6 },
-      portal: { verifiedAt: 1, cartRestored: true }
-    })
-    active.settle(followUp)
-    active.mail(followUp.id)
-    expect(scope.isCurrent()).toBe(false)
-    const next = await pegolottiCodexConnectorWorkerOrigin(active.runtime, getLogs, origin, {
-      allowCompleted: true
-    })
-    expect(next?.request.taskId).toBe(active.task.id)
-    expect(next?.isCurrent()).toBe(true)
-    fixture.record!.lease.runtimeFence = 8
-    expect(next?.isCurrent()).toBe(false)
-  } finally {
-    await active.dispose()
   }
-})
+)
+
+it.each(['cancelled', 'manual-failure', 'failed-head', 'archived'] as const)(
+  'refuses a %s failed follow-up lineage',
+  async (kind) => {
+    const active = await setup()
+    try {
+      const previous = active.mail(active.root.id)
+      active.settle(previous, 'failed', kind === 'manual-failure' ? 'manual' : 'worker_report')
+      if (kind === 'cancelled') {
+        const task = active.db.getTask(previous.task_id)!
+        active.db.updateTaskSpec(task.id, pegolottiConnectorCancellationSpec(task.spec, true), {
+          runId: task.run_id,
+          spec: task.spec
+        })
+      }
+      if (kind === 'archived') {
+        fixture.store!.archiveOrigin(portal, {
+          revision: 0,
+          dispatchId: active.root.id,
+          commit: 'a'.repeat(40)
+        })
+      }
+      if (kind !== 'failed-head') {
+        active.mail(previous.id)
+      }
+      expect(
+        await pegolottiCodexConnectorWorkerOrigin(active.runtime, getLogs, origin, {
+          allowCompleted: true
+        })
+      ).toBeUndefined()
+    } finally {
+      await active.dispose()
+    }
+  }
+)
 
 it.each(['unrelated', 'different-coordinator'])(
   'refuses a %s task on the same worker',
