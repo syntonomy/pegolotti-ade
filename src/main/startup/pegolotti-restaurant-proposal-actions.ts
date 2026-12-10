@@ -13,6 +13,7 @@ import { catalogueStorePackQuantity } from '../pegolotti/restaurant-purchase-pac
 import { mainProcessState as state } from './main-process-state'
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import type { PegolottiArticleReviewTools } from '../bots/pegolotti-product-review-completion-tool'
+import { publishPegolottiGeneralReviewProgress } from './pegolotti-product-review-activity'
 
 async function verifiedProductProposal(
   service: PegolottiService,
@@ -183,11 +184,13 @@ export function pegolottiProductReviewForAgent({
 export type PegolottiProductProposalActions = ReturnType<typeof pegolottiProductReviewForAgent>
 
 export function pegolottiArticleReviewForAgent({
+  profileId,
   botId,
   getService,
   canRead,
   assertCanConclude
 }: {
+  profileId: string
   botId: string
   getService: () => PegolottiService
   canRead: (supplier: PegolottiLiveSupplierId) => boolean
@@ -197,7 +200,8 @@ export function pegolottiArticleReviewForAgent({
     operation: (
       service: PegolottiService,
       suppliers: PegolottiLiveSupplierId[],
-      catalogueSuppliers: PegolottiLiveSupplierId[]
+      catalogueSuppliers: PegolottiLiveSupplierId[],
+      assertCurrent: () => void
     ) => Promise<T>,
     conclude = false
   ): Promise<T> => {
@@ -218,7 +222,7 @@ export function pegolottiArticleReviewForAgent({
       }
     }
     return withPegolottiDatabaseAuthority(assertCurrent, () =>
-      operation(service, suppliers, catalogueSuppliers)
+      operation(service, suppliers, catalogueSuppliers, assertCurrent)
     )
   }
   return {
@@ -242,16 +246,28 @@ export function pegolottiArticleReviewForAgent({
         )
       ),
     conclude: (conclusion) =>
-      run(
-        (service, suppliers, catalogueSuppliers) =>
-          service.restaurantStore.productReview.completeArticle(
-            botId,
-            suppliers,
-            conclusion,
-            catalogueSuppliers
-          ),
-        true
-      )
+      run(async (service, suppliers, catalogueSuppliers, assertCurrent) => {
+        const review = service.restaurantStore.productReview
+        const receipt = await review.completeArticle(
+          botId,
+          suppliers,
+          conclusion,
+          catalogueSuppliers
+        )
+        if (receipt.recorded) {
+          try {
+            assertCurrent()
+            const progress = await review.progress(botId, suppliers, catalogueSuppliers)
+            assertCurrent()
+            if (progress?.revision === receipt.revision) {
+              publishPegolottiGeneralReviewProgress(profileId, progress)
+            }
+          } catch {
+            console.warn('[pegolotti] La progression sera publiée à la fin du tour.')
+          }
+        }
+        return receipt
+      }, true)
   }
 }
 

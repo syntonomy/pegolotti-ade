@@ -33,7 +33,6 @@ export function readProductReviewProgress(
   const active = rows.find(
     (row) =>
       row.assigned === 1 &&
-      (row.completedAt === null || row.phase === 'local-duplicates') &&
       typeof row.sessionId === 'string' &&
       typeof row.clientMessageId === 'string'
   )

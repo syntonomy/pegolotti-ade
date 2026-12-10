@@ -12,6 +12,10 @@ import {
 } from '../bots/pegolotti-supplier-tool'
 import { SupplierStorage } from '../pegolotti/supplier-storage'
 import { registerPegolottiAgentTools } from './pegolotti-agent-tools'
+import {
+  publishPegolottiGeneralReviewProgress,
+  readPegolottiProductReviewActivity
+} from './pegolotti-product-review-activity'
 
 const fixture = vi.hoisted(() => ({
   register: vi.fn(),
@@ -166,6 +170,19 @@ it('keeps startup product assignments and historical reads in the same scope whi
         revision: delivery.revision,
         localRevision: delivery.localRevision
       }
+      review.dispatched(delivery, {
+        sessionId: 'native-turn-still-running',
+        clientMessageId: 'local-assignment',
+        fingerprint: 'local-assignment'
+      })
+      publishPegolottiGeneralReviewProgress(
+        'restaurant',
+        review.progress(bot.id, ['metro'], ['bullays'])
+      )
+      expect(readPegolottiProductReviewActivity('restaurant').generalReview).toMatchObject({
+        local: { total: 1, completed: 0, pending: 1 },
+        activeArticleId: delivery.article.id
+      })
       const article = await client.callTool({
         name: 'consulter_article_magasin',
         arguments: { article: delivery.article.id, revue }
@@ -186,6 +203,46 @@ it('keeps startup product assignments and historical reads in the same scope whi
       })
       expect(catalogue.isError).toBe(true)
       expect(JSON.stringify(catalogue)).not.toContain('Catalogue historique')
+      const peer = delivery.relatedArticleIds![0]!
+      await client.callTool({
+        name: 'consulter_article_magasin',
+        arguments: { article: peer, revue }
+      })
+      const conclusionArguments = {
+        ...revue,
+        phase: 'local-duplicates',
+        outcome: 'reviewed',
+        examinedSuppliers: ['metro'],
+        summary: 'Les deux recettes locales sont distinctes.',
+        results: [
+          { articleId: peer, outcome: 'distinct', evidence: 'Basilic et recette maison distincts.' }
+        ]
+      }
+      const conclude = () =>
+        client.callTool({
+          name: 'conclure_revue_article_magasin',
+          arguments: conclusionArguments
+        })
+      const conclusion = await conclude()
+      expect(conclusion.isError).toBeUndefined()
+      expect(readPegolottiProductReviewActivity('restaurant').generalReview).toMatchObject({
+        local: { total: 1, completed: 1, pending: 0 },
+        activeArticleId: delivery.article.id
+      })
+      vi.spyOn(review, 'progress').mockImplementationOnce(() => {
+        throw new Error('La lecture de progression est temporairement indisponible.')
+      })
+      const replay = await conclude()
+      expect(replay.isError).toBeUndefined()
+      const receipt: unknown = Array.isArray(replay.content) ? replay.content[0] : null
+      expect(
+        typeof receipt === 'object' &&
+          receipt !== null &&
+          'text' in receipt &&
+          typeof receipt.text === 'string' &&
+          JSON.parse(receipt.text)
+      ).toMatchObject({ recorded: true })
+      expect(review.hasResult(delivery)).toBe(true)
       bot.paused = true
       const stopped = await client.callTool({
         name: 'consulter_article_magasin',

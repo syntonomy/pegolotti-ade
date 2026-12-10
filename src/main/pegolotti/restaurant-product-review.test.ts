@@ -94,6 +94,11 @@ it('requires a receipt for each article after real successful reads, including p
       db.close()
     }
     const delivery = review.delivery('products', scope)!
+    review.dispatched(delivery, {
+      sessionId: 'native-turn-still-running',
+      clientMessageId: 'article-review',
+      fingerprint: 'article-review'
+    })
     expect(review.progress('products', scope)).toMatchObject({ total: 2, completed: 0, pending: 2 })
     expect(review.acknowledge(delivery)).toBe(false)
     const conclusion = {
@@ -128,12 +133,17 @@ it('requires a receipt for each article after real successful reads, including p
     expect(failed.progress('products', scope)?.completed).toBe(0)
     failed.recordPublicationResult('products', scope, delivery.article.id, null)
     review.completeArticle('products', scope, conclusion)
+    expect(review.progress('products', scope)).toMatchObject({
+      completed: 1,
+      activeArticleId: delivery.article.id
+    })
     expect(review.acknowledge(delivery)).toBe(true)
     const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
     expect(reopened.progress('products', scope)).toMatchObject({
       total: 2,
       completed: 1,
-      pending: 1
+      pending: 1,
+      activeArticleId: null
     })
     const next = reopened.delivery('products', scope.toReversed())!
     expect(next.article.id).not.toBe(delivery.article.id)

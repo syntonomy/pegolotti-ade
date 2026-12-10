@@ -239,6 +239,7 @@ export function registerPegolottiAgentTools(): void {
           articleReview:
             scope.tools === 'products'
               ? pegolottiArticleReviewForAgent({
+                  profileId: scope.profileId,
                   botId,
                   getService,
                   canRead: canReadProducts,
