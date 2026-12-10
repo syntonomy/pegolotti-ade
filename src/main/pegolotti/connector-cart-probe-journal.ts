@@ -8,7 +8,10 @@ import {
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
 import type { SupplierAdapter, SupplierCatalogueProduct } from './supplier-adapter'
-import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
+import {
+  connectorDeliveryManifestSchema,
+  type ConnectorDeliveryManifest
+} from './connector-delivery-manifest'
 import type { ConnectorAuthoringInput } from './connector-authoring-validation'
 import {
   mutateConnectorWorkflow,
@@ -16,6 +19,18 @@ import {
 } from './connector-workflow-authoring'
 import { connectorWorkflowDigest } from './connector-workflow-digest'
 import { sameConnectorLiveCartBaseline } from './connector-live-cart-baseline'
+import { ConnectorLiveCartProbeError } from './connector-live-cart-probe-error'
+
+const manifestDigest = (manifest: unknown) =>
+  connectorWorkflowDigest(connectorDeliveryManifestSchema.parse(manifest))
+
+function draftManifestDigest(record: ConnectorWorkflowRecord): string {
+  try {
+    return manifestDigest(JSON.parse(record.draft?.manifest ?? 'null'))
+  } catch {
+    throw new ConnectorLiveCartProbeError('journal-scope-changed')
+  }
+}
 
 export async function readConnectorCartSnapshot(
   cart: NonNullable<SupplierAdapter['cart']>,
@@ -43,11 +58,10 @@ export function assertConnectorCartJournalScope(
     journal.profileId !== profileId ||
     journal.taskId !== record.taskId ||
     record.origin !== manifest.origin ||
-    journal.manifestDigest !== connectorWorkflowDigest(manifest) ||
-    !record.draft ||
-    connectorWorkflowDigest(JSON.parse(record.draft.manifest)) !== journal.manifestDigest
+    journal.manifestDigest !== manifestDigest(manifest) ||
+    draftManifestDigest(record) !== journal.manifestDigest
   ) {
-    throw new Error('connector-cart-recovery-scope-changed')
+    throw new ConnectorLiveCartProbeError('journal-scope-changed')
   }
   return journal
 }
@@ -80,7 +94,7 @@ export function createConnectorCartProbeJournal(
         id,
         profileId,
         taskId: context.taskId,
-        manifestDigest: connectorWorkflowDigest(manifest),
+        manifestDigest: manifestDigest(manifest),
         accountFingerprint: connectorWorkflowDigest(account),
         baseline: { cart: baseline, contextKey: native.contextKey },
         product,
@@ -90,11 +104,8 @@ export function createConnectorCartProbeJournal(
         if (record.cartRecovery && record.cartRecovery.verifiedAt === undefined) {
           throw new Error('cart-restoration-unverified')
         }
-        if (
-          !record.draft ||
-          connectorWorkflowDigest(JSON.parse(record.draft.manifest)) !== journal.manifestDigest
-        ) {
-          throw new Error('connector-cart-recovery-scope-changed')
+        if (draftManifestDigest(record) !== journal.manifestDigest) {
+          throw new ConnectorLiveCartProbeError('journal-scope-changed')
         }
         record.cartRecovery = journal
       })

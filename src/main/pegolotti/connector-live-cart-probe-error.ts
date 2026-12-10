@@ -17,6 +17,8 @@ const messages = {
   'account-changed':
     'Le compte fournisseur a changé entre les lectures vérifiées du connecteur et du panier.',
   'request-changed': 'La demande de connecteur a changé pendant le test du panier.',
+  'journal-scope-changed':
+    'Le périmètre du manifeste ou du journal du panier a changé. Relis le brouillon natif avant de reprendre la recette.',
   'cart-capabilities-unavailable':
     'La lecture du compte, du catalogue et du panier est nécessaire au test réversible.',
   'baseline-recovery-mismatch':

@@ -20,6 +20,7 @@ export const pegolottiConnectorCartDiagnosticSchema = z.object({
     'catalogue-traversal-incomplete',
     'account-changed',
     'request-changed',
+    'journal-scope-changed',
     'cart-capabilities-unavailable',
     'portal-context-missing',
     'baseline-recovery-mismatch',
