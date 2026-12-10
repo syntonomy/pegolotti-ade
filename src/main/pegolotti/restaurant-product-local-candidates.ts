@@ -11,7 +11,7 @@ import { orderCatalogueReferenceMaterial } from './supplier-order-catalogue-mate
 import { catalogueProductGtins } from './supplier-catalogue-gtins'
 import { restaurantProductIdentityOfferPredicate } from './restaurant-product-identity-offer'
 
-export const LOCAL_IDENTITY_POLICY = 1
+export const LOCAL_IDENTITY_POLICY = 2
 
 export const localAssignmentSchema = z.object({
   articleId: z.string(),

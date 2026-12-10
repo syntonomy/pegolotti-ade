@@ -1,4 +1,5 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import { LOCAL_IDENTITY_POLICY } from '../pegolotti/restaurant-product-local-candidates'
 import type { ProductReviewDelivery } from '../pegolotti/restaurant-product-review-work'
 
 export function pegolottiProductReviewPrompt(
@@ -12,8 +13,13 @@ export function pegolottiProductReviewPrompt(
   }
   const introduction = [
     'Reprends la phase confiée de Mon magasin. Utilise le skill pegolotti-rapprocher-produits et uniquement les outils métier Pegolotti.',
+    'Au début de cette nouvelle affectation, appelle lire_instructions_assistant avec {"nom":"pegolotti-rapprocher-produits","complet":true} avant de lire ou comparer les articles. Recharge ainsi le skill actuel de la méthode annoncée ci-dessous, même si tu as lu une version antérieure dans cette conversation ; son ancien contenu mémorisé ne remplace pas cette lecture.',
     JSON.stringify({
       ...context,
+      methodeIdentite: {
+        revision: LOCAL_IDENTITY_POLICY,
+        skill: 'pegolotti-rapprocher-produits'
+      },
       phase: delivery.phase ?? 'catalogue',
       name: delivery.article.name,
       unit: delivery.article.unit,

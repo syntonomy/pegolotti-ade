@@ -182,7 +182,7 @@ it('rejects stale exclusions and technical publication failures while keeping ge
     expect(review.delivery('products', scope)?.phase).toBeUndefined()
   }))
 
-it('revisits legacy unresolved identities once while retaining distinct decisions and newer conclusions', () =>
+it('revisits prior-method unresolved identities once while retaining distinct decisions and newer conclusions', () =>
   fixture((storage, root) => {
     const { review, delivery, peer, context, conclusion } = preparePair(storage)
     review.recordArticleRead('products', scope, delivery.article.id, context)
@@ -225,7 +225,7 @@ it('revisits legacy unresolved identities once while retaining distinct decision
     const db = new Database(join(root, 'suppliers.sqlite3'))
     try {
       db.prepare(`UPDATE restaurantProductReviewArticles SET localReceipt = (
-        SELECT json_group_array(json_remove(value, '$.identityPolicy')) FROM json_each(localReceipt)
+        SELECT json_group_array(json_set(value, '$.identityPolicy', 1)) FROM json_each(localReceipt)
       ) WHERE localReceipt IS NOT NULL`).run()
       const saved = db
         .prepare('SELECT localReceipt FROM restaurantProductReviewArticles WHERE productId = ?')
