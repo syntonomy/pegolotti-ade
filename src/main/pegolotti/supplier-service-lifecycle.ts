@@ -37,6 +37,14 @@ export class SupplierServiceLifecycle {
         if (this.stopped || revision !== this.revision) {
           return
         }
+        for (const supplier of suppliers) {
+          if (this.stopped || revision !== this.revision) {
+            return
+          }
+          await runtime.commerce.recoverCataloguePromotions(supplier).catch(() => {
+            console.warn('[pegolotti] Le reçu des promotions sera revérifié au prochain démarrage.')
+          })
+        }
         await runtime.collections.start()
         if (this.stopped || revision !== this.revision) {
           return

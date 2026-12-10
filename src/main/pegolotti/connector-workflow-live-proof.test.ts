@@ -113,3 +113,17 @@ it('requires a fresh account and discards expired or revoked authority without r
     })
   ).resolves.toBeUndefined()
 })
+
+it('does not reuse a legacy native receipt whose promotions are partial despite the listed contract', async () => {
+  const input = await admittedRecipe()
+  input.manifest.promotions = { mode: 'catalogue', coverage: 'listed' }
+  input.recipe = await runPegolottiConnectorRecipe(input.manifest)
+  const liveRead = input.workflow.fixture!.recipeProof!.liveRead!
+  input.workflow.fixture!.recipeProof = {
+    ...input.recipe,
+    liveRead: { ...liveRead, promotionsRead: { products: 1, coverage: 'partial', sampled: true } }
+  }
+  input.workflow.fixture!.manifestDigest = connectorWorkflowDigest(input.manifest)
+  input.workflow.portal!.manifestDigest = connectorWorkflowDigest(input.manifest)
+  await expect(freshConnectorWorkflowLiveProof(input)).resolves.toBeUndefined()
+})

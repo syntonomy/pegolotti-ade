@@ -20,6 +20,7 @@ export function easyCmdDraftContext(draft: EasyCmdDraftForm) {
     .update(
       JSON.stringify(
         [...draft.controls.values()]
+          .filter(({ line }) => line.quantity > 0)
           .map(({ line, priceHt, conditionnement, unit }) => [
             line.id,
             priceHt,
@@ -45,7 +46,8 @@ export function createEasyCmdDraftAccess(
   transport: Pick<SupplierPortalSession, 'read' | 'postCart'>,
   reader: Pick<ReturnType<typeof createEasyCmdCatalogueReader>, 'verifyAccount'>,
   selection: ReturnType<typeof createEasyCmdCartSelection>,
-  onDiscarded?: EasyCmdDraftDiscarded
+  onDiscarded?: EasyCmdDraftDiscarded,
+  preserveEmptyOrderDraft?: string
 ) {
   const initialEmpty = new Map<string, boolean>()
   const key = (account: string, id: string) => JSON.stringify([account, id])
@@ -101,7 +103,10 @@ export function createEasyCmdDraftAccess(
       throw new Error('Le brouillon Easy CMD sélectionné a changé.')
     }
     if (selected && !initialEmpty.has(key(account, selected))) {
-      initialEmpty.set(key(account, selected), draft.cart.lines.length === 0)
+      initialEmpty.set(
+        key(account, selected),
+        selected === preserveEmptyOrderDraft || draft.cart.lines.length === 0
+      )
     }
     return draft
   }

@@ -22,6 +22,7 @@ import { openPegolottiConnectorPortal } from './pegolotti-connector-request-ipc'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-workflow-recovery-contract'
+import { reviewCurrentConnectorPostImport } from './pegolotti-connector-post-import-review'
 
 function recoveryPorts(
   runtime: OrcaRuntimeService,
@@ -38,6 +39,7 @@ function recoveryPorts(
     current: () => current() && state.store === profileStore,
     coordinators: () => readPegolottiConnectorCoordinators(profileId, logs),
     readReceipt: (dispatchId) => store.read(dispatchId),
+    afterActivatedImport: (supplierId) => reviewCurrentConnectorPostImport(profileId, supplierId),
     async prepare(taskId, assertCurrent) {
       assertCurrent()
       const request = readPegolottiConnectorTaskRequest(runtime, taskId)

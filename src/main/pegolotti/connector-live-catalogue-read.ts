@@ -5,6 +5,8 @@ import { declarativeCatalogue } from './declarative-supplier-payloads'
 import type { ConnectorProgramReadObserver } from './connector-program-failure-observer'
 import { createSupplierPromotionCatalogue } from './supplier-promotion-catalogue'
 import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
+import { ConnectorObservedManifestOmissions } from './connector-observed-capabilities'
+import { connectorLiveReadFailure } from './connector-recipe-diagnostic'
 
 export async function readConnectorLiveCatalogue(
   manifest: PegolottiConnectorManifest,
@@ -97,6 +99,23 @@ export async function readConnectorLiveCatalogue(
     )
   }
   const observed = [...products.values()]
+  if (
+    manifest.version === 1 &&
+    manifest.promotions?.mode !== 'catalogue' &&
+    observed.some(({ promotion }) => promotion === 'active')
+  ) {
+    throw connectorLiveReadFailure(
+      'promotions',
+      new ConnectorObservedManifestOmissions([
+        {
+          path: ['promotions'],
+          code: 'observed-capability-omitted',
+          message:
+            'Des promotions actives ont été lues dans le catalogue. Conserve leur relevé au lieu de déclarer cette capacité indisponible.'
+        }
+      ])
+    )
+  }
   return {
     products: observed,
     ...(promotions && {

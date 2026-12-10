@@ -39,6 +39,11 @@ export async function freshConnectorWorkflowLiveProof(input: {
     !live?.catalogueRead?.complete ||
     live.catalogueRead.products === 0 ||
     live.catalogueRead.pricedProducts !== live.catalogueRead.products ||
+    (manifest.version === 1 &&
+      manifest.promotions?.mode === 'catalogue' &&
+      (!live.promotionsRead ||
+        (manifest.promotions.coverage === 'listed' &&
+          live.promotionsRead.coverage !== 'listed'))) ||
     workflow.taskId !== input.taskId ||
     workflow.origin !== manifest.origin ||
     connectorWorkflowDigest(workflow.owner) !== connectorWorkflowDigest(input.owner) ||

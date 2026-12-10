@@ -19,6 +19,7 @@ export type OrderDraftDiscarded = (
 ) => Promise<void>
 type ConnectorOptions = ConnectorProgramSessionOptions & {
   onOrderDraftDiscarded?: OrderDraftDiscarded
+  preserveEmptyOrderDraft?: string
 }
 
 export function createSupplierConnector(
@@ -43,7 +44,8 @@ export function createSupplierConnector(
       manifest,
       session,
       manifest.orderDraft ? createEasyCmdCartSelection(profileId, id) : undefined,
-      onDiscarded ? (account, order) => onDiscarded(id, account, order) : undefined
+      onDiscarded ? (account, order) => onDiscarded(id, account, order) : undefined,
+      options?.preserveEmptyOrderDraft
     )
     if (adapter.cart) {
       captureProtocolCart?.(adapter.cart)

@@ -39,6 +39,7 @@ type ProbeDiagnostic = ReturnType<typeof connectorLiveCartProbeDiagnostic>
 type ConnectorLiveCartProbe = {
   operations: string[]
   restored: boolean
+  recoveryPending?: true
   accountKey?: string
   checkout?: PegolottiConnectorCheckoutProof
 }
@@ -52,7 +53,9 @@ export class ConnectorLiveCartProbeFailure extends Error {
     super(
       proof.restored
         ? 'Le test réel du panier a échoué ; le panier initial a été conservé ou rétabli.'
-        : 'Le test réel du panier a échoué et sa restauration n’a pas été confirmée. Ne relance pas une écriture avant vérification.'
+        : proof.recoveryPending
+          ? 'Le test du panier a été interrompu. ADE conserve sa preuve initiale et vérifiera automatiquement sa restauration ; termine ce tour sans nouvelle écriture.'
+          : 'Le test réel du panier a échoué et sa restauration n’a pas été confirmée. Ne relance pas une écriture avant vérification.'
     )
   }
 }
@@ -82,6 +85,10 @@ export function connectorLiveCartProbeFailureReport(
         ...(error.proof.checkout && { checkout: error.proof.checkout })
       },
       message: error.message,
+      ...(error.proof.recoveryPending && {
+        nativeRecoveryPending: true,
+        next: 'Attends la vérification native automatique sans redemander une intervention ni relancer la sonde. ADE reprendra ensuite la recette existante.'
+      }),
       ...(error.restorationDiagnostic && {
         restorationDiagnostic: error.restorationDiagnostic
       })

@@ -7,6 +7,7 @@ import type {
   ConnectorWorkflowStep,
   ConnectorWorkflowSummary
 } from '../../../../shared/pegolotti-connector-workflow'
+import { connectorWorkflowHasNativeCartRecovery } from '../../../../shared/pegolotti-connector-workflow'
 import {
   connectorWorkflowCopy,
   connectorWorkflowDiagnostic
@@ -14,10 +15,12 @@ import {
 
 export function ConnectorWorkflowStatus({
   state,
-  proposed = false
+  proposed = false,
+  automaticRecoveryPending = false
 }: {
   state: ConnectorWorkflowState
   proposed?: boolean
+  automaticRecoveryPending?: boolean
 }) {
   const t = useTranslate()
   return (
@@ -35,9 +38,11 @@ export function ConnectorWorkflowStatus({
       }
       className="max-w-full whitespace-normal text-center"
     >
-      {proposed && state === 'ready'
-        ? t('pegolotti.connectorWorkflow.proposed', 'Proposed')
-        : connectorWorkflowCopy(t).states[state]}
+      {automaticRecoveryPending
+        ? connectorWorkflowCopy(t).recovery.scheduled
+        : proposed && state === 'ready'
+          ? t('pegolotti.connectorWorkflow.proposed', 'Proposed')
+          : connectorWorkflowCopy(t).states[state]}
     </Badge>
   )
 }
@@ -56,6 +61,7 @@ export function PegolottiConnectorWorkflowStep({
   const t = useTranslate()
   const copy = connectorWorkflowCopy(t)
   const diagnostic = connectorWorkflowDiagnostic(step.diagnosticCode, t)
+  const nativeCartRecovery = connectorWorkflowHasNativeCartRecovery(workflow)
   const roles = workflow.roles.flatMap((role) => {
     const phase = role.steps.find((entry) => entry.phase === step.phase)
     return phase ? [{ ...role, phase }] : []
@@ -77,6 +83,9 @@ export function PegolottiConnectorWorkflowStep({
           <ConnectorWorkflowStatus
             state={step.state}
             proposed={step.phase === 'construire' && workflow.hasDraft}
+            automaticRecoveryPending={
+              nativeCartRecovery && step.diagnosticCode === 'cart-restoration-unverified'
+            }
           />
         </CollapsibleTrigger>
         <CollapsibleContent>
@@ -111,6 +120,10 @@ export function PegolottiConnectorWorkflowStep({
                       <ConnectorWorkflowStatus
                         state={role.phase.state}
                         proposed={step.phase === 'construire' && role.implementation === 'program'}
+                        automaticRecoveryPending={
+                          nativeCartRecovery &&
+                          role.phase.diagnosticCode === 'cart-restoration-unverified'
+                        }
                       />
                     </div>
                     <p className="text-xs text-muted-foreground">

@@ -79,12 +79,17 @@ it('resumes its durable selection after recreation and preserves an existing emp
     { kind: 'add', productId: '101', quantity: 1 },
     fixture.product()
   )
-  const emptied = await supplier.cart!.change(account, { kind: 'remove', lineId: '101' })
+  const recovered = fixture.adapter(undefined, '52')
+  const emptied = await recovered.cart!.change(account, { kind: 'remove', lineId: '101' })
   expect(emptied.lines).toEqual([])
   expect(fixture.state.selected).toBe('52')
   expect([...fixture.state.drafts.keys()]).toEqual(['52'])
   const resumed = fixture.adapter()
   expect((await resumed.cart!.read(account)).lines).toEqual([])
+  expect((await resumed.cart!.readWithContext!(account)).contextKey.slice(2)).toEqual([
+    '52',
+    '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945'
+  ])
 })
 
 it('does not repeat a creation whose accepted response was lost, including after recreation', async () => {

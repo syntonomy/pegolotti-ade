@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto'
-import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiCatalogueState } from '../../shared/pegolotti-catalogue'
-import type { SupplierCatalogueProducts } from './supplier-commerce'
+import type { SupplierCatalogueProducts, SupplierCommerce } from './supplier-commerce'
 import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { SupplierPaginationError, supplierFailureLog } from './supplier-failure-log'
 import { waitForSupplierCataloguePage } from './supplier-catalogue-cadence'
-import { createSupplierPromotionCatalogue } from './supplier-promotion-catalogue'
+import {
+  createSupplierPromotionCatalogue,
+  restoreSupplierPromotionCatalogue
+} from './supplier-promotion-catalogue'
 import type { SupplierPromotions } from './supplier-promotions'
 import { supplierDocumentRecoveryWait } from './supplier-document-retry'
 
@@ -44,7 +47,7 @@ export async function scanSupplierCatalogue({
   const { scanId } = checkpoint
   const sourceVersion = supplier.catalogueSourceVersion
   const promotionObservations =
-    promotions && checkpoint.cursor === null && supplier.cataloguePromotionCoverage
+    promotions && supplier.cataloguePromotionCoverage
       ? createSupplierPromotionCatalogue(supplier.cataloguePromotionCoverage)
       : undefined
   let cursor = checkpoint.cursor
@@ -64,6 +67,17 @@ export async function scanSupplierCatalogue({
     await assertCurrent()
     const key = verifiedAccount ?? (await account(supplier))
     await assertCurrent()
+    if (checkpoint.cursor !== null && promotionObservations) {
+      await restoreSupplierPromotionCatalogue(
+        promotionObservations,
+        products,
+        supplierId,
+        scanId,
+        sourceVersion ?? 0,
+        key,
+        assertCurrent
+      )
+    }
     const sources = products.sourceStatus(supplierId, key)
     for (let pageNumber = 0; pageNumber < maxCataloguePages; pageNumber += 1) {
       await assertCurrent()
@@ -101,7 +115,14 @@ export async function scanSupplierCatalogue({
         ) {
           signal.throwIfAborted()
           if (await current()) {
-            await promotions.record(supplierId, scanId, promotionObservations.result(true))
+            await promotions.record(
+              supplierId,
+              scanId,
+              promotionObservations.result(true),
+              undefined,
+              { sourceVersion: sourceVersion ?? 0, accountKey: key }
+            )
+            onChange?.(supplierId)
           }
         }
         if (result.status === 'partial') {
@@ -147,6 +168,26 @@ export async function scanSupplierCatalogue({
         supplierId,
         runId: scanId
       })
+    }
+  }
+}
+
+export async function beginFirstCatalogueImport(
+  commerce: Pick<SupplierCommerce, 'state' | 'beginImport'>,
+  supplier: SupplierAdapter,
+  verifiedAccount?: string
+): Promise<void> {
+  if (supplier.catalogue && isPegolottiLiveSupplierId(supplier.id)) {
+    const current = await commerce.state(supplier.id)
+    const legacyPartial =
+      current.status === 'partial' &&
+      !current.partialReason &&
+      ((supplier.id === 'metro' && !current.progressUnit && current.batches > 0) ||
+        (current.expectedCount != null &&
+          current.expectedCount > 0 &&
+          current.inspectedCount === current.expectedCount))
+    if (current.status === 'idle' || current.status === 'paused' || legacyPartial) {
+      await commerce.beginImport(supplier.id, verifiedAccount)
     }
   }
 }

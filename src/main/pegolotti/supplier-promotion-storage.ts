@@ -123,12 +123,24 @@ export class SupplierPromotionStorage {
     supplierId: PegolottiLiveSupplierId,
     runId: string,
     result: SupplierPromotionCollection | 'failed' | 'needs_login',
-    diagnostic?: SupplierFailureDiagnostic
+    diagnostic?: SupplierFailureDiagnostic,
+    catalogue?: { sourceVersion: number; accountKey: string }
   ): void {
     const checkedAt = new Date().toISOString()
     this.withDatabase((db) => {
       db.exec('BEGIN IMMEDIATE')
       try {
+        if (
+          catalogue &&
+          !db
+            .prepare(`SELECT 1 FROM supplierCatalogueImports imported
+          JOIN supplierAccounts account ON account.supplierId = imported.supplierId
+          WHERE imported.supplierId = ? AND imported.scanId = ? AND imported.sourceVersion = ?
+            AND imported.status = 'complete' AND account.accountKey = ?`)
+            .get(supplierId, runId, catalogue.sourceVersion, catalogue.accountKey)
+        ) {
+          throw new Error('Le compte ou le relevé des promotions a changé avant publication.')
+        }
         if (readSupplierPromotionRunReceipt(db, supplierId, runId)) {
           db.exec('COMMIT')
           return

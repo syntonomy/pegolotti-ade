@@ -45,7 +45,8 @@ export function createEasyCmdCart(
   transport: Transport,
   reader: ReturnType<typeof createEasyCmdCatalogueReader>,
   selection: Selection,
-  onDiscarded?: EasyCmdDraftDiscarded
+  onDiscarded?: EasyCmdDraftDiscarded,
+  preserveEmptyOrderDraft?: string
 ) {
   const drafts = createEasyCmdDraftAccess(
     supplierId,
@@ -53,7 +54,8 @@ export function createEasyCmdCart(
     transport,
     reader,
     selection,
-    onDiscarded
+    onDiscarded,
+    preserveEmptyOrderDraft
   )
   const readDraft = drafts.read
   const cart: NonNullable<SupplierAdapter['cart']> = {

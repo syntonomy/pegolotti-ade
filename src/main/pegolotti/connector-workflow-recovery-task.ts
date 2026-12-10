@@ -23,9 +23,13 @@ import type {
   ConnectorWorkflowRecoveryPorts,
   ConnectorWorkflowRecoveryOutcome
 } from './connector-workflow-recovery-contract'
-import { refreshConnectorRecoveryOwner } from './connector-workflow-recovery-handoff'
+import {
+  refreshConnectorRecoveryOwner,
+  refreshRetriedConnectorOwner
+} from './connector-workflow-recovery-handoff'
 import { recordConnectorRecoveryWorking } from './connector-workflow-recovery-status'
 import { rejectConnectorWorkflowActivation } from './connector-workflow-invalidation'
+import { recoverConnectorCartBaseline } from './connector-cart-workflow-recovery'
 
 export async function recoverConnectorWorkflowTask(
   ports: ConnectorWorkflowRecoveryPorts & {
@@ -88,6 +92,7 @@ export async function recoverConnectorWorkflowTask(
     (await ports.readReceipt(easyCmdActivationKey(taskId)))
   assertAttempt()
   if (receipt?.status === 'activated') {
+    await ports.afterActivatedImport?.(receipt.supplierId)
     return 'unavailable'
   }
   const actions = connectorRequestActions(runtime, db.getTask(taskId)!, dispatch, receipt)
@@ -166,6 +171,10 @@ export async function recoverConnectorWorkflowTask(
   }
   if (record.steps.every((step) => ['verified', 'unsupported'].includes(step.state))) {
     return 'unavailable'
+  }
+  if (await recoverConnectorCartBaseline(ports.profileId, context)) {
+    record = (await ports.store.readWorkflow(taskId, origin)) ?? record
+    ports.publish()
   }
   const evidence = {
     ...worker,
@@ -286,16 +295,7 @@ export async function recoverConnectorWorkflowTask(
     start: (target, previousId, guard) => ports.start(coordinator, target, previousId, guard)
   })
   assertCurrent()
-  const next = db.getDispatchContext(taskId)
-  if (next && next.id !== dispatch.id) {
-    const assertNext = () => {
-      assertCurrent()
-      if (db.getDispatchContext(taskId)?.id !== next.id) {
-        throw new Error('connector-workflow-recovery-attempt-changed')
-      }
-    }
-    await refreshConnectorRecoveryOwner(context, next, ports.observe, assertNext)
-  }
+  await refreshRetriedConnectorOwner(context, ports.observe, db, dispatch.id, assertCurrent)
   ports.publish()
   return 'resumed'
 }

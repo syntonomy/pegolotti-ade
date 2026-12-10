@@ -2,7 +2,8 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ConnectorWorkflowSummary } from '../../../../shared/pegolotti-connector-workflow'
 import {
   connectorWorkflowPhases,
-  connectorWorkflowWaitsForCoordinator
+  connectorWorkflowWaitsForCoordinator,
+  connectorWorkflowHasNativeCartRecovery
 } from '../../../../shared/pegolotti-connector-workflow'
 import {
   ConnectorWorkflowStatus,
@@ -47,6 +48,7 @@ export function PegolottiConnectorWorkflow({
   )
   const recovery = workflow.recovery
   const coordinatorWait = connectorWorkflowWaitsForCoordinator(workflow)
+  const nativeCartRecovery = connectorWorkflowHasNativeCartRecovery(workflow)
   const pending =
     steps.find((step) => step.state === 'running') ??
     steps.find((step) => step.state === 'needs-fix' || step.state === 'waiting-user') ??
@@ -95,6 +97,9 @@ export function PegolottiConnectorWorkflow({
             <ConnectorWorkflowStatus
               state={current.state}
               proposed={current.phase === 'construire' && workflow.hasDraft}
+              automaticRecoveryPending={
+                nativeCartRecovery && current.diagnosticCode === 'cart-restoration-unverified'
+              }
             />
           </div>
           <p className="text-sm text-muted-foreground">
@@ -118,9 +123,11 @@ export function PegolottiConnectorWorkflow({
       {recovery && (
         <div className="space-y-1 rounded-md border border-border p-3" role="status">
           <p className="text-sm font-medium">
-            {coordinatorWait
-              ? t('pegolotti.connectorWorkflow.waitingCoordinator', 'Waiting for the coordinator')
-              : copy.recovery[recovery.state]}
+            {nativeCartRecovery
+              ? copy.recovery.scheduled
+              : coordinatorWait
+                ? t('pegolotti.connectorWorkflow.waitingCoordinator', 'Waiting for the coordinator')
+                : copy.recovery[recovery.state]}
           </p>
           <p className="text-xs text-muted-foreground">
             {recovery.limit !== undefined

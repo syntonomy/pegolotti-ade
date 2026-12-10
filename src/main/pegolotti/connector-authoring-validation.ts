@@ -35,6 +35,7 @@ import {
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
 import { connectorLiveCartProbeFailureReport } from './connector-live-cart-probe-failure'
 import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
+import { connectorCartProbeJournalForInput } from './connector-cart-probe-journal'
 import { connectorCheckoutQualificationFailure } from './connector-checkout-qualification-gate'
 type Store = AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
 export type ConnectorAuthoringInput = {
@@ -249,7 +250,9 @@ export async function runConnectorAuthoringValidation(
           input.profileId,
           manifest,
           input.current,
-          catalogue
+          catalogue,
+          undefined,
+          connectorCartProbeJournalForInput(input, manifest)
         )
       } catch (error) {
         testedPrograms.delete(input.scopeKey)

@@ -10,6 +10,7 @@ import { connectorManifestId } from './connector-activation-record'
 import { SupplierPortalContractError } from './supplier-failure-log'
 import { readSupplierPortalPdf } from './supplier-portal-pdf'
 import { sameSupplierOrigin } from './supplier-portal-origin'
+import { ConnectorPromotionCoverageFailure } from './connector-promotion-coverage'
 import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
 import {
   connectorLiveReadFailure,
@@ -57,7 +58,8 @@ export async function readConnectorLiveCapabilities(
   assertCurrent: () => void,
   deadline: number,
   progress?: ConnectorLiveReadProgress,
-  cataloguePromotions?: SupplierPromotionCollection
+  cataloguePromotions?: SupplierPromotionCollection,
+  catalogueProducts?: readonly SupplierCatalogueProduct[]
 ): Promise<CapabilityReadProof> {
   const proof: CapabilityReadProof = {}
   const readStage = progress?.read ?? withConnectorLiveReadStage
@@ -216,6 +218,14 @@ export async function readConnectorLiveCapabilities(
           ? cataloguePromotions
           : await promotions(accountKey, AbortSignal.timeout(Math.max(1, deadline - Date.now())))
       assertActive()
+      if (
+        manifest.version === 1 &&
+        manifest.promotions?.mode === 'catalogue' &&
+        manifest.promotions.coverage === 'listed' &&
+        result.coverage !== 'listed'
+      ) {
+        throw new ConnectorPromotionCoverageFailure(result, catalogueProducts)
+      }
       proof.promotionsRead = {
         products: result.products.length,
         coverage: result.coverage,

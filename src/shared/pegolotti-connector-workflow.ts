@@ -3,6 +3,7 @@ import { connectorProgramRoles } from './pegolotti-connector-program'
 import { pegolottiConnectorRecipeProofSchema } from './pegolotti-connector-recipe-proof'
 import { pegolottiConnectorCartDiagnosticSchema } from './pegolotti-connector-cart-diagnostic'
 import { loginPath } from './pegolotti-connector-routes'
+import { connectorCartRecoverySchema } from './pegolotti-connector-cart-recovery'
 
 export const connectorWorkflowPhases = [
   'decouvrir',
@@ -91,6 +92,7 @@ export const connectorWorkflowRecordSchema = z
     roles: z.array(connectorWorkflowRoleSchema).max(8),
     observedPaths: z.array(loginPath).max(128).optional(),
     cartProbeStarted: z.boolean().optional(),
+    cartRecovery: connectorCartRecoverySchema.optional(),
     draft: z
       .strictObject({
         manifest: z.string().max(512 * 1024),
@@ -119,6 +121,16 @@ export const connectorWorkflowRecordSchema = z
     recovery: connectorWorkflowRecoverySchema.optional()
   })
   .superRefine((record, context) => {
+    if (
+      record.cartRecovery &&
+      new TextEncoder().encode(JSON.stringify(record.cartRecovery)).byteLength > 256 * 1024
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['cartRecovery'],
+        message: 'connector-cart-recovery-too-large'
+      })
+    }
     if (
       record.draft &&
       new TextEncoder().encode(JSON.stringify(record.draft)).byteLength > 1024 * 1024
@@ -163,6 +175,8 @@ export type ConnectorWorkflowSummary = Pick<
 > & {
   dispatchId: string
   hasDraft: boolean
+  nativeCartRecoveryPending?: true
+  nativeCartRecoveryNeedsUser?: true
   recovery?: Omit<NonNullable<ConnectorWorkflowRecord['recovery']>, 'signature' | 'signatures'>
 }
 
@@ -173,5 +187,22 @@ export function connectorWorkflowWaitsForCoordinator(
     workflow?.recovery?.state === 'waiting-user' &&
     workflow.recovery.code === 'coordinator-answer-pending' &&
     !workflow.steps.some((step) => step.state === 'waiting-user')
+  )
+}
+
+export function connectorWorkflowHasNativeCartRecovery(
+  workflow: ConnectorWorkflowSummary | undefined
+): boolean {
+  return Boolean(
+    workflow?.nativeCartRecoveryPending &&
+    !workflow.nativeCartRecoveryNeedsUser &&
+    workflow.recovery?.state !== 'blocked' &&
+    (workflow.recovery?.state !== 'waiting-user' ||
+      workflow.recovery.code === 'cart-restoration-unverified') &&
+    workflow.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified') &&
+    ![...workflow.steps, ...workflow.roles.flatMap((role) => role.steps)].some(
+      (step) =>
+        step.state === 'waiting-user' && step.diagnosticCode !== 'cart-restoration-unverified'
+    )
   )
 }

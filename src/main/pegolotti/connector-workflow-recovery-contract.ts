@@ -35,4 +35,5 @@ export type ConnectorWorkflowRecoveryPorts = {
     assertCurrent: () => void
   ) => Promise<void>
   publish: () => void
+  afterActivatedImport?: (supplierId: string) => Promise<void>
 }

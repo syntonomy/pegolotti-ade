@@ -100,7 +100,7 @@ it.each([
       },
       invoiceImport: { mode: 'manual', reason: 'Pas de factures dans cette recette.' },
       orderSource: 'invoice',
-      promotions: { mode: 'catalogue', coverage: 'listed' }
+      promotions: { mode: 'catalogue', coverage: entry.coverage }
     })
     const adapter: SupplierAdapter = {
       id: 'connector-0123456789abcdef',

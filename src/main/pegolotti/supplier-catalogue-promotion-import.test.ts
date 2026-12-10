@@ -13,7 +13,9 @@ it.each([
   { scope: 'unknown-promotion', coverage: 'partial', receipt: true },
   { scope: 'incomplete-page', coverage: 'partial', receipt: false },
   { scope: 'previous-receipt', coverage: 'partial', receipt: false },
-  { scope: 'resumed', coverage: 'partial', receipt: false },
+  { scope: 'resumed', coverage: 'listed', receipt: true },
+  { scope: 'resumed-unknown', coverage: 'partial', receipt: true },
+  { scope: 'resumed-partial', coverage: 'partial', receipt: true },
   { scope: 'account-changed', coverage: 'partial', receipt: false },
   { scope: 'source-changed', coverage: 'partial', receipt: false },
   { scope: 'adapter-replaced', coverage: 'partial', receipt: false }
@@ -23,6 +25,7 @@ it.each([
   try {
     initializeSupplierSchema(db)
     db.prepare("INSERT INTO suppliers(id) VALUES ('bullays')").run()
+    db.prepare("INSERT INTO supplierAccounts VALUES ('bullays', 'verified-account')").run()
     const products = new SupplierCatalogueProducts((work) => work(db))
     const promotions = new SupplierPromotionStorage((work) => work(db))
     const first: SupplierCataloguePage = {
@@ -45,7 +48,9 @@ it.each([
           name: 'Riz',
           amountCents: 1200,
           taxBasis: 'HT',
-          promotion: entry.scope === 'unknown-promotion' ? null : 'inactive'
+          promotion: ['unknown-promotion', 'resumed-unknown'].includes(entry.scope)
+            ? null
+            : 'inactive'
         }
       ],
       nextCursor: null,
@@ -57,7 +62,7 @@ it.each([
       description: '',
       catalogueMetadata: { promotions: 'product-indicator' },
       catalogueSourceVersion: 3,
-      cataloguePromotionCoverage: 'listed',
+      cataloguePromotionCoverage: entry.scope === 'resumed-partial' ? 'partial' : 'listed',
       catalogue: async (_account, cursor) => (cursor === null ? first : second),
       promotions: async () => ({ products: [], coverage: 'partial' })
     }
@@ -71,13 +76,21 @@ it.each([
       })
       vi.setSystemTime(new Date('2030-01-02T10:00:00.000Z'))
     }
+    if (entry.scope.startsWith('resumed')) {
+      const old = products.begin('bullays', 3)
+      products.commitPage('bullays', old.scanId, {
+        products: [{ ...first.products[0], id: 'old-sale', name: 'Ancienne offre' }],
+        nextCursor: null
+      })
+    }
     let checkpoint = products.begin('bullays', 3)
-    if (entry.scope === 'resumed') {
+    if (entry.scope.startsWith('resumed')) {
       products.commitPage('bullays', checkpoint.scanId, first)
       products.mark('bullays', checkpoint.scanId, 'paused', null)
       checkpoint = products.begin('bullays', 3)
     }
     const state = () => supplierCatalogueState('bullays', supplier, products, false, promotions)
+    let notifiedReceipt: ReturnType<SupplierPromotionStorage['receipt']> = null
     await scanSupplierCatalogue({
       supplierId: 'bullays',
       supplier,
@@ -94,7 +107,10 @@ it.each([
       },
       state,
       promotions,
-      isCurrent: () => entry.scope !== 'adapter-replaced'
+      isCurrent: () => entry.scope !== 'adapter-replaced',
+      onChange: () => {
+        notifiedReceipt = promotions.receipt('bullays', checkpoint.scanId)
+      }
     })
     if (entry.scope === 'adapter-replaced') {
       expect(await state()).toMatchObject({ promotionCoverage: 'unknown', count: 0 })
@@ -109,6 +125,7 @@ it.each([
         coverage: entry.coverage,
         count: 1
       })
+      expect(notifiedReceipt).toEqual(receipt)
       expect(promotions.list('bullays', '', 0, 10).products).toMatchObject([
         { id: 'flour', promotion: 'active', amountCents: 900 }
       ])

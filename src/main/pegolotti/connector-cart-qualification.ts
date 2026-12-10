@@ -1,3 +1,4 @@
+import { connectorCartRecoveryStatus } from '../../shared/pegolotti-connector-cart-recovery'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type {
   ConnectorWorkflowOwner,
@@ -94,6 +95,7 @@ export function invalidateConnectorCartReview(record: ConnectorWorkflowRecord): 
 
 export function connectorCartQualificationSummary(record: ConnectorWorkflowRecord) {
   return {
+    ...connectorCartRecoveryStatus(record.cartRecovery),
     ...(record.cartQualificationRequired && { cartQualificationRequired: true as const }),
     ...(record.cartQualification && {
       cartQualification: {

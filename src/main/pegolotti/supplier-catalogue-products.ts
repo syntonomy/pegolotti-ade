@@ -17,10 +17,14 @@ import { readCatalogueIdentityRelations } from './supplier-catalogue-identity'
 import {
   readSupplierCatalogueFacets,
   readSupplierCataloguePage,
-  readSupplierCatalogueProduct
+  readSupplierCatalogueProduct,
+  readSupplierCatalogueScanPage
 } from './supplier-catalogue-query'
 import type { SupplierFailureDiagnostic } from './supplier-failure-log'
-import type { SupplierCatalogueResume } from './supplier-catalogue-retry'
+import {
+  assertSupplierCatalogueResume,
+  type SupplierCatalogueResume
+} from './supplier-catalogue-retry'
 import { isSupplierDispatchObservationForProduct } from './supplier-catalogue-live-offer'
 import {
   canRefreshSupplierStock,
@@ -135,6 +139,17 @@ export class SupplierCatalogueProducts {
     return this.withDatabase((db) => readSupplierCatalogueProduct(db, supplierId, productId))
   }
 
+  readonly scanProducts = (
+    supplierId: PegolottiLiveSupplierId,
+    scanId: string,
+    sourceVersion: number,
+    accountKey: string,
+    offset: number
+  ) =>
+    this.withDatabase((db) =>
+      readSupplierCatalogueScanPage(db, supplierId, scanId, sourceVersion, accountKey, offset)
+    )
+
   relatedProducts(
     supplierId: PegolottiLiveSupplierId,
     productId: string,
@@ -227,18 +242,7 @@ export class SupplierCatalogueProducts {
           'SELECT status, scanId, cursor, sourceVersion, progressUnit FROM supplierCatalogueImports WHERE supplierId = ?'
         )
         .get(supplierId)
-      if (
-        resume &&
-        !db
-          .prepare(`SELECT 1 FROM supplierCatalogueImports imported
-        JOIN supplierAccounts account ON account.supplierId = imported.supplierId
-        WHERE imported.supplierId = ? AND imported.scanId = ? AND imported.sourceVersion = ?
-          AND imported.status = 'failed' AND imported.failureReason IN ('temporary-unavailable', 'rate-limited')
-          AND account.accountKey = ?`)
-          .get(supplierId, resume.scanId, sourceVersion, resume.accountKey)
-      ) {
-        throw new Error('Le compte, le connecteur ou le relevé à reprendre a changé.')
-      }
+      assertSupplierCatalogueResume(db, supplierId, sourceVersion, resume)
       if (
         old?.sourceVersion === sourceVersion &&
         (typeof old.cursor === 'string' || resume) &&

@@ -27,9 +27,10 @@ avec les outils natifs pour retrouver le lien avant de l’observer.
 Appelle `tester_manifeste_connecteur` avec `etape:"portail"` et le même `manifeste`.
 Ajoute `panierReel:true` si le manifeste déclare un panier. Cet outil natif est la
 seule voie de test autorisée à le modifier : il borne les gestes, conserve le panier
-initial et vérifie sa restauration complète. Hors de cette sonde, les outils
-d’observation restent en lecture. Aucune commande finale ni aucun paiement ne doit
-être transmis.
+initial et vérifie sa restauration complète. Son journal natif conserve la baseline
+et l’intention avant chaque écriture pour reprendre une restauration interrompue.
+Hors de cette sonde, les outils d’observation restent en lecture. Aucune commande
+finale ni aucun paiement ne doit être transmis.
 
 Lis le rapport réel par capacité et sa couverture. Distingue un échantillon de
 documents du relevé exhaustif ; un nombre de commandes listées ne prouve pas la
@@ -72,8 +73,14 @@ Le livrable est un reçu de lectures réelles et, pour le panier déclaré, de s
 réussie avec restauration confirmée, liés au manifeste et au compte courants.
 
 En cas d’échec, distingue le diagnostic initial et celui d’une éventuelle
-restauration. Si la restauration est inconnue ou échoue, arrête les nouveaux essais
-et signale ce blocage ; ne réécris pas librement le panier. Sinon, corrige le rôle
+restauration. `nativeCartRecoveryPending:true` signifie que la reprise native garde
+le contrôle : observe son suivi et laisse-la agir, sans lancer de nouvelle écriture
+ni demander prématurément une intervention utilisateur. Attends son résultat avant
+de reprendre la recette. `nativeCartRecoveryNeedsUser:true`, un ancien échec sans
+baseline conservée ou un changement externe empêchant la restauration demandent
+une vérification utilisateur ; ne promets pas une restauration d’un état initial
+inconnu. Tant que la restauration n’est pas confirmée, arrête les nouveaux essais
+et signale l’état natif sans réécrire librement le panier. Sinon, corrige le rôle
 diagnostiqué, repasse sa recette fictive puis réelle sur la nouvelle empreinte.
 Pour un `program-execution-failed`, utilise la position source renvoyée avec la
 route. Une catégorie vide ou un format particulier demande une observation et

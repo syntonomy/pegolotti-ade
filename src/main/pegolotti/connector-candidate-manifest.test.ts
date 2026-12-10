@@ -2,7 +2,6 @@ import { expect, it } from 'vitest'
 import {
   parseConnectorCandidateManifest,
   inspectConnectorCandidateManifest,
-  preservesConnectorRepairContract,
   type ConnectorManifestIssue
 } from './connector-candidate-manifest'
 import { foreignPortalPromotionRecipe } from './connector-recipe-foreign-portal.test-support'
@@ -106,8 +105,8 @@ function activeStore(manifest = unavailableManifest) {
   }
 }
 
-it('admits catalogue-derived promotions during a catalogue or promotion repair', async () => {
-  for (const operation of ['catalogue', 'promotions'] as const) {
+it('admits catalogue-derived promotions while preserving other repair bindings', async () => {
+  for (const operation of ['catalogue', 'promotions', 'orders'] as const) {
     expect(
       await inspectConnectorCandidateManifest(
         JSON.stringify(promotionCandidate),
@@ -118,14 +117,7 @@ it('admits catalogue-derived promotions during a catalogue or promotion repair',
   }
 })
 
-it('keeps promotion additions scoped to their repair and existing read sources', async () => {
-  expect(
-    await inspectConnectorCandidateManifest(
-      JSON.stringify(promotionCandidate),
-      { ...repairRequest, repair: { ...repairRequest.repair, operation: 'orders' } },
-      activeStore()
-    )
-  ).toBe('repair-contract-changed')
+it('keeps promotion additions scoped to existing read and write sources', async () => {
   for (const candidate of [
     { ...promotionCandidate, routes: { ...promotionCandidate.routes, catalogue: '/new-feed' } },
     { ...promotionCandidate, queryParameters: { catalogueCursor: 'new-page' } },
@@ -145,7 +137,6 @@ it('keeps promotion additions scoped to their repair and existing read sources',
       )
     ).toBe('repair-contract-changed')
   }
-  expect(preservesConnectorRepairContract(unavailableManifest, promotionManifest)).toBe(false)
 })
 
 it('rejects removal or reduction of an existing promotion guarantee', async () => {

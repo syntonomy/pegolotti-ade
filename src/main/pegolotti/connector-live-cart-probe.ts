@@ -1,8 +1,6 @@
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
-import type { PegolottiCartChange, PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
-import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
+import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import { createSupplierConnector } from './supplier-connectors'
-import { cartRetainsLines, pinPegolottiCartChange } from './supplier-cart-expectation'
 import type { SupplierAdapter } from './supplier-adapter'
 import {
   assertConnectorCartThreshold,
@@ -29,13 +27,20 @@ import {
   type VerifiedConnectorLiveCatalogue
 } from './connector-live-cart-catalogue'
 
+import { changeConnectorLiveCartQuantity } from './connector-live-cart-change'
+import {
+  readConnectorCartSnapshot,
+  type ConnectorCartProbeJournal
+} from './connector-cart-probe-journal'
+
 export type ConnectorLiveCartProbe = ConnectorLiveCartProbeFailure['proof']
 export async function probeConnectorLiveCart(
   profileId: string,
   manifest: ConnectorDeliveryManifest,
   current: () => boolean,
   verifiedCatalogue?: VerifiedConnectorLiveCatalogue,
-  expectedAccountKey?: string
+  expectedAccountKey?: string,
+  journal?: ConnectorCartProbeJournal
 ): Promise<ConnectorLiveCartProbe> {
   let protocolCart: SupplierAdapter['cart']
   let observedCheckout: SupplierCheckoutProbe | undefined
@@ -114,7 +119,8 @@ export async function probeConnectorLiveCart(
     baseline = await cart.read(account)
     const recovery = protocolCart ?? cart
     phase = 'baseline-recovery-read'
-    const nativeBaseline = await recovery.read(account)
+    const nativeSnapshot = await readConnectorCartSnapshot(recovery, account)
+    const nativeBaseline = nativeSnapshot.cart
     if (!sameCart(nativeBaseline, baseline)) {
       throw new ConnectorLiveCartProbeError('baseline-recovery-mismatch')
     }
@@ -139,6 +145,7 @@ export async function probeConnectorLiveCart(
       verify,
       verifiedCatalogue
     )
+    await journal?.begin(account, baseline, selected, nativeSnapshot)
     const original = quantityBaseline.lines.find((line) => line.productId === selected.id)
     baselineQuantity = original?.quantity ?? 0
     requestedQuantity = baselineQuantity
@@ -149,43 +156,24 @@ export async function probeConnectorLiveCart(
       } else if (initialThresholds.checks.some((check) => check.quantity <= target)) {
         phase = 'minimum-quantity-change'
       }
-      await verify()
-      const channel = restoring ? recovery : cart
-      const { cart: before, contextKey } = channel.readWithContext
-        ? await channel.readWithContext(account)
-        : { cart: await channel.read(account), contextKey: null }
-      const line = before.lines.find((entry) => entry.productId === selected.id)
-      if ((line?.quantity ?? 0) !== requestedQuantity) {
-        throw new ConnectorLiveCartProbeError('tested-line-changed')
-      }
-      if (!restoring && !sameCart(before, baseline!) && !attempted) {
-        throw new ConnectorLiveCartProbeError('baseline-cart-changed')
-      }
-      if (
-        (before.totalTaxBasis ?? null) !== (baseline!.totalTaxBasis ?? null) ||
-        (before.fulfillment ?? null) !== (baseline!.fulfillment ?? null) ||
-        (target &&
-          (!isPegolottiCatalogueQuantityValid(target, selected) ||
-            (original && !isPegolottiCatalogueQuantityValid(target, original)) ||
-            (line && !isPegolottiCatalogueQuantityValid(target, line)))) ||
-        !cartRetainsLines(
-          before,
-          baseline!.lines.filter((entry) => entry.id !== original?.id)
-        )
-      ) {
-        throw new ConnectorLiveCartProbeError('cart-constraints-changed')
-      }
-      const action: PegolottiCartChange =
-        target === 0
-          ? { kind: 'remove', lineId: line!.id }
-          : line
-            ? { kind: 'set-quantity', lineId: line.id, quantity: target }
-            : { kind: 'add', productId: selected.id, quantity: target }
-      const expected = pinPegolottiCartChange(before, action, line, contextKey)
-      requestedQuantity = target
-      attempted = true
-      await channel.change(account, action, selected, expected, verify)
-      operations.push(restoring ? 'restore' : action.kind)
+      const kind = await changeConnectorLiveCartQuantity({
+        channel: restoring ? recovery : cart,
+        recovery,
+        account,
+        baseline: quantityBaseline,
+        selected,
+        expectedQuantity: requestedQuantity,
+        quantity: target,
+        attempted,
+        restoring,
+        verify,
+        journal,
+        attemptedWrite: () => {
+          requestedQuantity = target
+          attempted = true
+        }
+      })
+      operations.push(restoring ? 'restore' : kind)
     }
     try {
       phase = 'quantity-change'
@@ -269,8 +257,8 @@ export async function probeConnectorLiveCart(
       }
       phase = 'restore-verification'
       await verify()
-      const final = await recovery.read(account)
-      restored = sameCart(final, baseline)
+      const final = await readConnectorCartSnapshot(recovery, account)
+      restored = sameCart(final.cart, baseline)
       if (!restored) {
         recordFailure(new ConnectorLiveCartProbeError('restoration-mismatch'))
       } else {
@@ -278,6 +266,8 @@ export async function probeConnectorLiveCart(
         const candidate = await cart.read(account)
         if (!sameCart(candidate, baseline)) {
           recordFailure(new ConnectorLiveCartProbeError('restored-candidate-mismatch'))
+        } else {
+          await journal?.restored(final)
         }
       }
     }
@@ -289,7 +279,13 @@ export async function probeConnectorLiveCart(
   } finally {
     session.close()
   }
-  const proof = { operations, restored, accountKey: verifiedAccount, ...(checkout && { checkout }) }
+  const proof = {
+    operations,
+    restored,
+    accountKey: verifiedAccount,
+    ...(checkout && { checkout }),
+    ...(journal && !restored && { recoveryPending: true as const })
+  }
   if (failure || !restored) {
     throw new ConnectorLiveCartProbeFailure(
       proof,

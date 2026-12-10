@@ -7,7 +7,6 @@ import {
 import type { PegolottiConnectorRejection } from '../../shared/pegolotti-maintenance-validation'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
-import type { ConnectorRepair } from './connector-repair-task'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 
 type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
@@ -170,7 +169,7 @@ export async function inspectConnectorCandidateManifest(
   if (!active || active.dispatchId !== request.repair.replacesDispatchId) {
     return 'replacement-stale'
   }
-  return preservesConnectorRepairContract(active.manifest, result, request.repair.operation)
+  return preservesConnectorRepairContract(active.manifest, result)
     ? result
     : 'repair-contract-changed'
 }
@@ -179,10 +178,10 @@ function repairContract(manifest: PegolottiConnectorManifest) {
   const { version, orderSource, routes } = manifest
   const accountAndCart = {
     version,
+    origin: manifest.origin,
     orderSource,
     account: routes.account,
-    cart: routes.cart,
-    checkout: manifest.checkout
+    cart: routes.cart
   }
   if (manifest.version === 2) {
     return {
@@ -200,7 +199,6 @@ function repairContract(manifest: PegolottiConnectorManifest) {
     prestashopDocuments: manifest.prestashopDocuments,
     prestashopAccount: manifest.prestashopAccount,
     invoiceImport: manifest.invoiceImport?.mode ?? 'portal',
-    promotions: manifest.promotions?.mode === 'catalogue' ? manifest.promotions : undefined,
     dispatchOffer: Boolean(manifest.dispatchOffer),
     login: manifest.loginPath,
     cartMutation: manifest.routes.cartMutation,
@@ -219,15 +217,31 @@ function repairContract(manifest: PegolottiConnectorManifest) {
 
 export function preservesConnectorRepairContract(
   before: ConnectorDeliveryManifest,
-  after: ConnectorDeliveryManifest,
-  operation?: ConnectorRepair['operation']
+  after: ConnectorDeliveryManifest
 ) {
   if (before.version === 4 || after.version === 4) {
     return false
   }
+  const promotionLevel = (manifest: PegolottiConnectorManifest) =>
+    manifest.version === 1 && manifest.promotions?.mode === 'catalogue'
+      ? manifest.promotions.coverage === 'listed'
+        ? 2
+        : 1
+      : 0
   return (
-    (isDeepStrictEqual(repairContract(before), repairContract(after)) ||
-      preservesCataloguePromotionAddition(before, after, operation)) &&
+    isDeepStrictEqual(repairContract(before), repairContract(after)) &&
+    promotionLevel(after) >= promotionLevel(before) &&
+    (before.version !== 1 ||
+      after.version !== 1 ||
+      promotionLevel(after) === promotionLevel(before) ||
+      isDeepStrictEqual(
+        cataloguePromotionReadContract(before),
+        cataloguePromotionReadContract(after)
+      )) &&
+    (before.checkout?.state !== 'supported' ||
+      (after.checkout?.state === 'supported' &&
+        (before.checkout.cartPath ?? before.routes.cart) ===
+          (after.checkout.cartPath ?? after.routes.cart))) &&
     (before.version !== 1 ||
       !before.prestashopCatalogue ||
       (after.version === 1 && !!after.prestashopCatalogue)) &&
@@ -261,23 +275,4 @@ function cataloguePromotionReadContract(
       Object.entries(manifest.programs ?? {}).map(([role, program]) => [role, program.reads])
     )
   }
-}
-
-function preservesCataloguePromotionAddition(
-  before: PegolottiConnectorManifest,
-  after: PegolottiConnectorManifest,
-  operation: ConnectorRepair['operation'] | undefined
-): boolean {
-  return (
-    (operation === 'catalogue' || operation === 'promotions') &&
-    before.version === 1 &&
-    after.version === 1 &&
-    before.promotions?.mode !== 'catalogue' &&
-    after.promotions?.mode === 'catalogue' &&
-    isDeepStrictEqual(
-      repairContract(before),
-      repairContract({ ...after, promotions: before.promotions })
-    ) &&
-    isDeepStrictEqual(cataloguePromotionReadContract(before), cataloguePromotionReadContract(after))
-  )
 }

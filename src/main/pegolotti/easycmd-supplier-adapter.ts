@@ -26,7 +26,8 @@ export function createEasyCmdSupplierAdapter(
   { version, name, origin, documents, orderDraft }: PegolottiEasyCmdSupplierManifest,
   transport: EasyCmdSupplierTransport,
   selection?: ReturnType<typeof createEasyCmdCartSelection>,
-  onDiscarded?: EasyCmdDraftDiscarded
+  onDiscarded?: EasyCmdDraftDiscarded,
+  preserveEmptyOrderDraft?: string
 ): SupplierAdapter {
   const reader = createEasyCmdCatalogueReader(origin, {
     readHtml: (path) => transport.read(path),
@@ -49,7 +50,8 @@ export function createEasyCmdSupplierAdapter(
           },
           reader,
           selection,
-          onDiscarded
+          onDiscarded,
+          preserveEmptyOrderDraft
         )
       : undefined
   const verifyAccount = async () => {

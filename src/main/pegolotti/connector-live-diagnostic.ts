@@ -17,6 +17,7 @@ const nativeMessages = new Set([
   'Aucune référence réelle ne permet de vérifier l’offre.',
   'L’offre ne correspond pas à la référence réelle vérifiée.',
   'La lecture des promotions annoncées est indisponible.',
+  'La couverture réelle des promotions reste partielle. Inspecte les références inconnues et corrige leurs preuves avant de déclarer un relevé complet.',
   'La catégorie ne figure pas dans l’index PrestaShop authentifié.',
   'Le point de reprise du catalogue est invalide.',
   'Le panier PrestaShop n’a pas été reconnu.',

@@ -1,4 +1,5 @@
-import { scanSupplierCatalogue } from './supplier-catalogue-import'
+import { scanSupplierCatalogue, beginFirstCatalogueImport } from './supplier-catalogue-import'
+import { recoverSupplierCataloguePromotions } from './supplier-promotion-catalogue'
 import type {
   SupplierStorageClient,
   SupplierDatabaseRemote
@@ -280,21 +281,21 @@ export class SupplierCommerce {
     )
   }
 
-  async beginFirstImport(supplier: SupplierAdapter, verifiedAccount?: string): Promise<void> {
-    if (supplier.catalogue && isPegolottiLiveSupplierId(supplier.id)) {
-      const current = await this.state(supplier.id)
-      const legacyPartial =
-        current.status === 'partial' &&
-        !current.partialReason &&
-        ((supplier.id === 'metro' && !current.progressUnit && current.batches > 0) ||
-          (current.expectedCount != null &&
-            current.expectedCount > 0 &&
-            current.inspectedCount === current.expectedCount))
-      if (current.status === 'idle' || current.status === 'paused' || legacyPartial) {
-        await this.beginImport(supplier.id, verifiedAccount)
-      }
-    }
-  }
+  readonly beginFirstImport = (
+    supplier: SupplierAdapter,
+    verifiedAccount?: string
+  ): Promise<void> => beginFirstCatalogueImport(this, supplier, verifiedAccount)
+
+  readonly recoverCataloguePromotions = (supplier: SupplierAdapter) =>
+    recoverSupplierCataloguePromotions(
+      supplier,
+      this.products,
+      this.promotions?.observations,
+      this.boundAccount,
+      this.adapter,
+      this.isActive,
+      this.onChange
+    )
 
   async refreshCatalogue(supplier: SupplierAdapter, accountKey: string): Promise<void> {
     const { id } = supplier

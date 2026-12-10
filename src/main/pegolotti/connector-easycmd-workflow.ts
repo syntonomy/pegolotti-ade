@@ -10,6 +10,7 @@ import {
 } from './connector-workflow-plan'
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
 import { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
+import { createConnectorCartProbeJournal } from './connector-cart-probe-journal'
 import { easyCmdWorkflowRoles as nativeRoles } from './connector-easycmd-workflow-plan'
 
 export async function testEasyCmdOrderDraft(
@@ -57,7 +58,8 @@ export async function testEasyCmdOrderDraft(
       manifest,
       context.current,
       undefined,
-      accountKey
+      accountKey,
+      createConnectorCartProbeJournal(profileId, manifest, context)
     )
     await mutateConnectorWorkflow(context, (record) => {
       record.cartProbeStarted = false

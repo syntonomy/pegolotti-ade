@@ -9,6 +9,7 @@ import { isSupplierOrderConditionsNotRetrievedError } from './supplier-order-con
 import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
 import { ConnectorObservedManifestOmissions } from './connector-observed-capabilities'
 import { ConnectorResponseContractError } from './connector-response-contract-error'
+import { ConnectorPromotionCoverageFailure } from './connector-promotion-coverage'
 import {
   ConnectorRecipeRequestFailure,
   connectorRecipeProgramRequest,
@@ -156,7 +157,9 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
               ? failure.code
               : failure instanceof ConnectorResponseContractError
                 ? failure.code
-                : supplierFailureLog(failure).code,
+                : failure instanceof ConnectorPromotionCoverageFailure
+                  ? failure.code
+                  : supplierFailureLog(failure).code,
     message: omissions
       ? 'Des capacités observées ne sont pas couvertes par le connecteur.'
       : conditions
@@ -175,6 +178,10 @@ export function connectorRecipeDiagnostic(error: unknown, fallback: ConnectorRec
       actual: fixtureValue(failure.actual)
     }),
     ...(request && { request }),
+    ...(failure instanceof ConnectorPromotionCoverageFailure && {
+      expected: failure.expected,
+      actual: failure.actual
+    }),
     ...(failure instanceof ConnectorRecipeRequestFailure &&
       failure.coverage &&
       !live && {

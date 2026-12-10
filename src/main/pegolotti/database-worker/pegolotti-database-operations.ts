@@ -186,6 +186,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'recordSourceAvailable',
     'progress',
     'importProgress',
+    'scanProducts',
     'list',
     'product',
     'relatedProducts',

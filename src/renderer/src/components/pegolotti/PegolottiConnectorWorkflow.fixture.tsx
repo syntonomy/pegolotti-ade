@@ -102,3 +102,39 @@ export const legacy = defineFixture({
     </div>
   )
 })
+
+const nativeRecovery: ConnectorWorkflowSummary = {
+  ...workflow,
+  nativeCartRecoveryPending: true,
+  steps: [
+    { phase: 'decouvrir', state: 'verified', blockedBy: [], proofKind: 'native-observation' },
+    { phase: 'construire', state: 'verified', blockedBy: [], proofKind: 'native-draft' },
+    { phase: 'recette-fictive', state: 'verified', blockedBy: [], proofKind: 'native-fixture' },
+    {
+      phase: 'recette-portail',
+      state: 'waiting-user',
+      blockedBy: [],
+      diagnosticCode: 'cart-restoration-unverified'
+    },
+    { phase: 'activer', state: 'locked', blockedBy: ['recette-portail'] },
+    { phase: 'importer', state: 'locked', blockedBy: ['activer'] }
+  ],
+  roles: [],
+  recovery: {
+    attempts: 1,
+    limit: 8,
+    nextAt: 1796716860000,
+    state: 'waiting-user',
+    code: 'cart-restoration-unverified'
+  }
+}
+const renderNativeRecovery = () => (
+  <div className="bg-card p-4 text-card-foreground">
+    <PegolottiConnectorWorkflow workflow={nativeRecovery} />
+  </div>
+)
+export const automaticCartRecovery = defineFixture({ width: 900, render: renderNativeRecovery })
+export const narrowAutomaticCartRecovery = defineFixture({
+  width: 420,
+  render: renderNativeRecovery
+})
