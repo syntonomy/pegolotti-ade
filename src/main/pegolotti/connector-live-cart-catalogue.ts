@@ -52,7 +52,7 @@ function selectConnectorLiveCartProduct(
   const preferred = established.length ? established : candidates
   return {
     product:
-      preferred.find(
+      candidates.find(
         (candidate) => connectorLiveCartThresholds(baseline, candidate).checks.length
       ) ??
       preferred.find((candidate) =>

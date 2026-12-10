@@ -2,7 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import { verifySupplierConnectorLiveRead } from './supplier-connectors'
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
-import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
+import {
+  readConnectorLiveCartProduct,
+  type VerifiedConnectorLiveCatalogue
+} from './connector-live-cart-catalogue'
+import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 
 const portal = vi.hoisted(() => ({
   accountId: 'account-a',
@@ -187,4 +191,67 @@ it('tests and restores ordinary unit quantities when the full read finds no spec
     restored: true
   })
   expect(portal.quantity).toBe(5)
+})
+
+it('selects a cart line that can reach its amount minimum ahead of a new product with published quantity rules', async () => {
+  const products = [
+    {
+      id: 'new-product',
+      name: 'Produit unitaire fictif',
+      amountCents: 1,
+      taxBasis: 'HT',
+      minQuantity: 1,
+      quantityStep: 1
+    },
+    {
+      id: 'existing-product',
+      name: 'Produit déjà au panier',
+      amountCents: 5499,
+      taxBasis: 'HT',
+      minQuantity: null,
+      quantityStep: null
+    }
+  ] as const
+  const baseline: PegolottiSupplierCart = {
+    supplierId: 'connector-0123456789abcdef',
+    totalCents: 5499,
+    totalTaxBasis: 'HT',
+    lines: [
+      {
+        id: 'existing-line',
+        productId: 'existing-product',
+        name: 'Produit déjà au panier',
+        quantity: 1,
+        amountCents: 5499
+      }
+    ],
+    orderConditions: [
+      {
+        id: 'cart-minimum',
+        kind: 'minimum-amount',
+        scope: { kind: 'cart' },
+        minimumCents: 30000,
+        currentCents: 5499,
+        currency: 'EUR',
+        taxBasis: 'HT',
+        sourceUrl: 'https://supplier.example.com/cart',
+        observedAt: '2026-12-01T10:00:00Z',
+        blocksCheckout: true
+      }
+    ]
+  }
+  const selected = await readConnectorLiveCartProduct(
+    manifest,
+    {
+      id: 'connector-0123456789abcdef',
+      name: 'Fixture',
+      description: '',
+      catalogue: async () => ({ products: [...products], nextCursor: null })
+    },
+    'account-a',
+    baseline,
+    async () => {},
+    { profileId: 'fixture', manifest, accountKey: 'account-a', products, assertCurrent() {} }
+  )
+  expect(selected.id).toBe('existing-product')
 })
