@@ -24,7 +24,7 @@ import type { SupplierFailureDiagnostic } from './supplier-failure-log'
 import {
   assertSupplierCatalogueResume,
   type SupplierCatalogueResume
-} from './supplier-catalogue-retry'
+} from './supplier-catalogue-resume'
 import { isSupplierDispatchObservationForProduct } from './supplier-catalogue-live-offer'
 import {
   canRefreshSupplierStock,

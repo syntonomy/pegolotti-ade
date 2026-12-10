@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { Cookie, Cookies, CookiesGetFilter, CookiesSetDetails } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   _resetSecretStoreForTests,
@@ -19,16 +20,18 @@ vi.mock('electron', () => ({
   session: { fromPartition }
 }))
 vi.mock('../browser-cookie-debugger-session', () => ({
-  openCookieDebuggerSession: (target: object) => ({
+  openCookieDebuggerSession: (target: SyntheticSession) => ({
     attach: async () => ({
       debugger: {
         sendCommand: async (method: string) => {
-          const jar = sessions.get(target)
-          if (!jar || method !== 'Network.getAllCookies') {
+          if (method !== 'Network.getAllCookies') {
             throw new Error('Unsupported synthetic cookie command')
           }
           return {
-            cookies: (await jar.get({})).map((cookie) => ({ ...cookie, sameSite: 'Lax' }))
+            cookies: (await target.cookies.get({})).map((cookie) => ({
+              ...cookie,
+              sameSite: 'Lax'
+            }))
           }
         }
       }
@@ -37,31 +40,19 @@ vi.mock('../browser-cookie-debugger-session', () => ({
   })
 }))
 
-type SyntheticCookie = {
-  name: string
-  value: string
-  domain: string
-  path: string
-  hostOnly: boolean
-  secure: boolean
-  httpOnly: boolean
-  session: boolean
-  sameSite: 'lax'
-}
+class SyntheticCookies extends EventEmitter implements Pick<Cookies, 'get' | 'set' | 'remove'> {
+  private values: Cookie[] = []
 
-class SyntheticCookies extends EventEmitter {
-  private values: SyntheticCookie[] = []
-
-  async get(_filter: object): Promise<SyntheticCookie[]> {
+  async get(_filter: CookiesGetFilter): Promise<Cookie[]> {
     return this.values.map((cookie) => ({ ...cookie }))
   }
 
-  async set(details: Record<string, unknown>): Promise<void> {
-    const cookie: SyntheticCookie = {
-      name: String(details.name),
-      value: String(details.value),
-      domain: String(details.domain ?? new URL(String(details.url)).hostname),
-      path: String(details.path ?? '/'),
+  async set(details: CookiesSetDetails): Promise<void> {
+    const cookie: Cookie = {
+      name: details.name ?? '',
+      value: details.value ?? '',
+      domain: details.domain ?? new URL(details.url).hostname,
+      path: details.path ?? '/',
       hostOnly: details.domain === undefined,
       secure: details.secure === true,
       httpOnly: details.httpOnly === true,
@@ -82,8 +73,8 @@ class SyntheticCookies extends EventEmitter {
   }
 }
 
-const sessions = new Map<object, SyntheticCookies>()
-const partitions = new Map<string, { cookies: SyntheticCookies }>()
+type SyntheticSession = { cookies: SyntheticCookies }
+const partitions = new Map<string, SyntheticSession>()
 const PARTITION_ONE =
   'persist:pegolotti-supplier-one-9a13cbbc3edcbbc13ffa703a5d0fe2270f187fefa81043a8879ae17325a940bc'
 const PARTITION_TWO =
@@ -99,13 +90,11 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'orca-supplier-session-cookies-'))
   appGetPath.mockReset().mockReturnValue(root)
   partitions.clear()
-  sessions.clear()
   fromPartition.mockReset().mockImplementation((partition: string) => {
     let target = partitions.get(partition)
     if (!target) {
       target = { cookies: new SyntheticCookies() }
       partitions.set(partition, target)
-      sessions.set(target, target.cookies)
     }
     return target
   })
@@ -221,7 +210,6 @@ it('saves a first supplier sign-in and restores it in a new launch', async () =>
 
   vi.resetModules()
   partitions.clear()
-  sessions.clear()
   const restarted = await import('./browser-session-cookie-restore')
   await restarted.restoreSupplierPortalSessionCookies('profile-one', PARTITION_ONE, directory)
   expect((await partitions.get(PARTITION_ONE)!.cookies.get({})).map(({ value }) => value)).toEqual([

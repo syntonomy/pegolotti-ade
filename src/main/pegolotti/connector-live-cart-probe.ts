@@ -10,6 +10,7 @@ import {
 import {
   ConnectorLiveCartProbeFailure,
   connectorLiveCartProbeDiagnostic,
+  type ConnectorLiveCartProbeDiagnostic,
   type ConnectorLiveCartProbePhase
 } from './connector-live-cart-probe-failure'
 export { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
@@ -68,7 +69,7 @@ export async function probeConnectorLiveCart(
   let attempted = false
   let restored = false
   let phase: ConnectorLiveCartProbePhase = 'account'
-  let failure: ReturnType<typeof connectorLiveCartProbeDiagnostic> | undefined
+  let failure: ConnectorLiveCartProbeDiagnostic | undefined
   let restorationFailure: typeof failure
   const recordFailure = (error: unknown) => {
     checkout = failedConnectorCheckoutProof(checkout, observedCheckout)

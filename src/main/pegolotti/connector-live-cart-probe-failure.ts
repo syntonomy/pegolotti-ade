@@ -1,19 +1,38 @@
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
-import { connectorProgramRoles } from '../../shared/pegolotti-connector-program'
+import {
+  connectorProgramRoles,
+  type ConnectorProgramRole
+} from '../../shared/pegolotti-connector-program'
 import { connectorProgramIdentity } from './connector-program'
 import { ConnectorRecipeFailure, connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
 import { connectorLiveCartProbeNativeDiagnostic } from './connector-live-cart-probe-error'
 import { SupplierPortalContextError } from './supplier-failure-log'
 import type { PegolottiConnectorCheckoutProof } from '../../shared/pegolotti-connector-checkout-proof'
-import type { ConnectorLiveCartProbePhase } from '../../shared/pegolotti-connector-cart-diagnostic'
+import type {
+  ConnectorLiveCartProbePhase,
+  ConnectorLiveCartCatalogueSummary
+} from '../../shared/pegolotti-connector-cart-diagnostic'
+import type { PegolottiConnectorRecipeDiagnostic } from '../../shared/pegolotti-connector-recipe-diagnostic'
 export type { ConnectorLiveCartProbePhase } from '../../shared/pegolotti-connector-cart-diagnostic'
+
+export type ConnectorLiveCartProbeDiagnostic = Omit<
+  PegolottiConnectorRecipeDiagnostic,
+  'expected' | 'actual'
+> & {
+  expected?: unknown
+  actual?: unknown
+  phase: ConnectorLiveCartProbePhase
+  catalogueRead?: ConnectorLiveCartCatalogueSummary
+  program?: { role: ConnectorProgramRole; fingerprint: string }
+  checkout?: PegolottiConnectorCheckoutProof
+}
 
 export function connectorLiveCartProbeDiagnostic(
   error: unknown,
   phase: ConnectorLiveCartProbePhase,
   manifest: ConnectorDeliveryManifest
-) {
+): ConnectorLiveCartProbeDiagnostic {
   const diagnostic = connectorRecipeDiagnostic(error, 'portal')
   const failure = error instanceof ConnectorRecipeFailure ? error.failure : error
   const native = connectorLiveCartProbeNativeDiagnostic(failure)
@@ -31,11 +50,10 @@ export function connectorLiveCartProbeDiagnostic(
     ...diagnostic,
     ...native,
     ...context,
-    ...(program && { program: { role, fingerprint: connectorProgramIdentity(program) } })
+    ...(program && role && { program: { role, fingerprint: connectorProgramIdentity(program) } })
   }
 }
 
-type ProbeDiagnostic = ReturnType<typeof connectorLiveCartProbeDiagnostic>
 type ConnectorLiveCartProbe = {
   operations: string[]
   restored: boolean
@@ -47,8 +65,8 @@ type ConnectorLiveCartProbe = {
 export class ConnectorLiveCartProbeFailure extends Error {
   constructor(
     readonly proof: ConnectorLiveCartProbe,
-    readonly diagnostic: ProbeDiagnostic,
-    readonly restorationDiagnostic?: ProbeDiagnostic
+    readonly diagnostic: ConnectorLiveCartProbeDiagnostic,
+    readonly restorationDiagnostic?: ConnectorLiveCartProbeDiagnostic
   ) {
     super(
       proof.restored

@@ -1,5 +1,5 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import { LOCAL_IDENTITY_POLICY } from '../pegolotti/restaurant-product-local-candidates'
+import { PEGOLOTTI_LOCAL_IDENTITY_POLICY } from '../../shared/pegolotti-store-review'
 import type { ProductReviewDelivery } from '../pegolotti/restaurant-product-review-work'
 
 export function pegolottiProductReviewPrompt(
@@ -17,7 +17,7 @@ export function pegolottiProductReviewPrompt(
     JSON.stringify({
       ...context,
       methodeIdentite: {
-        revision: LOCAL_IDENTITY_POLICY,
+        revision: PEGOLOTTI_LOCAL_IDENTITY_POLICY,
         skill: 'pegolotti-rapprocher-produits'
       },
       phase: delivery.phase ?? 'catalogue',

@@ -2,6 +2,7 @@ import type { PegolottiLiveSupplierId } from './pegolotti'
 import type { PegolottiCatalogueState } from './pegolotti-catalogue'
 
 export const PEGOLOTTI_STORE_REVIEW_WORKFLOW = 5
+export const PEGOLOTTI_LOCAL_IDENTITY_POLICY = 2
 
 export type PegolottiStoreLocalReviewResult = {
   articleId: string

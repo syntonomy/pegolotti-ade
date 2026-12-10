@@ -24,10 +24,8 @@ import type { SupplierAdapter } from './supplier-adapter'
 import { readSupplierDispatchOffers } from './gpt-dispatch-offers'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { SupplierCarts } from './supplier-carts'
-import {
-  retrySupplierCatalogueImport,
-  type SupplierCatalogueResume
-} from './supplier-catalogue-retry'
+import { retrySupplierCatalogueImport } from './supplier-catalogue-retry'
+import type { SupplierCatalogueResume } from './supplier-catalogue-resume'
 
 export class SupplierCommerce {
   private readonly importing = new Map<PegolottiLiveSupplierId, AbortController>()

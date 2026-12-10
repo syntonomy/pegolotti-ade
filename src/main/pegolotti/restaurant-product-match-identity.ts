@@ -1,5 +1,6 @@
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type { PegolottiStoreProposalKind } from '../../shared/pegolotti-restaurant-store'
+import { readPegolottiCatalogueAttributes } from '../../shared/pegolotti-product-attributes'
 import { catalogueProductGtins } from './supplier-catalogue-gtins'
 import { readCataloguePack } from './supplier-catalogue-identity'
 import { foldCatalogueText } from './supplier-catalogue'
@@ -9,17 +10,29 @@ export function contradictoryStoreMatchIdentity(
   offer: PegolottiCatalogueProduct,
   relationship: PegolottiStoreProposalKind
 ): string | null {
-  const brand = (item: PegolottiCatalogueProduct) => foldCatalogueText(item.brand ?? '').trim()
-  if (brand(reference) && brand(offer) && brand(reference) !== brand(offer)) {
+  const brand = (item: PegolottiCatalogueProduct) =>
+    readPegolottiCatalogueAttributes(item).find(({ key }) => key === 'brand')
+  const referenceBrand = brand(reference)
+  const offerBrand = brand(offer)
+  const brandKey = (value: string | null | undefined) =>
+    foldCatalogueText(value ?? '').replace(/[^\p{L}\p{N}]/gu, '')
+  const referenceKey = brandKey(referenceBrand?.value)
+  const offerKey = brandKey(offerBrand?.value)
+  if (
+    referenceBrand?.status === 'conflict' ||
+    offerBrand?.status === 'conflict' ||
+    (referenceKey && offerKey && referenceKey !== offerKey)
+  ) {
     return 'Les marques publiées diffèrent : conserve une alternative distincte.'
   }
   const containsBrand = (name: string, value: string) =>
-    foldCatalogueText(name)
-      .replace(/[^\p{L}\p{N}]/gu, '')
-      .includes(value.replace(/[^\p{L}\p{N}]/gu, ''))
+    new RegExp(
+      `(?:^|[^\\p{L}\\p{N}])${[...value].join('[^\\p{L}\\p{N}]*')}(?=$|[^\\p{L}\\p{N}])`,
+      'u'
+    ).test(foldCatalogueText(name))
   if (
-    (brand(reference) && !brand(offer) && !containsBrand(offer.name, brand(reference))) ||
-    (brand(offer) && !brand(reference) && !containsBrand(reference.name, brand(offer)))
+    (referenceKey && !offerKey && !containsBrand(offer.name, referenceKey)) ||
+    (offerKey && !referenceKey && !containsBrand(reference.name, offerKey))
   ) {
     return 'La marque commune n’est pas attestée dans les deux références ; conserve les articles distincts.'
   }

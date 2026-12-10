@@ -1,11 +1,8 @@
-import type Database from '../sqlite/sync-database'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { SupplierCommerce } from './supplier-commerce'
 import type { SupplierAdapter } from './supplier-adapter'
 import type { PegolottiCatalogueState } from '../../shared/pegolotti-catalogue'
 import { supplierDocumentRecoveryWait } from './supplier-document-retry'
-
-export type SupplierCatalogueResume = { scanId: string; accountKey: string }
 
 export function supplierCatalogueRetryAt(
   state: Pick<PegolottiCatalogueState, 'status' | 'failureReason' | 'updatedAt' | 'retryAt'>
@@ -53,25 +50,5 @@ export async function retrySupplierCatalogueImport(
     !supplier.connectorArchived
   ) {
     await commerce.beginImport(supplierId, undefined, { scanId: progress.runId, accountKey })
-  }
-}
-
-export function assertSupplierCatalogueResume(
-  db: Database,
-  supplierId: PegolottiLiveSupplierId,
-  sourceVersion: number,
-  resume?: SupplierCatalogueResume
-): void {
-  if (
-    resume &&
-    !db
-      .prepare(`SELECT 1 FROM supplierCatalogueImports imported
-        JOIN supplierAccounts account ON account.supplierId = imported.supplierId
-        WHERE imported.supplierId = ? AND imported.scanId = ? AND imported.sourceVersion = ?
-          AND imported.status = 'failed' AND imported.failureReason IN ('temporary-unavailable', 'rate-limited')
-          AND account.accountKey = ?`)
-      .get(supplierId, resume.scanId, sourceVersion, resume.accountKey)
-  ) {
-    throw new Error('Le compte, le connecteur ou le relevé à reprendre a changé.')
   }
 }

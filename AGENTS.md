@@ -34,6 +34,8 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 
 # Canaux de distribution Pegolotti
 
+- Reprise entre profils Codex : lire [le compte rendu de reprise](docs/PEGOLOTTI-REPRISE.md) avant de poursuivre la campagne fournisseurs et rapprochements. Il indique la branche active, les validations et les points encore bloqués ; vérifier son commit et l'état Git avant de reprendre.
+
 - Les soumissions Store sont gelées sur demande de l’utilisateur. Laisser les dossiers déjà en cours dans leur état actuel ; ne pas envoyer de nouveau paquet, modifier une fiche ou ses justificatifs, soumettre une revue ni déclencher une publication Store sans une nouvelle demande explicite. Les développements et livraisons locales peuvent continuer indépendamment.
 - Utiliser une base `main` commune et des branches `codex/<sujet>` temporaires ; aucune branche permanente par OS ou Store.
 - Lire `docs/DISTRIBUTION.md` avant de modifier la compilation, les signatures, les mises à jour ou les capacités d’une édition.

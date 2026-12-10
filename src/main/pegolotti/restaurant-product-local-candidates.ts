@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import { PEGOLOTTI_STORE_REVIEW_WORKFLOW } from '../../shared/pegolotti-store-review'
+import {
+  PEGOLOTTI_LOCAL_IDENTITY_POLICY,
+  PEGOLOTTI_STORE_REVIEW_WORKFLOW
+} from '../../shared/pegolotti-store-review'
 import type Database from '../sqlite/sync-database'
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { readRestaurantPurchaseProductCandidates } from './restaurant-purchase-product-candidates'
@@ -10,8 +13,6 @@ import { canonicalRestaurantProductId, readStoreProducts } from './restaurant-st
 import { orderCatalogueReferenceMaterial } from './supplier-order-catalogue-material-evidence'
 import { catalogueProductGtins } from './supplier-catalogue-gtins'
 import { restaurantProductIdentityOfferPredicate } from './restaurant-product-identity-offer'
-
-export const LOCAL_IDENTITY_POLICY = 2
 
 export const localAssignmentSchema = z.object({
   articleId: z.string(),
@@ -209,7 +210,10 @@ export function readLocalReviewGraph(
   const covered = new Map<string, LocalReviewReceipt['results'][number]>()
   const merged = new Set<string>()
   for (const { receipt, result } of latest.values()) {
-    if (result.outcome === 'unresolved' && receipt.identityPolicy < LOCAL_IDENTITY_POLICY) {
+    if (
+      result.outcome === 'unresolved' &&
+      receipt.identityPolicy < PEGOLOTTI_LOCAL_IDENTITY_POLICY
+    ) {
       continue
     }
     covered.set(result.pairKey, result)
@@ -247,10 +251,10 @@ export function readLocalReviewGraph(
     const selected = neighbours.sort((a, b) => a.articleId.localeCompare(b.articleId)).slice(0, 8)
     assignments.set(articleId, {
       articleId,
-      identityPolicy: LOCAL_IDENTITY_POLICY,
+      identityPolicy: PEGOLOTTI_LOCAL_IDENTITY_POLICY,
       revision: localDigest([
         PEGOLOTTI_STORE_REVIEW_WORKFLOW,
-        LOCAL_IDENTITY_POLICY,
+        PEGOLOTTI_LOCAL_IDENTITY_POLICY,
         articleId,
         selected
       ]),
