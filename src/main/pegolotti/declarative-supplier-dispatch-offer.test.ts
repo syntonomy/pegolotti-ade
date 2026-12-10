@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
+import type { Cookie, CookiesGetFilter } from 'electron'
 import { expect, it, vi } from 'vitest'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
@@ -16,6 +17,11 @@ vi.mock('electron', () => ({
   net: { request },
   session: {
     fromPartition: () => ({
+      cookies: Object.assign(new EventEmitter(), {
+        async get(_filter: CookiesGetFilter): Promise<Cookie[]> {
+          return []
+        }
+      }),
       setPermissionCheckHandler() {},
       setPermissionRequestHandler() {},
       webRequest: { onBeforeRequest() {}, onHeadersReceived() {} },
@@ -285,7 +291,19 @@ it('accepts a signed stock count and permission flags from a declared JSON attri
 })
 
 it('requests the exact supplier reference over GET in the portal session', async () => {
-  const client = Object.assign(new EventEmitter(), { abort() {}, end() {}, setHeader() {} })
+  const client = Object.assign(new EventEmitter(), {
+    abort() {},
+    end() {
+      client.emit(
+        'response',
+        Object.assign(Readable.from([Buffer.from('{}')]), {
+          statusCode: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+    },
+    setHeader() {}
+  })
   request.mockReturnValue(client)
   const session = new DeclarativeSupplierSession('fixture-profile', id, manifest)
   try {
@@ -298,15 +316,7 @@ it('requests the exact supplier reference over GET in the portal session', async
     ]) {
       await expect(session.readJson(path)).rejects.toThrow()
     }
-    const pending = session.readJson(pricePath)
-    client.emit(
-      'response',
-      Object.assign(Readable.from([Buffer.from('{}')]), {
-        statusCode: 200,
-        headers: { 'content-type': 'application/json' }
-      })
-    )
-    await expect(pending).resolves.toMatchObject({ ok: true })
+    await expect(session.readJson(pricePath)).resolves.toMatchObject({ ok: true })
     expect(request.mock.calls.map(([options]) => [options.method, options.url])).toEqual([
       ['GET', 'https://grossiste.example.com/api/product-availability?sku=rice-5']
     ])

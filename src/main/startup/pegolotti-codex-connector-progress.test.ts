@@ -205,7 +205,10 @@ it('reads a bounded local page from the activated supplier and discards a replac
             taxBasis: 'HT',
             fulfillment: 'delivery',
             priceBasis: 'pack',
-            attributes: [{ name: 'Poids net', value: '12 kg' }],
+            attributes: [
+              { name: 'Poids net', value: '12 kg' },
+              { name: 'Poids net du colis', value: '12 kg' }
+            ],
             prices: [
               { fulfillment: 'pickup', amountCents: 5299, priceBasis: 'pack', taxBasis: 'HT' }
             ]
@@ -249,7 +252,10 @@ it('reads a bounded local page from the activated supplier and discards a replac
               packaging: '5 sachets de 2 kg',
               unit: 'colis',
               prices: [{ fulfillment: 'pickup', amountCents: 5299 }],
-              attributes: [{ name: 'Poids net', value: '12 kg' }],
+              attributes: [
+                { name: 'Poids net', value: '12 kg' },
+                { name: 'Poids net du colis', value: '12 kg' }
+              ],
               measurements: [{ key: 'netWeight', value: 12000 }],
               qualityIssues: [{ code: 'pack-quantity-conflict' }]
             }
