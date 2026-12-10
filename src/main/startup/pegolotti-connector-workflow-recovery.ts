@@ -23,6 +23,8 @@ import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-workflow-recovery-contract'
 import { reviewCurrentConnectorPostImport } from './pegolotti-connector-post-import-review'
+import { resumeInterruptedConnectorCoordinator } from '../pegolotti/connector-workflow-coordinator-recovery'
+import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
 
 function recoveryPorts(
   runtime: OrcaRuntimeService,
@@ -40,6 +42,77 @@ function recoveryPorts(
     coordinators: () => readPegolottiConnectorCoordinators(profileId, logs),
     readReceipt: (dispatchId) => store.read(dispatchId),
     afterActivatedImport: (supplierId) => reviewCurrentConnectorPostImport(profileId, supplierId),
+    async resumeCoordinator(coordinator, dispatchId, assertCurrent) {
+      const profile = state.activeOrcaProfile
+      if (!profileStore || state.runtime !== runtime || profile?.profile.id !== profileId) {
+        return false
+      }
+      const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, logs)
+      assertCurrent()
+      if (
+        !snapshot?.isCurrent() ||
+        !snapshot.coordinators.some(
+          (entry) =>
+            entry.connectorMode === 'native' &&
+            entry.runId === coordinator.runId &&
+            entry.sessionId === coordinator.sessionId &&
+            entry.workspaceId === coordinator.workspaceId
+        )
+      ) {
+        return false
+      }
+      const service = getPegolottiServiceForProfile(profileId)
+      const dispatch = runtime.getOrchestrationDb().getDispatchContextById(dispatchId)
+      const request = dispatch && readPegolottiConnectorTaskRequest(runtime, dispatch.task_id)
+      if (!request || request.runId !== coordinator.runId || request.repair?.diagnosis) {
+        return false
+      }
+      const requestKey = JSON.stringify(request)
+      const guard = () => {
+        assertCurrent()
+        if (
+          state.activeOrcaProfile !== profile ||
+          state.store !== profileStore ||
+          getPegolottiServiceForProfile(profileId) !== service ||
+          JSON.stringify(readPegolottiConnectorTaskRequest(runtime, dispatch.task_id)) !==
+            requestKey ||
+          !snapshot.isCurrent()
+        ) {
+          throw new Error('connector-coordinator-recovery-changed')
+        }
+      }
+      const sharing = await readPegolottiConnectorSharingRequirement(
+        runtime,
+        profileId,
+        pegolottiConnectorDirectoryForProfile(profileId),
+        () => profileStore.getSettings(),
+        guard,
+        coordinator
+      )
+      if (sharing) {
+        return false
+      }
+      if (request.repair) {
+        const repair = request.repair
+        const active = await store.activeDelivery(repair.supplierId)
+        guard()
+        if (
+          !active?.verifiedAccountKey ||
+          active.dispatchId !== repair.replacesDispatchId ||
+          active.manifest.origin !== request.origin ||
+          !(await service.hasConnectedSupplierAccount(repair.supplierId, active.verifiedAccountKey))
+        ) {
+          return false
+        }
+      }
+      guard()
+      return resumeInterruptedConnectorCoordinator({
+        runtime,
+        coordinator,
+        dispatchId,
+        assertCurrent: guard
+      })
+    },
     async prepare(taskId, assertCurrent) {
       assertCurrent()
       const request = readPegolottiConnectorTaskRequest(runtime, taskId)

@@ -12,6 +12,7 @@ import {
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import { readCommandReceipt } from './writing/command-receipt-table'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -21,7 +22,7 @@ import {
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
-function latestCutTurn(state: JournalSqlStatusContext, floor: number) {
+function latestCutTurn(state: JournalSqlStatusContext, floor: number, restarting = false) {
   if (
     state
       .statusInputs()
@@ -45,7 +46,10 @@ function latestCutTurn(state: JournalSqlStatusContext, floor: number) {
       turn && (!user || compareJournalStatusPositions(turn.position, user.position) >= 0)
     const candidate: JournalStatusItem = useTurn ? turn! : user!
     const item = candidate.item
-    if (!isStructuredAgentSessionNonRequestRow(item, commands)) {
+    if (
+      !isStructuredAgentSessionNonRequestRow(item, commands) &&
+      !(restarting && abandonedRestartInput(state, item.itemId))
+    ) {
       if (item.body.kind === 'message' && item.body.role === 'user') {
         return null
       }
@@ -68,6 +72,32 @@ function latestCutTurn(state: JournalSqlStatusContext, floor: number) {
     }
   }
   return null
+}
+
+function abandonedRestartInput(state: JournalSqlStatusContext, itemId: string): boolean {
+  const input = state.inputForItem(itemId)
+  if (
+    input?.origin !== 'host' ||
+    input.dispatchState !== 'rejected' ||
+    !input.recovered ||
+    input.rejection?.kind !== 'hostRestarted' ||
+    input.handedOverAt !== undefined ||
+    input.providerItemId !== null ||
+    input.answeredInTurn !== null
+  ) {
+    return false
+  }
+  const saved = readCommandReceipt(state.scope.db, { kind: 'global' }, input.clientMessageId)
+  return (
+    saved.verdict === 'readable' &&
+    saved.receipt.status === 'accepted' &&
+    saved.receipt.callerKey === 'trusted-local:restart-continuation' &&
+    saved.receipt.sessionId === state.scope.sessionId &&
+    saved.receipt.method === 'agentSession.send' &&
+    saved.receipt.fingerprint === input.payloadFingerprint &&
+    saved.receipt.result.kind === 'journal-row' &&
+    saved.receipt.result.epoch === state.scope.epoch
+  )
 }
 
 export function readJournalSqlUsageLimitCut(
@@ -215,7 +245,7 @@ export function readJournalSqlOrcaStopCut(
   state: JournalSqlStatusContext,
   floor = 0
 ): NativeChatOrcaStopCut | null {
-  const latest = latestCutTurn(state, floor)
+  const latest = latestCutTurn(state, floor, true)
   if (!latest || latest.verdict !== 'interruption') {
     return null
   }

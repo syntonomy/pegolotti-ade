@@ -11,9 +11,12 @@ import { orderCatalogueReferenceMaterial } from './supplier-order-catalogue-mate
 import { catalogueProductGtins } from './supplier-catalogue-gtins'
 import { restaurantProductIdentityOfferPredicate } from './restaurant-product-identity-offer'
 
+export const LOCAL_IDENTITY_POLICY = 1
+
 export const localAssignmentSchema = z.object({
   articleId: z.string(),
   revision: z.string(),
+  identityPolicy: z.number().int().nonnegative().default(0),
   relatedArticleIds: z.array(z.string()),
   pairKeys: z.record(z.string(), z.string())
 })
@@ -22,6 +25,7 @@ const localReceiptSchema = z.object({
   articleId: z.string(),
   revision: z.string(),
   recordedAt: z.string(),
+  identityPolicy: z.number().int().nonnegative().default(0),
   results: z.array(
     z.object({
       articleId: z.string(),
@@ -187,18 +191,34 @@ export function readLocalReviewGraph(
     )
     .all(scope)
     .flatMap(({ localReceipt }) => readLocalReceipts(localReceipt))
-  const covered = new Map<string, LocalReviewReceipt['results'][number]>()
-  const merged = new Set<string>()
+    .sort(
+      (first, second) =>
+        first.recordedAt.localeCompare(second.recordedAt) ||
+        first.identityPolicy - second.identityPolicy ||
+        first.revision.localeCompare(second.revision)
+    )
+  const latest = new Map<
+    string,
+    { receipt: LocalReviewReceipt; result: LocalReviewReceipt['results'][number] }
+  >()
   for (const receipt of receipts) {
     for (const result of receipt.results) {
-      covered.set(result.pairKey, result)
-      if (
-        result.outcome === 'merged' &&
-        canonicalRestaurantProductId(db, receipt.articleId) ===
-          canonicalRestaurantProductId(db, result.articleId)
-      ) {
-        merged.add(result.pairId)
-      }
+      latest.set(result.pairKey, { receipt, result })
+    }
+  }
+  const covered = new Map<string, LocalReviewReceipt['results'][number]>()
+  const merged = new Set<string>()
+  for (const { receipt, result } of latest.values()) {
+    if (result.outcome === 'unresolved' && receipt.identityPolicy < LOCAL_IDENTITY_POLICY) {
+      continue
+    }
+    covered.set(result.pairKey, result)
+    if (
+      result.outcome === 'merged' &&
+      canonicalRestaurantProductId(db, receipt.articleId) ===
+        canonicalRestaurantProductId(db, result.articleId)
+    ) {
+      merged.add(result.pairId)
     }
   }
   const pending = new Map<string, { articleId: string; key: string }[]>()
@@ -227,7 +247,13 @@ export function readLocalReviewGraph(
     const selected = neighbours.sort((a, b) => a.articleId.localeCompare(b.articleId)).slice(0, 8)
     assignments.set(articleId, {
       articleId,
-      revision: localDigest([PEGOLOTTI_STORE_REVIEW_WORKFLOW, articleId, selected]),
+      identityPolicy: LOCAL_IDENTITY_POLICY,
+      revision: localDigest([
+        PEGOLOTTI_STORE_REVIEW_WORKFLOW,
+        LOCAL_IDENTITY_POLICY,
+        articleId,
+        selected
+      ]),
       relatedArticleIds: selected.map((neighbour) => neighbour.articleId),
       pairKeys: Object.fromEntries(
         selected.map((neighbour) => [neighbour.articleId, neighbour.key])

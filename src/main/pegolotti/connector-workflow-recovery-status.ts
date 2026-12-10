@@ -1,6 +1,39 @@
-import type { ConnectorWorkflowContext } from './connector-workflow-authoring'
-import { connectorRecoveryNeedsUser } from './connector-workflow-recovery-policy'
+import {
+  mutateConnectorWorkflow,
+  type ConnectorWorkflowContext
+} from './connector-workflow-authoring'
+import {
+  connectorRecoveryNeedsUser,
+  type ConnectorRecoveryEvidence
+} from './connector-workflow-recovery-policy'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
+import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
+
+export function createConnectorRecoveryPause(input: {
+  context: ConnectorWorkflowContext
+  record: ConnectorWorkflowRecord
+  evidence: ConnectorRecoveryEvidence
+  now: number
+  publish: () => void
+}) {
+  return async (state: 'blocked' | 'waiting-user', code: string) => {
+    if (input.record.recovery?.state === state && input.record.recovery.code === code) {
+      return
+    }
+    await mutateConnectorWorkflow(input.context, (value) => {
+      value.recovery = {
+        attempts: value.recovery?.attempts ?? 0,
+        limit: 8,
+        signature: input.evidence.key,
+        signatures: value.recovery?.signatures ?? [],
+        nextAt: input.now,
+        state,
+        code
+      }
+    })
+    input.publish()
+  }
+}
 
 export async function recordConnectorRecoveryWorking(
   context: ConnectorWorkflowContext,

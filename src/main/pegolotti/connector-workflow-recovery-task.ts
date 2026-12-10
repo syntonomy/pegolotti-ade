@@ -27,7 +27,10 @@ import {
   refreshConnectorRecoveryOwner,
   refreshRetriedConnectorOwner
 } from './connector-workflow-recovery-handoff'
-import { recordConnectorRecoveryWorking } from './connector-workflow-recovery-status'
+import {
+  recordConnectorRecoveryWorking,
+  createConnectorRecoveryPause
+} from './connector-workflow-recovery-status'
 import { rejectConnectorWorkflowActivation } from './connector-workflow-invalidation'
 import { recoverConnectorCartBaseline } from './connector-cart-workflow-recovery'
 
@@ -184,24 +187,20 @@ export async function recoverConnectorWorkflowTask(
     })
   }
   const now = ports.now?.() ?? Date.now()
-  const decision = connectorRecoveryDecision(record, evidence, now, ports.manual)
-  const pause = async (state: 'blocked' | 'waiting-user', code: string) => {
-    if (record?.recovery?.state === state && record.recovery.code === code) {
-      return
-    }
-    record = await mutateConnectorWorkflow(context, (value) => {
-      value.recovery = {
-        attempts: value.recovery?.attempts ?? 0,
-        limit: 8,
-        signature: evidence.key,
-        signatures: value.recovery?.signatures ?? [],
-        nextAt: now,
-        state,
-        code
-      }
-    })
-    ports.publish()
+  if (
+    connectorRecoveryWaitCode(record, worker) === 'coordinator-answer-pending' &&
+    (await ports.resumeCoordinator?.(coordinator, dispatch.id, assertWorker))
+  ) {
+    return 'busy'
   }
+  const decision = connectorRecoveryDecision(record, evidence, now, ports.manual)
+  const pause = createConnectorRecoveryPause({
+    context,
+    record,
+    evidence,
+    now,
+    publish: ports.publish
+  })
   if (decision === 'wait') {
     return 'busy'
   }

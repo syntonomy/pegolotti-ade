@@ -123,6 +123,7 @@ export function completeLocalProductReview(
     articleId: assignment.articleId,
     revision: assignment.revision,
     recordedAt: new Date().toISOString(),
+    identityPolicy: assignment.identityPolicy,
     results: results.map((result) => {
       const peer = canonicalRestaurantProductId(db, result.articleId)
       if (

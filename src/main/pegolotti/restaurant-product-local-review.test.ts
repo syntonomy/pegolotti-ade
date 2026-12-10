@@ -182,6 +182,164 @@ it('rejects stale exclusions and technical publication failures while keeping ge
     expect(review.delivery('products', scope)?.phase).toBeUndefined()
   }))
 
+it('revisits legacy unresolved identities once while retaining distinct decisions and newer conclusions', () =>
+  fixture((storage, root) => {
+    const { review, delivery, peer, context, conclusion } = preparePair(storage)
+    review.recordArticleRead('products', scope, delivery.article.id, context)
+    review.recordArticleRead('products', scope, peer, context)
+    review.completeArticle('products', scope, {
+      ...conclusion,
+      outcome: 'needs-review',
+      results: [
+        {
+          articleId: peer,
+          outcome: 'unresolved',
+          evidence: 'La recette complète du produit maison reste à documenter.'
+        }
+      ]
+    })
+    expect(review.acknowledge(delivery)).toBe(true)
+    storage.restaurantStore.createProduct({ name: 'Papier cuisson rouleau', unit: 'piece' })
+    storage.restaurantStore.createProduct({ name: 'Papier cuisson feuille', unit: 'piece' })
+    const distinct = review.delivery('products', scope)!
+    const distinctPeer = distinct.relatedArticleIds![0]!
+    const distinctContext = {
+      articleId: distinct.article.id,
+      revision: distinct.revision,
+      localRevision: distinct.localRevision
+    }
+    review.recordArticleRead('products', scope, distinct.article.id, distinctContext)
+    review.recordArticleRead('products', scope, distinctPeer, distinctContext)
+    review.completeArticle('products', scope, {
+      ...conclusion,
+      ...distinctContext,
+      results: [
+        {
+          articleId: distinctPeer,
+          outcome: 'distinct',
+          evidence: 'Le papier en rouleau et les feuilles restent des articles distincts.'
+        }
+      ]
+    })
+    expect(review.acknowledge(distinct)).toBe(true)
+    const db = new Database(join(root, 'suppliers.sqlite3'))
+    try {
+      db.prepare(`UPDATE restaurantProductReviewArticles SET localReceipt = (
+        SELECT json_group_array(json_remove(value, '$.identityPolicy')) FROM json_each(localReceipt)
+      ) WHERE localReceipt IS NOT NULL`).run()
+      const saved = db
+        .prepare('SELECT localReceipt FROM restaurantProductReviewArticles WHERE productId = ?')
+        .get(delivery.article.id)!
+      const legacy = JSON.parse(String(saved.localReceipt))[0]
+      expect(review.progress('products', scope)?.local).toEqual({
+        total: 2,
+        completed: 1,
+        pending: 1,
+        unresolved: 0
+      })
+      const retry = review.delivery('products', scope)!
+      expect(retry.article.id).toBe(delivery.article.id)
+      const retryContext = {
+        articleId: retry.article.id,
+        revision: retry.revision,
+        localRevision: retry.localRevision
+      }
+      review.recordArticleRead('products', scope, retry.article.id, retryContext)
+      review.recordArticleRead('products', scope, peer, retryContext)
+      review.completeArticle('products', scope, {
+        ...conclusion,
+        ...retryContext,
+        outcome: 'needs-review',
+        results: [
+          {
+            articleId: peer,
+            outcome: 'unresolved',
+            evidence: 'La composition reste absente après examen avec la nouvelle méthode.'
+          }
+        ]
+      })
+      expect(review.acknowledge(retry)).toBe(true)
+      db.prepare(`UPDATE restaurantProductReviewArticles SET localReceipt =
+        json_insert(localReceipt, '$[#]', json(?)) WHERE productId = ?`).run(
+        JSON.stringify({ ...legacy, recordedAt: '2020-01-01T00:00:00.000Z' }),
+        delivery.article.id
+      )
+    } finally {
+      db.close()
+    }
+    const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(reopened.progress('products', scope)?.local).toEqual({
+      total: 2,
+      completed: 2,
+      pending: 0,
+      unresolved: 1
+    })
+    expect(reopened.delivery('products', scope)?.phase).toBeUndefined()
+    expect(reopened.progress('products', scope)?.local?.pending).toBe(0)
+  }))
+
+it('does not credit a resumed legacy assignment with the new identity method', () =>
+  fixture((storage, root) => {
+    const { review, delivery, conclusion } = preparePair(storage)
+    review.dispatched(delivery, {
+      sessionId: 'native',
+      clientMessageId: 'legacy-local-review',
+      fingerprint: 'legacy-local-prompt'
+    })
+    const db = new Database(join(root, 'suppliers.sqlite3'))
+    try {
+      db.prepare(`UPDATE restaurantProductReviewArticles SET localAssignment =
+        json_set(json_remove(localAssignment, '$.identityPolicy'), '$.revision', 'legacy-in-flight')
+        WHERE productId = ?`).run(delivery.article.id)
+    } finally {
+      db.close()
+    }
+    const complete = (work: typeof delivery) => {
+      const peer = work.relatedArticleIds![0]!
+      const context = {
+        articleId: work.article.id,
+        revision: work.revision,
+        localRevision: work.localRevision
+      }
+      review.recordArticleRead('products', scope, work.article.id, context)
+      review.recordArticleRead('products', scope, peer, context)
+      expect(
+        review.completeArticle('products', scope, {
+          ...conclusion,
+          ...context,
+          outcome: 'needs-review',
+          results: [
+            {
+              articleId: peer,
+              outcome: 'unresolved',
+              evidence: 'La composition complète reste absente des documents examinés.'
+            }
+          ]
+        })
+      ).toMatchObject({ recorded: true })
+      expect(review.acknowledge(work)).toBe(true)
+    }
+    const resumed = review.delivery('products', scope)!
+    complete(resumed)
+    expect(review.progress('products', scope)?.local).toEqual({
+      total: 1,
+      completed: 0,
+      pending: 1,
+      unresolved: 0
+    })
+    const retry = review.delivery('products', scope)!
+    expect(retry.localRevision).not.toBe(resumed.localRevision)
+    complete(retry)
+    const reopened = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(reopened.progress('products', scope)?.local).toEqual({
+      total: 1,
+      completed: 1,
+      pending: 0,
+      unresolved: 1
+    })
+    expect(reopened.delivery('products', scope)?.phase).toBeUndefined()
+  }))
+
 it('preserves active local work and correlates publication retries after its subject becomes an alias', () =>
   fixture((storage, root) => {
     const { review, delivery, peer, context, conclusion } = preparePair(storage)
