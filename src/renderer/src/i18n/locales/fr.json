@@ -27053,6 +27053,16 @@
       "count": "Références concernées : {{count}}",
       "view": "Voir les références à vérifier",
       "calculation": "Calcul de contrôle"
+    },
+    "proposalReview": {
+      "purchased": "Acheté",
+      "proposed": "Proposé",
+      "formatUnknown": "Format à confirmer",
+      "noPurchasedReference": "Pas encore de référence par défaut",
+      "toVerify": "À vérifier :",
+      "conversion": "Quantité à confirmer :",
+      "why": "Pourquoi cette proposition ?",
+      "linkReference": "Lier cette référence…"
     }
   },
   "skills": {

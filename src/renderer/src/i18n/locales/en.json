@@ -32221,6 +32221,16 @@
       "count": "Affected references: {{count}}",
       "view": "View the references to verify",
       "calculation": "Check calculation"
+    },
+    "proposalReview": {
+      "purchased": "Purchased",
+      "proposed": "Proposed",
+      "formatUnknown": "Format to confirm",
+      "noPurchasedReference": "No default reference yet",
+      "toVerify": "To verify:",
+      "conversion": "Quantity to confirm:",
+      "why": "Why this proposal?",
+      "linkReference": "Link this reference…"
     }
   },
   "skills": {

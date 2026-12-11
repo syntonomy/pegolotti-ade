@@ -4,6 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { PegolottiStoreReviewProgress } from '../../../../shared/pegolotti-store-review'
 import { subscribeToProductReviewActivity } from './world/product-review-activity-feed'
+import { readablePegolottiEvidenceText } from './pegolotti-proposal-evidence'
 
 export function PegolottiStoreMatchingProgress({
   profileId,
@@ -135,7 +136,9 @@ export function PegolottiStoreMatchingProgress({
                   </span>
                 </div>
                 {(item.lastError || item.summary) && (
-                  <p className="text-xs text-muted-foreground">{item.lastError || item.summary}</p>
+                  <p className="line-clamp-2 text-xs text-muted-foreground">
+                    {readablePegolottiEvidenceText(item.lastError || item.summary || '')}
+                  </p>
                 )}
               </li>
             ))}
