@@ -267,7 +267,7 @@ export function PegolottiStoreProposalReview({
                   )}
                   {evidence.proofs && (
                     <Collapsible className="group">
-                      <CollapsibleTrigger variant="summary" className="justify-start text-xs">
+                      <CollapsibleTrigger variant="summary" className="justify-start">
                         <ChevronRight
                           aria-hidden="true"
                           className="size-3.5 group-data-[state=open]:rotate-90"
