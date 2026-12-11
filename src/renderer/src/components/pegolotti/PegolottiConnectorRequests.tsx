@@ -64,7 +64,7 @@ export function PegolottiConnectorRequests({
   useEffect(() => {
     void refresh()
     const changed = () => void refresh()
-    const stop = window.api.runtime?.onOrchestrationSessionWorkersChanged?.(changed)
+    const stop = window.api?.runtime?.onOrchestrationSessionWorkersChanged?.(changed)
     const stopLogs = api.onLogsChange?.(changed)
     const visible = () => {
       if (document.visibilityState === 'visible') {

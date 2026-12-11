@@ -25722,7 +25722,6 @@
       "df818899330a": "Modifier les conditions d’utilisation",
       "5d7180d19001": "Refuser",
       "3e6e3dc75a0d": "Reporter",
-      "196b21b5f001": "Examiner l’offre exacte",
       "e743ae0364f1": "Voir dans le catalogue",
       "393139abe88b": "Référence indisponible dans le catalogue actuel.",
       "059a574aeef9": "La décision a changé ou n’a pas pu être enregistrée.",
@@ -27053,6 +27052,16 @@
       "count": "Références concernées : {{count}}",
       "view": "Voir les références à vérifier",
       "calculation": "Calcul de contrôle"
+    },
+    "proposalReview": {
+      "purchased": "Acheté",
+      "proposed": "Proposé",
+      "formatUnknown": "Format à confirmer",
+      "noPurchasedReference": "Pas encore de référence par défaut",
+      "toVerify": "À vérifier :",
+      "conversion": "Quantité à confirmer :",
+      "why": "Pourquoi cette proposition ?",
+      "linkReference": "Lier cette référence…"
     }
   },
   "skills": {

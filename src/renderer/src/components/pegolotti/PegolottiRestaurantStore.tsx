@@ -116,6 +116,10 @@ export function PegolottiRestaurantStore({
     listRevision
   )
   const current = detail.details
+  const purchasedLink =
+    current?.offers.find((link) => link.id === current.defaultOfferLinkId) ??
+    current?.offers.find((link) => link.kind === 'exact')
+  const purchasedOffer = purchasedLink?.offer ?? purchasedLink?.offerWhenLinked ?? null
   const need = usePegolottiStoreNeedDialog(api.restaurantStore, activeProfile, preparation, current)
   const proposals = new Set(current?.proposalUids)
   if (currentProposal) {
@@ -282,6 +286,7 @@ export function PegolottiRestaurantStore({
                       key={`${profileId}:${proposalUid}`}
                       api={api.restaurantStore}
                       focus={{ profileId, productId: current.product.id, proposalUid }}
+                      purchased={purchasedOffer}
                       suppliers={suppliers}
                       refresh={catalogueRevision + proposalRevision}
                       onRejected={() => setCatalogueRevision((value) => value + 1)}
