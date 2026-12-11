@@ -14,7 +14,7 @@ const SECTIONS = [
 // Header and provenance lines duplicate the structured offer fields shown beside the evidence.
 const HIDDEN_LINE =
   /^(?:Achat source |Référence .* · Relevé |(?:Produit identique|Autre conditionnement|Alternative) · )/
-const INTERNAL_ID = /\b[a-z]{1,4}\d+\/\d+:\d+\b\s*/g
+const INTERNAL_ID = /\b[a-z]{1,4}\d+(?:\/\d+:\d+)?\b(?:\s*:(?!\S))?\s*/g
 const ISO_TIMESTAMP = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z\b/g
 const TECHNICAL_CLAUSE = /\bnull\b|\bundefined\b|\b[a-z]+[A-Z]\w*\b/
 

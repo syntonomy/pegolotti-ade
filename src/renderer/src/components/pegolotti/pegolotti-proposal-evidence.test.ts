@@ -19,6 +19,14 @@ it('drops internal identifiers and null fields from stored agent evidence', () =
   })
 })
 
+it('drops bare supplier references from evidence clauses', () => {
+  expect(
+    parsePegolottiProposalEvidence(
+      'Conversion à vérifier pa33 : 2,5 kg x 4 décrits ; pa15 conserve 10 kg par sac.'
+    ).conversion
+  ).toBe('2,5 kg x 4 décrits ; conserve 10 kg par sac.')
+})
+
 it('keeps unstructured evidence as proofs', () => {
   expect(parsePegolottiProposalEvidence('Concordance du GTIN')).toEqual({
     proofs: 'Concordance du GTIN',
