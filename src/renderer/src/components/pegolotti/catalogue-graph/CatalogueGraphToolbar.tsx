@@ -97,7 +97,7 @@ export function CatalogueGraphToolbar({
         >
           <SelectTrigger
             aria-label={t('pegolotti.catalogueGraph.links', 'Links shown')}
-            className="max-w-56"
+            className="max-w-72"
           >
             <SelectValue />
           </SelectTrigger>

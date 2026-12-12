@@ -7,7 +7,7 @@ import type {
   PegolottiCatalogueGraph,
   PegolottiCatalogueGraphLinkKind
 } from '../../../../../shared/pegolotti-catalogue-graph'
-import { formatPegolottiAmount, formatPegolottiUnitPrice } from '../pegolotti-format'
+import { formatPegolottiAmount } from '../pegolotti-format'
 import { catalogueGraphNeighbours, catalogueGraphUnitPrice } from './catalogue-graph-view'
 
 export function catalogueLinkKindLabel(t: Translate, kind: PegolottiCatalogueGraphLinkKind) {
@@ -58,7 +58,7 @@ export function CatalogueGraphProductPanel({
     [
       t('pegolotti.catalogueGraph.unitPrice', 'Unit price'),
       unitPrice
-        ? `${formatPegolottiUnitPrice(unitPrice.cents * 10_000)} / ${unitLabel(t, unitPrice.unit)}`
+        ? `${formatPegolottiAmount(Math.round(unitPrice.cents))} / ${unitLabel(t, unitPrice.unit)}`
         : null
     ]
   ]
