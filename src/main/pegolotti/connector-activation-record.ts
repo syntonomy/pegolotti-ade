@@ -36,6 +36,7 @@ export type ActivatedPegolottiConnector = {
 export type ActiveConnectorDelivery = ActivatedPegolottiConnector & {
   dispatchId: string
   commit: string
+  activatedAt?: string
 }
 
 export function pegolottiConnectorIdForOrigin(origin: string): PegolottiConnectorId {
@@ -107,7 +108,8 @@ export function readActiveConnectorDelivery(
     ...(documentRecoveries.length > 0 && { documentRecoveries }),
     ...(documentRepair && { documentRepair: true }),
     dispatchId: row.dispatchId,
-    commit: row.commitHash
+    commit: row.commitHash,
+    ...(typeof row.activatedAt === 'string' && { activatedAt: row.activatedAt })
   }
 }
 

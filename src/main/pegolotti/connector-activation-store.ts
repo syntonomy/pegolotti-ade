@@ -238,8 +238,8 @@ export class PegolottiConnectorActivationStore {
             ? pegolottiConnectorRecipeDiagnosticSchema.parse(diagnostic)
             : undefined
         db.prepare(`INSERT INTO pegolottiConnectorDeliveries
-        (dispatchId, taskId, commitHash, status, reason, origin, manifest, recipeProof, diagnostic)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        (dispatchId, taskId, commitHash, status, reason, origin, manifest, recipeProof, diagnostic, activatedAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
           candidate.dispatchId,
           candidate.taskId,
           candidate.commit,
@@ -248,7 +248,8 @@ export class PegolottiConnectorActivationStore {
           reason ? null : manifest!.origin,
           reason ? null : JSON.stringify(manifest),
           reason || !proof ? null : JSON.stringify(proof),
-          failure ? JSON.stringify(failure) : null
+          failure ? JSON.stringify(failure) : null,
+          reason ? null : new Date().toISOString()
         )
         if (!reason && candidate.replacesDispatchId) {
           recordConnectorDocumentRecoveries(
@@ -280,7 +281,7 @@ export function readActivatedPegolottiConnectors(
     [],
     (db) =>
       activeConnectorDeliveries(db).map(
-        ({ dispatchId: _dispatch, commit: _commit, ...entry }) => entry
+        ({ dispatchId: _dispatch, commit: _commit, activatedAt: _at, ...entry }) => entry
       )
   )
 }

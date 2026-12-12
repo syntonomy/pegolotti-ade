@@ -50,4 +50,7 @@ export function ensureConnectorReceiptColumns(db: Database): void {
   if (!columns.some(({ name }) => name === 'diagnostic')) {
     db.exec(`ALTER TABLE ${connectorDeliveriesTable} ADD COLUMN diagnostic TEXT`)
   }
+  if (!columns.some(({ name }) => name === 'activatedAt')) {
+    db.exec(`ALTER TABLE ${connectorDeliveriesTable} ADD COLUMN activatedAt TEXT`)
+  }
 }

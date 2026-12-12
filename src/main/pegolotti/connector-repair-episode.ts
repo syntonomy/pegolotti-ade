@@ -1,7 +1,7 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiLog } from '../../shared/pegolotti-logs'
 import type { TaskRow } from '../runtime/orchestration/db/orchestration-records'
-import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
+import type { ActiveConnectorDelivery } from './connector-activation-record'
 import {
   connectorRepairEpisodes,
   connectorRepairTaskId,
@@ -29,16 +29,17 @@ export function latestConnectorRepairTask(
 
 /** A finished repair whose replacement breaks the same way again calls for a new episode. */
 export function connectorRepairRecurred(
-  task: Pick<TaskRow, 'status' | 'completed_at'> | undefined,
+  task: Pick<TaskRow, 'status'> | undefined,
   repair: Pick<ConnectorRepair, 'replacesDispatchId'> | undefined,
-  activeDispatchId: string | undefined,
+  active: Pick<ActiveConnectorDelivery, 'dispatchId' | 'activatedAt'> | null | undefined,
   lastAt: string
 ): boolean {
+  // Failures the old delivery logs before its replacement goes live must not count against it.
   return Boolean(
     task?.status === 'completed' &&
     repair &&
-    activeDispatchId &&
-    activeDispatchId !== repair.replacesDispatchId &&
-    Date.parse(lastAt) > Date.parse(exposeUtcTimestamp(task.completed_at) ?? '')
+    active?.activatedAt &&
+    active.dispatchId !== repair.replacesDispatchId &&
+    Date.parse(lastAt) > Date.parse(active.activatedAt)
   )
 }

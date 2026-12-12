@@ -46,31 +46,37 @@ type ConnectorRecoveryHoldInput = {
   record: ConnectorWorkflowRecord
   evidence: ConnectorRecoveryEvidence
   now: number
-  ports: Pick<ConnectorWorkflowRecoveryPorts, 'publish' | 'quotaHold'>
+  ports: Pick<ConnectorWorkflowRecoveryPorts, 'publish' | 'quotaHold'> & { manual?: true }
 }
 
-/** The agent queue recovery resumes the turn once the AI quota is back; no attempt is spent. */
+/** The agent queue recovery resumes the turn once the AI quota is back; no attempt is spent.
+ *  The owner's Retry, a pause shown to the owner and an expired hold go through the normal decision. */
 export async function holdConnectorRecoveryForQuota(
   input: ConnectorRecoveryHoldInput,
   assertCurrent: () => void
 ): Promise<boolean> {
+  const prior = input.record.recovery
+  if (input.ports.manual || prior?.state === 'waiting-user' || prior?.state === 'blocked') {
+    return false
+  }
   const quota = await input.ports.quotaHold?.(input.context.owner.sessionId)
   assertCurrent()
   if (!quota) {
     return false
   }
-  const prior = input.record.recovery
-  if (prior?.state !== 'scheduled' || prior.code !== 'ai-usage-limit') {
-    await mutateConnectorWorkflow(input.context, (value) => {
-      holdConnectorRecovery(
-        value,
-        input.evidence,
-        'ai-usage-limit',
-        Math.max(quota.resetsAt ?? 0, input.now + 15 * 60_000)
-      )
-    })
-    input.ports.publish()
+  if (prior?.state === 'scheduled' && prior.code === 'ai-usage-limit') {
+    // The queue recovery may never lift the pause (slept workspace, unknown reset), so it is bounded.
+    return prior.nextAt > input.now
   }
+  await mutateConnectorWorkflow(input.context, (value) => {
+    holdConnectorRecovery(
+      value,
+      input.evidence,
+      'ai-usage-limit',
+      Math.max(quota.resetsAt ?? 0, input.now + 15 * 60_000)
+    )
+  })
+  input.ports.publish()
   return true
 }
 
