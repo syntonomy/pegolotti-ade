@@ -43,7 +43,7 @@ export function pegolottiAiAccountFallbackPorts(input: {
     async authorize(sessionId) {
       const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
       if (!record || !live()) {
-        return false
+        return 'unavailable'
       }
       // The chat's own destination, then a new chat's in its folder, which setup checks.
       for (const scope of [
@@ -56,11 +56,15 @@ export function pegolottiAiAccountFallbackPorts(input: {
           ...scope
         })
         const status = await readPegolottiAiSharingStatus(profileId, context, store.getSettings())
-        if (!live() || !(await extendPegolottiAiAccountPlanConsent(store, status))) {
-          return false
+        // An unresolved destination is often a slow or restarting Codex probe, not a refusal.
+        if (!live() || (!status.allowed && status.reason === 'unresolved-provider')) {
+          return 'unavailable'
+        }
+        if (!(await extendPegolottiAiAccountPlanConsent(store, status))) {
+          return 'refused'
         }
       }
-      return true
+      return 'allowed'
     },
     now: Date.now,
     log: (message, fields) => console.info(message, fields)

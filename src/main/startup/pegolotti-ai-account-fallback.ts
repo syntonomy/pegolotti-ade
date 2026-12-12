@@ -7,10 +7,13 @@ import {
 
 const UNKNOWN_RESET_HOLD_MS = 60 * 60_000
 
+export type PegolottiAiAccountAuthorization = 'allowed' | 'refused' | 'unavailable'
+
 export type PegolottiSpentQuota = { sessionId: string; resetsAt?: number; turnEndedAt?: number }
 
 /** The next account of the owner's plan with room: a saved account needs a fresh reading without
- *  a spent window; the computer's own sign-in, never read while inactive, waits for its reset. */
+ *  a spent window; the computer's own sign-in, never read while inactive, is tried unless a cut
+ *  recorded it spent (that record is lost on restart, so the next cut decides). */
 export function nextPegolottiCodexAccount(input: {
   plan: PegolottiAiAccountPlan
   activeAccountId: string | null
@@ -27,7 +30,7 @@ export function nextPegolottiCodexAccount(input: {
       return false
     }
     if (accountId === null) {
-      return spent !== undefined
+      return true
     }
     const reading = input.readings.get(accountId)
     return reading?.status === 'ok' && rateLimitSpentUntil(reading) === undefined
@@ -40,8 +43,9 @@ export type PegolottiAiAccountFallbackPorts = {
   /** Fresh readings of the saved accounts not selected now. */
   readings: () => Promise<ReadonlyMap<string, ProviderRateLimits | null>>
   select: (accountId: string | null) => Promise<void>
-  /** Extends the plan's sharing permission to the destination the chat now launches on. */
-  authorize: (sessionId: string) => Promise<boolean>
+  /** Extends the plan's sharing permission to the destination the chat now launches on;
+   *  'unavailable' when it could not be resolved now, so a later pass may try again. */
+  authorize: (sessionId: string) => Promise<PegolottiAiAccountAuthorization>
   now: () => number
   log: (message: string, fields: Record<string, unknown>) => void
 }
@@ -79,15 +83,28 @@ export function createPegolottiAiAccountFallback(ports: PegolottiAiAccountFallba
     if (next === undefined) {
       return false
     }
+    const previousSwitchedAt = switchedAt
     await ports.select(next)
     switchedAt = now
-    if (!(await ports.authorize(fresh[0].sessionId))) {
-      // Another provider or a refused destination: the owner's permission does not cover it.
-      spentUntil.set(next, Number.POSITIVE_INFINITY)
-      await ports.select(active)
-      ports.log('[pegolotti] Compte IA de secours non couvert par l’autorisation.', {
-        accountId: next
-      })
+    let authorization: PegolottiAiAccountAuthorization = 'unavailable'
+    try {
+      authorization = await ports.authorize(fresh[0].sessionId)
+    } finally {
+      if (authorization !== 'allowed') {
+        if (authorization === 'refused') {
+          // Another provider or a refused destination: the owner's permission does not cover it.
+          spentUntil.set(next, Number.POSITIVE_INFINITY)
+        } else {
+          switchedAt = previousSwitchedAt
+        }
+        await ports.select(active)
+        ports.log('[pegolotti] Compte IA de secours non couvert par l’autorisation.', {
+          accountId: next,
+          authorization
+        })
+      }
+    }
+    if (authorization !== 'allowed') {
       return false
     }
     ports.log('[pegolotti] Bascule automatique vers un autre compte IA.', {
