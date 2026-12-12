@@ -6,7 +6,14 @@ Le suivi de la fiche fournisseur est dérivé d’un registre natif durable. La 
 du worker n’est jamais une preuve de réussite. Le registre conserve le brouillon
 et les fixtures dans la base des connecteurs du profil, avec révision CAS et
 propriétaire exact : tâche, origine, tentative, session et fence. Chaque demande
-a son propre dossier. Le registre enregistre les étapes Découvrir à Recette
+a son propre dossier, ouvert sur le dernier dossier du même portail : brouillon,
+fixtures, sources observées et découvertes sont repris, ainsi qu’un journal panier
+encore non vérifié, qui bloque toute nouvelle sonde tant qu’il n’est pas levé.
+Seules les preuves liées à l’ancien propriétaire (recette portail, revue panier,
+reprises) repartent de zéro. Une nouvelle demande pour un portail déjà actif
+prépare sa version suivante ; une fois vérifiée, elle remplace la version active
+sans archivage ni pause des relevés. Une demande plus ancienne que la version
+active ne la remplace jamais. Le registre enregistre les étapes Découvrir à Recette
 portail ; Activer et Importer sont calculées à la lecture, à partir du reçu
 natif d’activation et de l’état d’import du catalogue.
 

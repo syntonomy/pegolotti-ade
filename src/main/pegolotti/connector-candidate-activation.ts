@@ -21,7 +21,7 @@ import {
   type ConnectorDocumentVerification,
   type ConnectorLiveReadVerification
 } from './connector-candidate-recipe'
-import { isSupplierDocumentOperation } from './connector-activation-record'
+import { connectorCandidateReplacement } from './connector-version-replacement'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import { easyCmdActivationKey } from './connector-easycmd-activation'
 import { readPegolottiConnectorTaskRequest as readRequest } from './connector-onboarding'
@@ -194,7 +194,7 @@ export function followPegolottiConnectorActivations({
       if (!isCurrent()) {
         return
       }
-      const operation = request.repair?.operation
+      const replacement = await connectorCandidateReplacement(db, store, request, result)
       const receipt = await withPegolottiDatabaseAuthority(
         () => {
           if (!isCurrent(true)) {
@@ -207,10 +207,7 @@ export function followPegolottiConnectorActivations({
               taskId: request.taskId,
               dispatchId,
               commit: contentVersion,
-              ...(request.repair && {
-                replacesDispatchId: request.repair.replacesDispatchId,
-                ...(isSupplierDocumentOperation(operation) && { documentRecovery: operation })
-              })
+              ...replacement
             },
             result,
             recipeProof,

@@ -21,11 +21,16 @@ import {
   updateConnectorWorkflowDraft
 } from './connector-workflow-plan'
 import { invalidateConnectorWorkflowFixtures } from './connector-workflow-invalidation'
+import { inheritConnectorWorkflow } from './connector-workflow-inheritance'
 
 export type ConnectorWorkflowStore = {
   readWorkflow(
     taskId: string,
     origin: string
+  ): ConnectorWorkflowRecord | null | Promise<ConnectorWorkflowRecord | null>
+  readLatestWorkflow?(
+    origin: string,
+    excludedTaskId: string
   ): ConnectorWorkflowRecord | null | Promise<ConnectorWorkflowRecord | null>
   saveWorkflow(
     record: ConnectorWorkflowRecord,
@@ -52,9 +57,14 @@ export async function mutateConnectorWorkflow(
   }
   for (let attempt = 0; attempt < 3; attempt++) {
     assertCurrent()
-    const record =
-      (await context.store.readWorkflow(context.taskId, context.origin)) ??
-      newConnectorWorkflow(context.taskId, context.origin, context.owner)
+    let record = await context.store.readWorkflow(context.taskId, context.origin)
+    if (!record) {
+      const previous = await context.store.readLatestWorkflow?.(context.origin, context.taskId)
+      assertCurrent()
+      record = previous
+        ? inheritConnectorWorkflow(previous, context.taskId, context.owner)
+        : newConnectorWorkflow(context.taskId, context.origin, context.owner)
+    }
     assertCurrent()
     rebindConnectorWorkflowOwner(record, context.owner)
     if (context.requireCartQualification) {

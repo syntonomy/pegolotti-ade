@@ -36,7 +36,7 @@ export function connectorTaskId(
 }
 
 export type ConnectorRequestRevisions = AwaitableDatabaseMethods<
-  Pick<PegolottiConnectorActivationStore, 'read' | 'revisionForOrigin' | 'activeDelivery'>
+  Pick<PegolottiConnectorActivationStore, 'read' | 'revisionForOrigin'>
 >
 
 function connectorRequestTaskCandidates(
@@ -74,12 +74,8 @@ async function resumableConnectorRequestTaskId(
       (bundledReceipt?.status === 'activated' && bundledReceipt.portalProof?.protocol === 'easycmd'
         ? bundledReceipt
         : undefined)
-    const receiptOwner = dispatchedReceipt ? dispatch?.id : bundledId
-    if (
-      task?.status === 'completed' &&
-      receipt?.status === 'activated' &&
-      (await store?.activeDelivery(receipt.supplierId))?.dispatchId !== receiptOwner
-    ) {
+    // A delivered request is never reopened: asking again prepares the supplier's next version.
+    if (task?.status === 'completed' && receipt?.status === 'activated') {
       continue
     }
     if (task && requestedPortal && (task.status === 'ready' || task.status === 'failed')) {

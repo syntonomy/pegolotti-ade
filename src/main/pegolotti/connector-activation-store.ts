@@ -1,6 +1,7 @@
 import type Database from '../sqlite/sync-database'
 import {
   readConnectorWorkflowRecord,
+  readLatestConnectorWorkflowRecord,
   saveConnectorWorkflowRecord
 } from './connector-workflow-store'
 import {
@@ -94,6 +95,10 @@ export class PegolottiConnectorActivationStore {
 
   readWorkflow(taskId: string, origin: string) {
     return readConnectorWorkflowRecord(this.profileDirectory, taskId, origin)
+  }
+
+  readLatestWorkflow(origin: string, excludedTaskId: string) {
+    return readLatestConnectorWorkflowRecord(this.profileDirectory, origin, excludedTaskId)
   }
 
   saveWorkflow(

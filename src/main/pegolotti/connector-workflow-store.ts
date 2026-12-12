@@ -8,31 +8,64 @@ import { connectorWorkflowSchema, connectorWorkflowsTable } from './connector-wo
 import { refreshConnectorWorkflowPlan } from './connector-workflow-plan'
 import { withPegolottiRequestDatabase } from './database-worker/pegolotti-request-database'
 
+function parseConnectorWorkflowRecord(
+  raw: unknown,
+  taskId: string,
+  origin: string
+): ConnectorWorkflowRecord | null {
+  if (typeof raw !== 'string') {
+    return null
+  }
+  try {
+    const parsed = connectorWorkflowRecordSchema.safeParse(JSON.parse(raw))
+    if (!parsed.success || parsed.data.taskId !== taskId || parsed.data.origin !== origin) {
+      return null
+    }
+    refreshConnectorWorkflowPlan(parsed.data)
+    return parsed.data
+  } catch {
+    return null
+  }
+}
+
 export function readConnectorWorkflowRecord(
   root: string,
   taskId: string,
   origin: string
 ): ConnectorWorkflowRecord | null {
-  return withRegistryTable(connectorRegistryPath(root), connectorWorkflowsTable, null, (db) => {
-    const row = db
-      .prepare(`SELECT record FROM ${connectorWorkflowsTable} WHERE taskId=? AND origin=?`)
-      .get(taskId, origin)
-    if (typeof row?.record !== 'string') {
-      return null
-    }
-    try {
-      const parsed = connectorWorkflowRecordSchema.safeParse(JSON.parse(row.record))
-      if (!parsed.success || parsed.data.taskId !== taskId || parsed.data.origin !== origin) {
-        return null
-      }
-      refreshConnectorWorkflowPlan(parsed.data)
-      return parsed.data
-    } catch {
-      return null
-    }
-  })
+  return withRegistryTable(connectorRegistryPath(root), connectorWorkflowsTable, null, (db) =>
+    parseConnectorWorkflowRecord(
+      db
+        .prepare(`SELECT record FROM ${connectorWorkflowsTable} WHERE taskId=? AND origin=?`)
+        .get(taskId, origin)?.record,
+      taskId,
+      origin
+    )
+  )
 }
 
+/** The supplier's most recently updated dossier from another request, which a new request continues. */
+export function readLatestConnectorWorkflowRecord(
+  root: string,
+  origin: string,
+  excludedTaskId: string
+): ConnectorWorkflowRecord | null {
+  return withRegistryTable(connectorRegistryPath(root), connectorWorkflowsTable, null, (db) => {
+    let latest: ConnectorWorkflowRecord | null = null
+    for (const row of db
+      .prepare(`SELECT taskId, record FROM ${connectorWorkflowsTable} WHERE origin=? AND taskId<>?`)
+      .all(origin, excludedTaskId)) {
+      const record =
+        typeof row.taskId === 'string'
+          ? parseConnectorWorkflowRecord(row.record, row.taskId, origin)
+          : null
+      if (record && (!latest || record.updatedAt > latest.updatedAt)) {
+        latest = record
+      }
+    }
+    return latest
+  })
+}
 export function saveConnectorWorkflowRecord(
   root: string,
   record: ConnectorWorkflowRecord,
