@@ -131,3 +131,17 @@ it('separates a merged article back to its own links and purchases and keeps it 
     expect(mergeRestaurantStoreProductGroup(db, 'source', ['keeper'])).toBe(false)
   })
 })
+
+it('gives a recipe need back to the separated article after a reviewed merge moved it', () => {
+  withStore((db) => {
+    db.exec(`INSERT INTO restaurantRecipeNeedBindings VALUES
+      ('burger', 'pain', 'fingerprint', 'source', 'kg', 'binding');
+      UPDATE restaurantProductOffers SET provenance = 'catalogue'`)
+    expect(mergeRestaurantStoreProductGroup(db, 'keeper', ['source'], true)).toBe(true)
+    const binding = db.prepare('SELECT productId FROM restaurantRecipeNeedBindings')
+    expect(binding.get()).toEqual({ productId: 'keeper' })
+    const [merge] = readRestaurantProductMerges(db, 'keeper')
+    separateRestaurantProductMerge(db, 'keeper', merge!.id)
+    expect(binding.get()).toEqual({ productId: 'source' })
+  })
+})

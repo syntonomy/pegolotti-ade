@@ -3,6 +3,7 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiStoreOfferInput,
   PegolottiStoreProposalDecision,
+  PegolottiStoreProposalDecisions,
   PegolottiStoreProposalReview
 } from '../../shared/pegolotti-restaurant-store'
 import { completePegolottiProductProposals } from '../bots/pegolotti-product-proposal-completions'
@@ -116,7 +117,7 @@ export async function linkPegolottiStoreOffer(
 
 export async function decidePegolottiProductProposal(
   service: PegolottiService,
-  input: PegolottiStoreProposalDecision,
+  input: PegolottiStoreProposalDecision | PegolottiStoreProposalDecisions,
   assertCurrent?: () => void,
   owner?: string
 ) {

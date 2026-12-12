@@ -3,6 +3,7 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiStoreOfferInput,
   PegolottiStoreProposalDecision,
+  PegolottiStoreProposalDecisions,
   PegolottiStoreProposalKind
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
@@ -248,7 +249,9 @@ export class RestaurantProductProposals {
     return this.withDatabase((db) => readPendingRestaurantProductProposals(db, productIds))
   }
 
-  readonly decide = (input: PegolottiStoreProposalDecision): void => {
+  readonly decide = (
+    input: PegolottiStoreProposalDecision | PegolottiStoreProposalDecisions
+  ): void => {
     this.withDatabase((db) => decideRestaurantProductProposal(db, input))
     if (input.decision === 'rejected') {
       this.onRejection()

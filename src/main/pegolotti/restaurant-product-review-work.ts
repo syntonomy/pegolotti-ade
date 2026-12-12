@@ -20,6 +20,7 @@ import {
 
 import {
   adoptEarlierProductReviewConclusions,
+  keptProductReviewConclusion,
   productReviewArticleEvidence as articleEvidence
 } from './restaurant-product-review-continuity'
 
@@ -51,9 +52,8 @@ export function synchronizeProductReviewArticles(
   const graph = readLocalReviewGraph(db, material.scope, material.localSuppliers)
   const participants = JSON.stringify(graph.articleIds)
   const evidence = JSON.stringify([...material.suppliers].sort())
-  // A conclusion survives a new global revision while the article's own purchases and suppliers stay the same.
-  const kept = `(restaurantProductReviewArticles.completedAt IS NOT NULL
-    AND coalesce(restaurantProductReviewArticles.evidence, excluded.evidence) = excluded.evidence)`
+  // A conclusion survives a new global revision while the article's own evidence stays the same.
+  const kept = keptProductReviewConclusion('restaurantProductReviewArticles', 'excluded.evidence')
   db.prepare(`INSERT INTO restaurantProductReviewArticles(scope, productId, revision, evidence)
     SELECT ?, article.id, ?, ${articleEvidence} FROM restaurantProducts AS article
     WHERE article.mergedInto IS NULL AND (article.id IN (SELECT value FROM json_each(?))

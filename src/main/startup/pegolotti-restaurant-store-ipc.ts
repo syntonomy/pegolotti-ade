@@ -49,11 +49,18 @@ const proposalScope = z.strictObject({
   uid: proposalUid,
   revision: z.number().int().positive()
 })
-const proposalDecision = proposalScope.extend({
+const proposalEntry = {
   supplierId: pegolottiLiveSupplierIdSchema,
-  supplierProductId: z.string().min(1).max(240),
-  decision: z.enum(['rejected', 'deferred'])
-})
+  supplierProductId: z.string().min(1).max(240)
+}
+const proposalDecisionKind = z.enum(['rejected', 'deferred'])
+const proposalDecision = z.union([
+  proposalScope.extend({ ...proposalEntry, decision: proposalDecisionKind }),
+  proposalScope.extend({
+    candidates: z.array(z.strictObject(proposalEntry)).min(1).max(100),
+    decision: proposalDecisionKind
+  })
+])
 const productInput = z.strictObject({
   name: z.string().trim().min(1).max(150),
   unit: z.enum(PEGOLOTTI_STORE_UNITS)

@@ -4,7 +4,8 @@ import {
   storeRelationshipLinkKind,
   type PegolottiStoreOfferInput,
   type PegolottiStoreProposalCandidate,
-  type PegolottiStoreProposalDecision
+  type PegolottiStoreProposalDecision,
+  type PegolottiStoreProposalDecisions
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
 import { reservedRestaurantProductConversion } from './restaurant-product-conversion-reservations'
@@ -156,6 +157,25 @@ export function readRestaurantProductProposalReview(db: Database, uid: string) {
 }
 
 export function decideRestaurantProductProposal(
+  db: Database,
+  input: PegolottiStoreProposalDecision | PegolottiStoreProposalDecisions
+): void {
+  const candidates = 'candidates' in input ? input.candidates : [input]
+  db.exec('SAVEPOINT restaurantProductProposalDecision')
+  try {
+    for (const { supplierId, supplierProductId } of candidates) {
+      decideCandidate(db, { ...input, supplierId, supplierProductId })
+    }
+    db.exec('RELEASE restaurantProductProposalDecision')
+  } catch (error) {
+    db.exec(
+      'ROLLBACK TO restaurantProductProposalDecision; RELEASE restaurantProductProposalDecision'
+    )
+    throw error
+  }
+}
+
+function decideCandidate(
   db: Database,
   { uid, revision, supplierId, supplierProductId, decision }: PegolottiStoreProposalDecision
 ): void {

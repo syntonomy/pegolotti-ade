@@ -1,10 +1,8 @@
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type { PegolottiStoreReplacementRules } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
-import {
-  contradictoryStoreMatchIdentity,
-  differentStoreUnitMeasure
-} from './restaurant-product-match-identity'
+import { attestedSameStoreBrand } from './restaurant-product-match-identity'
+import { readCataloguePack } from './supplier-catalogue-identity'
 
 export function initializeRestaurantReplacementRules(db: Database): void {
   db.exec(`CREATE TABLE IF NOT EXISTS restaurantReplacementRules (
@@ -38,21 +36,38 @@ export function writeRestaurantReplacementRules(
   return readRestaurantReplacementRules(db)!
 }
 
+// A close size stays within a quarter of the reference's own weight or volume per item.
+const CLOSE_SIZE_RATIO = 1.25
+
 /** Why a replacement breaks the owner's rules; such a suggestion is kept aside, never applied. */
 export function replacementRuleObjection(
-  db: Database,
-  reference: PegolottiCatalogueProduct,
+  rules: PegolottiStoreReplacementRules | null,
+  reference: PegolottiCatalogueProduct | null,
   offer: PegolottiCatalogueProduct
 ): string | null {
-  const rules = readRestaurantReplacementRules(db)
-  if (rules?.brand === 'same-brand') {
-    const brand = contradictoryStoreMatchIdentity(reference, offer, 'alternative')
-    if (brand && /marque/u.test(brand)) {
-      return 'Vos règles de remplacement demandent la même marque.'
-    }
+  if (!rules) {
+    return null
   }
-  if (rules?.size === 'same-size' && differentStoreUnitMeasure(reference, offer)) {
+  if (!reference) {
+    return 'Vos règles de remplacement se vérifient sur la référence de départ : indiquez-la.'
+  }
+  if (rules.brand === 'same-brand' && !attestedSameStoreBrand(reference, offer)) {
+    return 'Vos règles de remplacement demandent la même marque.'
+  }
+  const first = readCataloguePack(reference).measurement
+  const second = readCataloguePack(offer).measurement
+  if (!first && !second) {
+    return null
+  }
+  if (!first || !second || first.unit !== second.unit) {
+    return 'Le poids ou le volume unitaire n’est pas attesté des deux côtés pour appliquer vos règles.'
+  }
+  const ratio = Math.max(first.amount, second.amount) / Math.min(first.amount, second.amount)
+  if (rules.size === 'same-size' && ratio > 1.000001) {
     return 'Vos règles de remplacement demandent le même poids ou volume unitaire.'
+  }
+  if (ratio > CLOSE_SIZE_RATIO) {
+    return 'Vos règles de remplacement demandent un poids ou volume unitaire proche.'
   }
   return null
 }

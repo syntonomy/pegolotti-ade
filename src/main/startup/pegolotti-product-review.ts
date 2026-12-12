@@ -8,6 +8,7 @@ import { prepareProductsAssistant } from './pegolotti-assistant-provisioning'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { runPegolottiProductOrderCase } from './pegolotti-product-case-runtime'
 import { pegolottiProductReviewPrompt } from './pegolotti-product-review-prompt'
+import { productReviewMayRetireChat } from './pegolotti-product-review-chat-renewal'
 import { readProductReviewQuotaHold } from './pegolotti-product-review-quota-hold'
 import { publishPegolottiBlocking } from './pegolotti-blocking-notices'
 import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
@@ -145,20 +146,15 @@ function pegolottiProductReview(profileId: string) {
       let receipt = delivery.receipt
       if (!receipt) {
         if (bot.chatSessionId && host.deps.store.getConversation(bot.chatSessionId)) {
-          const [work, history] = await Promise.all([
-            host.currentWork(bot.chatSessionId),
-            host.history({ sessionId: bot.chatSessionId, direction: 'tail' })
-          ])
-          if (
-            work?.activeTurn() ||
-            history.page.queuedMessages?.some((message) => message.state === 'waiting')
-          ) {
-            scheduleRetry(Date.now() + 10_000)
+          // One short conversation per article keeps the agent's context small and its quota low.
+          const renewed = await runtimeBotChats(runtime).renew(bot.id, (sessionId) =>
+            productReviewMayRetireChat(host, sessionId)
+          )
+          if (!current() || state.runtime !== runtime) {
             return
           }
-          // One short conversation per article keeps the agent's context small and its quota low.
-          await runtimeBotChats(runtime).renew(bot.id)
-          if (!current() || state.runtime !== runtime) {
+          if (!renewed) {
+            scheduleRetry(Date.now() + 60_000)
             return
           }
         }

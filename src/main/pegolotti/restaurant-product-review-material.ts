@@ -90,7 +90,8 @@ export function readRestaurantProductReview(
         [...catalogueSuppliers].sort(),
         purchaseMaterial(orders),
         purchaseMaterial(invoices),
-        evidence
+        evidence,
+        db.prepare('SELECT brand, size FROM restaurantReplacementRules').get() ?? null
       ])
     )
     .digest('hex')

@@ -147,6 +147,12 @@ export type PegolottiStoreProposalDecision = PegolottiStoreProposalScope &
     decision: 'rejected' | 'deferred'
   }
 
+/** One decision for several entries, recorded together before the proposal can complete. */
+export type PegolottiStoreProposalDecisions = PegolottiStoreProposalScope &
+  Pick<PegolottiStoreProposalDecision, 'decision'> & {
+    candidates: Pick<PegolottiStoreProposalCandidate, 'supplierId' | 'supplierProductId'>[]
+  }
+
 export type PegolottiRestaurantStoreApi = {
   purchaseStatistics(
     period: PegolottiPurchasePeriod,
@@ -174,5 +180,7 @@ export type PegolottiRestaurantStoreApi = {
   productMerges?(productId: string): Promise<PegolottiStoreProductMerge[]>
   separateMerge?(productId: string, mergeId: string): Promise<PegolottiStoreProductDetails>
   proposalReview?(profileId: string, uid: string): Promise<PegolottiStoreProposalReview | null>
-  decideProposal?(input: PegolottiStoreProposalDecision): Promise<void>
+  decideProposal?(
+    input: PegolottiStoreProposalDecision | PegolottiStoreProposalDecisions
+  ): Promise<void>
 }

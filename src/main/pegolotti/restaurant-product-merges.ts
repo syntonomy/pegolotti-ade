@@ -15,9 +15,34 @@ export function initializeRestaurantProductMerges(db: Database): void {
     id TEXT PRIMARY KEY, keeperId TEXT NOT NULL, sourceId TEXT NOT NULL, mergedAt TEXT NOT NULL,
     origin TEXT NOT NULL, reason TEXT, offerIds TEXT NOT NULL, closedOfferIds TEXT NOT NULL,
     purchaseKeys TEXT NOT NULL, defaultReferenceIds TEXT NOT NULL, mergedChildren TEXT NOT NULL,
-    separatedAt TEXT
+    separatedAt TEXT, recipeNeedBindings TEXT NOT NULL DEFAULT '[]'
   );
   CREATE INDEX IF NOT EXISTS restaurantProductMergesByKeeper ON restaurantProductMerges(keeperId);`)
+  const columns = db.prepare('PRAGMA table_info(restaurantProductMerges)').all()
+  if (!columns.some(({ name }) => name === 'recipeNeedBindings')) {
+    db.exec(
+      "ALTER TABLE restaurantProductMerges ADD COLUMN recipeNeedBindings TEXT NOT NULL DEFAULT '[]'"
+    )
+  }
+}
+
+function recipeNeedBindingKeys(db: Database, productId: string): string {
+  const exists = db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'restaurantRecipeNeedBindings'"
+    )
+    .get()
+  if (!exists) {
+    return '[]'
+  }
+  return JSON.stringify(
+    db
+      .prepare(
+        'SELECT archiveBinding, needId FROM restaurantRecipeNeedBindings WHERE productId = ?'
+      )
+      .all(productId)
+      .map(({ archiveBinding, needId }) => [String(archiveBinding), String(needId)])
+  )
 }
 
 /** Owner separations stay final: automatic consolidation never joins these articles again. */
@@ -56,8 +81,8 @@ export function journalRestaurantProductMerge(
   const closed = JSON.stringify(closedOfferIds)
   const insert = db.prepare(`INSERT INTO restaurantProductMerges
     (id, keeperId, sourceId, mergedAt, origin, reason, offerIds, closedOfferIds, purchaseKeys,
-      defaultReferenceIds, mergedChildren)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      defaultReferenceIds, mergedChildren, recipeNeedBindings)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
   for (const sourceId of sources) {
     const offerIds = ids('SELECT id FROM restaurantProductOffers WHERE productId = ?', sourceId)
     // A keeper duplicate closed in favour of this source's link comes back when the source leaves.
@@ -92,7 +117,8 @@ export function journalRestaurantProductMerge(
           Number
         )
       ),
-      JSON.stringify(ids('SELECT id FROM restaurantProducts WHERE mergedInto = ?', sourceId))
+      JSON.stringify(ids('SELECT id FROM restaurantProducts WHERE mergedInto = ?', sourceId)),
+      recipeNeedBindingKeys(db, sourceId)
     )
   }
 }
@@ -172,6 +198,16 @@ export function separateRestaurantProductMerge(
     mergedAt,
     keeperId
   )
+  if (jsonIds(merge.recipeNeedBindings).length) {
+    restore(
+      `UPDATE restaurantRecipeNeedBindings SET productId = ?
+      WHERE productId = ? AND (archiveBinding, needId) IN
+        (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))`,
+      jsonIds(merge.recipeNeedBindings),
+      sourceId,
+      keeperId
+    )
+  }
   restore(
     `UPDATE restaurantProducts SET mergedInto = ?
     WHERE mergedInto = ? AND id IN (SELECT value FROM json_each(?))`,

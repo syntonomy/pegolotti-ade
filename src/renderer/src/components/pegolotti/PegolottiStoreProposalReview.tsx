@@ -126,14 +126,13 @@ export function PegolottiStoreProposalReview({
     await finishPegolottiAction(
       async () => {
         try {
-          for (const candidate of [candidates].flat()) {
-            await decideProposal({
-              ...scope,
-              supplierId: candidate.supplierId,
-              supplierProductId: candidate.supplierProductId,
-              decision
-            })
-          }
+          await decideProposal({
+            ...scope,
+            candidates: [candidates]
+              .flat()
+              .map(({ supplierId, supplierProductId }) => ({ supplierId, supplierProductId })),
+            decision
+          })
           if (decision === 'rejected' && useAppStore.getState().activeOrcaProfileId === profileId) {
             onRejected?.()
           }
