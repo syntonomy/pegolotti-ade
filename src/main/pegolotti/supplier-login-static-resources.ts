@@ -1,4 +1,6 @@
+import { isIP } from 'node:net'
 import { getDomain } from 'tldts'
+import { isPublicAddress } from '../bots/tool-oauth/oauth-endpoint-address'
 
 const staticDirectives = new Set(['default-src', 'style-src', 'style-src-elem', 'font-src'])
 const scriptDirectives = new Set(['script-src', 'script-src-elem'])
@@ -153,6 +155,13 @@ export function allowsSupplierLoginStaticResource(
 }
 
 const displayResources = new Set(['stylesheet', 'font', 'image', 'script', 'xhr'])
+const privateHost = /(?:^|\.)(?:localhost|local|internal|lan|home\.arpa)$/i
+
+// A supplier page must not reach the owner's loopback or LAN services through the login window.
+function isPublicDisplayHost(hostname: string): boolean {
+  const bare = hostname.replace(/^\[(.*)\]$/, '$1')
+  return isIP(bare) ? isPublicAddress(bare) : !privateHost.test(bare)
+}
 
 export function allowsSupplierLoginDisplayResource({
   url,
@@ -165,6 +174,7 @@ export function allowsSupplierLoginDisplayResource({
     displayResources.has(resourceType) &&
     resource?.protocol === 'https:' &&
     !resource.username &&
-    !resource.password
+    !resource.password &&
+    isPublicDisplayHost(resource.hostname)
   )
 }
