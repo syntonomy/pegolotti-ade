@@ -4,6 +4,8 @@ import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 import { connectorCheckoutQualificationFailure } from './connector-checkout-qualification-gate'
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
+import { qualifyConnectorLiveCheckout } from './connector-live-checkout-qualification'
+import type { SupplierAdapter } from './supplier-adapter'
 
 type CheckoutState = {
   quantity: number
@@ -300,12 +302,45 @@ it('ends on an unverified review that still activates when the minimum is out of
   const unverified = { ...manifest(), checkout }
   const proof = await probeConnectorLiveCart('fixture', unverified, () => true)
   expect(proof).toMatchObject({ restored: true, checkout: { eligible: false } })
-  const gate = (eligible: boolean) =>
+  const gate = (eligible: boolean, blockingRequirements = proof.checkout!.blockingRequirements) =>
     connectorCheckoutQualificationFailure(
       unverified,
-      { ...proof, checkout: { ...proof.checkout!, eligible } },
+      { ...proof, checkout: { ...proof.checkout!, eligible, blockingRequirements } },
       { mode: 'delivery', request: {} },
       undefined
     )?.report.code
-  expect([gate(false), gate(true)]).toEqual([undefined, 'checkout-qualification-required'])
+  expect([gate(false), gate(true), gate(false, [])]).toEqual([
+    undefined,
+    'checkout-qualification-required',
+    'checkout-qualification-required'
+  ])
+})
+
+it('refuses an unverified review when a portal blocker, not a minimum, holds the cart', async () => {
+  const cart: PegolottiSupplierCart = {
+    supplierId: 'connector-0123456789abcdef',
+    lines: [{ id: 'existing', productId: '1:0', name: 'Produit', quantity: 1 }],
+    orderConditions: [
+      {
+        id: 'order-conditions-unverified',
+        kind: 'portal-blocker',
+        scope: { kind: 'unknown' },
+        observedAt: '2026-12-12T00:00:00.000Z',
+        sourceUrl: 'https://supplier.example.com/cart',
+        blocksCheckout: false,
+        message: 'Conditions à vérifier.'
+      }
+    ]
+  }
+  const qualify = qualifyConnectorLiveCheckout(
+    cart,
+    {} as SupplierAdapter,
+    'account',
+    async () => {},
+    () => {},
+    () => undefined,
+    () => {},
+    { state: 'unverified', reason: 'Minimum hors de portée.' }
+  )
+  await expect(qualify).rejects.toMatchObject({ code: 'checkout-qualification-required' })
 })

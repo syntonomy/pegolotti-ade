@@ -4,7 +4,10 @@ import {
   pegolottiDeliveryWeekdays,
   type PegolottiSupplierDeliveryTerms
 } from '../../shared/pegolotti-supplier-delivery-terms'
-import type { PegolottiSupplierOrderRequirement } from '../../shared/pegolotti-supplier-order-requirements'
+import {
+  normalizeSupplierOrderCategory,
+  type PegolottiSupplierOrderRequirement
+} from '../../shared/pegolotti-supplier-order-requirements'
 import type { DeclaredDispatchCondition } from './declared-dispatch-pricing'
 import type { GptDispatchCommercialProgram, GptDispatchCommercialRule } from './gpt-dispatch/engine'
 import type { SupplierPortalOrderTerms } from './supplier-adapter'
@@ -48,13 +51,20 @@ function rule(
   }
 }
 
+// Only these units count what the split orders (supplier packs); kg or bottles do not.
+const packUnits = new Set(['article', 'colis', 'unite', 'item'])
+
+function countsPacks(unit: string) {
+  return packUnits.has(normalizeSupplierOrderCategory(unit).replace(/[sx]$/u, ''))
+}
+
 function requirementClause(requirement: PegolottiSupplierOrderRequirement, index: number): Clause {
   const { scope } = requirement
   const enforced = scope.kind === 'cart' && scope.fulfillment !== 'pickup'
   const source = ` Source : ${requirement.sourceUrl}.`
   if (requirement.kind === 'minimum-quantity') {
     const label = `${requirement.minimum} ${requirement.unit}`
-    return enforced
+    return enforced && countsPacks(requirement.unit)
       ? {
           text: `Minimum de commande : ${label} par commande.${source}`,
           summary: `Minimum ${label}`,
@@ -149,13 +159,20 @@ export function portalObservedDispatchCondition(
   terms: SupplierPortalOrderTerms | null,
   updatedAt: string
 ): DeclaredDispatchCondition {
+  const requirements = terms?.requirements ?? []
+  // An unread minimum is not an absent one: the quote says so instead of implying none.
+  const unknownMinimum: Clause = {
+    text: 'Minimum de commande non relevé par le connecteur : le panier du portail le vérifie avant le paiement.',
+    summary: 'Minimum non relevé'
+  }
   const clauses = [
-    ...(terms?.requirements ?? []).map(requirementClause),
+    ...(requirements.length ? requirements.map(requirementClause) : [unknownMinimum]),
     ...(terms?.delivery ? deliveryClauses(terms.delivery) : [])
   ]
-  const header = clauses.length
-    ? 'Conditions de commande relevées par le connecteur sur le portail du fournisseur. Les remises et ristournes éventuelles ne sont pas connues.'
-    : 'Aucune condition de commande relevée sur le portail du fournisseur. Le panier du portail vérifie ses minimums avant le paiement.'
+  const header =
+    requirements.length || terms?.delivery
+      ? 'Conditions de commande relevées par le connecteur sur le portail du fournisseur. Les remises et ristournes éventuelles ne sont pas connues.'
+      : 'Aucune condition de commande relevée sur le portail du fournisseur.'
   const text = [header, ...clauses.map((clause) => clause.text)].join('\n')
   const blocks = Object.entries(commercialAgreementCitationsV7(text))
   const citation = (block: string) => blocks.flatMap(([id, value]) => (value === block ? [id] : []))

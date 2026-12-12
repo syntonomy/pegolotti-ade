@@ -143,6 +143,23 @@ it('reaches a portal minimum counted in items', () => {
   expect(result.lines.map(({ packs }) => packs)).toEqual([7])
 })
 
+it('leaves a portal minimum counted in another unit to the portal cart', () => {
+  const result = plan({
+    requirements: [
+      {
+        id: 'kg',
+        kind: 'minimum-quantity',
+        minimum: 7,
+        unit: 'kg',
+        scope: { kind: 'cart' },
+        sourceUrl
+      }
+    ]
+  })
+
+  expect(result.lines.map(({ packs }) => packs)).toEqual([3])
+})
+
 it('orders a product in its catalogue minimum and quantity step', () => {
   expect(plan(null, { minimum: 10, step: 5 }).lines.map(({ packs }) => packs)).toEqual([10])
   expect(plan(null, { minimum: 4, step: 4 }).lines.map(({ packs }) => packs)).toEqual([4])

@@ -29,17 +29,20 @@ export async function qualifyConnectorLiveCheckout(
   record: (proof: PegolottiConnectorCheckoutProof) => void,
   checkout: PegolottiConnectorManifest['checkout']
 ): Promise<PegolottiConnectorCheckoutProof> {
-  const blockingRequirements = (cart.orderConditions ?? [])
-    .filter(
-      (condition) =>
-        condition.blocksCheckout ||
-        condition.id === 'order-conditions-unverified' ||
-        (condition.kind === 'minimum-amount' && condition.currentCents === null) ||
-        (condition.kind === 'minimum-quantity' && condition.current === null)
-    )
-    .map(({ id }) => id)
-    .slice(0, 100)
+  const blocking = (cart.orderConditions ?? []).filter(
+    (condition) =>
+      condition.blocksCheckout ||
+      condition.id === 'order-conditions-unverified' ||
+      (condition.kind === 'minimum-amount' && condition.currentCents === null) ||
+      (condition.kind === 'minimum-quantity' && condition.current === null)
+  )
+  const blockingRequirements = blocking.map(({ id }) => id).slice(0, 100)
   const eligible = cart.lines.length > 0 && blockingRequirements.length === 0
+  // An unverified review only covers a filled cart held back by an order minimum.
+  const minimumOutOfReach =
+    cart.lines.length > 0 &&
+    blocking.length > 0 &&
+    blocking.every(({ kind }) => kind === 'minimum-amount' || kind === 'minimum-quantity')
   record({
     eligible,
     reviewObserved: false,
@@ -61,7 +64,7 @@ export async function qualifyConnectorLiveCheckout(
     blockingRequirements
   }
   record(proof)
-  if (!proof.eligible && checkout && checkout.state !== 'unverified') {
+  if (!proof.eligible && checkout && (checkout.state !== 'unverified' || !minimumOutOfReach)) {
     throw new ConnectorLiveCartProbeError('checkout-qualification-required')
   }
   if (proof.reviewObserved && !proof.reviewVerified) {
