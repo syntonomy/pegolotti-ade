@@ -32102,7 +32102,10 @@
       "cancel": "Cancel",
       "cancelling": "Cancelling…",
       "portalReady": "Ready to connect to the supplier portal.",
-      "updateFailedRefresh": "The request could not be updated. Refresh its status and try again."
+      "updateFailedRefresh": "The request could not be updated. Refresh its status and try again.",
+      "cartCheckHint": "Open the supplier's pending orders and cart. If nothing left by Pegolotti remains there (an empty pending order or a test quantity), confirm below so the work resumes.",
+      "cartCheckConfirm": "I checked the supplier cart, it is clean",
+      "cartCheckConfirming": "Recording…"
     },
     "connectorWorkflow": {
       "agentPlan": "Agent's plan",

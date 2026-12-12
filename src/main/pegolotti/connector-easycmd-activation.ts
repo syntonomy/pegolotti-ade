@@ -6,6 +6,8 @@ import {
 import type { PegolottiEasyCmdPortalProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
+import type { ActiveConnectorDelivery } from './connector-activation-record'
+import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
 
 export type EasyCmdActivationDiscovery = Pick<
   ReturnType<typeof createConnectorPortalDiscovery>,
@@ -48,6 +50,29 @@ export function easyCmdActivationVersion({
       ])
     )
     .digest('hex')
+}
+
+/** Reuses the restored probe of the active Easy CMD connector when account and ordering are unchanged. */
+export async function reusableEasyCmdCartProof(
+  readReceipt: (dispatchId: string) => Promise<PegolottiConnectorReceipt | null>,
+  active: ActiveConnectorDelivery,
+  manifest: PegolottiEasyCmdSupplierManifest,
+  accountKey: string
+): Promise<ConnectorLiveCartProbe | null> {
+  if (
+    active.manifest.version !== 4 ||
+    !active.manifest.orderDraft ||
+    !manifest.orderDraft ||
+    active.manifest.origin !== manifest.origin ||
+    active.verifiedAccountKey !== accountKey
+  ) {
+    return null
+  }
+  const receipt = await readReceipt(active.dispatchId)
+  const proof = receipt?.status === 'activated' ? receipt.portalProof : undefined
+  return proof?.accountKey === accountKey && proof.orderDraft?.cart.restored
+    ? { operations: [...proof.orderDraft.cart.operations], restored: true, accountKey }
+    : null
 }
 
 export async function verifyEasyCmdActivation(

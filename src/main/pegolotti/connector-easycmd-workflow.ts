@@ -8,7 +8,7 @@ import {
   connectorWorkflowRole,
   connectorWorkflowStep
 } from './connector-workflow-plan'
-import { probeConnectorLiveCart } from './connector-live-cart-probe'
+import { probeConnectorLiveCart, type ConnectorLiveCartProbe } from './connector-live-cart-probe'
 import { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
 import { createConnectorCartProbeJournal } from './connector-cart-probe-journal'
 import { easyCmdWorkflowRoles as nativeRoles } from './connector-easycmd-workflow-plan'
@@ -17,7 +17,8 @@ export async function testEasyCmdOrderDraft(
   profileId: string,
   manifest: PegolottiEasyCmdSupplierManifest,
   accountKey: string,
-  context: ConnectorWorkflowContext
+  context: ConnectorWorkflowContext,
+  reused?: ConnectorLiveCartProbe
 ) {
   await mutateConnectorWorkflow(context, (record) => {
     if (record.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified')) {
@@ -53,14 +54,16 @@ export async function testEasyCmdOrderDraft(
     delete record.portal
   })
   try {
-    const proof = await probeConnectorLiveCart(
-      profileId,
-      manifest,
-      context.current,
-      undefined,
-      accountKey,
-      createConnectorCartProbeJournal(profileId, manifest, context)
-    )
+    const proof =
+      reused ??
+      (await probeConnectorLiveCart(
+        profileId,
+        manifest,
+        context.current,
+        undefined,
+        accountKey,
+        createConnectorCartProbeJournal(profileId, manifest, context)
+      ))
     await mutateConnectorWorkflow(context, (record) => {
       record.cartProbeStarted = false
       record.portal = {

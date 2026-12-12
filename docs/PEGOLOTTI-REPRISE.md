@@ -154,10 +154,13 @@ pour contourner ce verrou.
 La prochaine étape est l’inspection du brouillon réel avec le restaurateur pour
 identifier les lignes/quantités à conserver ou à retirer, ou confirmer que le
 brouillon inspecté est l’état voulu. Le seul Retry ne peut pas lever ce diagnostic.
-Le code actuel ne possède pas de confirmation native pour ce cas ancien dépourvu
-de journal : une éventuelle reprise doit enregistrer explicitement la décision et
-un nouvel état authentifié, en conservant l’échec historique. Ne pas annoncer une
-restauration de l’ancien panier qui n’a pas pu être prouvée.
+Depuis P13, la fiche de la demande propose au propriétaire « J’ai vérifié le panier
+fournisseur, il est propre ». Cette action enregistre la décision
+(`cartOwnerCheckedAt`), lève le verrou et replanifie la reprise. À la réactivation,
+Easy CMD réutilise la sonde restaurée du connecteur actif sur le même compte au lieu
+de réécrire dans le panier réel. Ne pas annoncer une restauration de l’ancien panier
+qui n’a pas pu être prouvée, et ne déclencher cette action qu’à la demande du
+propriétaire.
 
 Ne pas considérer comme résolus les doublons sans reçu métier, les tâches encore
 en attente de crédit, ni les recettes de panier sans preuve de restauration. Garder

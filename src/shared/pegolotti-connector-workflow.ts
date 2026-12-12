@@ -102,6 +102,7 @@ export const connectorWorkflowRecordSchema = z
     observedPaths: z.array(loginPath).max(128).optional(),
     cartProbeStarted: z.boolean().optional(),
     cartRecovery: connectorCartRecoverySchema.optional(),
+    cartOwnerCheckedAt: z.number().finite().nonnegative().optional(),
     draft: z
       .strictObject({
         manifest: z.string().max(512 * 1024),
@@ -217,6 +218,17 @@ export function connectorWorkflowWaitsForCoordinator(
     workflow?.recovery?.state === 'waiting-user' &&
     workflow.recovery.code === 'coordinator-answer-pending' &&
     !workflow.steps.some((step) => step.state === 'waiting-user')
+  )
+}
+
+export function connectorWorkflowHasCartRestorationLock(
+  workflow: Pick<ConnectorWorkflowSummary, 'steps' | 'roles'> | undefined
+): boolean {
+  return Boolean(
+    workflow &&
+    [...workflow.steps, ...workflow.roles.flatMap((role) => role.steps)].some(
+      (step) => step.diagnosticCode === 'cart-restoration-unverified'
+    )
   )
 }
 

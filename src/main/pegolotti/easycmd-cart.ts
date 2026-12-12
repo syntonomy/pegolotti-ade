@@ -66,6 +66,7 @@ export function createEasyCmdCart(
     async readWithContext(account) {
       return easyCmdDraftContext(await readDraft(account))
     },
+    discardEmptyContext: drafts.discardEmpty,
     async change(account, change, product, expected, authorizeWrite) {
       if (change.kind === 'set-variant') {
         throw new Error('Le remplacement de variante Easy CMD est indisponible.')
@@ -140,15 +141,19 @@ export function createEasyCmdCart(
       })
       let nextId = before.draftId
       let writeFailure: unknown
+      let marked = false
+      let posted = false
       try {
         if ((!existing || !nextId) && article) {
           if (!nextId) {
             await selection.markCreating(account)
+            marked = true
           }
           if ((await reader.verifyAccount()) !== account) {
             throw new SupplierLoginRequired('Le compte Easy CMD a changé avant l’ajout.')
           }
           await authorizeWrite?.()
+          posted = true
           const reply = await jsonReply(
             await transport.postJson(easyCmdCartPaths.add, {
               listArticleToAdd: [
@@ -202,6 +207,10 @@ export function createEasyCmdCart(
         }
       } catch (error) {
         if (!nextId) {
+          // Nothing reached the portal, so the creation marker would only lock the cart.
+          if (marked && !posted) {
+            await selection.save(account, null)
+          }
           throw error
         }
         writeFailure = error

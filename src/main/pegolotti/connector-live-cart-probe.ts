@@ -23,6 +23,7 @@ import {
 } from './connector-live-checkout-qualification'
 import { inspectSupplierCheckout } from './supplier-checkout-probe'
 import { sameConnectorLiveCartBaseline as sameCart } from './connector-live-cart-baseline'
+import { sameConnectorCartContext } from './connector-cart-recovery-eligibility'
 import {
   readConnectorLiveCartProduct,
   type VerifiedConnectorLiveCatalogue
@@ -259,7 +260,10 @@ export async function probeConnectorLiveCart(
       phase = 'restore-verification'
       await verify()
       const final = await readConnectorCartSnapshot(recovery, account)
-      restored = sameCart(final.cart, baseline)
+      // The journal also binds the cart container, e.g. an Easy CMD pending order left empty.
+      restored =
+        sameCart(final.cart, baseline) &&
+        (!journal || sameConnectorCartContext(final, nativeSnapshot))
       if (!restored) {
         recordFailure(new ConnectorLiveCartProbeError('restoration-mismatch'))
       } else {

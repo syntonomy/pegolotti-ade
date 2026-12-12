@@ -151,7 +151,7 @@ it('does not create a remote draft when the durable uncertainty marker cannot be
   expect([...fixture.state.drafts]).toEqual([])
 })
 
-it('rechecks write authority after publishing the creation marker', async () => {
+it('rechecks write authority after publishing the creation marker and releases it when nothing was sent', async () => {
   const fixture = createEasyCmdCartFixture()
   let allowed = true
   fixture.state.onMarker = () => {
@@ -173,7 +173,7 @@ it('rechecks write authority after publishing the creation marker', async () => 
     )
   ).rejects.toThrow('Autorité révoquée')
   expect([...fixture.state.drafts]).toEqual([])
-  expect(fixture.state.uncertain).toBe(true)
+  expect(fixture.state.uncertain).toBe(false)
 })
 
 it('does not cancel its emptied draft after write authority is revoked', async () => {

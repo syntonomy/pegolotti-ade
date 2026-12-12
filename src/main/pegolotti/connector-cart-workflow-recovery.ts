@@ -15,6 +15,7 @@ import {
   canRestoreConnectorCartLine
 } from './connector-cart-recovery-eligibility'
 import { pinPegolottiCartChange } from './supplier-cart-expectation'
+import { releaseConnectorCartRestorationLock } from './connector-cart-owner-check'
 import type { PegolottiCartChange } from '../../shared/pegolotti-catalogue'
 import type { ConnectorCartRecoverySnapshot } from '../../shared/pegolotti-connector-cart-recovery'
 import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
@@ -127,6 +128,22 @@ export async function recoverConnectorCartBaseline(
       sameConnectorCartContext(snapshot, original.baseline)
     let current = await readConnectorCartSnapshot(recovery, account)
     await verify()
+    if (
+      !matches(current) &&
+      current.contextKey &&
+      recovery.discardEmptyContext &&
+      !current.cart.lines.length &&
+      !original.baseline.cart.lines.length &&
+      original.baseline.contextKey?.[0] === 'easycmd' &&
+      original.baseline.contextKey[2] === 'new'
+    ) {
+      // The probe started without a pending order, so the empty one now selected is its own.
+      await recovery.discardEmptyContext(account, current.contextKey, async () => {
+        await verify()
+      })
+      current = await readConnectorCartSnapshot(recovery, account)
+      await verify()
+    }
     if (!matches(current)) {
       if (!canRestoreConnectorCartLine(original, current)) {
         await manual()
@@ -176,20 +193,7 @@ export async function recoverConnectorCartBaseline(
       value.cartRecovery!.verifiedAt = Date.now()
       delete value.cartRecovery!.manualReviewRequired
       delete value.cartRecovery!.pending
-      value.cartProbeStarted = false
-      delete value.portal
-      for (const step of [...value.steps, ...value.roles.flatMap((role) => role.steps)]) {
-        if (step.diagnosticCode === 'cart-restoration-unverified') {
-          Object.assign(step, { state: 'ready', blockedBy: [] })
-          delete step.diagnosticCode
-          delete step.proofKind
-        }
-      }
-      if (value.recovery?.code === 'cart-restoration-unverified') {
-        value.recovery.state = 'scheduled'
-        value.recovery.nextAt = Date.now()
-        delete value.recovery.code
-      }
+      releaseConnectorCartRestorationLock(value, Date.now())
     })
     return true
   } catch (error) {

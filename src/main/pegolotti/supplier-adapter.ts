@@ -189,6 +189,12 @@ export type SupplierAdapter = SupplierIdentity & {
       expected?: PegolottiCartExpectation,
       authorizeWrite?: () => void | Promise<void>
     ): Promise<PegolottiSupplierCart>
+    /** Removes an empty cart container (such as a pending order) left by an interrupted probe. */
+    discardEmptyContext?(
+      accountKey: string,
+      contextKey: readonly (string | null)[],
+      authorizeWrite?: () => void | Promise<void>
+    ): Promise<PegolottiSupplierCart>
     canChangeVariant?: boolean
   }
 }

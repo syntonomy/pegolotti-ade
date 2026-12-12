@@ -11,6 +11,7 @@ import { pegolottiCartApi } from './pegolotti-cart-bridge'
 import { pegolottiDiscoveryApi } from './pegolotti-discovery-bridge'
 import { pegolottiAiSharingApi, supplierCredentialsApi } from './pegolotti-ai-sharing-bridge'
 import { pegolottiRestaurantMenuApi } from './pegolotti-restaurant-menu-bridge'
+import { pegolottiConnectorRequestsApi } from './pegolotti-connector-requests-bridge'
 
 export const pegolottiApi: PegolottiApi = {
   ...pegolottiAiSharingApi,
@@ -68,11 +69,7 @@ export const pegolottiApi: PegolottiApi = {
   logs: (filters) => ipcRenderer.invoke('pegolotti:logs', filters),
   maintenanceSettings: () => ipcRenderer.invoke('pegolotti:maintenanceSettings'),
   requestConnector: (input) => ipcRenderer.invoke('pegolotti:requestConnector', input),
-  requestConnectorReview: (input) => ipcRenderer.invoke('pegolotti:requestConnectorReview', input),
-  connectorRequests: () => ipcRenderer.invoke('pegolotti:connectorRequests'),
-  cancelConnectorRequest: (target) =>
-    ipcRenderer.invoke('pegolotti:cancelConnectorRequest', target),
-  retryConnectorRequest: (target) => ipcRenderer.invoke('pegolotti:retryConnectorRequest', target),
+  ...pegolottiConnectorRequestsApi,
   orchestratedWork: () => ipcRenderer.invoke(PEGOLOTTI_ORCHESTRATED_WORK_CHANNEL),
   connectorLifecycle: (input) => ipcRenderer.invoke('pegolotti:connectorLifecycle', input),
   archiveConnector: (input) => ipcRenderer.invoke('pegolotti:archiveConnector', input),

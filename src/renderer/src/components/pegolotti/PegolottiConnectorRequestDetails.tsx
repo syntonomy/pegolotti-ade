@@ -1,12 +1,13 @@
 import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useRef, useState } from 'react'
-import { MessageSquare, RefreshCw, X } from 'lucide-react'
+import { CircleCheck, MessageSquare, RefreshCw, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useMountedGuard } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
+import { connectorWorkflowHasCartRestorationLock } from '../../../../shared/pegolotti-connector-workflow'
 import type {
   PegolottiConnectorRequestOverview,
   PegolottiConnectorRequestsOverview
@@ -18,6 +19,7 @@ import { PegolottiConnectorWorkflow } from './PegolottiConnectorWorkflow'
 import { NativeChatTaskList } from '../native-chat/tools/tasks/NativeChatTaskList'
 
 type Api = NonNullable<Window['api']['pegolotti']>
+type Action = 'cancel' | 'retry' | 'confirm-cart'
 
 export function PegolottiConnectorRequestDetails({
   entry,
@@ -34,7 +36,7 @@ export function PegolottiConnectorRequestDetails({
 }): React.JSX.Element {
   const t = useTranslate()
   const mounted = useMountedGuard()
-  const [busy, setBusy] = useState<'cancel' | 'retry' | null>(null)
+  const [busy, setBusy] = useState<Action | null>(null)
   const mutating = useRef(false)
   const generation = useRef(0)
   const [error, setError] = useState(false)
@@ -44,7 +46,7 @@ export function PegolottiConnectorRequestDetails({
     const active = useAppStore.getState()
     return active.activeOrcaProfileId === profileId && !active.orcaProfileSwitching
   }
-  async function changeRequest(action: 'cancel' | 'retry'): Promise<void> {
+  async function changeRequest(action: Action): Promise<void> {
     if (mutating.current || !current()) {
       return
     }
@@ -59,7 +61,9 @@ export function PegolottiConnectorRequestDetails({
         try {
           let result = await (action === 'cancel'
             ? api.cancelConnectorRequest(entry.target)
-            : api.retryConnectorRequest(entry.target))
+            : action === 'confirm-cart'
+              ? api.confirmConnectorCartChecked(entry.target)
+              : api.retryConnectorRequest(entry.target))
           if (!isCurrent()) {
             return
           }
@@ -98,6 +102,10 @@ export function PegolottiConnectorRequestDetails({
       }
     )
   }
+  const awaitsCartCheck =
+    entry.state !== 'cancelled' &&
+    entry.state !== 'completed' &&
+    connectorWorkflowHasCartRestorationLock(entry.workflow)
   const failure =
     entry.failure &&
     (pegolottiConnectorRejectionMessage(entry.failure) ??
@@ -138,6 +146,14 @@ export function PegolottiConnectorRequestDetails({
           {!entry.repair && entry.state !== 'cancelled' && entry.state !== 'completed' && (
             <PegolottiConnectorPortal taskId={entry.card.task.taskId} />
           )}
+          {awaitsCartCheck && (
+            <p className="text-sm text-muted-foreground">
+              {t(
+                'pegolotti.connectorRequests.cartCheckHint',
+                "Open the supplier's pending orders and cart. If nothing left by Pegolotti remains there (an empty pending order or a test quantity), confirm below so the work resumes."
+              )}
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {t(
@@ -147,6 +163,22 @@ export function PegolottiConnectorRequestDetails({
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
+            {awaitsCartCheck && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={Boolean(busy)}
+                onClick={() => void changeRequest('confirm-cart')}
+              >
+                <CircleCheck aria-hidden="true" />
+                {busy === 'confirm-cart'
+                  ? t('pegolotti.connectorRequests.cartCheckConfirming', 'Recording…')
+                  : t(
+                      'pegolotti.connectorRequests.cartCheckConfirm',
+                      'I checked the supplier cart, it is clean'
+                    )}
+              </Button>
+            )}
             {entry.canRetry && (
               <Button
                 type="button"

@@ -6,6 +6,7 @@ import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import {
   easyCmdActivationKey,
   easyCmdActivationVersion,
+  reusableEasyCmdCartProof,
   verifyEasyCmdActivation,
   type EasyCmdActivationDiscovery
 } from './connector-easycmd-activation'
@@ -27,7 +28,10 @@ export function createEasyCmdTaskActivation({
   onSettled
 }: {
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
-  store: Pick<PegolottiConnectorActivationStore, 'activeDelivery' | 'complete' | 'revision'>
+  store: Pick<
+    PegolottiConnectorActivationStore,
+    'activeDelivery' | 'complete' | 'read' | 'revision'
+  >
   loadCoordinators(): Promise<void>
   coordinatorForRun(runId: string, ownMutation?: boolean): PegolottiMaintenanceCoordinator | null
   isStopped(): boolean
@@ -112,10 +116,16 @@ export function createEasyCmdTaskActivation({
           if (active?.manifest.version === 4 && active.manifest.documents) {
             manifest.documents = { ...active.manifest.documents, ...manifest.documents }
           }
-          return testEasyCmdOrderDraft(test.profileId, manifest, accountKey, {
-            ...test.workflow,
-            current: currentRequest
-          })
+          const reused = active
+            ? await reusableEasyCmdCartProof(store.read, active, manifest, accountKey)
+            : null
+          return testEasyCmdOrderDraft(
+            test.profileId,
+            manifest,
+            accountKey,
+            { ...test.workflow, current: currentRequest },
+            reused ?? undefined
+          )
         }
       )
       if (!verified || !currentRequest()) {

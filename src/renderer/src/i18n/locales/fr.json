@@ -26934,7 +26934,10 @@
       "cancel": "Annuler",
       "cancelling": "Annulation…",
       "portalReady": "Le portail est prêt à être connecté.",
-      "updateFailedRefresh": "La demande n’a pas pu être mise à jour. Actualise son état et réessaie."
+      "updateFailedRefresh": "La demande n’a pas pu être mise à jour. Actualise son état et réessaie.",
+      "cartCheckHint": "Ouvrez les commandes en attente et le panier du fournisseur. S’il n’y reste rien laissé par Pegolotti (commande en attente vide ou quantité de test), confirmez ci-dessous pour que le travail reprenne.",
+      "cartCheckConfirm": "J’ai vérifié le panier fournisseur, il est propre",
+      "cartCheckConfirming": "Enregistrement…"
     },
     "connectorWorkflow": {
       "agentPlan": "Plan de l’agent",
