@@ -6,6 +6,10 @@ import {
   restaurantStoreProtectedProductIds
 } from './restaurant-store-consolidation-write'
 import { initializeRestaurantStoreSchema } from './restaurant-store-schema'
+import {
+  readRestaurantProductMerges,
+  separateRestaurantProductMerge
+} from './restaurant-product-merges'
 
 function withStore(run: (db: Database) => void): void {
   const db = new Database(':memory:')
@@ -85,5 +89,45 @@ it('preserves an active draft reference and a source stock count during consolid
     ).toEqual({
       productId: 'source'
     })
+  })
+})
+
+it('separates a merged article back to its own links and purchases and keeps it apart afterwards', () => {
+  withStore((db) => {
+    expect(
+      mergeRestaurantStoreProductGroup(db, 'keeper', ['source'], false, {
+        origin: 'review',
+        reason: 'Même farine'
+      })
+    ).toBe(true)
+    const [merge] = readRestaurantProductMerges(db, 'keeper')
+    expect(merge).toMatchObject({
+      sourceId: 'source',
+      sourceName: 'Farine 5 kg',
+      origin: 'review',
+      reason: 'Même farine'
+    })
+    separateRestaurantProductMerge(db, 'keeper', merge!.id)
+    expect(db.prepare('SELECT id, mergedInto FROM restaurantProducts ORDER BY id').all()).toEqual([
+      { id: 'keeper', mergedInto: null },
+      { id: 'old-alias', mergedInto: 'source' },
+      { id: 'source', mergedInto: null }
+    ])
+    expect(
+      db
+        .prepare(`SELECT id, productId, endedAt IS NULL AS active
+        FROM restaurantProductOffers ORDER BY id`)
+        .all()
+    ).toEqual([
+      { id: 'alt', productId: 'keeper', active: 1 },
+      { id: 'exact', productId: 'source', active: 1 },
+      { id: 'old', productId: 'source', active: 0 },
+      { id: 'other', productId: 'source', active: 1 }
+    ])
+    expect(
+      db.prepare('SELECT identity, productId FROM restaurantPurchaseProductKeys').all()
+    ).toEqual([{ identity: 'farine-5-kg', productId: 'source' }])
+    expect(readRestaurantProductMerges(db, 'keeper')).toEqual([])
+    expect(mergeRestaurantStoreProductGroup(db, 'source', ['keeper'])).toBe(false)
   })
 })

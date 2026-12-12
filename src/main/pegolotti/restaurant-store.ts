@@ -25,6 +25,10 @@ import {
   withdrawRestaurantProductProposal
 } from './restaurant-product-proposals'
 import {
+  readRestaurantProductMerges,
+  separateRestaurantProductMerge
+} from './restaurant-product-merges'
+import {
   closeDefaultReference,
   selectSingleDefaultReferences,
   writeDefaultReference
@@ -217,6 +221,18 @@ export class RestaurantStore {
         withdrawRestaurantProductProposal(db, linkId, endedAt)
       }
     })
+  }
+
+  productMerges(productId: string) {
+    return this.read((db) =>
+      readRestaurantProductMerges(db, canonicalRestaurantProductId(db, productId))
+    )
+  }
+
+  separateMerge(productId: string, mergeId: string): PegolottiStoreProductDetails {
+    return this.changeLinks(productId, (db, product) =>
+      separateRestaurantProductMerge(db, product.product.id, mergeId)
+    )
   }
 
   private changeLinks(

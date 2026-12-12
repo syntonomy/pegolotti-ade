@@ -317,3 +317,46 @@ it('keeps one proposal revision while only the wording of its proof changes', ()
     expect(record('Commande CM102 ligne 4.', 'alternative')).toMatchObject({ revision: 2 })
   })
 })
+
+it('keeps two articles apart when another packaging changes the weight of a single item', () => {
+  withCatalogue((storage, db) => {
+    const store = storage.restaurantStore
+    const small = store.createProduct({ name: 'Pain burger 55 g', unit: 'piece' })
+    const large = store.createProduct({ name: 'Pain burger 83 g', unit: 'piece' })
+    for (const [supplierId, name] of [
+      ['bullays', 'Pain burger sésame 48 x 55 g'],
+      ['metro', 'Pain burger sésame 30 x 83 g']
+    ] as const) {
+      db.prepare(`UPDATE supplierCatalogueProducts SET document = json_set(document,
+        '$.name', ?, '$.packaging', NULL) WHERE supplierId = ? AND id = 'cherry'`).run(
+        name,
+        supplierId
+      )
+    }
+    store.linkOffer({
+      productId: small.id,
+      supplierId: 'bullays',
+      supplierProductId: 'cherry',
+      kind: 'exact',
+      quantityPerPack: 48
+    })
+    store.linkOffer({
+      productId: large.id,
+      supplierId: 'metro',
+      supplierProductId: 'cherry',
+      kind: 'exact',
+      quantityPerPack: 30
+    })
+    const result = apply(storage, small.id, [
+      {
+        reference: storage.catalogueProducts.product('bullays', 'cherry')!,
+        offer: storage.catalogueProducts.product('metro', 'cherry')!,
+        relationship: 'autre_conditionnement'
+      }
+    ])
+    expect(result.a_verifier.map(({ reason }) => reason)).toEqual([
+      'Le poids ou le volume unitaire diffère (0.055 kg contre 0.083 kg) : les deux articles restent distincts.'
+    ])
+    expect(store.product(large.id)?.product.id).toBe(large.id)
+  })
+})

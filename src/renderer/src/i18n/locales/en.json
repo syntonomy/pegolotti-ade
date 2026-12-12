@@ -32289,6 +32289,19 @@
       "sentByEmail": "The supplier sends its invoices by email: save them in the invoice inbox.",
       "noSectionFound": "No invoice section was found on the supplier’s site.",
       "linksWithoutPdf": "The supplier’s site shows invoice links, but none of them returned a PDF."
+    },
+    "productMerges": {
+      "title": "Items merged into this sheet",
+      "description": "If two different products were merged, separate them: each gets back its references and purchases, and they will not be merged again.",
+      "failed": "The items could not be separated.",
+      "cancel": "Cancel",
+      "confirm": "Confirm separation",
+      "separate": "Separate",
+      "originReview": "Products Agent review",
+      "originConsolidation": "Same purchases",
+      "originAlias": "Same purchase label",
+      "originIdentity": "Same supplier reference",
+      "originCommercial": "Same commercial product"
     }
   },
   "skills": {

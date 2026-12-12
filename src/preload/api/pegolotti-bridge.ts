@@ -9,6 +9,7 @@ import { PEGOLOTTI_ORCHESTRATED_WORK_CHANNEL } from '../../shared/pegolotti-orch
 import type { PegolottiApi } from './pegolotti-api'
 import { pegolottiCartApi } from './pegolotti-cart-bridge'
 import { pegolottiDiscoveryApi } from './pegolotti-discovery-bridge'
+import { pegolottiRestaurantStoreApi } from './pegolotti-restaurant-store-bridge'
 import { pegolottiAiSharingApi, supplierCredentialsApi } from './pegolotti-ai-sharing-bridge'
 import { pegolottiInvoiceInboxApi } from './pegolotti-invoice-inbox-bridge'
 import { pegolottiRestaurantMenuApi } from './pegolotti-restaurant-menu-bridge'
@@ -35,32 +36,7 @@ export const pegolottiApi: PegolottiApi = {
     recordInventory: (profileId, input) =>
       ipcRenderer.invoke('pegolotti:commercialModules:recordInventory', profileId, input)
   },
-  restaurantStore: {
-    purchaseStatistics: (period, scope) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:purchaseStatistics', period, scope),
-    listProducts: (query) => ipcRenderer.invoke('pegolotti:restaurantStore:listProducts', query),
-    product: (id) => ipcRenderer.invoke('pegolotti:restaurantStore:product', id),
-    compareOffers: (target) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:compareOffers', target),
-    createProduct: (input) => ipcRenderer.invoke('pegolotti:restaurantStore:createProduct', input),
-    renameProduct: (productId, name) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:renameProduct', productId, name),
-    linkOffer: (input) => ipcRenderer.invoke('pegolotti:restaurantStore:linkOffer', input),
-    setDefaultOffer: (productId, linkId) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:setDefaultOffer', productId, linkId),
-    setAlternativeComment: (productId, linkId, comment) =>
-      ipcRenderer.invoke(
-        'pegolotti:restaurantStore:setAlternativeComment',
-        productId,
-        linkId,
-        comment
-      ),
-    withdrawLink: (productId, linkId) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:withdrawLink', productId, linkId),
-    proposalReview: (profileId, uid) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:proposalReview', profileId, uid),
-    decideProposal: (input) => ipcRenderer.invoke('pegolotti:restaurantStore:decideProposal', input)
-  },
+  restaurantStore: pegolottiRestaurantStoreApi,
   supplierDiscovery: pegolottiDiscoveryApi,
   browserExtension: {
     status: () => ipcRenderer.invoke('pegolotti:browserExtension:status'),

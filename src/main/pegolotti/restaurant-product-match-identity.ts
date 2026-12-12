@@ -71,3 +71,23 @@ export function contradictoryStoreMatchIdentity(
   }
   return null
 }
+
+const measureLabel = ({ amount, unit }: { amount: number; unit: string }) =>
+  `${Number(amount.toFixed(3))} ${unit}`
+
+/** Two articles whose single item weighs or holds a different amount are never the same article. */
+export function differentStoreUnitMeasure(
+  reference: PegolottiCatalogueProduct,
+  offer: PegolottiCatalogueProduct
+): string | null {
+  const first = readCataloguePack(reference).measurement
+  const second = readCataloguePack(offer).measurement
+  if (
+    !first ||
+    !second ||
+    (first.unit === second.unit && Math.abs(first.amount - second.amount) <= 0.000001)
+  ) {
+    return null
+  }
+  return `Le poids ou le volume unitaire diffère (${measureLabel(first)} contre ${measureLabel(second)}) : les deux articles restent distincts.`
+}

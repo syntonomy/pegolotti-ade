@@ -17,7 +17,11 @@ import { mergeRestaurantStoreProductGroup } from './restaurant-store-consolidati
 import { linkRestaurantStoreOffer } from './restaurant-store-links-write'
 import { readProduct } from './restaurant-store-records'
 import { acceptRestaurantProductProposal } from './restaurant-product-proposals'
-import { contradictoryStoreMatchIdentity } from './restaurant-product-match-identity'
+import {
+  contradictoryStoreMatchIdentity,
+  differentStoreUnitMeasure
+} from './restaurant-product-match-identity'
+import { areSeparatedRestaurantProducts } from './restaurant-product-merges'
 import { reservedRestaurantProductConversion } from './restaurant-product-conversion-reservations'
 import {
   readPurchasedStoreMatchReference,
@@ -197,10 +201,22 @@ export function applyReviewedRestaurantMatch(
       ) {
         throw new Error('La fusion doit conserver les limites des fournisseurs autorisés.')
       }
+      if (areSeparatedRestaurantProducts(db, canonicalProductId, String(other.productId))) {
+        throw new ReviewedRestaurantMatchPending(
+          'Le restaurateur a séparé ces deux articles ; ils restent distincts.'
+        )
+      }
+      const measure = differentStoreUnitMeasure(reference, offer)
+      if (measure) {
+        throw new ReviewedRestaurantMatchPending(measure)
+      }
     }
     if (
       other &&
-      !mergeRestaurantStoreProductGroup(db, details.product.id, [String(other.productId)], true)
+      !mergeRestaurantStoreProductGroup(db, details.product.id, [String(other.productId)], true, {
+        origin: 'review',
+        reason: String(candidate.evidence)
+      })
     ) {
       throw new ReviewedRestaurantMatchPending(
         'La fusion conserve des stocks, préférences ou préparations distincts ; examine ces données avant de les réunir.'

@@ -48,3 +48,14 @@ it('keeps contradictory brands and unsupported abbreviations separate despite in
     )
   ).toBeNull()
 })
+
+it('does not call a slim can identical to the standard can of the same volume', () => {
+  const standard = { ...reference, brand: 'Coca-Cola', name: 'Coca Cola Cherry bte 33cl x24' }
+  expect(
+    contradictoryStoreMatchIdentity(
+      standard,
+      { ...standard, id: 'slim', name: 'Coca Cola Cherry slim UE 33cl x24' },
+      'identique'
+    )
+  ).toBe('Les formats publiés diffèrent : examine le rapprochement comme autre conditionnement.')
+})

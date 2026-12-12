@@ -209,6 +209,14 @@ export function registerPegolottiRestaurantStoreIpc(
     (event, productId: unknown, linkId: unknown) =>
       fromMainWindow(event).restaurantStore.withdrawLink(id.parse(productId), id.parse(linkId))
   )
+  ipcMain.handle('pegolotti:restaurantStore:productMerges', (event, productId: unknown) =>
+    fromMainWindow(event).restaurantStore.productMerges(id.parse(productId))
+  )
+  ipcMain.handle(
+    'pegolotti:restaurantStore:separateMerge',
+    (event, productId: unknown, mergeId: unknown) =>
+      fromMainWindow(event).restaurantStore.separateMerge(id.parse(productId), id.parse(mergeId))
+  )
   ipcMain.handle(
     'pegolotti:restaurantStore:proposalReview',
     (event, rawProfile: unknown, rawUid: unknown) =>

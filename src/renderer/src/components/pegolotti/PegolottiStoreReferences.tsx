@@ -19,6 +19,7 @@ import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
 import { PegolottiStoreOfferComparison } from './PegolottiStoreOfferComparison'
 import type { PurchaseHistoryApi } from './PegolottiStorePurchaseHistory'
 import { formatStoreQuantity } from './PegolottiStoreSelect'
+import { PegolottiStoreProductMerges } from './PegolottiStoreProductMerges'
 import { useTranslate } from '@/i18n/use-translate'
 
 const smallPackAmount = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 })
@@ -320,6 +321,13 @@ export function PegolottiStoreReferences({
           </ul>
         </div>
       )}
+      <PegolottiStoreProductMerges
+        api={api.restaurantStore}
+        profileId={profileId}
+        productId={details.product.id}
+        refreshKey={details}
+        onSeparated={(updated) => onUpdated(updated, 'withdraw')}
+      />
     </section>
   )
 }

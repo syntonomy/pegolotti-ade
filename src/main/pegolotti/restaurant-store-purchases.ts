@@ -191,7 +191,8 @@ function projectPurchaseProducts(
               db,
               target.productId,
               others.map(({ productId }) => productId),
-              true
+              true,
+              { origin: 'purchase-identity' }
             ))
         ) {
           productId = target.productId

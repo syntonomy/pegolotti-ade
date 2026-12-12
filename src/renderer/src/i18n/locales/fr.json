@@ -27121,6 +27121,19 @@
       "sentByEmail": "Le fournisseur envoie ses factures par e-mail : enregistrez-les dans le dossier des factures reçues.",
       "noSectionFound": "Aucune rubrique de factures n’a été trouvée sur le site du fournisseur.",
       "linksWithoutPdf": "Le site du fournisseur affiche des liens de facture, mais aucun n’a renvoyé de PDF."
+    },
+    "productMerges": {
+      "title": "Articles réunis dans cette fiche",
+      "description": "Si deux produits différents ont été réunis, séparez-les : chacun retrouve ses références et ses achats, et ils ne seront plus réunis.",
+      "failed": "Les articles n’ont pas pu être séparés.",
+      "cancel": "Annuler",
+      "confirm": "Confirmer la séparation",
+      "separate": "Séparer",
+      "originReview": "Revue de l’Agent Produits",
+      "originConsolidation": "Mêmes achats",
+      "originAlias": "Même libellé d’achat",
+      "originIdentity": "Même référence fournisseur",
+      "originCommercial": "Même produit commercial"
     }
   },
   "skills": {

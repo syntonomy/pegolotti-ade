@@ -61,7 +61,9 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'linkOffer',
     'setDefaultOffer',
     'setAlternativeComment',
-    'withdrawLink'
+    'withdrawLink',
+    'productMerges',
+    'separateMerge'
   ],
   productReview: [
     'historicalSuppliers',

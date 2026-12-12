@@ -55,6 +55,22 @@ export function storeOfferProvenance(value: unknown): PegolottiStoreOfferProvena
   return value === 'purchase' || value === 'catalogue' ? value : 'manual'
 }
 
+export type PegolottiStoreProductMergeOrigin =
+  | 'review'
+  | 'consolidation'
+  | 'purchase-alias'
+  | 'purchase-identity'
+  | 'commercial-identity'
+
+export type PegolottiStoreProductMerge = {
+  id: string
+  sourceId: string
+  sourceName: string
+  mergedAt: string
+  origin: PegolottiStoreProductMergeOrigin
+  reason: string | null
+}
+
 export type PegolottiStoreProductDetails = {
   product: PegolottiStoreProduct
   defaultOfferLinkId?: string
@@ -144,6 +160,8 @@ export type PegolottiRestaurantStoreApi = {
     usageComment: string
   ): Promise<PegolottiStoreProductDetails>
   withdrawLink(productId: string, linkId: string): Promise<PegolottiStoreProductDetails>
+  productMerges?(productId: string): Promise<PegolottiStoreProductMerge[]>
+  separateMerge?(productId: string, mergeId: string): Promise<PegolottiStoreProductDetails>
   proposalReview?(profileId: string, uid: string): Promise<PegolottiStoreProposalReview | null>
   decideProposal?(input: PegolottiStoreProposalDecision): Promise<void>
 }
