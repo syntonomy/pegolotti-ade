@@ -10,6 +10,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { PEGOLOTTI_OPEN_ASSISTANT_VIEW_TOOL } from '../../shared/pegolotti-assistant-view'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import { pegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
+import { PEGOLOTTI_APP_INTEGRITY_RULE } from '../../shared/pegolotti-agent-app-integrity'
 import {
   PEGOLOTTI_NATIVE_ORCHESTRATION_GUIDANCE,
   PEGOLOTTI_NATIVE_GUIDE_READER_GUIDANCE
@@ -165,7 +166,8 @@ export function botRulesSections(
     : [...BOT_TOOLS]
   if (agent === 'codex' && role && pegolottiAssistantPermissionMode === 'full-access') {
     tools.push(
-      '- Exécute les actions internes Pegolotti et les délégations explicitement demandées sans redemander une autorisation technique. Respecte les limites de la demande, les droits fournisseur et les confirmations métier natives exigées par un outil. Demande une précision si une donnée indispensable manque ; ne crée pas une action supplémentaire ni une permission système.'
+      '- Exécute les actions internes Pegolotti et les délégations explicitement demandées sans redemander une autorisation technique. Respecte les limites de la demande, les droits fournisseur et les confirmations métier natives exigées par un outil. Demande une précision si une donnée indispensable manque ; ne crée pas une action supplémentaire ni une permission système.',
+      `- ${PEGOLOTTI_APP_INTEGRITY_RULE}`
     )
   }
   if (agent === 'codex' && role === 'main-assistant') {

@@ -16,7 +16,10 @@ import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCA_SCRUB_SAFE_PANE_ENV
 } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
+import {
+  ORCA_STRUCTURED_SESSION_ENV,
+  PEGOLOTTI_INSTALLED_APP_AGENT_ENV
+} from '../../../../shared/agent-launch/environment/structured-session-marker'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
@@ -88,7 +91,10 @@ function applyThisAppCli(env: Record<string, string>): Record<string, string> {
   const app = getAppEnvironment()
   const userDataPath = app.getPath('userData')
   const isPackaged = app.isPackaged()
-  const set: Record<string, string> = { ORCA_USER_DATA_PATH: userDataPath }
+  const set: Record<string, string> = {
+    ORCA_USER_DATA_PATH: userDataPath,
+    ...(isPackaged ? { [PEGOLOTTI_INSTALLED_APP_AGENT_ENV]: '1' } : {})
+  }
   for (const key of REMOTE_RUNTIME_SELECTOR_ENV_KEYS) {
     set[key] = ''
   }

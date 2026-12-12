@@ -221,6 +221,15 @@ function assertDistributionPackagingTarget(channel, electronPlatformName, target
   }
 }
 
+// The installed app marks its agents' commands (PEGOLOTTI_INSTALLED_APP_AGENT_ENV); they never rebuild it.
+function assertNotInstalledAppAgent(env = process.env) {
+  if ((env.PEGOLOTTI_INSTALLED_APP_AGENT ?? '') !== '') {
+    throw new Error(
+      'An agent of the installed Pegolotti app cannot package Pegolotti. Report that an app correction is needed instead.'
+    )
+  }
+}
+
 module.exports = {
   DISTRIBUTION_BUILD_PROOF,
   CLI_RUNTIME_RESOURCES,
@@ -232,5 +241,6 @@ module.exports = {
   writeDistributionBuildProof,
   javascriptOutputFiles,
   verifyDistributionBuildProofs,
-  assertDistributionPackagingTarget
+  assertDistributionPackagingTarget,
+  assertNotInstalledAppAgent
 }

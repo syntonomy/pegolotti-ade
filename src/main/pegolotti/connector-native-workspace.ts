@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { PEGOLOTTI_CONNECTOR_COORDINATOR_AGENTS_MD } from '../../shared/pegolotti-agent-app-integrity'
 import { getFolderWorkspaceWorktreeHostId } from '../../shared/folder-workspaces/folder-workspace-worktree'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -45,6 +46,15 @@ export async function preparePegolottiConnectorNativeWorkspace(
   }
   if (!(await lstat(marker)).isFile() || (await readFile(marker, 'utf8')) !== owner) {
     throw new Error('Le dossier de préparation appartient à un autre profil.')
+  }
+  const instructions = join(path, 'AGENTS.md')
+  const current = await lstat(instructions).catch(() => null)
+  if (
+    !current ||
+    (current.isFile() &&
+      (await readFile(instructions, 'utf8')) !== PEGOLOTTI_CONNECTOR_COORDINATOR_AGENTS_MD)
+  ) {
+    await writeFile(instructions, PEGOLOTTI_CONNECTOR_COORDINATOR_AGENTS_MD, { mode: 0o600 })
   }
   assertCurrent()
   const folders = runtime.listFolderWorkspaces()

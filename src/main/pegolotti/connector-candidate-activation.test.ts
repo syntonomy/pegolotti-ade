@@ -472,7 +472,7 @@ it('activates a replacement from the native task and keeps the last working conn
     await expect(
       requestPegolottiConnectorRepair(runtime, coordinator, fixIncident, () => true, active)
     ).resolves.toMatchObject({ task: { taskId: fixTask, status: 'completed' } })
-    const brokeAgain = { ...fixIncident, lastAt: new Date(Date.now() + 60_000).toISOString() }
+    const brokeAgain = { ...fixIncident, lastAt: '2999-01-01T00:00:00.000Z' }
     const episode = await requestPegolottiConnectorRepair(
       runtime,
       coordinator,

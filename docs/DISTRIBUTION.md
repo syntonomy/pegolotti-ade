@@ -109,6 +109,8 @@ Codex 0.173 conserve les déclarations des outils dynamiques d’un fil repris o
 
 Sur macOS, les commandes directes `build:mac`, `build:mac:release` et `build:unpack` placent leurs paquets dans `.build/pegolotti-macos-direct.noindex/` par défaut, afin que Spotlight ne découvre pas les applications temporaires. Fournir ce chemin avec `--dir` aux outils de vérification et de publication. Windows et Linux conservent leur sortie directe `dist/` ; les dossiers des Stores restent distincts.
 
+L’application installée marque les commandes de ses propres agents avec `PEGOLOTTI_INSTALLED_APP_AGENT=1`. L’empaquetage refuse alors de produire Pegolotti : un agent de l’application ne la recompile ni ne la réinstalle, il signale « correction de l’app nécessaire ». Compiler depuis un terminal ou un outil de développement extérieur à l’application installée.
+
 Pour une application locale ARM64 sans lancer de signature, même ad hoc, ni de notarisation :
 
 ```sh
