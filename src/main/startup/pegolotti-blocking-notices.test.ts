@@ -39,4 +39,17 @@ describe('createPegolottiBlockingNotices', () => {
       { succeeded: ['agent'], startedAt: expect.any(String), codes: ['agent-sharing-required'] }
     ])
   })
+
+  it('after a restart, lets only the owner of a stop close it, within its own profile', () => {
+    const events: unknown[] = []
+    const publish = createPegolottiBlockingNotices(() => (event) => events.push(event))
+    const notify = vi.fn()
+    publish(notify, 'p1:connector:a', null)
+    publish(notify, 'p1:products', { kind: 'ai-usage-limit', resetsAt: null })
+    publish(notify, 'p2:products', null)
+    expect(events).toEqual([
+      { code: 'agent-usage-limit', operation: 'agent' },
+      { succeeded: ['agent'], startedAt: expect.any(String), codes: ['agent-usage-limit'] }
+    ])
+  })
 })

@@ -122,15 +122,23 @@ const BLOCKING_LOG_CODES: Partial<Record<PegolottiBlocking['kind'], PegolottiLog
   'app-correction': 'agent-app-correction'
 }
 
+// Only the products review raises the quota stop, so its first clear closes one an earlier run left open.
+// Connector stops are shared by every connector and stay open until one of them clears its own.
+const STARTUP_SWEEPS: Partial<Record<string, readonly PegolottiLogCode[]>> = {
+  products: ['agent-usage-limit']
+}
+
 /** One owner notice and journal entry per new blocking state of a subject; a cleared subject can alert again. */
 export function createPegolottiBlockingNotices(
   journal: (subject: string) => PegolottiLogReporter | undefined = () => undefined
 ) {
   const shown = new Map<string, { key: string; code?: PegolottiLogCode }>()
   const settled = new Set<string>()
-  // Startup cannot know what an earlier run left open, so a subject's first clear closes every unheld stop.
   const close = (subject: string, codes: readonly (PegolottiLogCode | undefined)[]) => {
-    const held = new Set([...shown.values()].map(({ code }) => code))
+    const profile = subject.slice(0, subject.indexOf(':') + 1)
+    const held = new Set(
+      [...shown].flatMap(([other, { code }]) => (other.startsWith(profile) ? [code] : []))
+    )
     const closing = codes.filter((code): code is PegolottiLogCode => !!code && !held.has(code))
     if (closing.length) {
       journal(subject)?.({
@@ -152,7 +160,7 @@ export function createPegolottiBlockingNotices(
     if (!blocking) {
       shown.delete(subject)
       if (previous || firstRead) {
-        close(subject, firstRead ? Object.values(BLOCKING_LOG_CODES) : [previous?.code])
+        close(subject, firstRead ? (STARTUP_SWEEPS[subject.split(':')[1]] ?? []) : [previous?.code])
       }
       return
     }

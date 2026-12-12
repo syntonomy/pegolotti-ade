@@ -57,7 +57,7 @@ export function PegolottiLogEntry({
   const completedAt = attempt?.completedAt
   const timeToStart = startedAt ? elapsed(log.firstAt, startedAt) : null
   const runTime = startedAt && completedAt ? elapsed(startedAt, completedAt) : null
-  const resolved = log.resolvedAt
+  const resolved = log.category === 'activity' ? null : log.resolvedAt
   const outage = resolved ? elapsed(log.firstAt, resolved) : null
   const review = log.connectorReview
   return (

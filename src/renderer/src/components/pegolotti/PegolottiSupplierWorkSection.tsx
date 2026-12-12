@@ -83,7 +83,7 @@ export function PegolottiSupplierWorkSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const invoiceNote = usePegolottiInvoiceSourceNote(supplier)
-  const { profileId, detail } = useSupplierWorkDetail(supplierId)
+  const { profileId, detail, loaded } = useSupplierWorkDetail(supplierId)
   const loadInvoiceAnalysis = window.api?.pegolotti?.supplierInvoiceAnalysisProgress
   const invoiceAnalysis = usePegolottiInvoiceAnalysisProgress(
     supplierId,
@@ -388,7 +388,12 @@ export function PegolottiSupplierWorkSection({
                 'pegolotti.supplierWork.noAutomation',
                 'No automatic collection: imports only run when you start them.'
               )
-            : t('pegolotti.supplierWork.loading', 'Reading imports…')}
+            : loaded
+              ? t(
+                  'pegolotti.supplierWork.readFailed',
+                  'Imports could not be read. Reopen this tab to try again.'
+                )
+              : t('pegolotti.supplierWork.loading', 'Reading imports…')}
         </p>
       )}
     </section>

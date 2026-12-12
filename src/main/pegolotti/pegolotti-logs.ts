@@ -243,13 +243,15 @@ export class PegolottiLogStore {
         db
           .prepare(`
       INSERT INTO pegolottiLogs
-        (id, code, operation, supplierId, category, build, firstAt, lastAt, occurrences, runId, httpStatus, retryAt, metroInvoiceShape, lastInvoiceId, connectorReview)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, code, operation, supplierId, category, build, firstAt, lastAt, occurrences, runId, httpStatus, retryAt, metroInvoiceShape, lastInvoiceId, connectorReview, resolvedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(build, supplierId, operation, code, httpStatus) DO UPDATE SET
-        firstAt = CASE WHEN pegolottiLogs.resolvedAt IS NULL THEN pegolottiLogs.firstAt ELSE excluded.firstAt END,
-        occurrences = excluded.occurrences +
-          CASE WHEN pegolottiLogs.resolvedAt IS NULL THEN pegolottiLogs.occurrences ELSE 0 END,
-        lastAt = excluded.lastAt, resolvedAt = NULL, runId = excluded.runId, retryAt = excluded.retryAt,
+        firstAt = CASE WHEN pegolottiLogs.resolvedAt IS NULL OR excluded.category = 'activity'
+          THEN pegolottiLogs.firstAt ELSE excluded.firstAt END,
+        occurrences = excluded.occurrences + CASE
+          WHEN pegolottiLogs.resolvedAt IS NULL OR excluded.category = 'activity'
+          THEN pegolottiLogs.occurrences ELSE 0 END,
+        lastAt = excluded.lastAt, resolvedAt = excluded.resolvedAt, runId = excluded.runId, retryAt = excluded.retryAt,
         metroInvoiceShape = excluded.metroInvoiceShape, lastInvoiceId = excluded.lastInvoiceId,
         connectorReview = excluded.connectorReview
       RETURNING *
@@ -269,7 +271,9 @@ export class PegolottiLogStore {
             retryAt,
             metroInvoiceShape ? JSON.stringify(metroInvoiceShape) : null,
             lastInvoiceId,
-            connectorReview ? JSON.stringify(connectorReview) : null
+            connectorReview ? JSON.stringify(connectorReview) : null,
+            // An activity is a trace that keeps counting, never an open episode.
+            PEGOLOTTI_LOG_CATEGORIES[event.code] === 'activity' ? now : null
           )!
       )
     )

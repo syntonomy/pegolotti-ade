@@ -58,7 +58,7 @@ const HISTORY_SQL = `
   SELECT * FROM history
   WHERE (?3 IS NULL OR state = ?3)
     AND (?4 IS NULL OR julianday(recorded_at) >= julianday(?4))
-    AND (?5 = '' OR instr(fold_catalogue_text(COALESCE(title, task_id)), ?5) > 0)
+    AND (?5 = '' OR instr(fold_catalogue_text(mission_history_title(COALESCE(title, task_id))), ?5) > 0)
   ORDER BY seq DESC
   LIMIT ?6`
 
@@ -85,6 +85,9 @@ export function readMissionDispatchPage(
     return { rows: [], next: null }
   }
   db.db.function('fold_catalogue_text', foldCatalogueText)
+  db.db.function('mission_history_title', (title) =>
+    typeof title === 'string' ? missionHistoryTitle(title) : title
+  )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these columns and states are projected by HISTORY_SQL.
   const matches = db.db
     .prepare(HISTORY_SQL)

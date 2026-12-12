@@ -92,6 +92,8 @@ export type PegolottiSupplier = {
   catalogueObservedAt?: string
   nextRunAt: string | null
   monitoring: boolean
+  /** The connector can run a scheduled collection; absent when imports are manual only. */
+  automaticCollection?: true
   status: 'idle' | 'running' | 'done' | 'partial' | 'failed'
   error: string | null
   connectionStatus?: PegolottiConnectionStatus

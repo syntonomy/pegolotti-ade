@@ -25193,7 +25193,9 @@
       "checkoutCapability": "Récapitulatif de commande",
       "checkoutSummary": "Ouvre le récapitulatif du portail ; vous validez la commande vous-même",
       "orderMinimumsCapability": "Minimums de commande",
-      "orderMinimumsRead": "Conditions lues sur le portail : {{count}}",
+      "orderMinimumsRead_one": "{{count}} condition lue sur le portail",
+      "orderMinimumsRead_many": "{{count}} conditions lues sur le portail",
+      "orderMinimumsRead_other": "{{count}} conditions lues sur le portail",
       "orderMinimumsNone": "Aucun lu sur le portail",
       "previewAwaitingConnection": "Vérification après connexion",
       "previewChecking": "Vérification en cours",
@@ -27273,6 +27275,7 @@
       "orderPortal": "Historique du portail",
       "orderInvoice": "Depuis les factures",
       "noAutomation": "Aucun relevé automatique : les imports ne se lancent que lorsque vous les démarrez.",
+      "readFailed": "Les imports n’ont pas pu être lus. Rouvrez cet onglet pour réessayer.",
       "loading": "Lecture des imports…"
     },
     "panels": {

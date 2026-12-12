@@ -1,6 +1,10 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readMissionDispatchPage } from './mission-history'
+
+vi.mock('../i18n/main-i18n', () => ({
+  translateMain: (_key: string, fallback: string) => fallback
+}))
 
 it('paginates recorded role work and excludes unrelated dispatches', () => {
   const db = new OrchestrationDb(':memory:')
@@ -98,6 +102,30 @@ it('paginates recorded role work and excludes unrelated dispatches', () => {
     }
     const ownedRun = readMissionDispatchPage(db, [], query, Date.now(), [coordinator])
     expect(ownedRun.rows.map(({ id }) => id)).toEqual(['unrelated'])
+  } finally {
+    db.close()
+  }
+})
+
+it('searches the title the owner sees, not the stored maintenance label', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    db.db
+      .prepare("INSERT INTO tasks (id, task_title, spec) VALUES ('incident', ?, '{}')")
+      .run('Incident metro · catalogue')
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, task_id, creator_orca_session_id, status, created_at)
+        VALUES ('diagnosis', 'incident', 'assistant-principal', 'completed', '2026-11-20 08:00:00')`
+      )
+      .run()
+    const search = (text: string) =>
+      readMissionDispatchPage(db, ['assistant-principal'], {
+        profileId: 'test-profile',
+        search: text
+      }).rows.map(({ id }) => id)
+    expect(search('diagnose a fault')).toEqual(['diagnosis'])
+    expect(search('metro')).toEqual([])
   } finally {
     db.close()
   }

@@ -30316,7 +30316,8 @@
       "checkoutCapability": "Order summary",
       "checkoutSummary": "Opens the portal summary; you place the order yourself",
       "orderMinimumsCapability": "Order minimums",
-      "orderMinimumsRead": "{{count}} conditions read on the portal",
+      "orderMinimumsRead_one": "{{count}} condition read on the portal",
+      "orderMinimumsRead_other": "{{count}} conditions read on the portal",
       "orderMinimumsNone": "None read on the portal",
       "previewAwaitingConnection": "Checked after sign-in",
       "previewChecking": "Checking",
@@ -32441,6 +32442,7 @@
       "orderPortal": "Portal history",
       "orderInvoice": "From invoices",
       "noAutomation": "No automatic collection: imports only run when you start them.",
+      "readFailed": "Imports could not be read. Reopen this tab to try again.",
       "loading": "Reading imports…"
     },
     "panels": {

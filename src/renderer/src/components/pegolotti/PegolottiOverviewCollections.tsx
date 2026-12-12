@@ -85,7 +85,7 @@ export function PegolottiOverviewCollections({
                 </p>
               </div>
               {status && <Badge variant="secondary">{status}</Badge>}
-              {!planned && (
+              {!planned && supplier.automaticCollection && (
                 <Badge variant="outline">
                   {t('pegolotti.overview.collectionToSchedule', 'To schedule')}
                 </Badge>
