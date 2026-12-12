@@ -57,11 +57,11 @@ it('carries a new supplier creation through an empty cart, a spent AI quota and 
       parseConnectorCandidateManifest(JSON.stringify(emptyCartCandidate), request!)
     ).not.toHaveProperty('checkout')
 
-    const worker = {
-      state: 'settled' as ConnectorRecoveryWorker['state'],
-      waitReason: undefined as 'coordinator' | undefined,
-      quotaResetsAt: minutes(120) as number | null
-    }
+    const worker: {
+      state: ConnectorRecoveryWorker['state']
+      waitReason?: 'coordinator'
+      quotaResetsAt: number | null
+    } = { state: 'settled', quotaResetsAt: minutes(120) }
     const workerOwner = { dispatchId: started.dispatch.id, sessionId: 'worker', fence: 3 }
     const at = (minute: number) =>
       recoverConnectorWorkflowTask({
