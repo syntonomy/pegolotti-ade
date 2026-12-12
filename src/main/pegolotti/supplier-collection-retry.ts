@@ -31,10 +31,10 @@ const recentCollection = 6 * 60 * 60_000
 
 /** Restarts skip a full collection that already succeeded within the last hours. */
 export function recentSupplierCollection(
-  runs: readonly Pick<PegolottiSupplierRun, 'status' | 'finishedAt'>[],
+  runs: readonly Pick<PegolottiSupplierRun, 'status' | 'finishedAt' | 'documentsOnly'>[],
   now = Date.now()
 ): boolean {
-  const [latest] = runs
+  const latest = runs.find(({ documentsOnly }) => !documentsOnly)
   const finishedAt = Date.parse(latest?.finishedAt ?? '')
   return (
     latest?.status === 'done' && Number.isFinite(finishedAt) && finishedAt > now - recentCollection

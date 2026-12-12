@@ -192,8 +192,7 @@ function historicalRun(
     createdAt: startedAt,
     startedAt,
     dispatchedAt: null,
-    // Automation history has no restart trigger; a restart is automatic, never the owner's.
-    trigger: source.trigger === 'startup' ? 'scheduled' : source.trigger,
+    trigger: source.trigger,
     sessionKind: 'terminal',
     workspaceId: null,
     chatSessionId: null,

@@ -8,7 +8,8 @@ import { usePegolottiLogPage } from './use-pegolotti-log-page'
 
 export type PegolottiAgentRequests = { bot: Bot; count: number }
 
-const OPEN_LOGS: PegolottiLogFilters = { resolution: 'open' }
+// A problem that has not recurred for a month no longer waits on the owner.
+const OPEN_LOGS: PegolottiLogFilters = { resolution: 'open', periodDays: 30 }
 
 function isPegolottiAgent(bot: Bot): boolean {
   return Boolean(bot.pegolottiManagedRole || bot.templateId?.startsWith('pegolotti-'))

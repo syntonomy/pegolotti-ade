@@ -20,8 +20,13 @@ export type PegolottiLogCategory = 'action' | 'warning' | 'incident'
 /** A supplier operation that started at `startedAt` and finished without failing. */
 export type PegolottiLogSuccess = {
   succeeded: readonly PegolottiLogOperation[]
-  supplierId: PegolottiSupplierId
+  /** Absent for app-wide operations such as startup. */
+  supplierId?: PegolottiSupplierId
   startedAt: string
+  /** The invoice read or reviewed; only it closes an unreadable-invoice request. */
+  invoiceId?: string
+  /** The supplier was archived: none of its open episodes can still be acted on. */
+  retired?: true
 }
 
 export function isPegolottiLogSuccess<T extends object>(

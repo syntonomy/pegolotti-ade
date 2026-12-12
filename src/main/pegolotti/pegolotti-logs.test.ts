@@ -221,3 +221,46 @@ it('closes an episode once the operation succeeds and shows a repeated problem o
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('closes sign-in requests on reconnection, an unreadable invoice on its own proof, and all on archive', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-log-closures-'))
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const journal = new PegolottiLogStore(root, '42.0.0')
+    const open = (supplierId: 'metro' | 'promocash') =>
+      journal.list({ resolution: 'open', supplierId }).items.map(({ code }) => code)
+    vi.setSystemTime(new Date('2026-12-10T10:00:00.000Z'))
+    journal.report({ code: 'login-required', operation: 'collection', supplierId: 'metro' })
+    journal.report({
+      code: 'invoice-unreadable',
+      operation: 'invoice-analysis',
+      supplierId: 'metro',
+      invoiceId: 'invoice-1'
+    })
+    journal.report({ code: 'operation-failed', operation: 'catalogue', supplierId: 'promocash' })
+    vi.setSystemTime(new Date('2026-12-10T11:00:00.000Z'))
+    const startedAt = '2026-12-10T10:30:00.000Z'
+
+    journal.report({ succeeded: ['connection'], supplierId: 'metro', startedAt })
+    journal.report({
+      succeeded: ['invoice-analysis'],
+      supplierId: 'metro',
+      startedAt,
+      invoiceId: 'invoice-2'
+    })
+    expect(open('metro')).toEqual(['invoice-unreadable'])
+
+    journal.report({
+      succeeded: ['invoice-analysis'],
+      supplierId: 'metro',
+      startedAt,
+      invoiceId: 'invoice-1'
+    })
+    journal.report({ succeeded: [], supplierId: 'promocash', startedAt, retired: true })
+    expect(open('metro')).toEqual([])
+    expect(open('promocash')).toEqual([])
+  } finally {
+    vi.useRealTimers()
+    await rm(root, { recursive: true, force: true })
+  }
+})

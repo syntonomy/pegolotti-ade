@@ -193,7 +193,7 @@ export function followSupplierConnectorDeployments(
             const recent =
               status === 'registered' &&
               recentSupplierCollection(
-                await service.readSupplierRunHistory(entry.id, 1).catch(() => [])
+                await service.readSupplierRunHistory(entry.id, 20).catch(() => [])
               )
             await service.restoreSupplierConnection(entry.id, { refresh: refresh && !recent })
           })().catch(() => {

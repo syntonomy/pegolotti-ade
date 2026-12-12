@@ -218,19 +218,29 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     afterReplacement: async (id, archived, replacement) => {
       connections.resetAdapter(id)
       await commerce.onConnectorReplaced(id, { ...replacement, archived })
-      if (!archived) {
+      if (archived) {
+        report?.({
+          succeeded: [],
+          supplierId: id,
+          startedAt: new Date().toISOString(),
+          retired: true
+        })
+      } else {
         invoiceWorkflow.analysis.enqueue(id)
       }
     },
     afterReactivation: (adapter) => invoiceWorkflow.analysis.enqueue(adapter.id),
     reschedule: () => monitor.reschedule()
   })
+  const startedAt = new Date().toISOString()
   const ready = storage.ready.then(async ({ historicalSuppliers, nativeSchedulers }) => {
     await collections.metroInvoiceBackfill.ready
     suppliers.push(...historicalSuppliers)
     for (const id of nativeSchedulers) {
       migratedSchedules.add(id)
     }
+    // Opened stores end earlier startup failures; a failure later in this start reopens its own.
+    report?.({ succeeded: ['startup'], startedAt })
   })
   return {
     connections,

@@ -40,4 +40,12 @@ it('lets a restart skip a full collection only after a recent success', () => {
   expect(recentSupplierCollection(finished('done', '2026-12-12T05:00:00.000Z'), noon)).toBe(false)
   expect(recentSupplierCollection(finished('failed', '2026-12-12T11:00:00.000Z'), noon)).toBe(false)
   expect(recentSupplierCollection([], noon)).toBe(false)
+  const documents = {
+    status: 'done',
+    finishedAt: '2026-12-12T11:00:00.000Z',
+    documentsOnly: true
+  } as const
+  expect(
+    recentSupplierCollection([documents, ...finished('done', '2026-12-10T07:00:00.000Z')], noon)
+  ).toBe(false)
 })

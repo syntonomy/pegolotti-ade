@@ -112,8 +112,7 @@ export type PegolottiSupplierDirectoryEntry = {
 export type PegolottiSupplierRun = {
   id: string
   supplierId: PegolottiSupplierId
-  /** `startup` covers sessions Pegolotti restores by itself; `manual` stays an explicit request. */
-  trigger: 'manual' | 'scheduled' | 'startup'
+  trigger: 'manual' | 'scheduled'
   status: 'running' | 'done' | 'partial' | 'failed' | 'needs_login' | 'interrupted'
   startedAt: string
   finishedAt: string | null
@@ -121,6 +120,8 @@ export type PegolottiSupplierRun = {
   priceChanges: number | null
   invoiceCount: number | null
   message: string | null
+  /** An orders or invoice read alone, not a full collection. */
+  documentsOnly?: true
 }
 
 export type PegolottiSupplierAutomation = {

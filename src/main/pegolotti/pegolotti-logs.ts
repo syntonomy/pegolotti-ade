@@ -4,7 +4,6 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   PEGOLOTTI_LOG_CATEGORIES,
-  PEGOLOTTI_LOG_OPERATIONS,
   PEGOLOTTI_LOG_PAGE_SIZE,
   isPegolottiLogSuccess,
   type PegolottiLogSuccess,
@@ -27,6 +26,7 @@ import { readMaintenanceMetrics, type FinishedMaintenanceAttempt } from './maint
 import { validateMetroInvoiceShape } from './metro-invoice-shape'
 import { readPegolottiLog as readLog } from './pegolotti-log-row'
 import { initializePegolottiLogSchema, OPEN_PEGOLOTTI_LOG_EPISODES } from './pegolotti-log-schema'
+import { resolvePegolottiLogEpisodes } from './pegolotti-log-resolution'
 
 export type PegolottiLogEvent = Pick<PegolottiLog, 'code' | 'operation'> & {
   supplierId?: PegolottiSupplierId
@@ -215,24 +215,8 @@ export class PegolottiLogStore {
     })
   }
 
-  /** Closes the episodes a later success of the same operation proves over; owner requests stay. */
-  private resolve({ succeeded, supplierId, startedAt }: PegolottiLogSuccess): PegolottiLog[] {
-    const operations = succeeded.filter((operation) => PEGOLOTTI_LOG_OPERATIONS.includes(operation))
-    if (!operations.length || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(startedAt)) {
-      return []
-    }
-    return this.withDatabase((db) =>
-      db
-        .prepare(`
-        UPDATE pegolottiLogs SET resolvedAt = ?
-        WHERE resolvedAt IS NULL AND supplierId = ? AND lastAt < ?
-          AND operation IN (${operations.map(() => '?').join(', ')})
-          AND connectorReview IS NULL AND code <> 'product-unavailable'
-        RETURNING *
-      `)
-        .all(new Date().toISOString(), supplierId, startedAt, ...operations)
-        .map(readLog)
-    )
+  private resolve(success: PegolottiLogSuccess): PegolottiLog[] {
+    return this.withDatabase((db) => resolvePegolottiLogEpisodes(db, success))
   }
 
   private record(event: PegolottiLogEvent): PegolottiLog {

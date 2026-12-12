@@ -77,7 +77,8 @@ export async function collectSupplierRun({
     runId,
     trigger,
     firstOnly,
-    documentRecovery ? documentOperation : undefined
+    documentRecovery ? documentOperation : undefined,
+    Boolean(documentOperation)
   )
   if (revision === null) {
     return

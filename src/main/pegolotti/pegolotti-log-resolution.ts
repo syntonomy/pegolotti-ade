@@ -1,0 +1,43 @@
+import {
+  PEGOLOTTI_LOG_OPERATIONS,
+  type PegolottiLog,
+  type PegolottiLogSuccess
+} from '../../shared/pegolotti-logs'
+import type Database from '../sqlite/sync-database'
+import { readPegolottiLog } from './pegolotti-log-row'
+
+/** Closes the episodes a later success proves over; owner requests stay until their own proof. */
+export function resolvePegolottiLogEpisodes(
+  db: Database,
+  { succeeded, supplierId = '', startedAt, invoiceId, retired }: PegolottiLogSuccess
+): PegolottiLog[] {
+  const operations = succeeded.filter((operation) => PEGOLOTTI_LOG_OPERATIONS.includes(operation))
+  if ((!operations.length && !retired) || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(startedAt)) {
+    return []
+  }
+  // A verified session also ends the sign-in requests a collection or document read raised.
+  const signedIn = operations.includes('connection') ? 1 : 0
+  return db
+    .prepare(`
+      UPDATE pegolottiLogs SET resolvedAt = ?
+      WHERE resolvedAt IS NULL AND supplierId = ? AND lastAt < ? AND (? OR (
+        connectorReview IS NULL AND code <> 'product-unavailable' AND (
+          (operation IN (${operations.map(() => '?').join(', ') || 'NULL'})
+            AND (code <> 'invoice-unreadable' OR lastInvoiceId = ?))
+          OR (? AND code IN ('login-required', 'portal-access-denied')
+            AND operation <> 'invoice-download')
+        )
+      ))
+      RETURNING *
+    `)
+    .all(
+      new Date().toISOString(),
+      supplierId,
+      startedAt,
+      retired ? 1 : 0,
+      ...operations,
+      invoiceId ?? null,
+      signedIn
+    )
+    .map(readPegolottiLog)
+}

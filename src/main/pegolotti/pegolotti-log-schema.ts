@@ -21,6 +21,12 @@ export function initializePegolottiLogSchema(database: Database): void {
   for (const column of ['metroInvoiceShape', 'lastInvoiceId', 'connectorReview', 'resolvedAt']) {
     if (!columns.some(({ name }) => name === column)) {
       database.exec(`ALTER TABLE pegolottiLogs ADD COLUMN ${column} TEXT`)
+      if (column === 'resolvedAt') {
+        // Rows from before episodes were tracked are history unless they recur within the month.
+        database
+          .prepare('UPDATE pegolottiLogs SET resolvedAt = lastAt WHERE lastAt < ?')
+          .run(new Date(Date.now() - 30 * 86_400_000).toISOString())
+      }
     }
   }
   database.exec(`
