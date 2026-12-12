@@ -7,153 +7,45 @@ import type { PegolottiLog } from '../../shared/pegolotti-logs'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import {
-  checkoutConnectorProtocol,
   connectorMarkerPrefix,
   connectorPortalPrefix,
-  connectorProtocols,
-  connectorTaskId,
   nextConnectorRequestTask,
-  previewConnectorProtocol,
   type ConnectorRequestRevisions
 } from './connector-request-selection'
 export { canResumePegolottiConnectorRequest } from './connector-request-selection'
 import { connectorDiscoveryInstructions, startConnectorTask } from './connector-onboarding-worker'
-import { readConnectorCommercialSelection } from './connector-commercial-selection'
-import {
-  connectorRequestInput,
-  parsePegolottiConnectorPortal,
-  validatePegolottiConnectorRequest
-} from './connector-request-input'
+import { validatePegolottiConnectorRequest } from './connector-request-input'
 import {
   connectorDocumentDiagnosisTaskId,
   connectorRepairOperationPrefix,
   connectorRepairPrefix,
   connectorRepairReviewMatches,
   connectorRepairSpecificationDetails,
-  connectorRepairTaskId,
   canRepairConnectorDelivery,
-  readConnectorRepairHeader,
   repairableConnectorIncident
 } from './connector-repair-task'
+import { connectorRepairRecurred, latestConnectorRepairTask } from './connector-repair-episode'
+import {
+  connectorNamePrefix,
+  connectorRevisionPrefix,
+  connectorTaskIdPattern,
+  readPegolottiConnectorTaskRequest
+} from './connector-task-request'
+export {
+  readPegolottiConnectorTask,
+  readPegolottiConnectorTaskRequest
+} from './connector-task-request'
 import {
   queuePegolottiMaintenanceTask,
   type PegolottiIncidentTaskReference,
   type PegolottiMaintenanceCoordinator
 } from './incident-orchestration'
 
-const connectorNamePrefix = 'Fournisseur demandé '
-const connectorRevisionPrefix = 'Révision du connecteur '
-const connectorTaskIdPattern = /^task_[a-f0-9]{12}$/
-
-export function readPegolottiConnectorTask(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
-  taskId: string
-): PegolottiIncidentTaskReference | null {
-  const request = readConnectorTask(runtime, taskId)
-  return request && { runId: request.runId, taskId, status: request.status }
-}
-
 export function pegolottiConnectorManifestPath(taskId: string): string {
   if (!connectorTaskIdPattern.test(taskId)) {
     throw new Error('La tâche de création du connecteur est invalide.')
   }
   return `connectors/${taskId}.json`
-}
-
-export function readPegolottiConnectorTaskRequest(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
-  taskId: string
-) {
-  const request = readConnectorTask(runtime, taskId)
-  if (!request?.title?.startsWith(connectorNamePrefix) || !request.protocol) {
-    return null
-  }
-  const details = connectorRequestInput.safeParse({
-    name: request.title.slice(connectorNamePrefix.length),
-    portal: request.portal
-  })
-  return details.success
-    ? {
-        runId: request.runId,
-        taskId,
-        status: request.status,
-        origin: request.origin,
-        seedOrigin: request.seedOrigin ?? request.origin,
-        portal: request.portal,
-        name: details.data.name,
-        requiresPortalPreview:
-          request.protocol === previewConnectorProtocol ||
-          request.protocol === checkoutConnectorProtocol,
-        ...(request.protocol === checkoutConnectorProtocol && { requiresCheckout: true }),
-        ...(request.repair && { repair: request.repair })
-      }
-    : null
-}
-
-function readConnectorTask(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
-  taskId: string
-) {
-  if (!connectorTaskIdPattern.test(taskId)) {
-    return null
-  }
-  const task = runtime.getOrchestrationDb().getTask(taskId)
-  const [marker, title, revisionLine, operation] = task?.spec.split('\n', 4) ?? []
-  if (!task || !marker?.startsWith(connectorMarkerPrefix)) {
-    return null
-  }
-  const { run_id: runId, status, spec } = task
-  const origin = marker.slice(connectorMarkerPrefix.length)
-  const originUrl = parsePegolottiConnectorPortal(origin)
-  if (originUrl?.origin !== origin) {
-    return null
-  }
-  if (revisionLine?.startsWith(connectorRepairPrefix)) {
-    const repair = readConnectorRepairHeader(revisionLine, operation, origin, runId, taskId, spec)
-    if (!repair) {
-      return null
-    }
-    return {
-      runId,
-      status,
-      origin,
-      portal: originUrl.href,
-      title,
-      protocol: previewConnectorProtocol,
-      repair
-    }
-  }
-  const revision = revisionLine?.startsWith(connectorRevisionPrefix)
-    ? Number(revisionLine.slice(connectorRevisionPrefix.length))
-    : 0
-  if (!Number.isSafeInteger(revision) || revision < 0) {
-    return null
-  }
-  const protocol = connectorProtocols.find(
-    (entry) => connectorTaskId(marker, runId, entry, revision) === taskId
-  )
-  if (
-    !protocol &&
-    connectorTaskId(marker, runId) !== taskId &&
-    connectorTaskId(marker) !== taskId
-  ) {
-    return null
-  }
-  const requestedPortal = operation?.startsWith(connectorPortalPrefix)
-    ? parsePegolottiConnectorPortal(operation.slice(connectorPortalPrefix.length))
-    : null
-  const portal = requestedPortal?.origin === origin ? requestedPortal.href : originUrl.href
-  const commercial = readConnectorCommercialSelection(task.spec, origin)
-  return {
-    runId,
-    status,
-    origin: commercial?.origin ?? origin,
-    portal: commercial?.portal ?? portal,
-    seedOrigin: origin,
-    title,
-    protocol,
-    repair: undefined
-  }
 }
 
 export async function requestPegolottiConnector(
@@ -223,7 +115,7 @@ export function readPegolottiConnectorRepairTask(
         diagnosisDispatchId,
         log.operation
       )
-    : connectorRepairTaskId(coordinator.runId, log.supplierId, log.id, log.connectorReview?.id)
+    : latestConnectorRepairTask(runtime.getOrchestrationDb(), coordinator.runId, log).id
   const request = readPegolottiConnectorTaskRequest(runtime, taskId)
   return request?.repair &&
     (diagnosisDispatchId
@@ -259,8 +151,19 @@ export async function requestPegolottiConnectorRepair(
   }
   const diagnosisDispatchId =
     active.manifest.version === 4 && !log.connectorReview ? active.dispatchId : undefined
+  const db = runtime.getOrchestrationDb()
   const previous = readPegolottiConnectorRepairTask(runtime, coordinator, log, diagnosisDispatchId)
-  if (previous) {
+  const latest = latestConnectorRepairTask(db, coordinator.runId, log)
+  const recurred =
+    !diagnosisDispatchId &&
+    !!previous &&
+    connectorRepairRecurred(
+      db.getTask(previous.taskId),
+      readPegolottiConnectorTaskRequest(runtime, previous.taskId)?.repair,
+      active.dispatchId,
+      log.lastAt
+    )
+  if (previous && !recurred) {
     return startConnectorTask(runtime, coordinator, previous, log.build, isCurrent)
   }
   const { name, origin } = active.manifest
@@ -272,7 +175,12 @@ export async function requestPegolottiConnectorRepair(
         diagnosisDispatchId,
         log.operation
       )
-    : connectorRepairTaskId(coordinator.runId, log.supplierId, log.id, log.connectorReview?.id)
+    : recurred
+      ? latest.next
+      : latest.id
+  if (!id) {
+    return null
+  }
   const task = await queuePegolottiMaintenanceTask(
     runtime,
     coordinator,

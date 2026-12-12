@@ -472,6 +472,24 @@ it('activates a replacement from the native task and keeps the last working conn
     await expect(
       requestPegolottiConnectorRepair(runtime, coordinator, fixIncident, () => true, active)
     ).resolves.toMatchObject({ task: { taskId: fixTask, status: 'completed' } })
+    const brokeAgain = { ...fixIncident, lastAt: new Date(Date.now() + 60_000).toISOString() }
+    const episode = await requestPegolottiConnectorRepair(
+      runtime,
+      coordinator,
+      brokeAgain,
+      () => readPegolottiConnectorRepairTask(runtime, coordinator, brokeAgain)?.taskId === fixTask,
+      active
+    )
+    const nextEpisode = episode && 'task' in episode ? episode.task.taskId : undefined
+    expect(nextEpisode).toMatch(/^task_/)
+    expect(nextEpisode).not.toBe(fixTask)
+    expect(readPegolottiConnectorTaskRequest(runtime, nextEpisode!)?.repair).toMatchObject({
+      incidentId: fixIncident.id,
+      replacesDispatchId: repairedDispatch
+    })
+    expect(readPegolottiConnectorRepairTask(runtime, coordinator, brokeAgain)).toMatchObject({
+      taskId: nextEpisode
+    })
 
     await deliver(staleTask, 'worker-stale-repair', replacement, {
       status: 'rejected',

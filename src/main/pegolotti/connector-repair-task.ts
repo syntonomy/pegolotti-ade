@@ -123,15 +123,19 @@ export function connectorRepairTaskId(
   runId: string,
   supplierId: PegolottiLiveSupplierId,
   incidentId: string,
-  reviewId?: string
+  reviewId?: string,
+  episode = 0
 ): string {
   const key = JSON.stringify([
     runId,
     `${connectorRepairPrefix}${supplierId} ${incidentId}`,
-    ...(reviewId ? [reviewId] : [])
+    ...(reviewId ? [reviewId] : []),
+    ...(episode > 0 ? [`episode ${episode}`] : [])
   ])
   return `task_${createHash('sha256').update(key).digest('hex').slice(0, 12)}`
 }
+
+export const connectorRepairEpisodes = 16
 
 export function connectorDocumentDiagnosisTaskId(
   runId: string,
@@ -260,7 +264,9 @@ export function readConnectorRepairHeader(
       !(reviewId && easyCmdActivationPattern.test(replacesDispatchId))) ||
     (diagnosis
       ? connectorDocumentDiagnosisTaskId(runId, supplierId, replacesDispatchId, operation)
-      : connectorRepairTaskId(runId, supplierId, incidentId, reviewId)) !== taskId
+      : Array.from({ length: connectorRepairEpisodes }, (_, episode) =>
+          connectorRepairTaskId(runId, supplierId, incidentId, reviewId, episode)
+        ).find((id) => id === taskId)) !== taskId
   ) {
     return null
   }
