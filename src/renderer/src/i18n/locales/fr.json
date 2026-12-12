@@ -27026,7 +27026,7 @@
         "worker-authority-unverified": "L’agent actif doit être vérifié avant de pouvoir lui envoyer une reprise automatique.",
         "portal-authority-unverified": "La session du portail doit être vérifiée avant la reprise.",
         "coordinator-answer-pending": "L’agent attend la réponse de son coordinateur pour poursuivre la correction.",
-        "agent-question-unanswered": "L’agent a posé une question restée sans réponse de son coordinateur. Ouvre la conversation pour la suivre, ou annule la demande."
+        "agent-question-unanswered": "L’agent a posé une question restée sans réponse de son coordinateur. Ouvrez la conversation pour la suivre, ou annulez la demande."
       },
       "proposed": "Proposé",
       "blockedBy": "En attente de : {{phases}}",
