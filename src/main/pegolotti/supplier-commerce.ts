@@ -98,11 +98,11 @@ export class SupplierCommerce {
 
   async onConnectorReplaced(
     id: PegolottiLiveSupplierId,
-    { documentRepair = false, archived = false } = {}
+    { documentRepair = false, archived = false, catalogueKept = false } = {}
   ): Promise<void> {
     if (!documentRepair) {
       this.carts.clearSupplierIntents(id)
-      if (!archived) {
+      if (!archived && !catalogueKept) {
         await this.products.invalidate(id)
         await this.promotions?.observations.invalidate(id)
       }

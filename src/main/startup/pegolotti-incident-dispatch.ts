@@ -14,6 +14,10 @@ import {
 } from '../pegolotti/connector-repair-task'
 import { connectorRepairRecurred } from '../pegolotti/connector-repair-episode'
 import {
+  connectorDiagnosisConcluded,
+  connectorSupplierRepairs
+} from '../pegolotti/connector-supplier-repairs'
+import {
   openPegolottiIncidentTask,
   readPegolottiIncidentTask,
   type PegolottiIncidentTaskReference
@@ -165,7 +169,15 @@ async function resumeConnectorDocumentDiagnoses(
     }
     const prior =
       authoring && readPegolottiConnectorRepairTask(runtime, authoring, log, active.dispatchId)
-    if (prior && !['ready', 'pending'].includes(prior.status)) {
+    if (
+      (prior && !['ready', 'pending'].includes(prior.status)) ||
+      (!prior &&
+        authoring &&
+        connectorDiagnosisConcluded(
+          connectorSupplierRepairs(runtime, authoring.runId, log.supplierId),
+          log
+        ))
+    ) {
       continue
     }
     if (

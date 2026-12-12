@@ -102,9 +102,9 @@ export function followSupplierConnectorDeployments(
   }
   const apply: SupplierConnectorRegistration = {
     canReplace: (id) => service.canReplaceSupplier(id),
-    register: async (adapter, replacing, documentRepair) => {
+    register: async (adapter, replacing, replacement) => {
       if (replacing) {
-        await service.replaceSupplier(adapter, { documentRepair })
+        await service.replaceSupplier(adapter, replacement)
       } else if (!(await service.registerSupplier(adapter))) {
         throw new Error('Le connecteur est déjà rattaché au service.')
       }

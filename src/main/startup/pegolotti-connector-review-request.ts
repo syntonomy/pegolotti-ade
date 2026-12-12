@@ -9,12 +9,13 @@ import type { PegolottiConnectorRequestResult } from '../../shared/pegolotti-con
 import type { PegolottiLog } from '../../shared/pegolotti-logs'
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
-import {
-  readPegolottiConnectorTaskRequest,
-  requestPegolottiConnectorRepair
-} from '../pegolotti/connector-onboarding'
+import { requestPegolottiConnectorRepair } from '../pegolotti/connector-onboarding'
 import { startConnectorTask } from '../pegolotti/connector-onboarding-worker'
 import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
+import {
+  connectorSupplierRepairs,
+  openConnectorSupplierRepair
+} from '../pegolotti/connector-supplier-repairs'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isGeneratedId } from '../runtime/orchestration/db/generated-id'
 import { mainProcessState as state } from './main-process-state'
@@ -192,29 +193,20 @@ async function reviewConnector(
     if (nativeOrigin) {
       await assertNativeReviewSource(runtime, input, nativeOrigin, context.isCurrent)
     }
-    const repairs = runtime
-      .getOrchestrationDb()
-      .listTasks({ runId: context.coordinator.runId })
-      .flatMap((task) => {
-        const repair = readPegolottiConnectorTaskRequest(runtime, task.id)?.repair
-        return repair?.supplierId === input.supplierId &&
-          repair.replacesDispatchId === active.dispatchId
-          ? [{ task, repair }]
-          : []
-      })
-    for (const { task } of repairs) {
-      if (
-        ['pending', 'ready', 'dispatched'].includes(task.status) &&
-        !isPegolottiConnectorRequestCancelled(task)
-      ) {
-        return startConnectorTask(
-          runtime,
-          context.coordinator,
-          { runId: task.run_id, taskId: task.id, status: task.status },
-          app.getVersion(),
-          context.isCurrent
-        )
-      }
+    const repairs = connectorSupplierRepairs(
+      runtime,
+      context.coordinator.runId,
+      input.supplierId
+    ).filter(({ repair }) => repair.replacesDispatchId === active.dispatchId)
+    const open = openConnectorSupplierRepair(repairs, active.dispatchId)
+    if (open) {
+      return startConnectorTask(
+        runtime,
+        context.coordinator,
+        open,
+        app.getVersion(),
+        context.isCurrent
+      )
     }
     if (nativeOrigin) {
       for (const { task, repair } of repairs) {

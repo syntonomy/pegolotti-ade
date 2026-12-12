@@ -17,6 +17,7 @@ import {
   type SupplierAdapter
 } from './supplier-adapter'
 import type { SupplierPortalSession } from './supplier-portal-session'
+import type { SupplierConnectorReplacement } from './supplier-adapter-lifecycle'
 import type { SupplierStoredCredential } from './supplier-credential-vault'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
@@ -36,7 +37,11 @@ export { createSupplierConnector } from './supplier-connector-factory'
 type ActiveConnector = { signature: string; session: SupplierPortalSession; origin: string }
 export type SupplierConnectorRegistration = {
   canReplace: (id: PegolottiLiveSupplierId) => boolean
-  register: (adapter: SupplierAdapter, replacing: boolean, documentRepair: boolean) => Promise<void>
+  register: (
+    adapter: SupplierAdapter,
+    replacing: boolean,
+    replacement: SupplierConnectorReplacement
+  ) => Promise<void>
 }
 
 export async function verifySupplierConnectorLiveRead(
@@ -174,7 +179,7 @@ export async function openPegolottiSupplierConnectors(
     sessions.clear()
   }
   const attach = async (
-    { id, manifest, revision = 0, documentRepair }: ActivatedPegolottiConnector,
+    { id, manifest, revision = 0, catalogueRevision, documentRepair }: ActivatedPegolottiConnector,
     apply?: SupplierConnectorRegistration
   ): Promise<'unchanged' | 'waiting' | 'registered' | 'replaced'> => {
     if (closed || id !== connectorManifestId(manifest)) {
@@ -212,7 +217,7 @@ export async function openPegolottiSupplierConnectors(
       adapter = {
         ...adapter,
         connector: describeSupplierConnector(adapter),
-        catalogueSourceVersion: manifest.version + 2 * revision,
+        catalogueSourceVersion: manifest.version + 2 * (catalogueRevision ?? revision),
         ...(manifest.version !== 4 && {
           orderTerms: {
             requirements: manifest.orderRequirements ?? [],
@@ -226,7 +231,10 @@ export async function openPegolottiSupplierConnectors(
         }
       }
       await withPegolottiDatabaseAuthority(assertCurrent, () =>
-        apply?.register(adapter, Boolean(existing), Boolean(documentRepair))
+        apply?.register(adapter, Boolean(existing), {
+          documentRepair: Boolean(documentRepair),
+          catalogueKept: catalogueRevision !== undefined
+        })
       )
       assertCurrent()
       sessions.add(candidate)

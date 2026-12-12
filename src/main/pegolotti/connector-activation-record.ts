@@ -28,6 +28,8 @@ export type ActivatedPegolottiConnector = {
   id: PegolottiLiveSupplierId
   manifest: ConnectorDeliveryManifest
   revision?: number
+  /** Earlier revision whose catalogue reading this delivery keeps unchanged. */
+  catalogueRevision?: number
   verifiedAccountKey?: string
   documentRecoveries?: readonly ConnectorDocumentRecovery[]
   documentRepair?: true
@@ -104,6 +106,8 @@ export function readActiveConnectorDelivery(
     id: connectorManifestId(manifest),
     manifest,
     ...(revision > 0 && { revision }),
+    ...(typeof row.catalogueRevision === 'number' &&
+      row.catalogueRevision < revision && { catalogueRevision: row.catalogueRevision }),
     ...(verifiedAccountKey !== undefined && { verifiedAccountKey }),
     ...(documentRecoveries.length > 0 && { documentRecoveries }),
     ...(documentRepair && { documentRepair: true }),

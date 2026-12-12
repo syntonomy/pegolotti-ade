@@ -47,6 +47,7 @@ import {
   withRegistryTable
 } from './connector-activation-schema'
 import type { SupplierDocumentOperation } from './supplier-adapter'
+import { archiveReplacedConnectorDelivery } from './connector-catalogue-revision'
 import {
   archiveConnectorDelivery,
   archivedConnectorIdentities,
@@ -238,18 +239,18 @@ export class PegolottiConnectorActivationStore {
                 : active && !candidate.replacesDispatchId
                   ? 'origin-conflict'
                   : null))
-        if (!reason && candidate.replacesDispatchId) {
-          db.prepare(`UPDATE pegolottiConnectorDeliveries SET status = 'archived'
-          WHERE dispatchId = ? AND status = 'activated'`).run(candidate.replacesDispatchId)
-        }
         ensureConnectorReceiptColumns(db)
+        const catalogueRevision =
+          !reason && candidate.replacesDispatchId
+            ? archiveReplacedConnectorDelivery(db, candidate.replacesDispatchId, manifest!)
+            : null
         const failure =
           reason && diagnostic
             ? pegolottiConnectorRecipeDiagnosticSchema.parse(diagnostic)
             : undefined
         db.prepare(`INSERT INTO pegolottiConnectorDeliveries
-        (dispatchId, taskId, commitHash, status, reason, origin, manifest, recipeProof, diagnostic, activatedAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        (dispatchId, taskId, commitHash, status, reason, origin, manifest, recipeProof, diagnostic,
+          activatedAt, catalogueRevision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
           candidate.dispatchId,
           candidate.taskId,
           candidate.commit,
@@ -259,7 +260,8 @@ export class PegolottiConnectorActivationStore {
           reason ? null : JSON.stringify(manifest),
           reason || !proof ? null : JSON.stringify(proof),
           failure ? JSON.stringify(failure) : null,
-          reason ? null : new Date().toISOString()
+          reason ? null : new Date().toISOString(),
+          catalogueRevision
         )
         if (!reason && candidate.replacesDispatchId) {
           recordConnectorDocumentRecoveries(

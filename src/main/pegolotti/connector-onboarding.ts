@@ -26,6 +26,11 @@ import {
 } from './connector-repair-task'
 import { connectorRepairRecurred, latestConnectorRepairTask } from './connector-repair-episode'
 import {
+  connectorDiagnosisConcluded,
+  connectorSupplierRepairs,
+  openConnectorSupplierRepair
+} from './connector-supplier-repairs'
+import {
   connectorNamePrefix,
   connectorNextVersionLine,
   connectorRevisionPrefix,
@@ -168,6 +173,14 @@ export async function requestPegolottiConnectorRepair(
     )
   if (previous && !recurred) {
     return startConnectorTask(runtime, coordinator, previous, log.build, isCurrent)
+  }
+  const repairs = connectorSupplierRepairs(runtime, coordinator.runId, log.supplierId)
+  const open = openConnectorSupplierRepair(repairs, active.dispatchId)
+  if (open) {
+    return startConnectorTask(runtime, coordinator, open, log.build, isCurrent)
+  }
+  if (diagnosisDispatchId && connectorDiagnosisConcluded(repairs, log)) {
+    return null
   }
   const { name, origin } = active.manifest
   const marker = `${connectorMarkerPrefix}${origin}`

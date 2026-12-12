@@ -45,7 +45,7 @@ type PostImportPorts = {
     assertCurrent: () => void
   ) => Promise<void>
 }
-const postImportReviewContract = 'completed-lineage-v2'
+const postImportReviewContract = 'catalogue-revision-v3'
 
 const ready = ({ catalogue, supplier, accountMatches }: ImportedSnapshot) =>
   accountMatches &&
@@ -56,6 +56,15 @@ const ready = ({ catalogue, supplier, accountMatches }: ImportedSnapshot) =>
       catalogue.promotionCheck.runId === catalogue.runId &&
       catalogue.updatedAt !== null &&
       Date.parse(catalogue.promotionCheck.checkedAt) >= Date.parse(catalogue.updatedAt)))
+
+// One review per catalogue the connector reads: later scans and catalogue-neutral deliveries reuse it.
+const reviewedCatalogue = (active: ActiveConnectorDelivery) => [
+  active.id,
+  active.manifest.origin,
+  active.manifest.version,
+  active.verifiedAccountKey,
+  active.catalogueRevision ?? active.revision ?? 0
+]
 
 const sourceKey = (active: ActiveConnectorDelivery, snapshot: ImportedSnapshot) =>
   JSON.stringify([
@@ -109,6 +118,15 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
   if (!current()) {
     return false
   }
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify([ports.profileId, postImportReviewContract, reviewedCatalogue(active)]))
+    .digest('hex')
+  const requestId = `pegolotti-post-import-${fingerprint}`
+  const receipt = db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), requestId)
+  // A pending send of the same catalogue may carry an earlier scan, so it is never re-sent here.
+  if (receipt) {
+    return receipt.state === 'completed'
+  }
   const snapshot = await ports.readImport(active.verifiedAccountKey)
   const deliveredAt = Date.parse(
     exposeUtcTimestamp(active.manifest.version === 4 ? task.created_at : source.completed_at) ?? ''
@@ -130,14 +148,6 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
     }
     const latest = await ports.readImport(after.verifiedAccountKey)
     return current() && ready(latest) && sourceKey(after, latest) === key
-  }
-  const fingerprint = createHash('sha256')
-    .update(JSON.stringify([ports.profileId, postImportReviewContract, key]))
-    .digest('hex')
-  const requestId = `pegolotti-post-import-${fingerprint}`
-  const receipt = db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), requestId)
-  if (receipt?.state === 'completed') {
-    return true
   }
   const examples = snapshot.products.map(
     ({ id, reference, name, format, packaging, unit, prices, qualityIssues }) => ({

@@ -137,3 +137,25 @@ it.each(['source', 'scan', 'account', 'owner'] as const)(
     }
   }
 )
+
+it('reviews a delivery catalogue once, not again after each later scan', async () => {
+  const fixture = await postImportReviewFixture()
+  try {
+    fixture.snapshot.catalogue.status = 'complete'
+    fixture.snapshot.catalogue.promotionCheck = undefined
+    const send = fixture.ports.send
+    let sent = 0
+    fixture.ports.send = async (...args) => {
+      sent += 1
+      await send(...args)
+    }
+    expect(await reviewConnectorPostImport(fixture.ports)).toBe(true)
+    expect(sent).toBe(1)
+    fixture.snapshot.catalogue.runId = '12345678-1234-4234-8234-123456789012'
+    fixture.snapshot.catalogue.updatedAt = '2099-01-01T00:00:00.000Z'
+    expect(await reviewConnectorPostImport(fixture.ports)).toBe(true)
+    expect(sent).toBe(1)
+  } finally {
+    await fixture.dispose()
+  }
+})
