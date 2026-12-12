@@ -28,7 +28,7 @@ import type { DeclarativeSupplierTransport } from './declarative-supplier-sessio
 export type { DeclarativeSupplierTransport } from './declarative-supplier-session'
 import { collectDeclarativePromotions } from './declarative-supplier-promotions'
 import { resolveCurrentDeclarativeOffer } from './declarative-supplier-dispatch-offer'
-import { resolveSupplierStockEvidence } from './supplier-stock-evidence'
+import { listedSupplierAvailability, resolveSupplierStockEvidence } from './supplier-stock-evidence'
 import { readPrestaShopProtectedPage } from './prestashop-supplier-documents'
 import { createPrestaShopCart, withPrestaShopCartProductId } from './prestashop-cart'
 import {
@@ -209,7 +209,7 @@ export function createDeclarativeSupplierAdapter(
         ...(product.stockEvidence && {
           availability: resolveSupplierStockEvidence(
             product.stockEvidence,
-            product.availability ?? 'unknown',
+            listedSupplierAvailability(product),
             null
           ).availability
         }),

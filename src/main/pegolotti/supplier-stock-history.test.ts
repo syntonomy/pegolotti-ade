@@ -83,13 +83,6 @@ it('recovers the historic signed stock and stores exact live changes for the lin
     expect(await commerce.stockHistory(supplierId, item.id)).toEqual([
       {
         observedAt: '2025-01-01T07:00:00.000Z',
-        lastSeenAt: '2025-01-01T07:00:00.000Z',
-        reportedQuantity: -1386,
-        orderAllowed: true,
-        outOfStockOrderAllowed: true
-      },
-      {
-        observedAt: '2025-01-02T07:00:00.000Z',
         lastSeenAt: '2025-01-03T07:00:00.000Z',
         reportedQuantity: 0,
         orderAllowed: true,
@@ -139,6 +132,8 @@ it('keeps catalogue quantities separate after a change of METRO Halle or fulfill
         accountKey
       )
     }
+    save('00001', 'CLICK_AND_COLLECT', 2_147_482_081)
+    expect(catalogue.stockHistory('metro', product.id)).toEqual([])
     save('00001', 'CLICK_AND_COLLECT', 48)
     expect(
       catalogue.stockHistory('metro', product.id).map((point) => point.reportedQuantity)

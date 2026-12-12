@@ -8,6 +8,7 @@ import { normalizeCatalogueIdentity } from './supplier-catalogue-identity'
 import { supplierCatalogueSourceUrl } from './supplier-catalogue-source-status'
 import { commitCatalogueImportProgress } from './supplier-catalogue-state'
 import { supplierStockWriter } from './supplier-stock-history'
+import { cataloguePriceObservationWriter } from './supplier-catalogue-price-history'
 import { readPegolottiCatalogueProduct } from './product-measurements'
 
 const maxProductBytes = 64 * 1024
@@ -49,6 +50,7 @@ export function commitSupplierCataloguePage(
     `)
     const saveGtins = catalogueGtinWriter(db)
     const saveStock = supplierStockWriter(db, supplierId, accountKey)
+    const savePrice = cataloguePriceObservationWriter(db, supplierId)
     let rejectedProducts = false
     for (const item of page.products) {
       const product: PegolottiCatalogueProduct = readPegolottiCatalogueProduct(
@@ -81,6 +83,7 @@ export function commitSupplierCataloguePage(
       )
       saveGtins(product)
       saveStock(product, now)
+      savePrice(product)
     }
     commitCatalogueImportProgress(db, supplierId, scanId, page, rejectedProducts, now)
     if (checksStock && page.nextCursor === null) {

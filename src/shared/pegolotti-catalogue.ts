@@ -58,6 +58,26 @@ export type PegolottiSupplierStockEvidence = {
   outOfStockOrderAllowed: boolean | null
 }
 
+export const PEGOLOTTI_CATALOGUE_STALE_AFTER_MS = 48 * 60 * 60_000
+
+export function isPegolottiCatalogueStale(observedAt: string | null | undefined, now: number) {
+  const at = Date.parse(observedAt ?? '')
+  return Number.isFinite(at) && now - at > PEGOLOTTI_CATALOGUE_STALE_AFTER_MS
+}
+
+// Portals publish huge placeholders for unlimited stock and negative counts for oversold items.
+export const PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY = 100_000
+
+export function pegolottiPublishedStockQuantity(
+  quantity: number | null | undefined
+): number | null {
+  return typeof quantity === 'number' &&
+    Number.isSafeInteger(quantity) &&
+    quantity <= PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY
+    ? Math.max(0, quantity)
+    : null
+}
+
 export type PegolottiStockObservation = Omit<PegolottiSupplierStockEvidence, 'reportedQuantity'> & {
   reportedQuantity: number
   observedAt: string

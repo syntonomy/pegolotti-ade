@@ -8,7 +8,7 @@ import {
   requireSupplierResponse
 } from './declarative-supplier-response'
 import { SupplierPortalContractError, SupplierPortalHttpError } from './supplier-failure-log'
-import type { SupplierCataloguePage } from './supplier-adapter'
+import { SupplierLoginRequired, type SupplierCataloguePage } from './supplier-adapter'
 import { readPrestaShopProtectedPage } from './prestashop-supplier-documents'
 import { projectConnectorResponse } from './declarative-supplier-projection'
 
@@ -16,6 +16,7 @@ type PrestaCatalogueManifest = PegolottiDeclarativeSupplierManifest & {
   prestashopCatalogue: NonNullable<PegolottiDeclarativeSupplierManifest['prestashopCatalogue']>
 }
 type PortalReader = Parameters<typeof readConnectorResponse>[0]
+type CategoryReader = PortalReader & { authorizeCatalogueCategory?: (path: string) => void }
 
 export async function readPrestaShopReadOnlyCatalogue(
   transport: PortalReader,
@@ -118,6 +119,15 @@ export function hasPrestaShopCategoryCatalogue(manifest: PegolottiDeclarativeSup
 }
 
 function cataloguePosition(cursor: string | null, categoryPaths: readonly string[]) {
+  const discovered = /^\+([1-9]\d{0,3}):(\/.+)$/.exec(cursor ?? '')
+  if (discovered) {
+    const root = discovered[2]!
+    if (!isPrestaShopCategoryPath(root)) {
+      throw new SupplierPortalContractError('Le point de reprise du catalogue est invalide.')
+    }
+    const page = Number(discovered[1])
+    return { category: null, root, path: page === 1 ? root : `${root}?page=${page}` }
+  }
   const position = /^(0|[1-9]\d{0,2}):([1-9]\d{0,3})$/.exec(cursor ?? '0:1')
   const category = Number(position?.[1])
   const page = Number(position?.[2])
@@ -125,18 +135,18 @@ function cataloguePosition(cursor: string | null, categoryPaths: readonly string
   if (!root) {
     throw new SupplierPortalContractError('Le point de reprise du catalogue est invalide.')
   }
-  return { category, path: page === 1 ? root : `${root}?page=${page}` }
+  return { category, root, path: page === 1 ? root : `${root}?page=${page}` }
 }
 
-async function coversObservedCategories(
+async function readMenuCategories(
   transport: PortalReader,
   manifest: PrestaCatalogueManifest
-) {
-  const { indexPath, categoryPaths } = manifest.prestashopCatalogue
+): Promise<string[] | null> {
+  const { indexPath } = manifest.prestashopCatalogue
   const index = new URL(indexPath, manifest.origin)
   const response = await transport.read(indexPath)
   if (response.status === 404) {
-    return false
+    return null
   }
   requireSupplierResponse(response, new URL(manifest.loginPath, manifest.origin))
   if (
@@ -144,25 +154,29 @@ async function coversObservedCategories(
     response.url !== index.href ||
     !/^text\/html\b/i.test(response.headers.get('content-type') ?? '')
   ) {
-    return false
+    return null
   }
   const document = parseConnectorHtml(await response.text())
   const { prestaBrowsePaths } = describeConnectorPortalDocument(document, index)
-  const observed = [...prestaBrowsePaths].filter(isPrestaShopCategoryPath)
-  return (
-    observed.length === categoryPaths.length &&
-    categoryPaths.every((path) => prestaBrowsePaths.has(path))
-  )
+  return [...prestaBrowsePaths].filter(isPrestaShopCategoryPath)
 }
 
 async function readCategory(
   transport: PortalReader,
   manifest: PrestaCatalogueManifest,
+  root: string,
   path: string
 ): Promise<SupplierCataloguePage> {
   try {
     return await readConnectorResponse(transport, manifest, 'catalogue', path, declarativeCatalogue)
   } catch (error) {
+    if (error instanceof SupplierLoginRequired) {
+      throw error
+    }
+    const menu = await readMenuCategories(transport, manifest).catch(() => null)
+    if (menu && !menu.includes(root)) {
+      return { products: [], nextCursor: null }
+    }
     if (
       error instanceof SupplierPortalContractError ||
       (error instanceof SupplierPortalHttpError && error.status === 404)
@@ -178,22 +192,60 @@ async function readCategory(
   }
 }
 
+// Categories added to the portal menu after the connector was written are read after its own list.
 export async function readPrestaShopCategoryCatalogue(
-  transport: PortalReader,
+  transport: CategoryReader,
   manifest: PrestaCatalogueManifest,
   cursor: string | null
 ): Promise<SupplierCataloguePage> {
   const { categoryPaths } = manifest.prestashopCatalogue
   const position = cataloguePosition(cursor, categoryPaths)
-  const page = await readCategory(transport, manifest, position.path)
-  const nextCursor = page.nextCursor
-    ? `${position.category}:${page.nextCursor}`
-    : position.category + 1 < categoryPaths.length
-      ? `${position.category + 1}:1`
-      : null
+  const discover = Boolean(transport.authorizeCatalogueCategory)
+  if (position.category === null) {
+    if (!transport.authorizeCatalogueCategory) {
+      throw new SupplierPortalContractError('Le point de reprise du catalogue est invalide.')
+    }
+    transport.authorizeCatalogueCategory(position.root)
+  }
+  const page = await readCategory(
+    transport,
+    position.category === null
+      ? {
+          ...manifest,
+          prestashopCatalogue: {
+            ...manifest.prestashopCatalogue,
+            categoryPaths: [...categoryPaths, position.root]
+          }
+        }
+      : manifest,
+    position.root,
+    position.path
+  )
+  let nextCursor: string | null = null
+  let menu: string[] | null = null
+  if (page.nextCursor) {
+    nextCursor =
+      position.category === null
+        ? `+${page.nextCursor}:${position.root}`
+        : `${position.category}:${page.nextCursor}`
+  } else if (position.category !== null && position.category + 1 < categoryPaths.length) {
+    nextCursor = `${position.category + 1}:1`
+  } else {
+    menu = await readMenuCategories(transport, manifest)
+    const added = (menu ?? []).filter((path) => !categoryPaths.includes(path)).sort()
+    const next =
+      discover && added.find((path) => position.category !== null || path > position.root)
+    nextCursor = next ? `+1:${next}` : null
+  }
+  if (cursor === null && nextCursor !== null) {
+    menu = await readMenuCategories(transport, manifest)
+  }
   const covered =
     (cursor !== null && nextCursor !== null) ||
-    (await coversObservedCategories(transport, manifest))
+    (menu !== null &&
+      (discover ||
+        (menu.length === categoryPaths.length &&
+          categoryPaths.every((path) => menu!.includes(path)))))
   return {
     ...page,
     nextCursor,
