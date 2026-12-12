@@ -149,14 +149,24 @@ export function readSuppliers(
     .prepare('SELECT id, lastSyncedAt, nextRunAt, monitoring, status, error FROM suppliers')
     .all()
   const coverage = readSupplierOrderCoverage(db)
+  const catalogues = new Map(
+    db
+      .prepare(
+        'SELECT supplierId, completedAt FROM supplierCatalogueImports WHERE completedAt IS NOT NULL'
+      )
+      .all()
+      .map(({ supplierId, completedAt }) => [supplierId, String(completedAt)])
+  )
   return suppliers.map((supplier) => {
     const orderCoverage = coverage.get(supplier.id)
+    const catalogueObservedAt = catalogues.get(supplier.id)
     return {
       ...readSupplierState(
         supplier,
         rows.find((candidate) => candidate.id === supplier.id)
       ),
-      ...(orderCoverage && { orderCoverage })
+      ...(orderCoverage && { orderCoverage }),
+      ...(catalogueObservedAt && { catalogueObservedAt })
     }
   })
 }

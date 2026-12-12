@@ -30305,7 +30305,8 @@
         "pickup": "Pickup",
         "completeBeforeOrdering": "Complete this before confirming the order.",
         "verificationFailed": "The cart conditions could not be verified. Read the supplier cart again."
-      }
+      },
+      "staleCatalogue": "Catalogue not read for more than 48 hours, last read on"
     },
     "pairing": {
       "78bc760f73ee": "Resume connection",
@@ -30967,7 +30968,8 @@
       "a97fdd653c79": "Review invoice {{value0}}",
       "2ce27865694e": "Review invoice",
       "eb97a750e920": "Add {{value0}}",
-      "814230b0b01f": "Add"
+      "814230b0b01f": "Add",
+      "staleOfferReading": "Price read more than 48 hours ago."
     },
     "automations": {
       "23441962c490": "Collection result",

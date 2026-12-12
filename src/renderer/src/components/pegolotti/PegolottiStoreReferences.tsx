@@ -1,5 +1,7 @@
 import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
-import { Star, Truck } from 'lucide-react'
+import { CircleAlert, Star, Truck } from 'lucide-react'
+import { isPegolottiCatalogueStale } from '../../../../shared/pegolotti-catalogue'
+import { useNow } from '@/lib/window-activity/use-now'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -50,7 +52,9 @@ function StoreReferenceRow({
   onWithdraw: (link: PegolottiStoreOfferLink) => void
 }) {
   const t = useTranslate()
+  const now = useNow(60 * 60_000)
   const offer = link.offer ?? link.offerWhenLinked
+  const staleReading = Boolean(link.offer) && isPegolottiCatalogueStale(offer.observedAt, now)
   const relationship = link.kind === 'alternative' ? 'alternative' : link.relationshipToDefault
   const supplierPackaging = offer.packaging?.trim()
   const pack =
@@ -126,6 +130,12 @@ function StoreReferenceRow({
         <p className="rounded-md bg-muted px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap">
           <span className="font-medium">{t('pegolotti.desktop.39df526f71f4', 'Terms of use')}</span>{' '}
           · {link.usageComment}
+        </p>
+      )}
+      {staleReading && (
+        <p className="flex items-center gap-1.5 text-xs text-status-warning-text">
+          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+          {t('pegolotti.desktop.staleOfferReading', 'Price read more than 48 hours ago.')}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">

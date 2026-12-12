@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/pegolotti'
 import type { PegolottiSupplierOrderPreview } from '../../../../shared/pegolotti-supplier-records'
 import type { PegolottiCatalogueProduct } from '../../../../shared/pegolotti-catalogue'
+import { PegolottiCatalogueFreshness } from './PegolottiCatalogueFreshness'
 import {
   formatPegolottiAmount,
   formatPegolottiDate,
@@ -194,13 +195,15 @@ export function PegolottiSupplierOverview({
   onOpenTab: (tab: SupplierDataTab) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const catalogueAvailable =
+    !supplier.connectorArchived && supplier.connector?.catalogue !== 'unavailable'
   const tabs = [
     {
       id: 'catalogue',
       name: 'Catalogue',
       icon: BookOpen,
       detail: 'Articles et prix relevés',
-      available: !supplier.connectorArchived && supplier.connector?.catalogue !== 'unavailable'
+      available: catalogueAvailable
     },
     {
       id: 'orders',
@@ -254,6 +257,9 @@ export function PegolottiSupplierOverview({
           {t('pegolotti.suppliers.72f59f6736df', 'Last collection on')}{' '}
           <time dateTime={supplier.lastSyncedAt}>{formatPegolottiDate(supplier.lastSyncedAt)}</time>
         </p>
+      )}
+      {catalogueAvailable && (
+        <PegolottiCatalogueFreshness observedAt={supplier.catalogueObservedAt} />
       )}
       <PegolottiOrderHistoryCoverage coverage={supplier.orderCoverage} />
     </div>

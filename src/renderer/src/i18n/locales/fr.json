@@ -25182,7 +25182,8 @@
         "pickup": "Retrait",
         "completeBeforeOrdering": "À compléter avant de valider la commande.",
         "verificationFailed": "Les conditions du panier n’ont pas pu être vérifiées. Relis le panier fournisseur."
-      }
+      },
+      "staleCatalogue": "Catalogue non relevé depuis plus de 48 heures, dernier relevé le"
     },
     "pairing": {
       "78bc760f73ee": "Reprendre la connexion",
@@ -25842,7 +25843,8 @@
       "a97fdd653c79": "Relire la facture {{value0}}",
       "2ce27865694e": "Relire la facture",
       "eb97a750e920": "Ajouter {{value0}}",
-      "814230b0b01f": "Ajouter"
+      "814230b0b01f": "Ajouter",
+      "staleOfferReading": "Prix relevé il y a plus de 48 heures."
     },
     "automations": {
       "23441962c490": "Résultat du relevé",

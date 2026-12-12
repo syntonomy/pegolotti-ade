@@ -89,6 +89,7 @@ export type PegolottiSupplier = {
   orderSource?: PegolottiOrderSource
   orderCoverage?: PegolottiOrderCoverage
   lastSyncedAt: string | null
+  catalogueObservedAt?: string
   nextRunAt: string | null
   monitoring: boolean
   status: 'idle' | 'running' | 'done' | 'partial' | 'failed'

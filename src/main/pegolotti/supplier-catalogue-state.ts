@@ -43,10 +43,17 @@ export function initializeSupplierCatalogueProducts(db: Database): void {
     ['progressUnit', 'TEXT'],
     ['missingCount', 'INTEGER'],
     ['failureReason', 'TEXT'],
-    ['retryAt', 'TEXT']
+    ['retryAt', 'TEXT'],
+    ['completedAt', 'TEXT']
   ]) {
     if (!imports.some((column) => column.name === name)) {
       db.exec(`ALTER TABLE supplierCatalogueImports ADD COLUMN ${name} ${type}`)
+      if (name === 'completedAt') {
+        db.exec(`
+          UPDATE supplierCatalogueImports SET completedAt = updatedAt
+          WHERE status IN ('complete', 'partial')
+        `)
+      }
     }
   }
   initializeSupplierCatalogueGtins(db)
@@ -178,7 +185,7 @@ export function commitCatalogueImportProgress(
     )
   }
   db.prepare(`
-    UPDATE supplierCatalogueImports SET status = ?, partialReason = CASE
+    UPDATE supplierCatalogueImports SET status = ?, completedAt = updatedAt, partialReason = CASE
       WHEN ? = 'complete' THEN NULL
       WHEN ? AND coalesce(partialReason,'') <> 'unrecognized-format' THEN 'portal-limit'
       ELSE coalesce(partialReason, 'unknown') END
