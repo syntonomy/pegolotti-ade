@@ -22,10 +22,10 @@ import {
   verifySupplierConnectorLiveRead
 } from './supplier-connectors'
 import { followSupplierConnectorDeployments } from './supplier-connector-deployments'
-import { isPegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { Store } from '../persistence/loading-store/store'
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { bindNativeSupplierSchedules } from './supplier-automation'
-import { provisionLinkedSupplierSchedules } from './supplier-native-schedules'
+import { provisionSupplierConnectionSchedules } from './supplier-connection-schedules'
 
 export async function verifySyntheticNativeConnectorJourney(
   runtime: OrcaRuntimeService,
@@ -81,12 +81,17 @@ export async function verifySyntheticNativeConnectorJourney(
       connectors.adapters,
       () => events.emit('change'),
       undefined,
-      async (id) => {
-        if (isPegolottiLiveSupplierId(id)) {
-          await provisionLinkedSupplierSchedules(profile, service, id, () => true)
-        }
-      }
+      (supplierId) =>
+        provisionSupplierConnectionSchedules({
+          store: profile,
+          lease,
+          supplierId,
+          connectors: () => new PegolottiConnectorActivationStore(directory),
+          isLeaseCurrent: () => true,
+          onChanged: () => {}
+        })
     )
+    const lease = { service, updatingSchedules: new Set<PegolottiLiveSupplierId>() }
     await service.ready
     await bindNativeSupplierSchedules(service, profile)
     const deployment = followSupplierConnectorDeployments(directory, connectors, service, () =>
