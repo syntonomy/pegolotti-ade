@@ -32,10 +32,10 @@ export function readCatalogueGraph(
       WHERE supplierId IN (${scope}) AND json_valid(document) ORDER BY supplierId, id
     `)
     .all(...suppliers)
-    .map(({ supplierId, document }) => ({
-      ...readPegolottiCatalogueProduct(document),
-      supplierId: supplierId as PegolottiLiveSupplierId
-    }))
+    .flatMap(({ supplierId, document }) => {
+      const supplier = suppliers.find((id) => id === supplierId)
+      return supplier ? [{ ...readPegolottiCatalogueProduct(document), supplierId: supplier }] : []
+    })
   const nodes = products.map(catalogueGraphNode)
   const edges = catalogueSimilarityEdges(products, nodes)
   const graph = {

@@ -1,4 +1,3 @@
-import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -50,8 +49,7 @@ export function CatalogueGraphToolbar({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="min-w-56 flex-1">
           <Input
             type="search"
             value={filters.query}
@@ -61,7 +59,6 @@ export function CatalogueGraphToolbar({
               'Search a product, brand, reference or EAN'
             )}
             aria-label={t('pegolotti.catalogueGraph.search', 'Search the catalogues')}
-            className="pl-8"
           />
         </div>
         <Select
@@ -90,7 +87,12 @@ export function CatalogueGraphToolbar({
         <Select
           value={filters.weakest}
           onValueChange={(value) =>
-            onChange({ ...filters, weakest: value as PegolottiCatalogueGraphLinkKind })
+            onChange({
+              ...filters,
+              weakest:
+                PEGOLOTTI_CATALOGUE_GRAPH_LINK_KINDS.find((kind) => kind === value) ??
+                filters.weakest
+            })
           }
         >
           <SelectTrigger
@@ -114,7 +116,8 @@ export function CatalogueGraphToolbar({
           variant="outline"
           value={filters.colorBy}
           onValueChange={(value) =>
-            value && onChange({ ...filters, colorBy: value as CatalogueGraphColorBy })
+            (value === 'supplier' || value === 'category') &&
+            onChange({ ...filters, colorBy: value })
           }
           aria-label={t('pegolotti.catalogueGraph.colorBy', 'Colour by')}
         >

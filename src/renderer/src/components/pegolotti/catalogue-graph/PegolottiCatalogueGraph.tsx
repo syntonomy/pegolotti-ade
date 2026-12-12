@@ -108,7 +108,7 @@ export function PegolottiCatalogueGraph({
   const t = useTranslate()
   const state = useCatalogueGraph(api, profileId)
   const { suppliers } = usePegolottiSupplierDirectoryState(api)
-  const names = new Map(suppliers.map(({ id, name }) => [id as string, name]))
+  const names = new Map<string, string>(suppliers.map(({ id, name }) => [id, name]))
   const supplierName = (supplierId: string) => names.get(supplierId) ?? supplierId
   const graph = state.status === 'ready' ? state.graph : null
   return (

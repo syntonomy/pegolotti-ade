@@ -8,7 +8,7 @@ const goldenAngle = Math.PI * (3 - Math.sqrt(5))
 const spacing = 12
 
 function propagateLabels(count: number, edges: readonly PegolottiCatalogueGraphEdge[]): number[] {
-  const neighbours = Array.from({ length: count }, () => [] as [number, number][])
+  const neighbours = Array.from({ length: count }, (): [number, number][] => [])
   for (const { source, target, score } of edges) {
     neighbours[source]!.push([target, score * score])
     neighbours[target]!.push([source, score * score])

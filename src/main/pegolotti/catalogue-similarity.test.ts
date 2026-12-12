@@ -4,13 +4,13 @@ import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue
 import { catalogueGraphNode, catalogueSimilarityEdges } from './catalogue-similarity'
 
 function product(
-  supplierId: string,
+  supplierId: PegolottiLiveSupplierId,
   id: string,
   name: string,
   extra: Partial<PegolottiCatalogueProduct> = {}
 ): PegolottiCatalogueProduct {
   return {
-    supplierId: supplierId as PegolottiLiveSupplierId,
+    supplierId,
     id,
     name,
     observedAt: '2026-12-01T00:00:00.000Z',
@@ -20,17 +20,17 @@ function product(
 
 it('links catalogue products by shared EAN, then by name, and keeps different products apart', () => {
   const products = [
-    product('a', '1', 'COCA COLA SLIM BTE 33CL X24', {
+    product('bullays', '1', 'COCA COLA SLIM BTE 33CL X24', {
       identity: { tradeItemGtin: '5449000214928' }
     }),
-    product('b', '2', 'Soda cola canette 24 x 33 cl', {
+    product('metro', '2', 'Soda cola canette 24 x 33 cl', {
       identity: { tradeItemGtin: '5449000214928' }
     }),
-    product('a', '3', 'TIRAMISU NUTELLA'),
-    product('b', '4', 'NUTELLA 1KG'),
-    product('b', '5', 'Tiramisu Nutella x12'),
-    product('a', '6', 'Sauce samourai 1L'),
-    product('b', '7', 'SAUCE SAMOURAI 1 L')
+    product('bullays', '3', 'TIRAMISU NUTELLA'),
+    product('metro', '4', 'NUTELLA 1KG'),
+    product('metro', '5', 'Tiramisu Nutella x12'),
+    product('bullays', '6', 'Sauce samourai 1L'),
+    product('metro', '7', 'SAUCE SAMOURAI 1 L')
   ]
   const nodes = products.map(catalogueGraphNode)
   const links = catalogueSimilarityEdges(products, nodes).map(({ source, target, kind }) =>
