@@ -2,10 +2,35 @@ import * as z from 'zod'
 import type { ConnectorProjection } from './pegolotti-connector-projection'
 import type { PegolottiConnectorRecipeSamples } from './pegolotti-connector-recipe-samples'
 
+export const pegolottiInvoiceChannels = [
+  'disabled-by-supplier',
+  'sent-by-email',
+  'no-section-found',
+  'links-without-pdf'
+] as const
+/** Where invoices actually come from when the portal does not serve them, as the engine observed it. */
+export type PegolottiInvoiceChannel = (typeof pegolottiInvoiceChannels)[number]
+
 export const pegolottiConnectorInvoiceImportSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('portal') }),
-  z.strictObject({ mode: z.literal('manual'), reason: z.string().trim().min(1).max(360) })
+  z.strictObject({
+    mode: z.literal('manual'),
+    reason: z.string().trim().min(1).max(360),
+    channel: z.enum(pegolottiInvoiceChannels).optional()
+  })
 ])
+
+/** The supplier fields that explain a manual invoice import. */
+export function manualInvoiceSource(
+  invoiceImport: z.infer<typeof pegolottiConnectorInvoiceImportSchema> | undefined
+): { invoiceImportReason?: string; invoiceChannel?: PegolottiInvoiceChannel } {
+  return invoiceImport?.mode === 'manual'
+    ? {
+        invoiceImportReason: invoiceImport.reason,
+        ...(invoiceImport.channel && { invoiceChannel: invoiceImport.channel })
+      }
+    : {}
+}
 
 export function validateConnectorDocumentImport(
   manifest: {

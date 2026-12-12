@@ -27107,6 +27107,12 @@
       "openFailed": "Le dossier des factures reçues n’a pas pu être ouvert.",
       "unsorted": "{{count}} à classer",
       "hint": "Enregistrez ici les factures PDF que vos fournisseurs vous envoient par e-mail, à la main ou avec une règle de messagerie. Pegolotti range chacune chez le fournisseur qui y figure ; les autres attendent dans « À classer »."
+    },
+    "invoiceChannel": {
+      "disabledBySupplier": "Le fournisseur a désactivé le téléchargement des factures sur son site.",
+      "sentByEmail": "Le fournisseur envoie ses factures par e-mail : enregistrez-les dans le dossier des factures reçues.",
+      "noSectionFound": "Aucune rubrique de factures n’a été trouvée sur le site du fournisseur.",
+      "linksWithoutPdf": "Le site du fournisseur affiche des liens de facture, mais aucun n’a renvoyé de PDF."
     }
   },
   "skills": {

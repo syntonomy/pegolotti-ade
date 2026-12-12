@@ -1,6 +1,7 @@
 import { distributionChannel } from '../../shared/distribution/distribution-policy'
 import { collectDeclarativeSupplierDocuments } from './declarative-supplier-documents'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import { manualInvoiceSource } from '../../shared/pegolotti-connector-document-import'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type {
@@ -239,9 +240,7 @@ export function createDeclarativeSupplierAdapter(
       ...(promotionSource && { promotions: 'product-indicator' })
     },
     invoiceImport,
-    ...(manifest.invoiceImport?.mode === 'manual' && {
-      invoiceImportReason: manifest.invoiceImport.reason
-    }),
+    ...manualInvoiceSource(manifest.invoiceImport),
     orderHistory: orderSource === 'portal',
     orderSource,
     catalogueSourceVersion: manifest.version,

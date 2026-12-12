@@ -1,5 +1,6 @@
 import type { PegolottiSupplier } from '../../../../shared/pegolotti'
 import { useTranslate } from '@/i18n/use-translate'
+import { usePegolottiInvoiceSourceNote } from './use-pegolotti-invoice-source-note'
 
 export function PegolottiSupplierCapabilities({
   supplier
@@ -7,6 +8,7 @@ export function PegolottiSupplierCapabilities({
   supplier: PegolottiSupplier
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const invoiceNote = usePegolottiInvoiceSourceNote(supplier)
   const { connector } = supplier
   if (!connector) {
     return null
@@ -22,7 +24,7 @@ export function PegolottiSupplierCapabilities({
       <dt className="font-medium">{t('pegolotti.suppliers.portalInvoices', 'Portal invoices')}</dt>
       <dd className="text-muted-foreground">
         {connector.invoices === 'portal' ? supported : unsupported}
-        {supplier.invoiceImportReason && <p>{supplier.invoiceImportReason}</p>}
+        {invoiceNote && <p>{invoiceNote}</p>}
       </dd>
       <dt className="font-medium">{t('pegolotti.suppliers.29329eb6a62c', 'Catalogue photos')}</dt>
       <dd className="text-muted-foreground">

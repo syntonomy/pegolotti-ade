@@ -1,5 +1,6 @@
 import type { PegolottiSupplierConnector } from './pegolotti-supplier-connector'
 import type { PegolottiSupplierPortalBusy } from './pegolotti-supplier-collection-activity'
+import type { PegolottiInvoiceChannel } from './pegolotti-connector-document-import'
 
 export {
   PEGOLOTTI_SUPPLIER_CONNECTOR_CONTRACT,
@@ -76,6 +77,7 @@ export type PegolottiSupplier = {
   description: string
   invoiceImport?: 'portal' | 'manual'
   invoiceImportReason?: string
+  invoiceChannel?: PegolottiInvoiceChannel
   orderHistory?: boolean
   orderSource?: PegolottiOrderSource
   lastSyncedAt: string | null

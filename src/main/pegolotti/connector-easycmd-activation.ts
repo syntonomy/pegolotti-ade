@@ -7,6 +7,7 @@ import type { PegolottiEasyCmdPortalProof } from '../../shared/pegolotti-connect
 import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
 import type { ActiveConnectorDelivery } from './connector-activation-record'
+import type { ConnectorInvoiceEvidence } from './connector-portal-invoices'
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
 
 export type EasyCmdActivationDiscovery = Pick<
@@ -93,6 +94,19 @@ export async function reusableEasyCmdCartProof(
     : null
 }
 
+/** Names why no invoice PDF was found, only when every order and invoice probe answered. */
+export function easyCmdInvoiceChannel(
+  evidence: ConnectorInvoiceEvidence | null
+): 'no-section-found' | 'links-without-pdf' | undefined {
+  if (!evidence || evidence.source || evidence.failedOrderProbes.length) {
+    return undefined
+  }
+  if (!evidence.listings.length && !evidence.detailLinks) {
+    return 'no-section-found'
+  }
+  return evidence.failedInvoiceProbes ? 'links-without-pdf' : undefined
+}
+
 export async function verifyEasyCmdActivation(
   request: { name: string; origin: string },
   discovery: EasyCmdActivationDiscovery,
@@ -147,11 +161,13 @@ export async function verifyEasyCmdActivation(
         }
         const orderDetails = Boolean(pending?.details?.orderLines || validated?.details?.orderLines)
         const invoiceSource = invoices?.source
+        const invoiceChannel = easyCmdInvoiceChannel(invoices)
         const documents =
-          orderDetails || invoiceSource
+          orderDetails || invoiceSource || invoiceChannel
             ? {
                 ...(orderDetails && { orderDetails: true as const }),
-                ...(invoiceSource && { invoices: invoiceSource })
+                ...(invoiceSource && { invoices: invoiceSource }),
+                ...(invoiceChannel && { invoiceChannel })
               }
             : undefined
         const verified = pegolottiEasyCmdSupplierManifestSchema.safeParse({

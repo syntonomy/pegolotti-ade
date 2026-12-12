@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { reusableEasyCmdCartProof } from './connector-easycmd-activation'
+import { easyCmdInvoiceChannel, reusableEasyCmdCartProof } from './connector-easycmd-activation'
 import type { ActiveConnectorDelivery } from './connector-activation-record'
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
 
@@ -71,4 +71,28 @@ it('reuses only a recent restored probe made by the same build on the same accou
       now: 1_000_000 + 8 * 24 * 60 * 60 * 1000
     })
   ).toBeNull()
+})
+
+it('records why Easy CMD served no invoice only from complete probes', () => {
+  const evidence = {
+    status: 'not-observed' as const,
+    listings: [],
+    detailLinks: 0,
+    orderLists: { pending: 'latest' as const, validated: 'latest' as const },
+    failedOrderProbes: [],
+    failedInvoiceProbes: 0
+  }
+  expect(easyCmdInvoiceChannel(evidence)).toBe('no-section-found')
+  expect(
+    easyCmdInvoiceChannel({
+      ...evidence,
+      status: 'incomplete',
+      listings: ['/mes-factures'],
+      failedInvoiceProbes: 3
+    })
+  ).toBe('links-without-pdf')
+  expect(
+    easyCmdInvoiceChannel({ ...evidence, status: 'incomplete', failedOrderProbes: ['validated'] })
+  ).toBeUndefined()
+  expect(easyCmdInvoiceChannel(null)).toBeUndefined()
 })

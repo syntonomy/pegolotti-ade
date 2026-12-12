@@ -99,6 +99,7 @@ export function readSupplierState(
     description,
     invoiceImport,
     invoiceImportReason,
+    invoiceChannel,
     orderHistory,
     orderSource,
     connector,
@@ -124,6 +125,7 @@ export function readSupplierState(
     ...(connector === undefined ? {} : { connector }),
     ...(invoiceImport === undefined ? {} : { invoiceImport }),
     ...(invoiceImportReason && { invoiceImportReason }),
+    ...(invoiceChannel && { invoiceChannel }),
     ...(orderSource !== undefined
       ? { orderHistory: true }
       : orderHistory === undefined

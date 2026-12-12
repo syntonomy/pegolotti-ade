@@ -123,6 +123,8 @@ export function createEasyCmdSupplierAdapter(
     catalogueSourceVersion: version,
     cataloguePromotionCoverage: 'listed',
     invoiceImport: documents?.invoices ? 'portal' : 'manual',
+    ...(!documents?.invoices &&
+      documents?.invoiceChannel && { invoiceChannel: documents.invoiceChannel }),
     orderHistory: true,
     orderSource: 'portal',
     connect: (onReturn) => transport.openLogin(onReturn),

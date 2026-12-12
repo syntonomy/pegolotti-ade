@@ -28,6 +28,7 @@ import {
 import { formatPegolottiPromotionCheck } from './pegolotti-format'
 
 import { useTranslate } from '@/i18n/use-translate'
+import { usePegolottiInvoiceSourceNote } from './use-pegolotti-invoice-source-note'
 
 const number = new Intl.NumberFormat('fr-FR').format
 const catalogueStatus = {
@@ -95,6 +96,7 @@ export function PegolottiSupplierWorkSection({
   collectionError?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const invoiceNote = usePegolottiInvoiceSourceNote(supplier)
   const { profileId, detail } = useSupplierWorkDetail(supplierId)
   const loadInvoiceAnalysis = window.api?.pegolotti?.supplierInvoiceAnalysisProgress
   const invoiceAnalysis = usePegolottiInvoiceAnalysisProgress(
@@ -188,11 +190,7 @@ export function PegolottiSupplierWorkSection({
         <SupplierImportRow
           title={t('pegolotti.suppliers.60a4db914225', 'Invoice import')}
           status={invoiceStatus}
-          summary={
-            supplier.invoiceImportReason
-              ? `${invoiceSummary} · ${supplier.invoiceImportReason}`
-              : invoiceSummary
-          }
+          summary={invoiceNote ? `${invoiceSummary} · ${invoiceNote}` : invoiceSummary}
           observedAt={
             metroBackfill?.updatedAt ?? metroBackfill?.finishedAt ?? invoicesWork?.observedAt
           }

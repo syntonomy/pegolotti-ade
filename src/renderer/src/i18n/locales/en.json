@@ -32275,6 +32275,12 @@
       "openFailed": "The invoice inbox could not be opened.",
       "unsorted": "{{count}} to sort",
       "hint": "Save here the invoice PDFs your suppliers email you, by hand or with a mail rule. Pegolotti files each one under the supplier printed on it; the others wait in “À classer”."
+    },
+    "invoiceChannel": {
+      "disabledBySupplier": "The supplier has turned off invoice downloads on its site.",
+      "sentByEmail": "The supplier sends its invoices by email: save them in the invoice inbox.",
+      "noSectionFound": "No invoice section was found on the supplier’s site.",
+      "linksWithoutPdf": "The supplier’s site shows invoice links, but none of them returned a PDF."
     }
   },
   "skills": {
