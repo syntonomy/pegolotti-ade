@@ -192,7 +192,9 @@ export function followSupplierConnectorDeployments(
             // A restart only reconnects when a full collection finished recently; the schedule follows.
             const recent =
               status === 'registered' &&
-              recentSupplierCollection(await service.readSupplierRunHistory(entry.id, 1))
+              recentSupplierCollection(
+                await service.readSupplierRunHistory(entry.id, 1).catch(() => [])
+              )
             await service.restoreSupplierConnection(entry.id, { refresh: refresh && !recent })
           })().catch(() => {
             console.warn('[pegolotti] La connexion du connecteur redéployé sera revérifiée.')

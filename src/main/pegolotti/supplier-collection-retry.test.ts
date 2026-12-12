@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { supplierCollectionRetryAt } from './supplier-collection-retry'
+import { recentSupplierCollection, supplierCollectionRetryAt } from './supplier-collection-retry'
 
 const failed = (startedAt: string, finishedAt: string) => ({
   trigger: 'scheduled' as const,
@@ -31,4 +31,13 @@ it('starts a new retry series the next day and leaves manual or stale failures a
   expect(supplierCollectionRetryAt([today, ...yesterday], now)).toBe('2026-12-09T07:30:00.000Z')
   expect(supplierCollectionRetryAt([{ ...today, trigger: 'manual' }], now)).toBeNull()
   expect(supplierCollectionRetryAt(yesterday, now)).toBeNull()
+})
+
+it('lets a restart skip a full collection only after a recent success', () => {
+  const noon = Date.parse('2026-12-12T12:00:00.000Z')
+  const finished = (status: 'done' | 'failed', finishedAt: string) => [{ status, finishedAt }]
+  expect(recentSupplierCollection(finished('done', '2026-12-12T07:00:00.000Z'), noon)).toBe(true)
+  expect(recentSupplierCollection(finished('done', '2026-12-12T05:00:00.000Z'), noon)).toBe(false)
+  expect(recentSupplierCollection(finished('failed', '2026-12-12T11:00:00.000Z'), noon)).toBe(false)
+  expect(recentSupplierCollection([], noon)).toBe(false)
 })
