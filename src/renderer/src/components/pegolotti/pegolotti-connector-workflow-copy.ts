@@ -116,6 +116,10 @@ export function connectorWorkflowDiagnostic(
       'pegolotti.connectorWorkflow.diagnostic.coordinator-answer-pending',
       'The agent is waiting for its coordinator to continue the correction.'
     ),
+    'agent-question-unanswered': t(
+      'pegolotti.connectorWorkflow.diagnostic.agent-question-unanswered',
+      'The agent asked a question that its coordinator has not answered. Open the conversation to follow up, or cancel the request.'
+    ),
     'cart-restoration-unverified': t(
       'pegolotti.connectorWorkflow.diagnostic.cart-restoration-unverified',
       'The supplier cart may have changed during an interrupted test. Its restoration must be checked before any further cart test.'

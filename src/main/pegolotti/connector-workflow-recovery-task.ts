@@ -33,6 +33,7 @@ import {
 } from './connector-workflow-recovery-status'
 import { rejectConnectorWorkflowActivation } from './connector-workflow-invalidation'
 import { recoverConnectorCartBaseline } from './connector-cart-workflow-recovery'
+import { followConnectorQuestion } from './connector-workflow-question-escalation'
 
 export async function recoverConnectorWorkflowTask(
   ports: ConnectorWorkflowRecoveryPorts & {
@@ -187,11 +188,10 @@ export async function recoverConnectorWorkflowTask(
     })
   }
   const now = ports.now?.() ?? Date.now()
-  if (
-    connectorRecoveryWaitCode(record, worker) === 'coordinator-answer-pending' &&
-    (await ports.resumeCoordinator?.(coordinator, dispatch.id, assertWorker))
-  ) {
-    return 'busy'
+  const question = { ports, coordinator, dispatch, context, record, evidence, now }
+  const questionWait = await followConnectorQuestion(question)
+  if (questionWait) {
+    return questionWait
   }
   const decision = connectorRecoveryDecision(record, evidence, now, ports.manual)
   const pause = createConnectorRecoveryPause({

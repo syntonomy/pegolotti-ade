@@ -150,6 +150,13 @@ export function PegolottiConnectorWorkflow({
           {recovery.code && (
             <p className="text-sm">{connectorWorkflowDiagnostic(recovery.code, t)}</p>
           )}
+          {workflow.pendingQuestion && (
+            <p className="text-sm wrap-anywhere">
+              {t('pegolotti.connectorWorkflow.pendingQuestion', 'Agent question: {{question}}', {
+                question: workflow.pendingQuestion.text
+              })}
+            </p>
+          )}
         </div>
       )}
       <ol className="space-y-2">

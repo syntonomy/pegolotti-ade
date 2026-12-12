@@ -27014,7 +27014,8 @@
         "recovery-engine-check-required": "La reprise automatique a atteint sa limite. Le travail est conservé pour le diagnostic.",
         "worker-authority-unverified": "L’agent actif doit être vérifié avant de pouvoir lui envoyer une reprise automatique.",
         "portal-authority-unverified": "La session du portail doit être vérifiée avant la reprise.",
-        "coordinator-answer-pending": "L’agent attend la réponse de son coordinateur pour poursuivre la correction."
+        "coordinator-answer-pending": "L’agent attend la réponse de son coordinateur pour poursuivre la correction.",
+        "agent-question-unanswered": "L’agent a posé une question restée sans réponse de son coordinateur. Ouvre la conversation pour la suivre, ou annule la demande."
       },
       "proposed": "Proposé",
       "blockedBy": "En attente de : {{phases}}",
@@ -27032,7 +27033,8 @@
       "waitingUser": "Une action est nécessaire",
       "importFailed": "Import à reprendre",
       "importRunning": "Premier import en cours",
-      "waitingCoordinator": "En attente du coordinateur"
+      "waitingCoordinator": "En attente du coordinateur",
+      "pendingQuestion": "Question de l’agent : {{question}}"
     },
     "connectorReview": {
       "liveCartTestRequired": "La nouvelle connexion exige sa recette panier réelle restaurée sur ce compte et cette tentative.",
