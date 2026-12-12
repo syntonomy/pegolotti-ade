@@ -19,13 +19,22 @@ import {
 } from '../../../../shared/pegolotti-missions'
 import { WorkerActivityRow } from '../bots/WorkerActivityRow'
 
+import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
 const stateLabels: Record<PegolottiMissionHistoryState, string> = {
-  open: 'Ouvert',
-  completed: 'Terminé',
-  failed: 'Échec',
-  stopped: 'Interrompu'
+  get open() {
+    return translate('pegolotti.missionHistory.stateOpen', 'In progress')
+  },
+  get completed() {
+    return translate('pegolotti.missionHistory.stateCompleted', 'Done')
+  },
+  get failed() {
+    return translate('pegolotti.missionHistory.stateFailed', 'Failed')
+  },
+  get stopped() {
+    return translate('pegolotti.missionHistory.stateStopped', 'Stopped')
+  }
 }
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
@@ -80,7 +89,7 @@ function MissionHistoryRow({
                 originConversation &&
                 t('pegolotti.desktop.760fb0d0f7a0', ' · Original thread')}
             </span>
-            {worker?.summary && (
+            {expertMode && worker?.summary && (
               <span className="block wrap-anywhere whitespace-pre-wrap">{worker.summary}</span>
             )}
             {expertMode && worker && (

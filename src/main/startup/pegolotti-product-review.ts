@@ -10,7 +10,7 @@ import { runPegolottiProductOrderCase } from './pegolotti-product-case-runtime'
 import { pegolottiProductReviewPrompt } from './pegolotti-product-review-prompt'
 import { productReviewMayRetireChat } from './pegolotti-product-review-chat-renewal'
 import { readPegolottiAgentQuotaHold } from './pegolotti-agent-quota-hold'
-import { publishPegolottiBlocking } from './pegolotti-blocking-notices'
+import { publishPegolottiBlocking } from './pegolotti-blocking-publication'
 import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
 import {
   structuredAgentSessionPaneKey,

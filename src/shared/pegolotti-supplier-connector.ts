@@ -11,4 +11,8 @@ export type PegolottiSupplierConnector = {
   orders: PegolottiOrderSource | 'unavailable'
   invoices: 'portal' | 'manual' | 'unavailable'
   cart: 'portal' | 'portal-variants' | 'unavailable'
+  /** Opens the portal's order summary without placing the order. */
+  checkout?: 'summary' | 'unavailable'
+  /** Order minimums read on the portal; absent when the connector reads none. */
+  orderMinimums?: number
 }

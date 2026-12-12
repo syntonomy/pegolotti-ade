@@ -30310,7 +30310,18 @@
         "completeBeforeOrdering": "Complete this before confirming the order.",
         "verificationFailed": "The cart conditions could not be verified. Read the supplier cart again."
       },
-      "staleCatalogue": "Catalogue not read for more than 48 hours, last read on"
+      "staleCatalogue": "Catalogue not read for more than 48 hours, last read on",
+      "cartPortal": "Add, remove and quantity",
+      "cartPortalVariants": "Add, remove, quantity and variant",
+      "checkoutCapability": "Order summary",
+      "checkoutSummary": "Opens the portal summary; you place the order yourself",
+      "orderMinimumsCapability": "Order minimums",
+      "orderMinimumsRead": "{{count}} conditions read on the portal",
+      "orderMinimumsNone": "None read on the portal",
+      "previewAwaitingConnection": "Checked after sign-in",
+      "previewChecking": "Checking",
+      "previewReady": "Checked on the connected portal",
+      "previewUnavailable": "Preview unavailable"
     },
     "pairing": {
       "78bc760f73ee": "Resume connection",
@@ -30383,7 +30394,9 @@
       "76265c280ca1": "Price history for {{value0}}",
       "c2301e01ee91": "Loading…",
       "74c7b3008030": "Global search",
-      "ab7ec83a3703": "Pegolotti"
+      "ab7ec83a3703": "Pegolotti",
+      "newAgent": "New agent",
+      "createAssistant": "Create an assistant"
     },
     "workspaces": {
       "722e700398c9": "Open task folder",
@@ -31986,7 +31999,9 @@
       "priceUnit": {
         "unit": "unit"
       },
-      "vatRate": "VAT"
+      "vatRate": "VAT",
+      "matchRetryAt": "Review interrupted; it restarts automatically at {{time}}.",
+      "matchRetrySoon": "Review interrupted; it restarts automatically."
     },
     "maintenance": {
       "dc20661b5672": "Install signed version",
@@ -32351,7 +32366,25 @@
       "resolutionFilter": "Follow-up",
       "openEpisodes": "In progress",
       "resolvedEpisodes": "Resolved",
-      "allEpisodes": "All events"
+      "allEpisodes": "All events",
+      "cartChangedNext": "Pegolotti changed your cart on this supplier’s portal. Nothing was ordered: check the cart before ordering.",
+      "agentUsageLimitNext": "The agents resume on their own once the AI account is available again. To continue now, add a backup AI account.",
+      "openOverview": "Open the overview",
+      "agentSharingNext": "Allow AI sharing in the settings so the agents can continue.",
+      "openSettings": "Open settings",
+      "agentQuestionNext": "An agent is waiting for your answer.",
+      "agentRecoveryNext": "Automatic recovery is paused until you check what is needed.",
+      "agentAppCorrectionNext": "The work is kept and can resume once Pegolotti has been updated.",
+      "operationCart": "Supplier cart",
+      "operationAgent": "Pegolotti agents",
+      "categoryActivity": "Recorded activity",
+      "cartChanged": "Cart changed on the supplier portal",
+      "agentUsageLimit": "Agents paused: AI account out of quota",
+      "agentSharingRequired": "Agents paused: AI sharing to allow",
+      "agentQuestion": "An agent is waiting for your answer",
+      "agentRecoveryPaused": "Automatic recovery paused",
+      "agentAppCorrection": "Agent stopped by a Pegolotti limit",
+      "taskCancelled": "Cancelled"
     },
     "overview": {
       "since": "since {{date}}",
@@ -32368,7 +32401,20 @@
       "reviews": "Connector checks requested",
       "running": "Running now",
       "nothingRunning": "No agent is working right now.",
-      "navigationWaiting": "{{value0}} · {{value1}} waiting for you"
+      "navigationWaiting": "{{value0}} · {{value1}} waiting for you",
+      "collections": "Supplier collections",
+      "collectionsFailed": "Supplier collections could not be read.",
+      "collectionsLoading": "Reading supplier collections…",
+      "collectionsEmpty": "No supplier is connected yet.",
+      "collectionRunning": "Collecting",
+      "collectionFailed": "Last collection interrupted",
+      "collectionPartial": "Last collection partial",
+      "lastCollection": "Last collection {{date}}",
+      "neverCollected": "Never collected",
+      "nextCollection": "next {{date}}",
+      "noScheduledCollection": "no automatic collection",
+      "collectionToSchedule": "To schedule",
+      "openImports": "View imports"
     },
     "backupAccount": {
       "title": "Backup AI account",
@@ -32381,6 +32427,39 @@
       "add": "Add an account",
       "sharingFirst": "Allow data sharing for the main account first.",
       "failed": "The backup account could not be saved. Check the account and data sharing, then try again."
+    },
+    "supplierWork": {
+      "catalogueIdle": "To import",
+      "catalogueRunning": "In progress",
+      "cataloguePaused": "Paused",
+      "catalogueComplete": "Done",
+      "cataloguePartial": "Partial",
+      "catalogueFailed": "Interrupted",
+      "sourceUnavailable": "Collection unavailable",
+      "invoicePortal": "From the portal",
+      "invoiceManual": "Manual import",
+      "orderPortal": "Portal history",
+      "orderInvoice": "From invoices",
+      "noAutomation": "No automatic collection: imports only run when you start them.",
+      "loading": "Reading imports…"
+    },
+    "panels": {
+      "loading": "Loading…"
+    },
+    "missionHistory": {
+      "followUpTitle": "Read the new messages from the team",
+      "incidentTitle": "Diagnose a fault found by Pegolotti",
+      "stateOpen": "In progress",
+      "stateCompleted": "Done",
+      "stateFailed": "Failed",
+      "stateStopped": "Stopped"
+    },
+    "home": {
+      "syncFailed": "Synchronisation failed. Please try again.",
+      "agentFailed": "The agent could not be opened.",
+      "connectFailed": "The supplier portal could not be opened. Please try again.",
+      "checkConnectionFailed": "The portal connection could not be checked. Please try again.",
+      "importInvoicesFailed": "The PDFs could not be imported. Please try again."
     }
   },
   "skills": {

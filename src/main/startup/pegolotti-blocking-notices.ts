@@ -2,6 +2,8 @@ import { formatUsageLimitResetClock } from '../../shared/agent-session/failures/
 import { translateMain } from '../i18n/main-i18n'
 import { PEGOLOTTI_APP_CORRECTION_CODE } from '../../shared/pegolotti-agent-app-integrity'
 import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
+import type { PegolottiLogCode } from '../../shared/pegolotti-logs'
+import type { PegolottiLogReporter } from '../pegolotti/pegolotti-logs'
 
 type ConnectorBlockingKind =
   | 'ai-sharing'
@@ -112,26 +114,65 @@ function blockingCopy(blocking: PegolottiBlocking): Pick<OwnerNotice, 'title' | 
   }
 }
 
-/** One owner notice per new blocking state of a subject; a cleared subject can alert again. */
-export function createPegolottiBlockingNotices() {
-  const shown = new Map<string, string>()
+const BLOCKING_LOG_CODES: Partial<Record<PegolottiBlocking['kind'], PegolottiLogCode>> = {
+  'ai-usage-limit': 'agent-usage-limit',
+  'ai-sharing': 'agent-sharing-required',
+  'agent-question': 'agent-question',
+  'recovery-abandoned': 'agent-recovery-paused',
+  'app-correction': 'agent-app-correction'
+}
+
+/** One owner notice and journal entry per new blocking state of a subject; a cleared subject can alert again. */
+export function createPegolottiBlockingNotices(
+  journal: (subject: string) => PegolottiLogReporter | undefined = () => undefined
+) {
+  const shown = new Map<string, { key: string; code?: PegolottiLogCode }>()
+  const settled = new Set<string>()
+  // Startup cannot know what an earlier run left open, so a subject's first clear closes every unheld stop.
+  const close = (subject: string, codes: readonly (PegolottiLogCode | undefined)[]) => {
+    const held = new Set([...shown.values()].map(({ code }) => code))
+    const closing = codes.filter((code): code is PegolottiLogCode => !!code && !held.has(code))
+    if (closing.length) {
+      journal(subject)?.({
+        succeeded: ['agent'],
+        startedAt: new Date().toISOString(),
+        codes: closing
+      })
+    }
+  }
   return (
     notify: (notice: OwnerNotice) => void,
     subject: string,
     blocking: PegolottiBlocking | null,
     target: NoticeTarget = {}
   ) => {
+    const previous = shown.get(subject)
+    const firstRead = !settled.has(subject)
+    settled.add(subject)
     if (!blocking) {
       shown.delete(subject)
+      if (previous || firstRead) {
+        close(subject, firstRead ? Object.values(BLOCKING_LOG_CODES) : [previous?.code])
+      }
       return
     }
     const key = JSON.stringify(blocking)
-    if (shown.get(subject) === key) {
+    if (previous?.key === key) {
       return
     }
-    shown.set(subject, key)
+    const code = BLOCKING_LOG_CODES[blocking.kind]
+    shown.set(subject, { key, code })
     notify({ id: `pegolotti-blocking:${subject}`, ...blockingCopy(blocking), ...target })
+    if (code) {
+      journal(subject)?.({
+        code,
+        operation: 'agent',
+        ...(blocking.kind === 'ai-usage-limit' &&
+          blocking.resetsAt !== null && { retryAt: new Date(blocking.resetsAt).toISOString() })
+      })
+    }
+    if (previous && previous.code !== code) {
+      close(subject, [previous.code])
+    }
   }
 }
-
-export const publishPegolottiBlocking = createPegolottiBlockingNotices()

@@ -25187,7 +25187,18 @@
         "completeBeforeOrdering": "À compléter avant de valider la commande.",
         "verificationFailed": "Les conditions du panier n’ont pas pu être vérifiées. Relisez le panier fournisseur."
       },
-      "staleCatalogue": "Catalogue non relevé depuis plus de 48 heures, dernier relevé le"
+      "staleCatalogue": "Catalogue non relevé depuis plus de 48 heures, dernier relevé le",
+      "cartPortal": "Ajout, retrait et quantité",
+      "cartPortalVariants": "Ajout, retrait, quantité et variante",
+      "checkoutCapability": "Récapitulatif de commande",
+      "checkoutSummary": "Ouvre le récapitulatif du portail ; vous validez la commande vous-même",
+      "orderMinimumsCapability": "Minimums de commande",
+      "orderMinimumsRead": "Conditions lues sur le portail : {{count}}",
+      "orderMinimumsNone": "Aucun lu sur le portail",
+      "previewAwaitingConnection": "Vérification après connexion",
+      "previewChecking": "Vérification en cours",
+      "previewReady": "Vérifié sur le portail connecté",
+      "previewUnavailable": "Aperçu indisponible"
     },
     "pairing": {
       "78bc760f73ee": "Reprendre la connexion",
@@ -25260,7 +25271,9 @@
       "76265c280ca1": "Historique des prix de {{value0}}",
       "c2301e01ee91": "Chargement…",
       "74c7b3008030": "Recherche globale",
-      "ab7ec83a3703": "Pegolotti"
+      "ab7ec83a3703": "Pegolotti",
+      "newAgent": "Nouvel agent",
+      "createAssistant": "Créer un assistant"
     },
     "workspaces": {
       "722e700398c9": "Ouvrir le dossier de la mission",
@@ -26861,7 +26874,9 @@
       "priceUnit": {
         "unit": "unité"
       },
-      "vatRate": "TVA"
+      "vatRate": "TVA",
+      "matchRetryAt": "Analyse interrompue ; elle reprendra automatiquement à {{time}}.",
+      "matchRetrySoon": "Analyse interrompue ; elle reprendra automatiquement."
     },
     "maintenance": {
       "dc20661b5672": "Installer la version signée",
@@ -27183,7 +27198,25 @@
       "resolutionFilter": "Suivi",
       "openEpisodes": "En cours",
       "resolvedEpisodes": "Réglés",
-      "allEpisodes": "Tous les événements"
+      "allEpisodes": "Tous les événements",
+      "cartChangedNext": "Pegolotti a modifié votre panier sur le portail de ce fournisseur. Rien n’a été commandé : vérifiez le panier avant de commander.",
+      "agentUsageLimitNext": "Les agents reprendront seuls dès que le compte IA sera de nouveau disponible. Pour continuer tout de suite, ajoutez un compte IA de secours.",
+      "openOverview": "Ouvrir la vue d’ensemble",
+      "agentSharingNext": "Autorisez le partage IA dans les réglages pour que les agents puissent continuer.",
+      "openSettings": "Ouvrir les réglages",
+      "agentQuestionNext": "Un agent attend votre réponse.",
+      "agentRecoveryNext": "La reprise automatique est en pause jusqu’à ce que vous vérifiiez ce qui manque.",
+      "agentAppCorrectionNext": "Le travail est conservé et pourra reprendre après une mise à jour de Pegolotti.",
+      "operationCart": "Panier fournisseur",
+      "operationAgent": "Agents Pegolotti",
+      "categoryActivity": "Activité enregistrée",
+      "cartChanged": "Panier modifié sur le portail fournisseur",
+      "agentUsageLimit": "Agents en pause : quota du compte IA épuisé",
+      "agentSharingRequired": "Agents en pause : partage IA à autoriser",
+      "agentQuestion": "Un agent attend votre réponse",
+      "agentRecoveryPaused": "Reprise automatique en pause",
+      "agentAppCorrection": "Agent arrêté par une limite de Pegolotti",
+      "taskCancelled": "Annulée"
     },
     "overview": {
       "since": "depuis le {{date}}",
@@ -27200,7 +27233,20 @@
       "reviews": "Vérifications de connecteur demandées",
       "running": "Ce qui tourne",
       "nothingRunning": "Aucun agent ne travaille en ce moment.",
-      "navigationWaiting": "{{value0}} · {{value1}} en attente de vous"
+      "navigationWaiting": "{{value0}} · {{value1}} en attente de vous",
+      "collections": "Relevés fournisseurs",
+      "collectionsFailed": "Les relevés fournisseurs n’ont pas pu être lus.",
+      "collectionsLoading": "Lecture des relevés fournisseurs…",
+      "collectionsEmpty": "Aucun fournisseur n’est encore connecté.",
+      "collectionRunning": "Relevé en cours",
+      "collectionFailed": "Dernier relevé interrompu",
+      "collectionPartial": "Dernier relevé partiel",
+      "lastCollection": "Dernier relevé le {{date}}",
+      "neverCollected": "Jamais relevé",
+      "nextCollection": "prochain le {{date}}",
+      "noScheduledCollection": "aucun relevé automatique",
+      "collectionToSchedule": "À planifier",
+      "openImports": "Voir les imports"
     },
     "backupAccount": {
       "title": "Compte IA de secours",
@@ -27213,6 +27259,39 @@
       "add": "Ajouter un compte",
       "sharingFirst": "Autorisez d’abord le partage des données pour le compte principal.",
       "failed": "Le compte de secours n’a pas pu être enregistré. Vérifiez le compte et l’autorisation de partage, puis réessayez."
+    },
+    "supplierWork": {
+      "catalogueIdle": "À importer",
+      "catalogueRunning": "En cours",
+      "cataloguePaused": "En pause",
+      "catalogueComplete": "Terminé",
+      "cataloguePartial": "Partiel",
+      "catalogueFailed": "Interrompu",
+      "sourceUnavailable": "Collecte indisponible",
+      "invoicePortal": "Depuis le portail",
+      "invoiceManual": "Import manuel",
+      "orderPortal": "Historique du portail",
+      "orderInvoice": "Depuis les factures",
+      "noAutomation": "Aucun relevé automatique : les imports ne se lancent que lorsque vous les démarrez.",
+      "loading": "Lecture des imports…"
+    },
+    "panels": {
+      "loading": "Chargement…"
+    },
+    "missionHistory": {
+      "followUpTitle": "Lire les nouveaux messages de l’équipe",
+      "incidentTitle": "Diagnostiquer un défaut relevé par Pegolotti",
+      "stateOpen": "En cours",
+      "stateCompleted": "Terminé",
+      "stateFailed": "Échec",
+      "stateStopped": "Interrompu"
+    },
+    "home": {
+      "syncFailed": "La synchronisation a échoué. Réessayez.",
+      "agentFailed": "L’agent n’a pas pu être ouvert.",
+      "connectFailed": "Le portail fournisseur n’a pas pu être ouvert. Réessayez.",
+      "checkConnectionFailed": "La connexion au portail n’a pas pu être vérifiée. Réessayez.",
+      "importInvoicesFailed": "Les PDF n’ont pas pu être importés. Réessayez."
     }
   },
   "skills": {

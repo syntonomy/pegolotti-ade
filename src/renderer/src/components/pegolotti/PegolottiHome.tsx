@@ -39,14 +39,7 @@ import { PegolottiConnectorLifecycle } from './PegolottiConnectorLifecycle'
 import { usePegolottiInvoiceOpening } from './use-pegolotti-invoice-opening'
 import { formatPegolottiInvoiceTitle } from './pegolotti-format'
 import { useTranslate } from '@/i18n/use-translate'
-
-const actionErrorMessages: Record<SupplierAction, string> = {
-  sync: 'La synchronisation a échoué. Réessayez.',
-  agent: 'L’agent n’a pas pu être ouvert.',
-  connect: 'Le portail fournisseur n’a pas pu être ouvert. Réessayez.',
-  checkConnection: 'La connexion au portail n’a pas pu être vérifiée. Réessayez.',
-  importInvoices: 'Les PDF n’ont pas pu être importés. Réessayez.'
-}
+import { supplierActionErrorMessages as actionErrorMessages } from './pegolotti-supplier-work-labels'
 
 export function PegolottiHome({
   api,

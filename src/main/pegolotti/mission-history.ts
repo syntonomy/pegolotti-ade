@@ -17,6 +17,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
 import { missionWorkspaces } from './missions'
 import { foldCatalogueText } from './supplier-catalogue'
+import { missionHistoryTitle } from './mission-history-title'
 
 const PAGE_SIZE = 20
 
@@ -216,7 +217,7 @@ export async function readPegolottiMissionHistory(
     const specialist = row.assignee_orca_session_id
       ? (sessionOwners.get(row.assignee_orca_session_id)?.label ?? null)
       : null
-    const title = worker?.title ?? row.title ?? row.task_id
+    const title = missionHistoryTitle(worker?.title ?? row.title ?? row.task_id)
     const workerConversation =
       worker?.host === 'remote' &&
       worker.chatSessionId &&

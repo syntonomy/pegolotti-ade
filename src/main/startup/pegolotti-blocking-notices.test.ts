@@ -20,4 +20,23 @@ describe('createPegolottiBlockingNotices', () => {
     publish(notify, 'p1:connector:bullays', blocked(9_000))
     expect(notify).toHaveBeenCalledTimes(2)
   })
+
+  it('journals each agent stop once and closes it when no subject still holds it', () => {
+    const events: unknown[] = []
+    const publish = createPegolottiBlockingNotices(() => (event) => events.push(event))
+    const notify = vi.fn()
+    const sharing = (origin: string) =>
+      pegolottiConnectorBlocking(origin, 'ai-configuration-required', 1_000)
+    publish(notify, 'p1:products', { kind: 'ai-usage-limit', resetsAt: Date.UTC(2026, 11, 13, 14) })
+    publish(notify, 'p1:connector:a', sharing('https://a.example'))
+    publish(notify, 'p1:connector:b', sharing('https://b.example'))
+    publish(notify, 'p1:connector:a', null)
+    publish(notify, 'p1:connector:b', null)
+    expect(events).toEqual([
+      { code: 'agent-usage-limit', operation: 'agent', retryAt: '2026-12-13T14:00:00.000Z' },
+      { code: 'agent-sharing-required', operation: 'agent' },
+      { code: 'agent-sharing-required', operation: 'agent' },
+      { succeeded: ['agent'], startedAt: expect.any(String), codes: ['agent-sharing-required'] }
+    ])
+  })
 })

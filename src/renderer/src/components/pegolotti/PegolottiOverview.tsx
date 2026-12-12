@@ -14,6 +14,7 @@ import { formatPegolottiDate } from './pegolotti-format'
 import { pegolottiLogLabels, operationLabels } from './pegolotti-log-copy'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
+import { PegolottiOverviewCollections } from './PegolottiOverviewCollections'
 import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
 import { hasTeamActivity } from './pegolotti-team-activity-filters'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
@@ -27,9 +28,13 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type OverviewApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
-  'logs' | 'onLogsChange' | 'supplierDirectory'
-> &
-  Partial<Pick<NonNullable<Window['api']['pegolotti']>, 'onSupplierChange'>>
+  | 'logs'
+  | 'onLogsChange'
+  | 'supplierDirectory'
+  | 'supplierRecords'
+  | 'metroInvoiceBackfill'
+  | 'onSupplierChange'
+>
 
 function OverviewSection({
   title,
@@ -68,7 +73,10 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
   const interrupted = actors.filter((actor) => actor.state === 'error')
   const actions = logs?.items.filter(isOwnerAction) ?? []
   const reviews = logs?.items.filter((log) => log.connectorReview) ?? []
-  const blocking = logs?.items.filter((log) => !isOwnerAction(log) && !log.connectorReview) ?? []
+  const blocking =
+    logs?.items.filter(
+      (log) => !isOwnerAction(log) && !log.connectorReview && log.category !== 'activity'
+    ) ?? []
   const waiting = actions.length + requests.reduce((total, { count }) => total + count, 0)
 
   function logRow(log: PegolottiLog): React.JSX.Element {
@@ -197,6 +205,9 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
             </Card>
           </OverviewSection>
         )}
+        <OverviewSection title={t('pegolotti.overview.collections', 'Supplier collections')}>
+          <PegolottiOverviewCollections api={api} profileId={profileId} />
+        </OverviewSection>
         <OverviewSection
           title={t('pegolotti.overview.running', 'Running now')}
           count={running.length}

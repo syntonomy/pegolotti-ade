@@ -34,24 +34,54 @@ export function PegolottiSupplierCapabilities({
       </dd>
       <dt className="font-medium">{t('pegolotti.suppliers.e9979ec12b8a', 'Supplier cart')}</dt>
       <dd className="text-muted-foreground">
-        {
-          {
-            portal: 'Ajout, retrait et quantité',
-            'portal-variants': 'Ajout, retrait, quantité et variante',
-            unavailable: 'Indisponible'
-          }[connector.cart]
-        }
+        {connector.cart === 'portal'
+          ? t('pegolotti.suppliers.cartPortal', 'Add, remove and quantity')
+          : connector.cart === 'portal-variants'
+            ? t('pegolotti.suppliers.cartPortalVariants', 'Add, remove, quantity and variant')
+            : t('pegolotti.suppliers.0d2e88a81dc4', 'Unavailable')}
       </dd>
+      {connector.checkout && (
+        <>
+          <dt className="font-medium">
+            {t('pegolotti.suppliers.checkoutCapability', 'Order summary')}
+          </dt>
+          <dd className="text-muted-foreground">
+            {connector.checkout === 'summary'
+              ? t(
+                  'pegolotti.suppliers.checkoutSummary',
+                  'Opens the portal summary; you place the order yourself'
+                )
+              : t('pegolotti.suppliers.0d2e88a81dc4', 'Unavailable')}
+          </dd>
+          <dt className="font-medium">
+            {t('pegolotti.suppliers.orderMinimumsCapability', 'Order minimums')}
+          </dt>
+          <dd className="text-muted-foreground">
+            {connector.orderMinimums
+              ? t(
+                  'pegolotti.suppliers.orderMinimumsRead',
+                  '{{count}} conditions read on the portal',
+                  {
+                    count: connector.orderMinimums
+                  }
+                )
+              : t('pegolotti.suppliers.orderMinimumsNone', 'None read on the portal')}
+          </dd>
+        </>
+      )}
       {supplier.portalPreview && (
         <>
           <dt className="font-medium">{t('pegolotti.suppliers.20d8f5d42815', 'Live portal')}</dt>
           <dd className="text-muted-foreground">
             {
               {
-                'awaiting-connection': 'Vérification après connexion',
-                checking: 'Vérification en cours',
-                ready: 'Vérifié sur le portail connecté',
-                unavailable: 'Aperçu indisponible'
+                'awaiting-connection': t(
+                  'pegolotti.suppliers.previewAwaitingConnection',
+                  'Checked after sign-in'
+                ),
+                checking: t('pegolotti.suppliers.previewChecking', 'Checking'),
+                ready: t('pegolotti.suppliers.previewReady', 'Checked on the connected portal'),
+                unavailable: t('pegolotti.suppliers.previewUnavailable', 'Preview unavailable')
               }[supplier.portalPreview]
             }
           </dd>

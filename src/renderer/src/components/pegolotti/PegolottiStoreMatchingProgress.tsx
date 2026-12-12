@@ -189,10 +189,25 @@ export function PegolottiStoreMatchingProgress({
                         : statuses[item.status]}
                     </span>
                   </div>
-                  {(item.lastError || item.summary) && (
-                    <p className="line-clamp-2 text-xs text-muted-foreground">
-                      {readablePegolottiEvidenceText(item.lastError || item.summary || '')}
+                  {item.status === 'pending' && item.lastError ? (
+                    <p className="text-xs text-muted-foreground">
+                      {item.retryAt
+                        ? t(
+                            'pegolotti.products.matchRetryAt',
+                            'Review interrupted; it restarts automatically at {{time}}.',
+                            { time: new Date(item.retryAt).toLocaleTimeString(locale) }
+                          )
+                        : t(
+                            'pegolotti.products.matchRetrySoon',
+                            'Review interrupted; it restarts automatically.'
+                          )}
                     </p>
+                  ) : (
+                    item.summary && (
+                      <p className="line-clamp-2 text-xs text-muted-foreground">
+                        {readablePegolottiEvidenceText(item.summary)}
+                      </p>
+                    )
                   )}
                 </li>
               ))}

@@ -8,17 +8,21 @@ export function countCataloguePage(
   page: SupplierCataloguePage
 ) {
   const { progress } = page
-  if (!progress || !('variants' in progress)) {
-    return {
-      unit: progress ? ('products' as const) : null,
-      inspected: progress?.inspected ?? page.products.length,
-      missing: page.missingProducts ?? null
-    }
-  }
   const insert = db.prepare(`
     INSERT INTO supplierCatalogueInspectedVariants (supplierId, variantId, incomplete)
     VALUES (?, ?, ?) ON CONFLICT (supplierId, variantId) DO NOTHING
   `)
+  if (!progress || !('variants' in progress)) {
+    // A product listed in several categories is counted once per scan.
+    const repeated = page.products.filter(
+      ({ id }) => Number(insert.run(supplierId, `product:${id}`, 0).changes) === 0
+    ).length
+    return {
+      unit: progress ? ('products' as const) : null,
+      inspected: Math.max(0, (progress?.inspected ?? page.products.length) - repeated),
+      missing: page.missingProducts ?? null
+    }
+  }
   const recover = db.prepare(`
     UPDATE supplierCatalogueInspectedVariants SET incomplete = 0
     WHERE supplierId = ? AND variantId = ? AND incomplete = 1

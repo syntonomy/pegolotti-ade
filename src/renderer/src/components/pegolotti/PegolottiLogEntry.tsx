@@ -142,11 +142,15 @@ export function PegolottiLogEntry({
                 <dd className="break-words">{review.reason}</dd>
               </>
             )}
-            <dt className="text-muted-foreground">
-              {t('pegolotti.desktop.e6bd7f43ab51', 'Version')}
-            </dt>
-            <dd>{log.build}</dd>
-            {log.httpStatus !== null && (
+            {expertMode && (
+              <>
+                <dt className="text-muted-foreground">
+                  {t('pegolotti.desktop.e6bd7f43ab51', 'Version')}
+                </dt>
+                <dd>{log.build}</dd>
+              </>
+            )}
+            {expertMode && log.httpStatus !== null && (
               <>
                 <dt className="text-muted-foreground">
                   {t('pegolotti.desktop.3d5c572c0eff', 'HTTP status')}

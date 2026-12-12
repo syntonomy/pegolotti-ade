@@ -8,7 +8,7 @@ import type { SupplierStoredCredential } from '../pegolotti/supplier-credential-
 import type { SupplierReconnection } from '../pegolotti/supplier-connection'
 import type { PegolottiLogReporter } from '../pegolotti/pegolotti-logs'
 import { mainProcessState as state } from './main-process-state'
-import { publishPegolottiBlocking } from './pegolotti-blocking-notices'
+import { publishPegolottiBlocking } from './pegolotti-blocking-publication'
 import {
   hasPegolottiSupplierCredentialConsent,
   supplierCredentialVaultForProfile

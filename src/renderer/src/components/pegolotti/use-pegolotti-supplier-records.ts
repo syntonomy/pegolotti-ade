@@ -2,13 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMountedGuard } from '@/hooks/useMountedRef'
 import type {
   PegolottiSupplierRecords,
-  PegolottiSupplierRecordsView
+  PegolottiSupplierRecordsScope
 } from '../../../../shared/pegolotti-supplier-records'
 import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
 
 export function usePegolottiSupplierRecords(
-  api: NonNullable<Window['api']['pegolotti']>,
-  view: PegolottiSupplierRecordsView
+  api: Pick<
+    NonNullable<Window['api']['pegolotti']>,
+    'supplierRecords' | 'metroInvoiceBackfill' | 'onSupplierChange'
+  >,
+  view: PegolottiSupplierRecordsScope
 ) {
   const [recordsState, setRecordsState] = useState<{
     data: PegolottiSupplierRecords

@@ -209,7 +209,9 @@ export function PegolottiNavigation({
   const visibleWorkspaceRoutes = workspaceRoutes.filter(
     ({ route }) => (route !== 'tasks' || expertMode) && (route !== 'automations' || showAutomations)
   )
-  const createLabel = expertMode ? 'Nouvel agent' : 'Créer un assistant'
+  const createLabel = expertMode
+    ? t('pegolotti.navigation.newAgent', 'New agent')
+    : t('pegolotti.navigation.createAssistant', 'Create an assistant')
 
   function navigationItem({ route, label: name, Icon }: NavigationItem): React.JSX.Element {
     const label = !expertMode && route === 'workspaces' ? 'Missions' : name

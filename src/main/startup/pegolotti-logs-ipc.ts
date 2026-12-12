@@ -8,6 +8,7 @@ import {
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
 import { readPegolottiConnectorRepairTask } from '../pegolotti/connector-onboarding'
 import { repairableConnectorIncident } from '../pegolotti/connector-repair-task'
+import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
 import {
   readPegolottiIncidentTask,
   readPegolottiIncidentWorker,
@@ -27,7 +28,7 @@ export { currentPegolottiLogs } from './pegolotti-profile-logs'
 const logFilters = z.object({
   id: z.uuid().optional(),
   supplierId: pegolottiLiveSupplierIdSchema.optional(),
-  category: z.enum(['action', 'warning', 'incident']).optional(),
+  category: z.enum(['action', 'warning', 'incident', 'activity']).optional(),
   operation: z.enum(PEGOLOTTI_LOG_OPERATIONS).optional(),
   periodDays: z.literal(PEGOLOTTI_LOG_PERIOD_DAYS).optional(),
   resolution: z.enum(PEGOLOTTI_LOG_RESOLUTIONS).optional(),
@@ -85,10 +86,16 @@ export function registerPegolottiLogsIpc(
           if (repair) {
             const task = readPegolottiMaintenanceWorker(runtime, repair) ?? repair
             const receipt = await readPegolottiConnectorActivation(task.taskId)
+            const cancelled =
+              task.status === 'blocked' &&
+              isPegolottiConnectorRequestCancelled(
+                runtime.getOrchestrationDb().getTask(task.taskId)
+              )
             log.task = {
               ...task,
               role: 'connectors',
-              status: receipt?.status === 'rejected' ? 'failed' : task.status
+              status: receipt?.status === 'rejected' ? 'failed' : task.status,
+              ...(cancelled && { cancelled: true as const })
             }
           } else {
             const worker = readPegolottiIncidentWorker(runtime, log.id)

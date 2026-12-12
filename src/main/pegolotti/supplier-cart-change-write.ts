@@ -113,10 +113,12 @@ export async function writeSupplierCartChange(
       }
       await beforeWrite?.()
     })
-  return withSupplierCartFailure(
+  const changed = await withSupplierCartFailure(
     supplierId,
     source.report,
     () => cart.change(account, change, product ?? undefined, expected, authorizeWrite),
     current
   )
+  source.report?.({ code: 'cart-changed', operation: 'cart', supplierId })
+  return changed
 }

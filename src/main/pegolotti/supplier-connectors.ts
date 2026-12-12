@@ -216,7 +216,6 @@ export async function openPegolottiSupplierConnectors(
       let adapter = created.adapter
       adapter = {
         ...adapter,
-        connector: describeSupplierConnector(adapter),
         catalogueSourceVersion: manifest.version + 2 * (catalogueRevision ?? revision),
         ...(manifest.version !== 4 && {
           orderTerms: {
@@ -225,6 +224,7 @@ export async function openPegolottiSupplierConnectors(
           }
         })
       }
+      adapter = { ...adapter, connector: describeSupplierConnector(adapter) }
       const assertCurrent = () => {
         if (closed || active.get(id) !== existing) {
           throw new Error('Le registre fournisseur a changé pendant son rattachement.')

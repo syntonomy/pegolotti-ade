@@ -267,6 +267,10 @@ export function describeSupplierConnector(adapter: SupplierAdapter): PegolottiSu
       ? adapter.cart.canChangeVariant
         ? 'portal-variants'
         : 'portal'
-      : 'unavailable'
+      : 'unavailable',
+    checkout: adapter.openCheckout ? 'summary' : 'unavailable',
+    ...(adapter.orderTerms?.requirements.length
+      ? { orderMinimums: adapter.orderTerms.requirements.length }
+      : {})
   }
 }

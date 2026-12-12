@@ -9,7 +9,7 @@ import { readPegolottiLog } from './pegolotti-log-row'
 /** Closes the episodes a later success proves over; owner requests stay until their own proof. */
 export function resolvePegolottiLogEpisodes(
   db: Database,
-  { succeeded, supplierId = '', startedAt, invoiceId, retired }: PegolottiLogSuccess
+  { succeeded, supplierId = '', startedAt, invoiceId, retired, codes }: PegolottiLogSuccess
 ): PegolottiLog[] {
   const operations = succeeded.filter((operation) => PEGOLOTTI_LOG_OPERATIONS.includes(operation))
   if ((!operations.length && !retired) || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(startedAt)) {
@@ -20,7 +20,8 @@ export function resolvePegolottiLogEpisodes(
   return db
     .prepare(`
       UPDATE pegolottiLogs SET resolvedAt = ?
-      WHERE resolvedAt IS NULL AND supplierId = ? AND lastAt < ? AND (? OR (
+      WHERE resolvedAt IS NULL AND supplierId = ? AND lastAt < ?
+        AND (? IS NULL OR code IN (SELECT value FROM json_each(?))) AND (? OR (
         connectorReview IS NULL AND code <> 'product-unavailable' AND (
           (operation IN (${operations.map(() => '?').join(', ') || 'NULL'})
             AND (code <> 'invoice-unreadable' OR lastInvoiceId = ?))
@@ -34,6 +35,8 @@ export function resolvePegolottiLogEpisodes(
       new Date().toISOString(),
       supplierId,
       startedAt,
+      codes ? JSON.stringify(codes) : null,
+      codes ? JSON.stringify(codes) : null,
       retired ? 1 : 0,
       ...operations,
       invoiceId ?? null,

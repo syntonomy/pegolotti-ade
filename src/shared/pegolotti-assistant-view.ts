@@ -35,7 +35,7 @@ export const pegolottiAssistantViewFiltersSchema = z.strictObject({
   logs: z
     .strictObject({
       operation: z.enum(PEGOLOTTI_LOG_OPERATIONS).optional(),
-      category: z.enum(['action', 'warning', 'incident']).optional(),
+      category: z.enum(['action', 'warning', 'incident', 'activity']).optional(),
       periodDays: z.literal(PEGOLOTTI_LOG_PERIOD_DAYS).optional(),
       resolution: z.enum(PEGOLOTTI_LOG_RESOLUTIONS).optional()
     })
