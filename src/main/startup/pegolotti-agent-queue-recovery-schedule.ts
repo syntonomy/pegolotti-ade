@@ -9,6 +9,8 @@ import {
   createPegolottiAgentQueueRecovery,
   type PegolottiQueueRecoveryTrigger
 } from './pegolotti-agent-queue-recovery'
+import { createPegolottiAiAccountFallback } from './pegolotti-ai-account-fallback'
+import { pegolottiAiAccountFallbackPorts } from './pegolotti-ai-account-fallback-ports'
 
 const PERIODIC_MS = 5 * 60_000
 const PERIODIC_MAX_MS = 30 * 60_000
@@ -83,6 +85,11 @@ export function startPegolottiAgentQueueRecovery(
       )
       return live() && status.allowed
     },
+    switchAccount: profileStore
+      ? createPegolottiAiAccountFallback(
+          pegolottiAiAccountFallbackPorts({ runtime, profileId, store: profileStore, live })
+        )
+      : undefined,
     now: Date.now,
     log: (message, fields) => console.info(message, fields)
   })

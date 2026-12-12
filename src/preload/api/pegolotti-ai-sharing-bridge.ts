@@ -6,6 +6,7 @@ export const pegolottiAiSharingApi: PegolottiAiSharingApi = {
   aiSharing: {
     prepareSetup: (profileId) => ipcRenderer.invoke('pegolotti:aiSharing:prepareSetup', profileId),
     completeSetup: (input) => ipcRenderer.invoke('pegolotti:aiSharing:completeSetup', input),
+    setBackupAccount: (input) => ipcRenderer.invoke('pegolotti:aiSharing:setBackupAccount', input),
     readSystemAccessReview: (profileId) =>
       ipcRenderer.invoke('pegolotti:aiSharing:readSystemAccessReview', profileId),
     recordSystemAccessReview: (input) =>

@@ -32359,6 +32359,18 @@
       "running": "Running now",
       "nothingRunning": "No agent is working right now.",
       "navigationWaiting": "{{value0}} · {{value1}} waiting for you"
+    },
+    "backupAccount": {
+      "title": "Backup AI account",
+      "description": "When the main account reaches its usage limit, Pegolotti continues on the backup account with the same data sharing permission, without any action from you.",
+      "primary": "Main account: {{account}}",
+      "computerAccount": "ChatGPT sign-in of this computer",
+      "choose": "Backup account",
+      "none": "No backup account",
+      "empty": "Add a second ChatGPT account to use it as a backup.",
+      "add": "Add an account",
+      "sharingFirst": "Allow data sharing for the main account first.",
+      "failed": "The backup account could not be saved. Check the account and data sharing, then try again."
     }
   },
   "skills": {

@@ -6,6 +6,7 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { DerivedQueuePause } from '../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import type { PegolottiSpentQuota } from './pegolotti-ai-account-fallback'
 
 export type PegolottiQueueRecoveryTrigger =
   | 'startup'
@@ -37,6 +38,8 @@ export type PegolottiQueueRecoveryPorts = {
   /** The polled usage of the account the chat would launch on now. */
   accountReading: (sessionId: string) => Promise<ProviderRateLimits | null>
   sharingAllowed: (sessionId: string) => Promise<boolean>
+  /** Moves to another account of the owner when these queues wait on a spent quota. */
+  switchAccount?: (spent: readonly PegolottiSpentQuota[]) => Promise<boolean>
   now: () => number
   log: (message: string, fields: Record<string, unknown>) => void
 }
@@ -62,15 +65,20 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
   const liftedCause = async (
     host: PegolottiQueueRecoveryHost,
     sessionId: string,
-    journal: RecoveryJournal
+    journal: RecoveryJournal,
+    spent: PegolottiSpentQuota[]
   ): Promise<LiftedCause | null> => {
     const cut = await journal.reads.usageLimitCut()
     if (cut) {
-      // Orca's own usage-limit continue already answers this cut.
-      if (host.usageLimitContinue.readState(sessionId, cut)?.state === 'scheduled') {
-        return null
+      // Orca's own usage-limit continue already answers this cut, and follows an account switch.
+      if (
+        host.usageLimitContinue.readState(sessionId, cut)?.state !== 'scheduled' &&
+        (await quotaBack(sessionId, cut))
+      ) {
+        return 'quota'
       }
-      return (await quotaBack(sessionId, cut)) ? 'quota' : null
+      spent.push({ sessionId, resetsAt: cut.resetsAt, turnEndedAt: cut.turnEndedAt })
+      return null
     }
     const kind = (await journal.reads.statusState()).turnFailure?.kind
     return isAgentSessionAiSharingFailureKind(kind) && (await ports.sharingAllowed(sessionId))
@@ -81,7 +89,8 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
   const recover = async (
     host: PegolottiQueueRecoveryHost,
     sessionId: string,
-    trigger: PegolottiQueueRecoveryTrigger
+    trigger: PegolottiQueueRecoveryTrigger,
+    spent: PegolottiSpentQuota[]
   ): Promise<boolean> => {
     const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence
     if (fence === undefined) {
@@ -95,7 +104,7 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     if (!failed || attempted.has(key)) {
       return false
     }
-    const cause = await liftedCause(host, sessionId, journal)
+    const cause = await liftedCause(host, sessionId, journal, spent)
     if (!cause) {
       return true
     }
@@ -124,20 +133,37 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     return false
   }
 
-  /** Resolves true while a failed queue still waits for its quota or sharing to come back. */
-  return async (trigger: PegolottiQueueRecoveryTrigger): Promise<boolean> => {
+  const pass = async (
+    trigger: PegolottiQueueRecoveryTrigger
+  ): Promise<{ held: boolean; spent: PegolottiSpentQuota[] }> => {
     const host = ports.host()
+    const spent: PegolottiSpentQuota[] = []
     if (!host) {
-      return false
+      return { held: false, spent }
     }
     let held = false
     for (const sessionId of await ports.sessionIds()) {
       try {
-        held = (await recover(host, sessionId, trigger)) || held
+        held = (await recover(host, sessionId, trigger, spent)) || held
       } catch (error) {
         ports.log('[pegolotti] Reprise de file impossible.', { sessionId, trigger, error })
       }
     }
-    return held
+    return { held, spent }
+  }
+
+  /** Resolves true while a failed queue still waits for its quota or sharing to come back. */
+  return async (trigger: PegolottiQueueRecoveryTrigger): Promise<boolean> => {
+    const first = await pass(trigger)
+    if (!first.spent[0] || !ports.switchAccount) {
+      return first.held
+    }
+    let switched = false
+    try {
+      switched = await ports.switchAccount(first.spent)
+    } catch (error) {
+      ports.log('[pegolotti] Bascule de compte IA impossible.', { trigger, error })
+    }
+    return switched ? (await pass('accounts')).held : first.held
   }
 }

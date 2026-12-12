@@ -27191,6 +27191,18 @@
       "running": "Ce qui tourne",
       "nothingRunning": "Aucun agent ne travaille en ce moment.",
       "navigationWaiting": "{{value0}} · {{value1}} en attente de vous"
+    },
+    "backupAccount": {
+      "title": "Compte IA de secours",
+      "description": "Lorsque le compte principal atteint sa limite d’utilisation, Pegolotti poursuit le travail sur le compte de secours, avec la même autorisation de partage, sans intervention de votre part.",
+      "primary": "Compte principal : {{account}}",
+      "computerAccount": "Connexion ChatGPT de cet ordinateur",
+      "choose": "Compte de secours",
+      "none": "Aucun compte de secours",
+      "empty": "Ajoutez un second compte ChatGPT pour l’utiliser en secours.",
+      "add": "Ajouter un compte",
+      "sharingFirst": "Autorisez d’abord le partage des données pour le compte principal.",
+      "failed": "Le compte de secours n’a pas pu être enregistré. Vérifiez le compte et l’autorisation de partage, puis réessayez."
     }
   },
   "skills": {

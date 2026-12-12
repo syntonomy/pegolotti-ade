@@ -1,0 +1,112 @@
+import { rateLimitSpentUntil } from '../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  pegolottiCodexAccountOrder,
+  type PegolottiAiAccountPlan
+} from '../../shared/pegolotti-ai-account-plan'
+
+const UNKNOWN_RESET_HOLD_MS = 60 * 60_000
+
+export type PegolottiSpentQuota = { sessionId: string; resetsAt?: number; turnEndedAt?: number }
+
+/** The next account of the owner's plan with room: a saved account needs a fresh reading without
+ *  a spent window; the computer's own sign-in, never read while inactive, waits for its reset. */
+export function nextPegolottiCodexAccount(input: {
+  plan: PegolottiAiAccountPlan
+  activeAccountId: string | null
+  readings: ReadonlyMap<string, ProviderRateLimits | null>
+  spentUntil: ReadonlyMap<string | null, number>
+  now: number
+}): string | null | undefined {
+  return pegolottiCodexAccountOrder(input.plan).find((accountId) => {
+    if (accountId === input.activeAccountId) {
+      return false
+    }
+    const spent = input.spentUntil.get(accountId)
+    if (spent !== undefined && spent > input.now) {
+      return false
+    }
+    if (accountId === null) {
+      return spent !== undefined
+    }
+    const reading = input.readings.get(accountId)
+    return reading?.status === 'ok' && rateLimitSpentUntil(reading) === undefined
+  })
+}
+
+export type PegolottiAiAccountFallbackPorts = {
+  plan: () => PegolottiAiAccountPlan | null
+  activeAccountId: () => string | null
+  /** Fresh readings of the saved accounts not selected now. */
+  readings: () => Promise<ReadonlyMap<string, ProviderRateLimits | null>>
+  select: (accountId: string | null) => Promise<void>
+  /** Extends the plan's sharing permission to the destination the chat now launches on. */
+  authorize: (sessionId: string) => Promise<boolean>
+  now: () => number
+  log: (message: string, fields: Record<string, unknown>) => void
+}
+
+let switching: Promise<unknown> | null = null
+
+/** Settles once an automatic switch has its sharing permission, so setup never reads it halfway. */
+export async function settledPegolottiAiAccountSwitch(): Promise<void> {
+  await switching?.catch(() => undefined)
+}
+
+/** Moves Pegolotti's agents to the owner's backup AI account when the selected one is spent. */
+export function createPegolottiAiAccountFallback(ports: PegolottiAiAccountFallbackPorts) {
+  const spentUntil = new Map<string | null, number>()
+  let switchedAt = 0
+
+  const attempt = async (spent: readonly PegolottiSpentQuota[]): Promise<boolean> => {
+    const plan = ports.plan()
+    const active = ports.activeAccountId()
+    // Cuts before the last switch hit the account it left; only a newer one says this one is spent.
+    const fresh = spent.filter((quota) => (quota.turnEndedAt ?? 0) > switchedAt)
+    if (!plan || !fresh[0] || !pegolottiCodexAccountOrder(plan).includes(active)) {
+      return false
+    }
+    const now = ports.now()
+    const resets = fresh.map((quota) => quota.resetsAt ?? now + UNKNOWN_RESET_HOLD_MS)
+    spentUntil.set(active, Math.max(spentUntil.get(active) ?? 0, ...resets))
+    const next = nextPegolottiCodexAccount({
+      plan,
+      activeAccountId: active,
+      readings: await ports.readings(),
+      spentUntil,
+      now
+    })
+    if (next === undefined) {
+      return false
+    }
+    await ports.select(next)
+    switchedAt = now
+    if (!(await ports.authorize(fresh[0].sessionId))) {
+      // Another provider or a refused destination: the owner's permission does not cover it.
+      spentUntil.set(next, Number.POSITIVE_INFINITY)
+      await ports.select(active)
+      ports.log('[pegolotti] Compte IA de secours non couvert par l’autorisation.', {
+        accountId: next
+      })
+      return false
+    }
+    ports.log('[pegolotti] Bascule automatique vers un autre compte IA.', {
+      from: active,
+      to: next
+    })
+    return true
+  }
+
+  return (spent: readonly PegolottiSpentQuota[]): Promise<boolean> => {
+    const run = (switching ?? Promise.resolve()).then(() => attempt(spent))
+    switching = run
+    void run
+      .finally(() => {
+        if (switching === run) {
+          switching = null
+        }
+      })
+      .catch(() => undefined)
+    return run
+  }
+}

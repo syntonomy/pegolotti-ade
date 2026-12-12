@@ -14,6 +14,7 @@ import { formatPegolottiDate } from './pegolotti-format'
 import { pegolottiLogLabels, operationLabels } from './pegolotti-log-copy'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
+import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
 import { hasTeamActivity } from './pegolotti-team-activity-filters'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
 import {
@@ -208,6 +209,13 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
             </Empty>
           )}
         </OverviewSection>
+        {profileId && (
+          <OverviewSection title={t('pegolotti.backupAccount.title', 'Backup AI account')}>
+            <Card className="px-4 py-3">
+              <PegolottiBackupAiAccount profileId={profileId} titled={false} />
+            </Card>
+          </OverviewSection>
+        )}
       </PegolottiPageContent>
     </PegolottiPage>
   )

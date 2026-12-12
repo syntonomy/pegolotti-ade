@@ -14,6 +14,7 @@ import type { PegolottiAiSharingScope } from '../../../../shared/pegolotti-ai-sh
 import { pegolottiAssistantPermissionMode } from '../../../../shared/bots/pegolotti-assistant-permissions'
 import { isMacAppStoreBuild } from '../../../../shared/mac-app-store'
 import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
+import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
 import { PegolottiSystemAccess } from './PegolottiSystemAccess'
 import { usePegolottiAssistantStatus } from './use-pegolotti-assistant-status'
 
@@ -80,6 +81,12 @@ export function PegolottiAccessSetup({
           </DialogDescription>
         </DialogHeader>
         <PegolottiAiSharingPanel assistant={assistant} />
+        {assistant.localCodex && (
+          <PegolottiBackupAiAccount
+            profileId={scope.profileId}
+            sharingAllowed={assistant.status?.allowed === true}
+          />
+        )}
         <p className="text-sm text-muted-foreground">
           {pegolottiAssistantPermissionMode === 'full-access'
             ? t(

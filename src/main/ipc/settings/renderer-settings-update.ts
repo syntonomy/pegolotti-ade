@@ -25,6 +25,7 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pegolottiAccessSetup
   delete sanitizedArgs.pegolottiSystemAccessReview
   delete sanitizedArgs.pegolottiSupplierCredentialConsent
+  delete sanitizedArgs.pegolottiAiAccountPlan
   if (typeof sanitizedArgs.pegolottiExpertMode !== 'boolean') {
     delete sanitizedArgs.pegolottiExpertMode
   }
