@@ -13,6 +13,7 @@ import {
   Inbox,
   ListTodo,
   MessageCircle,
+  Network,
   PackageOpen,
   PanelsTopLeft,
   Plug2,
@@ -79,6 +80,7 @@ type NavigationItem = { route: PegolottiRoute; label: string; Icon: LucideIcon }
 const businessRouteIcons: Record<PegolottiBusinessRoute, LucideIcon> = {
   suppliers: Store,
   catalogue: PackageOpen,
+  graph: Network,
   store: Boxes,
   preparation: ShoppingBasket,
   'supplier-discovery': Inbox,

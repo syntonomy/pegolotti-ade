@@ -74,10 +74,9 @@ export function pegolottiAssistantViewAcceptsFilters(
   if (!filters) {
     return true
   }
-  const { from, to, source } = filters
   return (
-    !(from && to && from > to) &&
-    !(route === 'orders' && source === 'order') &&
+    !(filters.from && filters.to && filters.from > filters.to) &&
+    !(route === 'orders' && filters.source === 'order') &&
     Object.keys(filters).every((key) => supportedFilters[route]?.some((filter) => filter === key))
   )
 }
@@ -143,6 +142,7 @@ type SupplierFocus = { supplierId?: PegolottiLiveSupplierId }
 type PlainDestination =
   | 'connections'
   | 'formation'
+  | 'graph'
   | 'pos'
   | 'stocks'
   | 'treasury'

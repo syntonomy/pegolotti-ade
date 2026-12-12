@@ -80,6 +80,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'list',
     'product',
     'relatedProducts',
+    'graph',
     'stockHistory',
     'canRefreshStock'
   ],

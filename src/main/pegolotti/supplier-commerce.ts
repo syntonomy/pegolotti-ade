@@ -145,6 +145,9 @@ export class SupplierCommerce {
     supplierIds: readonly PegolottiLiveSupplierId[]
   ) => this.products.relatedProducts(supplierId, productId, supplierIds)
 
+  readonly catalogueGraph = (supplierIds: readonly PegolottiLiveSupplierId[]) =>
+    this.products.graph(supplierIds)
+
   readonly catalogueImageOrigin = (supplierId: PegolottiLiveSupplierId): string | undefined =>
     this.adapter(supplierId).catalogueImageOrigin
 

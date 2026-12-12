@@ -5,6 +5,7 @@ export function pegolottiBusinessPageTitles(t: Translate): Record<PegolottiBusin
   return {
     suppliers: t('pegolotti.businessPages.suppliers', 'Suppliers'),
     catalogue: t('pegolotti.businessPages.catalogue', 'Catalogue'),
+    graph: t('pegolotti.businessPages.graph', 'Graph'),
     store: t('pegolotti.businessPages.store', 'My products'),
     orders: t('pegolotti.businessPages.orders', 'Orders'),
     preparation: t('pegolotti.businessPages.preparation', 'Preparation'),

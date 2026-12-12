@@ -13,6 +13,7 @@ import {
   supplierCatalogueImportStatus
 } from './supplier-catalogue-state'
 import type { SupplierAdapter, SupplierCataloguePage } from './supplier-adapter'
+import { readCatalogueGraph } from './catalogue-graph'
 import { readCatalogueIdentityRelations } from './supplier-catalogue-identity'
 import {
   readSupplierCatalogueFacets,
@@ -121,6 +122,10 @@ export class SupplierCatalogueProducts {
       const product = readSupplierCatalogueProduct(db, supplierId, productId)
       return product ? readCatalogueIdentityRelations(db, product, supplierIds) : null
     })
+  }
+
+  graph(supplierIds: readonly PegolottiLiveSupplierId[]) {
+    return this.withDatabase((db) => readCatalogueGraph(db, supplierIds))
   }
 
   stockHistory(supplierId: PegolottiLiveSupplierId, productId: string) {
