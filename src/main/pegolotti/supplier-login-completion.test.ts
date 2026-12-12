@@ -54,9 +54,9 @@ it('closes the daily login window once a supplier page follows the sign-in form'
   expect(login.close).toHaveBeenCalledOnce()
 })
 
-it('closes at once when the portal already shows a signed-in page', async () => {
+it('leaves a window that opens already signed in to the owner', async () => {
   vi.useFakeTimers()
   const login = loginWindow()
-  await login.load('https://shop.example/mon-compte', { challenge: false, signOut: true })
-  expect(login.close).toHaveBeenCalledOnce()
+  await login.load('https://shop.example/Home/SelectClient', { challenge: false, signOut: true })
+  expect(login.close).not.toHaveBeenCalled()
 })

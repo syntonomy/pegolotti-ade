@@ -24,7 +24,7 @@ export function isSupplierLoginComplete(
   )
 }
 
-/** Closes the daily login window once the owner is signed in, so the account check starts alone. */
+/** Closes the daily login window once the owner has signed in through its form, so the check starts alone. */
 export function closeSupplierLoginWhenSignedIn(window: BrowserWindow, origin: string): void {
   const contents = window.webContents
   const captureDocument = createSupplierPortalDocumentReadiness(window)
@@ -44,7 +44,8 @@ export function closeSupplierLoginWhenSignedIn(window: BrowserWindow, origin: st
         return
       }
       sawChallenge ||= flags.challenge
-      if (isSupplierLoginComplete({ url, ...flags }, sawChallenge, origin)) {
+      // A window that opens already signed in stays open for steps the portal asks after sign-in.
+      if (sawChallenge && isSupplierLoginComplete({ url, ...flags }, sawChallenge, origin)) {
         closing = true
         window.close()
       }

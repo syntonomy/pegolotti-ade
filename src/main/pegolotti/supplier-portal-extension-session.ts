@@ -1,5 +1,6 @@
 import type { PegolottiSupplierCheckoutResult } from '../../shared/pegolotti-catalogue'
 import {
+  getSupplierBrowserCartProvider,
   getSupplierBrowserProvider,
   type SupplierBrowserProvider
 } from './browser-extension/supplier-browser-provider'
@@ -34,6 +35,10 @@ export class SupplierPortalExtensionSession {
 
   get provider(): SupplierBrowserProvider | undefined {
     return getSupplierBrowserProvider(this.profileId)
+  }
+
+  get cartProvider(): SupplierBrowserProvider | undefined {
+    return getSupplierBrowserCartProvider(this.profileId)
   }
 
   isBusy(): boolean {

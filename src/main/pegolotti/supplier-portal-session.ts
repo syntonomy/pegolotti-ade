@@ -120,7 +120,7 @@ export class SupplierPortalSession {
       assertCurrent()
       return this.options.checkoutProbe(target, this.request.bind(this))
     }
-    const external = this.extension.provider
+    const external = this.extension.cartProvider
     if (external) {
       return this.extension.openCheckout(external, target, assertCurrent)
     }

@@ -42,6 +42,14 @@ export function getSupplierBrowserProvider(profileId: string): SupplierBrowserPr
   return status?.mode === 'extension' && status.connected ? entry?.provider : undefined
 }
 
+// Cart writes and checkout never fall back, so one cart never spans Chrome and the built-in window.
+export function getSupplierBrowserCartProvider(
+  profileId: string
+): SupplierBrowserProvider | undefined {
+  const entry = providers.get(profileId)
+  return entry?.bridge.status().mode === 'extension' ? entry.provider : undefined
+}
+
 function supplierUrl(value: string): URL {
   const url = new URL(value)
   if (url.protocol !== 'https:' || url.username || url.password) {

@@ -61,7 +61,9 @@ export class SupplierPortalSessionAccess {
     post?: SupplierPortalPost,
     accept?: string
   ): Promise<Response> {
-    const external = this.extension.provider
+    // Posts other than form reads write the cart, which must stay in the browser that holds it.
+    const write = post && !(initial && this.policy.formReadPaths?.has(initial.pathname))
+    const external = write ? this.extension.cartProvider : this.extension.provider
     if (external) {
       const read = () => this.extension.request(external, initial, post, accept, this.readDeadline)
       return initial && !post && this.policy.retryReadUrl?.(initial)

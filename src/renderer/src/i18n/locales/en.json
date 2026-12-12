@@ -30143,7 +30143,7 @@
       "bfce1f056f79": "Verified session",
       "7578ead5f001": "Verification in progress",
       "966f39918f79": "Signing in to the portal",
-      "awaitingLoginDetail": "Sign in in the supplier window. Pegolotti closes it and checks the session once you are signed in.",
+      "awaitingLoginDetail": "Sign in in the supplier window. Pegolotti closes it and checks the session once you have signed in; if you were already signed in, close it yourself.",
       "336468a1417c": "Sign-in required",
       "a69f95d1da61": "No offers received for this item.",
       "b831fb263230": "No offers match this filter.",
