@@ -6,13 +6,16 @@ import type { PegolottiStoreReviewProgress } from '../../../../shared/pegolotti-
 import { subscribeToProductReviewActivity } from './world/product-review-activity-feed'
 import { readablePegolottiEvidenceText } from './pegolotti-proposal-evidence'
 import { PegolottiStoreReplacementRules } from './PegolottiStoreReplacementRules'
+import { PegolottiStoreProbableDuplicates } from './PegolottiStoreProbableDuplicates'
 
 export function PegolottiStoreMatchingProgress({
   profileId,
-  onChanged
+  onChanged,
+  onOpenArticle
 }: {
   profileId: string
   onChanged: () => void
+  onOpenArticle: (articleId: string, trigger: HTMLButtonElement) => void
 }) {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -29,6 +32,7 @@ export function PegolottiStoreMatchingProgress({
         const revision = JSON.stringify([
           next?.revision,
           next?.completed,
+          next?.local?.unresolved,
           next?.local?.completed,
           next?.local?.pending,
           imports
@@ -45,10 +49,12 @@ export function PegolottiStoreMatchingProgress({
   }
   const statuses = {
     pending: t('pegolotti.products.matchPending', 'Pending'),
-    reviewed: t('pegolotti.products.matchReviewed', 'Reviewed'),
+    reviewed: t('pegolotti.products.matchSettled', 'Settled'),
     'no-match': t('pegolotti.products.matchNone', 'No match found'),
-    'needs-review': t('pegolotti.products.matchUncertain', 'Evidence to clarify')
+    'needs-review': t('pegolotti.products.matchWaitingForYou', 'Waiting for you'),
+    'not-compared': t('pegolotti.products.matchNotCompared', 'No supplier catalogue to compare')
   }
+  const outcomes = progress?.outcomes
   const active = progress?.items.find((item) => item.articleId === progress?.activeArticleId)
   const retries =
     progress?.items.flatMap((item) =>
@@ -68,12 +74,34 @@ export function PegolottiStoreMatchingProgress({
             {(Boolean(progress?.pending || progress?.local?.pending) || importsPending > 0) && (
               <Loader2 aria-hidden="true" className="size-4 animate-spin" />
             )}
-            {t('pegolotti.products.matchCount', '{{done}} / {{total}} items reviewed', {
-              done: progress?.completed ?? 0,
-              total: progress?.total ?? 0
-            })}
+            {t(
+              'pegolotti.products.matchOutcomes',
+              '{{settled}} settled · {{noMatch}} without a match · {{waiting}} waiting for you',
+              {
+                settled: outcomes?.settled ?? 0,
+                noMatch: outcomes?.noMatch ?? 0,
+                waiting: outcomes?.waitingForYou ?? 0
+              }
+            )}
           </p>
         </div>
+        {(Boolean(progress?.pending) || Boolean(outcomes?.notCompared)) && (
+          <p className="text-sm text-muted-foreground">
+            {progress?.pending
+              ? t('pegolotti.products.matchToReview', '{{count}} items still to review.', {
+                  count: progress.pending
+                })
+              : null}
+            {progress?.pending && outcomes?.notCompared ? ' ' : null}
+            {outcomes?.notCompared
+              ? t(
+                  'pegolotti.products.matchNotComparedCount',
+                  '{{count}} items have no supplier catalogue to compare against.',
+                  { count: outcomes.notCompared }
+                )
+              : null}
+          </p>
+        )}
         {progress?.local && progress.local.total > 0 && (
           <p role="status" className="text-sm text-muted-foreground">
             {t(
@@ -99,6 +127,10 @@ export function PegolottiStoreMatchingProgress({
             )}
           </p>
         )}
+        <PegolottiStoreProbableDuplicates
+          duplicates={progress?.local?.probableDuplicates ?? []}
+          onOpenArticle={onOpenArticle}
+        />
         {importsPending > 0 && (
           <p role="status" className="text-sm text-muted-foreground">
             {t(

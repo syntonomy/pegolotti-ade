@@ -69,6 +69,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
   ],
   productReview: [
     'historicalSuppliers',
+    'cataloguedSuppliers',
     'delivery',
     'hasResult',
     'acknowledge',

@@ -251,8 +251,8 @@ export function registerPegolottiProductTools(
     },
     ({ fournisseur: supplier, recherche: query, limite: limit = 10, decalage: offset = 0 }) =>
       read(supplier, async ({ commerce, restaurantStore }) => {
-        const active = scope?.canReadActive ?? canRead
-        if (!active(supplier)) {
+        // A held or archived supplier's last imported catalogue still serves comparisons.
+        if (!canRead(supplier)) {
           throw new PegolottiToolRefusal(
             'access_missing',
             'La lecture de ce catalogue n’est pas autorisée pour cet agent.'
@@ -262,7 +262,7 @@ export function registerPegolottiProductTools(
           throw closed('Le catalogue')
         }
         const { state, products, total } = await commerce.list(supplier, query, offset, limit)
-        if (!active(supplier)) {
+        if (!canRead(supplier)) {
           throw changed('du catalogue')
         }
         await scope?.articleReview?.searchSupplier({

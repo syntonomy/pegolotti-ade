@@ -47,10 +47,15 @@ async function readyOrderHistory(path: string, store: SupplierStorage): Promise<
   const { scanId } = await store.catalogueProducts.begin('metro')
   await store.catalogueProducts.commitPage('metro', scanId, {
     nextCursor: null,
-    products: [
-      { id: 'fresh', name: 'Levure fraîche', reference: 'L-1' },
-      { id: 'dry', name: 'Levure sèche', reference: 'L-1' }
-    ]
+    // Each order buys a distinct product, so each gets its own case.
+    products: [1, 2, 3, 4, 5].flatMap((index) => [
+      {
+        id: index === 1 ? 'fresh' : `fresh-${index}`,
+        name: 'Levure fraîche',
+        reference: `L-${index}`
+      },
+      { id: index === 1 ? 'dry' : `dry-${index}`, name: 'Levure sèche', reference: `L-${index}` }
+    ])
   })
   await writeOrderFixtures(path, store, ['A', 'B', 'C'])
 }
@@ -58,7 +63,8 @@ async function readyOrderHistory(path: string, store: SupplierStorage): Promise<
 async function writeOrderFixtures(
   path: string,
   store: SupplierStorage,
-  ids: string[]
+  ids: string[],
+  name = 'Levure'
 ): Promise<void> {
   const db = new Database(join(path, 'suppliers.sqlite3'))
   try {
@@ -75,8 +81,8 @@ async function writeOrderFixtures(
         detailsStatus: 'available',
         lines: [
           {
-            name: 'Levure',
-            reference: 'L-1',
+            name,
+            reference: `L-${id.charCodeAt(0) - 64}`,
             quantity: 1,
             unitPriceCents: 200,
             totalCents: 200,
@@ -299,7 +305,7 @@ it('queues just one durable case and records an outcome only from its live turn 
     await expect(review.readForCall(reserved.ref, call)).resolves.toMatchObject({
       evidence: {
         line: { name: 'Levure' },
-        candidates: [{ productId: 'dry' }, { productId: 'fresh' }]
+        candidates: [{ productId: 'dry-2' }, { productId: 'fresh-2' }]
       }
     })
     expect(await store.orderCatalogueCases.readReceipt(reserved.ref)).toBeNull()
@@ -342,7 +348,7 @@ it('queues just one durable case and records an outcome only from its live turn 
       { kind: 'tool-call', name: 'conclure_examen_commande', input: {}, state: 'completed' }
     ])
     await expect(reopened.settle(third.ref)).resolves.toEqual({ kind: 'incomplete' })
-    expect((await store.orderCatalogueCases.read(next.ref))?.articleId).toEqual(expect.any(String))
+    expect(await store.orderCatalogueCases.read(next.ref)).not.toBeNull()
     expect(
       await store.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)
     ).toContainEqual(next.ref)
@@ -571,7 +577,7 @@ it('resumes attested prepublication failures after backoff while leaving ambiguo
       nextCursor: null
     })
 
-    await writeOrderFixtures(root, store, ['E'])
+    await writeOrderFixtures(root, store, ['E'], 'Farine de blé')
     const legacy = await start('case-turn-6', 'legacy-existing-proposal')
     const articleId = (await store.orderCatalogueCases.read(legacy.delivery.ref))!.articleId!
     await store.restaurantStore.productProposals.record({

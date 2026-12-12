@@ -177,7 +177,13 @@ it('rejects stale exclusions and technical publication failures while keeping ge
       total: 1,
       completed: 1,
       pending: 0,
-      unresolved: 1
+      unresolved: 1,
+      probableDuplicates: [
+        {
+          articles: expect.arrayContaining([{ id: peer, name: 'Sauce tomate basilic bio' }]),
+          evidence: 'La composition complète est absente des documents disponibles.'
+        }
+      ]
     })
     expect(review.delivery('products', scope)?.phase).toBeUndefined()
   }))
@@ -272,7 +278,8 @@ it('revisits prior-method unresolved identities once while retaining distinct de
       total: 2,
       completed: 2,
       pending: 0,
-      unresolved: 1
+      unresolved: 1,
+      probableDuplicates: [expect.objectContaining({ articles: expect.any(Array) })]
     })
     expect(reopened.delivery('products', scope)?.phase).toBeUndefined()
     expect(reopened.progress('products', scope)?.local?.pending).toBe(0)
@@ -335,7 +342,8 @@ it('does not credit a resumed legacy assignment with the new identity method', (
       total: 1,
       completed: 1,
       pending: 0,
-      unresolved: 1
+      unresolved: 1,
+      probableDuplicates: [expect.objectContaining({ articles: expect.any(Array) })]
     })
     expect(reopened.delivery('products', scope)?.phase).toBeUndefined()
   }))
@@ -665,7 +673,8 @@ it('keeps local identity decisions after automatic alternatives and derived pack
       total: 1,
       completed: 1,
       pending: 0,
-      unresolved: 1
+      unresolved: 1,
+      probableDuplicates: [expect.objectContaining({ articles: expect.any(Array) })]
     })
     const pack = details.offers.find(({ supplierProductId }) => supplierProductId === 'pack')!
     store.setDefaultOffer(delivery.article.id, pack.id)

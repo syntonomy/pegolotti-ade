@@ -25,6 +25,7 @@ import { hasProductReviewResult } from './restaurant-product-local-review'
 import {
   catalogueReviewEvidence,
   readRestaurantProductReview,
+  readProductReviewCataloguedSuppliers,
   readProductReviewHistoricalSuppliers
 } from './restaurant-product-review-material'
 
@@ -95,6 +96,10 @@ export class RestaurantProductReview {
 
   historicalSuppliers() {
     return this.withDatabase(readProductReviewHistoricalSuppliers)
+  }
+
+  cataloguedSuppliers() {
+    return this.withDatabase(readProductReviewCataloguedSuppliers)
   }
 
   delivery(
