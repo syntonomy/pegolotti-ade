@@ -1,14 +1,18 @@
 import type { Session } from 'electron'
-import { restoreSupplierPortalSessionCookies } from '../browser/cookies/session-restore/browser-session-cookie-restore'
+import {
+  restoreSupplierPortalSessionCookies,
+  type SessionCookieRestoreOutcome
+} from '../browser/cookies/session-restore/browser-session-cookie-restore'
+import { persistSupplierPortalSessionCookies } from '../browser/cookies/session-restore/browser-session-cookie-immediate-save'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 import type { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
 import { requestSupplierPortal, type SupplierPortalPost } from './supplier-portal-http-request'
 import { retrySupplierPortalRead } from './supplier-portal-read-retry'
+import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 
 export class SupplierPortalSessionAccess {
-  private cookiesRestored: Promise<void> | undefined
-  private readonly lifetime: AbortSignal
+  private cookiesRestored: Promise<SessionCookieRestoreOutcome> | undefined
   private readonly readDeadline: number | undefined
 
   constructor(
@@ -17,10 +21,13 @@ export class SupplierPortalSessionAccess {
     private readonly policy: SupplierPortalPolicy,
     private readonly portal: Session,
     private readonly extension: SupplierPortalExtensionSession,
-    [lifetime, readDeadline]: readonly [lifetime: AbortSignal, readDeadline?: number]
+    private readonly lifetime: AbortSignal,
+    private readonly options?: Pick<
+      SupplierPortalSessionOptions,
+      'readDeadline' | 'onCookieRestoreFailure'
+    >
   ) {
-    this.lifetime = lifetime
-    this.readDeadline = readDeadline
+    this.readDeadline = options?.readDeadline
   }
 
   async restoreNativeSession(): Promise<void> {
@@ -29,9 +36,24 @@ export class SupplierPortalSessionAccess {
       this.profileId,
       this.partition,
       getOrcaProfileDirectory(this.profileId)
-    )
+    ).then((outcome) => {
+      if (outcome === 'unreadable' || outcome === 'partial' || outcome === 'failed') {
+        this.options?.onCookieRestoreFailure?.(outcome)
+      }
+      return outcome
+    })
     await this.cookiesRestored
     this.lifetime.throwIfAborted()
+  }
+
+  async persistNativeSession(): Promise<void> {
+    if (!this.extension.provider && this.cookiesRestored) {
+      await persistSupplierPortalSessionCookies(
+        this.profileId,
+        this.partition,
+        getOrcaProfileDirectory(this.profileId)
+      )
+    }
   }
 
   async request(

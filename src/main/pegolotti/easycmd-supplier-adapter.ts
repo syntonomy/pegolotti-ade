@@ -10,6 +10,7 @@ import type { createEasyCmdCartSelection } from './easycmd-cart-selection'
 import type { EasyCmdDraftDiscarded } from './easycmd-cart-draft'
 import {
   SupplierLoginRequired,
+  supplierPortalSignIn,
   type SupplierAdapter,
   type SupplierCollectionContext
 } from './supplier-adapter'
@@ -19,7 +20,17 @@ export type EasyCmdSupplierTransport = Pick<
   SupplierPortalSession,
   'read' | 'postReadForm' | 'openLogin' | 'openCheckout'
 > &
-  Partial<Pick<SupplierPortalSession, 'confirmLoginDestination' | 'postCart' | 'postJson'>>
+  Partial<
+    Pick<
+      SupplierPortalSession,
+      | 'confirmLoginDestination'
+      | 'postCart'
+      | 'postJson'
+      | 'signInAutomatically'
+      | 'persistSession'
+      | 'usesNativeSession'
+    >
+  >
 
 export function createEasyCmdSupplierAdapter(
   id: PegolottiLiveSupplierId,
@@ -115,6 +126,7 @@ export function createEasyCmdSupplierAdapter(
     orderHistory: true,
     orderSource: 'portal',
     connect: (onReturn) => transport.openLogin(onReturn),
+    ...supplierPortalSignIn(transport),
     verifyAccount,
     catalogue,
     ...(ordering && { cart: ordering.cart, openCheckout: ordering.openCheckout }),

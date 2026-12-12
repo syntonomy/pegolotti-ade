@@ -10,11 +10,17 @@ import type { PegolottiLogReporter } from './pegolotti-logs'
 import { supplierFailureLog } from './supplier-failure-log'
 import { SupplierPortalPreviewChecks } from './supplier-portal-preview-check'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
+import { SupplierSignInEpisodes } from './supplier-sign-in-episodes'
 
 type Connection = {
   connectionStatus: PegolottiConnectionStatus
   connectionError: string | null
 }
+
+export type SupplierReconnection = Pick<
+  SupplierConnections,
+  'reconnectNotice' | 'allowAutomaticSignIn' | 'status'
+>
 
 export class SupplierConnections {
   private readonly attempts = new Map<PegolottiSupplierId, symbol>()
@@ -24,6 +30,7 @@ export class SupplierConnections {
   >()
   private readonly states = new Map<PegolottiSupplierId, Connection>()
   private readonly previews: SupplierPortalPreviewChecks
+  private readonly signIn = new SupplierSignInEpisodes((id) => this.attempts.has(id))
   private previewGeneration = 0
 
   constructor(
@@ -44,7 +51,16 @@ export class SupplierConnections {
   resetAdapter(id: PegolottiSupplierId): void {
     this.previews.forget(id)
     this.states.delete(id)
+    this.signIn.close(id)
   }
+
+  readonly reconnectNotice = (id: PegolottiSupplierId) =>
+    this.signIn.notice(id, this.states.get(id)?.connectionStatus)
+
+  readonly allowAutomaticSignIn = (id: PegolottiSupplierId) => this.signIn.allowAnotherAttempt(id)
+  readonly awaitsAutomaticSignIn = (id: PegolottiSupplierId) => this.signIn.awaitsAttempt(id)
+
+  readonly status = (id: PegolottiSupplierId) => this.states.get(id)?.connectionStatus
 
   invalidate(id: PegolottiSupplierId): void {
     this.resetAdapter(id)
@@ -202,6 +218,7 @@ export class SupplierConnections {
     connectionError: string | null = null
   ): void {
     const previous = this.states.get(id)
+    this.signIn.observe(id, previous?.connectionStatus, connectionStatus)
     if (
       previous?.connectionStatus === connectionStatus &&
       previous.connectionError === connectionError
@@ -216,6 +233,11 @@ export class SupplierConnections {
     const { id, connect } = supplier
     if (!connect) {
       throw new Error('La connexion est indisponible pour ce fournisseur.')
+    }
+    // A manual window must never adopt the hidden automatic one.
+    const signingIn = this.signIn.settled(id)
+    if (signingIn) {
+      await signingIn
     }
     this.previews.forget(id)
     const attempt = this.attempts.get(id) ?? Symbol()
@@ -253,12 +275,19 @@ export class SupplierConnections {
       }
       return existing.promise
     }
+    let wasConnected = false
     const pending = Promise.resolve()
       .then(async () => {
-        if ((await this.read(id)).connectionStatus !== 'connected') {
+        wasConnected = (await this.read(id)).connectionStatus === 'connected'
+        if (!wasConnected) {
           this.set(id, 'checking')
         }
-        return verifyAccount()
+        try {
+          return await verifyAccount()
+        } catch (error) {
+          await this.signIn.signInAgain(supplier, error, restoreExisting || wasConnected)
+          return verifyAccount()
+        }
       })
       .then(async (key) => {
         if (expectedAccountKey !== undefined && key !== expectedAccountKey) {
@@ -270,6 +299,11 @@ export class SupplierConnections {
         }
         this.attempts.delete(id)
         this.set(id, 'connected')
+        if (!wasConnected) {
+          void supplier.persistSession?.().catch((error: unknown) => {
+            console.warn('[pegolotti] Session fournisseur non enregistrée.', error)
+          })
+        }
         return key
       })
       .catch((error: unknown) => {

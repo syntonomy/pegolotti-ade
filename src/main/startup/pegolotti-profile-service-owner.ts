@@ -1,7 +1,7 @@
 import { withoutPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { disposePegolottiPosSandboxClients } from '../pegolotti/database-worker/pos-sandbox-client'
 import { join } from 'node:path'
-import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { PegolottiLiveSupplierId, PegolottiSupplierId } from '../../shared/pegolotti'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { PegolottiService } from '../pegolotti'
 import { releaseConnectorPortalsForProfile } from '../pegolotti/connector-portal-onboarding'
@@ -39,6 +39,8 @@ import { bindPegolottiMetroInvoiceBackfill } from '../runtime/rpc/methods/pegolo
 import { provisionConnectedSupplier } from './pegolotti-connector-lifecycle-ipc'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { hasActiveConnectorPortalForProfile } from '../pegolotti/connector-portal-registry'
+import { pegolottiLiveConnectorHooks } from './pegolotti-supplier-automatic-sign-in'
+import { followPegolottiSupplierReconnection } from './pegolotti-supplier-run-resumption'
 import {
   disposePegolottiBrowserExtension,
   getActiveSupplierBrowserBridge
@@ -50,6 +52,7 @@ let active:
       profile: NonNullable<typeof state.activeOrcaProfile>
       service: PegolottiService
       deployment: ReturnType<typeof followSupplierConnectorDeployments>
+      portalOrigin: (id: PegolottiLiveSupplierId) => string | null
       updatingSchedules: Set<PegolottiLiveSupplierId>
       closeSessions: () => void
       startup?: Promise<void>
@@ -102,14 +105,23 @@ async function createProfileService(profileId: string, generation: number): Prom
           throw new Error('Le profil Pegolotti a changé pendant l’annulation du brouillon.')
         }
         await lease.service.forgetCancelledPortalOrder(supplierId, account, order)
-      }
+      },
+      pegolottiLiveConnectorHooks(profileId, profile, logs.report)
     )
     closeSessions = connectors.close
+    const followReconnection = followPegolottiSupplierReconnection(
+      profileId,
+      () => candidate?.supplierReconnection,
+      connectors.portalOrigin
+    )
+    const publishSupplierChange = (id: PegolottiSupplierId) => {
+      publishPegolottiSupplierChange(profileId, id)
+      followReconnection(id)
+    }
     const service = new PegolottiService(
       directory,
       connectors.adapters,
-      (id) =>
-        withoutPegolottiDatabaseAuthority(() => publishPegolottiSupplierChange(profileId, id)),
+      (id) => withoutPegolottiDatabaseAuthority(() => publishSupplierChange(id)),
       logs.report,
       (id) =>
         withoutPegolottiDatabaseAuthority(() =>
@@ -160,8 +172,11 @@ async function createProfileService(profileId: string, generation: number): Prom
     ) {
       throw new Error('Le profil Pegolotti a changé pendant la préparation du suivi.')
     }
-    const deployment = followSupplierConnectorDeployments(directory, connectors, service, (id) =>
-      publishPegolottiSupplierChange(profileId, id)
+    const deployment = followSupplierConnectorDeployments(
+      directory,
+      connectors,
+      service,
+      publishSupplierChange
     )
     const stopDraftUpdates = service.basketDraft.onChange(() =>
       publishPegolottiBasketDraftChange(profileId)
@@ -182,6 +197,7 @@ async function createProfileService(profileId: string, generation: number): Prom
       service,
       closeSessions,
       deployment,
+      portalOrigin: connectors.portalOrigin,
       updatingSchedules: new Set()
     }
   } catch (error) {

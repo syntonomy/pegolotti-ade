@@ -81,6 +81,17 @@ function nextAction(
           target: { destination: 'suppliers', supplierId }
         }
       }
+    case 'session-restore-failed':
+      return {
+        text: t(
+          'pegolotti.supplierCredentials.sessionRestoreFailedNextAction',
+          'The saved supplier session could not be restored on this computer. Check the connection; sign in again if Pegolotti asks you to.'
+        ),
+        link: {
+          label: t('pegolotti.desktop.4e80e2afcbab', 'Open supplier connection'),
+          target: { destination: 'suppliers', supplierId }
+        }
+      }
     case 'temporary-unavailable':
     case 'download-deferred': {
       const date = log.retryAt

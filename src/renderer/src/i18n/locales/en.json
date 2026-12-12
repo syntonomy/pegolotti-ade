@@ -32245,6 +32245,27 @@
       "conversion": "Quantity to confirm:",
       "why": "Why this proposal?",
       "linkReference": "Link this reference…"
+    },
+    "supplierCredentials": {
+      "title": "Automatic reconnection",
+      "vaultUnavailable": "This computer's secure system vault is not available: Pegolotti will not remember your credentials.",
+      "saved": "Credentials saved for {{identifier}}",
+      "refused": "The portal refused this password, so Pegolotti will not use it again. Forget these credentials, then save the new ones.",
+      "forget": "Forget",
+      "forgetFailed": "Pegolotti could not forget these credentials.",
+      "saveFailed": "Pegolotti could not save these credentials.",
+      "description": "When the {{supplier}} session expires, Pegolotti signs you back in on this computer with these credentials. They are sealed by the system vault and never shared with assistants.",
+      "identifier": "Portal identifier",
+      "password": "Password",
+      "consent": "Allow Pegolotti to sign you back in to your suppliers automatically on this computer (applies to the whole profile)",
+      "save": "Save credentials",
+      "withdraw": "Turn off automatic reconnection",
+      "withdrawFailed": "Pegolotti could not turn off automatic reconnection.",
+      "remember": "Remember your credentials",
+      "reconnectNoticeTitle": "Supplier sign-in required",
+      "reconnectNoticeBody": "The {{supplier}} session expired and Pegolotti could not sign in again by itself. Open Suppliers, then “Reconnect”.",
+      "sessionRestoreFailedLabel": "Saved supplier session not restored",
+      "sessionRestoreFailedNextAction": "The saved supplier session could not be restored on this computer. Check the connection; sign in again if Pegolotti asks you to."
     }
   },
   "skills": {

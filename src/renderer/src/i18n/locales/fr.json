@@ -27077,6 +27077,27 @@
       "conversion": "Quantité à confirmer :",
       "why": "Pourquoi cette proposition ?",
       "linkReference": "Lier cette référence…"
+    },
+    "supplierCredentials": {
+      "title": "Reconnexion automatique",
+      "vaultUnavailable": "Le coffre sécurisé du système n’est pas disponible sur cet ordinateur : Pegolotti ne mémorisera pas vos identifiants.",
+      "saved": "Identifiants enregistrés pour {{identifier}}",
+      "refused": "Le portail a refusé ce mot de passe : Pegolotti ne l’utilisera plus. Oubliez ces identifiants, puis enregistrez les nouveaux.",
+      "forget": "Oublier",
+      "forgetFailed": "Pegolotti n’a pas pu oublier ces identifiants.",
+      "saveFailed": "Pegolotti n’a pas pu enregistrer ces identifiants.",
+      "description": "Quand la session {{supplier}} expire, Pegolotti vous reconnecte sur cet ordinateur avec ces identifiants. Ils sont scellés par le coffre du système et ne sont jamais transmis aux assistants.",
+      "identifier": "Identifiant du portail",
+      "password": "Mot de passe",
+      "consent": "Autoriser Pegolotti à vous reconnecter automatiquement à vos fournisseurs sur cet ordinateur (s’applique à tout le profil)",
+      "save": "Enregistrer les identifiants",
+      "withdraw": "Désactiver la reconnexion automatique",
+      "withdrawFailed": "Pegolotti n’a pas pu désactiver la reconnexion automatique.",
+      "remember": "Mémoriser vos identifiants",
+      "reconnectNoticeTitle": "Reconnexion fournisseur nécessaire",
+      "reconnectNoticeBody": "La session {{supplier}} a expiré et Pegolotti n’a pas pu se reconnecter seul. Ouvrez Fournisseurs puis « Reconnecter ».",
+      "sessionRestoreFailedLabel": "Session fournisseur enregistrée non restaurée",
+      "sessionRestoreFailedNextAction": "La session fournisseur enregistrée n’a pas pu être restaurée sur cet ordinateur. Vérifiez la connexion et reconnectez-vous si Pegolotti vous le demande."
     }
   },
   "skills": {

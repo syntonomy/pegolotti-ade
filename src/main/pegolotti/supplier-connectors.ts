@@ -17,6 +17,7 @@ import {
   type SupplierAdapter
 } from './supplier-adapter'
 import type { SupplierPortalSession } from './supplier-portal-session'
+import type { SupplierStoredCredential } from './supplier-credential-vault'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import { SupplierPortalContractError } from './supplier-failure-log'
@@ -32,7 +33,7 @@ import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catal
 import { createSupplierConnector, type OrderDraftDiscarded } from './supplier-connector-factory'
 export { createSupplierConnector } from './supplier-connector-factory'
 
-type ActiveConnector = { signature: string; session: SupplierPortalSession }
+type ActiveConnector = { signature: string; session: SupplierPortalSession; origin: string }
 export type SupplierConnectorRegistration = {
   canReplace: (id: PegolottiLiveSupplierId) => boolean
   register: (adapter: SupplierAdapter, replacing: boolean, documentRepair: boolean) => Promise<void>
@@ -149,8 +150,16 @@ export async function readVerifiedSupplierAccount(adapter: SupplierAdapter): Pro
 export async function openPegolottiSupplierConnectors(
   profileId: string,
   directory: string,
-  onOrderDraftDiscarded?: OrderDraftDiscarded
+  onOrderDraftDiscarded?: OrderDraftDiscarded,
+  live?: {
+    storedCredential?: (
+      id: PegolottiLiveSupplierId,
+      origin: string
+    ) => Promise<SupplierStoredCredential | null>
+    onCookieRestoreFailure?: (id: PegolottiLiveSupplierId) => void
+  }
 ) {
+  const { storedCredential, onCookieRestoreFailure } = live ?? {}
   const manifestEntries = await readActivatedPegolottiConnectors(directory)
   const historical = await new PegolottiConnectorActivationStore(directory).archived()
   const sessions = new Set<{ close: () => void }>()
@@ -182,6 +191,8 @@ export async function openPegolottiSupplierConnectors(
     let candidate: SupplierPortalSession | undefined
     try {
       const created = createSupplierConnector(profileId, manifest, {
+        storedCredential: storedCredential && (() => storedCredential(id, manifest.origin)),
+        onCookieRestoreFailure: onCookieRestoreFailure && (() => onCookieRestoreFailure(id)),
         onOrderDraftDiscarded: onOrderDraftDiscarded
           ? (supplierId, account, order) => {
               const assertCurrent = () => {
@@ -213,7 +224,7 @@ export async function openPegolottiSupplierConnectors(
       )
       assertCurrent()
       sessions.add(candidate)
-      active.set(id, { signature, session: candidate })
+      active.set(id, { signature, session: candidate, origin: manifest.origin })
       if (existing) {
         adapters[adapters.findIndex((entry) => entry.id === id)] = adapter
         sessions.delete(existing.session)
@@ -263,7 +274,8 @@ export async function openPegolottiSupplierConnectors(
       attach,
       canDetach,
       detach,
-      takeOnboardingConnection
+      takeOnboardingConnection,
+      portalOrigin: (id: PegolottiLiveSupplierId) => active.get(id)?.origin ?? null
     }
   } catch (error) {
     close()

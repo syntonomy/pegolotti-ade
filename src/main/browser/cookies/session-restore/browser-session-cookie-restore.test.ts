@@ -40,8 +40,13 @@ vi.mock('../browser-cookie-debugger-session', () => ({
   })
 }))
 
-class SyntheticCookies extends EventEmitter implements Pick<Cookies, 'get' | 'set' | 'remove'> {
+class SyntheticCookies
+  extends EventEmitter
+  implements Pick<Cookies, 'get' | 'set' | 'remove' | 'flushStore'>
+{
   private values: Cookie[] = []
+
+  async flushStore(): Promise<void> {}
 
   async get(_filter: CookiesGetFilter): Promise<Cookie[]> {
     return this.values.map((cookie) => ({ ...cookie }))
@@ -215,4 +220,54 @@ it('saves a first supplier sign-in and restores it in a new launch', async () =>
   expect((await partitions.get(PARTITION_ONE)!.cookies.get({})).map(({ value }) => value)).toEqual([
     'fresh-sign-in'
   ])
+})
+
+it('writes a supplier sign-in right away when the session is persisted', async () => {
+  const { restoreSupplierPortalSessionCookies } = await import('./browser-session-cookie-restore')
+  const { persistSupplierPortalSessionCookies } =
+    await import('./browser-session-cookie-immediate-save')
+  const { supplierSnapshotPath } = await import('./browser-session-cookie-snapshot-file')
+  const directory = join(root, 'profile-one')
+  const file = supplierSnapshotPath('profile-one', PARTITION_ONE, directory)
+  await restoreSupplierPortalSessionCookies('profile-one', PARTITION_ONE, directory)
+  await partitions.get(PARTITION_ONE)!.cookies.set({
+    url: 'https://portal.example/',
+    name: 'portal-session',
+    value: 'automatic-sign-in',
+    secure: true,
+    httpOnly: true
+  })
+  await persistSupplierPortalSessionCookies('profile-one', PARTITION_ONE, directory)
+  expect(existsSync(file)).toBe(true)
+  expect(vi.getTimerCount()).toBe(0)
+
+  vi.resetModules()
+  partitions.clear()
+  const restarted = await import('./browser-session-cookie-restore')
+  await restarted.restoreSupplierPortalSessionCookies('profile-one', PARTITION_ONE, directory)
+  expect((await partitions.get(PARTITION_ONE)!.cookies.get({})).map(({ value }) => value)).toEqual([
+    'automatic-sign-in'
+  ])
+})
+
+it('reports a supplier snapshot it cannot decrypt as unreadable', async () => {
+  const { restoreSupplierPortalSessionCookies } = await import('./browser-session-cookie-restore')
+  const { supplierSnapshotPath, writeSessionCookieSnapshot } =
+    await import('./browser-session-cookie-snapshot-file')
+  const directory = join(root, 'profile-one')
+  await writeSessionCookieSnapshot(supplierSnapshotPath('profile-one', PARTITION_ONE, directory), [
+    savedCookie('sealed-elsewhere')
+  ])
+  setSecretStore({
+    isEncryptionAvailable: () => true,
+    encryptString: (plain) => Buffer.from(plain),
+    decryptString: () => {
+      throw new Error('Keychain refused')
+    },
+    describeProtectionGap: () => null
+  })
+
+  await expect(
+    restoreSupplierPortalSessionCookies('profile-one', PARTITION_ONE, directory)
+  ).resolves.toBe('unreadable')
 })
