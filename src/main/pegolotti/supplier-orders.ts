@@ -20,7 +20,7 @@ import {
   readOrderCatalogueMatches
 } from './supplier-order-catalogue'
 
-import { supplierOrderLineSchema } from './supplier-order-lines'
+import { supplierOrderLineSchema, supplierOrderPriceEvidenceRevision } from './supplier-order-lines'
 import { initializeSupplierOrderCoverage } from './supplier-order-coverage'
 export { supplierOrderLineSchema } from './supplier-order-lines'
 
@@ -66,6 +66,7 @@ export function initializeSupplierOrderSchema(db: Database): void {
       sourceInvoiceId TEXT,
       sourceInvoiceIssuedOn TEXT,
       reconstructionStatus TEXT,
+      priceEvidenceRevision INTEGER,
       PRIMARY KEY (supplierId, id)
     );
     CREATE INDEX IF NOT EXISTS supplierOrdersByDate
@@ -82,6 +83,9 @@ export function initializeSupplierOrderSchema(db: Database): void {
       ALTER TABLE supplierOrders ADD COLUMN reconstructionStatus TEXT;
     `)
   }
+  if (!columns.some(({ name }) => name === 'priceEvidenceRevision')) {
+    db.exec('ALTER TABLE supplierOrders ADD COLUMN priceEvidenceRevision INTEGER')
+  }
   db.exec('COMMIT')
   initializeSupplierOrderCoverage(db)
   initializeSupplierOrderCatalogueIndex(db)
@@ -95,8 +99,8 @@ export function writeSupplierOrders(
   const save = db.prepare(`
     INSERT INTO supplierOrders
       (supplierId, id, reference, orderedOn, status, totalCents, detailsStatus, linesJson, sourceUrl,
-        source, sourceInvoiceId, sourceInvoiceIssuedOn, reconstructionStatus)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        source, sourceInvoiceId, sourceInvoiceIssuedOn, reconstructionStatus, priceEvidenceRevision)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(supplierId, id) DO UPDATE SET
       reference = excluded.reference,
       orderedOn = COALESCE(excluded.orderedOn, supplierOrders.orderedOn),
@@ -106,6 +110,8 @@ export function writeSupplierOrders(
         ELSE supplierOrders.detailsStatus END,
       linesJson = CASE WHEN excluded.detailsStatus = 'available' THEN excluded.linesJson
         ELSE supplierOrders.linesJson END,
+      priceEvidenceRevision = CASE WHEN excluded.detailsStatus = 'available'
+        THEN excluded.priceEvidenceRevision ELSE supplierOrders.priceEvidenceRevision END,
       sourceUrl = COALESCE(excluded.sourceUrl, supplierOrders.sourceUrl),
       sourceInvoiceIssuedOn = COALESCE(excluded.sourceInvoiceIssuedOn, supplierOrders.sourceInvoiceIssuedOn),
       reconstructionStatus = excluded.reconstructionStatus
@@ -125,7 +131,8 @@ export function writeSupplierOrders(
       order.source ?? 'portal',
       order.sourceInvoiceId ?? null,
       order.sourceInvoiceIssuedOn ?? null,
-      order.reconstructionStatus ?? null
+      order.reconstructionStatus ?? null,
+      order.detailsStatus === 'available' ? supplierOrderPriceEvidenceRevision : null
     )
   }
 }

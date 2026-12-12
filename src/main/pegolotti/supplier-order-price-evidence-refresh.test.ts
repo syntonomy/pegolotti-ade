@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import Database from '../sqlite/sync-database'
-import { initializeSupplierOrderSchema } from './supplier-orders'
+import { initializeSupplierOrderSchema, writeSupplierOrders } from './supplier-orders'
 import { settledPortalOrderDetails } from './supplier-order-price-evidence-refresh'
 import { initializeSupplierSchema } from './supplier-schema'
 
@@ -68,4 +68,34 @@ it('rereads orders stored without the unit price their line total implies', () =
   ])
 
   expect([...settledPortalOrderDetails(db, supplierId)]).toEqual(['priced'])
+})
+
+it('stops rereading an order whose reread still lacks a unit price', () => {
+  const db = store([
+    ['priced', '2026-03-04', { taxBasis: 'HT' }],
+    ['credit', '2026-01-02', { taxBasis: 'HT', unitPriceCents: null, totalCents: -200 }]
+  ])
+  writeSupplierOrders(db, supplierId, [
+    {
+      id: 'credit',
+      reference: 'credit',
+      orderedOn: '2026-01-02',
+      status: null,
+      totalCents: -200,
+      currency: 'EUR',
+      detailsStatus: 'available',
+      lines: [
+        {
+          name: 'Avoir',
+          reference: null,
+          quantity: 1,
+          unitPriceCents: null,
+          totalCents: -200,
+          taxBasis: 'HT'
+        }
+      ]
+    }
+  ])
+
+  expect([...settledPortalOrderDetails(db, supplierId)].sort()).toEqual(['credit', 'priced'])
 })
