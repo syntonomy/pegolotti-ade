@@ -9,8 +9,10 @@ import {
 import type Database from '../sqlite/sync-database'
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
-import { requireRestaurantProductProposal } from './restaurant-product-proposal-review'
-import { acceptRestaurantProductProposal } from './restaurant-product-proposals'
+import {
+  acceptRestaurantProductProposal,
+  requireRestaurantProductProposal
+} from './restaurant-product-proposal-review'
 import {
   closeDefaultReference,
   selectSingleDefaultReferences,

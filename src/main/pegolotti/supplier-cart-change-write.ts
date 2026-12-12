@@ -1,5 +1,5 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import type { PegolottiCartChange } from '../../shared/pegolotti-catalogue'
+import type { PegolottiCartChange, PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type { SupplierAdapter } from './supplier-adapter'
 import type { SupplierCatalogueProducts } from './supplier-catalogue-cart'
 import type { PegolottiLogReporter } from './pegolotti-logs'
@@ -20,7 +20,6 @@ import {
   type PegolottiCartExpectation
 } from './supplier-cart-expectation'
 import { withSupplierCartFailure } from './supplier-cart-failure'
-import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 
 export async function readSupplierCartChangeEvidence(
   profileId: string,

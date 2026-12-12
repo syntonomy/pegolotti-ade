@@ -22,7 +22,7 @@ import {
   recordConnectorWorkflowSource
 } from './connector-workflow-authoring'
 import { recordConnectorCartReview } from './connector-cart-review'
-import { validateConnectorAuthoring } from './connector-authoring-validation'
+import { validateConnectorAuthoring } from './connector-workflow-validation'
 import {
   CONNECTOR_PROGRAM_AUTHORING_EXAMPLE,
   CONNECTOR_PROGRAM_TEST_EXAMPLE

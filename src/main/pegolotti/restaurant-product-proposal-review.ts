@@ -239,3 +239,31 @@ export function readCompletableNativeProductProposals(db: Database, productId?: 
     .all(...args)
     .map(({ uid }) => String(uid))
 }
+
+export function acceptRestaurantProductProposal(
+  db: Database,
+  { productId, supplierId, supplierProductId }: PegolottiStoreOfferInput,
+  linkId: string,
+  automatic = false
+): void {
+  db.prepare(`
+    UPDATE restaurantProductProposalCandidates AS candidate
+    SET acceptedLinkId = ?, disposition = NULL, decidedAt = ?
+    WHERE supplierId = ? AND supplierProductId = ? AND acceptedLinkId IS NULL
+      AND disposition IS NOT 'rejected'
+      AND (? = 0 OR (disposition IS NULL AND withdrawnAt IS NULL))
+      AND EXISTS (
+        SELECT 1 FROM restaurantProductProposalSets AS proposal
+        WHERE proposal.uid = candidate.uid AND
+          COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) = ?
+          AND proposal.revision = candidate.revision
+      )
+  `).run(
+    linkId,
+    new Date().toISOString(),
+    supplierId,
+    supplierProductId,
+    Number(automatic),
+    productId
+  )
+}

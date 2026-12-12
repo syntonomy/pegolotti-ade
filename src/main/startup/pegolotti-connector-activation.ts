@@ -31,7 +31,7 @@ import {
   connectorObservedCapabilityIssues,
   ConnectorObservedManifestOmissions
 } from '../pegolotti/connector-observed-capabilities'
-import { startConnectorWorkflowRecovery } from './pegolotti-connector-workflow-recovery'
+import type { startConnectorWorkflowRecovery } from './pegolotti-connector-workflow-recovery'
 import {
   startPegolottiAgentQueueRecovery,
   stopPegolottiAgentQueueRecovery
@@ -78,6 +78,7 @@ export function stopPegolottiConnectorActivation(): void {
 export function startPegolottiConnectorActivation(
   profileId: string,
   logs: PegolottiLogStore,
+  startRecovery: typeof startConnectorWorkflowRecovery,
   onActivated: () => void,
   onReceipt?: (receipt: PegolottiConnectorReceipt) => void
 ): void {
@@ -256,7 +257,7 @@ export function startPegolottiConnectorActivation(
     }
   })
   const current = () => state.runtime === runtime && state.activeOrcaProfile === profile
-  const recovery = startConnectorWorkflowRecovery(runtime, profileId, logs, current)
+  const recovery = startRecovery(runtime, profileId, logs, current)
   startPegolottiAgentQueueRecovery(
     runtime,
     profileId,

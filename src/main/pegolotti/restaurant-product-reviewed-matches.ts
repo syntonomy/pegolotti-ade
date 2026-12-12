@@ -16,7 +16,7 @@ import { attestedStorePackQuantity } from './restaurant-purchase-attested-pack'
 import { mergeRestaurantStoreProductGroup } from './restaurant-store-consolidation-write'
 import { linkRestaurantStoreOffer } from './restaurant-store-links-write'
 import { readProduct } from './restaurant-store-records'
-import { acceptRestaurantProductProposal } from './restaurant-product-proposals'
+import { acceptRestaurantProductProposal } from './restaurant-product-proposal-review'
 import {
   contradictoryStoreMatchIdentity,
   differentStoreUnitMeasure

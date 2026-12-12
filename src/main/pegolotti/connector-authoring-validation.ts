@@ -26,7 +26,6 @@ import type {
   ConnectorWorkflowOwner
 } from '../../shared/pegolotti-connector-workflow'
 import type { ConnectorWorkflowStore } from './connector-workflow-authoring'
-export { validateConnectorAuthoring } from './connector-workflow-validation'
 import { readConnectorWorkflowLiveProof } from './connector-workflow-live-proof'
 import {
   connectorWorkflowValidationReport,

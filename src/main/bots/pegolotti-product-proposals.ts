@@ -1,13 +1,15 @@
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
-import { createHash } from 'node:crypto'
 import { isOpenBotItemStatus, BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import {
+  pegolottiProductProposalUid,
+  withPegolottiProductProposalItem
+} from './pegolotti-product-proposal-item'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiService } from '../pegolotti'
 import { reviewPegolottiProductCandidates } from './pegolotti-product-reviewed-candidates'
 import type { PegolottiProductProposal } from './pegolotti-product-proposal-schema'
+import { automaticProductMatchNote } from './pegolotti-product-proposal-completions'
 import {
-  automaticProductMatchNote,
   completePublishedProductProposals,
   confirmsPublication,
   isAutomaticallyCompletedProductProposal,
@@ -26,17 +28,7 @@ export type SavePegolottiProductProposal = (
 ) => ReturnType<typeof savePegolottiProductProposal>
 export { registerPegolottiProductProposals } from './pegolotti-product-proposal-tool'
 
-const writing = new Map<string, Promise<void>>()
-
-export function pegolottiProductProposalUid(botId: string, productId: string): string {
-  return `pegolotti-product-${createHash('sha256')
-    .update(JSON.stringify([botId, productId]))
-    .digest('hex')}`
-}
-
-export function withPegolottiProductProposalItem<T>(uid: string, operation: () => Promise<T>) {
-  return runKeyedSerializedOperation(writing, uid, operation)
-}
+export { pegolottiProductProposalUid }
 
 export type ProductProposalContext = {
   botId: string

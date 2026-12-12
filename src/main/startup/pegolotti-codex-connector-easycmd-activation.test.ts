@@ -122,9 +122,7 @@ vi.mock('../pegolotti/connector-live-cart-probe', () => ({ probeConnectorLiveCar
 vi.mock('./pegolotti-codex-connector-observation-actions', () => ({
   invokeConnectorObservationAction: async () => undefined
 }))
-vi.mock('./pegolotti-connector-workflow-recovery', () => ({
-  startConnectorWorkflowRecovery: () => ({ stop() {}, refresh() {} })
-}))
+const idleRecovery = () => ({ stop() {}, refresh() {} })
 
 const host = {
   deps: { store: { getRecord: fixture.record } },
@@ -176,7 +174,7 @@ beforeEach(async () => {
   record.location.workspaceId = origin.workspaceId
   record.location.workspaceKind = 'folder'
   fixture.record.mockReturnValue(record)
-  startPegolottiConnectorActivation('restaurant', logs, () => {})
+  startPegolottiConnectorActivation('restaurant', logs, idleRecovery, () => {})
 })
 
 afterEach(async () => {

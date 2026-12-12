@@ -22,10 +22,8 @@ import { preparePegolottiCommercialAccess } from './pegolotti-commercial-extensi
 import { closePegolottiRestaurantMenuSource } from './pegolotti-restaurant-menu-ipc'
 import { startPegolottiWhatsApp, stopPegolottiWhatsApp } from './pegolotti-whatsapp-ipc'
 import { publishPegolottiLogs, resumePegolottiIncidentTasks } from './pegolotti-incident-dispatch'
-import {
-  startPegolottiConnectorActivation,
-  stopPegolottiConnectorActivation
-} from './pegolotti-connector-activation'
+import { stopPegolottiConnectorActivation } from './pegolotti-connector-activation'
+import { startPegolottiConnectorSupervision } from './pegolotti-connector-supervision'
 import { stopPegolottiProductReview } from './pegolotti-product-review'
 import { requirePegolottiActiveProfile } from './pegolotti-main-window'
 import {
@@ -232,7 +230,7 @@ async function startProfileService(): Promise<void> {
     if (active !== current || state.activeOrcaProfile !== current.profile) {
       return
     }
-    startPegolottiConnectorActivation(
+    startPegolottiConnectorSupervision(
       current.profileId,
       currentPegolottiLogs(),
       () => {

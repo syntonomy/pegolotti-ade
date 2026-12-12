@@ -215,7 +215,7 @@ export function createDeclarativeSupplierAdapter(
         }),
         sourceUrl: declarativeSupplierProductUrl(origin, product.sourceUrl),
         imageUrl: declarativeSupplierProductUrl(origin, product.imageUrl),
-        prices: declarativeSupplierPrices(origin, product.prices),
+        ...(product.prices && { prices: declarativeSupplierPrices(origin, product.prices) }),
         ...(promotionSource &&
           product.promotion === 'active' && {
             promotionEvidence: {
