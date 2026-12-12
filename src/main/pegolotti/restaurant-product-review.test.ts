@@ -399,3 +399,44 @@ it('takes an expired retry alongside fresh work and preserves an already dispatc
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('keeps a concluded article when another change renews the review and takes it into the next workflow scope', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-stable-'))
+  try {
+    const review = prepare(root)
+    const delivery = review.delivery('products', scope)!
+    review.recordArticleRead('products', scope, delivery.article.id)
+    for (const supplierId of scope) {
+      review.recordSupplierSearch('products', scope, { ...completeSearch, supplierId })
+    }
+    review.completeArticle('products', scope, {
+      articleId: delivery.article.id,
+      revision: delivery.revision,
+      outcome: 'no-match',
+      summary: 'Aucune référence équivalente.',
+      examinedSuppliers: [...scope]
+    })
+    expect(review.acknowledge(delivery)).toBe(true)
+    const storage = new SupplierStorage(root, suppliers)
+    const { scanId } = storage.catalogueProducts.begin('metro')
+    storage.catalogueProducts.commitPage('metro', scanId, {
+      nextCursor: null,
+      products: [{ id: 'metro-l10', name: 'Lentilles', reference: 'M-10', packaging: '2 x 1 kg' }]
+    })
+    const renewed = storage.restaurantStore.productReview
+    expect(renewed.progress('products', scope)).toMatchObject({ completed: 1, pending: 1 })
+    expect(renewed.delivery('products', scope)?.article.id).not.toBe(delivery.article.id)
+    const db = new Database(join(root, 'suppliers.sqlite3'))
+    try {
+      db.prepare(`UPDATE restaurantProductReviewArticles
+        SET scope = json_set(scope, '$[0]', 4)`).run()
+    } finally {
+      db.close()
+    }
+    expect(
+      new SupplierStorage(root, suppliers).restaurantStore.productReview.progress('products', scope)
+    ).toMatchObject({ completed: 1, pending: 1 })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -104,7 +104,16 @@ export class RestaurantProductProposals {
           first.supplierId.localeCompare(second.supplierId) ||
           first.supplierProductId.localeCompare(second.supplierProductId)
       )
-    const fingerprint = createHash('sha256').update(JSON.stringify(ordered)).digest('hex')
+    // The decision, not the wording of its proof, makes a new revision.
+    const decisions = ordered.map(
+      ({ supplierId, supplierProductId, kind, conversionReservation }) => [
+        supplierId,
+        supplierProductId,
+        kind,
+        Boolean(conversionReservation)
+      ]
+    )
+    const fingerprint = createHash('sha256').update(JSON.stringify(decisions)).digest('hex')
     return this.withDatabase((db) => {
       db.exec('BEGIN IMMEDIATE')
       try {
@@ -129,7 +138,22 @@ export class RestaurantProductProposals {
         const unchanged = previous?.fingerprint === fingerprint
         const revision = Number(previous?.revision ?? 0) + Number(!unchanged)
         const baseEvent = unchanged ? previous?.publicationBaseEvent : publicationBaseEvent
-        if (!unchanged) {
+        if (unchanged) {
+          const refresh = db.prepare(`
+            UPDATE restaurantProductProposalCandidates SET evidence = ?, conversionReservation = ?
+            WHERE uid = ? AND revision = ? AND supplierId = ? AND supplierProductId = ?
+          `)
+          for (const candidate of ordered) {
+            refresh.run(
+              candidate.evidence,
+              candidate.conversionReservation,
+              uid,
+              revision,
+              candidate.supplierId,
+              candidate.supplierProductId
+            )
+          }
+        } else {
           db.prepare(`
             INSERT INTO restaurantProductProposalSets
               (uid, botId, productId, revision, fingerprint, completeAutomatically, publicationBaseEvent)

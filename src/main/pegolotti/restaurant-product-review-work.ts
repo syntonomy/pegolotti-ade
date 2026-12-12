@@ -18,6 +18,11 @@ import {
   recordProductReviewSearchPage
 } from './restaurant-product-review-searches'
 
+import {
+  adoptEarlierProductReviewConclusions,
+  productReviewArticleEvidence as articleEvidence
+} from './restaurant-product-review-continuity'
+
 export type ProductReviewMaterial = {
   botId: string
   scope: string
@@ -45,13 +50,21 @@ export function synchronizeProductReviewArticles(
 ): void {
   const graph = readLocalReviewGraph(db, material.scope, material.localSuppliers)
   const participants = JSON.stringify(graph.articleIds)
-  db.prepare(`INSERT INTO restaurantProductReviewArticles(scope, productId, revision)
-    SELECT ?, article.id, ? FROM restaurantProducts AS article
+  const evidence = JSON.stringify([...material.suppliers].sort())
+  // A conclusion survives a new global revision while the article's own purchases and suppliers stay the same.
+  const kept = `(restaurantProductReviewArticles.completedAt IS NOT NULL
+    AND coalesce(restaurantProductReviewArticles.evidence, excluded.evidence) = excluded.evidence)`
+  db.prepare(`INSERT INTO restaurantProductReviewArticles(scope, productId, revision, evidence)
+    SELECT ?, article.id, ?, ${articleEvidence} FROM restaurantProducts AS article
     WHERE article.mergedInto IS NULL AND (article.id IN (SELECT value FROM json_each(?))
       OR EXISTS (SELECT 1 FROM restaurantProductReviewArticles previous WHERE previous.scope = ?
         AND previous.productId = article.id AND previous.localReceipt IS NOT NULL))
     ON CONFLICT(scope, productId) DO UPDATE SET revision = excluded.revision,
-      outcome = NULL, summary = NULL, examinedSuppliers = NULL, completedAt = NULL,
+      evidence = excluded.evidence,
+      outcome = CASE WHEN ${kept} THEN outcome END,
+      summary = CASE WHEN ${kept} THEN summary END,
+      examinedSuppliers = CASE WHEN ${kept} THEN examinedSuppliers END,
+      completedAt = CASE WHEN ${kept} THEN completedAt END,
       articleReadAt = NULL, searches = '[]',
       attempts = 0, retryAt = 0, lastError = NULL, assigned = 0, publicationError = NULL,
       phase = NULL, localAssignment = NULL, localReads = '[]', localReadFacts = '{}', localPublicationErrors = '{}',
@@ -59,9 +72,11 @@ export function synchronizeProductReviewArticles(
     WHERE restaurantProductReviewArticles.revision <> excluded.revision`).run(
     material.scope,
     material.revision,
+    evidence,
     participants,
     material.scope
   )
+  adoptEarlierProductReviewConclusions(db, material)
   db.prepare(`DELETE FROM restaurantProductReviewArticles WHERE scope = ? AND (
     revision <> ? OR (productId NOT IN (SELECT value FROM json_each(?))
       AND NOT (coalesce(phase, '') = 'local-duplicates' AND assigned = 1)

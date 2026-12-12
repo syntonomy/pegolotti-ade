@@ -296,3 +296,24 @@ it('unifies a documented commercial identity while keeping an unproven sale-unit
     ).toBe(true)
   })
 })
+
+it('keeps one proposal revision while only the wording of its proof changes', () => {
+  withCatalogue((storage) => {
+    const proposals = storage.restaurantStore.productProposals
+    const product = storage.restaurantStore.createProduct({ name: 'Boisson cerise', unit: 'l' })
+    const record = (evidence: string, kind: 'identique' | 'alternative' = 'identique') =>
+      proposals.record({
+        uid: 'stable-proof',
+        botId: 'products',
+        productId: product.id,
+        newItem: true,
+        candidates: [{ supplierId: 'metro', supplierProductId: 'cherry', kind, evidence }]
+      })
+    expect(record('Commande CM101 ligne 2.')).toMatchObject({ revision: 1, changed: true })
+    expect(record('Commande CM102 ligne 4.')).toMatchObject({ revision: 1, changed: false })
+    expect(proposals.review('stable-proof')?.candidates[0]?.evidence).toBe(
+      'Commande CM102 ligne 4.'
+    )
+    expect(record('Commande CM102 ligne 4.', 'alternative')).toMatchObject({ revision: 2 })
+  })
+})
