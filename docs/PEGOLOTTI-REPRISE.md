@@ -1,5 +1,37 @@
 # Reprise de Pegolotti ADE entre profils Codex
 
+## Campagne d’autonomie (12 décembre 2026)
+
+Lire d’abord [le parcours Pegolotti](PEGOLOTTI-PARCOURS.md) : il décrit la cible,
+étape par étape, avec les agents, les preuves et les gestes qui restent au
+propriétaire. Le plan de la campagne est dans `revue-ux/PLAN-CORRECTIONS.md`,
+hors Git ; son lot 1 (P01 à P10) et son lot 2 (P11 à P26) y sont détaillés.
+
+- Branche de travail : `codex/autonomie-lot2`, empilée sur `codex/autonomie-lot1`,
+  elle-même partie de `codex/reconciliation-proposal-ux` (`a15e7034ea`).
+- Chaque commit de la campagne porte le numéro de son point, par exemple `(P13)`.
+  `git log --oneline a15e7034ea..codex/autonomie-lot2` donne l’état réel ; ce
+  document ne le recopie pas.
+- Ces commits ne sont ni fusionnés dans `main` ni installés sur le profil
+  habituel tant qu’une livraison locale n’a pas été faite et vérifiée.
+
+**Version réellement installée.** Ne pas se fier à un commit écrit à la main.
+Une compilation locale porte son commit source dans sa version
+(`<version>-local.<horodatage>.<commit>`). La lire sur l’application installée :
+
+```sh
+defaults read "/Applications/Pegolotti ADE.app/Contents/Info.plist" CFBundleShortVersionString
+```
+
+**Ce qui dépend encore du propriétaire.** Les vérifications sur les vrais sites
+fournisseurs (lecture de toutes les pages de commandes Khadispal, captures de
+portails réelles pour les essais rejoués), les réglages GitHub de protection de
+`main`, l’essai réel du compte IA de secours et la règle de messagerie qui
+dépose les factures dans « Factures reçues ». L’action « J’ai vérifié le panier
+fournisseur, il est propre » vaut pour tout fournisseur, pas seulement Khadispal.
+
+Les sections suivantes décrivent la reprise précédente, du 10 décembre 2026.
+
 État de reprise du 10 décembre 2026. Ce document est le relais de la discussion
 « Retrouver l’ancienne extension WinHub », interrompue par une limite d’utilisation.
 Le journal original reste conservé dans le profil Codex d’origine.
@@ -23,7 +55,8 @@ git log -8 --oneline origin/codex/resume-product-reconciliation
 git show origin/codex/resume-product-reconciliation:docs/PEGOLOTTI-REPRISE.md
 ```
 
-Lire ensuite `AGENTS.md`, `docs/DISTRIBUTION.md` et `docs/PEGOLOTTI-MAINTENANCE.md`.
+Lire ensuite `AGENTS.md`, `docs/PEGOLOTTI-PARCOURS.md`, `docs/CONNECTOR-WORKFLOW.md`,
+`docs/DISTRIBUTION.md` et `docs/PEGOLOTTI-MAINTENANCE.md`.
 Le compte rendu présent dans la branche distante fait foi pour ses validations ;
 ne pas déduire une recette réussie d’un simple import marqué terminé.
 
@@ -89,8 +122,9 @@ attribut qui nomme explicitement le colis. Leurs assertions métier sont conserv
 - Version : `1.4.270-local.1796925537207.ab3360afed49`.
 - SHA-256 ASAR : `9d30cb7ce3a2371ab15e78fc5d752a9f177c16d0e4d1c2554e25c23506c57da9`.
 - Les cinq preuves du canal Direct et 6 189 empreintes de fichiers empaquetés ont
-  été vérifiées. Les commits suivants concernent les fixtures de test et ce relais ;
-  ils ne changent pas le code exécuté par cette compilation.
+  été vérifiées. Depuis, les commits d’interface du 11 décembre (`fff699b33f` à
+  `a15e7034ea`) et toute la campagne d’autonomie changent le code exécuté : lire
+  la version installée comme indiqué plus haut avant d’en déduire quoi que ce soit.
 - Compilation locale sans signature ni notarisation demandée. Lite inchangée,
   aucun Store touché. Un unique ZIP de secours de la normale remplace le secours
   précédent dans `.build/pegolotti-local-backup.noindex/` du checkout d’origine.
