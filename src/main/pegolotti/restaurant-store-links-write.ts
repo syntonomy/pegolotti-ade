@@ -81,7 +81,7 @@ export function linkRestaurantStoreOffer(
     sameOffer?.kind === kind &&
     storeLinkRelationship(sameOffer) === relationship &&
     (sameOffer.provenance === provenance ||
-      (provenance === 'catalogue' && sameOffer.provenance === 'manual')) &&
+      (provenance === 'catalogue' && sameOffer.provenance !== 'catalogue')) &&
     !sameOffer.packagingChanged &&
     sameOffer.quantityPerPack === quantityPerPack &&
     (sameOffer.usageComment ?? null) === usageComment

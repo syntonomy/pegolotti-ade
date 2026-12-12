@@ -9,6 +9,7 @@ import type Database from '../sqlite/sync-database'
 import type { ReviewedStoreMatch } from './restaurant-product-reviewed-matches'
 import { applyReviewedRestaurantMatches } from './restaurant-product-match-application'
 import { repairReviewedRestaurantConversions } from './restaurant-product-conversion-reservations'
+import { restorePurchaseAttestedPackQuantities } from './restaurant-purchase-attested-pack'
 import {
   completedProductProposalQuery as unsynchronized,
   readCompletableNativeProductProposals,
@@ -208,7 +209,8 @@ export class RestaurantProductProposals {
     const repaired = this.withDatabase((db) =>
       repairReviewedRestaurantConversions(db, botId, suppliers)
     )
-    if (repaired.length) {
+    const restored = this.withDatabase((db) => restorePurchaseAttestedPackQuantities(db, suppliers))
+    if (repaired.length || restored) {
       this.onRejection()
     }
     return repaired

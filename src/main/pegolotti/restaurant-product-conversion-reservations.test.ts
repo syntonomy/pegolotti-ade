@@ -106,11 +106,11 @@ function expectOriginalPurchases(db: Database) {
 }
 
 it.each([
-  { field: 'candidate', manual: false, quantity: null },
-  { field: 'match', manual: false, quantity: null },
+  { field: 'candidate', manual: false, quantity: 12 },
+  { field: 'match', manual: false, quantity: 12 },
   { field: 'candidate', manual: true, quantity: 12 }
 ])(
-  'keeps identity and history while respecting a $field conversion reservation (manual=$manual)',
+  'keeps the purchased pack quantity under a $field conversion reservation (manual=$manual)',
   ({ field, manual, quantity }) => {
     withPurchases((storage, db, productId, duplicateId) => {
       const store = storage.restaurantStore
@@ -161,14 +161,14 @@ it.each([
             `SELECT quantityPerPack,provenance FROM restaurantProductOffers WHERE supplierId='metro' AND supplierProductId='water' AND endedAt IS NULL`
           )
           .get()
-      ).toEqual({ quantityPerPack: quantity, provenance: manual ? 'manual' : 'catalogue' })
+      ).toEqual({ quantityPerPack: quantity, provenance: manual ? 'manual' : 'purchase' })
       expect(
         db
           .prepare(
             'SELECT COUNT(*) AS archived FROM restaurantProductOffers WHERE endedAt IS NOT NULL'
           )
           .get()
-      ).toEqual({ archived: 1 })
+      ).toEqual({ archived: manual ? 1 : 0 })
       expectOriginalPurchases(db)
     })
   }
@@ -304,4 +304,57 @@ it('repairs only the owning bot’s unresolved accepted catalogue conversions in
     expect(proposals.repairReviewedConversions('products', ['metro'])).toEqual([])
     expectOriginalPurchases(db)
   })
+})
+
+it('restores the whole-carton quantity a purchase proved after a catalogue link erased it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-restored-pack-'))
+  let db: Database | undefined
+  try {
+    const storage = new SupplierStorage(root, suppliers)
+    const { scanId } = storage.catalogueProducts.begin('bullays')
+    storage.catalogueProducts.commitPage('bullays', scanId, {
+      nextCursor: null,
+      products: [
+        { id: '2791', reference: '01528/24', name: 'PERRIER BTE 33CL X24', amountCents: 1104 },
+        { id: '2792', reference: '01529/24', name: 'SPRITE BTE 33CL X24', amountCents: 1320 }
+      ]
+    })
+    db = new Database(join(root, 'suppliers.sqlite3'))
+    db.exec(`INSERT INTO restaurantProducts(id,name,searchName,unit,createdAt,nameOrigin) VALUES
+      ('perrier','Perrier','perrier','l','2026-11-20','manual'),
+      ('sprite','Sprite','sprite','l','2026-11-20','manual')`)
+    for (const [id, productId, supplierProductId, quantity, provenance, endedAt] of [
+      ['perrier-purchase', 'perrier', '2791', 7.92, 'purchase', '2026-12-09'],
+      ['perrier-agent', 'perrier', '2791', null, 'catalogue', null],
+      ['sprite-purchase', 'sprite', '2792', 0.33, 'purchase', '2026-12-09'],
+      ['sprite-agent', 'sprite', '2792', null, 'catalogue', null]
+    ] as const) {
+      db.prepare(`INSERT INTO restaurantProductOffers
+        (id,productId,supplierId,supplierProductId,kind,quantityPerPack,linkedAt,endedAt,offerWhenLinked,provenance)
+        SELECT ?,?,supplierId,id,'exact',?,?,?,document,?
+        FROM supplierCatalogueProducts WHERE supplierId='bullays' AND id=?`).run(
+        id,
+        productId,
+        quantity,
+        provenance === 'purchase' ? '2026-11-20' : '2026-12-09',
+        endedAt,
+        provenance,
+        supplierProductId
+      )
+    }
+    storage.restaurantStore.productProposals.repairReviewedConversions('products', ['bullays'])
+    expect(
+      db
+        .prepare(
+          `SELECT id,quantityPerPack FROM restaurantProductOffers WHERE endedAt IS NULL ORDER BY id`
+        )
+        .all()
+    ).toEqual([
+      { id: 'perrier-agent', quantityPerPack: 7.92 },
+      { id: 'sprite-agent', quantityPerPack: null }
+    ])
+  } finally {
+    db?.close()
+    rmSync(root, { recursive: true, force: true })
+  }
 })

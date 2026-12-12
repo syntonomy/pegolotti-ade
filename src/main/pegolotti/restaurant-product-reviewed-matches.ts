@@ -12,6 +12,7 @@ import {
 } from './restaurant-product-match-evidence'
 import { followReplacementDefaultReference } from './restaurant-store-reference-history'
 import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
+import { purchaseAttestedPackQuantity } from './restaurant-purchase-attested-pack'
 import { mergeRestaurantStoreProductGroup } from './restaurant-store-consolidation-write'
 import { linkRestaurantStoreOffer } from './restaurant-store-links-write'
 import { readProduct } from './restaurant-store-records'
@@ -216,7 +217,15 @@ export function applyReviewedRestaurantMatch(
         link.provenance === 'manual' &&
         !link.packagingChanged
     )
-  const quantity = manual ? manual.quantityPerPack : catalogueQuantity
+  const attestedQuantity =
+    catalogueQuantity === null
+      ? purchaseAttestedPackQuantity(
+          [...details.offers, ...details.history],
+          offer,
+          details.product.unit
+        )
+      : null
+  const quantity = manual ? manual.quantityPerPack : (catalogueQuantity ?? attestedQuantity)
   linkRestaurantStoreOffer(
     db,
     details,
@@ -227,7 +236,7 @@ export function applyReviewedRestaurantMatch(
       kind: storeRelationshipLinkKind(match.relationship),
       relationship: match.relationship,
       quantityPerPack: quantity,
-      ...(!manual && quantity !== null && { expectedPackQuantity: quantity })
+      ...(!manual && catalogueQuantity !== null && { expectedPackQuantity: catalogueQuantity })
     },
     'catalogue'
   )
