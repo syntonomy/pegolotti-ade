@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useMountedGuard } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
-import { connectorWorkflowHasCartRestorationLock } from '../../../../shared/pegolotti-connector-workflow'
+import { connectorWorkflowAwaitsOwnerCartCheck } from '../../../../shared/pegolotti-connector-workflow'
 import type {
   PegolottiConnectorRequestOverview,
   PegolottiConnectorRequestsOverview
@@ -105,7 +105,7 @@ export function PegolottiConnectorRequestDetails({
   const awaitsCartCheck =
     entry.state !== 'cancelled' &&
     entry.state !== 'completed' &&
-    connectorWorkflowHasCartRestorationLock(entry.workflow)
+    connectorWorkflowAwaitsOwnerCartCheck(entry.workflow)
   const failure =
     entry.failure &&
     (pegolottiConnectorRejectionMessage(entry.failure) ??

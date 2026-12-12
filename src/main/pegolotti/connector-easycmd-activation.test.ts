@@ -32,18 +32,43 @@ const receipt: PegolottiConnectorReceipt = {
       source: 'native-observation',
       form: 'editable-with-separate-submit',
       routes: 'verified',
-      cart: { operations: ['read', 'add', 'set-quantity', 'restore'], restored: true }
+      cart: {
+        operations: ['read', 'add', 'set-quantity', 'restore'],
+        restored: true,
+        verifiedAt: 1_000_000,
+        build: 'a1b2c3d4e5f6'
+      }
     }
   }
 }
 
-it('reuses the restored probe of the active connector on the same account instead of writing again', async () => {
+it('reuses only a recent restored probe made by the same build on the same account', async () => {
   const read = async (dispatchId: string) =>
     dispatchId === 'bundled:task_111111111111' ? receipt : null
-  expect(await reusableEasyCmdCartProof(read, active, manifest, 'account-one')).toEqual({
+  const same = { build: 'a1b2c3d4e5f6', now: 1_000_000 + 60_000 }
+  expect(await reusableEasyCmdCartProof(read, active, manifest, 'account-one', same)).toEqual({
     operations: ['read', 'add', 'set-quantity', 'restore'],
     restored: true,
-    accountKey: 'account-one'
+    accountKey: 'account-one',
+    verifiedAt: 1_000_000
   })
-  expect(await reusableEasyCmdCartProof(read, active, manifest, 'account-two')).toBeNull()
+  expect(await reusableEasyCmdCartProof(read, active, manifest, 'account-two', same)).toBeNull()
+  expect(
+    await reusableEasyCmdCartProof(read, active, manifest, 'account-one', {
+      ...same,
+      build: 'ffffffffffff'
+    })
+  ).toBeNull()
+  expect(
+    await reusableEasyCmdCartProof(read, active, manifest, 'account-one', {
+      ...same,
+      build: null
+    })
+  ).toBeNull()
+  expect(
+    await reusableEasyCmdCartProof(read, active, manifest, 'account-one', {
+      ...same,
+      now: 1_000_000 + 8 * 24 * 60 * 60 * 1000
+    })
+  ).toBeNull()
 })

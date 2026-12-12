@@ -66,3 +66,55 @@ it('resumes a cart-restoration-unverified workflow without a journal once the ow
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('keeps native recovery in charge of an open cart journal until it needs the owner', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-cart-owner-check-'))
+  try {
+    const context = recoveryContextAt(root)
+    await seedRecovery(context)
+    const cart = { supplierId: 'connector-0123456789abcdef', lines: [] }
+    const line = { id: 'perrier', productId: 'perrier', name: 'Perrier', quantity: 1 }
+    await mutateConnectorWorkflow(context, (record) => {
+      record.cartProbeStarted = false
+      Object.assign(connectorWorkflowStep(record, 'recette-portail'), {
+        state: 'waiting-user',
+        blockedBy: [],
+        diagnosticCode: 'cart-restoration-unverified'
+      })
+      record.cartRecovery = {
+        id: '00000000-0000-4000-8000-000000000001',
+        profileId: 'restaurant',
+        taskId: context.taskId,
+        manifestDigest: 'a'.repeat(64),
+        accountFingerprint: 'b'.repeat(64),
+        baseline: { cart, contextKey: null },
+        product: { id: 'perrier', name: 'Perrier', amountCents: 1104 },
+        lastConfirmed: { cart: { ...cart, lines: [line] }, contextKey: null },
+        pending: { beforeQuantity: 1, quantity: 0, restoring: true }
+      }
+    })
+    const confirm = () =>
+      confirmConnectorCartCheckedByOwner({
+        store: context.store,
+        taskId: context.taskId,
+        origin: context.origin,
+        current: () => true,
+        now: () => 5_000
+      })
+
+    expect(await confirm()).toBe(false)
+    const kept = (await context.store.readWorkflow(context.taskId, context.origin))!
+    expect(kept.cartRecovery?.pending).toEqual({ beforeQuantity: 1, quantity: 0, restoring: true })
+    expect(kept.cartRecovery?.verifiedAt).toBeUndefined()
+
+    await mutateConnectorWorkflow(context, (record) => {
+      record.cartRecovery!.manualReviewRequired = true
+    })
+    expect(await confirm()).toBe(true)
+    const settled = (await context.store.readWorkflow(context.taskId, context.origin))!
+    expect(settled.cartRecovery?.verifiedAt).toBe(5_000)
+    expect(settled.cartOwnerCheckedAt).toBe(5_000)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

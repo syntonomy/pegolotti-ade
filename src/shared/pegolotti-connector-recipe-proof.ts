@@ -124,7 +124,12 @@ export const pegolottiEasyCmdPortalProofSchema = z
         routes: z.literal('verified'),
         cart: z.strictObject({
           operations: z.array(z.string().min(1).max(64)).min(1).max(32),
-          restored: z.literal(true)
+          restored: z.literal(true),
+          verifiedAt: z.number().finite().nonnegative().optional(),
+          build: z
+            .string()
+            .regex(/^[a-f0-9]{12,64}$/)
+            .optional()
         })
       })
       .optional()

@@ -1,5 +1,6 @@
+import { connectorCartRecoveryStatus } from '../../shared/pegolotti-connector-cart-recovery'
 import {
-  connectorWorkflowHasCartRestorationLock,
+  connectorWorkflowAwaitsOwnerCartCheck,
   connectorWorkflowRecordSchema,
   type ConnectorWorkflowRecord
 } from '../../shared/pegolotti-connector-workflow'
@@ -45,7 +46,13 @@ export async function confirmConnectorCartCheckedByOwner(input: {
     guard()
     const record = await input.store.readWorkflow(input.taskId, input.origin)
     guard()
-    if (!record || !connectorWorkflowHasCartRestorationLock(record)) {
+    if (
+      !record ||
+      !connectorWorkflowAwaitsOwnerCartCheck({
+        ...record,
+        ...connectorCartRecoveryStatus(record.cartRecovery)
+      })
+    ) {
       return false
     }
     const now = input.now?.() ?? Date.now()

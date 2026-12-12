@@ -155,10 +155,12 @@ La prochaine étape est l’inspection du brouillon réel avec le restaurateur p
 identifier les lignes/quantités à conserver ou à retirer, ou confirmer que le
 brouillon inspecté est l’état voulu. Le seul Retry ne peut pas lever ce diagnostic.
 Depuis P13, la fiche de la demande propose au propriétaire « J’ai vérifié le panier
-fournisseur, il est propre ». Cette action enregistre la décision
-(`cartOwnerCheckedAt`), lève le verrou et replanifie la reprise. À la réactivation,
-Easy CMD réutilise la sonde restaurée du connecteur actif sur le même compte au lieu
-de réécrire dans le panier réel. Ne pas annoncer une restauration de l’ancien panier
+fournisseur, il est propre » seulement quand la reprise native ne peut plus restaurer
+le panier elle-même (journal en revue manuelle, absent ou reprise bloquée). Cette
+action enregistre la décision (`cartOwnerCheckedAt`), lève le verrou et replanifie la
+reprise. À la réactivation, Easy CMD réutilise la sonde restaurée du connecteur actif
+sur le même compte seulement si elle date de moins de 7 jours et vient de la même
+compilation ; la preuve garde son heure de vérification d’origine. Ne pas annoncer une restauration de l’ancien panier
 qui n’a pas pu être prouvée, et ne déclencher cette action qu’à la demande du
 propriétaire.
 

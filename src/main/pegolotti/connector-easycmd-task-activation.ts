@@ -6,6 +6,7 @@ import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import {
   easyCmdActivationKey,
   easyCmdActivationVersion,
+  easyCmdCartProbeBuild,
   reusableEasyCmdCartProof,
   verifyEasyCmdActivation,
   type EasyCmdActivationDiscovery
@@ -117,7 +118,10 @@ export function createEasyCmdTaskActivation({
             manifest.documents = { ...active.manifest.documents, ...manifest.documents }
           }
           const reused = active
-            ? await reusableEasyCmdCartProof(store.read, active, manifest, accountKey)
+            ? await reusableEasyCmdCartProof(store.read, active, manifest, accountKey, {
+                build: easyCmdCartProbeBuild(),
+                now: Date.now()
+              })
             : null
           return testEasyCmdOrderDraft(
             test.profileId,

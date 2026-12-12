@@ -221,7 +221,7 @@ export function connectorWorkflowWaitsForCoordinator(
   )
 }
 
-export function connectorWorkflowHasCartRestorationLock(
+function connectorWorkflowHasCartRestorationLock(
   workflow: Pick<ConnectorWorkflowSummary, 'steps' | 'roles'> | undefined
 ): boolean {
   return Boolean(
@@ -232,8 +232,13 @@ export function connectorWorkflowHasCartRestorationLock(
   )
 }
 
+type CartRecoveryView = Pick<
+  ConnectorWorkflowSummary,
+  'steps' | 'roles' | 'recovery' | 'nativeCartRecoveryPending' | 'nativeCartRecoveryNeedsUser'
+>
+
 export function connectorWorkflowHasNativeCartRecovery(
-  workflow: ConnectorWorkflowSummary | undefined
+  workflow: CartRecoveryView | undefined
 ): boolean {
   return Boolean(
     workflow?.nativeCartRecoveryPending &&
@@ -246,5 +251,15 @@ export function connectorWorkflowHasNativeCartRecovery(
       (step) =>
         step.state === 'waiting-user' && step.diagnosticCode !== 'cart-restoration-unverified'
     )
+  )
+}
+
+/** The owner settles the cart lock only once native recovery can no longer restore the cart itself. */
+export function connectorWorkflowAwaitsOwnerCartCheck(
+  workflow: CartRecoveryView | undefined
+): boolean {
+  return (
+    connectorWorkflowHasCartRestorationLock(workflow) &&
+    !connectorWorkflowHasNativeCartRecovery(workflow)
   )
 }

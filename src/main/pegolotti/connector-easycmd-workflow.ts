@@ -8,7 +8,8 @@ import {
   connectorWorkflowRole,
   connectorWorkflowStep
 } from './connector-workflow-plan'
-import { probeConnectorLiveCart, type ConnectorLiveCartProbe } from './connector-live-cart-probe'
+import { probeConnectorLiveCart } from './connector-live-cart-probe'
+import type { EasyCmdCartProbe } from './connector-easycmd-activation'
 import { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
 import { createConnectorCartProbeJournal } from './connector-cart-probe-journal'
 import { easyCmdWorkflowRoles as nativeRoles } from './connector-easycmd-workflow-plan'
@@ -18,8 +19,8 @@ export async function testEasyCmdOrderDraft(
   manifest: PegolottiEasyCmdSupplierManifest,
   accountKey: string,
   context: ConnectorWorkflowContext,
-  reused?: ConnectorLiveCartProbe
-) {
+  reused?: EasyCmdCartProbe
+): Promise<EasyCmdCartProbe> {
   await mutateConnectorWorkflow(context, (record) => {
     if (record.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified')) {
       throw new Error('cart-restoration-unverified')
@@ -64,6 +65,8 @@ export async function testEasyCmdOrderDraft(
         accountKey,
         createConnectorCartProbeJournal(profileId, manifest, context)
       ))
+    // A reused proof keeps the time its real cart write was verified.
+    const verifiedAt = reused?.verifiedAt ?? Date.now()
     await mutateConnectorWorkflow(context, (record) => {
       record.cartProbeStarted = false
       record.portal = {
@@ -71,7 +74,7 @@ export async function testEasyCmdOrderDraft(
         owner: context.owner,
         accountFingerprint: connectorWorkflowDigest(accountKey),
         cartRestored: proof.restored,
-        verifiedAt: Date.now()
+        verifiedAt
       }
       for (const role of nativeRoles) {
         Object.assign(connectorWorkflowStep(record, 'recette-portail', role), {
@@ -84,7 +87,7 @@ export async function testEasyCmdOrderDraft(
       Object.assign(step, { state: 'verified', blockedBy: [], proofKind: 'native-cart' })
       delete step.diagnosticCode
     })
-    return proof
+    return { ...proof, verifiedAt }
   } catch (error) {
     await mutateConnectorWorkflow(context, (record) => {
       record.cartProbeStarted = false

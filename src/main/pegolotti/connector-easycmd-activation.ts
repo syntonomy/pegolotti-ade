@@ -52,14 +52,26 @@ export function easyCmdActivationVersion({
     .digest('hex')
 }
 
-/** Reuses the restored probe of the active Easy CMD connector when account and ordering are unchanged. */
+const cartProofReuseWindowMs = 7 * 24 * 60 * 60 * 1000
+
+export type EasyCmdCartProbe = ConnectorLiveCartProbe & { verifiedAt?: number }
+
+/** Identifies the code that wrote to the real cart; an unknown build never reuses a proof. */
+export function easyCmdCartProbeBuild(): string | null {
+  const commit = typeof ORCA_BUILD_COMMIT === 'string' ? ORCA_BUILD_COMMIT : ''
+  return /^[a-f0-9]{12,64}$/.test(commit) ? commit : null
+}
+
+/** Reuses a recent restored probe of the active Easy CMD connector made by this build on the same account. */
 export async function reusableEasyCmdCartProof(
   readReceipt: (dispatchId: string) => Promise<PegolottiConnectorReceipt | null>,
   active: ActiveConnectorDelivery,
   manifest: PegolottiEasyCmdSupplierManifest,
-  accountKey: string
-): Promise<ConnectorLiveCartProbe | null> {
+  accountKey: string,
+  { build, now }: { build: string | null; now: number }
+): Promise<EasyCmdCartProbe | null> {
   if (
+    !build ||
     active.manifest.version !== 4 ||
     !active.manifest.orderDraft ||
     !manifest.orderDraft ||
@@ -70,8 +82,14 @@ export async function reusableEasyCmdCartProof(
   }
   const receipt = await readReceipt(active.dispatchId)
   const proof = receipt?.status === 'activated' ? receipt.portalProof : undefined
-  return proof?.accountKey === accountKey && proof.orderDraft?.cart.restored
-    ? { operations: [...proof.orderDraft.cart.operations], restored: true, accountKey }
+  const cart = proof?.accountKey === accountKey ? proof.orderDraft?.cart : undefined
+  const verifiedAt = cart?.verifiedAt
+  return cart?.restored &&
+    cart.build === build &&
+    verifiedAt !== undefined &&
+    verifiedAt <= now &&
+    now - verifiedAt <= cartProofReuseWindowMs
+    ? { operations: [...cart.operations], restored: true, accountKey, verifiedAt }
     : null
 }
 
@@ -82,7 +100,7 @@ export async function verifyEasyCmdActivation(
   testCart: (
     manifest: PegolottiEasyCmdSupplierManifest,
     accountKey: string
-  ) => Promise<ConnectorLiveCartProbe>
+  ) => Promise<EasyCmdCartProbe>
 ): Promise<{
   manifest: PegolottiEasyCmdSupplierManifest
   proof: PegolottiEasyCmdPortalProof
@@ -148,6 +166,7 @@ export async function verifyEasyCmdActivation(
         if (!isCurrent() || !cart.restored || cart.accountKey !== accountKey) {
           return null
         }
+        const build = easyCmdCartProbeBuild()
         return {
           manifest: verified.data,
           proof: {
@@ -161,7 +180,12 @@ export async function verifyEasyCmdActivation(
               source: draft.source,
               form: draft.form,
               routes: draft.routes,
-              cart: { operations: cart.operations, restored: true }
+              cart: {
+                operations: cart.operations,
+                restored: true,
+                verifiedAt: cart.verifiedAt ?? Date.now(),
+                ...(build && { build })
+              }
             }
           }
         }

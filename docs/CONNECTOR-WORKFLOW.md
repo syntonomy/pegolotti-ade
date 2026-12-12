@@ -146,8 +146,8 @@ l’arrête pas pour le remplacer.
 Le budget persistant est de huit reprises, dont trois pour le même diagnostic et
 le même brouillon. Une connexion humaine, une autorisation révoquée ou une
 restauration panier incertaine exige une intervention explicite : la reprise native
-annule d’abord une commande en attente Easy CMD vide laissée par la sonde ; sinon le
-propriétaire confirme depuis la demande que le panier fournisseur est propre. L’épuisement du
+annule d’abord une commande en attente Easy CMD vide laissée par la sonde ; quand elle
+ne peut plus agir seule, le propriétaire confirme depuis la demande que le panier fournisseur est propre. L’épuisement du
 budget affiche le besoin d’un contrôle du moteur ; il ne fabrique pas une réussite.
 Le bouton « Relancer » ouvre une nouvelle série de reprises après vérification
 native du même agent au repos. Il conserve le brouillon et les blocages de connexion
