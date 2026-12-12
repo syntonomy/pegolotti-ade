@@ -1,6 +1,6 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
-import { purchaseAttestedPackQuantity } from './restaurant-purchase-attested-pack'
+import { attestedStorePackQuantity } from './restaurant-purchase-attested-pack'
 import { readProduct } from './restaurant-store-records'
 
 const legacyMarker = '\nConversion à vérifier '
@@ -75,7 +75,7 @@ export function repairReviewedRestaurantConversions(
         (details &&
           link?.offer &&
           link.quantityPerPack !== null &&
-          purchaseAttestedPackQuantity(
+          attestedStorePackQuantity(
             [...details.offers, ...details.history],
             link.offer,
             details.product.unit

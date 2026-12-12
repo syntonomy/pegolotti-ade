@@ -12,7 +12,7 @@ import {
 } from './restaurant-product-match-evidence'
 import { followReplacementDefaultReference } from './restaurant-store-reference-history'
 import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
-import { purchaseAttestedPackQuantity } from './restaurant-purchase-attested-pack'
+import { attestedStorePackQuantity } from './restaurant-purchase-attested-pack'
 import { mergeRestaurantStoreProductGroup } from './restaurant-store-consolidation-write'
 import { linkRestaurantStoreOffer } from './restaurant-store-links-write'
 import { readProduct } from './restaurant-store-records'
@@ -219,7 +219,7 @@ export function applyReviewedRestaurantMatch(
     )
   const attestedQuantity =
     catalogueQuantity === null
-      ? purchaseAttestedPackQuantity(
+      ? attestedStorePackQuantity(
           [...details.offers, ...details.history],
           offer,
           details.product.unit
