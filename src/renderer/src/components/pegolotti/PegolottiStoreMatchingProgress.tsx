@@ -110,7 +110,21 @@ export function PegolottiStoreMatchingProgress({
             : t('pegolotti.products.matchCurrent', 'Reviewing {{name}}', { name: active.name })}
         </p>
       )}
-      {retries.length > 0 && (
+      {progress?.aiUsageLimit && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {progress.aiUsageLimit.resetsAt === null
+            ? t(
+                'pegolotti.products.matchQuotaPaused',
+                'Paused: the AI usage limit is reached. Matching resumes automatically when quota is back.'
+              )
+            : t(
+                'pegolotti.products.matchQuotaPausedUntil',
+                'Paused: AI usage limit reached until {{time}}. Matching resumes automatically.',
+                { time: new Date(progress.aiUsageLimit.resetsAt).toLocaleTimeString(locale) }
+              )}
+        </p>
+      )}
+      {!progress?.aiUsageLimit && retries.length > 0 && (
         <p className="text-sm text-muted-foreground">
           {t('pegolotti.products.matchRetry', 'Automatic retry scheduled for {{count}} items.', {
             count: retries.length

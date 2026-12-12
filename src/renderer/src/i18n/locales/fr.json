@@ -26787,6 +26787,8 @@
       "matchAutomatic": "Rapprochement automatique des produits",
       "matchCount": "{{done}} / {{total}} articles examinés",
       "matchRetry": "Reprise automatique prévue pour {{count}} articles.",
+      "matchQuotaPaused": "En pause : la limite d’usage IA est atteinte. Le rapprochement reprendra seul au retour du quota.",
+      "matchQuotaPausedUntil": "En pause : limite d’usage IA atteinte jusqu’à {{time}}. Le rapprochement reprendra seul.",
       "matchDetails": "Voir le suivi par article",
       "matchCurrent": "Examen de {{name}}",
       "matchImportsPending": "Achats en cours de rapprochement avant création de nouvelles fiches : {{count}}.",

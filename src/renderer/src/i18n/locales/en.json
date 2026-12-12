@@ -31913,6 +31913,8 @@
       "matchAutomatic": "Automatic product matching",
       "matchCount": "{{done}} / {{total}} items reviewed",
       "matchRetry": "Automatic retry scheduled for {{count}} items.",
+      "matchQuotaPaused": "Paused: the AI usage limit is reached. Matching resumes automatically when quota is back.",
+      "matchQuotaPausedUntil": "Paused: AI usage limit reached until {{time}}. Matching resumes automatically.",
       "matchDetails": "View progress by item",
       "matchCurrent": "Reviewing {{name}}",
       "matchImportsPending": "{{count}} purchases are being matched before creating new items.",
