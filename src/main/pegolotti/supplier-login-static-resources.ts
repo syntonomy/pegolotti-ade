@@ -151,3 +151,20 @@ export function allowsSupplierLoginStaticResource(
       (resourceType === 'font' && /\.woff2?$/i.test(resource.pathname)))
   )
 }
+
+const displayResources = new Set(['stylesheet', 'font', 'image', 'script', 'xhr'])
+
+export function allowsSupplierLoginDisplayResource({
+  url,
+  method,
+  resourceType
+}: Pick<Electron.OnBeforeRequestListenerDetails, 'url' | 'method' | 'resourceType'>): boolean {
+  const resource = URL.parse(url)
+  return (
+    method === 'GET' &&
+    displayResources.has(resourceType) &&
+    resource?.protocol === 'https:' &&
+    !resource.username &&
+    !resource.password
+  )
+}

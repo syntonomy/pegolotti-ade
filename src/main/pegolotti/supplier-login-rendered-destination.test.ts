@@ -146,11 +146,21 @@ it('leaves competing, cross-origin and transient rendered login links unselected
   expect(
     supplierRenderedLoginDestination(
       [
-        { href: 'https://unobserved.example.com/signin', label: 'Me connecter' },
+        { href: 'https://unobserved.example.net/signin', label: 'Me connecter' },
         { href: '/account/signin?code=synthetic', label: 'Connexion' }
       ],
       'https://orders.example.com/shop',
       'https://orders.example.com'
     )
   ).toBeNull()
+})
+
+it('follows a rendered login link to a sibling host of the supplier domain', () => {
+  expect(
+    supplierRenderedLoginDestination(
+      [{ href: 'https://idam.fournisseur.fr/web/signin', label: 'Se connecter' }],
+      'https://shop.fournisseur.fr/shop',
+      'https://shop.fournisseur.fr'
+    )
+  ).toBe('https://idam.fournisseur.fr/web/signin')
 })

@@ -20,6 +20,7 @@ import { sameSupplierOrigin } from './supplier-portal-http-request'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import { supplierReadOnlyRequest } from './supplier-portal-readonly-registry'
 import {
+  allowsSupplierLoginDisplayResource,
   allowsSupplierLoginStaticResource,
   supplierIdentityScriptPolicy,
   supplierLoginScriptPolicy,
@@ -112,6 +113,7 @@ export function configureSupplierPortalBrowser(
             Boolean(sameSupplierOrigin(details.url, origin))
           ) ||
           login?.scripts?.(details) === true ||
+          Boolean(login && allowsSupplierLoginDisplayResource(details)) ||
           Boolean(
             login?.staticOrigins && allowsSupplierLoginStaticResource(login.staticOrigins, details)
           ))

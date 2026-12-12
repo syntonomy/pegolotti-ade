@@ -1,3 +1,4 @@
+import { getDomain } from 'tldts'
 import { supplierLoginDestinationPath } from './supplier-login-destination-address'
 import { supplierLoginLinkTarget } from './supplier-login-destination'
 import type { WebContents } from 'electron'
@@ -8,16 +9,21 @@ export function supplierRenderedLoginDestination(
   currentUrl: string,
   origin: string
 ): string | null {
-  const paths = new Set<string>()
+  const site = getDomain(origin, { allowPrivateDomains: true })
+  const destinations = new Set<string>()
   for (const link of links) {
     const target = supplierLoginLinkTarget(link.href, link.label, currentUrl)
-    const path = target && supplierLoginDestinationPath(target.href, origin)
-    if (path && new URL(path, origin).href !== currentUrl) {
-      paths.add(path)
+    const path =
+      target &&
+      site &&
+      getDomain(target.hostname, { allowPrivateDomains: true }) === site &&
+      supplierLoginDestinationPath(target.href, target.origin)
+    if (path && new URL(path, target.origin).href !== currentUrl) {
+      destinations.add(new URL(path, target.origin).href)
     }
   }
-  const [selected] = paths
-  return paths.size === 1 && selected ? new URL(selected, origin).href : null
+  const [selected] = destinations
+  return destinations.size === 1 && selected ? selected : null
 }
 
 export async function activateSupplierRenderedLoginLink(
