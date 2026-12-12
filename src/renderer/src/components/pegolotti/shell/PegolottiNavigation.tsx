@@ -50,6 +50,7 @@ import {
   shouldShowMobileButton
 } from '@/app-shell/sidebar-shortcut-visibility'
 import { PegolottiBrandMark } from './PegolottiBrandMark'
+import { PegolottiProfileMenu } from './PegolottiProfileMenu'
 import { usePegolottiDiscoveryUnread } from './use-pegolotti-discovery-unread'
 import {
   PEGOLOTTI_BUSINESS_PAGES,
@@ -329,6 +330,7 @@ export function PegolottiNavigation({
             </DropdownMenu>
           </li>
         )}
+        <PegolottiProfileMenu compact={compact} />
         <li>
           <CompactLabel compact={compact} label={t('pegolotti.desktop.935a52e205a9', 'Settings')}>
             <Button

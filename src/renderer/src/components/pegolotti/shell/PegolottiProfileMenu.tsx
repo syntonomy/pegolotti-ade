@@ -1,0 +1,224 @@
+import { Check, ChevronRight, Plus, UserRound } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import {
+  DEFAULT_LOCAL_ORCA_PROFILE_NAME,
+  type OrcaProfileSummary
+} from '../../../../../shared/orca-profiles/orca-profiles'
+
+type Translate = ReturnType<typeof useTranslate>
+
+function profileLabel(profile: OrcaProfileSummary | undefined, t: Translate): string {
+  if (!profile || profile.name === DEFAULT_LOCAL_ORCA_PROFILE_NAME) {
+    return t('pegolotti.profiles.mainProfile', 'Main profile')
+  }
+  return profile.name
+}
+
+/** Lists the install's profiles and switches between them; a switch relaunches Pegolotti. */
+export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.JSX.Element {
+  const t = useTranslate()
+  const profiles = useAppStore((state) => state.orcaProfiles)
+  const activeId = useAppStore((state) => state.activeOrcaProfileId)
+  const switching = useAppStore((state) => state.orcaProfileSwitching)
+  const createProfile = useAppStore((state) => state.createLocalOrcaProfile)
+  const switchProfile = useAppStore((state) => state.switchOrcaProfile)
+  const [target, setTarget] = useState<OrcaProfileSummary | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const active = profiles.find((profile) => profile.id === activeId)
+  const activeLabel = profileLabel(active, t)
+  const menuLabel = t('pegolotti.profiles.menuLabel', 'Profile: {{name}}', { name: activeLabel })
+
+  async function confirmSwitch(): Promise<void> {
+    if (!target) {
+      return
+    }
+    setBusy(true)
+    const result = await switchProfile(target.id)
+    if (result?.status !== 'relaunching') {
+      setBusy(false)
+      setTarget(null)
+    }
+  }
+
+  async function submitCreate(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    const trimmed = name.trim()
+    if (!trimmed) {
+      return
+    }
+    setBusy(true)
+    const profile = await createProfile(trimmed)
+    const result = profile ? await switchProfile(profile.id) : null
+    if (result?.status !== 'relaunching') {
+      setBusy(false)
+    }
+  }
+
+  const trigger = (
+    <DropdownMenuTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        className="pegolotti-navigation-row"
+        aria-label={menuLabel}
+        disabled={switching}
+      >
+        <UserRound aria-hidden="true" />
+        <span className="pegolotti-navigation-label truncate">{activeLabel}</span>
+        <ChevronRight aria-hidden="true" className="pegolotti-navigation-label ml-auto size-3" />
+      </Button>
+    </DropdownMenuTrigger>
+  )
+
+  return (
+    <li>
+      <DropdownMenu modal={false}>
+        {compact ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+            <TooltipContent side="right" sideOffset={6}>
+              {menuLabel}
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          trigger
+        )}
+        <DropdownMenuContent side="right" align="end" sideOffset={8} className="min-w-56">
+          <DropdownMenuLabel>{t('pegolotti.profiles.title', 'Profiles')}</DropdownMenuLabel>
+          {profiles.map((profile) => {
+            const current = profile.id === activeId
+            return (
+              <DropdownMenuItem
+                key={profile.id}
+                aria-current={current ? 'true' : undefined}
+                onSelect={() => {
+                  if (!current) {
+                    setTarget(profile)
+                  }
+                }}
+              >
+                <Check aria-hidden="true" className={current ? undefined : 'invisible'} />
+                <span className="truncate">{profileLabel(profile, t)}</span>
+              </DropdownMenuItem>
+            )
+          })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              setName('')
+              setCreating(true)
+            }}
+          >
+            <Plus aria-hidden="true" />
+            {t('pegolotti.profiles.create', 'New profile…')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Dialog
+        open={target !== null}
+        onOpenChange={(open) => {
+          if (!open && !busy) {
+            setTarget(null)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {t('pegolotti.profiles.switchTitle', 'Open “{{name}}”?', {
+                name: profileLabel(target ?? undefined, t)
+              })}
+            </DialogTitle>
+            <DialogDescription>
+              {t(
+                'pegolotti.profiles.switchDescription',
+                'Pegolotti restarts on this profile. Agents of the current profile stop until you come back to it.'
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" disabled={busy} onClick={() => setTarget(null)}>
+              {t('pegolotti.profiles.cancel', 'Cancel')}
+            </Button>
+            <Button disabled={busy} onClick={() => void confirmSwitch()}>
+              {busy
+                ? t('pegolotti.profiles.restarting', 'Restarting…')
+                : t('pegolotti.profiles.switch', 'Switch profile')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={creating}
+        onOpenChange={(open) => {
+          if (!busy) {
+            setCreating(open)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <form className="contents" onSubmit={(event) => void submitCreate(event)}>
+            <DialogHeader>
+              <DialogTitle>{t('pegolotti.profiles.createTitle', 'New profile')}</DialogTitle>
+              <DialogDescription>
+                {t(
+                  'pegolotti.profiles.createDescription',
+                  'A new profile starts empty: you set up its AI account and suppliers when it opens. Pegolotti restarts on it.'
+                )}
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              autoFocus
+              maxLength={80}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              aria-label={t('pegolotti.profiles.nameLabel', 'Profile name')}
+              placeholder={t('pegolotti.profiles.namePlaceholder', 'e.g. Second restaurant')}
+            />
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setCreating(false)}
+              >
+                {t('pegolotti.profiles.cancel', 'Cancel')}
+              </Button>
+              <Button type="submit" disabled={busy || !name.trim()}>
+                {busy
+                  ? t('pegolotti.profiles.restarting', 'Restarting…')
+                  : t('pegolotti.profiles.createSubmit', 'Create and open')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </li>
+  )
+}

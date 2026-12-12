@@ -27077,6 +27077,22 @@
       "conversion": "Quantité à confirmer :",
       "why": "Pourquoi cette proposition ?",
       "linkReference": "Lier cette référence…"
+    },
+    "profiles": {
+      "mainProfile": "Profil principal",
+      "menuLabel": "Profil : {{name}}",
+      "title": "Profils",
+      "create": "Nouveau profil…",
+      "switchTitle": "Ouvrir « {{name}} » ?",
+      "switchDescription": "Pegolotti redémarre sur ce profil. Les agents du profil actuel s’arrêtent jusqu’à ton retour.",
+      "cancel": "Annuler",
+      "restarting": "Redémarrage…",
+      "switch": "Changer de profil",
+      "createTitle": "Nouveau profil",
+      "createDescription": "Un nouveau profil démarre vide : tu configures son compte IA et ses fournisseurs à l’ouverture. Pegolotti redémarre dessus.",
+      "nameLabel": "Nom du profil",
+      "namePlaceholder": "ex. Deuxième restaurant",
+      "createSubmit": "Créer et ouvrir"
     }
   },
   "skills": {
