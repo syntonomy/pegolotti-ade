@@ -224,6 +224,10 @@ it('stops automatic recovery for uncertain restoration or authority and enforces
   expect(connectorRecoveryDecision(record, { state: 'settled', key: 'authoring' }, 100)).toBe(
     'resume'
   )
+  record.steps[2]!.diagnosticCode = 'live-read-budget-exceeded'
+  expect(connectorRecoveryDecision(record, { state: 'settled', key: 'engine-limit' }, 100)).toBe(
+    'blocked'
+  )
   const interrupted = newConnectorWorkflow('task_222222222222', origin, owner)
   interrupted.roles.push({
     role: 'cart',

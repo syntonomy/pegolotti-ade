@@ -25,7 +25,7 @@ import { createConnectorLiveReadProgress } from './connector-recipe-diagnostic'
 import { createConnectorProgramFailureObserver } from './connector-program-failure-observer'
 import { hasConnectedConnectorPortal, releaseConnectorPortal } from './connector-portal-onboarding'
 import {
-  connectorLiveReadDeadline,
+  createConnectorLiveReadBudget,
   ConnectorLiveReadBudgetExceeded
 } from './connector-live-read-budget'
 import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
@@ -44,9 +44,9 @@ export async function verifySupplierConnectorLiveRead(
   isCurrent: () => boolean,
   onVerifiedCatalogue?: (catalogue: VerifiedConnectorLiveCatalogue) => void
 ): Promise<PegolottiConnectorLiveReadProof> {
-  const deadline = connectorLiveReadDeadline(manifest, Date.now())
+  const budget = createConnectorLiveReadBudget(manifest, Date.now())
   const assertCurrent = () => {
-    if (Date.now() >= deadline) {
+    if (Date.now() >= budget.deadline()) {
       throw new ConnectorLiveReadBudgetExceeded()
     }
     if (!isCurrent()) {
@@ -58,13 +58,13 @@ export async function verifySupplierConnectorLiveRead(
   const programFailures = createConnectorProgramFailureObserver()
   const { session, adapter } = createSupplierConnector(profileId, manifest, {
     passive: true,
-    readDeadline: deadline,
+    readDeadline: budget.ceiling,
     onProgramFailure: programFailures.onProgramFailure,
     onReadRequest: progress.request
   })
   try {
     return await withConnectorLiveReadDeadline(
-      deadline,
+      budget.deadline,
       () =>
         withPegolottiDatabaseAuthority(assertCurrent, async () => {
           const accountKey = await progress.read('account', () =>
@@ -77,7 +77,7 @@ export async function verifySupplierConnectorLiveRead(
               adapter,
               accountKey,
               assertCurrent,
-              deadline,
+              budget,
               programFailures
             )
           )
@@ -97,7 +97,7 @@ export async function verifySupplierConnectorLiveRead(
             accountKey,
             catalogue.products[0],
             assertCurrent,
-            deadline,
+            budget.deadline(),
             progress,
             catalogue.promotions,
             catalogue.products

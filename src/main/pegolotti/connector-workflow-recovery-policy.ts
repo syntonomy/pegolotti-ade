@@ -32,6 +32,16 @@ export function connectorRecoveryNeedsUser(code: string): boolean {
   )
 }
 
+/** Engine limits that another agent turn cannot lift; retrying only burns its attempts. */
+function connectorRecoveryHitsEngineLimit(code: string): boolean {
+  return code === 'live-read-budget-exceeded'
+}
+
+export function connectorRecoveryBlockedCode(record: ConnectorWorkflowRecord): string {
+  const { code } = connectorRecoveryFailure(record)
+  return connectorRecoveryHitsEngineLimit(code) ? code : 'recovery-engine-check-required'
+}
+
 export function connectorRecoveryWaitCode(
   record: ConnectorWorkflowRecord,
   evidence: ConnectorRecoveryEvidence & { waitReason?: 'coordinator' }
@@ -67,6 +77,9 @@ export function connectorRecoveryDecision(
     connectorRecoveryNeedsUser(failure.code)
   ) {
     return 'waiting-user'
+  }
+  if (connectorRecoveryHitsEngineLimit(failure.code)) {
+    return manual ? 'resume' : 'blocked'
   }
   const prior = record.recovery
   const signature = connectorRecoverySignature(record)

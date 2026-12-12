@@ -11,6 +11,7 @@ import { updateConnectorWorkerDiscovery } from './connector-worker-discovery'
 import { mutateConnectorWorkflow, saveConnectorWorkflowDraft } from './connector-workflow-authoring'
 import { connectorWorkflowDigest, connectorWorkflowStep } from './connector-workflow-plan'
 import {
+  connectorRecoveryBlockedCode,
   connectorRecoveryDecision,
   connectorRecoveryWaitCode,
   connectorRecoveryInstructions,
@@ -207,9 +208,9 @@ export async function recoverConnectorWorkflowTask(
   if (decision === 'waiting-user' || decision === 'blocked') {
     await pause(
       decision,
-      decision === 'blocked'
-        ? 'recovery-engine-check-required'
-        : connectorRecoveryWaitCode(record, worker)
+      decision === 'waiting-user'
+        ? connectorRecoveryWaitCode(record, worker)
+        : connectorRecoveryBlockedCode(record)
     )
     return decision
   }

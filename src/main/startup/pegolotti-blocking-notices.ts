@@ -14,7 +14,8 @@ type NoticeTarget = Pick<OwnerNotice, 'worktreeId' | 'paneKey'>
 const CONNECTOR_BLOCKING_CODES: Record<string, ConnectorBlockingKind> = {
   'ai-configuration-required': 'ai-sharing',
   'agent-question-unanswered': 'agent-question',
-  'recovery-engine-check-required': 'recovery-abandoned'
+  'recovery-engine-check-required': 'recovery-abandoned',
+  'live-read-budget-exceeded': 'recovery-abandoned'
 }
 
 export function pegolottiConnectorBlocking(
