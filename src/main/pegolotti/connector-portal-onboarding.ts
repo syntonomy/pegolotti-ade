@@ -59,7 +59,12 @@ async function readsOdooAccountPage(entry: ConnectorPortalEntry): Promise<boolea
   entry.paths.add(odooAccountPath)
   try {
     const page = await observePath(entry, odooAccountPath)
-    return !page.challenge && page.evidence?.path === odooAccountPath
+    return (
+      !page.challenge &&
+      'odooAccount' in page &&
+      page.odooAccount &&
+      page.evidence.path === odooAccountPath
+    )
   } catch {
     return false
   } finally {
@@ -73,6 +78,7 @@ async function readsOdooAccountPage(entry: ConnectorPortalEntry): Promise<boolea
 async function readConnectionProof(
   entry: ConnectorPortalEntry,
   evidence: PegolottiConnectorPortalEvidence,
+  odooAccount: boolean,
   signOut: boolean,
   protectedHome: Awaited<ConnectorPortalEntry['homeChallenge']>
 ) {
@@ -82,7 +88,8 @@ async function readConnectionProof(
   if (entry.sawChallenge && protectedHome?.challenge) {
     return 'protected-home-readable'
   }
-  if (evidence.prestashop?.accountMarker || (await readsOdooAccountPage(entry))) {
+  // A catch-all route also answers /my/home; only an Odoo signed-in session marker proves the account.
+  if (evidence.prestashop?.accountMarker || odooAccount || (await readsOdooAccountPage(entry))) {
     return 'account-page'
   }
   return undefined
@@ -115,7 +122,13 @@ async function checkConnection(
     if (!valid() || observed.challenge || !observed.evidence) {
       return
     }
-    const proof = await readConnectionProof(entry, observed.evidence, signOut, protectedHome)
+    const proof = await readConnectionProof(
+      entry,
+      observed.evidence,
+      observed.odooAccount,
+      signOut,
+      protectedHome
+    )
     if (!proof || !valid()) {
       return
     }

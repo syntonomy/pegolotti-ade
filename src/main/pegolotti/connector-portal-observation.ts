@@ -16,6 +16,7 @@ import {
 } from './connector-portal-route-policy'
 import { describeConnectorPortalScripts } from './connector-portal-script-evidence'
 import { attribute, elements, parseHtml } from './supplier-html'
+import { frontendAccount } from './odoo-html'
 import { SupplierPortalRedirectError } from './supplier-portal-http-request'
 import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
 import {
@@ -101,7 +102,7 @@ function observeConnectorPortalHtml(html: string, url: string) {
   if (isEasyCmdCatalogueHome(document, location)) {
     observed.evidence.catalogueProtocol = 'easycmd'
   }
-  return { challenge, signOut, ...observed }
+  return { challenge, signOut, ...observed, odooAccount: frontendAccount(document) !== null }
 }
 
 export function createConnectorObservationSession({

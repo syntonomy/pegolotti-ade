@@ -23,13 +23,13 @@ const signedOutLink = '<title>Compte</title><a href="/logout">Déconnexion</a>'
 const authenticated = `<body id="my-account">${signedOutLink}<script>var prestashop = {"customer":{"is_logged":true,"email":"compte@example.test"}};</script></body>`
 const anonymous = '<form><input type="password" name="password"></form>'
 
-function response(html: string) {
+function response(html: string, url = `${origin}/compte`) {
   const result = new Response(html, { headers: { 'content-type': 'text/html' } })
-  Object.defineProperty(result, 'url', { value: `${origin}/compte` })
+  Object.defineProperty(result, 'url', { value: url })
   return result
 }
 
-function portal(proof: Promise<Response>) {
+function portal(proof: Promise<Response> | ((url: string) => Response)) {
   let destroyed = false
   let location = `${origin}/compte`
   let documentId = 0
@@ -76,9 +76,9 @@ function portal(proof: Promise<Response>) {
   vi.mocked(SupplierPortalSession).mockImplementation(function () {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture implements the session ports used by portal onboarding.
     return {
-      read: async () => {
+      read: async (url: string) => {
         readStarted.resolve()
-        return proof
+        return typeof proof === 'function' ? proof(url) : proof
       },
       confirmLoginDestination: async (assertCurrent?: () => void) => assertCurrent?.(),
       openLogin: async (_returned: () => void, observe?: (value: BrowserWindow) => void) => {
@@ -205,6 +205,28 @@ it('does not trust a rendered sign-out link without a login seen in the window o
   await setImmediate()
   expect(connected).toBe(false)
   expect(readConnectorPortalStatus('readiness-fixture', 'sign-out-only')).toBe('awaiting-login')
+  page.close()
+  await opening
+})
+
+it('does not take a catch-all account route for a signed-in Odoo account', async () => {
+  const reads: string[] = []
+  const page = portal((url) => {
+    reads.push(new URL(url).pathname)
+    return response(signedOutLink, url)
+  })
+  let connected = false
+  const opening = openConnectorPortal(
+    request('catch-all-account', () => {
+      connected = true
+    })
+  )
+  await page.attached
+  page.ready()
+  await vi.waitFor(() => expect(reads).toContain('/my/home'))
+  await setImmediate()
+  expect(connected).toBe(false)
+  expect(readConnectorPortalStatus('readiness-fixture', 'catch-all-account')).toBe('awaiting-login')
   page.close()
   await opening
 })
