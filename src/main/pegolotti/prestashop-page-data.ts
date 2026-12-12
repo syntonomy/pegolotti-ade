@@ -53,3 +53,15 @@ export function readPrestaShopPageData(document: Root): Record<string, unknown> 
   }
   return state
 }
+
+/** PrestaShop shows every shop price with or without tax following the customer's group. */
+export function prestaShopDisplayedTaxBasis(
+  state: Record<string, unknown> | null
+): 'HT' | 'TTC' | undefined {
+  const configuration = state?.configuration
+  const included =
+    configuration !== null && typeof configuration === 'object' && !Array.isArray(configuration)
+      ? Reflect.get(configuration, 'display_prices_tax_incl')
+      : undefined
+  return typeof included === 'boolean' ? (included ? 'TTC' : 'HT') : undefined
+}

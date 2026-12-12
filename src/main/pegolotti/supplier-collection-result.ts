@@ -6,6 +6,7 @@ import type {
   SupplierIdentity
 } from './supplier-adapter'
 import { writeSupplierOrders } from './supplier-orders'
+import { settledPortalOrderDetails } from './supplier-order-price-evidence-refresh'
 import { writeSupplierOrderCoverage } from './supplier-order-coverage'
 import { retireReconstructedOrdersListedOnPortal } from './supplier-invoice-reconstruction'
 import {
@@ -28,15 +29,7 @@ export function readSupplierCollectionReferences(
       ...readKnownSupplierInvoiceVersionSources(db, id)
     ]),
     knownOrderDetails:
-      orderSource === 'portal' || orderHistory
-        ? new Set(
-            db
-              .prepare(`SELECT id FROM supplierOrders
-        WHERE supplierId = ? AND source = 'portal' AND detailsStatus = 'available'`)
-              .all(id)
-              .map(({ id: orderId }) => String(orderId))
-          )
-        : undefined
+      orderSource === 'portal' || orderHistory ? settledPortalOrderDetails(db, id) : undefined
   }
 }
 

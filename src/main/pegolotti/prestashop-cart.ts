@@ -16,7 +16,7 @@ import {
   prestaShopInteger,
   prestaShopProductPath
 } from './prestashop-cart-routes'
-import { readPrestaShopPageData } from './prestashop-page-data'
+import { prestaShopDisplayedTaxBasis, readPrestaShopPageData } from './prestashop-page-data'
 import { readPrestaShopQuantityRules } from './prestashop-quantity-rules'
 
 type CartLine = PegolottiSupplierCart['lines'][number]
@@ -50,8 +50,7 @@ function cartTotalTaxBasis(
     return (['HT', 'TTC'] as const).filter((basis) => new RegExp(`\\b${basis}\\b`, 'i').test(label))
   }
   const published = labels(total)
-  const included = object(page?.configuration)?.display_prices_tax_incl
-  const configured = typeof included === 'boolean' ? (included ? 'TTC' : 'HT') : undefined
+  const configured = prestaShopDisplayedTaxBasis(page)
   const basis = published[0] ?? configured
   if (
     totalCents === null ||
