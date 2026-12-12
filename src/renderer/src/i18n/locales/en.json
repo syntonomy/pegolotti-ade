@@ -32229,6 +32229,14 @@
       "configuration": "Check the AI configuration in Connections before starting the agent.",
       "start": "Start verification"
     },
+    "orderCoverage": {
+      "period": "Known orders: {{count}}, from {{from}} to {{to}}.",
+      "count": "Known orders: {{count}}.",
+      "complete": "Last collection: full portal history read, pages read: {{pages}}.",
+      "partial": "Partial history: the portal did not show every order during the last collection. Older purchases may be missing.",
+      "storeTitle": "Partial purchase history",
+      "storeHint": "My Store relies only on these orders. Older purchases from these suppliers may be missing."
+    },
     "catalogueQuality": {
       "badge": "Conflicting information",
       "packQuantity": "Conflicting pack quantities",

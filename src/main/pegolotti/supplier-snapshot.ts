@@ -9,6 +9,7 @@ import type {
   PegolottiSupplierId
 } from '../../shared/pegolotti'
 import type { SupplierIdentity } from './supplier-adapter'
+import { readSupplierOrderCoverage } from './supplier-order-coverage'
 
 export function readHistoricalSupplierIdentities(
   db: Database,
@@ -147,12 +148,17 @@ export function readSuppliers(
   const rows = db
     .prepare('SELECT id, lastSyncedAt, nextRunAt, monitoring, status, error FROM suppliers')
     .all()
-  return suppliers.map((supplier) =>
-    readSupplierState(
-      supplier,
-      rows.find((candidate) => candidate.id === supplier.id)
-    )
-  )
+  const coverage = readSupplierOrderCoverage(db)
+  return suppliers.map((supplier) => {
+    const orderCoverage = coverage.get(supplier.id)
+    return {
+      ...readSupplierState(
+        supplier,
+        rows.find((candidate) => candidate.id === supplier.id)
+      ),
+      ...(orderCoverage && { orderCoverage })
+    }
+  })
 }
 
 function readSupplierPrices(

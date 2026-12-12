@@ -3,7 +3,7 @@ import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import { isEasyCmdCatalogueHome } from './easycmd-catalogue-reader'
 import { isEasyCmdOrderDetail } from './easycmd-order-detail'
 import { isEasyCmdInvoiceReadUrl } from './easycmd-invoice-reader'
-import { easyCmdOrderPaths, easyCmdPendingOrderPage } from './easycmd-order-reader'
+import { easyCmdOrderListPage } from './easycmd-order-reader'
 import {
   describeConnectorPortalDocument,
   describeConnectorPortalPublicSites,
@@ -249,11 +249,7 @@ export async function readConnectorOrderDocument(
   if (
     !sameSupplierOrigin(url.href, observation.origin) ||
     url.hash ||
-    !(
-      (url.pathname === easyCmdOrderPaths.validated && !url.search) ||
-      easyCmdPendingOrderPage(url) !== null ||
-      isEasyCmdOrderDetail(url)
-    )
+    !(easyCmdOrderListPage(url) !== null || isEasyCmdOrderDetail(url))
   ) {
     throw new Error('Cette page ne fait pas partie des lectures de commande autorisées.')
   }

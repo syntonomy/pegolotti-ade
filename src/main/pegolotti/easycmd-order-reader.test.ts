@@ -66,7 +66,40 @@ it('imports ten validated orders with their lines after the official empty pendi
     ['CM000109', 'Validée', 'available', [['Pain', 2, 840]]],
     ['CM000110', 'Validée', 'available', [['Pain', 2, 840]]]
   ])
-  expect(result.notice).toBeUndefined()
+  expect(result.orderCoverage).toEqual({ pages: 2, complete: false })
+  expect(result.notice).toBeDefined()
+})
+
+it('reads every linked page of validated orders and reports a complete history', async () => {
+  const validatedPage = (ids: number[], pagination: string) => `<table class="table-striped">
+      <tr><th>Date de validation</th><th>Date de livraison</th><th>Commande</th></tr>
+      ${ids.map((id) => `<tr><td>08/12/2026</td><td>09/12/2026</td><td>CM000${id}</td></tr>`).join('')}
+    </table>${pagination}`
+  const pages: Record<string, string> = {
+    '/Home/CommandesEnAttente': emptyPendingPage,
+    '/Home/CommandesValide': validatedPage([101, 102], '<a href="?Page_no=2">2</a>'),
+    '/Home/CommandesValide?Page_no=2': validatedPage(
+      [103, 104],
+      '<a href="?Page_no=1">1</a><a href="?Page_no=3">3</a>'
+    ),
+    '/Home/CommandesValide?Page_no=3': validatedPage([105], '<a href="?Page_no=2">2</a>')
+  }
+  const result = await readEasyCmdOrders(origin, async (path) => {
+    const html = pages[path]
+    if (html === undefined) {
+      throw new Error(`Route inattendue: ${path}`)
+    }
+    return orderPageResponse(path, html)
+  })
+
+  expect(result.orders.map(({ reference }) => reference)).toEqual([
+    'CM000101',
+    'CM000102',
+    'CM000103',
+    'CM000104',
+    'CM000105'
+  ])
+  expect(result.orderCoverage).toEqual({ pages: 4, complete: true })
 })
 
 it.each([
@@ -170,5 +203,4 @@ it('imports observed order lines through the authenticated detail link', async (
       }
     ]
   })
-  expect(result.notice).toBeUndefined()
 })

@@ -108,7 +108,12 @@ export function createEasyCmdSupplierAdapter(
       })
       await requireAccount(accountKey)
       const notice = [invoices.notice, history.notice].filter(Boolean).join(' ')
-      return { invoices: invoices.invoices, orders: history.orders, ...(notice && { notice }) }
+      return {
+        invoices: invoices.invoices,
+        orders: history.orders,
+        orderCoverage: history.orderCoverage,
+        ...(notice && { notice })
+      }
     } catch (error) {
       reportReadFailure?.('orders', error)
       throw error

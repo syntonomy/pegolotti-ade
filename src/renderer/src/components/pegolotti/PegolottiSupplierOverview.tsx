@@ -19,6 +19,7 @@ import {
 } from './pegolotti-format'
 import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
 import { PegolottiCataloguePrices } from './PegolottiCataloguePrices'
+import { PegolottiOrderHistoryCoverage } from './PegolottiOrderHistoryCoverage'
 import { useTranslate } from '@/i18n/use-translate'
 
 const countFormat = new Intl.NumberFormat('fr-FR')
@@ -254,6 +255,7 @@ export function PegolottiSupplierOverview({
           <time dateTime={supplier.lastSyncedAt}>{formatPegolottiDate(supplier.lastSyncedAt)}</time>
         </p>
       )}
+      <PegolottiOrderHistoryCoverage coverage={supplier.orderCoverage} />
     </div>
   )
 }

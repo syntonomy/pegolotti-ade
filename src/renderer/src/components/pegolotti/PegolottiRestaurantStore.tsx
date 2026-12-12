@@ -28,6 +28,7 @@ import {
 import { PegolottiStoreReferences } from './PegolottiStoreReferences'
 import { PegolottiStoreProposalReview } from './PegolottiStoreProposalReview'
 import { PegolottiStoreMatchingProgress } from './PegolottiStoreMatchingProgress'
+import { PegolottiStoreHistoryCoverage } from './PegolottiOrderHistoryCoverage'
 import { PegolottiInventoryObservation } from './PegolottiInventoryObservation'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
 import { usePegolottiStorePreparation } from './use-pegolotti-store-preparation'
@@ -45,7 +46,12 @@ type Api = Pick<
   'catalogueProducts' | 'onSupplierChange' | 'basketDraft' | 'saveBasketDraft' | 'supplierDirectory'
 > &
   PurchaseHistoryApi &
-  Partial<Pick<PegolottiApi, 'commercialModules' | 'onBasketDraftChange' | 'supplierDiscovery'>>
+  Partial<
+    Pick<
+      PegolottiApi,
+      'commercialModules' | 'onBasketDraftChange' | 'supplierDiscovery' | 'supplierRecords'
+    >
+  >
 
 const supplierRefreshDelayMs = 250
 const emptyProducts = [] as const
@@ -174,6 +180,7 @@ export function PegolottiRestaurantStore({
               onChanged={refreshMatches}
             />
           )}
+          <PegolottiStoreHistoryCoverage api={api} />
           {selectedFocus && !currentFocus && (
             <p role="status" className="text-sm text-muted-foreground">
               {selectedFocus.proposalUid

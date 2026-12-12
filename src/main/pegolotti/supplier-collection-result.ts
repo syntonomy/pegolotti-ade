@@ -6,6 +6,7 @@ import type {
   SupplierIdentity
 } from './supplier-adapter'
 import { writeSupplierOrders } from './supplier-orders'
+import { writeSupplierOrderCoverage } from './supplier-order-coverage'
 import { retireReconstructedOrdersListedOnPortal } from './supplier-invoice-reconstruction'
 import {
   saveSupplierDocumentRecoveryWait,
@@ -125,6 +126,9 @@ function writeSupplierCollectionInTransaction(
   if (data.orders?.length) {
     writeSupplierOrders(db, id, data.orders)
     retireReconstructedOrdersListedOnPortal(db, id)
+  }
+  if (data.orderCoverage) {
+    writeSupplierOrderCoverage(db, id, data.orderCoverage, observedAt)
   }
   const status = data.notice || recovery?.wait ? 'partial' : 'done'
   db.prepare(`

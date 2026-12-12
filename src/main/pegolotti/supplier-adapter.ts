@@ -65,16 +65,18 @@ export type SupplierInvoiceBackfillProgress = {
   status: 'ready' | 'complete' | 'deferred' | 'restricted' | 'temporary' | 'unavailable'
   httpStatus?: 403 | 429 | 503
 }
+export type SupplierOrderCoverage = { pages: number; complete: boolean }
 export type SupplierCollection = {
   prices: SupplierPrice[]
   invoices: SupplierInvoice[]
   orders?: SupplierOrder[]
+  orderCoverage?: SupplierOrderCoverage
   notice?: string
   invoiceBackfill?: SupplierInvoiceBackfillProgress
 }
 export type SupplierDocumentCollection = Pick<
   SupplierCollection,
-  'invoices' | 'orders' | 'notice' | 'invoiceBackfill'
+  'invoices' | 'orders' | 'orderCoverage' | 'notice' | 'invoiceBackfill'
 >
 export type SupplierDocumentOperation = 'invoice-list' | 'orders'
 

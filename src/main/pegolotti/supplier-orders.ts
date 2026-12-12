@@ -21,6 +21,7 @@ import {
 } from './supplier-order-catalogue'
 
 import { supplierOrderLineSchema } from './supplier-order-lines'
+import { initializeSupplierOrderCoverage } from './supplier-order-coverage'
 export { supplierOrderLineSchema } from './supplier-order-lines'
 
 const linesSchema = z.array(supplierOrderLineSchema)
@@ -82,6 +83,7 @@ export function initializeSupplierOrderSchema(db: Database): void {
     `)
   }
   db.exec('COMMIT')
+  initializeSupplierOrderCoverage(db)
   initializeSupplierOrderCatalogueIndex(db)
 }
 

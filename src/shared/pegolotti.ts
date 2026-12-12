@@ -70,6 +70,13 @@ export type PegolottiSupplierPortalPreviewStatus =
   | 'ready'
   | 'unavailable'
 
+export type PegolottiOrderCoverage = {
+  orders: number
+  firstOrderedOn: string | null
+  lastOrderedOn: string | null
+  read: { pages: number; complete: boolean; observedAt: string } | null
+}
+
 export type PegolottiSupplier = {
   connectorArchived?: true
   id: PegolottiSupplierId
@@ -80,6 +87,7 @@ export type PegolottiSupplier = {
   invoiceChannel?: PegolottiInvoiceChannel
   orderHistory?: boolean
   orderSource?: PegolottiOrderSource
+  orderCoverage?: PegolottiOrderCoverage
   lastSyncedAt: string | null
   nextRunAt: string | null
   monitoring: boolean
