@@ -111,11 +111,16 @@ export function proposalCreateParams(
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-const READ_ONLY_START =
-  '- Change anything (comments, labels, pull requests, posts anywhere but here) until my owner says I can. I start by reading and reporting only.'
+/** The closing section of a proposal's SOUL.md unless its maker gives its own: it starts read-only. */
+export const READ_ONLY_SOUL_SECTION =
+  '## Never\n\n- Change anything (comments, labels, pull requests, posts anywhere but here) until my owner says I can. I start by reading and reporting only.'
 
-/** SOUL.md for a bot made from a proposal: the purpose first, then how it works; it starts read-only. */
-export function proposalSoul(name: string, seed: BotProposalSeed): string {
+/** SOUL.md for a bot made from a proposal: the purpose first, then how it works, then its limits. */
+export function proposalSoul(
+  name: string,
+  seed: BotProposalSeed,
+  limits: string = READ_ONLY_SOUL_SECTION
+): string {
   const template = botTemplate(seed.templateId)
   const how = [
     seed.watches ? `- Watches: ${oneLine(seed.watches)}` : null,
@@ -130,7 +135,7 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
     `# ${name}`,
     oneLine(seed.purpose),
     ...(how.length ? [`## How I work\n\n${how.join('\n')}`] : []),
-    `## Never\n\n${READ_ONLY_START}`
+    limits
   ].join('\n\n')}\n`
 }
 

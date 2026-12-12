@@ -13,6 +13,7 @@ import {
 } from './pegolotti-product-management-tools'
 import type { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
 import { registerPegolottiProductProposalReviewTools } from './pegolotti-product-proposal-review-tools'
+import { PegolottiToolRefusal } from './pegolotti-tool-failure'
 
 export type PegolottiProductReadings = PegolottiProductManagementReadings & {
   restaurantStore?: Pick<PegolottiService['restaurantStore'], 'listProducts' | 'product'> & {
@@ -54,6 +55,11 @@ export function pegolottiCatalogueProductEvidence(product: PegolottiCataloguePro
   }
 }
 
+const closed = (what: string) =>
+  new PegolottiToolRefusal('data_missing', `${what} n’est pas ouvert dans ce profil.`)
+const changed = (what: string) =>
+  new PegolottiToolRefusal('access_changed', `Les autorisations ${what} ont changé.`)
+
 export function registerPegolottiProductTools(
   server: McpServer,
   read: ReturnType<typeof pegolottiToolReader<PegolottiProductReadings>>,
@@ -86,7 +92,7 @@ export function registerPegolottiProductTools(
       read(undefined, async (service) => {
         const { restaurantStore } = service
         if (!restaurantStore) {
-          throw new Error('Mon magasin est indisponible.')
+          throw closed('Mon magasin')
         }
         const historical = (await restaurantStore.productReview.historicalSuppliers?.()) ?? []
         const suppliers = [
@@ -94,7 +100,7 @@ export function registerPegolottiProductTools(
         ].filter((id) => canRead(id))
         const products = await restaurantStore.productReview.articles(suppliers, offset, limit + 1)
         if (suppliers.some((id) => !canRead(id))) {
-          throw new Error('Les autorisations des articles achetés ont changé.')
+          throw changed('des articles achetés')
         }
         return {
           fournisseursAutorises: suppliers,
@@ -114,7 +120,7 @@ export function registerPegolottiProductTools(
     ({ recherche: query, limite: limit = 10 }) =>
       read(undefined, async ({ restaurantStore }) => {
         if (!restaurantStore) {
-          throw new Error('Mon magasin est indisponible.')
+          throw closed('Mon magasin')
         }
         const products = await restaurantStore.listProducts(query)
         return {
@@ -149,7 +155,7 @@ export function registerPegolottiProductTools(
         supplier,
         async ({ restaurantStore }) => {
           if (!restaurantStore) {
-            throw new Error('Mon magasin est indisponible.')
+            throw closed('Mon magasin')
           }
           const details = await restaurantStore.product(article)
           if (!details) {
@@ -175,7 +181,7 @@ export function registerPegolottiProductTools(
             ![...purchaseSuppliers].every((id) => canRead(id)) ||
             offers.some((link) => !canRead(link.supplierId))
           ) {
-            throw new Error('Les autorisations des justificatifs d’achat ont changé.')
+            throw changed('des justificatifs d’achat')
           }
           const purchaseSources = (purchases?.products ?? [])
             .filter(({ product }) => product.id === details.product.id)
@@ -248,14 +254,17 @@ export function registerPegolottiProductTools(
       read(supplier, async ({ commerce, restaurantStore }) => {
         const active = scope?.canReadActive ?? canRead
         if (!active(supplier)) {
-          throw new Error('Le catalogue de ce fournisseur est indisponible.')
+          throw new PegolottiToolRefusal(
+            'access_missing',
+            'La lecture de ce catalogue n’est pas autorisée pour cet agent.'
+          )
         }
         if (!commerce) {
-          throw new Error('Le catalogue est indisponible.')
+          throw closed('Le catalogue')
         }
         const { state, products, total } = await commerce.list(supplier, query, offset, limit)
         if (!active(supplier)) {
-          throw new Error('Les autorisations du catalogue ont changé.')
+          throw changed('du catalogue')
         }
         await scope?.articleReview?.searchSupplier({
           supplierId: supplier,
@@ -266,8 +275,11 @@ export function registerPegolottiProductTools(
           total,
           status: state.status
         })
+        if (state.status === 'failed') {
+          throw new PegolottiToolRefusal('data_missing', 'Le dernier relevé a échoué.')
+        }
         if (state.status !== 'complete' && state.status !== 'partial') {
-          throw new Error('Le catalogue de ce fournisseur est indisponible ou en cours de lecture.')
+          throw new PegolottiToolRefusal('retry_later', 'Ce catalogue est en cours de relevé.')
         }
         return {
           fournisseur: supplier,

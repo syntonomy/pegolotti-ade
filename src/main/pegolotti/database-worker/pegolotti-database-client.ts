@@ -5,6 +5,7 @@ import {
 import { SupplierLoginRequired } from '../supplier-adapter'
 import { OrderCatalogueProposalRefused } from '../order-catalogue-publication-refusal'
 import { isPegolottiDatabaseRead } from './pegolotti-database-read-operations'
+import { PegolottiStorageUnavailable } from './pegolotti-storage-unavailable'
 import { spawnPegolottiDatabaseWorker } from './pegolotti-database-worker-host'
 import { WorkerThreadRequestQueue } from '../../worker-threads/worker-thread-request-queue'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
@@ -86,19 +87,23 @@ export class PegolottiDatabaseClient {
     }
     let settled = false
     try {
-      const response = await this.queue.dispatch((id) => {
-        requestId = id
-        this.hostAuthorities.set(id, { guards })
-        return {
-          id,
-          scope: this.scope,
-          target,
-          operation,
-          args,
-          authority: this.authority,
-          hasHostAuthority: guards.length > 0
-        }
-      }, 60_000)
+      const response = await this.queue
+        .dispatch((id) => {
+          requestId = id
+          this.hostAuthorities.set(id, { guards })
+          return {
+            id,
+            scope: this.scope,
+            target,
+            operation,
+            args,
+            authority: this.authority,
+            hasHostAuthority: guards.length > 0
+          }
+        }, 60_000)
+        .catch((error: unknown) => {
+          throw new PegolottiStorageUnavailable(error)
+        })
       if (!('ok' in response)) {
         throw new Error('Le stockage Pegolotti a renvoyé un message incomplet.')
       }

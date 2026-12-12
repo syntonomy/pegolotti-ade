@@ -4,6 +4,7 @@ import {
   readPegolottiSupplierChatResult,
   type PegolottiSupplierChatResult
 } from '../../shared/pegolotti-supplier-chat'
+import { pegolottiToolFailure, PegolottiToolRefusal } from './pegolotti-tool-failure'
 
 type PegolottiToolOutput = {
   content: { type: 'text'; text: string }[]
@@ -31,35 +32,31 @@ export function pegolottiToolReader<Service>(
   ): Promise<PegolottiToolOutput> => {
     const name = supplier ? 'ce fournisseur' : 'Mon magasin'
     const allowed = () => !supplier || !requiresAccess || canRead(supplier)
+    const changed = () =>
+      new PegolottiToolRefusal('access_changed', 'Le profil ou les droits de cet agent ont changé.')
     try {
       if (!allowed()) {
-        return {
-          ...pegolottiToolResult(
-            `Autorise la lecture de ${name} dans le menu de l’assistant pour consulter ce compte.`
-          ),
-          isError: true
-        }
+        throw new PegolottiToolRefusal(
+          'access_missing',
+          `La lecture de ${name} n’est pas autorisée pour cet agent.`
+        )
       }
       const service = getService()
       const isCurrent = () => allowed() && service === getService()
       const result = await withPegolottiDatabaseAuthority(
         () => {
           if (!isCurrent()) {
-            throw new Error('Le profil ou les droits de cet agent ont changé.')
+            throw changed()
           }
         },
         () => operation(service, isCurrent)
       )
       if (!isCurrent()) {
-        throw new Error('Le profil ou les droits de cet agent ont changé.')
+        throw changed()
       }
       return pegolottiToolResult(result, card?.(result))
     } catch (error) {
-      console.warn('[pegolotti-tools] Lecture métier indisponible', error)
-      return {
-        ...pegolottiToolResult(`Les données de ${name} sont indisponibles pour cet agent.`),
-        isError: true
-      }
+      return { ...pegolottiToolResult(pegolottiToolFailure(error)), isError: true }
     }
   }
 }

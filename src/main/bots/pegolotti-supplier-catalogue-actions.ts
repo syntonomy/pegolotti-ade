@@ -5,6 +5,7 @@ import { pegolottiLiveSupplierIdSchema as fournisseur } from '../../shared/pegol
 import type { PegolottiService } from '../pegolotti'
 import { supplierCollectionStatus } from './pegolotti-supplier-collection-tools'
 import type { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
+import { PegolottiToolRefusal } from './pegolotti-tool-failure'
 
 export type SupplierCatalogueActionReadings = {
   commerce?: Partial<
@@ -66,7 +67,10 @@ export function registerPegolottiSupplierCatalogueActions(
   const assertAction = (signal: AbortSignal) => {
     signal.throwIfAborted()
     if (allowWrites?.() === false) {
-      throw new Error('Les actions d’écriture sont indisponibles pour cet agent.')
+      throw new PegolottiToolRefusal(
+        'access_missing',
+        'Les écritures ne sont pas autorisées pour cet agent.'
+      )
     }
   }
   server.registerTool(
