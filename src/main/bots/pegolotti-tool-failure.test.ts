@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { PegolottiStorageUnavailable } from '../pegolotti/database-worker/pegolotti-storage-unavailable'
+import {
+  PEGOLOTTI_STORAGE_CRASH_LOOP,
+  PEGOLOTTI_STORAGE_TIMEOUT,
+  PegolottiStorageUnavailable
+} from '../pegolotti/database-worker/pegolotti-storage-unavailable'
 import { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
 import { PegolottiToolRefusal } from './pegolotti-tool-failure'
 
@@ -20,6 +24,17 @@ it('tells the agent whether to retry later, report a missing right or report mis
 
   expect(errorOf(await read('metro', failing(new PegolottiStorageUnavailable('busy'))))).toBe(
     'retry_later'
+  )
+  const timeout = new Error(PEGOLOTTI_STORAGE_TIMEOUT)
+  expect(errorOf(await read('metro', failing(new PegolottiStorageUnavailable(timeout))))).toBe(
+    'retry_later'
+  )
+  expect(
+    errorOf(await read('metro', failing(new PegolottiStorageUnavailable(timeout, true))))
+  ).toBe('write_unconfirmed')
+  const crashLoop = new Error(PEGOLOTTI_STORAGE_CRASH_LOOP)
+  expect(errorOf(await read('metro', failing(new PegolottiStorageUnavailable(crashLoop))))).toBe(
+    'internal_error'
   )
   expect(
     errorOf(await read('metro', failing(new PegolottiToolRefusal('data_missing', 'Absent.'))))

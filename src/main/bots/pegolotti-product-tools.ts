@@ -59,6 +59,11 @@ const closed = (what: string) =>
   new PegolottiToolRefusal('data_missing', `${what} n’est pas ouvert dans ce profil.`)
 const changed = (what: string) =>
   new PegolottiToolRefusal('access_changed', `Les autorisations ${what} ont changé.`)
+const catalogueGap = {
+  failed: 'Le dernier relevé de ce catalogue a échoué.',
+  idle: 'Ce catalogue n’a jamais été relevé.',
+  paused: 'Le relevé de ce catalogue est en pause.'
+}
 
 export function registerPegolottiProductTools(
   server: McpServer,
@@ -80,13 +85,15 @@ export function registerPegolottiProductTools(
   const annotations = { readOnlyHint: true, openWorldHint: false }
   const recherche = z.string().trim().min(1).max(120)
   const limite = z.number().int().min(1).max(20).optional()
+  const revision = z.string().regex(/^[a-f0-9]{64}$/)
+  const decalage = z.number().int().min(0).max(100_000).optional()
   server.registerTool(
     'lister_articles_achetes',
     {
       description:
         'Liste les articles achetés d’après les commandes et factures des fournisseurs autorisés. Utilise le décalage pour parcourir les résultats.',
       annotations,
-      inputSchema: { limite, decalage: z.number().int().min(0).max(100_000).optional() }
+      inputSchema: { limite, decalage }
     },
     ({ limite: limit = 10, decalage: offset = 0 }) =>
       read(undefined, async (service) => {
@@ -141,11 +148,8 @@ export function registerPegolottiProductTools(
         revue: z
           .object({
             articleId: z.uuid(),
-            revision: z.string().regex(/^[a-f0-9]{64}$/),
-            localRevision: z
-              .string()
-              .regex(/^[a-f0-9]{64}$/)
-              .optional()
+            revision,
+            localRevision: revision.optional()
           })
           .optional()
       }
@@ -243,12 +247,7 @@ export function registerPegolottiProductTools(
       description:
         'Recherche des références dans le dernier catalogue importé du fournisseur autorisé. Renvoie leurs preuves et la couverture du catalogue, pour proposer une comparaison dans le chat.',
       annotations,
-      inputSchema: {
-        fournisseur,
-        recherche,
-        limite,
-        decalage: z.number().int().min(0).max(100_000).optional()
-      }
+      inputSchema: { fournisseur, recherche, limite, decalage }
     },
     ({ fournisseur: supplier, recherche: query, limite: limit = 10, decalage: offset = 0 }) =>
       read(supplier, async ({ commerce, restaurantStore }) => {
@@ -275,11 +274,11 @@ export function registerPegolottiProductTools(
           total,
           status: state.status
         })
-        if (state.status === 'failed') {
-          throw new PegolottiToolRefusal('data_missing', 'Le dernier relevé a échoué.')
+        if (state.status === 'running') {
+          throw new PegolottiToolRefusal('retry_later', 'Ce catalogue est en cours de relevé.')
         }
         if (state.status !== 'complete' && state.status !== 'partial') {
-          throw new PegolottiToolRefusal('retry_later', 'Ce catalogue est en cours de relevé.')
+          throw new PegolottiToolRefusal('data_missing', catalogueGap[state.status])
         }
         return {
           fournisseur: supplier,

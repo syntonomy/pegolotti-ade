@@ -1,4 +1,5 @@
 import { startSpan } from '../observability/tracer'
+import { PegolottiStorageUnavailable } from '../pegolotti/database-worker/pegolotti-storage-unavailable'
 import {
   SupplierPortalHttpError,
   SupplierPortalTransportError
@@ -9,6 +10,8 @@ const conduct = {
     'Réessaie plus tard. Cette panne passagère ne justifie pas de classer l’élément à vérifier.',
   supplier_login_required:
     'La connexion à ce fournisseur doit être renouvelée. Continue avec les autres fournisseurs et signale-le dans ton compte rendu.',
+  write_unconfirmed:
+    'Le stockage n’a pas confirmé cette écriture, qui a peut-être été enregistrée. Relis les données concernées avant de la relancer.',
   access_missing:
     'L’onboarding n’autorise pas cette lecture pour cet agent. Ne réessaie pas : signale le droit manquant.',
   access_changed:
@@ -37,9 +40,16 @@ function classify(error: unknown): { code: PegolottiToolFailureCode; cause: stri
   if (error instanceof PegolottiToolRefusal) {
     return { code: error.code, cause: error.message }
   }
+  if (error instanceof PegolottiStorageUnavailable) {
+    const code = {
+      busy: 'retry_later',
+      'unconfirmed-write': 'write_unconfirmed',
+      'crash-loop': 'internal_error'
+    } as const
+    return { code: code[error.kind], cause: error.message }
+  }
   const name = error instanceof Error ? error.name : typeof error
   if (
-    name === 'PegolottiStorageUnavailable' ||
     error instanceof SupplierPortalTransportError ||
     (error instanceof Error && 'code' in error && error.code === 'SQLITE_BUSY') ||
     (error instanceof SupplierPortalHttpError && (error.status === 429 || error.status >= 500))
@@ -58,7 +68,7 @@ function classify(error: unknown): { code: PegolottiToolFailureCode; cause: stri
 /** The agent's view of a failed tool call: a precise code, its cause and what to do next. */
 export function pegolottiToolFailure(error: unknown) {
   const { code, cause } = classify(error)
-  if (code === 'internal_error' || code === 'retry_later') {
+  if (code === 'internal_error' || code === 'retry_later' || code === 'write_unconfirmed') {
     console.warn('[pegolotti-tools] Lecture métier en échec', code, error)
   }
   try {

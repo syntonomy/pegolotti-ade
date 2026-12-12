@@ -41,7 +41,7 @@ const PEGOLOTTI_SOUL_LIMITS = `${AUTONOMY_HEADING}
 
 ## En cas d’échec
 
-- Je lis le code \`erreur\` d’un outil et j’applique sa \`conduite\` : retry_later, je réessaie plus tard ; access_missing ou data_missing, je le signale sans boucler ; internal_error, un seul nouvel essai.
+- Je lis le code \`erreur\` d’un outil et j’applique sa \`conduite\` : retry_later, je réessaie plus tard ; write_unconfirmed, je relis avant de relancer l’écriture ; access_missing ou data_missing, je le signale sans boucler ; internal_error, un seul nouvel essai.
 - Une panne technique ne suffit pas à classer un élément à vérifier : j’indique qu’il attend une reprise.
 - Je confie à l’agent compétent ce qui relève d’un autre métier.`
 
@@ -68,35 +68,46 @@ export function seededBotSoul(
     : proposalSoul(name, seed)
 }
 
-/** The text Pegolotti last wrote, or null once someone edited it. Orca's read-only start was only ever generated. */
-function untouchedBody(current: string): string | null {
-  const text = current.replace(/\r\n/g, '\n')
-  const mark = MARK.exec(text)
-  if (mark) {
-    const body = text.slice(0, mark.index)
-    return digest(body) === mark[1] ? body : null
-  }
-  return text.trimEnd().endsWith(READ_ONLY_SOUL_SECTION) ? text : null
-}
-
-function expectedSoul(bot: SoulBot, body: string): string | null {
+function seedOf(bot: SoulBot): BotProposalSeed | null {
   const template = BOT_TEMPLATES_PEGOLOTTI.find(({ id }) => id === bot.templateId)
   if (template) {
-    return pegolottiSoul(bot.name, proposalSeed(templateProposal(template)))
+    return proposalSeed(templateProposal(template))
   }
-  if (bot.pegolottiManagedRole === 'main-assistant') {
-    return pegolottiSoul(bot.name, pegolottiAssistantSeed(PEGOLOTTI_MAIN_ASSISTANT_INSTRUCTIONS))
-  }
-  if (bot.pegolottiManagedRole !== 'custom-assistant') {
-    return null
-  }
-  // A custom assistant's instructions are its own: keep everything above the limits.
+  return bot.pegolottiManagedRole === 'main-assistant'
+    ? pegolottiAssistantSeed(PEGOLOTTI_MAIN_ASSISTANT_INSTRUCTIONS)
+    : null
+}
+
+/** Keeps the owner's text above the limits and swaps only the limits for Pegolotti's. */
+function withPegolottiLimits(body: string): string | null {
   const end = [body.indexOf(`\n${AUTONOMY_HEADING}\n`), body.lastIndexOf('\n## Never\n')].find(
     (index) => index >= 0
   )
   return end === undefined
     ? null
     : marked(`${body.slice(0, end).trimEnd()}\n\n${PEGOLOTTI_SOUL_LIMITS}\n`)
+}
+
+/** The SOUL.md this version expects, or null to leave an edited one alone. */
+function expectedSoul(bot: SoulBot, current: string): string | null {
+  const text = current.replace(/\r\n/g, '\n')
+  const seed = seedOf(bot)
+  const mark = MARK.exec(text)
+  if (mark) {
+    const body = text.slice(0, mark.index)
+    if (digest(body) !== mark[1]) {
+      return null
+    }
+    // A custom assistant's instructions are its own: keep everything above the limits.
+    return seed ? pegolottiSoul(bot.name, seed) : withPegolottiLimits(body)
+  }
+  if (!text.trimEnd().endsWith(READ_ONLY_SOUL_SECTION)) {
+    return null
+  }
+  // Orca's read-only start: replace it whole only if nobody edited it, otherwise only its limits.
+  return seed && text === proposalSoul(bot.name, seed)
+    ? pegolottiSoul(bot.name, seed)
+    : withPegolottiLimits(text)
 }
 
 /** Rewrites a Pegolotti agent's SOUL.md that nobody edited when its template or limits changed. */
@@ -107,8 +118,7 @@ async function refreshPegolottiManagedSoul(
 ): Promise<void> {
   const path = join(botHomeFolder(bot, botsRoot), 'SOUL.md')
   const current = await filesystem.readText(path)
-  const body = current === null ? null : untouchedBody(current)
-  const next = body === null ? null : expectedSoul(bot, body)
+  const next = current === null ? null : expectedSoul(bot, current)
   if (current !== null && next !== null && next !== current) {
     await filesystem.replaceText(path, current, next)
   }

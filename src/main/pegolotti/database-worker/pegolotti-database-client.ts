@@ -5,7 +5,12 @@ import {
 import { SupplierLoginRequired } from '../supplier-adapter'
 import { OrderCatalogueProposalRefused } from '../order-catalogue-publication-refusal'
 import { isPegolottiDatabaseRead } from './pegolotti-database-read-operations'
-import { PegolottiStorageUnavailable } from './pegolotti-storage-unavailable'
+import {
+  PEGOLOTTI_STORAGE_CRASH_LOOP,
+  PEGOLOTTI_STORAGE_STOPPED,
+  PEGOLOTTI_STORAGE_TIMEOUT,
+  PegolottiStorageUnavailable
+} from './pegolotti-storage-unavailable'
 import { spawnPegolottiDatabaseWorker } from './pegolotti-database-worker-host'
 import { WorkerThreadRequestQueue } from '../../worker-threads/worker-thread-request-queue'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
@@ -54,10 +59,9 @@ export class PegolottiDatabaseClient {
       awaitRetirement: true,
       isProgress: (message) => this.checkHostAuthority(message),
       createUnavailableError: (message) => new Error(message),
-      describeTimeout: () =>
-        'Le stockage Pegolotti n’a pas répondu. Une écriture peut avoir été enregistrée ; relis les données avant de recommencer.',
-      describeExit: (code) => `Le stockage Pegolotti s’est arrêté (${code}).`,
-      describeCrashLoop: () => 'Le stockage Pegolotti ne peut pas redémarrer.',
+      describeTimeout: () => PEGOLOTTI_STORAGE_TIMEOUT,
+      describeExit: (code) => `${PEGOLOTTI_STORAGE_STOPPED} (${code}).`,
+      describeCrashLoop: () => PEGOLOTTI_STORAGE_CRASH_LOOP,
       onUnavailable: (error) => {
         this.invalidate()
         console.warn('[pegolotti] Stockage indisponible', error)
@@ -102,7 +106,7 @@ export class PegolottiDatabaseClient {
           }
         }, 60_000)
         .catch((error: unknown) => {
-          throw new PegolottiStorageUnavailable(error)
+          throw new PegolottiStorageUnavailable(error, mutates)
         })
       if (!('ok' in response)) {
         throw new Error('Le stockage Pegolotti a renvoyé un message incomplet.')
