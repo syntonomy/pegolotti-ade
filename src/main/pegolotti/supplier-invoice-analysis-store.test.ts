@@ -421,6 +421,12 @@ it('rebuilds an HFS connector purchase from its invoice until the portal history
     expect(purchases()).toEqual([
       { provenance: 'portal', reference: 'commande42', invoices: [invoiceId] }
     ])
+    const db = new Database(join(root, 'suppliers.sqlite3'))
+    try {
+      expect(db.prepare(`SELECT id FROM supplierOrders WHERE source = 'invoice'`).all()).toEqual([])
+    } finally {
+      db.close()
+    }
   } finally {
     await rm(root, { recursive: true, force: true })
   }

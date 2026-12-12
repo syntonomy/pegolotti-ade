@@ -104,7 +104,10 @@ export function easyCmdInvoiceChannel(
   if (!evidence.listings.length && !evidence.detailLinks) {
     return 'no-section-found'
   }
-  return evidence.failedInvoiceProbes ? 'links-without-pdf' : undefined
+  return evidence.pdfLessInvoiceLinks &&
+    evidence.pdfLessInvoiceLinks === evidence.failedInvoiceProbes
+    ? 'links-without-pdf'
+    : undefined
 }
 
 export async function verifyEasyCmdActivation(

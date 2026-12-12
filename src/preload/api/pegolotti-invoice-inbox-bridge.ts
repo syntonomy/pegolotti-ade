@@ -4,6 +4,13 @@ import type { PegolottiInvoiceInboxApi } from '../../shared/pegolotti-invoice-in
 export const pegolottiInvoiceInboxApi: PegolottiInvoiceInboxApi = {
   invoiceInbox: {
     status: () => ipcRenderer.invoke('pegolotti:invoiceInbox:status'),
-    open: () => ipcRenderer.invoke('pegolotti:invoiceInbox:open')
+    open: () => ipcRenderer.invoke('pegolotti:invoiceInbox:open'),
+    onChange: (callback) => {
+      const listener = (): void => callback()
+      ipcRenderer.on('pegolotti:invoiceInboxChanged', listener)
+      return () => {
+        ipcRenderer.removeListener('pegolotti:invoiceInboxChanged', listener)
+      }
+    }
   }
 }

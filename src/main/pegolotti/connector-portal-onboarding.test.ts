@@ -685,7 +685,8 @@ it('retries invoice discovery when an order list could not be read', async () =>
     detailLinks: 0,
     orderLists: { validated: 'latest' },
     failedOrderProbes: ['pending'],
-    failedInvoiceProbes: 0
+    failedInvoiceProbes: 0,
+    pdfLessInvoiceLinks: 0
   })
 
   read.mockResolvedValueOnce(

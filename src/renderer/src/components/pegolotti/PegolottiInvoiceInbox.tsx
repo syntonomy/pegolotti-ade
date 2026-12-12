@@ -18,16 +18,20 @@ export function PegolottiInvoiceInbox({
   const [unsorted, setUnsorted] = useState(0)
   useEffect(() => {
     let current = true
-    void api.invoiceInbox
-      .status()
-      .then((status) => {
-        if (current) {
-          setUnsorted(status.unsorted)
-        }
-      })
-      .catch(() => {})
+    const refresh = () =>
+      void api.invoiceInbox
+        .status()
+        .then((status) => {
+          if (current) {
+            setUnsorted(status.unsorted)
+          }
+        })
+        .catch(() => {})
+    refresh()
+    const stopListening = api.invoiceInbox.onChange(refresh)
     return () => {
       current = false
+      stopListening()
     }
   }, [api, revision])
   return (

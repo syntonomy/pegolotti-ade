@@ -1,21 +1,37 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import { pdfTextViaWorker } from '../google/google-pdf-text-client'
+import { PdfTextExtractionError, pdfTextViaWorker } from '../google/google-pdf-text-client'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import type { PegolottiService } from '../pegolotti'
 import {
   prepareSupplierInvoiceInbox,
   sortSupplierInvoiceInbox
 } from '../pegolotti/supplier-invoice-inbox'
+import { mainProcessState as state } from './main-process-state'
 
 const RESCAN_DELAY_MS = 3_000
+const MAX_RETRY_DELAY_MS = 5 * 60_000
 
 export function pegolottiInvoiceInboxDirectory(profileId: string): string {
   return join(getOrcaProfileDirectory(profileId), 'pegolotti-ade', 'Factures reçues')
 }
 
 let stopActive: (() => void) | undefined
+
+function publishInvoiceInboxChange(profileId: string): void {
+  const window = state.mainWindow
+  if (!window || window.isDestroyed() || state.activeOrcaProfile?.profile.id !== profileId) {
+    return
+  }
+  try {
+    window.webContents.send('pegolotti:invoiceInboxChanged')
+  } catch (error) {
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+      console.warn('[pegolotti] État du dossier des factures non transmis.', error)
+    }
+  }
+}
 
 export function stopPegolottiInvoiceInbox(): void {
   stopActive?.()
@@ -42,17 +58,19 @@ export function startPegolottiInvoiceInbox(
   let timer: ReturnType<typeof setTimeout> | undefined
   let running = false
   let again = false
+  let failedRuns = 0
+  const failedReads = new Map<string, number>()
   const assertCurrent = () => {
     if (stopped || !isCurrent()) {
       throw new Error('Le profil Pegolotti a changé pendant le tri des factures.')
     }
   }
-  const schedule = () => {
+  const schedule = (delay = RESCAN_DELAY_MS) => {
     if (!stopped && !timer) {
       timer = setTimeout(() => {
         timer = undefined
         run()
-      }, RESCAN_DELAY_MS)
+      }, delay)
     }
   }
   const run = () => {
@@ -67,20 +85,38 @@ export function startPegolottiInvoiceInbox(
       assertCurrent,
       candidates: () =>
         service.supplierDirectory().map(({ id, name }) => ({ id, name, origin: portalOrigin(id) })),
-      readText: async (pdf) => (await pdfTextViaWorker(pdf)).text,
-      importInvoice: (id, invoice) => service.importManualInvoices(id, [invoice])
+      readText: (pdf) =>
+        pdfTextViaWorker(pdf).then(
+          ({ text }) => text,
+          (error: unknown) => {
+            if (error instanceof PdfTextExtractionError && error.reason !== 'read-failed') {
+              return null
+            }
+            throw error
+          }
+        ),
+      importInvoice: (id, invoice) => service.importManualInvoices(id, [invoice]),
+      failedReads
     })
-      .then(({ pending }) => {
+      .then(({ pending, toSort, failed }) => {
         again ||= pending
+        failedRuns = failed ? failedRuns + 1 : 0
+        if (toSort) {
+          publishInvoiceInboxChange(profileId)
+        }
       })
       .catch((error: unknown) => {
-        if (!stopped) {
+        if (!stopped && isCurrent()) {
+          failedRuns += 1
           console.warn('[pegolotti] Tri des factures reçues indisponible.', error)
         }
       })
       .finally(() => {
         running = false
-        if (again) {
+        if (failedRuns) {
+          // Locked files and a busy PDF reader recover on their own; retry without a new file event.
+          schedule(Math.min(RESCAN_DELAY_MS * 2 ** failedRuns, MAX_RETRY_DELAY_MS))
+        } else if (again) {
           schedule()
         }
       })
@@ -95,7 +131,7 @@ export function startPegolottiInvoiceInbox(
       if (stopped) {
         return
       }
-      watcher = watch(directory, schedule)
+      watcher = watch(directory, () => schedule())
       watcher.on('error', () => watcher?.close())
       schedule()
     })

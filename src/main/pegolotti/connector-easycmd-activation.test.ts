@@ -80,7 +80,8 @@ it('records why Easy CMD served no invoice only from complete probes', () => {
     detailLinks: 0,
     orderLists: { pending: 'latest' as const, validated: 'latest' as const },
     failedOrderProbes: [],
-    failedInvoiceProbes: 0
+    failedInvoiceProbes: 0,
+    pdfLessInvoiceLinks: 0
   }
   expect(easyCmdInvoiceChannel(evidence)).toBe('no-section-found')
   expect(
@@ -88,9 +89,18 @@ it('records why Easy CMD served no invoice only from complete probes', () => {
       ...evidence,
       status: 'incomplete',
       listings: ['/mes-factures'],
-      failedInvoiceProbes: 3
+      failedInvoiceProbes: 3,
+      pdfLessInvoiceLinks: 3
     })
   ).toBe('links-without-pdf')
+  expect(
+    easyCmdInvoiceChannel({
+      ...evidence,
+      status: 'incomplete',
+      listings: ['/mes-factures'],
+      failedInvoiceProbes: 1
+    })
+  ).toBeUndefined()
   expect(
     easyCmdInvoiceChannel({ ...evidence, status: 'incomplete', failedOrderProbes: ['validated'] })
   ).toBeUndefined()

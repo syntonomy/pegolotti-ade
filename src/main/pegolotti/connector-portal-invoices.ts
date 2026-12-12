@@ -21,6 +21,8 @@ export type ConnectorInvoiceEvidence = {
   orderLists: Partial<Record<ConnectorOrderState, 'latest' | 'sampled' | 'all-linked'>>
   failedOrderProbes: ConnectorOrderState[]
   failedInvoiceProbes: number
+  /** Invoice links that answered with something other than a PDF, unlike unread listings or links. */
+  pdfLessInvoiceLinks: number
 }
 
 export function createConnectorInvoiceDiscovery({
@@ -92,6 +94,7 @@ export function createConnectorInvoiceDiscovery({
     }
     const evidence = { listings, detailLinks, orderLists, failedOrderProbes }
     let failedInvoiceProbes = 0
+    let pdfLessInvoiceLinks = 0
     for (const listPath of listings) {
       const listUrl = new URL(listPath, origin)
       const list = await readConnectorInvoiceResource(session, listUrl, valid)
@@ -103,23 +106,25 @@ export function createConnectorInvoiceDiscovery({
         continue
       }
       for (const candidate of invoiceDocumentLinks(list, listUrl).slice(0, 3)) {
-        const pdf = await readConnectorInvoiceResource(
+        const response = await readConnectorInvoiceResource(
           session,
           candidate.url,
           valid,
           'application/pdf'
-        )
-          .then((response) => readSupplierPortalPdf(response, candidate.url))
-          .catch(() => null)
+        ).catch(() => null)
+        const pdf =
+          response && (await readSupplierPortalPdf(response, candidate.url).catch(() => null))
         assertCurrent(valid)
         if (!pdf) {
           failedInvoiceProbes += 1
+          pdfLessInvoiceLinks += response ? 1 : 0
           continue
         }
         verifiedInvoiceEvidence = {
           ...evidence,
           status: 'verified',
           failedInvoiceProbes,
+          pdfLessInvoiceLinks,
           source: {
             listPath,
             pdfPath: candidate.url.pathname,
@@ -133,7 +138,8 @@ export function createConnectorInvoiceDiscovery({
       ...evidence,
       status:
         failedOrderProbes.length || listings.length || detailLinks ? 'incomplete' : 'not-observed',
-      failedInvoiceProbes
+      failedInvoiceProbes,
+      pdfLessInvoiceLinks
     }
   }
 }

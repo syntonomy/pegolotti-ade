@@ -99,7 +99,7 @@ export function createConnectorPrestaShopDocumentDiscovery(
           : result.invoiceCandidates
             ? 'links-without-pdf'
             : 'no-section-found')
-      return result
+      return { ...result, ...(invoiceChannel && { invoiceChannel }) }
     }
   }
 }

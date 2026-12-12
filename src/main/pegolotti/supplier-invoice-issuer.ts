@@ -15,12 +15,33 @@ function folded(value: string): string {
     .trim()} `
 }
 
+// Subdomain words every French invoice may print; they name the portal, not the supplier.
+const GENERIC_HOST_LABELS = new Set([
+  'achat',
+  'achats',
+  'boutique',
+  'client',
+  'clients',
+  'commande',
+  'commandes',
+  'espace',
+  'extranet',
+  'order',
+  'orders',
+  'portail',
+  'portal',
+  'store'
+])
+
 function issuerMarks({ name, origin }: InvoiceIssuerCandidate): string[] {
   const marks = [folded(name)]
   const host = origin ? URL.parse(origin)?.hostname.replace(/^www\./, '') : undefined
   if (host) {
     marks.push(folded(host))
-    const stem = host.split('.')[0]
+    const stem = host
+      .split('.')
+      .slice(0, -1)
+      .find((label) => !GENERIC_HOST_LABELS.has(label))
     if (stem && stem.length >= 5) {
       marks.push(folded(stem))
     }

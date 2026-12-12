@@ -57,7 +57,11 @@ it('imports a PDF under the configured supplier and opens it without a known inv
     importInvoices,
     readInvoicePdf,
     onSupplierChange: () => () => {},
-    invoiceInbox: { status: async () => ({ unsorted: 0 }), open: async () => {} }
+    invoiceInbox: {
+      status: async () => ({ unsorted: 0 }),
+      open: async () => {},
+      onChange: () => () => {}
+    }
   } as unknown as NonNullable<Window['api']['pegolotti']>
 
   render(
@@ -120,7 +124,11 @@ it('opens the exact supplier PDF in review from a profiled incident link', async
       readInvoicePdf,
       reconstructedOrderId,
       onSupplierChange: () => () => {},
-      invoiceInbox: { status: async () => ({ unsorted: 0 }), open: async () => {} }
+      invoiceInbox: {
+        status: async () => ({ unsorted: 0 }),
+        open: async () => {},
+        onChange: () => () => {}
+      }
     } as unknown as NonNullable<Window['api']['pegolotti']>
     render(
       <PegolottiHome

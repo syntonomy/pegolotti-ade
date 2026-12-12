@@ -16,14 +16,19 @@ const MAX_FILES_PER_RUN = 50
 export type SupplierInvoiceInbox = {
   directory: string
   candidates: () => readonly InvoiceIssuerCandidate[]
-  readText: (pdf: Uint8Array) => Promise<string>
+  /** Resolves null when the PDF itself holds no readable text; rejects when the reader failed. */
+  readText: (pdf: Uint8Array) => Promise<string | null>
   importInvoice: (
     supplierId: PegolottiLiveSupplierId,
     invoice: ManualSupplierInvoicePdf
   ) => Promise<unknown>
   assertCurrent: () => void
+  /** Failed text reads per file across runs, so a file that never reads is eventually set aside. */
+  failedReads: Map<string, number>
   now?: () => number
 }
+
+const MAX_FAILED_READS = 5
 
 const isPdfName = (name: string) => extname(name).toLowerCase() === '.pdf'
 
@@ -60,6 +65,7 @@ export async function sortSupplierInvoiceInbox(inbox: SupplierInvoiceInbox): Pro
   imported: number
   toSort: number
   pending: boolean
+  failed: number
 }> {
   const { directory, assertCurrent } = inbox
   const now = inbox.now ?? Date.now
@@ -69,6 +75,7 @@ export async function sortSupplierInvoiceInbox(inbox: SupplierInvoiceInbox): Pro
   const files = entries.filter((entry) => entry.isFile() && isPdfName(entry.name))
   let imported = 0
   let toSort = 0
+  let failed = 0
   let pending = files.length > MAX_FILES_PER_RUN
   for (const { name } of files.slice(0, MAX_FILES_PER_RUN)) {
     assertCurrent()
@@ -81,21 +88,55 @@ export async function sortSupplierInvoiceInbox(inbox: SupplierInvoiceInbox): Pro
       pending = true
       continue
     }
-    const {
-      invoices: [invoice]
-    } = await readManualInvoicePdfs([path], assertCurrent)
-    const text = invoice ? await inbox.readText(invoice.pdf).catch(() => '') : ''
-    assertCurrent()
-    const supplierId = invoice ? invoiceIssuer(text, inbox.candidates()) : null
-    if (!invoice || !supplierId) {
-      await moveInto(join(directory, INVOICE_INBOX_TO_SORT), path)
-      toSort++
-      continue
+    try {
+      const outcome = await sortInvoiceFile(inbox, path)
+      inbox.failedReads.delete(name)
+      if (outcome === 'imported') {
+        imported++
+      } else {
+        toSort++
+      }
+    } catch (error) {
+      // A locked file or a busy reader must not hold back the PDFs saved after it.
+      assertCurrent()
+      console.warn('[pegolotti] Facture reçue non triée, nouvel essai prévu.', name, error)
+      failed++
     }
-    await inbox.importInvoice(supplierId, invoice)
-    assertCurrent()
-    await moveInto(join(directory, INVOICE_INBOX_IMPORTED), path)
-    imported++
   }
-  return { imported, toSort, pending }
+  return { imported, toSort, pending, failed }
+}
+
+async function sortInvoiceFile(
+  inbox: SupplierInvoiceInbox,
+  path: string
+): Promise<'imported' | 'to-sort'> {
+  const { directory, assertCurrent } = inbox
+  const toSort = async () => {
+    await moveInto(join(directory, INVOICE_INBOX_TO_SORT), path)
+    return 'to-sort' as const
+  }
+  const {
+    invoices: [invoice]
+  } = await readManualInvoicePdfs([path], assertCurrent)
+  if (!invoice) {
+    return toSort()
+  }
+  const text = await inbox.readText(invoice.pdf).catch((error: unknown) => {
+    const name = basename(path)
+    const attempts = (inbox.failedReads.get(name) ?? 0) + 1
+    inbox.failedReads.set(name, attempts)
+    if (attempts >= MAX_FAILED_READS) {
+      return null
+    }
+    throw error
+  })
+  assertCurrent()
+  const supplierId = text === null ? null : invoiceIssuer(text, inbox.candidates())
+  if (!supplierId) {
+    return toSort()
+  }
+  await inbox.importInvoice(supplierId, invoice)
+  assertCurrent()
+  await moveInto(join(directory, INVOICE_INBOX_IMPORTED), path)
+  return 'imported'
 }
