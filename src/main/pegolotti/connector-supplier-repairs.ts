@@ -32,14 +32,20 @@ export function isOpenConnectorRepair(task: TaskRow): boolean {
   )
 }
 
-/** A new incident joins the repair already working on this delivery instead of opening a rival one. */
+/**
+ * A new incident joins the repair already working on this delivery instead of opening a rival one.
+ * With an operation, only a repair whose instructions cover that operation is joined.
+ */
 export function openConnectorSupplierRepair(
   repairs: readonly ConnectorSupplierRepair[],
-  replacesDispatchId: string
+  replacesDispatchId: string,
+  operation?: ConnectorRepair['operation']
 ): PegolottiIncidentTaskReference | null {
   const open = repairs.find(
     ({ task, repair }) =>
-      repair.replacesDispatchId === replacesDispatchId && isOpenConnectorRepair(task)
+      repair.replacesDispatchId === replacesDispatchId &&
+      (!operation || repair.operation === operation) &&
+      isOpenConnectorRepair(task)
   )
   return open ? { runId: open.task.run_id, taskId: open.task.id, status: open.task.status } : null
 }

@@ -215,7 +215,7 @@ it('keeps the catalogue revision across deliveries that only change documents', 
   const tempRoot = realpathSync(tmpdir())
   const root = mkdtempSync(join(tempRoot, 'pegolotti-catalogue-revision-'))
   try {
-    const delivery = (catalogue: string, invoices: string) =>
+    const delivery = (catalogue: string, invoices: string, orders = '/my/orders') =>
       pegolottiConnectorManifestSchema.parse({
         version: 1,
         name: 'Bullay’s',
@@ -226,7 +226,7 @@ it('keeps the catalogue revision across deliveries that only change documents', 
           catalogue,
           invoices,
           invoicePdf: '/my/invoice/pdf',
-          orders: '/my/orders',
+          orders,
           cart: '/shop/cart',
           cartMutation: '/shop/cart/add'
         },
@@ -249,9 +249,17 @@ it('keeps the catalogue revision across deliveries that only change documents', 
       )
     const active = () => store.activeDelivery('connector-fb12e7f721450b4a')
     complete('ctx_aaaaaaaaaaaa', undefined, delivery('/shop', '/my/invoices'))
-    complete('ctx_bbbbbbbbbbbb', 'ctx_aaaaaaaaaaaa', delivery('/shop', '/my/bills'))
+    complete(
+      'ctx_bbbbbbbbbbbb',
+      'ctx_aaaaaaaaaaaa',
+      delivery('/shop', '/my/bills', '/my/purchases')
+    )
     expect(active()).toMatchObject({ revision: 1, catalogueRevision: 0 })
-    complete('ctx_cccccccccccc', 'ctx_bbbbbbbbbbbb', delivery('/catalogue', '/my/bills'))
+    complete(
+      'ctx_cccccccccccc',
+      'ctx_bbbbbbbbbbbb',
+      delivery('/catalogue', '/my/bills', '/my/purchases')
+    )
     expect(active()).toMatchObject({ revision: 2 })
     expect(active()?.catalogueRevision).toBeUndefined()
     complete('ctx_dddddddddddd', 'ctx_cccccccccccc', delivery('/catalogue', '/my/invoices'))

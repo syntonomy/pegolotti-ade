@@ -3,10 +3,19 @@ import type Database from '../sqlite/sync-database'
 import { readStoredConnectorManifest } from './connector-activation-record'
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 
-const withoutInvoices = <T extends object>(roles: T | undefined) =>
-  roles && Object.fromEntries(Object.entries(roles).filter(([role]) => role !== 'invoices'))
+const documentAndCartRoles = new Set([
+  'orders',
+  'invoices',
+  'cart',
+  'cartChange',
+  'orderConditions',
+  'writes'
+])
+const catalogueRoles = <T extends object>(roles: T | undefined) =>
+  roles &&
+  Object.fromEntries(Object.entries(roles).filter(([role]) => !documentAndCartRoles.has(role)))
 
-/** The manifest without the document, order-terms and checkout parts the catalogue scan never reads. */
+/** The manifest without the document, order-terms and cart parts the catalogue scan never reads. */
 export function connectorCatalogueSource(manifest: ConnectorDeliveryManifest): unknown {
   if (manifest.version === 4) {
     const { documents: _documents, orderDraft: _draft, ...catalogue } = manifest
@@ -17,23 +26,38 @@ export function connectorCatalogueSource(manifest: ConnectorDeliveryManifest): u
   }
   const {
     invoiceImport: _invoiceImport,
+    prestashopDocuments: _prestashopDocuments,
     orderRequirements: _requirements,
     deliveryTerms: _deliveryTerms,
     checkout: _checkout,
-    routes: { invoices: _invoices, invoicePdf: _invoicePdf, ...routes },
+    cartVariants: _cartVariants,
+    cartWrites: _cartWrites,
+    prestashopCart: _prestashopCart,
+    routes: {
+      orders: _orders,
+      invoices: _invoices,
+      invoicePdf: _invoicePdf,
+      cart: _cart,
+      cartMutation: _cartMutation,
+      ...routes
+    },
     queryParameters,
     responses,
+    programs,
     htmlJson,
     htmlDom,
+    recipe,
     ...catalogue
   } = manifest
   return {
     ...catalogue,
     routes,
     queryParameters: queryParameters && { ...queryParameters, invoiceId: undefined },
-    responses: withoutInvoices(responses),
-    htmlJson: withoutInvoices(htmlJson),
-    htmlDom: withoutInvoices(htmlDom)
+    responses: catalogueRoles(responses),
+    programs: catalogueRoles(programs),
+    htmlJson: catalogueRoles(htmlJson),
+    htmlDom: catalogueRoles(htmlDom),
+    recipe: catalogueRoles(recipe)
   }
 }
 

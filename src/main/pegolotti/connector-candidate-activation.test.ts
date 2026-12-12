@@ -437,6 +437,16 @@ it('activates a replacement from the native task and keeps the last working conn
       () => null
     )
     expect(readPegolottiConnectorRepairTask(runtime, coordinator, joining)).toBeNull()
+    // An incident of another operation is not covered by that repair, so it gets its own.
+    const otherOperation = incident(undefined, 'orders')
+    await requestPegolottiConnectorRepair(
+      runtime,
+      coordinator,
+      otherOperation,
+      () => true,
+      active
+    ).catch(() => null)
+    expect(readPegolottiConnectorRepairTask(runtime, coordinator, otherOperation)).not.toBeNull()
     db.updateTaskStatus(nativeRepair, 'blocked')
     const forbidden = await repairTask(incident())
     await deliver(

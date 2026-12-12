@@ -141,7 +141,8 @@ export async function requestPegolottiConnectorRepair(
   coordinator: PegolottiMaintenanceCoordinator,
   log: PegolottiLog,
   isCurrent: () => boolean,
-  store: Pick<PegolottiConnectorActivationStore, 'activeDelivery' | 'revision'>
+  store: Pick<PegolottiConnectorActivationStore, 'activeDelivery' | 'revision'>,
+  options?: { userRequested: boolean }
 ): Promise<PegolottiConnectorRequestResult | null> {
   if (!repairableConnectorIncident(log) || !isCurrent()) {
     return null
@@ -175,11 +176,12 @@ export async function requestPegolottiConnectorRepair(
     return startConnectorTask(runtime, coordinator, previous, log.build, isCurrent)
   }
   const repairs = connectorSupplierRepairs(runtime, coordinator.runId, log.supplierId)
-  const open = openConnectorSupplierRepair(repairs, active.dispatchId)
+  const open = openConnectorSupplierRepair(repairs, active.dispatchId, log.operation)
   if (open) {
     return startConnectorTask(runtime, coordinator, open, log.build, isCurrent)
   }
-  if (diagnosisDispatchId && connectorDiagnosisConcluded(repairs, log)) {
+  // Only automatic sweeps trust an earlier conclusion; a user asking again gets a new diagnosis.
+  if (diagnosisDispatchId && !options?.userRequested && connectorDiagnosisConcluded(repairs, log)) {
     return null
   }
   const { name, origin } = active.manifest

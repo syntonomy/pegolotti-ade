@@ -159,3 +159,68 @@ it('reviews a delivery catalogue once, not again after each later scan', async (
     await fixture.dispose()
   }
 })
+
+it('retries a review whose send was interrupted once the next scan lands', async () => {
+  const fixture = await postImportReviewFixture()
+  try {
+    fixture.snapshot.catalogue.status = 'complete'
+    fixture.snapshot.catalogue.promotionCheck = undefined
+    const send = fixture.ports.send
+    fixture.ports.send = async (_coordinator, _dispatchId, requestId) => {
+      fixture.db.beginMutationReceipt({
+        callerFingerprint: fixture.db.getOrCreateLocalMutationCallerFingerprint(),
+        requestId,
+        method: 'orchestration.send',
+        payloadHash: 'interrupted-before-restart'
+      })
+      throw new Error('interrupted')
+    }
+    await expect(reviewConnectorPostImport(fixture.ports)).rejects.toThrow('interrupted')
+    fixture.ports.send = send
+    fixture.snapshot.catalogue.runId = '12345678-1234-4234-8234-123456789012'
+    fixture.snapshot.catalogue.updatedAt = '2099-01-01T00:00:00.000Z'
+    expect(await reviewConnectorPostImport(fixture.ports)).toBe(true)
+    expect(getFollowUpDispatch(fixture.db, fixture.source.id)).toBeDefined()
+  } finally {
+    await fixture.dispose()
+  }
+})
+
+it('counts a review completed before catalogue revisions existed', async () => {
+  const fixture = await postImportReviewFixture()
+  try {
+    fixture.snapshot.catalogue.status = 'complete'
+    fixture.snapshot.catalogue.promotionCheck = undefined
+    const active = (await fixture.ports.readActive())!
+    const scan = JSON.stringify([
+      active.id,
+      active.dispatchId,
+      active.commit,
+      active.manifest.origin,
+      active.verifiedAccountKey,
+      fixture.snapshot.catalogue.runId,
+      fixture.snapshot.catalogue.updatedAt
+    ])
+    const reviewed = {
+      callerFingerprint: fixture.db.getOrCreateLocalMutationCallerFingerprint(),
+      requestId: `pegolotti-post-import-${createHash('sha256')
+        .update(JSON.stringify(['restaurant', 'completed-lineage-v2', scan]))
+        .digest('hex')}`,
+      method: 'orchestration.send',
+      payloadHash: 'reviewed-by-a-previous-build'
+    }
+    fixture.db.beginMutationReceipt(reviewed)
+    fixture.db.completeMutationReceipt({ ...reviewed, receipt: '{"state":"ready"}' })
+    let sent = 0
+    fixture.ports.send = async () => {
+      sent += 1
+    }
+    expect(await reviewConnectorPostImport(fixture.ports)).toBe(true)
+    fixture.snapshot.catalogue.runId = '12345678-1234-4234-8234-123456789012'
+    fixture.snapshot.catalogue.updatedAt = '2099-01-01T00:00:00.000Z'
+    expect(await reviewConnectorPostImport(fixture.ports)).toBe(true)
+    expect(sent).toBe(0)
+  } finally {
+    await fixture.dispose()
+  }
+})
