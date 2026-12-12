@@ -1,19 +1,38 @@
 import { describe, expect, it } from 'vitest'
-import { handOverSupplierArrival, type SupplierArrivalStep } from './supplier-arrival-handover'
+import type { Bot } from '../../shared/bot-types'
+import {
+  PEGOLOTTI_ORDERS_TEMPLATE,
+  PEGOLOTTI_INVOICES_TEMPLATE
+} from '../../shared/bots/bot-template-catalog/pegolotti'
+import {
+  handOverSupplierArrival,
+  readySupplierArrivalAgents,
+  type SupplierArrivalStep
+} from './supplier-arrival-handover'
 
 const scope = { profileId: 'profile-1', supplierId: 'connector-0123456789abcdef' }
 
-function arrival(accountKey: string | null, failOn?: SupplierArrivalStep) {
+function arrival(
+  accountKey: string | null,
+  options: { notReady?: SupplierArrivalStep; failOn?: SupplierArrivalStep } = {}
+) {
   const calls: { step: SupplierArrivalStep; requestId: string }[] = []
+  const ledger = new Map<string, SupplierArrivalStep[]>()
   return {
     calls,
+    ledger,
     ports: {
       readArrival: async () => (accountKey ? { accountKey } : null),
+      handedSteps: async (key: string) => ledger.get(key) ?? [],
+      recordStep: async (key: string, step: SupplierArrivalStep) => {
+        ledger.set(key, [...(ledger.get(key) ?? []), step])
+      },
       handOver: async (step: SupplierArrivalStep, requestId: string) => {
         calls.push({ step, requestId })
-        if (step === failOn) {
-          throw new Error('agent unavailable')
+        if (step === options.failOn) {
+          throw new Error('delegation refused')
         }
+        return step !== options.notReady
       }
     }
   }
@@ -42,16 +61,77 @@ describe('handOverSupplierArrival', () => {
     expect(otherAccount.calls[0].requestId).not.toBe(first.calls[0].requestId)
   })
 
-  it('retries the same handover after an agent was unavailable', async () => {
+  it('does not hand a recorded arrival again after a restart', async () => {
+    const first = arrival('account-a')
+    await handOverSupplierArrival(new Set(), scope, first.ports)
+    const restarted = arrival('account-a')
+    for (const [key, steps] of first.ledger) {
+      restarted.ledger.set(key, steps)
+    }
+    expect(await handOverSupplierArrival(new Set(), scope, restarted.ports)).toBe(true)
+    expect(restarted.calls).toEqual([])
+  })
+
+  it('stops before invoices while the Invoices Agent is not ready, then resumes there', async () => {
     const handled = new Set<string>()
-    const failed = arrival('account-a', 'invoices')
-    await expect(handOverSupplierArrival(handled, scope, failed.ports)).rejects.toThrow(
-      'agent unavailable'
+    const waiting = arrival('account-a', { notReady: 'invoices' })
+    expect(await handOverSupplierArrival(handled, scope, waiting.ports)).toBe(false)
+    expect(waiting.calls.map(({ step }) => step)).toEqual(['orders', 'invoices'])
+
+    const resumed = arrival('account-a')
+    for (const [key, steps] of waiting.ledger) {
+      resumed.ledger.set(key, steps)
+    }
+    expect(await handOverSupplierArrival(handled, scope, resumed.ports)).toBe(true)
+    expect(resumed.calls.map(({ step }) => step)).toEqual(['invoices'])
+  })
+
+  it('does not start invoices when the orders handover is refused', async () => {
+    const failed = arrival('account-a', { failOn: 'orders' })
+    await expect(handOverSupplierArrival(new Set(), scope, failed.ports)).rejects.toThrow(
+      'delegation refused'
     )
-    const retried = arrival('account-a')
-    expect(await handOverSupplierArrival(handled, scope, retried.ports)).toBe(true)
-    expect(retried.calls.map(({ requestId }) => requestId)).toEqual(
-      failed.calls.map(({ requestId }) => requestId)
-    )
+    expect(failed.calls.map(({ step }) => step)).toEqual(['orders'])
+    expect(failed.ledger.size).toBe(0)
+  })
+})
+
+describe('readySupplierArrivalAgents', () => {
+  const supplierId = 'connector-0123456789abcdef'
+  const bot = (id: string, fields: Partial<Bot>): Bot =>
+    ({
+      id,
+      createdAt: 1,
+      agent: 'codex',
+      permissionMode: 'ask',
+      pegolottiConnectorReadAccess: { [supplierId]: true },
+      ...fields
+    }) as unknown as Bot
+  const main = bot('main', { pegolottiManagedRole: 'main-assistant' })
+  const orders = bot('orders', {
+    templateId: PEGOLOTTI_ORDERS_TEMPLATE,
+    pegolottiManagedRole: 'orders'
+  })
+
+  it('hands over only when both agents are active, past their first run and allowed to read', () => {
+    expect(readySupplierArrivalAgents([main, orders], 'orders', supplierId)).toEqual({
+      principal: main,
+      recipient: orders
+    })
+    for (const bots of [
+      [main, { ...orders, paused: true }],
+      [{ ...main, paused: true }, orders],
+      [main, { ...orders, firstRun: true }],
+      [{ ...main, firstRun: true }, orders]
+    ] as Bot[][]) {
+      expect(readySupplierArrivalAgents(bots, 'orders', supplierId)).toBe(null)
+    }
+    const invoices = bot('invoices', {
+      templateId: PEGOLOTTI_INVOICES_TEMPLATE,
+      pegolottiManagedRole: 'invoices',
+      agent: 'claude',
+      pegolottiConnectorReadAccess: {}
+    })
+    expect(readySupplierArrivalAgents([main, invoices], 'invoices', supplierId)).toBe(null)
   })
 })

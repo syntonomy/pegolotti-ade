@@ -2,10 +2,15 @@ import { isPegolottiConnectorId, type PegolottiSupplierId } from '../../shared/p
 import { runtimeBotChats } from '../bots/bot-chat-session'
 import { delegatePegolottiInvoiceProgress } from '../pegolotti/pegolotti-invoice-delegation'
 import { delegatePegolottiOrderReport } from '../pegolotti/pegolotti-order-delegation'
+import { join } from 'node:path'
 import {
   handOverSupplierArrival,
+  hasSupplierArrivalAgents,
+  readySupplierArrivalAgents,
+  supplierArrivalAgentsSignature,
   type SupplierArrivalStep
 } from '../pegolotti/supplier-arrival-handover'
+import { SupplierArrivalLedger } from '../pegolotti/supplier-arrival-ledger'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { OrchestrationSessionCaller } from '../runtime/orchestration/addressing/orchestration-caller-identity'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
@@ -16,12 +21,27 @@ import {
   prepareMainAssistant,
   prepareOrdersAssistant
 } from './pegolotti-assistant-provisioning'
-import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
+import {
+  pegolottiConnectorDirectoryForProfile,
+  pegolottiConnectorStoreForProfile
+} from './pegolotti-connector-activation'
 import { connectorInitialImportProgress } from './pegolotti-connector-workflow-overview'
 import { publishPegolottiInvoiceDelegationRecorded } from './pegolotti-invoice-delegation-ipc'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 
 const handled = new Set<string>()
+const ledgers = new Map<string, SupplierArrivalLedger>()
+const watchedRuntimes = new WeakSet<OrcaRuntimeService>()
+
+function arrivalLedger(profileId: string): SupplierArrivalLedger {
+  const path = join(pegolottiConnectorDirectoryForProfile(profileId), 'supplier-arrivals.json')
+  let ledger = ledgers.get(path)
+  if (!ledger) {
+    ledger = new SupplierArrivalLedger(path)
+    ledgers.set(path, ledger)
+  }
+  return ledger
+}
 
 const arrivalContext: Record<SupplierArrivalStep, (supplier: string) => string> = {
   orders: (supplier) =>
@@ -53,16 +73,24 @@ async function handOverStep(
   step: SupplierArrivalStep,
   requestId: string,
   isCurrent: () => boolean
-): Promise<void> {
+): Promise<boolean> {
   const service = getPegolottiServiceForProfile(profileId)
-  const principal = await prepareMainAssistant()
-  const specialist =
-    step === 'orders'
-      ? await prepareOrdersAssistant(profileId)
-      : await prepareInvoicesAssistant(profileId)
+  const present = hasSupplierArrivalAgents(runtime.bots.list(), step)
+  if (!present.principal) {
+    await prepareMainAssistant()
+  }
+  if (!present.recipient) {
+    await (step === 'orders' ? prepareOrdersAssistant : prepareInvoicesAssistant)(profileId)
+  }
   if (!isCurrent()) {
     throw new Error('Le profil Pegolotti a changé pendant l’arrivée du fournisseur.')
   }
+  // Checked before opening any chat, so a paused or starting agent is left untouched.
+  const agents = readySupplierArrivalAgents(runtime.bots.list(), step, supplierId)
+  if (!agents) {
+    return false
+  }
+  const { principal, recipient: specialist } = agents
   const chats = runtimeBotChats(runtime)
   const source = await chats.ensure(principal.id)
   await chats.ensure(specialist.id)
@@ -77,7 +105,7 @@ async function handOverStep(
   }
   if (step === 'orders') {
     await delegatePegolottiOrderReport(scope, request)
-    return
+    return true
   }
   await delegatePegolottiInvoiceProgress(
     {
@@ -91,6 +119,32 @@ async function handOverStep(
     },
     request
   )
+  return true
+}
+
+/** Retries waiting arrivals when an agent is resumed, finishes its first run or gains access. */
+function watchArrivalAgents(runtime: OrcaRuntimeService): void {
+  if (watchedRuntimes.has(runtime)) {
+    return
+  }
+  watchedRuntimes.add(runtime)
+  let signature = supplierArrivalAgentsSignature(runtime.bots.list())
+  runtime.onBotsWritten(() => {
+    const next = supplierArrivalAgentsSignature(runtime.bots.list())
+    const changed = next !== signature
+    signature = next
+    const profileId = state.activeOrcaProfile?.profile.id
+    if (!changed || state.runtime !== runtime || !profileId) {
+      return
+    }
+    try {
+      for (const id of getPegolottiServiceForProfile(profileId).liveSupplierIds()) {
+        requestPegolottiSupplierArrival(profileId, id)
+      }
+    } catch {
+      // The profile service is still starting; its startup resume covers these suppliers.
+    }
+  })
 }
 
 /** Once a connector's first import is complete, hands its orders and then its invoices to their
@@ -108,8 +162,10 @@ export function requestPegolottiSupplierArrival(
   ) {
     return
   }
+  watchArrivalAgents(runtime)
   const isCurrent = () =>
     state.runtime === runtime && state.activeOrcaProfile === profile && runtime.bots.enabled()
+  const ledger = arrivalLedger(profileId)
   void handOverSupplierArrival(
     handled,
     { profileId, supplierId },
@@ -130,6 +186,8 @@ export function requestPegolottiSupplierArrival(
           (await service.hasConnectedSupplierAccount(supplierId, active.verifiedAccountKey))
         return imported && isCurrent() ? { accountKey: active.verifiedAccountKey } : null
       },
+      handedSteps: (key) => ledger.handedSteps(key),
+      recordStep: (key, step) => ledger.recordStep(key, step),
       handOver: (step, requestId) =>
         handOverStep(runtime, profileId, supplierId, step, requestId, isCurrent)
     }

@@ -1,18 +1,30 @@
 import { createHash } from 'node:crypto'
+import type { Bot } from '../../shared/bot-types'
+import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
+import {
+  findPegolottiDocumentAssistant,
+  hasNativeSupplierReadAccess,
+  hasPegolottiSupplierReadAccess,
+  isPegolottiDocumentAssistant
+} from '../../shared/bots/pegolotti-supplier-access'
 
 export type SupplierArrivalStep = 'orders' | 'invoices'
 
 export type SupplierArrivalPorts = {
   /** The verified account once the connector's first import is complete, otherwise null. */
   readArrival: () => Promise<{ accountKey: string } | null>
-  handOver: (step: SupplierArrivalStep, requestId: string) => Promise<void>
+  /** Steps already handed over for this arrival, persisted across restarts. */
+  handedSteps: (key: string) => Promise<readonly SupplierArrivalStep[]>
+  recordStep: (key: string, step: SupplierArrivalStep) => Promise<void>
+  /** False when the agents are not ready yet; nothing was started or dispatched. */
+  handOver: (step: SupplierArrivalStep, requestId: string) => Promise<boolean>
 }
 
 // Orders before invoices: invoices rebuild orders the portal history misses.
 const steps: readonly SupplierArrivalStep[] = ['orders', 'invoices']
 
-/** Hands a newly arrived supplier account to its business agents once per process; the stable
- *  request ids make the native delegation idempotent across restarts. */
+/** Hands a newly arrived supplier account to its business agents once; `handled` holds the
+ *  arrivals in flight or finished in this process, the ports' ledger those finished before. */
 export async function handOverSupplierArrival(
   handled: Set<string>,
   scope: { profileId: string; supplierId: string },
@@ -36,13 +48,79 @@ export async function handOverSupplierArrival(
     return false
   }
   handled.add(key)
+  let complete = false
   try {
+    const handed = new Set(await ports.handedSteps(key))
     for (const step of steps) {
-      await ports.handOver(step, `arrival-${step}-${key.slice(0, 48)}`)
+      if (handed.has(step)) {
+        continue
+      }
+      if (!(await ports.handOver(step, `arrival-${step}-${key.slice(0, 48)}`))) {
+        return false
+      }
+      await ports.recordStep(key, step)
     }
-  } catch (error) {
-    handled.delete(key)
-    throw error
+    complete = true
+    return true
+  } finally {
+    if (!complete) {
+      handled.delete(key)
+    }
   }
-  return true
+}
+
+const roleOf = (bot: Bot): SupplierArrivalStep | 'main-assistant' | null =>
+  bot.pegolottiManagedRole === 'main-assistant'
+    ? 'main-assistant'
+    : isPegolottiDocumentAssistant(bot, 'orders')
+      ? 'orders'
+      : isPegolottiDocumentAssistant(bot, 'invoices')
+        ? 'invoices'
+        : null
+
+/** Whether the step's agents exist at all, so a missing one is provisioned rather than awaited. */
+export function hasSupplierArrivalAgents(bots: readonly Bot[], step: SupplierArrivalStep) {
+  return {
+    principal: bots.some((bot) => roleOf(bot) === 'main-assistant'),
+    recipient: bots.some((bot) => roleOf(bot) === step)
+  }
+}
+
+/** The step's agents once both can take the handover: not paused, past their first run, and
+ *  allowed to read this supplier. Null while the owner or a kickoff still holds one back. */
+export function readySupplierArrivalAgents(
+  bots: readonly Bot[],
+  step: SupplierArrivalStep,
+  supplierId: string
+): { principal: Bot; recipient: Bot } | null {
+  const principal = bots.find((bot) => roleOf(bot) === 'main-assistant')
+  const recipient = findPegolottiDocumentAssistant(bots, step)
+  const ready = (bot: Bot | undefined): bot is Bot =>
+    Boolean(bot && !bot.paused && !bot.firstRun && hasPegolottiSupplierReadAccess(bot, supplierId))
+  if (!ready(principal) || !ready(recipient)) {
+    return null
+  }
+  if (
+    step === 'orders' &&
+    (recipient.agent !== 'codex' || !isPegolottiAssistantPermissionMode(recipient.permissionMode))
+  ) {
+    return null
+  }
+  return { principal, recipient }
+}
+
+/** Changes whenever an arrival agent may have become ready, to retry waiting arrivals. */
+export function supplierArrivalAgentsSignature(bots: readonly Bot[]): string {
+  return JSON.stringify(
+    bots
+      .filter((bot) => roleOf(bot) !== null)
+      .map((bot) => [
+        bot.id,
+        bot.paused ?? false,
+        Boolean(bot.firstRun),
+        hasNativeSupplierReadAccess(bot),
+        bot.pegolottiConnectorReadAccess ?? null
+      ])
+      .toSorted((first, second) => String(first[0]).localeCompare(String(second[0])))
+  )
 }
