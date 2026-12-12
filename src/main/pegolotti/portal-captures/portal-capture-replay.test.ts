@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { anonymizePortalCapture, portalCaptureLeaks } from './portal-capture-anonymization'
+import {
+  anonymizePortalCapture,
+  portalCaptureLeaks,
+  portalCaptureLink,
+  portalCaptureRecordLeaks
+} from './portal-capture-anonymization'
 import { readPortalCaptures } from './portal-capture-catalog'
 import { readPortalCapture } from './portal-capture-readers'
 
 const savedPage = `<!doctype html><html><head>
 <meta name="csrf-token" content="a1b2c3d4e5">
 <script nonce="n0nc3">
-var prestashop = {"configuration":{"display_prices_tax_incl":false},"customer":{"firstname":"Camille","lastname":"Durand","email":"camille@bistrot.fr","is_logged":true},"static_token":"5f4dcc3b5aa7","cart":{"id":91}};
+var prestashop = {"configuration":{"display_prices_tax_incl":false},"customer":{"firstname":"Camille","lastname":"Durand","email":"camille@bistrot.fr","is_logged":true},"urls":{"pages":{"cart":"https://grossiste.example.com/panier?action=show","pdf_invoice":"https://grossiste.example.com/index.php?controller=pdf-invoice&token=77aa01"}},"static_token":"5f4dcc3b5aa7","cart":{"id":91}};
 </script>
 <script>odoo.__session_info__ = {"uid": 4711, "is_public": false, "name": "Camille Durand"};</script>
 <script>window.dataLayer = [{"userId":"884213"}]</script>
@@ -40,12 +45,13 @@ describe('portal capture anonymization', () => {
       'FR76 3000',
       '9f8e7d6c',
       'Lilas',
-      'n0nc3'
+      'n0nc3',
+      '77aa01'
     ]) {
       expect(anonymized).not.toContain(personal)
     }
     expect(anonymized).toContain(
-      'var prestashop = {"configuration":{"display_prices_tax_incl":false},"customer":{"is_logged":true}};'
+      'var prestashop = {"configuration":{"display_prices_tax_incl":false},"urls":{"pages":{"cart":"https://grossiste.example.com/panier?action=show","pdf_invoice":"https://grossiste.example.com/index.php?controller=pdf-invoice"}},"customer":{"is_logged":true,"email":"client@example.invalid"}};'
     )
     expect(anonymized).toContain('odoo.__session_info__ = {"uid":2,"is_public":false};')
     expect(anonymized).toContain('Carton de 24 bouteilles 33 cl, réf. 3017620422003, 11,04 € HT')
@@ -62,6 +68,9 @@ describe('portal capture anonymization', () => {
       accountKey: expect.any(String)
     })
     expect(readPortalCapture('odoo-account', anonymized, url)).toBe(2)
+    expect(
+      portalCaptureLink('https://shop.example.com/my/invoices/12?access_token=abc9&page=2')
+    ).toBe('https://shop.example.com/my/invoices/12?page=2')
   })
 })
 
@@ -70,6 +79,7 @@ const captures = readPortalCaptures()
 describe.skipIf(captures.length === 0)('recorded supplier pages', () => {
   it.each(captures)('$id stays anonymized and reads as recorded', (capture) => {
     expect(portalCaptureLeaks(capture.page)).toEqual([])
+    expect(portalCaptureRecordLeaks(capture.description)).toEqual([])
     expect(readPortalCapture(capture.reader, capture.page, capture.url)).toEqual(capture.expected)
   })
 })

@@ -7,7 +7,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { anonymizePortalCapture, portalCaptureLeaks } from './portal-capture-anonymization'
+import {
+  anonymizePortalCapture,
+  portalCaptureLeaks,
+  portalCaptureLink,
+  portalCaptureRecordLeaks
+} from './portal-capture-anonymization'
 import { portalCaptureDirectory, portalCaptureSchema } from './portal-capture-catalog'
 import { isPortalCaptureReader, readPortalCapture } from './portal-capture-readers'
 
@@ -24,9 +29,10 @@ function recordPortalCapture(): void {
       mask: { type: 'string', multiple: true }
     }
   })
-  const { page, url, reader, supplier, id } = values
+  const { page, reader, supplier, id } = values
+  const url = values.url && portalCaptureLink(values.url, values.mask ?? [])
   if (!page || !url || !supplier || !id || !/^[a-z0-9-]+$/.test(id)) {
-    throw new Error('--page, --url, --supplier and a lowercase --id are required.')
+    throw new Error('--page, an https --url, --supplier and a lowercase --id are required.')
   }
   if (!isPortalCaptureReader(reader)) {
     throw new Error('--reader must name one of the portal capture readers.')
@@ -46,9 +52,14 @@ function recordPortalCapture(): void {
     html: `${id}.html`,
     expected: readPortalCapture(reader, html, url)
   })
+  const description = `${JSON.stringify(capture, null, 2)}\n`
+  const recordLeaks = portalCaptureRecordLeaks(description)
+  if (recordLeaks.length) {
+    throw new Error(`The url or the reading still exposes: ${recordLeaks.join(', ')}.`)
+  }
   mkdirSync(portalCaptureDirectory, { recursive: true })
   writeFileSync(join(portalCaptureDirectory, capture.html), html)
-  writeFileSync(join(portalCaptureDirectory, `${id}.json`), `${JSON.stringify(capture, null, 2)}\n`)
+  writeFileSync(join(portalCaptureDirectory, `${id}.json`), description)
   process.stdout.write(
     `Recorded ${id}. Review ${capture.html} for names, addresses and customer numbers, and check the expected reading before committing.\n`
   )

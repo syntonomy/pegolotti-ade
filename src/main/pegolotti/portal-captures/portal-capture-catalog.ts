@@ -15,7 +15,11 @@ export const portalCaptureSchema = z.strictObject({
   expected: z.unknown()
 })
 
-export type PortalCapture = z.infer<typeof portalCaptureSchema> & { id: string; page: string }
+export type PortalCapture = z.infer<typeof portalCaptureSchema> & {
+  id: string
+  description: string
+  page: string
+}
 
 /** Every committed capture: `<id>.json` describes `<id>.html` and what its reader returned. */
 export function readPortalCaptures(directory = portalCaptureDirectory): PortalCapture[] {
@@ -26,12 +30,12 @@ export function readPortalCaptures(directory = portalCaptureDirectory): PortalCa
     .filter((name) => name.endsWith('.json'))
     .sort()
     .map((name) => {
-      const capture = portalCaptureSchema.parse(
-        JSON.parse(readFileSync(join(directory, name), 'utf8'))
-      )
+      const description = readFileSync(join(directory, name), 'utf8')
+      const capture = portalCaptureSchema.parse(JSON.parse(description))
       return {
         ...capture,
         id: name.slice(0, -'.json'.length),
+        description,
         page: readFileSync(join(directory, capture.html), 'utf8')
       }
     })
