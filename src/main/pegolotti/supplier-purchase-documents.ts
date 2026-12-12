@@ -78,6 +78,7 @@ function readOrders(db: Database, supplierIds: ReadonlySet<PegolottiLiveSupplier
   const purchases = new Map<string, SupplierPurchase>()
   const reconstructedByInvoice = new Map<string, SupplierPurchase | null>()
   const portalByReference = new Map<string, SupplierPurchase | null>()
+  const mergedOrders: (string | null)[] = []
   for (const row of orders) {
     if (
       !isPegolottiLiveSupplierId(row.supplierId) ||
@@ -92,12 +93,15 @@ function readOrders(db: Database, supplierIds: ReadonlySet<PegolottiLiveSupplier
       !reconstructed && row.reference.trim()
         ? supplierReferenceKey(row.supplierId, row.reference)
         : null
-    if (
-      typeof row.status === 'string' &&
-      /\b(?:annul|cancel|refus|rembours)\w*/.test(foldCatalogueText(row.status))
-    ) {
+    const status = typeof row.status === 'string' ? foldCatalogueText(row.status) : ''
+    // Merged monthly orders restate orders already listed.
+    const merged = /\b(?:fusionn|merged)\w*/.test(status)
+    if (merged || /\b(?:annul|cancel|refus|rembours)\w*/.test(status)) {
       if (referenceKey) {
         portalByReference.set(referenceKey, null)
+      }
+      if (merged) {
+        mergedOrders.push(dateOf(row.orderedOn))
       }
       continue
     }
@@ -135,14 +139,17 @@ function readOrders(db: Database, supplierIds: ReadonlySet<PegolottiLiveSupplier
       )
     }
   }
-  return { purchases, reconstructedByInvoice, portalByReference }
+  return { purchases, reconstructedByInvoice, portalByReference, mergedOrders }
 }
 
 export function readSupplierPurchases(
   db: Database,
   supplierIds?: ReadonlySet<PegolottiLiveSupplierId>
 ) {
-  const { purchases, reconstructedByInvoice, portalByReference } = readOrders(db, supplierIds)
+  const { purchases, reconstructedByInvoice, portalByReference, mergedOrders } = readOrders(
+    db,
+    supplierIds
+  )
   const { documents, references, ambiguousInvoices } = readHalalOrderInvoiceProof(db)
   const knownOrderByInvoice = new Map<string, SupplierPurchase>()
   for (const [orderId, invoices] of documents) {
@@ -302,5 +309,5 @@ export function readSupplierPurchases(
       purchases.set(purchase.id, purchase)
     }
   }
-  return { purchases: [...purchases.values()], credits, invoicesToReview }
+  return { purchases: [...purchases.values()], credits, invoicesToReview, mergedOrders }
 }

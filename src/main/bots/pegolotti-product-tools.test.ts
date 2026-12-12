@@ -76,6 +76,7 @@ it('keeps linked catalogue snapshots and candidate searches inside the granted s
         unmatchedLines: 0,
         undatedPurchases: 0,
         creditsExcluded: 0,
+        mergedOrdersExcluded: 0,
         invoicesToReview: 0,
         products: [
           {
