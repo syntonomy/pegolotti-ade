@@ -8,13 +8,17 @@ import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { assessSecretProtection } from '../host/electron-secret-store'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { SupplierCredentialVault } from '../pegolotti/supplier-credential-vault'
+import type { SupplierReconnection } from '../pegolotti/supplier-connection'
 import type { Store } from '../persistence/loading-store/store'
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
 
-type ReadCredentialLease = (
-  profileId: string
-) => { portalOrigin: (id: PegolottiLiveSupplierId) => string | null } | undefined
+type ReadCredentialLease = (profileId: string) =>
+  | {
+      portalOrigin: (id: PegolottiLiveSupplierId) => string | null
+      service: { supplierReconnection: SupplierReconnection }
+    }
+  | undefined
 
 const saveInput = z.strictObject({
   supplierId: pegolottiLiveSupplierIdSchema,
@@ -68,6 +72,7 @@ function credentialScope(event: IpcMainInvokeEvent, readLease: ReadCredentialLea
   return {
     store,
     portalOrigin: lease.portalOrigin,
+    reconnection: lease.service.supplierReconnection,
     vault: supplierCredentialVaultForProfile(profileId),
     assertCurrent
   }
@@ -137,6 +142,8 @@ export function registerPegolottiSupplierCredentialsIpc(readLease: ReadCredentia
     } catch {
       throw new Error('pegolotti_supplier_credentials_save_failed')
     }
+    scope.assertCurrent()
+    scope.reconnection.allowAutomaticSignIn(supplierId)
     return readStatus(scope, supplierId, origin)
   })
   ipcMain.handle('pegolotti:supplierCredentials:forget', async (event, raw: unknown) => {

@@ -21,6 +21,7 @@ import type {
   PegolottiSupplierCheckoutResult,
   PegolottiSupplierOrderPortalResult
 } from '../../shared/pegolotti-catalogue'
+import type { SupplierAutomaticLoginOutcome } from './supplier-portal-automatic-login'
 
 export type SupplierIdentity = Pick<
   PegolottiSupplier,
@@ -134,6 +135,8 @@ export type SupplierAdapter = SupplierIdentity & {
   catalogueImageOrigin?: string
   parseInvoice?: (text: string) => PegolottiInvoiceAnalysis
   connect?: (onReturn: () => void) => Promise<void>
+  signInAutomatically?: () => Promise<SupplierAutomaticLoginOutcome>
+  persistSession?: () => Promise<void>
   verifyAccount?: () => Promise<string>
   openCataloguePreview?: (
     accountKey: string,
@@ -185,6 +188,15 @@ export type SupplierAdapter = SupplierIdentity & {
       authorizeWrite?: () => void | Promise<void>
     ): Promise<PegolottiSupplierCart>
     canChangeVariant?: boolean
+  }
+}
+
+type SupplierPortalSignIn = Pick<SupplierAdapter, 'signInAutomatically' | 'persistSession'>
+
+export function supplierPortalSignIn(transport: SupplierPortalSignIn): SupplierPortalSignIn {
+  return {
+    signInAutomatically: transport.signInAutomatically?.bind(transport),
+    persistSession: transport.persistSession?.bind(transport)
   }
 }
 

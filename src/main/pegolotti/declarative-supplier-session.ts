@@ -158,5 +158,7 @@ export type DeclarativeSupplierTransport = Pick<
       | 'readRenderedNetwork'
       | 'readPrestaShopCatalogue'
       | 'readRenderedDocument'
+      | 'signInAutomatically'
+      | 'persistSession'
     >
   > & { onProgramFailure?: ConnectorProgramFailureObserver }

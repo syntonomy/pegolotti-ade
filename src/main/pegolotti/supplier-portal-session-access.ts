@@ -1,5 +1,6 @@
 import type { Session } from 'electron'
 import { restoreSupplierPortalSessionCookies } from '../browser/cookies/session-restore/browser-session-cookie-restore'
+import { persistSupplierPortalSessionCookies } from '../browser/cookies/session-restore/browser-session-cookie-immediate-save'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 import type { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
@@ -32,6 +33,16 @@ export class SupplierPortalSessionAccess {
     )
     await this.cookiesRestored
     this.lifetime.throwIfAborted()
+  }
+
+  async persistNativeSession(): Promise<void> {
+    if (!this.extension.provider && this.cookiesRestored) {
+      await persistSupplierPortalSessionCookies(
+        this.profileId,
+        this.partition,
+        getOrcaProfileDirectory(this.profileId)
+      )
+    }
   }
 
   async request(

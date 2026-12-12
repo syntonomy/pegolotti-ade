@@ -17,6 +17,7 @@ import {
   type SupplierAdapter
 } from './supplier-adapter'
 import type { SupplierPortalSession } from './supplier-portal-session'
+import type { SupplierStoredCredential } from './supplier-credential-vault'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import { SupplierPortalContractError } from './supplier-failure-log'
@@ -149,7 +150,11 @@ export async function readVerifiedSupplierAccount(adapter: SupplierAdapter): Pro
 export async function openPegolottiSupplierConnectors(
   profileId: string,
   directory: string,
-  onOrderDraftDiscarded?: OrderDraftDiscarded
+  onOrderDraftDiscarded?: OrderDraftDiscarded,
+  storedCredential?: (
+    id: PegolottiLiveSupplierId,
+    origin: string
+  ) => Promise<SupplierStoredCredential | null>
 ) {
   const manifestEntries = await readActivatedPegolottiConnectors(directory)
   const historical = await new PegolottiConnectorActivationStore(directory).archived()
@@ -182,6 +187,7 @@ export async function openPegolottiSupplierConnectors(
     let candidate: SupplierPortalSession | undefined
     try {
       const created = createSupplierConnector(profileId, manifest, {
+        storedCredential: storedCredential && (() => storedCredential(id, manifest.origin)),
         onOrderDraftDiscarded: onOrderDraftDiscarded
           ? (supplierId, account, order) => {
               const assertCurrent = () => {

@@ -8,7 +8,7 @@ import type {
   SupplierCataloguePage,
   SupplierCollectionContext
 } from './supplier-adapter'
-import { SupplierLoginRequired } from './supplier-adapter'
+import { SupplierLoginRequired, supplierPortalSignIn } from './supplier-adapter'
 import {
   declarativeAccount,
   declarativeCart,
@@ -248,6 +248,7 @@ export function createDeclarativeSupplierAdapter(
     ...(promotionSource && { cataloguePromotionCoverage: promotionSource.coverage }),
     catalogueStockPublished: manifest.mode !== 'catalogue-read-only',
     connect: (onReturn) => transport.openLogin(onReturn),
+    ...supplierPortalSignIn(transport),
     verifyAccount,
     openCataloguePreview:
       manifest.portalPreview?.kind === 'html'

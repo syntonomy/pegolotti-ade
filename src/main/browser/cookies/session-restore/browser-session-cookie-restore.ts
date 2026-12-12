@@ -245,7 +245,10 @@ function scheduleSave(tracker: SessionCookieTracker): void {
   }
 }
 
-async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
+/** For an immediate save: none once quitting, whose final save owns the files. */
+export const liveCookieTracker = (path: string) => (quitting ? undefined : trackers.get(path))
+
+export async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
   tracker.timer = null
   const changedDuringSave = new Map<string, ScopeChange>()
   tracker.changedDuringSave = changedDuringSave

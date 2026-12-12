@@ -639,6 +639,49 @@ it('runs daily promotions separately and preserves the last result when the sess
   restarted.stop()
 })
 
+it('signs in again with stored credentials and records the scheduled promotions', async () => {
+  const store = createStore({ pegolottiDesktop: true })
+  const root = join(testState.dir, 'suppliers')
+  let signedIn = true
+  const supplier: SupplierAdapter = {
+    ...adapter,
+    verifyAccount: async () => {
+      if (!signedIn) {
+        throw new SupplierLoginRequired('Session expired')
+      }
+      return 'bullays-fixture'
+    },
+    signInAutomatically: async () => {
+      signedIn = true
+      return 'submitted'
+    },
+    promotions: async () => ({
+      coverage: 'listed',
+      products: [
+        {
+          id: 'listing:42',
+          name: 'Poivron jaune',
+          amountCents: 800,
+          promotion: 'active',
+          promotionEvidence: { kind: 'struck-price', previousAmountCents: 1100 }
+        }
+      ]
+    })
+  }
+  new SupplierStorage(root, [supplier]).bindAccount('bullays', 'bullays-fixture')
+  const service = supplierTestService(root, [supplier])
+  await provisionSupplierPromotionAutomation(store, service, 'bullays')
+  const promotion = readSupplierAutomation(store, 'bullays', 'promotions')!
+  signedIn = false
+
+  const run = store.createAutomationRun(promotion, recordedAt, 'scheduled')
+  expect((await dispatchSupplierPromotionCheck(service, 'bullays', run)).status).toBe('completed')
+  expect(await service.commerce.promotions?.observations.receipt('bullays', run.id)).toMatchObject({
+    status: 'done',
+    count: 1
+  })
+})
+
 it('provisions one native promotions schedule per connected capable adapter and preserves user choices', async () => {
   const store = createStore({ pegolottiDesktop: true })
   const root = join(testState.dir, 'connected-catalogues')

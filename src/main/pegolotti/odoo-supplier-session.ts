@@ -13,6 +13,7 @@ import {
   SupplierPortalSession,
   type SupplierPortalPolicy
 } from './supplier-portal-session'
+import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 
 function odooDocumentUrl(url: URL, portal: OdooWebsitePortal): URL | null {
   const { routes } = portal
@@ -81,7 +82,7 @@ export class OdooSupplierSession extends SupplierPortalSession {
     id: PegolottiLiveSupplierId,
     private readonly storefront: OdooWebsitePortal,
     private readonly readProfile?: OdooReadProfile,
-    options?: { passive?: true }
+    options?: SupplierPortalSessionOptions
   ) {
     super(profileId, portalPolicy(storefront, id), options)
   }
@@ -100,7 +101,7 @@ export function createOdooSupplierSession(
   profileId: string,
   id: PegolottiLiveSupplierId,
   manifest: PegolottiOdooSupplierManifest,
-  options?: { passive?: true }
+  options?: SupplierPortalSessionOptions
 ): OdooSupplierSession {
   return new OdooSupplierSession(profileId, id, manifest, undefined, options)
 }

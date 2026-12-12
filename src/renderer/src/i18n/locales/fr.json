@@ -27092,7 +27092,9 @@
       "save": "Enregistrer les identifiants",
       "withdraw": "Désactiver la reconnexion automatique",
       "withdrawFailed": "Pegolotti n’a pas pu désactiver la reconnexion automatique.",
-      "remember": "Mémoriser vos identifiants"
+      "remember": "Mémoriser vos identifiants",
+      "reconnectNoticeTitle": "Reconnexion fournisseur nécessaire",
+      "reconnectNoticeBody": "La session {{supplier}} a expiré et Pegolotti n’a pas pu se reconnecter seul. Ouvrez Fournisseurs puis « Reconnecter »."
     }
   },
   "skills": {

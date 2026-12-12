@@ -3,11 +3,12 @@ import { translateMain } from '../i18n/main-i18n'
 import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
 
 type ConnectorBlockingKind = 'ai-sharing' | 'agent-question' | 'recovery-abandoned'
+type SupplierBlockingKind = ConnectorBlockingKind | 'supplier-login'
 
 /** `since` tells a new block of a connector task from the one already announced. */
 export type PegolottiBlocking =
   | { kind: 'ai-usage-limit'; resetsAt: number | null }
-  | { kind: ConnectorBlockingKind; origin: string; since: number }
+  | { kind: SupplierBlockingKind; origin: string; since: number }
 
 type NoticeTarget = Pick<OwnerNotice, 'worktreeId' | 'paneKey'>
 
@@ -75,6 +76,18 @@ function blockingCopy(blocking: PegolottiBlocking): Pick<OwnerNotice, 'title' | 
         body: translateMain(
           'pegolotti.blockingNotices.recoveryBody',
           'Automatic recovery stopped for {{supplier}}. Open Suppliers to see what is needed.',
+          { supplier: supplierLabel(blocking.origin) }
+        )
+      }
+    case 'supplier-login':
+      return {
+        title: translateMain(
+          'pegolotti.supplierCredentials.reconnectNoticeTitle',
+          'Supplier sign-in required'
+        ),
+        body: translateMain(
+          'pegolotti.supplierCredentials.reconnectNoticeBody',
+          'The {{supplier}} session expired and Pegolotti could not sign in again by itself. Open Suppliers, then “Reconnect”.',
           { supplier: supplierLabel(blocking.origin) }
         )
       }
