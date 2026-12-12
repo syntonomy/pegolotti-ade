@@ -24534,7 +24534,9 @@
       "questionTitle": "Question d’agent sans réponse",
       "questionBody": "Un agent qui travaille sur {{supplier}} attend une réponse.",
       "recoveryTitle": "Reprise en pause",
-      "recoveryBody": "La reprise automatique est en pause pour {{supplier}}. Ouvrez Fournisseurs pour voir ce qu’il faut faire."
+      "recoveryBody": "La reprise automatique est en pause pour {{supplier}}. Ouvrez Fournisseurs pour voir ce qu’il faut faire.",
+      "appCorrectionTitle": "Pegolotti doit être corrigé",
+      "appCorrectionBody": "Le connecteur de {{supplier}} a atteint une limite de Pegolotti lui-même. Son travail est conservé ; relancez-le une fois Pegolotti mis à jour."
     },
     "aiReport": {
       "action": "Signaler une réponse IA",
@@ -24642,7 +24644,7 @@
           "worker": {
             "report": {
               "tool": {
-                "223b270bf0": "Rapporte explicitement la fin de la tâche qui t’a été confiée et son résultat vérifié. Utilise outcome=succeeded si elle est accomplie, failed si elle ne peut pas aboutir, puis report pour les faits, limites et données manquantes. Cet outil natif transmet le rapport au responsable et termine cette tâche ; aucune commande shell ni identifiant ne sont nécessaires. Ne conclus pas les autres tâches ou demandes encore en cours.",
+                "223b270bf0": "Rapporte explicitement la fin de la tâche qui t’a été confiée et son résultat vérifié. Utilise outcome=succeeded si elle est accomplie, failed si elle ne peut pas aboutir, puis report pour les faits, limites et données manquantes. En cas de blocage, renseigne aussi blockedCode avec le code du diagnostic natif, ou app-correction-required pour une capacité du moteur manquante. Cet outil natif transmet le rapport au responsable et termine cette tâche ; aucune commande shell ni identifiant ne sont nécessaires. Ne conclus pas les autres tâches ou demandes encore en cours.",
                 "1de91635d7": "Cette tâche ou son autorisation a changé. Aucun résultat de fin confirmé."
               }
             }
@@ -27029,6 +27031,7 @@
         "cart-restoration-unverified": "Le panier fournisseur a pu changer pendant un test interrompu. Sa restauration doit être vérifiée avant tout nouveau test du panier.",
         "ai-configuration-required": "Terminez la configuration du compte IA dans Connexions pour reprendre.",
         "portal-user-action-required": "Terminez la connexion fournisseur dans la fenêtre du portail pour reprendre.",
+        "app-correction-required": "L’agent a atteint une limite de Pegolotti lui-même. Les reprises automatiques sont arrêtées et le travail préparé est conservé. Relancez une fois Pegolotti mis à jour.",
         "recovery-engine-check-required": "La reprise automatique a atteint sa limite pour aujourd’hui. Le travail est conservé et une nouvelle série de tentatives reprendra d’elle-même.",
         "temporary-unavailable": "Le portail du fournisseur est momentanément indisponible. Pegolotti réessaie de lui-même pendant plusieurs heures, sans entamer les tentatives de reprise.",
         "connector-validation-interrupted": "Le contrôle a été interrompu. Pegolotti le relance de lui-même, sans entamer les tentatives de reprise.",
@@ -27055,7 +27058,8 @@
       "importFailed": "Import à reprendre",
       "importRunning": "Premier import en cours",
       "waitingCoordinator": "En attente de l’agent qui pilote",
-      "pendingQuestion": "Question de l’agent : {{question}}"
+      "pendingQuestion": "Question de l’agent : {{question}}",
+      "appCorrection": "Pegolotti doit être corrigé"
     },
     "connectorReview": {
       "liveCartTestRequired": "La nouvelle connexion exige sa recette panier réelle restaurée sur ce compte et cette tentative.",

@@ -163,6 +163,12 @@ restauration panier incertaine exige une intervention explicite : la reprise nat
 annule d’abord une commande en attente Easy CMD vide laissée par la sonde ; quand elle
 ne peut plus agir seule, le propriétaire confirme depuis la demande que le panier fournisseur est propre. L’épuisement du
 budget affiche le besoin d’un contrôle du moteur ; il ne fabrique pas une réussite.
+Chaque tour d’ouvrier se termine par `worker_done` ou par une question ; un blocage
+se rend avec `outcome=failed` et `blockedCode`. Une limite du moteur
+(`app-correction-required`, rendue par l’ouvrier ou répondue « correction de l’app
+nécessaire » par le coordinateur, ou `live-read-budget-exceeded`) arrête les
+reprises, sans renouvellement après 24 heures : la demande affiche « Pegolotti doit
+être corrigé » jusqu’à une relance du propriétaire.
 Le bouton « Relancer » ouvre une nouvelle série de reprises après vérification
 native du même agent au repos. Il conserve le brouillon et les blocages de connexion
 ou de restauration ; un agent occupé ne reçoit pas une seconde relance.

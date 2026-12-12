@@ -1,8 +1,13 @@
 import { formatUsageLimitResetClock } from '../../shared/agent-session/failures/agent-session-usage-limit'
 import { translateMain } from '../i18n/main-i18n'
+import { PEGOLOTTI_APP_CORRECTION_CODE } from '../../shared/pegolotti-agent-app-integrity'
 import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
 
-type ConnectorBlockingKind = 'ai-sharing' | 'agent-question' | 'recovery-abandoned'
+type ConnectorBlockingKind =
+  | 'ai-sharing'
+  | 'agent-question'
+  | 'recovery-abandoned'
+  | 'app-correction'
 type SupplierBlockingKind = ConnectorBlockingKind | 'supplier-login'
 
 /** `since` tells a new block of a connector task from the one already announced. */
@@ -16,7 +21,8 @@ const CONNECTOR_BLOCKING_CODES: Record<string, ConnectorBlockingKind> = {
   'ai-configuration-required': 'ai-sharing',
   'agent-question-unanswered': 'agent-question',
   'recovery-engine-check-required': 'recovery-abandoned',
-  'live-read-budget-exceeded': 'recovery-abandoned'
+  'live-read-budget-exceeded': 'recovery-abandoned',
+  [PEGOLOTTI_APP_CORRECTION_CODE]: 'app-correction'
 }
 
 export function pegolottiConnectorBlocking(
@@ -76,6 +82,18 @@ function blockingCopy(blocking: PegolottiBlocking): Pick<OwnerNotice, 'title' | 
         body: translateMain(
           'pegolotti.blockingNotices.recoveryBody',
           'Automatic recovery is paused for {{supplier}}. Open Suppliers to see what is needed.',
+          { supplier: supplierLabel(blocking.origin) }
+        )
+      }
+    case 'app-correction':
+      return {
+        title: translateMain(
+          'pegolotti.blockingNotices.appCorrectionTitle',
+          'Pegolotti needs a fix'
+        ),
+        body: translateMain(
+          'pegolotti.blockingNotices.appCorrectionBody',
+          'The connector for {{supplier}} reached a limit of Pegolotti itself. Its work is kept; retry it once Pegolotti has been updated.',
           { supplier: supplierLabel(blocking.origin) }
         )
       }

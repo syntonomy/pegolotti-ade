@@ -3,12 +3,15 @@ import {
   type ConnectorWorkflowRecord
 } from '../../shared/pegolotti-connector-workflow'
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
+import { PEGOLOTTI_APP_CORRECTION_CODE } from '../../shared/pegolotti-agent-app-integrity'
 import { connectorWorkflowDigest } from './connector-workflow-plan'
 
 export type ConnectorRecoveryFailure = { code: string; phase: string }
 export type ConnectorRecoveryEvidence = {
   key: string
   state: 'idle' | 'settled' | 'working' | 'waiting-user' | 'unknown'
+  /** The blocking code the worker's own report or its coordinator's answer gave. */
+  workerBlock?: string
 }
 
 export function connectorRecoveryFailure(
@@ -36,8 +39,13 @@ export function connectorRecoveryNeedsUser(code: string): boolean {
 }
 
 /** Engine limits that another agent turn cannot lift; retrying only burns its attempts. */
-function connectorRecoveryHitsEngineLimit(code: string): boolean {
-  return code === 'live-read-budget-exceeded'
+function connectorRecoveryEngineLimit(
+  record: ConnectorWorkflowRecord,
+  evidence: Pick<ConnectorRecoveryEvidence, 'workerBlock'>
+): string | undefined {
+  return [evidence.workerBlock, connectorRecoveryFailure(record).code].find(
+    (code) => code === PEGOLOTTI_APP_CORRECTION_CODE || code === 'live-read-budget-exceeded'
+  )
 }
 
 const TRANSIENT_RETRY_WINDOW_MS = 12 * 60 * 60_000
@@ -75,9 +83,11 @@ function connectorRecoveryBudgetRefreshed(record: ConnectorWorkflowRecord, now: 
   )
 }
 
-export function connectorRecoveryBlockedCode(record: ConnectorWorkflowRecord): string {
-  const { code } = connectorRecoveryFailure(record)
-  return connectorRecoveryHitsEngineLimit(code) ? code : 'recovery-engine-check-required'
+export function connectorRecoveryBlockedCode(
+  record: ConnectorWorkflowRecord,
+  evidence: Pick<ConnectorRecoveryEvidence, 'workerBlock'>
+): string {
+  return connectorRecoveryEngineLimit(record, evidence) ?? 'recovery-engine-check-required'
 }
 
 export function connectorRecoveryWaitCode(
@@ -116,7 +126,7 @@ export function connectorRecoveryDecision(
   ) {
     return 'waiting-user'
   }
-  if (connectorRecoveryHitsEngineLimit(failure.code)) {
+  if (connectorRecoveryEngineLimit(record, evidence)) {
     return manual ? 'resume' : 'blocked'
   }
   const prior = record.recovery

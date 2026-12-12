@@ -1,9 +1,11 @@
 /** The installed app is never a test bench: its agents report engine limits instead of rebuilding it. */
 export const PEGOLOTTI_APP_CORRECTION_SIGNAL = 'correction de l’app nécessaire'
+/** The worker_done blockedCode of an engine limit: automatic recovery stops until the owner retries. */
+export const PEGOLOTTI_APP_CORRECTION_CODE = 'app-correction-required'
 
 export const PEGOLOTTI_APP_INTEGRITY_RULE = `Ne modifie jamais le code source de Pegolotti : ne le compile pas, ne réinstalle pas l’application, ne la quitte pas et ne la redémarre pas. Une limite du moteur se signale par « ${PEGOLOTTI_APP_CORRECTION_SIGNAL} » avec la capacité manquante ; elle ne se contourne pas par une nouvelle compilation.`
 
-export const PEGOLOTTI_WORKER_APP_CORRECTION_RULE = `${PEGOLOTTI_APP_INTEGRITY_RULE} Si le coordinateur répond « ${PEGOLOTTI_APP_CORRECTION_SIGNAL} », conserve le brouillon, indique la capacité manquante et le point de blocage dans le compte rendu, puis termine la tâche. Ne demande jamais la preuve d’une nouvelle compilation.`
+export const PEGOLOTTI_WORKER_APP_CORRECTION_RULE = `${PEGOLOTTI_APP_INTEGRITY_RULE} Si le coordinateur répond « ${PEGOLOTTI_APP_CORRECTION_SIGNAL} », conserve le brouillon, puis termine la tâche avec worker_done outcome=failed, blockedCode="${PEGOLOTTI_APP_CORRECTION_CODE}" et un rapport qui indique la capacité manquante et le point de blocage. Ne demande jamais la preuve d’une nouvelle compilation. Chaque tour se termine par worker_done ou par une question au coordinateur, jamais en silence : un blocage se rend avec outcome=failed, blockedCode égal au code du diagnostic natif (« ${PEGOLOTTI_APP_CORRECTION_CODE} » pour une capacité du moteur manquante) et le rapport.`
 
 export const PEGOLOTTI_CONNECTOR_COORDINATOR_AGENTS_MD = `# Coordination des connecteurs Pegolotti
 

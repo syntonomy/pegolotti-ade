@@ -4,6 +4,7 @@ import { pegolottiConnectorRecipeProofSchema } from './pegolotti-connector-recip
 import { pegolottiConnectorCartDiagnosticSchema } from './pegolotti-connector-cart-diagnostic'
 import { loginPath } from './pegolotti-connector-routes'
 import { connectorCartRecoverySchema } from './pegolotti-connector-cart-recovery'
+import { PEGOLOTTI_APP_CORRECTION_CODE } from './pegolotti-agent-app-integrity'
 
 export const connectorWorkflowPhases = [
   'decouvrir',
@@ -227,6 +228,16 @@ export function connectorWorkflowWaitsForCoordinator(
     workflow?.recovery?.state === 'waiting-user' &&
     workflow.recovery.code === 'coordinator-answer-pending' &&
     !workflow.steps.some((step) => step.state === 'waiting-user')
+  )
+}
+
+/** A worker reached an engine limit: only an updated app, then the owner's Retry, moves it on. */
+export function connectorWorkflowNeedsAppCorrection(
+  workflow: Pick<ConnectorWorkflowSummary, 'recovery'> | undefined
+): boolean {
+  return (
+    workflow?.recovery?.state === 'blocked' &&
+    workflow.recovery.code === PEGOLOTTI_APP_CORRECTION_CODE
   )
 }
 

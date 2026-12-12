@@ -29657,7 +29657,9 @@
       "questionTitle": "Unanswered agent question",
       "questionBody": "An agent working on {{supplier}} is waiting for an answer.",
       "recoveryTitle": "Recovery paused",
-      "recoveryBody": "Automatic recovery is paused for {{supplier}}. Open Suppliers to see what is needed."
+      "recoveryBody": "Automatic recovery is paused for {{supplier}}. Open Suppliers to see what is needed.",
+      "appCorrectionTitle": "Pegolotti needs a fix",
+      "appCorrectionBody": "The connector for {{supplier}} reached a limit of Pegolotti itself. Its work is kept; retry it once Pegolotti has been updated."
     },
     "aiReport": {
       "subject": "Pegolotti — report inappropriate AI content",
@@ -29765,7 +29767,7 @@
           "worker": {
             "report": {
               "tool": {
-                "223b270bf0": "Explicitly report completion of the task delegated to you and its verified result. Set outcome=succeeded when completed or failed when it cannot be completed, and provide report with facts, limits and missing data. This native tool sends the report to the coordinator and settles this task; no shell command or identifier is needed. Leave other tasks and pending requests open.",
+                "223b270bf0": "Explicitly report completion of the task delegated to you and its verified result. Set outcome=succeeded when completed or failed when it cannot be completed, and provide report with facts, limits and missing data. When blocked, also set blockedCode to the native diagnostic code, or app-correction-required for a missing engine capability. This native tool sends the report to the coordinator and settles this task; no shell command or identifier is needed. Leave other tasks and pending requests open.",
                 "1de91635d7": "This task or its authorization has changed. No completion result has been confirmed."
               }
             }
@@ -32209,6 +32211,7 @@
         "cart-restoration-unverified": "The supplier cart may have changed during an interrupted test. Its restoration must be checked before any further cart test.",
         "ai-configuration-required": "Complete the AI account configuration in Connections to resume.",
         "portal-user-action-required": "Complete the supplier sign-in in the portal window to resume.",
+        "app-correction-required": "The agent reached a limit of Pegolotti itself. Automatic recovery has stopped and the saved work is kept. Retry once Pegolotti has been updated.",
         "recovery-engine-check-required": "Automatic recovery has reached its limit for today. The saved work is kept and a new series of attempts will start on its own.",
         "temporary-unavailable": "The supplier portal is temporarily unavailable. Pegolotti retries on its own for several hours without using recovery attempts.",
         "connector-validation-interrupted": "The check was interrupted. Pegolotti runs it again on its own without using recovery attempts.",
@@ -32223,7 +32226,8 @@
       "importFailed": "Import needs attention",
       "importRunning": "Initial import in progress",
       "waitingCoordinator": "Waiting for the coordinator",
-      "pendingQuestion": "Agent question: {{question}}"
+      "pendingQuestion": "Agent question: {{question}}",
+      "appCorrection": "Pegolotti needs a fix"
     },
     "connectorReview": {
       "liveCartTestRequired": "The new connection requires its restored live cart test for this account and attempt.",

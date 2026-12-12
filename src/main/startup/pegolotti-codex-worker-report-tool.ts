@@ -20,10 +20,16 @@ import { guardOrchestrationWorkerDoneMutation } from '../runtime/rpc/methods/orc
 import { ORCHESTRATION_SEND_METHODS } from '../runtime/rpc/methods/orchestration/messaging/send-methods'
 import { readActingSessionRecord } from '../runtime/rpc/orchestration/callers/orchestration-session-caller'
 
-const input = z.strictObject({
-  outcome: z.enum(['succeeded', 'failed']),
-  report: z.string().trim().min(1).max(16000)
-})
+const input = z
+  .strictObject({
+    outcome: z.enum(['succeeded', 'failed']),
+    report: z.string().trim().min(1).max(16000),
+    blockedCode: z
+      .string()
+      .regex(/^[a-z][a-z0-9._-]{0,95}$/)
+      .optional()
+  })
+  .refine((value) => value.blockedCode === undefined || value.outcome === 'failed')
 const settlement = z.object({
   lifecycle: z.object({
     action: z.enum(['completed', 'failed']),
@@ -36,7 +42,7 @@ const descriptor = {
   get description() {
     return translateMain(
       'pegolotti.startup.pegolotti.codex.worker.report.tool.223b270bf0',
-      'Explicitly report completion of the task delegated to you and its verified result. Set outcome=succeeded when completed or failed when it cannot be completed, and provide report with facts, limits and missing data. This native tool sends the report to the coordinator and settles this task; no shell command or identifier is needed. Leave other tasks and pending requests open.'
+      'Explicitly report completion of the task delegated to you and its verified result. Set outcome=succeeded when completed or failed when it cannot be completed, and provide report with facts, limits and missing data. When blocked, also set blockedCode to the native diagnostic code, or app-correction-required for a missing engine capability. This native tool sends the report to the coordinator and settles this task; no shell command or identifier is needed. Leave other tasks and pending requests open.'
     )
   },
   inputSchema: z.toJSONSchema(input)
@@ -211,7 +217,8 @@ export function createPegolottiWorkerReportTool(
               payload: JSON.stringify({
                 taskId: task.id,
                 dispatchId: dispatch.id,
-                outcome: parsed.data.outcome
+                outcome: parsed.data.outcome,
+                ...(parsed.data.blockedCode && { blockedCode: parsed.data.blockedCode })
               })
             }
           },

@@ -38,6 +38,7 @@ import {
 import { rejectConnectorWorkflowActivation } from './connector-workflow-invalidation'
 import { recoverConnectorCartBaseline } from './connector-cart-workflow-recovery'
 import { followConnectorQuestion } from './connector-workflow-question-escalation'
+import { readConnectorWorkerBlock } from './connector-worker-block'
 
 export async function recoverConnectorWorkflowTask(
   ports: ConnectorWorkflowRecoveryPorts & {
@@ -164,8 +165,10 @@ export async function recoverConnectorWorkflowTask(
     record = (await ports.store.readWorkflow(taskId, origin)) ?? record
     ports.publish()
   }
+  const workerBlock = readConnectorWorkerBlock(db, dispatch.id)
   const evidence = {
     ...worker,
+    ...(workerBlock && { workerBlock }),
     key: connectorWorkflowDigest({
       worker: worker.key,
       failure: connectorRecoverySignature(record)
@@ -202,7 +205,7 @@ export async function recoverConnectorWorkflowTask(
       decision,
       decision === 'waiting-user'
         ? connectorRecoveryWaitCode(record, worker)
-        : connectorRecoveryBlockedCode(record)
+        : connectorRecoveryBlockedCode(record, evidence)
     )
     return decision
   }
