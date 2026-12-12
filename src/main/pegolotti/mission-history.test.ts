@@ -100,7 +100,13 @@ it('paginates recorded role work and excludes unrelated dispatches', () => {
       workspaceId: 'native-workspace',
       runId: 'connector-run'
     }
-    const ownedRun = readMissionDispatchPage(db, [], query, Date.now(), [coordinator])
+    const ownedRun = readMissionDispatchPage(
+      db,
+      [],
+      query,
+      Date.parse('2026-11-22T08:00:00.000Z'),
+      [coordinator]
+    )
     expect(ownedRun.rows.map(({ id }) => id)).toEqual(['unrelated'])
   } finally {
     db.close()
