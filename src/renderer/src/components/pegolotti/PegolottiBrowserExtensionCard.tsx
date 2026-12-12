@@ -184,7 +184,7 @@ function BrowserExtensionConnection({ api }: { api: Api }): React.JSX.Element {
                   <p className="text-sm text-muted-foreground">
                     {t(
                       'pegolotti.browserExtension.sessions',
-                      'Supplier sessions stay in your browser. Keep Chrome open and allow access to each supplier in the extension.'
+                      'Supplier sessions stay in your browser. Allow access to each supplier in the extension. When Chrome is closed, Pegolotti uses its own window instead.'
                     )}
                   </p>
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -192,7 +192,10 @@ function BrowserExtensionConnection({ api }: { api: Api }): React.JSX.Element {
                       {status.connected
                         ? t('pegolotti.browserExtension.connected', 'Extension connected')
                         : status.device
-                          ? t('pegolotti.browserExtension.offline', 'Browser disconnected')
+                          ? t(
+                              'pegolotti.browserExtension.offline',
+                              'Chrome disconnected · Pegolotti window in use'
+                            )
                           : t('pegolotti.browserExtension.notPaired', 'Extension not paired')}
                     </Badge>
                     <div className="flex flex-wrap gap-2">

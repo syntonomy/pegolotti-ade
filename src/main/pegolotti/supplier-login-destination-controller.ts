@@ -20,6 +20,7 @@ import {
   activateSupplierRenderedLoginLink
 } from './supplier-login-rendered-destination'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
+import { closeSupplierLoginWhenSignedIn } from './supplier-login-completion'
 import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
 
 export class SupplierLoginDestinationController {
@@ -120,7 +121,11 @@ export class SupplierLoginDestinationController {
     })
     try {
       this.observe(window)
-      ports.observe?.(window)
+      if (ports.observe) {
+        ports.observe(window)
+      } else {
+        closeSupplierLoginWhenSignedIn(window, this.policy.origin)
+      }
       await window.loadURL(destination)
     } catch (error) {
       if (!window.isDestroyed()) {

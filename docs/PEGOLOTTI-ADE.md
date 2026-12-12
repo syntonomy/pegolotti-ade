@@ -75,7 +75,7 @@ Un raccord réel doit distinguer le fournisseur, le compte ou établissement et 
 
 ### Bullay’s
 
-Choisir **Connecter Bullay’s**, s’identifier dans le portail, puis fermer la fenêtre du fournisseur. Pegolotti vérifie le compte et lance le premier relevé. La carte Bullay’s donne ensuite accès aux prix, aux PDF et au relevé quotidien. Le suivi se suspend si le compte doit être revérifié puis reprend après vérification.
+Choisir **Connecter Bullay’s** puis s’identifier dans le portail. Pegolotti ferme seul la fenêtre du fournisseur dès qu’une page connectée suit le formulaire, vérifie le compte et lance le premier relevé. La carte Bullay’s donne ensuite accès aux prix, aux PDF et au relevé quotidien. Le suivi se suspend si le compte doit être revérifié puis reprend après vérification.
 
 Lorsqu’un prix change entre deux relevés comparables, l’icône Pegolotti de la ligne ouvre le chat de l’Agent Veille avec une question préparée à partir des deux relevés. L’utilisateur choisit quand l’envoyer.
 

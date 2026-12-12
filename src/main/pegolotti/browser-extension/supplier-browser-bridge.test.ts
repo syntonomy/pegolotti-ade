@@ -71,7 +71,7 @@ describe('supplier browser pairing and requests', () => {
     expect(bridge.status()).toMatchObject({ mode: 'pegolotti', device: null })
   })
 
-  it('keeps damaged browser settings isolated and requires an explicit native-mode choice', async () => {
+  it('keeps damaged browser settings isolated and falls back to the built-in window while Chrome is away', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'pegolotti-browser-'))
     cleanup.push(() => rm(directory, { recursive: true, force: true }))
     await writeFile(join(directory, 'browser-extension.json'), '{broken')
@@ -79,10 +79,6 @@ describe('supplier browser pairing and requests', () => {
     cleanup.push(() => bridge.close())
     cleanup.push(installSupplierBrowserProvider('restaurant-a', bridge))
     expect(bridge.status()).toMatchObject({ available: false, mode: 'extension', connected: false })
-    await expect(
-      getSupplierBrowserProvider('restaurant-a')!.request('https://supplier.example/account')
-    ).rejects.toThrow('Ouvrez Chrome')
-    await bridge.setMode('pegolotti')
     expect(getSupplierBrowserProvider('restaurant-a')).toBeUndefined()
   })
 
@@ -111,6 +107,7 @@ describe('supplier browser pairing and requests', () => {
     cleanup.push(installSupplierBrowserProvider('restaurant-a', bridge))
     expect(getSupplierBrowserProvider('restaurant-a')).toBeUndefined()
     await bridge.setMode('extension')
+    expect(getSupplierBrowserProvider('restaurant-a')).toBeUndefined()
     const { socket } = await hello(pairing.endpoint, pairing.token)
     expect(getSupplierBrowserProvider('restaurant-b')).toBeUndefined()
     const provider = getSupplierBrowserProvider('restaurant-a')!

@@ -35,9 +35,11 @@ const providers = new Map<
   { bridge: SupplierBrowserBridge; provider: SupplierBrowserProvider }
 >()
 
+// A closed Chrome falls back to the built-in window, whose stored sign-in can reconnect alone.
 export function getSupplierBrowserProvider(profileId: string): SupplierBrowserProvider | undefined {
   const entry = providers.get(profileId)
-  return entry?.bridge.status().mode === 'extension' ? entry.provider : undefined
+  const status = entry?.bridge.status()
+  return status?.mode === 'extension' && status.connected ? entry?.provider : undefined
 }
 
 function supplierUrl(value: string): URL {

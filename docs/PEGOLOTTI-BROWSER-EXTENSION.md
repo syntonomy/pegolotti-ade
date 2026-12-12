@@ -51,7 +51,7 @@ Le snapshot DOM est partagé avec le navigateur natif : `src/shared/pegolotti-su
 
 ## Limites de cette première version
 
-Les lectures compte/catalogue/factures et les opérations panier utilisent les routes et vérifications des connecteurs existants. Les aperçus et les observations réseau qui exigent encore une fenêtre native `WebContents` restent indisponibles avec ce mode ; ADE le signale sans ouvrir une autre session à leur place. Les fournisseurs utilisant ces capacités devront recevoir une adaptation et une recette réelles avant d’être annoncés compatibles.
+Les lectures compte/catalogue/factures et les opérations panier utilisent les routes et vérifications des connecteurs existants. Les aperçus et les observations réseau qui exigent encore une fenêtre native `WebContents` restent indisponibles tant que Chrome est connecté ; ADE le signale sans ouvrir une autre session à leur place. Quand Chrome est fermé ou l’extension déconnectée, ADE revient à son navigateur intégré : lectures, connexion quotidienne et reconnexion automatique depuis le coffre du système passent alors par la session Pegolotti du fournisseur, jusqu’au retour de Chrome. Les fournisseurs utilisant ces capacités devront recevoir une adaptation et une recette réelles avant d’être annoncés compatibles.
 
 L’extension arrête le pilotage si un onglet quitte l’origine fournisseur autorisée, notamment pour un service d’identité distinct. Terminer alors la connexion dans Chrome, revenir au portail puis relancer sa connexion depuis ADE. Un portail protégé par un captcha ou une session expirée peut toujours demander une intervention dans le navigateur.
 
