@@ -19,7 +19,8 @@ vi.mock('./supplier-portal-session', async () => ({
 }))
 
 const origin = 'https://supplier.example.com'
-const authenticated = '<title>Compte</title><a href="/logout">Déconnexion</a>'
+const signedOutLink = '<title>Compte</title><a href="/logout">Déconnexion</a>'
+const authenticated = `<body id="my-account">${signedOutLink}<script>var prestashop = {"customer":{"is_logged":true,"email":"compte@example.test"}};</script></body>`
 const anonymous = '<form><input type="password" name="password"></form>'
 
 function response(html: string) {
@@ -186,6 +187,24 @@ it('does not trust a rendered sign-out link when the HTTP account still requires
   await setImmediate()
   expect(connected).toBe(false)
   expect(readConnectorPortalStatus('readiness-fixture', 'anonymous')).toBe('awaiting-login')
+  page.close()
+  await opening
+})
+
+it('does not trust a rendered sign-out link without a login seen in the window or an account page', async () => {
+  const page = portal(Promise.resolve(response(signedOutLink)))
+  let connected = false
+  const opening = openConnectorPortal(
+    request('sign-out-only', () => {
+      connected = true
+    })
+  )
+  await page.attached
+  page.ready()
+  await page.readStarted
+  await setImmediate()
+  expect(connected).toBe(false)
+  expect(readConnectorPortalStatus('readiness-fixture', 'sign-out-only')).toBe('awaiting-login')
   page.close()
   await opening
 })

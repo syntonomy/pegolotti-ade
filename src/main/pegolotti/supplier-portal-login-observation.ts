@@ -5,6 +5,12 @@ export const supplierPortalSignOutQuery = 'mylogout'
 export const supplierPortalLoginObservation = `(() => ({
   challenge: !!document.querySelector('input[type="password"],input[autocomplete="one-time-code"]'),
   signOut: [...document.querySelectorAll('a[href],form[action]')].some((node) => {
+    const visible = typeof node.checkVisibility === 'function'
+      ? node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      : node.getClientRects().length > 0;
+    if (!visible) {
+      return false;
+    }
     const route = node.getAttribute(node.tagName === 'FORM' ? 'action' : 'href');
     try {
       const url = new URL(route, window.location.href);
