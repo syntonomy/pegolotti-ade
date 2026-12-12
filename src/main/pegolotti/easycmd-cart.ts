@@ -18,7 +18,7 @@ import {
   type EasyCmdDraftDiscarded
 } from './easycmd-cart-draft'
 import { freshEasyCmdCartArticle } from './easycmd-cart-article'
-import { easyCmdOrderPaths } from './easycmd-order-reader'
+import { easyCmdOrderPaths } from './easycmd-order-list-pages'
 
 type Transport = Pick<SupplierPortalSession, 'read' | 'postJson' | 'postCart' | 'openCheckout'>
 type Selection = ReturnType<typeof createEasyCmdCartSelection>

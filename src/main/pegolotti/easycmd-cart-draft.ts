@@ -77,7 +77,8 @@ export function createEasyCmdDraftAccess(
         throw error
       }
       const history = await readEasyCmdOrders(origin, (path) => transport.read(path), {
-        readDetails: false
+        readDetails: false,
+        validatedPages: 'first'
       })
       await requireAccount(account)
       if (

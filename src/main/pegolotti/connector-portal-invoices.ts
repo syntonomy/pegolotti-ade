@@ -8,7 +8,7 @@ import {
 import { easyCmdInvoiceHtml, invoiceDocumentLinks } from './easycmd-invoice-reader'
 import { readSupplierPortalPdf } from './supplier-portal-pdf'
 import type { observeConnectorOrderHistory } from './easycmd-order-evidence'
-import type { easyCmdOrderPaths } from './easycmd-order-reader'
+import type { easyCmdOrderPaths } from './easycmd-order-list-pages'
 
 type ObservationSession = ReturnType<typeof createConnectorObservationSession>
 type ConnectorOrderState = keyof typeof easyCmdOrderPaths

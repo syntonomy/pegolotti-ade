@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { readEasyCmdOrders } from './easycmd-order-reader'
-import { SupplierPortalContractError } from './supplier-failure-log'
+import { SupplierPortalContractError, SupplierPortalHttpError } from './supplier-failure-log'
 
 const origin = 'https://supplier.example'
 
@@ -70,11 +70,14 @@ it('imports ten validated orders with their lines after the official empty pendi
   expect(result.notice).toBeDefined()
 })
 
+const validatedPage = (ids: number[], pagination: string) => `<table class="table-striped">
+    <tr><th>Date de validation</th><th>Date de livraison</th><th>Commande</th></tr>
+    ${ids.map((id) => `<tr><td>08/12/2026</td><td>09/12/2026</td><td>CM000${id}</td></tr>`).join('')}
+  </table>${pagination}`
+
+const navbar = `<nav class="navbar"><a href="/Home/CommandesEnAttente">En attente</a><a href="/Home/CommandesValide">Validées</a></nav>`
+
 it('reads every linked page of validated orders and reports a complete history', async () => {
-  const validatedPage = (ids: number[], pagination: string) => `<table class="table-striped">
-      <tr><th>Date de validation</th><th>Date de livraison</th><th>Commande</th></tr>
-      ${ids.map((id) => `<tr><td>08/12/2026</td><td>09/12/2026</td><td>CM000${id}</td></tr>`).join('')}
-    </table>${pagination}`
   const pages: Record<string, string> = {
     '/Home/CommandesEnAttente': emptyPendingPage,
     '/Home/CommandesValide': validatedPage([101, 102], '<a href="?Page_no=2">2</a>'),
@@ -203,4 +206,37 @@ it('imports observed order lines through the authenticated detail link', async (
       }
     ]
   })
+})
+
+it.each([
+  {
+    name: 'a menu link back to the first page is not a pager',
+    pages: {
+      '/Home/CommandesEnAttente': `${navbar}${emptyPendingPage}`,
+      '/Home/CommandesValide': `${navbar}${validatedPage([101, 102], '')}`
+    } as Record<string, string>,
+    references: ['CM000101', 'CM000102'],
+    coverage: { pages: 2, complete: false }
+  },
+  {
+    name: 'a rate-limited older page keeps the validated orders already read',
+    pages: {
+      '/Home/CommandesEnAttente': emptyPendingPage,
+      '/Home/CommandesValide': validatedPage([101, 102], '<a href="?Page_no=2">2</a>')
+    } as Record<string, string>,
+    references: ['CM000101', 'CM000102'],
+    coverage: { pages: 2, complete: false }
+  }
+])('$name', async ({ pages, references, coverage }) => {
+  const result = await readEasyCmdOrders(origin, async (path) => {
+    const html = pages[path]
+    if (html === undefined) {
+      throw new SupplierPortalHttpError('rate limited', 429)
+    }
+    return orderPageResponse(path, html)
+  })
+
+  expect(result.orders.map(({ reference }) => reference)).toEqual(references)
+  expect(result.orderCoverage).toEqual(coverage)
+  expect(result.notice).toBeDefined()
 })

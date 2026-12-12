@@ -10,7 +10,11 @@ import {
   observedEasyCmdOrderDetail,
   readEasyCmdOrderLines
 } from './easycmd-order-detail'
-import { easyCmdOrderPaths, easyCmdOrderListPage } from './easycmd-order-reader'
+import {
+  easyCmdOrderListPage,
+  easyCmdOrderPaths,
+  hasOtherOrderListPage
+} from './easycmd-order-list-pages'
 import { attribute, elements, textContent } from './supplier-html'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { describeConnectorPortalDocument } from './connector-portal-evidence'
@@ -122,7 +126,7 @@ export async function observeConnectorOrderHistory(
       }
     }
     const linkedPages = observedOrderPages(document, next, state)
-    paginated ||= linkedPages.size > 0
+    paginated ||= hasOtherOrderListPage(linkedPages, page)
     for (const number of linkedPages.keys()) {
       observed.add(number)
     }

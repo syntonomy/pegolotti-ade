@@ -3,7 +3,7 @@ import type { PegolottiEasyCmdSupplierManifest } from '../../shared/pegolotti-co
 import { easyCmdCataloguePaths, easyCmdLoginPath } from './easycmd-catalogue-reader'
 import { isEasyCmdOrderDetail } from './easycmd-order-detail'
 import { isConfiguredEasyCmdInvoiceRead } from './easycmd-invoice-reader'
-import { easyCmdOrderPaths, easyCmdOrderListPage } from './easycmd-order-reader'
+import { easyCmdOrderPaths, easyCmdOrderListPage } from './easycmd-order-list-pages'
 import { easyCmdCartPaths, isEasyCmdDraftReadUrl } from './easycmd-cart-reader'
 import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'

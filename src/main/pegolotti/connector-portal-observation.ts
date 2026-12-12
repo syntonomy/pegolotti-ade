@@ -3,7 +3,7 @@ import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import { isEasyCmdCatalogueHome } from './easycmd-catalogue-reader'
 import { isEasyCmdOrderDetail } from './easycmd-order-detail'
 import { isEasyCmdInvoiceReadUrl } from './easycmd-invoice-reader'
-import { easyCmdOrderListPage } from './easycmd-order-reader'
+import { easyCmdOrderListPage } from './easycmd-order-list-pages'
 import {
   describeConnectorPortalDocument,
   describeConnectorPortalPublicSites,
