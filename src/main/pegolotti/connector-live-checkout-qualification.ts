@@ -61,7 +61,7 @@ export async function qualifyConnectorLiveCheckout(
     blockingRequirements
   }
   record(proof)
-  if (!proof.eligible && checkout) {
+  if (!proof.eligible && checkout && checkout.state !== 'unverified') {
     throw new ConnectorLiveCartProbeError('checkout-qualification-required')
   }
   if (proof.reviewObserved && !proof.reviewVerified) {

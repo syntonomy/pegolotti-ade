@@ -41,6 +41,16 @@ export function connectorCheckoutQualificationFailure(
       }
     }
   }
+  if (manifest.checkout?.state === 'unverified' && cart.checkout?.eligible !== false) {
+    return {
+      success: false as const,
+      report: {
+        code: 'checkout-qualification-required',
+        failurePhase: 'recette-portail' as const,
+        next: 'Un récapitulatif non vérifié suppose un panier que la sonde native n’a pas pu rendre admissible. Relance la sonde avec panierReel:true, puis reporte la route observée ou une indisponibilité établie.'
+      }
+    }
+  }
   if (
     manifest.checkout?.state === 'unavailable' &&
     manifest.orderRequirements?.length &&

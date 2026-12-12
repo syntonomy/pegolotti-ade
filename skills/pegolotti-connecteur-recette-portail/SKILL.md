@@ -67,6 +67,12 @@ pas `checkout.state:"unavailable"` pour terminer. Cette indisponibilité demande
 limitation réellement établie par l’examen des parcours. Une restauration réussie
 ne suffit pas à valider un accès au récapitulatif qui n’a pas été lu.
 
+Quand la sonde restaure le panier sans l’avoir rendu admissible, par exemple avec
+`minimum-quantity-not-tested`, déclare `checkout.state:"unverified"` avec le seuil
+en cause dans `reason`. Ce récapitulatif non vérifié n’empêche pas d’activer le
+catalogue et les commandes : la personne ouvre le panier du portail pour finir.
+Si le panier devient admissible, reporte la route observée à la place.
+
 ## Livrable et reprise
 
 Le livrable est un reçu de lectures réelles et, pour le panier déclaré, de sonde

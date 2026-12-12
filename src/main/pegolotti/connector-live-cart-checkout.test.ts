@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
+import { connectorCheckoutQualificationFailure } from './connector-checkout-qualification-gate'
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
 
 type CheckoutState = {
@@ -291,4 +292,20 @@ it('retains a genuine unavailable review when an eligible cart exposes no safe r
   })
   expect(state.quantity).toBe(1)
   expect(state.submittedOrders).toEqual([])
+})
+
+it('ends on an unverified review that still activates when the minimum is out of reach', async () => {
+  state.minimumCents = 99999999
+  const checkout = { state: 'unverified' as const, reason: 'Minimum hors de portée.' }
+  const unverified = { ...manifest(), checkout }
+  const proof = await probeConnectorLiveCart('fixture', unverified, () => true)
+  expect(proof).toMatchObject({ restored: true, checkout: { eligible: false } })
+  const gate = (eligible: boolean) =>
+    connectorCheckoutQualificationFailure(
+      unverified,
+      { ...proof, checkout: { ...proof.checkout!, eligible } },
+      { mode: 'delivery', request: {} },
+      undefined
+    )?.report.code
+  expect([gate(false), gate(true)]).toEqual([undefined, 'checkout-qualification-required'])
 })

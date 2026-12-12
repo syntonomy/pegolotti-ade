@@ -212,16 +212,16 @@
     {
       "name": "pegolotti-connecteur-commerce",
       "sourcePath": "skills/pegolotti-connecteur-commerce",
-      "packageDigest": "9998e383a169406ebc3d3ccd18dbb05a7d6eb6bd6f409989ce435fc936bfcfc5",
+      "packageDigest": "ece3bca3ad892626981df8a75a750f48a576d1947d34a9eaf10a9fcdd9f5679a",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 8963,
+          "size": 9431,
           "executable": false,
           "classification": "text",
-          "exactSha256": "d7aedbadefc5b48e7e103cd00dd2ef4b8956e66ecd190498f34c258337bc0c20",
-          "textNormalizedSha256": "d7aedbadefc5b48e7e103cd00dd2ef4b8956e66ecd190498f34c258337bc0c20",
-          "identitySha256": "d7aedbadefc5b48e7e103cd00dd2ef4b8956e66ecd190498f34c258337bc0c20"
+          "exactSha256": "304fc6d834d5486b4b0440d5e5c0999954696327723d86c24b4ccb408e06fd44",
+          "textNormalizedSha256": "304fc6d834d5486b4b0440d5e5c0999954696327723d86c24b4ccb408e06fd44",
+          "identitySha256": "304fc6d834d5486b4b0440d5e5c0999954696327723d86c24b4ccb408e06fd44"
         }
       ]
     },
@@ -324,16 +324,16 @@
     {
       "name": "pegolotti-connecteur-recette-portail",
       "sourcePath": "skills/pegolotti-connecteur-recette-portail",
-      "packageDigest": "1146b5da58d31329d8b4a5c90bcb355a33a4fd588e9ea8bf551ab15b54c37aea",
+      "packageDigest": "b7069e05d0527b3474ca72b711f255046dea69cfe5c0e9e69034c7c163bdcf2d",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 6809,
+          "size": 7219,
           "executable": false,
           "classification": "text",
-          "exactSha256": "61209dbf40765f5680b5ffa8cd09d5db13a165ee2d4954dc3dfa07a18a2cef7c",
-          "textNormalizedSha256": "61209dbf40765f5680b5ffa8cd09d5db13a165ee2d4954dc3dfa07a18a2cef7c",
-          "identitySha256": "61209dbf40765f5680b5ffa8cd09d5db13a165ee2d4954dc3dfa07a18a2cef7c"
+          "exactSha256": "fa45fe08c097ab0389f25c43ecf5b8d426cb459bb9644dcd8856a7fa8c663e8c",
+          "textNormalizedSha256": "fa45fe08c097ab0389f25c43ecf5b8d426cb459bb9644dcd8856a7fa8c663e8c",
+          "identitySha256": "fa45fe08c097ab0389f25c43ecf5b8d426cb459bb9644dcd8856a7fa8c663e8c"
         }
       ]
     }
