@@ -11,6 +11,12 @@ import { supplierStockWriter } from './supplier-stock-history'
 import { cataloguePriceObservationWriter } from './supplier-catalogue-price-history'
 import { readPegolottiCatalogueProduct } from './product-measurements'
 
+export type SupplierCatalogueCommitCapabilities = {
+  checksStock?: boolean
+  /** The collection reads no prices, so catalogue readings carry the supplier's price history. */
+  recordsPrices?: boolean
+}
+
 const maxProductBytes = 64 * 1024
 function listingUrl(value: string | null | undefined): string | null | undefined {
   return value ? supplierCatalogueSourceUrl(value) : value
@@ -38,7 +44,7 @@ export function commitSupplierCataloguePage(
   scanId: string,
   page: SupplierCataloguePage,
   accountKey?: string,
-  checksStock?: boolean
+  capabilities: SupplierCatalogueCommitCapabilities = {}
 ): void {
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -50,7 +56,9 @@ export function commitSupplierCataloguePage(
     `)
     const saveGtins = catalogueGtinWriter(db)
     const saveStock = supplierStockWriter(db, supplierId, accountKey)
-    const savePrice = cataloguePriceObservationWriter(db, supplierId)
+    const savePrice = capabilities.recordsPrices
+      ? cataloguePriceObservationWriter(db, supplierId)
+      : undefined
     let rejectedProducts = false
     for (const item of page.products) {
       const product: PegolottiCatalogueProduct = readPegolottiCatalogueProduct(
@@ -83,10 +91,10 @@ export function commitSupplierCataloguePage(
       )
       saveGtins(product)
       saveStock(product, now)
-      savePrice(product)
+      savePrice?.(product)
     }
     commitCatalogueImportProgress(db, supplierId, scanId, page, rejectedProducts, now)
-    if (checksStock && page.nextCursor === null) {
+    if (capabilities.checksStock && page.nextCursor === null) {
       db.prepare('UPDATE supplierCatalogueImports SET stockChecked = 1 WHERE supplierId = ?').run(
         supplierId
       )

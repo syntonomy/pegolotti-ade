@@ -246,6 +246,7 @@ export function createDeclarativeSupplierAdapter(
     catalogueSourceVersion: manifest.version,
     ...(promotionSource && { cataloguePromotionCoverage: promotionSource.coverage }),
     catalogueStockPublished: manifest.mode !== 'catalogue-read-only',
+    catalogueRecordsPrices: true,
     connect: (onReturn) => transport.openLogin(onReturn),
     ...supplierPortalSignIn(transport),
     verifyAccount,

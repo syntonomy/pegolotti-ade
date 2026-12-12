@@ -2,15 +2,12 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type Database from '../sqlite/sync-database'
 
-// Records each catalogue price change as a portal price observation, so the price history and
-// movements screens cover suppliers whose collection does not read prices itself.
+// Records each catalogue price change as a portal price observation, for suppliers whose
+// collection does not read prices itself (adapter flag catalogueRecordsPrices).
 export function cataloguePriceObservationWriter(
   db: Database,
   supplierId: PegolottiLiveSupplierId
 ): (product: PegolottiCatalogueProduct) => void {
-  if (db.prepare('SELECT 1 FROM prices WHERE supplierId = ? LIMIT 1').get(supplierId)) {
-    return () => undefined
-  }
   const save = db.prepare(`
     INSERT INTO priceObservations (supplierId, reference, revision, name, unit, amountCents,
       currency, observedAt, taxBasis, sourceUrl, variant, packaging, promotion, category)

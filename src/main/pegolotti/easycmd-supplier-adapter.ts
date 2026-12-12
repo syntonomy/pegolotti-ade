@@ -127,6 +127,7 @@ export function createEasyCmdSupplierAdapter(
     catalogueMetadata: { photos: 'published', promotions: 'product-indicator' },
     catalogueSourceVersion: version,
     cataloguePromotionCoverage: 'listed',
+    catalogueRecordsPrices: true,
     invoiceImport: documents?.invoices ? 'portal' : 'manual',
     ...(!documents?.invoices &&
       documents?.invoiceChannel && { invoiceChannel: documents.invoiceChannel }),

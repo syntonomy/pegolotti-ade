@@ -133,7 +133,7 @@ it('refreshes catalogue prices through manual and scheduled following without pu
       nextCursor: null
     },
     'linked-account',
-    false
+    { checksStock: false }
   )
   const service = supplierTestService(root, [supplier])
   await service.runSupplierCollection(supplier.id, 'manual-catalogue', 'manual')

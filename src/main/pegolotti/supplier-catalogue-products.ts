@@ -281,13 +281,13 @@ export class SupplierCatalogueProducts {
     scanId: string,
     page: SupplierCataloguePage,
     accountKey?: string,
-    checksStock?: boolean
+    capabilities?: Parameters<typeof commitSupplierCataloguePage>[5]
   ): void {
     if (page.nextCursor !== null && Buffer.byteLength(page.nextCursor) > maxCursorBytes) {
       throw new Error('Pagination du catalogue trop volumineuse.')
     }
     this.withDatabase((db) =>
-      commitSupplierCataloguePage(db, supplierId, scanId, page, accountKey, checksStock)
+      commitSupplierCataloguePage(db, supplierId, scanId, page, accountKey, capabilities)
     )
     this.facets.delete(supplierId)
     if (page.nextCursor === null) {

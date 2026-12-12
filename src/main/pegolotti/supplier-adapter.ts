@@ -169,6 +169,8 @@ export type SupplierAdapter = SupplierIdentity & {
   orderTerms?: SupplierPortalOrderTerms
   cataloguePromotionCoverage?: SupplierPromotionCollection['coverage']
   catalogueStockPublished?: boolean
+  /** Its collection reads no prices: catalogue readings record the price history instead. */
+  catalogueRecordsPrices?: boolean
   readDispatchOffer?: (
     accountKey: string,
     product: PegolottiCatalogueProduct
