@@ -38,12 +38,11 @@ export function CatalogueGraphCanvas({
       if (!canvas || !canvas.clientWidth) {
         return
       }
-      viewRef.current ??= fitCatalogueGraph(
-        sceneRef.current.graph,
-        canvas.clientWidth,
-        canvas.clientHeight
-      )
-      drawCatalogueGraph(canvas, sceneRef.current, viewRef.current)
+      const view =
+        viewRef.current ??
+        fitCatalogueGraph(sceneRef.current.graph, canvas.clientWidth, canvas.clientHeight)
+      viewRef.current = view
+      drawCatalogueGraph(canvas, sceneRef.current, view)
     })
   }
 
