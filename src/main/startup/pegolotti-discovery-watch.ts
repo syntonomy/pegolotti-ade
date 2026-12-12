@@ -148,6 +148,14 @@ export async function launchPegolottiDiscoverySearch(
 }
 
 const firstWatchRetryDelaysMs = [60_000, 5 * 60_000, 15 * 60_000]
+type FirstWatchChain = { timer?: ReturnType<typeof setTimeout> }
+// One retry chain per watched item; changing its watch ends the chain.
+const firstWatchChains = new Map<string, FirstWatchChain>()
+
+function endFirstWatchChain(key: string): void {
+  clearTimeout(firstWatchChains.get(key)?.timer)
+  firstWatchChains.delete(key)
+}
 
 // The daily watch would otherwise be the first search of an item whose first search failed.
 function launchFirstWatchSearch(
@@ -155,26 +163,42 @@ function launchFirstWatchSearch(
   productId: string,
   service: PegolottiService,
   assertCurrent: () => void,
+  chain: FirstWatchChain = {},
   attempt = 0
 ): void {
-  void launchPegolottiDiscoverySearch(profileId, productId, service, assertCurrent, true).catch(
+  const key = `${profileId}:${productId}`
+  if (attempt === 0) {
+    endFirstWatchChain(key)
+    firstWatchChains.set(key, chain)
+  }
+  const ownsChain = () => firstWatchChains.get(key) === chain
+  const end = () => {
+    if (ownsChain()) {
+      endFirstWatchChain(key)
+    }
+  }
+  void launchPegolottiDiscoverySearch(profileId, productId, service, assertCurrent, true).then(
+    end,
     (error: unknown) => {
       console.warn('[pegolotti] Première recherche fournisseur indisponible.', error)
       const delay = firstWatchRetryDelaysMs[attempt]
-      if (delay === undefined) {
+      if (delay === undefined || !ownsChain()) {
+        end()
         return
       }
-      setTimeout(() => {
-        void service.supplierDiscovery
-          .product(productId)
-          .then((product) => {
-            assertCurrent()
-            if (product.enabled) {
-              launchFirstWatchSearch(profileId, productId, service, assertCurrent, attempt + 1)
-            }
-          })
-          .catch(() => undefined)
-      }, delay).unref?.()
+      chain.timer = setTimeout(() => {
+        void runKeyedSerializedOperation(preferenceWrites, profileId, async () => {
+          if (!ownsChain()) {
+            return
+          }
+          assertCurrent()
+          if (!(await service.supplierDiscovery.product(productId)).enabled) {
+            throw new Error('Cet article n’est plus suivi.')
+          }
+          launchFirstWatchSearch(profileId, productId, service, assertCurrent, chain, attempt + 1)
+        }).catch(end)
+      }, delay)
+      chain.timer.unref?.()
     }
   )
 }
@@ -189,6 +213,9 @@ export function savePegolottiDiscoveryPreference(
     assertCurrent()
     const discovery = service.supplierDiscovery
     const changed = (await discovery.product(productId)).enabled !== enabled
+    if (changed) {
+      endFirstWatchChain(`${profileId}:${productId}`)
+    }
     if (changed && enabled) {
       await configureDiscoverySchedule(profileId, true, assertCurrent)
       assertCurrent()
