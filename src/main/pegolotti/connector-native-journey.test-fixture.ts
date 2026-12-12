@@ -22,57 +22,34 @@ import {
   verifySupplierConnectorLiveRead
 } from './supplier-connectors'
 import { followSupplierConnectorDeployments } from './supplier-connector-deployments'
+import { isPegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { Store } from '../persistence/loading-store/store'
+import { bindNativeSupplierSchedules } from './supplier-automation'
+import { provisionLinkedSupplierSchedules } from './supplier-native-schedules'
 
 export async function verifySyntheticNativeConnectorJourney(
   runtime: OrcaRuntimeService,
   directory: string,
   coordinator: PegolottiMaintenanceCoordinator,
-  taskId: string
+  taskId: string,
+  profile: Store
 ): Promise<void> {
   const manifest = pegolottiDeclarativeSupplierManifestSchema.parse({
     version: 1,
     name: 'Comptoir indépendant',
     origin: 'https://comptoir-independent.example.com',
     loginPath: '/login',
-    mode: 'catalogue-read-only',
-    catalogueCoverage: 'partial',
-    routes: { account: '/api/account', catalogue: '/api/catalogue' },
-    invoiceImport: { mode: 'manual', reason: 'Portail fictif sans factures.' },
-    orderSource: 'invoice',
-    checkout: { state: 'unavailable', reason: 'Portail fictif sans panier.' },
-    portalPreview: { kind: 'unsupported', reason: 'Portail synthétique limité aux réponses JSON.' },
-    responses: {
-      account: {
-        kind: 'record',
-        fields: {
-          id: { kind: 'get', path: ['buyer', 'id'] },
-          authenticated: { kind: 'get', path: ['buyer', 'signedIn'] }
-        }
-      },
-      catalogue: {
-        kind: 'record',
-        fields: {
-          products: {
-            kind: 'list',
-            path: ['items'],
-            item: {
-              kind: 'record',
-              fields: {
-                id: { kind: 'get', path: ['sku'] },
-                name: { kind: 'get', path: ['label'] },
-                amountCents: { kind: 'get', path: ['cents'] },
-                taxBasis: { kind: 'get', path: ['basis'] }
-              }
-            }
-          },
-          nextCursor: { kind: 'literal', value: null }
-        }
-      }
+    routes: {
+      account: '/api/account',
+      catalogue: '/api/catalogue',
+      orders: '/api/orders',
+      cart: '/api/cart',
+      cartMutation: '/api/cart/lines'
     },
-    recipe: {
-      account: { buyer: { id: 'fixture-account', signedIn: true } },
-      catalogueFirst: { items: [{ sku: 'rice-5', label: 'Riz basmati', cents: 2100, basis: 'HT' }] }
-    }
+    invoiceImport: { mode: 'manual', reason: 'Factures envoyées par e-mail.' },
+    orderSource: 'portal',
+    checkout: { state: 'unavailable', reason: 'Portail fictif sans paiement.' },
+    portalPreview: { kind: 'unsupported', reason: 'Portail synthétique limité aux réponses JSON.' }
   })
   const db = runtime.getOrchestrationDb()
   const workerId = createOrcaSessionId(randomUUID)
@@ -97,11 +74,37 @@ export async function verifySyntheticNativeConnectorJourney(
   db.markWorkerDispatchReady(dispatch.id)
   const store = new PegolottiConnectorActivationStore(directory)
   const events = new EventEmitter()
-  let connectors = await openPegolottiSupplierConnectors('restaurant-a', directory)
-  let service = new PegolottiService(directory, connectors.adapters, () => events.emit('change'))
-  let deployment = followSupplierConnectorDeployments(directory, connectors, service, () =>
-    events.emit('change')
-  )
+  const open = async () => {
+    const connectors = await openPegolottiSupplierConnectors('restaurant-a', directory)
+    const service: PegolottiService = new PegolottiService(
+      directory,
+      connectors.adapters,
+      () => events.emit('change'),
+      undefined,
+      async (id) => {
+        if (isPegolottiLiveSupplierId(id)) {
+          await provisionLinkedSupplierSchedules(profile, service, id, () => true)
+        }
+      }
+    )
+    await service.ready
+    await bindNativeSupplierSchedules(service, profile)
+    const deployment = followSupplierConnectorDeployments(directory, connectors, service, () =>
+      events.emit('change')
+    )
+    await service.start()
+    await deployment.start()
+    return {
+      service,
+      close() {
+        deployment.stop()
+        service.stop()
+        connectors.close()
+        disposePegolottiConnectorStorage(directory)
+      }
+    }
+  }
+  let opened = await open()
   const activation = followPegolottiConnectorActivations({
     runtime,
     store,
@@ -111,8 +114,6 @@ export async function verifySyntheticNativeConnectorJourney(
     onReceipt: (receipt) => events.emit('receipt', receipt)
   })
   try {
-    await service.start()
-    await deployment.start()
     await runPegolottiConnectorRecipe(manifest)
     await store.stageNativeCandidate({
       taskId,
@@ -131,69 +132,85 @@ export async function verifySyntheticNativeConnectorJourney(
     if (receipt.status === 'rejected') {
       throw new Error(`synthetic_activation_${receipt.reason}`)
     }
+    const { supplierId } = receipt
     expect(receipt).toMatchObject({
       status: 'activated',
       recipeProof: {
-        scope: 'catalogue-read-only',
-        catalogueCoverage: 'partial',
-        cart: [],
+        orders: 'portal',
+        invoices: { mode: 'manual' },
         liveRead: {
-          accountKey: 'c679f9e814ab854fb93ead63217d063a852d6cdd0120bd0e4bc6ef0a48f4463c'
+          accountKey: 'c679f9e814ab854fb93ead63217d063a852d6cdd0120bd0e4bc6ef0a48f4463c',
+          catalogueRead: { complete: true, pricedProducts: 1, minimums: 1, quantitySteps: 1 },
+          ordersRead: { listed: 1, detailed: 1, lines: 1 }
         }
       }
     })
-    const active = await store.activeDelivery(receipt.supplierId)
-    expect(active).toMatchObject({ dispatchId: dispatch.id })
+    expect(await store.activeDelivery(supplierId)).toMatchObject({ dispatchId: dispatch.id })
     activation.stop()
-    deployment.stop()
-    service.stop()
-    connectors.close()
-    disposePegolottiConnectorStorage(directory)
-    connectors = await openPegolottiSupplierConnectors('restaurant-a', directory)
-    service = new PegolottiService(directory, connectors.adapters, () => events.emit('change'))
-    deployment = followSupplierConnectorDeployments(directory, connectors, service, () =>
-      events.emit('change')
-    )
-    await service.start()
-    await deployment.start()
-    const assertCatalogue = async () => {
-      const page = await service.commerce.list(receipt.supplierId, '', 0, 10)
-      expect(page.state).toMatchObject({ status: 'partial', cartAvailable: false })
-      expect(
-        page.products.map(({ id, name, amountCents, taxBasis }) => ({
-          id,
-          name,
-          amountCents,
-          taxBasis
-        }))
-      ).toEqual([
-        { id: 'CARROT-1', name: 'Carottes synthétiques', amountCents: 249, taxBasis: 'HT' }
-      ])
-    }
-    await assertCatalogue()
-    deployment.stop()
-    service.stop()
-    connectors.close()
-    disposePegolottiConnectorStorage(directory)
-    connectors = await openPegolottiSupplierConnectors('restaurant-a', directory)
-    service = new PegolottiService(directory, connectors.adapters, () => events.emit('change'))
-    deployment = followSupplierConnectorDeployments(directory, connectors, service, () =>
-      events.emit('change')
-    )
-    await service.start()
-    await deployment.start()
-    await service.restoreSupplierConnection(receipt.supplierId, { refresh: true })
-    await assertCatalogue()
+    opened.close()
+    opened = await open()
+    await verifySyntheticImport(opened.service, supplierId)
+    opened.close()
+    opened = await open()
+    await opened.service.restoreSupplierConnection(supplierId, { refresh: true })
+    await verifySyntheticImport(opened.service, supplierId)
     expect(
-      await new PegolottiConnectorActivationStore(directory).activeDelivery(receipt.supplierId)
-    ).toMatchObject({
-      dispatchId: dispatch.id
-    })
+      await new PegolottiConnectorActivationStore(directory).activeDelivery(supplierId)
+    ).toMatchObject({ dispatchId: dispatch.id })
   } finally {
     activation.stop()
-    deployment.stop()
-    service.stop()
-    connectors.close()
-    disposePegolottiConnectorStorage(directory)
+    opened.close()
   }
+}
+
+/** The business result of a creation: priced and constrained products, orders, and a next collection. */
+async function verifySyntheticImport(service: PegolottiService, supplierId: string) {
+  const page = await service.commerce.list(supplierId, '', 0, 10)
+  expect(page.state).toMatchObject({ status: 'complete', cartAvailable: true })
+  expect(page.products).toEqual([
+    expect.objectContaining({
+      id: 'CARROT-1',
+      reference: 'CARROT-1',
+      name: 'Carottes synthétiques',
+      amountCents: 249,
+      taxBasis: 'HT',
+      minQuantity: 4,
+      quantityStep: 2
+    })
+  ])
+  expect(
+    (await service.priceHistory(supplierId, 'CARROT-1')).map(
+      ({ revision, amountCents, taxBasis }) => ({ revision, amountCents, taxBasis })
+    )
+  ).toEqual([{ revision: 1, amountCents: 249, taxBasis: 'HT' }])
+  const { orders, suppliers } = await service.snapshot()
+  expect(orders?.filter((order) => order.supplierId === supplierId)).toMatchObject([
+    {
+      id: 'CMD-71',
+      orderedOn: '2026-12-01',
+      totalCents: 996,
+      source: 'portal',
+      lines: [
+        {
+          reference: 'CARROT-1',
+          quantity: 4,
+          unitPriceCents: 249,
+          catalogueMatch: { status: 'matched', productId: 'CARROT-1' }
+        }
+      ]
+    }
+  ])
+  const supplier = suppliers.find(({ id }) => id === supplierId)
+  expect(supplier).toMatchObject({
+    status: 'done',
+    lastSyncedAt: '2027-01-15T08:00:00.000Z',
+    invoiceImport: 'manual',
+    invoiceImportReason: 'Factures envoyées par e-mail.',
+    monitoring: true
+  })
+  // Why a window: the daily collection runs at 08:mm in the host's local time zone.
+  const nextRunAt = supplier?.nextRunAt ?? ''
+  expect(nextRunAt > '2027-01-15T08:00:00.000Z' && nextRunAt <= '2027-01-16T08:00:00.000Z').toBe(
+    true
+  )
 }
