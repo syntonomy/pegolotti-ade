@@ -31,6 +31,10 @@ import {
   stopPegolottiProductReview
 } from './pegolotti-product-review'
 import { requirePegolottiActiveProfile } from './pegolotti-main-window'
+import {
+  startPegolottiInvoiceInbox,
+  stopPegolottiInvoiceInbox
+} from './pegolotti-invoice-inbox-watch'
 import { bindPegolottiMobileSuppliers } from '../runtime/rpc/methods/pegolotti-mobile'
 import { readPegolottiWebActivity } from './pegolotti-web-activity'
 import { publishPegolottiSupplierChange } from './pegolotti-supplier-change'
@@ -66,6 +70,7 @@ export function disposePegolottiProfileService(): void {
   stopPegolottiConnectorActivation()
   stopPegolottiProductReview()
   stopPegolottiWhatsApp()
+  stopPegolottiInvoiceInbox()
   active?.service.stop()
   active?.closeSessions()
   disposePegolottiBrowserExtension()
@@ -241,6 +246,7 @@ async function startProfileService(): Promise<void> {
       },
       () => publishPegolottiLogs(current.profileId)
     )
+    startPegolottiInvoiceInbox(current, () => readConnectorLease(current.profileId) === current)
   })().catch((error: unknown) => {
     current.startup = undefined
     throw error

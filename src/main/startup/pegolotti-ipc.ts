@@ -20,6 +20,7 @@ import { registerPegolottiSupplierCollectionIpc } from './pegolotti-supplier-col
 import { mainProcessState as state } from './main-process-state'
 import { registerPegolottiMissionsIpc } from './pegolotti-missions-ipc'
 import { registerPegolottiInvoiceImportIpc } from './pegolotti-invoice-import-ipc'
+import { registerPegolottiInvoiceInboxIpc } from './pegolotti-invoice-inbox-ipc'
 import { registerPegolottiInvoiceChatAttachmentIpc } from './pegolotti-invoice-chat-attachment-ipc'
 import { registerPegolottiInvoiceChatImportIpc } from './pegolotti-invoice-chat-import-ipc'
 import { registerPegolottiInvoiceDelegationIpc } from './pegolotti-invoice-delegation-ipc'
@@ -125,6 +126,7 @@ export function registerPegolottiIpc(): void {
   )
   registerPegolottiMissionsIpc()
   registerPegolottiInvoiceImportIpc(requirePegolottiMainWindow, getPegolottiServiceForProfile)
+  registerPegolottiInvoiceInboxIpc(requirePegolottiMainWindow)
   registerPegolottiInvoiceChatAttachmentIpc()
   registerPegolottiInvoiceChatImportIpc(getPegolottiServiceForProfile)
   registerPegolottiInvoiceDelegationIpc((id) => readConnectorLease(id)?.service ?? null)

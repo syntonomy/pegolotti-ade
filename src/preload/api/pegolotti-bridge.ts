@@ -10,11 +10,13 @@ import type { PegolottiApi } from './pegolotti-api'
 import { pegolottiCartApi } from './pegolotti-cart-bridge'
 import { pegolottiDiscoveryApi } from './pegolotti-discovery-bridge'
 import { pegolottiAiSharingApi, supplierCredentialsApi } from './pegolotti-ai-sharing-bridge'
+import { pegolottiInvoiceInboxApi } from './pegolotti-invoice-inbox-bridge'
 import { pegolottiRestaurantMenuApi } from './pegolotti-restaurant-menu-bridge'
 import { pegolottiConnectorRequestsApi } from './pegolotti-connector-requests-bridge'
 
 export const pegolottiApi: PegolottiApi = {
   ...pegolottiAiSharingApi,
+  ...pegolottiInvoiceInboxApi,
   supplierDirectory: () => ipcRenderer.invoke('pegolotti:supplierDirectory'),
   commercialExtensions: () => ipcRenderer.invoke('pegolotti:commercialExtensions'),
   installCommercialExtension: (id) =>

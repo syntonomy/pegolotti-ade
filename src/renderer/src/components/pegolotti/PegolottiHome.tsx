@@ -24,6 +24,7 @@ import type { PegolottiConnectorRequestOverview } from '../../../../shared/pegol
 import { pegolottiConnectorWorkflowPending } from './pegolotti-connector-request-state'
 import { PegolottiRecordView } from './PegolottiRecordView'
 import { PegolottiInvoiceImportMenu } from './PegolottiInvoiceImportMenu'
+import { PegolottiInvoiceInbox } from './PegolottiInvoiceInbox'
 import { PegolottiInvoicePreview } from './PegolottiInvoicePreview'
 import { PegolottiManualInvoiceImport } from './PegolottiManualInvoiceImport'
 import { PegolottiMetroInvoiceProgress } from './PegolottiMetroInvoiceProgress'
@@ -267,6 +268,9 @@ export function PegolottiHome({
             inspect={api.inspectConnectorCandidate}
             onOpenChat={onOpenChat}
           />
+        )}
+        {view === 'invoices' && (
+          <PegolottiInvoiceInbox api={api} revision={recordsState?.revision} />
         )}
         {view === 'invoices' && (
           <PegolottiInvoiceImportMenu

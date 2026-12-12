@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { PegolottiInvoice } from '../../../../shared/pegolotti'
 import type { PegolottiSupplierRecords } from '../../../../shared/pegolotti-supplier-records'
@@ -55,7 +56,8 @@ it('imports a PDF under the configured supplier and opens it without a known inv
     supplierRecords,
     importInvoices,
     readInvoicePdf,
-    onSupplierChange: () => () => {}
+    onSupplierChange: () => () => {},
+    invoiceInbox: { status: async () => ({ unsorted: 0 }), open: async () => {} }
   } as unknown as NonNullable<Window['api']['pegolotti']>
 
   render(
@@ -65,7 +67,8 @@ it('imports a PDF under the configured supplier and opens it without a known inv
       expertMode={false}
       onOpenChat={() => {}}
       onOpenSupplierAgent={async () => {}}
-    />
+    />,
+    { wrapper: TooltipProvider }
   )
 
   fireEvent.click(await screen.findByRole('button', { name: 'Importer des PDF' }))
@@ -116,7 +119,8 @@ it('opens the exact supplier PDF in review from a profiled incident link', async
       previewInvoiceReview,
       readInvoicePdf,
       reconstructedOrderId,
-      onSupplierChange: () => () => {}
+      onSupplierChange: () => () => {},
+      invoiceInbox: { status: async () => ({ unsorted: 0 }), open: async () => {} }
     } as unknown as NonNullable<Window['api']['pegolotti']>
     render(
       <PegolottiHome
@@ -127,7 +131,8 @@ it('opens the exact supplier PDF in review from a profiled incident link', async
         expertMode={false}
         onOpenChat={() => {}}
         onOpenSupplierAgent={async () => {}}
-      />
+      />,
+      { wrapper: TooltipProvider }
     )
     await waitFor(() => expect(readInvoicePdf).toHaveBeenCalledExactlyOnceWith('metro-2', scope))
     expect(
