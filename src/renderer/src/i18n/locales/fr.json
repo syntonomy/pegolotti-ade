@@ -27077,6 +27077,22 @@
       "conversion": "Quantité à confirmer :",
       "why": "Pourquoi cette proposition ?",
       "linkReference": "Lier cette référence…"
+    },
+    "profiles": {
+      "mainProfile": "Profil principal",
+      "menuLabel": "Profil : {{name}}",
+      "title": "Profils",
+      "create": "Nouveau profil…",
+      "switchTitle": "Ouvrir « {{name}} » ?",
+      "switchDescription": "Pegolotti redémarre sur ce profil. Les agents du profil actuel s’arrêtent jusqu’à votre retour.",
+      "cancel": "Annuler",
+      "switch": "Changer de profil",
+      "createTitle": "Nouveau profil",
+      "createDescription": "Un nouveau profil démarre sans fournisseurs, commandes ni magasin. Pegolotti redémarre dessus et vous guide pour le configurer.",
+      "nameLabel": "Nom du profil",
+      "namePlaceholder": "ex. Deuxième restaurant",
+      "createSubmit": "Créer et ouvrir",
+      "openOther": "Ouvrir un autre profil"
     }
   },
   "skills": {

@@ -32245,6 +32245,22 @@
       "conversion": "Quantity to confirm:",
       "why": "Why this proposal?",
       "linkReference": "Link this reference…"
+    },
+    "profiles": {
+      "mainProfile": "Main profile",
+      "menuLabel": "Profile: {{name}}",
+      "title": "Profiles",
+      "create": "New profile…",
+      "switchTitle": "Open “{{name}}”?",
+      "switchDescription": "Pegolotti restarts on this profile. Agents of the current profile stop until you come back to it.",
+      "cancel": "Cancel",
+      "switch": "Switch profile",
+      "createTitle": "New profile",
+      "createDescription": "A new profile starts with no suppliers, orders or store data. Pegolotti restarts on it and guides its setup.",
+      "nameLabel": "Profile name",
+      "namePlaceholder": "e.g. Second restaurant",
+      "createSubmit": "Create and open",
+      "openOther": "Open another profile"
     }
   },
   "skills": {

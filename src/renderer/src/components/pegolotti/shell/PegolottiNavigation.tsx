@@ -30,7 +30,6 @@ import {
   Zap,
   type LucideIcon
 } from 'lucide-react'
-import type { ReactElement } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -38,7 +37,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useAppStore } from '@/store'
 import {
@@ -50,6 +48,8 @@ import {
   shouldShowMobileButton
 } from '@/app-shell/sidebar-shortcut-visibility'
 import { PegolottiBrandMark } from './PegolottiBrandMark'
+import { CompactLabel } from './PegolottiCompactLabel'
+import { PegolottiProfileMenu } from './PegolottiProfileMenu'
 import { usePegolottiDiscoveryUnread } from './use-pegolotti-discovery-unread'
 import {
   PEGOLOTTI_BUSINESS_PAGES,
@@ -99,28 +99,6 @@ const businessRoutes = PEGOLOTTI_BUSINESS_PAGES.map(({ route }) => ({
   route,
   Icon: businessRouteIcons[route]
 }))
-
-function CompactLabel({
-  compact,
-  label,
-  children
-}: {
-  compact: boolean
-  label: string
-  children: ReactElement
-}): ReactElement {
-  if (!compact) {
-    return children
-  }
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right" sideOffset={6}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
 
 export function PegolottiNavigation({
   active,
@@ -329,6 +307,7 @@ export function PegolottiNavigation({
             </DropdownMenu>
           </li>
         )}
+        <PegolottiProfileMenu compact={compact} />
         <li>
           <CompactLabel compact={compact} label={t('pegolotti.desktop.935a52e205a9', 'Settings')}>
             <Button
