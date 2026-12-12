@@ -51,6 +51,24 @@ function writeReconstructedSupplierOrder(
   )
 }
 
+/** An invoice naming an order the portal history does not hold rebuilds that order from its lines. */
+export function isMissingFromPortalHistory(
+  db: Database,
+  supplierId: PegolottiLiveSupplierId,
+  analysis: PegolottiInvoiceAnalysis
+): boolean {
+  const reference = analysis.orderReference?.trim()
+  return (
+    !!reference &&
+    !db
+      .prepare(`
+    SELECT 1 FROM supplierOrders
+    WHERE supplierId = ? AND source = 'portal' AND upper(trim(reference)) = upper(?)
+  `)
+      .get(supplierId, reference)
+  )
+}
+
 export function restoreMissingSupplierInvoiceOrders(
   db: Database,
   supplierIds: readonly PegolottiSupplierId[]

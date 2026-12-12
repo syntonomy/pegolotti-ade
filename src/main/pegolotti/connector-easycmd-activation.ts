@@ -98,7 +98,7 @@ export async function reusableEasyCmdCartProof(
 export function easyCmdInvoiceChannel(
   evidence: ConnectorInvoiceEvidence | null
 ): 'no-section-found' | 'links-without-pdf' | undefined {
-  if (!evidence || evidence.source || evidence.failedOrderProbes.length) {
+  if (!evidence?.status || evidence.source || evidence.failedOrderProbes.length) {
     return undefined
   }
   if (!evidence.listings.length && !evidence.detailLinks) {
