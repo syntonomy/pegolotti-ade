@@ -255,8 +255,8 @@ export function PegolottiTraining({
           toCheck.ordersToCheck === 1
             ? '1 commande à vérifier.'
             : `${toCheck.ordersToCheck} commandes à vérifier.`,
-        action: 'Ouvrir l’activité Produits',
-        open: () => navigate('activity')
+        action: 'Ouvrir la vue d’ensemble',
+        open: () => navigate('overview')
       }
     }
     if (lesson.id === 'purchase' && profileId && visible?.draft?.count) {

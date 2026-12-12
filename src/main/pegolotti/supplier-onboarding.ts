@@ -29,7 +29,7 @@ export class SupplierOnboarding {
       return this.snapshot()
     }
     const snapshot = supplier.collect
-      ? await this.collections.sync(supplier.id, 'manual', {
+      ? await this.collections.sync(supplier.id, restore ? 'startup' : 'manual', {
           verifiedAccount: account,
           firstOnly: !refresh
         })

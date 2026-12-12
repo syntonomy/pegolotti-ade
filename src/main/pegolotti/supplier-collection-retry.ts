@@ -26,3 +26,17 @@ export function supplierCollectionRetryAt(
   const delay = retryDelays[failures - 1]
   return delay === undefined ? null : new Date(finishedAt + delay).toISOString()
 }
+
+const recentCollection = 6 * 60 * 60_000
+
+/** Restarts skip a full collection that already succeeded within the last hours. */
+export function recentSupplierCollection(
+  runs: readonly Pick<PegolottiSupplierRun, 'status' | 'finishedAt'>[],
+  now = Date.now()
+): boolean {
+  const [latest] = runs
+  const finishedAt = Date.parse(latest?.finishedAt ?? '')
+  return (
+    latest?.status === 'done' && Number.isFinite(finishedAt) && finishedAt > now - recentCollection
+  )
+}

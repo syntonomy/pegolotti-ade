@@ -112,7 +112,8 @@ export type PegolottiSupplierDirectoryEntry = {
 export type PegolottiSupplierRun = {
   id: string
   supplierId: PegolottiSupplierId
-  trigger: 'manual' | 'scheduled'
+  /** `startup` covers sessions Pegolotti restores by itself; `manual` stays an explicit request. */
+  trigger: 'manual' | 'scheduled' | 'startup'
   status: 'running' | 'done' | 'partial' | 'failed' | 'needs_login' | 'interrupted'
   startedAt: string
   finishedAt: string | null

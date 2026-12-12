@@ -65,15 +65,15 @@ export function getPegolottiTrainingLessons(t: Translate) {
     },
     {
       id: 'activity',
-      route: 'activity',
+      route: 'overview',
       icon: Activity,
       title: t('pegolotti.desktop.3a92a303ca52', 'Track assistants and their decisions'),
       steps: [
-        'Depuis Équipe, suis les dossiers de rapprochement et les analyses de factures en cours.',
-        'Dans Activité, ouvre une proposition À valider pour consulter ses preuves.',
-        'Vérifie le produit et son conditionnement dans Mon magasin, puis accepte, refuse ou reporte la proposition.'
+        'Dans Vue d’ensemble, voyez ce qui tourne, ce qui bloque et ce qui attend votre décision.',
+        'Ouvrez une demande de l’Agent Produits pour lire son résumé.',
+        'Vérifiez le produit et son conditionnement dans Mon magasin, puis acceptez, refusez ou reportez la proposition.'
       ],
-      action: 'Ouvrir Activité'
+      action: 'Ouvrir la vue d’ensemble'
     }
   ] as const
 }

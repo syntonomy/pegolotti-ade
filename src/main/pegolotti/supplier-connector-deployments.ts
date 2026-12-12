@@ -11,6 +11,7 @@ import type {
   SupplierConnectorRegistration
 } from './supplier-connectors'
 import type { SupplierAdapter } from './supplier-adapter'
+import { recentSupplierCollection } from './supplier-collection-retry'
 
 const deploymentErrorLimit = 3
 
@@ -187,7 +188,13 @@ export function followSupplierConnectorDeployments(
           (status === 'registered' || status === 'replaced') &&
           (refresh || resumeCatalogue)
         ) {
-          void service.restoreSupplierConnection(entry.id, { refresh }).catch(() => {
+          void (async () => {
+            // A restart only reconnects when a full collection finished recently; the schedule follows.
+            const recent =
+              status === 'registered' &&
+              recentSupplierCollection(await service.readSupplierRunHistory(entry.id, 1))
+            await service.restoreSupplierConnection(entry.id, { refresh: refresh && !recent })
+          })().catch(() => {
             console.warn('[pegolotti] La connexion du connecteur redéployé sera revérifiée.')
           })
         }

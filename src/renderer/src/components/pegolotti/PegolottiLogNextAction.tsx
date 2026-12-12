@@ -74,8 +74,8 @@ function nextAction(
       return {
         text:
           log.code === 'login-required'
-            ? 'Reconnecte le compte fournisseur pour reprendre le relevé.'
-            : 'Vérifie que ton compte fournisseur a accès à cette opération.',
+            ? 'Reconnectez le compte fournisseur pour reprendre le relevé.'
+            : 'Vérifiez que votre compte fournisseur a accès à cette opération.',
         link: {
           label: t('pegolotti.desktop.4e80e2afcbab', 'Open supplier connection'),
           target: { destination: 'suppliers', supplierId }
@@ -100,13 +100,13 @@ function nextAction(
         text: schedule
           ? `Le relevé peut reprendre à partir du ${schedule}.`
           : log.code === 'download-deferred'
-            ? 'Attends le prochain passage prévu pour le téléchargement.'
-            : 'Attends que le portail réponde de nouveau avant de relancer le relevé.'
+            ? 'Le téléchargement reprendra au prochain passage prévu.'
+            : 'Le relevé reprendra quand le portail répondra de nouveau.'
       }
     }
     case 'invoice-unreadable':
       return {
-        text: 'Relis la facture pour vérifier les lignes extraites.',
+        text: 'Relisez la facture pour vérifier les lignes extraites.',
         link: lastInvoiceId
           ? {
               label: t('pegolotti.desktop.5861476d7fb5', 'Review relevant PDF'),
@@ -125,8 +125,8 @@ function nextAction(
       return {
         text:
           log.task?.role === 'connectors'
-            ? 'Consulte la tâche de l’Agent Connecteurs pour suivre la réparation.'
-            : 'Consulte le diagnostic du connecteur.'
+            ? 'L’Agent Connecteurs répare le connecteur ; sa tâche montre où il en est.'
+            : 'Le diagnostic du connecteur indique la suite.'
       }
     case 'product-unavailable':
     case 'operation-failed':

@@ -68,6 +68,8 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     (id) => {
       if (connections.status(id) === 'connected') {
         episodes?.close(id)
+        // A verified session closes the earlier sign-in problems, this attempt's included.
+        report?.({ succeeded: ['connection'], supplierId: id, startedAt: new Date().toISOString() })
         keepAlive.wake()
       } else if (connections.awaitsAutomaticSignIn(id)) {
         keepAlive.wake()

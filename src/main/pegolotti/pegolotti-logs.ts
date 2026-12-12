@@ -4,7 +4,10 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   PEGOLOTTI_LOG_CATEGORIES,
+  PEGOLOTTI_LOG_OPERATIONS,
   PEGOLOTTI_LOG_PAGE_SIZE,
+  isPegolottiLogSuccess,
+  type PegolottiLogSuccess,
   type PegolottiLog,
   type PegolottiLogFilters,
   type PegolottiLogPage,
@@ -19,13 +22,11 @@ import {
 } from '../../shared/pegolotti-connector-review'
 import { pegolottiInvoiceReviewTargetSchema } from '../../shared/pegolotti-invoice-review'
 import type Database from '../sqlite/sync-database'
-import {
-  initializeMaintenanceDeliveryJournal,
-  MaintenanceDeliveryJournal
-} from './maintenance-delivery-journal'
+import { MaintenanceDeliveryJournal } from './maintenance-delivery-journal'
 import { readMaintenanceMetrics, type FinishedMaintenanceAttempt } from './maintenance-metrics'
 import { validateMetroInvoiceShape } from './metro-invoice-shape'
 import { readPegolottiLog as readLog } from './pegolotti-log-row'
+import { initializePegolottiLogSchema, OPEN_PEGOLOTTI_LOG_EPISODES } from './pegolotti-log-schema'
 
 export type PegolottiLogEvent = Pick<PegolottiLog, 'code' | 'operation'> & {
   supplierId?: PegolottiSupplierId
@@ -38,7 +39,7 @@ export type PegolottiLogEvent = Pick<PegolottiLog, 'code' | 'operation'> & {
   connectorReview?: PegolottiLog['connectorReview']
 }
 
-export type PegolottiLogReporter = (event: PegolottiLogEvent) => void
+export type PegolottiLogReporter = (event: PegolottiLogEvent | PegolottiLogSuccess) => void
 
 export class PegolottiLogStore {
   private readonly path: string
@@ -53,10 +54,11 @@ export class PegolottiLogStore {
     this.path = join(root, 'maintenance.sqlite3')
   }
 
-  report = (event: PegolottiLogEvent): void => {
+  report = (event: PegolottiLogEvent | PegolottiLogSuccess): void => {
     try {
-      const log = this.record(event)
-      this.onChange?.(log)
+      for (const log of isPegolottiLogSuccess(event) ? this.resolve(event) : [this.record(event)]) {
+        this.onChange?.(log)
+      }
     } catch {
       console.warn('[pegolotti] Le journal local n’a pas pu enregistrer un événement.')
     }
@@ -147,7 +149,7 @@ export class PegolottiLogStore {
       db
         .prepare(`
       SELECT * FROM pegolottiLogs WHERE category = 'incident' AND lastAt >= ?
-        AND code <> 'pagination-inconsistent'
+        AND resolvedAt IS NULL AND code <> 'pagination-inconsistent'
         AND (code <> 'incompatible-response' OR httpStatus = 0 OR httpStatus BETWEEN 200 AND 299)
       ORDER BY lastAt ASC, id ASC
     `)
@@ -166,7 +168,7 @@ export class PegolottiLogStore {
           ) AS rank
           FROM pegolottiLogs
           WHERE supplierId LIKE 'connector-%' AND operation IN ('orders', 'invoice-list')
-            AND category = 'incident' AND code = 'incompatible-response'
+            AND category = 'incident' AND code = 'incompatible-response' AND resolvedAt IS NULL
             AND (httpStatus = 0 OR httpStatus BETWEEN 200 AND 299)
         ) WHERE rank = 1 ORDER BY lastAt ASC, id ASC
       `)
@@ -176,12 +178,18 @@ export class PegolottiLogStore {
   }
 
   list(filters: PegolottiLogFilters): PegolottiLogPage {
-    const { id, supplierId, category, operation, periodDays, offset = 0 } = filters
+    const { id, supplierId, category, operation, periodDays, resolution, offset = 0 } = filters
     const since = periodDays ? new Date(Date.now() - periodDays * 86_400_000).toISOString() : null
+    const source =
+      resolution === 'open'
+        ? `(${OPEN_PEGOLOTTI_LOG_EPISODES})`
+        : resolution === 'resolved'
+          ? '(SELECT * FROM pegolottiLogs WHERE resolvedAt IS NOT NULL)'
+          : 'pegolottiLogs'
     return this.withDatabase((db) => {
       const rows = db
         .prepare(`
-        SELECT * FROM pegolottiLogs
+        SELECT * FROM ${source}
         WHERE (? IS NULL OR id = ?) AND (? IS NULL OR supplierId = ?) AND (? IS NULL OR category = ?)
           AND (? IS NULL OR operation = ?) AND (? IS NULL OR lastAt >= ?)
         ORDER BY lastAt DESC, id DESC LIMIT ? OFFSET ?
@@ -205,6 +213,26 @@ export class PegolottiLogStore {
         hasMore: rows.length > PEGOLOTTI_LOG_PAGE_SIZE
       }
     })
+  }
+
+  /** Closes the episodes a later success of the same operation proves over; owner requests stay. */
+  private resolve({ succeeded, supplierId, startedAt }: PegolottiLogSuccess): PegolottiLog[] {
+    const operations = succeeded.filter((operation) => PEGOLOTTI_LOG_OPERATIONS.includes(operation))
+    if (!operations.length || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(startedAt)) {
+      return []
+    }
+    return this.withDatabase((db) =>
+      db
+        .prepare(`
+        UPDATE pegolottiLogs SET resolvedAt = ?
+        WHERE resolvedAt IS NULL AND supplierId = ? AND lastAt < ?
+          AND operation IN (${operations.map(() => '?').join(', ')})
+          AND connectorReview IS NULL AND code <> 'product-unavailable'
+        RETURNING *
+      `)
+        .all(new Date().toISOString(), supplierId, startedAt, ...operations)
+        .map(readLog)
+    )
   }
 
   private record(event: PegolottiLogEvent): PegolottiLog {
@@ -234,8 +262,10 @@ export class PegolottiLogStore {
         (id, code, operation, supplierId, category, build, firstAt, lastAt, occurrences, runId, httpStatus, retryAt, metroInvoiceShape, lastInvoiceId, connectorReview)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(build, supplierId, operation, code, httpStatus) DO UPDATE SET
-        lastAt = excluded.lastAt, occurrences = pegolottiLogs.occurrences + excluded.occurrences,
-        runId = excluded.runId, retryAt = excluded.retryAt,
+        firstAt = CASE WHEN pegolottiLogs.resolvedAt IS NULL THEN pegolottiLogs.firstAt ELSE excluded.firstAt END,
+        occurrences = excluded.occurrences +
+          CASE WHEN pegolottiLogs.resolvedAt IS NULL THEN pegolottiLogs.occurrences ELSE 0 END,
+        lastAt = excluded.lastAt, resolvedAt = NULL, runId = excluded.runId, retryAt = excluded.retryAt,
         metroInvoiceShape = excluded.metroInvoiceShape, lastInvoiceId = excluded.lastInvoiceId,
         connectorReview = excluded.connectorReview
       RETURNING *
@@ -267,35 +297,7 @@ export class PegolottiLogStore {
     }
     const result = withPegolottiRequestDatabase(this.path, { timeout: 1000 }, (database) => {
       if (!this.initialized) {
-        database.exec(`
-          CREATE TABLE IF NOT EXISTS pegolottiLogs (
-            id TEXT PRIMARY KEY, code TEXT NOT NULL, operation TEXT NOT NULL,
-            supplierId TEXT NOT NULL, category TEXT NOT NULL, build TEXT NOT NULL,
-            firstAt TEXT NOT NULL, lastAt TEXT NOT NULL, occurrences INTEGER NOT NULL,
-            runId TEXT, httpStatus INTEGER NOT NULL, retryAt TEXT, metroInvoiceShape TEXT, lastInvoiceId TEXT, connectorReview TEXT,
-            UNIQUE(build, supplierId, operation, code, httpStatus)
-          );
-          CREATE INDEX IF NOT EXISTS pegolottiLogsRecent ON pegolottiLogs(lastAt DESC, id DESC);
-          CREATE TABLE IF NOT EXISTS pegolottiMaintenance (
-            id INTEGER PRIMARY KEY CHECK(id = 1), sessionId TEXT NOT NULL,
-            workspaceId TEXT NOT NULL, runId TEXT NOT NULL, automaticSince TEXT
-          );
-        `)
-        const columns = database.prepare('PRAGMA table_info(pegolottiLogs)').all()
-        if (!columns.some(({ name }) => name === 'metroInvoiceShape')) {
-          database.exec('ALTER TABLE pegolottiLogs ADD COLUMN metroInvoiceShape TEXT')
-        }
-        if (!columns.some(({ name }) => name === 'lastInvoiceId')) {
-          database.exec('ALTER TABLE pegolottiLogs ADD COLUMN lastInvoiceId TEXT')
-        }
-        if (!columns.some(({ name }) => name === 'connectorReview')) {
-          database.exec('ALTER TABLE pegolottiLogs ADD COLUMN connectorReview TEXT')
-        }
-        database.exec(`
-          UPDATE pegolottiLogs SET category = 'warning'
-          WHERE code = 'pagination-inconsistent' AND category = 'incident'
-        `)
-        initializeMaintenanceDeliveryJournal(database)
+        initializePegolottiLogSchema(database)
       }
       return query(database)
     })

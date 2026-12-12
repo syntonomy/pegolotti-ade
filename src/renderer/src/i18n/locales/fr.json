@@ -24565,7 +24565,8 @@
       "pos": "Caisse de simulation",
       "logs": "Journal",
       "connections": "Connexions",
-      "formation": "Formation"
+      "formation": "Formation",
+      "overview": "Vue d’ensemble"
     },
     "startup": {
       "pegolotti": {
@@ -27158,6 +27159,38 @@
       "failed": "Vos règles n’ont pas pu être enregistrées.",
       "cancel": "Annuler",
       "save": "Enregistrer mes règles"
+    },
+    "logs": {
+      "connectorReview": "Vérification du connecteur demandée",
+      "resolved": "Réglé",
+      "request": "Demande",
+      "resolvedAt": "Réglé le",
+      "outage": " · après {{duration}}",
+      "requestedBy": "Demandée par",
+      "requestedByOwner": "Vous",
+      "requestedByAgent": "Un agent Pegolotti",
+      "requestReason": "Motif",
+      "resolutionFilter": "Suivi",
+      "openEpisodes": "En cours",
+      "resolvedEpisodes": "Réglés",
+      "allEpisodes": "Tous les événements"
+    },
+    "overview": {
+      "since": "depuis le {{date}}",
+      "openLog": "Voir le détail",
+      "loading": "Lecture de l’activité en cours…",
+      "waiting": "Ce qu’on attend de vous",
+      "agentRequests": "Demandes à trancher : {{value0}}",
+      "openRequests": "Ouvrir les demandes",
+      "nothingWaiting": "Rien n’attend votre décision.",
+      "blocking": "Ce qui bloque ou se relance",
+      "agentInterrupted": "Travail interrompu",
+      "nothingBlocked": "Aucun problème en cours.",
+      "allLogs": "Voir tout le journal",
+      "reviews": "Vérifications de connecteur demandées",
+      "running": "Ce qui tourne",
+      "nothingRunning": "Aucun agent ne travaille en ce moment.",
+      "navigationWaiting": "{{value0}} · {{value1}} en attente de vous"
     }
   },
   "skills": {

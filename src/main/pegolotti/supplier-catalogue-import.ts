@@ -45,6 +45,7 @@ export async function scanSupplierCatalogue({
   report?: PegolottiLogReporter
 }): Promise<void> {
   const { scanId } = checkpoint
+  const startedAt = new Date().toISOString()
   const sourceVersion = supplier.catalogueSourceVersion
   const promotionObservations =
     promotions && supplier.cataloguePromotionCoverage
@@ -127,6 +128,9 @@ export async function scanSupplierCatalogue({
             )
             onChange?.(supplierId)
           }
+        }
+        if (result.status === 'complete' && result.runId === scanId) {
+          report?.({ succeeded: ['catalogue'], supplierId, startedAt })
         }
         if (result.status === 'partial') {
           report?.({

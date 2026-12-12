@@ -29688,7 +29688,8 @@
       "pos": "Sandbox POS",
       "logs": "Logs",
       "connections": "Connections",
-      "formation": "Training"
+      "formation": "Training",
+      "overview": "Overview"
     },
     "startup": {
       "pegolotti": {
@@ -32326,6 +32327,38 @@
       "failed": "Your rules could not be saved.",
       "cancel": "Cancel",
       "save": "Save my rules"
+    },
+    "logs": {
+      "connectorReview": "Connector check requested",
+      "resolved": "Resolved",
+      "request": "Request",
+      "resolvedAt": "Resolved on",
+      "outage": " · after {{duration}}",
+      "requestedBy": "Requested by",
+      "requestedByOwner": "You",
+      "requestedByAgent": "A Pegolotti agent",
+      "requestReason": "Reason",
+      "resolutionFilter": "Follow-up",
+      "openEpisodes": "In progress",
+      "resolvedEpisodes": "Resolved",
+      "allEpisodes": "All events"
+    },
+    "overview": {
+      "since": "since {{date}}",
+      "openLog": "View details",
+      "loading": "Reading current activity…",
+      "waiting": "Waiting for you",
+      "agentRequests": "Requests to decide: {{value0}}",
+      "openRequests": "Open requests",
+      "nothingWaiting": "Nothing waits for your decision.",
+      "blocking": "Blocked or being retried",
+      "agentInterrupted": "Work interrupted",
+      "nothingBlocked": "No open problem.",
+      "allLogs": "View the whole journal",
+      "reviews": "Connector checks requested",
+      "running": "Running now",
+      "nothingRunning": "No agent is working right now.",
+      "navigationWaiting": "{{value0}} · {{value1}} waiting for you"
     }
   },
   "skills": {

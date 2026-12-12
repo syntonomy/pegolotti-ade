@@ -1,4 +1,4 @@
-import type { PegolottiLiveSupplierId } from './pegolotti'
+import type { PegolottiLiveSupplierId, PegolottiSupplierId } from './pegolotti'
 import type { PegolottiDesktopSourceReview } from './pegolotti-maintenance-validation'
 import type { PegolottiConnectorReviewProvenance } from './pegolotti-connector-review'
 
@@ -16,7 +16,23 @@ export const PEGOLOTTI_LOG_OPERATIONS = [
 
 export type PegolottiLogOperation = (typeof PEGOLOTTI_LOG_OPERATIONS)[number]
 export type PegolottiLogCategory = 'action' | 'warning' | 'incident'
+
+/** A supplier operation that started at `startedAt` and finished without failing. */
+export type PegolottiLogSuccess = {
+  succeeded: readonly PegolottiLogOperation[]
+  supplierId: PegolottiSupplierId
+  startedAt: string
+}
+
+export function isPegolottiLogSuccess<T extends object>(
+  event: T | PegolottiLogSuccess
+): event is PegolottiLogSuccess {
+  return 'succeeded' in event
+}
 export const PEGOLOTTI_LOG_PERIOD_DAYS = [1, 7, 30, 90] as const
+/** An episode stays open until the same supplier operation succeeds after its last failure. */
+export const PEGOLOTTI_LOG_RESOLUTIONS = ['open', 'resolved'] as const
+export type PegolottiLogResolution = (typeof PEGOLOTTI_LOG_RESOLUTIONS)[number]
 
 export const PEGOLOTTI_LOG_CATEGORIES = {
   'login-required': 'action',
@@ -53,6 +69,7 @@ export type PegolottiLog = {
   runId: string | null
   httpStatus: number | null
   retryAt: string | null
+  resolvedAt?: string
   lastInvoiceId?: string
   metroInvoiceShape?: PegolottiMetroInvoiceShape
   connectorReview?: PegolottiConnectorReviewProvenance
@@ -66,6 +83,7 @@ export type PegolottiLogFilters = {
   category?: PegolottiLogCategory
   operation?: PegolottiLogOperation
   periodDays?: (typeof PEGOLOTTI_LOG_PERIOD_DAYS)[number]
+  resolution?: PegolottiLogResolution
   offset?: number
   includeMaintenanceMetrics?: boolean
 }

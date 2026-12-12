@@ -10,7 +10,7 @@ import { readSupplierState } from './supplier-snapshot'
 
 const runRow = z.object({
   id: z.string(),
-  trigger: z.enum(['manual', 'scheduled']),
+  trigger: z.enum(['manual', 'scheduled', 'startup']),
   status: z.enum(['running', 'done', 'partial', 'failed', 'needs_login', 'interrupted']),
   startedAt: z.string(),
   finishedAt: z.string().nullable(),

@@ -1,6 +1,10 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
-import { PEGOLOTTI_LOG_OPERATIONS, PEGOLOTTI_LOG_PERIOD_DAYS } from '../../shared/pegolotti-logs'
+import {
+  PEGOLOTTI_LOG_OPERATIONS,
+  PEGOLOTTI_LOG_PERIOD_DAYS,
+  PEGOLOTTI_LOG_RESOLUTIONS
+} from '../../shared/pegolotti-logs'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
 import { readPegolottiConnectorRepairTask } from '../pegolotti/connector-onboarding'
 import { repairableConnectorIncident } from '../pegolotti/connector-repair-task'
@@ -26,6 +30,7 @@ const logFilters = z.object({
   category: z.enum(['action', 'warning', 'incident']).optional(),
   operation: z.enum(PEGOLOTTI_LOG_OPERATIONS).optional(),
   periodDays: z.literal(PEGOLOTTI_LOG_PERIOD_DAYS).optional(),
+  resolution: z.enum(PEGOLOTTI_LOG_RESOLUTIONS).optional(),
   offset: z.number().int().min(0).max(40_000).optional(),
   includeMaintenanceMetrics: z.boolean().optional()
 })

@@ -176,3 +176,48 @@ it('preserves a native catalogue review proof without attributing it to the user
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('closes an episode once the operation succeeds and shows a repeated problem once across builds', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-log-episodes-'))
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const login = { code: 'login-required', operation: 'connection', supplierId: 'metro' } as const
+    vi.setSystemTime(new Date('2026-12-09T10:00:00.000Z'))
+    new PegolottiLogStore(root, '41.0.0').report(login)
+    vi.setSystemTime(new Date('2026-12-10T10:00:00.000Z'))
+    const journal = new PegolottiLogStore(root, '42.0.0')
+    journal.report(login)
+    journal.report({ code: 'temporary-unavailable', operation: 'catalogue', supplierId: 'metro' })
+
+    expect(journal.list({ resolution: 'open', operation: 'connection' }).items).toEqual([
+      expect.objectContaining({
+        build: '42.0.0',
+        firstAt: '2026-12-09T10:00:00.000Z',
+        occurrences: 2
+      })
+    ])
+
+    vi.setSystemTime(new Date('2026-12-10T11:00:00.000Z'))
+    journal.report({
+      succeeded: ['connection'],
+      supplierId: 'metro',
+      startedAt: '2026-12-10T10:59:00.000Z'
+    })
+    expect(journal.list({ resolution: 'open' }).items.map(({ operation }) => operation)).toEqual([
+      'catalogue'
+    ])
+    expect(journal.list({ resolution: 'resolved' }).items).toEqual([
+      expect.objectContaining({ build: '42.0.0', resolvedAt: '2026-12-10T11:00:00.000Z' }),
+      expect.objectContaining({ build: '41.0.0', resolvedAt: '2026-12-10T11:00:00.000Z' })
+    ])
+
+    vi.setSystemTime(new Date('2026-12-11T09:00:00.000Z'))
+    journal.report(login)
+    const [reopened] = journal.list({ resolution: 'open', operation: 'connection' }).items
+    expect(reopened).toMatchObject({ firstAt: '2026-12-11T09:00:00.000Z', occurrences: 1 })
+    expect(reopened?.resolvedAt).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+    await rm(root, { recursive: true, force: true })
+  }
+})
