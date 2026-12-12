@@ -14,6 +14,8 @@ import type { PegolottiIncidentTaskReference } from './incident-orchestration'
 
 export const connectorNamePrefix = 'Fournisseur demandé '
 export const connectorRevisionPrefix = 'Révision du connecteur '
+export const connectorNextVersionLine =
+  'Version suivante du connecteur actif à la demande du restaurateur'
 export const connectorTaskIdPattern = /^task_[a-f0-9]{12}$/
 
 export function readPegolottiConnectorTask(
@@ -49,7 +51,8 @@ export function readPegolottiConnectorTaskRequest(
           request.protocol === previewConnectorProtocol ||
           request.protocol === checkoutConnectorProtocol,
         ...(request.protocol === checkoutConnectorProtocol && { requiresCheckout: true }),
-        ...(request.repair && { repair: request.repair })
+        ...(request.repair && { repair: request.repair }),
+        ...(request.nextVersion && { nextVersion: true })
       }
     : null
 }
@@ -116,6 +119,7 @@ function readConnectorTask(
     seedOrigin: origin,
     title,
     protocol,
-    repair: undefined
+    repair: undefined,
+    nextVersion: task.spec.split('\n').includes(connectorNextVersionLine)
   }
 }

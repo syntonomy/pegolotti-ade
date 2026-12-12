@@ -36,7 +36,7 @@ export function connectorTaskId(
 }
 
 export type ConnectorRequestRevisions = AwaitableDatabaseMethods<
-  Pick<PegolottiConnectorActivationStore, 'read' | 'revisionForOrigin'>
+  Pick<PegolottiConnectorActivationStore, 'read' | 'revisionForOrigin' | 'activeDelivery'>
 >
 
 function connectorRequestTaskCandidates(
@@ -57,7 +57,8 @@ async function resumableConnectorRequestTaskId(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
   candidates: readonly string[],
   store?: ConnectorRequestRevisions,
-  requestedPortal?: string
+  requestedPortal?: string,
+  nextVersion = false
 ): Promise<string | undefined> {
   const db = runtime.getOrchestrationDb()
   for (const id of candidates) {
@@ -74,8 +75,14 @@ async function resumableConnectorRequestTaskId(
       (bundledReceipt?.status === 'activated' && bundledReceipt.portalProof?.protocol === 'easycmd'
         ? bundledReceipt
         : undefined)
-    // A delivered request is never reopened: asking again prepares the supplier's next version.
-    if (task?.status === 'completed' && receipt?.status === 'activated') {
+    const receiptOwner = dispatchedReceipt ? dispatch?.id : bundledId
+    // Only an explicit next-version request leaves the active delivery's task behind.
+    if (
+      task?.status === 'completed' &&
+      receipt?.status === 'activated' &&
+      (nextVersion ||
+        (await store?.activeDelivery(receipt.supplierId))?.dispatchId !== receiptOwner)
+    ) {
       continue
     }
     if (task && requestedPortal && (task.status === 'ready' || task.status === 'failed')) {
@@ -103,12 +110,19 @@ export async function nextConnectorRequestTask(
   origin: string,
   runId: string,
   portal: string,
-  store?: ConnectorRequestRevisions
+  store?: ConnectorRequestRevisions,
+  nextVersion = false
 ): Promise<{ id: string; revision: number }> {
   const db = runtime.getOrchestrationDb()
   for (let revision = (await store?.revisionForOrigin(origin)) ?? 0; ; revision++) {
     const candidates = connectorRequestTaskCandidates(origin, runId, revision)
-    const previous = await resumableConnectorRequestTaskId(runtime, candidates, store, portal)
+    const previous = await resumableConnectorRequestTaskId(
+      runtime,
+      candidates,
+      store,
+      portal,
+      nextVersion
+    )
     if (previous) {
       return { id: previous, revision }
     }

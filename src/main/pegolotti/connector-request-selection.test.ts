@@ -32,7 +32,8 @@ it('opens a new attempt when the user corrects the entry URL of a failed portal'
   >[0]
   const store: ConnectorRequestRevisions = {
     revisionForOrigin: () => 0,
-    read: () => null
+    read: () => null,
+    activeDelivery: () => null
   }
 
   expect(
@@ -55,7 +56,7 @@ it('opens a new attempt when the user corrects the entry URL of a failed portal'
   ).toEqual({ id: taskId, revision: 0 })
 })
 
-it('opens the next version instead of reopening a delivered integrated reader', async () => {
+it('resumes the active integrated reader but creates a new revision after archival or replacement', async () => {
   const db = {
     getTask: (id: string) => {
       if (id === 'task_e30a42047d91') {
@@ -70,6 +71,7 @@ it('opens the next version instead of reopening a delivered integrated reader', 
     typeof nextConnectorRequestTask
   >[0]
   let archived = false
+  let owner: string | null = 'bundled:task_b2eee59031ff'
   const store: ConnectorRequestRevisions = {
     revisionForOrigin: () => (archived ? 1 : 0),
     read: (id) =>
@@ -86,6 +88,20 @@ it('opens the next version instead of reopening a delivered integrated reader', 
               orderEntry: 'direct'
             }
           }
+        : null,
+    activeDelivery: () =>
+      owner
+        ? {
+            id: 'connector-1111111111111111',
+            dispatchId: owner,
+            commit: 'a'.repeat(64),
+            manifest: {
+              version: 4,
+              protocol: 'easycmd',
+              name: 'Fournisseur',
+              origin: 'https://supplier.example'
+            }
+          }
         : null
   }
   const select = () =>
@@ -97,8 +113,11 @@ it('opens the next version instead of reopening a delivered integrated reader', 
       store
     )
 
-  expect(await select()).toEqual({ id: 'task_81395b118fd5', revision: 2 })
+  expect(await select()).toEqual({ id: 'task_b2eee59031ff', revision: 1 })
   archived = true
+  owner = null
+  expect(await select()).toEqual({ id: 'task_81395b118fd5', revision: 2 })
+  owner = 'ctx_222222222222'
   expect(await select()).toEqual({ id: 'task_81395b118fd5', revision: 2 })
 })
 
@@ -157,7 +176,18 @@ it('creates revision two after a cancelled first task and an activated then arch
       throw new Error('Fixture connector was not activated')
     }
     const runtime = { getOrchestrationDb: () => db }
-    const update = await nextConnectorRequestTask(runtime, origin, run.id, `${origin}/`, store)
+    expect(await nextConnectorRequestTask(runtime, origin, run.id, `${origin}/`, store)).toEqual({
+      id: task.id,
+      revision: 1
+    })
+    const update = await nextConnectorRequestTask(
+      runtime,
+      origin,
+      run.id,
+      `${origin}/`,
+      store,
+      true
+    )
     expect(update.revision).toBe(2)
     expect(update.id).not.toBe(task.id)
     expect(

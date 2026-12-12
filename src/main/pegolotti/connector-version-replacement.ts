@@ -12,9 +12,8 @@ type ActiveDeliveries = AwaitableDatabaseMethods<
 >
 
 /**
- * A creation request made while its portal already had an active connector is that connector's
- * next version: it replaces the active delivery, which keeps its collections running. A request
- * older than the active delivery never overrides it.
+ * An owner-requested next version replaces its portal's active delivery, which keeps its
+ * collections running. A request older than the active delivery never overrides it.
  */
 export async function connectorVersionReplacement(
   db: ActivationDb,
@@ -33,13 +32,14 @@ export async function connectorVersionReplacement(
     : undefined
 }
 
-/** The delivery a validated candidate takes over from: its repair target or the active version. */
+/** The delivery a validated candidate takes over from: its repair target or, for an explicit next version, the active one. */
 export async function connectorCandidateReplacement(
   db: ActivationDb,
   store: ActiveDeliveries,
   request: {
     taskId: string
     repair?: { replacesDispatchId: string; operation: string }
+    nextVersion?: boolean
   },
   result: ConnectorDeliveryManifest | PegolottiConnectorRejection
 ): Promise<{ replacesDispatchId?: string; documentRecovery?: SupplierDocumentOperation }> {
@@ -52,7 +52,7 @@ export async function connectorCandidateReplacement(
     }
   }
   const replaced =
-    typeof result === 'string'
+    typeof result === 'string' || !request.nextVersion
       ? undefined
       : await connectorVersionReplacement(db, store, request.taskId, result)
   return replaced ? { replacesDispatchId: replaced } : {}

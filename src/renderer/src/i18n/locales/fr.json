@@ -24597,7 +24597,7 @@
               }
             },
             "tool": {
-              "39a878bf1d": "À la demande explicite du restaurateur, confie l’intégration d’un nouveau fournisseur à l’Agent Connecteurs. Demande uniquement le nom et l’adresse HTTPS officielle du portail. Renvoie la tâche existante ou créée. Pour un fournisseur dont le connecteur est déjà actif, la demande prépare une nouvelle version qui le remplacera une fois vérifiée : ne l’utiliser que si le restaurateur demande cette mise à jour. ADE ouvre le portail officiel pour la connexion et lance automatiquement l’agent dès que la session est vérifiée."
+              "39a878bf1d": "À la demande explicite du restaurateur, confie l’intégration d’un nouveau fournisseur à l’Agent Connecteurs. Demande uniquement le nom et l’adresse HTTPS officielle du portail. Renvoie la tâche existante ou créée. Pour un fournisseur dont le connecteur est déjà actif, renvoie la tâche de ce connecteur ; ne renseigne nextVersion que si le restaurateur demande explicitement sa mise à jour, ce qui prépare une nouvelle version qui le remplacera une fois vérifiée. ADE ouvre le portail officiel pour la connexion et lance automatiquement l’agent dès que la session est vérifiée."
             }
           },
           "invoice": {

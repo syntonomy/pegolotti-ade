@@ -44,28 +44,70 @@ export function readConnectorWorkflowRecord(
   )
 }
 
-/** The supplier's most recently updated dossier from another request, which a new request continues. */
+function readOriginConnectorWorkflowRecords(
+  root: string,
+  origin: string
+): ConnectorWorkflowRecord[] {
+  return withRegistryTable(connectorRegistryPath(root), connectorWorkflowsTable, [], (db) =>
+    db
+      .prepare(`SELECT taskId, record FROM ${connectorWorkflowsTable} WHERE origin=?`)
+      .all(origin)
+      .flatMap((row) => {
+        const record =
+          typeof row.taskId === 'string'
+            ? parseConnectorWorkflowRecord(row.record, row.taskId, origin)
+            : null
+        return record ? [record] : []
+      })
+  )
+}
+
+/** Cart journals of the origin that no dossier holding a copy of them has verified. */
+function openCartRecoveryIds(records: readonly ConnectorWorkflowRecord[]): Set<string> {
+  const verified = new Set(
+    records.flatMap((record) =>
+      record.cartRecovery?.verifiedAt === undefined ? [] : [record.cartRecovery.id]
+    )
+  )
+  return new Set(
+    records.flatMap((record) =>
+      record.cartRecovery && !verified.has(record.cartRecovery.id) ? [record.cartRecovery.id] : []
+    )
+  )
+}
+
+/** Whether any dossier of the supplier's portal still holds an unverified cart restoration. */
+export function hasOpenConnectorCartRecovery(root: string, origin: string): boolean {
+  return openCartRecoveryIds(readOriginConnectorWorkflowRecords(root, origin)).size > 0
+}
+
+/**
+ * The dossier a new request continues: the latest one holding an unverified cart restoration,
+ * otherwise the supplier's most recently updated dossier.
+ */
 export function readLatestConnectorWorkflowRecord(
   root: string,
   origin: string,
   excludedTaskId: string
 ): ConnectorWorkflowRecord | null {
-  return withRegistryTable(connectorRegistryPath(root), connectorWorkflowsTable, null, (db) => {
-    let latest: ConnectorWorkflowRecord | null = null
-    for (const row of db
-      .prepare(`SELECT taskId, record FROM ${connectorWorkflowsTable} WHERE origin=? AND taskId<>?`)
-      .all(origin, excludedTaskId)) {
-      const record =
-        typeof row.taskId === 'string'
-          ? parseConnectorWorkflowRecord(row.record, row.taskId, origin)
-          : null
-      if (record && (!latest || record.updatedAt > latest.updatedAt)) {
-        latest = record
-      }
+  const records = readOriginConnectorWorkflowRecords(root, origin)
+  const open = openCartRecoveryIds(records)
+  let latest: ConnectorWorkflowRecord | null = null
+  const rank = (record: ConnectorWorkflowRecord) =>
+    record.cartRecovery && open.has(record.cartRecovery.id) ? 1 : 0
+  for (const record of records) {
+    if (
+      record.taskId !== excludedTaskId &&
+      (!latest ||
+        rank(record) > rank(latest) ||
+        (rank(record) === rank(latest) && record.updatedAt > latest.updatedAt))
+    ) {
+      latest = record
     }
-    return latest
-  })
+  }
+  return latest
 }
+
 export function saveConnectorWorkflowRecord(
   root: string,
   record: ConnectorWorkflowRecord,

@@ -32,6 +32,7 @@ export type ConnectorWorkflowStore = {
     origin: string,
     excludedTaskId: string
   ): ConnectorWorkflowRecord | null | Promise<ConnectorWorkflowRecord | null>
+  hasOpenCartRecovery?(origin: string): boolean | Promise<boolean>
   saveWorkflow(
     record: ConnectorWorkflowRecord,
     expectedRevision: number

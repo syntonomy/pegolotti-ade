@@ -161,3 +161,24 @@ it('rejects removal or reduction of an existing promotion guarantee', async () =
     ).toBe('repair-contract-changed')
   }
 })
+
+it('holds an owner-requested next version to the active connector contract', async () => {
+  const nextVersion = { ...request, nextVersion: true }
+  const cartMoved = {
+    ...promotionCandidate,
+    routes: { ...promotionCandidate.routes, cart: '/new-basket' }
+  }
+  parsedPromotionCandidate(cartMoved)
+  expect(
+    await inspectConnectorCandidateManifest(
+      JSON.stringify(cartMoved),
+      nextVersion,
+      activeStore(promotionManifest)
+    )
+  ).toBe('repair-contract-changed')
+  expect(
+    await inspectConnectorCandidateManifest(JSON.stringify(cartMoved), nextVersion, {
+      activeDelivery: async () => null
+    })
+  ).toMatchObject({ routes: { cart: '/new-basket' } })
+})

@@ -100,6 +100,10 @@ export function createConnectorCartProbeJournal(
         product,
         lastConfirmed: native
       })
+      // The lock follows the supplier account: any dossier of this portal can hold it.
+      if (await context.store.hasOpenCartRecovery?.(context.origin)) {
+        throw new Error('cart-restoration-unverified')
+      }
       const saved = await mutateConnectorWorkflow(context, (record) => {
         if (record.cartRecovery && record.cartRecovery.verifiedAt === undefined) {
           throw new Error('cart-restoration-unverified')

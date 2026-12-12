@@ -16,7 +16,7 @@ const descriptor = {
   get description() {
     return translateMain(
       'pegolotti.startup.pegolotti.codex.connector.tool.39a878bf1d',
-      "At the restaurant owner's explicit request, delegate integration of a new supplier to the Connector Agent. Ask only for the name and official HTTPS portal address. Return the existing or created task. For a supplier whose connector is already active, the request prepares a new version that replaces it once verified, so use it only when the owner asks for that update. ADE opens the official portal for sign-in and automatically starts the agent once the session is verified."
+      "At the restaurant owner's explicit request, delegate integration of a new supplier to the Connector Agent. Ask only for the name and official HTTPS portal address. Return the existing or created task. For a supplier whose connector is already active, it returns that connector's task; set nextVersion only when the owner explicitly asks to update it, which prepares a new version that replaces it once verified. ADE opens the official portal for sign-in and automatically starts the agent once the session is verified."
     )
   },
   inputSchema: z.toJSONSchema(connectorRequestInput)
