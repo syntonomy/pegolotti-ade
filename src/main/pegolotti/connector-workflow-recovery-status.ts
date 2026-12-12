@@ -65,7 +65,6 @@ export async function recordConnectorRecoveryWorking(
     connectorRecoveryNeedsUser(code) ||
     connectorRecoveryNeedsUser(record.recovery.code ?? '') ||
     [
-      'ai-configuration-required',
       'portal-user-action-required',
       'portal-authority-unverified',
       'connector-owner-unverified'
