@@ -20,12 +20,9 @@ export function initializeSupplierOrderCatalogueCaseEvidence(db: Database): void
       PRIMARY KEY (supplierId, caseId, evidenceRevision),
       FOREIGN KEY (supplierId, caseId) REFERENCES supplierOrderCatalogueCases(supplierId, caseId) ON DELETE CASCADE
     );
-    UPDATE supplierOrderCatalogueCases SET current = 0 WHERE current = 1 AND EXISTS (
-      SELECT 1 FROM supplierOrderCatalogueCases AS earlier
-      WHERE earlier.supplierId = supplierOrderCatalogueCases.supplierId AND earlier.current = 1
-        AND earlier.rowid < supplierOrderCatalogueCases.rowid
-        AND json_extract(earlier.evidenceJson, '$.purchaseIdentity')
-          = json_extract(supplierOrderCatalogueCases.evidenceJson, '$.purchaseIdentity'));
+    CREATE INDEX IF NOT EXISTS supplierOrderCatalogueCasesByProduct
+      ON supplierOrderCatalogueCases (supplierId, json_extract(evidenceJson, '$.purchaseIdentity'))
+      WHERE current = 1;
   `)
 }
 

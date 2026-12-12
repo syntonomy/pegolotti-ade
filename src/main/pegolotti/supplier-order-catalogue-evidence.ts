@@ -17,6 +17,7 @@ import {
   hasEarlierProductCase,
   readSupplierOrderCatalogueCaseProof
 } from './supplier-order-catalogue-case-proofs'
+import { keepFirstOrderProductCases } from './supplier-order-catalogue-product-waits'
 import {
   orderCataloguePurchaseLineMaterial,
   orderCatalogueReferenceMaterial
@@ -180,12 +181,7 @@ export function persistOrderCases(
   if (!candidates) {
     return null
   }
-  const products = new Set<string>()
-  const cases = candidates.filter(({ caseId, purchaseIdentity }) => {
-    const first = !products.has(purchaseIdentity)
-    products.add(purchaseIdentity)
-    return first && !hasEarlierProductCase(db, supplierId, caseId, purchaseIdentity)
-  })
+  const cases = keepFirstOrderProductCases(db, supplierId, orderId, candidates)
   const active = new Set(cases.map(({ caseId }) => caseId))
   const previousRows = db
     .prepare(`SELECT caseId, evidenceRevision, evidenceJson FROM supplierOrderCatalogueCases

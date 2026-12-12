@@ -40,6 +40,11 @@ it('moves store links to the renumbered reference of the same catalogue product'
       VALUES ('manguier-new','manguier','bullays','23:0','exact','2026-12-09',?,'catalogue')`).run(
       JSON.stringify({ id: '23:0', supplierId: 'bullays', name: 'Manguier', reference: '001' })
     )
+    db.prepare(`INSERT INTO restaurantProductOffers
+      (id,productId,supplierId,supplierProductId,kind,linkedAt,offerWhenLinked,provenance,referenceLinkId)
+      VALUES ('fraisier-pack','fraisier','bullays','90','exact','2026-12-08',?,'catalogue','fraisier-old')`).run(
+      JSON.stringify({ id: '90', supplierId: 'bullays', name: 'Fraisier x6', reference: '009' })
+    )
     scan([
       { id: '22:0', name: 'Fraisier', reference: '001' },
       { id: '23:0', name: 'Manguier', reference: '001' },
@@ -58,9 +63,17 @@ it('moves store links to the renumbered reference of the same catalogue product'
         .all()
     ).toEqual([
       { productId: 'fraisier', supplierProductId: '22:0', provenance: 'purchase', isDefault: 1 },
+      { productId: 'fraisier', supplierProductId: '90', provenance: 'catalogue', isDefault: 0 },
       { productId: 'manguier', supplierProductId: '23:0', provenance: 'catalogue', isDefault: 1 },
       { productId: 'opera', supplierProductId: '24', provenance: 'purchase', isDefault: 1 }
     ])
+    expect(
+      db
+        .prepare(`SELECT reference.supplierProductId FROM restaurantProductOffers AS link
+          JOIN restaurantProductOffers AS reference ON reference.id = link.referenceLinkId
+          WHERE link.id = 'fraisier-pack'`)
+        .get()
+    ).toEqual({ supplierProductId: '22:0' })
   } finally {
     db?.close()
     rmSync(root, { recursive: true, force: true })

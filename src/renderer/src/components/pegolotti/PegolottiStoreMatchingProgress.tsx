@@ -129,6 +129,7 @@ export function PegolottiStoreMatchingProgress({
         )}
         <PegolottiStoreProbableDuplicates
           duplicates={progress?.local?.probableDuplicates ?? []}
+          total={progress?.local?.unresolved ?? 0}
           onOpenArticle={onOpenArticle}
         />
         {importsPending > 0 && (

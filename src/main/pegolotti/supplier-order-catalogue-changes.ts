@@ -1,6 +1,7 @@
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
 import { readOrderCaseEvidenceCandidates } from './supplier-order-catalogue-evidence'
+import { initializeSupplierOrderCatalogueProductWaits } from './supplier-order-catalogue-product-waits'
 
 export type SupplierOrderCatalogueChange = { supplierId: PegolottiLiveSupplierId; orderId: string }
 
@@ -70,6 +71,7 @@ export function initializeSupplierOrderCatalogueChanges(db: Database): void {
         END;`)
     }
   }
+  initializeSupplierOrderCatalogueProductWaits(db)
 }
 
 export function enqueueHistoricalSupplierOrderCatalogueChanges(db: Database): void {

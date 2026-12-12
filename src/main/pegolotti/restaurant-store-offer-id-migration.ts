@@ -5,10 +5,7 @@ import { isSameStoreOfferPackaging } from '../../shared/pegolotti-store-offer-pa
 import type Database from '../sqlite/sync-database'
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { foldCatalogueText } from './supplier-catalogue'
-import {
-  closeDefaultReference,
-  writeDefaultReference
-} from './restaurant-store-reference-history'
+import { closeDefaultReference, writeDefaultReference } from './restaurant-store-reference-history'
 
 const sameText = (first: string | null | undefined, second: string | null | undefined) =>
   foldCatalogueText((first ?? '').trim().replace(/\s+/g, ' ')) ===
@@ -48,6 +45,8 @@ export function migrateRenumberedCatalogueOffers(
   const isDefault = db.prepare(`SELECT 1 FROM restaurantProductDefaultReferences
     WHERE productId = ? AND offerLinkId = ? AND endedAt IS NULL`)
   const end = db.prepare('UPDATE restaurantProductOffers SET endedAt = ? WHERE id = ?')
+  const repoint = db.prepare(`UPDATE restaurantProductOffers SET referenceLinkId = ?
+    WHERE referenceLinkId = ? AND endedAt IS NULL`)
   const insert = db.prepare(`INSERT INTO restaurantProductOffers
     (id, productId, supplierId, supplierProductId, kind, relationship, quantityPerPack,
      linkedAt, offerWhenLinked, usageComment, referenceLinkId, provenance)
@@ -88,6 +87,7 @@ export function migrateRenumberedCatalogueOffers(
         link.provenance
       )
     }
+    repoint.run(successorLinkId, link.id)
     if (wasDefault && (existing?.kind ?? link.kind) === 'exact') {
       writeDefaultReference(db, productId, successorLinkId, at)
     } else if (wasDefault) {

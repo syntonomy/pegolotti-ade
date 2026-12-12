@@ -73,14 +73,17 @@ function pegolottiProductReview(profileId: string) {
     ) {
       return
     }
-    const { localSuppliers, catalogueSuppliers: suppliers } = await readProductReviewSupplierScope(
-      service,
-      (id) => hasPegolottiSupplierReadAccess(bot, id)
+    const {
+      localSuppliers,
+      activeSuppliers,
+      catalogueSuppliers: suppliers
+    } = await readProductReviewSupplierScope(service, (id) =>
+      hasPegolottiSupplierReadAccess(bot, id)
     )
     if (!current() || state.runtime !== runtime || bot.paused) {
       return
     }
-    await repairPegolottiProductConversions(profileId, bot.id, suppliers)
+    await repairPegolottiProductConversions(profileId, bot.id, activeSuppliers)
     const review = service.restaurantStore.productReview
     const host = await requireStructuredHost(runtime)
     const quotaHold = await readPegolottiAgentQuotaHold(host, bot.chatSessionId)
@@ -111,13 +114,13 @@ function pegolottiProductReview(profileId: string) {
       scheduleRetry(Math.min(quotaHold.resetsAt ?? Number.POSITIVE_INFINITY, Date.now() + 60_000))
       return
     }
-    if (!progress?.activeArticleId && suppliers.length) {
+    if (!progress?.activeArticleId && activeSuppliers.length) {
       const caseRun = await runPegolottiProductOrderCase(
         runtime,
         profileId,
         service,
         bot,
-        suppliers,
+        activeSuppliers,
         caseRetryAfter
       )
       caseRetryAfter = caseRun.retryAfter

@@ -22,12 +22,10 @@ export async function readProductReviewSupplierScope(
     review.cataloguedSuppliers()
   ])
   const localSuppliers = [...new Set(historical)].filter((id) => canRead(id)).sort()
+  const activeSuppliers = service.liveSupplierIds().filter((id) => canRead(id))
   // A held supplier's last imported catalogue still serves comparisons for products bought there.
   const catalogueSuppliers = [
-    ...new Set([
-      ...service.liveSupplierIds(),
-      ...catalogued.filter((id) => localSuppliers.includes(id))
-    ])
-  ].filter((id) => canRead(id))
-  return { localSuppliers, catalogueSuppliers }
+    ...new Set([...activeSuppliers, ...catalogued.filter((id) => localSuppliers.includes(id))])
+  ]
+  return { localSuppliers, activeSuppliers, catalogueSuppliers }
 }

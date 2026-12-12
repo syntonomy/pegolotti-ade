@@ -16,6 +16,7 @@ it('compares against the imported catalogue of a held supplier the restaurant bu
   )
   expect(scope).toEqual({
     localSuppliers: ['bullays', 'metro'],
+    activeSuppliers: ['metro'],
     catalogueSuppliers: ['metro', 'bullays']
   })
 })

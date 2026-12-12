@@ -7,9 +7,11 @@ import { readablePegolottiEvidenceText } from './pegolotti-proposal-evidence'
 
 export function PegolottiStoreProbableDuplicates({
   duplicates,
+  total,
   onOpenArticle
 }: {
   duplicates: PegolottiStoreProbableDuplicate[]
+  total: number
   onOpenArticle: (articleId: string, trigger: HTMLButtonElement) => void
 }) {
   const t = useTranslate()
@@ -24,7 +26,7 @@ export function PegolottiStoreProbableDuplicates({
           className="size-4 group-data-[state=open]/duplicates:rotate-90"
         />
         {t('pegolotti.products.probableDuplicates', 'Probable duplicates to decide ({{count}})', {
-          count: duplicates.length
+          count: Math.max(total, duplicates.length)
         })}
       </CollapsibleTrigger>
       <CollapsibleContent>
@@ -51,6 +53,13 @@ export function PegolottiStoreProbableDuplicates({
             </li>
           ))}
         </ul>
+        {duplicates.length < total && (
+          <p className="text-xs text-muted-foreground">
+            {t('pegolotti.products.probableDuplicatesShown', 'Showing the first {{shown}}.', {
+              shown: duplicates.length
+            })}
+          </p>
+        )}
       </CollapsibleContent>
     </Collapsible>
   )

@@ -137,7 +137,6 @@ export function PegolottiRestaurantStore({
   const candidate =
     typeof linking === 'object' && linking && 'candidate' in linking ? linking : null
 
-
   const openProduct = useCallback(
     (target: PegolottiStoreProduct | string, trigger: HTMLButtonElement): void => {
       if (activeProfile) {

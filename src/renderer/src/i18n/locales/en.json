@@ -31934,6 +31934,7 @@
       "matchToReview": "{{count}} items still to review.",
       "matchNotComparedCount": "{{count}} items have no supplier catalogue to compare against.",
       "probableDuplicates": "Probable duplicates to decide ({{count}})",
+      "probableDuplicatesShown": "Showing the first {{shown}}.",
       "matchRetry": "Automatic retry scheduled for {{count}} items.",
       "matchQuotaPaused": "Paused: the AI usage limit is reached. Matching resumes automatically when quota is back.",
       "matchQuotaPausedUntil": "Paused: AI usage limit reached until {{time}}. Matching resumes automatically.",
