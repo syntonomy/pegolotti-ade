@@ -18,18 +18,19 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import {
-  DEFAULT_LOCAL_ORCA_PROFILE_NAME,
+  DEFAULT_LOCAL_ORCA_PROFILE_ID,
   type OrcaProfileSummary
 } from '../../../../../shared/orca-profiles/orca-profiles'
+import { CompactLabel } from './PegolottiCompactLabel'
 
 type Translate = ReturnType<typeof useTranslate>
 
 function profileLabel(profile: OrcaProfileSummary | undefined, t: Translate): string {
-  if (!profile || profile.name === DEFAULT_LOCAL_ORCA_PROFILE_NAME) {
+  if (!profile || profile.id === DEFAULT_LOCAL_ORCA_PROFILE_ID) {
     return t('pegolotti.profiles.mainProfile', 'Main profile')
   }
   return profile.name
@@ -47,6 +48,8 @@ export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.J
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  // A profile created before a failed switch is reopened on retry, never created twice.
+  const [createdId, setCreatedId] = useState<string | null>(null)
 
   const active = profiles.find((profile) => profile.id === activeId)
   const activeLabel = profileLabel(active, t)
@@ -71,8 +74,11 @@ export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.J
       return
     }
     setBusy(true)
-    const profile = await createProfile(trimmed)
-    const result = profile ? await switchProfile(profile.id) : null
+    const profileId = createdId ?? (await createProfile(trimmed))?.id
+    if (profileId) {
+      setCreatedId(profileId)
+    }
+    const result = profileId ? await switchProfile(profileId) : null
     if (result?.status !== 'relaunching') {
       setBusy(false)
     }
@@ -97,16 +103,9 @@ export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.J
   return (
     <li>
       <DropdownMenu modal={false}>
-        {compact ? (
-          <Tooltip>
-            <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-            <TooltipContent side="right" sideOffset={6}>
-              {menuLabel}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          trigger
-        )}
+        <CompactLabel compact={compact} label={menuLabel}>
+          {trigger}
+        </CompactLabel>
         <DropdownMenuContent side="right" align="end" sideOffset={8} className="min-w-56">
           <DropdownMenuLabel>{t('pegolotti.profiles.title', 'Profiles')}</DropdownMenuLabel>
           {profiles.map((profile) => {
@@ -130,6 +129,7 @@ export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.J
           <DropdownMenuItem
             onSelect={() => {
               setName('')
+              setCreatedId(null)
               setCreating(true)
             }}
           >
@@ -166,9 +166,7 @@ export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.J
               {t('pegolotti.profiles.cancel', 'Cancel')}
             </Button>
             <Button disabled={busy} onClick={() => void confirmSwitch()}>
-              {busy
-                ? t('pegolotti.profiles.restarting', 'Restarting…')
-                : t('pegolotti.profiles.switch', 'Switch profile')}
+              {t('pegolotti.profiles.switch', 'Switch profile')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -189,18 +187,24 @@ export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.J
               <DialogDescription>
                 {t(
                   'pegolotti.profiles.createDescription',
-                  'A new profile starts empty: you set up its AI account and suppliers when it opens. Pegolotti restarts on it.'
+                  'A new profile starts with no suppliers, orders or store data. Pegolotti restarts on it and guides its setup.'
                 )}
               </DialogDescription>
             </DialogHeader>
-            <Input
-              autoFocus
-              maxLength={80}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              aria-label={t('pegolotti.profiles.nameLabel', 'Profile name')}
-              placeholder={t('pegolotti.profiles.namePlaceholder', 'e.g. Second restaurant')}
-            />
+            <div className="space-y-1">
+              <Label htmlFor="pegolotti-profile-name">
+                {t('pegolotti.profiles.nameLabel', 'Profile name')}
+              </Label>
+              <Input
+                id="pegolotti-profile-name"
+                autoFocus
+                maxLength={80}
+                value={name}
+                disabled={createdId !== null}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={t('pegolotti.profiles.namePlaceholder', 'e.g. Second restaurant')}
+              />
+            </div>
             <DialogFooter>
               <Button
                 type="button"
@@ -211,9 +215,7 @@ export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.J
                 {t('pegolotti.profiles.cancel', 'Cancel')}
               </Button>
               <Button type="submit" disabled={busy || !name.trim()}>
-                {busy
-                  ? t('pegolotti.profiles.restarting', 'Restarting…')
-                  : t('pegolotti.profiles.createSubmit', 'Create and open')}
+                {t('pegolotti.profiles.createSubmit', 'Create and open')}
               </Button>
             </DialogFooter>
           </form>
