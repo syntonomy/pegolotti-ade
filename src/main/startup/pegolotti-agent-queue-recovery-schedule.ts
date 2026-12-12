@@ -1,5 +1,8 @@
 import { readPegolottiAiSharingStatus } from '../pegolotti/ai-sharing-authorization'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  onStructuredAgentSessionHostChanged
+} from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import {
@@ -8,6 +11,7 @@ import {
 } from './pegolotti-agent-queue-recovery'
 
 const PERIODIC_MS = 5 * 60_000
+const PERIODIC_MAX_MS = 30 * 60_000
 const ACCOUNTS_THROTTLE_MS = 30_000
 
 let active: { wake: (trigger: PegolottiQueueRecoveryTrigger) => void; stop: () => void } | null =
@@ -85,8 +89,29 @@ export function startPegolottiAgentQueueRecovery(
   let running: Promise<void> | null = null
   let pending: PegolottiQueueRecoveryTrigger | null = null
   let accountsAt = 0
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let retryMs = PERIODIC_MS
+  // Re-checks only while a failed queue is held, backing off; a new push signal resets the cadence.
+  const arm = (held: boolean, trigger: PegolottiQueueRecoveryTrigger): void => {
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+    if (!held || stopped || !live()) {
+      retryMs = PERIODIC_MS
+      return
+    }
+    const delay = trigger === 'periodic' ? retryMs : PERIODIC_MS
+    retryMs = Math.min(delay * 2, PERIODIC_MAX_MS)
+    timer = setTimeout(() => {
+      timer = null
+      wake('periodic')
+    }, delay)
+    timer.unref?.()
+  }
   const wake = (trigger: PegolottiQueueRecoveryTrigger): void => {
-    if (!live()) {
+    if (stopped || !live()) {
       return
     }
     if (running) {
@@ -94,7 +119,13 @@ export function startPegolottiAgentQueueRecovery(
       return
     }
     running = recover(trigger)
-      .catch((error: unknown) => console.warn('[pegolotti] Reprise des files impossible.', error))
+      .then(
+        (held) => arm(held, trigger),
+        (error: unknown) => {
+          console.warn('[pegolotti] Reprise des files impossible.', error)
+          arm(true, trigger)
+        }
+      )
       .finally(() => {
         running = null
         const next = pending
@@ -104,8 +135,24 @@ export function startPegolottiAgentQueueRecovery(
         }
       })
   }
-  const timer = setInterval(() => wake('periodic'), PERIODIC_MS)
-  timer.unref?.()
+  let unsubscribeFailures = (): void => {}
+  const watchFailures = (): void => {
+    unsubscribeFailures()
+    unsubscribeFailures =
+      getStructuredAgentSessionHost()?.subscribeTurnCompletions({
+        id: 'pegolotti-agent-queue-recovery',
+        emit: (event) => {
+          if (event.type === 'completion' && event.completion.outcome === 'failure') {
+            wake('turn-failed')
+          }
+        }
+      }) ?? ((): void => {})
+  }
+  watchFailures()
+  const unsubscribeHost = onStructuredAgentSessionHostChanged(() => {
+    watchFailures()
+    wake('startup')
+  })
   let unsubscribeAccounts = (): void => {}
   try {
     unsubscribeAccounts = runtime.onAccountsChanged(() => {
@@ -116,12 +163,17 @@ export function startPegolottiAgentQueueRecovery(
       }
     })
   } catch {
-    // Account services are absent on this runtime; the periodic pass still runs.
+    // Account services are absent on this runtime; failed turns and held retries still wake it.
   }
   active = {
     wake,
     stop: () => {
-      clearInterval(timer)
+      stopped = true
+      if (timer) {
+        clearTimeout(timer)
+      }
+      unsubscribeHost()
+      unsubscribeFailures()
       unsubscribeAccounts()
     }
   }

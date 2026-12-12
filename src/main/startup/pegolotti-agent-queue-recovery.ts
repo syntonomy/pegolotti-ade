@@ -7,7 +7,12 @@ import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recove
 import type { DerivedQueuePause } from '../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 
-export type PegolottiQueueRecoveryTrigger = 'startup' | 'sharing' | 'accounts' | 'periodic'
+export type PegolottiQueueRecoveryTrigger =
+  | 'startup'
+  | 'sharing'
+  | 'accounts'
+  | 'turn-failed'
+  | 'periodic'
 
 type RecoveryJournal = {
   queuedMessages: { pauses(): Promise<readonly DerivedQueuePause[]> }
@@ -77,10 +82,10 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     host: PegolottiQueueRecoveryHost,
     sessionId: string,
     trigger: PegolottiQueueRecoveryTrigger
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence
     if (fence === undefined) {
-      return
+      return false
     }
     const { journal } = await host.conversation(sessionId)
     const failed = (await journal.queuedMessages.pauses()).find(
@@ -88,11 +93,11 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     )
     const key = JSON.stringify([trigger, sessionId, failed?.since?.sequence ?? 0])
     if (!failed || attempted.has(key)) {
-      return
+      return false
     }
     const cause = await liftedCause(host, sessionId, journal)
     if (!cause) {
-      return
+      return true
     }
     attempted.add(key)
     const result = await host.queuedMessagesResume(
@@ -116,19 +121,23 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
       trigger,
       resumed: result.ok && result.value?.resumed === true
     })
+    return false
   }
 
-  return async (trigger: PegolottiQueueRecoveryTrigger): Promise<void> => {
+  /** Resolves true while a failed queue still waits for its quota or sharing to come back. */
+  return async (trigger: PegolottiQueueRecoveryTrigger): Promise<boolean> => {
     const host = ports.host()
     if (!host) {
-      return
+      return false
     }
+    let held = false
     for (const sessionId of await ports.sessionIds()) {
       try {
-        await recover(host, sessionId, trigger)
+        held = (await recover(host, sessionId, trigger)) || held
       } catch (error) {
         ports.log('[pegolotti] Reprise de file impossible.', { sessionId, trigger, error })
       }
     }
+    return held
   }
 }

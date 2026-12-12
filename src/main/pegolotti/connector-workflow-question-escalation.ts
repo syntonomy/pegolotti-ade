@@ -32,6 +32,7 @@ function readPendingConnectorQuestion(
   db: OrchestrationDb,
   dispatchId: string
 ): PendingConnectorQuestion | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the row type's columns.
   const row = db.db
     .prepare(
       `SELECT m.id, m.to_handle, m.delivery_contract, m.body, m.created_at

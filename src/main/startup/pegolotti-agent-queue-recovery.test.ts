@@ -58,7 +58,7 @@ function setup(sessionUsedPercent: number) {
 describe('createPegolottiAgentQueueRecovery', () => {
   it('resumes a queue held by a usage-limit failure once the account has room again', async () => {
     const { recover, queuedMessagesResume } = setup(12)
-    await recover('accounts')
+    expect(await recover('accounts')).toBe(false)
     await recover('accounts')
     expect(queuedMessagesResume).toHaveBeenCalledTimes(1)
     expect(queuedMessagesResume).toHaveBeenCalledWith(
@@ -69,7 +69,7 @@ describe('createPegolottiAgentQueueRecovery', () => {
 
   it('keeps the queue held while the only account is still spent until a later reset', async () => {
     const { recover, queuedMessagesResume } = setup(100)
-    await recover('periodic')
+    expect(await recover('periodic')).toBe(true)
     expect(queuedMessagesResume).not.toHaveBeenCalled()
   })
 })

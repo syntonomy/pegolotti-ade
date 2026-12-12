@@ -23,10 +23,11 @@ function supplierBrowser() {
     on: () => {},
     off: () => {}
   } as unknown as Session
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only the window's webContents id and the identity's request decision.
   const login = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only the window's webContents id.
     window: { webContents: { id: 7 } } as BrowserWindow,
     onReturn: () => {},
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy calls only the identity's request decision.
     identity: { decideRequest: () => undefined } as unknown as SupplierLoginIdentity
   }
   configureSupplierPortalBrowser(
