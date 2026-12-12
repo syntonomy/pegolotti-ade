@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { PegolottiSetupProfileSwitch } from './shell/PegolottiProfileMenu'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   pegolottiAiSharingLaunchSettingsFingerprint,
@@ -96,11 +103,14 @@ function PegolottiAccessSetupProfile() {
                 )
               : t('pegolotti.setup.checking', 'Checking account and access…')}
           </p>
-          {failed && (
-            <Button onClick={() => setRevision((value) => value + 1)}>
-              {t('pegolotti.setup.retry', 'Try again')}
-            </Button>
-          )}
+          <DialogFooter>
+            <PegolottiSetupProfileSwitch />
+            {failed && (
+              <Button onClick={() => setRevision((value) => value + 1)}>
+                {t('pegolotti.setup.retry', 'Try again')}
+              </Button>
+            )}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     )

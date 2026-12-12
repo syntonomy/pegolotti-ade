@@ -27091,7 +27091,8 @@
       "createDescription": "Un nouveau profil démarre sans fournisseurs, commandes ni magasin. Pegolotti redémarre dessus et vous guide pour le configurer.",
       "nameLabel": "Nom du profil",
       "namePlaceholder": "ex. Deuxième restaurant",
-      "createSubmit": "Créer et ouvrir"
+      "createSubmit": "Créer et ouvrir",
+      "openOther": "Ouvrir un autre profil"
     }
   },
   "skills": {

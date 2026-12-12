@@ -15,6 +15,7 @@ import { pegolottiAssistantPermissionMode } from '../../../../shared/bots/pegolo
 import { isMacAppStoreBuild } from '../../../../shared/mac-app-store'
 import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
 import { PegolottiSystemAccess } from './PegolottiSystemAccess'
+import { PegolottiSetupProfileSwitch } from './shell/PegolottiProfileMenu'
 import { usePegolottiAssistantStatus } from './use-pegolotti-assistant-status'
 
 export function PegolottiAccessSetup({
@@ -103,6 +104,7 @@ export function PegolottiAccessSetup({
           </p>
         )}
         <DialogFooter>
+          <PegolottiSetupProfileSwitch />
           <Button
             type="button"
             disabled={

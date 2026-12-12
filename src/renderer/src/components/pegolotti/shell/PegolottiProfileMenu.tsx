@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
   type OrcaProfileSummary
@@ -37,7 +38,12 @@ function profileLabel(profile: OrcaProfileSummary | undefined, t: Translate): st
 }
 
 /** Lists the install's profiles and switches between them; a switch relaunches Pegolotti. */
-export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.JSX.Element {
+export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.JSX.Element | null {
+  // The browser client cannot create or relaunch into another profile.
+  return isWebClientLocation() ? null : <ProfileMenu compact={compact} />
+}
+
+function ProfileMenu({ compact }: { compact: boolean }): React.JSX.Element {
   const t = useTranslate()
   const profiles = useAppStore((state) => state.orcaProfiles)
   const activeId = useAppStore((state) => state.activeOrcaProfileId)
@@ -222,5 +228,35 @@ export function PegolottiProfileMenu({ compact }: { compact: boolean }): React.J
         </DialogContent>
       </Dialog>
     </li>
+  )
+}
+
+/** Leaves a profile that is still being set up; nothing runs on it yet, so it switches directly. */
+export function PegolottiSetupProfileSwitch(): React.JSX.Element | null {
+  const t = useTranslate()
+  const profiles = useAppStore((state) => state.orcaProfiles)
+  const activeId = useAppStore((state) => state.activeOrcaProfileId)
+  const switching = useAppStore((state) => state.orcaProfileSwitching)
+  const switchProfile = useAppStore((state) => state.switchOrcaProfile)
+  const others = profiles.filter((profile) => profile.id !== activeId)
+  if (others.length === 0 || isWebClientLocation()) {
+    return null
+  }
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" disabled={switching}>
+          <UserRound aria-hidden="true" />
+          {t('pegolotti.profiles.openOther', 'Open another profile')}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="min-w-56">
+        {others.map((profile) => (
+          <DropdownMenuItem key={profile.id} onSelect={() => void switchProfile(profile.id)}>
+            <span className="truncate">{profileLabel(profile, t)}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

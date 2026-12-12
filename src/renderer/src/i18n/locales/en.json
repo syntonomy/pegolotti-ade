@@ -32259,7 +32259,8 @@
       "createDescription": "A new profile starts with no suppliers, orders or store data. Pegolotti restarts on it and guides its setup.",
       "nameLabel": "Profile name",
       "namePlaceholder": "e.g. Second restaurant",
-      "createSubmit": "Create and open"
+      "createSubmit": "Create and open",
+      "openOther": "Open another profile"
     }
   },
   "skills": {

@@ -39,7 +39,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useAppStore } from '@/store'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   allowsPegolottiCommercialRoute,
   type PegolottiCommercialAccess
@@ -308,7 +307,7 @@ export function PegolottiNavigation({
             </DropdownMenu>
           </li>
         )}
-        {!isWebClientLocation() && <PegolottiProfileMenu compact={compact} />}
+        <PegolottiProfileMenu compact={compact} />
         <li>
           <CompactLabel compact={compact} label={t('pegolotti.desktop.935a52e205a9', 'Settings')}>
             <Button
