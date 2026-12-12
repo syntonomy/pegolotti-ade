@@ -178,7 +178,8 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
             <Button
               type="button"
               variant="link"
-              className="self-start px-0"
+              size="inlineText"
+              className="self-start"
               onClick={() => requestPegolottiNavigation({ destination: 'logs' })}
             >
               {t('pegolotti.overview.allLogs', 'View the whole journal')}
