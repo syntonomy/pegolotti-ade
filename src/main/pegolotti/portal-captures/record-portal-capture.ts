@@ -4,7 +4,7 @@
  *   --page saved.html --url https://shop/historique-commandes --reader prestashop-order-history \
  *   --supplier MyDolceDessert --id mydolcedessert-order-history --mask "Restaurant name" --mask "Owner"
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
@@ -18,7 +18,7 @@ import { isPortalCaptureReader, readPortalCapture } from './portal-capture-reade
 
 const platforms = ['prestashop', 'easycmd', 'odoo'] as const
 
-function recordPortalCapture(): void {
+async function recordPortalCapture(): Promise<void> {
   const { values } = parseArgs({
     options: {
       page: { type: 'string' },
@@ -37,7 +37,7 @@ function recordPortalCapture(): void {
   if (!isPortalCaptureReader(reader)) {
     throw new Error('--reader must name one of the portal capture readers.')
   }
-  const html = anonymizePortalCapture(readFileSync(page, 'utf8'), values.mask ?? [])
+  const html = anonymizePortalCapture(await readFile(page, 'utf8'), values.mask ?? [])
   const leaks = portalCaptureLeaks(html)
   if (leaks.length) {
     throw new Error(`The anonymized page still exposes: ${leaks.join(', ')}.`)
@@ -57,12 +57,15 @@ function recordPortalCapture(): void {
   if (recordLeaks.length) {
     throw new Error(`The url or the reading still exposes: ${recordLeaks.join(', ')}.`)
   }
-  mkdirSync(portalCaptureDirectory, { recursive: true })
-  writeFileSync(join(portalCaptureDirectory, capture.html), html)
-  writeFileSync(join(portalCaptureDirectory, `${id}.json`), description)
+  await mkdir(portalCaptureDirectory, { recursive: true })
+  await writeFile(join(portalCaptureDirectory, capture.html), html)
+  await writeFile(join(portalCaptureDirectory, `${id}.json`), description)
   process.stdout.write(
     `Recorded ${id}. Review ${capture.html} for names, addresses and customer numbers, and check the expected reading before committing.\n`
   )
 }
 
-recordPortalCapture()
+recordPortalCapture().catch((error: unknown) => {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+  process.exitCode = 1
+})

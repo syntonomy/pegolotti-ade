@@ -1,10 +1,21 @@
-import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-
 const OWNER_CONVERSATION_IDLE_MS = 30 * 60_000
+
+type ProductReviewChatHost = {
+  currentWork(sessionId: string): Promise<{ activeTurn(): unknown } | null | undefined>
+  history(request: { sessionId: string; direction: 'tail' }): Promise<{
+    page: {
+      queuedMessages?: readonly { state: string }[] | null
+      items: readonly {
+        observedAt: number
+        body: { kind: string; role?: string; from?: unknown; origin?: unknown }
+      }[]
+    }
+  }>
+}
 
 /** The review retires the Products Agent's chat only once it is idle and the owner has stopped talking in it. */
 export async function productReviewMayRetireChat(
-  host: Pick<StructuredAgentSessionHost, 'currentWork' | 'history'>,
+  host: ProductReviewChatHost,
   sessionId: string,
   now = Date.now()
 ): Promise<boolean> {

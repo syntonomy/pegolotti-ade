@@ -96,10 +96,15 @@ export function restoreAttestedPackQuantities(
     for (const candidate of candidates) {
       const details = readProduct(db, String(candidate.productId))
       const link = details?.offers.find(({ id }) => id === candidate.id)
-      if (!details || !link?.offer || !isSameStoreOfferPackaging(link.offer, link.offerWhenLinked)) {
+      if (
+        !details ||
+        !link?.offer ||
+        !isSameStoreOfferPackaging(link.offer, link.offerWhenLinked)
+      ) {
         continue
       }
-      const stored = typeof candidate.quantityPerPack === 'number' ? candidate.quantityPerPack : null
+      const stored =
+        typeof candidate.quantityPerPack === 'number' ? candidate.quantityPerPack : null
       const quantity =
         stored === null
           ? attestedStorePackQuantity(

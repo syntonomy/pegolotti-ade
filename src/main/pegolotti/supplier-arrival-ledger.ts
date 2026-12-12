@@ -20,7 +20,10 @@ export class SupplierArrivalLedger {
       parsed = JSON.parse(await readFile(this.path, 'utf-8'))
     } catch (error) {
       // A torn ledger only risks handing an arrival once more; it must not block later ones.
-      if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (
+        error instanceof SyntaxError ||
+        (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      ) {
         return {}
       }
       throw error

@@ -58,6 +58,15 @@ function quantityRule(
   }
 }
 
+function hasRuleList(program: unknown): program is { rules: unknown[] } {
+  return (
+    typeof program === 'object' &&
+    program !== null &&
+    'rules' in program &&
+    Array.isArray(program.rules)
+  )
+}
+
 /** Adds the catalogue quantity rules of this supplier's offers, each citing its own offer conditions. */
 export function withDispatchOfferQuantityRules(
   program: unknown,
@@ -65,12 +74,7 @@ export function withDispatchOfferQuantityRules(
   supplierId: string,
   rules: ReadonlyMap<string, DispatchOfferQuantityRule>
 ): unknown {
-  if (
-    !rules.size ||
-    typeof program !== 'object' ||
-    program === null ||
-    !Array.isArray((program as { rules?: unknown }).rules)
-  ) {
+  if (!rules.size || !hasRuleList(program)) {
     return program
   }
   // Same order as the V7 source index, which numbers offer conditions per sorted offer id.
@@ -109,6 +113,5 @@ export function withDispatchOfferQuantityRules(
         : [])
     ]
   })
-  const current = program as { rules: unknown[] }
-  return added.length ? { ...current, rules: [...current.rules, ...added] } : program
+  return added.length ? { ...program, rules: [...program.rules, ...added] } : program
 }

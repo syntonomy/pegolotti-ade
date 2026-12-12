@@ -1,20 +1,21 @@
 import { expect, it } from 'vitest'
 import { productReviewMayRetireChat } from './pegolotti-product-review-chat-renewal'
 
-const host = (items: { from?: object; observedAt: number }[]) =>
-  ({
-    currentWork: async () => null,
-    history: async () => ({
-      ok: true,
-      page: {
-        items: items.map(({ from, observedAt }) => ({
-          observedAt,
-          body: { kind: 'message', role: 'user', blocks: [], ...(from && { from }) }
-        })),
-        queuedMessages: []
-      }
-    })
-  }) as unknown as Parameters<typeof productReviewMayRetireChat>[0]
+const host = (
+  items: { from?: object; observedAt: number }[]
+): Parameters<typeof productReviewMayRetireChat>[0] => ({
+  currentWork: async () => null,
+  history: async () => ({
+    ok: true,
+    page: {
+      items: items.map(({ from, observedAt }) => ({
+        observedAt,
+        body: { kind: 'message', role: 'user', blocks: [], ...(from && { from }) }
+      })),
+      queuedMessages: []
+    }
+  })
+})
 
 it('keeps the Products Agent chat while the owner talked in it recently', async () => {
   const now = 10 * 60 * 60_000

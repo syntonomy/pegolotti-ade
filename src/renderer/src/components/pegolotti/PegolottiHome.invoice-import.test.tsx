@@ -52,6 +52,7 @@ it('imports a PDF under the configured supplier and opens it without a known inv
     return { cancelled: false, imported: 1, duplicates: 0, rejected: 0 }
   })
   const readInvoicePdf = vi.fn(async () => 'JVBERi0xLjQ=')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PegolottiHome only calls these preload methods in this flow.
   const api = {
     supplierRecords,
     importInvoices,
@@ -96,6 +97,7 @@ it('opens the exact supplier PDF in review from a profiled incident link', async
     }))
     const readInvoicePdf = vi.fn(async () => 'JVBERi0xLjQ=')
     const reconstructedOrderId = vi.fn(async () => 'order-metro-2')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PegolottiHome only calls these preload methods in this flow.
     const api = {
       supplierRecords: async (): Promise<PegolottiSupplierRecords> => ({
         view: 'invoices',

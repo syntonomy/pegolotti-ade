@@ -74,7 +74,7 @@ describe('portal capture anonymization', () => {
   })
 })
 
-const captures = readPortalCaptures()
+const captures = await readPortalCaptures()
 
 describe.skipIf(captures.length === 0)('recorded supplier pages', () => {
   it.each(captures)('$id stays anonymized and reads as recorded', (capture) => {

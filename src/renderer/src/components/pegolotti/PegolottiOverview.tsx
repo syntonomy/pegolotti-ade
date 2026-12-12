@@ -3,7 +3,7 @@ import { LayoutDashboard } from 'lucide-react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { openBotHome } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -211,8 +211,10 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
         </OverviewSection>
         {profileId && (
           <OverviewSection title={t('pegolotti.backupAccount.title', 'Backup AI account')}>
-            <Card className="px-4 py-3">
-              <PegolottiBackupAiAccount profileId={profileId} titled={false} />
+            <Card size="sm">
+              <CardContent>
+                <PegolottiBackupAiAccount profileId={profileId} titled={false} />
+              </CardContent>
             </Card>
           </OverviewSection>
         )}

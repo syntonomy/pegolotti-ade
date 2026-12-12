@@ -8,6 +8,9 @@ import type { PegolottiStoreReplacementRules as Rules } from '../../../../shared
 
 type Choice = Omit<Rules, 'updatedAt'>
 
+const brandChoices = ['same-brand', 'any-brand'] as const satisfies readonly Choice['brand'][]
+const sizeChoices = ['same-size', 'close-size'] as const satisfies readonly Choice['size'][]
+
 function isActiveProfile(profileId: string): boolean {
   const state = useAppStore.getState()
   return state.activeOrcaProfileId === profileId && !state.orcaProfileSwitching
@@ -16,18 +19,19 @@ function isActiveProfile(profileId: string): boolean {
 function RuleChoice<T extends string>({
   label,
   value,
+  choices,
   options,
   disabled,
   onChange
 }: {
   label: string
   value: T
+  choices: readonly T[]
   options: Record<T, string>
   disabled: boolean
   onChange: (value: T) => void
 }) {
   const labelId = useId()
-  const entries = Object.entries(options) as [T, string][]
   return (
     <div className="space-y-1.5">
       <p id={labelId} className="text-sm font-medium">
@@ -37,17 +41,17 @@ function RuleChoice<T extends string>({
         aria-labelledby={labelId}
         value={value}
         onValueChange={(next) => {
-          const chosen = entries.find(([key]) => key === next)
+          const chosen = choices.find((key) => key === next)
           if (chosen) {
-            onChange(chosen[0])
+            onChange(chosen)
           }
         }}
         disabled={disabled}
-        className="grid gap-2 sm:grid-cols-2"
+        layout="cards"
       >
-        {entries.map(([key, text]) => (
+        {choices.map((key) => (
           <RadioGroupItem key={key} value={key} variant="card">
-            <span className="text-sm">{text}</span>
+            <span className="text-sm">{options[key]}</span>
           </RadioGroupItem>
         ))}
       </RadioGroup>
@@ -132,6 +136,7 @@ export function PegolottiStoreReplacementRules({ profileId }: { profileId: strin
       <RuleChoice
         label={t('pegolotti.replacementRules.brand', 'Brand')}
         value={choice.brand}
+        choices={brandChoices}
         options={brands}
         disabled={saving}
         onChange={(brand) => setChoice((current) => ({ ...current, brand }))}
@@ -139,6 +144,7 @@ export function PegolottiStoreReplacementRules({ profileId }: { profileId: strin
       <RuleChoice
         label={t('pegolotti.replacementRules.size', 'Size')}
         value={choice.size}
+        choices={sizeChoices}
         options={sizes}
         disabled={saving}
         onChange={(size) => setChoice((current) => ({ ...current, size }))}

@@ -27,7 +27,7 @@ export function usePegolottiInvoiceSourceNote(
         'pegolotti.invoiceChannel.linksWithoutPdf',
         'The supplier’s site shows invoice links, but none of them returned a PDF.'
       )
-    default:
+    case undefined:
       return supplier.invoiceImportReason
   }
 }

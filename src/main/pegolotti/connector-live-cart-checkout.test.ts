@@ -5,7 +5,6 @@ import type { SupplierPortalSessionOptions } from './supplier-portal-session-opt
 import { connectorCheckoutQualificationFailure } from './connector-checkout-qualification-gate'
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
 import { qualifyConnectorLiveCheckout } from './connector-live-checkout-qualification'
-import type { SupplierAdapter } from './supplier-adapter'
 
 type CheckoutState = {
   quantity: number
@@ -334,7 +333,7 @@ it('refuses an unverified review when a portal blocker, not a minimum, holds the
   }
   const qualify = qualifyConnectorLiveCheckout(
     cart,
-    {} as SupplierAdapter,
+    {},
     'account',
     async () => {},
     () => {},

@@ -55,12 +55,19 @@ export function storeOfferProvenance(value: unknown): PegolottiStoreOfferProvena
   return value === 'purchase' || value === 'catalogue' ? value : 'manual'
 }
 
-export type PegolottiStoreProductMergeOrigin =
-  | 'review'
-  | 'consolidation'
-  | 'purchase-alias'
-  | 'purchase-identity'
-  | 'commercial-identity'
+const storeProductMergeOrigins = [
+  'review',
+  'consolidation',
+  'purchase-alias',
+  'purchase-identity',
+  'commercial-identity'
+] as const
+
+export type PegolottiStoreProductMergeOrigin = (typeof storeProductMergeOrigins)[number]
+
+export function storeProductMergeOrigin(value: unknown): PegolottiStoreProductMergeOrigin {
+  return storeProductMergeOrigins.find((origin) => origin === value) ?? 'review'
+}
 
 export type PegolottiStoreProductMerge = {
   id: string

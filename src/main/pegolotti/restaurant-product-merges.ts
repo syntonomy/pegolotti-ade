@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type {
-  PegolottiStoreProductMerge,
-  PegolottiStoreProductMergeOrigin
+import {
+  storeProductMergeOrigin,
+  type PegolottiStoreProductMerge,
+  type PegolottiStoreProductMergeOrigin
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
 
@@ -140,7 +141,7 @@ export function readRestaurantProductMerges(
       sourceId: String(row.sourceId),
       sourceName: String(row.sourceName),
       mergedAt: String(row.mergedAt),
-      origin: String(row.origin) as PegolottiStoreProductMergeOrigin,
+      origin: storeProductMergeOrigin(row.origin),
       reason: typeof row.reason === 'string' ? row.reason : null
     }))
 }

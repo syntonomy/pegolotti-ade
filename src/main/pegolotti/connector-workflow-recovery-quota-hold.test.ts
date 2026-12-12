@@ -4,7 +4,13 @@ import { newConnectorWorkflow } from './connector-workflow-plan'
 import { holdConnectorRecoveryForQuota } from './connector-workflow-recovery-status'
 
 const owner = { dispatchId: 'ctx_111111111111', sessionId: 'worker', fence: 3 }
-const context = { owner } as ConnectorWorkflowContext
+const context: ConnectorWorkflowContext = {
+  store: { readWorkflow: () => null, saveWorkflow: () => null },
+  taskId: 'task_111111111111',
+  origin: 'https://grossiste.example.com',
+  owner,
+  current: () => true
+}
 const now = 1_800_000_000_000
 
 function held(nextAt: number) {

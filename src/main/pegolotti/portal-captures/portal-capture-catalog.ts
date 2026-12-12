@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
 import { isPortalCaptureReader, type PortalCaptureReader } from './portal-capture-readers'
@@ -22,21 +22,28 @@ export type PortalCapture = z.infer<typeof portalCaptureSchema> & {
 }
 
 /** Every committed capture: `<id>.json` describes `<id>.html` and what its reader returned. */
-export function readPortalCaptures(directory = portalCaptureDirectory): PortalCapture[] {
-  if (!existsSync(directory)) {
-    return []
-  }
-  return readdirSync(directory)
-    .filter((name) => name.endsWith('.json'))
-    .sort()
-    .map((name) => {
-      const description = readFileSync(join(directory, name), 'utf8')
-      const capture = portalCaptureSchema.parse(JSON.parse(description))
-      return {
-        ...capture,
-        id: name.slice(0, -'.json'.length),
-        description,
-        page: readFileSync(join(directory, capture.html), 'utf8')
-      }
-    })
+export async function readPortalCaptures(
+  directory = portalCaptureDirectory
+): Promise<PortalCapture[]> {
+  const names = await readdir(directory).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return []
+    }
+    throw error
+  })
+  return Promise.all(
+    names
+      .filter((name) => name.endsWith('.json'))
+      .sort()
+      .map(async (name) => {
+        const description = await readFile(join(directory, name), 'utf8')
+        const capture = portalCaptureSchema.parse(JSON.parse(description))
+        return {
+          ...capture,
+          id: name.slice(0, -'.json'.length),
+          description,
+          page: await readFile(join(directory, capture.html), 'utf8')
+        }
+      })
+  )
 }

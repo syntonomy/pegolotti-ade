@@ -21,7 +21,7 @@ export function failedConnectorCheckoutProof(
 
 export async function qualifyConnectorLiveCheckout(
   cart: PegolottiSupplierCart,
-  adapter: SupplierAdapter,
+  adapter: Pick<SupplierAdapter, 'openCheckout'>,
   account: string,
   verify: () => Promise<void>,
   assertCurrent: () => void,

@@ -208,13 +208,18 @@ it('imports observed order lines through the authenticated detail link', async (
   })
 })
 
-it.each([
+it.each<{
+  name: string
+  pages: Record<string, string>
+  references: string[]
+  coverage: { pages: number; complete: boolean }
+}>([
   {
     name: 'a menu link back to the first page is not a pager',
     pages: {
       '/Home/CommandesEnAttente': `${navbar}${emptyPendingPage}`,
       '/Home/CommandesValide': `${navbar}${validatedPage([101, 102], '')}`
-    } as Record<string, string>,
+    },
     references: ['CM000101', 'CM000102'],
     coverage: { pages: 2, complete: false }
   },
@@ -223,7 +228,7 @@ it.each([
     pages: {
       '/Home/CommandesEnAttente': emptyPendingPage,
       '/Home/CommandesValide': validatedPage([101, 102], '<a href="?Page_no=2">2</a>')
-    } as Record<string, string>,
+    },
     references: ['CM000101', 'CM000102'],
     coverage: { pages: 2, complete: false }
   }

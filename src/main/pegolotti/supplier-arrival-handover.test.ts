@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { makeTestBot } from '../bots/bot.test-fixture'
 import {
   PEGOLOTTI_ORDERS_TEMPLATE,
   PEGOLOTTI_INVOICES_TEMPLATE
@@ -99,14 +100,7 @@ describe('handOverSupplierArrival', () => {
 describe('readySupplierArrivalAgents', () => {
   const supplierId = 'connector-0123456789abcdef'
   const bot = (id: string, fields: Partial<Bot>): Bot =>
-    ({
-      id,
-      createdAt: 1,
-      agent: 'codex',
-      permissionMode: 'ask',
-      pegolottiConnectorReadAccess: { [supplierId]: true },
-      ...fields
-    }) as unknown as Bot
+    makeTestBot({ id, pegolottiConnectorReadAccess: { [supplierId]: true }, ...fields })
   const main = bot('main', { pegolottiManagedRole: 'main-assistant' })
   const orders = bot('orders', {
     templateId: PEGOLOTTI_ORDERS_TEMPLATE,
@@ -118,12 +112,13 @@ describe('readySupplierArrivalAgents', () => {
       principal: main,
       recipient: orders
     })
-    for (const bots of [
+    const unready: Bot[][] = [
       [main, { ...orders, paused: true }],
       [{ ...main, paused: true }, orders],
       [main, { ...orders, firstRun: true }],
       [{ ...main, firstRun: true }, orders]
-    ] as Bot[][]) {
+    ]
+    for (const bots of unready) {
       expect(readySupplierArrivalAgents(bots, 'orders', supplierId)).toBe(null)
     }
     const invoices = bot('invoices', {

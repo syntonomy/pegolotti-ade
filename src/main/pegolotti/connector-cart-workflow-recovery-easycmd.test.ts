@@ -46,7 +46,7 @@ it('discards the empty Easy CMD pending order left by an interrupted probe and l
       totalCents: 0,
       lines: []
     }
-    const portal = { draft: '77', discarded: [] as (string | null)[][] }
+    const portal: { draft: string; discarded: (string | null)[][] } = { draft: '77', discarded: [] }
     native.adapter = {
       id: 'connector-0123456789abcdef',
       name: 'Khadispal',
