@@ -26,10 +26,7 @@ import {
   startPegolottiConnectorActivation,
   stopPegolottiConnectorActivation
 } from './pegolotti-connector-activation'
-import {
-  requestPegolottiProductReview,
-  stopPegolottiProductReview
-} from './pegolotti-product-review'
+import { stopPegolottiProductReview } from './pegolotti-product-review'
 import { requirePegolottiActiveProfile } from './pegolotti-main-window'
 import {
   startPegolottiInvoiceInbox,
@@ -37,7 +34,10 @@ import {
 } from './pegolotti-invoice-inbox-watch'
 import { bindPegolottiMobileSuppliers } from '../runtime/rpc/methods/pegolotti-mobile'
 import { readPegolottiWebActivity } from './pegolotti-web-activity'
-import { publishPegolottiSupplierChange } from './pegolotti-supplier-change'
+import {
+  publishPegolottiSupplierChange,
+  resumePegolottiSupplierFollowUps
+} from './pegolotti-supplier-change'
 import { publishPegolottiWebActivityChange } from './pegolotti-web-activity-change'
 import { bindPegolottiMetroInvoiceBackfill } from '../runtime/rpc/methods/pegolotti-metro-invoice-backfill'
 import { provisionConnectedSupplier } from './pegolotti-connector-lifecycle-ipc'
@@ -284,7 +284,7 @@ export async function startPegolottiMonitoring(): Promise<void> {
     if (service !== (await preparePegolottiProfileService())) {
       return
     }
-    requestPegolottiProductReview()
+    resumePegolottiSupplierFollowUps(service.liveSupplierIds())
     for (const id of service.liveSupplierIds()) {
       void service.restoreSupplierConnection(id).catch((error: unknown) => {
         console.warn('[pegolotti] Connexion fournisseur indisponible au démarrage.', error)
