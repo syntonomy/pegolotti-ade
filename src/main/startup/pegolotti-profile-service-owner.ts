@@ -39,10 +39,8 @@ import { bindPegolottiMetroInvoiceBackfill } from '../runtime/rpc/methods/pegolo
 import { provisionConnectedSupplier } from './pegolotti-connector-lifecycle-ipc'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { hasActiveConnectorPortalForProfile } from '../pegolotti/connector-portal-registry'
-import {
-  publishPegolottiSupplierReconnectNotice,
-  readPegolottiStoredSupplierCredential
-} from './pegolotti-supplier-automatic-sign-in'
+import { pegolottiLiveConnectorHooks } from './pegolotti-supplier-automatic-sign-in'
+import { followPegolottiSupplierReconnection } from './pegolotti-supplier-run-resumption'
 import {
   disposePegolottiBrowserExtension,
   getActiveSupplierBrowserBridge
@@ -108,17 +106,17 @@ async function createProfileService(profileId: string, generation: number): Prom
         }
         await lease.service.forgetCancelledPortalOrder(supplierId, account, order)
       },
-      readPegolottiStoredSupplierCredential(profileId, profile)
+      pegolottiLiveConnectorHooks(profileId, profile, logs.report)
     )
     closeSessions = connectors.close
+    const followReconnection = followPegolottiSupplierReconnection(
+      profileId,
+      () => candidate?.supplierReconnection,
+      connectors.portalOrigin
+    )
     const publishSupplierChange = (id: PegolottiSupplierId) => {
       publishPegolottiSupplierChange(profileId, id)
-      publishPegolottiSupplierReconnectNotice(
-        profileId,
-        id,
-        candidate?.supplierReconnection,
-        connectors.portalOrigin
-      )
+      followReconnection(id)
     }
     const service = new PegolottiService(
       directory,

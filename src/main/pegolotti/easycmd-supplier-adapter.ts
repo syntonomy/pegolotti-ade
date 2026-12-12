@@ -23,7 +23,12 @@ export type EasyCmdSupplierTransport = Pick<
   Partial<
     Pick<
       SupplierPortalSession,
-      'confirmLoginDestination' | 'postCart' | 'postJson' | 'signInAutomatically' | 'persistSession'
+      | 'confirmLoginDestination'
+      | 'postCart'
+      | 'postJson'
+      | 'signInAutomatically'
+      | 'persistSession'
+      | 'usesNativeSession'
     >
   >
 

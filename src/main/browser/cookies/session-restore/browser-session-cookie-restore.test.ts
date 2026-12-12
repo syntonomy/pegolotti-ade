@@ -249,3 +249,25 @@ it('writes a supplier sign-in right away when the session is persisted', async (
     'automatic-sign-in'
   ])
 })
+
+it('reports a supplier snapshot it cannot decrypt as unreadable', async () => {
+  const { restoreSupplierPortalSessionCookies } = await import('./browser-session-cookie-restore')
+  const { supplierSnapshotPath, writeSessionCookieSnapshot } =
+    await import('./browser-session-cookie-snapshot-file')
+  const directory = join(root, 'profile-one')
+  await writeSessionCookieSnapshot(supplierSnapshotPath('profile-one', PARTITION_ONE, directory), [
+    savedCookie('sealed-elsewhere')
+  ])
+  setSecretStore({
+    isEncryptionAvailable: () => true,
+    encryptString: (plain) => Buffer.from(plain),
+    decryptString: () => {
+      throw new Error('Keychain refused')
+    },
+    describeProtectionGap: () => null
+  })
+
+  await expect(
+    restoreSupplierPortalSessionCookies('profile-one', PARTITION_ONE, directory)
+  ).resolves.toBe('unreadable')
+})

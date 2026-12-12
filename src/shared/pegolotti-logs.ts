@@ -29,7 +29,8 @@ export const PEGOLOTTI_LOG_CATEGORIES = {
   'operation-failed': 'warning',
   'incompatible-response': 'incident',
   'pagination-inconsistent': 'warning',
-  'startup-failed': 'incident'
+  'startup-failed': 'incident',
+  'session-restore-failed': 'warning'
 } as const satisfies Record<string, PegolottiLogCategory>
 
 export type PegolottiLogCode = keyof typeof PEGOLOTTI_LOG_CATEGORIES

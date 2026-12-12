@@ -151,11 +151,15 @@ export async function openPegolottiSupplierConnectors(
   profileId: string,
   directory: string,
   onOrderDraftDiscarded?: OrderDraftDiscarded,
-  storedCredential?: (
-    id: PegolottiLiveSupplierId,
-    origin: string
-  ) => Promise<SupplierStoredCredential | null>
+  live?: {
+    storedCredential?: (
+      id: PegolottiLiveSupplierId,
+      origin: string
+    ) => Promise<SupplierStoredCredential | null>
+    onCookieRestoreFailure?: (id: PegolottiLiveSupplierId) => void
+  }
 ) {
+  const { storedCredential, onCookieRestoreFailure } = live ?? {}
   const manifestEntries = await readActivatedPegolottiConnectors(directory)
   const historical = await new PegolottiConnectorActivationStore(directory).archived()
   const sessions = new Set<{ close: () => void }>()
@@ -188,6 +192,7 @@ export async function openPegolottiSupplierConnectors(
     try {
       const created = createSupplierConnector(profileId, manifest, {
         storedCredential: storedCredential && (() => storedCredential(id, manifest.origin)),
+        onCookieRestoreFailure: onCookieRestoreFailure && (() => onCookieRestoreFailure(id)),
         onOrderDraftDiscarded: onOrderDraftDiscarded
           ? (supplierId, account, order) => {
               const assertCurrent = () => {

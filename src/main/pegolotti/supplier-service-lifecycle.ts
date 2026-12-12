@@ -49,6 +49,7 @@ export class SupplierServiceLifecycle {
         if (this.stopped || revision !== this.revision) {
           return
         }
+        runtime.keepAlive.start()
         analysis.start(
           suppliers.filter(({ connectorArchived }) => !connectorArchived).map(({ id }) => id)
         )
@@ -65,6 +66,7 @@ export class SupplierServiceLifecycle {
     this.revision++
     this.starting = undefined
     const { runtime, analysis } = this.options
+    runtime.keepAlive.stop()
     runtime.connections.stop()
     runtime.collections.stop()
     analysis.stop()

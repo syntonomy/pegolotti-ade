@@ -32262,7 +32262,9 @@
       "withdrawFailed": "Pegolotti could not turn off automatic reconnection.",
       "remember": "Remember your credentials",
       "reconnectNoticeTitle": "Supplier sign-in required",
-      "reconnectNoticeBody": "The {{supplier}} session expired and Pegolotti could not sign in again by itself. Open Suppliers, then “Reconnect”."
+      "reconnectNoticeBody": "The {{supplier}} session expired and Pegolotti could not sign in again by itself. Open Suppliers, then “Reconnect”.",
+      "sessionRestoreFailedLabel": "Saved supplier session not restored",
+      "sessionRestoreFailedNextAction": "The saved supplier session could not be restored on this computer. Check the connection; sign in again if Pegolotti asks you to."
     }
   },
   "skills": {

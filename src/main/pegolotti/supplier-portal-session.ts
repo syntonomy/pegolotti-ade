@@ -82,7 +82,8 @@ export class SupplierPortalSession {
       policy,
       this.portal,
       this.extension,
-      [this.lifetime.signal, options?.readDeadline]
+      this.lifetime.signal,
+      options
     )
     if (!options?.passive || !supplierPortalBrowserConfigured(this.portal)) {
       this.restoreBrowserPolicy()
@@ -190,12 +191,11 @@ export class SupplierPortalSession {
     })
 
   readonly persistSession = () => this.access.persistNativeSession()
+  readonly usesNativeSession = () => !this.extension.provider
 
   confirmLoginDestination(assertCurrent?: () => void): Promise<void> {
     return this.loginDestination.confirm(assertCurrent)
   }
-
-  readonly loginDestinationStatus = () => this.loginDestination.status()
 
   observeRenderedPage(
     request: SupplierPortalRenderedRequest,
@@ -259,9 +259,7 @@ export class SupplierPortalSession {
     return this.request(this.policy.readUrl(path), undefined, accept)
   }
 
-  readJson(path: string): Promise<Response> {
-    return this.read(path, 'application/json')
-  }
+  readonly readJson = (path: string): Promise<Response> => this.read(path, 'application/json')
 
   readRenderedDocument(path: string): Promise<string> {
     this.options?.onReadRequest?.(path, 'rendered')

@@ -160,5 +160,6 @@ export type DeclarativeSupplierTransport = Pick<
       | 'readRenderedDocument'
       | 'signInAutomatically'
       | 'persistSession'
+      | 'usesNativeSession'
     >
   > & { onProgramFailure?: ConnectorProgramFailureObserver }

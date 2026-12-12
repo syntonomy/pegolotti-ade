@@ -1,5 +1,6 @@
 import type { SupplierCheckoutTarget } from './supplier-checkout-browser'
 import type { SupplierStoredCredential } from './supplier-credential-vault'
+import type { SessionCookieRestoreOutcome } from '../browser/cookies/session-restore/browser-session-cookie-restore'
 
 export type SupplierPortalSessionOptions = {
   passive?: true
@@ -11,4 +12,6 @@ export type SupplierPortalSessionOptions = {
   ) => Promise<'checkout' | 'cart'>
   // Live connectors only: read at sign-in time so a forgotten credential or withdrawn consent applies at once.
   storedCredential?: () => Promise<SupplierStoredCredential | null>
+  // Live connectors only: a saved session that could not be put back is worth a log entry.
+  onCookieRestoreFailure?: (outcome: SessionCookieRestoreOutcome) => void
 }

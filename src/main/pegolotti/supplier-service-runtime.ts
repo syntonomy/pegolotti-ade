@@ -15,6 +15,8 @@ import { SupplierMonitor } from './supplier-monitor'
 import { SupplierOnboarding } from './supplier-onboarding'
 import { supplierCatalogueRetryAt } from './supplier-catalogue-retry'
 import { isPegolottiLiveSupplierId } from '../../shared/pegolotti'
+import { SupplierSessionEpisodes } from './supplier-session-episodes'
+import { SupplierSessionKeepAlive } from './supplier-session-keep-alive'
 
 export type SupplierDeadline = Pick<PegolottiSupplier, 'monitoring' | 'nextRunAt'>
 
@@ -39,9 +41,11 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     snapshot,
     invoiceWorkflow,
     onSupplierChange,
-    onSupplierConnected,
-    report
+    onSupplierConnected
   } = options
+  // Shared by connections, collections and promotions, so a login loss is logged once per episode.
+  const episodes = options.report && new SupplierSessionEpisodes(options.report)
+  const report = episodes?.report
   const nativeSchedules = new Map<PegolottiSupplierId, () => SupplierDeadline>()
   const migratedSchedules = new Set<PegolottiSupplierId>()
   let collections: SupplierCollectionLifecycle
@@ -52,13 +56,30 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     }
     return registeredSupplier(id)
   }
+  const portalBusy = (id: PegolottiSupplierId): boolean =>
+    isStopped() ||
+    connections.isPending(id) ||
+    Boolean(collections.active(id)) ||
+    commerce.isBusy(id)
   const connections = new SupplierConnections(
     storage,
     nextSupplierRun,
-    onSupplierChange,
+    (id) => {
+      if (connections.status(id) === 'connected') {
+        episodes?.close(id)
+        keepAlive.wake()
+      }
+      onSupplierChange?.(id)
+    },
     report,
     onSupplierConnected
   )
+  const keepAlive = new SupplierSessionKeepAlive({
+    suppliers: () => suppliers,
+    status: connections.status,
+    verify: (adapter) => connections.verify(adapter, true),
+    busy: portalBusy
+  })
   const monitor = new SupplierMonitor(
     () => storage.recoverInterrupted(collections.activeIds()),
     async () => {
@@ -158,11 +179,7 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
   adapters = supplierAdapterLifecycle({
     adapters: () => suppliers,
     persist: (adapter) => storage.setSupplierIdentity(adapter),
-    busy: (id) =>
-      isStopped() ||
-      connections.isPending(id) ||
-      Boolean(collections.active(id)) ||
-      commerce.isBusy(id),
+    busy: portalBusy,
     analyzing: (id) => invoiceWorkflow.analysis.isBusy(id),
     afterReplacement: async (id, archived, replacement) => {
       connections.resetAdapter(id)
@@ -183,6 +200,7 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
   })
   return {
     connections,
+    keepAlive,
     monitor,
     commerce,
     collections,

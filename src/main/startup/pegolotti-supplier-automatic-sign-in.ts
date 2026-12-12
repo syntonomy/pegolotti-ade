@@ -6,6 +6,7 @@ import {
 import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
 import type { SupplierStoredCredential } from '../pegolotti/supplier-credential-vault'
 import type { SupplierReconnection } from '../pegolotti/supplier-connection'
+import type { PegolottiLogReporter } from '../pegolotti/pegolotti-logs'
 import { mainProcessState as state } from './main-process-state'
 import { publishPegolottiBlocking } from './pegolotti-blocking-notices'
 import {
@@ -31,6 +32,19 @@ export function readPegolottiStoredSupplierCredential(
       return null
     }
     return supplierCredentialVaultForProfile(profileId).readForSignIn(supplierId, origin)
+  }
+}
+
+/** What live connectors get from the profile: stored credentials and a log for lost sessions. */
+export function pegolottiLiveConnectorHooks(
+  profileId: string,
+  profile: NonNullable<typeof state.activeOrcaProfile>,
+  report: PegolottiLogReporter
+) {
+  return {
+    storedCredential: readPegolottiStoredSupplierCredential(profileId, profile),
+    onCookieRestoreFailure: (supplierId: PegolottiLiveSupplierId) =>
+      report({ code: 'session-restore-failed', operation: 'connection', supplierId })
   }
 }
 

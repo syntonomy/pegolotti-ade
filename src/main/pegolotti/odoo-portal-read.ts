@@ -12,7 +12,11 @@ export type OdooTransport = Pick<SupplierPortalSession, 'openLogin' | 'read'> &
   Partial<
     Pick<
       SupplierPortalSession,
-      'confirmLoginDestination' | 'readRenderedDocument' | 'signInAutomatically' | 'persistSession'
+      | 'confirmLoginDestination'
+      | 'readRenderedDocument'
+      | 'signInAutomatically'
+      | 'persistSession'
+      | 'usesNativeSession'
     >
   > &
   Partial<

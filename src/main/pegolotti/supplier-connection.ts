@@ -19,7 +19,7 @@ type Connection = {
 
 export type SupplierReconnection = Pick<
   SupplierConnections,
-  'reconnectNotice' | 'allowAutomaticSignIn'
+  'reconnectNotice' | 'allowAutomaticSignIn' | 'status'
 >
 
 export class SupplierConnections {
@@ -58,6 +58,8 @@ export class SupplierConnections {
     this.signIn.notice(id, this.states.get(id)?.connectionStatus)
 
   readonly allowAutomaticSignIn = (id: PegolottiSupplierId) => this.signIn.allowAnotherAttempt(id)
+
+  readonly status = (id: PegolottiSupplierId) => this.states.get(id)?.connectionStatus
 
   invalidate(id: PegolottiSupplierId): void {
     this.resetAdapter(id)

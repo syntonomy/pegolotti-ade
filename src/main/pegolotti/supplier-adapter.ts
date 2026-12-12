@@ -137,6 +137,8 @@ export type SupplierAdapter = SupplierIdentity & {
   connect?: (onReturn: () => void) => Promise<void>
   signInAutomatically?: () => Promise<SupplierAutomaticLoginOutcome>
   persistSession?: () => Promise<void>
+  /** False while a browser extension carries the session: nothing of Pegolotti's to keep warm. */
+  usesNativeSession?: () => boolean
   verifyAccount?: () => Promise<string>
   openCataloguePreview?: (
     accountKey: string,
@@ -191,12 +193,16 @@ export type SupplierAdapter = SupplierIdentity & {
   }
 }
 
-type SupplierPortalSignIn = Pick<SupplierAdapter, 'signInAutomatically' | 'persistSession'>
+type SupplierPortalSignIn = Pick<
+  SupplierAdapter,
+  'signInAutomatically' | 'persistSession' | 'usesNativeSession'
+>
 
 export function supplierPortalSignIn(transport: SupplierPortalSignIn): SupplierPortalSignIn {
   return {
     signInAutomatically: transport.signInAutomatically?.bind(transport),
-    persistSession: transport.persistSession?.bind(transport)
+    persistSession: transport.persistSession?.bind(transport),
+    usesNativeSession: transport.usesNativeSession?.bind(transport)
   }
 }
 
