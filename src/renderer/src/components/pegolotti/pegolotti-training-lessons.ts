@@ -9,9 +9,9 @@ export function getPegolottiTrainingLessons(t: Translate) {
       icon: Store,
       title: t('pegolotti.desktop.37733fe853de', 'Connect a supplier'),
       steps: [
-        'Choisis un fournisseur ou demande un connecteur pour un nouveau portail.',
-        'Identifie-toi dans la fenêtre du fournisseur quand la connexion est disponible.',
-        'Vérifie ensuite les données accessibles et l’état du premier relevé.'
+        'Choisissez un fournisseur ou demandez un connecteur pour un nouveau portail.',
+        'Identifiez-vous dans la fenêtre du fournisseur quand la connexion est disponible.',
+        'Vérifiez ensuite les données accessibles et l’état du premier relevé.'
       ],
       action: 'Ouvrir les fournisseurs'
     },
@@ -21,9 +21,9 @@ export function getPegolottiTrainingLessons(t: Translate) {
       icon: ReceiptText,
       title: t('pegolotti.desktop.0e4fd003be71', 'Track and verify invoices'),
       steps: [
-        'Filtre les factures par fournisseur. Si un téléchargement est en cours, suis les documents récupérés et le total connu.',
-        'Ouvre une facture pour lire le PDF. Le bilan d’analyse indique les lectures partielles et les commandes reconstituées.',
-        'Utilise l’import PDF si le fournisseur propose l’ajout manuel.'
+        'Filtrez les factures par fournisseur. Si un téléchargement est en cours, suivez les documents récupérés et le total connu.',
+        'Ouvrez une facture pour lire le PDF. Le bilan d’analyse indique les lectures partielles et les commandes reconstituées.',
+        'Utilisez l’import PDF si le fournisseur propose l’ajout manuel.'
       ],
       action: 'Ouvrir les factures'
     },
@@ -33,9 +33,9 @@ export function getPegolottiTrainingLessons(t: Translate) {
       icon: Boxes,
       title: t('pegolotti.desktop.f0197f3b236d', 'Link a reference to My Store'),
       steps: [
-        'Ouvre un article issu de tes achats ou ajoute un nouvel article.',
-        'Consulte ses références ou cherche-en une dans le catalogue d’un autre fournisseur.',
-        'Vérifie le produit et le colisage. Confirme un produit identique, un autre conditionnement ou une alternative.'
+        'Ouvrez un article issu de vos achats ou ajoutez un nouvel article.',
+        'Consultez ses références ou cherchez-en une dans le catalogue d’un autre fournisseur.',
+        'Vérifiez le produit et le colisage. Confirmez un produit identique, un autre conditionnement ou une alternative.'
       ],
       action: 'Ouvrir Mon magasin'
     },
@@ -45,9 +45,9 @@ export function getPegolottiTrainingLessons(t: Translate) {
       icon: ShoppingBasket,
       title: t('pegolotti.desktop.ecc0a1174a44', 'Prepare an order from My Store'),
       steps: [
-        'Dans Mon magasin, saisis les quantités dont tu as besoin.',
-        'Calcule les paniers. Vérifie les formats et traite les prix, disponibilités ou conditions à confirmer.',
-        'Relis la répartition avant d’autoriser le remplissage des paniers fournisseur.'
+        'Dans Mon magasin, saisissez les quantités dont vous avez besoin.',
+        'Calculez les paniers. Vérifiez les formats et traitez les prix, disponibilités ou conditions à confirmer.',
+        'Relisez la répartition avant d’autoriser le remplissage des paniers fournisseur.'
       ],
       action: 'Préparer depuis Mon magasin'
     },
@@ -57,9 +57,9 @@ export function getPegolottiTrainingLessons(t: Translate) {
       icon: FileCheck2,
       title: t('pegolotti.desktop.6f2b72e3e7aa', 'Declare my purchase terms'),
       steps: [
-        'Dans la fiche du fournisseur, saisis tes conditions ou importe ton contrat.',
-        'Demande à l’Agent Conditions de préparer le minimum, le franco et les règles de remise.',
-        'Relis la proposition et confirme les règles à appliquer aux prochains calculs.'
+        'Dans la fiche du fournisseur, saisissez vos conditions ou importez votre contrat.',
+        'Demandez à l’Agent Conditions de préparer le minimum, le franco et les règles de remise.',
+        'Relisez la proposition et confirmez les règles à appliquer aux prochains calculs.'
       ],
       action: 'Ouvrir les fournisseurs'
     },
