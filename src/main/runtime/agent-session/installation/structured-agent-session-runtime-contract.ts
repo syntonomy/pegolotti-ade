@@ -90,6 +90,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   prepareSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** See `StructuredAgentLaunchSources.reportLinkedSkills`. */
   reportSessionLinkedSkills?: (sessionId: string, linkedSkills: string | null) => void
+  /** See `StructuredAgentLaunchSources.isPegolottiAppAgent`. */
+  isPegolottiAppAgentSession?: (
+    record: AgentSessionRecord,
+    launchDirectory: string
+  ) => Promise<boolean>
   /** See `StructuredAgentSessionHostDeps.quietTurnEnd`. */
   quietTurnEnd?: StructuredAgentSessionHostDeps['quietTurnEnd']
   /** See `StructuredAgentSessionHostDeps.isBotHome`. */

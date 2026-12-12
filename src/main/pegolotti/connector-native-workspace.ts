@@ -8,6 +8,28 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimePathsEqual } from '../runtime/workspaces/catalog/runtime-worktree-path-identity'
 
+const OWNER_FILE = '.pegolotti-owner.json'
+const OWNER_KIND = 'pegolotti-native-connectors'
+
+/** The coordinator and its native workers both run in this profile-owned folder. */
+export async function isPegolottiConnectorAuthoringFolder(path: string): Promise<boolean> {
+  const owner = await readFile(join(path, OWNER_FILE), 'utf8').catch(() => null)
+  if (owner === null) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(owner)
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'kind' in parsed &&
+      parsed.kind === OWNER_KIND
+    )
+  } catch {
+    return false
+  }
+}
+
 export async function preparePegolottiConnectorNativeWorkspace(
   runtime: Pick<
     OrcaRuntimeService,
@@ -20,7 +42,7 @@ export async function preparePegolottiConnectorNativeWorkspace(
   assertCurrent()
   const path = join(profileDirectory, 'connector-authoring')
   const owner = JSON.stringify({
-    kind: 'pegolotti-native-connectors',
+    kind: OWNER_KIND,
     profile: createHash('sha256').update(profileId).digest('hex')
   })
   await mkdir(path, { mode: 0o700 }).catch((error: unknown) => {
@@ -31,9 +53,9 @@ export async function preparePegolottiConnectorNativeWorkspace(
   if (!(await lstat(path)).isDirectory() || !runtimePathsEqual(await realpath(path), path)) {
     throw new Error('Le dossier de préparation des connecteurs est indisponible.')
   }
-  const marker = join(path, '.pegolotti-owner.json')
+  const marker = join(path, OWNER_FILE)
   const contents = await readdir(path)
-  if (!contents.includes('.pegolotti-owner.json') && contents.length > 0) {
+  if (!contents.includes(OWNER_FILE) && contents.length > 0) {
     throw new Error('Le dossier de préparation contient des fichiers d’une autre provenance.')
   }
   assertCurrent()

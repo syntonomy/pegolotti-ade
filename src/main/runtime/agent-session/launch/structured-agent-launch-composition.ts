@@ -60,6 +60,8 @@ export type StructuredAgentLaunchSources = {
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** The agent loaded fewer linked skills than its instructions said; this section replaces it. */
   reportLinkedSkills?: (sessionId: string, linkedSkills: string | null) => void
+  /** Whether the session is one of the app's own Pegolotti agents; absent: none is. */
+  isPegolottiAppAgent?: (record: AgentSessionRecord, launchDirectory: string) => Promise<boolean>
 }
 
 /** Resolve each input lazily once in agent-defined order; refusals before directory reads leave floating records unpinned. */
@@ -249,12 +251,14 @@ export function composeStructuredLaunch<L>(
   return async ({ identity, spawnToken, permissionMode }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode)
-    admittedRecord(definition, sources.store, identity.sessionId)
+    const record = admittedRecord(definition, sources.store, identity.sessionId)
+    const pegolottiAppAgent = (await sources.isPegolottiAppAgent?.(record, cwd)) === true
     const child = sealStructuredSessionChild({
       sessionId: identity.sessionId,
       spawnToken,
       env,
       inheritedEnvToDelete,
+      pegolottiAppAgent,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
     return {
@@ -312,6 +316,9 @@ export function structuredAgentLaunchSources(
       : {}),
     ...(deps.reportSessionLinkedSkills
       ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
+      : {}),
+    ...(deps.isPegolottiAppAgentSession
+      ? { isPegolottiAppAgent: deps.isPegolottiAppAgentSession }
       : {}),
     // Wired by the real hosts only, so a test runtime never loads the bundled skill.
     ...(deps.nativeChatVisuals
