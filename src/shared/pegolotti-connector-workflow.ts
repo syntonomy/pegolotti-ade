@@ -76,7 +76,16 @@ export const connectorWorkflowRecoverySchema = z.strictObject({
     .optional(),
   nextAt: z.number().finite().nonnegative(),
   state: z.enum(['scheduled', 'running', 'waiting-user', 'blocked']),
-  code: code.optional()
+  code: code.optional(),
+  waitingSince: z.number().finite().nonnegative().optional(),
+  remindedAt: z.number().finite().nonnegative().optional(),
+  question: z
+    .strictObject({
+      id: z.string().min(1).max(128),
+      text: z.string().max(280),
+      askedAt: z.number().finite().nonnegative()
+    })
+    .optional()
 })
 export const connectorWorkflowRecordSchema = z
   .strictObject({
@@ -177,7 +186,28 @@ export type ConnectorWorkflowSummary = Pick<
   hasDraft: boolean
   nativeCartRecoveryPending?: true
   nativeCartRecoveryNeedsUser?: true
-  recovery?: Omit<NonNullable<ConnectorWorkflowRecord['recovery']>, 'signature' | 'signatures'>
+  recovery?: Omit<
+    NonNullable<ConnectorWorkflowRecord['recovery']>,
+    'signature' | 'signatures' | 'waitingSince' | 'remindedAt' | 'question'
+  >
+  pendingQuestion?: { text: string; askedAt: number }
+}
+
+export function connectorRecoverySummary(
+  recovery: NonNullable<ConnectorWorkflowRecord['recovery']>
+): Pick<ConnectorWorkflowSummary, 'recovery' | 'pendingQuestion'> {
+  const { attempts, limit, nextAt, state, code, question } = recovery
+  return {
+    recovery: {
+      attempts,
+      nextAt,
+      state,
+      ...(limit !== undefined && { limit }),
+      ...(code && { code })
+    },
+    ...(state === 'waiting-user' &&
+      question?.text && { pendingQuestion: { text: question.text, askedAt: question.askedAt } })
+  }
 }
 
 export function connectorWorkflowWaitsForCoordinator(

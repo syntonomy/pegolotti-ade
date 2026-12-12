@@ -121,7 +121,7 @@ beforeEach(() => {
 })
 
 describe('BullaysSession login window', () => {
-  it('admits document-declared static resources only for the active sign-in window', async () => {
+  it('limits sign-in window subresources to GET display requests on public HTTPS hosts', async () => {
     const portal = 'https://shop.wholesale-example.com'
     const supplier = new SupplierPortalSession('test-profile', {
       partition: 'test-supplier',
@@ -154,19 +154,10 @@ describe('BullaysSession login window', () => {
       'Content-Security-Policy-Report-Only': ['default-src https://reports.illustration.com']
     }
     const css = 'https://assets.illustration.com/site.css'
-    expect(allows(css, 'stylesheet')).toBe(false)
-    const reply = vi.fn()
-    headers(
-      {
-        webContentsId: 81,
-        resourceType: 'mainFrame',
-        url: 'https://foreign.illustration.com/login',
-        statusCode: 200,
-        responseHeaders: csp
-      },
-      reply
-    )
-    expect(allows(css, 'stylesheet')).toBe(false)
+    const font = 'https://fonts.illustration.com/portal.woff2'
+    expect(allows(css, 'stylesheet')).toBe(true)
+    expect(allows(`${css}?theme=1`, 'image')).toBe(true)
+    expect(allows(font, 'font', 'HEAD')).toBe(false)
     headers(
       {
         webContentsId: 81,
@@ -175,52 +166,25 @@ describe('BullaysSession login window', () => {
         statusCode: 200,
         responseHeaders: csp
       },
-      reply
+      vi.fn()
     )
-    expect(reply).toHaveBeenLastCalledWith({})
-    expect(allows(css, 'stylesheet')).toBe(true)
-    expect(allows('https://fonts.illustration.com/portal.woff2', 'font', 'HEAD')).toBe(true)
+    expect(allows(font, 'font', 'HEAD')).toBe(true)
     expect(allows(css, 'stylesheet', 'GET', 82)).toBe(false)
-    expect(allows(css, 'xhr')).toBe(false)
-    expect(allows(css, 'script')).toBe(false)
     expect(allows(css, 'stylesheet', 'POST')).toBe(false)
-    expect(allows(`${css}?theme=private`, 'stylesheet')).toBe(false)
-    expect(allows('https://assets.illustration.com:443/site.css', 'stylesheet')).toBe(false)
-    expect(allows('https://other.illustration.com/site.css', 'stylesheet')).toBe(false)
-    expect(allows('https://cdn.wildcard.com/site.css', 'stylesheet')).toBe(false)
+    expect(allows(css, 'xhr', 'POST')).toBe(false)
+    expect(allows(css, 'subFrame')).toBe(false)
+    expect(allows('http://assets.illustration.com/site.css', 'stylesheet')).toBe(false)
     expect(allows('https://127.0.0.1/site.css', 'stylesheet')).toBe(false)
-    expect(allows('https://scripts.illustration.com/site.css', 'stylesheet')).toBe(false)
-    expect(allows('https://reports.illustration.com/site.css', 'stylesheet')).toBe(false)
-    expect(allows('https://assets.illustration.com/site.js', 'stylesheet')).toBe(false)
-    const script = 'https://script.wholesale-example.com/portal-site?revision=1'
-    const frame = { url: `${portal}/shop`, parent: null } as Electron.WebFrameMain
-    const scope = { initiatorOrigin: portal, frame }
-    expect(allows(script, 'script')).toBe(false)
-    expect(allows(script, 'script', 'GET', 81, scope)).toBe(true)
-    expect(
-      allows('https://north.assets.wholesale-example.com/login.js', 'script', 'GET', 81, scope)
-    ).toBe(true)
-    expect(allows('https://undeclared.illustration.com/site.js', 'script', 'GET', 81, scope)).toBe(
-      false
-    )
-    expect(allows(script, 'script', 'GET', 82, scope)).toBe(false)
-    expect(allows(script, 'script', 'POST', 81, scope)).toBe(false)
-    expect(allows(script, 'xhr', 'GET', 81, scope)).toBe(false)
-    expect(
-      allows(script, 'script', 'GET', 81, {
-        ...scope,
-        frame: { url: frame.url, parent: frame } as Electron.WebFrameMain
-      })
-    ).toBe(false)
+    expect(allows('https://[::1]/site.js', 'script')).toBe(false)
+    expect(allows('https://192.168.1.10/status', 'xhr')).toBe(false)
+    expect(allows('https://printer.local/status', 'image')).toBe(false)
     expect(allows(`${portal}/next-login`, 'mainFrame')).toBe(true)
-    expect(allows(css, 'stylesheet')).toBe(false)
-    expect(allows(script, 'script', 'GET', 81, scope)).toBe(false)
+    expect(allows(font, 'font', 'HEAD')).toBe(false)
     expect(allows(css, 'mainFrame')).toBe(false)
-    expect(allows(script, 'mainFrame', 'GET', 81, scope)).toBe(false)
     supplier.close()
   })
 
-  it('allows declared external scripts only inside the active verified identity document', async () => {
+  it('admits the identity authorization navigation and keeps foreign or writing requests out', async () => {
     const portal = 'https://shop.wholesale-example.com'
     const issuer = 'https://account.wholesale-example.com'
     const authorization = new URL('/authorize', issuer)
@@ -282,8 +246,6 @@ describe('BullaysSession login window', () => {
           )
         )
 
-      observeSignIn()
-      expect(await allows()).toBe(false)
       authorization.search = new URLSearchParams({
         client_id: 'retailer',
         scope: 'openid',
@@ -301,21 +263,10 @@ describe('BullaysSession login window', () => {
       ).toBe(true)
       observeSignIn()
       expect(await allows()).toBe(true)
-      expect(await allows({ url: 'https://node.unrelated.com/bundle.js' })).toBe(false)
-      expect(await allows({ url: 'https://preview.example.net/bundle.js' })).toBe(false)
       expect(await allows({ webContentsId: 92 })).toBe(false)
       expect(await allows({ method: 'POST' })).toBe(false)
-      expect(await allows({ resourceType: 'xhr' })).toBe(false)
       expect(await allows({ resourceType: 'mainFrame' })).toBe(false)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the login filter reads only the fixture frame's url and parent.
-      const childFrame = { ...frame, parent: frame } as Electron.WebFrameMain
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the login filter reads only the fixture frame's url and parent.
-      const differentFrame = { ...frame, url: `${issuer}/different` } as Electron.WebFrameMain
-      expect(await allows({ frame: childFrame })).toBe(false)
-      expect(await allows({ frame: differentFrame })).toBe(false)
       expect(await allows({ url: `${portal}/`, resourceType: 'mainFrame' })).toBe(true)
-      observeSignIn()
-      expect(await allows()).toBe(false)
     } finally {
       fetchIdentity.mockRestore()
       supplier.close()

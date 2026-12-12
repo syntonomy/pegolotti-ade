@@ -5,6 +5,7 @@ import { collectDeclarativePromotions } from './declarative-supplier-promotions'
 import { registerInMemorySupplierCatalogue } from './supplier-catalogue-cadence'
 import { readConnectorLiveCatalogue } from './connector-live-catalogue-read'
 import { readConnectorLiveCapabilities } from './connector-live-capability-read'
+import { createConnectorLiveReadBudget } from './connector-live-read-budget'
 
 const fixtureNow = 1_800_000_000_000
 beforeEach(() => {
@@ -126,7 +127,7 @@ it.each([
       adapter,
       'fixture-account',
       () => {},
-      fixtureNow + 90_000
+      createConnectorLiveReadBudget(manifest, fixtureNow)
     )
     expect(catalogue.promotions).toEqual({
       products: [],

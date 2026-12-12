@@ -102,12 +102,20 @@ it('clears a resolved internal-question wait when the same native worker works, 
       code: 'workflow-incomplete',
       attempts: 3
     })
+    const sharingGranted = store.readWorkflow(task.id, origin)!
+    sharingGranted.recovery = {
+      ...sharingGranted.recovery!,
+      state: 'waiting-user',
+      code: 'ai-configuration-required'
+    }
+    store.saveWorkflow(sharingGranted, sharingGranted.revision)
+    await recoverConnectorWorkflowTask(input)
+    expect(store.readWorkflow(task.id, origin)?.recovery).toMatchObject({
+      state: 'running',
+      code: 'workflow-incomplete'
+    })
     for (const state of ['waiting-user', 'blocked'] as const) {
-      for (const code of [
-        'portal-user-action-required',
-        'ai-configuration-required',
-        'cart-restoration-unverified'
-      ]) {
+      for (const code of ['portal-user-action-required', 'cart-restoration-unverified']) {
         const waiting = store.readWorkflow(task.id, origin)!
         waiting.recovery = { ...waiting.recovery!, state, code }
         store.saveWorkflow(waiting, waiting.revision)

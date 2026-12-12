@@ -29648,6 +29648,17 @@
       "privacy": "Privacy policy",
       "failed": "Permission could not be verified or saved. Sending remains subject to the last saved decision. Try again."
     },
+    "blockingNotices": {
+      "quotaTitle": "AI account out of quota",
+      "quotaBody": "Pegolotti agents are paused. Switch AI account to continue now.",
+      "quotaUntilBody": "Pegolotti agents are paused until {{time}}. Switch AI account to continue now.",
+      "sharingTitle": "AI sharing to allow",
+      "sharingBody": "Allow AI sharing so the work on {{supplier}} can continue.",
+      "questionTitle": "Unanswered agent question",
+      "questionBody": "An agent working on {{supplier}} is waiting for an answer.",
+      "recoveryTitle": "Recovery abandoned",
+      "recoveryBody": "Automatic recovery stopped for {{supplier}}. Open Suppliers to see what is needed."
+    },
     "aiReport": {
       "subject": "Pegolotti — report inappropriate AI content",
       "action": "Report an AI response",
@@ -31913,6 +31924,8 @@
       "matchAutomatic": "Automatic product matching",
       "matchCount": "{{done}} / {{total}} items reviewed",
       "matchRetry": "Automatic retry scheduled for {{count}} items.",
+      "matchQuotaPaused": "Paused: the AI usage limit is reached. Matching resumes automatically when quota is back.",
+      "matchQuotaPausedUntil": "Paused: AI usage limit reached until {{time}}. Matching resumes automatically.",
       "matchDetails": "View progress by item",
       "matchCurrent": "Reviewing {{name}}",
       "matchImportsPending": "{{count}} purchases are being matched before creating new items.",
@@ -32192,13 +32205,15 @@
         "recovery-engine-check-required": "Automatic recovery has reached its limit. The saved work is retained for diagnosis.",
         "worker-authority-unverified": "The current agent must be verified before an automatic recovery can be sent.",
         "portal-authority-unverified": "The portal session must be verified before recovery.",
-        "coordinator-answer-pending": "The agent is waiting for its coordinator to continue the correction."
+        "coordinator-answer-pending": "The agent is waiting for its coordinator to continue the correction.",
+        "agent-question-unanswered": "The agent asked a question that its coordinator has not answered. Open the conversation to follow up, or cancel the request."
       },
       "recovering": "Automatic recovery",
       "waitingUser": "Your action is required",
       "importFailed": "Import needs attention",
       "importRunning": "Initial import in progress",
-      "waitingCoordinator": "Waiting for the coordinator"
+      "waitingCoordinator": "Waiting for the coordinator",
+      "pendingQuestion": "Agent question: {{question}}"
     },
     "connectorReview": {
       "liveCartTestRequired": "The new connection requires its restored live cart test for this account and attempt.",

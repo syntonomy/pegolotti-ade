@@ -46,7 +46,7 @@ export function pegolottiConnectorRequestState(
       needsAttention: false
     }
   }
-  if (connectorWorkflowWaitsForCoordinator(request.workflow)) {
+  if (!failed && connectorWorkflowWaitsForCoordinator(request.workflow)) {
     return {
       label: t('pegolotti.connectorWorkflow.waitingCoordinator', 'Waiting for the coordinator'),
       variant: 'secondary',

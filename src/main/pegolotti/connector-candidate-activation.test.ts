@@ -328,7 +328,7 @@ it('activates a replacement from the native task and keeps the last working conn
         JSON.stringify({ ...replacement, checkout: undefined }),
         readPegolottiConnectorTaskRequest(runtime, recreated.task.taskId)!
       )
-    ).toBe('checkout-missing')
+    ).toMatchObject({ routes: { catalogue: '/api/products' } })
     const recreatedDispatch = await deliver(
       recreated.task.taskId,
       'worker-recreated',

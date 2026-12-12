@@ -85,6 +85,7 @@ export type PegolottiPurchaseStatistics = {
   unmatchedLines: number
   undatedPurchases: number
   creditsExcluded: number
+  mergedOrdersExcluded: number
   invoicesToReview: number
 }
 

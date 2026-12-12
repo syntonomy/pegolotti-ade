@@ -101,7 +101,9 @@ ou TTC ; un montant inconnu ne vaut pas zéro.
 Les URL de photos proviennent des attributs observés et respectent le contrat natif ;
 ne fabrique pas une miniature. Préserve les commandes exploitables si les PDF sont
 absents. Le checkout reste distinct d’un minimum actuellement non atteint : conserve
-le parcours officiel vérifié sans ajouter d’envoi de commande ni de paiement.
+le parcours officiel vérifié sans ajouter d’envoi de commande ni de paiement. Si le
+panier est vide, laisse `checkout` absent : la sonde `panierReel:true` le qualifiera,
+puis reporte sa route observée avant livraison.
 
 ## Livrable et reprise
 

@@ -14,6 +14,7 @@ import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
 import type { Store } from '../persistence/loading-store/store'
 import { registerPegolottiAccessSetupIpc } from './pegolotti-access-setup-ipc'
+import { wakePegolottiAgentQueueRecovery } from './pegolotti-agent-queue-recovery-schedule'
 
 const decisionRevisions = new WeakMap<Store, Map<string, number>>()
 
@@ -114,6 +115,7 @@ export function registerPegolottiAiSharingIpc(): void {
     }
     if (decision.allowed) {
       await saveDecision(store, decision)
+      wakePegolottiAgentQueueRecovery('sharing')
     }
     return {
       ...status,

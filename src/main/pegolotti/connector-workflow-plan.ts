@@ -1,4 +1,5 @@
 import {
+  connectorRecoverySummary,
   connectorWorkflowPhases,
   type ConnectorWorkflowOwner,
   type ConnectorWorkflowRecord,
@@ -283,13 +284,6 @@ export function updateConnectorWorkflowDraft(
 export function readConnectorWorkflowSummary(
   record: ConnectorWorkflowRecord
 ): ConnectorWorkflowSummary {
-  const recovery = record.recovery && {
-    attempts: record.recovery.attempts,
-    nextAt: record.recovery.nextAt,
-    state: record.recovery.state,
-    ...(record.recovery.limit !== undefined && { limit: record.recovery.limit }),
-    ...(record.recovery.code && { code: record.recovery.code })
-  }
   return {
     taskId: record.taskId,
     origin: record.origin,
@@ -303,6 +297,6 @@ export function readConnectorWorkflowSummary(
       steps: role.steps.map((step) => ({ ...step }))
     })),
     ...connectorCartQualificationSummary(record),
-    ...(record.recovery && { recovery })
+    ...(record.recovery && connectorRecoverySummary(record.recovery))
   }
 }

@@ -24525,6 +24525,17 @@
       "privacy": "Politique de confidentialité",
       "failed": "L’autorisation n’a pas pu être vérifiée ou enregistrée. Les envois restent soumis à la dernière décision enregistrée. Réessayez."
     },
+    "blockingNotices": {
+      "quotaTitle": "Compte IA à court de quota",
+      "quotaBody": "Les agents Pegolotti sont en pause. Changez de compte IA pour continuer maintenant.",
+      "quotaUntilBody": "Les agents Pegolotti sont en pause jusqu’à {{time}}. Changez de compte IA pour continuer maintenant.",
+      "sharingTitle": "Partage IA à autoriser",
+      "sharingBody": "Autorisez le partage IA pour que le travail sur {{supplier}} continue.",
+      "questionTitle": "Question d’agent sans réponse",
+      "questionBody": "Un agent qui travaille sur {{supplier}} attend une réponse.",
+      "recoveryTitle": "Reprise abandonnée",
+      "recoveryBody": "La reprise automatique s’est arrêtée pour {{supplier}}. Ouvrez Fournisseurs pour voir ce qu’il faut faire."
+    },
     "aiReport": {
       "action": "Signaler une réponse IA",
       "title": "Signaler un contenu IA inapproprié",
@@ -26787,6 +26798,8 @@
       "matchAutomatic": "Rapprochement automatique des produits",
       "matchCount": "{{done}} / {{total}} articles examinés",
       "matchRetry": "Reprise automatique prévue pour {{count}} articles.",
+      "matchQuotaPaused": "En pause : la limite d’usage IA est atteinte. Le rapprochement reprendra seul au retour du quota.",
+      "matchQuotaPausedUntil": "En pause : limite d’usage IA atteinte jusqu’à {{time}}. Le rapprochement reprendra seul.",
       "matchDetails": "Voir le suivi par article",
       "matchCurrent": "Examen de {{name}}",
       "matchImportsPending": "Achats en cours de rapprochement avant création de nouvelles fiches : {{count}}.",
@@ -27012,7 +27025,8 @@
         "recovery-engine-check-required": "La reprise automatique a atteint sa limite. Le travail est conservé pour le diagnostic.",
         "worker-authority-unverified": "L’agent actif doit être vérifié avant de pouvoir lui envoyer une reprise automatique.",
         "portal-authority-unverified": "La session du portail doit être vérifiée avant la reprise.",
-        "coordinator-answer-pending": "L’agent attend la réponse de son coordinateur pour poursuivre la correction."
+        "coordinator-answer-pending": "L’agent attend la réponse de son coordinateur pour poursuivre la correction.",
+        "agent-question-unanswered": "L’agent a posé une question restée sans réponse de son coordinateur. Ouvrez la conversation pour la suivre, ou annulez la demande."
       },
       "proposed": "Proposé",
       "blockedBy": "En attente de : {{phases}}",
@@ -27030,7 +27044,8 @@
       "waitingUser": "Une action est nécessaire",
       "importFailed": "Import à reprendre",
       "importRunning": "Premier import en cours",
-      "waitingCoordinator": "En attente du coordinateur"
+      "waitingCoordinator": "En attente du coordinateur",
+      "pendingQuestion": "Question de l’agent : {{question}}"
     },
     "connectorReview": {
       "liveCartTestRequired": "La nouvelle connexion exige sa recette panier réelle restaurée sur ce compte et cette tentative.",

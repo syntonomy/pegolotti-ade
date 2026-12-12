@@ -71,7 +71,8 @@ vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getOrcaProfileDirectory: () => fixture.root
 }))
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => host
+  getStructuredAgentSessionHost: () => host,
+  onStructuredAgentSessionHostChanged: () => () => {}
 }))
 vi.mock('../worker-thread-child-process/worker-thread-child-process', async (original) => ({
   ...(await original<typeof workerThreadChildProcess>()),
@@ -96,7 +97,10 @@ vi.mock('../pegolotti/connector-activation-account', () => ({
 vi.mock('./pegolotti-connector-workflow-recovery', () => ({
   startConnectorWorkflowRecovery: () => ({ stop() {}, refresh() {} })
 }))
-const host = { deps: { store: { getRecord: fixture.record } } }
+const host = {
+  deps: { store: { getRecord: fixture.record } },
+  subscribeTurnCompletions: () => () => {}
+}
 
 afterEach(async () => {
   stopPegolottiConnectorActivation()

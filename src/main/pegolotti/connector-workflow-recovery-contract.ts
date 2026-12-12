@@ -35,6 +35,7 @@ export type ConnectorWorkflowRecoveryPorts = {
     assertCurrent: () => void
   ) => Promise<void>
   publish: () => void
+  noticeBlocked?: (origin: string, code: string, since: number) => void
   afterActivatedImport?: (supplierId: string) => Promise<void>
   resumeCoordinator?: (
     coordinator: PegolottiMaintenanceCoordinator,

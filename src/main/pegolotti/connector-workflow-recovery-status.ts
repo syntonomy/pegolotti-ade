@@ -8,16 +8,20 @@ import {
 } from './connector-workflow-recovery-policy'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
+import type { ConnectorWorkflowRecoveryPorts } from './connector-workflow-recovery-contract'
 
 export function createConnectorRecoveryPause(input: {
   context: ConnectorWorkflowContext
   record: ConnectorWorkflowRecord
   evidence: ConnectorRecoveryEvidence
   now: number
-  publish: () => void
+  ports: Pick<ConnectorWorkflowRecoveryPorts, 'publish' | 'noticeBlocked'>
 }) {
   return async (state: 'blocked' | 'waiting-user', code: string) => {
-    if (input.record.recovery?.state === state && input.record.recovery.code === code) {
+    const prior = input.record.recovery
+    const unchanged = prior?.state === state && prior.code === code
+    input.ports.noticeBlocked?.(input.context.origin, code, unchanged ? prior.nextAt : input.now)
+    if (unchanged) {
       return
     }
     await mutateConnectorWorkflow(input.context, (value) => {
@@ -31,7 +35,7 @@ export function createConnectorRecoveryPause(input: {
         code
       }
     })
-    input.publish()
+    input.ports.publish()
   }
 }
 
@@ -65,7 +69,6 @@ export async function recordConnectorRecoveryWorking(
     connectorRecoveryNeedsUser(code) ||
     connectorRecoveryNeedsUser(record.recovery.code ?? '') ||
     [
-      'ai-configuration-required',
       'portal-user-action-required',
       'portal-authority-unverified',
       'connector-owner-unverified'

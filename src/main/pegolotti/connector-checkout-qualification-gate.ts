@@ -4,9 +4,11 @@ import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
 export function connectorCheckoutQualificationFailure(
   manifest: PegolottiConnectorManifest,
   cart: ConnectorLiveCartProbe | undefined,
-  required: boolean
+  input: { mode: 'test' | 'delivery'; liveCart?: boolean; request: { requiresCheckout?: boolean } },
+  phase: 'fictive' | 'portail' | undefined
 ) {
-  if (!required || !manifest.routes.cart) {
+  const delivery = input.mode === 'delivery'
+  if (!(delivery || (phase === 'portail' && !input.liveCart)) || !manifest.routes.cart) {
     return undefined
   }
   const proof = cart?.checkout
@@ -25,6 +27,17 @@ export function connectorCheckoutQualificationFailure(
         status: 'waiting',
         failurePhase: 'recette-portail' as const,
         next: 'Appelle tester_manifeste_connecteur avec panierReel:true pour vérifier et rétablir le panier réel avant livraison.'
+      }
+    }
+  }
+  if (delivery && input.request.requiresCheckout && !review) {
+    return {
+      success: false as const,
+      report: {
+        code: 'checkout-missing',
+        status: 'waiting',
+        failurePhase: 'recette-portail' as const,
+        next: 'Avant livraison, reporte dans checkout la route observée par la sonde panierReel:true, ou déclare unavailable avec sa raison si le panier admissible n’offre aucun récapitulatif sûr.'
       }
     }
   }

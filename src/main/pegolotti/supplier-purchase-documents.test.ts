@@ -174,3 +174,42 @@ it('links the explicit supplier order reference only when it identifies one elig
   ])
   expect(invoicesToReview.toSorted()).toEqual(['2026-11-22', '2026-11-23', '2026-11-24'])
 })
+
+it('counts a merged monthly order apart instead of as another purchase', (ctx) => {
+  const db = new Database(':memory:')
+  ctx.onTestFinished(() => db.close())
+  initializeSupplierSchema(db)
+  initializeSupplierOrderSchema(db)
+  initializeSupplierInvoiceAnalysisSchema(db, [])
+  const supplierId = 'connector-0123456789abcdef'
+  db.prepare('INSERT INTO suppliers(id) VALUES (?)').run(supplierId)
+  const order = {
+    currency: 'EUR' as const,
+    totalCents: 2000,
+    detailsStatus: 'available' as const,
+    lines: [
+      {
+        name: 'Tarte',
+        reference: 'P',
+        quantity: 10,
+        unitPriceCents: 200,
+        totalCents: 2000,
+        taxBasis: 'HT' as const
+      }
+    ]
+  }
+  writeSupplierOrders(db, supplierId, [
+    { ...order, id: 'shipped', reference: 'A', orderedOn: '2026-11-05', status: 'Expédié' },
+    {
+      ...order,
+      id: 'merged',
+      reference: 'B',
+      orderedOn: '2026-11-30',
+      status: 'Commande Fusionnée'
+    }
+  ])
+
+  const { purchases, mergedOrders } = readSupplierPurchases(db)
+  expect(purchases.map(({ order: { id } }) => id)).toEqual(['shipped'])
+  expect(mergedOrders).toEqual(['2026-11-30'])
+})

@@ -411,9 +411,11 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   expect(discovery.readDocumentRequirements()).toBeUndefined()
 })
 
-it('resumes after a portal login that publishes its sign-out action in a query parameter', async () => {
+it('keeps the login window open when the home only carries a hidden sign-out link', async () => {
   const href = '/?mylogout=1'
-  const { contents } = mockPortal(portalDocument(`${origin}/`, `<a href="${href}">Déconnexion</a>`))
+  const { contents, read } = mockPortal(
+    portalDocument(`${origin}/`, `<a href="${href}">Sortir</a>`)
+  )
   contents.getURL.mockReturnValue(`${origin}/`)
   contents.executeJavaScriptInIsolatedWorld.mockImplementation(
     async (_world: number, scripts: Electron.WebSource[]) =>
@@ -422,15 +424,21 @@ it('resumes after a portal login that publishes its sign-out action in a query p
         window: { location: new URL(origin) },
         document: {
           querySelector: () => null,
-          querySelectorAll: () => [{ tagName: 'A', getAttribute: () => href }]
+          querySelectorAll: () => [
+            { tagName: 'A', getAttribute: () => href, checkVisibility: () => false }
+          ]
         }
       })
   )
-  const input = request('task_query_signout')
+  const input = request('task_hidden_signout')
   await openConnectorPortal(input)
   await vi.waitFor(() =>
-    expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(true)
+    expect(readConnectorPortalStatus('profile', input.taskId)).toBe('awaiting-login')
   )
+  contents.emit('did-finish-load')
+  await vi.waitFor(() => expect(contents.executeJavaScriptInIsolatedWorld).toHaveBeenCalledTimes(2))
+  expect(read).not.toHaveBeenCalled()
+  expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(false)
 })
 
 it('reopens an expired task session and resumes after its next login', async () => {

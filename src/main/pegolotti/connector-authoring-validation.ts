@@ -160,11 +160,7 @@ export async function runConnectorAuthoringValidation(
       }
     }
   }
-  const cartFailure = connectorCheckoutQualificationFailure(
-    manifest,
-    saved.cart,
-    input.mode === 'delivery' || (phase === 'portail' && !input.liveCart)
-  )
+  const cartFailure = connectorCheckoutQualificationFailure(manifest, saved.cart, input, phase)
   if (cartFailure) {
     return cartFailure
   }

@@ -8,7 +8,7 @@ import {
 } from './connector-live-cart-threshold'
 import {
   ConnectorLiveReadBudgetExceeded,
-  connectorLiveReadDeadline
+  createConnectorLiveReadBudget
 } from './connector-live-read-budget'
 import {
   ConnectorLiveCartProbeError,
@@ -82,18 +82,19 @@ export async function readConnectorLiveCartProduct(
     return selected.product
   }
   let cursor: string | null = null
-  const deadline = connectorLiveReadDeadline(manifest, Date.now())
+  const budget = createConnectorLiveReadBudget(manifest, Date.now())
   const cursors = new Set<string>()
   const products = new Map<string, SupplierCatalogueProduct>()
   do {
-    if (Date.now() >= deadline) {
+    if (Date.now() >= budget.deadline()) {
       throw new ConnectorLiveReadBudgetExceeded()
     }
     await verify()
     const page = await adapter.catalogue!(accountKey, cursor)
-    if (Date.now() >= deadline) {
+    if (Date.now() >= budget.deadline()) {
       throw new ConnectorLiveReadBudgetExceeded()
     }
+    budget.pageRead()
     for (const product of page.products) {
       products.set(product.id, product)
     }

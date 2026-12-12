@@ -82,6 +82,7 @@ export type PegolottiStoreReviewProgress = {
   nextRetryAt: number | null
   activeArticleId: string | null
   phase?: 'local-duplicates'
+  aiUsageLimit?: { resetsAt: number | null }
   local?: { total: number; completed: number; pending: number; unresolved: number }
   items: {
     articleId: string

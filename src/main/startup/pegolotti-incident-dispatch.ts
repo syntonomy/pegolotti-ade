@@ -27,7 +27,8 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiConnectorIncidentContext } from './pegolotti-connector-incident-context'
 
 const draining = new Map<string, { retry: boolean }>()
-const businessIncidentSince = new Date().toISOString()
+// Incidents logged just before a restart must still be resumed; prior repair tasks dedupe replays.
+const BUSINESS_INCIDENT_WINDOW_MS = 48 * 60 * 60 * 1000
 
 async function resumeBusinessConnectorIncidents(
   profileId: string,
@@ -35,7 +36,9 @@ async function resumeBusinessConnectorIncidents(
   runtime: OrcaRuntimeService,
   isCurrent: () => boolean
 ) {
-  for (const log of await logs.automaticIncidents(businessIncidentSince)) {
+  for (const log of await logs.automaticIncidents(
+    new Date(Date.now() - BUSINESS_INCIDENT_WINDOW_MS).toISOString()
+  )) {
     if (!isCurrent()) {
       return
     }
