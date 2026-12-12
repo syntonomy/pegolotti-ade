@@ -35,6 +35,8 @@ export type ConnectorWorkflowRecoveryPorts = {
     assertCurrent: () => void
   ) => Promise<void>
   publish: () => void
+  /** Set while the agent's last turn hit its AI usage limit and its queue waits for the quota. */
+  quotaHold?: (sessionId: string) => Promise<{ resetsAt: number | null } | null>
   noticeBlocked?: (origin: string, code: string, since: number) => void
   afterActivatedImport?: (supplierId: string) => Promise<void>
   resumeCoordinator?: (

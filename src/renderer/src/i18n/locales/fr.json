@@ -24533,8 +24533,8 @@
       "sharingBody": "Autorisez le partage IA pour que le travail sur {{supplier}} continue.",
       "questionTitle": "Question d’agent sans réponse",
       "questionBody": "Un agent qui travaille sur {{supplier}} attend une réponse.",
-      "recoveryTitle": "Reprise abandonnée",
-      "recoveryBody": "La reprise automatique s’est arrêtée pour {{supplier}}. Ouvrez Fournisseurs pour voir ce qu’il faut faire."
+      "recoveryTitle": "Reprise en pause",
+      "recoveryBody": "La reprise automatique est en pause pour {{supplier}}. Ouvrez Fournisseurs pour voir ce qu’il faut faire."
     },
     "aiReport": {
       "action": "Signaler une réponse IA",
@@ -27026,7 +27026,10 @@
         "cart-restoration-unverified": "Le panier fournisseur a pu changer pendant un test interrompu. Sa restauration doit être vérifiée avant tout nouveau test du panier.",
         "ai-configuration-required": "Termine la configuration du compte IA dans Connexions pour reprendre.",
         "portal-user-action-required": "Termine la connexion fournisseur dans la fenêtre du portail pour reprendre.",
-        "recovery-engine-check-required": "La reprise automatique a atteint sa limite. Le travail est conservé pour le diagnostic.",
+        "recovery-engine-check-required": "La reprise automatique a atteint sa limite pour aujourd’hui. Le travail est conservé et une nouvelle série de tentatives reprendra d’elle-même.",
+        "temporary-unavailable": "Le portail du fournisseur est momentanément indisponible. Pegolotti réessaie de lui-même pendant plusieurs heures, sans entamer les tentatives de reprise.",
+        "connector-validation-interrupted": "Le contrôle a été interrompu. Pegolotti le relance de lui-même, sans entamer les tentatives de reprise.",
+        "ai-usage-limit": "La limite d’utilisation de l’IA est atteinte. La reprise repart d’elle-même dès que le quota ou un autre compte est disponible.",
         "worker-authority-unverified": "L’agent actif doit être vérifié avant de pouvoir lui envoyer une reprise automatique.",
         "portal-authority-unverified": "La session du portail doit être vérifiée avant la reprise.",
         "coordinator-answer-pending": "L’agent attend la réponse de son coordinateur pour poursuivre la correction.",

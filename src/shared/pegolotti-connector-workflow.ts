@@ -79,6 +79,13 @@ export const connectorWorkflowRecoverySchema = z.strictObject({
   code: code.optional(),
   waitingSince: z.number().finite().nonnegative().optional(),
   remindedAt: z.number().finite().nonnegative().optional(),
+  /** A streak of supplier-side outages retried apart from the attempt budget. */
+  transient: z
+    .strictObject({
+      since: z.number().finite().nonnegative(),
+      attempts: z.number().int().min(0).max(1000)
+    })
+    .optional(),
   question: z
     .strictObject({
       id: z.string().min(1).max(128),
@@ -87,6 +94,8 @@ export const connectorWorkflowRecoverySchema = z.strictObject({
     })
     .optional()
 })
+/** A spent recovery budget starts over after this pause, so a lasting failure is retried daily. */
+export const CONNECTOR_RECOVERY_BUDGET_REFRESH_MS = 24 * 60 * 60_000
 export const connectorWorkflowRecordSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
@@ -189,7 +198,7 @@ export type ConnectorWorkflowSummary = Pick<
   nativeCartRecoveryNeedsUser?: true
   recovery?: Omit<
     NonNullable<ConnectorWorkflowRecord['recovery']>,
-    'signature' | 'signatures' | 'waitingSince' | 'remindedAt' | 'question'
+    'signature' | 'signatures' | 'waitingSince' | 'remindedAt' | 'question' | 'transient'
   >
   pendingQuestion?: { text: string; askedAt: number }
 }

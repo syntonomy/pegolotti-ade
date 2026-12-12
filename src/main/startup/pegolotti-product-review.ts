@@ -9,7 +9,7 @@ import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { runPegolottiProductOrderCase } from './pegolotti-product-case-runtime'
 import { pegolottiProductReviewPrompt } from './pegolotti-product-review-prompt'
 import { productReviewMayRetireChat } from './pegolotti-product-review-chat-renewal'
-import { readProductReviewQuotaHold } from './pegolotti-product-review-quota-hold'
+import { readPegolottiAgentQuotaHold } from './pegolotti-agent-quota-hold'
 import { publishPegolottiBlocking } from './pegolotti-blocking-notices'
 import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
 import {
@@ -83,7 +83,7 @@ function pegolottiProductReview(profileId: string) {
     await repairPegolottiProductConversions(profileId, bot.id, suppliers)
     const review = service.restaurantStore.productReview
     const host = await requireStructuredHost(runtime)
-    const quotaHold = await readProductReviewQuotaHold(host, bot.chatSessionId)
+    const quotaHold = await readPegolottiAgentQuotaHold(host, bot.chatSessionId)
     publishPegolottiBlocking(
       runtimeBotOwnerNotice(runtime).notify,
       `${profileId}:products`,

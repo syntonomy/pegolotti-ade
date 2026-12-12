@@ -4,6 +4,8 @@ import {
 } from './connector-workflow-authoring'
 import {
   connectorRecoveryNeedsUser,
+  holdConnectorRecovery,
+  scheduleConnectorTransientRecovery,
   type ConnectorRecoveryEvidence
 } from './connector-workflow-recovery-policy'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
@@ -39,6 +41,46 @@ export function createConnectorRecoveryPause(input: {
   }
 }
 
+type ConnectorRecoveryHoldInput = {
+  context: ConnectorWorkflowContext
+  record: ConnectorWorkflowRecord
+  evidence: ConnectorRecoveryEvidence
+  now: number
+  ports: Pick<ConnectorWorkflowRecoveryPorts, 'publish' | 'quotaHold'>
+}
+
+/** The agent queue recovery resumes the turn once the AI quota is back; no attempt is spent. */
+export async function holdConnectorRecoveryForQuota(
+  input: ConnectorRecoveryHoldInput,
+  assertCurrent: () => void
+): Promise<boolean> {
+  const quota = await input.ports.quotaHold?.(input.context.owner.sessionId)
+  assertCurrent()
+  if (!quota) {
+    return false
+  }
+  const prior = input.record.recovery
+  if (prior?.state !== 'scheduled' || prior.code !== 'ai-usage-limit') {
+    await mutateConnectorWorkflow(input.context, (value) => {
+      holdConnectorRecovery(
+        value,
+        input.evidence,
+        'ai-usage-limit',
+        Math.max(quota.resetsAt ?? 0, input.now + 15 * 60_000)
+      )
+    })
+    input.ports.publish()
+  }
+  return true
+}
+
+export async function scheduleConnectorRecoveryRetry(input: ConnectorRecoveryHoldInput) {
+  await mutateConnectorWorkflow(input.context, (value) => {
+    scheduleConnectorTransientRecovery(value, input.evidence, input.now)
+  })
+  input.ports.publish()
+}
+
 export async function recordConnectorRecoveryWorking(
   context: ConnectorWorkflowContext,
   questionPending: () => boolean
@@ -61,7 +103,10 @@ export async function recordConnectorRecoveryWorking(
     )?.diagnosticCode ?? 'workflow-incomplete'
   if (
     !record?.recovery ||
-    !['waiting-user', 'blocked'].includes(record.recovery.state) ||
+    !(
+      ['waiting-user', 'blocked'].includes(record.recovery.state) ||
+      (record.recovery.state === 'scheduled' && record.recovery.code === 'ai-usage-limit')
+    ) ||
     record.owner.dispatchId !== context.owner.dispatchId ||
     record.owner.sessionId !== context.owner.sessionId ||
     record.owner.fence !== context.owner.fence ||

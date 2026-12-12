@@ -1,7 +1,7 @@
 import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { DerivedQueuePause } from '../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 
-export type ProductReviewQuotaHoldHost = {
+export type PegolottiAgentQuotaHoldHost = {
   deps: { store: { getConversation(id: string): unknown } }
   conversation(id: string): Promise<{
     journal: {
@@ -11,10 +11,10 @@ export type ProductReviewQuotaHoldHost = {
   }>
 }
 
-/** The Products agent's last turn hit its AI usage limit and its queue is still held by it;
+/** A Pegolotti agent's last turn hit its AI usage limit and its queue is still held by it;
  *  the queue recovery lifts the hold once the quota or another account is back. */
-export async function readProductReviewQuotaHold(
-  host: ProductReviewQuotaHoldHost,
+export async function readPegolottiAgentQuotaHold(
+  host: PegolottiAgentQuotaHoldHost,
   sessionId: string | null | undefined
 ): Promise<{ resetsAt: number | null } | null> {
   if (!sessionId || !host.deps.store.getConversation(sessionId)) {

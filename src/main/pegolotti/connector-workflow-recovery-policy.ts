@@ -1,4 +1,7 @@
-import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
+import {
+  CONNECTOR_RECOVERY_BUDGET_REFRESH_MS,
+  type ConnectorWorkflowRecord
+} from '../../shared/pegolotti-connector-workflow'
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
 import { connectorWorkflowDigest } from './connector-workflow-plan'
 
@@ -37,6 +40,41 @@ function connectorRecoveryHitsEngineLimit(code: string): boolean {
   return code === 'live-read-budget-exceeded'
 }
 
+const TRANSIENT_RETRY_WINDOW_MS = 12 * 60 * 60_000
+const TRANSIENT_FIRST_DELAY_MS = 5 * 60_000
+const TRANSIENT_MAX_DELAY_MS = 60 * 60_000
+
+function connectorRecoveryTransientCode(record: ConnectorWorkflowRecord): boolean {
+  const { code } = connectorRecoveryFailure(record)
+  return code === 'temporary-unavailable' || code === 'connector-validation-interrupted'
+}
+
+/** Supplier outages clear on their own: they are retried for hours without spending the budget. */
+function connectorRecoveryTransient(record: ConnectorWorkflowRecord, now: number): boolean {
+  const since = record.recovery?.transient?.since
+  return (
+    connectorRecoveryTransientCode(record) &&
+    (since === undefined || now - since < TRANSIENT_RETRY_WINDOW_MS)
+  )
+}
+
+function connectorRecoveryBudgetSpent(record: ConnectorWorkflowRecord): boolean {
+  const prior = record.recovery
+  const signature = connectorRecoverySignature(record)
+  return (
+    (prior?.attempts ?? 0) >= 8 ||
+    (prior?.signatures?.find((entry) => entry.signature === signature)?.attempts ?? 0) >= 3
+  )
+}
+
+function connectorRecoveryBudgetRefreshed(record: ConnectorWorkflowRecord, now: number): boolean {
+  return (
+    record.recovery?.state === 'blocked' &&
+    record.recovery.code === 'recovery-engine-check-required' &&
+    now - record.recovery.nextAt >= CONNECTOR_RECOVERY_BUDGET_REFRESH_MS
+  )
+}
+
 export function connectorRecoveryBlockedCode(record: ConnectorWorkflowRecord): string {
   const { code } = connectorRecoveryFailure(record)
   return connectorRecoveryHitsEngineLimit(code) ? code : 'recovery-engine-check-required'
@@ -65,7 +103,7 @@ export function connectorRecoveryDecision(
   evidence: ConnectorRecoveryEvidence,
   now: number,
   manual = false
-): 'resume' | 'wait' | 'waiting-user' | 'blocked' {
+): 'resume' | 'retry-later' | 'wait' | 'waiting-user' | 'blocked' {
   if (evidence.state === 'working') {
     return 'wait'
   }
@@ -82,20 +120,59 @@ export function connectorRecoveryDecision(
     return manual ? 'resume' : 'blocked'
   }
   const prior = record.recovery
-  const signature = connectorRecoverySignature(record)
+  const transient = connectorRecoveryTransient(record, now)
+  if (transient && !prior?.transient && !manual) {
+    return 'retry-later'
+  }
   if (
-    (prior?.attempts ?? 0) >= 8 ||
-    (prior?.signatures?.find((entry) => entry.signature === signature)?.attempts ?? 0) >= 3
+    !transient &&
+    connectorRecoveryBudgetSpent(record) &&
+    !connectorRecoveryBudgetRefreshed(record, now)
   ) {
     return manual ? 'resume' : 'blocked'
   }
   if (
+    !(manual && transient) &&
     prior &&
     (prior.nextAt > now || (prior.state === 'running' && prior.signature === evidence.key))
   ) {
     return 'wait'
   }
   return 'resume'
+}
+
+/** Holds a recovery until `nextAt` without spending an attempt. */
+export function holdConnectorRecovery(
+  record: ConnectorWorkflowRecord,
+  evidence: ConnectorRecoveryEvidence,
+  code: string,
+  nextAt: number,
+  transient = record.recovery?.transient
+): void {
+  record.recovery = {
+    attempts: record.recovery?.attempts ?? 0,
+    limit: 8,
+    signature: evidence.key,
+    signatures: record.recovery?.signatures ?? [],
+    nextAt,
+    state: 'scheduled',
+    code,
+    ...(transient && { transient })
+  }
+}
+
+export function scheduleConnectorTransientRecovery(
+  record: ConnectorWorkflowRecord,
+  evidence: ConnectorRecoveryEvidence,
+  now: number
+): void {
+  holdConnectorRecovery(
+    record,
+    evidence,
+    connectorRecoveryFailure(record).code,
+    now + TRANSIENT_FIRST_DELAY_MS,
+    { since: now, attempts: 0 }
+  )
 }
 
 export function connectorRecoverySignature(record: ConnectorWorkflowRecord): string {
@@ -111,12 +188,28 @@ export function reserveConnectorRecovery(
   now: number,
   manual = false
 ): void {
-  const reset = manual && connectorRecoveryDecision(record, evidence, now) === 'blocked'
+  const reset =
+    (manual && connectorRecoveryDecision(record, evidence, now) === 'blocked') ||
+    (connectorRecoveryBudgetSpent(record) && connectorRecoveryBudgetRefreshed(record, now))
   if (connectorRecoveryDecision(record, evidence, now, manual) !== 'resume') {
     throw new Error('connector-workflow-recovery-not-admitted')
   }
-  const signature = connectorRecoverySignature(record)
   const recovery = reset ? undefined : record.recovery
+  if (connectorRecoveryTransient(record, now)) {
+    const attempts = (recovery?.transient?.attempts ?? 0) + 1
+    record.recovery = {
+      attempts: recovery?.attempts ?? 0,
+      limit: 8,
+      signature: evidence.key,
+      signatures: recovery?.signatures ?? [],
+      nextAt: now + Math.min(TRANSIENT_MAX_DELAY_MS, TRANSIENT_FIRST_DELAY_MS * 2 ** attempts),
+      state: 'running',
+      code: connectorRecoveryFailure(record).code,
+      transient: { since: recovery?.transient?.since ?? now, attempts }
+    }
+    return
+  }
+  const signature = connectorRecoverySignature(record)
   const signatures = [...(recovery?.signatures ?? [])].map((entry) => ({ ...entry }))
   const prior = signatures.find((entry) => entry.signature === signature)
   if (prior) {
@@ -132,7 +225,10 @@ export function reserveConnectorRecovery(
     signatures,
     nextAt: now + Math.min(60_000, 3_000 * 2 ** (attempts - 1)),
     state: 'running',
-    code: connectorRecoveryFailure(record).code
+    code: connectorRecoveryFailure(record).code,
+    // A supplier outage outlasting its window keeps its streak so it is not retried apart again.
+    ...(recovery?.transient &&
+      connectorRecoveryTransientCode(record) && { transient: recovery.transient })
   }
 }
 

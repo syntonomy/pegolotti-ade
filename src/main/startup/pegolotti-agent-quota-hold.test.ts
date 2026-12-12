@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { DerivedQueuePause } from '../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import {
-  readProductReviewQuotaHold,
-  type ProductReviewQuotaHoldHost
-} from './pegolotti-product-review-quota-hold'
+  readPegolottiAgentQuotaHold,
+  type PegolottiAgentQuotaHoldHost
+} from './pegolotti-agent-quota-hold'
 
 const RESETS_AT = Date.parse('2026-12-13T16:57:00Z')
 
-function host(pauses: DerivedQueuePause[]): ProductReviewQuotaHoldHost {
+function host(pauses: DerivedQueuePause[]): PegolottiAgentQuotaHoldHost {
   return {
     deps: { store: { getConversation: () => ({}) } },
     conversation: async () => ({
@@ -21,15 +21,15 @@ function host(pauses: DerivedQueuePause[]): ProductReviewQuotaHoldHost {
   }
 }
 
-describe('readProductReviewQuotaHold', () => {
+describe('readPegolottiAgentQuotaHold', () => {
   it('holds new work until the reset while the usage-limit failure still pauses the queue', async () => {
     const failed = host([{ reason: 'failed', since: { epoch: 'e1', sequence: 41 } }])
-    await expect(readProductReviewQuotaHold(failed, 's1')).resolves.toEqual({
+    await expect(readPegolottiAgentQuotaHold(failed, 's1')).resolves.toEqual({
       resetsAt: RESETS_AT
     })
   })
 
   it('lets work through once the queue was resumed', async () => {
-    await expect(readProductReviewQuotaHold(host([]), 's1')).resolves.toBeNull()
+    await expect(readPegolottiAgentQuotaHold(host([]), 's1')).resolves.toBeNull()
   })
 })

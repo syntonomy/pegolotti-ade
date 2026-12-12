@@ -27,6 +27,8 @@ import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-wo
 import { reviewCurrentConnectorPostImport } from './pegolotti-connector-post-import-review'
 import { resumeInterruptedConnectorCoordinator } from '../pegolotti/connector-workflow-coordinator-recovery'
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
+import { readPegolottiAgentQuotaHold } from './pegolotti-agent-quota-hold'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 function recoveryPorts(
   runtime: OrcaRuntimeService,
@@ -183,6 +185,10 @@ function recoveryPorts(
       )
     },
     publish: () => publishPegolottiLogs(profileId),
+    async quotaHold(sessionId) {
+      const host = getStructuredAgentSessionHost()
+      return host ? readPegolottiAgentQuotaHold(host, sessionId) : null
+    },
     noticeBlocked: (origin, code, since) =>
       publishPegolottiBlocking(
         runtimeBotOwnerNotice(runtime).notify,

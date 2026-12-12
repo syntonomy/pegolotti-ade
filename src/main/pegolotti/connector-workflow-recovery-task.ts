@@ -8,8 +8,8 @@ import {
 } from './connector-request-lifecycle'
 import { easyCmdActivationKey } from './connector-easycmd-activation'
 import { updateConnectorWorkerDiscovery } from './connector-worker-discovery'
-import { mutateConnectorWorkflow, saveConnectorWorkflowDraft } from './connector-workflow-authoring'
-import { connectorWorkflowDigest, connectorWorkflowStep } from './connector-workflow-plan'
+import { mutateConnectorWorkflow } from './connector-workflow-authoring'
+import { connectorWorkflowDigest } from './connector-workflow-plan'
 import {
   connectorRecoveryBlockedCode,
   connectorRecoveryDecision,
@@ -25,12 +25,15 @@ import type {
   ConnectorWorkflowRecoveryOutcome
 } from './connector-workflow-recovery-contract'
 import {
+  adoptConnectorLegacyDraft,
   refreshConnectorRecoveryOwner,
   refreshRetriedConnectorOwner
 } from './connector-workflow-recovery-handoff'
 import {
   recordConnectorRecoveryWorking,
-  createConnectorRecoveryPause
+  createConnectorRecoveryPause,
+  holdConnectorRecoveryForQuota,
+  scheduleConnectorRecoveryRetry
 } from './connector-workflow-recovery-status'
 import { rejectConnectorWorkflowActivation } from './connector-workflow-invalidation'
 import { recoverConnectorCartBaseline } from './connector-cart-workflow-recovery'
@@ -140,27 +143,7 @@ export async function recoverConnectorWorkflowTask(
     owner: worker.owner,
     current: workerCurrent
   }
-  if (!record?.draft && worker.state === 'settled' && worker.legacyDraft) {
-    const draft = await worker.legacyDraft()
-    assertWorker()
-    if (draft) {
-      record = await saveConnectorWorkflowDraft({
-        ...context,
-        blob: draft.manifest,
-        tests: draft.tests
-      })
-      if (draft.failure) {
-        const failure = draft.failure
-        record = await mutateConnectorWorkflow(context, (value) => {
-          Object.assign(connectorWorkflowStep(value, failure.phase), {
-            state: 'needs-fix',
-            blockedBy: [],
-            diagnosticCode: failure.code
-          })
-        })
-      }
-    }
-  }
+  record = await adoptConnectorLegacyDraft(context, worker, record, assertWorker)
   const ownerChanged =
     record?.owner.dispatchId !== context.owner.dispatchId ||
     record?.owner.sessionId !== context.owner.sessionId ||
@@ -189,6 +172,11 @@ export async function recoverConnectorWorkflowTask(
     })
   }
   const now = ports.now?.() ?? Date.now()
+  if (
+    await holdConnectorRecoveryForQuota({ context, record, evidence, now, ports }, assertWorker)
+  ) {
+    return 'busy'
+  }
   const question = { ports, coordinator, dispatch, context, record, evidence, now }
   const questionWait = await followConnectorQuestion(question)
   if (questionWait) {
@@ -203,6 +191,10 @@ export async function recoverConnectorWorkflowTask(
     ports
   })
   if (decision === 'wait') {
+    return 'busy'
+  }
+  if (decision === 'retry-later') {
+    await scheduleConnectorRecoveryRetry({ context, record, evidence, now, ports })
     return 'busy'
   }
   if (decision === 'waiting-user' || decision === 'blocked') {

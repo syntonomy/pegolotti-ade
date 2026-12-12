@@ -72,10 +72,10 @@ function blockingCopy(blocking: PegolottiBlocking): Pick<OwnerNotice, 'title' | 
       }
     case 'recovery-abandoned':
       return {
-        title: translateMain('pegolotti.blockingNotices.recoveryTitle', 'Recovery abandoned'),
+        title: translateMain('pegolotti.blockingNotices.recoveryTitle', 'Recovery paused'),
         body: translateMain(
           'pegolotti.blockingNotices.recoveryBody',
-          'Automatic recovery stopped for {{supplier}}. Open Suppliers to see what is needed.',
+          'Automatic recovery is paused for {{supplier}}. Open Suppliers to see what is needed.',
           { supplier: supplierLabel(blocking.origin) }
         )
       }

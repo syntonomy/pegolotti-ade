@@ -29656,8 +29656,8 @@
       "sharingBody": "Allow AI sharing so the work on {{supplier}} can continue.",
       "questionTitle": "Unanswered agent question",
       "questionBody": "An agent working on {{supplier}} is waiting for an answer.",
-      "recoveryTitle": "Recovery abandoned",
-      "recoveryBody": "Automatic recovery stopped for {{supplier}}. Open Suppliers to see what is needed."
+      "recoveryTitle": "Recovery paused",
+      "recoveryBody": "Automatic recovery is paused for {{supplier}}. Open Suppliers to see what is needed."
     },
     "aiReport": {
       "subject": "Pegolotti — report inappropriate AI content",
@@ -32206,7 +32206,10 @@
         "cart-restoration-unverified": "The supplier cart may have changed during an interrupted test. Its restoration must be checked before any further cart test.",
         "ai-configuration-required": "Complete the AI account configuration in Connections to resume.",
         "portal-user-action-required": "Complete the supplier sign-in in the portal window to resume.",
-        "recovery-engine-check-required": "Automatic recovery has reached its limit. The saved work is retained for diagnosis.",
+        "recovery-engine-check-required": "Automatic recovery has reached its limit for today. The saved work is kept and a new series of attempts will start on its own.",
+        "temporary-unavailable": "The supplier portal is temporarily unavailable. Pegolotti retries on its own for several hours without using recovery attempts.",
+        "connector-validation-interrupted": "The check was interrupted. Pegolotti runs it again on its own without using recovery attempts.",
+        "ai-usage-limit": "The AI usage limit has been reached. Recovery resumes on its own as soon as the quota or another account is available.",
         "worker-authority-unverified": "The current agent must be verified before an automatic recovery can be sent.",
         "portal-authority-unverified": "The portal session must be verified before recovery.",
         "coordinator-answer-pending": "The agent is waiting for its coordinator to continue the correction.",
