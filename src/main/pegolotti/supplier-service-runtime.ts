@@ -68,6 +68,8 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
       if (connections.status(id) === 'connected') {
         episodes?.close(id)
         keepAlive.wake()
+      } else if (connections.awaitsAutomaticSignIn(id)) {
+        keepAlive.wake()
       }
       onSupplierChange?.(id)
     },
@@ -78,7 +80,8 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     suppliers: () => suppliers,
     status: connections.status,
     verify: (adapter) => connections.verify(adapter, true),
-    busy: portalBusy
+    busy: portalBusy,
+    awaitsSignIn: connections.awaitsAutomaticSignIn
   })
   const monitor = new SupplierMonitor(
     () => storage.recoverInterrupted(collections.activeIds()),

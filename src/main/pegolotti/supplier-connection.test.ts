@@ -84,3 +84,53 @@ it('tries a captcha portal once per episode and keeps one reconnect notice until
   await expect(connections.verify(supplier, true)).resolves.toBe('acct-1')
   expect(connections.reconnectNotice(id)).toBeNull()
 })
+
+it('waits for the automatic attempt before telling the owner a lost read session needs a reconnect', async () => {
+  const signInAutomatically = vi.fn(async () => 'rejected' as const)
+  const supplier: SupplierAdapter = {
+    id,
+    name: 'Fournisseur fictif',
+    description: '',
+    verifyAccount: async () => {
+      throw new SupplierLoginRequired('Session expirée')
+    },
+    signInAutomatically
+  }
+  connections.set(id, 'connected')
+  connections.set(id, 'needs_login')
+
+  expect(connections.reconnectNotice(id)).toBeNull()
+  expect(connections.awaitsAutomaticSignIn(id)).toBe(true)
+
+  await expect(connections.verify(supplier, true)).rejects.toBeInstanceOf(SupplierLoginRequired)
+
+  expect(signInAutomatically).toHaveBeenCalledTimes(1)
+  expect(connections.awaitsAutomaticSignIn(id)).toBe(false)
+  expect(connections.reconnectNotice(id)).not.toBeNull()
+})
+
+it('leaves the portal to a manual login window being opened', async () => {
+  let reject: (error: unknown) => void = () => {}
+  const signInAutomatically = vi.fn(async () => 'submitted' as const)
+  const supplier: SupplierAdapter = {
+    id,
+    name: 'Fournisseur fictif',
+    description: '',
+    verifyAccount: () =>
+      new Promise<string>((_resolve, fail) => {
+        reject = fail
+      }),
+    connect: () => new Promise<void>(() => {}),
+    signInAutomatically
+  }
+  connections.set(id, 'connected')
+  const verifying = connections.verify(supplier, true)
+  await vi.waitFor(() => expect(connections.isChecking(id)).toBe(true))
+  void connections.open(supplier, () => {})
+  await vi.waitFor(() => expect(connections.hasOpenPortal(id)).toBe(true))
+
+  reject(new SupplierLoginRequired('Session expirée'))
+
+  await expect(verifying).rejects.toBeInstanceOf(SupplierLoginRequired)
+  expect(signInAutomatically).not.toHaveBeenCalled()
+})

@@ -32250,6 +32250,7 @@
       "title": "Automatic reconnection",
       "vaultUnavailable": "This computer's secure system vault is not available: Pegolotti will not remember your credentials.",
       "saved": "Credentials saved for {{identifier}}",
+      "refused": "The portal refused this password, so Pegolotti will not use it again. Forget these credentials, then save the new ones.",
       "forget": "Forget",
       "forgetFailed": "Pegolotti could not forget these credentials.",
       "saveFailed": "Pegolotti could not save these credentials.",

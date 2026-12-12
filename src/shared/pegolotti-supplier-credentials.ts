@@ -9,6 +9,8 @@ export type PegolottiSupplierCredentialStatus = {
   saved: boolean
   identifier: string | null
   savedAt: string | null
+  // The portal refused the saved password, so Pegolotti no longer submits it.
+  refused: boolean
 }
 
 export type PegolottiSupplierCredentialConsent = { version: 1; grantedAt: string }

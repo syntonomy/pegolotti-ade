@@ -10,6 +10,8 @@ type SupplierSessionKeepAliveOptions = {
   status: (id: PegolottiSupplierId) => PegolottiConnectionStatus | undefined
   verify: (supplier: SupplierAdapter) => Promise<unknown>
   busy: (id: PegolottiSupplierId) => boolean
+  // A session lost during a read is signed in again from here, since no scheduled read may follow soon.
+  awaitsSignIn: (id: PegolottiSupplierId) => boolean
   random?: () => number
 }
 
@@ -83,7 +85,9 @@ export class SupplierSessionKeepAlive {
         !supplier.connectorArchived &&
         supplier.verifyAccount !== undefined &&
         supplier.usesNativeSession?.() === true &&
-        (current === 'connected' || (current === 'failed' && this.retrying.has(supplier.id)))
+        (current === 'connected' ||
+          (current === 'failed' && this.retrying.has(supplier.id)) ||
+          (current === 'needs_login' && this.options.awaitsSignIn(supplier.id)))
       )
     })
   }

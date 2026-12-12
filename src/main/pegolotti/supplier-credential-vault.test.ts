@@ -58,7 +58,8 @@ it('saves sealed credentials, reports only the identifier, and forgets them', as
   expect(await vault.status(credential.supplierId, credential.origin)).toEqual({
     saved: false,
     identifier: null,
-    savedAt: null
+    savedAt: null,
+    refused: false
   })
 })
 
@@ -84,8 +85,30 @@ it('does not return a record saved for another origin', async () => {
   await vault.save(credential)
 
   expect(await vault.readForSignIn(credential.supplierId, 'https://b.example')).toBeNull()
-  expect(await vault.readForSignIn(credential.supplierId, 'https://a.example')).toEqual({
+  expect(await vault.readForSignIn(credential.supplierId, 'https://a.example')).toMatchObject({
     identifier: 'compta@exemple.fr',
     password: 'S3cret-test!'
+  })
+})
+
+it('stops handing out a password the portal refused until new credentials are saved', async () => {
+  const vault = new SupplierCredentialVault(
+    'profile-1',
+    vaultDirectory(),
+    fakeSecrets({ kind: 'os-keychain' })
+  )
+  await vault.save(credential)
+
+  await (await vault.readForSignIn(credential.supplierId, credential.origin))?.refuse?.()
+
+  expect(await vault.readForSignIn(credential.supplierId, credential.origin)).toBeNull()
+  expect(await vault.status(credential.supplierId, credential.origin)).toMatchObject({
+    saved: true,
+    refused: true
+  })
+  await vault.save({ ...credential, password: 'N3w-test!' })
+  expect(await vault.readForSignIn(credential.supplierId, credential.origin)).toMatchObject({
+    identifier: 'compta@exemple.fr',
+    password: 'N3w-test!'
   })
 })

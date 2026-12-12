@@ -30,7 +30,7 @@ export class SupplierConnections {
   >()
   private readonly states = new Map<PegolottiSupplierId, Connection>()
   private readonly previews: SupplierPortalPreviewChecks
-  private readonly signIn = new SupplierSignInEpisodes()
+  private readonly signIn = new SupplierSignInEpisodes((id) => this.attempts.has(id))
   private previewGeneration = 0
 
   constructor(
@@ -58,6 +58,7 @@ export class SupplierConnections {
     this.signIn.notice(id, this.states.get(id)?.connectionStatus)
 
   readonly allowAutomaticSignIn = (id: PegolottiSupplierId) => this.signIn.allowAnotherAttempt(id)
+  readonly awaitsAutomaticSignIn = (id: PegolottiSupplierId) => this.signIn.awaitsAttempt(id)
 
   readonly status = (id: PegolottiSupplierId) => this.states.get(id)?.connectionStatus
 

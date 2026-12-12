@@ -27082,6 +27082,7 @@
       "title": "Reconnexion automatique",
       "vaultUnavailable": "Le coffre sécurisé du système n’est pas disponible sur cet ordinateur : Pegolotti ne mémorisera pas vos identifiants.",
       "saved": "Identifiants enregistrés pour {{identifier}}",
+      "refused": "Le portail a refusé ce mot de passe : Pegolotti ne l’utilisera plus. Oubliez ces identifiants, puis enregistrez les nouveaux.",
       "forget": "Oublier",
       "forgetFailed": "Pegolotti n’a pas pu oublier ces identifiants.",
       "saveFailed": "Pegolotti n’a pas pu enregistrer ces identifiants.",

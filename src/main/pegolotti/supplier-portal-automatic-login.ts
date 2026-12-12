@@ -101,13 +101,14 @@ export async function runSupplierAutomaticLogin(
     await submitting
     signal.throwIfAborted()
     const after = await probeForm(contents)
-    return after.state === 'second_factor'
-      ? 'second_factor'
-      : after.state === 'signed_in'
-        ? 'signed_in'
-        : after.password
-          ? 'rejected'
-          : 'submitted'
+    if (after.state === 'second_factor' || after.state === 'signed_in') {
+      return after.state
+    }
+    if (!after.password) {
+      return 'submitted'
+    }
+    await credential.refuse?.().catch(() => undefined)
+    return 'rejected'
   } catch {
     return 'failed'
   }

@@ -34,7 +34,8 @@ it('reads only connected suppliers and stops once none is left', async () => {
     suppliers: () => [supplier('khadispal'), supplier('metro')],
     status: (id) => statuses.get(id),
     verify,
-    busy: () => false
+    busy: () => false,
+    awaitsSignIn: () => false
   })
   keepAlive.start()
 
@@ -52,7 +53,8 @@ it('skips a busy supplier on that tick', async () => {
     suppliers: () => [supplier('khadispal'), supplier('metro')],
     status: () => 'connected',
     verify,
-    busy: (id) => id === 'metro'
+    busy: (id) => id === 'metro',
+    awaitsSignIn: () => false
   })
   keepAlive.start()
 

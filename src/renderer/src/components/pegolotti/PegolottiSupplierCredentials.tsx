@@ -97,6 +97,14 @@ export function PegolottiSupplierCredentials({
   return (
     <section className="space-y-3">
       {heading}
+      {status.saved && status.refused && (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'pegolotti.supplierCredentials.refused',
+            'The portal refused this password, so Pegolotti will not use it again. Forget these credentials, then save the new ones.'
+          )}
+        </p>
+      )}
       {status.saved ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm">
