@@ -84,7 +84,8 @@ vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getOrcaProfileDirectory: () => fixture.root
 }))
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => host
+  getStructuredAgentSessionHost: () => host,
+  onStructuredAgentSessionHostChanged: () => () => {}
 }))
 vi.mock(
   '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority',
@@ -125,7 +126,10 @@ vi.mock('./pegolotti-connector-workflow-recovery', () => ({
   startConnectorWorkflowRecovery: () => ({ stop() {}, refresh() {} })
 }))
 
-const host = { deps: { store: { getRecord: fixture.record } } }
+const host = {
+  deps: { store: { getRecord: fixture.record } },
+  subscribeTurnCompletions: () => () => {}
+}
 const db = {
   getActiveDispatchForIdentity: () => fixture.dispatch,
   getDispatchContext: () => fixture.dispatch,
