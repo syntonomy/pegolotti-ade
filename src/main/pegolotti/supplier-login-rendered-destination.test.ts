@@ -163,4 +163,21 @@ it('follows a rendered login link to a sibling host of the supplier domain', () 
       'https://shop.fournisseur.fr'
     )
   ).toBe('https://idam.fournisseur.fr/web/signin')
+  expect(
+    supplierRenderedLoginDestination(
+      [
+        { href: 'https://idam.fournisseur.fr/web/signin', label: 'Se connecter' },
+        { href: '/connexion', label: 'Mon compte' }
+      ],
+      'https://shop.fournisseur.fr/shop',
+      'https://shop.fournisseur.fr'
+    )
+  ).toBe('https://shop.fournisseur.fr/connexion')
+  expect(
+    supplierRenderedLoginDestination(
+      [{ href: 'https://www.fournisseur.fr/', label: 'Se connecter' }],
+      'https://shop.fournisseur.fr/shop',
+      'https://shop.fournisseur.fr'
+    )
+  ).toBeNull()
 })
