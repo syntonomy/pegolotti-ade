@@ -6,6 +6,7 @@ import {
 import { connectorProgramTestSchema } from './connector-program-recipe'
 import { recoverConnectorWorkflowTask } from './connector-workflow-recovery-task'
 import { recoveryFixture } from './connector-workflow-recovery.test-fixture'
+import { readConnectorWorkerBlock } from './connector-worker-block'
 
 const now = 1_800_000_000_000
 const hour = 60 * 60_000
@@ -105,6 +106,77 @@ it('stops retrying on a worker report blocked on a missing engine capability', a
         })
       )
     await expectStoppedUntilOwnerRetry(fixture)
+  } finally {
+    await fixture.dispose()
+  }
+})
+
+function answerWorker(fixture: Fixture, answer: string) {
+  const { db, coordinator, started } = fixture
+  const { question } = db.createQuestion({
+    runId: coordinator.runId,
+    dispatchId: started.dispatch.id,
+    askerHandle: 'worker',
+    question: 'Le moteur ne lit pas les pages en parallèle. Que faire ?'
+  })
+  db.db
+    .prepare(
+      "UPDATE question_threads SET status = 'answered', answer_body = ? WHERE message_id = ?"
+    )
+    .run(answer, question.message_id)
+}
+
+it('reads an app correction answer whatever its apostrophe, but not one that denies it', async () => {
+  const fixture = await recoveryFixture()
+  try {
+    const { db, started } = fixture
+    answerWorker(fixture, "Ce n'est pas une correction de l'app nécessaire, réessaie.")
+    expect(readConnectorWorkerBlock(db, started.dispatch.id)).toBeUndefined()
+    answerWorker(fixture, "« Correction de l'app nécessaire » : lecture parallèle absente.")
+    expect(readConnectorWorkerBlock(db, started.dispatch.id)).toBe('app-correction-required')
+  } finally {
+    await fixture.dispose()
+  }
+})
+
+it('does not hold a resumed attempt on the app correction answered before the owner retried', async () => {
+  const fixture = await recoveryFixture()
+  try {
+    const { db, task, coordinator, started, ports } = fixture
+    answerWorker(fixture, 'correction de l’app nécessaire : lecture parallèle absente du moteur.')
+    const recover = (at: number, key: string, manual?: true) =>
+      recoverConnectorWorkflowTask({
+        ...ports,
+        coordinator,
+        taskId: task.id,
+        origin,
+        now: () => at,
+        ...(manual && { manual }),
+        observe: async (dispatch) => ({
+          state: 'idle',
+          key,
+          owner: { dispatchId: dispatch.id, sessionId: 'worker', fence: 7 },
+          legacyDraft: async () => ({
+            manifest: JSON.stringify(CONNECTOR_PROGRAM_AUTHORING_EXAMPLE),
+            tests,
+            failure: { phase: 'recette-portail', code: 'catalogue-timeout' }
+          })
+        }),
+        resume: async (_runtime, _coordinator, _task, dispatchId) => {
+          db.insertMessage({
+            from: `run:${coordinator.runId}`,
+            to: `dispatch:${dispatchId}`,
+            subject: 'Poursuivre la création du connecteur',
+            body: 'Reprends le workflow.',
+            type: 'status',
+            runId: coordinator.runId
+          })
+        }
+      })
+    expect(await recover(now, 'first-stop')).toBe('blocked')
+    expect(await recover(now + hour, 'first-stop', true)).toBe('resumed')
+    expect(await recover(now + 2 * hour, 'later-stop')).toBe('resumed')
+    expect(db.getDispatchContext(task.id)?.id).toBe(started.dispatch.id)
   } finally {
     await fixture.dispose()
   }

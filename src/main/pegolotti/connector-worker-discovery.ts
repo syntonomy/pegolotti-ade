@@ -6,6 +6,7 @@ import {
   requireMaintenanceChat,
   type PegolottiMaintenanceCoordinator
 } from './maintenance-coordinator'
+import { CONNECTOR_WORKFLOW_RESUME_SUBJECT } from './connector-worker-block'
 
 const discoveryMessageReceipt = z.object({
   message: z.object({ to_handle: z.string(), run_id: z.string() })
@@ -69,7 +70,7 @@ export async function updateConnectorWorkerDiscovery(
         type: 'status',
         subject:
           phase === 'workflow'
-            ? 'Poursuivre la création du connecteur'
+            ? CONNECTOR_WORKFLOW_RESUME_SUBJECT
             : 'Reprendre la recherche du catalogue',
         body: `${
           phase === 'workflow'
