@@ -20,6 +20,8 @@ import {
 } from './pegolotti-connector-activation'
 import { openPegolottiConnectorPortal } from './pegolotti-connector-request-ipc'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
+import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
+import { pegolottiConnectorBlocking, publishPegolottiBlocking } from './pegolotti-blocking-notices'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-workflow-recovery-contract'
 import { reviewCurrentConnectorPostImport } from './pegolotti-connector-post-import-review'
@@ -180,7 +182,13 @@ function recoveryPorts(
         previousDispatchId
       )
     },
-    publish: () => publishPegolottiLogs(profileId)
+    publish: () => publishPegolottiLogs(profileId),
+    noticeBlocked: (origin, code, since) =>
+      publishPegolottiBlocking(
+        runtimeBotOwnerNotice(runtime).notify,
+        `${profileId}:connector:${origin}`,
+        pegolottiConnectorBlocking(origin, code, since)
+      )
   }
 }
 

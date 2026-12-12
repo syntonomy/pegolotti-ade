@@ -199,7 +199,7 @@ export async function recoverConnectorWorkflowTask(
     record,
     evidence,
     now,
-    publish: ports.publish
+    ports
   })
   if (decision === 'wait') {
     return 'busy'

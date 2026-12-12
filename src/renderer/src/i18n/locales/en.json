@@ -29648,6 +29648,17 @@
       "privacy": "Privacy policy",
       "failed": "Permission could not be verified or saved. Sending remains subject to the last saved decision. Try again."
     },
+    "blockingNotices": {
+      "quotaTitle": "AI account out of quota",
+      "quotaBody": "Pegolotti agents are paused. Switch AI account to continue now.",
+      "quotaUntilBody": "Pegolotti agents are paused until {{time}}. Switch AI account to continue now.",
+      "sharingTitle": "AI sharing to allow",
+      "sharingBody": "Allow AI sharing so the work on {{supplier}} can continue.",
+      "questionTitle": "Unanswered agent question",
+      "questionBody": "An agent working on {{supplier}} is waiting for an answer.",
+      "recoveryTitle": "Recovery abandoned",
+      "recoveryBody": "Automatic recovery stopped for {{supplier}}. Open Suppliers to see what is needed."
+    },
     "aiReport": {
       "subject": "Pegolotti — report inappropriate AI content",
       "action": "Report an AI response",

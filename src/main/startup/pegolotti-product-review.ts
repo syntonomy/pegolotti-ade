@@ -9,6 +9,13 @@ import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { runPegolottiProductOrderCase } from './pegolotti-product-case-runtime'
 import { pegolottiProductReviewPrompt } from './pegolotti-product-review-prompt'
 import { readProductReviewQuotaHold } from './pegolotti-product-review-quota-hold'
+import { publishPegolottiBlocking } from './pegolotti-blocking-notices'
+import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { repairPegolottiProductConversions } from './pegolotti-product-conversion-repair'
 import { readProductReviewSupplierScope } from '../pegolotti/restaurant-product-review-supplier-scope'
 import {
@@ -76,6 +83,20 @@ function pegolottiProductReview(profileId: string) {
     const review = service.restaurantStore.productReview
     const host = await requireStructuredHost(runtime)
     const quotaHold = await readProductReviewQuotaHold(host, bot.chatSessionId)
+    publishPegolottiBlocking(
+      runtimeBotOwnerNotice(runtime).notify,
+      `${profileId}:products`,
+      quotaHold && { kind: 'ai-usage-limit', resetsAt: quotaHold.resetsAt },
+      {
+        worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+        ...(bot.chatSessionId && {
+          paneKey: structuredAgentSessionPaneKey(
+            structuredAgentSessionTabId(bot.chatSessionId),
+            bot.chatSessionId
+          )
+        })
+      }
+    )
     const publish = async () => {
       const progress = await review.progress(bot.id, localSuppliers, suppliers)
       publishPegolottiGeneralReviewProgress(

@@ -24525,6 +24525,17 @@
       "privacy": "Politique de confidentialité",
       "failed": "L’autorisation n’a pas pu être vérifiée ou enregistrée. Les envois restent soumis à la dernière décision enregistrée. Réessayez."
     },
+    "blockingNotices": {
+      "quotaTitle": "Compte IA à court de quota",
+      "quotaBody": "Les agents Pegolotti sont en pause. Changez de compte IA pour continuer maintenant.",
+      "quotaUntilBody": "Les agents Pegolotti sont en pause jusqu’à {{time}}. Changez de compte IA pour continuer maintenant.",
+      "sharingTitle": "Partage IA à autoriser",
+      "sharingBody": "Autorisez le partage IA pour que le travail sur {{supplier}} continue.",
+      "questionTitle": "Question d’agent sans réponse",
+      "questionBody": "Un agent qui travaille sur {{supplier}} attend une réponse.",
+      "recoveryTitle": "Reprise abandonnée",
+      "recoveryBody": "La reprise automatique s’est arrêtée pour {{supplier}}. Ouvrez Fournisseurs pour voir ce qu’il faut faire."
+    },
     "aiReport": {
       "action": "Signaler une réponse IA",
       "title": "Signaler un contenu IA inapproprié",

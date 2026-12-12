@@ -97,6 +97,7 @@ export async function followConnectorQuestion(input: {
         question: { id: question.id, text: question.text, askedAt: question.askedAt }
       }
     })
+    ports.noticeBlocked?.(context.origin, code, waitingSince)
     ports.publish()
   }
   const prior = record.recovery
@@ -109,6 +110,7 @@ export async function followConnectorQuestion(input: {
     return 'waiting-user'
   }
   if (prior.code === 'agent-question-unanswered') {
+    ports.noticeBlocked?.(context.origin, prior.code, prior.waitingSince)
     return 'waiting-user'
   }
   if (prior.remindedAt === undefined) {
