@@ -24,7 +24,7 @@ import {
   type PegolottiStoreProposalScope
 } from '../../../../shared/pegolotti-restaurant-store'
 import { useTranslate } from '@/i18n/use-translate'
-import { PegolottiCataloguePrices } from './PegolottiCataloguePrices'
+import { PegolottiStoreProposalComparison } from './PegolottiStoreProposalComparison'
 import { parsePegolottiProposalEvidence } from './pegolotti-proposal-evidence'
 
 const decisionLabels = {
@@ -42,44 +42,6 @@ const decisionBadges = {
   deferred: 'secondary',
   pending: 'warning'
 } as const satisfies Record<PegolottiStoreProposalCandidate['decision'], string>
-
-function ProposalComparison({
-  purchased,
-  proposed
-}: {
-  purchased: PegolottiCatalogueProduct | null
-  proposed: PegolottiCatalogueProduct
-}) {
-  const t = useTranslate()
-  const columns = [
-    [t('pegolotti.proposalReview.purchased', 'Purchased'), purchased],
-    [t('pegolotti.proposalReview.proposed', 'Proposed'), proposed]
-  ] as const
-  return (
-    <div className="grid grid-cols-2 gap-3 rounded-md bg-muted/40 p-2.5">
-      {columns.map(([label, offer]) => (
-        <div key={label} className="min-w-0 space-y-1">
-          <p className="text-xs text-muted-foreground">{label}</p>
-          {offer ? (
-            <>
-              <p className="text-sm font-medium wrap-anywhere">{offer.name}</p>
-              <p className="text-xs text-muted-foreground wrap-anywhere">
-                {offer.packaging ||
-                  offer.format ||
-                  t('pegolotti.proposalReview.formatUnknown', 'Format to confirm')}
-              </p>
-              <PegolottiCataloguePrices product={offer} />
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {t('pegolotti.proposalReview.noPurchasedReference', 'No default reference yet')}
-            </p>
-          )}
-        </div>
-      ))}
-    </div>
-  )
-}
 
 export function PegolottiStoreProposalReview({
   api,
@@ -147,7 +109,7 @@ export function PegolottiStoreProposalReview({
 
   async function decide(
     scope: PegolottiStoreProposalScope,
-    candidate: PegolottiStoreProposalCandidate,
+    candidates: PegolottiStoreProposalCandidate | readonly PegolottiStoreProposalCandidate[],
     decision: PegolottiStoreProposalDecision['decision']
   ): Promise<void> {
     if (
@@ -164,12 +126,14 @@ export function PegolottiStoreProposalReview({
     await finishPegolottiAction(
       async () => {
         try {
-          await decideProposal({
-            ...scope,
-            supplierId: candidate.supplierId,
-            supplierProductId: candidate.supplierProductId,
-            decision
-          })
+          for (const candidate of [candidates].flat()) {
+            await decideProposal({
+              ...scope,
+              supplierId: candidate.supplierId,
+              supplierProductId: candidate.supplierProductId,
+              decision
+            })
+          }
           if (decision === 'rejected' && useAppStore.getState().activeOrcaProfileId === profileId) {
             onRejected?.()
           }
@@ -202,6 +166,9 @@ export function PegolottiStoreProposalReview({
   }
   const scope = { profileId, uid: proposalUid, revision: review.revision }
   const bySupplier = Map.groupBy(review.candidates, ({ supplierId }) => supplierId)
+  const open = review.canDecide
+    ? review.candidates.filter(({ decision }) => decision === 'pending' || decision === 'deferred')
+    : []
   return (
     <section
       className="space-y-3"
@@ -210,6 +177,41 @@ export function PegolottiStoreProposalReview({
       <h3 className="text-base font-semibold">
         {t('pegolotti.desktop.a2be6b14478d', 'Product Agent proposals')}
       </h3>
+      {api.decideProposal && open.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm text-muted-foreground">
+            {t('pegolotti.proposalReview.openCount', '{{count}} proposals left to decide', {
+              count: open.length
+            })}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => void decide(scope, open, 'rejected')}
+          >
+            {t('pegolotti.proposalReview.rejectAll', 'Reject all')}
+          </Button>
+          {open.some(({ decision }) => decision === 'pending') && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={pending}
+              onClick={() =>
+                void decide(
+                  scope,
+                  open.filter(({ decision }) => decision === 'pending'),
+                  'deferred'
+                )
+              }
+            >
+              {t('pegolotti.proposalReview.deferAll', 'Defer all')}
+            </Button>
+          )}
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {t('pegolotti.desktop.059a574aeef9', 'The decision changed or could not be saved.')}
@@ -248,7 +250,9 @@ export function PegolottiStoreProposalReview({
                       }
                     </span>
                   </div>
-                  {exactOffer && <ProposalComparison purchased={purchased} proposed={exactOffer} />}
+                  {exactOffer && (
+                    <PegolottiStoreProposalComparison purchased={purchased} proposed={exactOffer} />
+                  )}
                   {evidence.toVerify && (
                     <p className="text-xs">
                       <span className="font-medium">

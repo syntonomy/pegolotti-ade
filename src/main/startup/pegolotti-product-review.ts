@@ -159,7 +159,11 @@ function pegolottiProductReview(profileId: string) {
         }
         const { outcome, sessionId, fingerprint } = await runtimeBotChats(runtime).sendToChat(
           bot.id,
-          pegolottiProductReviewPrompt(delivery, suppliers),
+          pegolottiProductReviewPrompt(
+            delivery,
+            suppliers,
+            await service.restaurantStore.replacementRules()
+          ),
           {
             kind: 'agent',
             orchestration: null,

@@ -22,6 +22,9 @@ export const pegolottiRestaurantStoreApi: PegolottiRestaurantStoreApi = {
     ),
   withdrawLink: (productId, linkId) =>
     ipcRenderer.invoke('pegolotti:restaurantStore:withdrawLink', productId, linkId),
+  replacementRules: () => ipcRenderer.invoke('pegolotti:restaurantStore:replacementRules'),
+  setReplacementRules: (rules) =>
+    ipcRenderer.invoke('pegolotti:restaurantStore:setReplacementRules', rules),
   productMerges: (productId) =>
     ipcRenderer.invoke('pegolotti:restaurantStore:productMerges', productId),
   separateMerge: (productId, mergeId) =>

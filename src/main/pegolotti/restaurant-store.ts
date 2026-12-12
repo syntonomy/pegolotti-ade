@@ -4,7 +4,8 @@ import type {
   PegolottiStoreOfferInput,
   PegolottiStoreProduct,
   PegolottiStoreProductDetails,
-  PegolottiStoreProductInput
+  PegolottiStoreProductInput,
+  PegolottiStoreReplacementRules
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
 import { readRestaurantPurchaseStatistics } from './restaurant-purchase-statistics'
@@ -24,6 +25,10 @@ import {
   RestaurantProductProposals,
   withdrawRestaurantProductProposal
 } from './restaurant-product-proposals'
+import {
+  readRestaurantReplacementRules,
+  writeRestaurantReplacementRules
+} from './restaurant-replacement-rules'
 import {
   readRestaurantProductMerges,
   separateRestaurantProductMerge
@@ -221,6 +226,14 @@ export class RestaurantStore {
         withdrawRestaurantProductProposal(db, linkId, endedAt)
       }
     })
+  }
+
+  replacementRules() {
+    return this.withDatabase(readRestaurantReplacementRules)
+  }
+
+  setReplacementRules(rules: Omit<PegolottiStoreReplacementRules, 'updatedAt'>) {
+    return this.withDatabase((db) => writeRestaurantReplacementRules(db, rules))
   }
 
   productMerges(productId: string) {

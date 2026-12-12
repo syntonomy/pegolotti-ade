@@ -71,6 +71,13 @@ export type PegolottiStoreProductMerge = {
   reason: string | null
 }
 
+/** The owner's standing answer on acceptable replacements, so the agent stops asking per article. */
+export type PegolottiStoreReplacementRules = {
+  brand: 'same-brand' | 'any-brand'
+  size: 'same-size' | 'close-size'
+  updatedAt: string
+}
+
 export type PegolottiStoreProductDetails = {
   product: PegolottiStoreProduct
   defaultOfferLinkId?: string
@@ -160,6 +167,10 @@ export type PegolottiRestaurantStoreApi = {
     usageComment: string
   ): Promise<PegolottiStoreProductDetails>
   withdrawLink(productId: string, linkId: string): Promise<PegolottiStoreProductDetails>
+  replacementRules?(): Promise<PegolottiStoreReplacementRules | null>
+  setReplacementRules?(
+    rules: Omit<PegolottiStoreReplacementRules, 'updatedAt'>
+  ): Promise<PegolottiStoreReplacementRules>
   productMerges?(productId: string): Promise<PegolottiStoreProductMerge[]>
   separateMerge?(productId: string, mergeId: string): Promise<PegolottiStoreProductDetails>
   proposalReview?(profileId: string, uid: string): Promise<PegolottiStoreProposalReview | null>

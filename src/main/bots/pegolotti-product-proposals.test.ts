@@ -90,7 +90,7 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
         {
           fournisseur: 'metro' as const,
           produit: 'l-27',
-          type: 'alternative' as const,
+          type: 'autre_conditionnement' as const,
           preuves: 'Lentilles de même variété et même usage.',
           points_a_verifier: 'Le calibre de la référence reste inconnu.'
         }
@@ -284,7 +284,7 @@ it('completes only the current exact group after all references are linked and k
           candidates: ids.map((supplierProductId) => ({
             supplierId: 'metro',
             supplierProductId,
-            kind: 'alternative',
+            kind: 'autre_conditionnement',
             evidence: 'Lentilles de même variété et même usage.'
           }))
         })

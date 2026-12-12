@@ -201,6 +201,7 @@ export const completedProductProposalQuery = `
       SELECT 1 FROM restaurantProductProposalCandidates AS candidate
       WHERE candidate.uid = proposal.uid AND candidate.revision = proposal.revision
         AND candidate.acceptedLinkId IS NULL AND candidate.disposition IS NOT 'rejected'
+        AND candidate.kind <> 'alternative'
     )
 `
 

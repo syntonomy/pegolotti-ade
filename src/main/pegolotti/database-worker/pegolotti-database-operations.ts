@@ -63,6 +63,8 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'setAlternativeComment',
     'withdrawLink',
     'productMerges',
+    'replacementRules',
+    'setReplacementRules',
     'separateMerge'
   ],
   productReview: [

@@ -360,3 +360,52 @@ it('keeps two articles apart when another packaging changes the weight of a sing
     expect(store.product(large.id)?.product.id).toBe(large.id)
   })
 })
+
+it('closes a proposal whose only open entries are replacement suggestions', () => {
+  withCatalogue((storage) => {
+    const proposals = storage.restaurantStore.productProposals
+    const product = storage.restaurantStore.createProduct({ name: 'Boisson cerise', unit: 'l' })
+    const record = (kind: 'alternative' | 'autre_conditionnement') =>
+      proposals.record({
+        uid: `suggestions-${kind}`,
+        botId: 'products',
+        productId: product.id,
+        newItem: true,
+        candidates: [
+          { supplierId: 'metro', supplierProductId: 'other', kind, evidence: 'À vérifier.' }
+        ]
+      })
+    for (const kind of ['alternative', 'autre_conditionnement'] as const) {
+      proposals.bindNativeVersion(`suggestions-${kind}`, record(kind).revision, 1)
+    }
+    expect(proposals.pendingNativeItems(product.id)).toEqual(['suggestions-alternative'])
+  })
+})
+
+it('keeps a replacement of another brand aside when the owner asked for the same brand', () => {
+  withCatalogue((storage) => {
+    const store = storage.restaurantStore
+    const product = store.createProduct({ name: 'Boisson cerise', unit: 'l' })
+    store.linkOffer({
+      productId: product.id,
+      supplierId: 'bullays',
+      supplierProductId: 'cherry',
+      kind: 'exact',
+      quantityPerPack: 7.92
+    })
+    store.setReplacementRules({ brand: 'same-brand', size: 'close-size' })
+    const result = apply(storage, product.id, [
+      {
+        reference: storage.catalogueProducts.product('bullays', 'cherry')!,
+        offer: storage.catalogueProducts.product('metro', 'other')!,
+        relationship: 'alternative'
+      }
+    ])
+    expect(result.a_verifier.map(({ reason }) => reason)).toEqual([
+      'Vos règles de remplacement demandent la même marque.'
+    ])
+    expect(store.product(product.id)?.offers.map(({ supplierId }) => supplierId)).toEqual([
+      'bullays'
+    ])
+  })
+})

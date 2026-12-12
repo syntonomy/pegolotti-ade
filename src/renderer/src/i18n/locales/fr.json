@@ -27087,7 +27087,10 @@
       "toVerify": "À vérifier :",
       "conversion": "Quantité à confirmer :",
       "why": "Pourquoi cette proposition ?",
-      "linkReference": "Lier cette référence…"
+      "linkReference": "Lier cette référence…",
+      "openCount": "{{count}} propositions restent à trancher",
+      "rejectAll": "Tout refuser",
+      "deferAll": "Tout reporter"
     },
     "supplierCredentials": {
       "title": "Reconnexion automatique",
@@ -27134,6 +27137,21 @@
       "originAlias": "Même libellé d’achat",
       "originIdentity": "Même référence fournisseur",
       "originCommercial": "Même produit commercial"
+    },
+    "replacementRules": {
+      "summary": "Vos règles de remplacement :",
+      "change": "Modifier",
+      "title": "Quels remplacements acceptez-vous ?",
+      "description": "Répondez une seule fois : l’Agent Produits applique ces règles à chaque article et ne vous interroge que sur de vrais doutes sur l’identité d’un produit.",
+      "brand": "Marque",
+      "size": "Format",
+      "sameBrand": "Même marque uniquement",
+      "anyBrand": "Toute marque",
+      "sameSize": "Même poids ou volume par unité",
+      "closeSize": "Un poids ou volume proche convient",
+      "failed": "Vos règles n’ont pas pu être enregistrées.",
+      "cancel": "Annuler",
+      "save": "Enregistrer mes règles"
     }
   },
   "skills": {

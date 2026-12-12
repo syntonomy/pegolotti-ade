@@ -40,6 +40,10 @@ const comparisonTarget = storeProductScope.extend({
     .optional()
 })
 const proposalUid = z.string().regex(/^pegolotti-product-[a-f0-9]{64}$/)
+const replacementRules = z.strictObject({
+  brand: z.enum(['same-brand', 'any-brand']),
+  size: z.enum(['same-size', 'close-size'])
+})
 const proposalScope = z.strictObject({
   profileId: profileSchema,
   uid: proposalUid,
@@ -208,6 +212,12 @@ export function registerPegolottiRestaurantStoreIpc(
     'pegolotti:restaurantStore:withdrawLink',
     (event, productId: unknown, linkId: unknown) =>
       fromMainWindow(event).restaurantStore.withdrawLink(id.parse(productId), id.parse(linkId))
+  )
+  ipcMain.handle('pegolotti:restaurantStore:replacementRules', (event) =>
+    fromMainWindow(event).restaurantStore.replacementRules()
+  )
+  ipcMain.handle('pegolotti:restaurantStore:setReplacementRules', (event, rules: unknown) =>
+    fromMainWindow(event).restaurantStore.setReplacementRules(replacementRules.parse(rules))
   )
   ipcMain.handle('pegolotti:restaurantStore:productMerges', (event, productId: unknown) =>
     fromMainWindow(event).restaurantStore.productMerges(id.parse(productId))

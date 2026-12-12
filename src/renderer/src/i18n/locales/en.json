@@ -32255,7 +32255,10 @@
       "toVerify": "To verify:",
       "conversion": "Quantity to confirm:",
       "why": "Why this proposal?",
-      "linkReference": "Link this reference…"
+      "linkReference": "Link this reference…",
+      "openCount": "{{count}} proposals left to decide",
+      "rejectAll": "Reject all",
+      "deferAll": "Defer all"
     },
     "supplierCredentials": {
       "title": "Automatic reconnection",
@@ -32302,6 +32305,21 @@
       "originAlias": "Same purchase label",
       "originIdentity": "Same supplier reference",
       "originCommercial": "Same commercial product"
+    },
+    "replacementRules": {
+      "summary": "Your replacement rules:",
+      "change": "Change",
+      "title": "Which replacements do you accept?",
+      "description": "Answer once: the Products Agent applies these rules to every item and only asks you about real doubts on what a product is.",
+      "brand": "Brand",
+      "size": "Size",
+      "sameBrand": "Same brand only",
+      "anyBrand": "Any brand",
+      "sameSize": "Same weight or volume per item",
+      "closeSize": "A close weight or volume is fine",
+      "failed": "Your rules could not be saved.",
+      "cancel": "Cancel",
+      "save": "Save my rules"
     }
   },
   "skills": {

@@ -197,8 +197,19 @@ export async function savePegolottiProductProposal(
           })
         }
       }
+      // Replacement suggestions stay visible on the article without asking the owner; only identity doubts do.
+      const suggestions = new Set(
+        candidates.flatMap(({ kind, supplierId, supplierProductId }) =>
+          kind === 'alternative' ? [JSON.stringify([supplierId, supplierProductId])] : []
+        )
+      )
+      const ownerQuestions = application.a_verifier.filter(
+        ({ supplierId, supplierProductId }) =>
+          !suggestions.has(JSON.stringify([supplierId, supplierProductId]))
+      )
       const allApplied =
-        application.appliques.length === candidates.length && application.a_verifier.length === 0
+        ownerQuestions.length === 0 &&
+        application.appliques.length + application.a_verifier.length === candidates.length
       const title =
         `${allApplied ? 'Rapprochements appliqués' : 'Rapprochements à vérifier'} · ${details.product.name}`.slice(
           0,

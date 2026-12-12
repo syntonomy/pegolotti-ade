@@ -22,6 +22,7 @@ import {
   differentStoreUnitMeasure
 } from './restaurant-product-match-identity'
 import { areSeparatedRestaurantProducts } from './restaurant-product-merges'
+import { replacementRuleObjection } from './restaurant-replacement-rules'
 import { reservedRestaurantProductConversion } from './restaurant-product-conversion-reservations'
 import {
   readPurchasedStoreMatchReference,
@@ -130,6 +131,13 @@ export function applyReviewedRestaurantMatch(
         link.supplierId === observedReference.supplierId &&
         link.supplierProductId === observedReference.id
     )
+  const ruleObjection =
+    match.relationship === 'alternative' &&
+    match.reference &&
+    replacementRuleObjection(db, match.reference, offer)
+  if (ruleObjection) {
+    throw new ReviewedRestaurantMatchPending(ruleObjection)
+  }
   if (match.relationship !== 'alternative') {
     const purchased = match.purchase
       ? readPurchasedStoreMatchReference(
