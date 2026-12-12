@@ -1,6 +1,7 @@
 import type { GlobalSettings } from './settings/global-settings-types'
 import type { DeveloperPermissionId } from './app-lifecycle/permissions/developer-permissions-types'
 import type { PegolottiSystemAccessReview } from './pegolotti-system-access'
+import type { PegolottiSupplierCredentialConsent } from './pegolotti-supplier-credentials'
 
 export const PEGOLOTTI_AI_DISCLOSURE_VERSION = 1
 export const PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION = 1
@@ -19,6 +20,8 @@ export type PegolottiAiSharingSettings = {
     completedAt: string
     systemAccessVersion?: typeof PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION
   }
+  // Separate from pegolottiAccessSetup so granting it never reopens onboarding.
+  pegolottiSupplierCredentialConsent?: PegolottiSupplierCredentialConsent
 }
 
 export type PegolottiAiSharingScope = {

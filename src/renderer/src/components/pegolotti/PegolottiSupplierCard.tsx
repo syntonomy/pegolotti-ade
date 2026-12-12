@@ -20,6 +20,10 @@ import { PegolottiChatButton } from './PegolottiChatButton'
 import { PegolottiSupplierConditions } from './PegolottiSupplierConditions'
 import { PegolottiSupplierConnection } from './PegolottiSupplierConnection'
 import { PegolottiSupplierCapabilities } from './PegolottiSupplierCapabilities'
+import {
+  PegolottiSupplierCredentials,
+  usePegolottiSupplierCredentialStatus
+} from './PegolottiSupplierCredentials'
 import { PegolottiConnectorReview } from './PegolottiConnectorReview'
 import { PegolottiSupplierQualityNotice } from './PegolottiSupplierQualityNotice'
 import {
@@ -86,6 +90,7 @@ export function PegolottiSupplierCard({
     active && connector?.session !== 'unavailable'
       ? (supplier.connectionStatus ?? 'needs_login')
       : null
+  const credentials = usePegolottiSupplierCredentialStatus(connection ? supplierId : null)
   const collecting = pending === 'sync' || supplier.status === 'running'
   const syncDisabled = Boolean(pending || supplier.portalBusy || collecting)
   const orderCount = records?.orderCount ?? 0
@@ -126,7 +131,7 @@ export function PegolottiSupplierCard({
     {
       value: 'settings',
       label: t('pegolotti.suppliers.5ea38511dacd', 'Settings'),
-      available: active && Boolean(connector || expertMode)
+      available: active && Boolean(connector || expertMode || connection)
     }
   ].filter(({ available }) => available)
   const selected = tabs.some(({ value }) => value === tab) ? tab : 'overview'
@@ -158,6 +163,11 @@ export function PegolottiSupplierCard({
             onConnect={onConnect}
             onCheckConnection={onCheckConnection}
             onViewImports={() => setTab('imports')}
+            onRememberCredentials={
+              credentials.status?.vault === 'available' && !credentials.status.saved
+                ? () => setTab('settings')
+                : undefined
+            }
           />
         ) : (
           <Badge variant="outline">
@@ -321,6 +331,15 @@ export function PegolottiSupplierCard({
             </TabsContent>
             <TabsContent value="settings" className={panelClass}>
               <PegolottiSupplierCapabilities supplier={supplier} />
+              {connection && (
+                <PegolottiSupplierCredentials
+                  supplierId={supplierId}
+                  supplierName={name}
+                  status={credentials.status}
+                  onStatusChange={credentials.setStatus}
+                  onRefresh={credentials.refresh}
+                />
+              )}
               <div className="flex flex-wrap gap-2 empty:hidden">
                 {connectorLifecycle}
                 {onOpenAgent && (

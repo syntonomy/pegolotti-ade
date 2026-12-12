@@ -32,7 +32,7 @@ import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catal
 import { createSupplierConnector, type OrderDraftDiscarded } from './supplier-connector-factory'
 export { createSupplierConnector } from './supplier-connector-factory'
 
-type ActiveConnector = { signature: string; session: SupplierPortalSession }
+type ActiveConnector = { signature: string; session: SupplierPortalSession; origin: string }
 export type SupplierConnectorRegistration = {
   canReplace: (id: PegolottiLiveSupplierId) => boolean
   register: (adapter: SupplierAdapter, replacing: boolean, documentRepair: boolean) => Promise<void>
@@ -213,7 +213,7 @@ export async function openPegolottiSupplierConnectors(
       )
       assertCurrent()
       sessions.add(candidate)
-      active.set(id, { signature, session: candidate })
+      active.set(id, { signature, session: candidate, origin: manifest.origin })
       if (existing) {
         adapters[adapters.findIndex((entry) => entry.id === id)] = adapter
         sessions.delete(existing.session)
@@ -263,7 +263,8 @@ export async function openPegolottiSupplierConnectors(
       attach,
       canDetach,
       detach,
-      takeOnboardingConnection
+      takeOnboardingConnection,
+      portalOrigin: (id: PegolottiLiveSupplierId) => active.get(id)?.origin ?? null
     }
   } catch (error) {
     close()

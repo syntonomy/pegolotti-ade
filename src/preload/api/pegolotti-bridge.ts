@@ -9,7 +9,7 @@ import { PEGOLOTTI_ORCHESTRATED_WORK_CHANNEL } from '../../shared/pegolotti-orch
 import type { PegolottiApi } from './pegolotti-api'
 import { pegolottiCartApi } from './pegolotti-cart-bridge'
 import { pegolottiDiscoveryApi } from './pegolotti-discovery-bridge'
-import { pegolottiAiSharingApi } from './pegolotti-ai-sharing-bridge'
+import { pegolottiAiSharingApi, supplierCredentialsApi } from './pegolotti-ai-sharing-bridge'
 import { pegolottiRestaurantMenuApi } from './pegolotti-restaurant-menu-bridge'
 
 export const pegolottiApi: PegolottiApi = {
@@ -260,6 +260,7 @@ export const pegolottiApi: PegolottiApi = {
     pairPersonal: () => ipcRenderer.invoke('pegolotti:whatsapp:personal:pair'),
     disconnectPersonal: () => ipcRenderer.invoke('pegolotti:whatsapp:personal:disconnect')
   },
+  supplierCredentials: supplierCredentialsApi,
   prepareMainAssistant: () => ipcRenderer.invoke('pegolotti:prepareMainAssistant'),
   registerChatDraft: (input) => ipcRenderer.invoke('pegolotti:registerChatDraft', input),
   prepareInvoicesAssistant: () => ipcRenderer.invoke('pegolotti:prepareInvoicesAssistant'),

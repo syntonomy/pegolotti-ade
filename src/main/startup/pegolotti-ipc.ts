@@ -40,6 +40,7 @@ import { registerPegolottiCommercialExtensionsIpc } from './pegolotti-commercial
 import { registerPegolottiRecipeArchiveIpc } from './pegolotti-recipe-archive-ipc'
 import { registerPegolottiRestaurantMenuIpc } from './pegolotti-restaurant-menu-ipc'
 import { registerPegolottiWhatsAppIpc } from './pegolotti-whatsapp-ipc'
+import { registerPegolottiSupplierCredentialsIpc } from './pegolotti-supplier-credentials-ipc'
 import { registerPegolottiPosSandboxIpc } from './pegolotti-pos-sandbox-ipc'
 
 import { requirePegolottiMainWindow } from './pegolotti-main-window'
@@ -132,6 +133,7 @@ export function registerPegolottiIpc(): void {
   registerPegolottiRecipeArchiveIpc(fromMainWindow)
   registerPegolottiRestaurantMenuIpc(fromMainWindow)
   registerPegolottiWhatsAppIpc()
+  registerPegolottiSupplierCredentialsIpc(readConnectorLease)
   registerPegolottiPosSandboxIpc()
   registerPegolottiPurchaseRecordsIpc(fromMainWindow)
   registerPegolottiRestaurantStoreIpc(fromMainWindow)

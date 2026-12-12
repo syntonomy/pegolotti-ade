@@ -9,6 +9,7 @@ import type {
   PegolottiWhatsAppPersonalStatus,
   PegolottiWhatsAppStatus
 } from '../../shared/pegolotti-whatsapp'
+import type { PegolottiSupplierCredentialsApi } from '../../shared/pegolotti-supplier-credentials'
 import type { PegolottiInvoiceRelationsApi } from './pegolotti-invoice-relations-api'
 import type { PegolottiBasketInput, PegolottiBasketResult } from '../../shared/pegolotti-basket'
 import type {
@@ -249,6 +250,7 @@ type PegolottiApplicationApi = {
     pairPersonal(): Promise<PegolottiWhatsAppPersonalStatus>
     disconnectPersonal(): Promise<PegolottiWhatsAppPersonalStatus>
   }
+  supplierCredentials: PegolottiSupplierCredentialsApi
   codexReadiness(): Promise<PegolottiCodexReadiness>
   supplierAutomation(supplierId: PegolottiSupplierId): Promise<PegolottiSupplierAutomation>
   invoiceCadence(supplierId: PegolottiLiveSupplierId): Promise<PegolottiInvoiceCadence | null>

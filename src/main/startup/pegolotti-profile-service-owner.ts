@@ -50,6 +50,7 @@ let active:
       profile: NonNullable<typeof state.activeOrcaProfile>
       service: PegolottiService
       deployment: ReturnType<typeof followSupplierConnectorDeployments>
+      portalOrigin: (id: PegolottiLiveSupplierId) => string | null
       updatingSchedules: Set<PegolottiLiveSupplierId>
       closeSessions: () => void
       startup?: Promise<void>
@@ -182,6 +183,7 @@ async function createProfileService(profileId: string, generation: number): Prom
       service,
       closeSessions,
       deployment,
+      portalOrigin: connectors.portalOrigin,
       updatingSchedules: new Set()
     }
   } catch (error) {
