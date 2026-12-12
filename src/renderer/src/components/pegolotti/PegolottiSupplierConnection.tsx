@@ -54,7 +54,7 @@ export function PegolottiSupplierConnection({
       title: t('pegolotti.suppliers.966f39918f79', 'Signing in to the portal'),
       detail: t(
         'pegolotti.suppliers.awaitingLoginDetail',
-        'Sign in in the supplier window. Pegolotti closes it and checks the session once you are signed in.'
+        'Sign in in the supplier window. Pegolotti closes it and checks the session once you have signed in; if you were already signed in, close it yourself.'
       )
     },
     checking: {

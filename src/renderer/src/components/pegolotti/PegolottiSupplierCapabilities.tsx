@@ -62,7 +62,8 @@ export function PegolottiSupplierCapabilities({
                   'pegolotti.suppliers.orderMinimumsRead',
                   '{{count}} conditions read on the portal',
                   {
-                    count: connector.orderMinimums
+                    count: connector.orderMinimums,
+                    defaultValue_one: '{{count}} condition read on the portal'
                   }
                 )
               : t('pegolotti.suppliers.orderMinimumsNone', 'None read on the portal')}

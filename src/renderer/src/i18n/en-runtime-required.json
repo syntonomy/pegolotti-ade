@@ -2820,11 +2820,12 @@
       "6750eafbb40f_other": "{{count}} offers observed"
     },
     "suppliers": {
-      "awaitingLoginDetail": "Sign in in the supplier window. Pegolotti closes it and checks the session once you have signed in; if you were already signed in, close it yourself.",
       "discoveryOfferCount_one": "{{count}} offer",
       "discoveryOfferCount_other": "{{count}} offers",
       "discoveryUnreadCount_one": "{{count}} unread",
-      "discoveryUnreadCount_other": "{{count}} unread"
+      "discoveryUnreadCount_other": "{{count}} unread",
+      "orderMinimumsRead_one": "{{count}} condition read on the portal",
+      "orderMinimumsRead_other": "{{count}} conditions read on the portal"
     }
   },
   "pet": {
