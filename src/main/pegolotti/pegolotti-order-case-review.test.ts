@@ -162,12 +162,19 @@ function nativeReviewTestHost() {
   return {
     host,
     send,
-    finishCurrentTurn(publications: readonly AgentJournalToolCallItem[] = [], completedAt = 12) {
+    finishCurrentTurn(
+      publications: readonly AgentJournalToolCallItem[] = [],
+      completedAt = 12,
+      state: 'completed' | 'interrupted' = 'completed'
+    ) {
       const last = snapshot.items.at(-1)!
       if (last.body.kind !== 'turn') {
         throw new Error('No native turn to complete.')
       }
-      last.body = { ...last.body, state: 'completed', outcome: 'success', completedAt }
+      last.body =
+        state === 'completed'
+          ? { ...last.body, state, outcome: 'success', completedAt }
+          : { ...last.body, state, completedAt }
       for (const [index, body] of publications.entries()) {
         snapshot.items.push({
           itemId: `${last.itemId}-proposal-${index}`,
@@ -628,6 +635,58 @@ it('resumes attested prepublication failures after backoff while leaving ambiguo
         }
       )
     ).resolves.toMatchObject({ status: 'recorded' })
+  } finally {
+    vi.useRealTimers()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('retries a case whose turn the app interrupted, five times at most', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-interrupted-case-'))
+  try {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-08T21:18:00.000Z'))
+    const store = new SupplierStorage(root, suppliers)
+    await readyOrderHistory(root, store)
+    await writeOrderFixtures(root, store, ['D'])
+    const { host, finishCurrentTurn } = nativeReviewTestHost()
+    const fixture = agentSessionRecordFixture(
+      agentSessionLeaseFixture({ sessionId: destination.sessionId })
+    )
+    const review = createPegolottiOrderCaseReview({
+      profileId: 'restaurant',
+      isCurrentProfile: (id) => id === 'restaurant',
+      host,
+      activeManagedSession: () => destination,
+      listBots: () => [bot],
+      hasSupplier: (id) => id === 'metro',
+      readNativeSession: () => ({
+        ...fixture,
+        provider: 'codex',
+        location: { ...fixture.location, workspaceId: destination.workspaceId },
+        providerHandleChain: [
+          { ...fixture.providerHandleChain[0]!, handle: codexProviderHandle('products-thread') }
+        ]
+      }),
+      verifyNativeProposal: () => false,
+      cases: store.orderCatalogueCases
+    })
+    const deliveries = new Map<string, number>()
+    for (let turns = 0; turns < 60; turns += 1) {
+      const delivery =
+        (await review.reserve(['metro'], destination)).delivery ??
+        (await review.reserveRetry(['metro'], destination, null)).delivery
+      if (!delivery) {
+        break
+      }
+      deliveries.set(delivery.ref.caseId, (deliveries.get(delivery.ref.caseId) ?? 0) + 1)
+      await expect(review.deliver(delivery.ref)).resolves.toMatchObject({ kind: 'turn' })
+      finishCurrentTurn([], Date.now(), 'interrupted')
+      await expect(review.settle(delivery.ref)).resolves.toEqual({ kind: 'incomplete' })
+      vi.setSystemTime(Date.now() + 15 * 60_000)
+    }
+    expect(deliveries.size).toBeGreaterThan(0)
+    expect(new Set(deliveries.values())).toEqual(new Set([6]))
   } finally {
     vi.useRealTimers()
     await rm(root, { recursive: true, force: true })

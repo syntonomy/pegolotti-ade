@@ -35,10 +35,14 @@ export function initializeSupplierOrderCatalogueCaseRetries(db: Database): void 
   }
 }
 
+// Past this, the case stays listed as incomplete until its evidence changes.
+const MAX_ORDER_CATALOGUE_CASE_RETRIES = 5
+
 const sharedEligibility = `
   entry.current = 1 AND result.caseId IS NULL AND (product.productId IS NOT NULL
     OR coalesce(json_array_length(entry.evidenceJson, '$.storeCandidates'), 0) > 0)
   AND CASE WHEN retry.operationId IS NULL THEN parked.reason ELSE retry.incompleteReason END = 'turn-without-result'
+  AND coalesce(retry.attempts, 0) < ${MAX_ORDER_CATALOGUE_CASE_RETRIES}
 `
 
 const retryEligibilityJoins = `

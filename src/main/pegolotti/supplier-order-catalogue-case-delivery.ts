@@ -132,8 +132,10 @@ export async function observeSupplierOrderCatalogueCaseDelivery(
       const calls = proveRetry ? publicationCalls(snapshot.items, itemId) : null
       const retryProof =
         proveRetry &&
-        turn.state === 'completed' &&
-        (turn.outcome === 'success' || turn.outcome === 'failure') &&
+        // A turn the app's own exit interrupted retries like one that ended without a result.
+        ((turn.state === 'completed' &&
+          (turn.outcome === 'success' || turn.outcome === 'failure')) ||
+          turn.state === 'interrupted') &&
         typeof turn.completedAt === 'number' &&
         Number.isSafeInteger(turn.completedAt) &&
         turn.completedAt > 0 &&

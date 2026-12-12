@@ -137,13 +137,46 @@ export async function launchPegolottiDiscoverySearch(
       message: { text, clientMessageId: randomUUID() },
       beforeFirstMessage: assertSearch
     })
-  } else {
-    chatThatTookIt(
-      await chats.sendToSession(bot.id, sessionId, text, undefined, undefined, assertSearch)
-    )
+    // Once started, a later change must not fail it: its retry would run the first search twice.
+    return { ...bot, chatSessionId: sessionId }
   }
+  chatThatTookIt(
+    await chats.sendToSession(bot.id, sessionId, text, undefined, undefined, assertSearch)
+  )
   assertSearch()
   return { ...bot, chatSessionId: sessionId }
+}
+
+const firstWatchRetryDelaysMs = [60_000, 5 * 60_000, 15 * 60_000]
+
+// The daily watch would otherwise be the first search of an item whose first search failed.
+function launchFirstWatchSearch(
+  profileId: string,
+  productId: string,
+  service: PegolottiService,
+  assertCurrent: () => void,
+  attempt = 0
+): void {
+  void launchPegolottiDiscoverySearch(profileId, productId, service, assertCurrent, true).catch(
+    (error: unknown) => {
+      console.warn('[pegolotti] Première recherche fournisseur indisponible.', error)
+      const delay = firstWatchRetryDelaysMs[attempt]
+      if (delay === undefined) {
+        return
+      }
+      setTimeout(() => {
+        void service.supplierDiscovery
+          .product(productId)
+          .then((product) => {
+            assertCurrent()
+            if (product.enabled) {
+              launchFirstWatchSearch(profileId, productId, service, assertCurrent, attempt + 1)
+            }
+          })
+          .catch(() => undefined)
+      }, delay).unref?.()
+    }
+  )
 }
 
 export function savePegolottiDiscoveryPreference(
@@ -162,11 +195,7 @@ export function savePegolottiDiscoveryPreference(
     }
     await discovery.savePreference(productId, enabled, notes)
     if (changed && enabled) {
-      void launchPegolottiDiscoverySearch(profileId, productId, service, assertCurrent, true).catch(
-        (error: unknown) => {
-          console.warn('[pegolotti] Première recherche fournisseur indisponible.', error)
-        }
-      )
+      launchFirstWatchSearch(profileId, productId, service, assertCurrent)
     } else if (changed && !(await discovery.hasWatch())) {
       await configureDiscoverySchedule(profileId, false, assertCurrent)
     }

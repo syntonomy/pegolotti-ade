@@ -46,6 +46,17 @@ function hasPortalLoginQuestion(
   )
 }
 
+// A sign-in resumes the worker once per question it asked, not once per launch of the app.
+function latestQuestionKey(db: ConnectorOrchestration, dispatchId: string): string {
+  const latest = db.db
+    .prepare(
+      `SELECT q.message_id FROM question_threads q JOIN messages m ON m.id = q.message_id
+       WHERE q.dispatch_id = ? ORDER BY m.sequence DESC LIMIT 1`
+    )
+    .get(dispatchId)
+  return `question:${typeof latest?.message_id === 'string' ? latest.message_id : 'none'}`
+}
+
 async function stopConnectorWorkerForResume(
   runtime: OrcaRuntimeService,
   coordinator: PegolottiMaintenanceCoordinator,
@@ -133,7 +144,9 @@ export async function resumePegolottiConnectorAfterLogin(
           task,
           prior.id,
           assertCurrent,
-          connectorDiscoveryInstructions(coordinator.connectorMode === 'native', true)
+          connectorDiscoveryInstructions(coordinator.connectorMode === 'native', true),
+          'authenticated',
+          latestQuestionKey(db, prior.id)
         )
       }
       return
