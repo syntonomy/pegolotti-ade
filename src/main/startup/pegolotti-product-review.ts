@@ -156,6 +156,11 @@ function pegolottiProductReview(profileId: string) {
             scheduleRetry(Date.now() + 10_000)
             return
           }
+          // One short conversation per article keeps the agent's context small and its quota low.
+          await runtimeBotChats(runtime).renew(bot.id)
+          if (!current() || state.runtime !== runtime) {
+            return
+          }
         }
         const { outcome, sessionId, fingerprint } = await runtimeBotChats(runtime).sendToChat(
           bot.id,

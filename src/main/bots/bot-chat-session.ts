@@ -151,6 +151,10 @@ export function botChatSessions(deps: BotChatDependencies) {
   const reset = (botId: string): Promise<string> =>
     underLock(botId, async (host, bot) => shown(bot, await replace(host, bot)))
 
+  /** As `reset`, for an automation starting a fresh piece of work: no tab is brought forward. */
+  const renew = (botId: string): Promise<string> =>
+    underLock(botId, (host, bot) => replace(host, bot))
+
   const deliver = async (
     host: BotChatHost,
     /** Sends the turn; the lock is released once it is admitted. */
@@ -236,7 +240,7 @@ export function botChatSessions(deps: BotChatDependencies) {
       deliver(host, admitting, botId, sessionId, text, from, run, beforeRun)
     )
 
-  return { ensure, reset, withChat, sendToChat: send, sendToSession }
+  return { ensure, reset, renew, withChat, sendToChat: send, sendToSession }
 }
 
 /** The selector native chat resolves a bot's home folder workspace by. */
