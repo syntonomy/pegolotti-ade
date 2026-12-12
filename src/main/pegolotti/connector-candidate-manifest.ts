@@ -132,9 +132,6 @@ export function parseConnectorCandidateManifest(
       if (request.requiresPortalPreview && !parsed.data.portalPreview) {
         return 'portal-preview-missing'
       }
-      if (request.requiresCheckout && !parsed.data.checkout) {
-        return 'checkout-missing'
-      }
       return parsed.data
     }
     reportIssues?.(

@@ -166,6 +166,9 @@ export function followPegolottiConnectorActivations({
       }
       const { blob, contentVersion } = source
       let result = await inspectConnectorCandidateManifest(blob, request, store)
+      if (typeof result !== 'string' && request.requiresCheckout && !result.checkout) {
+        result = 'checkout-missing'
+      }
       let recipeProof: PegolottiConnectorRecipeProof | undefined
       let diagnostic: PegolottiConnectorRecipeDiagnostic | undefined
       if (typeof result !== 'string') {
