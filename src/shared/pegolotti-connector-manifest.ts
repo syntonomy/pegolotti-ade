@@ -47,6 +47,7 @@ import {
   pegolottiSupplierOrderRequirementsSchema,
   validateSupplierOrderRequirementSources
 } from './pegolotti-supplier-order-requirements'
+import { pegolottiSupplierDeliveryTermsSchema } from './pegolotti-supplier-delivery-terms'
 
 export { pegolottiConnectorInvoiceImportSchema } from './pegolotti-connector-document-import'
 
@@ -100,12 +101,13 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     prestashopCart: z.literal(true).optional(),
     checkout: pegolottiConnectorCheckoutSchema.optional(),
     orderRequirements: pegolottiSupplierOrderRequirementsSchema.optional(),
+    deliveryTerms: pegolottiSupplierDeliveryTermsSchema.optional(),
     recipe: pegolottiConnectorRecipeSamplesSchema.optional(),
     portalPreview: z.discriminatedUnion('kind', [htmlPreview, unsupportedPreview]).optional()
   })
   .superRefine((manifest, context) => {
     const { routes, portalPreview } = manifest
-    validateSupplierOrderRequirementSources(manifest.orderRequirements, manifest.origin, context)
+    validateSupplierOrderRequirementSources(manifest, context)
     if (
       portalPreview?.kind === 'html' &&
       [

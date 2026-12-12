@@ -69,6 +69,8 @@ export type PegolottiBasketSupplierQuote = {
     revision: number
     updatedAt: string
     example: boolean
+    /** Read by the connector on the portal, not confirmed by the owner. */
+    observedOnPortal?: true
     summary?: string
   }
 }

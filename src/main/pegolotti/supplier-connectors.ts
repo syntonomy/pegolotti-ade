@@ -212,7 +212,13 @@ export async function openPegolottiSupplierConnectors(
       adapter = {
         ...adapter,
         connector: describeSupplierConnector(adapter),
-        catalogueSourceVersion: manifest.version + 2 * revision
+        catalogueSourceVersion: manifest.version + 2 * revision,
+        ...(manifest.version !== 4 && {
+          orderTerms: {
+            requirements: manifest.orderRequirements ?? [],
+            ...(manifest.deliveryTerms && { delivery: manifest.deliveryTerms })
+          }
+        })
       }
       const assertCurrent = () => {
         if (closed || active.get(id) !== existing) {

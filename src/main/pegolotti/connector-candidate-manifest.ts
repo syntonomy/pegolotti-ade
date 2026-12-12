@@ -72,6 +72,7 @@ const diagnosticFields = new Set([
   'contentType',
   'status',
   'orderRequirements',
+  'deliveryTerms',
   'minQuantity',
   'quantityStep',
   'imageUrl',

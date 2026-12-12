@@ -12,6 +12,11 @@ import {
   isCurrentDispatchOfferUnavailable,
   readCurrentDispatchOffer
 } from './gpt-basket-offer-evidence'
+import {
+  catalogueOrderQuantityRule,
+  dispatchOfferQuantityConditionsText,
+  type DispatchOfferQuantityRule
+} from './dispatch-offer-quantity-rules'
 import type { GptDispatchOffer } from './gpt-dispatch/engine'
 import { confirmedStorePackQuantity } from '../../shared/pegolotti-store-offer-packaging'
 import type { SupplierDispatchOffer } from './supplier-adapter'
@@ -23,6 +28,7 @@ type Candidate =
       offer: GptDispatchOffer
       packQuantity: number
       currentPriceOnly: boolean
+      quantityRule: DispatchOfferQuantityRule | null
     }
 
 export function readBasketOfferCandidate({
@@ -77,6 +83,14 @@ export function readBasketOfferCandidate({
   if (packQuantity === null) {
     return reject('reference', 'Conditionnement à confirmer.')
   }
+  const quantityRule = catalogueOrderQuantityRule(fact.product)
+  if (quantityRule === 'unsupported') {
+    return reject(
+      'constraints',
+      'Le minimum et le pas de commande de ce produit ne tombent pas sur des multiples simples. Commandez-le depuis le panier du fournisseur.',
+      false
+    )
+  }
   if (!matchesBasketPackQuantity(requestedPackQuantity, packQuantity)) {
     return reject('constraints', 'Le conditionnement relevé diffère du format choisi.', false)
   }
@@ -122,5 +136,16 @@ export function readBasketOfferCandidate({
       unit: product.unit
     }
   }
-  return { ...collected, fact, packQuantity }
+  return {
+    ...collected,
+    ...(quantityRule && {
+      offer: {
+        ...collected.offer,
+        conditionsText: dispatchOfferQuantityConditionsText(quantityRule)
+      }
+    }),
+    fact,
+    packQuantity,
+    quantityRule
+  }
 }

@@ -9,6 +9,8 @@ import {
   type PegolottiSupplierConnector,
   type PegolottiSupplierDirectoryEntry
 } from '../../shared/pegolotti'
+import type { PegolottiSupplierDeliveryTerms } from '../../shared/pegolotti-supplier-delivery-terms'
+import type { PegolottiSupplierOrderRequirement } from '../../shared/pegolotti-supplier-order-requirements'
 import type { SupplierPdfDownload } from './supplier-invoice-downloads'
 import type { PegolottiCartExpectation } from './supplier-cart-expectation'
 import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-evidence'
@@ -120,6 +122,11 @@ export type SupplierPromotionCollection = {
   observedRegularIds?: string[]
 }
 
+export type SupplierPortalOrderTerms = {
+  requirements: readonly PegolottiSupplierOrderRequirement[]
+  delivery?: PegolottiSupplierDeliveryTerms
+}
+
 export type SupplierDispatchOffer = {
   product: PegolottiCatalogueProduct
   vatRate: number | null
@@ -158,6 +165,8 @@ export type SupplierAdapter = SupplierIdentity & {
     sources?: SupplierCatalogueSourceStatus
   ) => Promise<SupplierCataloguePage>
   catalogueSourceVersion?: number
+  /** Order minimums and delivery terms the activated connector read on the portal. */
+  orderTerms?: SupplierPortalOrderTerms
   cataloguePromotionCoverage?: SupplierPromotionCollection['coverage']
   catalogueStockPublished?: boolean
   readDispatchOffer?: (

@@ -1,5 +1,9 @@
 import { loadPegolottiDispatchCommercialEvidence } from './gpt-basket-commercial-evidence'
 import type { PegolottiService } from './index'
+import { portalObservedDispatchCondition } from './portal-observed-dispatch-conditions'
+
+// Portal terms carry no owner revision date; a fixed one keeps the commercial revision stable.
+const portalObservedTermsDate = new Date(0).toISOString()
 
 export async function readPegolottiProfileCommercialEvidence(
   service: PegolottiService,
@@ -32,8 +36,19 @@ export async function readPegolottiProfileCommercialEvidence(
         ]
       : [])
   ]
+  const declared = declarations.flatMap(({ condition }) => (condition ? [condition] : []))
+  // Without the owner's own terms, the connector's portal reading prices the supplier.
+  const observed = (service.declaredCommercialConditions ? service.liveSupplierIds() : [])
+    .filter((supplierId) => !declared.some((condition) => condition.supplierId === supplierId))
+    .map((supplierId) =>
+      portalObservedDispatchCondition(
+        supplierId,
+        service.commerce.portalOrderTerms(supplierId),
+        portalObservedTermsDate
+      )
+    )
   const commercial = await loadPegolottiDispatchCommercialEvidence({
-    declaredConditions: declarations.flatMap(({ condition }) => (condition ? [condition] : [])),
+    declaredConditions: [...declared, ...observed],
     declaredValidUntil: Math.min(...declarations.map(({ validUntil }) => validUntil)),
     moduleSettings:
       !hasBudget && treasuryAccess?.() === false

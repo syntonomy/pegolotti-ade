@@ -81,6 +81,7 @@ export class SupplierCommerce {
   }
 
   readonly supportsCart = (id: PegolottiLiveSupplierId): boolean => Boolean(this.adapter(id).cart)
+  readonly portalOrderTerms = (id: PegolottiLiveSupplierId) => this.adapter(id).orderTerms ?? null
 
   readonly catalogueRunning = (id: PegolottiLiveSupplierId) => this.importing.has(id)
   readonly cartRunning = (id: PegolottiLiveSupplierId) => this.carts.isChanging(id)
