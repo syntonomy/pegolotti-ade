@@ -35,6 +35,21 @@ export function usePegolottiSupplierCredentialStatus(supplierId: PegolottiLiveSu
   return { status, setStatus, refresh }
 }
 
+// Kept outside the component: the React compiler bails out on try/finally inside it.
+async function settleCredentialAction(
+  action: () => Promise<void>,
+  onError: () => void,
+  onSettled: () => void
+): Promise<void> {
+  try {
+    await action()
+  } catch {
+    onError()
+  } finally {
+    onSettled()
+  }
+}
+
 export function PegolottiSupplierCredentials({
   supplierId,
   supplierName,
@@ -64,14 +79,14 @@ export function PegolottiSupplierCredentials({
   async function run(action: () => Promise<void>, failure: string): Promise<void> {
     setBusy(true)
     setError(null)
-    try {
-      await action()
-    } catch {
-      setError(failure)
-    } finally {
-      setPassword('')
-      setBusy(false)
-    }
+    await settleCredentialAction(
+      action,
+      () => setError(failure),
+      () => {
+        setPassword('')
+        setBusy(false)
+      }
+    )
   }
 
   const heading = (
