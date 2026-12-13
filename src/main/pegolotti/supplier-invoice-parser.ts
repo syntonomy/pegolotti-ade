@@ -265,7 +265,14 @@ export function parseSupplierInvoice(
   text: string,
   headers: readonly string[] = []
 ): PegolottiInvoiceAnalysis {
-  return (invoiceReaders[supplierId] ?? readDeclarativeInvoice)(readPages(text), headers)
+  const pages = readPages(text)
+  const dedicated = invoiceReaders[supplierId]
+  if (dedicated) {
+    return dedicated(pages, headers)
+  }
+  const declarative = readDeclarativeInvoice(pages)
+  // A connector created by an agent keeps the reader of the issuer printed on its invoices.
+  return declarative.status === 'unavailable' ? readHalalFoodService(pages, headers) : declarative
 }
 
 export function hasUnknownInvoiceColumns(

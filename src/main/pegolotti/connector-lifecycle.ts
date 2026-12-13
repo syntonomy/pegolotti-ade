@@ -36,6 +36,7 @@ export async function readConnectorLifecycle(
     const previous = await registry.previousDelivery(active)
     return {
       status: 'active',
+      origin: active.manifest.origin,
       version: {
         dispatchId: active.dispatchId,
         commit: active.commit,

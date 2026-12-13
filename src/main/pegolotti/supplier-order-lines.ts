@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+// Bump when order detail parsers learn to read tax basis or unit prices they used to miss.
+export const supplierOrderPriceEvidenceRevision = 1
+
 export const supplierOrderLineSchema = z.object({
   name: z.string(),
   reference: z.string().nullable(),

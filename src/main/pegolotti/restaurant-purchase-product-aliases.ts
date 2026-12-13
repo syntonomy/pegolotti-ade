@@ -130,6 +130,6 @@ export function readRestaurantPurchaseProductAliasGroups(db: Database) {
 
 export function consolidateRestaurantPurchaseProductAliases(db: Database): void {
   for (const { keeperId, sourceIds } of readRestaurantPurchaseProductAliasGroups(db)) {
-    mergeRestaurantStoreProductGroup(db, keeperId, sourceIds, true)
+    mergeRestaurantStoreProductGroup(db, keeperId, sourceIds, true, { origin: 'purchase-alias' })
   }
 }

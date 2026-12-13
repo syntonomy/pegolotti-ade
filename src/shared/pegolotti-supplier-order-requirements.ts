@@ -3,6 +3,7 @@ import {
   pegolottiSupplierOrderConditionSchema,
   type PegolottiSupplierOrderCondition
 } from './pegolotti-supplier-order-conditions'
+import type { PegolottiSupplierDeliveryTerms } from './pegolotti-supplier-delivery-terms'
 
 const runtimeFields = { blocksCheckout: true, observedAt: true, message: true } as const
 
@@ -93,13 +94,23 @@ export function supplierOrderConditionRequirement(
 }
 
 export function validateSupplierOrderRequirementSources(
-  requirements: readonly PegolottiSupplierOrderRequirement[] | undefined,
-  origin: string,
+  {
+    orderRequirements,
+    deliveryTerms,
+    origin
+  }: {
+    orderRequirements?: readonly PegolottiSupplierOrderRequirement[]
+    deliveryTerms?: PegolottiSupplierDeliveryTerms
+    origin: string
+  },
   context: z.RefinementCtx
 ): void {
-  requirements?.forEach((rule, index) => {
-    const url = URL.parse(rule.sourceUrl)
-    if (!url || url.origin !== origin || url.username || url.password || url.hash) {
+  const portalSource = (sourceUrl: string) => {
+    const url = URL.parse(sourceUrl)
+    return Boolean(url && url.origin === origin && !url.username && !url.password && !url.hash)
+  }
+  orderRequirements?.forEach((rule, index) => {
+    if (!portalSource(rule.sourceUrl)) {
       context.addIssue({
         code: 'custom',
         path: ['orderRequirements', index, 'sourceUrl'],
@@ -107,4 +118,11 @@ export function validateSupplierOrderRequirementSources(
       })
     }
   })
+  if (deliveryTerms && !portalSource(deliveryTerms.sourceUrl)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['deliveryTerms', 'sourceUrl'],
+      message: 'Les conditions de livraison doivent provenir du portail fournisseur.'
+    })
+  }
 }

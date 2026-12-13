@@ -2,7 +2,8 @@ import type { SupplierPortalSession } from './supplier-portal-session'
 import { easyCmdCartPaths, type EasyCmdDraftForm } from './easycmd-cart-reader'
 import { easyCmdLoginPath } from './easycmd-catalogue-reader'
 import { parseConnectorHtml, requireSupplierResponse } from './declarative-supplier-response'
-import { easyCmdOrderPaths, readEasyCmdOrders } from './easycmd-order-reader'
+import { easyCmdOrderPaths } from './easycmd-order-list-pages'
+import { readEasyCmdOrders } from './easycmd-order-reader'
 import { attribute, elements } from './supplier-html'
 
 export async function discardEmptyEasyCmdDraft(
@@ -63,7 +64,8 @@ export async function discardEmptyEasyCmdDraft(
   const discarded = await transport.postCart(easyCmdCartPaths.discard, body)
   requireSupplierResponse(discarded, new URL(easyCmdLoginPath, origin))
   const { orders } = await readEasyCmdOrders(origin, (path) => transport.read(path), {
-    readDetails: false
+    readDetails: false,
+    validatedPages: 'first'
   })
   if (orders.some(({ reference }) => Number(reference.slice(2)) === Number(draftId))) {
     throw new Error('L’annulation du brouillon Easy CMD reste à vérifier sur le portail.')

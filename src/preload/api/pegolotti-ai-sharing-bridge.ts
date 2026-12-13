@@ -6,6 +6,7 @@ export const pegolottiAiSharingApi: PegolottiAiSharingApi = {
   aiSharing: {
     prepareSetup: (profileId) => ipcRenderer.invoke('pegolotti:aiSharing:prepareSetup', profileId),
     completeSetup: (input) => ipcRenderer.invoke('pegolotti:aiSharing:completeSetup', input),
+    setBackupAccount: (input) => ipcRenderer.invoke('pegolotti:aiSharing:setBackupAccount', input),
     readSystemAccessReview: (profileId) =>
       ipcRenderer.invoke('pegolotti:aiSharing:readSystemAccessReview', profileId),
     recordSystemAccessReview: (input) =>
@@ -21,5 +22,14 @@ export const supplierCredentialsApi: PegolottiSupplierCredentialsApi = {
   status: (supplierId) => ipcRenderer.invoke('pegolotti:supplierCredentials:status', supplierId),
   save: (input) => ipcRenderer.invoke('pegolotti:supplierCredentials:save', input),
   forget: (supplierId) => ipcRenderer.invoke('pegolotti:supplierCredentials:forget', supplierId),
-  withdrawConsent: () => ipcRenderer.invoke('pegolotti:supplierCredentials:withdrawConsent')
+  withdrawConsent: () => ipcRenderer.invoke('pegolotti:supplierCredentials:withdrawConsent'),
+  consent: () => ipcRenderer.invoke('pegolotti:supplierCredentials:consent'),
+  setConsent: (granted) => ipcRenderer.invoke('pegolotti:supplierCredentials:setConsent', granted),
+  offer: () => ipcRenderer.invoke('pegolotti:supplierCredentials:offer'),
+  answerOffer: (input) => ipcRenderer.invoke('pegolotti:supplierCredentials:answerOffer', input),
+  onChange: (callback) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('pegolotti:supplierCredentials:changed', listener)
+    return () => ipcRenderer.removeListener('pegolotti:supplierCredentials:changed', listener)
+  }
 }

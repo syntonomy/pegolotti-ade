@@ -14,6 +14,7 @@ import type { supplierInvoiceWorkflow } from './supplier-invoice-review'
 import { SupplierMonitor } from './supplier-monitor'
 import { SupplierOnboarding } from './supplier-onboarding'
 import { supplierCatalogueRetryAt } from './supplier-catalogue-retry'
+import { supplierCollectionRetryAt } from './supplier-collection-retry'
 import { isPegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { SupplierSessionEpisodes } from './supplier-session-episodes'
 import { SupplierSessionKeepAlive } from './supplier-session-keep-alive'
@@ -67,6 +68,8 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     (id) => {
       if (connections.status(id) === 'connected') {
         episodes?.close(id)
+        // A verified session closes the earlier sign-in problems, this attempt's included.
+        report?.({ succeeded: ['connection'], supplierId: id, startedAt: new Date().toISOString() })
         keepAlive.wake()
       } else if (connections.awaitsAutomaticSignIn(id)) {
         keepAlive.wake()
@@ -127,7 +130,35 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
           })
         )
       ).flat()
-      return [...scheduledCollections, ...catalogues].sort((a, b) =>
+      const retries = (
+        await Promise.all(
+          [...nativeSchedules].map(async ([id, schedule]) => {
+            if (
+              isStopped() ||
+              !schedule().monitoring ||
+              !suppliers.some((adapter) => adapter.id === id && !adapter.connectorArchived) ||
+              connections.isPending(id)
+            ) {
+              return []
+            }
+            const nextRunAt = supplierCollectionRetryAt(await storage.runHistory(id, 5))
+            const busy =
+              Boolean(collections.active(id)) ||
+              (isPegolottiLiveSupplierId(id) && commerce.isBusy(id))
+            return nextRunAt
+              ? [
+                  {
+                    id,
+                    nextRunAt: busy
+                      ? new Date(Math.max(Date.parse(nextRunAt), Date.now() + 60_000)).toISOString()
+                      : nextRunAt
+                  }
+                ]
+              : []
+          })
+        )
+      ).flat()
+      return [...scheduledCollections, ...catalogues, ...retries].sort((a, b) =>
         a.nextRunAt.localeCompare(b.nextRunAt)
       )
     },
@@ -160,9 +191,9 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     connections,
     snapshot,
     queueInvoiceAnalysis: (id) => invoiceWorkflow.analysis.enqueue(id),
-    refreshCatalogue: async (adapter, accountKey) => {
+    refreshCatalogue: async (adapter, accountKey, runId) => {
       if (!isStopped()) {
-        await commerce.refreshCatalogue(adapter, accountKey)
+        await commerce.refreshCatalogue(adapter, accountKey, runId)
       }
     },
     commerceBusy: (id) => commerce.cartRunning(id) || commerce.promotions?.isRunning(id),
@@ -187,19 +218,29 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     afterReplacement: async (id, archived, replacement) => {
       connections.resetAdapter(id)
       await commerce.onConnectorReplaced(id, { ...replacement, archived })
-      if (!archived) {
+      if (archived) {
+        report?.({
+          succeeded: [],
+          supplierId: id,
+          startedAt: new Date().toISOString(),
+          retired: true
+        })
+      } else {
         invoiceWorkflow.analysis.enqueue(id)
       }
     },
     afterReactivation: (adapter) => invoiceWorkflow.analysis.enqueue(adapter.id),
     reschedule: () => monitor.reschedule()
   })
+  const startedAt = new Date().toISOString()
   const ready = storage.ready.then(async ({ historicalSuppliers, nativeSchedulers }) => {
     await collections.metroInvoiceBackfill.ready
     suppliers.push(...historicalSuppliers)
     for (const id of nativeSchedulers) {
       migratedSchedules.add(id)
     }
+    // Opened stores end earlier startup failures; a failure later in this start reopens its own.
+    report?.({ succeeded: ['startup'], startedAt })
   })
   return {
     connections,

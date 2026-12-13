@@ -20,6 +20,7 @@ import {
   activateSupplierRenderedLoginLink
 } from './supplier-login-rendered-destination'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
+import { closeSupplierLoginWhenSignedIn } from './supplier-login-completion'
 import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
 
 export class SupplierLoginDestinationController {
@@ -95,7 +96,12 @@ export class SupplierLoginDestinationController {
     const window = ports.createWindow(identity)
     const contents = window.webContents
     window.setTitle(this.title())
-    const login = { window, onReturn: ports.onReturn, identity }
+    const login: SupplierPortalLogin = {
+      window,
+      onReturn: ports.onReturn,
+      identity,
+      ownerSolvesChallenges: true
+    }
     ports.assign(login)
     let failedToOpen = false
     window.webContents.on('did-navigate', (_event, location) => {
@@ -120,7 +126,11 @@ export class SupplierLoginDestinationController {
     })
     try {
       this.observe(window)
-      ports.observe?.(window)
+      if (ports.observe) {
+        ports.observe(window)
+      } else {
+        closeSupplierLoginWhenSignedIn(window, this.policy.origin)
+      }
       await window.loadURL(destination)
     } catch (error) {
       if (!window.isDestroyed()) {

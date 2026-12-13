@@ -1,5 +1,6 @@
 import type { SupplierPortalLoginHandle } from './supplier-portal-login-observation'
-import type { BrowserWindow } from 'electron'
+import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
+import type { CapturedSupplierSignIn } from './supplier-login-credential-capture'
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import type { observeConnectorPortalPage } from './connector-portal-observation'
 import { createConnectorObservationSession } from './connector-portal-observation'
@@ -17,8 +18,11 @@ export type ConnectorPortalRequest = {
   portal: string
   isCurrent: () => boolean
   onConnected: () => void | Promise<void>
-  ownerWindow?: () => BrowserWindow | undefined
   onDestinationSelected?: (candidate: SupplierCommercialCandidate) => void
+  // Saved sign-in of the connector for this origin, tried hidden before the portal window opens.
+  storedCredential?: SupplierPortalSessionOptions['storedCredential']
+  // Receives the owner's sign-in once the portal proved the session; must not throw values.
+  rememberSignIn?: (signIn: CapturedSupplierSignIn) => Promise<unknown>
 }
 
 export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationSession> & {

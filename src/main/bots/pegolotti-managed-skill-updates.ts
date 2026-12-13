@@ -15,7 +15,10 @@ const previousSkillHashes = {
     'd8fd096c8bad53bb5ec4aad6d50f0cd796e00aac564b48df8d80d8932cd263aa',
     '8eb99e8d7e0daefc174795e054fbbe33f159f4a253a4c99d32de4b294454f951',
     '2110eea4beef74fc2407e7e6a0046c2ac8defadcd7d790cc267c7c8b8c41240f',
-    '0f7fb9c7889692995825b3750bfcc80eb478efea721ccc6d931859d008c136c2'
+    '0f7fb9c7889692995825b3750bfcc80eb478efea721ccc6d931859d008c136c2',
+    '6eed8411c79a7e16f5828059c23bddcdb9b140f201ed56310da8a2f8dace187a',
+    '50854d1411459c33f8df4da23089471e80df1d246c1ac43663219ce742eb4948',
+    '3ee6eabb1cd9358c918931cada3cf8db52723f0e64825dffaa04edfaa58b5806'
   ],
   'pegolotti-consulter-factures': [
     '3ba343d78ff5d722526b39753efd41a026483afa87825b7508d8d9ea5737df65'
@@ -34,7 +37,17 @@ const previousSkillHashes = {
     '4c0ade16dfe5a27cdc5264d93d0c4b81dd26be4e8f65b492896ed65dae39eefe',
     'a01604bd41255c9e8f9e71128c8554ef2026d14e75887a28fac939f64b0673a7'
   ],
-  'pegolotti-preparer-achats': ['10249083bd3f373d6bb374695d807a4ec037a44ab0c56780a0df281fc39a2c76'],
+  'pegolotti-preparer-achats': [
+    '10249083bd3f373d6bb374695d807a4ec037a44ab0c56780a0df281fc39a2c76',
+    '450c4f73ffacfdd15c368777c0e42421e7abe1f917b9b75238dc0e98dbb18537'
+  ],
+  'pegolotti-preparer-conditions': [
+    '2723b8ff296cf7de9fb417065c7455c20fca6f064db2214a41dacb1293fccc3b'
+  ],
+  'pegolotti-suivre-fournisseurs': [
+    '7d6fc24ccca2ac26cd74157c122bde3156759b2edf6f6d774203351558adfe1c',
+    'f1e19b72fefb19fc898b2f4cb7dd839aef0ef0be55f6f1e5ccb1fa71156f319c'
+  ],
   'pegolotti-rechercher-fournisseurs': [
     '58c4b959b4e6dcc39caf9705814dc325f976566bae3ded4209132f6052131303'
   ],

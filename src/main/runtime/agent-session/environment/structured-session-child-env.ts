@@ -16,7 +16,10 @@ import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCA_SCRUB_SAFE_PANE_ENV
 } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
+import {
+  ORCA_STRUCTURED_SESSION_ENV,
+  PEGOLOTTI_INSTALLED_APP_AGENT_ENV
+} from '../../../../shared/agent-launch/environment/structured-session-marker'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
@@ -51,12 +54,14 @@ export function sealStructuredSessionChild(input: {
   env: Record<string, string>
   inheritedEnvToDelete: readonly string[]
   cliRuntimeCommand?: string
+  /** One of the installed app's own Pegolotti agents (assistant, connector coordinator or worker). */
+  pegolottiAppAgent?: boolean
 }): SealedStructuredSessionChild {
   // Why: pair before naming the child so this app's CLI dir stays ahead of a runtime dir holding another `orca`.
   const paired = input.cliRuntimeCommand
     ? withCliRuntimeOnPath(input.cliRuntimeCommand, input.env, { platform: process.platform })
     : input.env
-  const identity = childIdentity(input.sessionId, paired)
+  const identity = childIdentity(input.sessionId, paired, input.pegolottiAppAgent === true)
   const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
   return {
     env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
@@ -67,7 +72,8 @@ export function sealStructuredSessionChild(input: {
 
 function childIdentity(
   sessionId: string,
-  childEnv: Record<string, string>
+  childEnv: Record<string, string>,
+  pegolottiAppAgent: boolean
 ): { env: Record<string, string>; commandEnv: Record<string, string> } {
   const identity = resolveStructuredWorkerIdentityForSession(sessionId, null)
   const named: Record<string, string> = {
@@ -76,11 +82,14 @@ function childIdentity(
     [ORCA_STRUCTURED_SESSION_ENV]: '1'
   }
   const env = { ...childEnv, ...named }
-  return { env, commandEnv: { ...named, ...applyThisAppCli(env) } }
+  return { env, commandEnv: { ...named, ...applyThisAppCli(env, pegolottiAppAgent) } }
 }
 
 /** Without an installed app environment, no user-data root is known; inventing one would write the CLI shim into the wrong directory. */
-function applyThisAppCli(env: Record<string, string>): Record<string, string> {
+function applyThisAppCli(
+  env: Record<string, string>,
+  pegolottiAppAgent: boolean
+): Record<string, string> {
   delete env.ORCA_CLI_COMMAND
   if (!hasAppEnvironment()) {
     return {}
@@ -88,7 +97,10 @@ function applyThisAppCli(env: Record<string, string>): Record<string, string> {
   const app = getAppEnvironment()
   const userDataPath = app.getPath('userData')
   const isPackaged = app.isPackaged()
-  const set: Record<string, string> = { ORCA_USER_DATA_PATH: userDataPath }
+  const set: Record<string, string> = {
+    ORCA_USER_DATA_PATH: userDataPath,
+    ...(isPackaged && pegolottiAppAgent ? { [PEGOLOTTI_INSTALLED_APP_AGENT_ENV]: '1' } : {})
+  }
   for (const key of REMOTE_RUNTIME_SELECTOR_ENV_KEYS) {
     set[key] = ''
   }

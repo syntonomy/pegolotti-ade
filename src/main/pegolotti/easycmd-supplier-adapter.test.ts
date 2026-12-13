@@ -3,6 +3,8 @@ import {
   createEasyCmdSupplierAdapter,
   type EasyCmdSupplierTransport
 } from './easycmd-supplier-adapter'
+import { SupplierLoginRequired } from './supplier-adapter'
+import { SupplierPortalContractError } from './supplier-failure-log'
 
 const origin = 'https://supplier.example'
 
@@ -107,4 +109,32 @@ it('imports catalogue pages by family and opens the verified order screen direct
     { cartUrl: 'https://supplier.example/Home/PasserCommande' },
     assertCurrent
   )
+})
+
+it('reports an expired session only on the real Easy CMD sign-in page', async () => {
+  const verify = (path: string, html: string) =>
+    createEasyCmdSupplierAdapter(
+      'connector-fixture',
+      { version: 4, protocol: 'easycmd', name: 'Easy CMD', origin },
+      {
+        openLogin: async () => {},
+        openCheckout: async () => 'cart',
+        read: async () => response(path, html),
+        postReadForm: async () => {
+          throw new Error('Unexpected form read')
+        }
+      }
+    ).verifyAccount!()
+  await expect(
+    verify('/Account/Login?ReturnUrl=%2FHome%2FSelectClient', '<input name="Login">')
+  ).rejects.toBeInstanceOf(SupplierLoginRequired)
+  await expect(verify('/Home/Index', '<input type="password">')).rejects.toBeInstanceOf(
+    SupplierLoginRequired
+  )
+  await expect(
+    verify('/Home/SelectClient', '<select id="client"></select>')
+  ).rejects.toBeInstanceOf(SupplierPortalContractError)
+  await expect(
+    verify('/Home/PasserCommande', preparation.replace('id="clientID"', 'id="client"'))
+  ).rejects.toBeInstanceOf(SupplierPortalContractError)
 })

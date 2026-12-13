@@ -1,6 +1,6 @@
 import type { OrderCatalogueProposalRefusal } from '../supplier-order-catalogue-proposal-evidence'
 import type { PegolottiSupplierId } from '../../../shared/pegolotti'
-import type { PegolottiLog } from '../../../shared/pegolotti-logs'
+import type { PegolottiLog, PegolottiLogSuccess } from '../../../shared/pegolotti-logs'
 import type { SupplierIdentity } from '../supplier-adapter'
 import type { PegolottiLogEvent } from '../pegolotti-logs'
 import type { PegolottiDatabaseTarget } from './pegolotti-database-operations'
@@ -13,7 +13,7 @@ export type PegolottiDatabaseScope = {
 
 export type PegolottiDatabaseEvent =
   | { kind: 'supplier'; supplierId: PegolottiSupplierId }
-  | { kind: 'report'; event: PegolottiLogEvent }
+  | { kind: 'report'; event: PegolottiLogEvent | PegolottiLogSuccess }
   | { kind: 'log'; log: PegolottiLog }
   | { kind: 'basket' | 'discovery' }
 

@@ -6,6 +6,9 @@ import type {
   SupplierIdentity
 } from './supplier-adapter'
 import { writeSupplierOrders } from './supplier-orders'
+import { settledPortalOrderDetails } from './supplier-order-price-evidence-refresh'
+import { writeSupplierOrderCoverage } from './supplier-order-coverage'
+import { retireReconstructedOrdersListedOnPortal } from './supplier-invoice-reconstruction'
 import {
   saveSupplierDocumentRecoveryWait,
   type SupplierDocumentRecoveryWait
@@ -26,15 +29,7 @@ export function readSupplierCollectionReferences(
       ...readKnownSupplierInvoiceVersionSources(db, id)
     ]),
     knownOrderDetails:
-      orderSource === 'portal' || orderHistory
-        ? new Set(
-            db
-              .prepare(`SELECT id FROM supplierOrders
-        WHERE supplierId = ? AND source = 'portal' AND detailsStatus = 'available'`)
-              .all(id)
-              .map(({ id: orderId }) => String(orderId))
-          )
-        : undefined
+      orderSource === 'portal' || orderHistory ? settledPortalOrderDetails(db, id) : undefined
   }
 }
 
@@ -123,6 +118,10 @@ function writeSupplierCollectionInTransaction(
   }
   if (data.orders?.length) {
     writeSupplierOrders(db, id, data.orders)
+    retireReconstructedOrdersListedOnPortal(db, id)
+  }
+  if (data.orderCoverage) {
+    writeSupplierOrderCoverage(db, id, data.orderCoverage, observedAt)
   }
   const status = data.notice || recovery?.wait ? 'partial' : 'done'
   db.prepare(`

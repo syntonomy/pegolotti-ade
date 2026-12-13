@@ -90,6 +90,7 @@ function supplierSession(): Session {
       checkoutRequests: new Map(),
       readOnlyRequests: new Map(),
       mayNavigate: (url) => new URL(url).origin === 'https://supplier.example',
+      allowsLoginChallenges: () => true,
       rejectDownload() {}
     }
   )

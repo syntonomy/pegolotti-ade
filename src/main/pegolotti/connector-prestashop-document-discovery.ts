@@ -19,13 +19,15 @@ export function createConnectorPrestaShopDocumentDiscovery(
   const paths = new Map<string, { accountPath: string; historyPath: string }>()
   let invoices = false
   let invoiceUnavailableReason: 'disabled-by-supplier' | undefined
+  let invoiceChannel: ConnectorDocumentRequirements['invoiceChannel']
   return {
     requirements(): ConnectorDocumentRequirements | undefined {
       return isConnected() && paths.size
         ? {
             prestashop: [...paths.values()].map((path) => ({ ...path })),
             invoices,
-            ...(invoiceUnavailableReason && { invoiceUnavailableReason })
+            ...(invoiceUnavailableReason && { invoiceUnavailableReason }),
+            ...(invoiceChannel && { invoiceChannel })
           }
         : undefined
     },
@@ -90,7 +92,14 @@ export function createConnectorPrestaShopDocumentDiscovery(
       paths.set(JSON.stringify([accountPath, historyPath]), { accountPath, historyPath })
       invoices ||= result.invoices === 'verified'
       invoiceUnavailableReason = result.invoiceUnavailableReason
-      return result
+      invoiceChannel =
+        result.invoiceUnavailableReason ??
+        (result.invoices === 'verified' || result.incomplete
+          ? undefined
+          : result.invoiceCandidates
+            ? 'links-without-pdf'
+            : 'no-section-found')
+      return { ...result, ...(invoiceChannel && { invoiceChannel }) }
     }
   }
 }

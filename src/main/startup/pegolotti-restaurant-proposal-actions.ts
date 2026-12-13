@@ -3,10 +3,12 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiStoreOfferInput,
   PegolottiStoreProposalDecision,
+  PegolottiStoreProposalDecisions,
   PegolottiStoreProposalReview
 } from '../../shared/pegolotti-restaurant-store'
 import { completePegolottiProductProposals } from '../bots/pegolotti-product-proposal-completions'
 import { pegolottiProductProposalUid } from '../bots/pegolotti-product-proposals'
+import { rewriteLegacyPegolottiProductRequests } from '../bots/pegolotti-product-request-rewrite'
 import type { PegolottiService } from '../pegolotti'
 import { readProductReviewSupplierScope } from '../pegolotti/restaurant-product-review-supplier-scope'
 import { catalogueStorePackQuantity } from '../pegolotti/restaurant-purchase-packaging'
@@ -116,7 +118,7 @@ export async function linkPegolottiStoreOffer(
 
 export async function decidePegolottiProductProposal(
   service: PegolottiService,
-  input: PegolottiStoreProposalDecision,
+  input: PegolottiStoreProposalDecision | PegolottiStoreProposalDecisions,
   assertCurrent?: () => void,
   owner?: string
 ) {
@@ -281,17 +283,18 @@ export function resumePegolottiProductProposalCompletions(
     return
   }
   const isCurrent = () => state.runtime === runtime && state.activeOrcaProfile === profile
-  const proposals = service.restaurantStore.productProposals
-  void completePegolottiProductProposals(
-    {
-      proposals,
-      items: () => runtime.botItems.store(),
-      isCurrent,
-      changed: (botId) => {
-        runtime.botItems.changed([botId])
-        void runtime.botItems.sendOwedMail().catch(() => {})
-      }
-    },
-    productId
-  ).catch(() => console.warn('[pegolotti] La synchronisation des propositions reste en attente.'))
+  const inputs = {
+    proposals: service.restaurantStore.productProposals,
+    items: () => runtime.botItems.store(),
+    isCurrent,
+    changed: (botId: string) => {
+      runtime.botItems.changed([botId])
+      void runtime.botItems.sendOwedMail().catch(() => {})
+    }
+  }
+  // At startup, requests still in the long format are rewritten before completion is checked.
+  void (productId ? Promise.resolve(0) : rewriteLegacyPegolottiProductRequests(inputs))
+    .catch(() => console.warn('[pegolotti] Les anciennes demandes seront réécrites plus tard.'))
+    .then(() => completePegolottiProductProposals(inputs, productId))
+    .catch(() => console.warn('[pegolotti] La synchronisation des propositions reste en attente.'))
 }

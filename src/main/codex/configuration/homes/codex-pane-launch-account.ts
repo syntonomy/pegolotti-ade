@@ -69,7 +69,7 @@ function resolveCodexPaneHomeRoute(args: {
 }
 
 /** undefined when no account owns the home; null means the system-default account. */
-function resolveCodexHomeOwnerAccountId(args: {
+export function resolveCodexHomeOwnerAccountId(args: {
   launchCodexHomePath: string | null
   systemCodexHomePath: string
   settings: CodexPaneLaunchAccountSettings

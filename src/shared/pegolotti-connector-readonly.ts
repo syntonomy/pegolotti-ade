@@ -17,7 +17,7 @@ type Manifest = {
   renderedNetwork?: { account?: { responsePath: string }; catalogue?: { responsePath: string } }
   invoiceImport?: { mode: 'portal' | 'manual' }
   orderSource: 'portal' | 'invoice'
-  checkout?: { state: 'supported' | 'unavailable' }
+  checkout?: { state: 'supported' | 'unavailable' | 'unverified' }
   recipe?: PegolottiConnectorRecipeSamples
   responses?: Partial<Record<ConnectorResponseRole, ConnectorProjection>>
   htmlDom?: Partial<Record<ConnectorResponseRole, true>>

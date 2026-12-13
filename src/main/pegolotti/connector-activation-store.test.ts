@@ -170,6 +170,7 @@ it('activates an authored connector without a baseline and isolates its origin t
         id: 'connector-fb12e7f721450b4a',
         manifest,
         revision: 3,
+        catalogueRevision: 0,
         documentRecoveries: [
           { operation: 'orders', runId: 'connector-repair-ctx_bbbbbbbbbbbb' },
           { operation: 'invoice-list', runId: 'connector-repair-ctx_cccccccccccc' }
@@ -203,6 +204,66 @@ it('activates an authored connector without a baseline and isolates its origin t
     expect(readActivatedPegolottiConnectors(isolatedFolder)).toEqual([
       { id: 'connector-fb12e7f721450b4a', manifest, revision: 5 }
     ])
+  } finally {
+    if (dirname(root) === tempRoot) {
+      rmSync(root, { force: true, recursive: true })
+    }
+  }
+})
+
+it('keeps the catalogue revision across deliveries that only change documents', () => {
+  const tempRoot = realpathSync(tmpdir())
+  const root = mkdtempSync(join(tempRoot, 'pegolotti-catalogue-revision-'))
+  try {
+    const delivery = (catalogue: string, invoices: string, orders = '/my/orders') =>
+      pegolottiConnectorManifestSchema.parse({
+        version: 1,
+        name: 'Bullay’s',
+        origin: bullaysOrigin,
+        loginPath: '/web/login',
+        routes: {
+          account: '/my/site',
+          catalogue,
+          invoices,
+          invoicePdf: '/my/invoice/pdf',
+          orders,
+          cart: '/shop/cart',
+          cartMutation: '/shop/cart/add'
+        },
+        orderSource: 'portal'
+      })
+    const store = new PegolottiConnectorActivationStore(join(root, 'profile'))
+    const complete = (
+      dispatchId: string,
+      replacesDispatchId: string | undefined,
+      manifest: ReturnType<typeof delivery>
+    ) =>
+      store.complete(
+        {
+          taskId: 'task',
+          dispatchId,
+          commit: 'a'.repeat(40),
+          ...(replacesDispatchId && { replacesDispatchId })
+        },
+        manifest
+      )
+    const active = () => store.activeDelivery('connector-fb12e7f721450b4a')
+    complete('ctx_aaaaaaaaaaaa', undefined, delivery('/shop', '/my/invoices'))
+    complete(
+      'ctx_bbbbbbbbbbbb',
+      'ctx_aaaaaaaaaaaa',
+      delivery('/shop', '/my/bills', '/my/purchases')
+    )
+    expect(active()).toMatchObject({ revision: 1, catalogueRevision: 0 })
+    complete(
+      'ctx_cccccccccccc',
+      'ctx_bbbbbbbbbbbb',
+      delivery('/catalogue', '/my/bills', '/my/purchases')
+    )
+    expect(active()).toMatchObject({ revision: 2 })
+    expect(active()?.catalogueRevision).toBeUndefined()
+    complete('ctx_dddddddddddd', 'ctx_cccccccccccc', delivery('/catalogue', '/my/invoices'))
+    expect(active()).toMatchObject({ revision: 3, catalogueRevision: 2 })
   } finally {
     if (dirname(root) === tempRoot) {
       rmSync(root, { force: true, recursive: true })
@@ -258,6 +319,7 @@ it('restores a compatible previous connector under a new revision and rejects st
     }
     expect(await readConnectorLifecycle(registry, scope)).toEqual({
       status: 'active',
+      origin: 'https://grossiste.example.net',
       version: { dispatchId: 'repair-delivery', commit: 'b'.repeat(40), revision: 1 },
       previous: { dispatchId: 'first-delivery', commit: 'a'.repeat(40) }
     })
@@ -277,6 +339,7 @@ it('restores a compatible previous connector under a new revision and rejects st
     expect(await restore(false)).toBe('recipe-failed')
     expect(await readConnectorLifecycle(registry, scope)).toEqual({
       status: 'active',
+      origin: 'https://grossiste.example.net',
       version: { dispatchId: 'repair-delivery', commit: 'b'.repeat(40), revision: 1 },
       previous: { dispatchId: 'first-delivery', commit: 'a'.repeat(40) }
     })

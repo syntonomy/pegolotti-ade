@@ -32,6 +32,12 @@ et l’intention avant chaque écriture pour reprendre une restauration interrom
 Hors de cette sonde, les outils d’observation restent en lecture. Aucune commande
 finale ni aucun paiement ne doit être transmis.
 
+Une recette panier réelle restaurée reste valable 7 jours pour le même portail,
+le même manifeste et le même compte, y compris après un redémarrage ou une nouvelle
+session. Si le suivi montre encore `recette-portail` vérifiée, livre sans relancer
+`panierReel:true`. Après une coupure, ADE retire lui-même la seule ligne ajoutée
+par sa sonde ; il n’ajoute ni ne modifie aucune autre ligne.
+
 Lis le rapport réel par capacité et sa couverture. Distingue un échantillon de
 documents du relevé exhaustif ; un nombre de commandes listées ne prouve pas la
 lecture de tous leurs détails. Une URL de photo ou une fixture ne prouve pas son
@@ -67,6 +73,12 @@ pas `checkout.state:"unavailable"` pour terminer. Cette indisponibilité demande
 limitation réellement établie par l’examen des parcours. Une restauration réussie
 ne suffit pas à valider un accès au récapitulatif qui n’a pas été lu.
 
+Quand la sonde restaure le panier sans l’avoir rendu admissible, par exemple avec
+`minimum-quantity-not-tested`, déclare `checkout.state:"unverified"` avec le seuil
+en cause dans `reason`. Ce récapitulatif non vérifié n’empêche pas d’activer le
+catalogue et les commandes : la personne ouvre le panier du portail pour finir.
+Si le panier devient admissible, reporte la route observée à la place.
+
 ## Livrable et reprise
 
 Le livrable est un reçu de lectures réelles et, pour le panier déclaré, de sonde
@@ -78,7 +90,8 @@ le contrôle : observe son suivi et laisse-la agir, sans lancer de nouvelle écr
 ni demander prématurément une intervention utilisateur. Attends son résultat avant
 de reprendre la recette. `nativeCartRecoveryNeedsUser:true`, un ancien échec sans
 baseline conservée ou un changement externe empêchant la restauration demandent
-une vérification utilisateur ; ne promets pas une restauration d’un état initial
+une vérification utilisateur : le propriétaire la confirme lui-même depuis la
+fiche de la demande ; ne promets pas une restauration d’un état initial
 inconnu. Tant que la restauration n’est pas confirmée, arrête les nouveaux essais
 et signale l’état natif sans réécrire librement le panier. Sinon, corrige le rôle
 diagnostiqué, repasse sa recette fictive puis réelle sur la nouvelle empreinte.

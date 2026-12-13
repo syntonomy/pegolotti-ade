@@ -195,7 +195,10 @@ export function buildSetupSettingsSections(
       id: 'general',
       title: t('auto.hooks.useSettingsNavigationMetadata.13241992bd', 'General'),
       description: pegolottiGuided
-        ? t('settings.pegolotti.general.description', 'App version and expert mode.')
+        ? t(
+            'settings.pegolotti.general.description',
+            'App version, expert mode, and background collections.'
+          )
         : t(
             'auto.hooks.useSettingsNavigationMetadata.2cd4ea75da',
             'Workspace defaults, app setup, and maintenance.'

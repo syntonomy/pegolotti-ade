@@ -31,7 +31,7 @@ const messages = {
   'restored-candidate-mismatch':
     'Le lecteur du candidat ne confirme pas le panier rétabli par le lecteur de restauration.',
   'checkout-qualification-required':
-    'Le panier reste bloqué ou ses conditions sont inconnues. Termine la qualification du récapitulatif avant de conclure à son indisponibilité.',
+    'Le panier reste bloqué ou ses conditions sont inconnues. Termine la qualification du récapitulatif avant de conclure à son indisponibilité ; si la sonde ne peut pas atteindre le minimum, déclare checkout unverified avec cette cause.',
   'checkout-route-discovered':
     'Un récapitulatif a été découvert sur le panier admissible. Conserve sa route observée dans checkout puis repasse les recettes.',
   'checkout-review-unverified':

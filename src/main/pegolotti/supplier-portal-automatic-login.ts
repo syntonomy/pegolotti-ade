@@ -119,7 +119,7 @@ export type SupplierAutomaticLoginPorts = {
   lifetime: AbortSignal
   credential?: () => Promise<SupplierStoredCredential | null>
   unavailable: () => 'unsupported' | 'busy' | null
-  access: { restoreNativeSession: () => Promise<void> }
+  access: { restoreNativeSession: () => Promise<void>; signInCapture?: { clear: () => void } }
   loginDestination: { select: () => Promise<string> }
   slot: {
     current: () => SupplierPortalLogin | undefined
@@ -156,6 +156,8 @@ export async function signInSupplierPortalAutomatically(
     if (unavailable) {
       return unavailable
     }
+    // A session proven by the saved sign-in must never store an earlier, unverified capture.
+    ports.access.signInCapture?.clear()
     const identity = new SupplierLoginIdentity(ports.origin, signal)
     const window = ports.createWindow(identity)
     login = { window, onReturn: () => {}, identity }

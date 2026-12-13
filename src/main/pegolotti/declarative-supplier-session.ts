@@ -9,6 +9,7 @@ import { readSupplierRenderedNetwork } from './supplier-portal-rendered-network'
 import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
 import { readPrestaShopReadOnlyCatalogue } from './prestashop-catalogue-traversal'
 import { SupplierPortalContractError } from './supplier-failure-log'
+import { isPrestaShopCategoryPath } from '../../shared/pegolotti-connector-routes'
 import {
   allowDeclarativeCatalogueResource,
   readDeclarativeSupplierCataloguePreview
@@ -22,6 +23,7 @@ import { SupplierPortalSession } from './supplier-portal-session'
 
 export class DeclarativeSupplierSession extends SupplierPortalSession {
   private readonly observedCataloguePaths: Set<string>
+  private readonly discoveredCategoryPaths: Set<string>
   readonly onProgramFailure?: ConnectorProgramFailureObserver
   constructor(
     profileId: string,
@@ -30,13 +32,31 @@ export class DeclarativeSupplierSession extends SupplierPortalSession {
     options?: ConnectorProgramSessionOptions
   ) {
     const observedCataloguePaths = new Set<string>()
+    const discoveredCategoryPaths = new Set<string>()
     super(
       profileId,
-      createDeclarativeSupplierPortalPolicy(id, manifest, observedCataloguePaths),
+      createDeclarativeSupplierPortalPolicy(
+        id,
+        manifest,
+        observedCataloguePaths,
+        discoveredCategoryPaths
+      ),
       options
     )
     this.observedCataloguePaths = observedCataloguePaths
+    this.discoveredCategoryPaths = discoveredCategoryPaths
     this.onProgramFailure = options?.onProgramFailure
+  }
+
+  authorizeCatalogueCategory(path: string): void {
+    if (
+      this.manifest.mode === 'catalogue-read-only' ||
+      !this.manifest.prestashopCatalogue ||
+      !isPrestaShopCategoryPath(path)
+    ) {
+      throw new SupplierPortalContractError('Cette catégorie ne fait pas partie du contrat.')
+    }
+    this.discoveredCategoryPaths.add(path)
   }
 
   async readPrestaShopCatalogue(accountKey: string, cursor: string | null = null) {
@@ -161,5 +181,6 @@ export type DeclarativeSupplierTransport = Pick<
       | 'signInAutomatically'
       | 'persistSession'
       | 'usesNativeSession'
+      | 'authorizeCatalogueCategory'
     >
   > & { onProgramFailure?: ConnectorProgramFailureObserver }

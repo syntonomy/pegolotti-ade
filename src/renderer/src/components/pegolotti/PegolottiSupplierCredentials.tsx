@@ -24,12 +24,18 @@ export function usePegolottiSupplierCredentialStatus(supplierId: PegolottiLiveSu
     if (!api || !supplierId) {
       return
     }
-    void api.status(supplierId).then(
-      (next) => current && setStatus(next),
-      () => current && setStatus(null)
-    )
+    const read = (): void => {
+      void api.status(supplierId).then(
+        (next) => current && setStatus(next),
+        () => current && setStatus(null)
+      )
+    }
+    read()
+    // A sign-in remembered from the portal window or a consent answer changes this status.
+    const stop = api.onChange(read)
     return () => {
       current = false
+      stop()
     }
   }, [api, supplierId])
   return { status, setStatus, refresh }
@@ -69,6 +75,7 @@ export function PegolottiSupplierCredentials({
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [consent, setConsent] = useState(false)
+  const [manual, setManual] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (!api || !status) {
@@ -144,6 +151,52 @@ export function PegolottiSupplierCredentials({
           >
             {t('pegolotti.supplierCredentials.forget', 'Forget')}
           </Button>
+        </div>
+      ) : !manual ? (
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">
+            {status.consent
+              ? t(
+                  'pegolotti.supplierCredentials.willRemember',
+                  'They will be remembered the next time you sign in in the portal.'
+                )
+              : t(
+                  'pegolotti.supplierCredentials.consentOff',
+                  'Automatic reconnection is off for this profile.'
+                )}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {!status.consent && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  void run(
+                    async () => {
+                      await credentials.setConsent(true)
+                      await onRefresh()
+                    },
+                    t(
+                      'pegolotti.supplierCredentials.consentFailed',
+                      'Pegolotti could not turn on automatic reconnection.'
+                    )
+                  )
+                }
+              >
+                {t('pegolotti.supplierCredentials.turnOn', 'Turn on automatic reconnection')}
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="inlineText"
+              variant="link-muted"
+              disabled={busy}
+              onClick={() => setManual(true)}
+            >
+              {t('pegolotti.supplierCredentials.manualEntry', 'Enter manually')}
+            </Button>
+          </div>
         </div>
       ) : (
         <form

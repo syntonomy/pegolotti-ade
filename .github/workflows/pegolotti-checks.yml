@@ -1,12 +1,12 @@
 name: Pegolotti distribution checks
 
+# Every pull request, stacked ones included, and every pushed main or codex/* commit is checked.
 on:
   pull_request:
-    branches:
-      - main
   push:
     branches:
       - main
+      - 'codex/**'
 
 permissions:
   contents: read

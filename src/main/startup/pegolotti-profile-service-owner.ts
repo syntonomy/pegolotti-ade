@@ -9,7 +9,8 @@ import { followSupplierConnectorDeployments } from '../pegolotti/supplier-connec
 import { openPegolottiSupplierConnectors } from '../pegolotti/supplier-connectors'
 import { bindNativeSupplierSchedules } from '../pegolotti/supplier-automation'
 import { mainProcessState as state } from './main-process-state'
-import { publishPegolottiDiscoveryChange } from './pegolotti-supplier-discovery-ipc'
+import { journalPegolottiToolFailures } from '../bots/pegolotti-tool-failure'
+import { publishPegolottiDiscoveryChange } from './pegolotti-discovery-change'
 import { resumePegolottiDiscoveryWatch } from './pegolotti-discovery-watch'
 import {
   publishPegolottiInvoiceAnalysisActivity,
@@ -22,18 +23,20 @@ import { preparePegolottiCommercialAccess } from './pegolotti-commercial-extensi
 import { closePegolottiRestaurantMenuSource } from './pegolotti-restaurant-menu-ipc'
 import { startPegolottiWhatsApp, stopPegolottiWhatsApp } from './pegolotti-whatsapp-ipc'
 import { publishPegolottiLogs, resumePegolottiIncidentTasks } from './pegolotti-incident-dispatch'
-import {
-  startPegolottiConnectorActivation,
-  stopPegolottiConnectorActivation
-} from './pegolotti-connector-activation'
-import {
-  requestPegolottiProductReview,
-  stopPegolottiProductReview
-} from './pegolotti-product-review'
+import { stopPegolottiConnectorActivation } from './pegolotti-connector-activation'
+import { startPegolottiConnectorSupervision } from './pegolotti-connector-supervision'
+import { stopPegolottiProductReview } from './pegolotti-product-review'
 import { requirePegolottiActiveProfile } from './pegolotti-main-window'
+import {
+  startPegolottiInvoiceInbox,
+  stopPegolottiInvoiceInbox
+} from './pegolotti-invoice-inbox-watch'
 import { bindPegolottiMobileSuppliers } from '../runtime/rpc/methods/pegolotti-mobile'
 import { readPegolottiWebActivity } from './pegolotti-web-activity'
-import { publishPegolottiSupplierChange } from './pegolotti-supplier-change'
+import {
+  publishPegolottiSupplierChange,
+  resumePegolottiSupplierFollowUps
+} from './pegolotti-supplier-change'
 import { publishPegolottiWebActivityChange } from './pegolotti-web-activity-change'
 import { bindPegolottiMetroInvoiceBackfill } from '../runtime/rpc/methods/pegolotti-metro-invoice-backfill'
 import { provisionConnectedSupplier } from './pegolotti-connector-lifecycle-ipc'
@@ -66,6 +69,7 @@ export function disposePegolottiProfileService(): void {
   stopPegolottiConnectorActivation()
   stopPegolottiProductReview()
   stopPegolottiWhatsApp()
+  stopPegolottiInvoiceInbox()
   active?.service.stop()
   active?.closeSessions()
   disposePegolottiBrowserExtension()
@@ -152,6 +156,7 @@ async function createProfileService(profileId: string, generation: number): Prom
       }
     )
     candidate = service
+    journalPegolottiToolFailures(service, logs.report)
     browserBridge.setChangeGuard(
       () => !service.hasMaintenanceConflict() && !hasActiveConnectorPortalForProfile(profileId),
       () => service.invalidateSupplierBrowser()
@@ -227,7 +232,7 @@ async function startProfileService(): Promise<void> {
     if (active !== current || state.activeOrcaProfile !== current.profile) {
       return
     }
-    startPegolottiConnectorActivation(
+    startPegolottiConnectorSupervision(
       current.profileId,
       currentPegolottiLogs(),
       () => {
@@ -241,6 +246,7 @@ async function startProfileService(): Promise<void> {
       },
       () => publishPegolottiLogs(current.profileId)
     )
+    startPegolottiInvoiceInbox(current, () => readConnectorLease(current.profileId) === current)
   })().catch((error: unknown) => {
     current.startup = undefined
     throw error
@@ -278,7 +284,7 @@ export async function startPegolottiMonitoring(): Promise<void> {
     if (service !== (await preparePegolottiProfileService())) {
       return
     }
-    requestPegolottiProductReview()
+    resumePegolottiSupplierFollowUps(service.liveSupplierIds())
     for (const id of service.liveSupplierIds()) {
       void service.restoreSupplierConnection(id).catch((error: unknown) => {
         console.warn('[pegolotti] Connexion fournisseur indisponible au démarrage.', error)

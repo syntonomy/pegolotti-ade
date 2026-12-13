@@ -119,3 +119,43 @@ it('reports partial coverage when a menu category is absent from the connector',
     partialReason: 'portal-limit'
   })
 })
+
+it('reads categories added to the portal menu and skips categories it removed', async () => {
+  const input = manifestInput()
+  const prestashopCatalogue = { indexPath: '/', categoryPaths: ['/10-produits', '/15-retire'] }
+  const manifest = {
+    ...pegolottiDeclarativeSupplierManifestSchema.parse({ ...input, prestashopCatalogue }),
+    prestashopCatalogue
+  }
+  const authorized: string[] = []
+  const transport = {
+    authorizeCatalogueCategory: (path: string) => authorized.push(path),
+    async readJson() {
+      throw new Error('Le catalogue est en HTML.')
+    },
+    async read(path: string) {
+      const html =
+        path === '/'
+          ? '<body id="index"><nav id="top-menu"><a href="/10-produits">Produits</a><a href="/20-frais">Frais</a></nav>'
+          : path === '/15-retire'
+            ? '<body id="pagenotfound">'
+            : `<body id="category"><article data-id-product="${path === '/20-frais' ? 7 : 42}">${path === '/20-frais' ? 'Crème' : 'Farine'}</article>`
+      const response = new Response(`${html}<script>var prestashop = {};</script></body>`, {
+        status: path === '/15-retire' ? 404 : 200,
+        headers: { 'content-type': 'text/html' }
+      })
+      Object.defineProperty(response, 'url', { value: new URL(path, manifest.origin).href })
+      return response
+    }
+  }
+  await expect(readPrestaShopCategoryCatalogue(transport, manifest, null)).resolves.toMatchObject({
+    nextCursor: '1:1'
+  })
+  const removed = await readPrestaShopCategoryCatalogue(transport, manifest, '1:1')
+  expect(removed).toMatchObject({ products: [], nextCursor: '+1:/20-frais' })
+  expect(removed.incomplete).toBeUndefined()
+  const added = await readPrestaShopCategoryCatalogue(transport, manifest, '+1:/20-frais')
+  expect(added).toMatchObject({ products: [{ id: '7', name: 'Crème' }], nextCursor: null })
+  expect(added.incomplete).toBeUndefined()
+  expect(authorized).toEqual(['/20-frais'])
+})

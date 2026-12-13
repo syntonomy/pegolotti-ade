@@ -42,6 +42,8 @@ function recordLink(
     case 'promotions':
     case 'collection':
     case 'startup':
+    case 'cart':
+    case 'agent':
       return {
         label: t('pegolotti.desktop.34c6645f059d', 'View supplier'),
         target: { destination: 'suppliers', supplierId }
@@ -55,6 +57,9 @@ function nextAction(
   t: Translate = translate
 ): NextAction | null {
   const { supplierId, lastInvoiceId } = log
+  if (isAgentStopCode(log.code)) {
+    return agentStopAction(log.code, t)
+  }
   if (!supplierId) {
     return null
   }
@@ -74,8 +79,8 @@ function nextAction(
       return {
         text:
           log.code === 'login-required'
-            ? 'Reconnecte le compte fournisseur pour reprendre le relevé.'
-            : 'Vérifie que ton compte fournisseur a accès à cette opération.',
+            ? 'Reconnectez le compte fournisseur pour reprendre le relevé.'
+            : 'Vérifiez que votre compte fournisseur a accès à cette opération.',
         link: {
           label: t('pegolotti.desktop.4e80e2afcbab', 'Open supplier connection'),
           target: { destination: 'suppliers', supplierId }
@@ -100,13 +105,13 @@ function nextAction(
         text: schedule
           ? `Le relevé peut reprendre à partir du ${schedule}.`
           : log.code === 'download-deferred'
-            ? 'Attends le prochain passage prévu pour le téléchargement.'
-            : 'Attends que le portail réponde de nouveau avant de relancer le relevé.'
+            ? 'Le téléchargement reprendra au prochain passage prévu.'
+            : 'Le relevé reprendra quand le portail répondra de nouveau.'
       }
     }
     case 'invoice-unreadable':
       return {
-        text: 'Relis la facture pour vérifier les lignes extraites.',
+        text: 'Relisez la facture pour vérifier les lignes extraites.',
         link: lastInvoiceId
           ? {
               label: t('pegolotti.desktop.5861476d7fb5', 'Review relevant PDF'),
@@ -125,14 +130,91 @@ function nextAction(
       return {
         text:
           log.task?.role === 'connectors'
-            ? 'Consulte la tâche de l’Agent Connecteurs pour suivre la réparation.'
-            : 'Consulte le diagnostic du connecteur.'
+            ? 'L’Agent Connecteurs répare le connecteur ; sa tâche montre où il en est.'
+            : 'Le diagnostic du connecteur indique la suite.'
+      }
+    case 'cart-changed':
+      return {
+        text: t(
+          'pegolotti.logs.cartChangedNext',
+          'Pegolotti changed your cart on this supplier’s portal. Nothing was ordered: check the cart before ordering.'
+        ),
+        link: recordLink(log.operation, supplierId, t)
       }
     case 'product-unavailable':
     case 'operation-failed':
     case 'pagination-inconsistent':
     case 'startup-failed':
       return { link: recordLink(log.operation, supplierId, t) }
+  }
+}
+
+type AgentStopCode = Extract<PegolottiLog['code'], `agent-${string}`>
+
+function isAgentStopCode(code: PegolottiLog['code']): code is AgentStopCode {
+  return code.startsWith('agent-')
+}
+
+function agentStopAction(code: AgentStopCode, t: Translate): NextAction {
+  switch (code) {
+    case 'agent-usage-limit':
+      return {
+        text: t(
+          'pegolotti.logs.agentUsageLimitNext',
+          'The agents resume on their own once the AI account is available again. To continue now, add a backup AI account.'
+        ),
+        link: {
+          label: t('pegolotti.logs.openOverview', 'Open the overview'),
+          target: { destination: 'overview' }
+        }
+      }
+    case 'agent-sharing-required':
+      return {
+        text: t(
+          'pegolotti.logs.agentSharingNext',
+          'Allow AI sharing in the settings so the agents can continue.'
+        ),
+        link: {
+          label: t('pegolotti.logs.openSettings', 'Open settings'),
+          target: { destination: 'settings' }
+        }
+      }
+    case 'agent-question':
+    case 'agent-recovery-paused':
+      return {
+        text:
+          code === 'agent-question'
+            ? t('pegolotti.logs.agentQuestionNext', 'An agent is waiting for your answer.')
+            : t(
+                'pegolotti.logs.agentRecoveryNext',
+                'Automatic recovery is paused until you check what is needed.'
+              ),
+        link: {
+          label: t('pegolotti.desktop.34c6645f059d', 'View supplier'),
+          target: { destination: 'suppliers' }
+        }
+      }
+    case 'agent-app-correction':
+      return {
+        text: t(
+          'pegolotti.logs.agentAppCorrectionNext',
+          'The work is kept and can resume once Pegolotti has been updated.'
+        )
+      }
+    case 'agent-tool-failed':
+      return {
+        text: t(
+          'pegolotti.logs.agentToolFailedNext',
+          'An internal error interrupted an agent’s read. The agent was told to retry once; this entry closes at its next successful read.'
+        )
+      }
+    case 'agent-task-closed':
+      return {
+        text: t(
+          'pegolotti.logs.agentTaskClosedNext',
+          'This agent task had shown no activity for 24 hours, so Pegolotti closed it. Its unfinished work is not resumed automatically; team history shows it as stopped.'
+        )
+      }
   }
 }
 

@@ -11,6 +11,7 @@ import {
   FolderOpen,
   GraduationCap,
   Inbox,
+  LayoutDashboard,
   ListTodo,
   MessageCircle,
   PackageOpen,
@@ -51,6 +52,7 @@ import {
 } from '@/app-shell/sidebar-shortcut-visibility'
 import { PegolottiBrandMark } from './PegolottiBrandMark'
 import { usePegolottiDiscoveryUnread } from './use-pegolotti-discovery-unread'
+import { usePegolottiOwnerAttentionCount } from '../use-pegolotti-owner-attention'
 import {
   PEGOLOTTI_BUSINESS_PAGES,
   type PegolottiBusinessRoute
@@ -77,6 +79,7 @@ export type PegolottiRoute =
 type NavigationItem = { route: PegolottiRoute; label: string; Icon: LucideIcon }
 
 const businessRouteIcons: Record<PegolottiBusinessRoute, LucideIcon> = {
+  overview: LayoutDashboard,
   suppliers: Store,
   catalogue: PackageOpen,
   store: Boxes,
@@ -192,6 +195,7 @@ export function PegolottiNavigation({
   const discoveryUnread = usePegolottiDiscoveryUnread(
     commercialAccess?.['supplier-discovery'] === true
   )
+  const ownerAttention = usePegolottiOwnerAttentionCount()
   const showMobile = useAppStore((state) => shouldShowMobileButton(state.settings))
   const showAutomations = useAppStore((state) => shouldShowAutomationsButton(state.settings))
   const showPublishedReports = useAppStore((state) =>
@@ -205,11 +209,14 @@ export function PegolottiNavigation({
   const visibleWorkspaceRoutes = workspaceRoutes.filter(
     ({ route }) => (route !== 'tasks' || expertMode) && (route !== 'automations' || showAutomations)
   )
-  const createLabel = expertMode ? 'Nouvel agent' : 'Créer un assistant'
+  const createLabel = expertMode
+    ? t('pegolotti.navigation.newAgent', 'New agent')
+    : t('pegolotti.navigation.createAssistant', 'Create an assistant')
 
   function navigationItem({ route, label: name, Icon }: NavigationItem): React.JSX.Element {
     const label = !expertMode && route === 'workspaces' ? 'Missions' : name
-    const unread = route === 'supplier-discovery' ? discoveryUnread : 0
+    const unread =
+      route === 'supplier-discovery' ? discoveryUnread : route === 'overview' ? ownerAttention : 0
     const selected = active === route
     return (
       <li key={route}>
@@ -219,12 +226,21 @@ export function PegolottiNavigation({
             variant="ghost"
             className="pegolotti-navigation-row"
             aria-label={
-              unread
-                ? t('pegolotti.desktop.28076547c14b', '{{value0}} · {{value1}} unread', {
-                    value0: label,
-                    value1: unread
-                  })
-                : label
+              !unread
+                ? label
+                : route === 'overview'
+                  ? t(
+                      'pegolotti.overview.navigationWaiting',
+                      '{{value0}} · {{value1}} waiting for you',
+                      {
+                        value0: label,
+                        value1: unread
+                      }
+                    )
+                  : t('pegolotti.desktop.28076547c14b', '{{value0}} · {{value1}} unread', {
+                      value0: label,
+                      value1: unread
+                    })
             }
             aria-current={selected ? 'page' : undefined}
             data-current={selected}

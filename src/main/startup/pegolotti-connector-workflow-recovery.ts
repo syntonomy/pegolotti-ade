@@ -21,12 +21,15 @@ import {
 import { openPegolottiConnectorPortal } from './pegolotti-connector-request-ipc'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
-import { pegolottiConnectorBlocking, publishPegolottiBlocking } from './pegolotti-blocking-notices'
+import { pegolottiConnectorBlocking } from './pegolotti-blocking-notices'
+import { publishPegolottiBlocking } from './pegolotti-blocking-publication'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-workflow-recovery-contract'
 import { reviewCurrentConnectorPostImport } from './pegolotti-connector-post-import-review'
 import { resumeInterruptedConnectorCoordinator } from '../pegolotti/connector-workflow-coordinator-recovery'
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
+import { readPegolottiAgentQuotaHold } from './pegolotti-agent-quota-hold'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 function recoveryPorts(
   runtime: OrcaRuntimeService,
@@ -43,6 +46,8 @@ function recoveryPorts(
     current: () => current() && state.store === profileStore,
     coordinators: () => readPegolottiConnectorCoordinators(profileId, logs),
     readReceipt: (dispatchId) => store.read(dispatchId),
+    portalSignedIn: (taskId) => readConnectorPortalStatus(profileId, taskId) === 'connected',
+    report: logs.report,
     afterActivatedImport: (supplierId) => reviewCurrentConnectorPostImport(profileId, supplierId),
     async resumeCoordinator(coordinator, dispatchId, assertCurrent) {
       const profile = state.activeOrcaProfile
@@ -183,6 +188,10 @@ function recoveryPorts(
       )
     },
     publish: () => publishPegolottiLogs(profileId),
+    async quotaHold(sessionId) {
+      const host = getStructuredAgentSessionHost()
+      return host ? readPegolottiAgentQuotaHold(host, sessionId) : null
+    },
     noticeBlocked: (origin, code, since) =>
       publishPegolottiBlocking(
         runtimeBotOwnerNotice(runtime).notify,

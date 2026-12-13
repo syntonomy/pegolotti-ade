@@ -10,18 +10,33 @@ import { readSupplierState } from './supplier-snapshot'
 
 const runRow = z.object({
   id: z.string(),
-  trigger: z.enum(['manual', 'scheduled']),
+  // A few builds stored restart collections as 'startup'; newer ones flag them in their own column.
+  trigger: z.enum(['manual', 'scheduled', 'startup']),
   status: z.enum(['running', 'done', 'partial', 'failed', 'needs_login', 'interrupted']),
   startedAt: z.string(),
   finishedAt: z.string().nullable(),
   priceCount: z.number().nullable(),
   priceChanges: z.number().nullable(),
   invoiceCount: z.number().nullable(),
-  message: z.string().nullable()
+  message: z.string().nullable(),
+  documentsOnly: z.number().nullish(),
+  startup: z.number().nullish()
 })
 
+function readRunRow(row: unknown, supplierId: PegolottiSupplierId): PegolottiSupplierRun {
+  const { documentsOnly, startup, trigger, ...run } = runRow.parse(row)
+  return {
+    ...run,
+    supplierId,
+    trigger: trigger === 'startup' ? 'scheduled' : trigger,
+    ...(documentsOnly ? { documentsOnly: true } : {}),
+    ...(startup || trigger === 'startup' ? { startup: true } : {})
+  }
+}
+
 const selectRuns = `
-  SELECT id, trigger, status, startedAt, finishedAt, priceCount, priceChanges, invoiceCount, message
+  SELECT id, trigger, status, startedAt, finishedAt, priceCount, priceChanges, invoiceCount, message,
+    documentsOnly, startup
   FROM supplierRuns WHERE supplierId = ?
 `
 
@@ -36,7 +51,7 @@ export function listSupplierRuns(
   return db
     .prepare(`${selectRuns} ORDER BY startedAt DESC, rowid DESC LIMIT ?`)
     .all(supplierId, limit)
-    .map((row) => ({ ...runRow.parse(row), supplierId }))
+    .map((row) => readRunRow(row, supplierId))
 }
 
 export function readSupplierRun(
@@ -45,7 +60,7 @@ export function readSupplierRun(
   runId: string
 ): PegolottiSupplierRun | null {
   const row = db.prepare(`${selectRuns} AND id = ?`).get(supplierId, runId)
-  return row ? { ...runRow.parse(row), supplierId } : null
+  return row ? readRunRow(row, supplierId) : null
 }
 
 export function readSupplierAutomationState(

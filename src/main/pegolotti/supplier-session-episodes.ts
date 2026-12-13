@@ -1,5 +1,6 @@
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
 import type { PegolottiLogReporter } from './pegolotti-logs'
+import { isPegolottiLogSuccess } from '../../shared/pegolotti-logs'
 
 /** A lost supplier session is logged once, however many reads hit it, until it is connected again. */
 export class SupplierSessionEpisodes {
@@ -9,7 +10,11 @@ export class SupplierSessionEpisodes {
 
   readonly report: PegolottiLogReporter = (event) => {
     const { supplierId } = event
-    if (event.code === 'login-required' && supplierId !== undefined) {
+    if (
+      !isPegolottiLogSuccess(event) &&
+      event.code === 'login-required' &&
+      supplierId !== undefined
+    ) {
       if (this.open.has(supplierId)) {
         return
       }

@@ -4,7 +4,8 @@ import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import {
   PEGOLOTTI_LOCAL_IDENTITY_POLICY,
-  PEGOLOTTI_STORE_REVIEW_WORKFLOW
+  PEGOLOTTI_STORE_REVIEW_WORKFLOW,
+  type PegolottiStoreProbableDuplicate
 } from '../../shared/pegolotti-store-review'
 import type Database from '../sqlite/sync-database'
 import { readPegolottiCatalogueProduct } from './product-measurements'
@@ -186,10 +187,11 @@ export function readLocalReviewGraph(
       }
     }
   }
+  // Pair keys digest both articles' facts, so a receipt from an earlier supplier list still applies.
   const receipts = db
-    .prepare(
-      'SELECT localReceipt FROM restaurantProductReviewArticles WHERE scope = ? AND localReceipt IS NOT NULL'
-    )
+    .prepare(`SELECT localReceipt FROM restaurantProductReviewArticles
+    WHERE localReceipt IS NOT NULL AND (scope = ?1 OR (json_valid(scope) AND json_valid(?1)
+      AND json_extract(scope, '$[1]') = json_extract(?1, '$[1]')))`)
     .all(scope)
     .flatMap(({ localReceipt }) => readLocalReceipts(localReceipt))
     .sort(
@@ -228,12 +230,18 @@ export function readLocalReviewGraph(
   const pending = new Map<string, { articleId: string; key: string }[]>()
   let completed = 0
   let unresolved = 0
+  const names = new Map(products.map(({ id, name }) => [id, name]))
+  const probableDuplicates: PegolottiStoreProbableDuplicate[] = []
   for (const { first, second, key } of pairs.values()) {
     const receipt = covered.get(key)
     if (receipt) {
       completed++
       if (receipt.outcome === 'unresolved') {
         unresolved++
+        probableDuplicates.push({
+          articles: [first, second].map((id) => ({ id, name: names.get(id) ?? id })),
+          evidence: receipt.evidence
+        })
       }
     } else {
       for (const [subject, neighbour] of [
@@ -272,7 +280,8 @@ export function readLocalReviewGraph(
       total: pairs.size + merged.size,
       completed: completed + merged.size,
       pending: pairs.size - completed,
-      unresolved
+      unresolved,
+      ...(probableDuplicates.length && { probableDuplicates: probableDuplicates.slice(0, 20) })
     }
   }
 }

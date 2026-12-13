@@ -27,6 +27,15 @@ export function isPrestaShopCategoryPath(path: string): boolean {
   )
 }
 
+export const prestaShopCatalogueSchema = z.strictObject({
+  indexPath: z.union([z.literal('/'), route]),
+  categoryPaths: z
+    .array(route.refine(isPrestaShopCategoryPath))
+    .min(1)
+    .max(256)
+    .refine((paths) => new Set(paths).size === paths.length)
+})
+
 export const cartRoute = route.refine((value) => !isConnectorOrderSubmission(value))
 export const parameter = z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/)
 const privatePreviewSegment =

@@ -29,7 +29,7 @@ afterEach(() => {
   useAppStore.setState({ activeOrcaProfileId: null })
 })
 
-it('keeps the negative supplier quantity while showing that the reference is orderable', async () => {
+it('shows an oversold supplier quantity as zero while the reference stays orderable', async () => {
   useAppStore.setState({ activeOrcaProfileId: 'local-restaurant' })
   const read = vi.fn(async (): Promise<LiveOffer> => ({
     status: 'verified',
@@ -79,7 +79,7 @@ it('keeps the negative supplier quantity while showing that the reference is ord
   fireEvent.click(screen.getByRole('button', { name: 'Vérifier l’offre en direct' }))
   expect(await screen.findByText('Commandable hors stock')).toBeTruthy()
   fireEvent.keyDown(screen.getByRole('tab', { name: 'Stock' }), { key: 'Enter' })
-  expect(screen.getAllByText(/-1\s*386/u)).toHaveLength(1)
+  expect(screen.queryByText(/-1\s*386/u)).toBeNull()
   expect(screen.queryByText('À vérifier')).toBeNull()
   expect(screen.queryByText('Indisponible')).toBeNull()
 })

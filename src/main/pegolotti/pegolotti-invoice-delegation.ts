@@ -19,6 +19,7 @@ export type PegolottiInvoiceDelegationScope = PegolottiNativeDelegationScope & {
 export type PegolottiInvoiceDelegationRequest = PegolottiNativeDelegationRequest & {
   recipientBotId: string
   supplierId: PegolottiLiveSupplierId
+  context?: string
 }
 
 export type PegolottiInvoiceDelegationReceipt = PegolottiNativeDelegationReceipt
@@ -57,7 +58,7 @@ export function delegatePegolottiInvoiceProgress(
   scope: PegolottiInvoiceDelegationScope,
   request: PegolottiInvoiceDelegationRequest
 ): Promise<PegolottiInvoiceDelegationReceipt> {
-  const { supplierId } = request
+  const { supplierId, context } = request
   return delegatePegolottiNativeTask(scope, request, {
     key: 'pegolotti-invoice-progress-v1',
     subject: supplierId,
@@ -65,6 +66,7 @@ export function delegatePegolottiInvoiceProgress(
     objective: 'Suivi des factures Pegolotti',
     title: `Avancement de l’analyse des factures · ${supplierId}`,
     instructions: [
+      ...(context ? [context] : []),
       `Appelle l’outil Pegolotti etat_analyse_factures_fournisseur avec ${JSON.stringify({ fournisseur: supplierId })}.`,
       'Cette tâche consulte les données locales. Dans le rapport natif worker_done de cette tâche, indique le fournisseur et les nombres retournés pour les PDF, les lectures complètes, partielles, indisponibles, en attente et les commandes reconstituées. Si le résultat est indisponible, signale l’échec avec sa raison.'
     ],

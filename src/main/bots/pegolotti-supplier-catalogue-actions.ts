@@ -5,6 +5,7 @@ import { pegolottiLiveSupplierIdSchema as fournisseur } from '../../shared/pegol
 import type { PegolottiService } from '../pegolotti'
 import { supplierCollectionStatus } from './pegolotti-supplier-collection-tools'
 import type { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
+import { PegolottiToolRefusal, pegolottiToolUnsupported } from './pegolotti-tool-failure'
 
 export type SupplierCatalogueActionReadings = {
   commerce?: Partial<
@@ -51,7 +52,7 @@ export function registerPegolottiSupplierCatalogueActions(
     ({ fournisseur, produit }, { signal }) =>
       read(fournisseur, (service, isCurrent) => {
         if (!service.commerce?.checkLiveOffer) {
-          throw new Error('La vérification de cette offre est indisponible.')
+          throw pegolottiToolUnsupported('la vérification en direct des offres')
         }
         return service.commerce.checkLiveOffer(
           fournisseur,
@@ -66,7 +67,10 @@ export function registerPegolottiSupplierCatalogueActions(
   const assertAction = (signal: AbortSignal) => {
     signal.throwIfAborted()
     if (allowWrites?.() === false) {
-      throw new Error('Les actions d’écriture sont indisponibles pour cet agent.')
+      throw new PegolottiToolRefusal(
+        'access_missing',
+        'Les écritures ne sont pas autorisées pour cet agent.'
+      )
     }
   }
   server.registerTool(
@@ -81,7 +85,7 @@ export function registerPegolottiSupplierCatalogueActions(
       read(fournisseur, (service) => {
         assertAction(signal)
         if (!service.commerce?.beginImport) {
-          throw new Error('L’import de ce catalogue est indisponible.')
+          throw pegolottiToolUnsupported('l’import du catalogue')
         }
         return service.commerce.beginImport(fournisseur)
       })
@@ -100,7 +104,10 @@ export function registerPegolottiSupplierCatalogueActions(
         const result = await service.checkConnection?.(fournisseur)
         const supplier = result?.suppliers.find(({ id }) => id === fournisseur)
         if (!supplier) {
-          throw new Error('L’état de la connexion est indisponible.')
+          throw new PegolottiToolRefusal(
+            'data_missing',
+            'Pegolotti n’a pas pu lire l’état de la connexion de ce fournisseur.'
+          )
         }
         return supplierCollectionStatus(supplier)
       })
@@ -131,7 +138,7 @@ export function registerPegolottiSupplierCatalogueActions(
       read(fournisseur, (service) => {
         assertAction(signal)
         if (!service.invoiceDownloads) {
-          throw new Error('La cadence de ce fournisseur est indisponible.')
+          throw pegolottiToolUnsupported('le réglage de la cadence de téléchargement')
         }
         return service.invoiceDownloads.set(fournisseur, { intervalSeconds, maxPerHour })
       })

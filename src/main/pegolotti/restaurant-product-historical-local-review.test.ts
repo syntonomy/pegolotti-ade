@@ -101,7 +101,9 @@ it.each(['none', 'running'] as const)(
         () => true
       )
       expect(scope.localSuppliers).toEqual(['metro'])
-      expect(scope.catalogueSuppliers).toEqual(catalogue === 'running' ? ['bullays'] : [])
+      expect(scope.catalogueSuppliers).toEqual(
+        catalogue === 'running' ? ['bullays', 'metro'] : ['metro']
+      )
       const review = storage.restaurantStore.productReview
       expect(
         storage.restaurantStore
@@ -177,11 +179,14 @@ it.each(['none', 'running'] as const)(
         review.progress('products', scope.localSuppliers, scope.catalogueSuppliers)
       ).toMatchObject({
         total: 3,
-        completed: 3,
-        pending: 0,
+        completed: 1,
+        pending: 2,
+        outcomes: { settled: 0, noMatch: 0, waitingForYou: 0, notCompared: 1 },
         local: { total: 1, completed: 1, pending: 0, unresolved: 0 }
       })
-      expect(review.delivery('products', scope.localSuppliers, scope.catalogueSuppliers)).toBeNull()
+      expect(
+        Boolean(review.delivery('products', scope.localSuppliers, scope.catalogueSuppliers))
+      ).toBe(catalogue === 'none')
       const reopened = new SupplierStorage(root, []).restaurantStore
       expect(reopened.productReview.progress('products', ['metro'], [])?.local).toEqual({
         total: 1,

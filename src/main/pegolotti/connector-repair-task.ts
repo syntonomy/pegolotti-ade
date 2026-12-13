@@ -123,15 +123,19 @@ export function connectorRepairTaskId(
   runId: string,
   supplierId: PegolottiLiveSupplierId,
   incidentId: string,
-  reviewId?: string
+  reviewId?: string,
+  episode = 0
 ): string {
   const key = JSON.stringify([
     runId,
     `${connectorRepairPrefix}${supplierId} ${incidentId}`,
-    ...(reviewId ? [reviewId] : [])
+    ...(reviewId ? [reviewId] : []),
+    ...(episode > 0 ? [`episode ${episode}`] : [])
   ])
   return `task_${createHash('sha256').update(key).digest('hex').slice(0, 12)}`
 }
+
+export const connectorRepairEpisodes = 16
 
 export function connectorDocumentDiagnosisTaskId(
   runId: string,
@@ -205,7 +209,7 @@ export function connectorRepairSpecificationDetails(
     ...(native
       ? [
           'Cette réparation utilise le dossier métier de l’Agent Connecteurs et ses outils natifs, sans mode Expert, dépôt Git, fichier à écrire, commit ni commande CLI.',
-          'Commence par consulter_contrat_connecteur({brouillon:true}) et lis le skill principal. Tiens le même plan de mission ; délègue les analyses indépendantes avec les sous-agents Codex, puis intègre leurs propositions dans le candidat unique. Charge les missions commerce, promotions et quantites selon les points signalés.',
+          'Commence par consulter_contrat_connecteur({brouillon:true}) et lis le skill principal. Tiens le même plan de mission et prépare un candidat unique. Tu n’as ni shell ni sous-agent : travaille avec les outils ADE de cette tâche. Pour une question que la tâche, le contrat ou tes observations ne tranchent pas, appelle question_coordinateur puis termine ton tour ; sa réponse te réveille. Charge les missions commerce, promotions et quantites selon les points signalés.',
           `Lis ensuite les skills avec consulter_contrat_connecteur({etape:"decouvrir"}), puis {etape:"construire"}. Utilise ${CONNECTOR_PORTAL_TOOL_NAME} uniquement sur les routes de lecture du connecteur actif : chemin, pageRendue={action:"ouvrir",chemin:"…"}, ou script pour une ressource observée. La destination et le compte restent fixes. Ne sélectionne pas de site public, ne reconnecte pas le compte et n’active pas de connecteur depuis cet outil.`,
           'Lis le skill {etape:"recette-fictive"}, puis teste tous les scripts du manifeste corrigé avec tester_manifeste_connecteur({etape:"fictive",manifeste,tests}) sur fixtures fictives. Lis ensuite {etape:"recette-portail"} et teste le même manifeste avec etape:"portail". Pour un panier déclaré, réalise ensuite son test natif borné avec panierReel:true, y compris les conditions et seuils établis. Ce seul outil peut effectuer la sonde réversible et rétablir le panier initial. Une restauration non confirmée bloque la livraison. Livre ensuite exactement ce JSON avec livrer_manifeste_connecteur, puis termine avec worker_done. ADE conserve la livraison par son empreinte et contrôle le remplacement du connecteur actif.'
         ]
@@ -260,7 +264,9 @@ export function readConnectorRepairHeader(
       !(reviewId && easyCmdActivationPattern.test(replacesDispatchId))) ||
     (diagnosis
       ? connectorDocumentDiagnosisTaskId(runId, supplierId, replacesDispatchId, operation)
-      : connectorRepairTaskId(runId, supplierId, incidentId, reviewId)) !== taskId
+      : Array.from({ length: connectorRepairEpisodes }, (_, episode) =>
+          connectorRepairTaskId(runId, supplierId, incidentId, reviewId, episode)
+        ).find((id) => id === taskId)) !== taskId
   ) {
     return null
   }

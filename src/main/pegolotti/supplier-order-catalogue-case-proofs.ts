@@ -20,6 +20,9 @@ export function initializeSupplierOrderCatalogueCaseEvidence(db: Database): void
       PRIMARY KEY (supplierId, caseId, evidenceRevision),
       FOREIGN KEY (supplierId, caseId) REFERENCES supplierOrderCatalogueCases(supplierId, caseId) ON DELETE CASCADE
     );
+    CREATE INDEX IF NOT EXISTS supplierOrderCatalogueCasesByProduct
+      ON supplierOrderCatalogueCases (supplierId, json_extract(evidenceJson, '$.purchaseIdentity'))
+      WHERE current = 1;
   `)
 }
 
@@ -51,4 +54,22 @@ export function readSupplierOrderCatalogueCaseProof(
     LIMIT 1`)
     .get(supplierId, caseId, evidenceRevision, supplierId, caseId, evidenceRevision)
   return typeof row?.evidenceJson === 'string' ? row.evidenceJson : null
+}
+
+// One case per purchased product: a later order's case for it waits on the earliest current one.
+export function hasEarlierProductCase(
+  db: Database,
+  supplierId: string,
+  caseId: string,
+  purchaseIdentity: string
+): boolean {
+  return Boolean(
+    db
+      .prepare(`SELECT 1 FROM supplierOrderCatalogueCases AS other
+      WHERE other.supplierId = ? AND other.current = 1 AND other.caseId <> ?
+        AND json_extract(other.evidenceJson, '$.purchaseIdentity') = ?
+        AND other.rowid < coalesce((SELECT rowid FROM supplierOrderCatalogueCases
+          WHERE supplierId = ? AND caseId = ?), 9223372036854775807) LIMIT 1`)
+      .get(supplierId, caseId, purchaseIdentity, supplierId, caseId)
+  )
 }

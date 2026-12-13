@@ -114,6 +114,52 @@ it('restores the original cart after a mutation was applied but its response fai
   expect(quantity).toBe(5)
 })
 
+it('restores its own cart write after another request invalidates the probe', async () => {
+  let quantity = 0
+  let owned = true
+  const operations: string[] = []
+  const read = async (): Promise<PegolottiSupplierCart> => ({
+    supplierId: 'connector-0123456789abcdef',
+    lines: quantity
+      ? [{ id: 'probe', productId: 'dessert', name: 'Dessert', quantity, amountCents: 765 }]
+      : []
+  })
+  fixture.adapter = {
+    id: 'connector-0123456789abcdef',
+    name: 'Fixture',
+    description: 'Fournisseur fictif du test de restauration.',
+    verifyAccount: async () => 'same-account',
+    catalogue: async () => ({
+      products: [
+        {
+          id: 'dessert',
+          name: 'Dessert',
+          amountCents: 153,
+          taxBasis: 'HT',
+          minQuantity: 5,
+          quantityStep: 5
+        }
+      ],
+      nextCursor: null
+    }),
+    cart: {
+      read,
+      change: async (_account, change, _product, _expected, authorize) => {
+        await authorize?.()
+        operations.push(change.kind)
+        quantity = change.kind === 'add' ? change.quantity : 0
+        owned = false
+        return read()
+      }
+    }
+  }
+  await expect(probeConnectorLiveCart('fixture', manifest, () => owned)).rejects.toMatchObject({
+    proof: { restored: true, operations: ['read', 'add', 'restore'] }
+  })
+  expect(operations).toEqual(['add', 'remove'])
+  expect(quantity).toBe(0)
+})
+
 it('restores a native Easy CMD draft and refuses a different qualified account before changing it', async () => {
   const nativeManifest = pegolottiEasyCmdSupplierManifestSchema.parse({
     version: 4,

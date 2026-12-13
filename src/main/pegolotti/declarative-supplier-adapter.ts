@@ -1,6 +1,7 @@
 import { distributionChannel } from '../../shared/distribution/distribution-policy'
 import { collectDeclarativeSupplierDocuments } from './declarative-supplier-documents'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import { manualInvoiceSource } from '../../shared/pegolotti-connector-document-import'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
 import type {
@@ -14,9 +15,7 @@ import {
   declarativeCart,
   declarativeCatalogue,
   declarativeDispatchOffer,
-  declarativeSupplierFingerprint,
-  declarativeSupplierPrices,
-  declarativeSupplierProductUrl
+  declarativeSupplierFingerprint
 } from './declarative-supplier-payloads'
 import {
   parseConnectorHtml,
@@ -27,7 +26,6 @@ import type { DeclarativeSupplierTransport } from './declarative-supplier-sessio
 export type { DeclarativeSupplierTransport } from './declarative-supplier-session'
 import { collectDeclarativePromotions } from './declarative-supplier-promotions'
 import { resolveCurrentDeclarativeOffer } from './declarative-supplier-dispatch-offer'
-import { resolveSupplierStockEvidence } from './supplier-stock-evidence'
 import { readPrestaShopProtectedPage } from './prestashop-supplier-documents'
 import { createPrestaShopCart, withPrestaShopCartProductId } from './prestashop-cart'
 import {
@@ -41,6 +39,8 @@ import { createDeclarativeSupplierCart } from './declarative-supplier-cart-adapt
 import { createSupplierOrderConditionReader } from './supplier-portal-order-conditions'
 import { createSupplierCheckout } from './supplier-portal-checkout'
 import { withSupplierCartOrderConditions } from './supplier-cart-order-conditions'
+import { declarativeCatalogueProduct } from './declarative-supplier-catalogue-product'
+import { connectorProgramReadHolder } from './connector-program-read-cache'
 
 function withParameter(path: string, key: string, value: string): string {
   return `${path}?${new URLSearchParams([[key, value]])}`
@@ -167,6 +167,7 @@ export function createDeclarativeSupplierAdapter(
   const collectDocuments = (revision: number, context: SupplierCollectionContext) =>
     collectDeclarativeSupplierDocuments(id, manifest, transport, revision, context, requireAccount)
 
+  const catalogueReadHolder = connectorProgramReadHolder()
   async function catalogue(
     accountKey: string,
     cursor: string | null
@@ -182,18 +183,25 @@ export function createDeclarativeSupplierAdapter(
         'La lecture native du catalogue PrestaShop est indisponible.'
       )
     }
-    const page: SupplierCataloguePage =
+    const catalogueReads = catalogueReadHolder.take(accountKey, cursor === null)
+    const page: SupplierCataloguePage = await (
       manifest.prestashopAccount && transport.readPrestaShopCatalogue
-        ? await transport.readPrestaShopCatalogue(accountKey, cursor)
+        ? transport.readPrestaShopCatalogue(accountKey, cursor)
         : prestaCatalogue
-          ? await readPrestaShopCategoryCatalogue(transport, prestaCatalogue, cursor)
-          : await readConnectorResponse(
+          ? readPrestaShopCategoryCatalogue(transport, prestaCatalogue, cursor, catalogueReads)
+          : readConnectorResponse(
               transport,
               manifest,
               'catalogue',
               path,
-              declarativeCatalogue
+              declarativeCatalogue,
+              catalogueReads
             )
+    ).catch((error: unknown) => {
+      catalogueReadHolder.settle(catalogueReads, false)
+      throw error
+    })
+    catalogueReadHolder.settle(catalogueReads, !partial && page.nextCursor !== null)
     await requireAccount(accountKey)
     return {
       ...page,
@@ -203,26 +211,7 @@ export function createDeclarativeSupplierAdapter(
           incomplete: true,
           partialReason: 'portal-limit'
         }),
-      products: page.products.map((product) => ({
-        ...(manifest.prestashopCart ? withPrestaShopCartProductId(product) : product),
-        ...(product.stockEvidence && {
-          availability: resolveSupplierStockEvidence(
-            product.stockEvidence,
-            product.availability ?? 'unknown',
-            null
-          ).availability
-        }),
-        sourceUrl: declarativeSupplierProductUrl(origin, product.sourceUrl),
-        imageUrl: declarativeSupplierProductUrl(origin, product.imageUrl),
-        prices: declarativeSupplierPrices(origin, product.prices),
-        ...(promotionSource &&
-          product.promotion === 'active' && {
-            promotionEvidence: {
-              kind: 'supplier-listing',
-              label: 'Promotion signalée dans le catalogue'
-            }
-          })
-      }))
+      products: page.products.map((product) => declarativeCatalogueProduct(manifest, product))
     }
   }
 
@@ -239,14 +228,13 @@ export function createDeclarativeSupplierAdapter(
       ...(promotionSource && { promotions: 'product-indicator' })
     },
     invoiceImport,
-    ...(manifest.invoiceImport?.mode === 'manual' && {
-      invoiceImportReason: manifest.invoiceImport.reason
-    }),
+    ...manualInvoiceSource(manifest.invoiceImport),
     orderHistory: orderSource === 'portal',
     orderSource,
     catalogueSourceVersion: manifest.version,
     ...(promotionSource && { cataloguePromotionCoverage: promotionSource.coverage }),
     catalogueStockPublished: manifest.mode !== 'catalogue-read-only',
+    catalogueRecordsPrices: true,
     connect: (onReturn) => transport.openLogin(onReturn),
     ...supplierPortalSignIn(transport),
     verifyAccount,
@@ -297,6 +285,7 @@ export function createDeclarativeSupplierAdapter(
     async collect(revision, context) {
       return { prices: [], ...(await collectDocuments(revision, context)) }
     },
+    ...(manifest.orderEntry && { orderEntry: manifest.orderEntry }),
     cart:
       prestaCart && !manifest.programs?.cart && !manifest.programs?.cartChange
         ? withSupplierCartOrderConditions(prestaCart, orderConditions.read)

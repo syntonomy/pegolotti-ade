@@ -1,6 +1,9 @@
 import { Check, CircleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import type { PegolottiCatalogueProduct } from '../../../../shared/pegolotti-catalogue'
+import {
+  pegolottiPublishedStockQuantity,
+  type PegolottiCatalogueProduct
+} from '../../../../shared/pegolotti-catalogue'
 import { useTranslate } from '@/i18n/use-translate'
 
 const wholeNumber = new Intl.NumberFormat('fr-FR')
@@ -11,7 +14,7 @@ export function PegolottiOfferAvailability({
 }: Pick<PegolottiCatalogueProduct, 'availability' | 'stockEvidence'>) {
   const t = useTranslate()
   if (availability !== 'unavailable' && stockEvidence?.orderAllowed === true) {
-    const quantity = stockEvidence.reportedQuantity
+    const quantity = pegolottiPublishedStockQuantity(stockEvidence.reportedQuantity)
     if (stockEvidence.outOfStockOrderAllowed === true && quantity !== null && quantity <= 0) {
       return (
         <Badge variant="secondary">
@@ -51,7 +54,8 @@ export function PegolottiSupplierStockDetails({
   if (!stockEvidence) {
     return null
   }
-  const { reportedQuantity, orderAllowed, outOfStockOrderAllowed } = stockEvidence
+  const { orderAllowed, outOfStockOrderAllowed } = stockEvidence
+  const reportedQuantity = pegolottiPublishedStockQuantity(stockEvidence.reportedQuantity)
   const fields = [
     [
       'Quantité déclarée par le site',

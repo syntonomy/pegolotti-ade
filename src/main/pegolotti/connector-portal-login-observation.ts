@@ -97,10 +97,6 @@ export function createConnectorPortalLoginObserver(
 
   function native(window: BrowserWindow): void {
     entry.login = window
-    const owner = entry.input.ownerWindow?.()
-    if (owner && owner !== window && !owner.isDestroyed()) {
-      window.setParentWindow(owner)
-    }
     const contents = window.webContents
     const captureDocument = createSupplierPortalDocumentReadiness(window)
     let sampling = false

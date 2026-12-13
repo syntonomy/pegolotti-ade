@@ -180,6 +180,16 @@ it('creates revision two after a cancelled first task and an activated then arch
       id: task.id,
       revision: 1
     })
+    const update = await nextConnectorRequestTask(
+      runtime,
+      origin,
+      run.id,
+      `${origin}/`,
+      store,
+      true
+    )
+    expect(update.revision).toBe(2)
+    expect(update.id).not.toBe(task.id)
     expect(
       store.archiveOrigin(origin, {
         dispatchId: dispatch.id,

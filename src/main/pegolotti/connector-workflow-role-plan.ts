@@ -117,11 +117,7 @@ export function bindConnectorWorkflowRoleSources(
 ) {
   const portal = record.portal
   const scopedPortal =
-    portal?.manifestDigest === digest &&
-    record.fixture?.manifestDigest === digest &&
-    portal.owner.dispatchId === record.owner.dispatchId &&
-    portal.owner.sessionId === record.owner.sessionId &&
-    portal.owner.fence === record.owner.fence
+    portal?.manifestDigest === digest && record.fixture?.manifestDigest === digest
   const live = scopedPortal ? record.fixture?.recipeProof?.liveRead : undefined
   const readRole = (role: ConnectorProgramRole) => {
     if (

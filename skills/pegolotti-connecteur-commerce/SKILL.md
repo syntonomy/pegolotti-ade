@@ -39,6 +39,12 @@ Pour chaque format, relève ce qui est publié :
   `quantites` pour leurs règles ; le contenu du colis ne suffit pas à les déduire.
 - Conditions de commande, livraison, franco, frais ou consigne lorsqu’ils sont
   publiés. Distingue un frais, une quantité de produit et un minimum de commande.
+  Lis les pages publiques de livraison, CGV et FAQ du portail. Reporte ce qu’elles
+  publient dans `deliveryTerms`, avec leur `sourceUrl` : `deliveryWeekdays`
+  (`monday`…`sunday`), `orderCutoff` (`time` "HH:MM" et `daysBeforeDelivery`),
+  `deliveryFee`, `freeDeliveryFrom` et `zoneMinimums` en centimes avec leur base
+  HT/TTC, et `modificationDeadline`. Laisse absent ce qui n’est pas publié. Le
+  minimum qui bloque le panier reste dans `orderRequirements`.
 
 Les mêmes noms de champ ne décrivent pas forcément la même chose selon les sites.
 Relie les sources par référence et variante exactes ; ne fusionne pas deux tarifs,

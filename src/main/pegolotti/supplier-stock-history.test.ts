@@ -83,13 +83,6 @@ it('recovers the historic signed stock and stores exact live changes for the lin
     expect(await commerce.stockHistory(supplierId, item.id)).toEqual([
       {
         observedAt: '2025-01-01T07:00:00.000Z',
-        lastSeenAt: '2025-01-01T07:00:00.000Z',
-        reportedQuantity: -1386,
-        orderAllowed: true,
-        outOfStockOrderAllowed: true
-      },
-      {
-        observedAt: '2025-01-02T07:00:00.000Z',
         lastSeenAt: '2025-01-03T07:00:00.000Z',
         reportedQuantity: 0,
         orderAllowed: true,
@@ -139,6 +132,8 @@ it('keeps catalogue quantities separate after a change of METRO Halle or fulfill
         accountKey
       )
     }
+    save('00001', 'CLICK_AND_COLLECT', 2_147_482_081)
+    expect(catalogue.stockHistory('metro', product.id)).toEqual([])
     save('00001', 'CLICK_AND_COLLECT', 48)
     expect(
       catalogue.stockHistory('metro', product.id).map((point) => point.reportedQuantity)
@@ -149,6 +144,53 @@ it('keeps catalogue quantities separate after a change of METRO Halle or fulfill
     expect(
       catalogue.stockHistory('metro', product.id).map((point) => point.reportedQuantity)
     ).toEqual([12])
+  } finally {
+    db.close()
+  }
+})
+
+it('stores a sentinel-minus-sales stock as unknown and hides older placeholder counts', () => {
+  const db = new Database(':memory:')
+  try {
+    initializeSupplierSchema(db)
+    db.exec(
+      "INSERT INTO suppliers(id) VALUES ('halal-food-service'); INSERT INTO supplierAccounts VALUES ('halal-food-service', 'linked-account');"
+    )
+    const catalogue = new SupplierCatalogueProducts((work) => work(db))
+    const save = (reportedQuantity: number) =>
+      catalogue.commitPage(
+        supplierId,
+        catalogue.begin(supplierId).scanId,
+        {
+          nextCursor: null,
+          products: [
+            {
+              id: '777:0',
+              name: 'Boite à salade 1000 ml x 200',
+              availability: 'available',
+              stockEvidence: { reportedQuantity, orderAllowed: true, outOfStockOrderAllowed: true }
+            }
+          ]
+        },
+        accountKey
+      )
+    save(12)
+    const legacy = db.prepare(`
+      INSERT INTO supplierStockObservations
+      SELECT supplierId, accountProof, productId, referenceFormat, ?, ?, ?, 1, 1
+      FROM supplierStockObservations LIMIT 1
+    `)
+    legacy.run('2999-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z', -22_000_051)
+    legacy.run('2999-01-02T00:00:00.000Z', '2999-01-02T00:00:00.000Z', 99_957)
+    save(49_990)
+
+    expect(catalogue.product(supplierId, '777:0')).toMatchObject({
+      availability: 'available',
+      stockEvidence: { reportedQuantity: null, orderAllowed: true }
+    })
+    expect(
+      catalogue.stockHistory(supplierId, '777:0').map((point) => point.reportedQuantity)
+    ).toEqual([12, 0])
   } finally {
     db.close()
   }

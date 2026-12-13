@@ -131,7 +131,9 @@ export class SupplierOrderCatalogueCases {
           cases.push(...refs)
         }
       }
-      return { cases, more: changes.length > limit }
+      // A retired case can queue an order that waited on it.
+      const more = changes.length > limit || readReadySupplierOrderCatalogueChanges(db, scope, 1)[0]
+      return { cases, more: Boolean(more) }
     })
   }
 

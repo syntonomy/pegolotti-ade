@@ -142,6 +142,10 @@ async function checkConnection(
       return
     }
     entry.state = 'connected'
+    const signIn = entry.session.takeCapturedSignIn()
+    if (signIn) {
+      void entry.input.rememberSignIn?.(signIn).catch(() => undefined)
+    }
     entry.discovery = createConnectorPortalDiscovery(
       entry,
       entry.input.origin,
@@ -163,6 +167,31 @@ async function checkConnection(
   return entry.checking
 }
 
+const HIDDEN_SIGN_IN_SPACING_MS = 15 * 60_000
+const hiddenSignIns = new Map<string, number>()
+
+// One hidden try with the saved sign-in, spaced like live reconnection so a portal never locks the account.
+async function signInWithSavedCredential(entry: ConnectorPortalEntry): Promise<boolean> {
+  const key = portalKey(entry.input.profileId, entry.input.origin)
+  const last = hiddenSignIns.get(key)
+  if (
+    !entry.input.storedCredential ||
+    (last !== undefined && Date.now() - last < HIDDEN_SIGN_IN_SPACING_MS)
+  ) {
+    return false
+  }
+  const outcome = await entry.session.signInAutomatically()
+  if (outcome !== 'no_credentials' && outcome !== 'unsupported' && outcome !== 'busy') {
+    hiddenSignIns.set(key, Date.now())
+  }
+  if (!current(entry) || (outcome !== 'signed_in' && outcome !== 'submitted')) {
+    return false
+  }
+  entry.sawChallenge = true
+  await checkConnection(entry, null, outcome === 'signed_in')
+  return hasVerifiedSession(entry)
+}
+
 export async function openConnectorPortal(input: ConnectorPortalRequest): Promise<void> {
   const entry = prepareConnectorPortal(input)
   if (!entry) {
@@ -179,6 +208,10 @@ export async function openConnectorPortal(input: ConnectorPortalRequest): Promis
   const opened = entry
   opened.state = 'opening'
   try {
+    if ((await signInWithSavedCredential(opened)) || !current(opened)) {
+      return
+    }
+    opened.state = 'opening'
     const observer = createConnectorPortalLoginObserver(opened, checkConnection)
     await opened.session.openLogin(() => {}, observer.native, observer.external)
   } catch {
