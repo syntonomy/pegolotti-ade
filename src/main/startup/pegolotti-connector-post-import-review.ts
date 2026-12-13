@@ -139,18 +139,27 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
   if (!current()) {
     return false
   }
-  if (snapshot.accountMatches) {
-    await ports.settleImport?.(
-      task.id,
-      active.manifest.origin,
-      source.id,
-      connectorInitialImportProgress(snapshot.catalogue, snapshot.supplier),
-      () => {
-        if (!current()) {
-          throw new Error('connector-post-import-source-changed')
+  const deliveredAt = Date.parse(
+    exposeUtcTimestamp(active.manifest.version === 4 ? task.created_at : source.completed_at) ?? ''
+  )
+  const importedAt = snapshot.catalogue.updatedAt
+    ? Date.parse(snapshot.catalogue.updatedAt)
+    : Number.NaN
+  const importedAfterDelivery = Number.isFinite(deliveredAt) && importedAt >= deliveredAt
+  if (snapshot.accountMatches && importedAfterDelivery) {
+    await ports
+      .settleImport?.(
+        task.id,
+        active.manifest.origin,
+        source.id,
+        connectorInitialImportProgress(snapshot.catalogue, snapshot.supplier),
+        () => {
+          if (!current()) {
+            throw new Error('connector-post-import-source-changed')
+          }
         }
-      }
-    )
+      )
+      ?.catch(() => {})
   }
   const reviewedId = postImportRequestId(
     ports.profileId,
@@ -160,16 +169,7 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
   if (postImportCompleted(db, reviewedId)) {
     return true
   }
-  const deliveredAt = Date.parse(
-    exposeUtcTimestamp(active.manifest.version === 4 ? task.created_at : source.completed_at) ?? ''
-  )
-  if (
-    !current() ||
-    !ready(snapshot) ||
-    !snapshot.catalogue.updatedAt ||
-    Date.parse(snapshot.catalogue.updatedAt) < deliveredAt ||
-    !Number.isFinite(deliveredAt)
-  ) {
+  if (!current() || !ready(snapshot) || !importedAfterDelivery) {
     return false
   }
   const key = sourceKey(active, snapshot)

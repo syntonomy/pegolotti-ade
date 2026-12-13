@@ -25,6 +25,13 @@ it('finds open attempts of Pegolotti runs that showed no activity for 24 hours',
       task.run(`task-${id}`, run, taskStatus)
       dispatch.run(id, run, `task-${id}`, `handle-${id}`, status, at, '2026-12-07 22:44:56')
     }
+    task.run('task-just-failed', 'run-pegolotti', 'blocked')
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, status, dispatched_at, created_at, completed_at)
+        VALUES ('just-failed', 'run-pegolotti', 'task-just-failed', 'failed', ?1, ?1, '2026-12-09T23:00:00.000Z')`
+      )
+      .run('2026-12-07T22:44:56.000Z')
     db.db
       .prepare(
         `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, created_at)

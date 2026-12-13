@@ -35,6 +35,7 @@ const SILENT_DISPATCHES_SQL = `
     AND julianday(?2) - MAX(
       julianday(d.created_at),
       COALESCE(julianday(d.dispatched_at), 0),
+      COALESCE(julianday(d.completed_at), 0),
       COALESCE(julianday(d.last_heartbeat_at), 0),
       COALESCE(julianday(w.updated_at), 0),
       COALESCE((
