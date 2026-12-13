@@ -1,13 +1,17 @@
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
 import type { PegolottiCatalogueState } from '../../shared/pegolotti-catalogue'
 import type { PegolottiSupplier } from '../../shared/pegolotti'
-import type { ConnectorWorkflowSummary } from '../../shared/pegolotti-connector-workflow'
+import type {
+  ConnectorWorkflowStep,
+  ConnectorWorkflowSummary
+} from '../../shared/pegolotti-connector-workflow'
 import {
   connectorWorkflowRole,
   readConnectorWorkflowSummary
 } from '../pegolotti/connector-workflow-plan'
 import type { PegolottiConnectorActivationStore } from '../pegolotti/database-worker/connector-storage-client'
 import { rejectConnectorWorkflowActivation } from '../pegolotti/connector-workflow-invalidation'
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 
 export function connectorInitialImportProgress(
   catalogue: PegolottiCatalogueState,
@@ -140,7 +144,13 @@ export async function readConnectorWorkflowOverview(input: {
   }
   const { catalogue, supplier } = await input.readImport(input.receipt.supplierId)
   input.current()
-  const progress = connectorInitialImportProgress(catalogue, supplier)
+  applyConnectorImportProgress(imported, connectorInitialImportProgress(catalogue, supplier))
+  return summary
+}
+
+type ImportProgress = ReturnType<typeof connectorInitialImportProgress>
+
+function applyConnectorImportProgress(imported: ConnectorWorkflowStep, progress: ImportProgress) {
   if (progress.status === 'complete') {
     Object.assign(imported, { state: 'verified', blockedBy: [], proofKind: 'native-import' })
     if (progress.documents === 'partial') {
@@ -155,5 +165,39 @@ export async function readConnectorWorkflowOverview(input: {
       diagnosticCode: progress.code
     })
   }
-  return summary
+}
+
+/** A complete import is written into the activated dossier, so its step reads verified everywhere. */
+export async function settleImportedConnectorWorkflow(input: {
+  store: Pick<PegolottiConnectorActivationStore, 'readWorkflow' | 'saveWorkflow'>
+  taskId: string
+  origin: string
+  dispatchId: string
+  progress: ImportProgress
+  assertCurrent: () => void
+}): Promise<boolean> {
+  if (input.progress.status !== 'complete') {
+    return false
+  }
+  const record = await input.store.readWorkflow(input.taskId, input.origin)
+  input.assertCurrent()
+  const activated = record?.steps.some(
+    ({ phase, state }) => phase === 'activer' && state === 'verified'
+  )
+  const imported = record?.steps.find(({ phase }) => phase === 'importer')
+  if (!record || !activated || !imported || record.owner.dispatchId !== input.dispatchId) {
+    return false
+  }
+  const before = JSON.stringify(imported)
+  const updated = structuredClone(record)
+  const step = updated.steps.find(({ phase }) => phase === 'importer')!
+  applyConnectorImportProgress(step, input.progress)
+  if (JSON.stringify(step) === before) {
+    return false
+  }
+  const saved = await withPegolottiDatabaseAuthority(input.assertCurrent, () =>
+    input.store.saveWorkflow(updated, record.revision)
+  )
+  input.assertCurrent()
+  return Boolean(saved)
 }

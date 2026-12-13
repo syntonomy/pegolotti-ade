@@ -14,7 +14,10 @@ import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboar
 import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
 import type { ActiveConnectorDelivery } from '../pegolotti/connector-activation-record'
 import type { PegolottiMaintenanceCoordinator } from '../pegolotti/maintenance-coordinator'
-import { connectorInitialImportProgress } from './pegolotti-connector-workflow-overview'
+import {
+  connectorInitialImportProgress,
+  settleImportedConnectorWorkflow
+} from './pegolotti-connector-workflow-overview'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
@@ -41,6 +44,13 @@ type PostImportPorts = {
   current: () => boolean
   readActive: () => Promise<ActiveConnectorDelivery | null>
   readImport: (account: string) => Promise<ImportedSnapshot>
+  settleImport?: (
+    taskId: string,
+    origin: string,
+    dispatchId: string,
+    progress: ReturnType<typeof connectorInitialImportProgress>,
+    assertCurrent: () => void
+  ) => Promise<unknown>
   send: (
     coordinator: PegolottiMaintenanceCoordinator,
     dispatchId: string,
@@ -125,6 +135,23 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
   if (!current()) {
     return false
   }
+  const snapshot = await ports.readImport(active.verifiedAccountKey)
+  if (!current()) {
+    return false
+  }
+  if (snapshot.accountMatches) {
+    await ports.settleImport?.(
+      task.id,
+      active.manifest.origin,
+      source.id,
+      connectorInitialImportProgress(snapshot.catalogue, snapshot.supplier),
+      () => {
+        if (!current()) {
+          throw new Error('connector-post-import-source-changed')
+        }
+      }
+    )
+  }
   const reviewedId = postImportRequestId(
     ports.profileId,
     catalogueReviewContract,
@@ -133,7 +160,6 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
   if (postImportCompleted(db, reviewedId)) {
     return true
   }
-  const snapshot = await ports.readImport(active.verifiedAccountKey)
   const deliveredAt = Date.parse(
     exposeUtcTimestamp(active.manifest.version === 4 ? task.created_at : source.completed_at) ?? ''
   )
@@ -249,6 +275,15 @@ export async function reviewCurrentConnectorPostImport(
         accountMatches: await service.hasConnectedSupplierAccount(supplierId, account)
       }
     },
+    settleImport: (taskId, origin, dispatchId, progress, assertCurrent) =>
+      settleImportedConnectorWorkflow({
+        store,
+        taskId,
+        origin,
+        dispatchId,
+        progress,
+        assertCurrent
+      }),
     send: (coordinator, dispatchId, requestId, body, assertCurrent) =>
       sendConnectorPostImportReview(
         runtime,

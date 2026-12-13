@@ -24645,7 +24645,9 @@
             "report": {
               "tool": {
                 "223b270bf0": "Rapporte explicitement la fin de la tâche qui t’a été confiée et son résultat vérifié. Utilise outcome=succeeded si elle est accomplie, failed si elle ne peut pas aboutir, puis report pour les faits, limites et données manquantes. En cas de blocage, renseigne aussi blockedCode avec le code du diagnostic natif, ou app-correction-required pour une capacité du moteur manquante. Cet outil natif transmet le rapport au responsable et termine cette tâche ; aucune commande shell ni identifiant ne sont nécessaires. Ne conclus pas les autres tâches ou demandes encore en cours.",
-                "1de91635d7": "Cette tâche ou son autorisation a changé. Aucun résultat de fin confirmé."
+                "1de91635d7": "Cette tâche ou son autorisation a changé. Aucun résultat de fin confirmé.",
+                "5b0e4f1c2a": "Cette tâche est déjà close : son résultat a été enregistré ou elle a été réattribuée. Ce rapport n’a pas été renvoyé. Arrête ce travail maintenant et termine ton tour.",
+                "8d3a6c07e9": "Aucune tâche confiée n’est ouverte dans cette conversation : il n’y a rien à conclure. Les résultats enregistrés avec les outils métier restent valables. Termine ton tour maintenant."
               }
             }
           }

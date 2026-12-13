@@ -12,13 +12,23 @@ import type { PegolottiLogReporter } from './pegolotti-logs'
 export const PEGOLOTTI_SILENT_TASK_MS = 24 * 60 * 60_000
 
 // Any trace of life counts: start, heartbeat, worker state change, or mail to or from the attempt.
-// An open question waits on its answer, however long the owner takes.
+// An open question waits on its answer, however long the owner takes. A blocked task whose last
+// attempt already failed has no attempt left to abandon, so it is closed the same way.
 const SILENT_DISPATCHES_SQL = `
-  SELECT d.id, d.task_id AS taskId, d.run_id AS runId
+  SELECT d.id, d.task_id AS taskId, d.run_id AS runId, d.status
   FROM dispatch_contexts d
+  JOIN tasks t ON t.id = d.task_id
   LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
   WHERE d.run_id IN (SELECT value FROM json_each(?1))
-    AND d.status IN ('pending', 'dispatched')
+    AND (
+      d.status IN ('pending', 'dispatched')
+      OR (
+        d.status = 'failed' AND t.status = 'blocked' AND t.result IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM dispatch_contexts n WHERE n.task_id = d.task_id AND n.rowid > d.rowid
+        )
+      )
+    )
     AND NOT EXISTS (
       SELECT 1 FROM question_threads q WHERE q.dispatch_id = d.id AND q.status = 'pending'
     )
@@ -36,7 +46,7 @@ const SILENT_DISPATCHES_SQL = `
     ) >= ?3
   ORDER BY d.rowid`
 
-type SilentDispatch = { id: string; taskId: string; runId: string }
+type SilentDispatch = { id: string; taskId: string; runId: string; status: string }
 
 export function findSilentPegolottiDispatches(
   db: OrchestrationDb,
@@ -92,12 +102,19 @@ export async function closeSilentPegolottiTasks(input: {
       continue
     }
     try {
-      const abandoned = abandonWorkerDispatchWithEffects(
-        runtime,
-        dispatch.id,
-        'Pegolotti after 24 hours without activity'
-      )
-      if (abandoned.disposition !== 'abandoned' && abandoned.disposition !== 'context_only') {
+      const abandoned =
+        dispatch.status === 'failed'
+          ? null
+          : abandonWorkerDispatchWithEffects(
+              runtime,
+              dispatch.id,
+              'Pegolotti after 24 hours without activity'
+            )
+      if (
+        abandoned &&
+        abandoned.disposition !== 'abandoned' &&
+        abandoned.disposition !== 'context_only'
+      ) {
         continue
       }
       if (db.getTask(dispatch.taskId)?.status === 'blocked') {

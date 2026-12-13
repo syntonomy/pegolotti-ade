@@ -6,21 +6,23 @@ it('finds open attempts of Pegolotti runs that showed no activity for 24 hours',
   const db = new OrchestrationDb(':memory:')
   try {
     const task = db.db.prepare(
-      "INSERT INTO tasks (id, run_id, task_title, spec, status) VALUES (?, ?, 'New messages', '{}', 'dispatched')"
+      "INSERT INTO tasks (id, run_id, task_title, spec, status) VALUES (?, ?, 'New messages', '{}', ?)"
     )
     const dispatch = db.db.prepare(
       `INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_handle, status, dispatched_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
-    for (const [id, run, status, at] of [
+    for (const [id, run, status, at, taskStatus = 'dispatched'] of [
       ['silent', 'run-pegolotti', 'dispatched', '2026-12-07T22:44:56.000Z'],
       ['messaged', 'run-pegolotti', 'dispatched', '2026-12-07T22:44:56.000Z'],
       ['asking', 'run-pegolotti', 'dispatched', '2026-12-07T22:44:56.000Z'],
       ['recent', 'run-pegolotti', 'dispatched', '2026-12-09T20:00:00.000Z'],
       ['settled', 'run-pegolotti', 'completed', '2026-12-07T22:44:56.000Z'],
-      ['elsewhere', 'run-other', 'dispatched', '2026-12-07T22:44:56.000Z']
+      ['elsewhere', 'run-other', 'dispatched', '2026-12-07T22:44:56.000Z'],
+      ['stranded', 'run-pegolotti', 'failed', '2026-12-07T22:44:56.000Z', 'blocked'],
+      ['failed', 'run-pegolotti', 'failed', '2026-12-07T22:44:56.000Z', 'failed']
     ]) {
-      task.run(`task-${id}`, run)
+      task.run(`task-${id}`, run, taskStatus)
       dispatch.run(id, run, `task-${id}`, `handle-${id}`, status, at, '2026-12-07 22:44:56')
     }
     db.db
@@ -38,7 +40,10 @@ it('finds open attempts of Pegolotti runs that showed no activity for 24 hours',
 
     expect(
       findSilentPegolottiDispatches(db, ['run-pegolotti'], Date.parse('2026-12-10T00:00:00.000Z'))
-    ).toEqual([{ id: 'silent', taskId: 'task-silent', runId: 'run-pegolotti' }])
+    ).toEqual([
+      { id: 'silent', taskId: 'task-silent', runId: 'run-pegolotti', status: 'dispatched' },
+      { id: 'stranded', taskId: 'task-stranded', runId: 'run-pegolotti', status: 'failed' }
+    ])
   } finally {
     db.close()
   }
