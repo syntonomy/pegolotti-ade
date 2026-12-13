@@ -19,11 +19,16 @@ import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-
 import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
-import { wakePegolottiQuotaHeldWork } from './pegolotti-quota-held-work'
 
 const PERIODIC_MS = 5 * 60_000
 const PERIODIC_MAX_MS = 30 * 60_000
 const ACCOUNTS_THROTTLE_MS = 30_000
+
+// Registered by the main entry: the waker reaches modules that already import this one.
+let wakeQuotaHeldWork: (profileId: string) => void = () => {}
+export function registerPegolottiQuotaHeldWorkWaker(waker: (profileId: string) => void): void {
+  wakeQuotaHeldWork = waker
+}
 
 let active: { wake: (trigger: PegolottiQueueRecoveryTrigger) => void; stop: () => void } | null =
   null
@@ -238,7 +243,7 @@ export function startPegolottiAgentQueueRecovery(
       }
       selection = next
       wake('accounts')
-      wakePegolottiQuotaHeldWork(profileId)
+      wakeQuotaHeldWork(profileId)
     }) ?? ((): void => {})
   let unsubscribeAccounts = (): void => {}
   try {
