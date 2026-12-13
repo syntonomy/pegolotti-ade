@@ -31377,8 +31377,6 @@
       "a44b63eb1932": "Checks the cart",
       "a631cc44b769": "Fills the cart",
       "14de298caa57": "Cart filling",
-      "2edbc53c9d1a_one": "{{count}} item to verify in the list.",
-      "2edbc53c9d1a_other": "{{count}} items to verify in the list.",
       "5079e87e488a_one": "{{count}} item",
       "5079e87e488a_other": "{{count}} items",
       "f77e1ea3d035": "Verify sheet {{value0}} · {{value1}}",
@@ -31402,6 +31400,25 @@
         "liveRereadHint": "Only references the connector can re-read live are used."
       },
       "priceToRecheck": "Price from today's catalogue reading, to recheck in the supplier's cart",
+      "issueAction": {
+        "refreshCatalogue": "Refresh the catalogue",
+        "openItem": "Open in My store",
+        "purchaseTerms": "Purchase terms",
+        "openSupplier": "Open the supplier",
+        "openOffer": "Open the listing"
+      },
+      "issueGroup": {
+        "references_one": "{{count}} reference",
+        "references_other": "{{count}} references"
+      },
+      "issueSummary": {
+        "blocked_one": "No basket yet: {{count}} item is blocked.",
+        "blocked_other": "No basket yet: {{count}} items are blocked.",
+        "store_one": "{{count}} item has a reference or pack size to settle in My store: use “Open in My store” under it.",
+        "store_other": "{{count}} items have a reference or pack size to settle in My store: use “Open in My store” under each item.",
+        "unread": "No reading today from {{suppliers}}: refresh their catalogue, then calculate again.",
+        "other": "Read the reason under each item in the list, then calculate again."
+      },
       "issueOwner": {
         "connector": "Connector limit",
         "you": "For you to do",

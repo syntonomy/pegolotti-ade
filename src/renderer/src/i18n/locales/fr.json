@@ -26253,9 +26253,6 @@
       "a44b63eb1932": "Vérifie le panier",
       "a631cc44b769": "Remplit le panier",
       "14de298caa57": "Remplissage des paniers",
-      "2edbc53c9d1a_one": "{{count}} article à vérifier dans la liste.",
-      "2edbc53c9d1a_other": "{{count}} articles à vérifier dans la liste.",
-      "2edbc53c9d1a_many": "{{count}} articles à vérifier dans la liste.",
       "5079e87e488a_one": "{{count}} article",
       "5079e87e488a_other": "{{count}} articles",
       "5079e87e488a_many": "{{count}} articles",
@@ -26282,6 +26279,28 @@
         "liveRereadHint": "Seules les références que le connecteur sait relire en direct sont utilisées."
       },
       "priceToRecheck": "Prix du relevé du jour, à recontrôler dans le panier du fournisseur",
+      "issueAction": {
+        "refreshCatalogue": "Actualiser le catalogue",
+        "openItem": "Ouvrir dans Mon magasin",
+        "purchaseTerms": "Conditions d’achat",
+        "openSupplier": "Voir le fournisseur",
+        "openOffer": "Voir la fiche"
+      },
+      "issueGroup": {
+        "references_one": "{{count}} référence",
+        "references_other": "{{count}} références",
+        "references_many": "{{count}} références"
+      },
+      "issueSummary": {
+        "blocked_one": "Aucun panier calculé : {{count}} article est bloqué.",
+        "blocked_other": "Aucun panier calculé : {{count}} articles sont bloqués.",
+        "blocked_many": "Aucun panier calculé : {{count}} articles sont bloqués.",
+        "store_one": "{{count}} article a une référence ou un conditionnement à régler dans Mon magasin : utilisez « Ouvrir dans Mon magasin » sous cet article.",
+        "store_other": "{{count}} articles ont une référence ou un conditionnement à régler dans Mon magasin : utilisez « Ouvrir dans Mon magasin » sous chaque article.",
+        "store_many": "{{count}} articles ont une référence ou un conditionnement à régler dans Mon magasin : utilisez « Ouvrir dans Mon magasin » sous chaque article.",
+        "unread": "Pas de relevé du jour chez {{suppliers}} : actualisez leur catalogue, puis relancez le calcul.",
+        "other": "Consultez la raison sous chaque article de la liste, puis relancez le calcul."
+      },
       "issueOwner": {
         "connector": "Limite du connecteur",
         "you": "À faire par vous",

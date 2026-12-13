@@ -136,10 +136,20 @@ export type PegolottiBasketIssue = {
   productId?: string
   productName?: string
   supplierId?: PegolottiLiveSupplierId
+  supplierName?: string
   supplierProductId?: string
+  offerName?: string
+  cause?: PegolottiBasketReferenceBlocker
   /** The connector could not read this fact from the supplier: the owner has nothing to settle. */
   connectorLimit?: true
 }
+
+/** Why a linked reference could not be priced today, so the owner gets the matching next step. */
+export type PegolottiBasketReferenceBlocker =
+  | 'no-reading'
+  | 'pack-unknown'
+  | 'packaging-changed'
+  | 'reference-missing'
 
 export type PegolottiBasketEngine = {
   version: 'lab-v25'

@@ -47,10 +47,12 @@ function link(
   }
 }
 
-async function prepare(observedAt: string, sameDay: boolean) {
-  const links = [link('mydolcedessert', 1450, observedAt), link('hfs', 1890, observedAt)]
+async function prepare(
+  links: PegolottiStoreOfferLink[],
+  sameDay: boolean
+): ReturnType<typeof planPegolottiBasketFromCurrentEvidence> {
   const details: PegolottiStoreProductDetails = {
-    product: { id: productId, name: 'Fraisier', unit: 'piece', createdAt: observedAt },
+    product: { id: productId, name: 'Fraisier', unit: 'piece', createdAt: day },
     offers: links,
     history: []
   }
@@ -80,7 +82,11 @@ async function prepare(observedAt: string, sameDay: boolean) {
 }
 
 it('prepares a basket from the catalogue read today and marks its price for a cart check', async () => {
-  const result = await prepare(`${day}T05:30:00Z`, true)
+  const observedAt = `${day}T05:30:00Z`
+  const result = await prepare(
+    [link('mydolcedessert', 1450, observedAt), link('hfs', 1890, observedAt)],
+    true
+  )
 
   expect(result).toMatchObject({
     lines: [
@@ -159,4 +165,27 @@ it('prices a product listed for delivery and pickup at the chosen basis, deliver
   expect(await plan({ hfs: 'pickup' })).toMatchObject({
     lines: [{ supplierId: 'hfs', subtotalCents: 6880, priceFulfillment: 'pickup' }]
   })
+})
+
+it('tells a supplier without a reading today apart from a pack size still unknown', async () => {
+  const unread = link('mydolcedessert', 1450, '2026-12-12T05:30:00Z')
+  const unknownPack = { ...link('hfs', 1890, `${day}T05:30:00Z`), quantityPerPack: null }
+
+  expect((await prepare([unread, unknownPack], true)).engine?.issues).toEqual([
+    expect.objectContaining({
+      kind: 'offer',
+      cause: 'no-reading',
+      supplierId: 'mydolcedessert',
+      supplierName: 'mydolcedessert',
+      offerName: 'Fraisier',
+      message:
+        'Pas de relevé du jour pour ce fournisseur (dernier relevé le 12/12/2026) : actualisez son catalogue.'
+    }),
+    expect.objectContaining({
+      kind: 'reference',
+      cause: 'pack-unknown',
+      supplierId: 'hfs',
+      message: 'Conditionnement inconnu : indiquez la quantité par colis dans Mon magasin.'
+    })
+  ])
 })
