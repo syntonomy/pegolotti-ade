@@ -52,6 +52,7 @@ export class PegolottiConnectorActivationStore {
   readonly readWorkflow: Remote['readWorkflow']
   readonly readLatestWorkflow: Remote['readLatestWorkflow']
   readonly hasOpenCartRecovery: Remote['hasOpenCartRecovery']
+  readonly readOpenCartRecoveryWorkflows: Remote['readOpenCartRecoveryWorkflows']
   readonly saveWorkflow: Remote['saveWorkflow']
   constructor(root: string) {
     this.revision = () => connectorStorageRevision(root)
@@ -74,6 +75,7 @@ export class PegolottiConnectorActivationStore {
     this.readWorkflow = remote.readWorkflow
     this.readLatestWorkflow = remote.readLatestWorkflow
     this.hasOpenCartRecovery = remote.hasOpenCartRecovery
+    this.readOpenCartRecoveryWorkflows = remote.readOpenCartRecoveryWorkflows
     this.saveWorkflow = remote.saveWorkflow
   }
 }

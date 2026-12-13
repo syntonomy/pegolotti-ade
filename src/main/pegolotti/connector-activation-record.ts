@@ -13,6 +13,8 @@ import type {
 } from '../../shared/pegolotti-maintenance-validation'
 import { isGeneratedId } from '../runtime/orchestration/db/generated-id'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
+import type Database from '../sqlite/sync-database'
+import { readConnectorDocumentRecoveries } from './connector-document-recoveries'
 import {
   connectorDeliveryManifestSchema,
   type ConnectorDeliveryManifest
@@ -269,4 +271,19 @@ export function readConnectorReceipt(row: SqliteRow | undefined): PegolottiConne
     /* Older receipts have no native diagnostic. */
   }
   return { status: 'rejected', reason, ...(diagnostic && { diagnostic }) }
+}
+
+export function activeConnectorDeliveries(db: Database): ActiveConnectorDelivery[] {
+  const recoveries = readConnectorDocumentRecoveries(db)
+  return db
+    .prepare(`SELECT active.*,
+      (SELECT COUNT(*) FROM pegolottiConnectorDeliveries AS archived
+       WHERE archived.origin = active.origin AND archived.status = 'archived') AS revision
+      FROM pegolottiConnectorDeliveries AS active WHERE active.status = 'activated'
+      ORDER BY active.origin`)
+    .all()
+    .flatMap((row) => {
+      const delivery = readActiveConnectorDelivery(row, recoveries(String(row.dispatchId)))
+      return delivery ? [delivery] : []
+    })
 }

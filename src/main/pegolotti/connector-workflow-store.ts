@@ -81,6 +81,33 @@ export function hasOpenConnectorCartRecovery(root: string, origin: string): bool
   return openCartRecoveryIds(readOriginConnectorWorkflowRecords(root, origin)).size > 0
 }
 
+/** For each portal, the latest dossier still holding a cart journal that no copy has verified. */
+export function readOpenCartRecoveryWorkflows(root: string): ConnectorWorkflowRecord[] {
+  const origins = withRegistryTable(
+    connectorRegistryPath(root),
+    connectorWorkflowsTable,
+    [],
+    (db) =>
+      db
+        .prepare(
+          `SELECT DISTINCT origin FROM ${connectorWorkflowsTable}
+         WHERE json_valid(record)
+           AND json_extract(record, '$.cartRecovery.id') IS NOT NULL
+           AND json_extract(record, '$.cartRecovery.verifiedAt') IS NULL`
+        )
+        .all()
+        .flatMap((row) => (typeof row.origin === 'string' ? [row.origin] : []))
+  )
+  return origins.flatMap((origin) => {
+    const records = readOriginConnectorWorkflowRecords(root, origin)
+    const open = openCartRecoveryIds(records)
+    const latest = records
+      .filter((record) => record.cartRecovery && open.has(record.cartRecovery.id))
+      .sort((left, right) => right.updatedAt - left.updatedAt)[0]
+    return latest ? [latest] : []
+  })
+}
+
 /**
  * The dossier a new request continues: the latest one holding an unverified cart restoration,
  * otherwise the supplier's most recently updated dossier.

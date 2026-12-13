@@ -16,12 +16,12 @@ import {
   connectorWorkflowRole,
   connectorWorkflowStep,
   newConnectorWorkflow,
-  rebindConnectorWorkflowOwner,
   refreshConnectorWorkflowPlan,
   updateConnectorWorkflowDraft
 } from './connector-workflow-plan'
 import { invalidateConnectorWorkflowFixtures } from './connector-workflow-invalidation'
 import { inheritConnectorWorkflow } from './connector-workflow-inheritance'
+import { rebindConnectorWorkflowOwner } from './connector-workflow-owner-rebind'
 
 export type ConnectorWorkflowStore = {
   readWorkflow(
@@ -33,6 +33,7 @@ export type ConnectorWorkflowStore = {
     excludedTaskId: string
   ): ConnectorWorkflowRecord | null | Promise<ConnectorWorkflowRecord | null>
   hasOpenCartRecovery?(origin: string): boolean | Promise<boolean>
+  readOpenCartRecoveryWorkflows?(): ConnectorWorkflowRecord[] | Promise<ConnectorWorkflowRecord[]>
   saveWorkflow(
     record: ConnectorWorkflowRecord,
     expectedRevision: number

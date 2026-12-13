@@ -1,6 +1,7 @@
 import type Database from '../sqlite/sync-database'
 import {
   hasOpenConnectorCartRecovery,
+  readOpenCartRecoveryWorkflows,
   readConnectorWorkflowRecord,
   readLatestConnectorWorkflowRecord,
   saveConnectorWorkflowRecord
@@ -28,16 +29,13 @@ import {
 import {
   activatedReceipt,
   connectorActivationRejection,
-  readActiveConnectorDelivery,
+  activeConnectorDeliveries,
   readConnectorReceipt,
   type ActivatedPegolottiConnector,
   type ActiveConnectorDelivery,
   type ConnectorActivationProof
 } from './connector-activation-record'
-import {
-  readConnectorDocumentRecoveries,
-  recordConnectorDocumentRecoveries
-} from './connector-document-recoveries'
+import { recordConnectorDocumentRecoveries } from './connector-document-recoveries'
 import {
   connectorActivationSchema,
   connectorDeliveriesTable as deliveriesTable,
@@ -65,21 +63,6 @@ type ConnectorCandidate = {
   documentRecovery?: SupplierDocumentOperation
 }
 
-function activeConnectorDeliveries(db: Database): ActiveConnectorDelivery[] {
-  const recoveries = readConnectorDocumentRecoveries(db)
-  return db
-    .prepare(`SELECT active.*,
-      (SELECT COUNT(*) FROM pegolottiConnectorDeliveries AS archived
-       WHERE archived.origin = active.origin AND archived.status = 'archived') AS revision
-      FROM pegolottiConnectorDeliveries AS active WHERE active.status = 'activated'
-      ORDER BY active.origin`)
-    .all()
-    .flatMap((row) => {
-      const delivery = readActiveConnectorDelivery(row, recoveries(String(row.dispatchId)))
-      return delivery ? [delivery] : []
-    })
-}
-
 export class PegolottiConnectorActivationStore {
   private readonly path: string
 
@@ -105,6 +88,10 @@ export class PegolottiConnectorActivationStore {
 
   hasOpenCartRecovery(origin: string) {
     return hasOpenConnectorCartRecovery(this.profileDirectory, origin)
+  }
+
+  readOpenCartRecoveryWorkflows() {
+    return readOpenCartRecoveryWorkflows(this.profileDirectory)
   }
 
   saveWorkflow(

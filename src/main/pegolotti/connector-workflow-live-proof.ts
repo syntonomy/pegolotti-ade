@@ -9,6 +9,7 @@ import type {
   ConnectorWorkflowRecord
 } from '../../shared/pegolotti-connector-workflow'
 import { connectorWorkflowDigest } from './connector-workflow-plan'
+import { connectorPortalCartProofFresh } from './connector-workflow-portal-proof'
 import { SupplierLoginRequired } from './supplier-adapter'
 import { verifySupplierConnectorAccount } from './connector-activation-account'
 import { verifySupplierConnectorLiveRead } from './supplier-connectors'
@@ -51,7 +52,8 @@ export async function freshConnectorWorkflowLiveProof(input: {
     fixture.manifestDigest !== connectorWorkflowDigest(manifest) ||
     portal.manifestDigest !== fixture.manifestDigest ||
     portal.accountFingerprint !== connectorWorkflowDigest(live.accountKey) ||
-    (manifest.routes.cart && (!portal.cartRestored || !live.cartRead)) ||
+    (manifest.routes.cart &&
+      (!portal.cartRestored || !live.cartRead || !connectorPortalCartProofFresh(portal, now()))) ||
     !['decouvrir', 'construire', 'recette-fictive', 'recette-portail'].every((phase) =>
       workflow.steps.some((step) => step.phase === phase && step.state === 'verified')
     ) ||

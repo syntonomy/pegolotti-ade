@@ -7,6 +7,7 @@ import type { PegolottiMaintenanceCoordinator } from './maintenance-coordinator'
 import { recoverConnectorWorkflowTask } from './connector-workflow-recovery-task'
 import type { ConnectorWorkflowRecoveryPorts } from './connector-workflow-recovery-contract'
 import { observeConnectorRecoveryWorker } from './connector-workflow-recovery-worker'
+import { createConnectorProbeLineRemoval } from './connector-cart-probe-line-removal'
 
 export function latestConnectorWorkflowRequests(
   runtime: ConnectorWorkflowRecoveryPorts['runtime'],
@@ -50,11 +51,13 @@ export function followConnectorWorkflowRecovery(
   let timer: ReturnType<typeof setTimeout> | undefined
   let quietRuns = 0
   const current = () => !stopped && ports.current()
+  const removeProbeLines = createConnectorProbeLineRemoval({ ...ports, current })
 
   async function drain() {
     if (!current()) {
       return
     }
+    await removeProbeLines().catch(() => {})
     const coordinators = await ports.coordinators()
     if (!current()) {
       return

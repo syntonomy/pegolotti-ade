@@ -57,6 +57,7 @@ async function finishValidation(
     recipeProof?: unknown
     accountFingerprint?: string
     portalVerifiedAt?: number
+    cartVerifiedAt?: number
   }
 ): Promise<ConnectorWorkflowRecord> {
   const report = reportSchema.parse(result.report)
@@ -107,7 +108,9 @@ async function finishValidation(
           owner: context.owner,
           accountFingerprint: result.accountFingerprint,
           verifiedAt: result.portalVerifiedAt ?? Date.now(),
-          ...(report.liveCart && { cartRestored: report.liveCart.restored })
+          ...(report.liveCart && { cartRestored: report.liveCart.restored }),
+          ...(report.liveCart?.restored &&
+            result.cartVerifiedAt !== undefined && { cartVerifiedAt: result.cartVerifiedAt })
         }
         for (const role of record.roles) {
           const live = connectorWorkflowStep(record, 'recette-portail', role.role)

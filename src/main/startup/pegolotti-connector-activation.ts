@@ -190,7 +190,7 @@ export function startPegolottiConnectorActivation(
               code: 'live-cart-test-required',
               message: translateMain(
                 'pegolotti.connectorReview.liveCartTestRequired',
-                'The new connection requires its restored live cart test for this account and attempt.'
+                'The new connection requires a restored live cart test on this account from the last 7 days.'
               )
             }
           ])

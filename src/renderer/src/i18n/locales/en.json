@@ -32292,7 +32292,7 @@
       "appCorrection": "Pegolotti needs a fix"
     },
     "connectorReview": {
-      "liveCartTestRequired": "The new connection requires its restored live cart test for this account and attempt.",
+      "liveCartTestRequired": "The new connection requires a restored live cart test on this account from the last 7 days.",
       "trigger": "Verify and complete",
       "title": "Verify the connector for {{name}}",
       "description": "The agent examines the reported points, updates the readers and tests the result before enabling the correction.",

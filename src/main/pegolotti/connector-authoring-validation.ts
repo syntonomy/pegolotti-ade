@@ -276,6 +276,7 @@ export async function runConnectorAuthoringValidation(
       recipeProof: { ...recipe, liveRead: live },
       accountFingerprint: connectorWorkflowDigest(live.accountKey),
       portalVerifiedAt: verifiedAt,
+      cartVerifiedAt: saved.cart?.verifiedAt,
       report: connectorWorkflowValidationReport({
         manifest,
         recipe,

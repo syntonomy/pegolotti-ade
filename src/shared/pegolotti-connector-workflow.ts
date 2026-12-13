@@ -135,6 +135,13 @@ export const connectorWorkflowRecordSchema = z
         owner: connectorWorkflowOwnerSchema,
         accountFingerprint: digest,
         cartRestored: z.boolean().optional(),
+        /** When the real cart was written and restored; a reused proof keeps this time. */
+        cartVerifiedAt: z.number().finite().nonnegative().optional(),
+        /** The app build whose bundled connector wrote to the cart, when the connector is built in. */
+        build: z
+          .string()
+          .regex(/^[a-f0-9]{12,64}$/)
+          .optional(),
         verifiedAt: z.number().finite().nonnegative()
       })
       .optional(),

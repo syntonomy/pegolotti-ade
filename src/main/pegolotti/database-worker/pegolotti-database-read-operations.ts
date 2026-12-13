@@ -109,6 +109,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'readWorkflow',
     'readLatestWorkflow',
     'hasOpenCartRecovery',
+    'readOpenCartRecoveryWorkflows',
     'nativeCandidate',
     'activated',
     'read',

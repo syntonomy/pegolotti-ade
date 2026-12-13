@@ -9,7 +9,11 @@ import {
   connectorWorkflowStep
 } from './connector-workflow-plan'
 import { probeConnectorLiveCart } from './connector-live-cart-probe'
-import type { EasyCmdCartProbe } from './connector-easycmd-activation'
+import { easyCmdCartProbeBuild, type EasyCmdCartProbe } from './connector-easycmd-activation'
+import {
+  connectorPortalCartProofAt,
+  connectorWorkflowPortalProofReusable
+} from './connector-workflow-portal-proof'
 import { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
 import { createConnectorCartProbeJournal } from './connector-cart-probe-journal'
 import { easyCmdWorkflowRoles as nativeRoles } from './connector-easycmd-workflow-plan'
@@ -21,12 +25,27 @@ export async function testEasyCmdOrderDraft(
   context: ConnectorWorkflowContext,
   reused?: EasyCmdCartProbe
 ): Promise<EasyCmdCartProbe> {
+  const build = easyCmdCartProbeBuild()
   await mutateConnectorWorkflow(context, (record) => {
     if (record.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified')) {
       throw new Error('cart-restoration-unverified')
     }
     if (record.cartProbeStarted) {
       throw new Error('connector-workflow-stage-busy')
+    }
+    const kept = record.portal
+    if (
+      !reused &&
+      kept &&
+      build &&
+      kept.build === build &&
+      kept.cartRestored &&
+      kept.manifestDigest === connectorWorkflowDigest(manifest) &&
+      kept.accountFingerprint === connectorWorkflowDigest(accountKey) &&
+      connectorWorkflowPortalProofReusable(record, Date.now())
+    ) {
+      const verifiedAt = connectorPortalCartProofAt(kept)
+      reused = { operations: [], restored: true, accountKey, verifiedAt }
     }
     record.draft = { manifest: JSON.stringify(manifest), tests: [] }
     delete record.fixture
@@ -74,6 +93,7 @@ export async function testEasyCmdOrderDraft(
         owner: context.owner,
         accountFingerprint: connectorWorkflowDigest(accountKey),
         cartRestored: proof.restored,
+        ...(build && { build }),
         verifiedAt
       }
       for (const role of nativeRoles) {

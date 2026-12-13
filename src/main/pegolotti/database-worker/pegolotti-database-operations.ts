@@ -259,6 +259,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'readWorkflow',
     'readLatestWorkflow',
     'hasOpenCartRecovery',
+    'readOpenCartRecoveryWorkflows',
     'saveWorkflow',
     'stageNativeCandidate',
     'nativeCandidate',
