@@ -13,24 +13,29 @@ export function connectorInitialImportProgress(
   catalogue: PegolottiCatalogueState,
   supplier: PegolottiSupplier | undefined
 ) {
-  const complete =
-    catalogue.status === 'complete' && supplier?.status === 'done' && supplier.lastSyncedAt
+  // A partial run with no pending document retry is final: its notice explains what is missing.
+  const recovering = supplier?.status === 'partial' && supplier.documentRecoveryPending
+  const settled = supplier?.status === 'done' || (supplier?.status === 'partial' && !recovering)
+  const complete = catalogue.status === 'complete' && settled && supplier?.lastSyncedAt
   const code =
     catalogue.status === 'failed'
       ? 'catalogue-import-failed'
       : supplier?.status === 'failed'
         ? 'documents-import-failed'
-        : 'initial-import-pending'
+        : recovering
+          ? 'documents-recovery-scheduled'
+          : 'initial-import-pending'
   return {
     status: complete
       ? ('complete' as const)
-      : code === 'initial-import-pending'
-        ? ('running' as const)
-        : ('failed' as const),
+      : code === 'catalogue-import-failed' || code === 'documents-import-failed'
+        ? ('failed' as const)
+        : ('running' as const),
     catalogue: catalogue.status,
     documents: supplier?.status ?? 'pending',
     ...(supplier?.lastSyncedAt && { lastSyncedAt: supplier.lastSyncedAt }),
-    ...(!complete && { code })
+    ...(!complete && { code }),
+    ...(complete && supplier?.status === 'partial' && supplier.error && { note: supplier.error })
   }
 }
 
@@ -138,7 +143,11 @@ export async function readConnectorWorkflowOverview(input: {
   const progress = connectorInitialImportProgress(catalogue, supplier)
   if (progress.status === 'complete') {
     Object.assign(imported, { state: 'verified', blockedBy: [], proofKind: 'native-import' })
-    delete imported.diagnosticCode
+    if (progress.documents === 'partial') {
+      imported.diagnosticCode = 'documents-partial'
+    } else {
+      delete imported.diagnosticCode
+    }
   } else {
     Object.assign(imported, {
       state: progress.status === 'failed' ? 'needs-fix' : 'running',

@@ -47,7 +47,15 @@ export function PegolottiOrderHistoryCoverage({
           )}
         </p>
       )}
-      {read && !read.complete && (
+      {read?.scope === 'portal-latest' && (
+        <p>
+          {t(
+            'pegolotti.orderCoverage.portalLatest',
+            'The supplier portal only publishes its latest validated orders; older orders are not available online and can be added from invoices.'
+          )}
+        </p>
+      )}
+      {read && !read.complete && read.scope !== 'portal-latest' && (
         <p className="flex items-start gap-2 text-foreground">
           <CircleAlert
             aria-hidden="true"
@@ -82,7 +90,10 @@ function usePartialOrderHistories(api: Api): PegolottiSupplier[] {
             setRead({
               profileId,
               suppliers: suppliers.filter(
-                ({ orderCoverage }) => orderCoverage?.read && !orderCoverage.read.complete
+                ({ orderCoverage }) =>
+                  orderCoverage?.read &&
+                  !orderCoverage.read.complete &&
+                  orderCoverage.read.scope !== 'portal-latest'
               )
             })
           }

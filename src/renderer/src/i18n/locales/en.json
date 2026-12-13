@@ -32319,7 +32319,9 @@
         "worker-authority-unverified": "The current agent must be verified before an automatic recovery can be sent.",
         "portal-authority-unverified": "The portal session must be verified before recovery.",
         "coordinator-answer-pending": "The agent is waiting for its coordinator to continue the correction.",
-        "agent-question-unanswered": "The agent asked a question that its coordinator has not answered. Open the conversation to follow up, or cancel the request."
+        "agent-question-unanswered": "The agent asked a question that its coordinator has not answered. Open the conversation to follow up, or cancel the request.",
+        "documents-partial": "The import is finished, but some supplier documents could not be read. The supplier page explains what is missing.",
+        "documents-recovery-scheduled": "Some supplier documents could not be read yet. Pegolotti retries on its own, or after the next supplier sign-in."
       },
       "recovering": "Automatic recovery",
       "waitingUser": "Your action is required",
@@ -32346,6 +32348,7 @@
       "count": "Known orders: {{count}}.",
       "complete": "Last collection: full portal history read, pages read: {{pages}}.",
       "partial": "Partial history: the portal did not show every order during the last collection. Older purchases may be missing.",
+      "portalLatest": "The supplier portal only publishes its latest validated orders; older orders are not available online and can be added from invoices.",
       "storeTitle": "Partial purchase history",
       "storeHint": "My Store relies only on these orders. Older purchases from these suppliers may be missing."
     },

@@ -68,7 +68,12 @@ export type SupplierInvoiceBackfillProgress = {
   status: 'ready' | 'complete' | 'deferred' | 'restricted' | 'temporary' | 'unavailable'
   httpStatus?: 403 | 429 | 503
 }
-export type SupplierOrderCoverage = { pages: number; complete: boolean }
+export type SupplierOrderCoverage = {
+  pages: number
+  complete: boolean
+  /** The portal publishes only its latest orders online; older ones exist only on invoices. */
+  scope?: 'portal-latest'
+}
 export type SupplierCollection = {
   prices: SupplierPrice[]
   invoices: SupplierInvoice[]

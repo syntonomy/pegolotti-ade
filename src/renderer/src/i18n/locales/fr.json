@@ -27131,6 +27131,8 @@
         "restoration-mismatch": "Pegolotti ne peut pas confirmer que le panier est revenu à son état initial.",
         "restored-candidate-mismatch": "La nouvelle version ne confirme pas le panier remis en état.",
         "login-required": "Terminez la connexion au fournisseur pour poursuivre.",
+        "documents-partial": "L’import est terminé, mais certains documents du fournisseur n’ont pas pu être lus. La fiche du fournisseur indique ce qui manque.",
+        "documents-recovery-scheduled": "Certains documents du fournisseur n’ont pas encore pu être lus. Pegolotti réessaie seul, ou après la prochaine connexion au fournisseur.",
         "replacement-stale": "Le connecteur actif a changé. Son remplacement doit être vérifié à nouveau.",
         "unverified": "Ce contrôle n’a pas abouti. Le travail conservé doit être vérifié avant de poursuivre.",
         "cart-restoration-unverified": "Le panier fournisseur a pu changer pendant un test interrompu. Sa restauration doit être vérifiée avant tout nouveau test du panier.",
@@ -27183,6 +27185,7 @@
       "count": "Commandes connues : {{count}}.",
       "complete": "Dernier relevé : historique du portail lu en entier, pages lues : {{pages}}.",
       "partial": "Historique partiel : le portail n’a pas montré toutes vos commandes lors du dernier relevé. Des achats plus anciens peuvent manquer.",
+      "portalLatest": "Le portail du fournisseur ne publie que ses dernières commandes validées ; les commandes plus anciennes ne sont pas disponibles en ligne et peuvent être ajoutées depuis les factures.",
       "storeTitle": "Historique d’achat partiel",
       "storeHint": "Mon magasin s’appuie seulement sur ces commandes. Des achats plus anciens chez ces fournisseurs peuvent manquer."
     },

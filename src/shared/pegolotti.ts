@@ -74,7 +74,12 @@ export type PegolottiOrderCoverage = {
   orders: number
   firstOrderedOn: string | null
   lastOrderedOn: string | null
-  read: { pages: number; complete: boolean; observedAt: string } | null
+  read: {
+    pages: number
+    complete: boolean
+    observedAt: string
+    scope?: 'portal-latest'
+  } | null
 }
 
 export type PegolottiSupplier = {
@@ -95,6 +100,7 @@ export type PegolottiSupplier = {
   /** The connector can run a scheduled collection; absent when imports are manual only. */
   automaticCollection?: true
   status: 'idle' | 'running' | 'done' | 'partial' | 'failed'
+  documentRecoveryPending?: true
   error: string | null
   connectionStatus?: PegolottiConnectionStatus
   connectionError?: string | null
