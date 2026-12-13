@@ -28,6 +28,23 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : null
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const STATED_RESET =
+  /try again at ([a-z]{3})[a-z]* (\d{1,2})(?:st|nd|rd|th)?,? (\d{4}),? (\d{1,2}):(\d{2}) ?([ap]m)/i
+
+/** The reset Codex states in its message ("try again at Dec 19th, 2026 5:02 AM", local time) when
+ *  no usage report gave one. */
+export function codexMessageResetsAt(text: string, now: number): number | undefined {
+  const match = STATED_RESET.exec(text)
+  const month = match ? MONTHS.indexOf(match[1]!.toLowerCase()) : -1
+  if (!match || month < 0) {
+    return undefined
+  }
+  const hour = (Number(match[4]) % 12) + (match[6]!.toLowerCase() === 'pm' ? 12 : 0)
+  const at = new Date(Number(match[3]), month, Number(match[2]), hour, Number(match[5]))
+  return at.getDate() === Number(match[2]) ? usageLimitResetsAt(at.getTime(), now) : undefined
+}
+
 export class CodexUsageLimits {
   private snapshot: CodexAccountRateLimits = {}
 
@@ -64,7 +81,9 @@ export class CodexUsageLimits {
     const text = [message, additional && additional !== message ? additional : null]
       .filter((part): part is string => part !== null)
       .join('\n')
-    const limit = this.limit(info.error === 'usageLimitExceeded')
+    const reported = this.limit(info.error === 'usageLimitExceeded')
+    const stated = reported?.resetsAt ? undefined : codexMessageResetsAt(text, this.now())
+    const limit = stated ? { ...reported, resetsAt: stated } : reported
     return agentSessionFailureFact('usageLimitReached', {
       ...(limit ? { usageLimit: limit } : {}),
       detail: providerDiagnostic(text, 'person')

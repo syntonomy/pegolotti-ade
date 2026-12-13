@@ -310,6 +310,11 @@ export function PegolottiBasketQuote({
                       )}
                     </p>
                   )}
+                  {line.vatToConfirm && (
+                    <p className="text-muted-foreground">
+                      {t('pegolotti.baskets.vatToConfirm', 'Price excl. VAT · VAT rate to confirm')}
+                    </p>
+                  )}
                   {line.currentPriceOnly && !line.priceToRecheck && (
                     <p className="text-muted-foreground">
                       {t('pegolotti.baskets.d4b139584891', 'Verified price')}

@@ -1,17 +1,22 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { join } from 'node:path'
 import { z } from 'zod'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import type { PegolottiSupplierCredentialStatus } from '../../shared/pegolotti-supplier-credentials'
+import type {
+  PegolottiSupplierCredentialConsentState,
+  PegolottiSupplierCredentialStatus
+} from '../../shared/pegolotti-supplier-credentials'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { assessSecretProtection } from '../host/electron-secret-store'
-import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
-import { SupplierCredentialVault } from '../pegolotti/supplier-credential-vault'
 import type { SupplierReconnection } from '../pegolotti/supplier-connection'
-import type { Store } from '../persistence/loading-store/store'
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
+import {
+  hasPegolottiSupplierCredentialConsent,
+  notifyPegolottiSupplierCredentialsChanged,
+  pegolottiSupplierCredentialConsent,
+  pegolottiSupplierCredentialOffers,
+  setPegolottiSupplierCredentialConsent,
+  supplierCredentialVaultForProfile
+} from './pegolotti-supplier-credential-consent'
 
 type ReadCredentialLease = (profileId: string) =>
   | {
@@ -26,28 +31,36 @@ const saveInput = z.strictObject({
   password: z.string().min(1).max(1024),
   grantConsent: z.boolean()
 })
+const answerInput = z.strictObject({ captureId: z.uuid(), grant: z.boolean().nullable() })
 
-let cachedVault: { profileId: string; vault: SupplierCredentialVault } | undefined
-
-// One instance per profile so its writes stay serialized; kept outside the pegolotti-ade/ agent workspace.
-export function supplierCredentialVaultForProfile(profileId: string): SupplierCredentialVault {
-  if (cachedVault?.profileId !== profileId) {
-    cachedVault = {
-      profileId,
-      vault: new SupplierCredentialVault(
-        profileId,
-        join(getOrcaProfileDirectory(profileId), 'pegolotti-credentials'),
-        getSecretStore(),
-        () => assessSecretProtection().level
-      )
+// Consent and offers belong to the profile, so they need no supplier lease.
+function profileScope(event: IpcMainInvokeEvent) {
+  requirePegolottiMainWindow(event)
+  const profileId = requirePegolottiActiveProfile()
+  const { store, activeOrcaProfile } = state
+  if (!store?.isPegolottiDesktopProfile()) {
+    throw new Error('pegolotti_supplier_credentials_unavailable')
+  }
+  const assertCurrent = () => {
+    requirePegolottiMainWindow(event)
+    if (
+      requirePegolottiActiveProfile() !== profileId ||
+      state.store !== store ||
+      state.activeOrcaProfile !== activeOrcaProfile
+    ) {
+      throw new Error('pegolotti_supplier_credentials_profile_changed')
     }
   }
-  return cachedVault.vault
+  return { profileId, store, assertCurrent }
 }
 
-export function hasPegolottiSupplierCredentialConsent(store: Store): boolean {
-  const consent = store.getSettings().pegolottiSupplierCredentialConsent
-  return consent?.version === 1 && Number.isFinite(Date.parse(consent.grantedAt))
+function consentState(
+  scope: ReturnType<typeof profileScope>
+): PegolottiSupplierCredentialConsentState {
+  return {
+    vault: supplierCredentialVaultForProfile(scope.profileId).availability(),
+    consent: pegolottiSupplierCredentialConsent(scope.store)
+  }
 }
 
 function credentialScope(event: IpcMainInvokeEvent, readLease: ReadCredentialLease) {
@@ -70,6 +83,7 @@ function credentialScope(event: IpcMainInvokeEvent, readLease: ReadCredentialLea
     throw new Error('pegolotti_supplier_credentials_unavailable')
   }
   return {
+    profileId,
     store,
     portalOrigin: lease.portalOrigin,
     reconnection: lease.service.supplierReconnection,
@@ -125,11 +139,7 @@ export function registerPegolottiSupplierCredentialsIpc(readLease: ReadCredentia
       throw new Error('pegolotti_supplier_credentials_vault_unavailable')
     }
     if (!consented) {
-      scope.store.updateSettings(
-        { pegolottiSupplierCredentialConsent: { version: 1, grantedAt: new Date().toISOString() } },
-        { notifyListeners: true }
-      )
-      await scope.store.flushPendingOrThrowAsync()
+      await setPegolottiSupplierCredentialConsent(scope.store, scope.profileId, true)
       scope.assertCurrent()
     }
     try {
@@ -153,13 +163,40 @@ export function registerPegolottiSupplierCredentialsIpc(readLease: ReadCredentia
     return readStatus(scope, supplierId, origin)
   })
   ipcMain.handle('pegolotti:supplierCredentials:withdrawConsent', async (event) => {
-    const scope = credentialScope(event, readLease)
-    scope.store.updateSettings(
-      { pegolottiSupplierCredentialConsent: undefined },
-      { notifyListeners: true }
-    )
-    await scope.store.flushPendingOrThrowAsync()
-    // The vault belongs to this profile's directory, so it is cleared even if the profile changed meanwhile.
-    await scope.vault.forgetAll()
+    const scope = profileScope(event)
+    await setPegolottiSupplierCredentialConsent(scope.store, scope.profileId, false)
+  })
+  ipcMain.handle('pegolotti:supplierCredentials:consent', (event) =>
+    consentState(profileScope(event))
+  )
+  ipcMain.handle('pegolotti:supplierCredentials:setConsent', async (event, granted: unknown) => {
+    if (typeof granted !== 'boolean') {
+      throw new Error('pegolotti_supplier_credentials_invalid')
+    }
+    const scope = profileScope(event)
+    await setPegolottiSupplierCredentialConsent(scope.store, scope.profileId, granted)
+    scope.assertCurrent()
+    return consentState(scope)
+  })
+  ipcMain.handle('pegolotti:supplierCredentials:offer', (event) =>
+    pegolottiSupplierCredentialOffers.first(profileScope(event).profileId)
+  )
+  // The renderer only answers; the password it never saw stays in the main process.
+  ipcMain.handle('pegolotti:supplierCredentials:answerOffer', async (event, raw: unknown) => {
+    const input = answerInput.safeParse(raw)
+    if (!input.success) {
+      throw new Error('pegolotti_supplier_credentials_invalid')
+    }
+    const scope = profileScope(event)
+    if (!pegolottiSupplierCredentialOffers.has(scope.profileId, input.data.captureId)) {
+      notifyPegolottiSupplierCredentialsChanged(scope.profileId)
+      return
+    }
+    if (input.data.grant === null) {
+      pegolottiSupplierCredentialOffers.dismiss(scope.profileId)
+      notifyPegolottiSupplierCredentialsChanged(scope.profileId)
+      return
+    }
+    await setPegolottiSupplierCredentialConsent(scope.store, scope.profileId, input.data.grant)
   })
 }

@@ -82,14 +82,23 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
 
   function logRow(log: PegolottiLog): React.JSX.Element {
     const supplier = log.supplierId ? pegolottiSupplierName(log.supplierId, suppliers) : null
+    const review = log.connectorReview
+    // The request's own reason is engineering detail; the journal shows it under the details.
+    const context = review
+      ? review.source === 'user'
+        ? t('pegolotti.logs.requestedByOwner', 'You')
+        : t('pegolotti.logs.requestedByAgent', 'A Pegolotti agent')
+      : operationLabels[log.operation]
     return (
       <li key={log.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
         <div className="min-w-0 flex-1">
           <p className="text-sm">
-            {log.connectorReview ? log.connectorReview.reason : pegolottiLogLabels[log.code]}
+            {review
+              ? t('pegolotti.logs.connectorReview', 'Connector check requested')
+              : pegolottiLogLabels[log.code]}
           </p>
           <p className="text-xs text-muted-foreground">
-            {[supplier, operationLabels[log.operation]].filter(Boolean).join(' · ')}
+            {[supplier, context].filter(Boolean).join(' · ')}
             {' · '}
             {t('pegolotti.overview.since', 'since {{date}}', {
               date: formatPegolottiDate(log.firstAt)

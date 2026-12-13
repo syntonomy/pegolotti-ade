@@ -66,8 +66,8 @@ it('imports ten validated orders with their lines after the official empty pendi
     ['CM000109', 'Validée', 'available', [['Pain', 2, 840]]],
     ['CM000110', 'Validée', 'available', [['Pain', 2, 840]]]
   ])
-  expect(result.orderCoverage).toEqual({ pages: 2, complete: false })
-  expect(result.notice).toBeDefined()
+  expect(result.orderCoverage).toEqual({ pages: 2, complete: false, scope: 'portal-latest' })
+  expect(result.notice).toBeUndefined()
 })
 
 const validatedPage = (ids: number[], pagination: string) => `<table class="table-striped">
@@ -212,7 +212,7 @@ it.each<{
   name: string
   pages: Record<string, string>
   references: string[]
-  coverage: { pages: number; complete: boolean }
+  coverage: { pages: number; complete: boolean; scope?: 'portal-latest' }
 }>([
   {
     name: 'a menu link back to the first page is not a pager',
@@ -221,7 +221,7 @@ it.each<{
       '/Home/CommandesValide': `${navbar}${validatedPage([101, 102], '')}`
     },
     references: ['CM000101', 'CM000102'],
-    coverage: { pages: 2, complete: false }
+    coverage: { pages: 2, complete: false, scope: 'portal-latest' }
   },
   {
     name: 'a rate-limited older page keeps the validated orders already read',

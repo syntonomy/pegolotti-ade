@@ -137,7 +137,8 @@ export async function savePegolottiProductProposal(
           productId: input.article,
           candidates,
           newItem: !existing,
-          publicationBaseEvent: existing?.lastEventId ?? 0
+          publicationBaseEvent: existing?.lastEventId ?? 0,
+          carriedSuppliers: [...new Set(reviewedSuppliers)]
         })
       )
       const ownerChat = existing?.chatId ?? chatId

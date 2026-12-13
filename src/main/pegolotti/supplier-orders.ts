@@ -117,7 +117,20 @@ export function writeSupplierOrders(
       reconstructionStatus = excluded.reconstructionStatus
     WHERE supplierOrders.source = excluded.source
   `)
+  const forgetEmptyDraft = db.prepare(`DELETE FROM supplierOrders
+    WHERE supplierId = ? AND id = ? AND source = 'portal' AND status = 'En attente'`)
   for (const order of orders) {
+    // A pending portal cart whose lines all have no quantity (e.g. a restored cart probe) is no order.
+    if (
+      order.status === 'En attente' &&
+      (order.source ?? 'portal') === 'portal' &&
+      order.detailsStatus === 'available' &&
+      order.lines.length > 0 &&
+      order.lines.every(({ quantity }) => quantity === 0)
+    ) {
+      forgetEmptyDraft.run(supplierId, order.id)
+      continue
+    }
     save.run(
       supplierId,
       order.id,

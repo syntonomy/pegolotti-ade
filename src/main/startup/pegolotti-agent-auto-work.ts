@@ -50,6 +50,23 @@ function scheduleRecheck(profileId: string, supplierId: string, at: number | nul
   rechecks.set(key, timer)
 }
 
+// Work held by a spent AI quota is offered again at the reset, or sooner once another account runs.
+const quotaRechecks = new Map<string, ReturnType<typeof setTimeout>>()
+
+function scheduleQuotaRecheck(profileId: string, supplierId: string, resetsAt: number | null) {
+  const key = `${profileId}:${supplierId}`
+  if (quotaRechecks.has(key)) {
+    return
+  }
+  const delay = Math.min(Math.max((resetsAt ?? Infinity) - Date.now(), 60_000), 15 * 60_000)
+  const timer = setTimeout(() => {
+    quotaRechecks.delete(key)
+    requestPegolottiAgentAutoWork(profileId, supplierId)
+  }, delay)
+  timer.unref?.()
+  quotaRechecks.set(key, timer)
+}
+
 export function pegolottiAgentAutoWorkLedger(profileId: string): AgentAutoWorkLedger {
   const path = join(pegolottiConnectorDirectoryForProfile(profileId), 'agent-auto-work.json')
   let ledger = ledgers.get(path)
@@ -93,7 +110,7 @@ function instructions(
   }
   return [
     opening,
-    'Appelle etat_releve_fournisseur. Si le catalogue a plus de 48 heures et qu’aucun relevé n’est en cours, appelle lancer_releve_fournisseur une seule fois puis relis son état. Pour des conditions de livraison manquantes, consulte en lecture la page publique du fournisseur avec consulter_portail et note les jours de livraison, l’heure limite et les frais avec leur adresse source. Seule une nouvelle version du connecteur peut les enregistrer : ne la demande pas toi-même et signale-la au restaurateur. Dans worker_done, indique le résultat du relevé et les conditions trouvées ou introuvables.'
+    'Appelle etat_releve_fournisseur. Si le catalogue a plus de 48 heures et qu’aucun relevé n’est en cours, appelle lancer_releve_fournisseur une seule fois puis relis son état. Pour des conditions de livraison manquantes, lis les pages publiques du fournisseur (livraison, CGV, FAQ) avec ta recherche web, sans connexion ni panier, et note les jours de livraison, l’heure limite, les frais et le franco avec leur adresse source. Les outils consulter_portail n’ouvrent que le catalogue : leur absence n’empêche pas ce travail. Seule une nouvelle version du connecteur peut enregistrer ces conditions : ne la demande pas toi-même et signale-la au restaurateur. Dans worker_done, avec outcome=succeeded, indique le résultat du relevé et les conditions trouvées ou introuvables avec leurs sources.'
   ]
 }
 
@@ -126,9 +143,15 @@ async function handOver(
   if (!agents) {
     return false
   }
-  // Paused while the agent's AI quota is spent; the trigger stays due for the next import.
+  // Paused while the agent's AI quota is spent; the trigger stays due and is read again by then.
   const host = await requireStructuredHost(runtime)
-  if (!isCurrent() || (await readPegolottiAgentQuotaHold(host, agents.recipient.chatSessionId))) {
+  const quotaHold = isCurrent()
+    ? await readPegolottiAgentQuotaHold(host, agents.recipient.chatSessionId)
+    : null
+  if (!isCurrent() || quotaHold) {
+    if (quotaHold && isCurrent()) {
+      scheduleQuotaRecheck(profileId, supplierId, quotaHold.resetsAt)
+    }
     return false
   }
   const chats = runtimeBotChats(runtime)

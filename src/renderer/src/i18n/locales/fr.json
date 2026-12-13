@@ -24645,7 +24645,9 @@
             "report": {
               "tool": {
                 "223b270bf0": "Rapporte explicitement la fin de la tâche qui t’a été confiée et son résultat vérifié. Utilise outcome=succeeded si elle est accomplie, failed si elle ne peut pas aboutir, puis report pour les faits, limites et données manquantes. En cas de blocage, renseigne aussi blockedCode avec le code du diagnostic natif, ou app-correction-required pour une capacité du moteur manquante. Cet outil natif transmet le rapport au responsable et termine cette tâche ; aucune commande shell ni identifiant ne sont nécessaires. Ne conclus pas les autres tâches ou demandes encore en cours.",
-                "1de91635d7": "Cette tâche ou son autorisation a changé. Aucun résultat de fin confirmé."
+                "1de91635d7": "Cette tâche ou son autorisation a changé. Aucun résultat de fin confirmé.",
+                "5b0e4f1c2a": "Cette tâche est déjà close : son résultat a été enregistré ou elle a été réattribuée. Ce rapport n’a pas été renvoyé. Arrête ce travail maintenant et termine ton tour.",
+                "8d3a6c07e9": "Aucune tâche confiée n’est ouverte dans cette conversation : il n’y a rien à conclure. Les résultats enregistrés avec les outils métier restent valables. Termine ton tour maintenant."
               }
             }
           }
@@ -26279,6 +26281,7 @@
         "liveRereadHint": "Seules les références que le connecteur sait relire en direct sont utilisées."
       },
       "priceToRecheck": "Prix du relevé du jour, à recontrôler dans le panier du fournisseur",
+      "vatToConfirm": "Prix HT · taux de TVA à confirmer",
       "issueAction": {
         "refreshCatalogue": "Actualiser le catalogue",
         "openItem": "Ouvrir dans Mon magasin",
@@ -27025,7 +27028,9 @@
       "unverifiedAccess": "macOS ne communique pas automatiquement l’état de certains accès.",
       "resumedAccess": "La configuration reprend après le redémarrage. Si vous avez déjà répondu à cette demande, continuez. Sinon, ouvrez ce réglage pour terminer.",
       "confirmExistingAccess": "J’ai déjà autorisé ces accès",
-      "limitedChoiceInfo": "Vous avez choisi de continuer sans terminer la configuration des accès à l’ordinateur. Vous pouvez reprendre ces demandes ici."
+      "limitedChoiceInfo": "Vous avez choisi de continuer sans terminer la configuration des accès à l’ordinateur. Vous pouvez reprendre ces demandes ici.",
+      "supplierCredentialsTitle": "Reconnexion automatique aux fournisseurs",
+      "supplierCredentialsDescription": "Mémoriser dans le trousseau de cet ordinateur les identifiants saisis sur les portails fournisseurs. Révocable à tout moment."
     },
     "connectorRequests": {
       "conversation": "Conversation du connecteur",
@@ -27131,6 +27136,8 @@
         "restoration-mismatch": "Pegolotti ne peut pas confirmer que le panier est revenu à son état initial.",
         "restored-candidate-mismatch": "La nouvelle version ne confirme pas le panier remis en état.",
         "login-required": "Terminez la connexion au fournisseur pour poursuivre.",
+        "documents-partial": "L’import est terminé, mais certains documents du fournisseur n’ont pas pu être lus. La fiche du fournisseur indique ce qui manque.",
+        "documents-recovery-scheduled": "Certains documents du fournisseur n’ont pas encore pu être lus. Pegolotti réessaie seul, ou après la prochaine connexion au fournisseur.",
         "replacement-stale": "Le connecteur actif a changé. Son remplacement doit être vérifié à nouveau.",
         "unverified": "Ce contrôle n’a pas abouti. Le travail conservé doit être vérifié avant de poursuivre.",
         "cart-restoration-unverified": "Le panier fournisseur a pu changer pendant un test interrompu. Sa restauration doit être vérifiée avant tout nouveau test du panier.",
@@ -27183,6 +27190,7 @@
       "count": "Commandes connues : {{count}}.",
       "complete": "Dernier relevé : historique du portail lu en entier, pages lues : {{pages}}.",
       "partial": "Historique partiel : le portail n’a pas montré toutes vos commandes lors du dernier relevé. Des achats plus anciens peuvent manquer.",
+      "portalLatest": "Le portail du fournisseur ne publie que ses dernières commandes validées ; les commandes plus anciennes ne sont pas disponibles en ligne et peuvent être ajoutées depuis les factures.",
       "storeTitle": "Historique d’achat partiel",
       "storeHint": "Mon magasin s’appuie seulement sur ces commandes. Des achats plus anciens chez ces fournisseurs peuvent manquer."
     },
@@ -27228,7 +27236,20 @@
       "reconnectNoticeTitle": "Reconnexion fournisseur nécessaire",
       "reconnectNoticeBody": "La session {{supplier}} a expiré et Pegolotti n’a pas pu se reconnecter seul. Ouvrez Fournisseurs puis « Reconnecter ».",
       "sessionRestoreFailedLabel": "Session fournisseur enregistrée non restaurée",
-      "sessionRestoreFailedNextAction": "La session fournisseur enregistrée n’a pas pu être restaurée sur cet ordinateur. Vérifiez la connexion et reconnectez-vous si Pegolotti vous le demande."
+      "sessionRestoreFailedNextAction": "La session fournisseur enregistrée n’a pas pu être restaurée sur cet ordinateur. Vérifiez la connexion et reconnectez-vous si Pegolotti vous le demande.",
+      "willRemember": "Ils seront mémorisés à votre prochaine connexion dans le portail.",
+      "consentOff": "La reconnexion automatique est désactivée pour ce profil.",
+      "consentFailed": "Pegolotti n’a pas pu activer la reconnexion automatique.",
+      "turnOn": "Activer la reconnexion automatique",
+      "manualEntry": "Saisir manuellement",
+      "offer": {
+        "title": "Mémoriser vos identifiants fournisseurs ?",
+        "description": "Pegolotti peut garder dans le trousseau de cet ordinateur les identifiants que vous saisissez sur les portails fournisseurs, et vous reconnecter automatiquement. Ce choix vaut pour tous les fournisseurs de ce profil. Les assistants n'y ont jamais accès.",
+        "account": "Compte : {{identifier}} ({{supplier}})",
+        "accept": "Mémoriser et me reconnecter automatiquement",
+        "decline": "Non merci",
+        "failed": "Ce choix n’a pas pu être enregistré. Réessayez."
+      }
     },
     "supplierLoginChallenges": {
       "label": "Autoriser les vérifications anti-robot à la connexion",

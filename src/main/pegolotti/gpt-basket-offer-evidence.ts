@@ -110,10 +110,12 @@ export function readCurrentDispatchOffer(
     deliveryDay !== null && available !== null && deliveryDay >= available
       ? deliveryDay - available
       : null
+  // An HT price prices the basket without its VAT rate; the line shows the rate is still to confirm.
+  const taxMissing = tax === null && taxBasis !== 'HT'
   if (
     price === null ||
     !taxBasis ||
-    tax === null ||
+    taxMissing ||
     stock === null ||
     available === null ||
     delivery === null ||
@@ -123,7 +125,7 @@ export function readCurrentDispatchOffer(
       cause: stock === null || available === null ? 'availability' : 'offer',
       missing: [
         price === null || !taxBasis ? 'tarif par colis' : '',
-        tax === null ? 'TVA' : '',
+        taxMissing ? 'TVA' : '',
         stock === null ? 'stock en colis' : '',
         available === null ? 'disponibilité' : '',
         deliveryDay === null || (available !== null && delivery === null)

@@ -54,6 +54,8 @@ export type PegolottiBasketLine = {
   currentPriceOnly?: true
   /** Priced from the same-day catalogue reading: recheck it in the supplier's cart. */
   priceToRecheck?: true
+  /** Priced HT without a published VAT rate. */
+  vatToConfirm?: true
   /** Priced at the catalogue's delivery or pickup price, as chosen by the owner. */
   priceFulfillment?: 'delivery' | 'pickup'
 }

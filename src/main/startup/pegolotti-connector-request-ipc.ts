@@ -35,6 +35,7 @@ import { startConnectorTask } from '../pegolotti/connector-onboarding-worker'
 import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
 import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
 import { requestPegolottiConnectorReview } from './pegolotti-connector-review-request'
+import { pegolottiConnectorPortalSignIn } from './pegolotti-supplier-automatic-sign-in'
 
 const connectorTaskId = z.string().regex(/^task_[a-f0-9]{12}$/)
 
@@ -93,7 +94,7 @@ export async function openPegolottiConnectorPortal(
     origin: request.origin,
     portal: request.portal,
     isCurrent,
-    ownerWindow: () => (isCurrent() ? (state.mainWindow ?? undefined) : undefined),
+    ...pegolottiConnectorPortalSignIn(profileId, request.origin, request.name, isCurrent),
     onDestinationSelected: (candidate: Parameters<typeof recordConnectorCommercialSelection>[3]) =>
       recordConnectorCommercialSelection(runtime, taskId, request.seedOrigin, candidate, isCurrent),
     onConnected: async () => {

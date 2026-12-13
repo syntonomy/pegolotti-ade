@@ -190,3 +190,12 @@ it('tells a supplier without a reading today apart from a pack size still unknow
     })
   ])
 })
+
+it('prices an HT catalogue line without a published VAT rate and marks the rate to confirm', async () => {
+  const hfs = link('hfs', 1890, `${day}T05:30:00Z`)
+  const result = await prepare([{ ...hfs, offer: { ...hfs.offer!, vatRate: null } }], true)
+
+  expect(result).toMatchObject({
+    lines: [{ supplierId: 'hfs', packs: 4, subtotalCents: 7560, vatToConfirm: true }]
+  })
+})

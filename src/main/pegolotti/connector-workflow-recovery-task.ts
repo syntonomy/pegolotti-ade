@@ -129,7 +129,8 @@ export async function recoverConnectorWorkflowTask(
       worker.owner &&
       (await recordConnectorRecoveryWorking(
         { store: ports.store, taskId, origin, owner: worker.owner, current: workerCurrent },
-        () => db.awaitsAnswerToLatestQuestion(dispatch.id)
+        () => db.awaitsAnswerToLatestQuestion(dispatch.id),
+        () => ports.portalSignedIn?.(taskId) ?? false
       ))
     ) {
       ports.publish()

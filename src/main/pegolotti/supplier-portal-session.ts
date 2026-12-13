@@ -16,7 +16,7 @@ import {
   supplierPortalJson,
   type SupplierPortalPost
 } from './supplier-portal-http-request'
-import { sameSupplierOrigin } from './supplier-portal-origin'
+import { mayNavigateSupplierPortal, sameSupplierOrigin } from './supplier-portal-origin'
 import { createSupplierPortalWindow } from './supplier-portal-window'
 import { supplierPortalWindowNavigation } from './supplier-login-challenge-providers'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
@@ -40,6 +40,7 @@ import type { SupplierPortalExternalLoginObserver } from './supplier-portal-exte
 import { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 import { SupplierPortalSessionAccess } from './supplier-portal-session-access'
+import { captureSupplierOwnerSignIn } from './supplier-login-credential-form-watch'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 
 export { sameSupplierOrigin } from './supplier-portal-origin'
@@ -112,10 +113,7 @@ export class SupplierPortalSession {
     )
   }
 
-  private readonly mayNavigate = (url: string): boolean =>
-    [this.policy.origin, ...(this.policy.navigationOrigins ?? [])].some(
-      (origin) => sameSupplierOrigin(url, origin) !== null
-    )
+  private readonly mayNavigate = (url: string) => mayNavigateSupplierPortal(this.policy, url)
 
   async openCheckout(target: SupplierCheckoutTarget, assertCurrent: () => void) {
     if (this.options?.checkoutProbe) {
@@ -169,7 +167,7 @@ export class SupplierPortalSession {
     return this.loginDestination.open({
       current: () => this.login,
       assign: (login) => {
-        this.login = login
+        this.login = captureSupplierOwnerSignIn(login, this.access.signInCapture)
       },
       createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity, true),
       onReturn,
@@ -191,7 +189,8 @@ export class SupplierPortalSession {
       mayNavigate: this.mayNavigate
     })
 
-  readonly persistSession = () => this.access.persistNativeSession()
+  readonly persistSession = () => this.access.persistVerifiedSession()
+  readonly takeCapturedSignIn = () => this.access.signInCapture.take()
   readonly usesNativeSession = () => !this.extension.provider
 
   confirmLoginDestination(assertCurrent?: () => void): Promise<void> {

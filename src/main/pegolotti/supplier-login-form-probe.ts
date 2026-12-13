@@ -95,6 +95,50 @@ export function readSupplierLoginFormProbe(value: unknown): SupplierLoginFormPro
   return probe.success ? probe.data : { state: 'unknown_form', actionOrigin: null, password: false }
 }
 
+export type SupplierLoginFormFields = {
+  documentUrl: string
+  actionUrl: string
+  enctype: string
+  identifierName: string
+  passwordName: string
+}
+
+// Field names only, never values: the owner's own login window uses them to recognise its sign-in post.
+export const supplierLoginFormFieldsProbe = `(() => {
+  ${locateLoginForm}
+  if (!form || !identifier || !identifier.name || !passwords[0].name) {
+    return null;
+  }
+  let actionUrl = null;
+  try {
+    actionUrl = new URL(form.getAttribute('action') || location.href, location.href).href;
+  } catch {
+    return null;
+  }
+  return {
+    documentUrl: location.href,
+    actionUrl,
+    enctype: form.enctype,
+    identifierName: identifier.name,
+    passwordName: passwords[0].name
+  };
+})()`
+
+const supplierLoginFormFieldsResult = z.strictObject({
+  documentUrl: z.string().max(4096),
+  actionUrl: z.string().max(4096),
+  enctype: z.string().max(128),
+  identifierName: z.string().min(1).max(256),
+  passwordName: z.string().min(1).max(256)
+})
+
+export function readSupplierLoginFormFields(value: unknown): SupplierLoginFormFields | null {
+  const fields = supplierLoginFormFieldsResult.safeParse(value)
+  return fields.success && fields.data.identifierName !== fields.data.passwordName
+    ? fields.data
+    : null
+}
+
 /** Fills and submits the probed form only while it is still the same simple form posting to `expectedOrigin`. */
 export function supplierLoginFormSubmission(
   credential: { identifier: string; password: string },
