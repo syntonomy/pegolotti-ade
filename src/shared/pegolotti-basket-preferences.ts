@@ -13,7 +13,8 @@ const minimumScope = z.enum(PEGOLOTTI_SUPPLIER_MINIMUM_SCOPES)
 export const pegolottiBasketPreferencesSchema = z.object({
   offerPrices: z.enum(PEGOLOTTI_BASKET_OFFER_PRICES).catch('same-day-catalogue'),
   minimumScopes: z.record(z.string(), minimumScope).catch({}),
-  fulfillments: z.record(z.string(), fulfillment).catch({})
+  fulfillments: z.record(z.string(), fulfillment).catch({}),
+  habitualNeeds: z.boolean().catch(true)
 })
 
 export type PegolottiBasketPreferences = z.infer<typeof pegolottiBasketPreferencesSchema>
@@ -26,7 +27,8 @@ export type PegolottiOrderFulfillments = Partial<
 export const defaultPegolottiBasketPreferences: PegolottiBasketPreferences = {
   offerPrices: 'same-day-catalogue',
   minimumScopes: {},
-  fulfillments: {}
+  fulfillments: {},
+  habitualNeeds: true
 }
 
 export const pegolottiBasketPreferencesUpdateSchema = z.union([
@@ -43,6 +45,10 @@ export const pegolottiBasketPreferencesUpdateSchema = z.union([
     profileId: z.string().min(1).max(128),
     supplierId,
     fulfillment
+  }),
+  z.strictObject({
+    profileId: z.string().min(1).max(128),
+    habitualNeeds: z.boolean()
   })
 ])
 
@@ -61,6 +67,7 @@ export type PegolottiBasketPreferenceChange =
   | { offerPrices: PegolottiBasketPreferences['offerPrices'] }
   | { supplierId: PegolottiLiveSupplierId; minimumScope: PegolottiSupplierMinimumScope }
   | { supplierId: PegolottiLiveSupplierId; fulfillment: PegolottiPriceFulfillment }
+  | { habitualNeeds: boolean }
 
 export type PegolottiBasketPreferencesView = PegolottiBasketPreferences & {
   /** Suppliers whose portal minimum was read for one category, with those categories. */

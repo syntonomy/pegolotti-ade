@@ -26253,6 +26253,16 @@
       "5079e87e488a_many": "{{count}} articles",
       "f77e1ea3d035": "Vérifier la fiche {{value0}} · {{value1}}",
       "fa169f67ad4f": "Vérifier la fiche",
+      "habitualNeeds": {
+        "setting": "Proposer mes besoins habituels",
+        "hint": "À recommander d’après vos commandes passées. Cochez les lignes à garder, puis ajustez chaque quantité dans la liste. Rien n’est commandé.",
+        "capacity": "La préparation garde au plus 40 articles : seules les premières lignes cochées sont ajoutées.",
+        "add_one": "Ajouter {{count}} article habituel",
+        "add_other": "Ajouter {{count}} articles habituels",
+        "rhythm_one": "Environ tous les jours, dernière commande le {{date}} ({{orders}} commandes)",
+        "rhythm_other": "Environ tous les {{count}} jours, dernière commande le {{date}} ({{orders}} commandes)",
+        "rounded": "Quantité habituelle {{usual}}, arrondie au minimum et au pas du fournisseur."
+      },
       "priceSource": {
         "label": "Prix utilisés pour préparer une commande",
         "sameDay": "Relevé du jour",

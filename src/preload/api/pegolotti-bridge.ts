@@ -71,6 +71,8 @@ export const pegolottiApi: PegolottiApi = {
   openLoginItemsSettings: () => ipcRenderer.invoke('pegolotti:openLoginItemsSettings'),
   basketPreferences: () => ipcRenderer.invoke('pegolotti:basketPreferences'),
   saveBasketPreferences: (input) => ipcRenderer.invoke('pegolotti:saveBasketPreferences', input),
+  basketHabitualNeeds: (profileId) =>
+    ipcRenderer.invoke('pegolotti:basketHabitualNeeds', profileId),
   basketReceipt: (target) => ipcRenderer.invoke('pegolotti:basketReceipt', target),
   approvePurchasingAccess: (input) =>
     ipcRenderer.invoke('pegolotti:approvePurchasingAccess', input),

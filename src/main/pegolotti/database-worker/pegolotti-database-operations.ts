@@ -54,6 +54,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'reconcilePurchases',
     'purchasedOffers',
     'purchaseStatistics',
+    'habitualNeeds',
     'listProducts',
     'product',
     'catalogueProductTarget',

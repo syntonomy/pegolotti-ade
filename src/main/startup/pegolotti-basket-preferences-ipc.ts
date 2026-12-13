@@ -1,3 +1,4 @@
+import * as z from 'zod'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
   pegolottiBasketPreferencesUpdateSchema,
@@ -9,7 +10,10 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiService } from '../pegolotti'
 import { hasDeliveryAndPickupPrices } from '../pegolotti/basket-price-fulfillment'
 import { pegolottiBasketCalculation } from '../pegolotti/basket-calculation'
+import { calendarDay } from '../pegolotti/supplier-document-prices'
+import type { PegolottiBasketHabitualNeeds } from '../../shared/pegolotti-basket-habitual-needs'
 import { mainProcessState as state } from './main-process-state'
+import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 
 // A sample is enough: a supplier lists both prices on its whole catalogue or on none of it.
 async function showsDualPrices(service: PegolottiService, supplierId: PegolottiLiveSupplierId) {
@@ -43,24 +47,48 @@ export function registerPegolottiBasketPreferencesIpc(
     const service = get(event)
     return preferencesView(service, await service.basketDraft.readPreferences())
   })
+  ipcMain.handle(
+    'pegolotti:basketHabitualNeeds',
+    async (event, profileId: unknown): Promise<PegolottiBasketHabitualNeeds> => {
+      const service = get(event)
+      const assertAccess = await requirePegolottiCommercialAccess(
+        'preparation',
+        z.string().min(1).max(128).parse(profileId)
+      )
+      if (!(await service.basketDraft.readPreferences()).habitualNeeds) {
+        return { enabled: false }
+      }
+      const needs = await service.restaurantStore.habitualNeeds(calendarDay(new Date()))
+      assertAccess()
+      if (get(event) !== service) {
+        throw new Error('Le profil a changé pendant la lecture des besoins habituels.')
+      }
+      return { enabled: true, needs }
+    }
+  )
   ipcMain.handle('pegolotti:saveBasketPreferences', async (event, input: unknown) => {
     const request = pegolottiBasketPreferencesUpdateSchema.parse(input)
     const { profileId } = request
     const update: PegolottiBasketPreferenceChange =
       'offerPrices' in request
         ? { offerPrices: request.offerPrices }
-        : 'fulfillment' in request
-          ? { supplierId: request.supplierId, fulfillment: request.fulfillment }
-          : { supplierId: request.supplierId, minimumScope: request.minimumScope }
+        : 'habitualNeeds' in request
+          ? { habitualNeeds: request.habitualNeeds }
+          : 'fulfillment' in request
+            ? { supplierId: request.supplierId, fulfillment: request.fulfillment }
+            : { supplierId: request.supplierId, minimumScope: request.minimumScope }
     const service = get(event)
     const calculation = pegolottiBasketCalculation(service)
     if (state.activeOrcaProfile?.profile.id !== profileId) {
       throw new Error('Le profil a changé. Rouvrez la préparation de commande.')
     }
-    if (calculation.isApplying()) {
-      throw new Error('Vos paniers sont en cours de remplissage. Réessayez ensuite.')
+    // Proposing usual needs only shapes the editable list; it never changes a calculated plan.
+    if (!('habitualNeeds' in update)) {
+      if (calculation.isApplying()) {
+        throw new Error('Vos paniers sont en cours de remplissage. Réessayez ensuite.')
+      }
+      calculation.invalidateCalculation()
     }
-    calculation.invalidateCalculation()
     const saved = await service.basketDraft.savePreferences(update)
     if (get(event) !== service) {
       throw new Error('Le profil a changé pendant l’enregistrement.')

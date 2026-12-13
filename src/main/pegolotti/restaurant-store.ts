@@ -11,6 +11,7 @@ import type {
 import type Database from '../sqlite/sync-database'
 import { readRestaurantPurchaseStatistics } from './restaurant-purchase-statistics'
 import { readRestaurantPurchasedOffers } from './restaurant-purchased-offers'
+import { readRestaurantHabitualNeeds } from './restaurant-habitual-needs'
 import { reconcileRestaurantPurchaseProducts } from './restaurant-store-purchases'
 import { readStoreComparisonCandidates } from './restaurant-store-comparison'
 import { cleanAlternativeComment, linkRestaurantStoreOffer } from './restaurant-store-links-write'
@@ -121,6 +122,11 @@ export class RestaurantStore {
         db.exec('ROLLBACK')
       }
     })
+  }
+
+  /** Articles usually reordered by `today` (local calendar day), from the imported orders. */
+  habitualNeeds(today: string) {
+    return this.read((db) => readRestaurantHabitualNeeds(db, today))
   }
 
   listProducts(query = ''): PegolottiStoreProduct[] {

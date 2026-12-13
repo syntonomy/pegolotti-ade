@@ -13,6 +13,7 @@ import type {
 import type { PegolottiSupplierCredentialsApi } from '../../shared/pegolotti-supplier-credentials'
 import type { PegolottiInvoiceRelationsApi } from './pegolotti-invoice-relations-api'
 import type { PegolottiBasketPreferencesApi } from '../../shared/pegolotti-basket-preferences'
+import type { PegolottiBasketHabitualNeedsApi } from '../../shared/pegolotti-basket-habitual-needs'
 import type { PegolottiAgentAutoWorkApi } from '../../shared/pegolotti-agent-auto-work'
 import type { PegolottiBackgroundCollectionApi } from '../../shared/pegolotti-background-collection'
 import type { PegolottiBasketReceiptTarget } from '../../shared/pegolotti-basket-receipt'
@@ -136,6 +137,7 @@ export type PegolottiApi = PegolottiAssistantApi &
   PegolottiDemoBasketApi &
   PegolottiNativeDelegationApi &
   PegolottiBasketPreferencesApi &
+  PegolottiBasketHabitualNeedsApi &
   PegolottiAgentAutoWorkApi &
   PegolottiBackgroundCollectionApi &
   PegolottiBasketPreparationApi &

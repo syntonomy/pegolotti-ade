@@ -285,14 +285,14 @@ function BasketForm({
                   disabled={working}
                   referenceSelection={referenceSelection}
                   listProducts={api.restaurantStore.listProducts}
-                  onSelect={(product) => {
+                  onSelect={(product, quantity = 1) => {
                     setSelectedProducts((current) => [...current, product])
                     setNeeds((current) => [
                       ...current,
                       {
                         productId: product.id,
-                        quantity: '1',
-                        maximum: '1',
+                        quantity: String(quantity),
+                        maximum: String(quantity),
                         acceptAlternatives: false
                       }
                     ])

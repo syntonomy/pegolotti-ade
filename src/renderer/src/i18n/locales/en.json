@@ -31375,6 +31375,16 @@
       "5079e87e488a_other": "{{count}} items",
       "f77e1ea3d035": "Verify sheet {{value0}} · {{value1}}",
       "fa169f67ad4f": "Verify sheet",
+      "habitualNeeds": {
+        "setting": "Propose my usual needs",
+        "hint": "Due again according to your past orders. Check the lines to keep, then adjust each quantity in the list. Nothing is ordered.",
+        "capacity": "The order preparation keeps up to 40 items: only the first checked lines are added.",
+        "add_one": "Add {{count}} usual item",
+        "add_other": "Add {{count}} usual items",
+        "rhythm_one": "About every day, last ordered on {{date}} ({{orders}} orders)",
+        "rhythm_other": "About every {{count}} days, last ordered on {{date}} ({{orders}} orders)",
+        "rounded": "Usual quantity {{usual}}, rounded up to the supplier’s minimum and steps."
+      },
       "priceSource": {
         "label": "Prices used to prepare an order",
         "sameDay": "Today's catalogue reading",

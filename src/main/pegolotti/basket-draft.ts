@@ -31,6 +31,13 @@ export function initializePegolottiBasketDraft(db: Database): void {
   initializePegolottiBasketReceipts(db)
 }
 
+function writePreferences(db: Database, preferences: PegolottiBasketPreferences): void {
+  db.prepare(`
+    INSERT INTO restaurantBasketPreferences(id, document) VALUES (1, ?)
+    ON CONFLICT(id) DO UPDATE SET document = excluded.document
+  `).run(JSON.stringify(preferences))
+}
+
 export class PegolottiBasketDraft {
   private readonly listeners = new Set<() => void>()
 
@@ -81,6 +88,11 @@ export class PegolottiBasketDraft {
   // A price source, price basis or minimum scope change makes the saved cart plan obsolete.
   savePreferences(update: PegolottiBasketPreferenceChange): PegolottiBasketPreferences {
     const current = this.readPreferences()
+    if ('habitualNeeds' in update) {
+      const next = { ...current, habitualNeeds: update.habitualNeeds }
+      this.withDatabase((db) => writePreferences(db, next))
+      return next
+    }
     const next: PegolottiBasketPreferences =
       'offerPrices' in update
         ? { ...current, offerPrices: update.offerPrices }
@@ -93,14 +105,7 @@ export class PegolottiBasketDraft {
               ...current,
               minimumScopes: { ...current.minimumScopes, [update.supplierId]: update.minimumScope }
             }
-    this.invalidatePlanWith((db) =>
-      db
-        .prepare(`
-        INSERT INTO restaurantBasketPreferences(id, document) VALUES (1, ?)
-        ON CONFLICT(id) DO UPDATE SET document = excluded.document
-      `)
-        .run(JSON.stringify(next))
-    )
+    this.invalidatePlanWith((db) => writePreferences(db, next))
     for (const listener of this.listeners) {
       listener()
     }
