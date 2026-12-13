@@ -1,5 +1,7 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
+import { attestedStorePackQuantity } from './restaurant-purchase-attested-pack'
+import { readProduct } from './restaurant-store-records'
 
 const legacyMarker = '\nConversion à vérifier '
 
@@ -66,7 +68,19 @@ export function repairReviewedRestaurantConversions(
     }[] = []
     for (const candidate of candidates) {
       const reservation = reservedRestaurantProductConversion(candidate)
-      if (!reservation) {
+      const details = reservation ? readProduct(db, String(candidate.productId)) : null
+      const link = details?.offers.find(({ id }) => id === candidate.acceptedLinkId)
+      if (
+        !reservation ||
+        (details &&
+          link?.offer &&
+          link.quantityPerPack !== null &&
+          attestedStorePackQuantity(
+            [...details.offers, ...details.history],
+            link.offer,
+            details.product.unit
+          ) === link.quantityPerPack)
+      ) {
         continue
       }
       const changed = db

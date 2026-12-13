@@ -1,5 +1,7 @@
+import { getDomain } from 'tldts'
 import { supplierLoginDestinationPath } from './supplier-login-destination-address'
 import { supplierLoginLinkTarget } from './supplier-login-destination'
+import { isConnectorSignInPath } from './connector-portal-route-policy'
 import type { WebContents } from 'electron'
 import { SUPPLIER_PORTAL_DOM_WORLD_ID } from './supplier-portal-dom-world'
 
@@ -8,16 +10,28 @@ export function supplierRenderedLoginDestination(
   currentUrl: string,
   origin: string
 ): string | null {
-  const paths = new Set<string>()
+  const site = getDomain(origin, { allowPrivateDomains: true })
+  const portal = new Set<string>()
+  const siblings = new Set<string>()
   for (const link of links) {
     const target = supplierLoginLinkTarget(link.href, link.label, currentUrl)
-    const path = target && supplierLoginDestinationPath(target.href, origin)
-    if (path && new URL(path, origin).href !== currentUrl) {
-      paths.add(path)
+    const sameOrigin = target?.origin === origin
+    // The login window only admits a sibling host on a sign-in path (observedLoginTarget).
+    const path =
+      target &&
+      (sameOrigin ||
+        (site &&
+          isConnectorSignInPath(target.pathname) &&
+          getDomain(target.hostname, { allowPrivateDomains: true }) === site)) &&
+      supplierLoginDestinationPath(target.href, target.origin)
+    const destination = path && new URL(path, target.origin).href
+    if (destination && destination !== currentUrl) {
+      ;(sameOrigin ? portal : siblings).add(destination)
     }
   }
-  const [selected] = paths
-  return paths.size === 1 && selected ? new URL(selected, origin).href : null
+  const destinations = portal.size ? portal : siblings
+  const [selected] = destinations
+  return destinations.size === 1 && selected ? selected : null
 }
 
 export async function activateSupplierRenderedLoginLink(

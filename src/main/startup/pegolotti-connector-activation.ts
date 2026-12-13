@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { translateMain } from '../i18n/main-i18n'
 import type { ConnectorWorkflowContext } from '../pegolotti/connector-workflow-authoring'
 import type { EasyCmdActivationDiscovery } from '../pegolotti/connector-easycmd-activation'
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
@@ -21,7 +20,10 @@ import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-l
 import { SupplierLoginRequired } from '../pegolotti/supplier-adapter'
 import { verifySupplierConnectorLiveRead } from '../pegolotti/supplier-connectors'
 import { verifySupplierConnectorAccount } from '../pegolotti/connector-activation-account'
-import { freshConnectorWorkflowLiveProof } from '../pegolotti/connector-workflow-live-proof'
+import {
+  connectorLiveCartTestIssue,
+  freshConnectorWorkflowLiveProof
+} from '../pegolotti/connector-workflow-live-proof'
 import { connectorCartQualificationIssue } from '../pegolotti/connector-cart-qualification'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -31,7 +33,11 @@ import {
   connectorObservedCapabilityIssues,
   ConnectorObservedManifestOmissions
 } from '../pegolotti/connector-observed-capabilities'
-import { startConnectorWorkflowRecovery } from './pegolotti-connector-workflow-recovery'
+import type { startConnectorWorkflowRecovery } from './pegolotti-connector-workflow-recovery'
+import {
+  startPegolottiAgentQueueRecovery,
+  stopPegolottiAgentQueueRecovery
+} from './pegolotti-agent-queue-recovery-schedule'
 
 let activation:
   | {
@@ -40,6 +46,7 @@ let activation:
       profile: NonNullable<typeof state.activeOrcaProfile>
       service: ReturnType<typeof followPegolottiConnectorActivations>
       recovery: ReturnType<typeof startConnectorWorkflowRecovery>
+      logs: PegolottiLogStore
     }
   | undefined
 
@@ -67,12 +74,14 @@ export async function readPegolottiConnectorCoordinators(
 export function stopPegolottiConnectorActivation(): void {
   activation?.recovery.stop()
   activation?.service.stop()
+  stopPegolottiAgentQueueRecovery()
   activation = undefined
 }
 
 export function startPegolottiConnectorActivation(
   profileId: string,
   logs: PegolottiLogStore,
+  startRecovery: typeof startConnectorWorkflowRecovery,
   onActivated: () => void,
   onReceipt?: (receipt: PegolottiConnectorReceipt) => void
 ): void {
@@ -90,7 +99,7 @@ export function startPegolottiConnectorActivation(
     store: pegolottiConnectorStoreForProfile(profileId),
     coordinatorRevision: () =>
       logs.coordinatorRevision +
-      connectorStorageRevision(pegolottiConnectorDirectoryForProfile(profileId)),
+      connectorStorageRevision(pegolottiConnectorDirectoryForProfile(profileId), {}),
     coordinator: () =>
       state.runtime === runtime && state.activeOrcaProfile === profile
         ? readPegolottiConnectorCoordinators(profileId, logs)
@@ -178,16 +187,7 @@ export function startPegolottiConnectorActivation(
           return undefined
         }
         if (native && manifest.routes.cart && !fresh) {
-          throw new ConnectorObservedManifestOmissions([
-            {
-              path: ['cart'],
-              code: 'live-cart-test-required',
-              message: translateMain(
-                'pegolotti.connectorReview.liveCartTestRequired',
-                'The new connection requires its restored live cart test for this account and attempt.'
-              )
-            }
-          ])
+          throw new ConnectorObservedManifestOmissions([connectorLiveCartTestIssue(workflow)])
         }
         const proof =
           fresh ?? (await verifySupplierConnectorLiveRead(profileId, manifest, validationCurrent))
@@ -250,13 +250,15 @@ export function startPegolottiConnectorActivation(
       onReceipt?.(receipt)
     }
   })
-  const recovery = startConnectorWorkflowRecovery(
+  const current = () => state.runtime === runtime && state.activeOrcaProfile === profile
+  startPegolottiAgentQueueRecovery(
     runtime,
     profileId,
-    logs,
-    () => state.runtime === runtime && state.activeOrcaProfile === profile
+    () => readPegolottiConnectorCoordinators(profileId, logs),
+    current
   )
-  activation = { runtime, profileId, profile, service, recovery }
+  const recovery = startRecovery(runtime, profileId, logs, current)
+  activation = { runtime, profileId, profile, service, recovery, logs }
 }
 
 export function refreshPegolottiConnectorActivation(): void {
@@ -284,7 +286,15 @@ export async function activatePegolottiEasyCmdConnector(
         dispatchId,
         discovery,
         (ownMutation) => activation === lease && isCurrent(ownMutation),
-        { profileId, workflow }
+        {
+          profileId,
+          workflow,
+          report: (event) => {
+            if (activation === lease) {
+              lease.logs.report(event)
+            }
+          }
+        }
       )
     : false
 }

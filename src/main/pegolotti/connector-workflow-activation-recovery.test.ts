@@ -54,8 +54,8 @@ it('retains the rejected activation in the ordered workflow and hands its native
         reason: 'recipe-failed' as const,
         diagnostic: {
           stage: 'catalogue' as const,
-          code: 'live-read-budget-exceeded',
-          message: 'Budget exceeded.',
+          code: 'incompatible-response',
+          message: 'Unexpected response.',
           lastRequest: { route: '/catalogue', queryKeys: ['page'] }
         }
       }),
@@ -83,13 +83,13 @@ it('retains the rejected activation in the ordered workflow and hands its native
         .readWorkflow(task.id, manifest.origin)
         ?.steps.filter((step) => ['activer', 'importer'].includes(step.phase))
     ).toMatchObject([
-      { phase: 'activer', state: 'needs-fix', diagnosticCode: 'live-read-budget-exceeded' },
+      { phase: 'activer', state: 'needs-fix', diagnosticCode: 'incompatible-response' },
       { phase: 'importer', state: 'locked', blockedBy: ['activer'] }
     ])
     expect(await recoverConnectorWorkflowTask(input)).toBe('resumed')
     expect(db.getDispatchContext(task.id)?.retry_of_dispatch_id).toBe(started.dispatch.id)
     const specification = db.getTask(task.id)!.spec
-    expect(specification).toContain('"code":"live-read-budget-exceeded"')
+    expect(specification).toContain('"code":"incompatible-response"')
     expect(specification).toContain('"lastRequest":{"route":"/catalogue","queryKeys":["page"]}')
   } finally {
     await fixture.dispose()

@@ -1,6 +1,6 @@
 import type { getSupplierBrowserProvider } from './browser-extension/supplier-browser-provider'
 import { z } from 'zod'
-import { sameSupplierOrigin } from './supplier-portal-origin'
+import { isSupplierLoginComplete } from './supplier-login-completion'
 import {
   supplierPortalLoginObservation,
   type SupplierPortalLoginHandle,
@@ -99,12 +99,7 @@ export async function openExtensionSupplierLogin(input: {
         sawChallenge ||= observation.challenge
         input.onObservation(observation)
         await input.observer?.observed(page, observation)
-        if (
-          !input.observer &&
-          !observation.challenge &&
-          (observation.signOut || sawChallenge) &&
-          sameSupplierOrigin(observation.url, input.origin)
-        ) {
+        if (!input.observer && isSupplierLoginComplete(observation, sawChallenge, input.origin)) {
           page.close()
         }
       }

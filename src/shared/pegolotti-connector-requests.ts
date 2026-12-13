@@ -51,4 +51,7 @@ export type PegolottiConnectorRequestsApi = {
   retryConnectorRequest: (
     target: PegolottiConnectorRequestTarget
   ) => Promise<PegolottiConnectorRequestsOverview>
+  confirmConnectorCartChecked: (
+    target: PegolottiConnectorRequestTarget
+  ) => Promise<PegolottiConnectorRequestsOverview>
 }

@@ -1,10 +1,12 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { PEGOLOTTI_LOCAL_IDENTITY_POLICY } from '../../shared/pegolotti-store-review'
 import type { ProductReviewDelivery } from '../pegolotti/restaurant-product-review-work'
+import type { PegolottiStoreReplacementRules } from '../../shared/pegolotti-restaurant-store'
 
 export function pegolottiProductReviewPrompt(
   delivery: ProductReviewDelivery,
-  suppliers: readonly PegolottiLiveSupplierId[]
+  suppliers: readonly PegolottiLiveSupplierId[],
+  rules: PegolottiStoreReplacementRules | null = null
 ): string {
   const context = {
     articleId: delivery.article.id,
@@ -45,7 +47,10 @@ export function pegolottiProductReviewPrompt(
     ...introduction,
     'Lis cet article avec consulter_article_magasin et ses références existantes. Recherche ensuite les candidats chez chacun des fournisseurs indiqués, y compris le fournisseur d’origine. Une recherche peut légitimement ne rien trouver ; une erreur de lecture doit être corrigée et ne compte jamais comme une recherche terminée.',
     'Compare toutes les références pertinentes et leurs preuves ; conserve les différences de marque, recette, format et conditionnement. Enregistre les résultats étayés avec proposer_rapprochement_produit, en regroupant les offres par article. Les liens sûrs seront appliqués et les ambiguïtés resteront visibles.',
-    'Après les lectures et résultats enregistrés, appelle conclure_revue_article_magasin avec exactement articleId et revision ci-dessus, examinedSuppliers contenant tous les fournisseurs indiqués, un résumé des liens appliqués et réserves, et outcome reviewed, no-match ou needs-review. Aucun reçu de conclusion ne doit être publié si un outil a échoué et n’a pas été repris avec succès.',
+    rules
+      ? `Règles de remplacement fixées par le restaurateur : ${JSON.stringify({ marque: rules.brand === 'same-brand' ? 'même marque obligatoire' : 'toute marque acceptée', format: rules.size === 'same-size' ? 'même poids ou volume unitaire' : 'poids ou volume proche accepté' })}. Applique-les toi-même aux alternatives : propose sans réserve celles qui les respectent et n’enregistre pas celles qui les enfreignent. Ne demande jamais au restaurateur si une alternative convient ; réserve « À vérifier » aux vrais doutes d’identité.`
+      : 'Le restaurateur n’a pas encore fixé ses règles de remplacement : seul un remplacement strictement identique (même marque, même poids ou volume unitaire, même conditionnement) est appliqué. Enregistre les autres alternatives plausibles comme suggestions, sans lui poser de question sur sa préférence.',
+    'Après les lectures et résultats enregistrés, appelle conclure_revue_article_magasin avec exactement articleId et revision ci-dessus, examinedSuppliers contenant tous les fournisseurs indiqués, un résumé des liens appliqués et réserves, et outcome reviewed, no-match ou needs-review. needs-review est réservé à ce qui demande une décision du restaurateur : une quantité par colis non publiée par le fournisseur ou des suggestions d’alternatives restent des réserves d’un article reviewed. Aucun reçu de conclusion ne doit être publié si un outil a échoué et n’a pas été repris avec succès.',
     'Traite cet article jusqu’au reçu métier ; le système distribue ensuite le suivant. Pour les outils paginés, limite ne dépasse jamais 20 et les pages suivantes utilisent decalage.',
     'Reprends une recherche via consulter_article_magasin.revueAutomatique.searches : utilise le même query et nextOffset pour poursuivre ses pages. Une couverture partielle exige outcome needs-review avec incompleteReason précis ; une lecture failed, paused, idle ou running ne permet jamais de conclure.'
   ].join('\n')

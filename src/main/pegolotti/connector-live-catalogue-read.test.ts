@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
+import {
+  pegolottiDeclarativeSupplierManifestSchema,
+  pegolottiOdooSupplierManifestSchema
+} from '../../shared/pegolotti-connector-manifest'
 import { connectorRecipeFixture } from './connector-recipe-fixture'
 import {
   createDeclarativeSupplierAdapter,
@@ -14,6 +17,8 @@ import {
 } from './connector-recipe-diagnostic'
 import type { SupplierAdapter } from './supplier-adapter'
 import { SupplierPortalContractError } from './supplier-failure-log'
+import { createConnectorLiveReadBudget } from './connector-live-read-budget'
+import { odooTestPortal } from './odoo-portal.test-fixture'
 
 const fixtureNow = 1_800_000_000_000
 beforeEach(() => {
@@ -64,7 +69,14 @@ it('recovers the current SDK cause swallowed as an incomplete native category, i
   )
   const account = await adapter.verifyAccount!()
   const failure = await withConnectorLiveReadStage('catalogue', () =>
-    readConnectorLiveCatalogue(manifest, adapter, account, () => {}, fixtureNow + 90000, observer)
+    readConnectorLiveCatalogue(
+      manifest,
+      adapter,
+      account,
+      () => {},
+      createConnectorLiveReadBudget(manifest, fixtureNow),
+      observer
+    )
   ).catch((error: unknown) => error)
   const diagnostic = connectorRecipeDiagnostic(failure, 'portal')
   expect(diagnostic).toMatchObject({
@@ -112,11 +124,58 @@ it('does not rethrow an SDK failure from a previous or different read as the cur
     }
   }
   const failure = await withConnectorLiveReadStage('catalogue', () =>
-    readConnectorLiveCatalogue(manifest, adapter, 'fixture', () => {}, fixtureNow + 90000, observer)
+    readConnectorLiveCatalogue(
+      manifest,
+      adapter,
+      'fixture',
+      () => {},
+      createConnectorLiveReadBudget(manifest, fixtureNow),
+      observer
+    )
   ).catch((error: unknown) => error)
   expect(connectorRecipeDiagnostic(failure, 'portal')).toMatchObject({
     stage: 'catalogue',
     message: 'La première page du catalogue est incomplète.'
   })
   expect(connectorRecipeDiagnostic(failure, 'portal')).not.toHaveProperty('request')
+})
+
+it('keeps reading a slow Odoo catalogue while each page still arrives within its extension', async () => {
+  const manifest = pegolottiOdooSupplierManifestSchema.parse({
+    ...odooTestPortal,
+    version: 2,
+    protocol: 'odoo-website-sale',
+    orderSource: 'invoice',
+    invoiceIssuer: odooTestPortal.name,
+    checkout: { state: 'unavailable', reason: 'Lecture seule.' }
+  })
+  const adapter: SupplierAdapter = {
+    id: 'connector-0123456789abcdef',
+    name: 'Bullay’s',
+    description: 'Bullay’s',
+    async catalogue(_account, cursor) {
+      vi.setSystemTime(Date.now() + 15_000)
+      const page = cursor === null ? 1 : Number(cursor)
+      return {
+        products: [
+          {
+            id: `ref-${page}`,
+            name: `Article ${page}`,
+            amountCents: 100,
+            taxBasis: 'HT'
+          }
+        ],
+        nextCursor: page < 15 ? String(page + 1) : null
+      }
+    }
+  }
+  const catalogue = await readConnectorLiveCatalogue(
+    manifest,
+    adapter,
+    'fixture',
+    () => {},
+    createConnectorLiveReadBudget(manifest, fixtureNow)
+  )
+  expect(catalogue.proof).toMatchObject({ complete: true, pages: 15, products: 15 })
+  expect(Date.now()).toBe(fixtureNow + 225_000)
 })

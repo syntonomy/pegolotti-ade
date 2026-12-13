@@ -35,10 +35,14 @@ export function initializeSupplierOrderCatalogueCaseRetries(db: Database): void 
   }
 }
 
+// Past this, the case stays listed as incomplete until its evidence changes.
+const MAX_ORDER_CATALOGUE_CASE_RETRIES = 5
+
 const sharedEligibility = `
   entry.current = 1 AND result.caseId IS NULL AND (product.productId IS NOT NULL
     OR coalesce(json_array_length(entry.evidenceJson, '$.storeCandidates'), 0) > 0)
   AND CASE WHEN retry.operationId IS NULL THEN parked.reason ELSE retry.incompleteReason END = 'turn-without-result'
+  AND coalesce(retry.attempts, 0) < ${MAX_ORDER_CATALOGUE_CASE_RETRIES}
 `
 
 const retryEligibilityJoins = `
@@ -53,20 +57,21 @@ const retryEligibilityJoins = `
 
 export type SupplierOrderCatalogueRetryRef = SupplierOrderCatalogueCaseRef & { notBefore?: number }
 
+/** A retry continues in the conversation of its original delivery, whichever session that was. */
 export function readSupplierOrderCatalogueRetryRefs(
   db: Database,
   suppliers: readonly PegolottiLiveSupplierId[],
-  { botId, workspaceId, sessionId }: SupplierOrderCatalogueReviewSession,
+  { botId, workspaceId }: SupplierOrderCatalogueReviewSession,
   after: string | null,
   limit: number
 ): SupplierOrderCatalogueRetryRef[] {
   return db
     .prepare(`SELECT delivery.supplierId, delivery.caseId, delivery.evidenceRevision, coalesce(retry.retryAt, 0) AS retryAt
     FROM supplierOrderCatalogueCaseDeliveries AS delivery ${retryEligibilityJoins}
-    WHERE ${sharedEligibility} AND delivery.botId = ? AND delivery.workspaceId = ? AND delivery.sessionId = ?
+    WHERE ${sharedEligibility} AND delivery.botId = ? AND delivery.workspaceId = ?
       AND delivery.caseId > ? AND delivery.supplierId IN (${suppliers.map(() => '?').join(', ')})
     ORDER BY delivery.caseId LIMIT ?`)
-    .all(botId, workspaceId, sessionId, after ?? '', ...suppliers, limit)
+    .all(botId, workspaceId, after ?? '', ...suppliers, limit)
     .flatMap(({ supplierId, caseId, evidenceRevision, retryAt }) => {
       const supplier = suppliers.find((id) => id === supplierId)
       return supplier && typeof caseId === 'string' && typeof evidenceRevision === 'string'

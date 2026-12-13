@@ -21,12 +21,8 @@ import {
   connectorAuthoringTestReceipts as testedPrograms
 } from './connector-workflow-fixtures'
 import { connectorWorkflowDigest } from './connector-workflow-plan'
-import type {
-  ConnectorWorkflowRecord,
-  ConnectorWorkflowOwner
-} from '../../shared/pegolotti-connector-workflow'
-import type { ConnectorWorkflowStore } from './connector-workflow-authoring'
-export { validateConnectorAuthoring } from './connector-workflow-validation'
+import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
+import type { ConnectorWorkflowBinding } from './connector-workflow-authoring'
 import { readConnectorWorkflowLiveProof } from './connector-workflow-live-proof'
 import {
   connectorWorkflowValidationReport,
@@ -49,7 +45,7 @@ export type ConnectorAuthoringInput = {
   mode: 'test' | 'delivery'
   liveCart?: boolean
   phase?: 'fictive' | 'portail'
-  workflow?: { store: ConnectorWorkflowStore; owner: ConnectorWorkflowOwner }
+  workflow?: ConnectorWorkflowBinding
   preparedWorkflow?: ConnectorWorkflowRecord
 }
 
@@ -160,11 +156,7 @@ export async function runConnectorAuthoringValidation(
       }
     }
   }
-  const cartFailure = connectorCheckoutQualificationFailure(
-    manifest,
-    saved.cart,
-    input.mode === 'delivery' || (phase === 'portail' && !input.liveCart)
-  )
+  const cartFailure = connectorCheckoutQualificationFailure(manifest, saved.cart, input, phase)
   if (cartFailure) {
     return cartFailure
   }
@@ -281,6 +273,7 @@ export async function runConnectorAuthoringValidation(
       recipeProof: { ...recipe, liveRead: live },
       accountFingerprint: connectorWorkflowDigest(live.accountKey),
       portalVerifiedAt: verifiedAt,
+      cartVerifiedAt: saved.cart?.verifiedAt,
       report: connectorWorkflowValidationReport({
         manifest,
         recipe,

@@ -120,7 +120,10 @@ export function attachBasketLineEvidence(
         ...line,
         ...(supplierReference && { supplierReference }),
         ...(datedDeliveryPrice && { datedDeliveryPrice }),
-        ...(currentPriceOnly.has(key) && { currentPriceOnly: true })
+        ...(currentPriceOnly.has(key) && { currentPriceOnly: true }),
+        ...(fact?.catalogueReading && { priceToRecheck: true }),
+        ...(fact?.product.taxBasis === 'HT' && fact.vatRate == null && { vatToConfirm: true }),
+        ...(fact?.priceFulfillment && { priceFulfillment: fact.priceFulfillment })
       }
     })
   }

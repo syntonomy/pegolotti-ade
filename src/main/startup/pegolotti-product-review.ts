@@ -1,13 +1,16 @@
 import { isPegolottiAssistantPermissionMode } from '../../shared/bots/pegolotti-assistant-permissions'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import type { PegolottiStoreReviewProgress } from '../../shared/pegolotti-store-review'
-import { requireStructuredHost, runtimeBotChats } from '../bots/bot-chat-session'
+import { runtimeBotChats } from '../bots/bot-chat-session'
 import { watchBotTurnEnds } from '../bots/bot-run-turn-watch'
 import { mainProcessState as state } from './main-process-state'
 import { prepareProductsAssistant } from './pegolotti-assistant-provisioning'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { runPegolottiProductOrderCase } from './pegolotti-product-case-runtime'
 import { pegolottiProductReviewPrompt } from './pegolotti-product-review-prompt'
+import { productReviewMayRetireChat } from './pegolotti-product-review-chat-renewal'
+import { pegolottiAgentAutoWorkLedger } from './pegolotti-agent-auto-work'
+import { readNotifiedPegolottiAgentQuotaHold } from './pegolotti-agent-quota-notice'
 import { repairPegolottiProductConversions } from './pegolotti-product-conversion-repair'
 import { readProductReviewSupplierScope } from '../pegolotti/restaurant-product-review-supplier-scope'
 import {
@@ -51,6 +54,9 @@ function pegolottiProductReview(profileId: string) {
     if (!current() || !runtime?.bots.enabled()) {
       return
     }
+    if (!(await pegolottiAgentAutoWorkLedger(profileId).settings()).products || !current()) {
+      return
+    }
     const service = getPegolottiServiceForProfile(profileId)
     const prepared = await prepareProductsAssistant(profileId)
     const bot = runtime.bots.list().find(({ id }) => id === prepared.id)
@@ -64,28 +70,43 @@ function pegolottiProductReview(profileId: string) {
     ) {
       return
     }
-    const { localSuppliers, catalogueSuppliers: suppliers } = await readProductReviewSupplierScope(
-      service,
-      (id) => hasPegolottiSupplierReadAccess(bot, id)
+    const {
+      localSuppliers,
+      activeSuppliers,
+      catalogueSuppliers: suppliers
+    } = await readProductReviewSupplierScope(service, (id) =>
+      hasPegolottiSupplierReadAccess(bot, id)
     )
     if (!current() || state.runtime !== runtime || bot.paused) {
       return
     }
-    await repairPegolottiProductConversions(profileId, bot.id, suppliers)
+    await repairPegolottiProductConversions(profileId, bot.id, activeSuppliers)
     const review = service.restaurantStore.productReview
+    const { host, quotaHold } = await readNotifiedPegolottiAgentQuotaHold(
+      runtime,
+      `${profileId}:products`,
+      bot
+    )
     const publish = async () => {
       const progress = await review.progress(bot.id, localSuppliers, suppliers)
-      publishPegolottiGeneralReviewProgress(profileId, progress)
+      publishPegolottiGeneralReviewProgress(
+        profileId,
+        progress && quotaHold ? { ...progress, aiUsageLimit: quotaHold } : progress
+      )
       return progress
     }
     const progress = await publish()
-    if (!progress?.activeArticleId && suppliers.length) {
+    if (quotaHold) {
+      scheduleRetry(Math.min(quotaHold.resetsAt ?? Number.POSITIVE_INFINITY, Date.now() + 60_000))
+      return
+    }
+    if (!progress?.activeArticleId && activeSuppliers.length) {
       const caseRun = await runPegolottiProductOrderCase(
         runtime,
         profileId,
         service,
         bot,
-        suppliers,
+        activeSuppliers,
         caseRetryAfter
       )
       caseRetryAfter = caseRun.retryAfter
@@ -106,7 +127,6 @@ function pegolottiProductReview(profileId: string) {
       scheduleNextWork(progress, delivery.notBefore)
       return
     }
-    const host = await requireStructuredHost(runtime)
     const watch = watchBotTurnEnds(host)
     try {
       if (!current() || state.runtime !== runtime) {
@@ -115,21 +135,25 @@ function pegolottiProductReview(profileId: string) {
       let receipt = delivery.receipt
       if (!receipt) {
         if (bot.chatSessionId && host.deps.store.getConversation(bot.chatSessionId)) {
-          const [work, history] = await Promise.all([
-            host.currentWork(bot.chatSessionId),
-            host.history({ sessionId: bot.chatSessionId, direction: 'tail' })
-          ])
-          if (
-            work?.activeTurn() ||
-            history.page.queuedMessages?.some((message) => message.state === 'waiting')
-          ) {
-            scheduleRetry(Date.now() + 10_000)
+          // One short conversation per article keeps the agent's context small and its quota low.
+          const renewed = await runtimeBotChats(runtime).renew(bot.id, (sessionId) =>
+            productReviewMayRetireChat(host, sessionId)
+          )
+          if (!current() || state.runtime !== runtime) {
+            return
+          }
+          if (!renewed) {
+            scheduleRetry(Date.now() + 60_000)
             return
           }
         }
         const { outcome, sessionId, fingerprint } = await runtimeBotChats(runtime).sendToChat(
           bot.id,
-          pegolottiProductReviewPrompt(delivery, suppliers),
+          pegolottiProductReviewPrompt(
+            delivery,
+            suppliers,
+            await service.restaurantStore.replacementRules()
+          ),
           {
             kind: 'agent',
             orchestration: null,
@@ -170,9 +194,7 @@ function pegolottiProductReview(profileId: string) {
           botId: bot.id,
           folderWorkspaceId: bot.folderWorkspaceId,
           isCurrent: () => current() && state.runtime === runtime,
-          hasBusinessResult: async () => {
-            return await review.hasResult(delivery)
-          }
+          hasBusinessResult: () => review.hasResult(delivery)
         },
         receipt
       )
@@ -184,13 +206,19 @@ function pegolottiProductReview(profileId: string) {
         retryAt = 0
         changed = true
       } else {
+        const latest = await readProductReviewSupplierScope(service, (id) =>
+          hasPegolottiSupplierReadAccess(bot, id)
+        )
+        const now = await review.progress(bot.id, latest.localSuppliers, latest.catalogueSuppliers)
+        const superseded =
+          now?.revision !== delivery.revision ||
+          latest.localSuppliers.join() !== localSuppliers.join()
+        // The agent's closing text is prose, not an error to show on the article.
         const reason =
           'unavailable' in completion
             ? `Le résultat du tour ne peut pas être confirmé (${completion.unavailable}).`
-            : completion.error ||
-              completion.message ||
-              'Le tour a terminé sans reçu métier pour cet article.'
-        notBefore = await review.interrupted(delivery, reason)
+            : completion.error || 'Le tour a terminé sans reçu métier pour cet article.'
+        notBefore = await review.interrupted(delivery, superseded ? null : reason)
       }
       const progress = await publish()
       if (notBefore !== undefined) {

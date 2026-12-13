@@ -9,7 +9,11 @@ import {
 } from './connector-program-authoring'
 import { connectorProgramTestSchema } from './connector-program-recipe'
 import { readConnectorLegacyDraft } from './connector-workflow-legacy-draft'
-import { connectorWorkflowStep, newConnectorWorkflow } from './connector-workflow-plan'
+import {
+  connectorWorkflowStep,
+  newConnectorWorkflow,
+  readConnectorWorkflowSummary
+} from './connector-workflow-plan'
 import {
   connectorRecoveryDecision,
   reserveConnectorRecovery
@@ -63,6 +67,56 @@ it('resumes an ordinary failed repair through its own ordered workflow', async (
     expect(outcome).toBe('resumed')
     expect(db.getTask(task.id)?.status).toBe('dispatched')
     expect(store.readWorkflow(task.id, origin)?.draft?.manifest).toBe(blob)
+  } finally {
+    await fixture.dispose()
+  }
+})
+
+it('reminds the coordinator once, then hands an unanswered worker question to the owner', async () => {
+  const fixture = await recoveryFixture()
+  try {
+    const { db, task, coordinator, started, store, ports } = fixture
+    db.createQuestion({
+      runId: coordinator.runId,
+      dispatchId: started.dispatch.id,
+      askerHandle: 'worker',
+      question: 'Quel compte client utiliser pour HFS ?'
+    })
+    const at = (minutes: number) =>
+      recoverConnectorWorkflowTask({
+        ...ports,
+        coordinator,
+        taskId: task.id,
+        origin,
+        now: () => fixtureNow + minutes * 60_000,
+        observe: async (dispatch) => ({
+          state: 'waiting-user',
+          waitReason: 'coordinator',
+          key: 'question-pending',
+          owner: { ...owner, dispatchId: dispatch.id }
+        })
+      })
+    const reminders = () =>
+      db
+        .getAllMessages(`run:${coordinator.runId}`)
+        .filter((message) => message.type === 'escalation')
+    await at(0)
+    expect(store.readWorkflow(task.id, origin)?.recovery?.code).toBe('coordinator-answer-pending')
+    expect(reminders()).toHaveLength(0)
+    await at(11)
+    await at(12)
+    expect(reminders()).toHaveLength(1)
+    expect(reminders()[0].body).toContain('Quel compte client utiliser pour HFS ?')
+    await at(27)
+    const record = store.readWorkflow(task.id, origin)!
+    expect(record.recovery).toMatchObject({
+      state: 'waiting-user',
+      code: 'agent-question-unanswered'
+    })
+    expect(readConnectorWorkflowSummary(record).pendingQuestion?.text).toBe(
+      'Quel compte client utiliser pour HFS ?'
+    )
+    expect(reminders()).toHaveLength(1)
   } finally {
     await fixture.dispose()
   }
@@ -169,6 +223,10 @@ it('stops automatic recovery for uncertain restoration or authority and enforces
   record.steps[2]!.diagnosticCode = 'authoring-validation-failed'
   expect(connectorRecoveryDecision(record, { state: 'settled', key: 'authoring' }, 100)).toBe(
     'resume'
+  )
+  record.steps[2]!.diagnosticCode = 'live-read-budget-exceeded'
+  expect(connectorRecoveryDecision(record, { state: 'settled', key: 'engine-limit' }, 100)).toBe(
+    'blocked'
   )
   const interrupted = newConnectorWorkflow('task_222222222222', origin, owner)
   interrupted.roles.push({

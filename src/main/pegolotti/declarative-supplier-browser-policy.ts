@@ -17,7 +17,8 @@ import type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 export function createDeclarativeSupplierPortalPolicy(
   id: PegolottiLiveSupplierId,
   manifest: PegolottiDeclarativeSupplierManifest,
-  observedCataloguePaths: ReadonlySet<string>
+  observedCataloguePaths: ReadonlySet<string>,
+  discoveredCategoryPaths: ReadonlySet<string> = new Set()
 ): SupplierPortalPolicy {
   const { origin, name, loginPath, routes } = manifest
   if (manifest.mode === 'catalogue-read-only') {
@@ -99,7 +100,7 @@ export function createDeclarativeSupplierPortalPolicy(
         if (url.pathname === catalogue.indexPath) {
           return !url.search && isConnectorReadPath(url.pathname) ? url : null
         }
-        if (categoryPaths.has(url.pathname)) {
+        if (categoryPaths.has(url.pathname) || discoveredCategoryPaths.has(url.pathname)) {
           return !url.search || /^\?page=[1-9]\d{0,3}$/.test(url.search) ? url : null
         }
       }

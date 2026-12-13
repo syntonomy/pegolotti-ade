@@ -12,6 +12,7 @@ import {
   PEGOLOTTI_LOG_OPERATIONS,
   PEGOLOTTI_LOG_PAGE_SIZE,
   PEGOLOTTI_LOG_PERIOD_DAYS,
+  PEGOLOTTI_LOG_RESOLUTIONS,
   type PegolottiLog,
   type PegolottiLogFilters,
   type PegolottiMaintenanceSettings
@@ -47,14 +48,20 @@ export function PegolottiLogs({
 }: {
   api: LogsApi
   incidentWork?: PegolottiIncidentFocus
-  initialFilters?: Pick<PegolottiLogFilters, 'supplierId' | 'operation' | 'category' | 'periodDays'>
+  initialFilters?: Pick<
+    PegolottiLogFilters,
+    'supplierId' | 'operation' | 'category' | 'periodDays' | 'resolution'
+  >
 }): React.JSX.Element {
   const t = useTranslate()
   const suppliers = usePegolottiSupplierDirectory(api)
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
-  const [filters, setFilters] = useState<PegolottiLogFilters>(initialFilters ?? {})
+  const [filters, setFilters] = useState<PegolottiLogFilters>({
+    resolution: 'open',
+    ...initialFilters
+  })
   const [reload, setReload] = useState(0)
   const [loadedSettings, setLoadedSettings] = useState<{
     profileId: string
@@ -189,7 +196,23 @@ export function PegolottiLogs({
         {expertMode && (page || error) && (
           <PegolottiMaintenanceMetrics metrics={page?.maintenanceMetrics} />
         )}
-        <div className="grid gap-3 rounded-xl border border-border bg-card p-4 @md/pego:grid-cols-2 @xl/pego:grid-cols-4">
+        <div className="grid gap-3 rounded-xl border border-border bg-card p-4 @md/pego:grid-cols-2 @xl/pego:grid-cols-5">
+          <RecordSelect
+            label={t('pegolotti.logs.resolutionFilter', 'Follow-up')}
+            value={filters.resolution ?? 'all'}
+            options={[
+              ['open', t('pegolotti.logs.openEpisodes', 'In progress')],
+              ['resolved', t('pegolotti.logs.resolvedEpisodes', 'Resolved')],
+              ['all', t('pegolotti.logs.allEpisodes', 'All events')]
+            ]}
+            onChange={(value) =>
+              setFilters({
+                ...filters,
+                resolution: PEGOLOTTI_LOG_RESOLUTIONS.find((resolution) => resolution === value),
+                offset: 0
+              })
+            }
+          />
           <RecordSelect
             label={t('pegolotti.desktop.6953e215d519', 'Supplier')}
             value={filters.supplierId ?? 'all'}

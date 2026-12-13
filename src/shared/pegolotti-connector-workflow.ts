@@ -4,6 +4,7 @@ import { pegolottiConnectorRecipeProofSchema } from './pegolotti-connector-recip
 import { pegolottiConnectorCartDiagnosticSchema } from './pegolotti-connector-cart-diagnostic'
 import { loginPath } from './pegolotti-connector-routes'
 import { connectorCartRecoverySchema } from './pegolotti-connector-cart-recovery'
+import { PEGOLOTTI_APP_CORRECTION_CODE } from './pegolotti-agent-app-integrity'
 
 export const connectorWorkflowPhases = [
   'decouvrir',
@@ -76,8 +77,26 @@ export const connectorWorkflowRecoverySchema = z.strictObject({
     .optional(),
   nextAt: z.number().finite().nonnegative(),
   state: z.enum(['scheduled', 'running', 'waiting-user', 'blocked']),
-  code: code.optional()
+  code: code.optional(),
+  waitingSince: z.number().finite().nonnegative().optional(),
+  remindedAt: z.number().finite().nonnegative().optional(),
+  /** A streak of supplier-side outages retried apart from the attempt budget. */
+  transient: z
+    .strictObject({
+      since: z.number().finite().nonnegative(),
+      attempts: z.number().int().min(0).max(1000)
+    })
+    .optional(),
+  question: z
+    .strictObject({
+      id: z.string().min(1).max(128),
+      text: z.string().max(280),
+      askedAt: z.number().finite().nonnegative()
+    })
+    .optional()
 })
+/** A spent recovery budget starts over after this pause, so a lasting failure is retried daily. */
+export const CONNECTOR_RECOVERY_BUDGET_REFRESH_MS = 24 * 60 * 60_000
 export const connectorWorkflowRecordSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
@@ -93,6 +112,7 @@ export const connectorWorkflowRecordSchema = z
     observedPaths: z.array(loginPath).max(128).optional(),
     cartProbeStarted: z.boolean().optional(),
     cartRecovery: connectorCartRecoverySchema.optional(),
+    cartOwnerCheckedAt: z.number().finite().nonnegative().optional(),
     draft: z
       .strictObject({
         manifest: z.string().max(512 * 1024),
@@ -115,6 +135,13 @@ export const connectorWorkflowRecordSchema = z
         owner: connectorWorkflowOwnerSchema,
         accountFingerprint: digest,
         cartRestored: z.boolean().optional(),
+        /** When the real cart was written and restored; a reused proof keeps this time. */
+        cartVerifiedAt: z.number().finite().nonnegative().optional(),
+        /** The app build whose bundled connector wrote to the cart, when the connector is built in. */
+        build: z
+          .string()
+          .regex(/^[a-f0-9]{12,64}$/)
+          .optional(),
         verifiedAt: z.number().finite().nonnegative()
       })
       .optional(),
@@ -177,7 +204,28 @@ export type ConnectorWorkflowSummary = Pick<
   hasDraft: boolean
   nativeCartRecoveryPending?: true
   nativeCartRecoveryNeedsUser?: true
-  recovery?: Omit<NonNullable<ConnectorWorkflowRecord['recovery']>, 'signature' | 'signatures'>
+  recovery?: Omit<
+    NonNullable<ConnectorWorkflowRecord['recovery']>,
+    'signature' | 'signatures' | 'waitingSince' | 'remindedAt' | 'question' | 'transient'
+  >
+  pendingQuestion?: { text: string; askedAt: number }
+}
+
+export function connectorRecoverySummary(
+  recovery: NonNullable<ConnectorWorkflowRecord['recovery']>
+): Pick<ConnectorWorkflowSummary, 'recovery' | 'pendingQuestion'> {
+  const { attempts, limit, nextAt, state, code, question } = recovery
+  return {
+    recovery: {
+      attempts,
+      nextAt,
+      state,
+      ...(limit !== undefined && { limit }),
+      ...(code && { code })
+    },
+    ...(state === 'waiting-user' &&
+      question?.text && { pendingQuestion: { text: question.text, askedAt: question.askedAt } })
+  }
 }
 
 export function connectorWorkflowWaitsForCoordinator(
@@ -190,8 +238,34 @@ export function connectorWorkflowWaitsForCoordinator(
   )
 }
 
+/** A worker reached an engine limit: only an updated app, then the owner's Retry, moves it on. */
+export function connectorWorkflowNeedsAppCorrection(
+  workflow: Pick<ConnectorWorkflowSummary, 'recovery'> | undefined
+): boolean {
+  return (
+    workflow?.recovery?.state === 'blocked' &&
+    workflow.recovery.code === PEGOLOTTI_APP_CORRECTION_CODE
+  )
+}
+
+export function connectorWorkflowHasCartRestorationLock(
+  workflow: Pick<ConnectorWorkflowSummary, 'steps' | 'roles'> | undefined
+): boolean {
+  return Boolean(
+    workflow &&
+    [...workflow.steps, ...workflow.roles.flatMap((role) => role.steps)].some(
+      (step) => step.diagnosticCode === 'cart-restoration-unverified'
+    )
+  )
+}
+
+type CartRecoveryView = Pick<
+  ConnectorWorkflowSummary,
+  'steps' | 'roles' | 'recovery' | 'nativeCartRecoveryPending' | 'nativeCartRecoveryNeedsUser'
+>
+
 export function connectorWorkflowHasNativeCartRecovery(
-  workflow: ConnectorWorkflowSummary | undefined
+  workflow: CartRecoveryView | undefined
 ): boolean {
   return Boolean(
     workflow?.nativeCartRecoveryPending &&
@@ -204,5 +278,15 @@ export function connectorWorkflowHasNativeCartRecovery(
       (step) =>
         step.state === 'waiting-user' && step.diagnosticCode !== 'cart-restoration-unverified'
     )
+  )
+}
+
+/** The owner settles the cart lock only once native recovery can no longer restore the cart itself. */
+export function connectorWorkflowAwaitsOwnerCartCheck(
+  workflow: CartRecoveryView | undefined
+): boolean {
+  return (
+    connectorWorkflowHasCartRestorationLock(workflow) &&
+    !connectorWorkflowHasNativeCartRecovery(workflow)
   )
 }

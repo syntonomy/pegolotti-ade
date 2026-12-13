@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { openPegolottiConversation } from '@/lib/agent-session/open/open-pegolotti-conversation'
@@ -64,7 +65,7 @@ export function PegolottiConnectorRequests({
   useEffect(() => {
     void refresh()
     const changed = () => void refresh()
-    const stop = window.api.runtime?.onOrchestrationSessionWorkersChanged?.(changed)
+    const stop = window.api?.runtime?.onOrchestrationSessionWorkersChanged?.(changed)
     const stopLogs = api.onLogsChange?.(changed)
     const visible = () => {
       if (document.visibilityState === 'visible') {
@@ -148,6 +149,12 @@ export function PegolottiConnectorRequests({
             <RefreshCw aria-hidden="true" /> {t('pegolotti.setup.retry', 'Try again')}
           </Button>
         </div>
+      )}
+      {!failed && profileId && result?.profileId !== profileId && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <LoadingSpinner className="size-4" />{' '}
+          {t('pegolotti.connectorRequests.loading', 'Loading connection requests…')}
+        </p>
       )}
       <PegolottiSuppliers
         {...supplierList}

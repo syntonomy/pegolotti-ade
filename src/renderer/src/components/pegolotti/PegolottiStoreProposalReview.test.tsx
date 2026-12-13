@@ -60,16 +60,16 @@ it('uses the exact offered reference and leaves unverified evidence visible', as
       onExamine={onExamine}
     />
   )
-  const exactRow = (await screen.findByText('Concordance du GTIN')).closest('li')!
-  fireEvent.click(within(exactRow).getByRole('button', { name: 'Examiner l’offre exacte' }))
+  const [exactRow, unknownRow] = await screen.findAllByRole('listitem')
+  fireEvent.click(within(exactRow).getByRole('button', { name: 'Lier cette référence…' }))
   expect(onExamine).toHaveBeenCalledWith(
     exact,
     { profileId: 'restaurant', uid: 'review-01', revision: 3 },
     'autre_conditionnement',
     2.5
   )
-  const unknownRow = screen.getByText('Ancienne piste encore à vérifier').closest('li')!
-  expect(
-    within(unknownRow).getByRole('button', { name: 'Examiner l’offre exacte' })
-  ).toHaveProperty('disabled', true)
+  expect(within(unknownRow).getByRole('button', { name: 'Lier cette référence…' })).toHaveProperty(
+    'disabled',
+    true
+  )
 })

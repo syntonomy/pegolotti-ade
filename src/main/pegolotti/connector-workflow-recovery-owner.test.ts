@@ -41,7 +41,7 @@ it('reserves recovery under the observed new fence without mistaking discarded o
     }
     Object.assign(connectorWorkflowStep(record, 'recette-portail'), {
       state: 'needs-fix',
-      diagnosticCode: 'live-read-budget-exceeded',
+      diagnosticCode: 'incompatible-response',
       blockedBy: []
     })
     record.portal = {

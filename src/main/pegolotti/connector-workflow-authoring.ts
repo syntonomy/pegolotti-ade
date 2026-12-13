@@ -16,21 +16,38 @@ import {
   connectorWorkflowRole,
   connectorWorkflowStep,
   newConnectorWorkflow,
-  rebindConnectorWorkflowOwner,
   refreshConnectorWorkflowPlan,
   updateConnectorWorkflowDraft
 } from './connector-workflow-plan'
 import { invalidateConnectorWorkflowFixtures } from './connector-workflow-invalidation'
+import { inheritConnectorWorkflow } from './connector-workflow-inheritance'
+import { rebindConnectorWorkflowOwner } from './connector-workflow-owner-rebind'
+import type { PegolottiLogReporter } from './pegolotti-logs'
 
 export type ConnectorWorkflowStore = {
   readWorkflow(
     taskId: string,
     origin: string
   ): ConnectorWorkflowRecord | null | Promise<ConnectorWorkflowRecord | null>
+  readLatestWorkflow?(
+    origin: string,
+    excludedTaskId: string
+  ): ConnectorWorkflowRecord | null | Promise<ConnectorWorkflowRecord | null>
+  readOriginWorkflows?(
+    origin: string
+  ): ConnectorWorkflowRecord[] | Promise<ConnectorWorkflowRecord[]>
+  hasOpenCartRecovery?(origin: string): boolean | Promise<boolean>
+  readOpenCartRecoveryWorkflows?(): ConnectorWorkflowRecord[] | Promise<ConnectorWorkflowRecord[]>
   saveWorkflow(
     record: ConnectorWorkflowRecord,
     expectedRevision: number
   ): ConnectorWorkflowRecord | null | Promise<ConnectorWorkflowRecord | null>
+}
+/** The authoring dossier a validation writes to; `report` journals real cart probe writes. */
+export type ConnectorWorkflowBinding = {
+  store: ConnectorWorkflowStore
+  owner: ConnectorWorkflowOwner
+  report?: PegolottiLogReporter
 }
 export type ConnectorWorkflowContext = {
   store: ConnectorWorkflowStore
@@ -52,9 +69,14 @@ export async function mutateConnectorWorkflow(
   }
   for (let attempt = 0; attempt < 3; attempt++) {
     assertCurrent()
-    const record =
-      (await context.store.readWorkflow(context.taskId, context.origin)) ??
-      newConnectorWorkflow(context.taskId, context.origin, context.owner)
+    let record = await context.store.readWorkflow(context.taskId, context.origin)
+    if (!record) {
+      const previous = await context.store.readLatestWorkflow?.(context.origin, context.taskId)
+      assertCurrent()
+      record = previous
+        ? inheritConnectorWorkflow(previous, context.taskId, context.owner)
+        : newConnectorWorkflow(context.taskId, context.origin, context.owner)
+    }
     assertCurrent()
     rebindConnectorWorkflowOwner(record, context.owner)
     if (context.requireCartQualification) {

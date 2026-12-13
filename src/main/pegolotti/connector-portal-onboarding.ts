@@ -2,7 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import {
   includeConnectorLoginPublicSites,
-  observeConnectorPortalPage
+  observeConnectorPortalPage,
+  type PegolottiConnectorPortalEvidence
 } from './connector-portal-observation'
 import { isConnectorReadPath } from './connector-portal-route-policy'
 import { createConnectorPortalDiscovery } from './connector-portal-discovery'
@@ -51,6 +52,49 @@ function notifyConnected(entry: ConnectorPortalEntry): void {
     })
 }
 
+const odooAccountPath = '/my/home'
+
+async function readsOdooAccountPage(entry: ConnectorPortalEntry): Promise<boolean> {
+  const added = !entry.paths.has(odooAccountPath)
+  entry.paths.add(odooAccountPath)
+  try {
+    const page = await observePath(entry, odooAccountPath)
+    return (
+      !page.challenge &&
+      'odooAccount' in page &&
+      page.odooAccount &&
+      page.evidence.path === odooAccountPath
+    )
+  } catch {
+    return false
+  } finally {
+    if (added) {
+      entry.paths.delete(odooAccountPath)
+    }
+  }
+}
+
+// A sign-out link alone can be hidden markup on a public page; require a login seen here or an account page.
+async function readConnectionProof(
+  entry: ConnectorPortalEntry,
+  evidence: PegolottiConnectorPortalEvidence,
+  odooAccount: boolean,
+  signOut: boolean,
+  protectedHome: Awaited<ConnectorPortalEntry['homeChallenge']>
+) {
+  if (entry.sawChallenge && signOut) {
+    return 'sign-out-after-login'
+  }
+  if (entry.sawChallenge && protectedHome?.challenge) {
+    return 'protected-home-readable'
+  }
+  // A catch-all route also answers /my/home; only an Odoo signed-in session marker proves the account.
+  if (evidence.prestashop?.accountMarker || odooAccount || (await readsOdooAccountPage(entry))) {
+    return 'account-page'
+  }
+  return undefined
+}
+
 async function checkConnection(
   entry: ConnectorPortalEntry,
   page: string | null,
@@ -75,14 +119,20 @@ async function checkConnection(
       return
     }
     const observed = await observePath(entry, entry.home)
-    if (
-      !valid() ||
-      observed.challenge ||
-      !observed.evidence ||
-      !(observed.signOut || signOut || protectedHome?.challenge)
-    ) {
+    if (!valid() || observed.challenge || !observed.evidence) {
       return
     }
+    const proof = await readConnectionProof(
+      entry,
+      observed.evidence,
+      observed.odooAccount,
+      signOut,
+      protectedHome
+    )
+    if (!proof || !valid()) {
+      return
+    }
+    console.info('[pegolotti] Connexion du portail fournisseur confirmée', { proof })
     await entry.session.confirmLoginDestination(() => {
       if (!valid()) {
         throw new Error('La demande de connexion a changé.')
@@ -92,6 +142,10 @@ async function checkConnection(
       return
     }
     entry.state = 'connected'
+    const signIn = entry.session.takeCapturedSignIn()
+    if (signIn) {
+      void entry.input.rememberSignIn?.(signIn).catch(() => undefined)
+    }
     entry.discovery = createConnectorPortalDiscovery(
       entry,
       entry.input.origin,
@@ -113,6 +167,31 @@ async function checkConnection(
   return entry.checking
 }
 
+const HIDDEN_SIGN_IN_SPACING_MS = 15 * 60_000
+const hiddenSignIns = new Map<string, number>()
+
+// One hidden try with the saved sign-in, spaced like live reconnection so a portal never locks the account.
+async function signInWithSavedCredential(entry: ConnectorPortalEntry): Promise<boolean> {
+  const key = portalKey(entry.input.profileId, entry.input.origin)
+  const last = hiddenSignIns.get(key)
+  if (
+    !entry.input.storedCredential ||
+    (last !== undefined && Date.now() - last < HIDDEN_SIGN_IN_SPACING_MS)
+  ) {
+    return false
+  }
+  const outcome = await entry.session.signInAutomatically()
+  if (outcome !== 'no_credentials' && outcome !== 'unsupported' && outcome !== 'busy') {
+    hiddenSignIns.set(key, Date.now())
+  }
+  if (!current(entry) || (outcome !== 'signed_in' && outcome !== 'submitted')) {
+    return false
+  }
+  entry.sawChallenge = true
+  await checkConnection(entry, null, outcome === 'signed_in')
+  return hasVerifiedSession(entry)
+}
+
 export async function openConnectorPortal(input: ConnectorPortalRequest): Promise<void> {
   const entry = prepareConnectorPortal(input)
   if (!entry) {
@@ -129,6 +208,10 @@ export async function openConnectorPortal(input: ConnectorPortalRequest): Promis
   const opened = entry
   opened.state = 'opening'
   try {
+    if ((await signInWithSavedCredential(opened)) || !current(opened)) {
+      return
+    }
+    opened.state = 'opening'
     const observer = createConnectorPortalLoginObserver(opened, checkConnection)
     await opened.session.openLogin(() => {}, observer.native, observer.external)
   } catch {

@@ -16,6 +16,7 @@ La version publique actuelle est disponible pour Mac Apple Silicon. Les paquets 
 
 Le [guide de distribution](docs/DISTRIBUTION.md) décrit les commandes, les signatures, les sorties et les validations de chaque canal.
 Le [guide métier](docs/PEGOLOTTI-ADE.md) décrit les missions, les fournisseurs et les modules Pegolotti.
+Le [parcours Pegolotti](docs/PEGOLOTTI-PARCOURS.md) décrit, de l’ajout d’un fournisseur à Mon magasin, qui agit, avec quelle preuve et quel geste reste au propriétaire.
 
 ## Développer
 

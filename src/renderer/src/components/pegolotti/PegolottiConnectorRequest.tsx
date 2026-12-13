@@ -265,9 +265,10 @@ export function PegolottiConnectorRequest({
               ? t('pegolotti.connectors.99c626c754b4', 'Connector · {{value0}}', {
                   value0: initial.name
                 })
-              : prefill
-                ? t('pegolotti.connectors.49ed2ed42a2a', 'Reinstall connector')
-                : t('pegolotti.connectors.556f498f072c', 'Request a supplier')}
+              : (triggerLabel ??
+                (prefill
+                  ? t('pegolotti.connectors.49ed2ed42a2a', 'Reinstall connector')
+                  : t('pegolotti.connectors.556f498f072c', 'Request a supplier')))}
           </DialogTitle>
           <DialogDescription>
             {t(

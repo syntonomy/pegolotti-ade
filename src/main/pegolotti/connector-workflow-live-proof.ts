@@ -9,6 +9,12 @@ import type {
   ConnectorWorkflowRecord
 } from '../../shared/pegolotti-connector-workflow'
 import { connectorWorkflowDigest } from './connector-workflow-plan'
+import {
+  connectorPortalCartProofFresh,
+  connectorWorkflowPortalProofReusable
+} from './connector-workflow-portal-proof'
+import type { ConnectorManifestIssue } from './connector-candidate-manifest'
+import { translateMain } from '../i18n/main-i18n'
 import { SupplierLoginRequired } from './supplier-adapter'
 import { verifySupplierConnectorAccount } from './connector-activation-account'
 import { verifySupplierConnectorLiveRead } from './supplier-connectors'
@@ -51,7 +57,8 @@ export async function freshConnectorWorkflowLiveProof(input: {
     fixture.manifestDigest !== connectorWorkflowDigest(manifest) ||
     portal.manifestDigest !== fixture.manifestDigest ||
     portal.accountFingerprint !== connectorWorkflowDigest(live.accountKey) ||
-    (manifest.routes.cart && (!portal.cartRestored || !live.cartRead)) ||
+    (manifest.routes.cart &&
+      (!portal.cartRestored || !live.cartRead || !connectorPortalCartProofFresh(portal, now()))) ||
     !['decouvrir', 'construire', 'recette-fictive', 'recette-portail'].every((phase) =>
       workflow.steps.some((step) => step.phase === phase && step.state === 'verified')
     ) ||
@@ -105,4 +112,25 @@ export async function readConnectorWorkflowLiveProof(
           onVerifiedCatalogue
         )
       }
+}
+
+/** A kept cart proof only needs a redelivery for this session; without one the cart test runs again. */
+export function connectorLiveCartTestIssue(
+  workflow: ConnectorWorkflowRecord | null,
+  now = Date.now()
+): ConnectorManifestIssue {
+  return {
+    path: ['cart'],
+    code: 'live-cart-test-required',
+    message:
+      workflow && connectorWorkflowPortalProofReusable(workflow, now)
+        ? translateMain(
+            'pegolotti.connectorReview.liveCartProofRefresh',
+            'Deliver the connection again without a new cart write: the restored cart test on this account is reused for this session.'
+          )
+        : translateMain(
+            'pegolotti.connectorReview.liveCartTestRequired',
+            'The new connection requires a restored live cart test on this account from the last 7 days.'
+          )
+  }
 }

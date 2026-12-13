@@ -24,12 +24,12 @@ type CapabilityReadProof = Pick<
 >
 
 export async function withConnectorLiveReadDeadline<T>(
-  deadline: number,
+  deadline: number | (() => number),
   read: () => Promise<T>,
   onTimeout: (error: SupplierPortalContractError) => SupplierPortalContractError = (error) => error
 ): Promise<T> {
-  const remaining = deadline - Date.now()
-  if (remaining <= 0) {
+  const current = typeof deadline === 'number' ? () => deadline : deadline
+  if (current() - Date.now() <= 0) {
     throw onTimeout(new ConnectorLiveReadBudgetExceeded())
   }
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -37,10 +37,15 @@ export async function withConnectorLiveReadDeadline<T>(
     return await Promise.race([
       read(),
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => reject(onTimeout(new ConnectorLiveReadBudgetExceeded())),
-          remaining
-        )
+        const arm = () => {
+          const remaining = current() - Date.now()
+          if (remaining <= 0) {
+            reject(onTimeout(new ConnectorLiveReadBudgetExceeded()))
+            return
+          }
+          timer = setTimeout(arm, remaining)
+        }
+        arm()
       })
     ])
   } finally {

@@ -151,9 +151,15 @@ it('keeps the same document run across portal delay, timeout and reauthenticatio
     ])
     expect(store.scheduled()).toEqual([{ id, nextRunAt: deadline }])
     expect(() => store.bindAccount(id, account, true)).not.toThrow()
+    // The completed order read closes the earlier incident, so it no longer asks for a repair.
     expect(
       logs.automaticIncidents('2026-11-20T00:00:00.000Z').filter(repairableConnectorIncident)
-    ).toHaveLength(1)
+    ).toEqual([])
+    expect(logs.list({ operation: 'orders', resolution: 'resolved' }).items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'incompatible-response', runId: work })
+      ])
+    )
     expect(logs.list({ operation: 'orders', category: 'warning' }).items).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

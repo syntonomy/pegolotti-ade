@@ -1,0 +1,62 @@
+import { expect, it } from 'vitest'
+import { connectorWorkflowStep, newConnectorWorkflow } from './connector-workflow-plan'
+import {
+  connectorRecoveryDecision,
+  reserveConnectorRecovery,
+  scheduleConnectorTransientRecovery
+} from './connector-workflow-recovery-policy'
+
+const origin = 'https://grossiste.example.com'
+const owner = { dispatchId: 'ctx_111111111111', sessionId: 'worker', fence: 3 }
+const settled = (key: string) => ({ state: 'settled' as const, key })
+const hour = 60 * 60_000
+
+function failedWorkflow(code: string) {
+  const record = newConnectorWorkflow('task_111111111111', origin, owner)
+  Object.assign(connectorWorkflowStep(record, 'recette-portail'), {
+    state: 'needs-fix',
+    diagnosticCode: code
+  })
+  return record
+}
+
+it('retries a supplier outage for hours without spending the recovery budget', () => {
+  const record = failedWorkflow('temporary-unavailable')
+  record.recovery = { attempts: 8, limit: 8, signature: 'spent', nextAt: 0, state: 'running' }
+  const now = 1_800_000_000_000
+
+  expect(connectorRecoveryDecision(record, settled('outage'), now)).toBe('retry-later')
+  scheduleConnectorTransientRecovery(record, settled('outage'), now)
+  expect(record.recovery).toMatchObject({ attempts: 8, state: 'scheduled', nextAt: now + 300_000 })
+  expect(connectorRecoveryDecision(record, settled('outage'), now + 60_000)).toBe('wait')
+  expect(connectorRecoveryDecision(record, settled('outage'), now + 300_000)).toBe('resume')
+
+  reserveConnectorRecovery(record, settled('outage'), now + 300_000)
+  expect(record.recovery).toMatchObject({
+    attempts: 8,
+    state: 'running',
+    nextAt: now + 900_000,
+    transient: { since: now, attempts: 1 }
+  })
+  expect(connectorRecoveryDecision(record, settled('still-down'), now + 12 * hour)).toBe('blocked')
+})
+
+it('starts a fresh recovery budget a day after the budget pause', () => {
+  const record = failedWorkflow('catalogue-timeout')
+  const blockedAt = 1_800_000_000_000
+  record.recovery = {
+    attempts: 8,
+    limit: 8,
+    signature: 'spent',
+    nextAt: blockedAt,
+    state: 'blocked',
+    code: 'recovery-engine-check-required'
+  }
+
+  expect(connectorRecoveryDecision(record, settled('paused'), blockedAt + 23 * hour)).toBe(
+    'blocked'
+  )
+  expect(connectorRecoveryDecision(record, settled('paused'), blockedAt + 24 * hour)).toBe('resume')
+  reserveConnectorRecovery(record, settled('paused'), blockedAt + 24 * hour)
+  expect(record.recovery).toMatchObject({ attempts: 1, state: 'running' })
+})

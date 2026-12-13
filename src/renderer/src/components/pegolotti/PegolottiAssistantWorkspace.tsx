@@ -31,6 +31,7 @@ import { startBotConversation } from '../bots/bot-session-open'
 import { PegolottiAssistantActivity } from './PegolottiAssistantActivity'
 import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
 import { PegolottiAiReport } from './PegolottiAiReport'
+import { PegolottiPanelLoading } from './PegolottiPanelLoading'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
 import { PegolottiTeamDecisions } from './PegolottiTeamDecisions'
 import { PegolottiPage, PegolottiPageHeader } from './PegolottiPageHeader'
@@ -231,7 +232,7 @@ function AssistantHeader({
             </TabsList>
           )}
           <TabsContent value="current" className="flex min-h-0 flex-col">
-            <Suspense fallback={null}>
+            <Suspense fallback={<PegolottiPanelLoading />}>
               <BotChatsPanel
                 assistant={bot}
                 guided={!expertMode}
@@ -260,7 +261,7 @@ function AssistantHeader({
                   </TabsTrigger>
                 </TabsList>
                 <TabsContent value="history" className="flex min-h-0 flex-col">
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<PegolottiPanelLoading />}>
                     <PegolottiMissionHistory
                       key={profileId}
                       profileId={profileId}
@@ -270,7 +271,7 @@ function AssistantHeader({
                   </Suspense>
                 </TabsContent>
                 <TabsContent value="focused" className="flex min-h-0 flex-col">
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<PegolottiPanelLoading />}>
                     <ChatWorkersActivity
                       scope={{
                         profileId,

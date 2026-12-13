@@ -36,8 +36,6 @@ export function confirmedStorePackQuantity(
     !product.qualityIssues?.some(({ code }) => code === 'pack-quantity-conflict') &&
     !link.packagingChanged &&
     isSameStoreOfferPackaging(product, link.offerWhenLinked) &&
-    (product.minQuantity ?? 1) === 1 &&
-    (product.quantityStep ?? 1) === 1 &&
     quantityPerPack !== null &&
     Number.isFinite(quantityPerPack) &&
     quantityPerPack > 0

@@ -18,7 +18,7 @@ import {
 } from './connector-portal-script-evidence'
 import { createEasyCmdCatalogueReader, easyCmdCataloguePaths } from './easycmd-catalogue-reader'
 import { observeConnectorOrderHistory } from './easycmd-order-evidence'
-import { easyCmdOrderPaths } from './easycmd-order-reader'
+import { easyCmdOrderPaths } from './easycmd-order-list-pages'
 import { SupplierPortalContextError, SupplierPortalContractError } from './supplier-failure-log'
 import { createConnectorPrestaShopDocumentDiscovery } from './connector-prestashop-document-discovery'
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'

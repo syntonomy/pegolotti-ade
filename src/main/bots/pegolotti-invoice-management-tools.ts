@@ -13,6 +13,7 @@ import {
 } from './pegolotti-invoice-confirmation-tools'
 import type { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
 import { readSupplierPdfText } from './pegolotti-supplier-readings'
+import { PegolottiToolRefusal, pegolottiToolUnsupported } from './pegolotti-tool-failure'
 
 export type PegolottiInvoiceManagementReadings = PegolottiInvoiceConfirmationReadings & {
   invoiceVersions?: PegolottiService['invoiceVersions']
@@ -49,7 +50,7 @@ export function registerPegolottiInvoiceManagementTools(
     ({ fournisseur, facture, avant }) =>
       read(fournisseur, ({ invoiceVersions }) => {
         if (!invoiceVersions) {
-          throw new Error('Les versions de facture sont indisponibles.')
+          throw pegolottiToolUnsupported('les versions de facture')
         }
         return invoiceVersions.list(fournisseur, facture, avant)
       })
@@ -68,7 +69,7 @@ export function registerPegolottiInvoiceManagementTools(
     ({ fournisseur, facture, version }) =>
       read(fournisseur, async ({ invoiceVersions }) => {
         if (!invoiceVersions) {
-          throw new Error('Les versions de facture sont indisponibles.')
+          throw pegolottiToolUnsupported('les versions de facture')
         }
         const pdf = await invoiceVersions.readPdf(fournisseur, facture, version)
         return { facture, version, ...(await readSupplierPdfText(pdf)) }
@@ -125,8 +126,17 @@ export function registerPegolottiInvoiceManagementTools(
       },
       ({ fournisseur }) =>
         read(fournisseur, async ({ invoiceWorkflow }, isCurrent) => {
-          if (!isCurrent() || !allowWrites() || !invoiceWorkflow?.resumeAnalysis) {
-            throw new Error('La reprise est indisponible.')
+          if (!isCurrent()) {
+            throw new PegolottiToolRefusal('access_changed', 'Le profil ou les droits ont changé.')
+          }
+          if (!allowWrites()) {
+            throw new PegolottiToolRefusal(
+              'access_missing',
+              'Les écritures ne sont pas autorisées pour cet agent.'
+            )
+          }
+          if (!invoiceWorkflow?.resumeAnalysis) {
+            throw pegolottiToolUnsupported('la reprise de l’analyse')
           }
           return { reprise: await invoiceWorkflow.resumeAnalysis(fournisseur) }
         })

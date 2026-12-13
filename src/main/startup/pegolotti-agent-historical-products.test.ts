@@ -44,7 +44,7 @@ vi.mock(import('../bots/pegolotti-supplier-tool'), async (original) => ({
   servePegolottiSupplierTool: fixture.serve
 }))
 
-it('keeps startup product assignments and historical reads in the same scope while refusing archived catalogue access and a paused agent', async () => {
+it('keeps startup product assignments and historical reads in the same scope while searching an archived supplier imported catalogue and refusing a paused agent', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pegolotti-startup-history-'))
   try {
     const storage = new SupplierStorage(root, [
@@ -164,7 +164,7 @@ it('keeps startup product assignments and historical reads in the same scope whi
     try {
       await client.connect(clientLink)
       const review = storage.restaurantStore.productReview
-      const delivery = review.delivery(bot.id, ['metro'], ['bullays'])!
+      const delivery = review.delivery(bot.id, ['metro'], ['bullays', 'metro'])!
       const revue = {
         articleId: delivery.article.id,
         revision: delivery.revision,
@@ -177,7 +177,7 @@ it('keeps startup product assignments and historical reads in the same scope whi
       })
       publishPegolottiGeneralReviewProgress(
         'restaurant',
-        review.progress(bot.id, ['metro'], ['bullays'])
+        review.progress(bot.id, ['metro'], ['bullays', 'metro'])
       )
       expect(readPegolottiProductReviewActivity('restaurant').generalReview).toMatchObject({
         local: { total: 1, completed: 0, pending: 1 },
@@ -201,8 +201,8 @@ it('keeps startup product assignments and historical reads in the same scope whi
         name: 'rechercher_candidats_catalogue',
         arguments: { fournisseur: 'metro', recherche: 'sauce' }
       })
-      expect(catalogue.isError).toBe(true)
-      expect(JSON.stringify(catalogue)).not.toContain('Catalogue historique')
+      expect(catalogue.isError).toBeUndefined()
+      expect(JSON.stringify(catalogue)).toContain('Catalogue historique')
       const peer = delivery.relatedArticleIds![0]!
       await client.callTool({
         name: 'consulter_article_magasin',

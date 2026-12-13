@@ -38,5 +38,13 @@
     "dynamic": false,
     "count": 1,
     "reason": "Existing recovery detail is user-visible and remains untranslated; tracked in issue 32207."
+  },
+  {
+    "filePath": "src/main/startup/pegolotti-codex-connector-portal-ownership.ts",
+    "kind": "object-property:message",
+    "text": "Le portail authentifié demandé est indisponible.",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Native tool result addressed to the connector agent, not displayed as product UI."
   }
 ]

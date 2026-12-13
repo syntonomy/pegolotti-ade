@@ -106,11 +106,11 @@ function expectOriginalPurchases(db: Database) {
 }
 
 it.each([
-  { field: 'candidate', manual: false, quantity: null },
-  { field: 'match', manual: false, quantity: null },
+  { field: 'candidate', manual: false, quantity: 12 },
+  { field: 'match', manual: false, quantity: 12 },
   { field: 'candidate', manual: true, quantity: 12 }
 ])(
-  'keeps identity and history while respecting a $field conversion reservation (manual=$manual)',
+  'keeps the purchased pack quantity under a $field conversion reservation (manual=$manual)',
   ({ field, manual, quantity }) => {
     withPurchases((storage, db, productId, duplicateId) => {
       const store = storage.restaurantStore
@@ -161,14 +161,14 @@ it.each([
             `SELECT quantityPerPack,provenance FROM restaurantProductOffers WHERE supplierId='metro' AND supplierProductId='water' AND endedAt IS NULL`
           )
           .get()
-      ).toEqual({ quantityPerPack: quantity, provenance: manual ? 'manual' : 'catalogue' })
+      ).toEqual({ quantityPerPack: quantity, provenance: manual ? 'manual' : 'purchase' })
       expect(
         db
           .prepare(
             'SELECT COUNT(*) AS archived FROM restaurantProductOffers WHERE endedAt IS NOT NULL'
           )
           .get()
-      ).toEqual({ archived: 1 })
+      ).toEqual({ archived: manual ? 1 : 0 })
       expectOriginalPurchases(db)
     })
   }

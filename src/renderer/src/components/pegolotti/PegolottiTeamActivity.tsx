@@ -36,11 +36,7 @@ import {
 
 import { useTranslate } from '@/i18n/use-translate'
 
-export function PegolottiTeamActivity({
-  onOpened
-}: {
-  onOpened: () => void
-}): React.JSX.Element | null {
+export function PegolottiTeamActivity({ onOpened }: { onOpened: () => void }): React.JSX.Element {
   const t = useTranslate()
   const worldActorStateLabels = getWorldActorStateLabels(t)
   const periods = [
@@ -68,7 +64,11 @@ export function PegolottiTeamActivity({
   const now = useNow(60_000, period !== 'all')
   const actors = usePegolottiWorldActors().filter(hasTeamActivity)
   if (actors.length === 0) {
-    return null
+    return (
+      <p className="text-sm text-muted-foreground">
+        {t('pegolotti.overview.nothingRunning', 'No agent is working right now.')}
+      </p>
+    )
   }
   const activeRole = actors.some((actor) => JSON.stringify(actor.id) === role) ? role : 'all'
   const suppliers = teamActivitySuppliers(actors)

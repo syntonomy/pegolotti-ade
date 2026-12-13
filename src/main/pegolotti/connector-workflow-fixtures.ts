@@ -8,11 +8,15 @@ import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
 import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
 import { connectorWorkflowTests } from './connector-workflow-plan'
+import {
+  connectorPortalCartProofAt,
+  connectorPortalCartProofFresh
+} from './connector-workflow-portal-proof'
 
 type TestReceipt = {
   digest: string
   roles: Set<ConnectorProgramRole>
-  cart?: ConnectorLiveCartProbe
+  cart?: ConnectorLiveCartProbe & { verifiedAt?: number }
   recipe?: PegolottiConnectorRecipeProof
 }
 export const connectorAuthoringTestReceipts = new Map<string, TestReceipt>()
@@ -21,7 +25,8 @@ export function connectorWorkflowFixtureState(
   workflow: ConnectorWorkflowRecord | undefined,
   digest: string,
   receipt: TestReceipt | undefined,
-  incoming: ConnectorProgramTest[]
+  incoming: ConnectorProgramTest[],
+  now = Date.now()
 ) {
   const checked = workflow
     ? new Set(
@@ -44,11 +49,18 @@ export function connectorWorkflowFixtureState(
     cart: !workflow && receipt?.digest === digest ? receipt.cart : undefined,
     recipe: priorRecipe
   }
-  if (workflow?.portal?.manifestDigest === digest && workflow.portal.cartRestored && !saved.cart) {
+  const portal = workflow?.portal
+  if (
+    portal?.manifestDigest === digest &&
+    portal.cartRestored &&
+    connectorPortalCartProofFresh(portal, now) &&
+    !saved.cart
+  ) {
     saved.cart = {
       operations: [],
       restored: true,
-      checkout: workflow.fixture?.recipeProof?.liveRead?.checkout
+      checkout: workflow?.fixture?.recipeProof?.liveRead?.checkout,
+      verifiedAt: connectorPortalCartProofAt(portal)
     }
   }
   return {

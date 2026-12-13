@@ -1,5 +1,6 @@
 import type { Element, Root } from 'hast'
 import type { PegolottiOrderLine } from '../../shared/pegolotti'
+import { unitPriceFromLineTotal } from './supplier-document-price-evidence'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { attribute, elements, hasClass, parseEuroCents, textContent } from './supplier-html'
 
@@ -104,7 +105,7 @@ function orderTableLines(table: Element): PegolottiOrderLine[] | null {
       name,
       reference: ref && ref.length <= 120 ? ref : null,
       quantity: count,
-      unitPriceCents: unit,
+      ...((unit === null && unitPriceFromLineTotal(amount, count)) || { unitPriceCents: unit }),
       totalCents: amount,
       taxBasis: 'HT'
     })

@@ -18,7 +18,8 @@ export function initializeNewOrcaProfileState(
   profileId: string,
   telemetry: GlobalSettings['telemetry'],
   {
-    userDataPath = getProfileUserDataPath()
+    userDataPath = getProfileUserDataPath(),
+    pegolottiDesktop = false
   }: { userDataPath?: string; pegolottiDesktop?: boolean } = {}
 ): void {
   if (!isSqliteAvailable()) {
@@ -31,7 +32,11 @@ export function initializeNewOrcaProfileState(
     if (existsSync(dataFile) || existsSync(databaseFile)) {
       return
     }
-    const defaults = getDefaultPersistedState(homedir())
+    const base = getDefaultPersistedState(homedir())
+    // Same French default the loader gives a Pegolotti profile with no saved language.
+    const defaults = pegolottiDesktop
+      ? { ...base, settings: { ...base.settings, uiLanguage: 'fr' as const } }
+      : base
     const cohorts = new LoadedCohortMigrationOperations({ loadNeedsSave: false })
     // Inherited consent belongs to an install that already existed, so its milestone cohort is not fresh.
     const initial = cohorts.migrateCohortSeeds(

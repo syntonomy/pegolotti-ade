@@ -6,6 +6,12 @@ import {
   restaurantStoreProtectedProductIds
 } from './restaurant-store-consolidation-write'
 import { initializeRestaurantStoreSchema } from './restaurant-store-schema'
+import {
+  keepRestaurantLegacyMerge,
+  readRestaurantLegacyMerges,
+  readRestaurantProductMerges,
+  separateRestaurantProductMerge
+} from './restaurant-product-merges'
 
 function withStore(run: (db: Database) => void): void {
   const db = new Database(':memory:')
@@ -84,6 +90,84 @@ it('preserves an active draft reference and a source stock count during consolid
         .get()
     ).toEqual({
       productId: 'source'
+    })
+  })
+})
+
+it('separates a merged article back to its own links and purchases and keeps it apart afterwards', () => {
+  withStore((db) => {
+    expect(
+      mergeRestaurantStoreProductGroup(db, 'keeper', ['source'], false, {
+        origin: 'review',
+        reason: 'Même farine'
+      })
+    ).toBe(true)
+    const [merge] = readRestaurantProductMerges(db, 'keeper')
+    expect(merge).toMatchObject({
+      sourceId: 'source',
+      sourceName: 'Farine 5 kg',
+      origin: 'review',
+      reason: 'Même farine'
+    })
+    separateRestaurantProductMerge(db, 'keeper', merge!.id)
+    expect(db.prepare('SELECT id, mergedInto FROM restaurantProducts ORDER BY id').all()).toEqual([
+      { id: 'keeper', mergedInto: null },
+      { id: 'old-alias', mergedInto: 'source' },
+      { id: 'source', mergedInto: null }
+    ])
+    expect(
+      db
+        .prepare(`SELECT id, productId, endedAt IS NULL AS active
+        FROM restaurantProductOffers ORDER BY id`)
+        .all()
+    ).toEqual([
+      { id: 'alt', productId: 'keeper', active: 1 },
+      { id: 'exact', productId: 'source', active: 1 },
+      { id: 'old', productId: 'source', active: 0 },
+      { id: 'other', productId: 'source', active: 1 }
+    ])
+    expect(
+      db.prepare('SELECT identity, productId FROM restaurantPurchaseProductKeys').all()
+    ).toEqual([{ identity: 'farine-5-kg', productId: 'source' }])
+    expect(readRestaurantProductMerges(db, 'keeper')).toEqual([])
+    expect(mergeRestaurantStoreProductGroup(db, 'source', ['keeper'])).toBe(false)
+  })
+})
+
+it('gives a recipe need back to the separated article after a reviewed merge moved it', () => {
+  withStore((db) => {
+    db.exec(`INSERT INTO restaurantRecipeNeedBindings VALUES
+      ('burger', 'pain', 'fingerprint', 'source', 'kg', 'binding');
+      UPDATE restaurantProductOffers SET provenance = 'catalogue'`)
+    expect(mergeRestaurantStoreProductGroup(db, 'keeper', ['source'], true)).toBe(true)
+    const binding = db.prepare('SELECT productId FROM restaurantRecipeNeedBindings')
+    expect(binding.get()).toEqual({ productId: 'keeper' })
+    const [merge] = readRestaurantProductMerges(db, 'keeper')
+    separateRestaurantProductMerge(db, 'keeper', merge!.id)
+    expect(binding.get()).toEqual({ productId: 'source' })
+  })
+})
+
+it('flags a merge made before the journal until the owner keeps it, without changing it', () => {
+  withStore((db) => {
+    expect(readRestaurantLegacyMerges(db)).toEqual([
+      {
+        sourceId: 'old-alias',
+        sourceName: 'Farine 1 kg',
+        keeperId: 'source',
+        keeperName: 'Farine 5 kg'
+      }
+    ])
+    expect(mergeRestaurantStoreProductGroup(db, 'keeper', ['source'])).toBe(true)
+    expect(readRestaurantLegacyMerges(db)).toEqual([
+      { sourceId: 'old-alias', sourceName: 'Farine 1 kg', keeperId: 'keeper', keeperName: 'Farine' }
+    ])
+    keepRestaurantLegacyMerge(db, 'old-alias')
+    expect(readRestaurantLegacyMerges(db)).toEqual([])
+    expect(
+      db.prepare("SELECT mergedInto FROM restaurantProducts WHERE id = 'old-alias'").get()
+    ).toEqual({
+      mergedInto: 'keeper'
     })
   })
 })

@@ -6,6 +6,10 @@ import {
 import type { PegolottiEasyCmdPortalProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
+import type { ActiveConnectorDelivery } from './connector-activation-record'
+import type { ConnectorInvoiceEvidence } from './connector-portal-invoices'
+import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
+import { CONNECTOR_PORTAL_PROOF_REUSE_MS } from './connector-workflow-portal-proof'
 
 export type EasyCmdActivationDiscovery = Pick<
   ReturnType<typeof createConnectorPortalDiscovery>,
@@ -50,6 +54,61 @@ export function easyCmdActivationVersion({
     .digest('hex')
 }
 
+export type EasyCmdCartProbe = ConnectorLiveCartProbe & { verifiedAt?: number }
+
+/** Identifies the code that wrote to the real cart; an unknown build never reuses a proof. */
+export function easyCmdCartProbeBuild(): string | null {
+  const commit = typeof ORCA_BUILD_COMMIT === 'string' ? ORCA_BUILD_COMMIT : ''
+  return /^[a-f0-9]{12,64}$/.test(commit) ? commit : null
+}
+
+/** Reuses a recent restored probe of the active Easy CMD connector made by this build on the same account. */
+export async function reusableEasyCmdCartProof(
+  readReceipt: (dispatchId: string) => Promise<PegolottiConnectorReceipt | null>,
+  active: ActiveConnectorDelivery,
+  manifest: PegolottiEasyCmdSupplierManifest,
+  accountKey: string,
+  { build, now }: { build: string | null; now: number }
+): Promise<EasyCmdCartProbe | null> {
+  if (
+    !build ||
+    active.manifest.version !== 4 ||
+    !active.manifest.orderDraft ||
+    !manifest.orderDraft ||
+    active.manifest.origin !== manifest.origin ||
+    active.verifiedAccountKey !== accountKey
+  ) {
+    return null
+  }
+  const receipt = await readReceipt(active.dispatchId)
+  const proof = receipt?.status === 'activated' ? receipt.portalProof : undefined
+  const cart = proof?.accountKey === accountKey ? proof.orderDraft?.cart : undefined
+  const verifiedAt = cart?.verifiedAt
+  return cart?.restored &&
+    cart.build === build &&
+    verifiedAt !== undefined &&
+    verifiedAt <= now &&
+    now - verifiedAt <= CONNECTOR_PORTAL_PROOF_REUSE_MS
+    ? { operations: [...cart.operations], restored: true, accountKey, verifiedAt }
+    : null
+}
+
+/** Names why no invoice PDF was found, only when every order and invoice probe answered. */
+export function easyCmdInvoiceChannel(
+  evidence: ConnectorInvoiceEvidence | null
+): 'no-section-found' | 'links-without-pdf' | undefined {
+  if (!evidence?.status || evidence.source || evidence.failedOrderProbes.length) {
+    return undefined
+  }
+  if (!evidence.listings.length && !evidence.detailLinks) {
+    return 'no-section-found'
+  }
+  return evidence.pdfLessInvoiceLinks &&
+    evidence.pdfLessInvoiceLinks === evidence.failedInvoiceProbes
+    ? 'links-without-pdf'
+    : undefined
+}
+
 export async function verifyEasyCmdActivation(
   request: { name: string; origin: string },
   discovery: EasyCmdActivationDiscovery,
@@ -57,7 +116,7 @@ export async function verifyEasyCmdActivation(
   testCart: (
     manifest: PegolottiEasyCmdSupplierManifest,
     accountKey: string
-  ) => Promise<ConnectorLiveCartProbe>
+  ) => Promise<EasyCmdCartProbe>
 ): Promise<{
   manifest: PegolottiEasyCmdSupplierManifest
   proof: PegolottiEasyCmdPortalProof
@@ -104,11 +163,13 @@ export async function verifyEasyCmdActivation(
         }
         const orderDetails = Boolean(pending?.details?.orderLines || validated?.details?.orderLines)
         const invoiceSource = invoices?.source
+        const invoiceChannel = easyCmdInvoiceChannel(invoices)
         const documents =
-          orderDetails || invoiceSource
+          orderDetails || invoiceSource || invoiceChannel
             ? {
                 ...(orderDetails && { orderDetails: true as const }),
-                ...(invoiceSource && { invoices: invoiceSource })
+                ...(invoiceSource && { invoices: invoiceSource }),
+                ...(invoiceChannel && { invoiceChannel })
               }
             : undefined
         const verified = pegolottiEasyCmdSupplierManifestSchema.safeParse({
@@ -123,6 +184,7 @@ export async function verifyEasyCmdActivation(
         if (!isCurrent() || !cart.restored || cart.accountKey !== accountKey) {
           return null
         }
+        const build = easyCmdCartProbeBuild()
         return {
           manifest: verified.data,
           proof: {
@@ -136,7 +198,12 @@ export async function verifyEasyCmdActivation(
               source: draft.source,
               form: draft.form,
               routes: draft.routes,
-              cart: { operations: cart.operations, restored: true }
+              cart: {
+                operations: cart.operations,
+                restored: true,
+                verifiedAt: cart.verifiedAt ?? Date.now(),
+                ...(build && { build })
+              }
             }
           }
         }

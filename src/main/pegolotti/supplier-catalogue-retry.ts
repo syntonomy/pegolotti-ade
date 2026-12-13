@@ -49,6 +49,8 @@ export async function retrySupplierCatalogueImport(
     adapter(supplierId) === supplier &&
     !supplier.connectorArchived
   ) {
-    await commerce.beginImport(supplierId, undefined, { scanId: progress.runId, accountKey })
+    await commerce.beginImport(supplierId, undefined, {
+      resume: { scanId: progress.runId, accountKey }
+    })
   }
 }

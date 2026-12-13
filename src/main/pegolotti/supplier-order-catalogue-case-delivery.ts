@@ -130,19 +130,28 @@ export async function observeSupplierOrderCatalogueCaseDelivery(
     if (sent.kind === 'turn' && submission) {
       const { turn, itemId } = sent
       const calls = proveRetry ? publicationCalls(snapshot.items, itemId) : null
-      const retryProof =
-        proveRetry &&
-        turn.state === 'completed' &&
-        (turn.outcome === 'success' || turn.outcome === 'failure') &&
+      // An exit interrupts without a verdict, sometimes without an end time; a person's Stop is a cancellation.
+      const interrupted = turn.state === 'interrupted' && turn.outcome === undefined
+      const completedAt =
         typeof turn.completedAt === 'number' &&
         Number.isSafeInteger(turn.completedAt) &&
-        turn.completedAt > 0 &&
+        turn.completedAt > 0
+          ? turn.completedAt
+          : interrupted
+            ? Date.now()
+            : undefined
+      const retryProof =
+        proveRetry &&
+        ((turn.state === 'completed' &&
+          (turn.outcome === 'success' || turn.outcome === 'failure')) ||
+          interrupted) &&
+        completedAt !== undefined &&
         calls !== null
           ? {
               turnItemId: itemId,
               turnId: turn.turnId,
               fence: submission.fence,
-              completedAt: turn.completedAt,
+              completedAt,
               publicationCallIds: calls.publicationCallIds,
               ...(calls.legacyExistingProposalCallIds.length > 0 && {
                 legacyExistingProposalCallIds: calls.legacyExistingProposalCallIds

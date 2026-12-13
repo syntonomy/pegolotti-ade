@@ -20,6 +20,9 @@ const caseProgressJoins = `
 
 const incompleteReason = `CASE WHEN retry.operationId IS NULL THEN incomplete.reason ELSE retry.incompleteReason END`
 const incompleteCase = `result.caseId IS NULL AND (${incompleteReason}) IS NOT NULL`
+const incompleteSince = `CASE WHEN retry.operationId IS NULL THEN incomplete.recordedAt ELSE retry.incompleteAt END`
+// Past this, a case left without a conclusion is shown as waiting rather than in progress.
+const ORDER_CATALOGUE_CASE_WAIT_MS = 24 * 60 * 60 * 1000
 
 function caseCandidates(value: unknown): NonNullable<ProductOrderCaseListEntry['candidates']> {
   if (typeof value !== 'string') {
@@ -92,12 +95,13 @@ function readSupplierOrderCatalogueProgress(
         WHERE purchase.identity = json_extract(entry.evidenceJson, '$.purchaseIdentity')
           AND purchase.supplierId = entry.supplierId)) AS storeProductsToResolve,
     count(*) FILTER (WHERE ${incompleteCase}) AS incomplete,
+    count(*) FILTER (WHERE ${incompleteCase} AND (${incompleteSince}) < ?) AS waitingOverADay,
     count(*) FILTER (WHERE result.caseId IS NULL AND reserved.operationId IS NOT NULL AND
       CASE WHEN retry.operationId IS NULL THEN incomplete.operationId IS NULL ELSE retry.incompleteReason IS NULL END) AS assigned,
     count(*) FILTER (WHERE result.caseId IS NULL AND retry.operationId IS NOT NULL AND retry.incompleteReason IS NULL) AS retrying
     ${caseProgressJoins}
     WHERE entry.current = 1 AND entry.supplierId IN (${parameters})`)
-    .get(botId, ...suppliers)
+    .get(new Date(Date.now() - ORDER_CATALOGUE_CASE_WAIT_MS).toISOString(), botId, ...suppliers)
   const availableOrder = db.prepare(
     "SELECT 1 FROM supplierOrders WHERE supplierId = ? AND id = ? AND detailsStatus = 'available'"
   )
@@ -107,6 +111,7 @@ function readSupplierOrderCatalogueProgress(
     Number.MAX_SAFE_INTEGER
   ).filter(({ supplierId, orderId }) => availableOrder.get(supplierId, orderId)).length
   const retrying = Number(cases?.retrying ?? 0)
+  const waitingOverADay = Number(cases?.waitingOverADay ?? 0)
   return {
     botId,
     ordersExamined: Number(checked?.total ?? 0),
@@ -117,6 +122,7 @@ function readSupplierOrderCatalogueProgress(
     ...(retrying > 0 && { retrying }),
     concluded: Number(cases?.concluded ?? 0),
     incomplete: Number(cases?.incomplete ?? 0),
+    ...(waitingOverADay > 0 && { waitingOverADay }),
     storeProductsToResolve: Number(cases?.storeProductsToResolve ?? 0)
   }
 }

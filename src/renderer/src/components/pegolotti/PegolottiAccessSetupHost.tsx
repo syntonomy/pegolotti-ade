@@ -1,13 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { PegolottiSetupProfileSwitch } from './shell/PegolottiProfileMenu'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   pegolottiAiSharingLaunchSettingsFingerprint,
   type PegolottiAiSharingScope
 } from '../../../../shared/pegolotti-ai-sharing'
 import { PegolottiAccessSetup } from './PegolottiAccessSetup'
+import { PegolottiSupplierCredentialOffer } from './PegolottiSupplierCredentialOffer'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 
@@ -69,11 +77,15 @@ function PegolottiAccessSetupProfile() {
       active = false
     }
   }, [request, profileId, switching])
-  if (!profileId || switching || (response?.request === request && response.completed)) {
+  if (!profileId || switching) {
     return null
   }
-  if (response?.request !== request && settings?.pegolottiAccessSetup) {
-    return null
+  // The credentials question waits until setup is done, so the two dialogs never stack.
+  if (
+    (response?.request === request && response.completed) ||
+    (response?.request !== request && settings?.pegolottiAccessSetup)
+  ) {
+    return <PegolottiSupplierCredentialOffer key={profileId} />
   }
   if (response?.request !== request || response.failed || !response.scope) {
     const failed = response?.request === request && response.failed
@@ -96,11 +108,14 @@ function PegolottiAccessSetupProfile() {
                 )
               : t('pegolotti.setup.checking', 'Checking account and access…')}
           </p>
-          {failed && (
-            <Button onClick={() => setRevision((value) => value + 1)}>
-              {t('pegolotti.setup.retry', 'Try again')}
-            </Button>
-          )}
+          <DialogFooter>
+            <PegolottiSetupProfileSwitch />
+            {failed && (
+              <Button onClick={() => setRevision((value) => value + 1)}>
+                {t('pegolotti.setup.retry', 'Try again')}
+              </Button>
+            )}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     )

@@ -14,15 +14,15 @@ import {
   newConnectorWorkflow,
   connectorWorkflowStep,
   updateConnectorWorkflowDraft,
-  rebindConnectorWorkflowOwner,
   connectorWorkflowDigest
 } from './connector-workflow-plan'
+import { rebindConnectorWorkflowOwner } from './connector-workflow-owner-rebind'
 import {
   recordConnectorWorkflowObservation,
   recordConnectorWorkflowSource
 } from './connector-workflow-authoring'
 import { recordConnectorCartReview } from './connector-cart-review'
-import { validateConnectorAuthoring } from './connector-authoring-validation'
+import { validateConnectorAuthoring } from './connector-workflow-validation'
 import {
   CONNECTOR_PROGRAM_AUTHORING_EXAMPLE,
   CONNECTOR_PROGRAM_TEST_EXAMPLE

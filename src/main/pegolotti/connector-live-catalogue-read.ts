@@ -4,7 +4,10 @@ import { SupplierPortalContractError } from './supplier-failure-log'
 import { declarativeCatalogue } from './declarative-supplier-payloads'
 import type { ConnectorProgramReadObserver } from './connector-program-failure-observer'
 import { createSupplierPromotionCatalogue } from './supplier-promotion-catalogue'
-import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
+import {
+  ConnectorLiveReadBudgetExceeded,
+  type ConnectorLiveReadBudget
+} from './connector-live-read-budget'
 import { ConnectorObservedManifestOmissions } from './connector-observed-capabilities'
 import { connectorLiveReadFailure } from './connector-recipe-diagnostic'
 
@@ -13,7 +16,7 @@ export async function readConnectorLiveCatalogue(
   adapter: SupplierAdapter,
   accountKey: string,
   assertCurrent: () => void,
-  deadline: number,
+  budget: ConnectorLiveReadBudget,
   programFailures?: ConnectorProgramReadObserver
 ) {
   if (!adapter.catalogue) {
@@ -32,6 +35,7 @@ export async function readConnectorLiveCatalogue(
       throw captured.failure.error
     }
     promotions?.observe(captured.value)
+    budget.pageRead()
     return captured.value
   }
   let catalogue = await readPage(null)
@@ -64,7 +68,7 @@ export async function readConnectorLiveCatalogue(
   let incomplete = Boolean(catalogue.incomplete)
   while (catalogue.nextCursor !== null && !partialReadOnly) {
     const cursor = catalogue.nextCursor
-    if (Date.now() > deadline) {
+    if (Date.now() > budget.deadline()) {
       throw new ConnectorLiveReadBudgetExceeded()
     }
     if (cursors.has(cursor) || pages >= 200) {
