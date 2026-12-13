@@ -17,6 +17,7 @@ import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
 import { PegolottiBackgroundCollection } from './PegolottiBackgroundCollection'
 import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
 import { PegolottiSystemAccess } from './PegolottiSystemAccess'
+import { PegolottiSetupProfileSwitch } from './shell/PegolottiProfileMenu'
 import { PegolottiSupplierCredentialConsent } from './PegolottiSupplierCredentialConsent'
 import { usePegolottiAssistantStatus } from './use-pegolotti-assistant-status'
 
@@ -119,6 +120,7 @@ export function PegolottiAccessSetup({
           </p>
         )}
         <DialogFooter>
+          <PegolottiSetupProfileSwitch />
           <Button
             type="button"
             disabled={
