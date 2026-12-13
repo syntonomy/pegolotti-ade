@@ -15,6 +15,7 @@ function host(
   pauses: DerivedQueuePause[],
   nextHome: { variable: string; path: string } = OLD_HOME
 ): PegolottiAgentQuotaHoldHost {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hold only reads these record fields
   const record = {
     provider: 'codex',
     location: { wslDistro: null },

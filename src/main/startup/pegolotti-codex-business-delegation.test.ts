@@ -95,10 +95,12 @@ it('routes the request to the official specialist only after both supplier manda
 it('resolves a supplier display name to its connector and lists the valid suppliers otherwise', async () => {
   test.read.mockReturnValue(true)
   test.delegate.mockClear()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tool only reads the bot list
   const tool = pegolottiCodexBusinessDelegation({
     bots: { list: () => [test.specialist] }
   } as never)({} as never)
   const call = (fournisseurs: string[]) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tool only reads the arguments
     tool?.invoke({
       arguments: { agent: 'produits', titre: 'Fiches', demande: 'Revoir.', fournisseurs }
     } as never)
