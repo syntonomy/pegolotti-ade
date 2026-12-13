@@ -14,6 +14,7 @@ import type { PegolottiAiSharingScope } from '../../../../shared/pegolotti-ai-sh
 import { pegolottiAssistantPermissionMode } from '../../../../shared/bots/pegolotti-assistant-permissions'
 import { isMacAppStoreBuild } from '../../../../shared/mac-app-store'
 import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
+import { PegolottiBackgroundCollection } from './PegolottiBackgroundCollection'
 import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
 import { PegolottiSystemAccess } from './PegolottiSystemAccess'
 import { usePegolottiAssistantStatus } from './use-pegolotti-assistant-status'
@@ -101,6 +102,12 @@ export function PegolottiAccessSetup({
         {!isMacAppStoreBuild && (
           <PegolottiSystemAccess profileId={scope.profileId} onProgress={setSystemAccess} />
         )}
+        <section className="space-y-2 rounded-lg border border-border p-4">
+          <h3 className="text-sm font-semibold">
+            {t('pegolotti.backgroundCollection.title', 'Collections in the background')}
+          </h3>
+          <PegolottiBackgroundCollection />
+        </section>
         {failed && (
           <p role="alert" className="text-sm">
             {t(

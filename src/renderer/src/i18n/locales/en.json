@@ -1935,7 +1935,7 @@
         "description": "Manage the account used by the Pegolotti assistant. Data sharing permission is managed in the assistant."
       },
       "general": {
-        "description": "App version and expert mode."
+        "description": "App version, expert mode, and background collections."
       },
       "notifications": {
         "description": "Notifications from your assistants.",
@@ -2006,7 +2006,10 @@
       "applicationBody": "{{appName}} is still running in the system tray"
     },
     "activityWaitingSuffix": "activity waiting",
-    "openApplication": "Open {{appName}}"
+    "openApplication": "Open {{appName}}",
+    "backgroundNotice": {
+      "applicationBody": "{{appName}} keeps running in the background. Open it again from your applications."
+    }
   },
   "worktreeJumpPalette": {
     "goToWebsite": "Go to {{value0}}",
@@ -32516,6 +32519,19 @@
       "connectFailed": "The supplier portal could not be opened. Please try again.",
       "checkConnectionFailed": "The portal connection could not be checked. Please try again.",
       "importInvoicesFailed": "The PDFs could not be imported. Please try again."
+    },
+    "backgroundCollection": {
+      "title": "Collections in the background",
+      "keepLabel": "Keep collecting when the window is closed",
+      "keepDescription": "{{appName}} keeps running after you close its window, so scheduled supplier collections still happen. When off, closing the last window quits {{appName}}.",
+      "loginLabel": "Open {{appName}} when you sign in",
+      "loginDescription": "{{appName}} opens when you sign in to this computer, so daily collections happen without you opening it.",
+      "loginApproval": "macOS is waiting for your approval. In Login Items, turn on {{appName}}, then return here.",
+      "openLoginItems": "Open Login Items",
+      "saveError": "This choice could not be saved. Try again.",
+      "keywordLogin": "login",
+      "keywordStartup": "startup",
+      "keywordTray": "menu bar"
     }
   },
   "skills": {

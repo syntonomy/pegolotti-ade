@@ -79,6 +79,10 @@ export function updateSettings(
   if ('minimizeToTrayOnClose' in updates) {
     sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
   }
+  if ('pegolottiKeepCollectingWhenClosed' in updates) {
+    sanitizedUpdates.pegolottiKeepCollectingWhenClosed =
+      updates.pegolottiKeepCollectingWhenClosed !== false
+  }
   if ('showMenuBarIcon' in updates) {
     sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
   }

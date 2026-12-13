@@ -309,7 +309,7 @@
         "saveError": "Impossible d’enregistrer le mode Expert."
       },
       "general": {
-        "description": "Version de l’application et mode Expert."
+        "description": "Version de l’application, mode Expert et relevés en arrière-plan."
       },
       "chatgpt": {
         "title": "Compte ChatGPT",
@@ -923,7 +923,10 @@
     "minimizeNotice": {
       "applicationBody": "{{appName}} continue de tourner dans la zone de notification"
     },
-    "activityWaitingSuffix": "activité en attente"
+    "activityWaitingSuffix": "activité en attente",
+    "backgroundNotice": {
+      "applicationBody": "{{appName}} continue de tourner en arrière-plan. Rouvrez-le depuis vos applications."
+    }
   },
   "worktreeJumpPalette": {
     "matchLabel": {
@@ -27349,6 +27352,19 @@
       "connectFailed": "Le portail fournisseur n’a pas pu être ouvert. Réessayez.",
       "checkConnectionFailed": "La connexion au portail n’a pas pu être vérifiée. Réessayez.",
       "importInvoicesFailed": "Les PDF n’ont pas pu être importés. Réessayez."
+    },
+    "backgroundCollection": {
+      "title": "Relevés en arrière-plan",
+      "keepLabel": "Continuer les relevés quand la fenêtre est fermée",
+      "keepDescription": "{{appName}} reste ouvert quand vous fermez sa fenêtre : les relevés fournisseurs planifiés continuent. Désactivé, fermer la dernière fenêtre quitte {{appName}}.",
+      "loginLabel": "Ouvrir {{appName}} à l’ouverture de session",
+      "loginDescription": "{{appName}} s’ouvre quand vous ouvrez votre session sur cet ordinateur : les relevés quotidiens ont lieu sans que vous ayez à l’ouvrir.",
+      "loginApproval": "macOS attend votre accord. Dans Ouverture, activez {{appName}}, puis revenez ici.",
+      "openLoginItems": "Ouvrir les réglages d’ouverture",
+      "saveError": "Ce choix n’a pas pu être enregistré. Réessayez.",
+      "keywordLogin": "session",
+      "keywordStartup": "démarrage",
+      "keywordTray": "barre des menus"
     }
   },
   "skills": {

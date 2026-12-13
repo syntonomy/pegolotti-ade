@@ -67,4 +67,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PegolottiAiSharingSettings &
   UiLanguageSettings & {
     pegolottiExpertMode?: boolean
+    /** Pegolotti desktop: closing the last window keeps the app and its collections running (default on). */
+    pegolottiKeepCollectingWhenClosed?: boolean
   }
