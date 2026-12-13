@@ -204,6 +204,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'list',
     'product',
     'relatedProducts',
+    'graph',
     'stockHistory',
     'canRefreshStock',
     'recordStockObservation',

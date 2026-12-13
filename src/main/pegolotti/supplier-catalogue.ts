@@ -2,9 +2,7 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { SupplierDispatchOffer } from './supplier-adapter'
 import type { SupplierCommerce } from './supplier-commerce'
 
-export function foldCatalogueText(value: unknown): string {
-  return String(value).normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr')
-}
+export { foldCatalogueText } from '../../shared/pegolotti-catalogue-text'
 
 export function commercialCatalogueCategory(value: string | null | undefined): string | undefined {
   const category = value?.trim()

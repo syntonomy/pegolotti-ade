@@ -87,9 +87,7 @@ export class SupplierCommerce {
   readonly catalogueRunning = (id: PegolottiLiveSupplierId) => this.importing.has(id)
   readonly cartRunning = (id: PegolottiLiveSupplierId) => this.carts.isChanging(id)
   readonly isBusy = (id: PegolottiLiveSupplierId): boolean =>
-    this.catalogueRunning(id) ||
-    this.carts.isChanging(id) ||
-    this.promotions?.isRunning(id) === true
+    this.catalogueRunning(id) || this.cartRunning(id) || this.promotions?.isRunning(id) === true
 
   pause(): void {
     this.carts.clearIntents()
@@ -161,8 +159,10 @@ export class SupplierCommerce {
     supplierIds: readonly PegolottiLiveSupplierId[]
   ) => this.products.relatedProducts(supplierId, productId, supplierIds)
 
-  readonly catalogueImageOrigin = (supplierId: PegolottiLiveSupplierId): string | undefined =>
-    this.adapter(supplierId).catalogueImageOrigin
+  readonly catalogueGraph = (ids: readonly PegolottiLiveSupplierId[]) => this.products.graph(ids)
+
+  readonly catalogueImageOrigin = (id: PegolottiLiveSupplierId) =>
+    this.adapter(id).catalogueImageOrigin
 
   async checkLiveOffer(
     supplierId: PegolottiLiveSupplierId,

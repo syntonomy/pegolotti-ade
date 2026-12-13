@@ -96,7 +96,7 @@ export type PegolottiNavigationRequest = { filters?: PegolottiAssistantViewFilte
     }
   | { destination: 'recipes'; focus?: PegolottiRecipeFocus }
   | { destination: 'supplier-discovery'; focus?: PegolottiDiscoveryTarget }
-  | { destination: 'pos' | 'connections' | 'formation' | 'statistics' | 'overview' }
+  | { destination: 'pos' | 'connections' | 'formation' | 'statistics' | 'overview' | 'graph' }
   | { destination: 'treasury'; proposal?: PegolottiTreasuryBudgetProposal }
   | {
       destination: 'prices'

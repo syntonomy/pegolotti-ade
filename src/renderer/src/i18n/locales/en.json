@@ -29691,7 +29691,8 @@
       "logs": "Logs",
       "connections": "Connections",
       "formation": "Training",
-      "overview": "Overview"
+      "overview": "Overview",
+      "graph": "Graph"
     },
     "startup": {
       "pegolotti": {
@@ -32632,6 +32633,50 @@
     "training": {
       "orderCasesWaiting_one": "{{count}} order match has been waiting for more than 24 hours.",
       "orderCasesWaiting_other": "{{count}} order matches have been waiting for more than 24 hours."
+    },
+    "catalogueGraph": {
+      "canvasLabel": "Similarity graph of the products in every supplier catalogue",
+      "summary": "{{value0}} products · {{value1}} links · {{value2}} families",
+      "empty": "No catalogue has been imported yet. Import a supplier catalogue to see its products here.",
+      "unavailable": "The product graph is available in the desktop application.",
+      "searchPlaceholder": "Search a product, brand, reference or EAN",
+      "allProducts": "All products ({{value0}})",
+      "allSuppliers": "All suppliers",
+      "brand": "Brand",
+      "byCategory": "Category",
+      "bySupplier": "Supplier",
+      "category": "Category",
+      "close": "Close the product sheet",
+      "colorBy": "Colour by",
+      "content": "Pack content",
+      "failed": "Could not build the product graph.",
+      "fit": "Show the whole graph",
+      "gtin": "EAN",
+      "kind": {
+        "same": "Same product",
+        "equivalent": "Equivalent",
+        "substitute": "Substitute",
+        "family": "Same family"
+      },
+      "links": "Links shown",
+      "linksFrom": "Links: {{value0}} or closer",
+      "loading": "Linking the products of every catalogue…",
+      "matches": "{{value0}} of {{value1}} products",
+      "neighbours": "Similar products ({{value0}})",
+      "noCategory": "No category",
+      "openInCatalogue": "Open in the catalogue",
+      "others": "Others",
+      "price": "Price",
+      "reference": "Reference",
+      "search": "Search the catalogues",
+      "showMore": "Show {{value0}} more",
+      "supplier": "Supplier",
+      "unit": {
+        "piece": "unit"
+      },
+      "unitPrice": "Unit price",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     }
   },
   "skills": {

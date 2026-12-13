@@ -102,6 +102,13 @@ export function registerPegolottiCatalogueIpc(
       ? await service.commerce.relatedProducts(scope.supplierId, scope.productId, supplierIds)
       : null
   })
+  ipcMain.handle('pegolotti:catalogueGraph', async (event, input: unknown) => {
+    const requested = profileId.parse(input)
+    const service = fromMainWindow(event, false)
+    return requested === requirePegolottiActiveProfile()
+      ? await service.commerce.catalogueGraph(service.liveSupplierIds())
+      : null
+  })
   ipcMain.handle('pegolotti:catalogueStoreTarget', async (event, input: unknown) => {
     const {
       profileId: requestedProfile,

@@ -22,7 +22,8 @@ const modules = [
     id: 'suppliers',
     pages: [
       { route: 'suppliers', title: 'Fournisseurs', order: 10 },
-      { route: 'catalogue', title: 'Catalogue', order: 20 }
+      { route: 'catalogue', title: 'Catalogue', order: 20 },
+      { route: 'graph', title: 'Graph', order: 25 }
     ],
     assistants: ['suppliers', 'conditions', 'supplier-watch']
   },
