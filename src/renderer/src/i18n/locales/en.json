@@ -29768,7 +29768,9 @@
             "report": {
               "tool": {
                 "223b270bf0": "Explicitly report completion of the task delegated to you and its verified result. Set outcome=succeeded when completed or failed when it cannot be completed, and provide report with facts, limits and missing data. When blocked, also set blockedCode to the native diagnostic code, or app-correction-required for a missing engine capability. This native tool sends the report to the coordinator and settles this task; no shell command or identifier is needed. Leave other tasks and pending requests open.",
-                "1de91635d7": "This task or its authorization has changed. No completion result has been confirmed."
+                "1de91635d7": "This task or its authorization has changed. No completion result has been confirmed.",
+                "5b0e4f1c2a": "This task is already closed: its result was recorded or it was reassigned. This report was not sent again. Stop working on it now and end your turn.",
+                "8d3a6c07e9": "No delegated task is open in this conversation, so there is nothing to settle. Results recorded with the business tools stand. End your turn now."
               }
             }
           }

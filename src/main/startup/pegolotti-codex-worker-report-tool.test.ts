@@ -155,6 +155,21 @@ it('settles the worker’s actual stock task and returns its report to the princ
   })
 })
 
+it('acknowledges a repeated report after settlement so the worker stops', async () => {
+  const { receipt, tool, call } = await assignedStockTask()
+  expect((await tool.invoke(call)).success).toBe(true)
+
+  const repeated = await tool.invoke({ ...call, callId: 'stock-report-again' })
+  expect(repeated.success).toBe(true)
+  expect(JSON.parse(repeated.text)).toMatchObject({
+    action: 'already-closed',
+    taskId: receipt.taskId,
+    dispatchId: receipt.dispatchId,
+    dispatchStatus: 'completed'
+  })
+  expect(db.getInbox(100).filter((message) => message.type === 'worker_done')).toHaveLength(1)
+})
+
 it('settles its own task for a template assistant without a managed role', async () => {
   const { receipt, tool, call } = await assignedStockTask({
     ...specialist,
