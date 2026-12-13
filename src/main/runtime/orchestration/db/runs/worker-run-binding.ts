@@ -24,6 +24,24 @@ export function findCallerWorkerDispatches(
     .filter((dispatch) => !isSelfCreatedDispatch(dispatch))
 }
 
+/** The caller's newest delegated Dispatch once it is settled, so a late report can be acknowledged. */
+export function findCallerSettledWorkerDispatch(
+  db: OrchestrationDb,
+  caller: OrchestrationCoordinatorKey
+): DispatchContextRow | undefined {
+  const address = mailboxAddressOf(caller)
+  const latest =
+    address === null
+      ? undefined
+      : db.getLatestDispatchForTerminal(address, caller.paneKey ?? undefined)
+  return latest &&
+    !['pending', 'dispatched'].includes(latest.status) &&
+    !isSelfCreatedDispatch(latest) &&
+    latest.assignee_orca_session_id === caller.orcaSessionId
+    ? latest
+    : undefined
+}
+
 /** A delegated Dispatch in this Run, or started from work in this Run. */
 function callerDispatchWorkingForRun(
   dispatches: readonly DispatchContextRow[],

@@ -172,16 +172,24 @@ export function isCurrentSupplierOrderCatalogueDelivery(
   )
 }
 
+const ORDER_CASES_PER_SESSION = 6
+
 export function readLatestSupplierOrderCatalogueReviewSession(
   db: Database,
   botId: string,
   workspaceId: string
 ): string | null {
+  // A full conversation hands new cases to a fresh one, keeping each agent context short.
   const row = db
-    .prepare(`SELECT sessionId FROM supplierOrderCatalogueCaseDeliveries
-    WHERE botId = ? AND workspaceId = ? ORDER BY rowid DESC LIMIT 1`)
+    .prepare(`SELECT latest.sessionId, (SELECT count(*) FROM supplierOrderCatalogueCaseDeliveries AS delivery
+      WHERE delivery.sessionId = latest.sessionId AND delivery.botId = latest.botId
+        AND delivery.workspaceId = latest.workspaceId) AS deliveries
+    FROM supplierOrderCatalogueCaseDeliveries AS latest
+    WHERE latest.botId = ? AND latest.workspaceId = ? ORDER BY latest.rowid DESC LIMIT 1`)
     .get(botId, workspaceId)
-  return typeof row?.sessionId === 'string' ? row.sessionId : null
+  return typeof row?.sessionId === 'string' && Number(row.deliveries) < ORDER_CASES_PER_SESSION
+    ? row.sessionId
+    : null
 }
 
 export function ownsSupplierOrderCatalogueReviewSession(

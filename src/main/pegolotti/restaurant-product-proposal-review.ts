@@ -4,7 +4,8 @@ import {
   storeRelationshipLinkKind,
   type PegolottiStoreOfferInput,
   type PegolottiStoreProposalCandidate,
-  type PegolottiStoreProposalDecision
+  type PegolottiStoreProposalDecision,
+  type PegolottiStoreProposalDecisions
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
 import { reservedRestaurantProductConversion } from './restaurant-product-conversion-reservations'
@@ -157,6 +158,25 @@ export function readRestaurantProductProposalReview(db: Database, uid: string) {
 
 export function decideRestaurantProductProposal(
   db: Database,
+  input: PegolottiStoreProposalDecision | PegolottiStoreProposalDecisions
+): void {
+  const candidates = 'candidates' in input ? input.candidates : [input]
+  db.exec('SAVEPOINT restaurantProductProposalDecision')
+  try {
+    for (const { supplierId, supplierProductId } of candidates) {
+      decideCandidate(db, { ...input, supplierId, supplierProductId })
+    }
+    db.exec('RELEASE restaurantProductProposalDecision')
+  } catch (error) {
+    db.exec(
+      'ROLLBACK TO restaurantProductProposalDecision; RELEASE restaurantProductProposalDecision'
+    )
+    throw error
+  }
+}
+
+function decideCandidate(
+  db: Database,
   { uid, revision, supplierId, supplierProductId, decision }: PegolottiStoreProposalDecision
 ): void {
   const current = db
@@ -201,6 +221,7 @@ export const completedProductProposalQuery = `
       SELECT 1 FROM restaurantProductProposalCandidates AS candidate
       WHERE candidate.uid = proposal.uid AND candidate.revision = proposal.revision
         AND candidate.acceptedLinkId IS NULL AND candidate.disposition IS NOT 'rejected'
+        AND candidate.kind <> 'alternative'
     )
 `
 
@@ -217,4 +238,32 @@ export function readCompletableNativeProductProposals(db: Database, productId?: 
   `)
     .all(...args)
     .map(({ uid }) => String(uid))
+}
+
+export function acceptRestaurantProductProposal(
+  db: Database,
+  { productId, supplierId, supplierProductId }: PegolottiStoreOfferInput,
+  linkId: string,
+  automatic = false
+): void {
+  db.prepare(`
+    UPDATE restaurantProductProposalCandidates AS candidate
+    SET acceptedLinkId = ?, disposition = NULL, decidedAt = ?
+    WHERE supplierId = ? AND supplierProductId = ? AND acceptedLinkId IS NULL
+      AND disposition IS NOT 'rejected'
+      AND (? = 0 OR (disposition IS NULL AND withdrawnAt IS NULL))
+      AND EXISTS (
+        SELECT 1 FROM restaurantProductProposalSets AS proposal
+        WHERE proposal.uid = candidate.uid AND
+          COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) = ?
+          AND proposal.revision = candidate.revision
+      )
+  `).run(
+    linkId,
+    new Date().toISOString(),
+    supplierId,
+    supplierProductId,
+    Number(automatic),
+    productId
+  )
 }

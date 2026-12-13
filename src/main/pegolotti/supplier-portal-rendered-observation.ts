@@ -7,9 +7,12 @@ import type {
 } from '../../shared/supplier-portal-rendered-observation'
 import {
   supplierObservationAddress,
+  supplierObservationReadUrl,
   supplierObservationResourceUrl,
   supplierObservationText
 } from './supplier-portal-observation-data'
+import type { SupplierPortalResourcePolicy } from './supplier-portal-readonly-page'
+import type { SupplierReadOnlyPreviewOptions } from './supplier-portal-preview-requests'
 import { readSupplierRenderedDocument } from './supplier-portal-rendered-document'
 import { observeSupplierPortalNetwork } from './supplier-portal-network-observation'
 
@@ -212,4 +215,38 @@ export class SupplierPortalRenderedObserver {
       this.busy = false
     }
   }
+}
+
+export function createSupplierPortalRenderedObserver(
+  profileId: string,
+  lifetime: AbortSignal,
+  policyReadUrl: (value: string) => URL | null,
+  mayNavigate: (url: string) => boolean,
+  openReadOnlyPage: (
+    url: string,
+    allowResource: SupplierPortalResourcePolicy,
+    signal: AbortSignal,
+    options: SupplierReadOnlyPreviewOptions,
+    beforeOpen: (contents: WebContents) => Promise<() => void>
+  ) => Promise<{ contents: WebContents; close: () => void }>,
+  observedReadPath?: (url: URL) => boolean
+): SupplierPortalRenderedObserver {
+  const readUrl = supplierObservationReadUrl(policyReadUrl, observedReadPath)
+  return new SupplierPortalRenderedObserver(
+    profileId,
+    lifetime,
+    (value, observed) =>
+      mayNavigate(value) && readUrl(value) !== null && (observed || policyReadUrl(value) !== null),
+    (url, signal, beforeOpen) =>
+      openReadOnlyPage(
+        url,
+        (value) =>
+          readUrl(value.href) !== null ||
+          /\.(?:m?js|css|woff2?|png|jpg|svg)$/i.test(value.pathname),
+        signal,
+        { enableScripts: true },
+        beforeOpen
+      ),
+    readUrl
+  )
 }

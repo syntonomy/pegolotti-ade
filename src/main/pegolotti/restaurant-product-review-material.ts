@@ -90,7 +90,8 @@ export function readRestaurantProductReview(
         [...catalogueSuppliers].sort(),
         purchaseMaterial(orders),
         purchaseMaterial(invoices),
-        evidence
+        evidence,
+        db.prepare('SELECT brand, size FROM restaurantReplacementRules').get() ?? null
       ])
     )
     .digest('hex')
@@ -119,6 +120,14 @@ export function readProductReviewHistoricalSuppliers(db: Database): PegolottiLiv
     UNION SELECT supplierId FROM restaurantProductOffers
     UNION SELECT supplierId FROM supplierOrders
     UNION SELECT supplierId FROM supplierInvoiceAnalyses ORDER BY supplierId`)
+    .all()
+    .flatMap(({ supplierId }) => (isPegolottiLiveSupplierId(supplierId) ? [supplierId] : []))
+}
+
+export function readProductReviewCataloguedSuppliers(db: Database): PegolottiLiveSupplierId[] {
+  return db
+    .prepare(`SELECT supplierId FROM supplierCatalogueImports
+    WHERE status IN ('complete', 'partial') AND batches > 0 ORDER BY supplierId`)
     .all()
     .flatMap(({ supplierId }) => (isPegolottiLiveSupplierId(supplierId) ? [supplierId] : []))
 }

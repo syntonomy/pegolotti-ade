@@ -36,7 +36,7 @@ export function PegolottiBasketCartActivity({
           <p className="text-xs text-muted-foreground">
             {currentStep.operation === 'update-cart'
               ? t('pegolotti.baskets.a631cc44b769', 'Fills the cart')
-              : t('pegolotti.baskets.a44b63eb1932', 'Check the cart')}
+              : t('pegolotti.baskets.a44b63eb1932', 'Checks the cart')}
             {' · '}
             {currentStep.supplierName}
             {currentStep.productName && ` · ${currentStep.productName}`}

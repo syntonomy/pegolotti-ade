@@ -1,4 +1,5 @@
 import type { PegolottiConnectorRequestResult } from '../../shared/pegolotti-connector-checklist'
+import { PEGOLOTTI_WORKER_APP_CORRECTION_RULE } from '../../shared/pegolotti-agent-app-integrity'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { WORKER_DONE_DELIVERY_GUIDANCE } from '../runtime/orchestration/workers/launch/worker-dispatch-preamble'
 import {
@@ -19,9 +20,10 @@ const CONNECTOR_NATIVE_EASYCMD_DELIVERY_INSTRUCTIONS = [
 ].join('\n')
 export const CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS = [
   'Pilote la mission existante jusqu’à la livraison et aux résultats natifs d’activation et d’import. Commence par consulter_contrat_connecteur({brouillon:true}) et lis mission, le skill principal pegolotti-connecteur. Le contrat indique le brouillon, le diagnostic conservé, les prérequis et le skill détaillé de la prochaine étape.',
-  'Tiens la checklist avec update_plan si Codex l’expose, sinon avec mettre_a_jour_plan_connecteur, au début, après chaque résultat et pendant les corrections. Délègue en parallèle les analyses et propositions de lecteurs indépendantes avec les sous-agents natifs Codex ; transmets le skill, le contrat et les faits déjà observés sans données privées. Le principal conserve les appels ADE et intègre les propositions avant les tests. Poursuis tant qu’une correction ou une lecture utile relève de tes outils ; la checklist ne remplace jamais les preuves natives.',
+  'Tiens la checklist avec update_plan si Codex l’expose, sinon avec mettre_a_jour_plan_connecteur, au début, après chaque résultat et pendant les corrections. Tu n’as ni shell ni sous-agent : travaille avec les outils ADE de cette tâche. Pour une question que la tâche, le contrat ou tes observations ne tranchent pas, appelle question_coordinateur puis termine ton tour ; sa réponse te réveille. Poursuis tant qu’une correction ou une lecture utile relève de tes outils ; la checklist ne remplace jamais les preuves natives.',
   'Utilise les outils de cette tâche et les skills d’étape. Pour tout fournisseur, charge mission:panier et qualifie panier, brouillon modifiable ou formulaire nouvelle commande ; identifie la première écriture et l’envoi final distinct. Une capacité inconnue ou un moteur manquant garde son blocage, sans terminer en mode catalogue seul. Les écritures panier passent seulement par la sonde native réversible après les fixtures des scripts livrés ; aucune commande finale ni aucun paiement. Pour un manifeste JSON V1/V2, livre le manifeste validé puis appelle worker_done pour permettre les contrôles d’activation. Continue ensuite avec observer_portail_fournisseur({suivi:true}) tant que l’activation ou l’import sont en cours ; actualise le même plan et le bilan final sur leurs résultats natifs. Un résultat absent reste en attente. Aucun dépôt Git, fichier de connecteur ni commande CLI n’est requis.',
-  CONNECTOR_NATIVE_EASYCMD_DELIVERY_INSTRUCTIONS
+  CONNECTOR_NATIVE_EASYCMD_DELIVERY_INSTRUCTIONS,
+  PEGOLOTTI_WORKER_APP_CORRECTION_RULE
 ].join('\n')
 export const CONNECTOR_DISCOVERY_INSTRUCTIONS = [
   'Compare les services commerciaux accessibles avec ce compte. Si la destination choisie reste vide ou inaccessible avant toute saisie de connexion, reprends la sélection avec une autre référence officielle observée ; ADE peut fermer cette fenêtre publique. Ne reste pas bloqué sur un service inutilisable et ne demande pas un autre compte pour contourner ses restrictions. Une authentification en cours ou une session vérifiée ne peut pas être remplacée ainsi.',
@@ -38,6 +40,7 @@ export const CONNECTOR_DISCOVERY_INSTRUCTIONS = [
   `Si l’accueil indique catalogueProtocol=easycmd, vérifie un relevé d’articles et lance les consultations commandes=en-attente, commandes=validées et factures=true. Relance le diagnostic de factures en cas d’échec transitoire et indique les listes effectivement consultées (orderLists). Explique la pagination, l’import possible des lignes et la présence éventuelle d’un PDF de facture. Appelle ensuite ${CONNECTOR_PORTAL_TOOL_NAME} avec activer=easycmd. ADE installe le connecteur dans le profil avec les capacités observées et lance les collectes. Vérifie avec suivi=true les nombres de commandes, de commandes détaillées et de factures. Dans ce parcours, la livraison est le reçu d’activation ADE.`,
   'Une route refusée ou une page sans catalogue est un résultat pour ce parcours. Essaie les autres parcours de lecture avant de conclure. Si le moteur bloque encore, indique la source consultée, le point précis du blocage et les données déjà établies. Laisse les informations non vérifiées inconnues.',
   'ADE exécute la recette avec son moteur compilé après livraison. Si un contrôle local exige un composant compilé indisponible dans la copie de la tâche, signale cette limite dans le compte rendu et laisse ADE exécuter ce contrôle.',
+  PEGOLOTTI_WORKER_APP_CORRECTION_RULE,
   WORKER_DONE_DELIVERY_GUIDANCE
 ].join('\n')
 

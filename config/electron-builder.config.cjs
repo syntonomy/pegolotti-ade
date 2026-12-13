@@ -6,7 +6,8 @@ const {
   resolveDistributionDesktopProduct,
   distributionOutputDirectory,
   verifyDistributionBuildProofs,
-  assertDistributionPackagingTarget
+  assertDistributionPackagingTarget,
+  assertNotInstalledAppAgent
 } = require('./pegolotti-distribution-build.cjs')
 const distributionChannel = resolveDistributionChannel()
 const desktopProduct = resolveDistributionDesktopProduct({ channel: distributionChannel })
@@ -449,6 +450,7 @@ module.exports = {
     if (isMacLocalUnsigned && context.electronPlatformName !== 'darwin') {
       throw new Error('Unsigned local Mac builds only support the Direct macOS target')
     }
+    assertNotInstalledAppAgent()
     assertDistributionPackagingTarget(
       distributionChannel,
       context.electronPlatformName,

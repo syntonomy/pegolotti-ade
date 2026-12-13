@@ -14,6 +14,7 @@ import {
 } from './incident-orchestration'
 
 import { updateConnectorWorkerDiscovery } from './connector-worker-discovery'
+import { readConnectorWorkerTurnKey } from './connector-worker-recovery'
 import { stopPegolottiConnectorWorker } from './connector-worker-stop'
 import { isPegolottiConnectorRequestCancelled } from './connector-request-cancellation'
 
@@ -44,6 +45,17 @@ function hasPortalLoginQuestion(
     /(?:portail|portal|\/login\b)/i.test(latest.body) &&
     /(?:connect|authentif|connexion|identif|sign.in|log.in)/i.test(latest.body)
   )
+}
+
+// With the worker's latest turn, a sign-in resumes it once per question or turn, not once per launch.
+function latestQuestionKey(db: ConnectorOrchestration, dispatchId: string): string {
+  const latest = db.db
+    .prepare(
+      `SELECT q.message_id FROM question_threads q JOIN messages m ON m.id = q.message_id
+       WHERE q.dispatch_id = ? ORDER BY m.sequence DESC LIMIT 1`
+    )
+    .get(dispatchId)
+  return `question:${typeof latest?.message_id === 'string' ? latest.message_id : 'none'}`
 }
 
 async function stopConnectorWorkerForResume(
@@ -133,7 +145,9 @@ export async function resumePegolottiConnectorAfterLogin(
           task,
           prior.id,
           assertCurrent,
-          connectorDiscoveryInstructions(coordinator.connectorMode === 'native', true)
+          connectorDiscoveryInstructions(coordinator.connectorMode === 'native', true),
+          'authenticated',
+          `${latestQuestionKey(db, prior.id)}:${await readConnectorWorkerTurnKey(runtime, prior.id)}`
         )
       }
       return

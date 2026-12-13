@@ -244,14 +244,31 @@ export const getPegolottiExpertModeSearchEntry = createLocalizedCatalog(() => ({
   )
 }))
 
+export const getPegolottiBackgroundCollectionSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('pegolotti.backgroundCollection.title', 'Collections in the background'),
+  description: translate(
+    'pegolotti.backgroundCollection.keepLabel',
+    'Keep collecting when the window is closed'
+  ),
+  keywords: [
+    ...translateSearchKeyword('pegolotti.backgroundCollection.keywordLogin', 'login'),
+    ...translateSearchKeyword('pegolotti.backgroundCollection.keywordStartup', 'startup'),
+    ...translateSearchKeyword('pegolotti.backgroundCollection.keywordTray', 'menu bar')
+  ]
+}))
+
+function pegolottiSearchEntries(): SettingsSearchEntry[] {
+  return [getPegolottiExpertModeSearchEntry(), getPegolottiBackgroundCollectionSearchEntry()]
+}
+
 export function getGeneralPaneSearchEntries(
   options: GeneralPaneSearchOptions = {}
 ): SettingsSearchEntry[] {
   if (options.pegolottiGuided) {
-    return [getPegolottiExpertModeSearchEntry(), ...getGeneralUpdateSearchEntries()]
+    return [...pegolottiSearchEntries(), ...getGeneralUpdateSearchEntries()]
   }
   return [
-    ...(options.isPegolotti ? [getPegolottiExpertModeSearchEntry()] : []),
+    ...(options.isPegolotti ? pegolottiSearchEntries() : []),
     ...getGeneralWorkspaceSearchEntries(),
     ...getGeneralNavigationSearchEntries(),
     ...Object.values(getGeneralConfirmationSearchEntries()),

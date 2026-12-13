@@ -20,6 +20,7 @@ import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './peg
 import { pegolottiConnectorDirectoryForProfile } from './pegolotti-connector-activation'
 import { readPegolottiCodexReadiness } from './pegolotti-codex-ipc'
 import type { Store } from '../persistence/loading-store/store'
+import { settledPegolottiAiAccountSwitch } from './pegolotti-ai-account-fallback'
 
 const requiresSystemAccessReview = process.platform === 'darwin' && !isMacAppStoreBuild
 const systemAccessPermission = z.enum(pegolottiSystemPermissionOrder)
@@ -112,7 +113,7 @@ function registerSystemAccessReviewIpc(): void {
   })
 }
 
-async function prepare(event: IpcMainInvokeEvent, profileId: string) {
+export async function preparePegolottiAccessSetup(event: IpcMainInvokeEvent, profileId: string) {
   const { runtime, store, activeOrcaProfile } = state
   const assertCurrent = () => {
     requirePegolottiMainWindow(event)
@@ -168,7 +169,12 @@ export function registerPegolottiAccessSetupIpc(): void {
     if (!state.store.isPegolottiDesktopProfile()) {
       return { scope: null, completed: true }
     }
-    const { scope, status, store, assertCurrent } = await prepare(event, profileId)
+    // An automatic AI account switch extends the permission right after it selects the account.
+    await settledPegolottiAiAccountSwitch()
+    const { scope, status, store, assertCurrent } = await preparePegolottiAccessSetup(
+      event,
+      profileId
+    )
     const setup = store.getSettings().pegolottiAccessSetup
     const readiness = setup && status.allowed ? await readPegolottiCodexReadiness(profileId) : null
     assertCurrent()
@@ -177,7 +183,11 @@ export function registerPegolottiAccessSetupIpc(): void {
       completed:
         status.allowed &&
         status.destinationKey !== null &&
-        setup?.destinationKey === status.destinationKey &&
+        setup !== undefined &&
+        (setup.destinationKey === status.destinationKey ||
+          store
+            .getSettings()
+            .pegolottiAiAccountPlan?.destinationKeys.includes(status.destinationKey) === true) &&
         setup.disclosureVersion === PEGOLOTTI_AI_DISCLOSURE_VERSION &&
         (!requiresSystemAccessReview ||
           setup.systemAccessVersion === PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION) &&
@@ -192,7 +202,10 @@ export function registerPegolottiAccessSetupIpc(): void {
       if (!input || typeof input.destinationKey !== 'string') {
         throw new Error('pegolotti_access_setup_invalid_destination')
       }
-      const { status, store, assertCurrent } = await prepare(event, input.profileId)
+      const { status, store, assertCurrent } = await preparePegolottiAccessSetup(
+        event,
+        input.profileId
+      )
       if (!status.allowed || status.destinationKey !== input.destinationKey) {
         throw new Error('pegolotti_access_setup_permission_required')
       }

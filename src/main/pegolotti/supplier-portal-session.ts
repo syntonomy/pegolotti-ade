@@ -16,8 +16,9 @@ import {
   supplierPortalJson,
   type SupplierPortalPost
 } from './supplier-portal-http-request'
-import { sameSupplierOrigin } from './supplier-portal-origin'
+import { mayNavigateSupplierPortal, sameSupplierOrigin } from './supplier-portal-origin'
 import { createSupplierPortalWindow } from './supplier-portal-window'
+import { supplierPortalWindowNavigation } from './supplier-login-challenge-providers'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import {
   openSupplierCheckoutWindow,
@@ -32,13 +33,14 @@ import type {
   SupplierPortalObservationContext,
   SupplierPortalRenderedRequest
 } from '../../shared/supplier-portal-rendered-observation'
-import { SupplierPortalRenderedObserver } from './supplier-portal-rendered-observation'
-import { supplierObservationReadUrl } from './supplier-portal-observation-data'
+import { createSupplierPortalRenderedObserver } from './supplier-portal-rendered-observation'
+import { signInSupplierPortalAutomatically } from './supplier-portal-automatic-login'
 import { readSupplierPortalRenderedMarkup } from './supplier-portal-rendered-markup'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 import { SupplierPortalSessionAccess } from './supplier-portal-session-access'
+import { captureSupplierOwnerSignIn } from './supplier-login-credential-form-watch'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 
 export { sameSupplierOrigin } from './supplier-portal-origin'
@@ -54,7 +56,7 @@ export class SupplierPortalSession {
   private readonly readOnlyRequests = new Map<number, SupplierPreviewRequestPolicy>()
   private readonly checkoutRequests = new Map<number, ReadonlySet<string>>()
   private readonly loginDestination: SupplierLoginDestinationController
-  private rendered: SupplierPortalRenderedObserver | undefined
+  private rendered: ReturnType<typeof createSupplierPortalRenderedObserver> | undefined
   private readonly access: SupplierPortalSessionAccess
 
   constructor(
@@ -82,7 +84,8 @@ export class SupplierPortalSession {
       policy,
       this.portal,
       this.extension,
-      [this.lifetime.signal, options?.readDeadline]
+      this.lifetime.signal,
+      options
     )
     if (!options?.passive || !supplierPortalBrowserConfigured(this.portal)) {
       this.restoreBrowserPolicy()
@@ -103,23 +106,21 @@ export class SupplierPortalSession {
         checkoutRequests: this.checkoutRequests,
         readOnlyRequests: this.readOnlyRequests,
         mayNavigate: (url) => this.mayNavigate(url),
+        allowsLoginChallenges: () => this.options?.allowsLoginChallenges?.() !== false,
         rejectDownload: this.rejectDownload
       },
       temporary
     )
   }
 
-  private readonly mayNavigate = (url: string): boolean =>
-    [this.policy.origin, ...(this.policy.navigationOrigins ?? [])].some(
-      (origin) => sameSupplierOrigin(url, origin) !== null
-    )
+  private readonly mayNavigate = (url: string) => mayNavigateSupplierPortal(this.policy, url)
 
   async openCheckout(target: SupplierCheckoutTarget, assertCurrent: () => void) {
     if (this.options?.checkoutProbe) {
       assertCurrent()
       return this.options.checkoutProbe(target, this.request.bind(this))
     }
-    const external = this.extension.provider
+    const external = this.extension.cartProvider
     if (external) {
       return this.extension.openCheckout(external, target, assertCurrent)
     }
@@ -141,14 +142,13 @@ export class SupplierPortalSession {
   private createPortalWindow(
     preview?: { enableScripts?: boolean },
     browserSession = this.portal,
-    identity?: SupplierLoginIdentity
+    identity?: SupplierLoginIdentity,
+    solvable?: boolean
   ) {
     return createSupplierPortalWindow(
       `Connexion ${this.policy.name} · ${new URL(this.policy.origin).hostname}`,
       browserSession,
-      (event, priorUrl, redirect) =>
-        this.mayNavigate(event.url) ||
-        identity?.allowsNavigation(event, priorUrl, redirect) === true,
+      supplierPortalWindowNavigation(this.mayNavigate, identity, this.options, solvable),
       preview
     )
   }
@@ -167,20 +167,34 @@ export class SupplierPortalSession {
     return this.loginDestination.open({
       current: () => this.login,
       assign: (login) => {
-        this.login = login
+        this.login = captureSupplierOwnerSignIn(login, this.access.signInCapture)
       },
-      createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity),
+      createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity, true),
       onReturn,
       observe
     })
   }
 
+  readonly signInAutomatically = () =>
+    signInSupplierPortalAutomatically({
+      origin: this.policy.origin,
+      lifetime: this.lifetime.signal,
+      credential: this.options?.storedCredential,
+      unavailable: () =>
+        this.extension.provider ? 'unsupported' : this.login || this.pages.size ? 'busy' : null,
+      access: this.access,
+      loginDestination: this.loginDestination,
+      slot: { current: () => this.login, assign: (login) => void (this.login = login) },
+      createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity),
+      mayNavigate: this.mayNavigate
+    })
+
+  readonly persistSession = () => this.access.persistVerifiedSession()
+  readonly takeCapturedSignIn = () => this.access.signInCapture.take()
+  readonly usesNativeSession = () => !this.extension.provider
+
   confirmLoginDestination(assertCurrent?: () => void): Promise<void> {
     return this.loginDestination.confirm(assertCurrent)
-  }
-
-  loginDestinationStatus() {
-    return this.loginDestination.status()
   }
 
   observeRenderedPage(
@@ -189,25 +203,13 @@ export class SupplierPortalSession {
     observedReadPath?: (url: URL) => boolean
   ) {
     this.extension.requireNativePage()
-    const readUrl = supplierObservationReadUrl(this.policy.readUrl, observedReadPath)
-    this.rendered ??= new SupplierPortalRenderedObserver(
+    this.rendered ??= createSupplierPortalRenderedObserver(
       this.profileId,
       this.lifetime.signal,
-      (value, observed) =>
-        this.mayNavigate(value) &&
-        readUrl(value) !== null &&
-        (observed || this.policy.readUrl(value) !== null),
-      (url, signal, beforeOpen) =>
-        this.openReadOnlyPage(
-          url,
-          (value) =>
-            readUrl(value.href) !== null ||
-            /\.(?:m?js|css|woff2?|png|jpg|svg)$/i.test(value.pathname),
-          signal,
-          { enableScripts: true },
-          beforeOpen
-        ),
-      readUrl
+      (value) => this.policy.readUrl(value),
+      this.mayNavigate,
+      this.openReadOnlyPage.bind(this),
+      observedReadPath
     )
     return this.rendered.observe(request, context)
   }
@@ -257,9 +259,7 @@ export class SupplierPortalSession {
     return this.request(this.policy.readUrl(path), undefined, accept)
   }
 
-  readJson(path: string): Promise<Response> {
-    return this.read(path, 'application/json')
-  }
+  readonly readJson = (path: string): Promise<Response> => this.read(path, 'application/json')
 
   readRenderedDocument(path: string): Promise<string> {
     this.options?.onReadRequest?.(path, 'rendered')

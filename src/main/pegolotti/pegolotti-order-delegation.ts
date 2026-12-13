@@ -17,9 +17,10 @@ export function delegatePegolottiOrderReport(
     supplierId: PegolottiLiveSupplierId
     orderId?: string
     recipientBotId: string
+    context?: string
   }
 ) {
-  const { supplierId, orderId } = request
+  const { supplierId, orderId, context } = request
   return delegatePegolottiNativeTask(scope, request, {
     key: 'pegolotti-order-report-v1',
     subject: JSON.stringify([supplierId, orderId ?? null]),
@@ -27,6 +28,7 @@ export function delegatePegolottiOrderReport(
     objective: 'Suivi des commandes Pegolotti',
     title: `Suivi des commandes · ${supplierId}`,
     instructions: [
+      ...(context ? [context] : []),
       `Appelle l’outil Pegolotti consulter_commandes_fournisseur avec ${JSON.stringify({ fournisseur: supplierId, commande: orderId })}.`,
       'Cette tâche est en lecture seule. Dans le rapport natif worker_done, précise la date, la source (portail ou facture) et, si elles sont disponibles, les références de la commande et de ses pièces. Pour un historique, indique le total local et la limite du relevé affiché. Signale les détails manquants et les erreurs de lecture.'
     ],

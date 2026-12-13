@@ -80,8 +80,15 @@ function projectDeclaredConditions(
   declaration: GptDispatchDeclaredPurchase,
   rfa: GptDispatchCandidate['metrics']['rfaBySupplier'][number] | undefined
 ): NonNullable<PegolottiBasketSupplierQuote['declaredConditions']> {
-  const { rebate, revision, updatedAt, example, summary } = declaration
-  const context = { revision, updatedAt, example, summary, annualRebate: declaration.annualRebate }
+  const { rebate, revision, updatedAt, example, observedOnPortal, summary } = declaration
+  const context = {
+    revision,
+    updatedAt,
+    example,
+    ...(observedOnPortal && { observedOnPortal }),
+    summary,
+    annualRebate: declaration.annualRebate
+  }
   if (rebate && rfa) {
     return {
       ...context,

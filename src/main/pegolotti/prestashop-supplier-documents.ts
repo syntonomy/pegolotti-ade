@@ -256,7 +256,10 @@ export async function collectPrestaShopDocuments(
     }
   }
   return {
-    ...(includeOrders && { orders: [...orders.values()] }),
+    ...(includeOrders && {
+      orders: [...orders.values()],
+      orderCoverage: { pages: summaries.pages, complete: !summaries.incomplete }
+    }),
     invoices,
     ...(pending.size
       ? {

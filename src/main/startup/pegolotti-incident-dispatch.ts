@@ -4,6 +4,7 @@ import {
 } from '../pegolotti/database-worker/connector-storage-client'
 import {
   readPegolottiConnectorRepairTask,
+  readPegolottiConnectorTaskRequest,
   requestPegolottiConnectorRepair
 } from '../pegolotti/connector-onboarding'
 import { preparePegolottiConnectorCoordinator } from '../pegolotti/connector-authoring-coordinator'
@@ -11,10 +12,17 @@ import {
   isConnectorDocumentDiagnosis,
   repairableConnectorIncident
 } from '../pegolotti/connector-repair-task'
+import { connectorRepairRecurred } from '../pegolotti/connector-repair-episode'
+import {
+  connectorDiagnosisConcluded,
+  connectorSupplierRepairs
+} from '../pegolotti/connector-supplier-repairs'
 import {
   openPegolottiIncidentTask,
-  readPegolottiIncidentTask
+  readPegolottiIncidentTask,
+  type PegolottiIncidentTaskReference
 } from '../pegolotti/incident-orchestration'
+import type { PegolottiLog } from '../../shared/pegolotti-logs'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { mainProcessState as state } from './main-process-state'
 import {
@@ -29,6 +37,27 @@ import { pegolottiConnectorIncidentContext } from './pegolotti-connector-inciden
 const draining = new Map<string, { retry: boolean }>()
 // Incidents logged just before a restart must still be resumed; prior repair tasks dedupe replays.
 const BUSINESS_INCIDENT_WINDOW_MS = 48 * 60 * 60 * 1000
+
+/** Only a repair still to start, or a finished one whose replacement broke again, goes on. */
+async function connectorRepairSettled(
+  runtime: OrcaRuntimeService,
+  prior: PegolottiIncidentTaskReference | null,
+  log: PegolottiLog,
+  profileId: string
+): Promise<boolean> {
+  if (!prior || prior.status === 'ready' || prior.status === 'pending') {
+    return false
+  }
+  const active = log.supplierId
+    ? await pegolottiConnectorStoreForProfile(profileId).activeDelivery(log.supplierId)
+    : null
+  return !connectorRepairRecurred(
+    runtime.getOrchestrationDb().getTask(prior.taskId),
+    readPegolottiConnectorTaskRequest(runtime, prior.taskId)?.repair,
+    active,
+    log.lastAt
+  )
+}
 
 async function resumeBusinessConnectorIncidents(
   profileId: string,
@@ -71,7 +100,7 @@ async function resumeBusinessConnectorIncidents(
         )
         continue
       }
-      if (prior && !['ready', 'pending'].includes(prior.status)) {
+      if (await connectorRepairSettled(runtime, prior, log, profileId)) {
         continue
       }
       const repair = await requestPegolottiConnectorRepair(
@@ -140,7 +169,11 @@ async function resumeConnectorDocumentDiagnoses(
     }
     const prior =
       authoring && readPegolottiConnectorRepairTask(runtime, authoring, log, active.dispatchId)
-    if (prior && !['ready', 'pending'].includes(prior.status)) {
+    if (
+      (prior && !['ready', 'pending'].includes(prior.status)) ||
+      (!prior &&
+        connectorDiagnosisConcluded(connectorSupplierRepairs(runtime, log.supplierId), log))
+    ) {
       continue
     }
     if (
@@ -222,7 +255,7 @@ export function resumePegolottiIncidentTasks(profileId: string, logs: PegolottiL
           }
         }
         const prior = readPegolottiConnectorRepairTask(runtime, coordinator, log)
-        if (prior && prior.status !== 'ready' && prior.status !== 'pending') {
+        if (await connectorRepairSettled(runtime, prior, log, profileId)) {
           continue
         }
         const repair = await requestPegolottiConnectorRepair(

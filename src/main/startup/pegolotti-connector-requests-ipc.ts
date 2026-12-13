@@ -17,6 +17,7 @@ import {
   retryPegolottiConnectorRequest
 } from '../pegolotti/connector-request-lifecycle'
 import { readConnectorPortalStatus } from '../pegolotti/connector-portal-onboarding'
+import { confirmConnectorCartCheckedByOwner } from '../pegolotti/connector-cart-owner-check'
 import { stopPegolottiConnectorWorker } from '../pegolotti/connector-worker-stop'
 import { startPegolottiMaintenanceWorker } from '../pegolotti/incident-orchestration'
 import { easyCmdActivationKey } from '../pegolotti/connector-easycmd-activation'
@@ -150,7 +151,11 @@ export function registerPegolottiConnectorRequestsIpc(
     }
   }
   ipcMain.handle('pegolotti:connectorRequests', async (event) => overview(await context(event)))
-  async function change(event: IpcMainInvokeEvent, input: unknown, action: 'cancel' | 'retry') {
+  async function change(
+    event: IpcMainInvokeEvent,
+    input: unknown,
+    action: 'cancel' | 'retry' | 'confirm-cart'
+  ) {
     const target: PegolottiConnectorRequestTarget = targetSchema.parse(input)
     const current = await context(event)
     const { runtime, profileId, snapshot, assertCurrent } = current
@@ -172,7 +177,33 @@ export function registerPegolottiConnectorRequestsIpc(
         (await current.store.read(easyCmdActivationKey(target.taskId)))
       const mutation = { ...base, receipt }
       requireConnectorRequestTarget(mutation)
-      if (action === 'cancel') {
+      if (action === 'confirm-cart') {
+        const request = readPegolottiConnectorTaskRequest(runtime, target.taskId)
+        const confirmed =
+          request &&
+          (await confirmConnectorCartCheckedByOwner({
+            store: current.store,
+            taskId: target.taskId,
+            origin: request.origin,
+            current: () => Boolean(requireConnectorRequestTarget(mutation))
+          }))
+        if (!confirmed) {
+          throw new Error('Cette demande n’attend plus de contrôle du panier fournisseur.')
+        }
+        if (coordinator.connectorMode === 'native') {
+          // The recovery loop also picks the scheduled step up; this only avoids waiting for it.
+          await resumeConnectorWorkflowRecoveryForUser(
+            runtime,
+            profileId,
+            getLogs(),
+            coordinator,
+            target.taskId,
+            () => {
+              requireConnectorRequestTarget(mutation)
+            }
+          ).catch(() => 'unavailable')
+        }
+      } else if (action === 'cancel') {
         await cancelPegolottiConnectorRequest({
           ...mutation,
           stop: (dispatchId, guard) =>
@@ -263,5 +294,8 @@ export function registerPegolottiConnectorRequestsIpc(
   )
   ipcMain.handle('pegolotti:retryConnectorRequest', (event, input: unknown) =>
     change(event, input, 'retry')
+  )
+  ipcMain.handle('pegolotti:confirmConnectorCartChecked', (event, input: unknown) =>
+    change(event, input, 'confirm-cart')
   )
 }

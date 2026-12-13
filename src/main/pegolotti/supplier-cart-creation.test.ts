@@ -32,6 +32,7 @@ it('keeps catalogue edits usable after the first add creates a supplier draft id
       }
     }
   }
+  const journal: unknown[] = []
   const carts = new SupplierCarts(
     {
       product: () => ({
@@ -43,7 +44,8 @@ it('keeps catalogue edits usable after the first add creates a supplier draft id
     },
     () => adapter,
     async () => 'account',
-    () => false
+    () => false,
+    (event) => journal.push(event)
   )
   const initial = await carts.readCatalogueCart('connector-fixture', 'profile-A')
   const added = await carts.setCatalogueCartQuantity(
@@ -59,4 +61,8 @@ it('keeps catalogue edits usable after the first add creates a supplier draft id
     () => {}
   )
   expect(updated.lines).toMatchObject([{ id: 'line-20', productId: '20', quantity: 2 }])
+  expect(journal).toEqual([
+    { code: 'cart-changed', operation: 'cart', supplierId: 'connector-fixture' },
+    { code: 'cart-changed', operation: 'cart', supplierId: 'connector-fixture' }
+  ])
 })

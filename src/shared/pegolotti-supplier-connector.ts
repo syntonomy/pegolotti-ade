@@ -1,6 +1,7 @@
 import type { PegolottiOrderSource } from './pegolotti'
+import type { PegolottiConnectorOrdering } from './pegolotti-connector-ordering'
 
-export const PEGOLOTTI_SUPPLIER_CONNECTOR_CONTRACT = 1
+export const PEGOLOTTI_SUPPLIER_CONNECTOR_CONTRACT = 2
 
 export type PegolottiSupplierConnector = {
   version: typeof PEGOLOTTI_SUPPLIER_CONNECTOR_CONTRACT
@@ -10,5 +11,5 @@ export type PegolottiSupplierConnector = {
   promotions: 'product-indicator' | 'unavailable'
   orders: PegolottiOrderSource | 'unavailable'
   invoices: 'portal' | 'manual' | 'unavailable'
-  cart: 'portal' | 'portal-variants' | 'unavailable'
+  ordering: PegolottiConnectorOrdering
 }

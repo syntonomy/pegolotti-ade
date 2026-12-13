@@ -1,11 +1,13 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiBasketIssue } from '../../shared/pegolotti-basket'
 import type { PegolottiBasketConditionAgreement } from '../../shared/pegolotti-basket-conditions'
+import type { DispatchOfferQuantityRule } from './dispatch-offer-quantity-rules'
 import type { GptDispatchData, GptDispatchSettings } from './gpt-dispatch/engine'
 
 export type DispatchCommercialResolver = (
   data: GptDispatchData,
-  asOf: string
+  asOf: string,
+  quantityRules?: ReadonlyMap<string, DispatchOfferQuantityRule>
 ) => {
   data: GptDispatchData
   settings: GptDispatchSettings

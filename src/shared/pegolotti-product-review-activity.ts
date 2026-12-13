@@ -46,5 +46,7 @@ export type PegolottiProductOrderCaseProgress = Readonly<{
   retrying?: number
   concluded: number
   incomplete: number
+  /** Incomplete cases left without a conclusion for more than a day. */
+  waitingOverADay?: number
   storeProductsToResolve?: number
 }>

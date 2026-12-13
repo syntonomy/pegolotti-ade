@@ -48,6 +48,26 @@ function parsedManifest(blob: string) {
   }
 }
 
+type RecipeProof = z.infer<typeof pegolottiConnectorRecipeProofSchema>
+
+// A fictive rerun of the same recipe keeps the live proof the kept portal proof relies on, so the
+// restored cart test is reused instead of writing to the real cart again.
+function withKeptLiveRead(
+  record: ConnectorWorkflowRecord,
+  digest: string,
+  recipe: RecipeProof
+): RecipeProof {
+  const prior = record.fixture?.manifestDigest === digest ? record.fixture.recipeProof : undefined
+  if (recipe.liveRead || !prior?.liveRead || record.portal?.manifestDigest !== digest) {
+    return recipe
+  }
+  const { liveRead, ...fixture } = prior
+  return JSON.stringify(pegolottiConnectorRecipeProofSchema.parse(fixture)) ===
+    JSON.stringify(pegolottiConnectorRecipeProofSchema.parse(recipe))
+    ? { ...recipe, liveRead }
+    : recipe
+}
+
 async function finishValidation(
   context: ConnectorWorkflowContext,
   input: ConnectorAuthoringInput,
@@ -57,6 +77,7 @@ async function finishValidation(
     recipeProof?: unknown
     accountFingerprint?: string
     portalVerifiedAt?: number
+    cartVerifiedAt?: number
   }
 ): Promise<ConnectorWorkflowRecord> {
   const report = reportSchema.parse(result.report)
@@ -88,9 +109,10 @@ async function finishValidation(
     if (result.success && parsed?.success) {
       const recipe = pegolottiConnectorRecipeProofSchema.safeParse(result.recipeProof)
       if (recipe.success) {
+        const digest = connectorWorkflowDigest(parsed.data)
         record.fixture = {
-          manifestDigest: connectorWorkflowDigest(parsed.data),
-          recipeProof: recipe.data,
+          manifestDigest: digest,
+          recipeProof: withKeptLiveRead(record, digest, recipe.data),
           roleHashes: record.roles
             .filter((role) => role.fixtureHash === role.implementationHash)
             .map((role) => ({ role: role.role, hash: role.implementationHash }))
@@ -107,7 +129,9 @@ async function finishValidation(
           owner: context.owner,
           accountFingerprint: result.accountFingerprint,
           verifiedAt: result.portalVerifiedAt ?? Date.now(),
-          ...(report.liveCart && { cartRestored: report.liveCart.restored })
+          ...(report.liveCart && { cartRestored: report.liveCart.restored }),
+          ...(report.liveCart?.restored &&
+            result.cartVerifiedAt !== undefined && { cartVerifiedAt: result.cartVerifiedAt })
         }
         for (const role of record.roles) {
           const live = connectorWorkflowStep(record, 'recette-portail', role.role)

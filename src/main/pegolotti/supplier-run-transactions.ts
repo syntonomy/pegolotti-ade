@@ -13,7 +13,9 @@ export function beginSupplierRun(
   runId: string,
   trigger: PegolottiSupplierRun['trigger'],
   firstOnly: boolean,
-  recoveryOperation?: SupplierDocumentOperation
+  recoveryOperation?: SupplierDocumentOperation,
+  documentsOnly = false,
+  startup = false
 ): number | null {
   db.exec('BEGIN IMMEDIATE')
   const resume = recoveryOperation && readSupplierDocumentRecovery(db, id, runId, recoveryOperation)
@@ -30,10 +32,11 @@ export function beginSupplierRun(
     .get(id, Number(firstOnly), Number(Boolean(resume)), runId)
   if (started) {
     db.prepare(`
-      INSERT INTO supplierRuns (id, supplierId, trigger, status, startedAt)
-      VALUES (?, ?, ?, 'running', ?)
-      ON CONFLICT(id) DO UPDATE SET status = 'running', finishedAt = NULL, message = NULL
-    `).run(runId, id, trigger, new Date().toISOString())
+      INSERT INTO supplierRuns (id, supplierId, trigger, status, startedAt, documentsOnly, startup)
+      VALUES (?, ?, ?, 'running', ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET status = 'running', finishedAt = NULL, message = NULL,
+        documentsOnly = MAX(documentsOnly, excluded.documentsOnly)
+    `).run(runId, id, trigger, new Date().toISOString(), Number(documentsOnly), Number(startup))
     if (recoveryOperation && !resume) {
       db.prepare(
         'INSERT INTO supplierDocumentRecoveryState (runId, supplierId, operation) VALUES (?, ?, ?)'
@@ -74,8 +77,13 @@ export function supplierRunTransactions(withDatabase: <T>(work: (db: Database) =
     runId: string,
     trigger: PegolottiSupplierRun['trigger'],
     firstOnly = false,
-    recoveryOperation?: SupplierDocumentOperation
-  ) => withDatabase((db) => beginSupplierRun(db, id, runId, trigger, firstOnly, recoveryOperation))
+    recoveryOperation?: SupplierDocumentOperation,
+    documentsOnly = false,
+    startup = false
+  ) =>
+    withDatabase((db) =>
+      beginSupplierRun(db, id, runId, trigger, firstOnly, recoveryOperation, documentsOnly, startup)
+    )
   const fail = (
     id: PegolottiSupplierId,
     runId: string,

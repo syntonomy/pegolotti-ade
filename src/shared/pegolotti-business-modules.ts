@@ -87,6 +87,7 @@ const modules = [
   {
     id: 'operations',
     pages: [
+      { route: 'overview', title: 'Vue d’ensemble', order: 5 },
       { route: 'logs', title: 'Journal', order: 110 },
       { route: 'connections', title: 'Connexions', order: 120 },
       { route: 'formation', title: 'Formation', order: 130 }

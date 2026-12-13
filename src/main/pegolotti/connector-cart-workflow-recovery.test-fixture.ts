@@ -8,6 +8,7 @@ import {
 } from './connector-workflow-authoring'
 import {
   readConnectorWorkflowRecord,
+  readOriginConnectorWorkflowRecords,
   saveConnectorWorkflowRecord
 } from './connector-workflow-store'
 import { SupplierPortalTransportError } from './supplier-failure-log'
@@ -175,6 +176,7 @@ export function recoveryPortal(context: ConnectorWorkflowContext, initialQuantit
 export function recoveryStoreAt(root: string) {
   return {
     readWorkflow: (task: string, origin: string) => readConnectorWorkflowRecord(root, task, origin),
+    readOriginWorkflows: (origin: string) => readOriginConnectorWorkflowRecords(root, origin),
     saveWorkflow: (record: Parameters<typeof saveConnectorWorkflowRecord>[1], revision: number) =>
       saveConnectorWorkflowRecord(root, record, revision)
   }

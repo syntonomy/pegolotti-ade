@@ -91,15 +91,24 @@ export function PegolottiBasketConditionProof({
         {t('pegolotti.baskets.1de36d904c5e', 'Applied terms')}
       </summary>
       <p className="mt-2 text-muted-foreground">
-        {declaration
-          ? t('pegolotti.baskets.e0db723724ec', '{{value0}} · Revision {{value1}} on {{value2}}', {
-              value0: declaration.example ? 'Exemple fictif' : 'Conditions confirmées',
-              value1: declaration.revision,
-              value2: formatPegolottiDate(declaration.updatedAt)
-            })
-          : t('pegolotti.baskets.31d25ee1c7f7', 'Agreement version {{value0}}', {
-              value0: proof?.agreementVersion
-            })}
+        {declaration?.observedOnPortal
+          ? t(
+              'pegolotti.baskets.portalObservedTerms',
+              'Terms read on the supplier portal. Declare your own terms in Suppliers to add your discounts.'
+            )
+          : declaration
+            ? t(
+                'pegolotti.baskets.e0db723724ec',
+                '{{value0}} · Revision {{value1}} on {{value2}}',
+                {
+                  value0: declaration.example ? 'Exemple fictif' : 'Conditions confirmées',
+                  value1: declaration.revision,
+                  value2: formatPegolottiDate(declaration.updatedAt)
+                }
+              )
+            : t('pegolotti.baskets.31d25ee1c7f7', 'Agreement version {{value0}}', {
+                value0: proof?.agreementVersion
+              })}
         {proof?.effectiveFrom &&
           t('pegolotti.baskets.1fb79b9231c7', ' · Since {{value0}}', {
             value0: formatPegolottiDate(proof.effectiveFrom)

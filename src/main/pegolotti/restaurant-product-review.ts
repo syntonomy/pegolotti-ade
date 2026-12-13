@@ -25,8 +25,10 @@ import { hasProductReviewResult } from './restaurant-product-local-review'
 import {
   catalogueReviewEvidence,
   readRestaurantProductReview,
+  readProductReviewCataloguedSuppliers,
   readProductReviewHistoricalSuppliers
 } from './restaurant-product-review-material'
+import { readRestaurantStoreSearchSettings } from './restaurant-store-search-settings'
 
 export function initializeRestaurantProductReview(db: Database): void {
   initializeRestaurantProductReviewWork(db)
@@ -60,7 +62,8 @@ export class RestaurantProductReview {
 
   constructor(
     private readonly withDatabase: <T>(work: (db: Database) => T) => T,
-    private readonly withPurchases: <T>(work: (db: Database) => T) => T
+    private readonly withPurchases: <T>(work: (db: Database) => T) => T,
+    private readonly archivedSupplierIds: () => readonly PegolottiLiveSupplierId[] = () => []
   ) {}
 
   private withMaterial<T>(
@@ -95,6 +98,17 @@ export class RestaurantProductReview {
 
   historicalSuppliers() {
     return this.withDatabase(readProductReviewHistoricalSuppliers)
+  }
+
+  cataloguedSuppliers() {
+    return this.withDatabase((db) => {
+      const catalogued = readProductReviewCataloguedSuppliers(db)
+      if (readRestaurantStoreSearchSettings(db).archivedCatalogues) {
+        return catalogued
+      }
+      const archived = this.archivedSupplierIds()
+      return catalogued.filter((id) => !archived.includes(id))
+    })
   }
 
   delivery(
@@ -191,7 +205,7 @@ export class RestaurantProductReview {
 
   interrupted(
     delivery: ProductReviewDelivery,
-    reason = 'La revue a terminé sans reçu métier pour cet article.'
+    reason: string | null = 'La revue a terminé sans reçu métier pour cet article.'
   ): number {
     return this.withDatabase((db) => interruptProductReviewArticle(db, delivery, reason))
   }

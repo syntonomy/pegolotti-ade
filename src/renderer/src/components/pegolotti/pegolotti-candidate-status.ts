@@ -15,7 +15,7 @@ const rejectionMessages: Record<PegolottiConnectorRejection, string> = {
   'origin-conflict': 'Un connecteur est déjà actif pour ce portail.',
   'replacement-stale': 'Le connecteur actif a changé pendant cette réparation.',
   'repair-contract-changed':
-    'La réparation proposée change la connexion ou les capacités du connecteur.'
+    'Cette livraison change la connexion ou les capacités du connecteur actif.'
 }
 
 export function pegolottiConnectorRejectionMessage(reason: string): string | undefined {

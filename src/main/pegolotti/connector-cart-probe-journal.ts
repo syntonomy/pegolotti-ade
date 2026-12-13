@@ -20,6 +20,7 @@ import {
 import { connectorWorkflowDigest } from './connector-workflow-digest'
 import { sameConnectorLiveCartBaseline } from './connector-live-cart-baseline'
 import { ConnectorLiveCartProbeError } from './connector-live-cart-probe-error'
+import type { PegolottiLogReporter } from './pegolotti-logs'
 
 const manifestDigest = (manifest: unknown) =>
   connectorWorkflowDigest(connectorDeliveryManifestSchema.parse(manifest))
@@ -69,9 +70,22 @@ export function assertConnectorCartJournalScope(
 export function createConnectorCartProbeJournal(
   profileId: string,
   manifest: ConnectorDeliveryManifest,
-  context: ConnectorWorkflowContext
+  context: ConnectorWorkflowContext,
+  report?: PegolottiLogReporter
 ) {
   const id = randomUUID()
+  // A probe write reached the real supplier cart: the owner's journal keeps a trace of it.
+  const journalCartChange = (journal: ConnectorCartRecovery) => {
+    try {
+      report?.({
+        code: 'cart-changed',
+        operation: 'cart',
+        supplierId: journal.baseline.cart.supplierId
+      })
+    } catch {
+      // The owner's journal must never interrupt the probe or its restoration.
+    }
+  }
   let expectedDigest: string | undefined
   const update = async (apply: (journal: ConnectorCartRecovery) => void) => {
     const saved = await mutateConnectorWorkflow(context, (record) => {
@@ -100,6 +114,10 @@ export function createConnectorCartProbeJournal(
         product,
         lastConfirmed: native
       })
+      // The lock follows the supplier account: any dossier of this portal can hold it.
+      if (await context.store.hasOpenCartRecovery?.(context.origin)) {
+        throw new Error('cart-restoration-unverified')
+      }
       const saved = await mutateConnectorWorkflow(context, (record) => {
         if (record.cartRecovery && record.cartRecovery.verifiedAt === undefined) {
           throw new Error('cart-restoration-unverified')
@@ -141,10 +159,15 @@ export function createConnectorCartProbeJournal(
       }
     },
     async confirmed(snapshot: ConnectorCartRecoverySnapshot) {
+      let written: ConnectorCartRecovery | undefined
       await update((journal) => {
         journal.lastConfirmed = snapshot
         delete journal.pending
+        written = journal
       })
+      if (written) {
+        journalCartChange(written)
+      }
     },
     async restored(snapshot: ConnectorCartRecoverySnapshot) {
       await update((journal) => {
@@ -167,11 +190,17 @@ export function connectorCartProbeJournalForInput(
   manifest: ConnectorDeliveryManifest
 ) {
   return input.workflow
-    ? createConnectorCartProbeJournal(input.profileId, manifest, {
-        ...input.workflow,
-        taskId: input.request.taskId,
-        origin: input.request.origin,
-        current: input.current
-      })
+    ? createConnectorCartProbeJournal(
+        input.profileId,
+        manifest,
+        {
+          store: input.workflow.store,
+          owner: input.workflow.owner,
+          taskId: input.request.taskId,
+          origin: input.request.origin,
+          current: input.current
+        },
+        input.workflow.report
+      )
     : undefined
 }

@@ -11,6 +11,7 @@ import type {
   SupplierConnectorRegistration
 } from './supplier-connectors'
 import type { SupplierAdapter } from './supplier-adapter'
+import { recentSupplierCollection } from './supplier-collection-retry'
 
 const deploymentErrorLimit = 3
 
@@ -101,9 +102,9 @@ export function followSupplierConnectorDeployments(
   }
   const apply: SupplierConnectorRegistration = {
     canReplace: (id) => service.canReplaceSupplier(id),
-    register: async (adapter, replacing, documentRepair) => {
+    register: async (adapter, replacing, replacement) => {
       if (replacing) {
-        await service.replaceSupplier(adapter, { documentRepair })
+        await service.replaceSupplier(adapter, replacement)
       } else if (!(await service.registerSupplier(adapter))) {
         throw new Error('Le connecteur est déjà rattaché au service.')
       }
@@ -158,11 +159,18 @@ export function followSupplierConnectorDeployments(
         }
         const refresh = isPegolottiConnectorId(entry.id)
         const resumeCatalogue = status === 'replaced' && repairingCatalogue
+        // A restart only reconnects when a full collection finished recently; the schedule follows.
+        const recentCollection = async () =>
+          status === 'registered' &&
+          recentSupplierCollection(
+            await service.readSupplierRunHistory(entry.id, 20).catch(() => [])
+          )
         if (
           !entry.documentRepair &&
           entry.verifiedAccountKey &&
           !(await service.hasConnectedSupplierAccount(entry.id, entry.verifiedAccountKey))
         ) {
+          const recent = await recentCollection()
           await withPegolottiDatabaseAuthority(
             () => {
               if (stopped) {
@@ -171,7 +179,7 @@ export function followSupplierConnectorDeployments(
             },
             () =>
               service.restoreSupplierConnection(entry.id, {
-                refresh: true,
+                refresh: !recent,
                 verifiedAccountKey: entry.verifiedAccountKey
               })
           )
@@ -187,7 +195,10 @@ export function followSupplierConnectorDeployments(
           (status === 'registered' || status === 'replaced') &&
           (refresh || resumeCatalogue)
         ) {
-          void service.restoreSupplierConnection(entry.id, { refresh }).catch(() => {
+          void (async () => {
+            const recent = await recentCollection()
+            await service.restoreSupplierConnection(entry.id, { refresh: refresh && !recent })
+          })().catch(() => {
             console.warn('[pegolotti] La connexion du connecteur redéployé sera revérifiée.')
           })
         }

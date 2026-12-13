@@ -10,6 +10,10 @@ export function isPegolottiAssistantPermissionMode(mode: unknown): boolean {
   return mode === 'ask' || (mode === 'full-access' && distributionChannel !== 'mac-app-store')
 }
 
+export function isPegolottiAssistantBot(bot: Bot | null | undefined): bot is Bot {
+  return Boolean(bot && (bot.pegolottiManagedRole || isPegolottiBotTemplate(bot.templateId)))
+}
+
 export function usesPegolottiFullAccess(bot: Bot | null | undefined): boolean {
   return Boolean(
     bot &&
@@ -17,6 +21,6 @@ export function usesPegolottiFullAccess(bot: Bot | null | undefined): boolean {
     bot.agent === 'codex' &&
     bot.hostId === LOCAL_EXECUTION_HOST_ID &&
     !bot.firstRun &&
-    (bot.pegolottiManagedRole || isPegolottiBotTemplate(bot.templateId))
+    isPegolottiAssistantBot(bot)
   )
 }

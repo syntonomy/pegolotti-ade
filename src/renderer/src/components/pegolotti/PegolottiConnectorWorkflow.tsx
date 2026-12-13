@@ -1,8 +1,10 @@
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { ConnectorWorkflowSummary } from '../../../../shared/pegolotti-connector-workflow'
 import {
+  CONNECTOR_RECOVERY_BUDGET_REFRESH_MS,
+  type ConnectorWorkflowSummary,
   connectorWorkflowPhases,
   connectorWorkflowWaitsForCoordinator,
+  connectorWorkflowNeedsAppCorrection,
   connectorWorkflowHasNativeCartRecovery
 } from '../../../../shared/pegolotti-connector-workflow'
 import {
@@ -75,7 +77,11 @@ export function PegolottiConnectorWorkflow({
   }
   const updated = format(workflow.updatedAt)
   const next =
-    recovery?.state === 'scheduled' && recovery.nextAt > 0 ? format(recovery.nextAt) : undefined
+    recovery?.state === 'scheduled' && recovery.nextAt > 0
+      ? format(recovery.nextAt)
+      : recovery?.state === 'blocked' && recovery.code === 'recovery-engine-check-required'
+        ? format(recovery.nextAt + CONNECTOR_RECOVERY_BUDGET_REFRESH_MS)
+        : undefined
   return (
     <section className="min-w-0 space-y-3" aria-label={title}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -125,9 +131,14 @@ export function PegolottiConnectorWorkflow({
           <p className="text-sm font-medium">
             {nativeCartRecovery
               ? copy.recovery.scheduled
-              : coordinatorWait
-                ? t('pegolotti.connectorWorkflow.waitingCoordinator', 'Waiting for the coordinator')
-                : copy.recovery[recovery.state]}
+              : connectorWorkflowNeedsAppCorrection(workflow)
+                ? t('pegolotti.connectorWorkflow.appCorrection', 'Pegolotti needs a fix')
+                : coordinatorWait
+                  ? t(
+                      'pegolotti.connectorWorkflow.waitingCoordinator',
+                      'Waiting for the coordinator'
+                    )
+                  : copy.recovery[recovery.state]}
           </p>
           <p className="text-xs text-muted-foreground">
             {recovery.limit !== undefined

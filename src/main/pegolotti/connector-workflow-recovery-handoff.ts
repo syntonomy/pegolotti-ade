@@ -1,8 +1,11 @@
 import type { DispatchContextRow } from '../runtime/orchestration/db/orchestration-records'
+import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
 import {
   mutateConnectorWorkflow,
+  saveConnectorWorkflowDraft,
   type ConnectorWorkflowContext
 } from './connector-workflow-authoring'
+import { connectorWorkflowStep } from './connector-workflow-plan'
 import type { ConnectorRecoveryWorker } from './connector-workflow-recovery-worker'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
@@ -69,4 +72,36 @@ export async function refreshConnectorRecoveryOwner(
       throw error
     }
   }
+}
+
+/** A settled worker's own draft from before the workflow registry is kept as the native draft. */
+export async function adoptConnectorLegacyDraft(
+  context: ConnectorWorkflowContext,
+  worker: ConnectorRecoveryWorker,
+  record: ConnectorWorkflowRecord | null,
+  assertCurrent: () => void
+): Promise<ConnectorWorkflowRecord | null> {
+  if (record?.draft || worker.state !== 'settled' || !worker.legacyDraft) {
+    return record
+  }
+  const draft = await worker.legacyDraft()
+  assertCurrent()
+  if (!draft) {
+    return record
+  }
+  const saved = await saveConnectorWorkflowDraft({
+    ...context,
+    blob: draft.manifest,
+    tests: draft.tests
+  })
+  const failure = draft.failure
+  return failure
+    ? mutateConnectorWorkflow(context, (value) => {
+        Object.assign(connectorWorkflowStep(value, failure.phase), {
+          state: 'needs-fix',
+          blockedBy: [],
+          diagnosticCode: failure.code
+        })
+      })
+    : saved
 }

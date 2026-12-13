@@ -18,7 +18,8 @@ import {
   type EasyCmdDraftDiscarded
 } from './easycmd-cart-draft'
 import { freshEasyCmdCartArticle } from './easycmd-cart-article'
-import { easyCmdOrderPaths } from './easycmd-order-reader'
+import { easyCmdOrderPaths } from './easycmd-order-list-pages'
+import { SupplierCartRefusedError, supplierCartRefusal } from './supplier-cart-refusal'
 
 type Transport = Pick<SupplierPortalSession, 'read' | 'postJson' | 'postCart' | 'openCheckout'>
 type Selection = ReturnType<typeof createEasyCmdCartSelection>
@@ -66,6 +67,7 @@ export function createEasyCmdCart(
     async readWithContext(account) {
       return easyCmdDraftContext(await readDraft(account))
     },
+    discardEmptyContext: drafts.discardEmpty,
     async change(account, change, product, expected, authorizeWrite) {
       if (change.kind === 'set-variant') {
         throw new Error('Le remplacement de variante Easy CMD est indisponible.')
@@ -140,15 +142,19 @@ export function createEasyCmdCart(
       })
       let nextId = before.draftId
       let writeFailure: unknown
+      let marked = false
+      let posted = false
       try {
         if ((!existing || !nextId) && article) {
           if (!nextId) {
             await selection.markCreating(account)
+            marked = true
           }
           if ((await reader.verifyAccount()) !== account) {
             throw new SupplierLoginRequired('Le compte Easy CMD a changé avant l’ajout.')
           }
           await authorizeWrite?.()
+          posted = true
           const reply = await jsonReply(
             await transport.postJson(easyCmdCartPaths.add, {
               listArticleToAdd: [
@@ -166,18 +172,20 @@ export function createEasyCmdCart(
             easyCmdCartPaths.add,
             origin
           )
-          if (
-            !reply ||
-            typeof reply !== 'object' ||
-            !('success' in reply) ||
-            reply.success !== true ||
-            !('meta_code' in reply) ||
-            String(reply.meta_code) !== '200' ||
-            !('commandeId' in reply)
-          ) {
-            throw new Error(
+          const accepted =
+            !!reply &&
+            typeof reply === 'object' &&
+            'success' in reply &&
+            reply.success === true &&
+            'meta_code' in reply &&
+            String(reply.meta_code) === '200'
+          if (!accepted || !('commandeId' in reply)) {
+            const unverified =
               'La création du brouillon Easy CMD reste à vérifier sur le portail. Ne répète pas l’ajout.'
-            )
+            // Only an explicit failure is a refusal; an accepted reply without a draft stays unverified.
+            throw accepted || !reply || typeof reply !== 'object'
+              ? new Error(unverified)
+              : supplierCartRefusal(unverified, reply)
           }
           const confirmed = easyCmdDraftId(String(reply.commandeId))
           if (!confirmed || (nextId && nextId !== confirmed)) {
@@ -195,13 +203,21 @@ export function createEasyCmdCart(
           )
           const reply = await jsonReply(response, easyCmdCartPaths.quantity, origin)
           if (!Array.isArray(reply) || reply.length !== 1 || reply[0]?.dsisEtat !== 1) {
-            throw new Error(
+            const unverified =
               'La quantité du brouillon Easy CMD reste à vérifier. Actualise le panier avant de réessayer.'
-            )
+            const state =
+              Array.isArray(reply) && reply.length === 1 ? reply[0]?.dsisEtat : undefined
+            throw typeof state === 'number'
+              ? supplierCartRefusal(unverified, reply)
+              : new Error(unverified)
           }
         }
       } catch (error) {
         if (!nextId) {
+          // Nothing reached the portal, so the creation marker would only lock the cart.
+          if (marked && !posted) {
+            await selection.save(account, null)
+          }
           throw error
         }
         writeFailure = error
@@ -215,10 +231,11 @@ export function createEasyCmdCart(
         !cartRetainsLines(after.cart, retained) ||
         after.cart.lines.length !== retained.length + (quantity > 0 ? 1 : 0)
       ) {
-        throw new Error(
-          'Le portail Easy CMD n’a pas confirmé la modification. Actualise le panier avant de réessayer.',
-          { cause: writeFailure }
-        )
+        const unconfirmed =
+          'Le portail Easy CMD n’a pas confirmé la modification. Actualise le panier avant de réessayer.'
+        throw writeFailure instanceof SupplierCartRefusedError
+          ? new SupplierCartRefusedError(unconfirmed, writeFailure.portalMessage)
+          : new Error(unconfirmed, { cause: writeFailure })
       }
       if (article) {
         const confirmed = after.controls.get(id)

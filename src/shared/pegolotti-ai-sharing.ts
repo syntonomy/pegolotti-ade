@@ -1,6 +1,8 @@
 import type { GlobalSettings } from './settings/global-settings-types'
 import type { DeveloperPermissionId } from './app-lifecycle/permissions/developer-permissions-types'
 import type { PegolottiSystemAccessReview } from './pegolotti-system-access'
+import type { PegolottiSupplierCredentialConsent } from './pegolotti-supplier-credentials'
+import type { PegolottiAiAccountPlan } from './pegolotti-ai-account-plan'
 
 export const PEGOLOTTI_AI_DISCLOSURE_VERSION = 1
 export const PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION = 1
@@ -19,6 +21,11 @@ export type PegolottiAiSharingSettings = {
     completedAt: string
     systemAccessVersion?: typeof PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION
   }
+  // Separate from pegolottiAccessSetup so granting it never reopens onboarding.
+  pegolottiSupplierCredentialConsent?: PegolottiSupplierCredentialConsent
+  pegolottiAiAccountPlan?: PegolottiAiAccountPlan
+  /** The owner picked this computer's own ChatGPT sign-in for Pegolotti over its saved accounts. */
+  pegolottiCodexComputerSignInChosen?: boolean
 }
 
 export type PegolottiAiSharingScope = {
@@ -51,6 +58,7 @@ export type PegolottiAiSharingApi = {
       profileId: string
     ) => Promise<{ scope: PegolottiAiSharingScope | null; completed: boolean }>
     completeSetup: (input: { profileId: string; destinationKey: string }) => Promise<void>
+    setBackupAccount: (input: { profileId: string; accountId: string | null }) => Promise<void>
     readSystemAccessReview: (profileId: string) => Promise<PegolottiSystemAccessReview | null>
     recordSystemAccessReview: (input: {
       profileId: string

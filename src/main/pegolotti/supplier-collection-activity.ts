@@ -134,6 +134,7 @@ export async function readSupplierWorkDetail(
       expectedCount: catalogue.expectedCount,
       progressUnit: catalogue.progressUnit,
       importedCount: catalogue.importedCount,
+      categoryCount: catalogue.categoryCount,
       missingCount: catalogue.missingCount,
       partialReason: catalogue.partialReason,
       failureReason: catalogue.failureReason,

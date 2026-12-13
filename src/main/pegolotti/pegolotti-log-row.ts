@@ -46,6 +46,7 @@ export function readPegolottiLog(row: SqliteRow): PegolottiLog {
     runId: typeof row.runId === 'string' ? row.runId : null,
     httpStatus: typeof row.httpStatus === 'number' && row.httpStatus > 0 ? row.httpStatus : null,
     retryAt: typeof row.retryAt === 'string' ? row.retryAt : null,
+    ...(typeof row.resolvedAt === 'string' && { resolvedAt: row.resolvedAt }),
     ...(lastInvoiceId && { lastInvoiceId }),
     ...(metroInvoiceShape && { metroInvoiceShape }),
     ...(connectorReview && { connectorReview })

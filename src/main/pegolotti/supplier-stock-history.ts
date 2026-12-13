@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import type {
-  PegolottiCatalogueProduct,
-  PegolottiSupplierStockEvidence,
-  PegolottiStockObservation
+import {
+  PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY,
+  isPegolottiPlaceholderStockQuantity,
+  pegolottiPublishedStockQuantity,
+  type PegolottiCatalogueProduct,
+  type PegolottiSupplierStockEvidence,
+  type PegolottiStockObservation
 } from '../../shared/pegolotti-catalogue'
 import type Database from '../sqlite/sync-database'
 import { readPegolottiCatalogueProduct } from './product-measurements'
@@ -146,13 +149,13 @@ export function supplierStockWriter(
   `)
   return (product, observedAt) => {
     const stock = product.stockEvidence
+    const quantity = pegolottiPublishedStockQuantity(stock?.reportedQuantity)
     const at = Date.parse(observedAt)
     if (
       !product.id ||
       product.id.length > 240 ||
       !stock ||
-      typeof stock.reportedQuantity !== 'number' ||
-      !Number.isSafeInteger(stock.reportedQuantity) ||
+      quantity === null ||
       !Number.isFinite(at) ||
       at > Date.now()
     ) {
@@ -165,7 +168,7 @@ export function supplierStockWriter(
       product.id,
       comparableReference(supplierId, product),
       new Date(at).toISOString(),
-      stock.reportedQuantity,
+      quantity,
       flag(stock.orderAllowed),
       flag(stock.outOfStockOrderAllowed)
     )
@@ -183,19 +186,30 @@ export function readSupplierStockHistory(
   }
   const flag = (value: unknown): PegolottiSupplierStockEvidence['orderAllowed'] =>
     value === 1 ? true : value === 0 ? false : null
-  return db
-    .prepare(`
+  return (
+    db
+      .prepare(`
     SELECT observedAt, lastSeenAt, reportedQuantity, orderAllowed, outOfStockOrderAllowed
     FROM supplierStockObservations WHERE supplierId = ? AND accountProof = ?
-      AND productId = ? AND referenceFormat = ? ORDER BY observedAt DESC LIMIT 1000
+      AND productId = ? AND referenceFormat = ? AND reportedQuantity <= ?
+    ORDER BY observedAt DESC LIMIT 1000
   `)
-    .all(supplierId, accountProof(accountKey), id, comparableReference(supplierId, product))
-    .toReversed()
-    .map((row) => ({
-      observedAt: String(row.observedAt),
-      lastSeenAt: String(row.lastSeenAt),
-      reportedQuantity: Number(row.reportedQuantity),
-      orderAllowed: flag(row.orderAllowed),
-      outOfStockOrderAllowed: flag(row.outOfStockOrderAllowed)
-    }))
+      .all(
+        supplierId,
+        accountProof(accountKey),
+        id,
+        comparableReference(supplierId, product),
+        PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY
+      )
+      // Older builds stored placeholder counts; they are not quantities to show.
+      .filter((row) => !isPegolottiPlaceholderStockQuantity(Number(row.reportedQuantity)))
+      .toReversed()
+      .map((row) => ({
+        observedAt: String(row.observedAt),
+        lastSeenAt: String(row.lastSeenAt),
+        reportedQuantity: Math.max(0, Number(row.reportedQuantity)),
+        orderAllowed: flag(row.orderAllowed),
+        outOfStockOrderAllowed: flag(row.outOfStockOrderAllowed)
+      }))
+  )
 }

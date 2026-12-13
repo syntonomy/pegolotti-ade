@@ -36,6 +36,47 @@ vi.mock('../google/google-pdf-text-client', async (original) => ({
   ...(await original<typeof pdfClient>()),
   pdfTextViaWorker: (await import('../google/google-pdf-text')).pdfText
 }))
+const syntheticPortal: Record<string, unknown> = {
+  '/api/account': { id: 'synthetic-buyer', authenticated: true },
+  '/api/catalogue': {
+    products: [
+      {
+        id: 'CARROT-1',
+        reference: 'CARROT-1',
+        name: 'Carottes synthétiques',
+        amountCents: 249,
+        taxBasis: 'HT',
+        minQuantity: 4,
+        quantityStep: 2
+      }
+    ],
+    nextCursor: null
+  },
+  '/api/orders': {
+    orders: [
+      {
+        id: 'CMD-71',
+        reference: 'CMD-71',
+        orderedOn: '2026-12-01',
+        status: 'Livrée',
+        totalCents: 996,
+        sourceUrl: '/commandes/71',
+        detailsStatus: 'available',
+        lines: [
+          {
+            name: 'Carottes synthétiques',
+            reference: 'CARROT-1',
+            quantity: 4,
+            unitPriceCents: 249,
+            totalCents: 996,
+            taxBasis: 'HT'
+          }
+        ]
+      }
+    ]
+  },
+  '/api/cart': { lines: [], totalCents: null }
+}
 vi.mock('electron', () => ({
   BrowserWindow: class {},
   session: {
@@ -53,16 +94,7 @@ vi.mock('electron', () => ({
         throw new Error('The synthetic portal permits only its own GET requests')
       }
       const path = location.pathname
-      const body =
-        path === '/api/account'
-          ? { buyer: { id: 'synthetic-buyer', signedIn: true } }
-          : path === '/api/catalogue'
-            ? {
-                items: [
-                  { sku: 'CARROT-1', label: 'Carottes synthétiques', cents: 249, basis: 'HT' }
-                ]
-              }
-            : undefined
+      const body = syntheticPortal[path]
       if (!body) {
         throw new Error('The synthetic portal has no such route')
       }
@@ -84,7 +116,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-it('imports a verified native connector after reopening its coordinator and unbound deployment', async () => {
+it('creates a native connector, then imports its orders, prices, order rules and next collection after reopening', async () => {
   const temporary = await realpath(tmpdir())
   const profile = await realpath(await mkdtemp(join(temporary, 'pegolotti-connectors-native-')))
   expect(dirname(profile)).toBe(temporary)
@@ -94,6 +126,7 @@ it('imports a verified native connector after reopening its coordinator and unbo
   const openStore = () =>
     new Store({
       dataFile: join(profile, 'orca-data.json'),
+      pegolottiDesktop: true,
       profileStateAuthority: new ProfileStateSqliteAuthority(
         join(profile, 'profile-state.db'),
         'connector-coordinator'
@@ -208,7 +241,13 @@ it('imports a verified native connector after reopening its coordinator and unbo
       portal: 'https://comptoir-independent.example.com/b2b/shop',
       status: 'ready'
     })
-    await verifySyntheticNativeConnectorJourney(runtime, profile, coordinator, request.task.taskId)
+    await verifySyntheticNativeConnectorJourney(
+      runtime,
+      profile,
+      coordinator,
+      request.task.taskId,
+      store
+    )
   } finally {
     store.freezeWrites()
     setStructuredAgentSessionHost(null)

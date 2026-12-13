@@ -8,6 +8,8 @@ import type { PegolottiStoreProduct } from '../../../../shared/pegolotti-restaur
 import { PegolottiBasketConditionProof } from './PegolottiBasketConditionProof'
 import { PegolottiBasketOfferEvidence } from './PegolottiBasketOfferEvidence'
 import { PegolottiBasketIssueList } from './PegolottiBasketIssues'
+import { PegolottiBasketIssueSummary } from './PegolottiBasketIssueSummary'
+import { PegolottiPriceBasis } from './PegolottiBasketCartPriceCheck'
 import { PegolottiBasketStockLinks } from './PegolottiBasketStockLinks'
 import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
 import { useTranslate } from '@/i18n/use-translate'
@@ -67,17 +69,9 @@ export function PegolottiBasketQuote({
 
   if (!('suppliers' in result)) {
     if (compactIssues && engine?.issues?.length) {
-      const productCount = new Set(engine.issues.flatMap(({ productId }) => productId ?? [])).size
       return (
         <div className="space-y-3 p-4 text-sm" role="status">
-          <p className="font-medium">
-            {productCount
-              ? t('pegolotti.baskets.2edbc53c9d1a', '{{count}} items to verify in the list.', {
-                  count: productCount,
-                  defaultValue_one: '{{count}} item to verify in the list.'
-                })
-              : t('pegolotti.baskets.45ad19c31caa', 'The allocation needs verification.')}
-          </p>
+          <PegolottiBasketIssueSummary issues={engine.issues} />
           <PegolottiBasketIssueList
             issues={engine.issues.filter(({ productId }) => !productId)}
             profileId={profileId}
@@ -304,7 +298,24 @@ export function PegolottiBasketQuote({
                       {line.datedDeliveryPrice.establishment}
                     </p>
                   )}
-                  {line.currentPriceOnly && (
+                  {line.priceToRecheck && (
+                    <p className="text-muted-foreground">
+                      {t(
+                        'pegolotti.baskets.priceToRecheck',
+                        "Price from today's catalogue reading, to recheck in the supplier's cart"
+                      )}
+                      {line.priceFulfillment && ' · '}
+                      {line.priceFulfillment && (
+                        <PegolottiPriceBasis fulfillment={line.priceFulfillment} />
+                      )}
+                    </p>
+                  )}
+                  {line.vatToConfirm && (
+                    <p className="text-muted-foreground">
+                      {t('pegolotti.baskets.vatToConfirm', 'Price excl. VAT · VAT rate to confirm')}
+                    </p>
+                  )}
+                  {line.currentPriceOnly && !line.priceToRecheck && (
                     <p className="text-muted-foreground">
                       {t('pegolotti.baskets.d4b139584891', 'Verified price')}
                       {engine?.asOf &&

@@ -15,6 +15,7 @@ import {
 } from './restaurant-purchase-packaging'
 import { consolidateRestaurantStoreProducts } from './restaurant-store-consolidation'
 import { linkVerifiedCatalogueReferences } from './restaurant-store-identity-links'
+import { migrateRenumberedCatalogueOffers } from './restaurant-store-offer-id-migration'
 import { foldCatalogueText } from './supplier-catalogue'
 import { catalogueProductGtins, normalizeSupplierGtin } from './supplier-catalogue-gtins'
 import { packagingEvidence } from './supplier-document-prices'
@@ -191,7 +192,8 @@ function projectPurchaseProducts(
               db,
               target.productId,
               others.map(({ productId }) => productId),
-              true
+              true,
+              { origin: 'purchase-identity' }
             ))
         ) {
           productId = target.productId
@@ -286,6 +288,7 @@ export function reconcileRestaurantPurchaseProducts(
     projectPurchaseProducts(db, purchases)
     consolidateRestaurantStoreProducts(db)
     const linkedAt = new Date().toISOString()
+    migrateRenumberedCatalogueOffers(db, supplierIds, linkedAt)
     selectSingleDefaultReferences(db, linkedAt)
     projectRestaurantOrderLineLinks(db, purchases)
     linkVerifiedCatalogueReferences(db, supplierIds, linkedAt)

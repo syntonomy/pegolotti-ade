@@ -1,6 +1,5 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
-  PEGOLOTTI_SUPPLIER_DISCOVERY_CHANNEL,
   pegolottiDiscoveryDecisionSchema,
   pegolottiDiscoveryOfferTargetSchema,
   pegolottiDiscoveryPreferenceSchema,
@@ -8,20 +7,13 @@ import {
   pegolottiDiscoveryTargetSchema
 } from '../../shared/pegolotti-supplier-discovery'
 import type { PegolottiService } from '../pegolotti'
-import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 import {
   launchPegolottiDiscoverySearch,
   savePegolottiDiscoveryPreference
 } from './pegolotti-discovery-watch'
+import { readPegolottiFirstWatchSearch } from './pegolotti-first-watch-search'
 import { requirePegolottiMainWindow } from './pegolotti-main-window'
-
-export function publishPegolottiDiscoveryChange(profileId: string): void {
-  const contents = state.mainWindow?.webContents
-  if (state.activeOrcaProfile?.profile.id === profileId && contents && !contents.isDestroyed()) {
-    contents.send(PEGOLOTTI_SUPPLIER_DISCOVERY_CHANNEL, profileId)
-  }
-}
 
 export function registerPegolottiSupplierDiscoveryIpc(
   fromMainWindow: (event: IpcMainInvokeEvent, start?: boolean) => PegolottiService
@@ -44,7 +36,11 @@ export function registerPegolottiSupplierDiscoveryIpc(
   ipcMain.handle('pegolotti:supplierDiscovery:product', async (event, input: unknown) => {
     const { profileId, productId } = pegolottiDiscoveryTargetSchema.parse(input)
     const { service } = await scope(event, profileId)
-    return service.supplierDiscovery.product(productId)
+    const firstSearch = readPegolottiFirstWatchSearch(profileId, productId)
+    return {
+      ...(await service.supplierDiscovery.product(productId)),
+      ...(firstSearch && { firstSearch })
+    }
   })
   ipcMain.handle('pegolotti:supplierDiscovery:offers', async (event, input: unknown) => {
     const { profileId, productId } = pegolottiDiscoveryTargetSchema.parse(input)
