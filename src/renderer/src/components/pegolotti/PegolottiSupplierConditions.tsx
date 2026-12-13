@@ -24,14 +24,14 @@ export function PegolottiSupplierConditions({
       <h3 className="font-semibold">{t('pegolotti.suppliers.2475b512c3ec', 'Purchase terms')}</h3>
       {profileId && (
         <PegolottiSupplierMinimumScope
-          key={`${profileId}:${supplierId}`}
+          key={`${profileId}:${supplierId}:minimum-scope`}
           profileId={profileId}
           supplierId={supplierId}
         />
       )}
       {profileId && api && onOpenChat ? (
         <PegolottiDeclaredSupplierConditions
-          key={`${profileId}:${supplierId}`}
+          key={`${profileId}:${supplierId}:declared`}
           api={api}
           profileId={profileId}
           supplierId={supplierId}

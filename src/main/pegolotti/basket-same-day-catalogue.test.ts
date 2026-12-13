@@ -93,11 +93,18 @@ it('prepares a basket from the catalogue read today and marks its price for a ca
   })
 })
 
-it('refuses a catalogue reading from another day or when a live re-read is required', async () => {
-  for (const result of [
-    await prepare('2026-12-13T05:30:00Z', true),
-    await prepare(`${day}T05:30:00Z`, false)
-  ]) {
-    expect(result).toMatchObject({ status: 'incomplete', productIds: [productId] })
-  }
+it('stands a catalogue reading in for the day offer only when read today and allowed', async () => {
+  const collect = (observedAt: string, scope?: { asOf: string }) =>
+    collectDispatchOffers(
+      [link('hfs', 1890, observedAt)].flatMap(({ offer }) => (offer ? [offer] : [])),
+      { readDispatchOffers: async () => [] },
+      () => true,
+      scope
+    )
+
+  expect(await collect(`${day}T05:30:00Z`, { asOf: day })).toMatchObject([
+    { product: { id: 'hfs-fraisier' }, availableOn: day, catalogueReading: true }
+  ])
+  expect(await collect('2026-12-13T05:30:00Z', { asOf: day })).toEqual([])
+  expect(await collect(`${day}T05:30:00Z`)).toEqual([])
 })
