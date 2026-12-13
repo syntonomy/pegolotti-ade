@@ -459,12 +459,12 @@ it('resumes attested prepublication failures after backoff while leaving ambiguo
         { ...fixture.providerHandleChain[0]!, handle: codexProviderHandle('products-thread') }
       ]
     }
-    const openReview = (current: SupplierStorage) =>
+    const openReview = (current: SupplierStorage, active = destination) =>
       createPegolottiOrderCaseReview({
         profileId: 'restaurant',
         isCurrentProfile: (id) => id === 'restaurant',
         host,
-        activeManagedSession: () => destination,
+        activeManagedSession: () => active,
         listBots: () => [bot],
         hasSupplier: (id) => id === 'metro',
         readNativeSession: () => native,
@@ -563,8 +563,16 @@ it('resumes attested prepublication failures after backoff while leaving ambiguo
     await expect(review.settle(generic.delivery.ref)).resolves.toEqual({ kind: 'incomplete' })
 
     const reopened = openReview(new SupplierStorage(root, suppliers))
-    const retry = (await reopened.reserveRetry(['metro'], destination, null)).delivery!
+    const newer = { ...destination, sessionId: 'newer-case-session' }
+    const retry = (
+      await openReview(new SupplierStorage(root, suppliers), newer).reserveRetry(
+        ['metro'],
+        newer,
+        null
+      )
+    ).delivery!
     expect(retry.ref).toEqual(safe.delivery.ref)
+    expect(retry.sessionId).toBe(destination.sessionId)
     expect(retry.operationId).not.toBe(safe.delivery.operationId)
     expect(retry.retryOf).toBe(safe.delivery.operationId)
     expect(await reopened.recordPublicationAttempt(safe.attested, safe.call)).toBe(false)
