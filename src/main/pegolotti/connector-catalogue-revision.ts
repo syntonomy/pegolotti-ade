@@ -33,6 +33,7 @@ export function connectorCatalogueSource(manifest: ConnectorDeliveryManifest): u
     cartVariants: _cartVariants,
     cartWrites: _cartWrites,
     prestashopCart: _prestashopCart,
+    orderEntry: _orderEntry,
     routes: {
       orders: _orders,
       invoices: _invoices,

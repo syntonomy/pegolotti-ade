@@ -126,7 +126,8 @@ it('keeps promotion additions scoped to existing read and write sources', async 
       responses: { ...promotionCandidate.responses, catalogue: undefined },
       programs: { catalogue: { source: 'return {};', reads: [{ path: '/new-feed' }] } }
     },
-    { ...promotionCandidate, routes: { ...promotionCandidate.routes, cartMutation: '/new-cart' } }
+    { ...promotionCandidate, routes: { ...promotionCandidate.routes, cartMutation: '/new-cart' } },
+    { ...promotionCandidate, orderEntry: 'direct-order' }
   ]) {
     parsedPromotionCandidate(candidate)
     expect(
