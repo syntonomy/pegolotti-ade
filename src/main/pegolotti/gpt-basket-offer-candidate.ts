@@ -55,7 +55,8 @@ export function readBasketOfferCandidate({
   const reject = (
     kind: PegolottiBasketIssue['kind'],
     message: string,
-    unverified = true
+    unverified = true,
+    connectorLimit = false
   ): Candidate => {
     row.reason = message
     row.blocker = `${row.supplierName} · ${product.name} · ${message}`
@@ -66,7 +67,8 @@ export function readBasketOfferCandidate({
         productId: product.id,
         productName: product.name,
         supplierId: link.supplierId,
-        supplierProductId: link.supplierProductId
+        supplierProductId: link.supplierProductId,
+        ...(connectorLimit && { connectorLimit: true })
       },
       unverified
     }

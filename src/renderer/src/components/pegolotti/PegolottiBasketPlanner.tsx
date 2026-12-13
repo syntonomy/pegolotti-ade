@@ -26,7 +26,10 @@ import { PegolottiBasketTreasuryProof } from './PegolottiBasketTreasuryProof'
 import { PegolottiBasketPlannerFooter } from './PegolottiBasketPlannerFooter'
 import { PegolottiBasketPriceSource } from './PegolottiBasketPriceSource'
 import { PegolottiBasketDraftNotices } from './PegolottiBasketDraftNotices'
-import type { PegolottiOrderFulfillments } from '../../../../shared/pegolotti-basket-preferences'
+import {
+  pegolottiResultFulfillments,
+  type PegolottiOrderFulfillments
+} from '../../../../shared/pegolotti-basket-preferences'
 
 import type { BasketNeedDraft } from './PegolottiBasketNeedRow'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
@@ -98,6 +101,7 @@ function BasketForm({
           setResume(draft.resume)
           setReceipt(draft.receipt)
           setResult(draft.result)
+          setFulfillments(pegolottiResultFulfillments(draft.result))
           setReady(true)
           setFailed(false)
           setRemoteChange(false)
@@ -307,7 +311,10 @@ function BasketForm({
                     profileId={profileId}
                     disabled={working}
                     fulfillments={fulfillments}
-                    onFulfillmentsChange={setFulfillments}
+                    onFulfillmentsChange={(next) => {
+                      setFulfillments(next)
+                      setResult(null)
+                    }}
                   />
                   <PegolottiBasketDispatchPanel
                     receipt={receipt}

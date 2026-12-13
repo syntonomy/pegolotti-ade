@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from './pegolotti'
 import { pegolottiBasketDraftScopeSchema } from './pegolotti-basket-draft-edit'
 import { pegolottiPriceFulfillment as fulfillment } from './pegolotti-catalogue-prices'
+import type { PegolottiBasketResult } from './pegolotti-basket'
 
 export const PEGOLOTTI_BASKET_OFFER_PRICES = ['same-day-catalogue', 'live-reread'] as const
 export const PEGOLOTTI_SUPPLIER_MINIMUM_SCOPES = ['order', 'category'] as const
@@ -89,4 +90,16 @@ export function pegolottiPriceFulfillment(
   order?: PegolottiOrderFulfillments
 ): PegolottiPriceFulfillment {
   return order?.[supplier] ?? preferences.fulfillments[supplier] ?? 'delivery'
+}
+
+/** The delivery or pickup basis each supplier's lines were priced at in a calculated order. */
+export function pegolottiResultFulfillments(
+  result: PegolottiBasketResult | null
+): PegolottiOrderFulfillments {
+  const lines = result && 'lines' in result ? result.lines : []
+  return Object.fromEntries(
+    lines.flatMap(({ supplierId, priceFulfillment }) =>
+      priceFulfillment ? [[supplierId, priceFulfillment]] : []
+    )
+  )
 }
