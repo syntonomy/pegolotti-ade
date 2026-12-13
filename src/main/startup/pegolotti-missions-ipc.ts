@@ -12,10 +12,9 @@ import { readPegolottiMissionHistory } from '../pegolotti/mission-history'
 import { createMission, missionFromWorkspace, missionWorkspaces } from '../pegolotti/missions'
 import { mainProcessState as state } from './main-process-state'
 import {
-  pegolottiConnectorDirectoryForProfile,
+  pegolottiConnectorStoreForProfile,
   readPegolottiConnectorCoordinators
 } from './pegolotti-connector-activation'
-import { readConnectorDeliveryOutcomes } from '../pegolotti/connector-delivery-outcomes'
 import { currentPegolottiLogs } from './pegolotti-profile-logs'
 
 const missionInput = z.object({
@@ -78,7 +77,7 @@ export function registerPegolottiMissionsIpc(): void {
       query,
       () => readPegolottiConnectorCoordinators(profileId, currentPegolottiLogs()),
       assertCurrentProfile,
-      () => readConnectorDeliveryOutcomes(pegolottiConnectorDirectoryForProfile(profileId))
+      () => pegolottiConnectorStoreForProfile(profileId).deliveryOutcomes()
     )
   })
   ipcMain.handle('pegolotti:createMission', async (event, input: unknown) => {

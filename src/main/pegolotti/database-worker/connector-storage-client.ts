@@ -39,6 +39,7 @@ export class PegolottiConnectorActivationStore {
   readonly revision: () => number
   readonly activated: Remote['activated']
   readonly read: Remote['read']
+  readonly deliveryOutcomes: Remote['deliveryOutcomes']
   readonly activeDelivery: Remote['activeDelivery']
   readonly archived: Remote['archived']
   readonly archiveOrigin: Remote['archiveOrigin']
@@ -63,6 +64,7 @@ export class PegolottiConnectorActivationStore {
     )
     this.activated = remote.activated
     this.read = remote.read
+    this.deliveryOutcomes = remote.deliveryOutcomes
     this.activeDelivery = remote.activeDelivery
     this.archived = remote.archived
     this.archiveOrigin = remote.archiveOrigin

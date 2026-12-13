@@ -151,7 +151,7 @@ export async function readPegolottiMissionHistory(
     | readonly PegolottiMaintenanceCoordinator[]
     | Promise<readonly PegolottiMaintenanceCoordinator[]>,
   assertCurrentProfile: () => void,
-  readReceipts: () => readonly ConnectorDeliveryOutcome[] = () => []
+  readReceipts: () => Promise<readonly ConnectorDeliveryOutcome[]> = async () => []
 ): Promise<PegolottiMissionHistoryPage> {
   await runtime.ensureStructuredAgentSessionHost()
   assertCurrentProfile()
@@ -160,7 +160,7 @@ export async function readPegolottiMissionHistory(
     return { entries: [], owners: [], next: null }
   }
   const db = runtime.getOrchestrationDb()
-  const coordinatorSnapshot = await readCoordinators()
+  const [coordinatorSnapshot, receipts] = await Promise.all([readCoordinators(), readReceipts()])
   assertCurrentProfile()
   const coordinators = coordinatorSnapshot.filter((coordinator) => {
     const record = store.getRecord(coordinator.sessionId)
@@ -215,7 +215,7 @@ export async function readPegolottiMissionHistory(
     query,
     Date.now(),
     eligibleCoordinators,
-    readReceipts()
+    receipts
   )
   const workers = await readDispatchWorkers(
     runtime,

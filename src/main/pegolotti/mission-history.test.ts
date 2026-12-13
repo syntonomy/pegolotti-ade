@@ -197,7 +197,7 @@ it('filters connector attempts by the outcome of their activation receipt', () =
         db,
         ['assistant-principal'],
         { profileId: 'test-profile', state },
-        Date.now(),
+        Date.parse('2026-12-09T09:00:00Z'),
         [],
         receipts
       ).rows.map(({ id }) => id)

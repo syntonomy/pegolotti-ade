@@ -2809,7 +2809,13 @@
       "2edbc53c9d1a_one": "{{count}} item to verify in the list.",
       "2edbc53c9d1a_other": "{{count}} items to verify in the list.",
       "5079e87e488a_one": "{{count}} item",
-      "5079e87e488a_other": "{{count}} items"
+      "5079e87e488a_other": "{{count}} items",
+      "habitualNeeds": {
+        "add_one": "Add {{count}} usual item",
+        "add_other": "Add {{count}} usual items",
+        "rhythm_one": "About every day, last ordered on {{date}} ({{orders}} orders)",
+        "rhythm_other": "About every {{count}} days, last ordered on {{date}} ({{orders}} orders)"
+      }
     },
     "products": {
       "b13934e55c47_one": "{{count}} item",
@@ -2826,6 +2832,10 @@
       "discoveryUnreadCount_other": "{{count}} unread",
       "orderMinimumsRead_one": "{{count}} condition read on the portal",
       "orderMinimumsRead_other": "{{count}} conditions read on the portal"
+    },
+    "training": {
+      "orderCasesWaiting_one": "{{count}} order match has been waiting for more than 24 hours.",
+      "orderCasesWaiting_other": "{{count}} order matches have been waiting for more than 24 hours."
     }
   },
   "pet": {

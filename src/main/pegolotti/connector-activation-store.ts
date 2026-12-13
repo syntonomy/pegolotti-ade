@@ -30,13 +30,14 @@ import {
 import {
   activatedReceipt,
   connectorActivationRejection,
-  activeConnectorDeliveries,
   readConnectorReceipt,
   type ActivatedPegolottiConnector,
   type ActiveConnectorDelivery,
   type ConnectorActivationProof
 } from './connector-activation-record'
+import { activeConnectorDeliveries } from './connector-active-deliveries'
 import { recordConnectorDocumentRecoveries } from './connector-document-recoveries'
+import { readConnectorDeliveryOutcomes } from './connector-delivery-outcomes'
 import {
   connectorActivationSchema,
   connectorDeliveriesTable as deliveriesTable,
@@ -108,6 +109,10 @@ export class PegolottiConnectorActivationStore {
 
   activated(): ActivatedPegolottiConnector[] {
     return readActivatedPegolottiConnectors(this.profileDirectory)
+  }
+
+  deliveryOutcomes() {
+    return readConnectorDeliveryOutcomes(this.profileDirectory)
   }
 
   read(dispatchId: string): PegolottiConnectorReceipt | null {

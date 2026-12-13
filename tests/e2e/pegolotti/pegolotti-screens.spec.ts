@@ -2,14 +2,17 @@
 
 import { expect, test, type Locator, type Page } from '@stablyai/playwright-test'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../../src/shared/orca-profiles/orca-profiles'
-import { PEGOLOTTI_NAVIGATION_REQUEST } from '../../../src/renderer/src/app-shell/pegolotti-navigation-intent'
+import {
+  PEGOLOTTI_NAVIGATION_REQUEST,
+  type PegolottiNavigationRequest
+} from '../../../src/renderer/src/app-shell/pegolotti-navigation-intent'
 import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
 import { seedPegolottiDemoProfile } from './pegolotti-demo-profile'
 
 // The access setup dialog stays open without a signed-in AI account, so pages are opened like the assistant does.
 async function expectPegolottiPage(
   page: Page,
-  detail: object,
+  detail: PegolottiNavigationRequest,
   title: string,
   assertScreen: (screen: Locator) => Promise<void>
 ): Promise<void> {

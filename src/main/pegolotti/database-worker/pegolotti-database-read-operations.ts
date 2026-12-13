@@ -121,6 +121,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'nativeCandidate',
     'activated',
     'read',
+    'deliveryOutcomes',
     'activeDelivery',
     'archived',
     'previousDelivery',

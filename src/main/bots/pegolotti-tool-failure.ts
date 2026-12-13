@@ -94,13 +94,17 @@ export function pegolottiToolFailure(error: unknown) {
   return { erreur: code, cause, conduite: conduct[code] }
 }
 
-// Keyed by profile service, so a failure never reaches another profile's journal.
-const failureJournals = new WeakMap<object, PegolottiLogReporter>()
+// The profile service a journal belongs to, so a failure never reaches another profile's journal.
+export type PegolottiToolJournalOwner = WeakKey
+const failureJournals = new WeakMap<PegolottiToolJournalOwner, PegolottiLogReporter>()
 // Suppliers known to have no open entry; the journal outlives this memory, so it starts empty.
-const closedFailures = new WeakMap<object, Set<string>>()
+const closedFailures = new WeakMap<PegolottiToolJournalOwner, Set<string>>()
 const journaledCodes: readonly PegolottiToolFailureCode[] = ['internal_error', 'write_unconfirmed']
 
-export function journalPegolottiToolFailures(service: object, report: PegolottiLogReporter): void {
+export function journalPegolottiToolFailures(
+  service: PegolottiToolJournalOwner,
+  report: PegolottiLogReporter
+): void {
   failureJournals.set(service, report)
 }
 

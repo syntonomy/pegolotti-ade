@@ -274,6 +274,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'nativeCandidate',
     'activated',
     'read',
+    'deliveryOutcomes',
     'activeDelivery',
     'archived',
     'archiveOrigin',
