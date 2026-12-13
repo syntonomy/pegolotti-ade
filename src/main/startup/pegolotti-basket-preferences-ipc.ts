@@ -5,14 +5,22 @@ import {
   type PegolottiBasketPreferences,
   type PegolottiBasketPreferencesView
 } from '../../shared/pegolotti-basket-preferences'
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiService } from '../pegolotti'
+import { hasDeliveryAndPickupPrices } from '../pegolotti/basket-price-fulfillment'
 import { pegolottiBasketCalculation } from '../pegolotti/basket-calculation'
 import { mainProcessState as state } from './main-process-state'
 
-function preferencesView(
+// A sample is enough: a supplier lists both prices on its whole catalogue or on none of it.
+async function showsDualPrices(service: PegolottiService, supplierId: PegolottiLiveSupplierId) {
+  const page = await service.commerce.list(supplierId, '', 0, 20).catch(() => null)
+  return Boolean(page?.products.some((product) => hasDeliveryAndPickupPrices(product)))
+}
+
+async function preferencesView(
   service: PegolottiService,
   preferences: PegolottiBasketPreferences
-): PegolottiBasketPreferencesView {
+): Promise<PegolottiBasketPreferencesView> {
   const categoryMinimums: PegolottiBasketPreferencesView['categoryMinimums'] = {}
   for (const supplierId of service.liveSupplierIds()) {
     const categories = (service.commerce.portalOrderTerms(supplierId)?.requirements ?? []).flatMap(
@@ -22,7 +30,10 @@ function preferencesView(
       categoryMinimums[supplierId] = [...new Set(categories)]
     }
   }
-  return { ...preferences, categoryMinimums }
+  const suppliers = service.liveSupplierIds()
+  const dual = await Promise.all(suppliers.map((id) => showsDualPrices(service, id)))
+  const dualPriceSuppliers = suppliers.filter((_, index) => dual[index])
+  return { ...preferences, categoryMinimums, dualPriceSuppliers }
 }
 
 export function registerPegolottiBasketPreferencesIpc(
@@ -38,7 +49,9 @@ export function registerPegolottiBasketPreferencesIpc(
     const update: PegolottiBasketPreferenceChange =
       'offerPrices' in request
         ? { offerPrices: request.offerPrices }
-        : { supplierId: request.supplierId, minimumScope: request.minimumScope }
+        : 'fulfillment' in request
+          ? { supplierId: request.supplierId, fulfillment: request.fulfillment }
+          : { supplierId: request.supplierId, minimumScope: request.minimumScope }
     const service = get(event)
     const calculation = pegolottiBasketCalculation(service)
     if (state.activeOrcaProfile?.profile.id !== profileId) {

@@ -13,7 +13,7 @@ import type {
   PegolottiBasketCartReviewRequest
 } from '../../../../shared/pegolotti-basket-carts'
 import { PegolottiBasketCartReview } from './PegolottiBasketCartReview'
-import { PegolottiSupplierOrderPortalButton } from './PegolottiSupplierOrderPortalButton'
+import { PegolottiBasketSupplierOrderList } from './PegolottiBasketSupplierOrderList'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
 import {
   PegolottiPreparedCheckoutActions,
@@ -69,12 +69,6 @@ export function PegolottiBasketCartFill({
   const unavailable = result?.cartUnavailableSuppliers ?? []
   const openOrderPortal = checkoutApi?.openSupplierOrderPortal
   const directory = usePegolottiSupplierDirectory(openOrderPortal ? checkoutApi : undefined)
-  const directOrders = directory.filter(
-    ({ id, orderPortal }) => orderPortal && unavailable.includes(id)
-  )
-  const unsupported = unavailable.filter(
-    (id) => !directOrders.some((supplier) => supplier.id === id)
-  )
   const canFill = Boolean(cartPlanId)
   const allVerified = Boolean(
     review?.confirmation &&
@@ -139,6 +133,7 @@ export function PegolottiBasketCartFill({
         <PegolottiBasketCartReview
           review={currentReview.view}
           quotes={result?.suppliers ?? []}
+          lines={result?.lines ?? []}
           verified={currentReview.verified}
           disabled={disabled || Boolean(busy)}
           onVerify={verify}
@@ -176,34 +171,14 @@ export function PegolottiBasketCartFill({
           </Button>
         )}
       </div>
-      {openOrderPortal && directOrders.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'pegolotti.baskets.ab5cb5c21aa8',
-              'Use the order preparation references and quantities on the supplier portal.'
-            )}
-          </p>
-          <div className="flex flex-wrap items-start gap-2">
-            {directOrders.map(({ id, name }) => (
-              <PegolottiSupplierOrderPortalButton
-                key={`${profileId}:${id}`}
-                open={openOrderPortal}
-                profileId={profileId}
-                supplierId={id}
-                supplierName={name}
-                disabled={disabled || Boolean(busy) || expired}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-      {unsupported.length > 0 && (
-        <p role="status" className="text-muted-foreground">
-          {t('pegolotti.baskets.ddbaf851fe34', 'Filling unavailable at')}{' '}
-          {unsupported.map((id) => pegolottiSupplierName(id, directory)).join(', ')}.
-        </p>
-      )}
+      <PegolottiBasketSupplierOrderList
+        suppliers={unavailable}
+        lines={result?.lines ?? []}
+        directory={directory}
+        profileId={profileId}
+        openOrderPortal={openOrderPortal}
+        disabled={disabled || Boolean(busy) || expired}
+      />
       {canFill && (
         <p className="text-xs text-muted-foreground">
           {t(

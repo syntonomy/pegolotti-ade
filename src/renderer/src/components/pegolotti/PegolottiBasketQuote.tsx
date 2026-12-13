@@ -8,6 +8,7 @@ import type { PegolottiStoreProduct } from '../../../../shared/pegolotti-restaur
 import { PegolottiBasketConditionProof } from './PegolottiBasketConditionProof'
 import { PegolottiBasketOfferEvidence } from './PegolottiBasketOfferEvidence'
 import { PegolottiBasketIssueList } from './PegolottiBasketIssues'
+import { PegolottiPriceBasis } from './PegolottiBasketCartPriceCheck'
 import { PegolottiBasketStockLinks } from './PegolottiBasketStockLinks'
 import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
 import { useTranslate } from '@/i18n/use-translate'
@@ -309,6 +310,10 @@ export function PegolottiBasketQuote({
                       {t(
                         'pegolotti.baskets.priceToRecheck',
                         "Price from today's catalogue reading, to recheck in the supplier's cart"
+                      )}
+                      {line.priceFulfillment && ' · '}
+                      {line.priceFulfillment && (
+                        <PegolottiPriceBasis fulfillment={line.priceFulfillment} />
                       )}
                     </p>
                   )}

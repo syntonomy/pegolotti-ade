@@ -78,16 +78,21 @@ export class PegolottiBasketDraft {
     })
   }
 
-  // A price source or minimum scope change makes the saved cart plan obsolete.
+  // A price source, price basis or minimum scope change makes the saved cart plan obsolete.
   savePreferences(update: PegolottiBasketPreferenceChange): PegolottiBasketPreferences {
     const current = this.readPreferences()
     const next: PegolottiBasketPreferences =
       'offerPrices' in update
         ? { ...current, offerPrices: update.offerPrices }
-        : {
-            ...current,
-            minimumScopes: { ...current.minimumScopes, [update.supplierId]: update.minimumScope }
-          }
+        : 'fulfillment' in update
+          ? {
+              ...current,
+              fulfillments: { ...current.fulfillments, [update.supplierId]: update.fulfillment }
+            }
+          : {
+              ...current,
+              minimumScopes: { ...current.minimumScopes, [update.supplierId]: update.minimumScope }
+            }
     this.invalidatePlanWith((db) =>
       db
         .prepare(`

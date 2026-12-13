@@ -2,7 +2,6 @@ import { PegolottiBasketNeeds } from './PegolottiBasketNeeds'
 import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useState, type FormEvent } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
-import { Button } from '@/components/ui/button'
 import type {
   PegolottiBasketInput,
   PegolottiBasketResult
@@ -26,18 +25,18 @@ import {
 import { PegolottiBasketTreasuryProof } from './PegolottiBasketTreasuryProof'
 import { PegolottiBasketPlannerFooter } from './PegolottiBasketPlannerFooter'
 import { PegolottiBasketPriceSource } from './PegolottiBasketPriceSource'
+import { PegolottiBasketDraftNotices } from './PegolottiBasketDraftNotices'
+import type { PegolottiOrderFulfillments } from '../../../../shared/pegolotti-basket-preferences'
 
 import type { BasketNeedDraft } from './PegolottiBasketNeedRow'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
 import { PegolottiPage, PegolottiPageContent } from './PegolottiPageHeader'
 
-import { restaurantUnitLabels } from './PegolottiStoreSelect'
 import {
   presentBasketNeed,
   readBasketPlannerDraft,
   saveBasketNeed
 } from './pegolotti-basket-planner-draft'
-import { useTranslate } from '@/i18n/use-translate'
 
 type BasketApi = NonNullable<Window['api']['pegolotti']>
 type BasketPlannerProps = {
@@ -64,7 +63,6 @@ function BasketForm({
   onOpenChat,
   onBackToStore
 }: BasketPlannerProps & { api: BasketApi; profileId: string }) {
-  const t = useTranslate()
   const draftChange = draftRequest?.kind === 'basket-draft-open' ? undefined : draftRequest
   const [needs, setNeeds] = useState<BasketNeedDraft[]>([])
   const [revision, setRevision] = useState('')
@@ -78,6 +76,7 @@ function BasketForm({
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [filling, setFilling] = useState(false)
+  const [fulfillments, setFulfillments] = useState<PegolottiOrderFulfillments>({})
   const [failed, setFailed] = useState(false)
   const [selectedProducts, setSelectedProducts] = useState<PegolottiStoreProduct[]>([])
   const [reload, setReload] = useState(0)
@@ -191,7 +190,11 @@ function BasketForm({
         try {
           const saved = await persist()
           setResult(
-            await api.calculateBasket(saved.draft, { profileId, expectedRevision: saved.revision })
+            await api.calculateBasket(saved.draft, {
+              profileId,
+              expectedRevision: saved.revision,
+              fulfillments
+            })
           )
         } catch {
           setFailed(true)
@@ -262,52 +265,13 @@ function BasketForm({
         >
           <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
             <PegolottiPageContent className="space-y-4">
-              {remoteChange && (
-                <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm">
-                  <p role="status">
-                    {t('pegolotti.baskets.9d4677d375ec', 'Saved quantities changed elsewhere.')}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setReload((value) => value + 1)}
-                  >
-                    {dirty
-                      ? t('pegolotti.baskets.afec844a327d', 'Use saved quantities')
-                      : t('pegolotti.baskets.33e2807c7987', 'Review draft')}
-                  </Button>
-                </div>
-              )}
-              {proposal && draftChange && (
-                <p role="status" className="border-b border-border px-5 py-3 text-sm">
-                  {proposal === 'obsolete'
-                    ? t(
-                        'pegolotti.baskets.1858447d6134',
-                        'This proposal no longer matches the draft. Here is the current order preparation.'
-                      )
-                    : draftChange.kind === 'basket-draft-reference'
-                      ? draftChange.dispatchRevision
-                        ? t(
-                            'pegolotti.baskets.b9c4d034050a',
-                            "Check the quantity and limit, then save to limit this item's calculation to this reference."
-                          )
-                        : t(
-                            'pegolotti.baskets.713913f97c69',
-                            'Check the quantity and limit before saving the selected reference.'
-                          )
-                      : t(
-                          'pegolotti.baskets.223a3df2063e',
-                          '{{value0}} · {{value1}} → {{value2}} {{value3}}. Check the quantity and limit before saving.',
-                          {
-                            value0: draftChange.productName,
-                            value1: draftChange.previousQuantity.toLocaleString('fr-FR'),
-                            value2: draftChange.quantity.toLocaleString('fr-FR'),
-                            value3: restaurantUnitLabels[draftChange.unit]
-                          }
-                        )}
-                </p>
-              )}
+              <PegolottiBasketDraftNotices
+                remoteChange={remoteChange}
+                dirty={dirty}
+                proposal={proposal}
+                draftChange={draftChange}
+                onReload={() => setReload((value) => value + 1)}
+              />
               <div className="grid items-start gap-4 @4xl/basket:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
                 <PegolottiBasketNeeds
                   needs={needs}
@@ -339,7 +303,12 @@ function BasketForm({
                   }}
                 />
                 <section aria-labelledby="pegolotti-basket-dispatch" className="min-w-0 space-y-3">
-                  <PegolottiBasketPriceSource profileId={profileId} disabled={working} />
+                  <PegolottiBasketPriceSource
+                    profileId={profileId}
+                    disabled={working}
+                    fulfillments={fulfillments}
+                    onFulfillmentsChange={setFulfillments}
+                  />
                   <PegolottiBasketDispatchPanel
                     receipt={receipt}
                     result={result}

@@ -1,5 +1,7 @@
 import * as z from 'zod'
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from './pegolotti'
+import { pegolottiBasketDraftScopeSchema } from './pegolotti-basket-draft-edit'
+import { pegolottiPriceFulfillment as fulfillment } from './pegolotti-catalogue-prices'
 
 export const PEGOLOTTI_BASKET_OFFER_PRICES = ['same-day-catalogue', 'live-reread'] as const
 export const PEGOLOTTI_SUPPLIER_MINIMUM_SCOPES = ['order', 'category'] as const
@@ -9,15 +11,21 @@ const minimumScope = z.enum(PEGOLOTTI_SUPPLIER_MINIMUM_SCOPES)
 
 export const pegolottiBasketPreferencesSchema = z.object({
   offerPrices: z.enum(PEGOLOTTI_BASKET_OFFER_PRICES).catch('same-day-catalogue'),
-  minimumScopes: z.record(z.string(), minimumScope).catch({})
+  minimumScopes: z.record(z.string(), minimumScope).catch({}),
+  fulfillments: z.record(z.string(), fulfillment).catch({})
 })
 
 export type PegolottiBasketPreferences = z.infer<typeof pegolottiBasketPreferencesSchema>
 export type PegolottiSupplierMinimumScope = z.infer<typeof minimumScope>
+export type PegolottiPriceFulfillment = z.infer<typeof fulfillment>
+export type PegolottiOrderFulfillments = Partial<
+  Record<PegolottiLiveSupplierId, PegolottiPriceFulfillment>
+>
 
 export const defaultPegolottiBasketPreferences: PegolottiBasketPreferences = {
   offerPrices: 'same-day-catalogue',
-  minimumScopes: {}
+  minimumScopes: {},
+  fulfillments: {}
 }
 
 export const pegolottiBasketPreferencesUpdateSchema = z.union([
@@ -29,8 +37,20 @@ export const pegolottiBasketPreferencesUpdateSchema = z.union([
     profileId: z.string().min(1).max(128),
     supplierId,
     minimumScope
+  }),
+  z.strictObject({
+    profileId: z.string().min(1).max(128),
+    supplierId,
+    fulfillment
   })
 ])
+
+/** The screen's one-off delivery or pickup choice for the order being calculated. */
+export const pegolottiBasketCalculationScopeSchema = pegolottiBasketDraftScopeSchema.extend({
+  fulfillments: z.partialRecord(supplierId, fulfillment).optional()
+})
+
+export type PegolottiBasketCalculationScope = z.infer<typeof pegolottiBasketCalculationScopeSchema>
 
 export type PegolottiBasketPreferencesUpdate = z.infer<
   typeof pegolottiBasketPreferencesUpdateSchema
@@ -39,10 +59,13 @@ export type PegolottiBasketPreferencesUpdate = z.infer<
 export type PegolottiBasketPreferenceChange =
   | { offerPrices: PegolottiBasketPreferences['offerPrices'] }
   | { supplierId: PegolottiLiveSupplierId; minimumScope: PegolottiSupplierMinimumScope }
+  | { supplierId: PegolottiLiveSupplierId; fulfillment: PegolottiPriceFulfillment }
 
 export type PegolottiBasketPreferencesView = PegolottiBasketPreferences & {
   /** Suppliers whose portal minimum was read for one category, with those categories. */
   categoryMinimums: Partial<Record<PegolottiLiveSupplierId, string[]>>
+  /** Suppliers whose catalogue shows both a delivery and a pickup price. */
+  dualPriceSuppliers: PegolottiLiveSupplierId[]
 }
 
 export type PegolottiBasketPreferencesApi = {
@@ -57,4 +80,13 @@ export function pegolottiSupplierMinimumScope(
   supplier: PegolottiLiveSupplierId
 ): PegolottiSupplierMinimumScope {
   return preferences.minimumScopes[supplier] ?? 'order'
+}
+
+/** Delivery prices unless the owner chose pickup for this order or as the supplier's habit. */
+export function pegolottiPriceFulfillment(
+  preferences: Pick<PegolottiBasketPreferences, 'fulfillments'>,
+  supplier: PegolottiLiveSupplierId,
+  order?: PegolottiOrderFulfillments
+): PegolottiPriceFulfillment {
+  return order?.[supplier] ?? preferences.fulfillments[supplier] ?? 'delivery'
 }

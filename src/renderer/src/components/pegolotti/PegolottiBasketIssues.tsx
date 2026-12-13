@@ -3,6 +3,7 @@ import {
   requestPegolottiNavigation,
   type PegolottiNavigationRequest
 } from '@/app-shell/pegolotti-navigation-intent'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type {
   PegolottiBasketEngine,
@@ -12,6 +13,11 @@ import { pegolottiSupplierName } from '../../../../shared/pegolotti'
 import { useTranslate } from '@/i18n/use-translate'
 
 type Issue = NonNullable<PegolottiBasketEngine['issues']>[number]
+
+// Offer and stock readings come from the connector: the owner cannot settle them here.
+function isConnectorLimit({ kind }: Issue): boolean {
+  return kind === 'offer' || kind === 'availability'
+}
 
 export function basketIssuesForProduct(
   result: PegolottiBasketResult | null,
@@ -84,10 +90,26 @@ export function PegolottiBasketIssueList({
                 className="mt-0.5 size-4 shrink-0 text-status-warning-text"
               />
               <span className="wrap-anywhere">
+                <Badge
+                  variant={isConnectorLimit(issue) ? 'outline' : 'warning'}
+                  className="mr-1.5 align-[1px]"
+                >
+                  {isConnectorLimit(issue)
+                    ? t('pegolotti.baskets.issueOwner.connector', 'Connector limit')
+                    : t('pegolotti.baskets.issueOwner.you', 'For you to do')}
+                </Badge>
                 {issue.supplierId && (
                   <span className="font-medium">{pegolottiSupplierName(issue.supplierId)} · </span>
                 )}
                 {issue.message}
+                {isConnectorLimit(issue) && (
+                  <span className="block text-xs text-muted-foreground">
+                    {t(
+                      'pegolotti.baskets.issueOwner.connectorHint',
+                      'Nothing to do on your side: this depends on what the connector reads from the supplier.'
+                    )}
+                  </span>
+                )}
               </span>
             </span>
             {action && (

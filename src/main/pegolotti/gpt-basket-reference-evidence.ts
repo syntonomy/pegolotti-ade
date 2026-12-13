@@ -121,7 +121,8 @@ export function attachBasketLineEvidence(
         ...(supplierReference && { supplierReference }),
         ...(datedDeliveryPrice && { datedDeliveryPrice }),
         ...(currentPriceOnly.has(key) && { currentPriceOnly: true }),
-        ...(fact?.catalogueReading && { priceToRecheck: true })
+        ...(fact?.catalogueReading && { priceToRecheck: true }),
+        ...(fact?.priceFulfillment && { priceFulfillment: fact.priceFulfillment })
       }
     })
   }

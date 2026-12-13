@@ -30328,6 +30328,12 @@
         "order": "The whole order",
         "category": "Only the {{categories}} category",
         "failed": "This choice could not be saved."
+      },
+      "priceFulfillment": {
+        "label": "Prices used to prepare orders",
+        "delivery": "Delivery prices",
+        "pickup": "Pickup prices",
+        "hint": "This supplier shows a delivery price and a pickup price. You can change it for one order when preparing it."
       }
     },
     "pairing": {
@@ -31199,8 +31205,6 @@
       "ee26a8d120ad": "packages",
       "004ab869d9f1": "Quantities verified on the portals",
       "cadd1f4c2224": "Prices and terms are checked again at confirmation. You confirm orders on supplier portals.",
-      "ddbaf851fe34": "Filling unavailable at",
-      "ab5cb5c21aa8": "Use the order preparation references and quantities on the supplier portal.",
       "d2b852569b89": "Confirm filling",
       "f9f789dcdca7": "Confirm resumption",
       "7f0d824af2a6": "Filling…",
@@ -31379,7 +31383,28 @@
         "sameDayHint": "Prices collected today count as the day's offer. Each line is marked for a price check in the supplier's cart, and Pegolotti never places the order.",
         "liveRereadHint": "Only references the connector can re-read live are used."
       },
-      "priceToRecheck": "Price from today's catalogue reading, to recheck in the supplier's cart"
+      "priceToRecheck": "Price from today's catalogue reading, to recheck in the supplier's cart",
+      "issueOwner": {
+        "connector": "Connector limit",
+        "you": "For you to do",
+        "connectorHint": "Nothing to do on your side: this depends on what the connector reads from the supplier."
+      },
+      "orderList": {
+        "label": "To order separately",
+        "hint": "Pegolotti cannot fill these carts. The other carts are prepared anyway; order these items yourself from the supplier."
+      },
+      "priceCheck": {
+        "planned": "Prepared at {{price}} excl. tax per package",
+        "pickup": "pickup price",
+        "delivery": "delivery price",
+        "recheck": "check this price in the supplier's cart before you order",
+        "differs": "the supplier cart shows {{price}} excl. tax: recalculate before you order",
+        "matches": "same price in the supplier cart"
+      },
+      "verifyAllReady": "I checked all {{total}} ready carts",
+      "orderFulfillment": {
+        "label": "{{supplier}} for this order"
+      }
     },
     "connectors": {
       "324f5dfd0b7d": "Restoring a previous version is available in Expert mode.",

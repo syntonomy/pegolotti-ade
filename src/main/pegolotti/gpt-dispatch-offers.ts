@@ -13,7 +13,16 @@ import { dispatchLineMatchesOfferPrice, sameDispatchOfferPrice } from './gpt-bas
 import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
 import { resolveSupplierStockEvidence } from './supplier-stock-evidence'
 import { PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY } from '../../shared/pegolotti-catalogue'
-import type { PegolottiBasketPreferences } from '../../shared/pegolotti-basket-preferences'
+import {
+  pegolottiPriceFulfillment,
+  type PegolottiBasketPreferences,
+  type PegolottiOrderFulfillments
+} from '../../shared/pegolotti-basket-preferences'
+import {
+  catalogueProductAtFulfillment,
+  dispatchOfferAtFulfillment,
+  type BasketPriceFulfillmentChoice
+} from './basket-price-fulfillment'
 
 import type { SupplierAdapter, SupplierDispatchOffer } from './supplier-adapter'
 
@@ -48,14 +57,15 @@ export async function verifiedCartDispatchOffer(
   line: PegolottiBasketLine,
   asOf: string
 ): Promise<PegolottiCatalogueProduct | null> {
-  const offer = await commerce.product(line.supplierId, line.supplierProductId)
+  const confirmed = confirmedDispatchOffer(confirmedOffers, line)
+  const read = await commerce.product(line.supplierId, line.supplierProductId)
+  const offer = read && catalogueProductAtFulfillment(read, confirmed?.priceFulfillment)
   const product = await store.product(line.productId)
   const links = product?.offers.filter(
     ({ supplierId, supplierProductId }) =>
       supplierId === line.supplierId && supplierProductId === line.supplierProductId
   )
   const [link] = links ?? []
-  const confirmed = confirmedDispatchOffer(confirmedOffers, line)
   if (
     !offer ||
     product?.product.unit !== line.unit ||
@@ -147,11 +157,17 @@ export function dispatchLinkedCatalogueProducts(
   )
 }
 
+type BasketOfferScope = { asOf?: string; fulfillment?: BasketPriceFulfillmentChoice }
+
 export function basketCatalogueOfferScope(
-  { offerPrices }: Pick<PegolottiBasketPreferences, 'offerPrices'>,
-  now: Date
-): { asOf: string } | undefined {
-  return offerPrices === 'same-day-catalogue' ? { asOf: gptDispatchCivilDate(now) } : undefined
+  preferences: Pick<PegolottiBasketPreferences, 'offerPrices' | 'fulfillments'>,
+  now: Date,
+  order?: PegolottiOrderFulfillments
+): BasketOfferScope {
+  return {
+    ...(preferences.offerPrices === 'same-day-catalogue' && { asOf: gptDispatchCivilDate(now) }),
+    fulfillment: ({ supplierId }) => pegolottiPriceFulfillment(preferences, supplierId, order)
+  }
 }
 
 /** The catalogue collected today stands for the day's offer; its price is rechecked in the cart. */
@@ -192,7 +208,7 @@ export async function collectDispatchOffers(
   candidates: readonly PegolottiCatalogueProduct[],
   commerce: Pick<SupplierCommerce, 'readDispatchOffers'>,
   isActive: () => boolean | Promise<boolean>,
-  sameDayCatalogue?: { asOf: string }
+  scope: BasketOfferScope = {}
 ): Promise<SupplierDispatchOffer[]> {
   const groups = new Map<PegolottiLiveSupplierId, Map<string, PegolottiCatalogueProduct>>()
   for (const product of candidates) {
@@ -206,19 +222,18 @@ export async function collectDispatchOffers(
     )
   )
   const live = reads.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
-  if (!sameDayCatalogue) {
-    return live
-  }
+  const { asOf, fulfillment } = scope
   const read = new Set(live.map(({ product }) => JSON.stringify([product.supplierId, product.id])))
   const catalogue = [...groups.values()].flatMap((products) =>
     [...products.values()].flatMap((product) => {
-      const offer = read.has(JSON.stringify([product.supplierId, product.id]))
-        ? null
-        : sameDayCatalogueDispatchOffer(product, sameDayCatalogue.asOf)
+      const offer =
+        asOf === undefined || read.has(JSON.stringify([product.supplierId, product.id]))
+          ? null
+          : sameDayCatalogueDispatchOffer(product, asOf)
       return offer ? [offer] : []
     })
   )
-  return [...live, ...catalogue]
+  return [...live, ...catalogue].map((offer) => dispatchOfferAtFulfillment(offer, fulfillment))
 }
 
 export function allDispatchLinesAvailable(

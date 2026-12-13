@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import { PegolottiDeclaredSupplierConditions } from './PegolottiDeclaredSupplierConditions'
 import { PegolottiSupplierMinimumScope } from './PegolottiSupplierMinimumScope'
+import { PegolottiSupplierPriceFulfillment } from './PegolottiSupplierPriceFulfillment'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiSupplierConditions({
@@ -25,6 +26,13 @@ export function PegolottiSupplierConditions({
       {profileId && (
         <PegolottiSupplierMinimumScope
           key={`${profileId}:${supplierId}:minimum-scope`}
+          profileId={profileId}
+          supplierId={supplierId}
+        />
+      )}
+      {profileId && (
+        <PegolottiSupplierPriceFulfillment
+          key={`${profileId}:${supplierId}:price-fulfillment`}
           profileId={profileId}
           supplierId={supplierId}
         />

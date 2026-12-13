@@ -9,13 +9,23 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePegolottiBasketPreferences } from './use-pegolotti-basket-preferences'
+import { PegolottiPriceFulfillmentSelect } from './PegolottiSupplierPriceFulfillment'
+import { pegolottiSupplierName } from '../../../../shared/pegolotti'
+import {
+  pegolottiPriceFulfillment,
+  type PegolottiOrderFulfillments
+} from '../../../../shared/pegolotti-basket-preferences'
 
 export function PegolottiBasketPriceSource({
   profileId,
-  disabled
+  disabled,
+  fulfillments,
+  onFulfillmentsChange
 }: {
   profileId: string
   disabled: boolean
+  fulfillments: PegolottiOrderFulfillments
+  onFulfillmentsChange: (next: PegolottiOrderFulfillments) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const label = useId()
@@ -63,6 +73,19 @@ export function PegolottiBasketPriceSource({
                 'Only references the connector can re-read live are used.'
               )}
       </p>
+      {view.dualPriceSuppliers.map((supplierId) => (
+        <PegolottiPriceFulfillmentSelect
+          key={supplierId}
+          value={pegolottiPriceFulfillment(view, supplierId, fulfillments)}
+          label={t('pegolotti.baskets.orderFulfillment.label', '{{supplier}} for this order', {
+            supplier: pegolottiSupplierName(supplierId)
+          })}
+          disabled={disabled}
+          onChange={(fulfillment) =>
+            onFulfillmentsChange({ ...fulfillments, [supplierId]: fulfillment })
+          }
+        />
+      ))}
     </div>
   )
 }

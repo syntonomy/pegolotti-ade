@@ -132,6 +132,8 @@ export type SupplierDispatchOffer = {
   vatRate: number | null
   stockPacks: number | null
   fulfillment?: 'delivery' | 'pickup' | null
+  /** The owner's delivery or pickup choice among the catalogue's two prices. */
+  priceFulfillment?: 'delivery' | 'pickup'
   cartContext?: { accountProof: string; fulfillment: string }
   metroPurchaseModeUnconfirmed?: true
   availableOn: string | null

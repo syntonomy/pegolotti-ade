@@ -188,3 +188,58 @@ it('opens checkout with the current proof for a completely verified supplier', a
     useAppStore.setState({ activeOrcaProfileId, orcaProfileSwitching })
   }
 })
+
+it('confirms every ready cart in one gesture and lists a cart-less supplier to order separately', async () => {
+  const planId = '0d9581d2-1db0-497b-bcf4-be252135a096'
+  const confirmation = { id: '96afabd7-ac05-4e4d-9e5b-ae95185d8512', expiresAt: 4_102_444_800_000 }
+  const ready = (supplierId: string, supplierName: string) => ({
+    supplierId,
+    supplierName,
+    targets: [{ name: 'Farine', supplierProductId: 'farine', currentPacks: 0, plannedPacks: 2 }],
+    existing: { supplierId, lines: [] }
+  })
+  const line = {
+    productId: 'need-1',
+    productName: 'Fraisier',
+    supplierId: 'khadispal',
+    supplierProductId: 'fraisier',
+    offerName: 'Fraisier 8 parts',
+    supplierReference: 'KH-22',
+    packs: 3,
+    quantity: 3,
+    unit: 'piece' as const,
+    subtotalCents: 4200
+  }
+  render(
+    <PegolottiBasketCartFill
+      profileId="restaurant"
+      result={{
+        status: 'optimal',
+        lines: [line],
+        suppliers: [],
+        payableCents: 4200,
+        deferredCreditCents: 0,
+        cartPlanId: planId,
+        cartUnavailableSuppliers: ['khadispal']
+      }}
+      disabled={false}
+      expired={false}
+      initialApplication={null}
+      preview={vi.fn(async () => ({
+        suppliers: [ready('metro', 'METRO'), ready('bullays', 'Bullay’s')],
+        confirmation
+      }))}
+      apply={vi.fn()}
+    />
+  )
+
+  const orderList = screen.getByRole('region', { name: 'À commander à part' })
+  expect(orderList.textContent).toContain('Fraisier 8 parts')
+  expect(orderList.textContent).toContain('KH-22')
+  expect(orderList.textContent).toContain('3 colis')
+  fireEvent.click(screen.getByRole('button', { name: 'Vérifier les paniers' }))
+  const confirm = await screen.findByRole('button', { name: 'Confirmer le remplissage' })
+  expect(confirm).toHaveProperty('disabled', true)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'J’ai vérifié les 2 paniers prêts' }))
+  expect(confirm).toHaveProperty('disabled', false)
+})

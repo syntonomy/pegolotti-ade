@@ -7,7 +7,7 @@ import type {
 } from '../../shared/pegolotti-restaurant-store'
 import { withCommercialEvidence } from './gpt-basket-commercial-application'
 import { planPegolottiBasketFromCurrentEvidence } from './gpt-basket-current'
-import { collectDispatchOffers } from './gpt-dispatch-offers'
+import { basketCatalogueOfferScope, collectDispatchOffers } from './gpt-dispatch-offers'
 import { portalObservedDispatchCondition } from './portal-observed-dispatch-conditions'
 
 const day = '2026-12-14'
@@ -17,9 +17,11 @@ const productId = '4b1f0c51-6e1a-4a43-9d0e-3c1d2b6f8a10'
 function link(
   supplierId: PegolottiLiveSupplierId,
   amountCents: number,
-  observedAt: string
+  observedAt: string,
+  prices?: PegolottiCatalogueProduct['prices']
 ): PegolottiStoreOfferLink {
   const offer: PegolottiCatalogueProduct = {
+    prices,
     supplierId,
     id: `${supplierId}-fraisier`,
     name: 'Fraisier',
@@ -107,4 +109,54 @@ it('stands a catalogue reading in for the day offer only when read today and all
   ])
   expect(await collect('2026-12-13T05:30:00Z', { asOf: day })).toEqual([])
   expect(await collect(`${day}T05:30:00Z`)).toEqual([])
+})
+
+it('prices a product listed for delivery and pickup at the chosen basis, delivery by default', async () => {
+  const hfs = link('hfs', 1890, `${day}T05:30:00Z`, [
+    { fulfillment: 'delivery', amountCents: 1890, taxBasis: 'HT' },
+    { fulfillment: 'pickup', amountCents: 1720, taxBasis: 'HT' }
+  ])
+  const offers = hfs.offer ? [hfs.offer] : []
+  const details: PegolottiStoreProductDetails = {
+    product: { id: productId, name: 'Fraisier', unit: 'piece', createdAt: hfs.linkedAt },
+    offers: [hfs],
+    history: []
+  }
+  const plan = async (order?: { hfs: 'pickup' }) =>
+    planPegolottiBasketFromCurrentEvidence(
+      { needs: [{ productId, quantity: 4, maximumQuantity: 4 }], terms: [] },
+      { product: (id: string) => (id === productId ? details : null) },
+      {
+        offers: await collectDispatchOffers(
+          offers,
+          { readDispatchOffers: async () => [] },
+          () => true,
+          basketCatalogueOfferScope(
+            { offerPrices: 'same-day-catalogue', fulfillments: {} },
+            now,
+            order
+          )
+        ),
+        commercial: (data, asOf, rules) =>
+          withCommercialEvidence(
+            data,
+            asOf,
+            new Map([
+              ['hfs', portalObservedDispatchCondition('hfs', null, new Date(0).toISOString())]
+            ]),
+            undefined,
+            false,
+            rules
+          ),
+        allowCurrentPriceOnly: true
+      },
+      now
+    )
+
+  expect(await plan()).toMatchObject({
+    lines: [{ supplierId: 'hfs', subtotalCents: 7560, priceFulfillment: 'delivery' }]
+  })
+  expect(await plan({ hfs: 'pickup' })).toMatchObject({
+    lines: [{ supplierId: 'hfs', subtotalCents: 6880, priceFulfillment: 'pickup' }]
+  })
 })

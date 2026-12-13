@@ -53,8 +53,7 @@ export function prepareBasketCartPlan(
   result: PegolottiBasketResult,
   offers: SupplierDispatchOffer[],
   commercial: { revision: string; validUntil?: number },
-  cartAvailable: (supplierId: PegolottiLiveSupplierId) => boolean,
-  orderPortalAvailable: (supplierId: PegolottiLiveSupplierId) => boolean
+  cartAvailable: (supplierId: PegolottiLiveSupplierId) => boolean
 ): { result: PegolottiBasketResult; plan?: BasketCartCandidate } {
   if (!('suppliers' in result) || result.engine?.source !== 'current') {
     return { result }
@@ -63,10 +62,8 @@ export function prepareBasketCartPlan(
     (supplierId) => !cartAvailable(supplierId)
   )
   const quote = unavailable.length ? { ...result, cartUnavailableSuppliers: unavailable } : result
-  if (
-    !basketCartDispatchLines(quote).length ||
-    unavailable.some((supplierId) => !orderPortalAvailable(supplierId))
-  ) {
+  // Cart-less suppliers get an order list; they never hold back the other carts.
+  if (!basketCartDispatchLines(quote).length) {
     return { result: quote }
   }
   const now = Date.now()
