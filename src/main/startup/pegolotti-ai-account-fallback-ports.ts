@@ -1,4 +1,5 @@
 import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
+import { pegolottiConfiguredCodexAccountId } from '../../shared/pegolotti-ai-account-plan'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { Store } from '../persistence/loading-store/store'
 import { readPegolottiAiSharingStatus } from '../pegolotti/ai-sharing-authorization'
@@ -19,6 +20,15 @@ export function pegolottiAiAccountFallbackPorts(input: {
   return {
     plan: () => (live() ? (store.getSettings().pegolottiAiAccountPlan ?? null) : null),
     activeAccountId: () => normalizeCodexRuntimeSelection(store.getSettings()).host,
+    computerSignIn: () => {
+      const settings = store.getSettings()
+      return (
+        pegolottiConfiguredCodexAccountId(
+          settings,
+          normalizeCodexRuntimeSelection(settings).host
+        ) === null
+      )
+    },
     async readings() {
       const rateLimits = runtime.getUsageRateLimits()
       if (!rateLimits) {

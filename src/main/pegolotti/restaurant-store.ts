@@ -5,10 +5,13 @@ import type {
   PegolottiStoreProduct,
   PegolottiStoreProductDetails,
   PegolottiStoreProductInput,
-  PegolottiStoreReplacementRules
+  PegolottiStoreReplacementRules,
+  PegolottiStoreSearchSettings
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
 import { readRestaurantPurchaseStatistics } from './restaurant-purchase-statistics'
+import { readRestaurantPurchasedOffers } from './restaurant-purchased-offers'
+import { readRestaurantHabitualNeeds } from './restaurant-habitual-needs'
 import { reconcileRestaurantPurchaseProducts } from './restaurant-store-purchases'
 import { readStoreComparisonCandidates } from './restaurant-store-comparison'
 import { cleanAlternativeComment, linkRestaurantStoreOffer } from './restaurant-store-links-write'
@@ -30,9 +33,15 @@ import {
   writeRestaurantReplacementRules
 } from './restaurant-replacement-rules'
 import {
+  keepRestaurantLegacyMerge,
+  readRestaurantLegacyMerges,
   readRestaurantProductMerges,
   separateRestaurantProductMerge
 } from './restaurant-product-merges'
+import {
+  readRestaurantStoreSearchSettings,
+  writeRestaurantStoreSearchSettings
+} from './restaurant-store-search-settings'
 import {
   closeDefaultReference,
   selectSingleDefaultReferences,
@@ -52,7 +61,8 @@ export class RestaurantStore {
 
   constructor(
     private readonly withDatabase: <T>(work: (db: Database) => T) => T,
-    private readonly supplierIds: () => readonly PegolottiLiveSupplierId[]
+    /** Active connectors, or with `archived` the connectors the owner archived. */
+    private readonly supplierIds: (archived?: boolean) => readonly PegolottiLiveSupplierId[]
   ) {}
 
   readonly invalidatePurchases = (): void => {
@@ -64,7 +74,8 @@ export class RestaurantStore {
 
   readonly productReview = new RestaurantProductReview(
     (work) => this.withDatabase(work),
-    (work) => this.read(work)
+    (work) => this.read(work),
+    () => this.supplierIds(true)
   )
   readonly productProposals = new RestaurantProductProposals(
     (work) => this.withDatabase(work),
@@ -92,6 +103,11 @@ export class RestaurantStore {
     })
   }
 
+  /** Read after the purchases are projected, so new articles bring their offers. */
+  purchasedOffers(supplierId: PegolottiLiveSupplierId) {
+    return this.read((db) => readRestaurantPurchasedOffers(db, supplierId))
+  }
+
   purchaseStatistics(
     period: PegolottiPurchasePeriod,
     productId?: string,
@@ -106,6 +122,11 @@ export class RestaurantStore {
         db.exec('ROLLBACK')
       }
     })
+  }
+
+  /** Articles usually reordered by `today` (local calendar day), from the imported orders. */
+  habitualNeeds(today: string) {
+    return this.read((db) => readRestaurantHabitualNeeds(db, today))
   }
 
   listProducts(query = ''): PegolottiStoreProduct[] {
@@ -234,6 +255,25 @@ export class RestaurantStore {
 
   setReplacementRules(rules: Omit<PegolottiStoreReplacementRules, 'updatedAt'>) {
     return this.withDatabase((db) => writeRestaurantReplacementRules(db, rules))
+  }
+
+  searchSettings() {
+    return this.withDatabase(readRestaurantStoreSearchSettings)
+  }
+
+  setSearchSettings(settings: PegolottiStoreSearchSettings) {
+    return this.withDatabase((db) => writeRestaurantStoreSearchSettings(db, settings))
+  }
+
+  legacyMerges() {
+    return this.withDatabase(readRestaurantLegacyMerges)
+  }
+
+  keepLegacyMerge(sourceId: string) {
+    return this.withDatabase((db) => {
+      keepRestaurantLegacyMerge(db, sourceId)
+      return readRestaurantLegacyMerges(db)
+    })
   }
 
   productMerges(productId: string) {

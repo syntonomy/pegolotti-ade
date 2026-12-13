@@ -30,7 +30,7 @@ export class SupplierConnections {
   >()
   private readonly states = new Map<PegolottiSupplierId, Connection>()
   private readonly previews: SupplierPortalPreviewChecks
-  private readonly signIn = new SupplierSignInEpisodes((id) => this.attempts.has(id))
+  private readonly signIn = new SupplierSignInEpisodes(this)
   private previewGeneration = 0
 
   constructor(
@@ -234,10 +234,10 @@ export class SupplierConnections {
     if (!connect) {
       throw new Error('La connexion est indisponible pour ce fournisseur.')
     }
-    // A manual window must never adopt the hidden automatic one.
-    const signingIn = this.signIn.settled(id)
-    if (signingIn) {
-      await signingIn
+    // A manual window must never adopt the hidden automatic one; saved credentials are tried first.
+    if (await this.signIn.beforeManualLogin(supplier)) {
+      onReturn()
+      return
     }
     this.previews.forget(id)
     const attempt = this.attempts.get(id) ?? Symbol()

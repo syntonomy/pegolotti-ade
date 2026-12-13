@@ -7,6 +7,7 @@ import {
 import type { PegolottiConnectorRejection } from '../../shared/pegolotti-maintenance-validation'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
+import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 
 type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
@@ -52,6 +53,7 @@ const diagnosticFields = new Set([
   'cartVariants',
   'cartWrites',
   'prestashopCart',
+  'orderEntry',
   'checkout',
   'recipe',
   'catalogueFirst',
@@ -160,14 +162,17 @@ export async function inspectConnectorCandidateManifest(
   reportIssues?: ManifestIssueReporter
 ): Promise<PegolottiConnectorManifest | PegolottiConnectorRejection> {
   const result = parseConnectorCandidateManifest(blob, request, reportIssues)
-  if (!request.repair || typeof result === 'string') {
+  if (typeof result === 'string' || (!request.repair && !request.nextVersion)) {
     return result
   }
-  const active = await store.activeDelivery(request.repair.supplierId)
-  if (!active || active.dispatchId !== request.repair.replacesDispatchId) {
+  const active = await store.activeDelivery(
+    request.repair?.supplierId ?? pegolottiConnectorIdForOrigin(result.origin)
+  )
+  if (request.repair && active?.dispatchId !== request.repair.replacesDispatchId) {
     return 'replacement-stale'
   }
-  return preservesConnectorRepairContract(active.manifest, result)
+  // A next version keeps the routes, order source and imports that carts and drafts are pinned to.
+  return !active || preservesConnectorRepairContract(active.manifest, result)
     ? result
     : 'repair-contract-changed'
 }
@@ -201,6 +206,7 @@ function repairContract(manifest: PegolottiConnectorManifest) {
     login: manifest.loginPath,
     cartMutation: manifest.routes.cartMutation,
     prestashopCart: manifest.prestashopCart,
+    orderEntry: manifest.orderEntry,
     canChangeVariant: manifest.cartVariants === undefined,
     cartWrites: manifest.cartWrites,
     accountProjection: [

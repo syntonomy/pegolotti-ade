@@ -74,7 +74,12 @@ export type PegolottiOrderCoverage = {
   orders: number
   firstOrderedOn: string | null
   lastOrderedOn: string | null
-  read: { pages: number; complete: boolean; observedAt: string } | null
+  read: {
+    pages: number
+    complete: boolean
+    observedAt: string
+    scope?: 'portal-latest'
+  } | null
 }
 
 export type PegolottiSupplier = {
@@ -92,7 +97,10 @@ export type PegolottiSupplier = {
   catalogueObservedAt?: string
   nextRunAt: string | null
   monitoring: boolean
+  /** The connector can run a scheduled collection; absent when imports are manual only. */
+  automaticCollection?: true
   status: 'idle' | 'running' | 'done' | 'partial' | 'failed'
+  documentRecoveryPending?: true
   error: string | null
   connectionStatus?: PegolottiConnectionStatus
   connectionError?: string | null
@@ -122,6 +130,8 @@ export type PegolottiSupplierRun = {
   message: string | null
   /** An orders or invoice read alone, not a full collection. */
   documentsOnly?: true
+  /** Collected when a saved connection was restored, at app start or connector redeploy. */
+  startup?: true
 }
 
 export type PegolottiSupplierAutomation = {

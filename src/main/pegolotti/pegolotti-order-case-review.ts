@@ -33,8 +33,8 @@ import type { SupplierOrderCatalogueCaseRef } from './supplier-order-catalogue-c
 import type { SupplierOrderCataloguePublicationCall } from './supplier-order-catalogue-publication-attempts'
 import type { OrderCataloguePublicationRefusal } from './supplier-order-catalogue-proposal-evidence'
 
-type AttestedDelivery = SupplierOrderCatalogueCaseDelivery &
-  Omit<SupplierOrderCataloguePublicationCall, 'callId'>
+type CaseDelivery = SupplierOrderCatalogueCaseDelivery
+type AttestedDelivery = CaseDelivery & Omit<SupplierOrderCataloguePublicationCall, 'callId'>
 type Proposal = Extract<SupplierOrderCatalogueCaseResult, { kind: 'proposal' }>
 
 type OrderCaseReviewDependencies = {
@@ -89,9 +89,9 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
   }
 
   function sessionAuthority(
-    delivery: SupplierOrderCatalogueCaseDelivery
+    delivery: CaseDelivery,
+    session = deps.activeManagedSession()
   ): ReviewLeaseRecord | null {
-    const session = deps.activeManagedSession()
     if (
       session?.sessionId !== delivery.sessionId ||
       session.botId !== delivery.botId ||
@@ -110,9 +110,12 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
       : null
   }
 
-  async function managedSessionAuthority(delivery: SupplierOrderCatalogueCaseDelivery) {
+  async function managedSessionAuthority(
+    delivery: CaseDelivery,
+    active = deps.activeManagedSession
+  ) {
     const expected = cases.revision()
-    const previous = sessionAuthority(delivery)
+    const previous = sessionAuthority(delivery, active())
     if (
       !previous ||
       !(await cases.ownsReviewSession(delivery.botId, delivery.workspaceId, delivery.sessionId)) ||
@@ -120,7 +123,7 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
     ) {
       return null
     }
-    const current = sessionAuthority(delivery)
+    const current = sessionAuthority(delivery, active())
     return current?.lease.runtimeFence === previous.lease.runtimeFence ? current : null
   }
 
@@ -228,10 +231,7 @@ export function createPegolottiOrderCaseReview(deps: OrderCaseReviewDependencies
     return observed
   }
 
-  async function currentCodexTurn(
-    delivery: SupplierOrderCatalogueCaseDelivery,
-    call: ReviewCall
-  ): Promise<boolean> {
+  async function currentCodexTurn(delivery: CaseDelivery, call: ReviewCall): Promise<boolean> {
     const expected = cases.revision()
     if (
       !(await managedSessionAuthority(delivery)) ||

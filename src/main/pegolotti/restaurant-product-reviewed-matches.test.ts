@@ -116,6 +116,7 @@ it('applies reviewed identities, reattests obsolete conversions and keeps anothe
       ]
     })
     store.productProposals.bindNativeVersion('old-article-review', legacy.revision, 1)
+    store.setReplacementRules({ brand: 'any-brand', size: 'close-size' })
     const result = apply(storage, product.id, [
       { reference, offer: reference, relationship: 'identique' },
       { reference, offer: matching, relationship: 'identique' },

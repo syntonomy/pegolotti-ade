@@ -264,3 +264,22 @@ it('closes sign-in requests on reconnection, an unreadable invoice on its own pr
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('keeps cart writes out of the open episodes while counting each write', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-logs-'))
+  try {
+    const journal = new PegolottiLogStore(root, '42.0.0')
+    journal.report({ code: 'cart-changed', operation: 'cart', supplierId: 'metro' })
+    journal.report({ code: 'cart-changed', operation: 'cart', supplierId: 'metro' })
+    expect(journal.list({ resolution: 'open' }).items).toEqual([])
+    expect(journal.list({}).items).toEqual([
+      expect.objectContaining({
+        code: 'cart-changed',
+        occurrences: 2,
+        resolvedAt: expect.any(String)
+      })
+    ])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

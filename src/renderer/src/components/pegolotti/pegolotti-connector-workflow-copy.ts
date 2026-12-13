@@ -132,6 +132,10 @@ export function connectorWorkflowDiagnostic(
       'pegolotti.connectorWorkflow.diagnostic.portal-user-action-required',
       'Complete the supplier sign-in in the portal window to resume.'
     ),
+    'app-correction-required': t(
+      'pegolotti.connectorWorkflow.diagnostic.app-correction-required',
+      'The agent reached a limit of Pegolotti itself. Automatic recovery has stopped and the saved work is kept. Retry once Pegolotti has been updated.'
+    ),
     'recovery-engine-check-required': t(
       'pegolotti.connectorWorkflow.diagnostic.recovery-engine-check-required',
       'Automatic recovery has reached its limit for today. The saved work is kept and a new series of attempts will start on its own.'
@@ -251,6 +255,14 @@ export function connectorWorkflowDiagnostic(
     'login-required': t(
       'pegolotti.connectorWorkflow.diagnostic.login-required',
       'Complete the supplier connection to continue.'
+    ),
+    'documents-partial': t(
+      'pegolotti.connectorWorkflow.diagnostic.documents-partial',
+      'The import is finished, but some supplier documents could not be read. The supplier page explains what is missing.'
+    ),
+    'documents-recovery-scheduled': t(
+      'pegolotti.connectorWorkflow.diagnostic.documents-recovery-scheduled',
+      'Some supplier documents could not be read yet. Pegolotti retries on its own, or after the next supplier sign-in.'
     ),
     'replacement-stale': t(
       'pegolotti.connectorWorkflow.diagnostic.replacement-stale',

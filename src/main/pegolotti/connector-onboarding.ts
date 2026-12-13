@@ -26,7 +26,13 @@ import {
 } from './connector-repair-task'
 import { connectorRepairRecurred, latestConnectorRepairTask } from './connector-repair-episode'
 import {
+  connectorDiagnosisConcluded,
+  connectorSupplierRepairs,
+  openConnectorSupplierRepair
+} from './connector-supplier-repairs'
+import {
   connectorNamePrefix,
+  connectorNextVersionLine,
   connectorRevisionPrefix,
   connectorTaskIdPattern,
   readPegolottiConnectorTaskRequest
@@ -58,14 +64,15 @@ export async function requestPegolottiConnector(
   assertCurrent?: () => void,
   options?: { waitForPortal: boolean }
 ): Promise<PegolottiConnectorRequestResult> {
-  const { name, origin, portal } = validatePegolottiConnectorRequest(input)
+  const { name, origin, portal, nextVersion } = validatePegolottiConnectorRequest(input)
   const marker = `${connectorMarkerPrefix}${origin}`
   const { id, revision } = await nextConnectorRequestTask(
     runtime,
     origin,
     coordinator.runId,
     portal,
-    store
+    store,
+    nextVersion
   )
   const task = await queuePegolottiMaintenanceTask(
     runtime,
@@ -79,6 +86,7 @@ export async function requestPegolottiConnector(
         `${connectorNamePrefix}${name}`,
         revision > 0 ? `${connectorRevisionPrefix}${revision}` : '',
         `${connectorPortalPrefix}${portal}`,
+        ...(nextVersion ? [connectorNextVersionLine] : []),
         coordinator.connectorMode === 'native'
           ? 'Livre l’adaptateur JSON avec livrer_manifeste_connecteur après avoir consulté consulter_contrat_connecteur.'
           : `Livre l’adaptateur dans ${pegolottiConnectorManifestPath(id)} et committe-le localement.`,
@@ -133,7 +141,8 @@ export async function requestPegolottiConnectorRepair(
   coordinator: PegolottiMaintenanceCoordinator,
   log: PegolottiLog,
   isCurrent: () => boolean,
-  store: Pick<PegolottiConnectorActivationStore, 'activeDelivery' | 'revision'>
+  store: Pick<PegolottiConnectorActivationStore, 'activeDelivery' | 'revision'>,
+  options?: { userRequested: boolean }
 ): Promise<PegolottiConnectorRequestResult | null> {
   if (!repairableConnectorIncident(log) || !isCurrent()) {
     return null
@@ -165,6 +174,23 @@ export async function requestPegolottiConnectorRepair(
     )
   if (previous && !recurred) {
     return startConnectorTask(runtime, coordinator, previous, log.build, isCurrent)
+  }
+  const repairs = connectorSupplierRepairs(runtime, log.supplierId)
+  const open = openConnectorSupplierRepair(
+    repairs,
+    coordinator.runId,
+    active.dispatchId,
+    log.operation
+  )
+  if (open) {
+    // Another run's repair is already being worked on by its agent; this incident only joins it.
+    return open.runId === coordinator.runId
+      ? startConnectorTask(runtime, coordinator, open, log.build, isCurrent)
+      : { task: open, agent: 'waiting' }
+  }
+  // Only automatic sweeps trust an earlier conclusion; a user asking again gets a new diagnosis.
+  if (diagnosisDispatchId && !options?.userRequested && connectorDiagnosisConcluded(repairs, log)) {
+    return null
   }
   const { name, origin } = active.manifest
   const marker = `${connectorMarkerPrefix}${origin}`

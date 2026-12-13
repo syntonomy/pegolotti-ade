@@ -121,6 +121,18 @@ export function PegolottiStoreDiscoveryControls({
         <p role="alert" className="text-xs text-destructive">
           {t('pegolotti.desktop.755d8d8a0d25', 'Monitoring could not be updated.')}
         </p>
+      ) : product?.enabled && product.firstSearch ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {product.firstSearch === 'retrying'
+            ? t(
+                'pegolotti.desktop.firstWatchRetrying',
+                'The first search failed. Pegolotti tries again in a few minutes.'
+              )
+            : t(
+                'pegolotti.desktop.firstWatchFailed',
+                'The first search failed. The daily monitoring at 9 a.m. will search again.'
+              )}
+        </p>
       ) : null}
     </section>
   )

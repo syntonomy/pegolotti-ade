@@ -33,11 +33,13 @@ import {
   recordConnectorRecoveryWorking,
   createConnectorRecoveryPause,
   holdConnectorRecoveryForQuota,
-  scheduleConnectorRecoveryRetry
+  scheduleConnectorRecoveryRetry,
+  settleActivatedConnectorWorkflow
 } from './connector-workflow-recovery-status'
 import { rejectConnectorWorkflowActivation } from './connector-workflow-invalidation'
 import { recoverConnectorCartBaseline } from './connector-cart-workflow-recovery'
 import { followConnectorQuestion } from './connector-workflow-question-escalation'
+import { readConnectorWorkerBlock } from './connector-worker-block'
 
 export async function recoverConnectorWorkflowTask(
   ports: ConnectorWorkflowRecoveryPorts & {
@@ -100,6 +102,7 @@ export async function recoverConnectorWorkflowTask(
     (await ports.readReceipt(easyCmdActivationKey(taskId)))
   assertAttempt()
   if (receipt?.status === 'activated') {
+    await settleActivatedConnectorWorkflow(ports, { taskId, origin, dispatch }, assertAttempt)
     await ports.afterActivatedImport?.(receipt.supplierId)
     return 'unavailable'
   }
@@ -126,7 +129,8 @@ export async function recoverConnectorWorkflowTask(
       worker.owner &&
       (await recordConnectorRecoveryWorking(
         { store: ports.store, taskId, origin, owner: worker.owner, current: workerCurrent },
-        () => db.awaitsAnswerToLatestQuestion(dispatch.id)
+        () => db.awaitsAnswerToLatestQuestion(dispatch.id),
+        () => ports.portalSignedIn?.(taskId) ?? false
       ))
     ) {
       ports.publish()
@@ -164,8 +168,10 @@ export async function recoverConnectorWorkflowTask(
     record = (await ports.store.readWorkflow(taskId, origin)) ?? record
     ports.publish()
   }
+  const workerBlock = readConnectorWorkerBlock(db, dispatch.id)
   const evidence = {
     ...worker,
+    ...(workerBlock && { workerBlock }),
     key: connectorWorkflowDigest({
       worker: worker.key,
       failure: connectorRecoverySignature(record)
@@ -202,7 +208,7 @@ export async function recoverConnectorWorkflowTask(
       decision,
       decision === 'waiting-user'
         ? connectorRecoveryWaitCode(record, worker)
-        : connectorRecoveryBlockedCode(record)
+        : connectorRecoveryBlockedCode(record, evidence)
     )
     return decision
   }

@@ -6,7 +6,17 @@ Le suivi de la fiche fournisseur est dérivé d’un registre natif durable. La 
 du worker n’est jamais une preuve de réussite. Le registre conserve le brouillon
 et les fixtures dans la base des connecteurs du profil, avec révision CAS et
 propriétaire exact : tâche, origine, tentative, session et fence. Chaque demande
-a son propre dossier. Le registre enregistre les étapes Découvrir à Recette
+a son propre dossier, ouvert sur le dernier dossier du même portail (en priorité
+celui qui détient un journal panier non vérifié) : brouillon, fixtures, sources
+observées et découvertes sont repris. Un journal panier non vérifié dans n’importe
+quel dossier du portail bloque toute nouvelle sonde panier, quelle que soit la
+demande. Seules les preuves liées à l’ancien propriétaire (recette portail, revue
+panier, reprises) repartent de zéro. Redemander un portail déjà actif renvoie sa
+tâche livrée ; seule une demande explicite de version suivante du restaurateur en
+prépare une, qui doit garder le contrat du connecteur actif (routes compte et
+panier, source des commandes, import des factures) et, une fois vérifiée, le
+remplace sans archivage ni pause des relevés. Une demande plus ancienne que la
+version active ne la remplace jamais. Le registre enregistre les étapes Découvrir à Recette
 portail ; Activer et Importer sont calculées à la lecture, à partir du reçu
 natif d’activation et de l’état d’import du catalogue.
 
@@ -163,6 +173,12 @@ restauration panier incertaine exige une intervention explicite : la reprise nat
 annule d’abord une commande en attente Easy CMD vide laissée par la sonde ; quand elle
 ne peut plus agir seule, le propriétaire confirme depuis la demande que le panier fournisseur est propre. L’épuisement du
 budget affiche le besoin d’un contrôle du moteur ; il ne fabrique pas une réussite.
+Chaque tour d’ouvrier se termine par `worker_done` ou par une question ; un blocage
+se rend avec `outcome=failed` et `blockedCode`. Une limite du moteur
+(`app-correction-required`, rendue par l’ouvrier ou répondue « correction de l’app
+nécessaire » par le coordinateur, ou `live-read-budget-exceeded`) arrête les
+reprises, sans renouvellement après 24 heures : la demande affiche « Pegolotti doit
+être corrigé » jusqu’à une relance du propriétaire.
 Le bouton « Relancer » ouvre une nouvelle série de reprises après vérification
 native du même agent au repos. Il conserve le brouillon et les blocages de connexion
 ou de restauration ; un agent occupé ne reçoit pas une seconde relance.

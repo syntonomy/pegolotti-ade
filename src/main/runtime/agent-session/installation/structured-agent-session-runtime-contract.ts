@@ -1,5 +1,6 @@
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { BotLaunchTools } from '../../../bots/bot-launch-tools'
+import type { AgentSessionToolLimits } from '../launch/agent-session-tool-limits'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { StructuredAgentSessionTransportOverrides } from './structured-agent-session-transport-overrides'
@@ -95,6 +96,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     record: AgentSessionRecord,
     launchDirectory: string
   ) => Promise<boolean>
+  /** See `StructuredAgentLaunchSources.toolLimits`. */
+  sessionToolLimits?: (
+    record: AgentSessionRecord,
+    launchDirectory: string
+  ) => Promise<AgentSessionToolLimits | null>
   /** See `StructuredAgentSessionHostDeps.quietTurnEnd`. */
   quietTurnEnd?: StructuredAgentSessionHostDeps['quietTurnEnd']
   /** See `StructuredAgentSessionHostDeps.isBotHome`. */

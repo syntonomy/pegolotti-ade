@@ -123,3 +123,11 @@ export function readProductReviewHistoricalSuppliers(db: Database): PegolottiLiv
     .all()
     .flatMap(({ supplierId }) => (isPegolottiLiveSupplierId(supplierId) ? [supplierId] : []))
 }
+
+export function readProductReviewCataloguedSuppliers(db: Database): PegolottiLiveSupplierId[] {
+  return db
+    .prepare(`SELECT supplierId FROM supplierCatalogueImports
+    WHERE status IN ('complete', 'partial') AND batches > 0 ORDER BY supplierId`)
+    .all()
+    .flatMap(({ supplierId }) => (isPegolottiLiveSupplierId(supplierId) ? [supplierId] : []))
+}

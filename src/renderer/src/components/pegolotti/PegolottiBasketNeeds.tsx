@@ -6,6 +6,8 @@ import type { PegolottiStoreProduct } from '../../../../shared/pegolotti-restaur
 import { PegolottiBasketNeedPicker } from './PegolottiBasketNeedPicker'
 import { PegolottiBasketNeedRow, type BasketNeedDraft } from './PegolottiBasketNeedRow'
 import { PegolottiBasketIssueList, basketIssuesForProduct } from './PegolottiBasketIssues'
+import { PegolottiBasketHabitualNeeds } from './PegolottiBasketHabitualNeeds'
+import { PEGOLOTTI_BASKET_MAX_NEEDS } from '../../../../shared/pegolotti-basket-draft-edit'
 
 export function PegolottiBasketNeeds({
   needs,
@@ -26,7 +28,7 @@ export function PegolottiBasketNeeds({
   disabled: boolean
   referenceSelection?: PegolottiBasketReferenceSelection
   listProducts: ComponentProps<typeof PegolottiBasketNeedPicker>['listProducts']
-  onSelect: (product: PegolottiStoreProduct) => void
+  onSelect: (product: PegolottiStoreProduct, quantity?: number) => void
   onUpdate: (productId: string, patch: Partial<BasketNeedDraft>) => void
   onRemove: (productId: string) => void
 }) {
@@ -45,6 +47,18 @@ export function PegolottiBasketNeeds({
           onSelect={onSelect}
         />
       </div>
+      {!referenceSelection && (
+        <PegolottiBasketHabitualNeeds
+          profileId={profileId}
+          draftProductIds={new Set(needs.map(({ productId }) => productId))}
+          capacity={PEGOLOTTI_BASKET_MAX_NEEDS - needs.length}
+          onAdd={(additions) => {
+            for (const { product, quantity } of additions) {
+              onSelect(product, quantity)
+            }
+          }}
+        />
+      )}
       {needs.length ? (
         <ul className="divide-y divide-border">
           {needs.map((need) => (

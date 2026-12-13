@@ -9,7 +9,8 @@ import { followSupplierConnectorDeployments } from '../pegolotti/supplier-connec
 import { openPegolottiSupplierConnectors } from '../pegolotti/supplier-connectors'
 import { bindNativeSupplierSchedules } from '../pegolotti/supplier-automation'
 import { mainProcessState as state } from './main-process-state'
-import { publishPegolottiDiscoveryChange } from './pegolotti-supplier-discovery-ipc'
+import { journalPegolottiToolFailures } from '../bots/pegolotti-tool-failure'
+import { publishPegolottiDiscoveryChange } from './pegolotti-discovery-change'
 import { resumePegolottiDiscoveryWatch } from './pegolotti-discovery-watch'
 import {
   publishPegolottiInvoiceAnalysisActivity,
@@ -155,6 +156,7 @@ async function createProfileService(profileId: string, generation: number): Prom
       }
     )
     candidate = service
+    journalPegolottiToolFailures(service, logs.report)
     browserBridge.setChangeGuard(
       () => !service.hasMaintenanceConflict() && !hasActiveConnectorPortalForProfile(profileId),
       () => service.invalidateSupplierBrowser()

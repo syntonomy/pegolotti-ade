@@ -130,7 +130,12 @@ export async function scanSupplierCatalogue({
           }
         }
         if (result.status === 'complete' && result.runId === scanId) {
-          report?.({ succeeded: ['catalogue'], supplierId, startedAt })
+          report?.({
+            succeeded: ['catalogue'],
+            supplierId,
+            startedAt,
+            ...(sourceVersion !== undefined && { catalogueSourceVersion: sourceVersion })
+          })
         }
         if (result.status === 'partial') {
           report?.({

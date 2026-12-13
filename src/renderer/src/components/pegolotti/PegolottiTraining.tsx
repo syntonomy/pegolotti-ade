@@ -14,7 +14,7 @@ import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti
 import type { PegolottiSupplierWork } from '../../../../shared/pegolotti-supplier-collection-activity'
 import { PegolottiMetroInvoiceProgress } from './PegolottiMetroInvoiceProgress'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
-import { PegolottiProductOrderCaseQueue } from './PegolottiProductOrderCaseQueue'
+import { PegolottiTrainingOrderCases } from './PegolottiTrainingOrderCases'
 import {
   subscribeToProductReviewActivity,
   type ProductReviewFeed
@@ -352,8 +352,12 @@ export function PegolottiTraining({
                       <PegolottiMetroInvoiceProgress backfill={metro} compact />
                     </Button>
                   )}
-                  {id === 'activity' && profileId && Boolean(toCheck?.incomplete) && (
-                    <PegolottiProductOrderCaseQueue profileId={profileId} />
+                  {id === 'activity' && toCheck && (
+                    <PegolottiTrainingOrderCases
+                      profileId={profileId}
+                      incomplete={toCheck.incomplete}
+                      waitingOverADay={toCheck.waitingOverADay}
+                    />
                   )}
                   {note && <p className="text-sm font-medium">{note}</p>}
                   <Button

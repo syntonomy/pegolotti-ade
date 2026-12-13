@@ -14,7 +14,7 @@ import {
   getManagedAccountDisplayName,
   getManagedAccountInlineLabel
 } from '../../../../shared/agent-accounts/managed-account-display-names'
-import { pegolottiCodexAccountOrder } from '../../../../shared/pegolotti-ai-account-plan'
+import { pegolottiPrimaryCodexAccountId } from '../../../../shared/pegolotti-ai-account-plan'
 import { finishPegolottiAction } from './pegolotti-action-lifecycle'
 import { openPegolottiCodexAccounts } from './pegolotti-codex-account-setup'
 
@@ -46,8 +46,7 @@ export function PegolottiBackupAiAccount({
     settings.activeCodexManagedAccountIdsByRuntime?.host ??
     settings.activeCodexManagedAccountId ??
     null
-  const primary =
-    plan && pegolottiCodexAccountOrder(plan).includes(active) ? plan.primaryCodexAccountId : active
+  const primary = pegolottiPrimaryCodexAccountId(settings, active)
   const accounts = (settings.codexManagedAccounts ?? [])
     .filter((account) => (account.managedHomeRuntime ?? 'host') === 'host')
     .map((account) => ({

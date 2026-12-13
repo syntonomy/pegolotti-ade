@@ -99,7 +99,8 @@ export async function openPegolottiMaintenanceTask({
         coordinator,
         incident,
         isCurrent,
-        pegolottiConnectorStoreForProfile(profileId)
+        pegolottiConnectorStoreForProfile(profileId),
+        { userRequested: true }
       )
       assertCurrent()
       if (!repair || !('task' in repair)) {
@@ -134,7 +135,8 @@ export async function runPegolottiMaintenanceTask({
         coordinator,
         incident,
         isCurrent,
-        pegolottiConnectorStoreForProfile(profileId)
+        pegolottiConnectorStoreForProfile(profileId),
+        { userRequested: true }
       )
       assertCurrent()
       if (repair && 'task' in repair) {

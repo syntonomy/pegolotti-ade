@@ -79,7 +79,13 @@ export async function invokeConnectorObservationAction(
   }
   if (connexion) {
     const result = await openPreparedConnectorPortal(profileId, taskId, signal, isCurrent)
-    return isCurrent() ? { success: true, text: JSON.stringify(result) } : unavailable
+    const waiting = result.state === 'awaiting-login' && {
+      instruction:
+        'Le propriétaire se connecte dans la fenêtre ouverte par ADE. ADE détecte cette connexion et te relance seul : ne fais pas demander au propriétaire de la confirmer.'
+    }
+    return isCurrent()
+      ? { success: true, text: JSON.stringify({ ...result, ...waiting }) }
+      : unavailable
   }
   if (pageRendue) {
     const latest = readPegolottiConnectorTaskRequest(runtime, taskId)

@@ -18,6 +18,7 @@ import {
 } from './prestashop-cart-routes'
 import { prestaShopDisplayedTaxBasis, readPrestaShopPageData } from './prestashop-page-data'
 import { readPrestaShopQuantityRules } from './prestashop-quantity-rules'
+import { supplierCartRefusal } from './supplier-cart-refusal'
 
 type CartLine = PegolottiSupplierCart['lines'][number]
 type NativeCartLine = {
@@ -178,7 +179,10 @@ export function createPrestaShopCart(
       (Array.isArray(result.errors) && result.errors.length > 0) ||
       (typeof result.errors === 'string' && result.errors.trim())
     ) {
-      throw new Error('Le portail PrestaShop n’a pas confirmé la modification du panier.')
+      throw supplierCartRefusal(
+        'Le portail PrestaShop n’a pas confirmé la modification du panier.',
+        result
+      )
     }
   }
   return {

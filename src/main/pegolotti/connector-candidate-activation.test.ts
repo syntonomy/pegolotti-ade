@@ -431,6 +431,23 @@ it('activates a replacement from the native task and keeps the last working conn
     expect(readPegolottiConnectorRepairTask(runtime, coordinator, nativeReview)).toMatchObject({
       taskId: nativeRepair
     })
+    // Another incident on the same delivery joins the open repair instead of opening a rival one.
+    const joining = incident()
+    await requestPegolottiConnectorRepair(runtime, coordinator, joining, () => true, active).catch(
+      () => null
+    )
+    expect(readPegolottiConnectorRepairTask(runtime, coordinator, joining)).toBeNull()
+    // An incident of another operation is not covered by that repair, so it gets its own.
+    const otherOperation = incident(undefined, 'orders')
+    await requestPegolottiConnectorRepair(
+      runtime,
+      coordinator,
+      otherOperation,
+      () => true,
+      active
+    ).catch(() => null)
+    expect(readPegolottiConnectorRepairTask(runtime, coordinator, otherOperation)).not.toBeNull()
+    db.updateTaskStatus(nativeRepair, 'blocked')
     const forbidden = await repairTask(incident())
     await deliver(
       forbidden,
@@ -451,9 +468,11 @@ it('activates a replacement from the native task and keeps the last working conn
       manifest: replacement
     })
 
+    const staleTask = await repairTask(incident())
+    db.updateTaskStatus(staleTask, 'blocked')
     const fixIncident = incident()
     const fixTask = await repairTask(fixIncident)
-    const staleTask = await repairTask(incident())
+    db.updateTaskStatus(staleTask, 'ready')
     const repaired = {
       ...replacement,
       routes: { ...replacement.routes, catalogue: '/api/products-v2' }

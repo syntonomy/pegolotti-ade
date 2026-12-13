@@ -676,7 +676,7 @@ it('fills three carts from approved store references that have never appeared in
           references: expect.arrayContaining([
             expect.objectContaining({
               supplierId: second,
-              reason: 'Offre du jour non confirmée.'
+              reason: 'L’offre du jour n’a pas pu être relue chez le fournisseur.'
             })
           ])
         }

@@ -37,5 +37,9 @@ export async function projectSupplierConnection(
   const schedule = runtime.nativeSchedules.get(supplier.id)?.()
   const connected = await runtime.connections.withState(supplier, adapter, schedule)
   const portalBusy = await readSupplierPortalBusy(supplier.id, runtime)
-  return portalBusy ? { ...connected, portalBusy } : connected
+  return {
+    ...connected,
+    ...(typeof adapter.collect === 'function' && { automaticCollection: true as const }),
+    ...(portalBusy && { portalBusy })
+  }
 }

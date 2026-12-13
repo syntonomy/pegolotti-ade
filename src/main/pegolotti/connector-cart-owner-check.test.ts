@@ -6,6 +6,7 @@ import { mutateConnectorWorkflow } from './connector-workflow-authoring'
 import { connectorWorkflowStep } from './connector-workflow-plan'
 import { confirmConnectorCartCheckedByOwner } from './connector-cart-owner-check'
 import { connectorRecoveryDecision } from './connector-workflow-recovery-policy'
+import { hasOpenConnectorCartRecovery } from './connector-workflow-store'
 import { recoveryContextAt, seedRecovery } from './connector-cart-workflow-recovery.test-fixture'
 
 it('resumes a cart-restoration-unverified workflow without a journal once the owner checked the cart', async () => {
@@ -114,6 +115,61 @@ it('keeps native recovery in charge of an open cart journal until it needs the o
     const settled = (await context.store.readWorkflow(context.taskId, context.origin))!
     expect(settled.cartRecovery?.verifiedAt).toBe(5_000)
     expect(settled.cartOwnerCheckedAt).toBe(5_000)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('releases the cart lock older requests of the same portal hold, except under native recovery', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-cart-owner-check-'))
+  try {
+    const older = recoveryContextAt(root)
+    const newer = { ...older, taskId: 'task_222222222222' }
+    const restoring = { ...older, taskId: 'task_333333333333' }
+    const cart = { supplierId: 'connector-0123456789abcdef', lines: [] }
+    for (const [context, id, manualReviewRequired] of [
+      [older, '00000000-0000-4000-8000-000000000001', true],
+      [newer, '00000000-0000-4000-8000-000000000002', true],
+      [restoring, '00000000-0000-4000-8000-000000000003', false]
+    ] as const) {
+      await seedRecovery(context)
+      await mutateConnectorWorkflow(context, (record) => {
+        record.cartProbeStarted = false
+        Object.assign(connectorWorkflowStep(record, 'recette-portail'), {
+          state: 'waiting-user',
+          blockedBy: [],
+          diagnosticCode: 'cart-restoration-unverified'
+        })
+        record.cartRecovery = {
+          id,
+          profileId: 'restaurant',
+          taskId: context.taskId,
+          manifestDigest: 'a'.repeat(64),
+          accountFingerprint: 'b'.repeat(64),
+          baseline: { cart, contextKey: null },
+          product: { id: 'perrier', name: 'Perrier', amountCents: 1104 },
+          lastConfirmed: { cart, contextKey: null },
+          ...(manualReviewRequired && { manualReviewRequired })
+        }
+      })
+    }
+
+    expect(
+      await confirmConnectorCartCheckedByOwner({
+        store: newer.store,
+        taskId: newer.taskId,
+        origin: newer.origin,
+        current: () => true,
+        now: () => 5_000
+      })
+    ).toBe(true)
+
+    const released = (await older.store.readWorkflow(older.taskId, older.origin))!
+    expect(released.cartRecovery?.verifiedAt).toBe(5_000)
+    expect(connectorWorkflowStep(released, 'recette-portail').diagnosticCode).toBeUndefined()
+    const kept = (await restoring.store.readWorkflow(restoring.taskId, restoring.origin))!
+    expect(kept.cartRecovery?.verifiedAt).toBeUndefined()
+    expect(hasOpenConnectorCartRecovery(root, older.origin)).toBe(true)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -1,6 +1,7 @@
 import type {
   PegolottiBasketIssue,
   PegolottiBasketNeed,
+  PegolottiBasketReferenceBlocker,
   PegolottiBasketReferenceEvidence
 } from '../../shared/pegolotti-basket'
 import type {
@@ -8,6 +9,7 @@ import type {
   PegolottiStoreProduct
 } from '../../shared/pegolotti-restaurant-store'
 import { matchesBasketPackQuantity } from './basket-required-reference'
+import { missingReadingBlocker, storeLinkBlocker } from './gpt-basket-reference-blocker'
 import {
   isCurrentDispatchOfferUnavailable,
   readCurrentDispatchOffer
@@ -40,7 +42,8 @@ export function readBasketOfferCandidate({
   previous,
   requestedPackQuantity,
   asOf,
-  allowCurrentPriceOnly
+  allowCurrentPriceOnly,
+  catalogueReadings
 }: {
   row: PegolottiBasketReferenceEvidence
   link: PegolottiStoreOfferLink
@@ -51,11 +54,14 @@ export function readBasketOfferCandidate({
   requestedPackQuantity: PegolottiBasketNeed['packQuantity']
   asOf: string
   allowCurrentPriceOnly: boolean
+  catalogueReadings: boolean
 }): Candidate {
   const reject = (
     kind: PegolottiBasketIssue['kind'],
     message: string,
-    unverified = true
+    unverified = true,
+    connectorLimit = false,
+    cause?: PegolottiBasketReferenceBlocker
   ): Candidate => {
     row.reason = message
     row.blocker = `${row.supplierName} · ${product.name} · ${message}`
@@ -66,7 +72,11 @@ export function readBasketOfferCandidate({
         productId: product.id,
         productName: product.name,
         supplierId: link.supplierId,
-        supplierProductId: link.supplierProductId
+        supplierName: row.supplierName,
+        supplierProductId: link.supplierProductId,
+        offerName: row.offerName,
+        ...(cause && { cause }),
+        ...(connectorLimit && { connectorLimit: true })
       },
       unverified
     }
@@ -74,14 +84,21 @@ export function readBasketOfferCandidate({
   if (fact && isCurrentDispatchOfferUnavailable(fact, asOf)) {
     return reject('availability', 'Indisponible selon le relevé du jour.', false)
   }
-  if (!fact) {
-    return link.packagingChanged || !link.offer || !link.quantityPerPack
-      ? reject('reference', 'Référence ou conditionnement à confirmer.')
-      : reject('offer', 'Offre du jour non confirmée.')
+  const blocker =
+    storeLinkBlocker(link) ?? (fact ? null : missingReadingBlocker(link, asOf, catalogueReadings))
+  if (blocker || !fact) {
+    const { kind, message, cause } = blocker ?? missingReadingBlocker(link, asOf, catalogueReadings)
+    return reject(kind, message, true, false, cause)
   }
   const packQuantity = confirmedStorePackQuantity(link, fact.product)
   if (packQuantity === null) {
-    return reject('reference', 'Conditionnement à confirmer.')
+    return reject(
+      'reference',
+      'Le conditionnement relevé aujourd’hui diffère de celui confirmé : vérifiez-le dans Mon magasin.',
+      true,
+      false,
+      'packaging-changed'
+    )
   }
   const quantityRule = catalogueOrderQuantityRule(fact.product)
   if (quantityRule === 'unsupported') {

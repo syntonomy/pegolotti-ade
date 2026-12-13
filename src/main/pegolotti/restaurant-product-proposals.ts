@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiStoreProposalDecision,
@@ -10,6 +9,7 @@ import type { ReviewedStoreMatch } from './restaurant-product-reviewed-matches'
 import { applyReviewedRestaurantMatches } from './restaurant-product-match-application'
 import { repairReviewedRestaurantConversions } from './restaurant-product-conversion-reservations'
 import { restoreAttestedPackQuantities } from './restaurant-purchase-attested-pack'
+import { recordedProposalCandidates } from './restaurant-product-proposal-candidate-set'
 import {
   completedProductProposalQuery as unsynchronized,
   readCompletableNativeProductProposals,
@@ -33,6 +33,7 @@ type ProposalSetInput = {
   candidates: readonly RestaurantProductProposalCandidate[]
   newItem: boolean
   publicationBaseEvent?: number
+  carriedSuppliers?: readonly string[]
 }
 
 export type ProductProposalCompletion = {
@@ -62,30 +63,22 @@ export class RestaurantProductProposals {
     private readonly onRejection: () => void
   ) {}
 
-  record({ uid, botId, productId, candidates, newItem, publicationBaseEvent }: ProposalSetInput) {
+  record({
+    uid,
+    botId,
+    productId,
+    candidates,
+    newItem,
+    publicationBaseEvent,
+    carriedSuppliers = []
+  }: ProposalSetInput) {
     if (!candidates.length) {
       throw new Error('Une proposition doit contenir une référence.')
     }
-    const ordered = candidates
-      .map((candidate) => ({
-        ...candidate,
-        conversionReservation: candidate.conversionReservation?.trim() || ''
-      }))
-      .toSorted(
-        (first, second) =>
-          first.supplierId.localeCompare(second.supplierId) ||
-          first.supplierProductId.localeCompare(second.supplierProductId)
-      )
-    // The decision, not the wording of its proof, makes a new revision.
-    const decisions = ordered.map(
-      ({ supplierId, supplierProductId, kind, conversionReservation }) => [
-        supplierId,
-        supplierProductId,
-        kind,
-        Boolean(conversionReservation)
-      ]
-    )
-    const fingerprint = createHash('sha256').update(JSON.stringify(decisions)).digest('hex')
+    const proposed = candidates.map((candidate) => ({
+      ...candidate,
+      conversionReservation: candidate.conversionReservation?.trim() || ''
+    }))
     return this.withDatabase((db) => {
       db.exec('BEGIN IMMEDIATE')
       try {
@@ -106,6 +99,13 @@ export class RestaurantProductProposals {
         ) {
           throw new Error('Cette proposition est rattachée à un autre article.')
         }
+        const { ordered, fingerprint } = recordedProposalCandidates(
+          db,
+          uid,
+          previous ? Number(previous.revision) : null,
+          proposed,
+          carriedSuppliers
+        )
         const completeAutomatically = previous ? previous.completeAutomatically === 1 : newItem
         const unchanged = previous?.fingerprint === fingerprint
         const revision = Number(previous?.revision ?? 0) + Number(!unchanged)
@@ -144,8 +144,8 @@ export class RestaurantProductProposals {
           )
           const insert = db.prepare(`
             INSERT INTO restaurantProductProposalCandidates
-              (uid, revision, supplierId, supplierProductId, kind, evidence, conversionReservation, disposition, decidedAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+              (uid, revision, supplierId, supplierProductId, kind, evidence, conversionReservation, disposition, decidedAt, acceptedLinkId)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `)
           const previousDecision = db.prepare(`
             SELECT disposition, decidedAt FROM restaurantProductProposalCandidates
@@ -167,7 +167,8 @@ export class RestaurantProductProposals {
               candidate.evidence,
               candidate.conversionReservation,
               decision?.disposition ?? null,
-              decision?.disposition ? (decision.decidedAt ?? null) : null
+              decision?.disposition ? (decision.decidedAt ?? null) : null,
+              candidate.acceptedLinkId ?? null
             )
           }
         }
@@ -238,6 +239,26 @@ export class RestaurantProductProposals {
       WHERE uid = ? AND revision = ? AND nativeVersion IS NULL
     `)
           .run(version, uid, revision).changes === 1
+    )
+  }
+
+  publishedRequests(): { uid: string; botId: string }[] {
+    return this.withDatabase((db) =>
+      db
+        .prepare('SELECT uid, botId FROM restaurantProductProposalSets ORDER BY uid')
+        .all()
+        .map(({ uid, botId }) => ({ uid: String(uid), botId: String(botId) }))
+    )
+  }
+
+  /** Keeps automatic completion bound to the request after a rewrite that only changed its text. */
+  moveNativeVersion(uid: string, from: number, to: number): void {
+    this.withDatabase((db) =>
+      db
+        .prepare(
+          'UPDATE restaurantProductProposalSets SET nativeVersion = ? WHERE uid = ? AND nativeVersion = ?'
+        )
+        .run(to, uid, from)
     )
   }
 

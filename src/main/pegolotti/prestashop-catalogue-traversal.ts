@@ -11,6 +11,7 @@ import { SupplierPortalContractError, SupplierPortalHttpError } from './supplier
 import { SupplierLoginRequired, type SupplierCataloguePage } from './supplier-adapter'
 import { readPrestaShopProtectedPage } from './prestashop-supplier-documents'
 import { projectConnectorResponse } from './declarative-supplier-projection'
+import type { ConnectorProgramReadCache } from './connector-program-read-cache'
 
 type PrestaCatalogueManifest = PegolottiDeclarativeSupplierManifest & {
   prestashopCatalogue: NonNullable<PegolottiDeclarativeSupplierManifest['prestashopCatalogue']>
@@ -165,10 +166,18 @@ async function readCategory(
   transport: PortalReader,
   manifest: PrestaCatalogueManifest,
   root: string,
-  path: string
+  path: string,
+  readCache?: ConnectorProgramReadCache
 ): Promise<SupplierCataloguePage> {
   try {
-    return await readConnectorResponse(transport, manifest, 'catalogue', path, declarativeCatalogue)
+    return await readConnectorResponse(
+      transport,
+      manifest,
+      'catalogue',
+      path,
+      declarativeCatalogue,
+      readCache
+    )
   } catch (error) {
     if (error instanceof SupplierLoginRequired) {
       throw error
@@ -196,7 +205,8 @@ async function readCategory(
 export async function readPrestaShopCategoryCatalogue(
   transport: CategoryReader,
   manifest: PrestaCatalogueManifest,
-  cursor: string | null
+  cursor: string | null,
+  readCache?: ConnectorProgramReadCache
 ): Promise<SupplierCataloguePage> {
   const { categoryPaths } = manifest.prestashopCatalogue
   const position = cataloguePosition(cursor, categoryPaths)
@@ -219,7 +229,8 @@ export async function readPrestaShopCategoryCatalogue(
         }
       : manifest,
     position.root,
-    position.path
+    position.path,
+    readCache
   )
   let nextCursor: string | null = null
   let menu: string[] | null = null

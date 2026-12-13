@@ -1,64 +1,47 @@
-import { mkdir, readFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { writeFileAtomicallyAsync } from '../filesystem/atomic-file-publication'
 import type { SupplierArrivalStep } from './supplier-arrival-handover'
+import { SerializedJsonFile } from './serialized-json-file'
 
-type LedgerFile = { version: 1; handed: Record<string, SupplierArrivalStep[]> }
+type Handed = Record<string, SupplierArrivalStep[]>
+type LedgerFile = { version: 1; handed: Handed }
 
 const isStep = (value: unknown): value is SupplierArrivalStep =>
   value === 'orders' || value === 'invoices'
 
-/** The supplier arrivals already handed to their agents, so a restart does not hand them again. */
-export class SupplierArrivalLedger {
-  private writing: Promise<void> = Promise.resolve()
-
-  constructor(private readonly path: string) {}
-
-  private async read(): Promise<LedgerFile['handed']> {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(await readFile(this.path, 'utf-8'))
-    } catch (error) {
-      // A torn ledger only risks handing an arrival once more; it must not block later ones.
-      if (
-        error instanceof SyntaxError ||
-        (error instanceof Error && 'code' in error && error.code === 'ENOENT')
-      ) {
-        return {}
-      }
-      throw error
-    }
-    const handed =
-      parsed && typeof parsed === 'object' && 'handed' in parsed ? parsed.handed : undefined
-    if (!handed || typeof handed !== 'object') {
-      return {}
-    }
-    return Object.fromEntries(
+function readLedger(parsed: unknown): LedgerFile {
+  const handed =
+    parsed && typeof parsed === 'object' && 'handed' in parsed ? parsed.handed : undefined
+  if (!handed || typeof handed !== 'object') {
+    return { version: 1, handed: {} }
+  }
+  return {
+    version: 1,
+    handed: Object.fromEntries(
       Object.entries(handed).map(([key, value]) => [
         key,
         Array.isArray(value) ? value.filter(isStep) : []
       ])
     )
   }
+}
 
-  async handedSteps(key: string): Promise<readonly SupplierArrivalStep[]> {
-    await this.writing
-    return (await this.read())[key] ?? []
+/** The supplier arrivals already handed to their agents, so a restart does not hand them again. */
+export class SupplierArrivalLedger {
+  private readonly file: SerializedJsonFile<LedgerFile>
+
+  constructor(path: string) {
+    this.file = new SerializedJsonFile(path, readLedger)
   }
 
-  recordStep(key: string, step: SupplierArrivalStep): Promise<void> {
-    const write = this.writing.then(async () => {
-      const handed = await this.read()
+  async handedSteps(key: string): Promise<readonly SupplierArrivalStep[]> {
+    return (await this.file.read()).handed[key] ?? []
+  }
+
+  async recordStep(key: string, step: SupplierArrivalStep): Promise<void> {
+    await this.file.update(({ handed }) => {
       const current = handed[key] ?? []
-      if (current.includes(step)) {
-        return
-      }
-      handed[key] = [...current, step]
-      await mkdir(dirname(this.path), { recursive: true })
-      const file: LedgerFile = { version: 1, handed }
-      await writeFileAtomicallyAsync(this.path, `${JSON.stringify(file)}\n`)
+      return current.includes(step)
+        ? null
+        : { version: 1, handed: { ...handed, [key]: [...current, step] } }
     })
-    this.writing = write.catch(() => undefined)
-    return write
   }
 }

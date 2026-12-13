@@ -9,6 +9,7 @@ import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
 import type { ActiveConnectorDelivery } from './connector-activation-record'
 import type { ConnectorInvoiceEvidence } from './connector-portal-invoices'
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
+import { CONNECTOR_PORTAL_PROOF_REUSE_MS } from './connector-workflow-portal-proof'
 
 export type EasyCmdActivationDiscovery = Pick<
   ReturnType<typeof createConnectorPortalDiscovery>,
@@ -53,8 +54,6 @@ export function easyCmdActivationVersion({
     .digest('hex')
 }
 
-const cartProofReuseWindowMs = 7 * 24 * 60 * 60 * 1000
-
 export type EasyCmdCartProbe = ConnectorLiveCartProbe & { verifiedAt?: number }
 
 /** Identifies the code that wrote to the real cart; an unknown build never reuses a proof. */
@@ -89,7 +88,7 @@ export async function reusableEasyCmdCartProof(
     cart.build === build &&
     verifiedAt !== undefined &&
     verifiedAt <= now &&
-    now - verifiedAt <= cartProofReuseWindowMs
+    now - verifiedAt <= CONNECTOR_PORTAL_PROOF_REUSE_MS
     ? { operations: [...cart.operations], restored: true, accountKey, verifiedAt }
     : null
 }

@@ -25,6 +25,12 @@ export const pegolottiRestaurantStoreApi: PegolottiRestaurantStoreApi = {
   replacementRules: () => ipcRenderer.invoke('pegolotti:restaurantStore:replacementRules'),
   setReplacementRules: (rules) =>
     ipcRenderer.invoke('pegolotti:restaurantStore:setReplacementRules', rules),
+  searchSettings: () => ipcRenderer.invoke('pegolotti:restaurantStore:searchSettings'),
+  setSearchSettings: (settings) =>
+    ipcRenderer.invoke('pegolotti:restaurantStore:setSearchSettings', settings),
+  legacyMerges: () => ipcRenderer.invoke('pegolotti:restaurantStore:legacyMerges'),
+  keepLegacyMerge: (sourceId) =>
+    ipcRenderer.invoke('pegolotti:restaurantStore:keepLegacyMerge', sourceId),
   productMerges: (productId) =>
     ipcRenderer.invoke('pegolotti:restaurantStore:productMerges', productId),
   separateMerge: (productId, mergeId) =>

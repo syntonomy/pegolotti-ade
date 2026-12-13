@@ -4,6 +4,7 @@ import {
   type ConnectorWorkflowSummary,
   connectorWorkflowPhases,
   connectorWorkflowWaitsForCoordinator,
+  connectorWorkflowNeedsAppCorrection,
   connectorWorkflowHasNativeCartRecovery
 } from '../../../../shared/pegolotti-connector-workflow'
 import {
@@ -130,9 +131,14 @@ export function PegolottiConnectorWorkflow({
           <p className="text-sm font-medium">
             {nativeCartRecovery
               ? copy.recovery.scheduled
-              : coordinatorWait
-                ? t('pegolotti.connectorWorkflow.waitingCoordinator', 'Waiting for the coordinator')
-                : copy.recovery[recovery.state]}
+              : connectorWorkflowNeedsAppCorrection(workflow)
+                ? t('pegolotti.connectorWorkflow.appCorrection', 'Pegolotti needs a fix')
+                : coordinatorWait
+                  ? t(
+                      'pegolotti.connectorWorkflow.waitingCoordinator',
+                      'Waiting for the coordinator'
+                    )
+                  : copy.recovery[recovery.state]}
           </p>
           <p className="text-xs text-muted-foreground">
             {recovery.limit !== undefined

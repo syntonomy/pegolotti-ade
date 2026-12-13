@@ -101,7 +101,10 @@ export function PegolottiCatalogueImportReceipt({
     [`${unit} avec des détails manquants`, catalogue?.missingCount || undefined],
     ['Fiches enregistrées pendant ce relevé', catalogue?.importedCount],
     ['Fiches consultables', catalogue?.count],
-    ['Lots traités', catalogue?.batches || undefined]
+    [
+      t('pegolotti.catalogue.categoriesCovered', 'Categories covered'),
+      catalogue?.categoryCount || undefined
+    ]
   ] as const
   const retryAt = catalogue?.retryAt
 

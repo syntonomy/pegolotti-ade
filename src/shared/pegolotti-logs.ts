@@ -11,11 +11,14 @@ export const PEGOLOTTI_LOG_OPERATIONS = [
   'invoice-list',
   'invoice-download',
   'invoice-analysis',
-  'startup'
+  'startup',
+  'cart',
+  'agent'
 ] as const
 
 export type PegolottiLogOperation = (typeof PEGOLOTTI_LOG_OPERATIONS)[number]
-export type PegolottiLogCategory = 'action' | 'warning' | 'incident'
+/** `activity` records a real write the owner should be able to trace, not a problem. */
+export type PegolottiLogCategory = 'action' | 'warning' | 'incident' | 'activity'
 
 /** A supplier operation that started at `startedAt` and finished without failing. */
 export type PegolottiLogSuccess = {
@@ -27,6 +30,10 @@ export type PegolottiLogSuccess = {
   invoiceId?: string
   /** The supplier was archived: none of its open episodes can still be acted on. */
   retired?: true
+  /** Closes only these codes, for operations shared by unrelated episodes. */
+  codes?: readonly PegolottiLogCode[]
+  /** The catalogue reading a complete import ran on. */
+  catalogueSourceVersion?: number
 }
 
 export function isPegolottiLogSuccess<T extends object>(
@@ -51,7 +58,15 @@ export const PEGOLOTTI_LOG_CATEGORIES = {
   'incompatible-response': 'incident',
   'pagination-inconsistent': 'warning',
   'startup-failed': 'incident',
-  'session-restore-failed': 'warning'
+  'session-restore-failed': 'warning',
+  'cart-changed': 'activity',
+  'agent-usage-limit': 'warning',
+  'agent-sharing-required': 'warning',
+  'agent-question': 'warning',
+  'agent-recovery-paused': 'warning',
+  'agent-app-correction': 'warning',
+  'agent-tool-failed': 'warning',
+  'agent-task-closed': 'activity'
 } as const satisfies Record<string, PegolottiLogCategory>
 
 export type PegolottiLogCode = keyof typeof PEGOLOTTI_LOG_CATEGORIES
@@ -115,6 +130,8 @@ export type PegolottiLogTask = {
   dispatchId?: string
   role?: 'connectors' | 'developer'
   status: 'pending' | 'ready' | 'dispatched' | 'completed' | 'failed' | 'blocked'
+  /** A blocked task the owner cancelled, not one waiting on something. */
+  cancelled?: true
   sourceReview?: PegolottiDesktopSourceReview
   attempt?: {
     startedAt: string | null

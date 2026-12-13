@@ -14,6 +14,8 @@ import { formatPegolottiDate } from './pegolotti-format'
 import { pegolottiLogLabels, operationLabels } from './pegolotti-log-copy'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
+import { PegolottiOverviewCollections } from './PegolottiOverviewCollections'
+import { PegolottiOverviewAgents } from './PegolottiOverviewAgents'
 import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
 import { hasTeamActivity } from './pegolotti-team-activity-filters'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
@@ -27,9 +29,13 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type OverviewApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
-  'logs' | 'onLogsChange' | 'supplierDirectory'
-> &
-  Partial<Pick<NonNullable<Window['api']['pegolotti']>, 'onSupplierChange'>>
+  | 'logs'
+  | 'onLogsChange'
+  | 'supplierDirectory'
+  | 'supplierRecords'
+  | 'metroInvoiceBackfill'
+  | 'onSupplierChange'
+>
 
 function OverviewSection({
   title,
@@ -68,19 +74,31 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
   const interrupted = actors.filter((actor) => actor.state === 'error')
   const actions = logs?.items.filter(isOwnerAction) ?? []
   const reviews = logs?.items.filter((log) => log.connectorReview) ?? []
-  const blocking = logs?.items.filter((log) => !isOwnerAction(log) && !log.connectorReview) ?? []
+  const blocking =
+    logs?.items.filter(
+      (log) => !isOwnerAction(log) && !log.connectorReview && log.category !== 'activity'
+    ) ?? []
   const waiting = actions.length + requests.reduce((total, { count }) => total + count, 0)
 
   function logRow(log: PegolottiLog): React.JSX.Element {
     const supplier = log.supplierId ? pegolottiSupplierName(log.supplierId, suppliers) : null
+    const review = log.connectorReview
+    // The request's own reason is engineering detail; the journal shows it under the details.
+    const context = review
+      ? review.source === 'user'
+        ? t('pegolotti.logs.requestedByOwner', 'You')
+        : t('pegolotti.logs.requestedByAgent', 'A Pegolotti agent')
+      : operationLabels[log.operation]
     return (
       <li key={log.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
         <div className="min-w-0 flex-1">
           <p className="text-sm">
-            {log.connectorReview ? log.connectorReview.reason : pegolottiLogLabels[log.code]}
+            {review
+              ? t('pegolotti.logs.connectorReview', 'Connector check requested')
+              : pegolottiLogLabels[log.code]}
           </p>
           <p className="text-xs text-muted-foreground">
-            {[supplier, operationLabels[log.operation]].filter(Boolean).join(' · ')}
+            {[supplier, context].filter(Boolean).join(' · ')}
             {' · '}
             {t('pegolotti.overview.since', 'since {{date}}', {
               date: formatPegolottiDate(log.firstAt)
@@ -197,6 +215,12 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
             </Card>
           </OverviewSection>
         )}
+        <OverviewSection title={t('pegolotti.overview.collections', 'Supplier collections')}>
+          <PegolottiOverviewCollections api={api} profileId={profileId} />
+        </OverviewSection>
+        <OverviewSection title={t('pegolotti.overview.agents', 'Agents')}>
+          <PegolottiOverviewAgents profileId={profileId} />
+        </OverviewSection>
         <OverviewSection
           title={t('pegolotti.overview.running', 'Running now')}
           count={running.length}

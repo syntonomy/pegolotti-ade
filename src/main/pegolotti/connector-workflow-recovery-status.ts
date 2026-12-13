@@ -89,7 +89,8 @@ export async function scheduleConnectorRecoveryRetry(input: ConnectorRecoveryHol
 
 export async function recordConnectorRecoveryWorking(
   context: ConnectorWorkflowContext,
-  questionPending: () => boolean
+  questionPending: () => boolean,
+  portalSignedIn: () => boolean = () => false
 ): Promise<boolean> {
   const guard = () => {
     if (!context.current() || questionPending()) {
@@ -119,11 +120,11 @@ export async function recordConnectorRecoveryWorking(
     steps.some((step) => step.state === 'waiting-user') ||
     connectorRecoveryNeedsUser(code) ||
     connectorRecoveryNeedsUser(record.recovery.code ?? '') ||
-    [
-      'portal-user-action-required',
-      'portal-authority-unverified',
-      'connector-owner-unverified'
-    ].includes(record.recovery.code ?? '')
+    ['portal-authority-unverified', 'connector-owner-unverified'].includes(
+      record.recovery.code ?? ''
+    ) ||
+    // A busy worker alone does not prove the sign-in; ADE's own verified portal session does.
+    (record.recovery.code === 'portal-user-action-required' && !portalSignedIn())
   ) {
     return false
   }
@@ -141,4 +142,38 @@ export async function recordConnectorRecoveryWorking(
   )
   guard()
   return Boolean(saved)
+}
+
+/** An activation receipt ends recovery: the stored dossier says so too, not only the overview. */
+export async function settleActivatedConnectorWorkflow(
+  ports: Pick<ConnectorWorkflowRecoveryPorts, 'store' | 'publish'>,
+  target: { taskId: string; origin: string; dispatch: { id: string } },
+  assertCurrent: () => void
+): Promise<void> {
+  const record = await ports.store.readWorkflow(target.taskId, target.origin)
+  assertCurrent()
+  const activation = record?.steps.find(({ phase }) => phase === 'activer')
+  if (
+    !record ||
+    record.owner.dispatchId !== target.dispatch.id ||
+    // A locked step is re-locked at each read, so only a ready one is worth writing.
+    (!record.recovery && activation?.state !== 'ready')
+  ) {
+    return
+  }
+  const updated = structuredClone(record)
+  delete updated.recovery
+  const step = updated.steps.find(({ phase }) => phase === 'activer')
+  if (step?.state === 'ready') {
+    Object.assign(step, { state: 'verified', blockedBy: [], proofKind: 'native-activation' })
+    delete step.diagnosticCode
+  }
+  updated.updatedAt = Date.now()
+  const saved = await withPegolottiDatabaseAuthority(assertCurrent, () =>
+    ports.store.saveWorkflow(updated, record.revision)
+  )
+  assertCurrent()
+  if (saved) {
+    ports.publish()
+  }
 }

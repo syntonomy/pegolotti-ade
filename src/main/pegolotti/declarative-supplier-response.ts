@@ -1,4 +1,5 @@
 import { runSupplierConnectorProgram } from './connector-program'
+import type { ConnectorProgramReadCache } from './connector-program-read-cache'
 import type { Root } from 'hast'
 import type * as z from 'zod'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
@@ -49,11 +50,19 @@ export async function readConnectorResponse<T>(
   manifest: PegolottiDeclarativeSupplierManifest,
   role: ConnectorResponseRole,
   path: string,
-  schema: z.ZodType<T>
+  schema: z.ZodType<T>,
+  readCache?: ConnectorProgramReadCache
 ): Promise<T> {
   if (manifest.programs?.[role]) {
     try {
-      const output = await runSupplierConnectorProgram(manifest, role, { path, role }, transport)
+      const output = await runSupplierConnectorProgram(
+        manifest,
+        role,
+        { path, role },
+        transport,
+        undefined,
+        readCache
+      )
       const parsed = schema.safeParse(output)
       if (!parsed.success) {
         throw new ConnectorResponseContractError(role, path, manifest.origin, parsed.error)

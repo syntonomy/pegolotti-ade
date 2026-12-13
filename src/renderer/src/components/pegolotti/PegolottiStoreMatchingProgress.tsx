@@ -6,13 +6,18 @@ import type { PegolottiStoreReviewProgress } from '../../../../shared/pegolotti-
 import { subscribeToProductReviewActivity } from './world/product-review-activity-feed'
 import { readablePegolottiEvidenceText } from './pegolotti-proposal-evidence'
 import { PegolottiStoreReplacementRules } from './PegolottiStoreReplacementRules'
+import { PegolottiStoreProbableDuplicates } from './PegolottiStoreProbableDuplicates'
+import { PegolottiStoreCatalogueScope } from './PegolottiStoreCatalogueScope'
+import { PegolottiStoreLegacyMerges } from './PegolottiStoreLegacyMerges'
 
 export function PegolottiStoreMatchingProgress({
   profileId,
-  onChanged
+  onChanged,
+  onOpenArticle
 }: {
   profileId: string
   onChanged: () => void
+  onOpenArticle: (articleId: string, trigger: HTMLButtonElement) => void
 }) {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -29,6 +34,7 @@ export function PegolottiStoreMatchingProgress({
         const revision = JSON.stringify([
           next?.revision,
           next?.completed,
+          next?.local?.unresolved,
           next?.local?.completed,
           next?.local?.pending,
           imports
@@ -40,15 +46,24 @@ export function PegolottiStoreMatchingProgress({
       }),
     [profileId, onChanged]
   )
+  const ownerChoices = (
+    <>
+      <PegolottiStoreReplacementRules profileId={profileId} />
+      <PegolottiStoreCatalogueScope profileId={profileId} />
+      <PegolottiStoreLegacyMerges profileId={profileId} onOpenArticle={onOpenArticle} />
+    </>
+  )
   if (!progress?.total && !progress?.local?.total && !importsPending) {
-    return <PegolottiStoreReplacementRules profileId={profileId} />
+    return ownerChoices
   }
   const statuses = {
     pending: t('pegolotti.products.matchPending', 'Pending'),
-    reviewed: t('pegolotti.products.matchReviewed', 'Reviewed'),
+    reviewed: t('pegolotti.products.matchSettled', 'Settled'),
     'no-match': t('pegolotti.products.matchNone', 'No match found'),
-    'needs-review': t('pegolotti.products.matchUncertain', 'Evidence to clarify')
+    'needs-review': t('pegolotti.products.matchWaitingForYou', 'Waiting for you'),
+    'not-compared': t('pegolotti.products.matchNotCompared', 'No supplier catalogue to compare')
   }
+  const outcomes = progress?.outcomes
   const active = progress?.items.find((item) => item.articleId === progress?.activeArticleId)
   const retries =
     progress?.items.flatMap((item) =>
@@ -58,7 +73,7 @@ export function PegolottiStoreMatchingProgress({
     ) ?? []
   return (
     <>
-      <PegolottiStoreReplacementRules profileId={profileId} />
+      {ownerChoices}
       <section className="space-y-2 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">
@@ -68,12 +83,34 @@ export function PegolottiStoreMatchingProgress({
             {(Boolean(progress?.pending || progress?.local?.pending) || importsPending > 0) && (
               <Loader2 aria-hidden="true" className="size-4 animate-spin" />
             )}
-            {t('pegolotti.products.matchCount', '{{done}} / {{total}} items reviewed', {
-              done: progress?.completed ?? 0,
-              total: progress?.total ?? 0
-            })}
+            {t(
+              'pegolotti.products.matchOutcomes',
+              '{{settled}} settled · {{noMatch}} without a match · {{waiting}} waiting for you',
+              {
+                settled: outcomes?.settled ?? 0,
+                noMatch: outcomes?.noMatch ?? 0,
+                waiting: outcomes?.waitingForYou ?? 0
+              }
+            )}
           </p>
         </div>
+        {(Boolean(progress?.pending) || Boolean(outcomes?.notCompared)) && (
+          <p className="text-sm text-muted-foreground">
+            {progress?.pending
+              ? t('pegolotti.products.matchToReview', '{{count}} items still to review.', {
+                  count: progress.pending
+                })
+              : null}
+            {progress?.pending && outcomes?.notCompared ? ' ' : null}
+            {outcomes?.notCompared
+              ? t(
+                  'pegolotti.products.matchNotComparedCount',
+                  '{{count}} items have no supplier catalogue to compare against.',
+                  { count: outcomes.notCompared }
+                )
+              : null}
+          </p>
+        )}
         {progress?.local && progress.local.total > 0 && (
           <p role="status" className="text-sm text-muted-foreground">
             {t(
@@ -99,6 +136,11 @@ export function PegolottiStoreMatchingProgress({
             )}
           </p>
         )}
+        <PegolottiStoreProbableDuplicates
+          duplicates={progress?.local?.probableDuplicates ?? []}
+          total={progress?.local?.unresolved ?? 0}
+          onOpenArticle={onOpenArticle}
+        />
         {importsPending > 0 && (
           <p role="status" className="text-sm text-muted-foreground">
             {t(
@@ -156,10 +198,25 @@ export function PegolottiStoreMatchingProgress({
                         : statuses[item.status]}
                     </span>
                   </div>
-                  {(item.lastError || item.summary) && (
-                    <p className="line-clamp-2 text-xs text-muted-foreground">
-                      {readablePegolottiEvidenceText(item.lastError || item.summary || '')}
+                  {item.status === 'pending' && item.lastError ? (
+                    <p className="text-xs text-muted-foreground">
+                      {item.retryAt
+                        ? t(
+                            'pegolotti.products.matchRetryAt',
+                            'Review interrupted; it restarts automatically at {{time}}.',
+                            { time: new Date(item.retryAt).toLocaleTimeString(locale) }
+                          )
+                        : t(
+                            'pegolotti.products.matchRetrySoon',
+                            'Review interrupted; it restarts automatically.'
+                          )}
                     </p>
+                  ) : (
+                    item.summary && (
+                      <p className="line-clamp-2 text-xs text-muted-foreground">
+                        {readablePegolottiEvidenceText(item.summary)}
+                      </p>
+                    )
                   )}
                 </li>
               ))}

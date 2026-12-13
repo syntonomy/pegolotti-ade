@@ -112,6 +112,24 @@ Factures (`supplier-arrival-handover.ts`). Ce passage est mémorisé et ne se
 répète pas après un redémarrage. Tout changement de fournisseur relance aussi la
 revue de Mon magasin par l’Agent Produits.
 
+**Travail automatique.** Après chaque changement d’un fournisseur, ADE compare
+son dernier import au précédent (`agent-auto-work-triggers.ts`) :
+
+- un minimum, un franco, des frais ou un pas de commande modifié va à l’Agent
+  Conditions, qui compare ces conditions publiées à la déclaration ;
+- un prix catalogue modifié sur un produit acheté va à l’Agent Achats, qui en
+  mesure l’effet sur la préparation ;
+- un catalogue de plus de 48 heures, relu aussi sans nouvel import dès qu’il
+  vieillit, ou des conditions de livraison absentes du connecteur (une fois par
+  version des conditions publiées), va à l’Agent Fournisseurs. Il relève ces
+  conditions en lecture ; seule une nouvelle version du connecteur, demandée
+  depuis la fiche du fournisseur, les enregistre.
+
+Ces tâches sont en lecture seule, au plus une par agent, fournisseur et jour, et
+rien ne part tant que la limite d’usage de l’agent est atteinte. Le premier
+import ne sert que de référence. La Vue d’ensemble porte un interrupteur
+« Travail automatique » par agent, dont l’Agent Produits.
+
 **Agents installés.** Assistant Pegolotti, Agent Connecteurs, Agent Connexions
 fournisseurs, Agent Fournisseurs, Agent Commandes, Agent Factures, Agent
 Produits, Agent Achats, Agent Conditions, Agent Veille, Suivi des prix

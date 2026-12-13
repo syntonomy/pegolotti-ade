@@ -43,6 +43,7 @@ import { prepareWorkerStartCard } from '../../../../../orchestration/workers/lau
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import type { AgentChatPermissionChoice } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import { refusePegolottiConnectorShellWorker } from '../../../../../../pegolotti/connector-worker-placement'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -132,6 +133,7 @@ export async function startLocalWorker(args: {
   }
   const hostMode = resolveWorkerStartModeOnHost(runtime, args.mode, resolvedWorktree?.id, agent)
   let mode = chatWorkerMode(await hostMode, chat)
+  await refusePegolottiConnectorShellWorker(runtime, resolvedWorktree?.id, { agent, chat, mode })
 
   // Synchronous through the Dispatch insert, so nothing else claims the terminal in between.
   refuseClaimedWorkerTerminal(db, params.terminal, runtime, args.followUp?.of)

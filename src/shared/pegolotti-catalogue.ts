@@ -68,12 +68,20 @@ export function isPegolottiCatalogueStale(observedAt: string | null | undefined,
 // Portals publish huge placeholders for unlimited stock and negative counts for oversold items.
 export const PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY = 100_000
 
+/** A stock seeded at a round sentinel (50 000, 100 000) and decremented by sales, not a count. */
+export function isPegolottiPlaceholderStockQuantity(quantity: number): boolean {
+  return (
+    quantity > PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY ||
+    [50_000, 100_000].some((sentinel) => quantity <= sentinel && quantity >= sentinel * 0.8)
+  )
+}
+
 export function pegolottiPublishedStockQuantity(
   quantity: number | null | undefined
 ): number | null {
   return typeof quantity === 'number' &&
     Number.isSafeInteger(quantity) &&
-    quantity <= PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY
+    !isPegolottiPlaceholderStockQuantity(quantity)
     ? Math.max(0, quantity)
     : null
 }
@@ -121,6 +129,8 @@ export type PegolottiCatalogueProduct = {
   stockEvidence?: PegolottiSupplierStockEvidence
   minQuantity?: number | null
   quantityStep?: number | null
+  /** Rules read in the supplier cart, kept until a catalogue reading of the same rule replaces them. */
+  cartQuantityRules?: { minQuantity?: number; quantityStep?: number }
   attributes?: { name: string; value: string }[]
   measurements?: PegolottiProductMeasurement[]
   identity?: PegolottiCatalogueIdentityEvidence
@@ -164,6 +174,8 @@ export type PegolottiCatalogueState = {
   expectedCount: number | null
   progressUnit?: 'variants' | 'products'
   importedCount?: number
+  /** Distinct product categories this reading covered, rather than the portal route it started from. */
+  categoryCount?: number
   missingCount?: number
   error: string | null
   updatedAt: string | null

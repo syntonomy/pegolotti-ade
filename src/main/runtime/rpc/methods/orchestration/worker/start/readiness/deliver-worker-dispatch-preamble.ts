@@ -22,6 +22,7 @@ import type { AgentMessageSource } from '../../../../../../../../shared/agent-se
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 import { pegolottiNativeBotSession } from '../../../../../../../bots/pegolotti-native-tools'
+import { isPegolottiConnectorWorkerSession } from '../../../../../../../pegolotti/pegolotti-app-agent-session'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
@@ -55,10 +56,12 @@ export async function deliverWorkerDispatchPreamble(args: {
   const chat = structuredSession
     ? null
     : chatAssigneeOf(resolveDispatchAssigneeParty(terminalHandle, args.db))
+  const workerSessionId = structuredSession?.identity.sessionId ?? chat
   const nativeTools =
     Boolean(structuredSession || chat) &&
     (args.nativeTools === true ||
-      pegolottiNativeBotSession(runtime, structuredSession?.identity.sessionId ?? chat))
+      pegolottiNativeBotSession(runtime, workerSessionId) ||
+      (await isPegolottiConnectorWorkerSession(runtime, workerSessionId)))
   const preamble = buildDispatchPreamble({
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),

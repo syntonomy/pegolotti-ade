@@ -23,7 +23,7 @@ import {
 import type { SupplierFailureDiagnostic } from './supplier-failure-log'
 import {
   assertSupplierCatalogueResume,
-  type SupplierCatalogueResume
+  type SupplierCatalogueStart
 } from './supplier-catalogue-resume'
 import { isSupplierDispatchObservationForProduct } from './supplier-catalogue-live-offer'
 import {
@@ -32,7 +32,11 @@ import {
   supplierStockWriter
 } from './supplier-stock-history'
 import { supplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
-import { readPegolottiCatalogueProduct } from './product-measurements'
+import {
+  recordSupplierDispatchPrice,
+  recordSupplierQuantityObservation,
+  type SupplierQuantityObservation
+} from './supplier-catalogue-portal-observations'
 
 export { initializeSupplierCatalogueProducts } from './supplier-catalogue-state'
 
@@ -186,6 +190,16 @@ export class SupplierCatalogueProducts {
     }
   }
 
+  recordQuantityObservation(
+    supplierId: PegolottiLiveSupplierId,
+    productId: string,
+    observed: SupplierQuantityObservation
+  ): boolean {
+    return this.withDatabase((db) =>
+      recordSupplierQuantityObservation(db, supplierId, productId, observed)
+    )
+  }
+
   recordDispatchObservation(
     previous: PegolottiCatalogueProduct,
     observed: PegolottiCatalogueProduct,
@@ -205,36 +219,13 @@ export class SupplierCatalogueProducts {
     ) {
       return observed
     }
-    const fresh = readPegolottiCatalogueProduct(
-      JSON.stringify({
-        ...previous,
-        amountCents: observed.amountCents,
-        taxBasis: observed.taxBasis,
-        vatRate: observed.vatRate,
-        priceBasis: observed.priceBasis,
-        fulfillment: observed.fulfillment,
-        prices: observed.prices,
-        availability: observed.availability,
-        stockEvidence: observed.stockEvidence,
-        minQuantity: observed.minQuantity ?? previous.minQuantity,
-        quantityStep: observed.quantityStep ?? previous.quantityStep,
-        observedAt: observed.observedAt
-      })
-    )
-    return this.withDatabase((db) =>
-      db
-        .prepare(`UPDATE supplierCatalogueProducts SET document=?
-        WHERE supplierId=? AND id=? AND json_extract(document, '$.observedAt')=? RETURNING id`)
-        .get(JSON.stringify(fresh), previous.supplierId, previous.id, previous.observedAt)
-        ? readPegolottiCatalogueProduct(JSON.stringify(observed))
-        : null
-    )
+    return this.withDatabase((db) => recordSupplierDispatchPrice(db, previous, observed))
   }
 
   begin(
     supplierId: PegolottiLiveSupplierId,
     sourceVersion = 0,
-    resume?: SupplierCatalogueResume
+    { resume, runId }: SupplierCatalogueStart = {}
   ): { scanId: string; cursor: string | null } {
     return this.withDatabase((db) => {
       const old = db
@@ -251,9 +242,9 @@ export class SupplierCatalogueProducts {
       ) {
         db.prepare(`
           UPDATE supplierCatalogueImports SET status = 'running', error = NULL, updatedAt = ?,
-            failureReason = NULL, retryAt = NULL
+            failureReason = NULL, retryAt = NULL, runId = COALESCE(?, runId)
           WHERE supplierId = ?
-        `).run(timestamp(), supplierId)
+        `).run(timestamp(), runId ?? null, supplierId)
         return {
           scanId: String(old.scanId),
           cursor: typeof old.cursor === 'string' ? old.cursor : null
@@ -261,14 +252,15 @@ export class SupplierCatalogueProducts {
       }
       const scanId = randomUUID()
       db.prepare(`
-        INSERT INTO supplierCatalogueImports (supplierId, scanId, status, updatedAt, sourceVersion)
-        VALUES (?, ?, 'running', ?, ?)
+        INSERT INTO supplierCatalogueImports (supplierId, scanId, status, updatedAt, sourceVersion, runId)
+        VALUES (?, ?, 'running', ?, ?, ?)
         ON CONFLICT(supplierId) DO UPDATE SET scanId = excluded.scanId, updatedAt = excluded.updatedAt,
+          runId = excluded.runId,
           cursor = NULL, incomplete = 0, status = 'running', error = NULL, partialReason = NULL,
           stockChecked = CASE WHEN sourceVersion = excluded.sourceVersion THEN stockChecked ELSE 0 END,
           sourceVersion = excluded.sourceVersion, batches = 0, inspectedCount = 0, expectedCount = NULL,
           progressUnit = NULL, missingCount = NULL, failureReason = NULL, retryAt = NULL
-      `).run(supplierId, scanId, timestamp(), sourceVersion)
+      `).run(supplierId, scanId, timestamp(), sourceVersion, runId ?? null)
       db.prepare('DELETE FROM supplierCatalogueInspectedVariants WHERE supplierId = ?').run(
         supplierId
       )

@@ -24,8 +24,9 @@ import type { SupplierAdapter } from './supplier-adapter'
 import { readSupplierDispatchOffers } from './gpt-dispatch-offers'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { SupplierCarts } from './supplier-carts'
+import { supplierAdapterOrdering } from './connector-ordering-capability'
 import { retrySupplierCatalogueImport } from './supplier-catalogue-retry'
-import type { SupplierCatalogueResume } from './supplier-catalogue-resume'
+import type { SupplierCatalogueStart } from './supplier-catalogue-resume'
 
 export class SupplierCommerce {
   private readonly importing = new Map<PegolottiLiveSupplierId, AbortController>()
@@ -80,7 +81,7 @@ export class SupplierCommerce {
     }
   }
 
-  readonly supportsCart = (id: PegolottiLiveSupplierId): boolean => Boolean(this.adapter(id).cart)
+  readonly ordering = (id: PegolottiLiveSupplierId) => supplierAdapterOrdering(this.adapter(id))
   readonly portalOrderTerms = (id: PegolottiLiveSupplierId) => this.adapter(id).orderTerms ?? null
 
   readonly catalogueRunning = (id: PegolottiLiveSupplierId) => this.importing.has(id)
@@ -98,11 +99,11 @@ export class SupplierCommerce {
 
   async onConnectorReplaced(
     id: PegolottiLiveSupplierId,
-    { documentRepair = false, archived = false } = {}
+    { documentRepair = false, archived = false, catalogueKept = false } = {}
   ): Promise<void> {
     if (!documentRepair) {
       this.carts.clearSupplierIntents(id)
-      if (!archived) {
+      if (!archived && !catalogueKept) {
         await this.products.invalidate(id)
         await this.promotions?.observations.invalidate(id)
       }
@@ -208,7 +209,7 @@ export class SupplierCommerce {
   async beginImport(
     supplierId: PegolottiLiveSupplierId,
     verifiedAccount?: string,
-    resume?: SupplierCatalogueResume
+    start: SupplierCatalogueStart = {}
   ): Promise<PegolottiCatalogueState> {
     const supplier = this.adapter(supplierId)
     if (!supplier.catalogue || !supplier.verifyAccount || supplier.connectorArchived) {
@@ -225,7 +226,7 @@ export class SupplierCommerce {
         const checkpoint = await this.products.begin(
           supplierId,
           supplier.catalogueSourceVersion,
-          resume
+          start
         )
         const catalogue = supplier.catalogue
         let accountKey = verifiedAccount
@@ -296,7 +297,7 @@ export class SupplierCommerce {
       this.onChange
     )
 
-  async refreshCatalogue(supplier: SupplierAdapter, accountKey: string): Promise<void> {
+  async refreshCatalogue(supplier: SupplierAdapter, accountKey: string, runId?: string) {
     const { id } = supplier
     if (
       supplier.catalogue &&
@@ -307,7 +308,7 @@ export class SupplierCommerce {
       (!supplier.catalogueStockPublished ||
         (await this.products.canRefreshStock(id, accountKey, supplier.catalogueSourceVersion ?? 0)))
     ) {
-      await this.beginImport(id, accountKey)
+      await this.beginImport(id, accountKey, { runId })
     }
   }
 }

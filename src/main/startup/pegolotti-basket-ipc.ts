@@ -5,18 +5,27 @@ import {
   type PegolottiBasketCartApplication,
   type PegolottiBasketCartReviewRequest
 } from '../../shared/pegolotti-basket-carts'
-import { canDispatchBasketCartPlan, type SavedBasketCartPlan } from '../pegolotti/basket-cart-plan'
+import {
+  basketCartDispatchLines,
+  canDispatchBasketCartPlan,
+  type SavedBasketCartPlan
+} from '../pegolotti/basket-cart-plan'
 import {
   PEGOLOTTI_BASKET_DRAFT_CHANGED,
-  pegolottiBasketDraftSaveSchema,
-  pegolottiBasketDraftScopeSchema
+  pegolottiBasketDraftSaveSchema
 } from '../../shared/pegolotti-basket-draft-edit'
 import { pegolottiBasketReceiptTargetSchema } from '../../shared/pegolotti-basket-receipt'
 import type { PegolottiService } from '../pegolotti'
 import { pegolottiBasketCalculation } from '../pegolotti/basket-calculation'
 import { assertPegolottiCommercialModuleWritable } from '../pegolotti/commercial-module-write'
 import { readPegolottiBasketCartPlan } from '../pegolotti/gpt-basket-cart-review'
-import { allDispatchLinesAvailable, collectDispatchOffers } from '../pegolotti/gpt-dispatch-offers'
+import { plannedPriceFulfillment } from '../pegolotti/basket-price-fulfillment'
+import { pegolottiBasketCalculationScopeSchema } from '../../shared/pegolotti-basket-preferences'
+import {
+  allDispatchLinesAvailable,
+  basketCatalogueOfferScope,
+  collectDispatchOffers
+} from '../pegolotti/gpt-dispatch-offers'
 import { mainProcessState as state } from './main-process-state'
 import {
   preparePegolottiCommercialAccess,
@@ -24,6 +33,7 @@ import {
 } from './pegolotti-commercial-extension-access'
 import { registerPegolottiCommercialModulesIpc } from './pegolotti-commercial-modules-ipc'
 import { registerPegolottiTreasuryProjectionIpc } from './pegolotti-treasury-projection-ipc'
+import { registerPegolottiBasketPreferencesIpc } from './pegolotti-basket-preferences-ipc'
 import {
   observePegolottiBasketCartApplication,
   registerPegolottiBasketCartActivityIpc
@@ -54,6 +64,7 @@ export function registerPegolottiBasketIpc(
   get: (event: IpcMainInvokeEvent) => PegolottiService
 ): void {
   registerPegolottiTreasuryProjectionIpc(get)
+  registerPegolottiBasketPreferencesIpc(get)
   registerPegolottiBasketCartActivityIpc(get)
   registerPegolottiCommercialModulesIpc(get, assertPegolottiCommercialModuleWritable)
   const assertActive = (event: IpcMainInvokeEvent, service: PegolottiService) => {
@@ -151,12 +162,13 @@ export function registerPegolottiBasketIpc(
   })
   ipcMain.handle('pegolotti:calculateBasket', async (event, input: unknown, scope: unknown) => {
     const service = get(event)
-    const known = pegolottiBasketDraftScopeSchema.optional().parse(scope)
+    const known = pegolottiBasketCalculationScopeSchema.optional().parse(scope)
     const isCurrent = await preparationAccess(event, service, known?.profileId)
     return pegolottiBasketCalculation(service).calculateFromScreen(
       input,
       { isCurrent },
-      known?.expectedRevision
+      known?.expectedRevision,
+      known?.fulfillments
     )
   })
   ipcMain.handle('pegolotti:previewBasketCarts', async (event, input: unknown) => {
@@ -196,18 +208,20 @@ export function registerPegolottiBasketIpc(
     try {
       const { applyPegolottiGptBasketCarts } = await import('../pegolotti/gpt-basket-carts')
       assertActive(event, service)
+      // Only the lines Pegolotti puts in a cart are rechecked; cart-less ones are ordered by hand.
+      const filled = basketCartDispatchLines(plan.result)
       const products = (
         await Promise.all(
-          plan.result.lines.map(async ({ supplierId, supplierProductId }) =>
+          filled.map(async ({ supplierId, supplierProductId }) =>
             service.commerce.product(supplierId, supplierProductId)
           )
         )
       ).flatMap((product) => (product ? [product] : []))
-      const confirmations = await collectDispatchOffers(products, service.commerce, isActive)
-      if (
-        !(await isActive()) ||
-        !allDispatchLinesAvailable(plan.result.lines, confirmations, plan.offers)
-      ) {
+      const confirmations = await collectDispatchOffers(products, service.commerce, isActive, {
+        ...basketCatalogueOfferScope(await service.basketDraft.readPreferences(), new Date()),
+        fulfillment: plannedPriceFulfillment(plan.offers)
+      })
+      if (!(await isActive()) || !allDispatchLinesAvailable(filled, confirmations, plan.offers)) {
         return await blocked(
           'Les prix, disponibilités ou délais du panier ont changé. Recalcule la préparation.'
         )
