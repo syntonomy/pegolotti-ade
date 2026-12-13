@@ -4,7 +4,10 @@ import { z } from 'zod'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { getPegolottiAssistantModule } from '../../shared/pegolotti-business-modules'
-import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
+import type {
+  PegolottiLiveSupplierId,
+  PegolottiSupplierDirectoryEntry
+} from '../../shared/pegolotti'
 import { runtimeBotChats } from '../bots/bot-chat-session'
 import type { CodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { delegatePegolottiNativeTask } from '../pegolotti/pegolotti-native-delegation'
@@ -43,8 +46,29 @@ const inputSchema = z.strictObject({
   agent: z.enum(Object.keys(roles) as (keyof typeof roles)[]),
   titre: z.string().trim().min(1).max(100),
   demande: z.string().trim().min(1).max(4_000),
-  fournisseurs: z.array(pegolottiLiveSupplierIdSchema).max(12).optional()
+  fournisseurs: z.array(z.string().trim().min(1).max(200)).max(12).optional()
 })
+
+const supplierNames = new Intl.Collator('fr', { sensitivity: 'base' })
+
+// Accepts a connector id or a supplier's exact display name when only one supplier carries it.
+function resolveSuppliers(
+  requested: readonly string[],
+  suppliers: readonly PegolottiSupplierDirectoryEntry[]
+): PegolottiLiveSupplierId[] | string {
+  const resolved: PegolottiLiveSupplierId[] = []
+  for (const value of requested) {
+    const byId = suppliers.find(({ id }) => id === value)
+    const byName = suppliers.filter(({ name }) => supplierNames.compare(name.trim(), value) === 0)
+    const match = byId ?? (byName.length === 1 ? byName[0] : undefined)
+    if (!match) {
+      const known = suppliers.map(({ id, name }) => `${name} (${id})`).join(', ')
+      return `Fournisseur « ${value} » ${byName.length > 1 ? 'ambigu' : 'introuvable'}. Fournisseurs autorisés : ${known || 'aucun'}.`
+    }
+    resolved.push(match.id)
+  }
+  return [...new Set(resolved)]
+}
 
 const descriptor = {
   name: 'confier_action_pegolotti',
@@ -73,7 +97,7 @@ export function pegolottiCodexBusinessDelegation(
         if (!parsed.success) {
           return refused('Indique le métier et la demande à confier.')
         }
-        const { agent, titre, demande, fournisseurs = [] } = parsed.data
+        const { agent, titre, demande } = parsed.data
         const { profileId } = scope
         const { caller, requestId, isCurrent } = scope.call(call)
         try {
@@ -82,16 +106,18 @@ export function pegolottiCodexBusinessDelegation(
             return refused('La conversation a changé. Relance la demande dans le profil actif.')
           }
           const service = getPegolottiServiceForProfile(profileId)
-          const activeSuppliers = service.liveSupplierIds()
           const principal = scope.principal()
-          if (
-            !principal ||
-            fournisseurs.some(
-              (id) =>
-                !activeSuppliers.includes(id) || !hasPegolottiSupplierReadAccess(principal, id)
-            )
-          ) {
+          if (!principal) {
             return refused('Vérifie l’accès fournisseur de l’Assistant Pegolotti.')
+          }
+          const fournisseurs = resolveSuppliers(
+            parsed.data.fournisseurs ?? [],
+            service
+              .supplierDirectory()
+              .filter(({ id }) => hasPegolottiSupplierReadAccess(principal, id))
+          )
+          if (typeof fournisseurs === 'string') {
+            return refused(fournisseurs)
           }
           const { role, prepare } = roles[agent]
           const module = getPegolottiAssistantModule(role)

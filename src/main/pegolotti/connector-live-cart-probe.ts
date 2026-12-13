@@ -22,7 +22,10 @@ import {
   failedConnectorCheckoutProof
 } from './connector-live-checkout-qualification'
 import { inspectSupplierCheckout } from './supplier-checkout-probe'
-import { sameConnectorLiveCartBaseline as sameCart } from './connector-live-cart-baseline'
+import {
+  sameConnectorLiveCartBaseline as sameCart,
+  withNativeCartQuantityRules
+} from './connector-live-cart-baseline'
 import { sameConnectorCartContext } from './connector-cart-recovery-eligibility'
 import {
   readConnectorLiveCartProduct,
@@ -109,13 +112,18 @@ export async function probeConnectorLiveCart(
         throw new ConnectorLiveCartProbeError('account-changed')
       }
     }
-    const verify = async () => {
-      assertCurrent()
+    const verifyAccount = async () => {
       if ((await adapter.verifyAccount!()) !== account) {
         throw new ConnectorLiveCartProbeError('account-changed')
       }
+    }
+    const verify = async () => {
+      assertCurrent()
+      await verifyAccount()
       assertCurrent()
     }
+    // Once a write may have landed, restoring it only requires the same supplier account.
+    const verifyRestoration = async () => (attempted ? verifyAccount() : verify())
     await verify()
     phase = 'baseline-read'
     baseline = await cart.read(account)
@@ -126,17 +134,7 @@ export async function probeConnectorLiveCart(
     if (!sameCart(nativeBaseline, baseline)) {
       throw new ConnectorLiveCartProbeError('baseline-recovery-mismatch')
     }
-    const quantityBaseline = {
-      ...baseline,
-      lines: baseline.lines.map((line) => {
-        const native = nativeBaseline.lines.find((entry) => entry.id === line.id)
-        return {
-          ...line,
-          minQuantity: line.minQuantity ?? native?.minQuantity,
-          quantityStep: line.quantityStep ?? native?.quantityStep
-        }
-      })
-    }
+    const quantityBaseline = withNativeCartQuantityRules(baseline, nativeBaseline)
     operations.push('read')
     phase = 'catalogue-read'
     const selected = await readConnectorLiveCartProduct(
@@ -168,7 +166,7 @@ export async function probeConnectorLiveCart(
         quantity: target,
         attempted,
         restoring,
-        verify,
+        verify: restoring ? verifyRestoration : verify,
         journal,
         attemptedWrite: () => {
           requestedQuantity = target
@@ -246,7 +244,7 @@ export async function probeConnectorLiveCart(
       if (attempted) {
         try {
           phase = 'restore-read'
-          await verify()
+          await verifyRestoration()
           const actual = await recovery.read(account)
           const quantity =
             actual.lines.find((line) => line.productId === selected.id)?.quantity ?? 0
@@ -258,7 +256,7 @@ export async function probeConnectorLiveCart(
         }
       }
       phase = 'restore-verification'
-      await verify()
+      await verifyRestoration()
       const final = await readConnectorCartSnapshot(recovery, account)
       // The journal also binds the cart container, e.g. an Easy CMD pending order left empty.
       restored =

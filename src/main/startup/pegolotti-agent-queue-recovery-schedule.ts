@@ -17,6 +17,9 @@ import { extendPegolottiAiAccountPlanConsent } from './pegolotti-ai-sharing-cons
 import { resolveCodexHomeOwnerAccountId } from '../codex/configuration/homes/codex-pane-launch-account'
 import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
 import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
+import { wakePegolottiQuotaHeldWork } from './pegolotti-quota-held-work'
 
 const PERIODIC_MS = 5 * 60_000
 const PERIODIC_MAX_MS = 30 * 60_000
@@ -220,6 +223,23 @@ export function startPegolottiAgentQueueRecovery(
     watchFailures()
     wake('startup')
   })
+  // Another Codex account frees the work its spent quota held, without waiting for that reset.
+  const selectionOf = (settings: GlobalSettings): string =>
+    JSON.stringify([
+      normalizeCodexRuntimeSelection(settings),
+      settings.pegolottiCodexComputerSignInChosen === true
+    ])
+  let selection = profileStore ? selectionOf(profileStore.getSettings()) : ''
+  const unsubscribeSettings =
+    profileStore?.onSettingsChanged((_updates, settings) => {
+      const next = selectionOf(settings)
+      if (next === selection || !live()) {
+        return
+      }
+      selection = next
+      wake('accounts')
+      wakePegolottiQuotaHeldWork(profileId)
+    }) ?? ((): void => {})
   let unsubscribeAccounts = (): void => {}
   try {
     // Throttled, never dropped: a burst ends with one wake that sees the last change.
@@ -253,6 +273,7 @@ export function startPegolottiAgentQueueRecovery(
       setPegolottiCodexLaunchPin(null)
       unsubscribeHost()
       unsubscribeFailures()
+      unsubscribeSettings()
       unsubscribeAccounts()
     }
   }

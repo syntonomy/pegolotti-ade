@@ -8,6 +8,7 @@ import {
   type PegolottiAiSharingScope
 } from '../../../../shared/pegolotti-ai-sharing'
 import { PegolottiAccessSetup } from './PegolottiAccessSetup'
+import { PegolottiSupplierCredentialOffer } from './PegolottiSupplierCredentialOffer'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 
@@ -69,11 +70,15 @@ function PegolottiAccessSetupProfile() {
       active = false
     }
   }, [request, profileId, switching])
-  if (!profileId || switching || (response?.request === request && response.completed)) {
+  if (!profileId || switching) {
     return null
   }
-  if (response?.request !== request && settings?.pegolottiAccessSetup) {
-    return null
+  // The credentials question waits until setup is done, so the two dialogs never stack.
+  if (
+    (response?.request === request && response.completed) ||
+    (response?.request !== request && settings?.pegolottiAccessSetup)
+  ) {
+    return <PegolottiSupplierCredentialOffer key={profileId} />
   }
   if (response?.request !== request || response.failed || !response.scope) {
     const failed = response?.request === request && response.failed

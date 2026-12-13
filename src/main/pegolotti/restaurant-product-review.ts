@@ -205,7 +205,7 @@ export class RestaurantProductReview {
 
   interrupted(
     delivery: ProductReviewDelivery,
-    reason = 'La revue a terminé sans reçu métier pour cet article.'
+    reason: string | null = 'La revue a terminé sans reçu métier pour cet article.'
   ): number {
     return this.withDatabase((db) => interruptProductReviewArticle(db, delivery, reason))
   }

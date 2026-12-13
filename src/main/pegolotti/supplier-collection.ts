@@ -37,6 +37,7 @@ export async function collectSupplierRun({
   trigger,
   verifiedAccount,
   firstOnly = false,
+  startup = false,
   documentOperation,
   documentRecovery = false,
   invoiceBackfill,
@@ -53,13 +54,18 @@ export async function collectSupplierRun({
   trigger: PegolottiSupplierRun['trigger']
   verifiedAccount?: string
   firstOnly?: boolean
+  startup?: boolean
   documentOperation?: SupplierDocumentOperation
   documentRecovery?: boolean
   invoiceBackfill?: { jobId: string; intervalSeconds: MetroBackfillInterval }
   runId?: string
   nextRun: () => string
   queueInvoiceAnalysis: (id: PegolottiSupplierId) => void
-  refreshCatalogue?: (supplier: SupplierAdapter, accountKey: string) => void | Promise<void>
+  refreshCatalogue?: (
+    supplier: SupplierAdapter,
+    accountKey: string,
+    runId: string
+  ) => void | Promise<void>
   onSupplierChange?: (id: PegolottiSupplierId) => void
   report?: PegolottiLogReporter
 }): Promise<SupplierInvoiceBackfillResult | void> {
@@ -78,7 +84,8 @@ export async function collectSupplierRun({
     trigger,
     firstOnly,
     documentRecovery ? documentOperation : undefined,
-    Boolean(documentOperation)
+    Boolean(documentOperation),
+    startup
   )
   if (revision === null) {
     return
@@ -214,7 +221,7 @@ export async function collectSupplierRun({
     }
     if (!documentOperation && !firstOnly && accountKey) {
       try {
-        await refreshCatalogue?.(supplier, accountKey)
+        await refreshCatalogue?.(supplier, accountKey, runId)
       } catch (error) {
         reportReadFailure('catalogue', error)
       }

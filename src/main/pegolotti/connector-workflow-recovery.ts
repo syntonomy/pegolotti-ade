@@ -10,6 +10,7 @@ import { observeConnectorRecoveryWorker } from './connector-workflow-recovery-wo
 import { createConnectorProbeLineRemoval } from './connector-cart-probe-line-removal'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { closeSilentPegolottiTasks } from './silent-task-closing'
+import { retireSupersededConnectorRecoveries } from './connector-workflow-superseded-recovery'
 
 const SILENT_TASK_SWEEP_MS = 60 * 60_000
 
@@ -69,7 +70,8 @@ export function followConnectorWorkflowRecovery(
     if (!current()) {
       return
     }
-    if (Date.now() - silentSweptAt >= SILENT_TASK_SWEEP_MS) {
+    const sweeping = Date.now() - silentSweptAt >= SILENT_TASK_SWEEP_MS
+    if (sweeping) {
       silentSweptAt = Date.now()
       const closed = await closeSilentPegolottiTasks({
         runtime: ports.runtime,
@@ -129,6 +131,21 @@ export function followConnectorWorkflowRecovery(
           )
         }
       })
+      const retired = !sweeping
+        ? 0
+        : await retireSupersededConnectorRecoveries({
+            readTask: (taskId) => db.getTask(taskId),
+            store: ports.store,
+            origin: request.origin,
+            assertCurrent: () => {
+              if (!current()) {
+                throw new Error('connector-workflow-changed')
+              }
+            }
+          }).catch(() => 0)
+      if (retired > 0) {
+        ports.publish()
+      }
       const after = await ports.store.readWorkflow(task.id, request.origin)
       if ((after?.recovery?.attempts ?? 0) > (before?.recovery?.attempts ?? 0)) {
         return

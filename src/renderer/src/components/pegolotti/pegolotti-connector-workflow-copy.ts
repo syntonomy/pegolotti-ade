@@ -256,6 +256,14 @@ export function connectorWorkflowDiagnostic(
       'pegolotti.connectorWorkflow.diagnostic.login-required',
       'Complete the supplier connection to continue.'
     ),
+    'documents-partial': t(
+      'pegolotti.connectorWorkflow.diagnostic.documents-partial',
+      'The import is finished, but some supplier documents could not be read. The supplier page explains what is missing.'
+    ),
+    'documents-recovery-scheduled': t(
+      'pegolotti.connectorWorkflow.diagnostic.documents-recovery-scheduled',
+      'Some supplier documents could not be read yet. Pegolotti retries on its own, or after the next supplier sign-in.'
+    ),
     'replacement-stale': t(
       'pegolotti.connectorWorkflow.diagnostic.replacement-stale',
       'The active connector changed. Its replacement needs a new check.'

@@ -18,6 +18,7 @@ import type { BrowserWindow, Session } from 'electron'
 import { isCookieDebuggerHelperRequest } from '../browser/cookies/browser-cookie-debugger-session'
 import { sameSupplierOrigin } from './supplier-portal-http-request'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
+import type { SupplierLoginCredentialCapture } from './supplier-login-credential-capture'
 import { supplierReadOnlyRequest } from './supplier-portal-readonly-registry'
 import {
   allowsSupplierLoginDisplayResource,
@@ -45,6 +46,7 @@ export type SupplierPortalLogin = {
   ownerSolvesChallenges?: boolean
   staticOrigins?: ReadonlySet<string>
   scripts?: ReturnType<typeof supplierLoginScriptPolicy>
+  credentialCapture?: SupplierLoginCredentialCapture
 }
 
 type BrowserPolicyState = {
@@ -75,6 +77,7 @@ export function configureSupplierPortalBrowser(
       options.login()?.window.webContents.id === details.webContentsId
         ? options.login()
         : undefined
+    login?.credentialCapture?.inspect(details)
     if (login && details.resourceType === 'mainFrame') {
       login.staticOrigins = undefined
       login.scripts = undefined

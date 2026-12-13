@@ -59,6 +59,26 @@ export const connectorProgramTestSchema = z.strictObject({
 })
 export type ConnectorProgramTest = z.infer<typeof connectorProgramTestSchema>
 
+const stockEvidenceKeys = ['reportedQuantity', 'orderAllowed', 'outOfStockOrderAllowed']
+const record = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value)) : {}
+
+// The catalogue saves the parsed stock, so a reported quantity must survive the contract.
+function assertStockEvidenceSaved(role: ConnectorProgramRole, raw: unknown, parsed: unknown) {
+  const products = (output: unknown) =>
+    role === 'catalogue' ? [record(output).products].flat() : [record(output).product]
+  const saved = products(parsed)
+  products(raw).forEach((product, index) => {
+    const evidence = record(record(product).stockEvidence)
+    assert(
+      Object.keys(evidence).every((key) => stockEvidenceKeys.includes(key)) &&
+        (evidence.reportedQuantity == null ||
+          record(record(saved[index]).stockEvidence).reportedQuantity != null),
+      'La quantité de stock du script ne survit pas au contrat (champ mal placé ou hors bornes).'
+    )
+  })
+}
+
 export async function runConnectorProgramTest(
   manifest: PegolottiConnectorManifest,
   test: ConnectorProgramTest
@@ -126,7 +146,10 @@ export async function runConnectorProgramTest(
       async () => {}
     )
     if (test.role !== 'cartChange') {
-      connectorProgramOutputSchemas[test.role].parse(result)
+      const parsed = connectorProgramOutputSchemas[test.role].parse(result)
+      if (test.role === 'catalogue' || test.role === 'offer') {
+        assertStockEvidenceSaved(test.role, result, parsed)
+      }
     }
   } catch (error) {
     failure = error

@@ -8,23 +8,31 @@ export function initializeSupplierOrderCoverage(db: Database): void {
       supplierId TEXT PRIMARY KEY REFERENCES suppliers(id),
       pages INTEGER NOT NULL CHECK (pages >= 0),
       complete INTEGER NOT NULL CHECK (complete IN (0, 1)),
-      observedAt TEXT NOT NULL
+      observedAt TEXT NOT NULL,
+      scope TEXT CHECK (scope IN ('portal-latest'))
     );
   `)
+  const columns = db.prepare('PRAGMA table_info(supplierOrderCoverage)').all()
+  if (!columns.some((column) => column.name === 'scope')) {
+    db.exec(
+      "ALTER TABLE supplierOrderCoverage ADD COLUMN scope TEXT CHECK (scope IN ('portal-latest'))"
+    )
+  }
 }
 
 export function writeSupplierOrderCoverage(
   db: Database,
   supplierId: string,
-  { pages, complete }: SupplierOrderCoverage,
+  { pages, complete, scope }: SupplierOrderCoverage,
   observedAt: string
 ): void {
   db.prepare(`
-    INSERT INTO supplierOrderCoverage (supplierId, pages, complete, observedAt)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO supplierOrderCoverage (supplierId, pages, complete, observedAt, scope)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(supplierId) DO UPDATE SET
-      pages = excluded.pages, complete = excluded.complete, observedAt = excluded.observedAt
-  `).run(supplierId, pages, Number(complete), observedAt)
+      pages = excluded.pages, complete = excluded.complete, observedAt = excluded.observedAt,
+      scope = excluded.scope
+  `).run(supplierId, pages, Number(complete), observedAt, scope ?? null)
 }
 
 export function readSupplierOrderCoverage(db: Database): Map<string, PegolottiOrderCoverage> {
@@ -44,7 +52,7 @@ export function readSupplierOrderCoverage(db: Database): Map<string, PegolottiOr
     })
   }
   for (const row of db
-    .prepare('SELECT supplierId, pages, complete, observedAt FROM supplierOrderCoverage')
+    .prepare('SELECT supplierId, pages, complete, observedAt, scope FROM supplierOrderCoverage')
     .all()) {
     const supplierId = String(row.supplierId)
     coverage.set(supplierId, {
@@ -56,7 +64,8 @@ export function readSupplierOrderCoverage(db: Database): Map<string, PegolottiOr
       read: {
         pages: Number(row.pages),
         complete: row.complete === 1,
-        observedAt: String(row.observedAt)
+        observedAt: String(row.observedAt),
+        ...(row.scope === 'portal-latest' && { scope: 'portal-latest' as const })
       }
     })
   }

@@ -142,13 +142,15 @@ export function followPegolottiConnectorActivations({
   ): Promise<void> {
     validating = request.taskId
     try {
-      const revision = store.revision()
+      const scope = { origin: request.origin, taskId: request.taskId }
+      const revision = store.revision(scope)
       if (await bundledReceipt(request.taskId)) {
         return
       }
       const isCurrent = (ownMutation = false) =>
         current(expected, request, dispatchId, ownMutation) &&
-        (store.revision() === revision || (ownMutation && store.revision() === revision + 1))
+        (store.revision(scope) === revision ||
+          (ownMutation && store.revision(scope) === revision + 1))
       if (!isCurrent()) {
         return
       }

@@ -17,18 +17,7 @@ import {
   getConnectorPortalDiscovery,
   readConnectorDocumentDiagnosisPortal
 } from '../pegolotti/connector-portal-onboarding'
-import {
-  ConnectorPortalObservationRedirectError,
-  ConnectorPortalAgentActionError
-} from '../pegolotti/connector-portal-observation'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
-import { SupplierLoginRequired } from '../pegolotti/supplier-adapter'
-import {
-  SupplierPortalContextError,
-  SupplierPortalContractError,
-  SupplierPortalHttpError,
-  SupplierPortalTransportError
-} from '../pegolotti/supplier-failure-log'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
@@ -36,11 +25,11 @@ import { createConnectorRepairPortalTool } from './pegolotti-codex-connector-rep
 import { invokeConnectorNativeActivation } from './pegolotti-codex-connector-native-activation'
 import { readConnectorOrderEntry as readOrderEntry } from './pegolotti-codex-connector-cart-review'
 import {
-  ConnectorLiveCartProbeFailure,
-  connectorLiveCartProbeFailureReport
-} from '../pegolotti/connector-live-cart-probe-failure'
+  connectorPortalOwnership,
+  connectorPortalUnavailable as unavailable
+} from './pegolotti-codex-connector-portal-ownership'
+import { connectorPortalFailureResponse } from './pegolotti-codex-connector-portal-failure'
 
-const unavailable = { success: false, text: 'Le portail authentifié demandé est indisponible.' }
 export function pegolottiCodexConnectorPortalTool(
   runtime: OrcaRuntimeService,
   getLogs: () => PegolottiLogStore
@@ -80,7 +69,7 @@ export function pegolottiCodexConnectorPortalTool(
           call.workspaceId !== origin.workspaceId ||
           call.fence !== origin.fence
         ) {
-          return unavailable
+          return unavailable('call-mismatch')
         }
         const scope = await pegolottiCodexConnectorWorkerOrigin(runtime, getLogs, origin, {
           allowLegacy: true,
@@ -92,39 +81,36 @@ export function pegolottiCodexConnectorPortalTool(
           scope.request.taskId !== initial.request.taskId ||
           (scope.request.repair && !scope.request.repair.diagnosis)
         ) {
-          return unavailable
+          return unavailable('worker-scope')
         }
         const { profileId, request } = scope
         const diagnosis = request.repair
+        const taskStatus = () =>
+          runtime.getOrchestrationDb().getTask(request.taskId, request.runId)?.status
         if (parsed.data.suivi && !diagnosis) {
-          const current = () =>
-            !call.signal.aborted &&
-            scope.isCurrent() &&
-            scope.isCoordinatorCurrent() &&
-            ['dispatched', 'completed'].includes(
-              runtime.getOrchestrationDb().getTask(request.taskId, request.runId)?.status ?? ''
-            )
-          if (!current()) {
-            return unavailable
+          const following = connectorPortalOwnership({
+            signal: call.signal,
+            scope,
+            taskStatus,
+            statuses: ['dispatched', 'completed']
+          })
+          const refusal = following.refusal()
+          if (refusal) {
+            return refusal
           }
           const { rechercheLocale: query, signalerLectureLocale: reason } = parsed.data
           const progress = await readConnectorImportProgress(
             profileId,
             request.taskId,
             { origin: request.origin, dispatchId: scope.dispatchId, query, reason },
-            { runtime, getLogs, current }
+            { runtime, getLogs, current: following.owns }
           )
-          return current() ? progress : unavailable
+          return following.guard(progress)
         }
         const cache =
           cached?.dispatchId === scope.dispatchId
             ? cached
             : (cached = { dispatchId: scope.dispatchId, selfActivated: false })
-        const ownsCall = () =>
-          !call.signal.aborted &&
-          scope.isCurrent() &&
-          runtime.getOrchestrationDb().getTask(request.taskId, request.runId)?.status ===
-            'dispatched'
         const delivery = diagnosis
           ? await pegolottiConnectorStoreForProfile(profileId).activeDelivery(diagnosis.supplierId)
           : null
@@ -132,10 +118,17 @@ export function pegolottiCodexConnectorPortalTool(
           !diagnosis ||
           delivery?.dispatchId === diagnosis.replacesDispatchId ||
           (cache.selfActivated && delivery?.dispatchId === scope.dispatchId)
-        const stillOwnsTask = (ownMutation = false) =>
-          ownsCall() && scope.isCoordinatorCurrent(ownMutation) && replacementMatches
-        if (!stillOwnsTask()) {
-          return unavailable
+        const ownership = connectorPortalOwnership({
+          signal: call.signal,
+          scope,
+          taskStatus,
+          statuses: ['dispatched'],
+          replacementMatches
+        })
+        const { ownsCall, owns: stillOwnsTask, guard, refusal, loss } = ownership
+        const refused = refusal()
+        if (refused) {
+          return refused
         }
         try {
           const {
@@ -198,14 +191,15 @@ export function pegolottiCodexConnectorPortalTool(
               }
               await checkpointConnectorPortalObservation(scope, origin, parsed.data, value)
             }
-            return stillOwnsTask() ? observed : unavailable
+            return guard(observed)
           }
           if (diagnosis) {
             await getPegolottiServiceForProfile(profileId).verifyConnectorPortalAccount(
               diagnosis.supplierId
             )
-            if (!stillOwnsTask()) {
-              return unavailable
+            const accountRefusal = refusal()
+            if (accountRefusal) {
+              return accountRefusal
             }
             cache.diagnosisPortal ??= await readConnectorDocumentDiagnosisPortal(
               {
@@ -216,8 +210,9 @@ export function pegolottiCodexConnectorPortalTool(
               },
               stillOwnsTask
             )
-            if (!stillOwnsTask()) {
-              return unavailable
+            const portalRefusal = refusal()
+            if (portalRefusal) {
+              return portalRefusal
             }
           }
           if (activer) {
@@ -225,7 +220,9 @@ export function pegolottiCodexConnectorPortalTool(
               scope,
               origin,
               stillOwnsTask,
-              ownsCall
+              ownsCall,
+              undefined,
+              loss
             )
             cache.selfActivated ||= result.activated
             return result.response
@@ -234,7 +231,7 @@ export function pegolottiCodexConnectorPortalTool(
             ? cache.diagnosisPortal
             : getConnectorPortalDiscovery(profileId, request.taskId)
           if (!discovery) {
-            return unavailable
+            return unavailable('portal-discovery')
           }
           const selection = connectorPortalCatalogueSelection(parsed.data)
           let evidence: unknown
@@ -261,35 +258,14 @@ export function pegolottiCodexConnectorPortalTool(
           } else {
             evidence = await readConnectorPage(discovery, chemin, stillOwnsTask, !!diagnosis)
           }
-          if (!stillOwnsTask()) {
-            return unavailable
+          const lost = refusal()
+          if (lost) {
+            return lost
           }
           await checkpointConnectorPortalObservation(scope, origin, parsed.data, evidence)
-          return stillOwnsTask() ? { success: true, text: JSON.stringify(evidence) } : unavailable
+          return guard({ success: true, text: JSON.stringify(evidence) })
         } catch (error) {
-          if (!stillOwnsTask()) {
-            return unavailable
-          }
-          if (error instanceof ConnectorLiveCartProbeFailure) {
-            return {
-              success: false,
-              text: JSON.stringify(connectorLiveCartProbeFailureReport(error))
-            }
-          }
-          const diagnosed =
-            error instanceof ConnectorPortalAgentActionError ||
-            error instanceof ConnectorPortalObservationRedirectError ||
-            error instanceof SupplierLoginRequired ||
-            error instanceof SupplierPortalContextError ||
-            error instanceof SupplierPortalContractError ||
-            error instanceof SupplierPortalHttpError ||
-            error instanceof SupplierPortalTransportError
-          return {
-            success: false,
-            text: diagnosed
-              ? `${error.message} Essaie un autre parcours de lecture ou le catalogue public officiel.`
-              : 'Ce parcours du portail n’a pas pu être observé. Essaie un autre lien de lecture ou le catalogue public officiel. Demande la réouverture du portail si la session a expiré.'
-          }
+          return connectorPortalFailureResponse(error, ownership)
         }
       }
     }

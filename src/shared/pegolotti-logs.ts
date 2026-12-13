@@ -32,6 +32,8 @@ export type PegolottiLogSuccess = {
   retired?: true
   /** Closes only these codes, for operations shared by unrelated episodes. */
   codes?: readonly PegolottiLogCode[]
+  /** The catalogue reading a complete import ran on. */
+  catalogueSourceVersion?: number
 }
 
 export function isPegolottiLogSuccess<T extends object>(
