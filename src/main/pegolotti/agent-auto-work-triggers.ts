@@ -1,6 +1,9 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiAutoWorkAgent } from '../../shared/pegolotti-agent-auto-work'
-import { isPegolottiCatalogueStale } from '../../shared/pegolotti-catalogue'
+import {
+  isPegolottiCatalogueStale,
+  PEGOLOTTI_CATALOGUE_STALE_AFTER_MS
+} from '../../shared/pegolotti-catalogue'
 import type { AgentAutoWorkMemory } from './agent-auto-work-ledger'
 import type { RestaurantPurchasedOffer } from './restaurant-purchased-offers'
 import type { SupplierPortalOrderTerms } from './supplier-adapter'
@@ -20,7 +23,6 @@ export type AgentAutoWorkDue = {
   reasons: string[]
 }
 
-const weekMs = 7 * 24 * 60 * 60_000
 const listed = 8
 
 function localDay(now: number): string {
@@ -145,19 +147,27 @@ export function planAgentAutoWork(
 
   if (enabled.suppliers) {
     const staleKey = `suppliers-stale:${supplierId}:${day}`
+    // Missing delivery terms only change with a new connector delivery, so each published set is checked once.
     const deliveryKey = `suppliers-delivery:${supplierId}`
-    const deliveryAt = memory.handed[deliveryKey]
+    const deliveryValue = JSON.stringify(orderTerms)
     const stale =
       isPegolottiCatalogueStale(observation.catalogueUpdatedAt, now) && !handed(staleKey)
     const deliveryMissing =
       orderTerms !== null &&
       !orderTerms.delivery &&
-      (deliveryAt === undefined || now - deliveryAt >= weekMs)
+      memory.observed[deliveryKey] !== deliveryValue &&
+      !handed(`${deliveryKey}:${day}`)
+    if (orderTerms?.delivery && memory.observed[deliveryKey] !== deliveryValue) {
+      baseline[deliveryKey] = deliveryValue
+    }
     if (stale || deliveryMissing) {
       due.push({
         agent: 'suppliers',
-        handed: [...(stale ? [staleKey] : []), ...(deliveryMissing ? [deliveryKey] : [])],
-        observed: {},
+        handed: [
+          ...(stale ? [staleKey] : []),
+          ...(deliveryMissing ? [`${deliveryKey}:${day}`] : [])
+        ],
+        observed: deliveryMissing ? { [deliveryKey]: deliveryValue } : {},
         reasons: [
           ...(stale ? ['Le catalogue n’a pas été relu depuis plus de 48 heures.'] : []),
           ...(deliveryMissing
@@ -170,4 +180,23 @@ export function planAgentAutoWork(
     }
   }
   return { due, baseline }
+}
+
+/** When a supplier's automatic work must be read again without a new import: once its catalogue
+ *  turns stale, then in each following day's window while it stays stale. */
+export function nextAgentAutoWorkCheck(
+  catalogueUpdatedAt: string | null,
+  now: number
+): number | null {
+  const updatedAt = Date.parse(catalogueUpdatedAt ?? '')
+  if (!Number.isFinite(updatedAt)) {
+    return null
+  }
+  const staleAt = updatedAt + PEGOLOTTI_CATALOGUE_STALE_AFTER_MS + 1
+  if (staleAt > now) {
+    return staleAt
+  }
+  const nextDay = new Date(now)
+  nextDay.setHours(24, 0, 0, 0)
+  return nextDay.getTime()
 }

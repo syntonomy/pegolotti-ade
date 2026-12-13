@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { planAgentAutoWork, type AgentAutoWorkObservation } from './agent-auto-work-triggers'
+import {
+  nextAgentAutoWorkCheck,
+  planAgentAutoWork,
+  type AgentAutoWorkObservation
+} from './agent-auto-work-triggers'
 
 const now = new Date(2026, 11, 13, 10).getTime()
 const day = 24 * 60 * 60_000
@@ -74,24 +78,42 @@ describe('planAgentAutoWork', () => {
     expect(plan.baseline).toEqual({ 'purchasing:hfs': '{"butter":1310}' })
   })
 
-  it('asks the Suppliers Agent about a stale catalogue daily and missing delivery terms weekly', () => {
+  it('asks the Suppliers Agent about a stale catalogue daily and each set of terms without delivery once', () => {
     const stale = {
       ...observation,
       orderTerms: { requirements: [] },
       catalogueUpdatedAt: new Date(now - 3 * day).toISOString()
     }
-    const memory = { ...seen(stale), handed: { 'suppliers-delivery:hfs': now - 3 * day } }
-    expect(planAgentAutoWork(stale, memory, enabled, now).due).toEqual([
+    const first = planAgentAutoWork(stale, seen(stale), enabled, now).due
+    expect(first).toEqual([
       expect.objectContaining({
         agent: 'suppliers',
-        handed: ['suppliers-stale:hfs:2026-12-13'],
+        handed: ['suppliers-stale:hfs:2026-12-13', 'suppliers-delivery:hfs:2026-12-13'],
+        observed: { 'suppliers-delivery:hfs': '{"requirements":[]}' }
+      })
+    ])
+    const checked = {
+      handed: { 'suppliers-stale:hfs:2026-12-13': now },
+      observed: { 'suppliers-delivery:hfs': '{"requirements":[]}' }
+    }
+    expect(planAgentAutoWork(stale, checked, enabled, now + 8 * day).due).toEqual([
+      expect.objectContaining({
+        handed: ['suppliers-stale:hfs:2026-12-21'],
         reasons: ['Le catalogue n’a pas été relu depuis plus de 48 heures.']
       })
     ])
-    const weekLater = { ...memory, handed: { 'suppliers-delivery:hfs': now - 8 * day } }
-    expect(planAgentAutoWork(stale, weekLater, enabled, now).due[0]?.handed).toEqual([
-      'suppliers-stale:hfs:2026-12-13',
-      'suppliers-delivery:hfs'
+    const delivered = planAgentAutoWork(observation, checked, enabled, now + 8 * day).baseline
+    const lostAgain = { ...checked, observed: { ...checked.observed, ...delivered } }
+    const again = planAgentAutoWork(stale, lostAgain, enabled, now + 9 * day).due
+    expect(again.find(({ agent }) => agent === 'suppliers')?.handed).toEqual([
+      'suppliers-stale:hfs:2026-12-22',
+      'suppliers-delivery:hfs:2026-12-22'
     ])
+  })
+
+  it('reads a catalogue again when it turns stale, then the next day', () => {
+    const updatedAt = new Date(now - day).toISOString()
+    expect(nextAgentAutoWorkCheck(updatedAt, now)).toBe(now + day + 1)
+    expect(nextAgentAutoWorkCheck(updatedAt, now + 2 * day)).toBe(new Date(2026, 11, 16).getTime())
   })
 })

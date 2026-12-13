@@ -10,7 +10,11 @@ import {
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { requireStructuredHost, runtimeBotChats } from '../bots/bot-chat-session'
 import { AgentAutoWorkLedger } from '../pegolotti/agent-auto-work-ledger'
-import { planAgentAutoWork, type AgentAutoWorkDue } from '../pegolotti/agent-auto-work-triggers'
+import {
+  nextAgentAutoWorkCheck,
+  planAgentAutoWork,
+  type AgentAutoWorkDue
+} from '../pegolotti/agent-auto-work-triggers'
 import { delegatePegolottiNativeTask } from '../pegolotti/pegolotti-native-delegation'
 import { isReadyPegolottiAgent } from '../pegolotti/supplier-arrival-handover'
 import type { SupplierPortalOrderTerms } from '../pegolotti/supplier-adapter'
@@ -25,6 +29,26 @@ import { mainAssistantCaller } from './pegolotti-supplier-arrival'
 const ledgers = new Map<string, AgentAutoWorkLedger>()
 // A supplier evaluated while its previous evaluation runs is read once more afterwards.
 const evaluating = new Map<string, boolean>()
+// A catalogue that ages without a new import is read again when it turns stale, then daily.
+const rechecks = new Map<string, ReturnType<typeof setTimeout>>()
+
+function scheduleRecheck(profileId: string, supplierId: string, at: number | null): void {
+  const key = `${profileId}:${supplierId}`
+  clearTimeout(rechecks.get(key))
+  rechecks.delete(key)
+  if (at === null) {
+    return
+  }
+  const timer = setTimeout(
+    () => {
+      rechecks.delete(key)
+      requestPegolottiAgentAutoWork(profileId, supplierId)
+    },
+    Math.max(at - Date.now(), 60_000)
+  )
+  timer.unref?.()
+  rechecks.set(key, timer)
+}
 
 export function pegolottiAgentAutoWorkLedger(profileId: string): AgentAutoWorkLedger {
   const path = join(pegolottiConnectorDirectoryForProfile(profileId), 'agent-auto-work.json')
@@ -69,7 +93,7 @@ function instructions(
   }
   return [
     opening,
-    'Appelle etat_releve_fournisseur. Si le catalogue a plus de 48 heures et qu’aucun relevé n’est en cours, appelle lancer_releve_fournisseur une seule fois puis relis son état. Pour des conditions de livraison manquantes, consulte en lecture la page publique du fournisseur avec consulter_portail et note les jours de livraison, l’heure limite et les frais avec leur adresse source ; ne demande pas toi-même de nouvelle version du connecteur. Dans worker_done, indique le résultat du relevé et les conditions trouvées ou introuvables.'
+    'Appelle etat_releve_fournisseur. Si le catalogue a plus de 48 heures et qu’aucun relevé n’est en cours, appelle lancer_releve_fournisseur une seule fois puis relis son état. Pour des conditions de livraison manquantes, consulte en lecture la page publique du fournisseur avec consulter_portail et note les jours de livraison, l’heure limite et les frais avec leur adresse source. Seule une nouvelle version du connecteur peut les enregistrer : ne la demande pas toi-même et signale-la au restaurateur. Dans worker_done, indique le résultat du relevé et les conditions trouvées ou introuvables.'
   ]
 }
 
@@ -164,6 +188,11 @@ async function evaluate(
   ])
   const terms = service.commerce.portalOrderTerms(supplierId)
   const now = Date.now()
+  scheduleRecheck(
+    profileId,
+    supplierId,
+    settings.suppliers ? nextAgentAutoWorkCheck(catalogue.updatedAt, now) : null
+  )
   const { due, baseline } = planAgentAutoWork(
     { supplierId, orderTerms: terms, purchased, catalogueUpdatedAt: catalogue.updatedAt },
     memory,
@@ -184,7 +213,8 @@ async function evaluate(
 }
 
 /** After a supplier changes, hands its new conditions, purchased prices or stale data to the
- *  agents whose automatic work the owner left on, once per supplier and day. */
+ *  agents whose automatic work the owner left on, once per supplier and day; a catalogue that
+ *  ages without a new import is read again when it turns stale. */
 export function requestPegolottiAgentAutoWork(profileId: string, supplierId: string): void {
   const runtime = state.runtime
   const profile = state.activeOrcaProfile

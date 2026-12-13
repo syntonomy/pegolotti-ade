@@ -119,8 +119,11 @@ son dernier import au précédent (`agent-auto-work-triggers.ts`) :
   Conditions, qui compare ces conditions publiées à la déclaration ;
 - un prix catalogue modifié sur un produit acheté va à l’Agent Achats, qui en
   mesure l’effet sur la préparation ;
-- un catalogue de plus de 48 heures, ou des conditions de livraison absentes du
-  connecteur (au plus une fois par semaine), va à l’Agent Fournisseurs.
+- un catalogue de plus de 48 heures, relu aussi sans nouvel import dès qu’il
+  vieillit, ou des conditions de livraison absentes du connecteur (une fois par
+  version des conditions publiées), va à l’Agent Fournisseurs. Il relève ces
+  conditions en lecture ; seule une nouvelle version du connecteur, demandée
+  depuis la fiche du fournisseur, les enregistre.
 
 Ces tâches sont en lecture seule, au plus une par agent, fournisseur et jour, et
 rien ne part tant que la limite d’usage de l’agent est atteinte. Le premier

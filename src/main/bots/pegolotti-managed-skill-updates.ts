@@ -45,7 +45,8 @@ const previousSkillHashes = {
     '2723b8ff296cf7de9fb417065c7455c20fca6f064db2214a41dacb1293fccc3b'
   ],
   'pegolotti-suivre-fournisseurs': [
-    '7d6fc24ccca2ac26cd74157c122bde3156759b2edf6f6d774203351558adfe1c'
+    '7d6fc24ccca2ac26cd74157c122bde3156759b2edf6f6d774203351558adfe1c',
+    'f1e19b72fefb19fc898b2f4cb7dd839aef0ef0be55f6f1e5ccb1fa71156f319c'
   ],
   'pegolotti-rechercher-fournisseurs': [
     '58c4b959b4e6dcc39caf9705814dc325f976566bae3ded4209132f6052131303'
