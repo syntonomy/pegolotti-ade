@@ -3,6 +3,7 @@ import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolot
 import type * as pdfClient from '../google/google-pdf-text-client'
 import type * as workerThreadChildProcess from '../worker-thread-child-process/worker-thread-child-process'
 import { runPegolottiConnectorRecipe } from './connector-recipe'
+import { connectorActivationRejection } from './connector-activation-record'
 
 vi.mock('../google/google-pdf-text-client', async (original) => {
   const { pdfText } = await import('../google/google-pdf-text')
@@ -23,6 +24,7 @@ it('admits a priced partial catalogue without declaring cart or complete paginat
     catalogueCoverage: 'partial',
     routes: { account: '/account', catalogue: '/catalogue' },
     invoiceImport: { mode: 'manual', reason: 'Téléchargement des factures non vérifié.' },
+    promotions: { mode: 'unavailable', reason: 'Aucune promotion vérifiée.' },
     orderSource: 'invoice',
     checkout: { state: 'unavailable', reason: 'Panier et paiement non vérifiés.' },
     responses: {
@@ -58,7 +60,8 @@ it('admits a priced partial catalogue without declaring cart or complete paginat
       catalogueFirst: { rows: [{ sku: 'rice-5', label: 'Riz basmati', net: '21,00' }] }
     }
   })
-  await expect(runPegolottiConnectorRecipe(candidate)).resolves.toMatchObject({
+  const proof = await runPegolottiConnectorRecipe(candidate)
+  expect(proof).toMatchObject({
     source: 'fixture',
     scope: 'catalogue-read-only',
     catalogueCoverage: 'partial',
@@ -68,4 +71,96 @@ it('admits a priced partial catalogue without declaring cart or complete paginat
     orders: 'invoice',
     checkout: { state: 'unavailable' }
   })
+  expect(
+    connectorActivationRejection(
+      candidate,
+      {
+        taskId: 'task_readonly',
+        dispatchId: 'ctx_readonly',
+        commit: 'a'.repeat(64)
+      },
+      proof
+    )
+  ).toBeNull()
+  expect(
+    pegolottiDeclarativeSupplierManifestSchema.safeParse({
+      ...candidate,
+      recipe: { catalogueFirst: candidate.recipe?.catalogueFirst }
+    }).success
+  ).toBe(false)
+})
+
+it('verifies complete native PrestaShop pagination independently from purchasing capabilities', async () => {
+  const marker =
+    '<script>var prestashop = {"customer":{"is_logged":true,"email":"recipe@merchant.invalid"}};</script>'
+  const candidate = pegolottiDeclarativeSupplierManifestSchema.parse({
+    version: 1,
+    name: 'Fournisseur natif sans panier',
+    origin: 'https://read-only.example.com',
+    loginPath: '/compte',
+    mode: 'catalogue-read-only',
+    catalogueCoverage: 'complete',
+    routes: { account: '/compte', catalogue: '/10-epicerie' },
+    prestashopAccount: true,
+    prestashopCatalogue: { indexPath: '/', categoryPaths: ['/10-epicerie', '/11-riz'] },
+    queryParameters: { catalogueCursor: 'page' },
+    invoiceImport: { mode: 'manual', reason: 'Pas de téléchargement de factures vérifié.' },
+    promotions: { mode: 'unavailable', reason: 'Pas de promotion observée.' },
+    orderSource: 'invoice',
+    checkout: { state: 'unavailable', reason: 'Pas de panier vérifié.' },
+    htmlDom: { catalogue: true },
+    responses: {
+      catalogue: {
+        kind: 'record',
+        fields: {
+          products: {
+            kind: 'list',
+            selector: { tag: 'article' },
+            item: {
+              kind: 'record',
+              fields: {
+                id: { kind: 'element', take: 'attribute', attribute: 'data-id' },
+                name: { kind: 'element', take: 'attribute', attribute: 'data-name' },
+                amountCents: {
+                  kind: 'element',
+                  take: 'attribute',
+                  attribute: 'data-cents',
+                  convert: 'number'
+                },
+                taxBasis: { kind: 'literal', value: 'HT' }
+              }
+            }
+          },
+          nextCursor: { kind: 'literal', value: null }
+        }
+      }
+    },
+    recipe: {
+      catalogueFirst: `<body id="category">${marker}<article data-id="rice-5" data-name="Riz basmati" data-cents="2100"></article><a rel="next" href="?page=2">Suivante</a></body>`,
+      catalogueNext: `<body id="category">${marker}<article data-id="rice-10" data-name="Riz basmati" data-cents="3900"></article></body>`
+    }
+  })
+  const proof = await runPegolottiConnectorRecipe(candidate)
+  expect(proof).toMatchObject({
+    scope: 'catalogue-read-only',
+    catalogueCoverage: 'complete',
+    catalogue: ['pagination', 'references', 'prices'],
+    cart: [],
+    orders: 'invoice',
+    checkout: { state: 'unavailable' }
+  })
+  const identity = { taskId: 'task_readonly', dispatchId: 'ctx_readonly', commit: 'a'.repeat(64) }
+  expect(connectorActivationRejection(candidate, identity, proof)).toBeNull()
+  expect(
+    connectorActivationRejection(candidate, identity, { ...proof, catalogueCoverage: 'partial' })
+  ).toBe('recipe-failed')
+  for (const extra of [
+    { prestashopAccount: undefined },
+    { queryParameters: undefined },
+    { recipe: { catalogueFirst: candidate.recipe?.catalogueFirst } }
+  ]) {
+    expect(
+      pegolottiDeclarativeSupplierManifestSchema.safeParse({ ...candidate, ...extra }).success
+    ).toBe(false)
+  }
 })

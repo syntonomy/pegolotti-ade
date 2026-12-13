@@ -3,8 +3,9 @@ import { z } from 'zod'
 import { attribute, elements, parseHtml, textContent } from './supplier-html'
 import { describeConnectorPortalStructure } from './connector-portal-structure'
 import { supplierObservationText } from './supplier-portal-observation-data'
-import { SUPPLIER_PORTAL_DOM_WORLD_ID } from './supplier-portal-dom-world'
+import { readSupplierPortalIsolatedScript } from './supplier-portal-isolated-script'
 import { SUPPLIER_RENDERED_DOCUMENT_SCRIPT } from '../../shared/pegolotti-supplier-rendered-document-script'
+import { readSupplierOrderConditions } from './supplier-order-condition-reader'
 
 const snapshot = z.strictObject({
   url: z.string().max(4096),
@@ -16,14 +17,22 @@ const snapshot = z.strictObject({
   challenge: z.boolean(),
   truncated: z.boolean()
 })
-export async function readSupplierRenderedDocument(
-  contents: Pick<WebContents, 'executeJavaScriptInIsolatedWorld'>
-) {
-  const value = snapshot.parse(
-    await contents.executeJavaScriptInIsolatedWorld(SUPPLIER_PORTAL_DOM_WORLD_ID, [
-      { code: SUPPLIER_RENDERED_DOCUMENT_SCRIPT }
-    ])
+async function readSupplierRenderedSnapshot(contents: WebContents) {
+  return snapshot.parse(
+    await readSupplierPortalIsolatedScript(contents, SUPPLIER_RENDERED_DOCUMENT_SCRIPT)
   )
+}
+
+export async function readSupplierRenderedMarkup(contents: WebContents): Promise<string> {
+  const value = await readSupplierRenderedSnapshot(contents)
+  if (value.challenge || value.truncated) {
+    throw new Error('Le document rendu du fournisseur est incomplet ou déconnecté.')
+  }
+  return value.markup
+}
+
+export async function readSupplierRenderedDocument(contents: WebContents) {
+  const value = await readSupplierRenderedSnapshot(contents)
   const document = parseHtml(value.markup)
   const nodes = elements(document, () => true)
   const links = value.links.map(({ href, label }) => ({
@@ -72,12 +81,28 @@ export async function readSupplierRenderedDocument(
         : []
     })
     .slice(0, 80)
+  const source = new URL(value.url)
+  source.search = ''
+  source.hash = ''
+  const order = value.challenge
+    ? undefined
+    : readSupplierOrderConditions(value.markup, source.href, {
+        lines: []
+      })
   return {
     url: value.url,
     challenge: value.challenge,
     truncated: value.truncated,
     title: supplierObservationText(value.title),
     text: supplierObservationText(textContent(document), 6000),
+    ...(order && {
+      orderRequirements: order.requirements,
+      orderConditions: order.conditions.map((condition) => ({
+        ...condition,
+        ...(condition.message && { message: supplierObservationText(condition.message, 2000) })
+      })),
+      checkoutPath: order.checkoutPath
+    }),
     structure,
     links,
     searches

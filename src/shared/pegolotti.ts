@@ -1,5 +1,6 @@
 import type { PegolottiSupplierConnector } from './pegolotti-supplier-connector'
 import type { PegolottiSupplierPortalBusy } from './pegolotti-supplier-collection-activity'
+import type { PegolottiInvoiceChannel } from './pegolotti-connector-document-import'
 
 export {
   PEGOLOTTI_SUPPLIER_CONNECTOR_CONTRACT,
@@ -69,18 +70,37 @@ export type PegolottiSupplierPortalPreviewStatus =
   | 'ready'
   | 'unavailable'
 
+export type PegolottiOrderCoverage = {
+  orders: number
+  firstOrderedOn: string | null
+  lastOrderedOn: string | null
+  read: {
+    pages: number
+    complete: boolean
+    observedAt: string
+    scope?: 'portal-latest'
+  } | null
+}
+
 export type PegolottiSupplier = {
   connectorArchived?: true
   id: PegolottiSupplierId
   name: string
   description: string
   invoiceImport?: 'portal' | 'manual'
+  invoiceImportReason?: string
+  invoiceChannel?: PegolottiInvoiceChannel
   orderHistory?: boolean
   orderSource?: PegolottiOrderSource
+  orderCoverage?: PegolottiOrderCoverage
   lastSyncedAt: string | null
+  catalogueObservedAt?: string
   nextRunAt: string | null
   monitoring: boolean
+  /** The connector can run a scheduled collection; absent when imports are manual only. */
+  automaticCollection?: true
   status: 'idle' | 'running' | 'done' | 'partial' | 'failed'
+  documentRecoveryPending?: true
   error: string | null
   connectionStatus?: PegolottiConnectionStatus
   connectionError?: string | null
@@ -108,6 +128,10 @@ export type PegolottiSupplierRun = {
   priceChanges: number | null
   invoiceCount: number | null
   message: string | null
+  /** An orders or invoice read alone, not a full collection. */
+  documentsOnly?: true
+  /** Collected when a saved connection was restored, at app start or connector redeploy. */
+  startup?: true
 }
 
 export type PegolottiSupplierAutomation = {

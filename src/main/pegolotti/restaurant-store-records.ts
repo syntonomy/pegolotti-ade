@@ -17,6 +17,7 @@ import { isSameStoreOfferPackaging } from '../../shared/pegolotti-store-offer-pa
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { foldCatalogueText } from './supplier-catalogue'
 import { isSupplierMerchandiseLine } from './supplier-purchase-line'
+import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
 
 export function readProductRow(row: SqliteRow): PegolottiStoreProduct {
   return {
@@ -157,12 +158,25 @@ export function renameStoreProduct(
   }
 }
 
-export function readStoreOfferLink(row: SqliteRow): PegolottiStoreOfferLink {
+export function readStoreOfferLink(
+  row: SqliteRow,
+  unit?: PegolottiStoreUnit
+): PegolottiStoreOfferLink {
   const offer =
     typeof row.document === 'string' ? readPegolottiCatalogueProduct(row.document) : null
   const offerWhenLinked = readPegolottiCatalogueProduct(row.offerWhenLinked)
+  const currentQuantity = offer && unit ? catalogueStorePackQuantity(offer, unit) : null
+  const conflictingPurchaseQuantity =
+    row.provenance === 'purchase' &&
+    !offer?.unit?.trim() &&
+    offer?.priceBasis == null &&
+    typeof row.quantityPerPack === 'number' &&
+    currentQuantity !== null &&
+    Math.abs(row.quantityPerPack - currentQuantity) > 0.000001
   const packagingChanged =
-    row.endedAt === null && offer !== null && !isSameStoreOfferPackaging(offer, offerWhenLinked)
+    row.endedAt === null &&
+    offer !== null &&
+    (!isSameStoreOfferPackaging(offer, offerWhenLinked) || conflictingPurchaseQuantity)
   const relationship = PEGOLOTTI_PROPOSAL_KINDS.find((kind) => kind === row.relationship)
   return {
     id: String(row.id),
@@ -191,6 +205,7 @@ export function readProduct(
   if (!row || !isVisibleStoreProduct(row)) {
     return null
   }
+  const product = readProductRow(row)
   const links = db
     .prepare(`
     SELECT link.*, current.document FROM restaurantProductOffers AS link
@@ -210,7 +225,7 @@ export function readProduct(
     typeof selected?.offerLinkId === 'string' ? selected.offerLinkId : undefined
   const reference = selected && readPegolottiCatalogueProduct(selected.offerDocument)
   const offers = links.map((link) => {
-    const offer = readStoreOfferLink(link)
+    const offer = readStoreOfferLink(link, product.unit)
     const relationshipToDefault =
       offer.kind === 'alternative'
         ? 'alternative'
@@ -220,7 +235,7 @@ export function readProduct(
     return { ...offer, ...(relationshipToDefault && { relationshipToDefault }) }
   })
   return {
-    product: readProductRow(row),
+    product,
     ...(defaultOfferLinkId && { defaultOfferLinkId }),
     offers: offers.filter((link) => link.endedAt === null),
     history: offers.filter((link) => link.endedAt !== null),

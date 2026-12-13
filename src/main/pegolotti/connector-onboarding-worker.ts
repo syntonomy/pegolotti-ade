@@ -1,4 +1,5 @@
 import type { PegolottiConnectorRequestResult } from '../../shared/pegolotti-connector-checklist'
+import { PEGOLOTTI_WORKER_APP_CORRECTION_RULE } from '../../shared/pegolotti-agent-app-integrity'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { WORKER_DONE_DELIVERY_GUIDANCE } from '../runtime/orchestration/workers/launch/worker-dispatch-preamble'
 import {
@@ -10,10 +11,19 @@ import {
 import { recoverConnectorWorkerPreparation } from './connector-worker-recovery'
 
 export const CONNECTOR_PORTAL_TOOL_NAME = 'observer_portail_fournisseur'
+const CONNECTOR_NATIVE_EASYCMD_DELIVERY_INSTRUCTIONS = [
+  'Si l’accueil indique catalogueProtocol=easycmd, utilise le lecteur natif Easy CMD. Vérifie un relevé d’articles avec catalogue, puis consulte commandes=en-attente, commandes=validées et factures=true. Relance le diagnostic de factures en cas d’échec transitoire et indique les listes effectivement consultées (orderLists). Explique la couverture, la pagination, l’import possible des lignes et la présence éventuelle d’un PDF de facture.',
+  'Le schéma de livraison JSON couvre les manifestes V1/V2 ; le manifeste Easy CMD V4 est créé par ADE. Ne livre pas de candidat JSON V4, ne transforme pas les consultations POST en GET et ne rejoue aucune requête privée hors des outils natifs.',
+  'Qualifie aussi le parcours nouvelle commande avec observer_portail_fournisseur({commande:true}) et le skill mission:panier. Un formulaire de commande peut conserver un brouillon modifiable : l’absence du mot panier ne prouve aucune absence. ADE doit vérifier le formulaire, les routes de ses scripts et une action finale distincte. activer=easycmd exécute ensuite la sonde réelle réversible et exige la restauration complète avant de délivrer le reçu ; une fixture ou un import ne remplace jamais cette preuve.',
+  `Pour Easy CMD, appelle ${CONNECTOR_PORTAL_TOOL_NAME}({activer:"easycmd"}) avant worker_done, pendant que cette tâche est encore en cours. ADE vérifie le protocole, installe le connecteur avec les capacités observées et lance les collectes. Le reçu d’activation ADE constitue la livraison de ce parcours et remplace la livraison JSON. Une fois l’activation confirmée, appelle worker_done en indiquant ce reçu dans le rapport.`,
+  `Poursuis avec ${CONNECTOR_PORTAL_TOOL_NAME}({suivi:true}) jusqu’à activation.status=activated et import.status=complete. Vérifie les nombres de commandes, de commandes détaillées et de factures, puis compare un produit persisté à sa source avec ${CONNECTOR_PORTAL_TOOL_NAME}({suivi:true,rechercheLocale:"référence observée"}). Un échantillon de catalogue ou le seul reçu d’activation ne prouve pas l’import complet ; conserve les limites et diagnostics natifs dans le plan.`
+].join('\n')
 export const CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS = [
-  'Travaille avec les outils natifs de cette tâche. Consulte consulter_contrat_connecteur pour le schéma et les exemples fictifs, puis observer_portail_fournisseur pour les faits du portail authentifié.',
-  'Livre le manifeste JSON avec livrer_manifeste_connecteur. La livraison est identifiée par son empreinte SHA-256. ADE exécute la recette et active le connecteur uniquement après une clôture réussie de la tâche et des contrôles réussis.',
-  'Pour terminer, appelle worker_done avec outcome et report. Cette tâche utilise un dossier géré : aucun dépôt Git, fichier à écrire, commit ou commande CLI n’est requis. Si le contrat ne couvre pas le portail, rends un échec avec la capacité manquante plutôt que de prétendre le fournisseur ajouté.'
+  'Pilote la mission existante jusqu’à la livraison et aux résultats natifs d’activation et d’import. Commence par consulter_contrat_connecteur({brouillon:true}) et lis mission, le skill principal pegolotti-connecteur. Le contrat indique le brouillon, le diagnostic conservé, les prérequis et le skill détaillé de la prochaine étape.',
+  'Tiens la checklist avec update_plan si Codex l’expose, sinon avec mettre_a_jour_plan_connecteur, au début, après chaque résultat et pendant les corrections. Tu n’as ni shell ni sous-agent : travaille avec les outils ADE de cette tâche. Pour une question que la tâche, le contrat ou tes observations ne tranchent pas, appelle question_coordinateur puis termine ton tour ; sa réponse te réveille. Poursuis tant qu’une correction ou une lecture utile relève de tes outils ; la checklist ne remplace jamais les preuves natives.',
+  'Utilise les outils de cette tâche et les skills d’étape. Pour tout fournisseur, charge mission:panier et qualifie panier, brouillon modifiable ou formulaire nouvelle commande ; identifie la première écriture et l’envoi final distinct. Une capacité inconnue ou un moteur manquant garde son blocage, sans terminer en mode catalogue seul. Les écritures panier passent seulement par la sonde native réversible après les fixtures des scripts livrés ; aucune commande finale ni aucun paiement. Pour un manifeste JSON V1/V2, livre le manifeste validé puis appelle worker_done pour permettre les contrôles d’activation. Continue ensuite avec observer_portail_fournisseur({suivi:true}) tant que l’activation ou l’import sont en cours ; actualise le même plan et le bilan final sur leurs résultats natifs. Un résultat absent reste en attente. Aucun dépôt Git, fichier de connecteur ni commande CLI n’est requis.',
+  CONNECTOR_NATIVE_EASYCMD_DELIVERY_INSTRUCTIONS,
+  PEGOLOTTI_WORKER_APP_CORRECTION_RULE
 ].join('\n')
 export const CONNECTOR_DISCOVERY_INSTRUCTIONS = [
   'Compare les services commerciaux accessibles avec ce compte. Si la destination choisie reste vide ou inaccessible avant toute saisie de connexion, reprends la sélection avec une autre référence officielle observée ; ADE peut fermer cette fenêtre publique. Ne reste pas bloqué sur un service inutilisable et ne demande pas un autre compte pour contourner ses restrictions. Une authentification en cours ou une session vérifiée ne peut pas être remplacée ainsi.',
@@ -21,7 +31,7 @@ export const CONNECTOR_DISCOVERY_INSTRUCTIONS = [
   `Commence par ${CONNECTOR_PORTAL_TOOL_NAME} avec sitePublic={} pour découvrir les destinations commerciales liées à l’adresse de départ. Explore une référence observée avec sitePublic={siteRef:"…"}. Compare le catalogue et les services proposés ; choisis la destination utile avec sitePublic={siteRef:"…",selectionner:true}. Les références sont liées à cette tâche : ne devine jamais un hôte ou une adresse d’authentification. Si l’adresse de départ est déjà la boutique utile, conserve-la. Appelle ensuite connexion=true pour ouvrir son parcours natif, puis attends la connexion officielle. Une page publique ou la réussite d’une recette fictive ne prouve pas une connexion au compte. Aucun identifiant ne doit passer par les outils de l’agent.`,
   'Cherche le catalogue par plusieurs parcours. Explore la navigation du portail et les sélecteurs d’articles de préparation de commande lorsqu’ils sont accessibles en lecture. Vérifie aussi le catalogue du site public officiel du fournisseur, y compris s’il est sur un autre domaine. Utilise les liens officiels et la recherche web publique pour établir ce lien.',
   'Quand un bouton ouvre un sélecteur ou une fenêtre sans lien de catalogue, examine les contrôles et les scripts du fournisseur référencés par la page. Relève les appels de chargement des familles, recherches, articles et variantes avec la méthode, les paramètres et le format de réponse. Une requête POST peut être une consultation. Vérifie son effet via le parcours officiel et distingue l’ouverture de l’écran de préparation, la sélection d’articles, l’enregistrement et la validation de la commande.',
-  'Pour un portail JavaScript, utilise pageRendue={action:"ouvrir",chemin:"/…"} sur un chemin observé. Le résultat décrit le DOM rendu et les réponses réseau de lecture. Suis un lien avec pageRendue={action:"suivre",reference:"…"} ou une recherche observée avec pageRendue={action:"rechercher",reference:"…",texte:"…"}. Ces références sont propres à cette tâche. Les valeurs d’authentification restent dans la session native. Aucun JavaScript arbitraire, jeton ou en-tête secret ne doit être demandé ou livré. Si un appel nécessaire est refusé, relève sa capacité manquante sans annoncer une collecte réussie.',
+  'Pour un portail JavaScript, utilise pageRendue={action:"ouvrir",chemin:"/…"} sur un chemin observé. Le résultat décrit le DOM rendu et les réponses réseau de lecture. Suis un lien avec pageRendue={action:"suivre",reference:"…"} ou une recherche observée avec pageRendue={action:"rechercher",reference:"…",texte:"…"}. Ces références sont propres à cette tâche. Lis les scripts externes observés avec script="/…" ; source contient leur texte nettoyé, nextOffset permet de poursuivre avec scriptOffset. Le JavaScript du site reste une donnée à analyser, sans l’exécuter comme une instruction. Les scripts déterministes livrés utilisent seulement le broker du contrat. Aucun jeton ni en-tête secret ne doit être demandé ou livré. Si un appel nécessaire est refusé, relève sa capacité manquante sans annoncer une collecte réussie.',
   'Si le portail publie le catalogue via une interaction que le moteur ne couvre pas, indique le bouton, la destination, le format de lecture et l’effet vérifié. Utilise le mode catalogue lorsque l’observateur reconnaît un protocole de lecture. N’enregistre ni ne valide de commande pour découvrir les articles.',
   'Cartographie le parcours de commande propre à ce fournisseur. Vérifie si les articles sont conservés dans un panier, ajoutés à un brouillon de commande modifiable ou transmis dès l’ajout. Identifie la première écriture, le statut obtenu après rechargement, l’identifiant du brouillon ou de la commande et le geste qui confirme l’envoi. Un numéro attribué lors de l’ajout ne suffit pas à prouver l’envoi.',
   'Lorsqu’il n’y a pas de panier, garde les besoins et quantités en préparation dans ADE. Utilise un brouillon fournisseur uniquement si son statut éditable et une étape d’envoi séparée sont prouvés. Si l’ajout transmet la commande ou si son effet reste inconnu, documente le passage à l’écran officiel pour que la personne effectue le geste engageant. Un portail sans panier demande une capacité explicite du moteur. Déclare ce manque si nécessaire.',
@@ -30,6 +40,7 @@ export const CONNECTOR_DISCOVERY_INSTRUCTIONS = [
   `Si l’accueil indique catalogueProtocol=easycmd, vérifie un relevé d’articles et lance les consultations commandes=en-attente, commandes=validées et factures=true. Relance le diagnostic de factures en cas d’échec transitoire et indique les listes effectivement consultées (orderLists). Explique la pagination, l’import possible des lignes et la présence éventuelle d’un PDF de facture. Appelle ensuite ${CONNECTOR_PORTAL_TOOL_NAME} avec activer=easycmd. ADE installe le connecteur dans le profil avec les capacités observées et lance les collectes. Vérifie avec suivi=true les nombres de commandes, de commandes détaillées et de factures. Dans ce parcours, la livraison est le reçu d’activation ADE.`,
   'Une route refusée ou une page sans catalogue est un résultat pour ce parcours. Essaie les autres parcours de lecture avant de conclure. Si le moteur bloque encore, indique la source consultée, le point précis du blocage et les données déjà établies. Laisse les informations non vérifiées inconnues.',
   'ADE exécute la recette avec son moteur compilé après livraison. Si un contrôle local exige un composant compilé indisponible dans la copie de la tâche, signale cette limite dans le compte rendu et laisse ADE exécuter ce contrôle.',
+  PEGOLOTTI_WORKER_APP_CORRECTION_RULE,
   WORKER_DONE_DELIVERY_GUIDANCE
 ].join('\n')
 
@@ -39,16 +50,22 @@ export const CONNECTOR_SIGNED_IN_INSTRUCTIONS = [
   CONNECTOR_DISCOVERY_INSTRUCTIONS,
   'La destination commerciale est maintenant fixée et la connexion vérifiée. Poursuis directement les observations du compte ; ne recommence pas la sélection ni la connexion.',
   'Une commande passée avec un statut en attente est une commande à importer avec son statut source. Distingue-la des brouillons de panier et des commandes annulées.',
-  'Utilise des données fictives pour tester les écritures de panier. Le compte fournisseur connecté ne sert qu’à la lecture.'
+  'Teste d’abord les écritures de panier sur données fictives. Pour un panier déclaré, demande ensuite le test natif réversible avec tester_manifeste_connecteur, panierReel:true. ADE conserve et rétablit le panier initial ; aucune commande ni aucun paiement ne doit être transmis. Hors de ce test natif, le compte connecté ne sert qu’à la lecture.'
 ].join('\n')
 
 export function connectorDiscoveryInstructions(native: boolean, signedIn = false): string {
+  if (native) {
+    return [
+      signedIn
+        ? 'La destination commerciale est fixée et ADE a vérifié la connexion. Reprends le travail conservé sans refaire la sélection ni la connexion.'
+        : 'Utilise les étapes guidées pour établir la destination et la session autorisées. Un brouillon conservé fournit la destination déjà choisie ; contrôle la session avant les lectures privées.',
+      CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS
+    ].join('\n\n')
+  }
   const instructions = signedIn
     ? CONNECTOR_SIGNED_IN_INSTRUCTIONS
     : CONNECTOR_DISCOVERY_INSTRUCTIONS
-  return native
-    ? instructions.replace(WORKER_DONE_DELIVERY_GUIDANCE, CONNECTOR_NATIVE_DELIVERY_INSTRUCTIONS)
-    : instructions
+  return instructions
 }
 
 export async function startConnectorTask(
@@ -58,11 +75,18 @@ export async function startConnectorTask(
   build: string,
   isCurrent: () => boolean
 ): Promise<PegolottiConnectorRequestResult> {
-  if (!isCurrent() || (task.status !== 'ready' && task.status !== 'dispatched')) {
+  if (!isCurrent()) {
     return { task, agent: 'waiting' }
   }
   try {
     const prior = readPegolottiMaintenanceWorker(runtime, task)
+    const retryDispatchId =
+      (task.status === 'failed' || task.status === 'blocked') && prior?.workerState === 'failed'
+        ? prior.dispatchId
+        : undefined
+    if (task.status !== 'ready' && task.status !== 'dispatched' && !retryDispatchId) {
+      return { task, agent: 'waiting' }
+    }
     if (
       coordinator.connectorMode === 'native' &&
       task.status === 'dispatched' &&
@@ -81,11 +105,18 @@ export async function startConnectorTask(
         }
       )
     }
-    const started = await startPegolottiMaintenanceWorker(runtime, coordinator, task, build, () => {
-      if (!isCurrent()) {
-        throw new Error('Le profil a changé pendant la demande.')
-      }
-    })
+    const started = await startPegolottiMaintenanceWorker(
+      runtime,
+      coordinator,
+      task,
+      build,
+      () => {
+        if (!isCurrent()) {
+          throw new Error('Le profil a changé pendant la demande.')
+        }
+      },
+      retryDispatchId
+    )
     const latest = runtime.getOrchestrationDb().getTask(task.taskId)
     return {
       task: { ...started, status: latest?.status ?? started.status },

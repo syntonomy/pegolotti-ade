@@ -16,7 +16,9 @@ import {
   prestaShopInteger,
   prestaShopProductPath
 } from './prestashop-cart-routes'
-import { readPrestaShopPageData } from './prestashop-page-data'
+import { prestaShopDisplayedTaxBasis, readPrestaShopPageData } from './prestashop-page-data'
+import { readPrestaShopQuantityRules } from './prestashop-quantity-rules'
+import { supplierCartRefusal } from './supplier-cart-refusal'
 
 type CartLine = PegolottiSupplierCart['lines'][number]
 type NativeCartLine = {
@@ -38,6 +40,51 @@ function object(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+function cartTotalTaxBasis(
+  page: Record<string, unknown> | null,
+  totals: Record<string, unknown> | null,
+  totalCents: number | null
+) {
+  const total = object(totals?.total)
+  const labels = (entry: Record<string, unknown> | null) => {
+    const label = typeof entry?.label === 'string' ? entry.label : ''
+    return (['HT', 'TTC'] as const).filter((basis) => new RegExp(`\\b${basis}\\b`, 'i').test(label))
+  }
+  const published = labels(total)
+  const configured = prestaShopDisplayedTaxBasis(page)
+  const basis = published[0] ?? configured
+  if (
+    totalCents === null ||
+    !basis ||
+    published.length > 1 ||
+    (configured && configured !== basis)
+  ) {
+    return undefined
+  }
+  const coherent = (entry: Record<string, unknown>) => {
+    const cents = typeof entry.value === 'string' ? parseEuroCents(entry.value) : null
+    return cents !== null &&
+      (entry.amount === undefined ||
+        (typeof entry.amount === 'number' && parseEuroCents(String(entry.amount)) === cents))
+      ? cents
+      : null
+  }
+  if (!total || coherent(total) !== totalCents) {
+    return undefined
+  }
+  const entries = [
+    ['HT', object(totals?.total_excluding_tax)],
+    ['TTC', object(totals?.total_including_tax)]
+  ] as const
+  for (const [tax, entry] of entries) {
+    if (entry && (coherent(entry) === null || labels(entry).some((label) => label !== tax))) {
+      return undefined
+    }
+  }
+  const selected = entries.find(([tax]) => tax === basis)?.[1]
+  return selected ? (coherent(selected) === totalCents ? basis : undefined) : published[0]
+}
+
 export function withPrestaShopCartProductId<
   T extends Pick<SupplierCatalogueProduct, 'id' | 'identity'>
 >(product: T): T {
@@ -50,7 +97,8 @@ export function withPrestaShopCartProductId<
 }
 
 function snapshot(root: Root, supplierId: PegolottiLiveSupplierId) {
-  const cart = object(readPrestaShopPageData(root)?.cart)
+  const page = readPrestaShopPageData(root)
+  const cart = object(page?.cart)
   if (!Array.isArray(cart?.products) || cart.products.length > 1000) {
     throw new SupplierPortalContractError('Le panier PrestaShop n’a pas été reconnu.')
   }
@@ -87,17 +135,23 @@ function snapshot(root: Root, supplierId: PegolottiLiveSupplierId) {
         productId,
         name,
         quantity,
+        ...(typeof entry.category === 'string' && { category: entry.category.slice(0, 240) }),
+        ...readPrestaShopQuantityRules(undefined, entry.minimal_quantity),
         amountCents: typeof entry.total === 'string' ? parseEuroCents(entry.total) : null,
         variant: labels.join(' · ').slice(0, 240) || null,
         variantKey: productId
       }
     })
   }
-  const total = object(object(cart.totals)?.total)?.value
+  const totals = object(cart.totals)
+  const total = object(totals?.total)?.value
+  const totalCents = typeof total === 'string' ? parseEuroCents(total) : null
+  const totalTaxBasis = cartTotalTaxBasis(page, totals, totalCents)
   const value: PegolottiSupplierCart = {
     supplierId,
     lines: [...lines.values()].map(({ line }) => line),
-    totalCents: typeof total === 'string' ? parseEuroCents(total) : null
+    totalCents,
+    ...(totalTaxBasis && { totalTaxBasis })
   }
   return { cart: value, lines }
 }
@@ -108,23 +162,27 @@ export function createPrestaShopCart(
   path: string,
   transport: Transport
 ): NonNullable<SupplierAdapter['cart']> {
-  const read = async (account: string) => snapshot(await transport.read(path, account), supplierId)
+  const read = async (account: string) =>
+    snapshot(await transport.read(`${path}?action=show`, account), supplierId)
   async function apply(target: string, form: URLSearchParams) {
     if (!transport.post) {
       throw new Error('La modification de ce panier est indisponible.')
     }
     const reply = await transport.post(target, form)
     requireSupplierResponse(reply)
-    const json = reply.headers.get('content-type')?.toLowerCase().includes('application/json')
-    const result = json && object(await reply.json().catch(() => null))
+    const result = object(await reply.json().catch(() => null))
     if (
       !result ||
+      (result.success !== true && result.hasError !== false) ||
       result.hasError === true ||
       result.success === false ||
       (Array.isArray(result.errors) && result.errors.length > 0) ||
       (typeof result.errors === 'string' && result.errors.trim())
     ) {
-      throw new Error('Le portail PrestaShop n’a pas confirmé la modification du panier.')
+      throw supplierCartRefusal(
+        'Le portail PrestaShop n’a pas confirmé la modification du panier.',
+        result
+      )
     }
   }
   return {
@@ -199,8 +257,8 @@ export function createPrestaShopCart(
         form = new URLSearchParams({ ajax: '1', action: 'update' })
         if (change.kind === 'set-quantity') {
           quantity = change.quantity
-          if (!isPegolottiCatalogueQuantityValid(quantity, {})) {
-            throw new Error('Le panier PrestaShop exige une quantité entière positive.')
+          if (!isPegolottiCatalogueQuantityValid(quantity, entry.line)) {
+            throw new Error('Cette quantité ne respecte pas le conditionnement du fournisseur.')
           }
           const delta = quantity - entry.line.quantity
           if (!delta) {

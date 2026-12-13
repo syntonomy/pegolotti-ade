@@ -1,10 +1,22 @@
 import type Database from '../sqlite/sync-database'
 import {
+  hasOpenConnectorCartRecovery,
+  readOriginConnectorWorkflowRecords,
+  readOpenCartRecoveryWorkflows,
+  readConnectorWorkflowRecord,
+  readLatestConnectorWorkflowRecord,
+  saveConnectorWorkflowRecord
+} from './connector-workflow-store'
+import {
   readNativeConnectorCandidate,
   saveNativeConnectorCandidate
 } from './connector-native-candidate'
 import { mkdirSync } from 'node:fs'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import {
+  pegolottiConnectorRecipeDiagnosticSchema,
+  type PegolottiConnectorRecipeDiagnostic
+} from '../../shared/pegolotti-connector-recipe-diagnostic'
 import type {
   PegolottiConnectorReceipt,
   PegolottiConnectorRejection
@@ -18,25 +30,24 @@ import {
 import {
   activatedReceipt,
   connectorActivationRejection,
-  readActiveConnectorDelivery,
   readConnectorReceipt,
   type ActivatedPegolottiConnector,
   type ActiveConnectorDelivery,
   type ConnectorActivationProof
 } from './connector-activation-record'
-import {
-  readConnectorDocumentRecoveries,
-  recordConnectorDocumentRecoveries
-} from './connector-document-recoveries'
+import { activeConnectorDeliveries } from './connector-active-deliveries'
+import { recordConnectorDocumentRecoveries } from './connector-document-recoveries'
+import { readConnectorDeliveryOutcomes } from './connector-delivery-outcomes'
 import {
   connectorActivationSchema,
   connectorDeliveriesTable as deliveriesTable,
   connectorRegistryPath,
   connectorSchedulePausesTable,
-  ensureConnectorRecipeProofColumn,
+  ensureConnectorReceiptColumns,
   withRegistryTable
 } from './connector-activation-schema'
 import type { SupplierDocumentOperation } from './supplier-adapter'
+import { archiveReplacedConnectorDelivery } from './connector-catalogue-revision'
 import {
   archiveConnectorDelivery,
   archivedConnectorIdentities,
@@ -54,21 +65,6 @@ type ConnectorCandidate = {
   documentRecovery?: SupplierDocumentOperation
 }
 
-function activeConnectorDeliveries(db: Database): ActiveConnectorDelivery[] {
-  const recoveries = readConnectorDocumentRecoveries(db)
-  return db
-    .prepare(`SELECT active.*,
-      (SELECT COUNT(*) FROM pegolottiConnectorDeliveries AS archived
-       WHERE archived.origin = active.origin AND archived.status = 'archived') AS revision
-      FROM pegolottiConnectorDeliveries AS active WHERE active.status = 'activated'
-      ORDER BY active.origin`)
-    .all()
-    .flatMap((row) => {
-      const delivery = readActiveConnectorDelivery(row, recoveries(String(row.dispatchId)))
-      return delivery ? [delivery] : []
-    })
-}
-
 export class PegolottiConnectorActivationStore {
   private readonly path: string
 
@@ -84,8 +80,39 @@ export class PegolottiConnectorActivationStore {
     return readNativeConnectorCandidate(this.profileDirectory, dispatchId)
   }
 
+  readWorkflow(taskId: string, origin: string) {
+    return readConnectorWorkflowRecord(this.profileDirectory, taskId, origin)
+  }
+
+  readLatestWorkflow(origin: string, excludedTaskId: string) {
+    return readLatestConnectorWorkflowRecord(this.profileDirectory, origin, excludedTaskId)
+  }
+
+  readOriginWorkflows(origin: string) {
+    return readOriginConnectorWorkflowRecords(this.profileDirectory, origin)
+  }
+
+  hasOpenCartRecovery(origin: string) {
+    return hasOpenConnectorCartRecovery(this.profileDirectory, origin)
+  }
+
+  readOpenCartRecoveryWorkflows() {
+    return readOpenCartRecoveryWorkflows(this.profileDirectory)
+  }
+
+  saveWorkflow(
+    record: Parameters<typeof saveConnectorWorkflowRecord>[1],
+    expectedRevision: number
+  ) {
+    return saveConnectorWorkflowRecord(this.profileDirectory, record, expectedRevision)
+  }
+
   activated(): ActivatedPegolottiConnector[] {
     return readActivatedPegolottiConnectors(this.profileDirectory)
+  }
+
+  deliveryOutcomes() {
+    return readConnectorDeliveryOutcomes(this.profileDirectory)
   }
 
   read(dispatchId: string): PegolottiConnectorReceipt | null {
@@ -174,7 +201,8 @@ export class PegolottiConnectorActivationStore {
   complete(
     candidate: ConnectorCandidate,
     result: ConnectorDeliveryManifest | PegolottiConnectorRejection,
-    proof?: ConnectorActivationProof
+    proof?: ConnectorActivationProof,
+    diagnostic?: PegolottiConnectorRecipeDiagnostic
   ): PegolottiConnectorReceipt {
     mkdirSync(this.profileDirectory, { recursive: true, mode: 0o700 })
     return withPegolottiRequestDatabase(this.path, { timeout: 1000 }, (db) => {
@@ -208,14 +236,18 @@ export class PegolottiConnectorActivationStore {
                 : active && !candidate.replacesDispatchId
                   ? 'origin-conflict'
                   : null))
-        if (!reason && candidate.replacesDispatchId) {
-          db.prepare(`UPDATE pegolottiConnectorDeliveries SET status = 'archived'
-          WHERE dispatchId = ? AND status = 'activated'`).run(candidate.replacesDispatchId)
-        }
-        ensureConnectorRecipeProofColumn(db)
+        ensureConnectorReceiptColumns(db)
+        const catalogueRevision =
+          !reason && candidate.replacesDispatchId
+            ? archiveReplacedConnectorDelivery(db, candidate.replacesDispatchId, manifest!)
+            : null
+        const failure =
+          reason && diagnostic
+            ? pegolottiConnectorRecipeDiagnosticSchema.parse(diagnostic)
+            : undefined
         db.prepare(`INSERT INTO pegolottiConnectorDeliveries
-        (dispatchId, taskId, commitHash, status, reason, origin, manifest, recipeProof)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        (dispatchId, taskId, commitHash, status, reason, origin, manifest, recipeProof, diagnostic,
+          activatedAt, catalogueRevision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
           candidate.dispatchId,
           candidate.taskId,
           candidate.commit,
@@ -223,7 +255,10 @@ export class PegolottiConnectorActivationStore {
           reason,
           reason ? null : manifest!.origin,
           reason ? null : JSON.stringify(manifest),
-          reason || !proof ? null : JSON.stringify(proof)
+          reason || !proof ? null : JSON.stringify(proof),
+          failure ? JSON.stringify(failure) : null,
+          reason ? null : new Date().toISOString(),
+          catalogueRevision
         )
         if (!reason && candidate.replacesDispatchId) {
           recordConnectorDocumentRecoveries(
@@ -235,7 +270,7 @@ export class PegolottiConnectorActivationStore {
         }
         db.exec('COMMIT')
         return reason
-          ? { status: 'rejected', reason }
+          ? { status: 'rejected', reason, ...(failure && { diagnostic: failure }) }
           : activatedReceipt(manifest!, candidate.commit, proof)
       } finally {
         if (db.isTransaction) {
@@ -255,7 +290,7 @@ export function readActivatedPegolottiConnectors(
     [],
     (db) =>
       activeConnectorDeliveries(db).map(
-        ({ dispatchId: _dispatch, commit: _commit, ...entry }) => entry
+        ({ dispatchId: _dispatch, commit: _commit, activatedAt: _at, ...entry }) => entry
       )
   )
 }

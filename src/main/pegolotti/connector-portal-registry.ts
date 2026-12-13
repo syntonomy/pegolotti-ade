@@ -1,4 +1,6 @@
 import type { SupplierPortalLoginHandle } from './supplier-portal-login-observation'
+import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
+import type { CapturedSupplierSignIn } from './supplier-login-credential-capture'
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import type { observeConnectorPortalPage } from './connector-portal-observation'
 import { createConnectorObservationSession } from './connector-portal-observation'
@@ -17,6 +19,10 @@ export type ConnectorPortalRequest = {
   isCurrent: () => boolean
   onConnected: () => void | Promise<void>
   onDestinationSelected?: (candidate: SupplierCommercialCandidate) => void
+  // Saved sign-in of the connector for this origin, tried hidden before the portal window opens.
+  storedCredential?: SupplierPortalSessionOptions['storedCredential']
+  // Receives the owner's sign-in once the portal proved the session; must not throw values.
+  rememberSignIn?: (signIn: CapturedSupplierSignIn) => Promise<unknown>
 }
 
 export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationSession> & {
@@ -66,6 +72,13 @@ export function release(entry: ConnectorPortalEntry): void {
   entry.session.close()
 }
 
+export function closeConnectorPortal(profileId: string, taskId: string): void {
+  const entry = portals.get(portalKey(profileId, taskId))
+  if (entry) {
+    release(entry)
+  }
+}
+
 export function prepareConnectorPortal(
   input: ConnectorPortalRequest
 ): ConnectorPortalEntry | undefined {
@@ -89,7 +102,7 @@ export function prepareConnectorPortal(
   entry = {
     input,
     ...createConnectorObservationSession(input),
-    state: 'opening',
+    state: 'ready',
     sawChallenge: false
   }
   portals.set(key, entry)

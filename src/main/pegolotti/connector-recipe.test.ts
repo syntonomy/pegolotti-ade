@@ -153,7 +153,6 @@ it('proves the native PrestaShop purchase import and cart against the exact cata
       }
     },
     recipe: {
-      account: {},
       catalogueFirst: cataloguePage(5, 2100, '<a rel="next" href="?page=2">Suivante</a>'),
       catalogueNext: cataloguePage(10, 3900)
     },

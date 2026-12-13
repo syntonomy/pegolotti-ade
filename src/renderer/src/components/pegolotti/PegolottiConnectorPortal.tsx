@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import type { PegolottiConnectorPortalStatus } from '../../../../shared/pegolotti-connector-checklist'
 import { useTranslate } from '@/i18n/use-translate'
 
-const portalStatusText: Record<PegolottiConnectorPortalStatus, string> = {
+const portalStatusText: Record<Exclude<PegolottiConnectorPortalStatus, 'ready'>, string> = {
   opening: 'Ouverture du portail fournisseur…',
   'awaiting-login':
     'Connecte-toi dans la fenêtre du portail. L’agent reprendra après vérification de la session.',
@@ -71,7 +71,11 @@ export function PegolottiConnectorPortal({ taskId }: { taskId: string }): React.
     )
   }
 
-  const text = opening ? portalStatusText.opening : status && portalStatusText[status]
+  const text = opening
+    ? portalStatusText.opening
+    : status === 'ready'
+      ? t('pegolotti.connectorRequests.portalReady', 'Ready to connect to the supplier portal.')
+      : status && portalStatusText[status]
   const canOpen = status !== 'connected' && status !== 'opening'
   const action =
     status === 'resume-failed'

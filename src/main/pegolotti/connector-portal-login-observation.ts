@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import { z } from 'zod'
 import {
   connectorLoginObservation,
   observeConnectorPortalPage
@@ -15,26 +16,32 @@ import {
   isConnectorSignInPath
 } from './connector-portal-route-policy'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
-import { SUPPLIER_PORTAL_DOM_WORLD_ID } from './supplier-portal-dom-world'
+import { readSupplierPortalIsolatedScript } from './supplier-portal-isolated-script'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import type {
   SupplierPortalLoginHandle,
   SupplierPortalLoginObservation
 } from './supplier-portal-login-observation'
 import { sameSupplierOrigin } from './supplier-portal-origin'
+import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
 
 type CheckConnection = (
   entry: ConnectorPortalEntry,
   path: string | null,
-  signOut: boolean
+  signOut: boolean,
+  isDocumentCurrent?: () => boolean
 ) => Promise<unknown>
+const loginFlags = z.strictObject({ challenge: z.boolean(), signOut: z.boolean() })
 
 export function createConnectorPortalLoginObserver(
   entry: ConnectorPortalEntry,
   checkConnection: CheckConnection
 ) {
-  async function observed(observation: SupplierPortalLoginObservation): Promise<void> {
-    if (!current(entry) || hasVerifiedSession(entry)) {
+  async function observed(
+    observation: SupplierPortalLoginObservation,
+    isDocumentCurrent: () => boolean = () => true
+  ): Promise<void> {
+    if (!current(entry) || !isDocumentCurrent() || hasVerifiedSession(entry)) {
       return
     }
     const url = URL.parse(observation.url)
@@ -65,7 +72,12 @@ export function createConnectorPortalLoginObserver(
       }
     }
     if (observation.signOut || entry.sawChallenge) {
-      await checkConnection(entry, connectorObservedPath(url.href, url.href), observation.signOut)
+      await checkConnection(
+        entry,
+        connectorObservedPath(url.href, url.href),
+        observation.signOut,
+        isDocumentCurrent
+      )
     }
   }
 
@@ -86,18 +98,15 @@ export function createConnectorPortalLoginObserver(
   function native(window: BrowserWindow): void {
     entry.login = window
     const contents = window.webContents
+    const captureDocument = createSupplierPortalDocumentReadiness(window)
     let sampling = false
     async function observe(): Promise<void> {
       if (!current(entry)) {
         release(entry)
         return
       }
-      if (
-        sampling ||
-        contents.isDestroyed() ||
-        contents.isLoadingMainFrame() ||
-        hasVerifiedSession(entry)
-      ) {
+      const isDocumentCurrent = captureDocument()
+      if (sampling || !isDocumentCurrent || hasVerifiedSession(entry)) {
         return
       }
       const url = URL.parse(contents.getURL())
@@ -106,14 +115,13 @@ export function createConnectorPortalLoginObserver(
       }
       sampling = true
       try {
-        const result: { challenge: boolean; signOut: boolean } =
-          await contents.executeJavaScriptInIsolatedWorld(SUPPLIER_PORTAL_DOM_WORLD_ID, [
-            { code: connectorLoginObservation }
-          ])
-        if (!current(entry) || contents.isDestroyed() || contents.getURL() !== url.href) {
+        const result = loginFlags.parse(
+          await readSupplierPortalIsolatedScript(contents, connectorLoginObservation)
+        )
+        if (!current(entry) || !isDocumentCurrent()) {
           return
         }
-        await observed({ url: url.href, ...result })
+        await observed({ url: url.href, ...result }, isDocumentCurrent)
       } catch {
         // Navigation can replace the DOM while a login is being submitted.
       } finally {

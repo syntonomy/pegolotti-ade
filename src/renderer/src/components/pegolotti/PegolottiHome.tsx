@@ -20,29 +20,26 @@ import type { PegolottiSupplierRecordsView } from '../../../../shared/pegolotti-
 import type { PegolottiInvoiceFilters } from '../../../../shared/pegolotti-invoice-record-filters'
 import type { PegolottiAssistantViewFilters } from '../../../../shared/pegolotti-assistant-view'
 import type { PegolottiConnectorRequestCard } from '../../../../shared/pegolotti-connector-request-card'
+import type { PegolottiConnectorRequestOverview } from '../../../../shared/pegolotti-connector-requests'
+import { pegolottiConnectorWorkflowPending } from './pegolotti-connector-request-state'
 import { PegolottiRecordView } from './PegolottiRecordView'
 import { PegolottiInvoiceImportMenu } from './PegolottiInvoiceImportMenu'
+import { PegolottiInvoiceInbox } from './PegolottiInvoiceInbox'
 import { PegolottiInvoicePreview } from './PegolottiInvoicePreview'
 import { PegolottiManualInvoiceImport } from './PegolottiManualInvoiceImport'
 import { PegolottiMetroInvoiceProgress } from './PegolottiMetroInvoiceProgress'
 import { PegolottiOrdersView } from './PegolottiOrdersView'
 import { PegolottiSupplierCard, type SupplierAction } from './PegolottiSupplierCard'
-import { PegolottiSuppliers, type PegolottiSupplierFilter } from './PegolottiSuppliers'
+import type { PegolottiSupplierFilter } from './PegolottiSuppliers'
 import { PegolottiPage, PegolottiPageContent } from './PegolottiPageHeader'
 import { PegolottiSupplierRecordsHeader } from './PegolottiSupplierRecordsHeader'
 import { PegolottiConnectorRequest } from './PegolottiConnectorRequest'
+import { PegolottiConnectorRequests } from './PegolottiConnectorRequests'
 import { PegolottiConnectorLifecycle } from './PegolottiConnectorLifecycle'
 import { usePegolottiInvoiceOpening } from './use-pegolotti-invoice-opening'
 import { formatPegolottiInvoiceTitle } from './pegolotti-format'
 import { useTranslate } from '@/i18n/use-translate'
-
-const actionErrorMessages: Record<SupplierAction, string> = {
-  sync: 'La synchronisation a échoué. Réessayez.',
-  agent: 'L’agent n’a pas pu être ouvert.',
-  connect: 'Le portail fournisseur n’a pas pu être ouvert. Réessayez.',
-  checkConnection: 'La connexion au portail n’a pas pu être vérifiée. Réessayez.',
-  importInvoices: 'Les PDF n’ont pas pu être importés. Réessayez.'
-}
+import { supplierActionErrorMessages as actionErrorMessages } from './pegolotti-supplier-work-labels'
 
 export function PegolottiHome({
   api,
@@ -82,6 +79,11 @@ export function PegolottiHome({
   onOpenSupplierAgent: (id: PegolottiSupplierId, name: string) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  const [connectorRevision, setConnectorRevision] = useState(0)
+  const [createdRequest, setCreatedRequest] = useState<{
+    card: PegolottiConnectorRequestCard
+    revision: number
+  } | null>(null)
   const { recordsState, records, metroBackfill, loadError, refresh } = usePegolottiSupplierRecords(
     api,
     view
@@ -189,12 +191,22 @@ export function PegolottiHome({
     )
   }
 
-  function renderSupplierDetails(supplier: PegolottiSupplier): React.JSX.Element {
+  function renderSupplierDetails(
+    supplier: PegolottiSupplier,
+    request?: PegolottiConnectorRequestOverview,
+    onOpenConnectorConversation?: () => void
+  ): React.JSX.Element {
     const { id } = supplier
     return (
       <PegolottiSupplierCard
         key={id}
         supplier={supplier}
+        reviewPending={Boolean(
+          request &&
+          (['pending', 'ready', 'dispatched'].includes(request.state) ||
+            request.activationPending ||
+            (request.state === 'completed' && pegolottiConnectorWorkflowPending(request)))
+        )}
         openConditions={initialConditions === id}
         openImports={initialImports === id}
         focusConnection={initialConnection === id}
@@ -221,6 +233,7 @@ export function PegolottiHome({
         }
         onSync={() => void runSupplierAction(id, 'sync', () => api.sync(id))}
         onOpenChat={onOpenChat}
+        onOpenConnectorConversation={onOpenConnectorConversation}
         onOpenAgent={
           expertMode
             ? () => runSupplierAction(id, 'agent', () => onOpenSupplierAgent(id, supplier.name))
@@ -235,12 +248,22 @@ export function PegolottiHome({
       <PegolottiSupplierRecordsHeader api={api} view={view} onOpenChat={onOpenChat}>
         {view === 'suppliers' && api.requestConnector && (
           <PegolottiConnectorRequest
-            key={initialConnectorRequest?.task.taskId}
-            initial={initialConnectorRequest}
             request={api.requestConnector}
+            onSaved={() => setConnectorRevision((value) => value + 1)}
+            onCreated={(card) => {
+              setCreatedRequest((previous) => ({ card, revision: (previous?.revision ?? 0) + 1 }))
+              void api.openConnectorPortal(card.task.taskId).catch(() => {
+                toast.error(
+                  t('pegolotti.connectors.e867d6706a18', 'The portal could not be opened.')
+                )
+              })
+            }}
             inspect={api.inspectConnectorCandidate}
             onOpenChat={onOpenChat}
           />
+        )}
+        {view === 'invoices' && (
+          <PegolottiInvoiceInbox api={api} revision={recordsState?.revision} />
         )}
         {view === 'invoices' && (
           <PegolottiInvoiceImportMenu
@@ -283,11 +306,22 @@ export function PegolottiHome({
         )}
 
         {records?.view === 'suppliers' && (
-          <PegolottiSuppliers
+          <PegolottiConnectorRequests
+            key={
+              createdRequest
+                ? `${createdRequest.card.task.taskId}:${createdRequest.revision}`
+                : initialConnectorRequest?.task.taskId
+            }
+            api={api}
+            revision={connectorRevision}
+            onOpenChat={onOpenChat}
             suppliers={suppliers}
-            initialSupplier={initialSupplier}
-            initialQuery={initialSupplierQuery}
-            initialFilter={initialSupplierFilter}
+            initialSupplier={createdRequest ? undefined : initialSupplier}
+            initialRequest={
+              createdRequest?.card.task.taskId ?? initialConnectorRequest?.task.taskId
+            }
+            initialQuery={createdRequest ? '' : initialSupplierQuery}
+            initialFilter={createdRequest ? 'all' : initialSupplierFilter}
             renderDetails={renderSupplierDetails}
           />
         )}

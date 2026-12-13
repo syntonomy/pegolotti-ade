@@ -12,11 +12,13 @@ import {
 import type Database from '../sqlite/sync-database'
 import { foldCatalogueText } from './supplier-catalogue'
 import { invoiceDate } from './supplier-invoice-text'
+import { calendarDay } from './local-calendar-day'
 import { readOrderCatalogueMatches } from './supplier-order-catalogue'
 import { supplierOrderLineSchema } from './supplier-orders'
 import { isSupplierMerchandiseLine } from './supplier-purchase-line'
 import { documentUnitPrice, packagingEvidence } from './supplier-document-price-evidence'
 export { documentUnitPrice, packagingEvidence } from './supplier-document-price-evidence'
+export { calendarDay } from './local-calendar-day'
 
 type DocumentPrice = Omit<
   PegolottiDocumentPriceMovement,
@@ -33,12 +35,6 @@ function chronologicalPrices(byDay: Map<string, DocumentPrice | null>): (Documen
   return [...byDay]
     .sort(([first], [second]) => first.localeCompare(second))
     .map(([, price]) => price)
-}
-
-export function calendarDay(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
 }
 
 export function readSupplierDocumentPriceGroups(

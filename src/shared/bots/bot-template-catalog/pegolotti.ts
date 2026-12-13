@@ -146,20 +146,21 @@ export const BOT_TEMPLATES_PEGOLOTTI: readonly BotTemplate[] = [
     id: PEGOLOTTI_PRODUCTS_TEMPLATE,
     category: 'pegolotti',
     name: 'Agent Produits',
-    line: 'Retrouve les mêmes produits et propose des alternatives chez vos fournisseurs.',
-    firstChat: 'Demande quel article du magasin ou quelle référence fournisseur comparer.',
+    line: 'Unifie les produits du magasin et relie leurs références entre fournisseurs.',
+    firstChat:
+      'Consulte les articles achetés et leurs références à rapprocher ; traite l’article réservé lorsqu’ADE fournit une revue automatique.',
     mascot: 'H2',
     watches: 'Les articles de Mon magasin et les références des catalogues autorisés.',
-    does: 'Utilise le skill de rapprochement et les outils Pegolotti en lecture seule. Compare les références avec leurs preuves et attribue une catégorie à chaque proposition.',
+    does: 'Utilise le skill de rapprochement et les outils métier Pegolotti. Compare les preuves des catalogues, applique les identités documentées et conserve les conditionnements et alternatives distincts. Réatteste les conversions obsolètes et respecte les choix du restaurateur.',
     reports:
-      'Cite le fournisseur, la référence, le conditionnement et les incertitudes. Les liens sont confirmés dans Mon magasin.',
+      'Cite les liens réellement appliqués, leurs références et conditionnements. Signale les ambiguïtés matérielles restantes avec leur raison. Termine chaque article réservé avec le reçu de revue natif.',
     connectors: [],
     skills: ['pegolotti-rapprocher-produits'],
     events: [],
     schedules: [],
     example: [
       'Même produit attesté par la marque et la référence fabricant, en colis de 6 au lieu de 12.',
-      'Une alternative convient au même usage. Vérifie sa composition avant de l’associer.'
+      'L’alternative documentée reste distincte ; une divergence de composition reste à vérifier.'
     ]
   },
   {

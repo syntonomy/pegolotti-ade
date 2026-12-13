@@ -43,7 +43,12 @@ export async function verifyConnectorCataloguePromotions(
   assert.equal(first.status, 'done')
   assert.equal(first.coverage, declared.coverage)
   assert.equal(first.count, 2)
-  const opened = { firstSeenAt: first.checkedAt, lastSeenAt: first.checkedAt, endedAt: null }
+  const initialCheck = initial.state.promotionCheck
+  const opened = {
+    firstSeenAt: initialCheck?.status === 'done' ? initialCheck.checkedAt : first.checkedAt,
+    lastSeenAt: first.checkedAt,
+    endedAt: null
+  }
   assert.deepEqual(await periods(firstProduct), [opened])
   assert.deepEqual(await periods(secondProduct), [opened])
 

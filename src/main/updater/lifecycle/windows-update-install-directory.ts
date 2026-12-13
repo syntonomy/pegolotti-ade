@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { win32 } from 'node:path'
-import desktopProduct from '../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../shared/distribution/desktop-product'
 
 const UNINSTALLER_NAME = `Uninstall ${desktopProduct.name}.exe`
 const INSTALL_DIRECTORIES = new Set(['locales', 'resources'])

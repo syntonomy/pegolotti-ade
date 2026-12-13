@@ -2,6 +2,7 @@
 
 import '@testing-library/jest-dom/vitest'
 import type { ReactNode } from 'react'
+import type * as I18nModule from '@/i18n/i18n'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,7 +34,7 @@ const mocks = vi.hoisted<ArtifactPublishButtonMocks>(() => ({
   openPopover: null,
   closePopover: null,
   state: {
-    orcaProfileAuthStatus: { configured: true, state: 'connected' },
+    orcaProfileAuthStatus: { configured: true, state: 'connected', cloudSharing: 'publish' },
     settings: { artifactSharingEnabled: true }
   }
 }))
@@ -81,7 +82,8 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>
 }))
 
-vi.mock('@/i18n/i18n', () => ({
+vi.mock('@/i18n/i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof I18nModule>()),
   translate: (_key: string, fallback: string) => fallback
 }))
 
@@ -109,7 +111,11 @@ describe('ArtifactPublishButton', () => {
     mocks.copyLink.mockResolvedValue(true)
     mocks.openPopover = null
     mocks.closePopover = null
-    mocks.state.orcaProfileAuthStatus = { configured: true, state: 'connected' }
+    mocks.state.orcaProfileAuthStatus = {
+      configured: true,
+      state: 'connected',
+      cloudSharing: 'publish'
+    }
     mocks.state.settings = { artifactSharingEnabled: true }
   })
 

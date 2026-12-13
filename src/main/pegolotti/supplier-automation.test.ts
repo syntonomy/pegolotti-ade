@@ -59,7 +59,8 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
-it('stores provider stock through the scheduled collection for a linked connector', async () => {
+it('stores provider stock through manual collection and keeps the daily refresh cadence', async () => {
+  let stock = 17
   const supplier: SupplierAdapter = {
     id: 'connector-0123456789abcdef',
     name: 'Fournisseur de recette',
@@ -73,7 +74,11 @@ it('stores provider stock through the scheduled collection for a linked connecto
         {
           id: 'reference-5kg',
           name: 'Riz 5 kg',
-          stockEvidence: { reportedQuantity: 17, orderAllowed: true, outOfStockOrderAllowed: null }
+          stockEvidence: {
+            reportedQuantity: stock,
+            orderAllowed: true,
+            outOfStockOrderAllowed: null
+          }
         }
       ]
     })
@@ -84,18 +89,69 @@ it('stores provider stock through the scheduled collection for a linked connecto
   const service = supplierTestService(root, [supplier])
   try {
     await service.runSupplierCollection(supplier.id, 'manual-run', 'manual')
-    expect(
-      await service.commerce.stockHistory('connector-0123456789abcdef', 'reference-5kg')
-    ).toEqual([])
-    await service.runSupplierCollection(supplier.id, 'scheduled-run', 'scheduled')
     await vi.waitFor(async () =>
       expect(
         await service.commerce.stockHistory('connector-0123456789abcdef', 'reference-5kg')
       ).toMatchObject([{ reportedQuantity: 17, orderAllowed: true, outOfStockOrderAllowed: null }])
     )
+    await vi.waitFor(() => expect(service.commerce.isBusy(supplier.id)).toBe(false))
+    stock = 22
+    vi.setSystemTime(recordedAt + 60_000)
+    await service.runSupplierCollection(supplier.id, 'scheduled-run', 'scheduled')
+    await vi.waitFor(() => expect(service.commerce.isBusy(supplier.id)).toBe(false))
+    expect(await service.commerce.stockHistory(supplier.id, 'reference-5kg')).toMatchObject([
+      { reportedQuantity: 17 }
+    ])
   } finally {
     service.stop()
   }
+})
+
+it('refreshes catalogue prices through manual and scheduled following without published stock', async () => {
+  let amountCents = 2550
+  const supplier: SupplierAdapter = {
+    id: 'connector-0123456789abcdef',
+    name: 'Fournisseur de recette',
+    description: '',
+    catalogueStockPublished: false,
+    verifyAccount: async () => 'linked-account',
+    collect: async () => ({ prices: [], invoices: [] }),
+    catalogue: async () => ({
+      nextCursor: null,
+      products: [{ id: 'rice-5', name: 'Riz 5 kg', amountCents, taxBasis: 'HT' }]
+    })
+  }
+  const root = join(testState.dir, 'suppliers')
+  const storage = new SupplierStorage(root, [supplier])
+  storage.bindAccount(supplier.id, 'linked-account')
+  const scan = storage.catalogueProducts.begin(supplier.id)
+  storage.catalogueProducts.commitPage(
+    supplier.id,
+    scan.scanId,
+    {
+      products: [{ id: 'rice-5', name: 'Riz 5 kg', amountCents: 2100, taxBasis: 'HT' }],
+      nextCursor: null
+    },
+    'linked-account',
+    { checksStock: false }
+  )
+  const service = supplierTestService(root, [supplier])
+  await service.runSupplierCollection(supplier.id, 'manual-catalogue', 'manual')
+  await vi.waitFor(async () =>
+    expect(await service.commerce.product(supplier.id, 'rice-5')).toMatchObject({
+      amountCents: 2550,
+      taxBasis: 'HT'
+    })
+  )
+  await vi.waitFor(() => expect(service.commerce.isBusy(supplier.id)).toBe(false))
+  amountCents = 2950
+  await service.runSupplierCollection(supplier.id, 'scheduled-catalogue', 'scheduled')
+  await vi.waitFor(async () =>
+    expect(await service.commerce.product(supplier.id, 'rice-5')).toMatchObject({
+      amountCents: 2950,
+      taxBasis: 'HT'
+    })
+  )
 })
 
 it('automatically checks a new connector’s live preview when its account is linked', async () => {
@@ -581,6 +637,49 @@ it('runs daily promotions separately and preserves the last result when the sess
   await provisionSupplierPromotionAutomation(store, restarted, 'bullays')
   expect(readSupplierAutomation(store, 'bullays', 'promotions')).toBeUndefined()
   restarted.stop()
+})
+
+it('signs in again with stored credentials and records the scheduled promotions', async () => {
+  const store = createStore({ pegolottiDesktop: true })
+  const root = join(testState.dir, 'suppliers')
+  let signedIn = true
+  const supplier: SupplierAdapter = {
+    ...adapter,
+    verifyAccount: async () => {
+      if (!signedIn) {
+        throw new SupplierLoginRequired('Session expired')
+      }
+      return 'bullays-fixture'
+    },
+    signInAutomatically: async () => {
+      signedIn = true
+      return 'submitted'
+    },
+    promotions: async () => ({
+      coverage: 'listed',
+      products: [
+        {
+          id: 'listing:42',
+          name: 'Poivron jaune',
+          amountCents: 800,
+          promotion: 'active',
+          promotionEvidence: { kind: 'struck-price', previousAmountCents: 1100 }
+        }
+      ]
+    })
+  }
+  new SupplierStorage(root, [supplier]).bindAccount('bullays', 'bullays-fixture')
+  const service = supplierTestService(root, [supplier])
+  await provisionSupplierPromotionAutomation(store, service, 'bullays')
+  const promotion = readSupplierAutomation(store, 'bullays', 'promotions')!
+  signedIn = false
+
+  const run = store.createAutomationRun(promotion, recordedAt, 'scheduled')
+  expect((await dispatchSupplierPromotionCheck(service, 'bullays', run)).status).toBe('completed')
+  expect(await service.commerce.promotions?.observations.receipt('bullays', run.id)).toMatchObject({
+    status: 'done',
+    count: 1
+  })
 })
 
 it('provisions one native promotions schedule per connected capable adapter and preserves user choices', async () => {

@@ -3,6 +3,7 @@ import type { PegolottiBusinessRoute } from '../../../shared/pegolotti-business-
 
 export function pegolottiBusinessPageTitles(t: Translate): Record<PegolottiBusinessRoute, string> {
   return {
+    overview: t('pegolotti.businessPages.overview', 'Overview'),
     suppliers: t('pegolotti.businessPages.suppliers', 'Suppliers'),
     catalogue: t('pegolotti.businessPages.catalogue', 'Catalogue'),
     graph: t('pegolotti.businessPages.graph', 'Graph'),

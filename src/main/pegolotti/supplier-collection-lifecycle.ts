@@ -22,14 +22,14 @@ type CollectionServices = Pick<
   | 'storage'
   | 'connections'
   | 'queueInvoiceAnalysis'
-  | 'refreshStock'
+  | 'refreshCatalogue'
   | 'onSupplierChange'
   | 'report'
 > & {
   supplier: (id: PegolottiSupplierId) => SupplierAdapter
   snapshot: () => Promise<PegolottiSnapshot>
   monitor: SupplierMonitor
-  promotionsRunning: (id: PegolottiLiveSupplierId) => boolean | undefined
+  commerceBusy: (id: PegolottiLiveSupplierId) => boolean | undefined
   canResumeDocuments: (id: PegolottiLiveSupplierId) => boolean
 }
 
@@ -37,6 +37,7 @@ type CollectionOptions = Pick<
   Parameters<typeof collectSupplierRun>[0],
   | 'verifiedAccount'
   | 'firstOnly'
+  | 'startup'
   | 'runId'
   | 'documentOperation'
   | 'documentRecovery'
@@ -205,7 +206,7 @@ export class SupplierCollectionLifecycle {
     trigger: PegolottiSupplierRun['trigger'],
     options?: CollectionOptions
   ): Promise<PegolottiSupplierRun | null> {
-    const { storage, connections, promotionsRunning } = this.services
+    const { storage, connections, commerceBusy } = this.services
     const previous = await storage.run(supplierId, runId)
     if (
       previous &&
@@ -218,7 +219,7 @@ export class SupplierCollectionLifecycle {
     ) {
       return previous
     }
-    if (isPegolottiLiveSupplierId(supplierId) && promotionsRunning(supplierId)) {
+    if (isPegolottiLiveSupplierId(supplierId) && commerceBusy(supplierId)) {
       return null
     }
     const active = this.running.get(supplierId)?.job
@@ -254,12 +255,15 @@ export class SupplierCollectionLifecycle {
     if (existing) {
       return existing
     }
+    if (isPegolottiLiveSupplierId(supplierId) && this.services.commerceBusy(supplierId)) {
+      throw new Error('Une opération de ce fournisseur est déjà en cours.')
+    }
     const {
       supplier,
       storage,
       connections,
       queueInvoiceAnalysis,
-      refreshStock,
+      refreshCatalogue,
       onSupplierChange,
       report,
       monitor,
@@ -281,7 +285,7 @@ export class SupplierCollectionLifecycle {
           runId: id,
           nextRun: () => deadline ?? nextSupplierRun(),
           queueInvoiceAnalysis,
-          refreshStock,
+          refreshCatalogue,
           onSupplierChange,
           report
         })

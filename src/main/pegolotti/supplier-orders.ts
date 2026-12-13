@@ -9,13 +9,19 @@ import type {
 import type Database from '../sqlite/sync-database'
 import { configuredOrderSources, orderFilters, type OrderPage } from './supplier-order-queries'
 import { readHalalOrderInvoiceProof } from './halal-order-invoice-proof'
-import type { SupplierIdentity, SupplierOrder } from './supplier-adapter'
+import {
+  SupplierLoginRequired,
+  type SupplierIdentity,
+  type SupplierOrder
+} from './supplier-adapter'
+import { readBoundSupplierAccount } from './supplier-account-binding'
 import {
   initializeSupplierOrderCatalogueIndex,
   readOrderCatalogueMatches
 } from './supplier-order-catalogue'
 
-import { supplierOrderLineSchema } from './supplier-order-lines'
+import { supplierOrderLineSchema, supplierOrderPriceEvidenceRevision } from './supplier-order-lines'
+import { initializeSupplierOrderCoverage } from './supplier-order-coverage'
 export { supplierOrderLineSchema } from './supplier-order-lines'
 
 const linesSchema = z.array(supplierOrderLineSchema)
@@ -60,6 +66,7 @@ export function initializeSupplierOrderSchema(db: Database): void {
       sourceInvoiceId TEXT,
       sourceInvoiceIssuedOn TEXT,
       reconstructionStatus TEXT,
+      priceEvidenceRevision INTEGER,
       PRIMARY KEY (supplierId, id)
     );
     CREATE INDEX IF NOT EXISTS supplierOrdersByDate
@@ -76,7 +83,11 @@ export function initializeSupplierOrderSchema(db: Database): void {
       ALTER TABLE supplierOrders ADD COLUMN reconstructionStatus TEXT;
     `)
   }
+  if (!columns.some(({ name }) => name === 'priceEvidenceRevision')) {
+    db.exec('ALTER TABLE supplierOrders ADD COLUMN priceEvidenceRevision INTEGER')
+  }
   db.exec('COMMIT')
+  initializeSupplierOrderCoverage(db)
   initializeSupplierOrderCatalogueIndex(db)
 }
 
@@ -88,8 +99,8 @@ export function writeSupplierOrders(
   const save = db.prepare(`
     INSERT INTO supplierOrders
       (supplierId, id, reference, orderedOn, status, totalCents, detailsStatus, linesJson, sourceUrl,
-        source, sourceInvoiceId, sourceInvoiceIssuedOn, reconstructionStatus)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        source, sourceInvoiceId, sourceInvoiceIssuedOn, reconstructionStatus, priceEvidenceRevision)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(supplierId, id) DO UPDATE SET
       reference = excluded.reference,
       orderedOn = COALESCE(excluded.orderedOn, supplierOrders.orderedOn),
@@ -99,12 +110,27 @@ export function writeSupplierOrders(
         ELSE supplierOrders.detailsStatus END,
       linesJson = CASE WHEN excluded.detailsStatus = 'available' THEN excluded.linesJson
         ELSE supplierOrders.linesJson END,
+      priceEvidenceRevision = CASE WHEN excluded.detailsStatus = 'available'
+        THEN excluded.priceEvidenceRevision ELSE supplierOrders.priceEvidenceRevision END,
       sourceUrl = COALESCE(excluded.sourceUrl, supplierOrders.sourceUrl),
       sourceInvoiceIssuedOn = COALESCE(excluded.sourceInvoiceIssuedOn, supplierOrders.sourceInvoiceIssuedOn),
       reconstructionStatus = excluded.reconstructionStatus
     WHERE supplierOrders.source = excluded.source
   `)
+  const forgetEmptyDraft = db.prepare(`DELETE FROM supplierOrders
+    WHERE supplierId = ? AND id = ? AND source = 'portal' AND status = 'En attente'`)
   for (const order of orders) {
+    // A pending portal cart whose lines all have no quantity (e.g. a restored cart probe) is no order.
+    if (
+      order.status === 'En attente' &&
+      (order.source ?? 'portal') === 'portal' &&
+      order.detailsStatus === 'available' &&
+      order.lines.length > 0 &&
+      order.lines.every(({ quantity }) => quantity === 0)
+    ) {
+      forgetEmptyDraft.run(supplierId, order.id)
+      continue
+    }
     save.run(
       supplierId,
       order.id,
@@ -118,8 +144,32 @@ export function writeSupplierOrders(
       order.source ?? 'portal',
       order.sourceInvoiceId ?? null,
       order.sourceInvoiceIssuedOn ?? null,
-      order.reconstructionStatus ?? null
+      order.reconstructionStatus ?? null,
+      order.detailsStatus === 'available' ? supplierOrderPriceEvidenceRevision : null
     )
+  }
+}
+
+export function forgetCancelledPortalOrder(
+  db: Database,
+  supplierId: PegolottiSupplierId,
+  accountKey: string,
+  orderId: string
+): boolean {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    if (!accountKey.trim() || readBoundSupplierAccount(db, supplierId) !== accountKey) {
+      throw new SupplierLoginRequired('Le compte lié au fournisseur a changé.')
+    }
+    const removed = db
+      .prepare(`DELETE FROM supplierOrders
+        WHERE supplierId = ? AND id = ? AND source = 'portal' AND status = 'En attente'`)
+      .run(supplierId, orderId)
+    db.exec('COMMIT')
+    return Number(removed.changes) > 0
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
   }
 }
 

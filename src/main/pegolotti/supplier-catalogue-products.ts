@@ -18,9 +18,14 @@ import { readCatalogueIdentityRelations } from './supplier-catalogue-identity'
 import {
   readSupplierCatalogueFacets,
   readSupplierCataloguePage,
-  readSupplierCatalogueProduct
+  readSupplierCatalogueProduct,
+  readSupplierCatalogueScanPage
 } from './supplier-catalogue-query'
 import type { SupplierFailureDiagnostic } from './supplier-failure-log'
+import {
+  assertSupplierCatalogueResume,
+  type SupplierCatalogueStart
+} from './supplier-catalogue-resume'
 import { isSupplierDispatchObservationForProduct } from './supplier-catalogue-live-offer'
 import {
   canRefreshSupplierStock,
@@ -28,6 +33,11 @@ import {
   supplierStockWriter
 } from './supplier-stock-history'
 import { supplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
+import {
+  recordSupplierDispatchPrice,
+  recordSupplierQuantityObservation,
+  type SupplierQuantityObservation
+} from './supplier-catalogue-portal-observations'
 
 export { initializeSupplierCatalogueProducts } from './supplier-catalogue-state'
 
@@ -47,6 +57,18 @@ export class SupplierCatalogueProducts {
 
   sourceStatus(supplierId: PegolottiLiveSupplierId, accountKey: string) {
     return supplierCatalogueSourceStatus(this.withDatabase, supplierId, accountKey)
+  }
+
+  invalidate(supplierId: PegolottiLiveSupplierId): void {
+    this.facets.delete(supplierId)
+    this.withDatabase((db) =>
+      db
+        .prepare(`UPDATE supplierCatalogueImports SET status='idle', cursor=NULL,
+        incomplete=0, error=NULL, partialReason=NULL, failureReason=NULL, retryAt=NULL,
+        stockChecked=0, progressUnit=NULL, missingCount=NULL, batches=0, inspectedCount=0,
+        expectedCount=NULL, updatedAt=? WHERE supplierId=?`)
+        .run(timestamp(), supplierId)
+    )
   }
 
   checkSource(supplierId: PegolottiLiveSupplierId, accountKey: string, value: string) {
@@ -72,7 +94,16 @@ export class SupplierCatalogueProducts {
         .get(supplierId)
       return {
         ...readCatalogueImportProgress(db, supplierId, sourceVersion),
-        count: Number(count?.total ?? 0)
+        count: Number(count?.total ?? 0),
+        qualityWarningCount: Number(
+          db
+            .prepare(`SELECT count(*) AS total
+          FROM supplierCatalogueProducts AS product
+          JOIN supplierCatalogueImports AS imported ON imported.supplierId=product.supplierId
+          WHERE product.supplierId=? AND product.scanId=imported.scanId
+          AND json_array_length(json_extract(product.document, '$.qualityIssues')) > 0`)
+            .get(supplierId)?.total ?? 0
+        )
       }
     })
   }
@@ -112,6 +143,17 @@ export class SupplierCatalogueProducts {
   ): PegolottiCatalogueProduct | null {
     return this.withDatabase((db) => readSupplierCatalogueProduct(db, supplierId, productId))
   }
+
+  readonly scanProducts = (
+    supplierId: PegolottiLiveSupplierId,
+    scanId: string,
+    sourceVersion: number,
+    accountKey: string,
+    offset: number
+  ) =>
+    this.withDatabase((db) =>
+      readSupplierCatalogueScanPage(db, supplierId, scanId, sourceVersion, accountKey, offset)
+    )
 
   relatedProducts(
     supplierId: PegolottiLiveSupplierId,
@@ -153,6 +195,16 @@ export class SupplierCatalogueProducts {
     }
   }
 
+  recordQuantityObservation(
+    supplierId: PegolottiLiveSupplierId,
+    productId: string,
+    observed: SupplierQuantityObservation
+  ): boolean {
+    return this.withDatabase((db) =>
+      recordSupplierQuantityObservation(db, supplierId, productId, observed)
+    )
+  }
+
   recordDispatchObservation(
     previous: PegolottiCatalogueProduct,
     observed: PegolottiCatalogueProduct,
@@ -172,27 +224,13 @@ export class SupplierCatalogueProducts {
     ) {
       return observed
     }
-    const fresh: PegolottiCatalogueProduct = {
-      ...previous,
-      amountCents: observed.amountCents,
-      taxBasis: observed.taxBasis,
-      availability: observed.availability,
-      stockEvidence: observed.stockEvidence,
-      observedAt: observed.observedAt
-    }
-    return this.withDatabase((db) =>
-      db
-        .prepare(`UPDATE supplierCatalogueProducts SET document=?
-        WHERE supplierId=? AND id=? AND json_extract(document, '$.observedAt')=? RETURNING id`)
-        .get(JSON.stringify(fresh), previous.supplierId, previous.id, previous.observedAt)
-        ? observed
-        : null
-    )
+    return this.withDatabase((db) => recordSupplierDispatchPrice(db, previous, observed))
   }
 
   begin(
     supplierId: PegolottiLiveSupplierId,
-    sourceVersion = 0
+    sourceVersion = 0,
+    { resume, runId }: SupplierCatalogueStart = {}
   ): { scanId: string; cursor: string | null } {
     return this.withDatabase((db) => {
       const old = db
@@ -200,29 +238,34 @@ export class SupplierCatalogueProducts {
           'SELECT status, scanId, cursor, sourceVersion, progressUnit FROM supplierCatalogueImports WHERE supplierId = ?'
         )
         .get(supplierId)
+      assertSupplierCatalogueResume(db, supplierId, sourceVersion, resume)
       if (
         old?.sourceVersion === sourceVersion &&
-        typeof old.cursor === 'string' &&
+        (typeof old.cursor === 'string' || resume) &&
         (supplierId !== 'metro' || old.progressUnit === 'variants') &&
         ['running', 'paused', 'failed'].includes(String(old.status))
       ) {
         db.prepare(`
           UPDATE supplierCatalogueImports SET status = 'running', error = NULL, updatedAt = ?,
-            failureReason = NULL, retryAt = NULL
+            failureReason = NULL, retryAt = NULL, runId = COALESCE(?, runId)
           WHERE supplierId = ?
-        `).run(timestamp(), supplierId)
-        return { scanId: String(old.scanId), cursor: old.cursor }
+        `).run(timestamp(), runId ?? null, supplierId)
+        return {
+          scanId: String(old.scanId),
+          cursor: typeof old.cursor === 'string' ? old.cursor : null
+        }
       }
       const scanId = randomUUID()
       db.prepare(`
-        INSERT INTO supplierCatalogueImports (supplierId, scanId, status, updatedAt, sourceVersion)
-        VALUES (?, ?, 'running', ?, ?)
+        INSERT INTO supplierCatalogueImports (supplierId, scanId, status, updatedAt, sourceVersion, runId)
+        VALUES (?, ?, 'running', ?, ?, ?)
         ON CONFLICT(supplierId) DO UPDATE SET scanId = excluded.scanId, updatedAt = excluded.updatedAt,
+          runId = excluded.runId,
           cursor = NULL, incomplete = 0, status = 'running', error = NULL, partialReason = NULL,
           stockChecked = CASE WHEN sourceVersion = excluded.sourceVersion THEN stockChecked ELSE 0 END,
           sourceVersion = excluded.sourceVersion, batches = 0, inspectedCount = 0, expectedCount = NULL,
           progressUnit = NULL, missingCount = NULL, failureReason = NULL, retryAt = NULL
-      `).run(supplierId, scanId, timestamp(), sourceVersion)
+      `).run(supplierId, scanId, timestamp(), sourceVersion, runId ?? null)
       db.prepare('DELETE FROM supplierCatalogueInspectedVariants WHERE supplierId = ?').run(
         supplierId
       )
@@ -235,13 +278,13 @@ export class SupplierCatalogueProducts {
     scanId: string,
     page: SupplierCataloguePage,
     accountKey?: string,
-    checksStock?: boolean
+    capabilities?: Parameters<typeof commitSupplierCataloguePage>[5]
   ): void {
     if (page.nextCursor !== null && Buffer.byteLength(page.nextCursor) > maxCursorBytes) {
       throw new Error('Pagination du catalogue trop volumineuse.')
     }
     this.withDatabase((db) =>
-      commitSupplierCataloguePage(db, supplierId, scanId, page, accountKey, checksStock)
+      commitSupplierCataloguePage(db, supplierId, scanId, page, accountKey, capabilities)
     )
     this.facets.delete(supplierId)
     if (page.nextCursor === null) {

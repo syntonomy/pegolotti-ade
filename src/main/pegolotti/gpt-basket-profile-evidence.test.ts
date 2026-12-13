@@ -107,3 +107,34 @@ it('keeps dispatch available after a module is deactivated with no configured co
   expect(commercial.moduleBlockers()).toEqual([])
   expect(commercial.apply(data, '2026-11-20')).toMatchObject({ settings: {}, blockers: [] })
 })
+
+it('never prices a real calculation with fictitious example conditions', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the evidence reader only touches the members stubbed here.
+  const service = {
+    ...profile({}, new Set()),
+    liveSupplierIds: () => ['metro'],
+    declaredCommercialConditions: {
+      dispatchFor: () => ({
+        condition: {
+          supplierId: 'metro',
+          text: 'Exemple fictif. Remise de 5 % sur les produits.',
+          program: { supplier: 'metro', rules: [] },
+          revision: 1,
+          updatedAt: '2026-11-20T08:00:00.000Z',
+          example: true
+        },
+        validUntil: Infinity
+      })
+    },
+    commerce: { portalOrderTerms: () => null },
+    basketDraft: {
+      readPreferences: async () => ({ offerPrices: 'same-day-catalogue', minimumScopes: {} })
+    }
+  } as unknown as PegolottiService
+  const { snapshot } = buildGptBasketConditionFixture()
+  const commercial = await readPegolottiProfileCommercialEvidence(service)
+  const applied = commercial.apply(snapshot.data, '2026-11-20')
+  expect(applied.data.scenario.suppliers[0]?.agreementText.split('\n')[0]).toBe(
+    'Aucune condition de commande relevée sur le portail du fournisseur.'
+  )
+})

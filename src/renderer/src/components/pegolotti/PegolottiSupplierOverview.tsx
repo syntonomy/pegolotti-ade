@@ -1,3 +1,4 @@
+import { pegolottiCatalogueFormat } from '../../../../shared/pegolotti-product-measurements'
 import { ArrowRight, BookOpen, ClipboardList, History, ReceiptText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-intent'
@@ -11,12 +12,15 @@ import {
 } from '../../../../shared/pegolotti'
 import type { PegolottiSupplierOrderPreview } from '../../../../shared/pegolotti-supplier-records'
 import type { PegolottiCatalogueProduct } from '../../../../shared/pegolotti-catalogue'
+import { PegolottiCatalogueFreshness } from './PegolottiCatalogueFreshness'
 import {
   formatPegolottiAmount,
   formatPegolottiDate,
   formatPegolottiInvoiceTitle
 } from './pegolotti-format'
 import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
+import { PegolottiCataloguePrices } from './PegolottiCataloguePrices'
+import { PegolottiOrderHistoryCoverage } from './PegolottiOrderHistoryCoverage'
 import { useTranslate } from '@/i18n/use-translate'
 
 const countFormat = new Intl.NumberFormat('fr-FR')
@@ -142,14 +146,18 @@ export function SupplierCataloguePreview({
                     {product.name}
                   </th>
                   <td className="px-3 py-2.5 text-muted-foreground">
-                    {product.packaging || product.unit || '—'}
+                    {[
+                      ...new Set([
+                        pegolottiCatalogueFormat(product),
+                        product.packaging,
+                        product.unit
+                      ])
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || '—'}
                   </td>
                   <td className="px-3 py-2.5 tabular-nums whitespace-nowrap">
-                    {product.amountCents == null
-                      ? '—'
-                      : [formatPegolottiAmount(product.amountCents), product.taxBasis]
-                          .filter(Boolean)
-                          .join(' ')}
+                    <PegolottiCataloguePrices product={product} />
                   </td>
                   <td className="px-3 py-2.5">
                     <PegolottiOfferAvailability availability={product.availability} />
@@ -187,13 +195,15 @@ export function PegolottiSupplierOverview({
   onOpenTab: (tab: SupplierDataTab) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const catalogueAvailable =
+    !supplier.connectorArchived && supplier.connector?.catalogue !== 'unavailable'
   const tabs = [
     {
       id: 'catalogue',
       name: 'Catalogue',
       icon: BookOpen,
       detail: 'Articles et prix relevés',
-      available: !supplier.connectorArchived && supplier.connector?.catalogue !== 'unavailable'
+      available: catalogueAvailable
     },
     {
       id: 'orders',
@@ -248,6 +258,10 @@ export function PegolottiSupplierOverview({
           <time dateTime={supplier.lastSyncedAt}>{formatPegolottiDate(supplier.lastSyncedAt)}</time>
         </p>
       )}
+      {catalogueAvailable && (
+        <PegolottiCatalogueFreshness observedAt={supplier.catalogueObservedAt} />
+      )}
+      <PegolottiOrderHistoryCoverage coverage={supplier.orderCoverage} />
     </div>
   )
 }

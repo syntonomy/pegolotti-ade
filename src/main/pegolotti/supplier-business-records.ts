@@ -45,5 +45,11 @@ export class SupplierBusinessRecords {
   readonly supplierInvoiceAnalysisProgress = (supplierId: PegolottiLiveSupplierId) =>
     this.storage.invoiceAnalysisProgress(supplierId)
 
+  readonly forgetCancelledPortalOrder = (
+    supplierId: PegolottiLiveSupplierId,
+    accountKey: string,
+    orderId: string
+  ): Promise<void> => this.storage.forgetCancelledPortalOrder(supplierId, accountKey, orderId)
+
   readonly storageRevision = (): number => this.storage.revision()
 }

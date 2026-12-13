@@ -1,5 +1,5 @@
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
-import product from '../../../../resources/pegolotti/product.json'
+import product from '../../../shared/distribution/desktop-product'
 
 export function resolvePushGatewayOrigin(env: NodeJS.ProcessEnv, packaged: boolean): string | null {
   const configured = env.PEGOLOTTI_PUSH_GATEWAY_URL ?? env.ORCA_PUSH_GATEWAY_URL

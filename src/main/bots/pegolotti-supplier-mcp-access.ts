@@ -4,6 +4,11 @@ import {
   readPegolottiSupplierChatResult,
   type PegolottiSupplierChatResult
 } from '../../shared/pegolotti-supplier-chat'
+import {
+  journalPegolottiToolOutcome,
+  pegolottiToolFailure,
+  PegolottiToolRefusal
+} from './pegolotti-tool-failure'
 
 type PegolottiToolOutput = {
   content: { type: 'text'; text: string }[]
@@ -31,34 +36,36 @@ export function pegolottiToolReader<Service>(
   ): Promise<PegolottiToolOutput> => {
     const name = supplier ? 'ce fournisseur' : 'Mon magasin'
     const allowed = () => !supplier || !requiresAccess || canRead(supplier)
+    const changed = () =>
+      new PegolottiToolRefusal('access_changed', 'Le profil ou les droits de cet agent ont changé.')
+    let service: Service | undefined
     try {
       if (!allowed()) {
-        return {
-          ...pegolottiToolResult(
-            `Autorise la lecture de ${name} dans le menu de l’assistant pour consulter ce compte.`
-          ),
-          isError: true
-        }
+        throw new PegolottiToolRefusal(
+          'access_missing',
+          `La lecture de ${name} n’est pas autorisée pour cet agent.`
+        )
       }
-      const service = getService()
-      const isCurrent = () => allowed() && service === getService()
+      const current = getService()
+      service = current
+      const isCurrent = () => allowed() && current === getService()
       const result = await withPegolottiDatabaseAuthority(
         () => {
           if (!isCurrent()) {
-            throw new Error('Le profil ou les droits de cet agent ont changé.')
+            throw changed()
           }
         },
-        () => operation(service, isCurrent)
+        () => operation(current, isCurrent)
       )
       if (!isCurrent()) {
-        throw new Error('Le profil ou les droits de cet agent ont changé.')
+        throw changed()
       }
+      journalPegolottiToolOutcome(current, supplier, null)
       return pegolottiToolResult(result, card?.(result))
-    } catch {
-      return {
-        ...pegolottiToolResult(`Les données de ${name} sont indisponibles pour cet agent.`),
-        isError: true
-      }
+    } catch (error) {
+      const failure = pegolottiToolFailure(error)
+      journalPegolottiToolOutcome(service, supplier, failure.erreur)
+      return { ...pegolottiToolResult(failure), isError: true }
     }
   }
 }

@@ -1,7 +1,7 @@
 import { app, nativeTheme } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
-import desktopProduct from '../../../resources/pegolotti/product.json'
+import desktopProduct from '../../shared/distribution/desktop-product'
 import { StarNagService } from '../star-nag/service'
 import { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import { EmulatorBridge } from '../emulator/emulator-bridge'

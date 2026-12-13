@@ -324,6 +324,25 @@ it('counts an invoiced order once and only normalizes quantities and spend suppo
         ]
       }
     ])
+    const focused = readRestaurantPurchaseStatistics(
+      db,
+      '7',
+      new Date(2026, 10, 20, 12),
+      products[0]!.product.id
+    )
+    const original = focused.products[0]?.evidence.find(({ orderId }) => orderId === 'order-native')
+      ?.lines?.[0]
+    expect(original).toMatchObject({
+      unitPriceMicros: 6_000_000,
+      amountHtCents: 1200,
+      originalLine: {
+        name: 'Pois chiches 6x500g',
+        reference: 'POIS6',
+        quantity: 2,
+        unitPriceCents: 700,
+        totalCents: 1400
+      }
+    })
   } finally {
     db.close()
   }

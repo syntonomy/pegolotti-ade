@@ -12,12 +12,14 @@ export function PegolottiSupplierCheckoutButton({
   open,
   disabled,
   supplierName,
-  primary = false
+  primary = false,
+  reviewCart = false
 }: {
   open: () => Promise<PegolottiSupplierCheckoutResult>
   disabled?: boolean
   supplierName?: string
   primary?: boolean
+  reviewCart?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const opening = useRef(false)
@@ -41,8 +43,8 @@ export function PegolottiSupplierCheckoutButton({
             setNotice({
               error: false,
               label: t(
-                'pegolotti.suppliers.2b764bb64ce9',
-                'The cart is open on the supplier portal. Continue checkout in the browser.'
+                'pegolotti.suppliers.checkout.cartOpened',
+                'The cart is open on the supplier portal. Check its conditions to continue.'
               )
             })
           }
@@ -53,7 +55,12 @@ export function PegolottiSupplierCheckoutButton({
               error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
             setNotice({
               error: true,
-              label: detail || 'Impossible d’ouvrir le paiement. Actualise le panier et réessaie.'
+              label:
+                detail ||
+                t(
+                  'pegolotti.suppliers.checkout.openFailed',
+                  'The order could not be opened. Refresh the cart and try again.'
+                )
             })
           }
         }
@@ -76,9 +83,17 @@ export function PegolottiSupplierCheckoutButton({
         className={primary ? 'w-full' : undefined}
         aria-label={
           supplierName
-            ? t('pegolotti.suppliers.f067f74bb369', 'Proceed to payment at {{value0}}', {
-                value0: supplierName
-              })
+            ? reviewCart
+              ? t(
+                  'pegolotti.suppliers.checkout.viewCartAt',
+                  'View the supplier cart at {{supplier}}',
+                  { supplier: supplierName }
+                )
+              : t(
+                  'pegolotti.suppliers.checkout.continueOrderAt',
+                  'Continue the order at {{supplier}}',
+                  { supplier: supplierName }
+                )
             : undefined
         }
         aria-busy={pending}
@@ -86,7 +101,9 @@ export function PegolottiSupplierCheckoutButton({
         onClick={() => void continueToCheckout()}
       >
         {loading ? <LoadingSpinner /> : <ArrowUpRight aria-hidden="true" />}
-        {t('pegolotti.suppliers.84beddeaee34', 'Proceed to payment')}
+        {reviewCart
+          ? t('pegolotti.suppliers.checkout.viewCart', 'View the supplier cart')
+          : t('pegolotti.suppliers.checkout.continueOrder', 'Continue the order')}
       </Button>
       {notice && (
         <p

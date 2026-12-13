@@ -7,6 +7,8 @@ import type {
 } from '../../shared/pegolotti-catalogue'
 import type { SupplierAdapter, SupplierCatalogueProduct } from './supplier-adapter'
 import type { PegolottiCartExpectation } from './supplier-cart-expectation'
+import type { PegolottiLogReporter } from './pegolotti-logs'
+import { withSupplierCartFailure } from './supplier-cart-failure'
 
 export type SupplierCartAuthorization = {
   adapter: SupplierAdapter['cart']
@@ -44,23 +46,31 @@ export async function readSupplierCartEvidence(
   supplierId: PegolottiLiveSupplierId,
   adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter,
   account: (supplier: SupplierAdapter) => Promise<string>,
-  add?: { product: SupplierCatalogueProduct; quantity: number }
+  add?: { product: SupplierCatalogueProduct; quantity: number },
+  report?: PegolottiLogReporter
 ): Promise<SupplierCartEvidence> {
   const supplier = adapter(supplierId)
-  if (!supplier.cart) {
+  const cart = supplier.cart
+  if (!cart) {
     throw new Error('Le panier de ce fournisseur est indisponible dans Pegolotti.')
   }
   const key = await account(supplier)
   assertSupplierCartAdapter(adapter(supplierId) === supplier)
-  const observed = supplier.cart.readWithContext
-    ? await supplier.cart.readWithContext(key, add)
-    : {
-        cart: await supplier.cart.read(key),
-        contextKey: null,
-        establishment: undefined,
-        cartIdentity: undefined,
-        fulfillment: undefined
-      }
+  const observed = await withSupplierCartFailure(
+    supplierId,
+    report,
+    async () =>
+      cart.readWithContext
+        ? cart.readWithContext(key, add)
+        : {
+            cart: await cart.read(key),
+            contextKey: null,
+            establishment: undefined,
+            cartIdentity: undefined,
+            fulfillment: undefined
+          },
+    () => assertSupplierCartAdapter(adapter(supplierId) === supplier)
+  )
   assertSupplierCartAdapter(adapter(supplierId) === supplier)
   if (observed.cart.supplierId !== supplierId) {
     throw new Error('Le panier ne correspond pas à ce fournisseur.')
@@ -89,26 +99,40 @@ export function projectSupplierCartRead(
   profileId: string,
   evidence: SupplierCartEvidence
 ): PegolottiSupplierCart & { proof: PegolottiSupplierCartProof } {
-  const { supplierId, lines, totalCents } = evidence.cart
+  const { supplierId, lines, totalCents, totalTaxBasis, fulfillment, orderConditions } =
+    evidence.cart
   const content = lines
-    .map(({ id, productId, quantity, variant, variantKey, amountCents }) =>
+    .map(({ id, productId, quantity, variant, variantKey, amountCents, category }) =>
       JSON.stringify([
         id,
         productId,
         quantity,
         variant ?? null,
         variantKey ?? null,
-        amountCents ?? null
+        amountCents ?? null,
+        category ?? null
       ])
     )
     .sort()
   const contentFingerprint = createHash('sha256')
-    .update(JSON.stringify(['pegolotti-cart-content-v1', totalCents ?? null, content]))
+    .update(
+      JSON.stringify([
+        'pegolotti-cart-content-v2',
+        totalCents ?? null,
+        totalTaxBasis ?? null,
+        fulfillment ?? null,
+        content,
+        orderConditions?.map(({ observedAt: _observedAt, ...condition }) => condition) ?? []
+      ])
+    )
     .digest('hex')
   return {
     supplierId,
     lines,
     ...(totalCents !== undefined && { totalCents }),
+    ...(totalTaxBasis !== undefined && { totalTaxBasis }),
+    ...(fulfillment !== undefined && { fulfillment }),
+    ...(orderConditions !== undefined && { orderConditions }),
     proof: {
       scopeFingerprint: supplierCartScopeFingerprint(profileId, evidence),
       contentFingerprint

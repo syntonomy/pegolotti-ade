@@ -28,7 +28,7 @@ export function PegolottiCatalogue({
   const t = useTranslate()
   const [preferredSupplier, chooseSupplier] = useState(initialSupplier)
   const activeProfileId = useAppStore((state) => state.activeOrcaProfileId)
-  const { suppliers, status } = usePegolottiSupplierDirectoryState(api)
+  const { suppliers, status, activationPending } = usePegolottiSupplierDirectoryState(api)
   const [view, setView] = useState<PegolottiCatalogueView>('list')
   const [focus, setFocus] = useState(initialFocus)
   const preferred = preferredSupplier && suppliers.find(({ id }) => id === preferredSupplier)
@@ -46,15 +46,17 @@ export function PegolottiCatalogue({
               ? t('pegolotti.catalogue.47833ac7e168', 'Loading suppliers…')
               : status === 'failed'
                 ? t('pegolotti.catalogue.390c45a149d3', 'Could not load suppliers.')
-                : preferredSupplier && focus
-                  ? t(
-                      'pegolotti.catalogue.cfa48e7ebefe',
-                      'This supplier is unavailable in this profile.'
-                    )
-                  : t(
-                      'pegolotti.catalogue.79ab6cd8c1c0',
-                      'Add a supplier to browse its catalogue.'
-                    )}
+                : activationPending
+                  ? t('pegolotti.suppliers.f47983e39304', 'Checking')
+                  : preferredSupplier && focus
+                    ? t(
+                        'pegolotti.catalogue.cfa48e7ebefe',
+                        'This supplier is unavailable in this profile.'
+                      )
+                    : t(
+                        'pegolotti.catalogue.79ab6cd8c1c0',
+                        'Add a supplier to browse its catalogue.'
+                      )}
           </p>
         </PegolottiPageContent>
       </PegolottiPage>

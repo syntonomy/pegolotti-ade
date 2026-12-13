@@ -63,6 +63,31 @@ describe('a Task whose supervised worker is stopping', () => {
   })
 
   describe('operator escape', () => {
+    it('retries an unknown stop without claiming exit or releasing the task until settlement', () => {
+      const { task, dispatch } = localWorker()
+      db.beginWorkerStop(dispatch.id, 'epoch_original')
+      db.markWorkerStopUnknown(dispatch.id, 'the execution host did not answer')
+      const revokedAt = db.getDispatchContextById(dispatch.id)?.capability_revoked_at
+      expect(revokedAt).toBeTruthy()
+
+      expect(db.beginWorkerStop(dispatch.id, 'epoch_original')).toMatchObject({
+        disposition: 'stopping',
+        worker: { state: 'stopping', runtime_epoch: 'epoch_original' }
+      })
+      expect(db.getTask(task.id)?.status).toBe('blocked')
+      expect(db.getWorkerDispatch(dispatch.id)?.agent_terminal_handle).toBe('term_w')
+      expect(db.getDispatchContextById(dispatch.id)?.capability_revoked_at).toBe(revokedAt)
+
+      db.markWorkerStopUnknown(dispatch.id, 'the execution host is still unavailable')
+      expect(db.beginWorkerStop(dispatch.id, 'epoch_new')).toMatchObject({
+        disposition: 'stopping',
+        worker: { state: 'stopping', runtime_epoch: 'epoch_new' }
+      })
+      expect(db.getTask(task.id)?.status).toBe('blocked')
+      expect(db.getWorkerDispatch(dispatch.id)?.agent_terminal_handle).toBe('term_w')
+      expect(db.settleWorkerStop(dispatch.id).state).toBe('stopped')
+    })
+
     it('accepts a re-issued worker-stop and reaches an honest stop_unknown outcome', () => {
       const { task, dispatch } = localWorker()
       db.beginWorkerStop(dispatch.id, 'epoch_dead_runtime')

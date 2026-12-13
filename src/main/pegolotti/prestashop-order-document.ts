@@ -1,6 +1,12 @@
 import type { Element, Root } from 'hast'
 import type { SupplierOrder } from './supplier-adapter'
-import { prestaShopDocumentLink, prestaShopHistoryPage } from './prestashop-document-routes'
+import {
+  prestaShopDocumentLink,
+  prestaShopHistoryPage,
+  prestaShopPublishedInvoiceLink
+} from './prestashop-document-routes'
+import { readPrestaShopPageData } from './prestashop-page-data'
+import { prestaShopLineTaxBasis, prestaShopOrderPageTaxBasis } from './prestashop-order-tax-basis'
 import { attribute, elements, hasClass, parseEuroCents, textContent } from './supplier-html'
 
 export type PrestaShopOrderSummary = {
@@ -28,7 +34,16 @@ export function prestaShopOrderInvoiceLink(
     return link?.kind === 'invoice' && link.orderId === orderId ? [link.url.href] : []
   })
   const unique = [...new Set(links)]
-  return unique.length === 1 ? new URL(unique[0]!) : undefined
+  if (unique.length) {
+    return unique.length === 1 ? new URL(unique[0]!) : undefined
+  }
+  const urls = readPrestaShopPageData(root)?.urls
+  const pages = urls && typeof urls === 'object' && 'pages' in urls ? urls.pages : undefined
+  const invoice =
+    pages && typeof pages === 'object' && 'pdf_invoice' in pages ? pages.pdf_invoice : undefined
+  return typeof invoice === 'string'
+    ? (prestaShopPublishedInvoiceLink(invoice, source, orderId) ?? undefined)
+    : undefined
 }
 
 function children(element: Element, ...tags: string[]): Element[] {
@@ -176,18 +191,14 @@ export function parsePrestaShopHistory(
   }
 }
 
-function taxBasis(value: string): 'HT' | 'TTC' | null {
-  const tax = /\b(HT|TTC)\b/i.exec(value)?.[1]?.toUpperCase()
-  return tax === 'HT' || tax === 'TTC' ? tax : null
-}
-
 function productLine(
   product: Element,
   quantityText: string,
   unitText: string,
   totalText: string,
   unitHeader: string,
-  totalHeader: string
+  totalHeader: string,
+  pageTaxBasis: 'HT' | 'TTC' | null
 ): SupplierOrder['lines'][number] | null {
   const display = textContent(product)
   const parts = /référence\s*:\s*(.+)$/i.exec(display)
@@ -201,16 +212,13 @@ function productLine(
   const quantity = /^\d+(?:[.,]\d+)?$/.test(quantityText)
     ? Number(quantityText.replace(',', '.'))
     : Number.NaN
-  const bases = new Set(
-    [unitText, totalText, unitHeader, totalHeader].map(taxBasis).filter((basis) => basis !== null)
-  )
   return {
     name,
     reference: limitedText(parts?.[1] ?? ''),
     quantity: Number.isFinite(quantity) && quantity >= 0 ? quantity : null,
     unitPriceCents: amount(unitText),
     totalCents: amount(totalText),
-    taxBasis: bases.size === 1 ? [...bases][0]! : null
+    taxBasis: prestaShopLineTaxBasis([unitText, totalText, unitHeader, totalHeader], pageTaxBasis)
   }
 }
 
@@ -245,6 +253,7 @@ export function parsePrestaShopOrder(root: Root, summary: PrestaShopOrderSummary
     return summary.order
   }
   const rows = bodyRows(table)
+  const pageTaxBasis = prestaShopOrderPageTaxBasis(root, table)
   const lines = rows.flatMap((row) => {
     const cells = children(row, 'td')
     const product = cells[productIndex]
@@ -256,7 +265,8 @@ export function parsePrestaShopOrder(root: Root, summary: PrestaShopOrderSummary
         cells[unitIndex] ? textContent(cells[unitIndex]!) : '',
         cells[totalIndex] ? textContent(cells[totalIndex]!) : '',
         headers[unitIndex]!,
-        headers[totalIndex]!
+        headers[totalIndex]!,
+        pageTaxBasis
       )
     return line ? [line] : []
   })

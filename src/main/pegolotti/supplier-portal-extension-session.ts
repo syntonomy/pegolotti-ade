@@ -1,5 +1,6 @@
 import type { PegolottiSupplierCheckoutResult } from '../../shared/pegolotti-catalogue'
 import {
+  getSupplierBrowserCartProvider,
   getSupplierBrowserProvider,
   type SupplierBrowserProvider
 } from './browser-extension/supplier-browser-provider'
@@ -11,6 +12,7 @@ import {
 import type { SupplierLoginDestinationController } from './supplier-login-destination-controller'
 import type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 import { sameSupplierOrigin } from './supplier-portal-origin'
+import { SupplierPortalTransportError } from './supplier-failure-log'
 import {
   requireSupplierCheckoutTarget,
   type SupplierCheckoutTarget
@@ -33,6 +35,10 @@ export class SupplierPortalExtensionSession {
 
   get provider(): SupplierBrowserProvider | undefined {
     return getSupplierBrowserProvider(this.profileId)
+  }
+
+  get cartProvider(): SupplierBrowserProvider | undefined {
+    return getSupplierBrowserCartProvider(this.profileId)
   }
 
   isBusy(): boolean {
@@ -105,15 +111,36 @@ export class SupplierPortalExtensionSession {
     provider: SupplierBrowserProvider,
     initial: URL | null,
     post?: SupplierPortalPost,
-    accept?: string
+    accept?: string,
+    deadline?: number
   ): Promise<Response> {
     if (!initial) {
       throw new Error(`Adresse ${this.policy.name} non autorisée.`)
     }
-    const signal = AbortSignal.any([this.lifetime, AbortSignal.timeout(30_000)])
+    this.lifetime.throwIfAborted()
+    if (!post && this.policy.readUrl(initial.href)?.href !== initial.href) {
+      throw new Error(`Adresse ${this.policy.name} non autorisée.`)
+    }
+    const remaining = deadline === undefined ? 30_000 : deadline - Date.now()
+    if (remaining <= 0) {
+      throw new SupplierPortalTransportError('La lecture du portail a dépassé son budget.', {
+        reason: 'timeout'
+      })
+    }
+    const timeout = AbortSignal.timeout(Math.max(1, Math.min(30_000, remaining)))
+    const signal = AbortSignal.any([this.lifetime, timeout])
     signal.throwIfAborted()
-    const response = await provider.request(initial.href, post, accept, signal)
-    signal.throwIfAborted()
+    let response: Response
+    try {
+      response = await provider.request(initial.href, post, accept, signal)
+      signal.throwIfAborted()
+    } catch (error) {
+      this.lifetime.throwIfAborted()
+      if (timeout.aborted) {
+        throw new SupplierPortalTransportError('Le portail ne répond pas.', { reason: 'timeout' })
+      }
+      throw error
+    }
     if (
       response.redirected ||
       (response.url && response.url !== initial.href) ||

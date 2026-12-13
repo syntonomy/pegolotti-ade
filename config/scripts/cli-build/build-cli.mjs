@@ -16,6 +16,7 @@ import {
 
 const {
   resolveDistributionChannel,
+  resolveDistributionDesktopProduct,
   distributionOutputDirectory,
   prepareDistributionCliResources,
   javascriptOutputFiles,
@@ -43,10 +44,23 @@ function stampDistributionCliPolicy(root, outDir) {
     throw new Error('CLI emission is missing its distribution policy')
   }
   writeFileSync(path, source.replaceAll('PEGOLOTTI_DISTRIBUTION', JSON.stringify(channel)))
+  const productPath = resolve(root, outDir, 'shared/distribution/desktop-product.js')
+  const productSource = readFileSync(productPath, 'utf8')
+  if (!productSource.includes('PEGOLOTTI_DESKTOP_PRODUCT')) {
+    throw new Error('CLI emission is missing its desktop identity')
+  }
+  writeFileSync(
+    productPath,
+    productSource.replaceAll(
+      'PEGOLOTTI_DESKTOP_PRODUCT',
+      JSON.stringify(resolveDistributionDesktopProduct({ root, channel }))
+    )
+  )
   prepareDistributionCliResources({ root, outputDirectory: resolve(root, outDir) })
   for (const target of ['cli', 'shared']) {
     const directory = resolve(root, outDir, target)
     writeDistributionBuildProof({
+      root,
       directory,
       target,
       sourceCommit,

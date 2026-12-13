@@ -6,11 +6,11 @@ import {
   requireMaintenanceChat,
   type PegolottiMaintenanceCoordinator
 } from './maintenance-coordinator'
+import { CONNECTOR_WORKFLOW_RESUME_SUBJECT } from './connector-worker-block'
 
 const discoveryMessageReceipt = z.object({
   message: z.object({ to_handle: z.string(), run_id: z.string() })
 })
-const portalResumeKey = randomUUID()
 export async function updateConnectorWorkerDiscovery(
   runtime: OrcaRuntimeService,
   coordinator: PegolottiMaintenanceCoordinator,
@@ -18,8 +18,9 @@ export async function updateConnectorWorkerDiscovery(
   dispatchId: string,
   assertCurrent: () => void,
   instructions: string,
-  phase: 'preparation' | 'authenticated' = 'authenticated',
-  resumeKey = ''
+  phase: 'preparation' | 'authenticated' | 'workflow' = 'authenticated',
+  resumeKey = '',
+  afterAccepted?: () => Promise<void>
 ): Promise<void> {
   const caller = await requireMaintenanceChat(runtime, coordinator)
   const [{ RpcDispatcher }, { ORCHESTRATION_SEND_METHODS }] = await Promise.all([
@@ -47,7 +48,6 @@ export async function updateConnectorWorkerDiscovery(
     .update(instructions)
     .update(phase)
     .update(resumeKey)
-    .update(portalResumeKey)
     .digest('hex')
     .slice(0, 12)
   const response = await new RpcDispatcher({
@@ -66,11 +66,16 @@ export async function updateConnectorWorkerDiscovery(
         run: coordinator.runId,
         to: `dispatch:${dispatchId}`,
         type: 'status',
-        subject: 'Reprendre la recherche du catalogue',
+        subject:
+          phase === 'workflow'
+            ? CONNECTOR_WORKFLOW_RESUME_SUBJECT
+            : 'Reprendre la recherche du catalogue',
         body: `${
-          phase === 'authenticated'
-            ? 'La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.'
-            : 'Reprends la préparation de cette demande fournisseur dans son espace de travail existant. Vérifie les destinations publiques puis ouvre le parcours de connexion officiel si nécessaire ; aucune connexion au compte n’est encore établie par cette reprise.'
+          phase === 'workflow'
+            ? 'Reprends la première étape non vérifiée du workflow natif et le brouillon conservé. Ne recommence pas le travail déjà établi. La session privée doit être contrôlée par ADE avant les lectures ; ce message ne constitue pas une preuve de connexion.'
+            : phase === 'authenticated'
+              ? 'La session fournisseur est vérifiée. Reprends cette tâche dans son espace de travail existant et termine la livraison du candidat déjà préparé, si présent.'
+              : 'Reprends la préparation de cette demande fournisseur dans son espace de travail existant. Vérifie les destinations publiques puis ouvre le parcours de connexion officiel si nécessaire ; aucune connexion au compte n’est encore établie par cette reprise.'
         }\n\n${instructions}`
       }
     },
@@ -92,7 +97,11 @@ export async function updateConnectorWorkerDiscovery(
   ) {
     throw new Error('La reprise de la recherche du catalogue n’a pas été confirmée.')
   }
-  assertCurrent()
+  if (afterAccepted) {
+    await afterAccepted()
+  } else {
+    assertCurrent()
+  }
   if (!task.spec.includes(instructions)) {
     db.db
       .prepare('UPDATE tasks SET spec = ? WHERE id = ? AND run_id = ? AND spec = ?')

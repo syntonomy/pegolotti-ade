@@ -6,6 +6,7 @@ export const pegolottiEasyCmdSupplierManifestSchema = z.strictObject({
   version: z.literal(4),
   protocol: z.literal('easycmd'),
   ...connectorIdentity,
+  orderDraft: z.literal(true).optional(),
   documents: z
     .strictObject({
       orderDetails: z.literal(true).optional(),
@@ -15,7 +16,8 @@ export const pegolottiEasyCmdSupplierManifestSchema = z.strictObject({
           pdfPath: route,
           idParameter: parameter
         })
-        .optional()
+        .optional(),
+      invoiceChannel: z.enum(['no-section-found', 'links-without-pdf']).optional()
     })
     .optional()
 })

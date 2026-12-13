@@ -5,6 +5,7 @@ import {
   withoutPegolottiDatabaseAuthority
 } from './database-worker/pegolotti-database-authority'
 import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-connector-recipe-proof'
+import type { PegolottiConnectorRecipeDiagnostic } from '../../shared/pegolotti-connector-recipe-diagnostic'
 import type {
   PegolottiConnectorActivationStatus,
   PegolottiConnectorReceipt
@@ -20,17 +21,18 @@ import {
   type ConnectorDocumentVerification,
   type ConnectorLiveReadVerification
 } from './connector-candidate-recipe'
-import { isSupplierDocumentOperation } from './connector-activation-record'
+import { connectorCandidateReplacement } from './connector-version-replacement'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import { easyCmdActivationKey } from './connector-easycmd-activation'
-import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
+import { readPegolottiConnectorTaskRequest as readRequest } from './connector-onboarding'
+import { isPegolottiConnectorRequestCancelled } from './connector-request-cancellation'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
 import { PegolottiCandidateValidation } from './maintenance-candidate-validation'
 
 type CoordinatorValue = PegolottiMaintenanceCoordinator | PegolottiMaintenanceCoordinator[] | null
 
 type ActivationRuntime = Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'showManagedWorktree'>
-type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
+type ConnectorRequest = NonNullable<ReturnType<typeof readRequest>>
 
 export function followPegolottiConnectorActivations({
   runtime,
@@ -90,13 +92,7 @@ export function followPegolottiConnectorActivations({
         : []
     }
     const current = coordinator()
-    return current instanceof Promise
-      ? []
-      : Array.isArray(current)
-        ? current
-        : current
-          ? [current]
-          : []
+    return current instanceof Promise ? [] : current ? [current].flat() : []
   }
 
   const forRun = (runId: string, ownMutation = false) =>
@@ -132,9 +128,9 @@ export function followPegolottiConnectorActivations({
     ) {
       return false
     }
-    const source = readPegolottiConnectorTaskRequest(runtime, request.taskId)
     return (
-      matchesCompletedConnectorRequest(source, request) &&
+      !isPegolottiConnectorRequestCancelled(db.getTask(request.taskId)) &&
+      matchesCompletedConnectorRequest(readRequest(runtime, request.taskId), request) &&
       db.getDispatchContext(request.taskId)?.id === dispatchId
     )
   }
@@ -146,13 +142,15 @@ export function followPegolottiConnectorActivations({
   ): Promise<void> {
     validating = request.taskId
     try {
-      const revision = store.revision()
+      const scope = { origin: request.origin, taskId: request.taskId }
+      const revision = store.revision(scope)
       if (await bundledReceipt(request.taskId)) {
         return
       }
       const isCurrent = (ownMutation = false) =>
         current(expected, request, dispatchId, ownMutation) &&
-        (store.revision() === revision || (ownMutation && store.revision() === revision + 1))
+        (store.revision(scope) === revision ||
+          (ownMutation && store.revision(scope) === revision + 1))
       if (!isCurrent()) {
         return
       }
@@ -165,22 +163,26 @@ export function followPegolottiConnectorActivations({
         validator,
         isCurrent
       })
-      if (!source) {
+      if (!source || !isCurrent()) {
         return
       }
       const { blob, contentVersion } = source
-      if (!isCurrent()) {
-        return
-      }
       let result = await inspectConnectorCandidateManifest(blob, request, store)
+      if (typeof result !== 'string' && request.requiresCheckout && !result.checkout) {
+        result = 'checkout-missing'
+      }
       let recipeProof: PegolottiConnectorRecipeProof | undefined
+      let diagnostic: PegolottiConnectorRecipeDiagnostic | undefined
       if (typeof result !== 'string') {
         const verdict = await verifyConnectorCandidateRecipe(
           result,
           request.taskId,
           () => isCurrent(),
           request.repair ? async () => true : verifyPrestaShopDocuments,
-          verifyLiveRead
+          verifyLiveRead,
+          (failure) => {
+            diagnostic = failure
+          }
         )
         if (verdict === undefined) {
           return
@@ -194,7 +196,7 @@ export function followPegolottiConnectorActivations({
       if (!isCurrent()) {
         return
       }
-      const operation = request.repair?.operation
+      const replacement = await connectorCandidateReplacement(db, store, request, result)
       const receipt = await withPegolottiDatabaseAuthority(
         () => {
           if (!isCurrent(true)) {
@@ -207,13 +209,11 @@ export function followPegolottiConnectorActivations({
               taskId: request.taskId,
               dispatchId,
               commit: contentVersion,
-              ...(request.repair && {
-                replacesDispatchId: request.repair.replacesDispatchId,
-                ...(isSupplierDocumentOperation(operation) && { documentRecovery: operation })
-              })
+              ...replacement
             },
             result,
-            recipeProof
+            recipeProof,
+            diagnostic
           )
       )
       settled.add(dispatchId)
@@ -228,7 +228,7 @@ export function followPegolottiConnectorActivations({
       if (stopped || !sameCoordinator(expected, forRun(expected.runId))) {
         return
       }
-      const request = readPegolottiConnectorTaskRequest(runtime, task.id)
+      const request = readRequest(runtime, task.id)
       const dispatch = request && db.getDispatchContext(request.taskId)
       if (
         !request ||
@@ -297,7 +297,7 @@ export function followPegolottiConnectorActivations({
     },
     async status(taskId: string): Promise<PegolottiConnectorActivationStatus | null> {
       await loadCoordinators()
-      const request = readPegolottiConnectorTaskRequest(runtime, taskId)
+      const request = readRequest(runtime, taskId)
       if (stopped || !request || !forRun(request.runId)) {
         return null
       }

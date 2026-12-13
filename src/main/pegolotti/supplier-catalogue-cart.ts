@@ -34,7 +34,8 @@ export function catalogueCartLine(
 export async function projectCatalogueCart(
   profileId: string,
   evidence: SupplierCartEvidence,
-  products: Pick<SupplierCatalogueProducts, 'product'>,
+  products: Pick<SupplierCatalogueProducts, 'product'> &
+    Partial<Pick<SupplierCatalogueProducts, 'recordQuantityObservation'>>,
   checkout = false
 ): Promise<PegolottiSupplierCart> {
   const cart = projectSupplierCartRead(profileId, evidence)
@@ -47,14 +48,31 @@ export async function projectCatalogueCart(
           return line
         }
         const product = await products.product(cart.supplierId, line.productId)
+        if (
+          product &&
+          ((line.minQuantity != null && line.minQuantity !== product.minQuantity) ||
+            (line.quantityStep != null && line.quantityStep !== product.quantityStep))
+        ) {
+          // The cart is the supplier's own rule for this product; an import may not have read it.
+          await Promise.resolve()
+            .then(() => products.recordQuantityObservation?.(cart.supplierId, line.productId, line))
+            .catch(() => false)
+        }
         return product
-          ? { ...line, minQuantity: product.minQuantity, quantityStep: product.quantityStep }
+          ? {
+              ...line,
+              packaging: line.packaging ?? product.packaging,
+              format: line.format ?? product.format,
+              unit: line.unit ?? product.unit,
+              minQuantity: line.minQuantity ?? product.minQuantity,
+              quantityStep: line.quantityStep ?? product.quantityStep
+            }
           : line
       })
     )
   }
 }
 
-type SupplierCatalogueProducts = AwaitableDatabaseMethods<
+export type SupplierCatalogueProducts = AwaitableDatabaseMethods<
   SupplierStorageClient['catalogueProducts']
 >

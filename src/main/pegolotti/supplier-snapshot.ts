@@ -9,6 +9,7 @@ import type {
   PegolottiSupplierId
 } from '../../shared/pegolotti'
 import type { SupplierIdentity } from './supplier-adapter'
+import { readSupplierOrderCoverage } from './supplier-order-coverage'
 
 export function readHistoricalSupplierIdentities(
   db: Database,
@@ -98,6 +99,8 @@ export function readSupplierState(
     name,
     description,
     invoiceImport,
+    invoiceImportReason,
+    invoiceChannel,
     orderHistory,
     orderSource,
     connector,
@@ -122,6 +125,8 @@ export function readSupplierState(
     ...(connectorArchived && { connectorArchived }),
     ...(connector === undefined ? {} : { connector }),
     ...(invoiceImport === undefined ? {} : { invoiceImport }),
+    ...(invoiceImportReason && { invoiceImportReason }),
+    ...(invoiceChannel && { invoiceChannel }),
     ...(orderSource !== undefined
       ? { orderHistory: true }
       : orderHistory === undefined
@@ -143,12 +148,41 @@ export function readSuppliers(
   const rows = db
     .prepare('SELECT id, lastSyncedAt, nextRunAt, monitoring, status, error FROM suppliers')
     .all()
-  return suppliers.map((supplier) =>
-    readSupplierState(
-      supplier,
-      rows.find((candidate) => candidate.id === supplier.id)
-    )
+  const coverage = readSupplierOrderCoverage(db)
+  const catalogues = new Map(
+    db
+      .prepare(
+        'SELECT supplierId, completedAt FROM supplierCatalogueImports WHERE completedAt IS NOT NULL'
+      )
+      .all()
+      .map(({ supplierId, completedAt }) => [supplierId, String(completedAt)])
   )
+  const recovering = new Set(
+    db
+      .prepare(`
+        SELECT recovery.supplierId FROM supplierDocumentRecoveryState recovery
+        WHERE (recovery.waitingForLogin = 1 OR recovery.retryAt IS NOT NULL)
+          AND recovery.runId = (
+            SELECT run.id FROM supplierRuns run WHERE run.supplierId = recovery.supplierId
+            ORDER BY run.startedAt DESC LIMIT 1
+          )
+      `)
+      .all()
+      .map(({ supplierId }) => String(supplierId))
+  )
+  return suppliers.map((supplier) => {
+    const orderCoverage = coverage.get(supplier.id)
+    const catalogueObservedAt = catalogues.get(supplier.id)
+    return {
+      ...readSupplierState(
+        supplier,
+        rows.find((candidate) => candidate.id === supplier.id)
+      ),
+      ...(orderCoverage && { orderCoverage }),
+      ...(catalogueObservedAt && { catalogueObservedAt }),
+      ...(recovering.has(supplier.id) && { documentRecoveryPending: true as const })
+    }
+  })
 }
 
 function readSupplierPrices(

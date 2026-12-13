@@ -34,6 +34,9 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 
 # Canaux de distribution Pegolotti
 
+- Reprise entre profils Codex : lire [le compte rendu de reprise](docs/PEGOLOTTI-REPRISE.md) avant de poursuivre la campagne fournisseurs et rapprochements. Il indique la branche active, les validations et les points encore bloqués ; vérifier son commit et l'état Git avant de reprendre.
+
+- Les soumissions Store sont gelées sur demande de l’utilisateur. Laisser les dossiers déjà en cours dans leur état actuel ; ne pas envoyer de nouveau paquet, modifier une fiche ou ses justificatifs, soumettre une revue ni déclencher une publication Store sans une nouvelle demande explicite. Les développements et livraisons locales peuvent continuer indépendamment.
 - Utiliser une base `main` commune et des branches `codex/<sujet>` temporaires ; aucune branche permanente par OS ou Store.
 - Lire `docs/DISTRIBUTION.md` avant de modifier la compilation, les signatures, les mises à jour ou les capacités d’une édition.
 - Garder `PEGOLOTTI_DISTRIBUTION` cohérent dans main, preload, renderer et CLI. Ne pas appliquer les restrictions Apple à Windows par défaut.
@@ -42,15 +45,19 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 
 # Livraison de Pegolotti
 
+Les accès nécessaires se configurent dans l’onboarding initial du profil : compte et fournisseur IA, autorisation de partage valable pour tous ses assistants et accès système utiles. Mémoriser les choix pour la destination configurée ; ne pas redemander une autorisation par fournisseur ou par tâche. Un changement réel de destination ou une révocation doit être traité dans cette configuration centrale. Les validations imposées par macOS restent des décisions de l’utilisateur, sans déclarer un accès accordé quand le système le refuse.
+
+L’onboarding doit lancer les demandes macOS prises en charge dans un parcours guidé, une à la fois. Quand macOS exige un réglage manuel, ouvrir le panneau précis et présenter l’application à ajouter, plutôt que demander à l’utilisateur de chercher. Ne pas lancer de véritables demandes système pendant les tests hors écran sur le bureau utilisateur.
+
 En développement et pour l’usage personnel de l’utilisateur, livrer une compilation locale sans lancer de signature ni de notarisation. La signature, la notarisation et les paquets de distribution signés se font uniquement sur demande explicite de l’utilisateur ; ne pas les demander ou les déclencher automatiquement à chaque correction.
 
 Pour chaque correction de Pegolotti destinée au bureau, installer la compilation validée dans l’emplacement utilisé par le lanceur habituel. Fermer proprement l’instance Pegolotti, vérifier le parcours corrigé hors écran sur le profil habituel, puis rouvrir le bureau et confirmer qu’il répond sur la nouvelle compilation avant de terminer.
 
 ## Espace disque et copies locales
 
-- Conserver une seule application Pegolotti installée dans `/Applications`. Les compilations temporaires doivent rester dans un dossier `.noindex`.
+- L’utilisateur demande deux applications distinctes dans `/Applications` : Pegolotti ADE normale pour l’usage quotidien et Pegolotti ADE Lite pour l’édition Apple. Prévoir des identités, profils, protocoles et services locaux séparés ; ne pas remplacer une édition par l’autre ni ouvrir simultanément leurs bases de données depuis les deux applications. Conserver au maximum une installation par édition. Les compilations temporaires doivent rester dans un dossier `.noindex`.
 - Après une livraison validée et publiée, supprimer les sorties de compilation, archives de test et téléchargements en doublon créés pour cette livraison. Vérifier les fichiers publiés avant ce nettoyage.
-- Conserver au maximum une version de secours compacte dans un dossier `.noindex`, sans autre bundle `.app` découvert par Spotlight. Remplacer le secours précédent après validation du nouveau.
+- Conserver au maximum une version de secours compacte par édition dans un dossier `.noindex`, sans autre bundle `.app` découvert par Spotlight. Remplacer le secours précédent après validation du nouveau.
 - Ne jamais supprimer le profil habituel, ses données ou des sauvegardes contenant des données uniques pour libérer de l’espace. Écarter les copies de test des enregistrements LaunchServices, sans réinitialiser globalement macOS.
 - En fin de livraison, vérifier les copies restantes et indiquer le nettoyage effectué. Ne pas accumuler une nouvelle sauvegarde complète à chaque tentative.
 

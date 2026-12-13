@@ -1,8 +1,12 @@
 import type { Root } from 'hast'
+import * as z from 'zod'
 import { elements, rawText } from './supplier-html'
 
 const pageStateAssignment = /(?:^|[;\r\n])\s*(?:var|let|const)\s+prestashop\s*=\s*\{/
 const maximumStateScriptBytes = 2 * 1024 * 1024
+const prestaShopTaxDisplaySchema = z.object({
+  configuration: z.object({ display_prices_tax_incl: z.boolean() })
+})
 
 function parseObject(script: string, offset: number): Record<string, unknown> | null {
   let depth = 0
@@ -52,4 +56,15 @@ export function readPrestaShopPageData(document: Root): Record<string, unknown> 
     }
   }
   return state
+}
+
+/** PrestaShop shows every shop price with or without tax following the customer's group. */
+export function prestaShopDisplayedTaxBasis(
+  state: Record<string, unknown> | null
+): 'HT' | 'TTC' | undefined {
+  const taxDisplay = prestaShopTaxDisplaySchema.safeParse(state)
+  if (!taxDisplay.success) {
+    return undefined
+  }
+  return taxDisplay.data.configuration.display_prices_tax_incl ? 'TTC' : 'HT'
 }

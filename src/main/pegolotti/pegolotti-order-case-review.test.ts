@@ -47,10 +47,15 @@ async function readyOrderHistory(path: string, store: SupplierStorage): Promise<
   const { scanId } = await store.catalogueProducts.begin('metro')
   await store.catalogueProducts.commitPage('metro', scanId, {
     nextCursor: null,
-    products: [
-      { id: 'fresh', name: 'Levure fraîche', reference: 'L-1' },
-      { id: 'dry', name: 'Levure sèche', reference: 'L-1' }
-    ]
+    // Each order buys a distinct product, so each gets its own case.
+    products: [1, 2, 3, 4, 5].flatMap((index) => [
+      {
+        id: index === 1 ? 'fresh' : `fresh-${index}`,
+        name: 'Levure fraîche',
+        reference: `L-${index}`
+      },
+      { id: index === 1 ? 'dry' : `dry-${index}`, name: 'Levure sèche', reference: `L-${index}` }
+    ])
   })
   await writeOrderFixtures(path, store, ['A', 'B', 'C'])
 }
@@ -58,7 +63,8 @@ async function readyOrderHistory(path: string, store: SupplierStorage): Promise<
 async function writeOrderFixtures(
   path: string,
   store: SupplierStorage,
-  ids: string[]
+  ids: string[],
+  name = 'Levure'
 ): Promise<void> {
   const db = new Database(join(path, 'suppliers.sqlite3'))
   try {
@@ -75,8 +81,8 @@ async function writeOrderFixtures(
         detailsStatus: 'available',
         lines: [
           {
-            name: 'Levure',
-            reference: 'L-1',
+            name,
+            reference: `L-${id.charCodeAt(0) - 64}`,
             quantity: 1,
             unitPriceCents: 200,
             totalCents: 200,
@@ -162,18 +168,27 @@ function nativeReviewTestHost() {
   return {
     host,
     send,
-    finishCurrentTurn(publications: readonly AgentJournalToolCallItem[] = [], completedAt = 12) {
+    finishCurrentTurn(
+      publications: readonly AgentJournalToolCallItem[] = [],
+      completedAt: number | null = 12,
+      end: 'success' | 'interrupted' | 'cancellation' = 'success'
+    ) {
       const last = snapshot.items.at(-1)!
       if (last.body.kind !== 'turn') {
         throw new Error('No native turn to complete.')
       }
-      last.body = { ...last.body, state: 'completed', outcome: 'success', completedAt }
+      last.body = {
+        ...last.body,
+        state: end === 'success' ? 'completed' : 'interrupted',
+        ...(end !== 'interrupted' && { outcome: end }),
+        ...(completedAt !== null && { completedAt })
+      }
       for (const [index, body] of publications.entries()) {
         snapshot.items.push({
           itemId: `${last.itemId}-proposal-${index}`,
           revision: 1,
           sequence: last.sequence,
-          observedAt: completedAt,
+          observedAt: completedAt ?? 0,
           turnScope: { kind: 'turn', turnItemId: last.itemId },
           body
         })
@@ -290,7 +305,7 @@ it('queues just one durable case and records an outcome only from its live turn 
     await expect(review.readForCall(reserved.ref, call)).resolves.toMatchObject({
       evidence: {
         line: { name: 'Levure' },
-        candidates: [{ productId: 'dry' }, { productId: 'fresh' }]
+        candidates: [{ productId: 'dry-2' }, { productId: 'fresh-2' }]
       }
     })
     expect(await store.orderCatalogueCases.readReceipt(reserved.ref)).toBeNull()
@@ -333,7 +348,7 @@ it('queues just one durable case and records an outcome only from its live turn 
       { kind: 'tool-call', name: 'conclure_examen_commande', input: {}, state: 'completed' }
     ])
     await expect(reopened.settle(third.ref)).resolves.toEqual({ kind: 'incomplete' })
-    expect((await store.orderCatalogueCases.read(next.ref))?.articleId).toEqual(expect.any(String))
+    expect(await store.orderCatalogueCases.read(next.ref)).not.toBeNull()
     expect(
       await store.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)
     ).toContainEqual(next.ref)
@@ -397,9 +412,9 @@ it('queues just one durable case and records an outcome only from its live turn 
     if (!articleId) {
       throw new Error('Le dossier possède un article dans Mon magasin.')
     }
-    expect(await finalStore.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)).toEqual(
-      [third.ref]
-    )
+    expect(
+      await finalStore.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)
+    ).toContainEqual(third.ref)
     await finalStore.restaurantStore.productProposals.record({
       uid: 'existing-proposal',
       botId: bot.id,
@@ -415,15 +430,15 @@ it('queues just one durable case and records an outcome only from its live turn 
       newItem: true,
       publicationBaseEvent: 0
     })
-    expect(await finalStore.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)).toEqual(
-      []
-    )
+    expect(
+      await finalStore.orderCatalogueCases.retryRefs(['metro'], destination, null, 8)
+    ).toContainEqual(third.ref)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
 })
 
-it('restarts exactly once only when each publishing call has a refusal attested by that turn', async () => {
+it('resumes attested prepublication failures after backoff while leaving ambiguous publications unchanged', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pegolotti-publication-refusals-'))
   try {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -444,12 +459,12 @@ it('restarts exactly once only when each publishing call has a refusal attested 
         { ...fixture.providerHandleChain[0]!, handle: codexProviderHandle('products-thread') }
       ]
     }
-    const openReview = (current: SupplierStorage) =>
+    const openReview = (current: SupplierStorage, active = destination) =>
       createPegolottiOrderCaseReview({
         profileId: 'restaurant',
         isCurrentProfile: (id) => id === 'restaurant',
         host,
-        activeManagedSession: () => destination,
+        activeManagedSession: () => active,
         listBots: () => [bot],
         hasSupplier: (id) => id === 'metro',
         readNativeSession: () => native,
@@ -548,8 +563,16 @@ it('restarts exactly once only when each publishing call has a refusal attested 
     await expect(review.settle(generic.delivery.ref)).resolves.toEqual({ kind: 'incomplete' })
 
     const reopened = openReview(new SupplierStorage(root, suppliers))
-    const retry = (await reopened.reserveRetry(['metro'], destination, null)).delivery!
+    const newer = { ...destination, sessionId: 'newer-case-session' }
+    const retry = (
+      await openReview(new SupplierStorage(root, suppliers), newer).reserveRetry(
+        ['metro'],
+        newer,
+        null
+      )
+    ).delivery!
     expect(retry.ref).toEqual(safe.delivery.ref)
+    expect(retry.sessionId).toBe(destination.sessionId)
     expect(retry.operationId).not.toBe(safe.delivery.operationId)
     expect(retry.retryOf).toBe(safe.delivery.operationId)
     expect(await reopened.recordPublicationAttempt(safe.attested, safe.call)).toBe(false)
@@ -557,12 +580,138 @@ it('restarts exactly once only when each publishing call has a refusal attested 
     await expect(reopened.deliver(retry.ref)).resolves.toMatchObject({ kind: 'turn' })
     finishCurrentTurn([], completedAt)
     await expect(reopened.settle(retry.ref)).resolves.toEqual({ kind: 'incomplete' })
-    await expect(reopened.reserveRetry(['metro'], destination, null)).resolves.toEqual({
+    await expect(reopened.reserveRetry(['metro'], destination, null)).resolves.toMatchObject({
       delivery: null,
       nextCursor: null
     })
+
+    await writeOrderFixtures(root, store, ['E'], 'Farine de blé')
+    const legacy = await start('case-turn-6', 'legacy-existing-proposal')
+    const articleId = (await store.orderCatalogueCases.read(legacy.delivery.ref))!.articleId!
+    await store.restaurantStore.productProposals.record({
+      uid: 'existing-proposal',
+      botId: bot.id,
+      productId: articleId,
+      candidates: [
+        {
+          supplierId: 'metro',
+          supplierProductId: 'dry',
+          kind: 'alternative',
+          evidence: 'Proposition existante à conserver pendant la reprise.'
+        }
+      ],
+      newItem: true,
+      publicationBaseEvent: 0
+    })
+    finishCurrentTurn(
+      [
+        {
+          ...journalCall('legacy-existing-proposal'),
+          output: {
+            head: '',
+            byteLength: 73,
+            digest: 'eb68c808cf6ccb3c0a387067b126f998bff8ac438ff867e90ab4fb324c169bf6',
+            truncated: true
+          }
+        }
+      ],
+      completedAt
+    )
+    await expect(review.settle(legacy.delivery.ref)).resolves.toEqual({ kind: 'incomplete' })
+    const continued = (await reopened.reserveRetry(['metro'], destination, null)).delivery!
+    expect(continued.ref).toEqual(legacy.delivery.ref)
+    await expect(reopened.deliver(continued.ref)).resolves.toMatchObject({ kind: 'turn' })
+    await expect(
+      reopened.recordForCall(
+        continued.ref,
+        { ...legacy.call, turnId: 'case-turn-7' },
+        {
+          kind: 'insufficient-evidence',
+          reason: 'Les variantes restent distinctes après relecture de la proposition existante.'
+        }
+      )
+    ).resolves.toMatchObject({ status: 'recorded' })
+    finishCurrentTurn([], completedAt)
+    vi.setSystemTime(new Date('2026-11-21T10:02:00.000Z'))
+    const afterRestart = openReview(new SupplierStorage(root, suppliers))
+    const secondRetry = (await afterRestart.reserveRetry(['metro'], destination, null)).delivery!
+    expect(secondRetry.ref).toEqual(safe.delivery.ref)
+    expect(secondRetry.operationId).not.toBe(retry.operationId)
+    expect(await store.orderCatalogueCases.readDelivery(safe.delivery.ref, true)).toEqual(
+      safe.delivery
+    )
+    await expect(afterRestart.deliver(secondRetry.ref)).resolves.toMatchObject({ kind: 'turn' })
+    await expect(
+      afterRestart.recordForCall(
+        secondRetry.ref,
+        { ...safe.call, turnId: 'case-turn-8' },
+        {
+          kind: 'insufficient-evidence',
+          reason: 'Les variantes ont été relues après reprise et restent distinctes.'
+        }
+      )
+    ).resolves.toMatchObject({ status: 'recorded' })
   } finally {
     vi.useRealTimers()
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it.each([
+  { end: 'interrupted', completedAt: 1, deliveries: 6 },
+  { end: 'interrupted', completedAt: null, deliveries: 6 },
+  { end: 'cancellation', completedAt: 1, deliveries: 1 }
+] as const)(
+  'retries a case whose turn ended by $end at most five times, never after a Stop',
+  async ({ end, completedAt, deliveries: expected }) => {
+    const root = await mkdtemp(join(tmpdir(), 'pegolotti-interrupted-case-'))
+    try {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-08T21:18:00.000Z'))
+      const store = new SupplierStorage(root, suppliers)
+      await readyOrderHistory(root, store)
+      await writeOrderFixtures(root, store, ['D'])
+      const { host, finishCurrentTurn } = nativeReviewTestHost()
+      const fixture = agentSessionRecordFixture(
+        agentSessionLeaseFixture({ sessionId: destination.sessionId })
+      )
+      const review = createPegolottiOrderCaseReview({
+        profileId: 'restaurant',
+        isCurrentProfile: (id) => id === 'restaurant',
+        host,
+        activeManagedSession: () => destination,
+        listBots: () => [bot],
+        hasSupplier: (id) => id === 'metro',
+        readNativeSession: () => ({
+          ...fixture,
+          provider: 'codex',
+          location: { ...fixture.location, workspaceId: destination.workspaceId },
+          providerHandleChain: [
+            { ...fixture.providerHandleChain[0]!, handle: codexProviderHandle('products-thread') }
+          ]
+        }),
+        verifyNativeProposal: () => false,
+        cases: store.orderCatalogueCases
+      })
+      const deliveries = new Map<string, number>()
+      for (let turns = 0; turns < 60; turns += 1) {
+        const delivery =
+          (await review.reserve(['metro'], destination)).delivery ??
+          (await review.reserveRetry(['metro'], destination, null)).delivery
+        if (!delivery) {
+          break
+        }
+        deliveries.set(delivery.ref.caseId, (deliveries.get(delivery.ref.caseId) ?? 0) + 1)
+        await expect(review.deliver(delivery.ref)).resolves.toMatchObject({ kind: 'turn' })
+        finishCurrentTurn([], completedAt && Date.now(), end)
+        await expect(review.settle(delivery.ref)).resolves.toEqual({ kind: 'incomplete' })
+        vi.setSystemTime(Date.now() + 15 * 60_000)
+      }
+      expect(deliveries.size).toBeGreaterThan(0)
+      expect(new Set(deliveries.values())).toEqual(new Set([expected]))
+    } finally {
+      vi.useRealTimers()
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)

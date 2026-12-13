@@ -10,6 +10,7 @@ export const pegolottiCatalogueFiltersSchema = z.strictObject({
   availability: z.enum(['available', 'unavailable', 'unknown']).optional(),
   promotionOnly: z.boolean().optional(),
   promotionHistory: z.boolean().optional(),
+  qualityIssuesOnly: z.boolean().optional(),
   sort: z.enum(['name', 'recent', 'price-asc', 'price-desc']).optional()
 })
 

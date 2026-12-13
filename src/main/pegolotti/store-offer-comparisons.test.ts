@@ -38,6 +38,34 @@ const link: PegolottiStoreOfferLink = {
   offerWhenLinked: current
 }
 
+it('transports a published measure separately from format without inferring sale-pack conversion', () => {
+  const measured = {
+    ...current,
+    packaging: null,
+    format: null,
+    attributes: [{ name: 'Poids publié', value: '130g' }]
+  }
+  const measuredLink = {
+    ...link,
+    offer: measured,
+    offerWhenLinked: measured,
+    quantityPerPack: null
+  }
+  const result = readStoreOfferComparison(
+    { product, offers: [measuredLink] },
+    [{ ...terms, product: measured }],
+    '2026-11-19'
+  )
+  expect(result.rows).toMatchObject([
+    {
+      format: null,
+      measurements: [{ key: 'publishedWeight', unit: 'g', value: 130, status: 'observed' }],
+      packQuantity: null,
+      unitPrice: null
+    }
+  ])
+})
+
 it('compares the qualified pack without rounding and keeps a previous observation separate', () => {
   const historical = {
     ...current,
@@ -124,6 +152,30 @@ it('withholds a unit price for a changed or ambiguous pack', () => {
   expect(soldOut.rows).toMatchObject([
     { unitPrice: null, availability: 'unavailable', missing: ['disponibilité'] }
   ])
+})
+
+it('does not normalize a conflicted measurement even when the previous approved label is unchanged', () => {
+  const conflicted: PegolottiCatalogueProduct = {
+    ...current,
+    measurements: [
+      {
+        key: 'netWeight',
+        unit: 'g',
+        value: null,
+        status: 'conflict',
+        sources: [
+          { name: 'Poids net', value: '2 kg' },
+          { name: 'Poids net produit', value: '3 kg' }
+        ]
+      }
+    ]
+  }
+  const comparison = readStoreOfferComparison(
+    { product, offers: [{ ...link, offer: conflicted, offerWhenLinked: conflicted }] },
+    [{ ...terms, product: conflicted }],
+    '2026-11-19'
+  )
+  expect(comparison.rows[0]).toMatchObject({ unitPrice: null, packQuantity: null })
 })
 
 it('can prepare a proven Bullay’s pack while the delivery date remains unknown', () => {

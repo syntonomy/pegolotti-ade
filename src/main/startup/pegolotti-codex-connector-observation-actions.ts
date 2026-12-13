@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { connectorPortalToolInput } from './pegolotti-codex-connector-portal-input'
+import type { createConnectorPortalDiscovery } from '../pegolotti/connector-portal-discovery'
 import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 import { readPreparedConnectorPortalState } from '../pegolotti/connector-portal-registry'
 import {
@@ -16,8 +17,21 @@ type Scope = {
   dispatchId: string
   signal: AbortSignal
   isCurrent: () => boolean
+  preparePortal?: () => Promise<void>
 }
 const unavailable = { success: false, text: 'Cette observation du fournisseur est indisponible.' }
+
+export async function readConnectorPage(
+  discovery: Pick<ReturnType<typeof createConnectorPortalDiscovery>, 'readEvidence'>,
+  path: string | undefined,
+  current: () => boolean,
+  documentsOnly: boolean
+) {
+  const page = await discovery.readEvidence(path, current)
+  return documentsOnly
+    ? { path: page.path, links: page.links.map(({ path }) => path), scripts: page.scripts }
+    : page
+}
 
 export async function invokeConnectorObservationAction(
   input: z.infer<typeof connectorPortalToolInput>,
@@ -25,10 +39,28 @@ export async function invokeConnectorObservationAction(
 ): Promise<{ success: boolean; text: string } | undefined> {
   const { sitePublic, connexion, pageRendue } = input
   const { runtime, profileId, taskId, dispatchId, signal, isCurrent } = scope
-  if (Object.keys(input).length === 0) {
+  if (signal.aborted || !isCurrent()) {
+    return unavailable
+  }
+  await scope.preparePortal?.()
+  if (signal.aborted || !isCurrent()) {
+    return unavailable
+  }
+  if (!sitePublic && !connexion && !pageRendue && !input.suivi && !input.activer) {
     const portal = readPreparedConnectorPortalState(profileId, taskId)
     if (portal && portal.state !== 'connected' && portal.state !== 'resume-failed') {
-      return isCurrent() ? { success: true, text: JSON.stringify(portal) } : unavailable
+      return isCurrent()
+        ? {
+            success: true,
+            text: JSON.stringify({
+              ...portal,
+              code: 'portal-session-unverified',
+              next: { tool: 'observer_portail_fournisseur', arguments: { connexion: true } },
+              instruction:
+                'Appelle connexion:true pour vérifier la session existante ou ouvrir la connexion officielle. renouveler:true relit une observation et ne connecte pas le portail. Attends l’utilisateur seulement si ADE renvoie awaiting-login.'
+            })
+          }
+        : unavailable
     }
   }
   if (sitePublic) {
@@ -47,7 +79,13 @@ export async function invokeConnectorObservationAction(
   }
   if (connexion) {
     const result = await openPreparedConnectorPortal(profileId, taskId, signal, isCurrent)
-    return isCurrent() ? { success: true, text: JSON.stringify(result) } : unavailable
+    const waiting = result.state === 'awaiting-login' && {
+      instruction:
+        'Le propriétaire se connecte dans la fenêtre ouverte par ADE. ADE détecte cette connexion et te relance seul : ne fais pas demander au propriétaire de la confirmer.'
+    }
+    return isCurrent()
+      ? { success: true, text: JSON.stringify({ ...result, ...waiting }) }
+      : unavailable
   }
   if (pageRendue) {
     const latest = readPegolottiConnectorTaskRequest(runtime, taskId)

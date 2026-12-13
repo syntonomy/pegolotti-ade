@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
   PEGOLOTTI_AI_DISCLOSURE_VERSION,
+  pegolottiAiSharingLaunchSettingsFingerprint,
   type PegolottiAiSharingStatus
 } from '../../shared/pegolotti-ai-sharing'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -42,28 +43,7 @@ export type PegolottiAiSharingPolicyPorts = {
   subscribe: (changed: () => void) => () => void
 }
 
-export function pegolottiAiSharingLaunchSettingsFingerprint(
-  settings: PegolottiAiSharingPolicySettings
-): string {
-  return JSON.stringify([
-    settings.agentDefaultEnv,
-    settings.agentDefaultArgs,
-    settings.agentCmdOverrides,
-    settings.agentLaunchChoices,
-    settings.nativeChatInheritShellEnvironment,
-    settings.nativeChatShellEnvironmentVariables,
-    settings.httpProxyUrl,
-    settings.httpProxyBypassRules,
-    settings.terminalWindowsShell,
-    settings.activeCodexManagedAccountId,
-    settings.activeCodexManagedAccountIdsByRuntime,
-    settings.activeClaudeManagedAccountId,
-    settings.activeClaudeManagedAccountIdsByRuntime,
-    settings.codexManagedAccounts,
-    settings.claudeManagedAccounts,
-    settings.pegolottiExpertMode
-  ])
-}
+export { pegolottiAiSharingLaunchSettingsFingerprint } from '../../shared/pegolotti-ai-sharing'
 
 function isRemote(context: AgentSessionSharingContext): boolean {
   const location = context.record?.location ?? context.location

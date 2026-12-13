@@ -2,15 +2,17 @@
 
 Pegolotti ADE est un fork direct d’Orca basé sur le tag `v1.4.265` (`2b6c55665fd513b1a9271b390122f1327c0c8004`). Les agents, les conversations et les automatisations emploient les mécanismes natifs du fork. Le code métier, les écrans, les extensions et leur registre se développent et s’exécutent dans cette même application.
 
+Le [parcours Pegolotti](PEGOLOTTI-PARCOURS.md) est la spécification de référence : de l’ajout d’un fournisseur à Mon magasin, il indique pour chaque étape qui agit, avec quelle preuve et quel geste reste au propriétaire.
+
 ## Navigation de bureau
 
-Le bureau ouvre la conversation native d’**Assistant Pegolotti**, l’assistant généraliste préparé au démarrage. Le chat prépare Codex en arrière-plan et propose la connexion à ChatGPT si nécessaire. Les onglets de conversation donnent accès aux échanges et permettent d’en commencer un nouveau. **Assistants** permet de créer un assistant personnalisé avec un nom et une consigne métier. **Connexions** affiche les états de Bullay’s, de l’assistant et des modules.
+Le bureau ouvre la conversation native d’**Assistant Pegolotti**, l’assistant généraliste préparé au démarrage. Le chat prépare Codex en arrière-plan et propose la connexion à ChatGPT si nécessaire. Les onglets de conversation donnent accès aux échanges et permettent d’en commencer un nouveau. **Assistants** permet de créer un assistant personnalisé avec un nom et une consigne métier. **Vue d’ensemble**, première entrée du menu, montre ce qu’on attend du propriétaire, ce qui bloque ou se relance, ce qui tourne et le compte IA de secours. **Connexions** affiche les états des fournisseurs connectés, de l’assistant et des modules.
 
 **Mission** désigne un sujet de travail du restaurant, par exemple comparer des offres pour la carte d’hiver. Le restaurateur renseigne un nom et éventuellement un objectif. ADE crée l’espace dossier natif qui contient les fichiers de cette mission et propose d’en parler à l’assistant. Un groupe de projets natif **Missions Pegolotti** rassemble ces espaces en mode Expert. Les connexions fournisseurs et les relevés restent attachés au profil du restaurant et sont lisibles par les assistants auxquels l’utilisateur accorde l’accès.
 
 **Paramètres → Mode Expert** affiche les réglages techniques dans les mêmes écrans de conversation, d’assistants, d’espaces de travail et d’extensions. Le choix est mémorisé par profil. Les deux modes utilisent les mêmes relevés, agents, dossiers et conversations.
 
-**Automatisations** ouvre le suivi Bullay’s. La carte affiche les collectes manuelles ou planifiées, les prochaines échéances et les résultats. En mode Expert, **Automatisations d’agents** donne accès à l’éditeur et à l’historique natifs. Le suivi fournisseur reste actif tant que l’application tourne.
+**Automatisations** ouvre le suivi des fournisseurs connectés. Chaque carte affiche les collectes manuelles ou planifiées, les prochaines échéances et les résultats. En mode Expert, **Automatisations d’agents** donne accès à l’éditeur et à l’historique natifs. Le suivi fournisseur reste actif tant que l’application tourne.
 
 ## Démarrer la démonstration
 
@@ -49,13 +51,31 @@ Le code métier vit dans `src/main/pegolotti`. Le bureau appelle les opérations
 
 ## Connecteurs réels
 
-Chaque adaptateur gère les particularités d’un fournisseur. La collecte, la persistance, les reprises et la validation restent communes. **Agent Achats** lit les prix et l’historique des références Bullay’s. **Agent Factures** recherche les documents importés. Les deux peuvent lire le résumé des derniers relevés. Chaque modèle fournit une synthèse hebdomadaire dans le moteur natif, désactivée à la création. Ces outils sont réservés aux agents locaux créés depuis ces modèles. L’agent Bullay’s existant peut recevoir ou perdre cet accès explicitement depuis **Agents**.
+Les fournisseurs réels du restaurant sont connectés par l’**Agent Connecteurs**, qui crée un connecteur natif pour chaque portail selon [CONNECTOR-WORKFLOW.md](CONNECTOR-WORKFLOW.md). Le profil habituel utilise ainsi Halal Food Service et MyDolceDessert (PrestaShop) et Khadispal (Easy CMD). Bullay’s (Odoo) et METRO ont aussi été essayés sur un profil vierge. Chaque adaptateur gère les particularités d’un fournisseur. La collecte, la persistance, les reprises et la validation restent communes.
+
+À l’activation d’un connecteur, Pegolotti lance le premier import et crée deux automatisations activées : un relevé quotidien du catalogue et un relevé des promotions. Un relevé en échec est retenté dans l’heure.
+
+| Agent                              | Rôle                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------ |
+| Agent Connecteurs                  | Crée ou répare le connecteur d’un portail fournisseur.                                     |
+| Agent Connexions fournisseurs      | Accompagne la connexion d’un fournisseur et le premier import.                             |
+| Agent Fournisseurs                 | Suit les relevés des fournisseurs et les relance à la demande.                             |
+| Agent Commandes                    | Retrouve les commandes ; reprend celles d’un nouveau fournisseur après son premier import. |
+| Agent Factures                     | Retrouve les factures ; prend le relais après les commandes d’un nouveau fournisseur.      |
+| Agent Produits                     | Unifie les articles de Mon magasin et relie leurs références entre fournisseurs.           |
+| Agent Achats                       | Calcule et explique la répartition d’une préparation entre fournisseurs.                   |
+| Agent Conditions                   | Traduit les conditions d’achat du restaurant en règles pour le calcul des paniers.         |
+| Agent Veille                       | Explique les variations de prix et les relevés des promotions.                             |
+| Suivi des prix fournisseurs        | Consulte et explique les variations de prix des fournisseurs autorisés.                    |
+| Agent Recettes, Stocks, Trésorerie | Carte et fiches techniques, stock, budget.                                                 |
+
+Les modèles sont dans `src/shared/bots/bot-template-catalog/pegolotti.ts`. Leurs outils sont réservés aux agents locaux créés depuis ces modèles ; un agent existant peut recevoir ou perdre un accès explicitement depuis **Agents**.
 
 Un raccord réel doit distinguer le fournisseur, le compte ou établissement et la référence exacte du produit. Chaque prix porte la date, la devise, le conditionnement, la base HT/TTC lorsqu’elle est connue et la source. Une facture conserve son identifiant fournisseur et le PDF source. Une connexion expirée suspend la collecte et l’opérateur reprend la session.
 
 ### Bullay’s
 
-Choisir **Connecter Bullay’s**, s’identifier dans le portail, puis fermer la fenêtre du fournisseur. Pegolotti vérifie le compte et lance le premier relevé. La carte Bullay’s donne ensuite accès aux prix, aux PDF et à la surveillance horaire. Le suivi se suspend si le compte doit être revérifié puis reprend après vérification.
+Choisir **Connecter Bullay’s** puis s’identifier dans le portail. Pegolotti ferme seul la fenêtre du fournisseur dès qu’une page connectée suit le formulaire (une fenêtre déjà connectée reste ouverte jusqu’à sa fermeture), vérifie le compte et lance le premier relevé. La carte Bullay’s donne ensuite accès aux prix, aux PDF et au relevé quotidien. Le suivi se suspend si le compte doit être revérifié puis reprend après vérification.
 
 Lorsqu’un prix change entre deux relevés comparables, l’icône Pegolotti de la ligne ouvre le chat de l’Agent Veille avec une question préparée à partir des deux relevés. L’utilisateur choisit quand l’envoyer.
 
@@ -69,7 +89,7 @@ Un relevé Bullay’s peut parcourir jusqu’à 20 pages de prix et 16 pages de 
 
 Un connecteur peut exposer le panier du portail, l’ajout d’une référence, le retrait et la modification de la quantité. Le remplacement d’une variante est proposé si le connecteur sait confirmer cette opération. Depuis l’Assistant Pegolotti, la carte affiche le changement proposé avant son application. L’état affiché ensuite provient du panier fournisseur.
 
-Bullay’s et Halal Food Service exposent l’ajout, le retrait et la modification de la quantité. Le produit et la variante sont sélectionnés avant l’ajout. Le catalogue METRO correspond à la Halle reconnue par le portail. Ses prix peuvent dépendre du compte. Les téléchargements automatiques de ses factures utilisent le portail documentaire et la cadence propre au fournisseur. Le panier METRO reste indisponible dans Pegolotti tant que le parcours de commande du compte reste à vérifier.
+Les opérations panier d’un fournisseur sont celles que sa sonde réversible a prouvées ; sa fiche les affiche. Le produit et la variante sont sélectionnés avant l’ajout. Le catalogue METRO correspond à la Halle reconnue par le portail. Ses prix peuvent dépendre du compte. Les téléchargements automatiques de ses factures utilisent le portail documentaire et la cadence propre au fournisseur. Le panier METRO reste indisponible dans Pegolotti tant que le parcours de commande du compte reste à vérifier.
 
 ## Compagnon web
 

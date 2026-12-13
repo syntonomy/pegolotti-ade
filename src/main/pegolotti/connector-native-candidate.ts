@@ -1,3 +1,4 @@
+import { PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES } from '../../shared/pegolotti-connector-program'
 import { createHash } from 'node:crypto'
 import { mkdirSync, existsSync } from 'node:fs'
 import { z } from 'zod'
@@ -10,10 +11,7 @@ const candidate = z.object({
   taskId: z.string().regex(/^task_[a-f0-9]{12}$/),
   dispatchId: z.string().regex(/^ctx_[a-f0-9]{12}$/),
   sessionId: z.string().min(1).max(256),
-  blob: z
-    .string()
-    .min(1)
-    .max(32 * 1024)
+  blob: z.string().min(1).max(PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES)
 })
 export type PegolottiNativeConnectorCandidate = z.infer<typeof candidate> & { sha256: string }
 
@@ -22,7 +20,7 @@ export function saveNativeConnectorCandidate(
   input: z.infer<typeof candidate>
 ): string {
   const parsed = candidate.parse(input)
-  if (Buffer.byteLength(parsed.blob) > 32 * 1024) {
+  if (Buffer.byteLength(parsed.blob) > PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES) {
     throw new Error('Le manifeste du connecteur dépasse la taille autorisée.')
   }
   const sha256 = createHash('sha256').update(parsed.blob).digest('hex')

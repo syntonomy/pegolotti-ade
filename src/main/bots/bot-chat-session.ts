@@ -16,7 +16,8 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { requireStructuredHost } from './bot-structured-host'
+export { requireStructuredHost }
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   sendAgentTurn,
@@ -151,6 +152,18 @@ export function botChatSessions(deps: BotChatDependencies) {
   const reset = (botId: string): Promise<string> =>
     underLock(botId, async (host, bot) => shown(bot, await replace(host, bot)))
 
+  /** As `reset`, for an automation starting a fresh piece of work: no tab is brought forward. Null when
+   *  `mayRetire`, asked under the lock, keeps the current Chat. */
+  const renew = (
+    botId: string,
+    mayRetire?: (sessionId: string) => Promise<boolean> | boolean
+  ): Promise<string | null> =>
+    underLock(botId, async (host, bot) =>
+      bot.chatSessionId && mayRetire && !(await mayRetire(bot.chatSessionId))
+        ? null
+        : replace(host, bot)
+    )
+
   const deliver = async (
     host: BotChatHost,
     /** Sends the turn; the lock is released once it is admitted. */
@@ -236,24 +249,12 @@ export function botChatSessions(deps: BotChatDependencies) {
       deliver(host, admitting, botId, sessionId, text, from, run, beforeRun)
     )
 
-  return { ensure, reset, withChat, sendToChat: send, sendToSession }
+  return { ensure, reset, renew, withChat, sendToChat: send, sendToSession }
 }
 
 /** The selector native chat resolves a bot's home folder workspace by. */
 export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): string {
   return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
-}
-
-/** Installs the native-chat host on first use. */
-export async function requireStructuredHost(
-  runtime: OrcaRuntimeService
-): Promise<StructuredAgentSessionHost> {
-  await runtime.ensureStructuredAgentSessionHost()
-  const installed = getStructuredAgentSessionHost()
-  if (!installed) {
-    throw new Error('structured_sessions_unavailable')
-  }
-  return installed
 }
 
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its

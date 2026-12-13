@@ -1,5 +1,5 @@
 import { Menu, Tray, nativeImage, nativeTheme, type NativeImage } from 'electron'
-import desktopProduct from '../../../resources/pegolotti/product.json'
+import desktopProduct from '../../shared/distribution/desktop-product'
 import { releaseUpdatesEnabled } from '../../shared/updater/release-update-policy'
 import menuBarIconPath from '../../../resources/tray/orca-menu-barTemplate.png?asset&asarUnpack'
 import menuBarIconRetinaPath from '../../../resources/tray/orca-menu-barTemplate@2x.png?asset&asarUnpack'

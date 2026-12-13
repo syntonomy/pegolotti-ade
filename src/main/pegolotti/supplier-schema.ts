@@ -8,6 +8,7 @@ import { MetroInvoiceBackfillStore } from './metro-invoice-backfill-store'
 import { initializeSupplierDocumentRecoveryState } from './supplier-document-recovery-state'
 import { initializeSupplierInvoiceVersions } from './supplier-invoice-versions'
 import { initializeSupplierInvoiceRelations } from './supplier-invoice-relation-schema'
+import { requalifyStoredCatalogueProducts } from './catalogue-product-quality-migration'
 
 const schema = `
   CREATE TABLE IF NOT EXISTS suppliers (
@@ -164,6 +165,17 @@ export function initializeSupplierSchema(db: Database): void {
       DROP TABLE IF EXISTS localSupplierOfferVersions;
       PRAGMA user_version = 7;
     `)
+  }
+  if (version < 8) {
+    requalifyStoredCatalogueProducts(db)
+    db.exec('PRAGMA user_version = 8')
+  }
+  // Older builds still open this file, so the run kind is a tolerated extra column, not a version.
+  const runColumns = db.prepare('PRAGMA table_info(supplierRuns)').all()
+  for (const column of ['documentsOnly', 'startup']) {
+    if (!runColumns.some(({ name }) => name === column)) {
+      db.exec(`ALTER TABLE supplierRuns ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)
+    }
   }
   db.exec('COMMIT')
 }

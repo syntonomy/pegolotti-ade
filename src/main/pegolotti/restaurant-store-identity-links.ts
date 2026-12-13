@@ -8,6 +8,7 @@ import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
 import { isVisibleStoreProduct } from './restaurant-store-records'
 import { readCatalogueIdentityRelations } from './supplier-catalogue-identity'
 import { foldCatalogueText } from './supplier-catalogue'
+import { hasRestaurantCommercialProductConflict } from './restaurant-product-commercial-identity'
 
 export function linkVerifiedCatalogueReferences(
   db: Database,
@@ -53,7 +54,7 @@ export function linkVerifiedCatalogueReferences(
       SELECT 1 FROM restaurantProductProposalCandidates AS candidate
       JOIN restaurantProductProposalSets AS proposal ON proposal.uid = candidate.uid
       WHERE candidate.supplierId = ? AND candidate.supplierProductId = ?
-        AND proposal.productId = ? AND (candidate.revision = proposal.revision
+        AND COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) = ? AND (candidate.revision = proposal.revision
           OR candidate.disposition IS NOT NULL OR candidate.withdrawnAt IS NOT NULL)
     )
   `)
@@ -93,6 +94,7 @@ export function linkVerifiedCatalogueReferences(
       const quantity = catalogueStorePackQuantity(offer, unit)
       if (
         offer.availability === 'unavailable' ||
+        hasRestaurantCommercialProductConflict(db, productId, offer, unit) ||
         quantity === null ||
         (quantity === row.quantityPerPack) !== (relationship === 'identique') ||
         !mayLink.get(offer.supplierId, offer.id, productId, offer.supplierId, offer.id, productId)

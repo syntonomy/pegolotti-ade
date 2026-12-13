@@ -2,6 +2,7 @@ import type * as z from 'zod'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import {
   declarativeSupplierProductUrl,
+  declarativeSupplierPrices,
   type declarativeDispatchOffer
 } from './declarative-supplier-payloads'
 import { isSameStoreOfferPackaging } from '../../shared/pegolotti-store-offer-packaging'
@@ -15,6 +16,14 @@ export function resolveCurrentDeclarativeOffer(
   offer: z.infer<typeof declarativeDispatchOffer>
 ): SupplierDispatchOffer {
   const { product, vatRate, stockPacks, availableOn, deliveryOn, validThrough } = offer
+  if (
+    (product.priceBasis != null && product.priceBasis !== 'pack') ||
+    (offer.fulfillment != null &&
+      product.fulfillment != null &&
+      offer.fulfillment !== product.fulfillment)
+  ) {
+    throw new Error('Le tarif ne correspond pas au colis ou au mode de retrait annoncé.')
+  }
   const normalized = readPegolottiCatalogueProduct(
     JSON.stringify({ ...product, supplierId: expected.supplierId })
   )
@@ -38,6 +47,11 @@ export function resolveCurrentDeclarativeOffer(
       observedAt: new Date().toISOString(),
       amountCents: product.amountCents ?? null,
       taxBasis: product.taxBasis ?? null,
+      vatRate: product.vatRate ?? vatRate ?? null,
+      priceBasis: 'pack',
+      fulfillment: offer.fulfillment ?? product.fulfillment ?? null,
+      prices: declarativeSupplierPrices(origin, product.prices),
+      format: product.format,
       availability: stock.availability,
       stockEvidence: product.stockEvidence,
       promotion: product.promotion ?? null,
@@ -45,7 +59,8 @@ export function resolveCurrentDeclarativeOffer(
       minQuantity: product.minQuantity ?? expected.minQuantity,
       quantityStep: product.quantityStep ?? expected.quantityStep
     },
-    vatRate: vatRate ?? null,
+    vatRate: vatRate ?? product.vatRate ?? null,
+    fulfillment: offer.fulfillment ?? product.fulfillment ?? null,
     stockPacks: stock.stockPacks,
     availableOn: availableOn ?? null,
     deliveryOn: deliveryOn ?? null,

@@ -66,12 +66,11 @@ function createDarkBuildMarkerPlugin(): Plugin {
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
-const { resolveDistributionChannel, distributionOutputDirectory } = createRequire(import.meta.url)(
-  './config/pegolotti-distribution-build.cjs'
-)
+const { resolveDistributionChannel, distributionBuildDefines, distributionOutputDirectory } =
+  createRequire(import.meta.url)('./config/pegolotti-distribution-build.cjs')
 const distributionChannel: string = resolveDistributionChannel()
 const distributionOutput: string = distributionOutputDirectory(process.cwd(), distributionChannel)
-const PEGOLOTTI_DISTRIBUTION_LITERAL = JSON.stringify(distributionChannel)
+const DISTRIBUTION_DEFINES = distributionBuildDefines({ channel: distributionChannel })
 
 function createStartupDiagnosticsBanner(chunkName: string): string {
   return `
@@ -238,7 +237,7 @@ export const electronViteConfig: UserConfig = {
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
-      PEGOLOTTI_DISTRIBUTION: PEGOLOTTI_DISTRIBUTION_LITERAL,
+      ...DISTRIBUTION_DEFINES,
       ...DARK_BUILD_DEFINES
     },
     // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
@@ -253,7 +252,7 @@ export const electronViteConfig: UserConfig = {
   },
   preload: {
     define: {
-      PEGOLOTTI_DISTRIBUTION: PEGOLOTTI_DISTRIBUTION_LITERAL
+      ...DISTRIBUTION_DEFINES
     },
     plugins: [createDistributionBuildProof('preload', JSON.parse(ORCA_BUILD_COMMIT_LITERAL))],
     build: {
@@ -267,7 +266,7 @@ export const electronViteConfig: UserConfig = {
     cacheDir: resolve('.cache/vite/renderer'),
     define: {
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
-      PEGOLOTTI_DISTRIBUTION: PEGOLOTTI_DISTRIBUTION_LITERAL,
+      ...DISTRIBUTION_DEFINES,
       ...DARK_BUILD_DEFINES
     },
     resolve: {

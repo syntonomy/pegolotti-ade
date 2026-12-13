@@ -18,6 +18,7 @@ import { pegolottiCandidateStatus } from './pegolotti-candidate-status'
 import { RecordSelect } from './PegolottiRecordView'
 import { openPegolottiOrchestratedWork } from './world/PegolottiOrchestratedActivity'
 import { releaseRefusal } from './pegolotti-release-copy'
+import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type PegolottiLogMaintenanceApi = Pick<
@@ -184,7 +185,10 @@ const logAgentName = (role: PegolottiLogTask['role']): string =>
   role === 'connectors' ? 'Agent Connecteurs' : 'Agent développeur'
 
 export function pegolottiLogTaskLabel(task: PegolottiLogTask): string {
-  return `${task.role ? logAgentName(task.role) : 'Tâche'} · ${taskStatuses[task.status]}`
+  const status = task.cancelled
+    ? translate('pegolotti.logs.taskCancelled', 'Cancelled')
+    : taskStatuses[task.status]
+  return `${task.role ? logAgentName(task.role) : 'Tâche'} · ${status}`
 }
 
 export function PegolottiLogTaskActions({
@@ -207,11 +211,13 @@ export function PegolottiLogTaskActions({
     dispatchId: string
     result: PegolottiMaintenanceInspection
   } | null>(null)
-  if (log.category !== 'incident' || (!configured && !log.task)) {
+  const business = log.connectorRepairAvailable === true
+  const available = configured || business
+  if (log.category !== 'incident' || (!available && !log.task)) {
     return null
   }
   const task = log.task
-  const workerTitle = logAgentName(task?.role)
+  const workerTitle = logAgentName(business ? 'connectors' : task?.role)
   const inspected = checked && checked.dispatchId === task?.dispatchId ? checked.result : null
   const inspection =
     inspected && inspected.status !== 'desktop-source-reviewed'
@@ -263,11 +269,16 @@ export function PegolottiLogTaskActions({
           }
         } catch {
           setError(
-            action === 'launch'
-              ? 'Le diagnostic nécessite une conversation de maintenance et une version du code enregistrée dans Git.'
-              : action === 'release' || action === 'install'
-                ? 'Le dossier de publication n’a pas pu être vérifié.'
-                : 'La tâche de maintenance n’a pas pu être ouverte.'
+            business && (action === 'launch' || action === 'create')
+              ? t(
+                  'pegolotti.maintenance.connectorUnavailable',
+                  'The connector diagnostic could not start. Check the AI account and data sharing in Configure Pegolotti.'
+                )
+              : action === 'launch'
+                ? 'Le diagnostic nécessite une conversation de maintenance et une version du code enregistrée dans Git.'
+                : action === 'release' || action === 'install'
+                  ? 'Le dossier de publication n’a pas pu être vérifié.'
+                  : 'La tâche de maintenance n’a pas pu être ouverte.'
           )
         }
       },
@@ -278,13 +289,13 @@ export function PegolottiLogTaskActions({
   }
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2">
-      {configured && !task && (
+      {available && !task && (
         <Button variant="outline" size="sm" disabled={pending} onClick={() => void run('create')}>
           {t('pegolotti.maintenance.5ef838cd9234', 'Create a diagnostic task')}
         </Button>
       )}
-      {expertMode &&
-        configured &&
+      {(expertMode || business) &&
+        available &&
         task &&
         (task.status === 'pending' || task.status === 'ready') && (
           <Button variant="outline" size="sm" disabled={pending} onClick={() => void run('launch')}>

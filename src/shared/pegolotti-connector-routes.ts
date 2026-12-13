@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { isConnectorOrderSubmission } from './pegolotti-connector-order-submission'
 import {
   connectorHtmlSelectorSchema,
   connectorProjectionPathSchema,
@@ -26,13 +27,16 @@ export function isPrestaShopCategoryPath(path: string): boolean {
   )
 }
 
-export const cartRoute = route.refine(
-  (value) =>
-    /(?:^|\/)(?:cart|basket|panier)(?:\/|$)/i.test(value) &&
-    !/(?:checkout|payment|placeorder|submitorder|confirmorder|validateorder|createorder|purchase)/i.test(
-      value.replace(/[-_.~]/g, '')
-    )
-)
+export const prestaShopCatalogueSchema = z.strictObject({
+  indexPath: z.union([z.literal('/'), route]),
+  categoryPaths: z
+    .array(route.refine(isPrestaShopCategoryPath))
+    .min(1)
+    .max(256)
+    .refine((paths) => new Set(paths).size === paths.length)
+})
+
+export const cartRoute = route.refine((value) => !isConnectorOrderSubmission(value))
 export const parameter = z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/)
 const privatePreviewSegment =
   /(?:^|[-_.])(?:account|auth|basket|cart|checkout|compte|connexion|factures?|history|historique|invoices?|login|logout|orders?|paiement|panier|password|payments?|purchase|submit)(?:$|[-_.])/i

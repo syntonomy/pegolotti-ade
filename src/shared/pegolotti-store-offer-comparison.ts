@@ -6,6 +6,7 @@ import type {
   PegolottiStoreProposalKind
 } from './pegolotti-restaurant-store'
 import type { PegolottiBasketReferenceSelection } from './pegolotti-basket-draft-edit'
+import type { PegolottiProductMeasurement } from './pegolotti-product-measurements'
 
 export type PegolottiStoreOfferComparisonTarget = {
   profileId: string
@@ -27,6 +28,11 @@ export type PegolottiStoreOfferComparison = {
     reference: string | null
     name: string
     packaging: string | null
+    format?: string | null
+    measurements?: PegolottiProductMeasurement[]
+    fulfillment?: PegolottiCatalogueProduct['fulfillment']
+    priceBasis?: PegolottiCatalogueProduct['priceBasis']
+    prices?: PegolottiCatalogueProduct['prices']
     observedAt: string
     availability: NonNullable<PegolottiCatalogueProduct['availability']>
     observedAmountCents: number | null

@@ -4,6 +4,7 @@ import type Database from '../sqlite/sync-database'
 import { join } from 'node:path'
 import { connectorDocumentRecoveriesSchema } from './connector-document-recoveries'
 import { connectorRegistryTableExists } from './connector-registry-table'
+import { connectorWorkflowSchema } from './connector-workflow-schema'
 
 export const connectorDeliveriesTable = 'pegolottiConnectorDeliveries'
 export const connectorSchedulePausesTable = 'pegolottiConnectorSchedulePauses'
@@ -28,9 +29,10 @@ export function connectorRegistryPath(profileDirectory: string): string {
 }
 
 export const connectorActivationSchema = `
+  ${connectorWorkflowSchema}
   CREATE TABLE IF NOT EXISTS ${connectorDeliveriesTable} (
     dispatchId TEXT PRIMARY KEY, taskId TEXT NOT NULL, commitHash TEXT NOT NULL,
-    status TEXT NOT NULL, reason TEXT, origin TEXT, manifest TEXT, recipeProof TEXT
+    status TEXT NOT NULL, reason TEXT, origin TEXT, manifest TEXT, recipeProof TEXT, diagnostic TEXT
   );
   CREATE UNIQUE INDEX IF NOT EXISTS pegolottiConnectorOrigin
     ON ${connectorDeliveriesTable}(origin) WHERE status = 'activated';
@@ -40,9 +42,18 @@ export const connectorActivationSchema = `
   );
 `
 
-export function ensureConnectorRecipeProofColumn(db: Database): void {
+export function ensureConnectorReceiptColumns(db: Database): void {
   const columns = db.prepare(`PRAGMA table_info(${connectorDeliveriesTable})`).all()
   if (!columns.some(({ name }) => name === 'recipeProof')) {
     db.exec(`ALTER TABLE ${connectorDeliveriesTable} ADD COLUMN recipeProof TEXT`)
+  }
+  if (!columns.some(({ name }) => name === 'diagnostic')) {
+    db.exec(`ALTER TABLE ${connectorDeliveriesTable} ADD COLUMN diagnostic TEXT`)
+  }
+  if (!columns.some(({ name }) => name === 'activatedAt')) {
+    db.exec(`ALTER TABLE ${connectorDeliveriesTable} ADD COLUMN activatedAt TEXT`)
+  }
+  if (!columns.some(({ name }) => name === 'catalogueRevision')) {
+    db.exec(`ALTER TABLE ${connectorDeliveriesTable} ADD COLUMN catalogueRevision INTEGER`)
   }
 }

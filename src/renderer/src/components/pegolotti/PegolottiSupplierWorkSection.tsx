@@ -28,27 +28,14 @@ import {
 import { formatPegolottiPromotionCheck } from './pegolotti-format'
 
 import { useTranslate } from '@/i18n/use-translate'
+import { usePegolottiInvoiceSourceNote } from './use-pegolotti-invoice-source-note'
+import {
+  catalogueStatusLabels,
+  invoiceSourceLabels,
+  orderSourceLabels
+} from './pegolotti-supplier-work-labels'
 
 const number = new Intl.NumberFormat('fr-FR').format
-const catalogueStatus = {
-  idle: 'À importer',
-  running: 'En cours',
-  paused: 'En pause',
-  complete: 'Terminé',
-  partial: 'Partiel',
-  failed: 'Interrompu'
-} as const
-const invoiceSources = {
-  portal: 'Depuis le portail',
-  manual: 'Import manuel',
-  unavailable: 'Collecte indisponible'
-}
-const orderSources = {
-  portal: 'Historique du portail',
-  invoice: 'Depuis les factures',
-  unavailable: 'Collecte indisponible'
-}
-
 function fraction(count: number | null, total: number | null): string | undefined {
   if (count === null) {
     return undefined
@@ -95,7 +82,8 @@ export function PegolottiSupplierWorkSection({
   collectionError?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { profileId, detail } = useSupplierWorkDetail(supplierId)
+  const invoiceNote = usePegolottiInvoiceSourceNote(supplier)
+  const { profileId, detail, loaded } = useSupplierWorkDetail(supplierId)
   const loadInvoiceAnalysis = window.api?.pegolotti?.supplierInvoiceAnalysisProgress
   const invoiceAnalysis = usePegolottiInvoiceAnalysisProgress(
     supplierId,
@@ -136,7 +124,7 @@ export function PegolottiSupplierWorkSection({
       : metroInvoiceProgressStatus(metroBackfill)
     : invoicesWork
       ? supplierWorkPhase(invoicesWork)
-      : invoiceSource && invoiceSources[invoiceSource]
+      : invoiceSource && invoiceSourceLabels[invoiceSource]
 
   function isCurrentProfile(): boolean {
     const current = useAppStore.getState()
@@ -168,7 +156,7 @@ export function PegolottiSupplierWorkSection({
           status={
             supplier.connector?.catalogue === 'unavailable'
               ? 'Collecte indisponible'
-              : catalogue && catalogueStatus[catalogue.status]
+              : catalogue && catalogueStatusLabels[catalogue.status]
           }
           warning={catalogue?.status === 'partial' || catalogue?.status === 'failed'}
           observedAt={catalogue?.updatedAt}
@@ -188,7 +176,7 @@ export function PegolottiSupplierWorkSection({
         <SupplierImportRow
           title={t('pegolotti.suppliers.60a4db914225', 'Invoice import')}
           status={invoiceStatus}
-          summary={invoiceSummary}
+          summary={invoiceNote ? `${invoiceSummary} · ${invoiceNote}` : invoiceSummary}
           observedAt={
             metroBackfill?.updatedAt ?? metroBackfill?.finishedAt ?? invoicesWork?.observedAt
           }
@@ -241,7 +229,7 @@ export function PegolottiSupplierWorkSection({
         <SupplierImportRow
           title={t('pegolotti.suppliers.4d6c493cf6e9', 'Orders')}
           status={
-            orderWork ? supplierWorkPhase(orderWork) : orderSource && orderSources[orderSource]
+            orderWork ? supplierWorkPhase(orderWork) : orderSource && orderSourceLabels[orderSource]
           }
           summary={`${number(orderCount)} ${orderCount === 1 ? 'commande enregistrée' : 'commandes enregistrées'}`}
           observedAt={orderWork?.observedAt}
@@ -393,7 +381,21 @@ export function PegolottiSupplierWorkSection({
             })}
           </ul>
         </div>
-      ) : null}
+      ) : (
+        <p className="text-sm text-muted-foreground" role={detail ? undefined : 'status'}>
+          {detail
+            ? t(
+                'pegolotti.supplierWork.noAutomation',
+                'No automatic collection: imports only run when you start them.'
+              )
+            : loaded
+              ? t(
+                  'pegolotti.supplierWork.readFailed',
+                  'Imports could not be read. Reopen this tab to try again.'
+                )
+              : t('pegolotti.supplierWork.loading', 'Reading imports…')}
+        </p>
+      )}
     </section>
   )
 }

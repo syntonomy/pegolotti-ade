@@ -123,7 +123,7 @@ export function readOrderCatalogueMatchEvidence(
       }
       matches = matches.length ? matches : gtinMatches
     }
-    if (supplierId === 'halal-food-service' && reference && !matches.length) {
+    if (reference && !matches.length) {
       const promotion = /^(.+)#([1-9]\d{0,2})F([1-9]\d{0,2})$/i.exec(reference)
       if (promotion) {
         const base = byReference.all(supplierId, promotion[1]!)
@@ -131,7 +131,7 @@ export function readOrderCatalogueMatchEvidence(
           return ambiguity('multiple-candidates', base)
         }
         matches = base.filter((product) =>
-          matchesHalalPromotion(product, line.name, promotion[2]!, promotion[3]!)
+          matchesPromotionReference(product, line.name, promotion[2]!, promotion[3]!)
         )
       }
     } else if (matchLabels && !reference && !matches.length) {
@@ -174,7 +174,7 @@ export function readOrderCatalogueMatches(db: Database, identityOnly = false) {
   }
 }
 
-function matchesHalalPromotion(
+function matchesPromotionReference(
   product: SqliteRow,
   name: string,
   paid: string,

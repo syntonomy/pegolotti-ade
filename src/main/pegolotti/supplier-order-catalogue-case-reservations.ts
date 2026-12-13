@@ -9,6 +9,23 @@ import type {
   SupplierOrderCatalogueReviewSession
 } from './supplier-order-catalogue-case-delivery'
 import type { SupplierOrderCatalogueCaseRef } from './supplier-order-catalogue-cases'
+import { readCurrentCase } from './supplier-order-catalogue-evidence'
+import { readPendingCaseRefs } from './supplier-order-catalogue-case-results'
+
+export function reserveNextSupplierOrderCatalogueCaseDelivery(
+  db: Database,
+  scope: readonly PegolottiLiveSupplierId[],
+  destination: SupplierOrderCatalogueReviewSession,
+  prompt: (ref: SupplierOrderCatalogueCaseRef) => string
+) {
+  const reserved = readReservedSupplierOrderCatalogueCaseRefs(db, scope, destination, 8)
+  const ref =
+    reserved.find((candidate) => readCurrentCase(db, candidate) !== null) ??
+    readPendingCaseRefs(db, scope, 8, null, true).find(
+      (candidate) => readCurrentCase(db, candidate) !== null
+    )
+  return ref ? reserveSupplierOrderCatalogueCaseDelivery(db, ref, destination, prompt(ref)) : null
+}
 import { initializeSupplierOrderCatalogueCaseRetries } from './supplier-order-catalogue-case-retries'
 import { initializeSupplierOrderCataloguePublicationAttempts } from './supplier-order-catalogue-publication-attempts'
 
@@ -50,9 +67,19 @@ export function parkSupplierOrderCatalogueReview(
   operationId: string,
   reason: SupplierOrderCatalogueIncompleteReview
 ): boolean {
-  const recordedAt = new Date().toISOString()
+  const now = Date.now()
+  const recordedAt = new Date(now).toISOString()
+  const currentRetry = db
+    .prepare('SELECT attempts FROM supplierOrderCatalogueCaseRetries WHERE operationId = ?')
+    .get(operationId)
+  const retryAt =
+    now +
+    Math.min(
+      900_000,
+      60_000 * 2 ** Math.min(Math.max(0, Number(currentRetry?.attempts ?? 1) - 1), 4)
+    )
   const parkedRetry = db
-    .prepare(`UPDATE supplierOrderCatalogueCaseRetries SET incompleteReason = ?, incompleteAt = ?
+    .prepare(`UPDATE supplierOrderCatalogueCaseRetries SET incompleteReason = ?, incompleteAt = ?, retryAt = ?
       WHERE operationId = ? AND incompleteReason IS NULL AND EXISTS (
         SELECT 1 FROM supplierOrderCatalogueCaseDeliveries AS delivery
         JOIN supplierOrderCatalogueCases AS entry ON entry.supplierId = delivery.supplierId
@@ -61,7 +88,7 @@ export function parkSupplierOrderCatalogueReview(
           AND NOT EXISTS (SELECT 1 FROM supplierOrderCatalogueCaseResults AS result
             WHERE result.supplierId = delivery.supplierId AND result.caseId = delivery.caseId
               AND result.evidenceRevision = delivery.evidenceRevision))`)
-    .run(reason, recordedAt, operationId)
+    .run(reason, recordedAt, retryAt, operationId)
   return (
     parkedRetry.changes > 0 ||
     db
@@ -145,16 +172,24 @@ export function isCurrentSupplierOrderCatalogueDelivery(
   )
 }
 
+const ORDER_CASES_PER_SESSION = 6
+
 export function readLatestSupplierOrderCatalogueReviewSession(
   db: Database,
   botId: string,
   workspaceId: string
 ): string | null {
+  // A full conversation hands new cases to a fresh one, keeping each agent context short.
   const row = db
-    .prepare(`SELECT sessionId FROM supplierOrderCatalogueCaseDeliveries
-    WHERE botId = ? AND workspaceId = ? ORDER BY rowid DESC LIMIT 1`)
+    .prepare(`SELECT latest.sessionId, (SELECT count(*) FROM supplierOrderCatalogueCaseDeliveries AS delivery
+      WHERE delivery.sessionId = latest.sessionId AND delivery.botId = latest.botId
+        AND delivery.workspaceId = latest.workspaceId) AS deliveries
+    FROM supplierOrderCatalogueCaseDeliveries AS latest
+    WHERE latest.botId = ? AND latest.workspaceId = ? ORDER BY latest.rowid DESC LIMIT 1`)
     .get(botId, workspaceId)
-  return typeof row?.sessionId === 'string' ? row.sessionId : null
+  return typeof row?.sessionId === 'string' && Number(row.deliveries) < ORDER_CASES_PER_SESSION
+    ? row.sessionId
+    : null
 }
 
 export function ownsSupplierOrderCatalogueReviewSession(

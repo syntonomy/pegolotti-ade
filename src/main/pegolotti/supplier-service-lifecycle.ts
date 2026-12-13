@@ -37,10 +37,19 @@ export class SupplierServiceLifecycle {
         if (this.stopped || revision !== this.revision) {
           return
         }
+        for (const supplier of suppliers) {
+          if (this.stopped || revision !== this.revision) {
+            return
+          }
+          await runtime.commerce.recoverCataloguePromotions(supplier).catch(() => {
+            console.warn('[pegolotti] Le reçu des promotions sera revérifié au prochain démarrage.')
+          })
+        }
         await runtime.collections.start()
         if (this.stopped || revision !== this.revision) {
           return
         }
+        runtime.keepAlive.start()
         analysis.start(
           suppliers.filter(({ connectorArchived }) => !connectorArchived).map(({ id }) => id)
         )
@@ -57,6 +66,7 @@ export class SupplierServiceLifecycle {
     this.revision++
     this.starting = undefined
     const { runtime, analysis } = this.options
+    runtime.keepAlive.stop()
     runtime.connections.stop()
     runtime.collections.stop()
     analysis.stop()

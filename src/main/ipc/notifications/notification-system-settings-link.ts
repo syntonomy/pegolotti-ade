@@ -1,5 +1,5 @@
 import { shell } from 'electron'
-import desktopProduct from '../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../shared/distribution/desktop-product'
 
 const MACOS_NOTIFICATION_SETTINGS_URL =
   'x-apple.systempreferences:com.apple.Notifications-Settings.extension'

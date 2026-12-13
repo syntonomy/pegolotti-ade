@@ -28,6 +28,8 @@ import { registerPegolottiIpc, startPegolottiMonitoring } from './startup/pegolo
 import { registerPegolottiCodexIpc } from './startup/pegolotti-codex-ipc'
 import { registerPegolottiAgentTools } from './startup/pegolotti-agent-tools'
 import { startPegolottiAssistants } from './startup/pegolotti-assistant-provisioning'
+import { registerPegolottiQuotaHeldWorkWaker } from './startup/pegolotti-agent-queue-recovery-schedule'
+import { wakePegolottiQuotaHeldWork } from './startup/pegolotti-quota-held-work'
 import { initializeMainProcessReady } from './startup/main-process-ready'
 import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit'
 import { shouldActivateDesktopForSecondInstance } from './startup/profile-startup/single-instance-lock'
@@ -220,6 +222,7 @@ if (preflightReady) {
   registerMainProcessIpcHandlers()
   if (!state.isServeMode && !isOrcadSidecarLaunch()) {
     registerPegolottiIpc()
+    registerPegolottiQuotaHeldWorkWaker(wakePegolottiQuotaHeldWork)
     registerPegolottiCodexIpc()
     registerPegolottiAgentTools()
   }

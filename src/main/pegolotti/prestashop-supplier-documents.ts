@@ -26,9 +26,9 @@ import { parseSupplierInvoice } from './supplier-invoice-parser'
 
 type ReadPage = (path: string, accept?: string) => Promise<Response>
 const maxHistoryPages = 50
-const maxDetailsPerRun = 120
-const detailReadWindowMs = 3 * 60_000
-const requestSpacingMs = 250
+export const maxPrestaShopDocumentDetails = 120
+export const prestaShopDocumentReadWindowMs = 3 * 60_000
+export const prestaShopDocumentReadSpacingMs = 250
 
 export function readPrestaShopAccountKey(
   document: ReturnType<typeof parseConnectorHtml>,
@@ -77,13 +77,14 @@ export async function readPrestaShopProtectedPage(
   return { document, account }
 }
 
-async function readSummaries(
+export async function readPrestaShopOrderHistory(
   page: (url: URL) => Promise<Awaited<ReturnType<typeof readPrestaShopProtectedPage>>>,
   start: URL
 ) {
   const orders = new Map<string, PrestaShopOrderSummary>()
   let next: string | null = start.href
   let incomplete = false
+  let pages = 0
   for (let pageIndex = 0; next && pageIndex < maxHistoryPages; pageIndex++) {
     const url = new URL(next)
     try {
@@ -94,6 +95,7 @@ async function readSummaries(
           'L’historique des commandes PrestaShop n’a pas été reconnu.'
         )
       }
+      pages++
       for (const summary of history.orders) {
         if (!orders.has(summary.orderId)) {
           orders.set(summary.orderId, summary)
@@ -109,7 +111,7 @@ async function readSummaries(
       break
     }
   }
-  return { orders: [...orders.values()], incomplete: incomplete || next !== null }
+  return { orders: [...orders.values()], pages, incomplete: incomplete || next !== null }
 }
 
 async function downloadInvoice(
@@ -151,12 +153,12 @@ async function downloadInvoice(
   }
 }
 
-function detailBatch(pending: PrestaShopOrderSummary[], revision: number) {
-  if (pending.length <= maxDetailsPerRun) {
+function detailBatch(pending: PrestaShopOrderSummary[], revision: number, limit: number) {
+  if (pending.length <= limit) {
     return pending
   }
-  const offset = ((Math.max(1, revision) - 1) * maxDetailsPerRun) % pending.length
-  return [...pending.slice(offset), ...pending.slice(0, offset)].slice(0, maxDetailsPerRun)
+  const offset = ((Math.max(1, revision) - 1) * limit) % pending.length
+  return [...pending.slice(offset), ...pending.slice(0, offset)].slice(0, limit)
 }
 
 export async function collectPrestaShopDocuments(
@@ -168,9 +170,17 @@ export async function collectPrestaShopDocuments(
   context: SupplierCollectionContext
 ): Promise<SupplierDocumentCollection> {
   const login = new URL(manifest.loginPath, manifest.origin)
+  const detailLimit = context.documentDetailLimit ?? maxPrestaShopDocumentDetails
+  if (
+    !Number.isInteger(detailLimit) ||
+    detailLimit < 0 ||
+    detailLimit > maxPrestaShopDocumentDetails
+  ) {
+    throw new SupplierPortalContractError('La limite de détails documentaires est invalide.')
+  }
   const history = new URL(requireDeclarativeSupplierRoute(manifest, 'orders'), manifest.origin)
   const page = (url: URL) => readPrestaShopProtectedPage(read, url, login, account)
-  const summaries = await readSummaries(page, history)
+  const summaries = await readPrestaShopOrderHistory(page, history)
   const includeOrders = context.documentOperation !== 'invoice-list'
   const includeInvoices =
     context.documentOperation !== 'orders' && manifest.invoiceImport?.mode === 'portal'
@@ -186,17 +196,20 @@ export async function collectPrestaShopDocuments(
           !context.knownInvoices.has(declarativeSupplierFingerprint(supplierId, summary.orderId))
       )
     : []
-  const orderDetails = detailBatch([...pending], revision)
+  const orderDetails = detailBatch([...pending], revision, detailLimit)
   const selected = new Set([
     ...orderDetails,
-    ...detailBatch(invoiceDetails, revision).slice(0, maxDetailsPerRun - orderDetails.length)
+    ...detailBatch(invoiceDetails, revision, detailLimit).slice(
+      0,
+      detailLimit - orderDetails.length
+    )
   ])
   const orders = new Map<string, SupplierOrder>()
   const invoices: SupplierInvoice[] = []
   let incomplete = summaries.incomplete || selected.size < pending.size + invoiceDetails.length
   let readingBlocked = false
   let failureReported = false
-  const detailDeadline = Date.now() + detailReadWindowMs
+  const detailDeadline = Date.now() + prestaShopDocumentReadWindowMs
   function reportFailure(operation: SupplierDocumentOperation, error: unknown): void {
     incomplete = true
     const { code } = supplierFailureLog(error)
@@ -211,7 +224,7 @@ export async function collectPrestaShopDocuments(
     let invoice = summary.invoice
     if (selected.has(summary) && !readingBlocked && Date.now() < detailDeadline) {
       try {
-        await delay(requestSpacingMs)
+        await delay(prestaShopDocumentReadSpacingMs)
         const { document } = await page(summary.detail)
         order = parsePrestaShopOrder(document, summary)
         invoice ??= prestaShopOrderInvoiceLink(document, summary.detail, summary.orderId)
@@ -243,7 +256,10 @@ export async function collectPrestaShopDocuments(
     }
   }
   return {
-    ...(includeOrders && { orders: [...orders.values()] }),
+    ...(includeOrders && {
+      orders: [...orders.values()],
+      orderCoverage: { pages: summaries.pages, complete: !summaries.incomplete }
+    }),
     invoices,
     ...(pending.size
       ? {

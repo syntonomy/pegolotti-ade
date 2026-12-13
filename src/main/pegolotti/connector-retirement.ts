@@ -1,6 +1,9 @@
 import { archivedConnectorIdentity } from './archived-supplier-adapter'
 export { archivedConnectorIdentity } from './archived-supplier-adapter'
-import type { PegolottiActiveConnectorVersion } from '../../shared/pegolotti-connector-lifecycle'
+import {
+  pegolottiConnectorContentVersionSchema,
+  type PegolottiActiveConnectorVersion
+} from '../../shared/pegolotti-connector-lifecycle'
 import type Database from '../sqlite/sync-database'
 import {
   connectorManifestId,
@@ -84,7 +87,7 @@ export function readPreviousConnectorDelivery(db: Database, active: ActiveConnec
       typeof dispatchId === 'string' &&
       typeof taskId === 'string' &&
       typeof commitHash === 'string' &&
-      /^(?:[a-f\d]{40}|[a-f\d]{64})$/u.test(commitHash)
+      pegolottiConnectorContentVersionSchema.safeParse(commitHash).success
     ) {
       return { manifest, dispatchId, taskId, commit: commitHash }
     }

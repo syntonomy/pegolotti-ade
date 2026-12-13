@@ -1,5 +1,5 @@
 import { net } from 'electron'
-import desktopProduct from '../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../shared/distribution/desktop-product'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
 
 export type NudgeConfig = {

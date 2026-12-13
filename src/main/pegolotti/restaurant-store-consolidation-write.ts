@@ -2,6 +2,11 @@ import { isSameStoreOfferPackaging } from '../../shared/pegolotti-store-offer-pa
 import type Database from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import { readPegolottiCatalogueProduct } from './product-measurements'
+import {
+  journalRestaurantProductMerge,
+  withoutSeparatedSources,
+  type RestaurantProductMergeCause
+} from './restaurant-product-merges'
 
 const productReferenceTables = [
   'restaurantProductDefaultReferences',
@@ -65,10 +70,20 @@ export function restaurantStoreProtectedProductIds(db: Database): Set<string> {
 function protectedProductIds(
   db: Database,
   tables: Set<string>,
-  draft: readonly SqliteRow[]
+  draft: readonly SqliteRow[],
+  reviewed = false
 ): Set<string> {
   const rows = productReferenceTables
-    .filter((table) => tables.has(table))
+    .filter(
+      (table) =>
+        tables.has(table) &&
+        (!reviewed ||
+          ![
+            'restaurantProductDefaultReferences',
+            'restaurantProductProposalSets',
+            'restaurantRecipeNeedBindings'
+          ].includes(table))
+    )
     .flatMap((table) => db.prepare(`SELECT DISTINCT productId FROM ${table}`).all())
   if (tables.has('restaurantCommercialSettings')) {
     rows.push(
@@ -91,7 +106,7 @@ function protectedProductIds(
 function linksToClose(db: Database, productIds: string, keeperId: string): SqliteRow[] | null {
   const active = db
     .prepare(`
-    SELECT id, productId, supplierId, supplierProductId, kind, quantityPerPack, offerWhenLinked
+    SELECT id, productId, supplierId, supplierProductId, kind, quantityPerPack, offerWhenLinked, provenance
     FROM restaurantProductOffers
     WHERE endedAt IS NULL AND productId IN (SELECT value FROM json_each(?))
     ORDER BY kind = 'exact' DESC, productId = ? DESC, provenance = 'manual' DESC, linkedAt, id
@@ -145,15 +160,19 @@ function isCurrentAcceptedLink(db: Database, id: SqliteRow['id']): boolean {
 export function mergeRestaurantStoreProductGroup(
   db: Database,
   keeperId: string,
-  sourceIds: readonly string[]
+  sourceIds: readonly string[],
+  reviewed = false,
+  cause: RestaurantProductMergeCause = { origin: reviewed ? 'review' : 'consolidation' }
 ): boolean {
-  const sources = [...new Set(sourceIds.filter((id) => id !== keeperId))]
+  const sources = withoutSeparatedSources(db, keeperId, [
+    ...new Set(sourceIds.filter((id) => id !== keeperId))
+  ])
   if (!sources.length) {
     return false
   }
   db.exec('SAVEPOINT restaurantStoreProductGroup')
   try {
-    const merged = applyMerge(db, keeperId, sources)
+    const merged = applyMerge(db, keeperId, sources, reviewed, cause)
     db.exec('RELEASE restaurantStoreProductGroup')
     return merged
   } catch (error) {
@@ -162,7 +181,13 @@ export function mergeRestaurantStoreProductGroup(
   }
 }
 
-function applyMerge(db: Database, keeperId: string, sources: string[]): boolean {
+function applyMerge(
+  db: Database,
+  keeperId: string,
+  sources: string[],
+  reviewed: boolean,
+  cause: RestaurantProductMergeCause
+): boolean {
   const group = [keeperId, ...sources]
   const productIds = JSON.stringify(group)
   const products = db
@@ -175,7 +200,7 @@ function applyMerge(db: Database, keeperId: string, sources: string[]): boolean 
   }
   const tables = tableNames(db)
   const draft = tables.has('restaurantBasketDraft') ? draftNeeds(db) : []
-  const protectedIds = protectedProductIds(db, tables, draft)
+  const protectedIds = protectedProductIds(db, tables, draft, reviewed)
   const activeCartIds = tables.has('restaurantBasketCartPlan')
     ? activeCartProductIds(db)
     : new Set<string>()
@@ -184,16 +209,42 @@ function applyMerge(db: Database, keeperId: string, sources: string[]): boolean 
   }
   const pinned = new Set(draft.map(({ linkId }) => linkId))
   const closed = linksToClose(db, productIds, keeperId)
-  if (!closed || closed.some(({ id }) => pinned.has(id) || isCurrentAcceptedLink(db, id))) {
+  if (
+    !closed ||
+    closed.some(
+      ({ id, provenance }) =>
+        pinned.has(id) || isCurrentAcceptedLink(db, id) || (reviewed && provenance === 'manual')
+    )
+  ) {
     return false
   }
 
   const now = new Date().toISOString()
+  journalRestaurantProductMerge(
+    db,
+    keeperId,
+    sources,
+    closed.map(({ id }) => String(id)),
+    now,
+    cause
+  )
   const closeLink = db.prepare('UPDATE restaurantProductOffers SET endedAt = ? WHERE id = ?')
   for (const { id } of closed) {
     closeLink.run(now, String(id))
   }
   const encoded = JSON.stringify(sources)
+  if (reviewed) {
+    db.prepare(`
+      UPDATE restaurantProductDefaultReferences SET endedAt = ?
+      WHERE productId IN (SELECT value FROM json_each(?)) AND endedAt IS NULL
+    `).run(now, encoded)
+    for (const table of ['restaurantProductDefaultReferences', 'restaurantRecipeNeedBindings']) {
+      if (tables.has(table)) {
+        db.prepare(`UPDATE ${table} SET productId = ?
+          WHERE productId IN (SELECT value FROM json_each(?))`).run(keeperId, encoded)
+      }
+    }
+  }
   db.prepare(`
     UPDATE restaurantProductOffers SET productId = ? WHERE productId IN (SELECT value FROM json_each(?))
   `).run(keeperId, encoded)

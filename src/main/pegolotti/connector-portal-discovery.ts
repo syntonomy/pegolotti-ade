@@ -9,7 +9,6 @@ import {
 } from './connector-portal-route-policy'
 import {
   observeConnectorPortalPage,
-  withObservedDocumentRead,
   type createConnectorObservationSession,
   type PegolottiConnectorPortalEvidence
 } from './connector-portal-observation'
@@ -19,15 +18,19 @@ import {
 } from './connector-portal-script-evidence'
 import { createEasyCmdCatalogueReader, easyCmdCataloguePaths } from './easycmd-catalogue-reader'
 import { observeConnectorOrderHistory } from './easycmd-order-evidence'
-import { easyCmdOrderPaths } from './easycmd-order-reader'
+import { easyCmdOrderPaths } from './easycmd-order-list-pages'
 import { SupplierPortalContextError, SupplierPortalContractError } from './supplier-failure-log'
-import { verifyObservedPrestaShopDocuments } from './prestashop-portal-proof'
+import { createConnectorPrestaShopDocumentDiscovery } from './connector-prestashop-document-discovery'
+import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
+import { supplierObservationText } from './supplier-portal-observation-data'
+import { createEasyCmdDraftDiscovery } from './connector-easycmd-draft-evidence'
+import {
+  readEasyCmdCatalogueSelection,
+  type ConnectorCatalogueSelection
+} from './connector-easycmd-catalogue-selection'
 
 type ObservationSession = ReturnType<typeof createConnectorObservationSession>
 type ConnectorOrderState = keyof typeof easyCmdOrderPaths
-type ConnectorCatalogueSelection =
-  | { scope: 'familles' }
-  | { scope: 'sous-familles' | 'articles'; id: string }
 
 function assertCurrent(isCurrent: () => boolean) {
   if (!isCurrent()) {
@@ -65,6 +68,13 @@ export function createConnectorPortalDiscovery(
   isConnected: () => boolean,
   options?: { diagnoseDocuments: true }
 ) {
+  const documents = createConnectorPrestaShopDocumentDiscovery(
+    session,
+    origin,
+    verified,
+    isConnected,
+    options?.diagnoseDocuments === true
+  )
   const easyCmd = verified.catalogueProtocol === 'easycmd'
   const catalogue =
     easyCmd && !options?.diagnoseDocuments
@@ -75,6 +85,7 @@ export function createConnectorPortalDiscovery(
     Awaited<ReturnType<typeof observeConnectorOrderHistory>>
   >()
   const observedInvoiceListings = new Set<string>()
+  const verifyEasyCmdOrderDraft = createEasyCmdDraftDiscovery(session, origin, isConnected)
   async function readOrderEvidence(
     state: ConnectorOrderState,
     isCurrent: () => boolean,
@@ -117,6 +128,30 @@ export function createConnectorPortalDiscovery(
 
   return {
     origin,
+    verifyEasyCmdOrderDraft,
+    async readOrderDraftEvidence(isCurrent: () => boolean) {
+      if (!catalogue) {
+        throw new SupplierPortalContextError('Le protocole de commande reste à identifier.')
+      }
+      const { accountKey: ignored, ...evidence } = await verifyEasyCmdOrderDraft(isCurrent)
+      void ignored
+      return {
+        ...evidence,
+        capabilities: [{ capability: 'cart', state: 'verified', source: evidence.path }]
+      }
+    },
+    async verifyEasyCmdAccount(isCurrent: () => boolean) {
+      const valid = () => isConnected() && isCurrent()
+      assertCurrent(valid)
+      if (!catalogue) {
+        throw new SupplierPortalContextError(
+          'Le sélecteur d’articles du portail connecté est indisponible.'
+        )
+      }
+      const accountKey = await catalogue.verifyAccount()
+      assertCurrent(valid)
+      return accountKey
+    },
     async readEvidence(path: string | undefined, isCurrent: () => boolean) {
       const valid = () => isConnected() && isCurrent()
       assertCurrent(valid)
@@ -159,65 +194,25 @@ export function createConnectorPortalDiscovery(
         : evidence
     },
 
-    async verifyPrestaShopDocuments(
-      accountPath: string,
-      historyPath: string,
-      isCurrent: () => boolean
-    ) {
-      const valid = () => isConnected() && isCurrent()
-      const documentPaths = [accountPath, historyPath]
-      const isBlocked = (path: string) => session.blockedPaths.has(path.toLowerCase())
-      const unobservedDocuments = () =>
-        new SupplierPortalContextError(
-          'Le compte et l’historique doivent figurer parmi les liens de lecture observés.'
-        )
+    verifyPrestaShopDocuments: documents.verify,
+    readDocumentRequirements: documents.requirements,
+    readCapabilityRequirements: () =>
+      isConnected() ? [...session.capabilityEvidence.values()].map((fact) => ({ ...fact })) : [],
+    recordCapabilityEvidence(fact: ConnectorCapabilityEvidence) {
       if (
-        options?.diagnoseDocuments ||
-        !valid() ||
-        accountPath === historyPath ||
-        documentPaths.some(
-          (path) =>
-            connectorObservedPath(path, origin) !== path ||
-            !isConnectorDocumentReadPath(path) ||
-            isBlocked(path)
-        )
+        isConnected() &&
+        connectorObservedPath(fact.source, origin) === fact.source &&
+        session.capabilityEvidence.size < 128
       ) {
-        throw unobservedDocuments()
+        session.capabilityEvidence.set(`${fact.capability}:${fact.source}`, { ...fact })
       }
-      const homeLinksTo = (path: string) => verified.links.some((link) => link.path === path)
-      for (const path of documentPaths.filter(homeLinksTo)) {
-        session.paths.add(path)
-      }
-      if (!session.paths.has(historyPath) && homeLinksTo(accountPath)) {
-        const account = await observeConnectorPortalPage(session, origin, accountPath, valid)
-        assertCurrent(valid)
-        if (
-          'evidence' in account &&
-          account.evidence.path === accountPath &&
-          account.evidence.prestashop?.accountMarker &&
-          account.evidence.links.some(({ path }) => path === historyPath)
-        ) {
-          session.paths.add(historyPath)
-        }
-      }
-      if (documentPaths.some((path) => !session.paths.has(path) || isBlocked(path))) {
-        throw unobservedDocuments()
-      }
-      return verifyObservedPrestaShopDocuments(
-        (path, accept) => {
-          assertCurrent(valid)
-          const target = new URL(path, origin)
-          return withObservedDocumentRead(session, target, () =>
-            session.session.read(target.href, accept)
-          )
-        },
-        new URL(accountPath, origin),
-        new URL(historyPath, origin),
-        valid
-      )
     },
 
-    async readCatalogue(selection: ConnectorCatalogueSelection, isCurrent: () => boolean) {
+    async readCatalogue(
+      selection: ConnectorCatalogueSelection,
+      isCurrent: () => boolean,
+      replayAccountKey?: string
+    ) {
       const valid = () => isConnected() && isCurrent()
       assertCurrent(valid)
       if (!catalogue) {
@@ -225,12 +220,12 @@ export function createConnectorPortalDiscovery(
           'Le sélecteur d’articles du portail connecté est indisponible.'
         )
       }
-      const result =
-        selection.scope === 'familles'
-          ? await catalogue.readFamilies()
-          : selection.scope === 'sous-familles'
-            ? await catalogue.readSubfamilies(selection.id)
-            : await catalogue.readArticles(selection.id)
+      const result = await readEasyCmdCatalogueSelection(
+        catalogue,
+        selection,
+        () => assertCurrent(valid),
+        replayAccountKey
+      )
       assertCurrent(valid)
       const rows = result.rows.slice(0, selection.scope === 'articles' ? 8 : 160)
       return { count: result.count, rows, sampled: result.count > rows.length }
@@ -248,7 +243,7 @@ export function createConnectorPortalDiscovery(
       return readInvoiceEvidence(() => isConnected() && isCurrent(), refresh)
     },
 
-    async readScript(path: string, isCurrent: () => boolean) {
+    async readScript(path: string, isCurrent: () => boolean, offset = 0) {
       const valid = () => isConnected() && isCurrent()
       assertCurrent(valid)
       const page = session.scriptPages.get(path)
@@ -281,12 +276,18 @@ export function createConnectorPortalDiscovery(
       if (bytes.byteLength > maxConnectorPortalScriptBytes) {
         throw new SupplierPortalContractError('Ce script dépasse la taille de lecture autorisée.')
       }
+      const source = new TextDecoder().decode(bytes)
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > source.length) {
+        throw new SupplierPortalContextError('Le point de reprise du script est invalide.')
+      }
+      const end = Math.min(source.length, offset + 24 * 1024)
       return {
         path,
-        routes: describeConnectorPortalScriptRoutes(
-          new TextDecoder().decode(bytes),
-          new URL(page, origin)
-        )
+        routes: describeConnectorPortalScriptRoutes(source, new URL(page, origin)),
+        source: supplierObservationText(source.slice(offset, end), 24 * 1024),
+        offset,
+        nextOffset: end < source.length ? end : null,
+        truncated: end < source.length
       }
     }
   }

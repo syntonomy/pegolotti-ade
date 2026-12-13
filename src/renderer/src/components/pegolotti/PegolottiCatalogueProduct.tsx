@@ -1,3 +1,4 @@
+import { pegolottiCatalogueFormat } from '../../../../shared/pegolotti-product-measurements'
 import { ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -5,8 +6,11 @@ import { cn } from '@/lib/class-names'
 import type { PegolottiCatalogueProduct as Product } from '../../../../shared/pegolotti-catalogue'
 import { formatPegolottiAmount, formatPegolottiDate } from './pegolotti-format'
 import { PegolottiCatalogueImage } from './PegolottiCatalogueImage'
+import { PegolottiCataloguePrices } from './PegolottiCataloguePrices'
 import { PegolottiCartQuantityControl } from './PegolottiCartQuantityControl'
 import { PegolottiOfferAvailability } from './PegolottiOfferAvailability'
+import { PegolottiQuantityRules } from './PegolottiQuantityRules'
+import { PegolottiCatalogueQualityBadge } from './PegolottiCatalogueQualityIssues'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiCatalogueProduct({
@@ -35,11 +39,16 @@ export function PegolottiCatalogueProduct({
   onOpen: (trigger: HTMLButtonElement) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const displayPrice =
-    product.amountCents == null
-      ? 'Prix non publié'
-      : [formatPegolottiAmount(product.amountCents), product.taxBasis].filter(Boolean).join(' ')
-  const packaging = [product.variant, product.packaging ?? product.unit].filter(Boolean).join(' · ')
+  const packaging = [
+    ...new Set([
+      product.variant,
+      pegolottiCatalogueFormat(product),
+      product.packaging,
+      product.unit
+    ])
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const latestPromotion = showPromotionHistory ? product.promotionPeriods?.[0] : undefined
   const promotionDate = latestPromotion?.endedAt ?? latestPromotion?.lastSeenAt
   const evidence = showPromotion ? product.promotionEvidence : undefined
@@ -104,8 +113,13 @@ export function PegolottiCatalogueProduct({
         )}
       >
         <div className="min-w-0 space-y-1">
-          <p className="text-sm font-semibold whitespace-nowrap tabular-nums">{displayPrice}</p>
+          <PegolottiCataloguePrices product={product} />
+          <PegolottiQuantityRules
+            minQuantity={product.minQuantity}
+            quantityStep={product.quantityStep}
+          />
           <div className="flex flex-wrap items-center gap-1">
+            <PegolottiCatalogueQualityBadge issues={product.qualityIssues} />
             {product.promotion === 'active' && (
               <Badge variant="secondary">{t('pegolotti.products.fbeed3737eb4', 'Promotion')}</Badge>
             )}

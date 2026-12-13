@@ -1,5 +1,11 @@
 # Distribution de Pegolotti ADE
 
+## Consigne de publication et applications locales
+
+Depuis le 7 décembre 2026, aucune nouvelle modification ne doit être envoyée aux Stores sans une nouvelle demande explicite de l’utilisateur. Les dossiers déjà en cours restent tels quels. Ce gel inclut les paquets, fiches, justificatifs, soumissions de revue et publications ; il ne bloque pas le développement ni les installations locales.
+
+L’utilisateur demande la coexistence de l’édition normale et de la Lite sur son Mac. L’édition normale doit redevenir son application quotidienne ; la Lite conserve son identité Apple et son profil existants. Avant leur installation simultanée, séparer les identités de l’édition directe, les noms d’installation, les protocoles et la découverte des services locaux. Ne pas modifier une identité déjà envoyée à Apple pour résoudre une collision locale. Les bases des deux applications restent séparées : aucune ouverture concurrente d’un même profil, aucune synchronisation implicite et aucune migration avant inventaire des données et sauvegarde des données uniques.
+
 ## Une base commune, trois canaux
 
 `main` contient le code commun. Les interfaces, les schémas de données et les modules métier évoluent dans les mêmes fichiers pour toutes les distributions. Une branche par système ou par Store ne doit pas devenir une seconde base de produit.
@@ -22,21 +28,11 @@ Les outils métier intégrés utilisent des outils dynamiques ou le relais MCP H
 
 Le transport RPC local utilise un socket Unix sur Mac. Si le chemin du profil et celui du dossier temporaire du sandbox dépassent tous deux la limite Unix, l’édition Mac App Store utilise un port dynamique lié exclusivement à `127.0.0.1`. Ce transport conserve le protocole local, son jeton privé, ses contrôles de provenance, ses limites et son annulation ; il ne réactive pas le terminal interactif. Les autres erreurs de socket ne déclenchent pas ce repli. Windows conserve ses tubes nommés, les éditions directes leurs transports habituels.
 
-Les nouvelles demandes de connecteurs utilisent un dossier géré du profil et une conversation native, sans Git installé sur le poste. Le worker découvre les destinations commerciales avant la connexion, consulte le contrat et les observations du portail par des outils natifs, puis livre un manifeste JSON borné, immuable et identifié par SHA-256. L’activation conserve les contrôles du profil, de la conversation et de la tentative ; elle exige la clôture réussie du worker, la recette du manifeste et une lecture réelle du compte et du catalogue. Une recette sur données fictives ne prouve pas une connexion fournisseur. Les restaurations passent aussi ce contrôle réel. Les anciennes coordinations Git restent lisibles pour leurs tâches existantes. Ce parcours commun ne nécessite pas de réactiver le shell dans la Lite.
-
-L’empreinte du compte effectivement vérifié est conservée dans la preuve d’activation native, hors du manifeste fourni par l’agent. Avant la première liaison métier, le service relit le compte et compare cette empreinte ; cette initialisation reprend aussi après un redémarrage intervenu avant le premier import. Une restauration historique sans cette preuve ne peut pas créer une nouvelle liaison.
-
-La destination de connexion fournisseur possède un propriétaire commun aux sessions de portail. La découverte lit des pages publiques avec un budget borné et des contrôles DNS publics, sans cookies. Les références de destinations proviennent de liens, de redirections ou de pages publiques effectivement lues ; une proposition du worker est limitée au même domaine enregistrable, puis vérifiée avant de devenir sélectionnable. La provenance du choix reste liée à la tâche et au profil. Le navigateur suit le lien de connexion réellement rendu si le portail utilise JavaScript. Le parcours de connexion peut utiliser un service d’identité distinct observé et vérifié, sans autoriser tous les sous-domaines. La mémorisation par profil et origine intervient après confirmation de la connexion. Les mots de passe, cookies et URL OAuth temporaires ne font pas partie de cette mémorisation. Les destinations ambiguës ou non prises en charge conservent un accès au portail ; ne pas annoncer une découverte automatique réussie.
-
-L’observation des portails JavaScript utilise des opérations natives de navigation, de suivi de lien et de recherche GET, liées à des références propres à la tentative. Elle n’exécute pas de JavaScript fourni par le worker. Le DOM et les réponses réseau renvoyés au modèle sont bornés et nettoyés ; les valeurs des paramètres de requête, les en-têtes et les secrets restent dans la session native. Les fenêtres d’observation restent en lecture seule, y compris pendant une vérification de préactivation qui partage la session du portail. Les capacités et la couverture non vérifiées restent déclarées comme telles.
-
-Les scripts DOM fixes du portail s’exécutent dans un monde JavaScript isolé pour conserver les primitives du navigateur lorsqu’un site redéfinit ses objets globaux. Le mode `catalogue-read-only` exige un témoin d’authentification positif et un identifiant de compte dynamiques, issus d’une source distincte du catalogue. Il conserve une couverture partielle, des factures importées manuellement et aucun panier automatisé ; une recette fictive ne qualifie pas le fournisseur réel.
-
-Les fenêtres fournisseur utilisent les commandes d’édition natives pour leurs champs, y compris Coller, Copier et Tout sélectionner, et leur propre menu contextuel. Elles ne reçoivent pas les commandes du renderer Pegolotti et n’acquièrent pas de preload ni de permission Clipboard API. La preuve du collage réel utilise un formulaire et un presse-papiers fictifs sur le runner macOS isolé ; ne pas la lancer sur le bureau utilisateur.
-
 Un fournisseur de modèles nécessitant une commande auxiliaire d’authentification locale n’est pas utilisable par ce moteur MAS. Cela inclut le fournisseur intégré `gcp`, qui ajoute une commande `gcloud` par défaut, et les fournisseurs natifs Amazon Bedrock dont le SDK peut lancer une commande d’identification AWS. Ces restrictions s’appliquent aussi au fournisseur conservé d’une conversation reprise. Un fournisseur HTTP compatible sans commande auxiliaire ou un hôte distant restent possibles. Les connexions Google des modules métier ont leur propre parcours.
 
 Le mode CLI `--oss` est refusé pour ce moteur local, car son initialisation peut lancer un programme LM Studio avant même la création d’une conversation. Un service de modèles déjà disponible peut être configuré comme fournisseur HTTP compatible.
+
+Les règles métier des connecteurs fournisseurs (création, preuves, sonde panier, lectures et connexion aux portails) sont décrites dans [CONNECTOR-WORKFLOW.md](CONNECTOR-WORKFLOW.md). Le parcours complet, de l’ajout d’un fournisseur à Mon magasin, est décrit dans [PEGOLOTTI-PARCOURS.md](PEGOLOTTI-PARCOURS.md). Ce guide ne garde que leurs différences par édition. La création native d’un connecteur utilise un dossier géré du profil et une conversation native, sans Git ni shell : elle ne réactive pas le shell dans la Lite. Les éditions Direct et Microsoft Store acceptent les programmes déterministes `programs` du manifeste V1 dans un moteur QuickJS isolé ; la Lite refuse ces programmes téléchargés et conserve ses lecteurs compilés. La preuve du collage réel dans les fenêtres fournisseur s’exécute sur le runner macOS isolé, jamais sur le bureau utilisateur.
 
 ## Compiler
 
@@ -73,6 +69,8 @@ Codex 0.173 conserve les déclarations des outils dynamiques d’un fil repris o
 
 Sur macOS, les commandes directes `build:mac`, `build:mac:release` et `build:unpack` placent leurs paquets dans `.build/pegolotti-macos-direct.noindex/` par défaut, afin que Spotlight ne découvre pas les applications temporaires. Fournir ce chemin avec `--dir` aux outils de vérification et de publication. Windows et Linux conservent leur sortie directe `dist/` ; les dossiers des Stores restent distincts.
 
+L’application installée marque avec `PEGOLOTTI_INSTALLED_APP_AGENT=1` les commandes de ses propres agents Pegolotti : les assistants, le coordinateur des connecteurs et ses ouvriers. `pnpm build:desktop` (et donc `build:mac`, `build:win`, `build`) puis l’empaquetage refusent alors de produire Pegolotti : un tel agent ne la recompile ni ne la réinstalle, il signale « correction de l’app nécessaire ». Les conversations de développement ouvertes par le propriétaire dans l’application ne sont pas marquées et peuvent livrer une compilation locale.
+
 Pour une application locale ARM64 sans lancer de signature, même ad hoc, ni de notarisation :
 
 ```sh
@@ -99,11 +97,20 @@ pnpm package:mac:lite --app "/chemin/Pegolotti ADE.app" \
 
 La chaîne refuse une application de développement et les preuves d’un autre canal. Elle vérifie la source et sa copie avant toute signature, retire uniquement les profils et les attestations propres à la signature Store, conserve le groupe du sandbox et l’équipe Electron, puis signe tous les composants Developer ID avec hardened runtime et horodatage sécurisé. Elle exige la notarisation, les tickets agrafés et l’acceptation Gatekeeper de l’application et du DMG ; son diagnostic conserve les versions, les preuves et les empreintes des deux archives.
 
-Une Lite installée depuis ce DMG ou ZIP reçoit ses mises à jour manuellement, par remplacement par une nouvelle archive signée. Aucun updater externe n’est ajouté ; les installations provenant de l’App Store restent mises à jour par Apple. Choisir une seule édition installée : le passage d’une signature Store à Developer ID peut demander une nouvelle autorisation macOS pour le conteneur et les accès protégés. Ne pas promettre une migration transparente ni déplacer les données sans sauvegarde et validation.
+Une Lite installée depuis ce DMG ou ZIP reçoit ses mises à jour manuellement, par remplacement par une nouvelle archive signée. Aucun updater externe n’est ajouté ; les installations provenant de l’App Store restent mises à jour par Apple. Conserver une seule installation de la Lite, avec une seule origine de signature : le passage d’une signature Store à Developer ID peut demander une nouvelle autorisation macOS pour le conteneur et les accès protégés. La normale Direct peut être installée à côté avec son identité et son profil distincts. Ne pas promettre une migration transparente ni déplacer les données sans sauvegarde et validation.
 
 ## Identités et signatures
 
-Les identifiants publics existants sont centralisés dans `resources/pegolotti/product.json`. Conserver les identifiants persistants lors d’une évolution d’interface. Une éventuelle installation simultanée de deux éditions demande une décision explicite sur leurs noms, protocoles et profils.
+Les identifiants publics existants sont centralisés dans `resources/pegolotti/product.json`. Conserver les identifiants persistants lors d’une évolution d’interface. La coexistence demandée des éditions normale et Lite doit préserver l’identité Apple existante ; ne pas considérer deux noms de fichiers `.app` comme une séparation suffisante de leurs identités, protocoles et profils.
+
+Sur macOS, `resolveDistributionDesktopProduct` dérive l’identité Direct sans modifier le JSON canonique utilisé par les Stores :
+
+| Édition        | Installation locale                    | Bundle ID                  | Protocole              | Profil par défaut                                                                       |
+| -------------- | -------------------------------------- | -------------------------- | ---------------------- | --------------------------------------------------------------------------------------- |
+| Normale Direct | `/Applications/Pegolotti ADE.app`      | `com.pegolotti.ade.direct` | `pegolotti-ade-direct` | `~/Library/Application Support/Pegolotti ADE`                                           |
+| Lite           | `/Applications/Pegolotti ADE Lite.app` | `com.pegolotti.ade`        | `pegolotti-ade`        | `~/Library/Containers/com.pegolotti.ade/Data/Library/Application Support/Pegolotti ADE` |
+
+La normale conserve son ancien répertoire de profil et son `CFBundleName` pour le trousseau. Son nom affiché et son exécutable deviennent `Pegolotti ADE Direct`. Les helpers Electron gardent le préfixe correspondant au `CFBundleName`. Les mises à jour externes de cette nouvelle identité Direct restent désactivées tant qu’aucune chaîne de livraison compatible n’a été validée. La Lite installée est seulement déplacée vers son nom distinct, sans réécriture du bundle signé.
 
 Pour la distribution directe Mac, utiliser un certificat Developer ID Application et la notarisation. Pour Apple Store, utiliser Apple Distribution, Mac Installer Distribution et un profil associé à l’application. La procédure détaillée est dans [PEGOLOTTI-ADE.md](PEGOLOTTI-ADE.md#édition-mac-app-store). Une signature Developer ID ne remplace pas la signature Store.
 
@@ -155,7 +162,7 @@ Un paquet préparé avant une modification des sources ne qualifie pas les sourc
 
 Les branches `codex/<sujet>` sont temporaires. Après intégration et validation sur `main`, supprimer celles dont les commits sont déjà intégrés. Les tags gardent la provenance des livraisons. Ne pas maintenir de branche permanente « Windows », « Mac » ou « Lite ».
 
-Après une livraison validée, garder une seule application dans `/Applications`, un seul secours compact dans un dossier `.noindex`, et les paquets utiles identifiés. Supprimer uniquement les sorties reproductibles et les doublons créés pour la livraison ; préserver le profil habituel et les données uniques.
+Après une livraison validée, garder au maximum une application normale et une Lite dans `/Applications`, un seul secours compact par édition dans un dossier `.noindex`, et les paquets utiles identifiés. Supprimer uniquement les sorties reproductibles et les doublons créés pour la livraison ; préserver les profils et les données uniques.
 
 ## Compagnons iPhone et Android
 

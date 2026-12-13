@@ -1,0 +1,119 @@
+---
+name: pegolotti-connecteur-construire
+description: >-
+  Construire ou corriger le manifeste et les lecteurs déterministes d’un connecteur
+  fournisseur natif Pegolotti à partir de parcours observés. Utiliser après
+  l’inventaire du portail, avant ses recettes fictive et réelle.
+---
+
+# Construire les lecteurs du connecteur
+
+## Prérequis
+
+Lis `consulter_contrat_connecteur({etape:"construire"})` et son schéma courant.
+L’inventaire doit distinguer les données disponibles, les impossibilités prouvées et
+les inconnues. En réparation, pars du manifeste actif fourni par ADE ; conserve son
+identité, le compte et les capacités hors du défaut concerné.
+
+ADE conserve les sources lues dans la session native. Le premier brouillon rattache
+`routes.catalogue` à la source effectivement observée et ouvre les prérequis
+correspondants ; tu peux donc préparer ce brouillon après l’inventaire même si le
+suivi attend encore ce rattachement. Enregistrer un brouillon ne valide aucun test.
+
+Le premier appel à `tester_manifeste_connecteur({etape:"fictive",manifeste,tests})`
+enregistre ce brouillon. Si le résultat attend encore une source de découverte,
+retrouve-le avec `consulter_contrat_connecteur({brouillon:true})`, observe les sources
+manquantes des rôles déclarés, puis reprends le test. Un prérequis manquant ne prouve
+ni l’échec du lecteur ni la réussite de la recette.
+
+## Construction
+
+Réutilise les lecteurs natifs vérifiés. Adapte les projections au format observé ;
+ajoute un rôle `programs` seulement lorsqu’il faut compléter ces lecteurs. Le contrat
+décrit `account`, `catalogue`, `offer`, `orders`, `invoices`, `cart`, `cartChange` et
+`orderConditions`, leurs sorties et le broker disponible. Aucun accès Node, import,
+shell ni réseau libre n’est admis. En Lite, les programmes fournisseur sont interdits :
+utilise les capacités déclaratives admises ou indique précisément la capacité moteur
+manquante, sans proposer de contournement.
+
+Pour chaque lecteur, conserve les liens de preuve : identifiants de références et
+variantes, catégories, pagination, prix et base fiscale. Couvre toutes les pages et
+catégories observées ; ne présente pas un échantillon comme catalogue complet.
+Déclare dans `reads` les dépendances supplémentaires, y compris les XHR/fetch de
+lecture requis par `broker.render`. Une route doit avoir été observée et rester dans
+le périmètre du contrat.
+
+Une projection DOM bornée peut masquer le lien de suite situé en fin d’une page
+longue. Dans ce cas, vérifie la pagination dans la réponse complète disponible,
+en conservant les contrôles d’origine, de chemin et de progression du curseur.
+Compare les plages ou compteurs publiés aux références lues : un écart inexpliqué
+reste incomplet, même si la projection ne montre aucun lien suivant. Ajoute une
+fixture longue dont le lien de suite apparaît après le contenu projeté, puis une
+dernière page cohérente, pour vérifier ce cas avant la lecture réelle.
+
+Applique les missions `commerce` et `promotions` au lecteur : enrichis chaque fiche
+lorsque ses données utiles ne sont pas dans les listes. Ne limite pas la sortie au
+nom et au prix principal si d’autres tarifs, formats, conditionnements ou unités
+sont publiés. Les champs du schéma courant doivent traverser la recette et
+l’import ; les placer dans une propriété non admise ne les conserve pas.
+
+Pour plusieurs fiches HTTP indépendantes, utilise `broker.readMany(chemins)` par
+lots d’au plus 12 chemins observés : le moteur effectue au plus trois GET à la fois
+et rend les réponses dans l’ordre des chemins. Les autorisations et budgets de
+`broker.read` restent applicables à chaque lecture. Le programme reste synchrone ;
+`Promise.all` n’est pas disponible. Garde `broker.read` pour une dépendance dont le
+chemin exige le résultat de la lecture précédente et `broker.render` pour le DOM
+rendu. Teste le rattachement de chaque réponse à sa référence et ses variantes.
+
+Déduplique les chemins identiques dans une invocation sans perdre leurs produits.
+La VM repart à chaque page ; une variable globale ne conserve donc pas les fiches
+déjà lues. Le curseur natif PrestaShop décrit la catégorie et la page, pas un
+registre cumulatif d’identifiants. Ne retire pas une catégorie ou ses fiches pour
+éviter une relecture si sa couverture par une autre source n’est pas démontrée.
+
+Les libellés peuvent être fragmentés par le HTML : `C<span>onditionnement</span>`
+ou des espaces entre leurs fragments ne doivent pas faire disparaître ce champ.
+Teste ces structures dans une fixture : garde le format et le conditionnement
+séparés, sans absorber le second libellé dans la valeur du premier. Conserve leurs
+valeurs brutes même si elles sont incohérentes, puis applique la mission `commerce`
+pour leur interprétation et l’unité de prix.
+
+Ajoute une fixture négative (`expectedFailure:true`) où le conteneur produit manque : sans marqueur de
+catégorie vide vérifié, le lecteur doit refuser ce format plutôt que retourner une
+liste vide. Une page de connexion ou un format inconnu ne prouve pas une absence de
+produits. Si une catégorie réellement vide a été observée, ajoute sa fixture
+positive avec son marqueur et son message ou compteur ; le parcours continue alors
+vers les autres catégories. Sinon, ne cherche pas à imposer une catégorie vide
+réelle et n’invente pas son marqueur pour réussir le test.
+
+Charge `consulter_contrat_connecteur({mission:"quantites"})` pour examiner les
+attributs produit/panier, les API, les contrôles du thème et les refus du serveur.
+Extrais minimum et pas de sources distinctes lorsque le portail les distingue.
+Sans règle spéciale détectée après cette procédure, conserve les champs observés
+inconnus et utilise les quantités unitaires usuelles ; leur absence ne bloque pas
+le connecteur. Conserve séparément les `orderRequirements` globaux,
+par catégorie, groupe de produits ou mode de retrait/livraison réellement établi.
+Ne traite pas un minimum produit comme minimum de commande. Pour une catégorie,
+calcule le courant seulement depuis des appartenances vérifiées ; l’égalité avec le
+total du panier n’établit pas cette appartenance. Conserve unités, devise et base HT
+ou TTC ; un montant inconnu ne vaut pas zéro.
+
+Les URL de photos proviennent des attributs observés et respectent le contrat natif ;
+ne fabrique pas une miniature. Préserve les commandes exploitables si les PDF sont
+absents. Le checkout reste distinct d’un minimum actuellement non atteint : conserve
+le parcours officiel vérifié sans ajouter d’envoi de commande ni de paiement. Si le
+panier est vide, laisse `checkout` absent : la sonde `panierReel:true` le qualifiera,
+puis reporte sa route observée avant livraison.
+
+## Livrable et reprise
+
+Livre comme entrée de recette un manifeste JSON complet, sans secrets ni documents
+client copiés. Pour un jeton de formulaire, le programme peut utiliser la valeur
+dans une requête autorisée ; il ne la renvoie pas dans ses résultats.
+
+Corrige le rôle indiqué par le diagnostic puis reprends la recette sur la nouvelle
+empreinte. Ne retire pas une capacité observée pour obtenir un succès. Charge
+`consulter_contrat_connecteur({etape:"recette-fictive"})` avant les tests.
+Le diagnostic `request.sourcePosition` indique la ligne et la colonne du programme
+fourni, sans exposer de valeur du compte. Relis cette ligne puis observe la route
+en échec pour corriger le lecteur ; ne renvoie pas le même candidat sans changement.

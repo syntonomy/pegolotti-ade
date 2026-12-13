@@ -9,11 +9,15 @@ import { PEGOLOTTI_ORCHESTRATED_WORK_CHANNEL } from '../../shared/pegolotti-orch
 import type { PegolottiApi } from './pegolotti-api'
 import { pegolottiCartApi } from './pegolotti-cart-bridge'
 import { pegolottiDiscoveryApi } from './pegolotti-discovery-bridge'
-import { pegolottiAiSharingApi } from './pegolotti-ai-sharing-bridge'
+import { pegolottiRestaurantStoreApi } from './pegolotti-restaurant-store-bridge'
+import { pegolottiAiSharingApi, supplierCredentialsApi } from './pegolotti-ai-sharing-bridge'
+import { pegolottiInvoiceInboxApi } from './pegolotti-invoice-inbox-bridge'
 import { pegolottiRestaurantMenuApi } from './pegolotti-restaurant-menu-bridge'
+import { pegolottiConnectorRequestsApi } from './pegolotti-connector-requests-bridge'
 
 export const pegolottiApi: PegolottiApi = {
   ...pegolottiAiSharingApi,
+  ...pegolottiInvoiceInboxApi,
   supplierDirectory: () => ipcRenderer.invoke('pegolotti:supplierDirectory'),
   commercialExtensions: () => ipcRenderer.invoke('pegolotti:commercialExtensions'),
   installCommercialExtension: (id) =>
@@ -32,32 +36,7 @@ export const pegolottiApi: PegolottiApi = {
     recordInventory: (profileId, input) =>
       ipcRenderer.invoke('pegolotti:commercialModules:recordInventory', profileId, input)
   },
-  restaurantStore: {
-    purchaseStatistics: (period, scope) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:purchaseStatistics', period, scope),
-    listProducts: (query) => ipcRenderer.invoke('pegolotti:restaurantStore:listProducts', query),
-    product: (id) => ipcRenderer.invoke('pegolotti:restaurantStore:product', id),
-    compareOffers: (target) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:compareOffers', target),
-    createProduct: (input) => ipcRenderer.invoke('pegolotti:restaurantStore:createProduct', input),
-    renameProduct: (productId, name) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:renameProduct', productId, name),
-    linkOffer: (input) => ipcRenderer.invoke('pegolotti:restaurantStore:linkOffer', input),
-    setDefaultOffer: (productId, linkId) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:setDefaultOffer', productId, linkId),
-    setAlternativeComment: (productId, linkId, comment) =>
-      ipcRenderer.invoke(
-        'pegolotti:restaurantStore:setAlternativeComment',
-        productId,
-        linkId,
-        comment
-      ),
-    withdrawLink: (productId, linkId) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:withdrawLink', productId, linkId),
-    proposalReview: (profileId, uid) =>
-      ipcRenderer.invoke('pegolotti:restaurantStore:proposalReview', profileId, uid),
-    decideProposal: (input) => ipcRenderer.invoke('pegolotti:restaurantStore:decideProposal', input)
-  },
+  restaurantStore: pegolottiRestaurantStoreApi,
   supplierDiscovery: pegolottiDiscoveryApi,
   browserExtension: {
     status: () => ipcRenderer.invoke('pegolotti:browserExtension:status'),
@@ -68,6 +47,7 @@ export const pegolottiApi: PegolottiApi = {
   logs: (filters) => ipcRenderer.invoke('pegolotti:logs', filters),
   maintenanceSettings: () => ipcRenderer.invoke('pegolotti:maintenanceSettings'),
   requestConnector: (input) => ipcRenderer.invoke('pegolotti:requestConnector', input),
+  ...pegolottiConnectorRequestsApi,
   orchestratedWork: () => ipcRenderer.invoke(PEGOLOTTI_ORCHESTRATED_WORK_CHANNEL),
   connectorLifecycle: (input) => ipcRenderer.invoke('pegolotti:connectorLifecycle', input),
   archiveConnector: (input) => ipcRenderer.invoke('pegolotti:archiveConnector', input),
@@ -84,6 +64,15 @@ export const pegolottiApi: PegolottiApi = {
     ipcRenderer.on(PEGOLOTTI_BASKET_DRAFT_CHANGED, listener)
     return () => ipcRenderer.removeListener(PEGOLOTTI_BASKET_DRAFT_CHANGED, listener)
   },
+  agentAutoWork: () => ipcRenderer.invoke('pegolotti:agentAutoWork'),
+  setAgentAutoWork: (input) => ipcRenderer.invoke('pegolotti:setAgentAutoWork', input),
+  openAtLogin: () => ipcRenderer.invoke('pegolotti:openAtLogin'),
+  setOpenAtLogin: (enabled) => ipcRenderer.invoke('pegolotti:setOpenAtLogin', enabled),
+  openLoginItemsSettings: () => ipcRenderer.invoke('pegolotti:openLoginItemsSettings'),
+  basketPreferences: () => ipcRenderer.invoke('pegolotti:basketPreferences'),
+  saveBasketPreferences: (input) => ipcRenderer.invoke('pegolotti:saveBasketPreferences', input),
+  basketHabitualNeeds: (profileId) =>
+    ipcRenderer.invoke('pegolotti:basketHabitualNeeds', profileId),
   basketReceipt: (target) => ipcRenderer.invoke('pegolotti:basketReceipt', target),
   approvePurchasingAccess: (input) =>
     ipcRenderer.invoke('pegolotti:approvePurchasingAccess', input),
@@ -256,6 +245,7 @@ export const pegolottiApi: PegolottiApi = {
     pairPersonal: () => ipcRenderer.invoke('pegolotti:whatsapp:personal:pair'),
     disconnectPersonal: () => ipcRenderer.invoke('pegolotti:whatsapp:personal:disconnect')
   },
+  supplierCredentials: supplierCredentialsApi,
   prepareMainAssistant: () => ipcRenderer.invoke('pegolotti:prepareMainAssistant'),
   registerChatDraft: (input) => ipcRenderer.invoke('pegolotti:registerChatDraft', input),
   prepareInvoicesAssistant: () => ipcRenderer.invoke('pegolotti:prepareInvoicesAssistant'),

@@ -18,6 +18,8 @@ import { verifyConnectorCataloguePromotions } from './connector-catalogue-promot
 import { verifyConnectorDispatchOffers } from './connector-dispatch-offer-recipe'
 import { connectorCheckoutRecipe } from './connector-checkout-recipe'
 import { runConnectorReadOnlyRecipe } from './connector-readonly-recipe'
+import { connectorRecipeProductMetadata } from './connector-recipe-catalogue'
+import { ConnectorRecipeFailure, type ConnectorRecipeStage } from './connector-recipe-diagnostic'
 
 async function verifyCart(
   service: PegolottiService,
@@ -52,6 +54,20 @@ async function verifyCart(
 export async function runPegolottiConnectorRecipe(
   manifest: PegolottiConnectorManifest
 ): Promise<PegolottiConnectorRecipeProof> {
+  let stage: ConnectorRecipeStage = 'protocol'
+  try {
+    return await executeConnectorRecipe(manifest, (next) => {
+      stage = next
+    })
+  } catch (error) {
+    throw new ConnectorRecipeFailure(stage, error)
+  }
+}
+
+async function executeConnectorRecipe(
+  manifest: PegolottiConnectorManifest,
+  mark: (stage: ConnectorRecipeStage) => void
+): Promise<PegolottiConnectorRecipeProof> {
   const id: PegolottiConnectorId = `connector-${createHash('sha256').update(manifest.origin).digest('hex').slice(0, 16)}`
   if (manifest.version === 2) {
     return runPegolottiOdooRecipe(manifest, id)
@@ -60,12 +76,13 @@ export async function runPegolottiConnectorRecipe(
     return runConnectorReadOnlyRecipe(manifest, id)
   }
   const catalogue = manifest.prestashopCatalogue
-  const fixtureManifest = catalogue
-    ? {
-        ...manifest,
-        prestashopCatalogue: { ...catalogue, categoryPaths: catalogue.categoryPaths.slice(0, 2) }
-      }
-    : manifest
+  const fixtureManifest =
+    catalogue && !manifest.programs?.catalogue
+      ? {
+          ...manifest,
+          prestashopCatalogue: { ...catalogue, categoryPaths: catalogue.categoryPaths.slice(0, 2) }
+        }
+      : manifest
   const fixture = connectorRecipeFixture(fixtureManifest)
   const checkoutRecipe = connectorCheckoutRecipe(manifest)
   const adapter = createDeclarativeSupplierAdapter(id, fixtureManifest, {
@@ -79,13 +96,16 @@ export async function runPegolottiConnectorRecipe(
   const invoices: PegolottiConnectorRecipeProof['invoices'] = manifest.invoiceImport ?? {
     mode: 'portal'
   }
+  const metadata = connectorRecipeProductMetadata(manifest)
   return withConnectorRecipe(
     adapter,
     async (active, updates): Promise<PegolottiConnectorRecipeProof> => {
+      mark('account')
       const first = await active.checkConnection(id)
       assert.equal(first.suppliers[0]?.connectionStatus, 'connected')
       assert.equal(first.suppliers[0]?.invoiceImport, invoices.mode)
       assert.equal(first.invoices.length, invoices.mode === 'manual' ? 0 : 1)
+      mark('documents')
       if (invoices.mode === 'manual') {
         const file = { fileName: 'Facture de recette.pdf', pdf: fixture.pdf }
         assert.equal((await active.importManualInvoices(id, [file])).imported, 1)
@@ -105,10 +125,11 @@ export async function runPegolottiConnectorRecipe(
         fixture.pdf
       )
 
+      mark('catalogue')
       const analysis = await waitForConnectorRecipeChange(updates, async () => {
         const state = (await active.commerce.state(id)).status
         if (state === 'failed' || state === 'partial') {
-          throw new Error('Le catalogue de recette est incomplet.')
+          throw fixture.incompleteCatalogue()
         }
         return state === 'complete'
           ? ((await active.supplierInvoiceAnalysis(id, invoice.id)) ?? undefined)
@@ -130,40 +151,45 @@ export async function runPegolottiConnectorRecipe(
 
       const firstProduct = manifest.prestashopCart ? '101:5' : 'rice-5'
       const secondProduct = manifest.prestashopCart ? '101:10' : 'rice-10'
+      mark('catalogue')
       const catalogue = await active.commerce.list(id, '', 0, 10)
       assert.equal(catalogue.total, 2)
       assert.deepEqual(
         catalogue.products
-          .map(
-            ({ id, reference, variantGroupId, packaging, amountCents, taxBasis, attributes }) => ({
-              id,
-              reference,
-              variantGroupId,
-              packaging,
-              amountCents,
-              taxBasis,
-              attributes
-            })
-          )
+          .map((product) => ({
+            id: product.id,
+            reference: product.reference,
+            amountCents: product.amountCents,
+            taxBasis: product.taxBasis,
+            ...metadata.project(product)
+          }))
           .sort((a, b) => a.reference!.localeCompare(b.reference!)),
         [
           {
             id: secondProduct,
             reference: 'RIZ-10',
-            variantGroupId: 'rice',
-            packaging: 'Sac de 10 kg',
             amountCents: 3900,
             taxBasis: 'HT',
-            attributes: [{ name: 'Origine', value: 'Inde' }]
+            ...metadata.project({
+              variantGroupId: 'rice',
+              packaging: 'Sac de 10 kg',
+              minQuantity: 1,
+              quantityStep: 1,
+              attributes: [{ name: 'Origine', value: 'Inde' }]
+            })
           },
           {
             id: firstProduct,
             reference: 'RIZ-5',
-            variantGroupId: 'rice',
-            packaging: 'Sac de 5 kg',
             amountCents: 2100,
             taxBasis: 'HT',
-            attributes: [{ name: 'Origine', value: 'Inde' }]
+            ...metadata.project({
+              variantGroupId: 'rice',
+              packaging: 'Sac de 5 kg',
+              minQuantity: 1,
+              quantityStep: 1,
+              attributes: [{ name: 'Origine', value: 'Inde' }]
+            })
           }
         ]
       )
@@ -184,6 +210,7 @@ export async function runPegolottiConnectorRecipe(
         assert.equal(product.catalogueMatch.productId, firstProduct)
       }
 
+      mark('cart')
       const actions = fixture.prestaCart
         ? await verifyConnectorRecipeCart(
             active,
@@ -192,7 +219,9 @@ export async function runPegolottiConnectorRecipe(
             fixture.prestaCart.steps
           )
         : await verifyCart(active, id, !manifest.cartVariants)
+      mark('checkout')
       const checkout = await checkoutRecipe.verify(adapter)
+      mark('promotions')
       await verifyConnectorCataloguePromotions(
         active,
         id,
@@ -202,13 +231,22 @@ export async function runPegolottiConnectorRecipe(
         secondProduct
       )
       if (manifest.dispatchOffer) {
+        mark('offer')
         await verifyConnectorDispatchOffers(active.commerce, id, firstProduct, secondProduct)
       }
-      assert(fixture.receivedAll(actions), 'La recette a détecté un appel hors contrat.')
+      mark('requests')
+      fixture.verifyRequests(actions)
       return {
         source: 'fixture',
         session: 'verified',
-        catalogue: ['pagination', 'references', 'variants', 'packaging', 'prices', 'attributes'],
+        catalogue: [
+          'pagination',
+          'references',
+          'variants',
+          ...(metadata.packaging ? (['packaging'] as const) : []),
+          'prices',
+          ...(metadata.attributes ? (['attributes'] as const) : [])
+        ],
         invoices,
         ...(manifest.promotions && { promotions: manifest.promotions }),
         ...(manifest.dispatchOffer && { dispatchOffer: 'recipe-verified' as const }),
@@ -216,6 +254,7 @@ export async function runPegolottiConnectorRecipe(
         cart: ['read', ...new Set(actions)],
         ...(checkout && { checkout }),
         ...(manifest.cartVariants && { cartVariants: manifest.cartVariants }),
+        ...(manifest.orderEntry && { orderEntry: manifest.orderEntry }),
         ...(preview && {
           portalPreview:
             preview.kind === 'unsupported'

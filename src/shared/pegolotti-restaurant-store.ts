@@ -55,6 +55,49 @@ export function storeOfferProvenance(value: unknown): PegolottiStoreOfferProvena
   return value === 'purchase' || value === 'catalogue' ? value : 'manual'
 }
 
+const storeProductMergeOrigins = [
+  'review',
+  'consolidation',
+  'purchase-alias',
+  'purchase-identity',
+  'commercial-identity'
+] as const
+
+export type PegolottiStoreProductMergeOrigin = (typeof storeProductMergeOrigins)[number]
+
+export function storeProductMergeOrigin(value: unknown): PegolottiStoreProductMergeOrigin {
+  return storeProductMergeOrigins.find((origin) => origin === value) ?? 'review'
+}
+
+export type PegolottiStoreProductMerge = {
+  id: string
+  sourceId: string
+  sourceName: string
+  mergedAt: string
+  origin: PegolottiStoreProductMergeOrigin
+  reason: string | null
+}
+
+/** The owner's standing answer on acceptable replacements, so the agent stops asking per article. */
+export type PegolottiStoreReplacementRules = {
+  brand: 'same-brand' | 'any-brand'
+  size: 'same-size' | 'close-size'
+  updatedAt: string
+}
+
+/** Mon magasin search scope the owner can change. */
+export type PegolottiStoreSearchSettings = {
+  archivedCatalogues: boolean
+}
+
+/** An article merged before merges were journaled: shown for the owner to check, never changed. */
+export type PegolottiStoreLegacyMerge = {
+  sourceId: string
+  sourceName: string
+  keeperId: string
+  keeperName: string
+}
+
 export type PegolottiStoreProductDetails = {
   product: PegolottiStoreProduct
   defaultOfferLinkId?: string
@@ -108,6 +151,7 @@ export type PegolottiStoreProposalCandidate = {
   confirmedRelationship?: PegolottiStoreProposalKind
   quantityPerPack?: number | null
   evidence: string
+  conversionReservation?: string
   decision: 'pending' | 'accepted' | 'withdrawn' | 'rejected' | 'deferred'
   offer: PegolottiCatalogueProduct | null
 }
@@ -121,6 +165,12 @@ export type PegolottiStoreProposalReview = PegolottiStoreProposalScope & {
 export type PegolottiStoreProposalDecision = PegolottiStoreProposalScope &
   Pick<PegolottiStoreProposalCandidate, 'supplierId' | 'supplierProductId'> & {
     decision: 'rejected' | 'deferred'
+  }
+
+/** One decision for several entries, recorded together before the proposal can complete. */
+export type PegolottiStoreProposalDecisions = PegolottiStoreProposalScope &
+  Pick<PegolottiStoreProposalDecision, 'decision'> & {
+    candidates: Pick<PegolottiStoreProposalCandidate, 'supplierId' | 'supplierProductId'>[]
   }
 
 export type PegolottiRestaurantStoreApi = {
@@ -143,6 +193,18 @@ export type PegolottiRestaurantStoreApi = {
     usageComment: string
   ): Promise<PegolottiStoreProductDetails>
   withdrawLink(productId: string, linkId: string): Promise<PegolottiStoreProductDetails>
+  replacementRules?(): Promise<PegolottiStoreReplacementRules | null>
+  setReplacementRules?(
+    rules: Omit<PegolottiStoreReplacementRules, 'updatedAt'>
+  ): Promise<PegolottiStoreReplacementRules>
+  searchSettings?(): Promise<PegolottiStoreSearchSettings>
+  setSearchSettings?(settings: PegolottiStoreSearchSettings): Promise<PegolottiStoreSearchSettings>
+  legacyMerges?(): Promise<PegolottiStoreLegacyMerge[]>
+  keepLegacyMerge?(sourceId: string): Promise<PegolottiStoreLegacyMerge[]>
+  productMerges?(productId: string): Promise<PegolottiStoreProductMerge[]>
+  separateMerge?(productId: string, mergeId: string): Promise<PegolottiStoreProductDetails>
   proposalReview?(profileId: string, uid: string): Promise<PegolottiStoreProposalReview | null>
-  decideProposal?(input: PegolottiStoreProposalDecision): Promise<void>
+  decideProposal?(
+    input: PegolottiStoreProposalDecision | PegolottiStoreProposalDecisions
+  ): Promise<void>
 }

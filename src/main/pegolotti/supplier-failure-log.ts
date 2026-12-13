@@ -1,6 +1,7 @@
 import type { PegolottiLogCode, PegolottiMetroInvoiceShape } from '../../shared/pegolotti-logs'
 import { parseRetryAfterHeaderMs } from '../../shared/network/retry-after-header'
 import { SupplierLoginRequired } from './supplier-adapter'
+import type { PegolottiSupplierTransportDiagnostic } from '../../shared/pegolotti-connector-recipe-diagnostic'
 
 export class SupplierPortalHttpError extends Error {
   constructor(
@@ -20,7 +21,15 @@ export class SupplierPortalContractError extends Error {
     super(message)
   }
 }
-export class SupplierPortalTransportError extends Error {}
+export type SupplierPortalTransportDiagnostic = PegolottiSupplierTransportDiagnostic
+export class SupplierPortalTransportError extends Error {
+  constructor(
+    message: string,
+    readonly transport?: SupplierPortalTransportDiagnostic
+  ) {
+    super(message)
+  }
+}
 export class SupplierPaginationError extends Error {}
 export class SupplierPortalContextError extends Error {}
 

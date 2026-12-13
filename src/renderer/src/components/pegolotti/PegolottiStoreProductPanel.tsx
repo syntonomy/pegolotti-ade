@@ -275,6 +275,12 @@ export function PegolottiStoreProductAlternatives({
       <h3 className="text-base font-semibold">
         {t('pegolotti.products.de54ab4b5f55', 'References to compare')}
       </h3>
+      <p className="text-sm text-muted-foreground">
+        {t(
+          'pegolotti.products.unverifiedCandidates',
+          'These remaining suggestions have not been verified by the Products Agent.'
+        )}
+      </p>
       <ul className="divide-y">
         {candidates.map((candidate) => {
           const { offer, reason, relationship } = candidate
@@ -288,7 +294,9 @@ export function PegolottiStoreProductAlternatives({
                 <p className="text-xs text-muted-foreground">
                   {[
                     pegolottiSupplierName(offer.supplierId, suppliers),
-                    relationship ? PEGOLOTTI_STORE_RELATIONSHIP_LABELS[relationship] : null,
+                    reason !== 'similar-name' && relationship
+                      ? PEGOLOTTI_STORE_RELATIONSHIP_LABELS[relationship]
+                      : null,
                     offer.packaging,
                     reasonLabels[reason]
                   ]
@@ -297,7 +305,7 @@ export function PegolottiStoreProductAlternatives({
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => onExamine(candidate)}>
-                {t('pegolotti.products.ead8104cfcd6', 'Review')}
+                {t('pegolotti.products.manualLink', 'Link manually')}
               </Button>
             </li>
           )

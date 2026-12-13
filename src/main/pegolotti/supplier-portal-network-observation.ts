@@ -12,12 +12,13 @@ import {
 export async function observeSupplierPortalNetwork(
   contents: WebContents,
   allowed: (url: string) => boolean,
-  assertCurrent: () => void
+  assertCurrent: () => void,
+  readUrl: (value: string) => URL | null = supplierObservationResourceUrl
 ) {
   const responses: SupplierPortalRenderedResponse[] = []
   const addresses = new Map<string, string>()
   const capture = await captureSupplierPortalNetwork(contents, {
-    allowed: (url) => allowed(url) && supplierObservationResourceUrl(url) !== null,
+    allowed: (url) => allowed(url) && readUrl(url) !== null,
     assertCurrent,
     maximumBodyBytes: 128 * 1024,
     maximumResponses: 8,

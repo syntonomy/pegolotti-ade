@@ -19,6 +19,7 @@ import {
   type PegolottiMaintenanceCoordinator
 } from './incident-orchestration'
 import type { PegolottiLogStore } from './pegolotti-logs'
+export { samePegolottiCoordinator } from './maintenance-coordinator-identity'
 
 type WorkContext = {
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
@@ -30,18 +31,6 @@ type WorkContext = {
       id: string
     ) => ReturnType<PegolottiLogStore['get']> | Promise<ReturnType<PegolottiLogStore['get']>>
   }
-}
-
-export function samePegolottiCoordinator(
-  left: PegolottiMaintenanceCoordinator,
-  right: PegolottiMaintenanceCoordinator | null | undefined
-): boolean {
-  return (
-    left.runId === right?.runId &&
-    left.sessionId === right.sessionId &&
-    left.workspaceId === right.workspaceId &&
-    left.connectorMode === right.connectorMode
-  )
 }
 
 function workerState(worker: OrchestrationSessionWorker): PegolottiOrchestratedWork['state'] {
@@ -136,7 +125,11 @@ export async function projectPegolottiOrchestratedWork(
       }
     }
   }
-  if (!canReadMaintenance && !request?.repair?.diagnosis) {
+  if (
+    !canReadMaintenance &&
+    !(request?.repair && coordinator.connectorMode === 'native') &&
+    !request?.repair?.diagnosis
+  ) {
     return null
   }
   const incidentId = request?.repair?.incidentId ?? pegolottiIncidentIdForTask(task)

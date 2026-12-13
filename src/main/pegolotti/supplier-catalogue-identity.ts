@@ -70,10 +70,11 @@ export function normalizeCatalogueIdentity(
 
 function contentForm(offer: PegolottiCatalogueProduct): string | undefined {
   const text = foldCatalogueText([offer.unit, offer.name, offer.variant].filter(Boolean).join(' '))
-  const can = /\b(?:canettes?|cans?|boites? slim)\b/.test(text)
+  const can = /\b(?:canettes?|cans?|btes?|slim|boites? slim)\b/.test(text)
   const bottle =
     /\b(?:bouteilles?|bottles?|verre (?:consigne|perdu))\b|\d\s*(?:ml|cl|l)\s+pet\b/.test(text)
-  return can === bottle ? undefined : can ? 'can' : 'bottle'
+  // A slim can is another commercial item than the standard can of the same volume.
+  return can === bottle ? undefined : can ? (/\bslim\b/.test(text) ? 'slim-can' : 'can') : 'bottle'
 }
 
 export function readCataloguePack(offer: PegolottiCatalogueProduct) {

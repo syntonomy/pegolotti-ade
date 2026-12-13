@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
@@ -34,6 +35,24 @@ export function routeSnapshotPath(partition: string): string {
     ROUTE_SNAPSHOT_DIRECTORY,
     `${partition.slice('persist:'.length)}.json`
   )
+}
+
+export function supplierSnapshotPath(
+  profileId: string,
+  partition: string,
+  directory: string
+): string {
+  const profileKey = createHash('sha256').update(profileId).digest('hex')
+  if (
+    !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(profileId) ||
+    !new RegExp(`^persist:pegolotti-[A-Za-z0-9_-]+-${profileKey}$`).test(partition)
+  ) {
+    throw new Error('supplier_session_cookie_identity_invalid')
+  }
+  const key = createHash('sha256')
+    .update(JSON.stringify([profileId, partition]))
+    .digest('hex')
+  return join(directory, SNAPSHOT_DIRECTORY, 'supplier-partitions', `${key}.json`)
 }
 
 type PersistedSnapshot = {

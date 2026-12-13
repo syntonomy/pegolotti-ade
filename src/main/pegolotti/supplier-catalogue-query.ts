@@ -25,6 +25,33 @@ const catalogueTables = {
   history: 'supplierPromotionHistoryProducts'
 } as const
 
+export function readSupplierCatalogueScanPage(
+  db: Database,
+  supplierId: PegolottiLiveSupplierId,
+  scanId: string,
+  sourceVersion: number,
+  accountKey: string,
+  offset: number
+) {
+  const valid = db
+    .prepare(`SELECT 1 FROM supplierCatalogueImports imported
+    JOIN supplierAccounts account ON account.supplierId = imported.supplierId
+    WHERE imported.supplierId = ? AND imported.scanId = ? AND imported.sourceVersion = ?
+      AND imported.status IN ('running', 'complete') AND account.accountKey = ?`)
+    .get(supplierId, scanId, sourceVersion, accountKey)
+  if (!valid) {
+    return null
+  }
+  const rows = db
+    .prepare(`SELECT document FROM supplierCatalogueProducts
+    WHERE supplierId = ? AND scanId = ? ORDER BY id LIMIT 201 OFFSET ?`)
+    .all(supplierId, scanId, Math.max(0, Math.floor(offset)))
+  return {
+    products: rows.slice(0, 200).map(({ document }) => readPegolottiCatalogueProduct(document)),
+    nextOffset: rows.length > 200 ? offset + 200 : null
+  }
+}
+
 export function readSupplierCatalogueProduct(
   db: Database,
   supplierId: PegolottiLiveSupplierId,
@@ -96,6 +123,9 @@ export function readSupplierCataloguePage(
   }
   if (filters?.promotionOnly && source !== 'history') {
     conditions.push("json_extract(document, '$.promotion') = 'active'")
+  }
+  if (filters?.qualityIssuesOnly) {
+    conditions.push("json_array_length(json_extract(document, '$.qualityIssues')) > 0")
   }
 
   const where = conditions.join(' AND ')

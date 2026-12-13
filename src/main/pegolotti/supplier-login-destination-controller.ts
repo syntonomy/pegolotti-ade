@@ -2,6 +2,8 @@ import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
+import { safelyRevealWindow } from '../window/activation/focus-existing-window'
+import { isAbortedNavigationError } from '../browser/agent-browser/commands/agent-browser-navigation-settle'
 import { SupplierLoginIdentity } from './supplier-login-identity'
 import type { SupplierPortalLogin, SupplierPortalPolicy } from './supplier-portal-browser-policy'
 import { SupplierLoginDestinationStore } from './database-worker/supplier-login-destination-client'
@@ -18,6 +20,8 @@ import {
   activateSupplierRenderedLoginLink
 } from './supplier-login-rendered-destination'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
+import { closeSupplierLoginWhenSignedIn } from './supplier-login-completion'
+import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
 
 export class SupplierLoginDestinationController {
   private readonly root: string
@@ -58,6 +62,12 @@ export class SupplierLoginDestinationController {
     onReturn: () => void
     observe?: (window: BrowserWindow) => void
   }): Promise<void> {
+    const existing = ports.current()
+    if (existing && !existing.window.isDestroyed()) {
+      existing.onReturn = ports.onReturn
+      safelyRevealWindow(existing.window)
+      return
+    }
     if (this.opening) {
       return this.opening
     }
@@ -76,14 +86,6 @@ export class SupplierLoginDestinationController {
     ports: Parameters<SupplierLoginDestinationController['open']>[0]
   ): Promise<void> {
     this.lifetime.throwIfAborted()
-    const existing = ports.current()
-    if (existing && !existing.window.isDestroyed()) {
-      existing.onReturn = ports.onReturn
-      if (!isBackgroundLaunch()) {
-        existing.window.show()
-      }
-      return
-    }
     const destination = await this.select()
     this.lifetime.throwIfAborted()
     const scope = new AbortController()
@@ -92,8 +94,14 @@ export class SupplierLoginDestinationController {
       AbortSignal.any([this.lifetime, scope.signal])
     )
     const window = ports.createWindow(identity)
+    const contents = window.webContents
     window.setTitle(this.title())
-    const login = { window, onReturn: ports.onReturn, identity }
+    const login: SupplierPortalLogin = {
+      window,
+      onReturn: ports.onReturn,
+      identity,
+      ownerSolvesChallenges: true
+    }
     ports.assign(login)
     let failedToOpen = false
     window.webContents.on('did-navigate', (_event, location) => {
@@ -118,10 +126,22 @@ export class SupplierLoginDestinationController {
     })
     try {
       this.observe(window)
-      ports.observe?.(window)
+      if (ports.observe) {
+        ports.observe(window)
+      } else {
+        closeSupplierLoginWhenSignedIn(window, this.policy.origin)
+      }
       await window.loadURL(destination)
-    } catch {
+    } catch (error) {
       if (!window.isDestroyed()) {
+        if (
+          isAbortedNavigationError(error) &&
+          !this.lifetime.aborted &&
+          !contents.isDestroyed() &&
+          ports.current() === login
+        ) {
+          return
+        }
         failedToOpen = true
         window.destroy()
         throw new Error(`Impossible d’ouvrir le portail ${this.policy.name}.`)
@@ -171,8 +191,10 @@ export class SupplierLoginDestinationController {
 
   observe(window: BrowserWindow): void {
     const contents = window.webContents
+    const captureDocument = createSupplierPortalDocumentReadiness(window)
     const inspect = async () => {
-      if (this.lifetime.aborted || contents.isDestroyed() || contents.isLoadingMainFrame()) {
+      const isDocumentCurrent = captureDocument()
+      if (this.lifetime.aborted || !isDocumentCurrent) {
         return
       }
       const location = contents.getURL()
@@ -184,7 +206,7 @@ export class SupplierLoginDestinationController {
         const document = await readSupplierRenderedDocument(contents)
         if (
           !this.lifetime.aborted &&
-          !contents.isDestroyed() &&
+          isDocumentCurrent() &&
           contents.getURL() === location &&
           document.url === location
         ) {

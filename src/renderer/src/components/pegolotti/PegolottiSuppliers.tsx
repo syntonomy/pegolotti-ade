@@ -18,11 +18,17 @@ import { PegolottiBusinessWorkspace } from './pegolotti-business-workspace'
 import {
   isPegolottiAutomatedSupplierId,
   type PegolottiLiveSupplierId,
-  type PegolottiSupplier,
-  type PegolottiSupplierId
+  type PegolottiSupplier
 } from '../../../../shared/pegolotti'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { PegolottiConnectorRequestOverview } from '../../../../shared/pegolotti-connector-requests'
+import {
+  pegolottiConnectorRequestState,
+  pegolottiConnectorWorkflowPending
+} from './pegolotti-connector-request-state'
+
+const EMPTY_REQUESTS: readonly PegolottiConnectorRequestOverview[] = []
 
 function getSupplierFilters(t: Translate) {
   return [
@@ -38,6 +44,10 @@ function getSupplierFilters(t: Translate) {
       value: 'connected',
       label: t('pegolotti.suppliers.573e804e3226', 'Connected')
     },
+    { value: 'pending', label: t('pegolotti.connectorRequests.pending', 'Waiting to start') },
+    { value: 'working', label: t('pegolotti.connectorRequests.dispatched', 'In progress') },
+    { value: 'failed', label: t('pegolotti.connectorRequests.failed', 'Failed') },
+    { value: 'cancelled', label: t('pegolotti.connectorRequests.cancelled', 'Cancelled') },
     {
       value: 'manual',
       label: t('pegolotti.suppliers.d9474bbf98f3', 'Manual import')
@@ -50,6 +60,22 @@ function getSupplierFilters(t: Translate) {
 }
 
 export type PegolottiSupplierFilter = ReturnType<typeof getSupplierFilters>[number]['value']
+
+function requestMatchesFilter(
+  request: PegolottiConnectorRequestOverview | undefined,
+  filter: PegolottiSupplierFilter
+): boolean {
+  return Boolean(
+    request &&
+    ((filter === 'pending' && ['pending', 'ready'].includes(request.state)) ||
+      (filter === 'working' &&
+        (request.state === 'dispatched' ||
+          request.activationPending ||
+          (request.state === 'completed' && pegolottiConnectorWorkflowPending(request)))) ||
+      (filter === 'failed' && ['failed', 'blocked'].includes(request.state)) ||
+      (filter === 'cancelled' && request.state === 'cancelled'))
+  )
+}
 
 function supplierState(
   supplier: PegolottiSupplier,
@@ -115,40 +141,114 @@ function supplierState(
 
 export function PegolottiSuppliers({
   suppliers,
+  requests = EMPTY_REQUESTS,
   initialSupplier,
+  initialRequest,
   initialQuery = '',
   initialFilter = 'all',
-  renderDetails
+  renderDetails,
+  renderRequestDetails,
+  onOpenRequestConversation
 }: {
   suppliers: readonly PegolottiSupplier[]
+  requests?: readonly PegolottiConnectorRequestOverview[]
   initialSupplier?: PegolottiLiveSupplierId
+  initialRequest?: string
   initialQuery?: string
   initialFilter?: PegolottiSupplierFilter
-  renderDetails: (supplier: PegolottiSupplier) => ReactNode
+  renderDetails: (
+    supplier: PegolottiSupplier,
+    request?: PegolottiConnectorRequestOverview,
+    onOpenConnectorConversation?: () => void
+  ) => ReactNode
+  renderRequestDetails?: (
+    request: PegolottiConnectorRequestOverview,
+    onActionStart: () => void
+  ) => ReactNode
+  onOpenRequestConversation?: (request: PegolottiConnectorRequestOverview) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const supplierFilters = getSupplierFilters(t)
   const [query, setQuery] = useState(initialQuery)
   const [filter, setFilter] = useState(initialFilter)
-  const [selectedId, setSelectedId] = useState<PegolottiSupplierId | undefined>(initialSupplier)
+  const [selectedId, setSelectedId] = useState<string | undefined>(
+    initialRequest ? `request:${initialRequest}` : initialSupplier
+  )
   const onSupplierChanged = useContext(PegolottiBusinessWorkspace)?.onSupplierChanged
 
   const matches = pegolottiRecordSearch(query)
-  const visible = suppliers
-    .map((supplier) => ({ supplier, state: supplierState(supplier, t) }))
-    .filter(
-      ({ supplier, state }) =>
-        matches(supplier.name) &&
-        (filter === 'all' ||
-          (filter === 'attention' && state.needsAttention) ||
-          (filter === 'connected' && supplier.connectionStatus === 'connected') ||
-          (filter === 'manual' &&
-            !supplier.connectorArchived &&
-            supplier.invoiceImport === 'manual') ||
-          (filter === 'archived' && supplier.connectorArchived))
-    )
-  const selected = visible.find(({ supplier }) => supplier.id === selectedId) ?? visible[0]
-  const currentSupplierId = selected?.supplier.id
+  const latestRequests = new Map<string, PegolottiConnectorRequestOverview>()
+  const conversations = new Map<string, PegolottiConnectorRequestOverview>()
+  for (const request of requests) {
+    if (!latestRequests.has(request.supplierId)) {
+      latestRequests.set(request.supplierId, request)
+    }
+    const previous = conversations.get(request.supplierId)
+    if (
+      request.conversation &&
+      request.origin === latestRequests.get(request.supplierId)?.origin &&
+      (!previous || (previous.state === 'cancelled' && request.state !== 'cancelled'))
+    ) {
+      conversations.set(request.supplierId, request)
+    }
+  }
+  const entries = [
+    ...suppliers.map((supplier) => {
+      const latest = latestRequests.get(supplier.id)
+      const request =
+        latest?.state === 'completed' &&
+        !latest.activationPending &&
+        !pegolottiConnectorWorkflowPending(latest)
+          ? undefined
+          : latest
+      const conversation = conversations.get(supplier.id)
+      return {
+        kind: 'supplier' as const,
+        id: supplier.id,
+        name: supplier.name,
+        supplier,
+        request,
+        onOpenConnectorConversation:
+          conversation && conversation !== request && onOpenRequestConversation
+            ? () => onOpenRequestConversation(conversation)
+            : undefined,
+        state: request ? pegolottiConnectorRequestState(request, t) : supplierState(supplier, t)
+      }
+    }),
+    ...[...latestRequests.values()]
+      .filter((request) => !suppliers.some((supplier) => supplier.id === request.supplierId))
+      .map((request) => ({
+        kind: 'request' as const,
+        id: `request:${request.card.task.taskId}`,
+        name: request.card.name,
+        request,
+        state: pegolottiConnectorRequestState(request, t)
+      }))
+  ]
+  const visible = entries.filter(
+    (entry) =>
+      matches(entry.name) &&
+      (filter === 'all' ||
+        (filter === 'attention' && entry.state.needsAttention) ||
+        (entry.kind === 'supplier'
+          ? (filter === 'connected' && entry.supplier.connectionStatus === 'connected') ||
+            (filter === 'manual' &&
+              !entry.supplier.connectorArchived &&
+              entry.supplier.invoiceImport === 'manual') ||
+            (filter === 'archived' &&
+              entry.supplier.connectorArchived &&
+              !entry.request?.activationPending) ||
+            (filter === 'failed' && entry.supplier.connectionStatus === 'failed') ||
+            requestMatchesFilter(entry.request, filter)
+          : requestMatchesFilter(entry.request, filter)))
+  )
+  const selected =
+    visible.find(
+      (entry) =>
+        entry.id === selectedId ||
+        (entry.request && `request:${entry.request.card.task.taskId}` === selectedId)
+    ) ?? visible[0]
+  const currentSupplierId = selected?.id
   const previousSupplier = useRef(currentSupplierId)
   useEffect(() => {
     if (previousSupplier.current && previousSupplier.current !== currentSupplierId) {
@@ -203,11 +303,11 @@ export function PegolottiSuppliers({
       {selected ? (
         <Tabs
           orientation="vertical"
-          value={selected.supplier.id}
+          value={selected.id}
           onValueChange={(value) => {
-            const next = visible.find(({ supplier }) => supplier.id === value)
+            const next = visible.find((entry) => entry.id === value)
             if (next) {
-              setSelectedId(next.supplier.id)
+              setSelectedId(next.id)
             }
           }}
           className="grid items-start gap-4 @3xl/pego:grid-cols-[13rem_minmax(0,1fr)] @5xl/pego:grid-cols-[17rem_minmax(0,1fr)]"
@@ -222,11 +322,11 @@ export function PegolottiSuppliers({
               aria-label={t('pegolotti.suppliers.6490320ae746', 'Choose a supplier')}
               className="w-full items-stretch gap-1 rounded-none bg-transparent p-0"
             >
-              {visible.map(({ supplier, state }) => (
+              {visible.map(({ id, name, state }) => (
                 <TabsTrigger
-                  key={supplier.id}
-                  value={supplier.id}
-                  data-current={supplier.id === selected.supplier.id}
+                  key={id}
+                  value={id}
+                  data-current={id === selected.id}
                   className="h-auto min-h-14 justify-start gap-3 px-2.5 py-2.5 text-left text-foreground hover:bg-accent data-[state=active]:border-border data-[state=active]:bg-accent dark:data-[state=active]:border-border dark:data-[state=active]:bg-accent"
                 >
                   <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted">
@@ -234,7 +334,7 @@ export function PegolottiSuppliers({
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
                     <span className="w-full font-semibold wrap-anywhere whitespace-normal text-foreground">
-                      {supplier.name}
+                      {name}
                     </span>
                     <Badge
                       variant={state.variant}
@@ -252,9 +352,21 @@ export function PegolottiSuppliers({
               ))}
             </TabsList>
           </Card>
-          {visible.map(({ supplier }) => (
-            <TabsContent key={supplier.id} value={supplier.id} className="min-w-0 space-y-4">
-              {supplier.id === selected.supplier.id && renderDetails(supplier)}
+          {visible.map((entry) => (
+            <TabsContent key={entry.id} value={entry.id} className="min-w-0">
+              {entry.id === selected.id && (
+                <div className="space-y-4">
+                  {entry.request &&
+                    renderRequestDetails?.(entry.request, () => {
+                      setQuery('')
+                      setFilter('all')
+                      setSelectedId(entry.id)
+                    })}
+                  {entry.kind === 'supplier' &&
+                    !(entry.request?.activationPending && entry.supplier.connectorArchived) &&
+                    renderDetails(entry.supplier, entry.request, entry.onOpenConnectorConversation)}
+                </div>
+              )}
             </TabsContent>
           ))}
         </Tabs>
@@ -262,11 +374,11 @@ export function PegolottiSuppliers({
         <Card size="sm" className="p-4">
           {filters}
           <p role="status" className="text-sm text-muted-foreground">
-            {suppliers.length === 0
+            {entries.length === 0
               ? t('pegolotti.suppliers.714e09ff88b7', 'No suppliers available.')
               : t('pegolotti.suppliers.c560f5aa39d9', 'No suppliers match the filters.')}
           </p>
-          {suppliers.length > 0 && (
+          {entries.length > 0 && (
             <Button
               size="sm"
               variant="outline"

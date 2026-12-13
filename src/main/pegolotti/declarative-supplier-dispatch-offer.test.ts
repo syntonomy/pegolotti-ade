@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
+import type { Cookie, CookiesGetFilter } from 'electron'
 import { expect, it, vi } from 'vitest'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
@@ -16,6 +17,11 @@ vi.mock('electron', () => ({
   net: { request },
   session: {
     fromPartition: () => ({
+      cookies: Object.assign(new EventEmitter(), {
+        async get(_filter: CookiesGetFilter): Promise<Cookie[]> {
+          return []
+        }
+      }),
       setPermissionCheckHandler() {},
       setPermissionRequestHandler() {},
       webRequest: { onBeforeRequest() {}, onHeadersReceived() {} },
@@ -135,6 +141,120 @@ it('preserves proven quote fields when the portal explicitly leaves availability
   })
 })
 
+it('keeps separately quoted delivery and pickup prices for the observed purchase mode', async () => {
+  const prices = [
+    {
+      fulfillment: 'delivery',
+      amountCents: 2600,
+      taxBasis: 'HT',
+      priceBasis: 'pack',
+      sourceLabel: 'Livraison'
+    },
+    {
+      fulfillment: 'pickup',
+      amountCents: 2300,
+      taxBasis: 'HT',
+      priceBasis: 'pack',
+      sourceLabel: 'Sur place'
+    }
+  ]
+  const { adapter } = setup(
+    { fulfillment: 'pickup' },
+    { prices, priceBasis: 'pack', fulfillment: 'pickup' }
+  )
+  const account = await adapter.verifyAccount!()
+  await expect(adapter.readDispatchOffer!(account, saved)).resolves.toMatchObject({
+    fulfillment: 'pickup',
+    product: {
+      amountCents: 2300,
+      fulfillment: 'pickup',
+      priceBasis: 'pack',
+      prices: [
+        {
+          fulfillment: 'delivery',
+          amountCents: 2600,
+          taxBasis: 'HT',
+          priceBasis: 'pack',
+          sourceLabel: 'Livraison'
+        },
+        {
+          fulfillment: 'pickup',
+          amountCents: 2300,
+          taxBasis: 'HT',
+          priceBasis: 'pack',
+          sourceLabel: 'Sur place'
+        }
+      ]
+    }
+  })
+})
+
+it('retains the supplier’s distinct format, sale unit and contextual prices through catalogue parsing', async () => {
+  const adapter = createDeclarativeSupplierAdapter(id, manifest, {
+    openLogin: vi.fn(),
+    read: vi.fn(),
+    postJson: vi.fn(),
+    readJson: async (path) =>
+      path === '/api/me'
+        ? Response.json({ id: 'fixture-account' })
+        : Response.json({
+            products: [
+              {
+                id: 'rice-5',
+                name: 'Riz',
+                format: '12 kg',
+                packaging: '5 sachets de 2 kg',
+                unit: 'colis',
+                amountCents: 2600,
+                taxBasis: 'HT',
+                fulfillment: 'delivery',
+                priceBasis: 'pack',
+                prices: [
+                  {
+                    fulfillment: 'delivery',
+                    amountCents: 2600,
+                    taxBasis: 'HT',
+                    priceBasis: 'pack'
+                  },
+                  { fulfillment: 'pickup', amountCents: 2300, taxBasis: 'HT', priceBasis: 'pack' }
+                ]
+              }
+            ],
+            nextCursor: null
+          })
+  })
+  const account = await adapter.verifyAccount!()
+  await expect(adapter.catalogue!(account, null)).resolves.toMatchObject({
+    products: [
+      {
+        id: 'rice-5',
+        format: '12 kg',
+        packaging: '5 sachets de 2 kg',
+        unit: 'colis',
+        amountCents: 2600,
+        fulfillment: 'delivery',
+        priceBasis: 'pack',
+        prices: [
+          { fulfillment: 'delivery', amountCents: 2600, taxBasis: 'HT', priceBasis: 'pack' },
+          { fulfillment: 'pickup', amountCents: 2300, taxBasis: 'HT', priceBasis: 'pack' }
+        ]
+      }
+    ]
+  })
+})
+
+it.each([
+  [{ priceBasis: 'kg' }, {}],
+  [{ fulfillment: 'delivery' }, { fulfillment: 'pickup' }]
+])(
+  'rejects a pack quote whose product price has another basis or purchase mode',
+  async (product, offer) => {
+    const { adapter } = setup(offer, product)
+    const account = await adapter.verifyAccount!()
+    await expect(adapter.readDispatchOffer!(account, saved)).rejects.toThrow()
+  }
+)
+
 it('accepts a signed stock count and permission flags from a declared JSON attribute', async () => {
   const html = parseHtml(`<div id="product-details"
     data-product='{"quantity":"-1386","available_for_order":"1","allow_oosp":true}'></div>`)
@@ -171,7 +291,19 @@ it('accepts a signed stock count and permission flags from a declared JSON attri
 })
 
 it('requests the exact supplier reference over GET in the portal session', async () => {
-  const client = Object.assign(new EventEmitter(), { abort() {}, end() {}, setHeader() {} })
+  const client = Object.assign(new EventEmitter(), {
+    abort() {},
+    end() {
+      client.emit(
+        'response',
+        Object.assign(Readable.from([Buffer.from('{}')]), {
+          statusCode: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+    },
+    setHeader() {}
+  })
   request.mockReturnValue(client)
   const session = new DeclarativeSupplierSession('fixture-profile', id, manifest)
   try {
@@ -184,15 +316,7 @@ it('requests the exact supplier reference over GET in the portal session', async
     ]) {
       await expect(session.readJson(path)).rejects.toThrow()
     }
-    const pending = session.readJson(pricePath)
-    client.emit(
-      'response',
-      Object.assign(Readable.from([Buffer.from('{}')]), {
-        statusCode: 200,
-        headers: { 'content-type': 'application/json' }
-      })
-    )
-    await expect(pending).resolves.toMatchObject({ ok: true })
+    await expect(session.readJson(pricePath)).resolves.toMatchObject({ ok: true })
     expect(request.mock.calls.map(([options]) => [options.method, options.url])).toEqual([
       ['GET', 'https://grossiste.example.com/api/product-availability?sku=rice-5']
     ])

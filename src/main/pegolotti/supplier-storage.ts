@@ -11,7 +11,6 @@ import { PegolottiCommercialModulesStore } from './commercial-module-store'
 import {
   isPegolottiLiveSupplierId,
   type PegolottiLiveSupplierId,
-  type PegolottiSnapshot,
   type PegolottiSupplierId
 } from '../../shared/pegolotti'
 import type { SupplierCollection, SupplierIdentity } from './supplier-adapter'
@@ -31,7 +30,7 @@ import {
 import { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import { supplierInvoiceDelegationAssignments } from './pegolotti-invoice-delegation-store'
 import { MetroInvoiceBackfillStore } from './metro-invoice-backfill-store'
-import { readConfiguredSupplierOrders } from './supplier-orders'
+import { forgetCancelledPortalOrder, readConfiguredSupplierOrders } from './supplier-orders'
 import { readReconstructedOrderId } from './supplier-order-queries'
 import { SupplierOrderCatalogueCases } from './supplier-order-catalogue-cases'
 import {
@@ -83,9 +82,9 @@ export class SupplierStorage {
   readonly restaurantMenu = new RestaurantMenuStore(this.withDatabase.bind(this))
   readonly commercialModules = new PegolottiCommercialModulesStore(this.withDatabase.bind(this))
   readonly declaredCommercialConditions: DeclaredCommercialConditions
-  readonly restaurantStore = new RestaurantStore(this.withDatabase.bind(this), () =>
+  readonly restaurantStore = new RestaurantStore(this.withDatabase.bind(this), (archived = false) =>
     this.suppliers.flatMap(({ id, connectorArchived }) =>
-      !connectorArchived && isPegolottiLiveSupplierId(id) ? [id] : []
+      Boolean(connectorArchived) === archived && isPegolottiLiveSupplierId(id) ? [id] : []
     )
   )
   readonly supplierDiscovery = new SupplierDiscovery(
@@ -102,7 +101,8 @@ export class SupplierStorage {
   )
   readonly orderCatalogueCases = new SupplierOrderCatalogueCases(
     this.withDatabase.bind(this),
-    (id) => this.ids.includes(id)
+    (id) => this.ids.includes(id),
+    () => this.restaurantStore.invalidatePurchases()
   )
   readonly catalogueProducts = new SupplierCatalogueProducts(this.withDatabase.bind(this), (id) =>
     this.reconcileRestaurantPurchases(id, 'catalogue')
@@ -120,7 +120,7 @@ export class SupplierStorage {
     private readonly root: string,
     suppliers: readonly SupplierIdentity[],
     private readonly report?: PegolottiLogReporter,
-    onSupplierChange?: (supplierId: PegolottiSupplierId) => void
+    private readonly onSupplierChange?: (supplierId: PegolottiSupplierId) => void
   ) {
     this.suppliers = [...suppliers]
     this.ids = suppliers.map(({ id }) => id)
@@ -170,7 +170,7 @@ export class SupplierStorage {
     this.suppliers.push(identity)
   }
 
-  snapshot(): PegolottiSnapshot {
+  snapshot() {
     this.restaurantStore.reconcilePurchases()
     return this.withDatabase((db) => ({
       ...readSupplierSnapshot(db, this.suppliers, this.ids, this.ids.map(() => '?').join(', ')),
@@ -295,6 +295,16 @@ export class SupplierStorage {
     this.restaurantStore.invalidatePurchases()
     if (data.orders?.length) {
       this.reconcileRestaurantPurchases(id, 'collection')
+    }
+  }
+
+  forgetCancelledPortalOrder(id: PegolottiSupplierId, accountKey: string, orderId: string): void {
+    const removed = this.withDatabase((db) =>
+      forgetCancelledPortalOrder(db, id, accountKey, orderId)
+    )
+    if (removed) {
+      this.restaurantStore.invalidatePurchases()
+      this.onSupplierChange?.(id)
     }
   }
 

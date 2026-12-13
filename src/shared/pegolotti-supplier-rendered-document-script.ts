@@ -18,7 +18,8 @@ export const SUPPLIER_RENDERED_DOCUMENT_SCRIPT = `(() => {
       node.remove(); continue;
     }
     for (const attr of [...node.attributes]) {
-      if (!/^(id|class|role|itemprop|href|action|method|type|name|title|aria-label)$/.test(attr.name)) node.removeAttribute(attr.name);
+      if (/^on/i.test(attr.name)) { node.setAttribute(attr.name, ''); continue; }
+      if (!/^(id|class|role|itemprop|href|src|action|method|type|name|title|min|max|step|aria-label|data-(?:method|turbo-method|id-product(?:-attribute)?|product-ids?|sku|reference|category(?:-id)?|testid))$/.test(attr.name)) node.removeAttribute(attr.name);
     }
   }
   const markup = copy.outerHTML;

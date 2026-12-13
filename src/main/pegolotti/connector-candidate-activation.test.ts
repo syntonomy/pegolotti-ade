@@ -328,7 +328,7 @@ it('activates a replacement from the native task and keeps the last working conn
         JSON.stringify({ ...replacement, checkout: undefined }),
         readPegolottiConnectorTaskRequest(runtime, recreated.task.taskId)!
       )
-    ).toBe('checkout-missing')
+    ).toMatchObject({ routes: { catalogue: '/api/products' } })
     const recreatedDispatch = await deliver(
       recreated.task.taskId,
       'worker-recreated',
@@ -378,6 +378,76 @@ it('activates a replacement from the native task and keeps the last working conn
       }
       return staged.task.taskId
     }
+    const source = (await active.activeDelivery('connector-97850c1158aeaedb'))!
+    const nativeReview: PegolottiLog = {
+      ...incident(),
+      httpStatus: null,
+      connectorReview: {
+        id: randomUUID(),
+        source: 'agent',
+        reason: 'Le format affiché est absent de la référence importée.',
+        replacesDispatchId: source.dispatchId,
+        proof: {
+          taskId: recreated.task.taskId,
+          dispatchId: source.dispatchId,
+          query: 'fr11',
+          scanId: '550e8400-e29b-41d4-a716-446655440000',
+          productIds: ['125:0'],
+          observedAt: '2026-12-08T10:00:00.000Z',
+          commit: source.commit,
+          origin: manifest.origin
+        }
+      }
+    }
+    if (nativeReview.connectorReview?.source !== 'agent') {
+      throw new Error('Missing native review provenance')
+    }
+    const review = nativeReview.connectorReview
+    for (const mismatch of [
+      { dispatchId: 'ctx_222222222222' },
+      { commit: 'a'.repeat(40) },
+      { origin: 'https://other.example.com' },
+      { taskId: 'task_333333333333' }
+    ]) {
+      await expect(
+        requestPegolottiConnectorRepair(
+          runtime,
+          coordinator,
+          {
+            ...nativeReview,
+            connectorReview: { ...review, proof: { ...review.proof, ...mismatch } }
+          },
+          () => true,
+          active
+        )
+      ).resolves.toBeNull()
+    }
+    const nativeRepair = await repairTask(nativeReview)
+    expect(db.getTask(nativeRepair)?.spec).toContain(JSON.stringify(review.proof))
+    expect(readPegolottiConnectorTaskRequest(runtime, nativeRepair)?.repair?.reviewOrigin).toEqual({
+      source: 'agent',
+      proof: review.proof
+    })
+    expect(readPegolottiConnectorRepairTask(runtime, coordinator, nativeReview)).toMatchObject({
+      taskId: nativeRepair
+    })
+    // Another incident on the same delivery joins the open repair instead of opening a rival one.
+    const joining = incident()
+    await requestPegolottiConnectorRepair(runtime, coordinator, joining, () => true, active).catch(
+      () => null
+    )
+    expect(readPegolottiConnectorRepairTask(runtime, coordinator, joining)).toBeNull()
+    // An incident of another operation is not covered by that repair, so it gets its own.
+    const otherOperation = incident(undefined, 'orders')
+    await requestPegolottiConnectorRepair(
+      runtime,
+      coordinator,
+      otherOperation,
+      () => true,
+      active
+    ).catch(() => null)
+    expect(readPegolottiConnectorRepairTask(runtime, coordinator, otherOperation)).not.toBeNull()
+    db.updateTaskStatus(nativeRepair, 'blocked')
     const forbidden = await repairTask(incident())
     await deliver(
       forbidden,
@@ -398,9 +468,11 @@ it('activates a replacement from the native task and keeps the last working conn
       manifest: replacement
     })
 
+    const staleTask = await repairTask(incident())
+    db.updateTaskStatus(staleTask, 'blocked')
     const fixIncident = incident()
     const fixTask = await repairTask(fixIncident)
-    const staleTask = await repairTask(incident())
+    db.updateTaskStatus(staleTask, 'ready')
     const repaired = {
       ...replacement,
       routes: { ...replacement.routes, catalogue: '/api/products-v2' }
@@ -414,8 +486,29 @@ it('activates a replacement from the native task and keeps the last working conn
       manifest: repaired
     })
     await expect(
+      requestPegolottiConnectorRepair(runtime, coordinator, nativeReview, () => true, active)
+    ).resolves.toBeNull()
+    await expect(
       requestPegolottiConnectorRepair(runtime, coordinator, fixIncident, () => true, active)
     ).resolves.toMatchObject({ task: { taskId: fixTask, status: 'completed' } })
+    const brokeAgain = { ...fixIncident, lastAt: '2999-01-01T00:00:00.000Z' }
+    const episode = await requestPegolottiConnectorRepair(
+      runtime,
+      coordinator,
+      brokeAgain,
+      () => readPegolottiConnectorRepairTask(runtime, coordinator, brokeAgain)?.taskId === fixTask,
+      active
+    )
+    const nextEpisode = episode && 'task' in episode ? episode.task.taskId : undefined
+    expect(nextEpisode).toMatch(/^task_/)
+    expect(nextEpisode).not.toBe(fixTask)
+    expect(readPegolottiConnectorTaskRequest(runtime, nextEpisode!)?.repair).toMatchObject({
+      incidentId: fixIncident.id,
+      replacesDispatchId: repairedDispatch
+    })
+    expect(readPegolottiConnectorRepairTask(runtime, coordinator, brokeAgain)).toMatchObject({
+      taskId: nextEpisode
+    })
 
     await deliver(staleTask, 'worker-stale-repair', replacement, {
       status: 'rejected',

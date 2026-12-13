@@ -1,7 +1,7 @@
 import { withoutPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
 
-type Deadline = { id: PegolottiSupplierId; nextRunAt: string }
+type Deadline = { id: PegolottiSupplierId; nextRunAt: string; kind?: 'catalogue' }
 
 export class SupplierMonitor {
   private timer?: ReturnType<typeof setTimeout>
@@ -14,7 +14,7 @@ export class SupplierMonitor {
   constructor(
     private readonly recoverCollections: () => Promise<void>,
     private readonly deadlines: () => Promise<Deadline[]>,
-    private readonly collect: (id: PegolottiSupplierId) => Promise<unknown>
+    private readonly collect: (id: PegolottiSupplierId, kind?: 'catalogue') => Promise<unknown>
   ) {}
 
   async start(): Promise<void> {
@@ -88,7 +88,7 @@ export class SupplierMonitor {
       return
     }
     const due = deadlines.filter(({ nextRunAt }) => nextRunAt <= now)
-    const runs = await Promise.allSettled(due.map(({ id }) => this.collect(id)))
+    const runs = await Promise.allSettled(due.map(({ id, kind }) => this.collect(id, kind)))
     const failure = runs.find((result) => result.status === 'rejected')
     if (failure) {
       throw new Error('Échec du suivi automatique.', { cause: failure.reason })

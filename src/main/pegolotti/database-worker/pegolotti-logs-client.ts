@@ -1,6 +1,10 @@
 import type { PegolottiLogStore as LocalLogStore, PegolottiLogEvent } from '../pegolotti-logs'
 import type { FinishedMaintenanceAttempt } from '../maintenance-metrics'
-import type { PegolottiLog, PegolottiLogFilters } from '../../../shared/pegolotti-logs'
+import type {
+  PegolottiLog,
+  PegolottiLogFilters,
+  PegolottiLogSuccess
+} from '../../../shared/pegolotti-logs'
 import {
   PegolottiDatabaseClient,
   databaseMethods,
@@ -72,6 +76,8 @@ export class PegolottiLogStore {
   }
 
   readonly incidentIds: Remote['incidentIds'] = (...args) => this.remote.incidentIds(...args)
+  readonly recordConnectorReview: Remote['recordConnectorReview'] = (...args) =>
+    this.remote.recordConnectorReview(...args)
   readonly get: Remote['get'] = (...args) => this.remote.get(...args)
   readonly maintenance: Remote['maintenance'] = (...args) => this.remote.maintenance(...args)
   readonly automaticIncidents: Remote['automaticIncidents'] = (...args) =>
@@ -80,7 +86,7 @@ export class PegolottiLogStore {
     this.remote.connectorDocumentIncidents(...args)
   readonly list: Remote['list'] = (...args) => this.remote.list(...args)
 
-  readonly report = (event: PegolottiLogEvent): void => {
+  readonly report = (event: PegolottiLogEvent | PegolottiLogSuccess): void => {
     void this.client.call('logs', 'report', [event]).catch(() => {
       console.warn('[pegolotti] Le journal local n’a pas pu enregistrer un événement.')
     })

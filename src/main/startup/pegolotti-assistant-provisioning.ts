@@ -23,6 +23,11 @@ import {
   ensurePegolottiRestaurantMenuSkills,
   refreshPegolottiManagedSkill
 } from '../bots/pegolotti-managed-skill-updates'
+import {
+  PEGOLOTTI_MAIN_ASSISTANT_INSTRUCTIONS,
+  pegolottiAssistantSeed,
+  refreshPegolottiManagedSouls
+} from '../bots/pegolotti-managed-soul'
 import { botShareCreateDeps } from '../runtime/rpc/methods/bots-share-create-deps'
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
@@ -34,12 +39,6 @@ const assistantDefaults = {
   lookAround: { ...LOOK_AROUND_DEFAULTS, on: false },
   tidyUp: { on: false }
 } satisfies BotOrigin
-
-const generalAssistantPurpose = 'Aider à gérer le quotidien du restaurant avec Pegolotti.'
-const generalAssistantReport =
-  'Réponds en français et distingue les faits, les conseils et les actions. Les résultats des fournisseurs autorisés peuvent s’afficher dans le chat avec leurs actions, dont l’ouverture du PDF original.'
-const mainAssistantInstructions =
-  'Aide sur les achats, les prix, les factures et l’organisation du restaurant. Quand la personne demande de connecter un fournisseur configuré, appelle preparer_connexion_fournisseur. Pour ajouter un fournisseur, confie son portail officiel à l’Agent Connecteurs avec demander_connecteur_fournisseur. Pour le calcul de la préparation enregistrée, utilise deleguer_preparation_achats. Pour un rapport Commandes, une recherche Catalogue ou un solde de stock, utilise la délégation dédiée. Pour les autres actions d’un écran, utilise confier_action_pegolotti et choisis le métier de l’action. Relaye les résultats et les confirmations attendues en langage naturel. Cite les références que le restaurateur voit sur ses documents, leurs dates, unités et bases fiscales connues. Signale les données manquantes.'
 
 function requireActiveProfileId(): string {
   const profileId = state.activeOrcaProfile?.profile.id
@@ -72,11 +71,7 @@ export async function createPegolottiAssistant({
       name,
       agent: 'codex',
       permissionMode: pegolottiAssistantPermissionMode,
-      seed: {
-        purpose: generalAssistantPurpose,
-        does: instructions,
-        reports: generalAssistantReport
-      }
+      seed: pegolottiAssistantSeed(instructions)
     },
     {
       ...assistantDefaults,
@@ -143,6 +138,11 @@ export async function prepareProductsAssistant(profileId: string): Promise<Bot> 
     ) {
       throw new Error('Vérifie l’état et les autorisations de l’Agent Produits dans Équipe.')
     }
+    await refreshPegolottiManagedSkill(
+      botShareCreateDeps(runtime),
+      bot,
+      'pegolotti-rapprocher-produits'
+    )
     return bot
   })
 }
@@ -241,7 +241,7 @@ export async function prepareMainAssistant(): Promise<Bot> {
       existing ??
       (await createPegolottiAssistant({
         name: 'Assistant Pegolotti',
-        instructions: mainAssistantInstructions,
+        instructions: PEGOLOTTI_MAIN_ASSISTANT_INSTRUCTIONS,
         role: 'main-assistant'
       }))
     )
@@ -262,14 +262,16 @@ export function startPegolottiAssistants(): void {
   if (!activeOrcaProfile || !runtime?.bots.enabled()) {
     return
   }
+  const deps = botShareCreateDeps(runtime)
+  void refreshPegolottiManagedSouls(deps.filesystem, deps.botsRoot(), runtime.bots.list())
   const assistants = [
     ['Factures', prepareInvoicesAssistant, 'pegolotti-consulter-factures'],
     ['Commandes', prepareOrdersAssistant],
-    ['Fournisseurs', prepareSuppliersAssistant],
+    ['Fournisseurs', prepareSuppliersAssistant, 'pegolotti-suivre-fournisseurs'],
     ['Achats', preparePurchasingAssistant, 'pegolotti-preparer-achats'],
     ['Veille', preparePriceWatchAssistant, 'pegolotti-suivre-prix'],
     ['Produits', prepareProductsAssistant],
-    ['Conditions', prepareConditionsAssistant]
+    ['Conditions', prepareConditionsAssistant, 'pegolotti-preparer-conditions']
   ] as const
   for (const [name, prepare, skill] of assistants) {
     void prepare(activeOrcaProfile.profile.id)

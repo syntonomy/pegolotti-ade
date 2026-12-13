@@ -1,10 +1,9 @@
 import { ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { translateMain } from '../i18n/main-i18n'
 import { pegolottiAiReportDraft } from '../pegolotti/ai-report-draft'
-import {
-  PEGOLOTTI_AI_DISCLOSURE_VERSION,
-  type PegolottiAiSharingScope,
-  type PegolottiAiSharingDecision
+import type {
+  PegolottiAiSharingScope,
+  PegolottiAiSharingDecision
 } from '../../shared/pegolotti-ai-sharing'
 import {
   pegolottiAiSharingLaunchSettingsFingerprint,
@@ -13,24 +12,12 @@ import {
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
 import type { Store } from '../persistence/loading-store/store'
+import { registerPegolottiAccessSetupIpc } from './pegolotti-access-setup-ipc'
+import { registerPegolottiAiAccountPlanIpc } from './pegolotti-ai-account-plan-ipc'
+import { wakePegolottiAgentQueueRecovery } from './pegolotti-agent-queue-recovery-schedule'
+import { savePegolottiAiSharingDecision as saveDecision } from './pegolotti-ai-sharing-consents'
 
 const decisionRevisions = new WeakMap<Store, Map<string, number>>()
-
-function saveDecision(store: Store, decision: PegolottiAiSharingDecision) {
-  const consents = Object.fromEntries(
-    Object.entries(store.getSettings().pegolottiAiSharingConsents ?? {}).filter(
-      ([key]) => key !== decision.destinationKey
-    )
-  )
-  if (decision.allowed) {
-    consents[decision.destinationKey] = {
-      disclosureVersion: PEGOLOTTI_AI_DISCLOSURE_VERSION,
-      grantedAt: new Date().toISOString()
-    }
-  }
-  store.updateSettings({ pegolottiAiSharingConsents: consents }, { notifyListeners: true })
-  return store.flushPendingOrThrowAsync()
-}
 
 function requireScope(event: IpcMainInvokeEvent, scope: PegolottiAiSharingScope) {
   requirePegolottiMainWindow(event)
@@ -53,6 +40,8 @@ function requireScope(event: IpcMainInvokeEvent, scope: PegolottiAiSharingScope)
 }
 
 export function registerPegolottiAiSharingIpc(): void {
+  registerPegolottiAccessSetupIpc()
+  registerPegolottiAiAccountPlanIpc()
   ipcMain.handle('pegolotti:aiSharing:prepareReport', async (event, input: unknown) => {
     requirePegolottiMainWindow(event)
     if (!state.store?.isPegolottiDesktopProfile()) {
@@ -112,6 +101,7 @@ export function registerPegolottiAiSharingIpc(): void {
     }
     if (decision.allowed) {
       await saveDecision(store, decision)
+      wakePegolottiAgentQueueRecovery('sharing')
     }
     return {
       ...status,

@@ -2,18 +2,24 @@ import { agentSessionLeaseAdmitsWriter } from '../../shared/agent-session/lifecy
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
 import type { CodexStructuredDynamicToolOrigin } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/runs/run-coordinator-orca-session'
 import { resolveStructuredWorkerIdentityForSession } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
 import { mainProcessState as state } from './main-process-state'
+import { maintenanceWorkspaceKind } from '../pegolotti/maintenance-coordinator'
+import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
+import { readConnectorWorkerRequest } from '../pegolotti/connector-worker-request'
+import { pegolottiConnectorIdForOrigin } from '../pegolotti/connector-activation-record'
+import { easyCmdActivationKey } from '../pegolotti/connector-easycmd-activation'
+import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
 
 export async function pegolottiCodexConnectorWorkerOrigin(
   runtime: OrcaRuntimeService,
   getLogs: () => PegolottiLogStore,
-  origin: CodexStructuredDynamicToolOrigin
+  origin: CodexStructuredDynamicToolOrigin,
+  options: { allowLegacy?: boolean; allowCompleted?: boolean } = {}
 ) {
   const profile = state.activeOrcaProfile
   const host = getStructuredAgentSessionHost()
@@ -22,28 +28,39 @@ export async function pegolottiCodexConnectorWorkerOrigin(
   }
   const db = runtime.getOrchestrationDb()
   const identity = resolveStructuredWorkerIdentityForSession(origin.sessionId, db)
-  const dispatch = identity && db.getActiveDispatchForIdentity(identity.handle, identity.paneKey)
-  if (
-    !identity ||
-    identity.worktreeId !== origin.workspaceId ||
-    !dispatch ||
-    dispatch.creator_dispatch_id ||
-    dispatch.assignee_orca_session_id !== identity.sessionId
-  ) {
+  const working =
+    identity && readConnectorWorkerRequest(runtime, identity, options.allowCompleted === true)
+  if (!identity || identity.worktreeId !== origin.workspaceId || !working) {
     return
   }
-  const request = readPegolottiConnectorTaskRequest(runtime, dispatch.task_id)
-  if (!request) {
-    return
-  }
-  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profile.profile.id, getLogs())
+  const { dispatch, request, head, crossedFailedFollowUp } = working
+  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profile.profile.id, getLogs(), {
+    origin: request.origin,
+    taskId: request.taskId
+  })
   const coordinator = snapshot?.coordinators.find(
     (entry) =>
       entry.runId === request.runId &&
       entry.sessionId === dispatch.creator_orca_session_id &&
-      entry.connectorMode === 'native'
+      (options.allowLegacy || entry.connectorMode === 'native')
   )
   if (!snapshot?.isCurrent() || !coordinator) {
+    return
+  }
+  if (crossedFailedFollowUp) {
+    const active = await pegolottiConnectorStoreForProfile(profile.profile.id).activeDelivery(
+      pegolottiConnectorIdForOrigin(request.origin)
+    )
+    const owner =
+      active?.manifest.version === 4 ? easyCmdActivationKey(request.taskId) : dispatch.id
+    if (!snapshot.isCurrent() || active?.dispatchId !== owner) {
+      return
+    }
+  }
+  if (
+    request.status === 'completed' &&
+    (!options.allowCompleted || coordinator.connectorMode !== 'native')
+  ) {
     return
   }
   const isCurrent = () => {
@@ -51,16 +68,22 @@ export async function pegolottiCodexConnectorWorkerOrigin(
     const current = db.getDispatchContext(request.taskId)
     const task = db.getTask(request.taskId, request.runId)
     const run = db.getRun(request.runId)
+    const latest = options.allowCompleted
+      ? readConnectorWorkerRequest(runtime, identity, true)
+      : undefined
     return (
       state.runtime === runtime &&
       state.activeOrcaProfile === profile &&
+      (!crossedFailedFollowUp || snapshot.isCurrent()) &&
       host === getStructuredAgentSessionHost() &&
       record?.provider === 'codex' &&
       isNativeLocalLocation(record.location) &&
-      record.location.workspaceKind === 'folder' &&
+      record.location.workspaceKind === maintenanceWorkspaceKind(coordinator) &&
       record.location.workspaceId === origin.workspaceId &&
       record.lease.runtimeFence === origin.fence &&
       agentSessionLeaseAdmitsWriter(record.lease) &&
+      (!options.allowCompleted ||
+        (latest?.head.id === head.id && latest.dispatch.id === dispatch.id)) &&
       current?.id === dispatch.id &&
       (!current.capability_revoked_at ||
         (task?.status === 'completed' && current.status === 'completed') ||
@@ -70,6 +93,7 @@ export async function pegolottiCodexConnectorWorkerOrigin(
       (task?.status === 'dispatched' ||
         task?.status === 'completed' ||
         task?.status === 'failed') &&
+      !isPegolottiConnectorRequestCancelled(task) &&
       run !== undefined &&
       currentRunCoordinatorOrcaSessionId(run) === coordinator.sessionId
     )
@@ -80,7 +104,8 @@ export async function pegolottiCodexConnectorWorkerOrigin(
         request,
         dispatchId: dispatch.id,
         workerSessionId: identity.sessionId,
-        isCurrent
+        isCurrent,
+        isCoordinatorCurrent: snapshot.isCurrent
       }
     : undefined
 }

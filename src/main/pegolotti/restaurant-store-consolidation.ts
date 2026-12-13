@@ -15,6 +15,8 @@ import { isVisibleStoreProduct } from './restaurant-store-records'
 import { foldCatalogueText } from './supplier-catalogue'
 import { catalogueProductGtins, normalizeSupplierGtin } from './supplier-catalogue-gtins'
 import { packagingEvidence } from './supplier-document-prices'
+import { consolidateCommercialRestaurantProducts } from './restaurant-product-commercial-identity'
+import { consolidateRestaurantPurchaseProductAliases } from './restaurant-purchase-product-aliases'
 
 type ProductEvidence = {
   id: string
@@ -37,9 +39,7 @@ function words(value: string): string[] {
   return (text.match(/[\p{L}\p{N}%]+/gu) ?? []).filter((term) => !articleWords.has(term))
 }
 
-function labelKey(value: string): string {
-  return words(value).join(' ')
-}
+const labelKey = (value: string): string => words(value).join(' ')
 
 function comparableTitle(label: string, snapshot: PegolottiCatalogueProduct): string[] {
   const terms = words(label).filter((term) => !slicedEvidence.test(term))
@@ -55,9 +55,7 @@ function storeName(
   groupLiquidFormats = false
 ): string {
   const label = offer?.name ?? product.name
-  const titlePack = packagingEvidence(label)
-  const sellerPack = packagingEvidence(offer?.packaging ?? '')
-  const pack = titlePack ?? sellerPack
+  const pack = packagingEvidence(label) ?? packagingEvidence(offer?.packaging ?? '')
   return restaurantPurchaseProductName(
     label,
     product.unit,
@@ -250,6 +248,8 @@ function chooseName(product: ProductEvidence): string {
 }
 
 export function consolidateRestaurantStoreProducts(db: Database): void {
+  consolidateRestaurantPurchaseProductAliases(db)
+  const commercial = consolidateCommercialRestaurantProducts(db)
   const products = readEvidence(db)
   const groups = readGroups(db, products)
   const protectedIds = restaurantStoreProtectedProductIds(db)
@@ -260,7 +260,7 @@ export function consolidateRestaurantStoreProducts(db: Database): void {
         const product = products.get(id)
         return product && !consumed.has(id) ? [product] : []
       })
-      if (members.length < 2) {
+      if (members.length < 2 || commercial.conflicts(members)) {
         continue
       }
       const protectedMembers = members.filter(({ id }) => protectedIds.has(id))
@@ -303,7 +303,7 @@ export function consolidateRestaurantStoreProducts(db: Database): void {
     if (product.manual || consumed.has(product.id)) {
       continue
     }
-    const name = chooseName(product)
+    const name = commercial.names.get(product.id) ?? chooseName(product)
     if (name && name !== product.name) {
       rename.run(name, `${foldCatalogueText(name)}\u001f${product.id}`, product.id)
     }

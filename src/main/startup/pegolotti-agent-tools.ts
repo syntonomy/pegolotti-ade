@@ -10,7 +10,7 @@ import { BotNameSchema } from '../../shared/bot-types'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { hasPegolottiSupplierReadAccess } from '../../shared/bots/pegolotti-supplier-access'
 import { getPegolottiBusinessPage } from '../../shared/pegolotti-business-modules'
-import { savePegolottiProductProposal } from '../bots/pegolotti-product-proposals'
+import { savePegolottiProductReview } from '../bots/pegolotti-product-review-publication'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
 import { createPegolottiAssistantInstructionsReader } from '../bots/pegolotti-assistant-instructions'
 import {
@@ -37,7 +37,10 @@ import { requirePegolottiMainWindow as assertMainWindow } from './pegolotti-main
 import { registerPegolottiPurchasingAccessIpc } from './pegolotti-purchasing-access-ipc'
 import { registerPegolottiChatDraftIpc } from './pegolotti-chat-draft-ipc'
 import { registerPegolottiPriceAssistantIpc } from './pegolotti-price-assistant-ipc'
-import { pegolottiProductReviewForAgent } from './pegolotti-restaurant-proposal-actions'
+import {
+  pegolottiArticleReviewForAgent,
+  pegolottiProductReviewForAgent
+} from './pegolotti-restaurant-proposal-actions'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   consultSupplierPortal,
@@ -131,9 +134,11 @@ export function registerPegolottiAgentTools(): void {
       await preparePegolottiServiceForProfile(currentAgent().profileId)
       currentAgent()
       const getService = () => getPegolottiServiceForProfile(currentAgent().profileId)
-      const canRead = (id: PegolottiLiveSupplierId, readService = getService) =>
-        hasPegolottiSupplierReadAccess(currentAgent().bot, id) &&
-        readService().liveSupplierIds().includes(id)
+      const canReadStored = (id: PegolottiLiveSupplierId) =>
+        hasPegolottiSupplierReadAccess(currentAgent().bot, id)
+      const canRead = (id: PegolottiLiveSupplierId) =>
+        canReadStored(id) && getService().liveSupplierIds().includes(id)
+      const canReadProducts = scope.tools === 'products' ? canReadStored : canRead
       if (isPegolottiCommercialAgentTool(scope.tools)) {
         await servePegolottiCommercialAgentTools({
           req,
@@ -168,7 +173,7 @@ export function registerPegolottiAgentTools(): void {
         res,
         scope.tools,
         getService,
-        canRead,
+        canReadProducts,
         scope.tools === 'products'
           ? (proposal) => {
               const runtime = state.runtime
@@ -176,13 +181,13 @@ export function registerPegolottiAgentTools(): void {
               if (!runtime || !bot.chatSessionId) {
                 throw new Error('La conversation de l’Agent Produits est indisponible.')
               }
-              return savePegolottiProductProposal(
+              return savePegolottiProductReview(
                 {
                   botId: bot.id,
                   chatId: bot.chatSessionId,
                   items: runtime.botItems.store(),
                   service: getPegolottiServiceForProfile(profileId),
-                  canRead,
+                  canRead: canReadProducts,
                   changed: () => runtime.botItems.changed([bot.id])
                 },
                 proposal
@@ -210,6 +215,7 @@ export function registerPegolottiAgentTools(): void {
           : undefined,
         {
           readInstructions,
+          canReadActive: canRead,
           profileId: scope.profileId,
           assertAssistantViewAccess:
             scope.bot.pegolottiManagedRole === 'main-assistant'
@@ -230,6 +236,24 @@ export function registerPegolottiAgentTools(): void {
             const { bot } = currentAgent()
             return bot.agent === 'codex' && isPegolottiAssistantPermissionMode(bot.permissionMode)
           },
+          articleReview:
+            scope.tools === 'products'
+              ? pegolottiArticleReviewForAgent({
+                  profileId: scope.profileId,
+                  botId,
+                  getService,
+                  canRead: canReadProducts,
+                  assertCanConclude: () => {
+                    const { bot } = currentAgent()
+                    if (
+                      bot.agent !== 'codex' ||
+                      !isPegolottiAssistantPermissionMode(bot.permissionMode)
+                    ) {
+                      throw new Error('Le profil ou les droits de cet agent ont changé.')
+                    }
+                  }
+                })
+              : undefined,
           requireExtensionAccess: requirePegolottiCommercialAccess,
           startPromotionRun: startPegolottiPromotionRunForAgent(scope.profileId, canRead),
           productReview:
@@ -238,7 +262,7 @@ export function registerPegolottiAgentTools(): void {
                   profileId: scope.profileId,
                   botId,
                   getService,
-                  canRead
+                  canRead: canReadProducts
                 })
               : undefined,
           readPromotionRun: async (supplierId, runId) => {

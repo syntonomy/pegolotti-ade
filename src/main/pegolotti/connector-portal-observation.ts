@@ -3,7 +3,7 @@ import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import { isEasyCmdCatalogueHome } from './easycmd-catalogue-reader'
 import { isEasyCmdOrderDetail } from './easycmd-order-detail'
 import { isEasyCmdInvoiceReadUrl } from './easycmd-invoice-reader'
-import { easyCmdOrderPaths, easyCmdPendingOrderPage } from './easycmd-order-reader'
+import { easyCmdOrderListPage } from './easycmd-order-list-pages'
 import {
   describeConnectorPortalDocument,
   describeConnectorPortalPublicSites,
@@ -16,6 +16,7 @@ import {
 } from './connector-portal-route-policy'
 import { describeConnectorPortalScripts } from './connector-portal-script-evidence'
 import { attribute, elements, parseHtml } from './supplier-html'
+import { frontendAccount } from './odoo-html'
 import { SupplierPortalRedirectError } from './supplier-portal-http-request'
 import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
 import {
@@ -23,6 +24,8 @@ import {
   supplierPortalSignOutPath as signOutPath,
   supplierPortalSignOutQuery as signOutQuery
 } from './supplier-portal-login-observation'
+import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
+import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 
 export type { PegolottiConnectorPortalEvidence } from './connector-portal-evidence'
 
@@ -100,7 +103,7 @@ function observeConnectorPortalHtml(html: string, url: string) {
   if (isEasyCmdCatalogueHome(document, location)) {
     observed.evidence.catalogueProtocol = 'easycmd'
   }
-  return { challenge, signOut, ...observed }
+  return { challenge, signOut, ...observed, odooAccount: frontendAccount(document) !== null }
 }
 
 export function createConnectorObservationSession({
@@ -108,13 +111,17 @@ export function createConnectorObservationSession({
   name,
   origin,
   portal,
-  passive
+  passive,
+  documentOnly = passive === true,
+  storedCredential
 }: {
   profileId: string
   name: string
   origin: string
   portal: string
   passive?: true
+  documentOnly?: boolean
+  storedCredential?: SupplierPortalSessionOptions['storedCredential']
 }) {
   const url = sameSupplierOrigin(portal, origin)
   if (!url || url.search || url.hash) {
@@ -127,6 +134,7 @@ export function createConnectorObservationSession({
   const scriptPages = new Map<string, string>()
   const documentReads = new Map<string, number>()
   const prestaBrowsePaths = new Set<string>()
+  const capabilityEvidence = new Map<string, ConnectorCapabilityEvidence>()
   const policy = {
     partition: pegolottiConnectorIdForOrigin(origin),
     name,
@@ -150,7 +158,7 @@ export function createConnectorObservationSession({
         return target
       }
       if (
-        !passive &&
+        !documentOnly &&
         prestaBrowsePaths.has(target.pathname + target.search) &&
         !blockedPaths.has(target.pathname.toLowerCase())
       ) {
@@ -159,13 +167,13 @@ export function createConnectorObservationSession({
       return !target.search &&
         (scriptPages.has(target.pathname) ||
           (paths.has(target.pathname) &&
-            (passive ? isConnectorDocumentReadPath : isConnectorReadPath)(target.pathname))) &&
+            (documentOnly ? isConnectorDocumentReadPath : isConnectorReadPath)(target.pathname))) &&
         !blockedPaths.has(target.pathname.toLowerCase())
         ? target
         : null
     }
   }
-  const session = new SupplierPortalSession(profileId, policy, { passive })
+  const session = new SupplierPortalSession(profileId, policy, { passive, storedCredential })
   return {
     session,
     origin,
@@ -175,7 +183,8 @@ export function createConnectorObservationSession({
     formReadPaths,
     scriptPages,
     documentReads,
-    prestaBrowsePaths
+    prestaBrowsePaths,
+    capabilityEvidence
   }
 }
 
@@ -211,6 +220,11 @@ export async function observeConnectorPortalPage(
   const { html, url } = await readObservedHtml(session.session, origin, path)
   const observed = observeConnectorPortalHtml(html, url)
   if (isCurrent() && 'evidence' in observed) {
+    for (const fact of observed.evidence.capabilities ?? []) {
+      if (session.capabilityEvidence.size < 128) {
+        session.capabilityEvidence.set(`${fact.capability}:${fact.source}`, fact)
+      }
+    }
     for (const blockedPath of observed.blockedPaths ?? []) {
       session.blockedPaths.add(blockedPath)
     }
@@ -238,11 +252,7 @@ export async function readConnectorOrderDocument(
   if (
     !sameSupplierOrigin(url.href, observation.origin) ||
     url.hash ||
-    !(
-      (url.pathname === easyCmdOrderPaths.validated && !url.search) ||
-      easyCmdPendingOrderPage(url) !== null ||
-      isEasyCmdOrderDetail(url)
-    )
+    !(easyCmdOrderListPage(url) !== null || isEasyCmdOrderDetail(url))
   ) {
     throw new Error('Cette page ne fait pas partie des lectures de commande autorisées.')
   }

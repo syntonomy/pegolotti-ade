@@ -25,6 +25,7 @@ export type DeclaredDispatchCondition = {
   source?: PegolottiCommercialContractSource
   documents?: PegolottiCommercialConditionDocument[]
   example: boolean
+  observedOnPortal?: true
   summary?: string
   annualRebate?: PegolottiDeclaredAnnualRebate
   paymentDays?: number
@@ -50,8 +51,15 @@ export function declaredDispatchPurchase(
   declaration: DeclaredDispatchCondition,
   asOf: string
 ): GptDispatchDeclaredPurchase {
-  const { revision, updatedAt, example, summary, paymentDays } = declaration
-  const terms = { revision, updatedAt, example, summary, paymentDays }
+  const { revision, updatedAt, example, observedOnPortal, summary, paymentDays } = declaration
+  const terms = {
+    revision,
+    updatedAt,
+    example,
+    ...(observedOnPortal && { observedOnPortal }),
+    summary,
+    paymentDays
+  }
   const source = declaredAnnualRebate.safeParse(declaration.annualRebate).data
   if (!source || source.status === 'none') {
     return { ...terms, annualRebate: source ? 'none' : 'unknown' }

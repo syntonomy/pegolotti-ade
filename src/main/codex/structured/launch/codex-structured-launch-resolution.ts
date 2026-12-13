@@ -32,6 +32,7 @@ import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structure
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-structured-read-only'
+import { codexToolLimitsThreadConfig } from './codex-session-tool-limits'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
@@ -172,11 +173,14 @@ export function codexStructuredLaunchPart(
       linkedSkillsSection(linkedSkills.projects, [])
     )
     const tools = await basis.toolServers()
-    const threadConfig = basis.readOnly
+    const baseConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
         ? codexBotToolsThreadConfig(tools)
         : null
+    const limits = codexToolLimitsThreadConfig(await basis.toolLimits())
+    const threadConfig =
+      baseConfig || Object.keys(limits).length > 0 ? { ...baseConfig, ...limits } : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
     // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
     const supersedeIfUnsaved =

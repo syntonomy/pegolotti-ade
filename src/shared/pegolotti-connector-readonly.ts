@@ -1,10 +1,12 @@
 import type * as z from 'zod'
 import type { ConnectorProjection, ConnectorResponseRole } from './pegolotti-connector-projection'
 import type { PegolottiConnectorRecipeSamples } from './pegolotti-connector-recipe-samples'
+import type { ConnectorProgramRole } from './pegolotti-connector-program'
 
 type Manifest = {
   mode?: 'catalogue-read-only'
-  catalogueCoverage?: 'partial'
+  catalogueCoverage?: 'partial' | 'complete'
+  loginPath: string
   routes: {
     account: string
     catalogue: string
@@ -15,19 +17,21 @@ type Manifest = {
   renderedNetwork?: { account?: { responsePath: string }; catalogue?: { responsePath: string } }
   invoiceImport?: { mode: 'portal' | 'manual' }
   orderSource: 'portal' | 'invoice'
-  checkout?: { state: 'supported' | 'unavailable' }
+  checkout?: { state: 'supported' | 'unavailable' | 'unverified' }
   recipe?: PegolottiConnectorRecipeSamples
   responses?: Partial<Record<ConnectorResponseRole, ConnectorProjection>>
   htmlDom?: Partial<Record<ConnectorResponseRole, true>>
   htmlJson?: Partial<Record<ConnectorResponseRole, string>>
-  queryParameters?: unknown
+  queryParameters?: { catalogueCursor?: string; invoiceId?: string }
   promotions?: { mode: 'catalogue' | 'unavailable' }
   dispatchOffer?: unknown
   cartVariants?: unknown
   cartWrites?: unknown
   prestashopDocuments?: true
-  prestashopCatalogue?: unknown
+  prestashopAccount?: true
+  prestashopCatalogue?: { indexPath: string; categoryPaths: string[] }
   prestashopCart?: true
+  programs?: Partial<Record<ConnectorProgramRole, unknown>>
 }
 
 function readField(projection: ConnectorProjection | undefined): boolean {
@@ -102,6 +106,12 @@ export function validateConnectorReadOnlyManifest(
     context.addIssue({ code: 'custom', path, message })
   }
   if (manifest.mode !== 'catalogue-read-only') {
+    if (manifest.prestashopAccount) {
+      issue(
+        ['prestashopAccount'],
+        'Cette lecture native du compte demande le catalogue en lecture seule.'
+      )
+    }
     for (const role of ['orders', 'cart', 'cartMutation'] as const) {
       if (manifest.routes[role] === undefined) {
         issue(['routes', role], 'Le connecteur complet demande cette route du portail.')
@@ -115,8 +125,25 @@ export function validateConnectorReadOnlyManifest(
     }
     return false
   }
-  if (manifest.catalogueCoverage !== 'partial') {
-    issue(['catalogueCoverage'], 'Le catalogue en lecture seule déclare sa couverture partielle.')
+  const complete = manifest.catalogueCoverage === 'complete'
+  const programCatalogue = Boolean(manifest.programs?.catalogue)
+  if (!complete && manifest.catalogueCoverage !== 'partial') {
+    issue(['catalogueCoverage'], 'Le catalogue en lecture seule déclare sa couverture.')
+  }
+  if (
+    complete &&
+    ((programCatalogue
+      ? !manifest.queryParameters?.catalogueCursor
+      : !manifest.prestashopAccount ||
+        !manifest.prestashopCatalogue ||
+        manifest.queryParameters?.catalogueCursor !== 'page') ||
+      manifest.queryParameters?.invoiceId !== undefined ||
+      manifest.recipe?.catalogueNext === undefined)
+  ) {
+    issue(
+      ['catalogueCoverage'],
+      'Le catalogue complet demande un index PrestaShop ou un script de catalogue, et une recette de pagination.'
+    )
   }
   if (manifest.invoiceImport?.mode !== 'manual' || manifest.orderSource !== 'invoice') {
     issue(['invoiceImport'], 'Ce mode utilise les factures importées manuellement.')
@@ -124,18 +151,53 @@ export function validateConnectorReadOnlyManifest(
   if (manifest.checkout?.state !== 'unavailable') {
     issue(['checkout'], 'Ce mode ne propose aucune commande depuis le portail.')
   }
+  if (manifest.prestashopAccount) {
+    const catalogue = manifest.prestashopCatalogue
+    if (
+      !catalogue ||
+      catalogue.indexPath === manifest.loginPath ||
+      catalogue.indexPath === manifest.routes.account ||
+      catalogue.indexPath === manifest.routes.catalogue ||
+      catalogue.categoryPaths[0] !== manifest.routes.catalogue ||
+      manifest.htmlDom?.catalogue !== true ||
+      manifest.htmlJson?.catalogue ||
+      manifest.renderedNetwork
+    ) {
+      issue(
+        ['prestashopCatalogue'],
+        'Le catalogue natif partiel demande un index distinct et sa catégorie HTML observée.'
+      )
+    }
+    if (
+      manifest.responses?.account ||
+      manifest.htmlDom?.account ||
+      manifest.htmlJson?.account ||
+      manifest.recipe?.account !== undefined
+    ) {
+      issue(
+        ['prestashopAccount'],
+        'Le lecteur natif fournit seul le compte authentifié et sa recette.'
+      )
+    }
+  } else if (manifest.prestashopCatalogue) {
+    issue(
+      ['prestashopCatalogue'],
+      'Le catalogue PrestaShop partiel demande son compte natif authentifié.'
+    )
+  }
   for (const [role, path] of Object.entries(manifest.routes)) {
     if (role !== 'account' && role !== 'catalogue' && path !== undefined) {
       issue(['routes', role], 'Ce mode ne déclare que les lectures compte et catalogue.')
     }
   }
+  if (!complete && manifest.queryParameters !== undefined) {
+    issue(['queryParameters'], 'La pagination ne fait pas partie du catalogue partiel.')
+  }
   for (const field of [
-    'queryParameters',
     'dispatchOffer',
     'cartVariants',
     'cartWrites',
     'prestashopDocuments',
-    'prestashopCatalogue',
     'prestashopCart'
   ] as const) {
     if (manifest[field] !== undefined) {
@@ -152,12 +214,26 @@ export function validateConnectorReadOnlyManifest(
       }
     }
   }
+  for (const role of Object.keys(manifest.programs ?? {})) {
+    if (role !== 'account' && role !== 'catalogue') {
+      issue(['programs', role], 'Ce mode ne livre que les scripts de compte et de catalogue.')
+    }
+  }
   if (!manifest.recipe) {
     issue(['recipe'], 'La recette doit vérifier le compte et le catalogue lus sur le portail.')
   } else {
     for (const [field, value] of Object.entries(manifest.recipe)) {
-      if (field !== 'account' && field !== 'catalogueFirst' && value !== undefined) {
-        issue(['recipe', field], 'Ce mode ne simule ni pagination ni opération du portail.')
+      if (
+        field !== 'account' &&
+        field !== 'catalogueFirst' &&
+        !(manifest.programs && field === 'programReads') &&
+        !(complete && field === 'catalogueNext') &&
+        value !== undefined
+      ) {
+        issue(
+          ['recipe', field],
+          'La recette doit correspondre aux seules lectures du catalogue déclarées.'
+        )
       }
     }
   }

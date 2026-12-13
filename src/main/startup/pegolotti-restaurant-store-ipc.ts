@@ -15,6 +15,7 @@ import { pegolottiProductProposalUid } from '../bots/pegolotti-product-proposals
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 import { requirePegolottiMainWindow } from './pegolotti-main-window'
+import { requestPegolottiProductReview } from './pegolotti-product-review'
 import {
   decidePegolottiProductProposal,
   linkPegolottiStoreOffer,
@@ -40,16 +41,28 @@ const comparisonTarget = storeProductScope.extend({
     .optional()
 })
 const proposalUid = z.string().regex(/^pegolotti-product-[a-f0-9]{64}$/)
+const replacementRules = z.strictObject({
+  brand: z.enum(['same-brand', 'any-brand']),
+  size: z.enum(['same-size', 'close-size'])
+})
+const searchSettings = z.strictObject({ archivedCatalogues: z.boolean() })
 const proposalScope = z.strictObject({
   profileId: profileSchema,
   uid: proposalUid,
   revision: z.number().int().positive()
 })
-const proposalDecision = proposalScope.extend({
+const proposalEntry = {
   supplierId: pegolottiLiveSupplierIdSchema,
-  supplierProductId: z.string().min(1).max(240),
-  decision: z.enum(['rejected', 'deferred'])
-})
+  supplierProductId: z.string().min(1).max(240)
+}
+const proposalDecisionKind = z.enum(['rejected', 'deferred'])
+const proposalDecision = z.union([
+  proposalScope.extend({ ...proposalEntry, decision: proposalDecisionKind }),
+  proposalScope.extend({
+    candidates: z.array(z.strictObject(proposalEntry)).min(1).max(100),
+    decision: proposalDecisionKind
+  })
+])
 const productInput = z.strictObject({
   name: z.string().trim().min(1).max(150),
   unit: z.enum(PEGOLOTTI_STORE_UNITS)
@@ -208,6 +221,39 @@ export function registerPegolottiRestaurantStoreIpc(
     'pegolotti:restaurantStore:withdrawLink',
     (event, productId: unknown, linkId: unknown) =>
       fromMainWindow(event).restaurantStore.withdrawLink(id.parse(productId), id.parse(linkId))
+  )
+  ipcMain.handle('pegolotti:restaurantStore:replacementRules', (event) =>
+    fromMainWindow(event).restaurantStore.replacementRules()
+  )
+  ipcMain.handle('pegolotti:restaurantStore:setReplacementRules', (event, rules: unknown) =>
+    fromMainWindow(event).restaurantStore.setReplacementRules(replacementRules.parse(rules))
+  )
+  ipcMain.handle('pegolotti:restaurantStore:searchSettings', (event) =>
+    fromMainWindow(event).restaurantStore.searchSettings()
+  )
+  ipcMain.handle(
+    'pegolotti:restaurantStore:setSearchSettings',
+    async (event, settings: unknown) => {
+      const saved = await fromMainWindow(event).restaurantStore.setSearchSettings(
+        searchSettings.parse(settings)
+      )
+      requestPegolottiProductReview()
+      return saved
+    }
+  )
+  ipcMain.handle('pegolotti:restaurantStore:legacyMerges', (event) =>
+    fromMainWindow(event).restaurantStore.legacyMerges()
+  )
+  ipcMain.handle('pegolotti:restaurantStore:keepLegacyMerge', (event, sourceId: unknown) =>
+    fromMainWindow(event).restaurantStore.keepLegacyMerge(id.parse(sourceId))
+  )
+  ipcMain.handle('pegolotti:restaurantStore:productMerges', (event, productId: unknown) =>
+    fromMainWindow(event).restaurantStore.productMerges(id.parse(productId))
+  )
+  ipcMain.handle(
+    'pegolotti:restaurantStore:separateMerge',
+    (event, productId: unknown, mergeId: unknown) =>
+      fromMainWindow(event).restaurantStore.separateMerge(id.parse(productId), id.parse(mergeId))
   )
   ipcMain.handle(
     'pegolotti:restaurantStore:proposalReview',

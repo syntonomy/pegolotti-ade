@@ -7,9 +7,12 @@ import type {
 } from '../../shared/supplier-portal-rendered-observation'
 import {
   supplierObservationAddress,
+  supplierObservationReadUrl,
   supplierObservationResourceUrl,
   supplierObservationText
 } from './supplier-portal-observation-data'
+import type { SupplierPortalResourcePolicy } from './supplier-portal-readonly-page'
+import type { SupplierReadOnlyPreviewOptions } from './supplier-portal-preview-requests'
 import { readSupplierRenderedDocument } from './supplier-portal-rendered-document'
 import { observeSupplierPortalNetwork } from './supplier-portal-network-observation'
 
@@ -35,7 +38,8 @@ export class SupplierPortalRenderedObserver {
     private readonly profileId: string,
     private readonly lifetime: AbortSignal,
     private readonly allowed: (url: string, observed: boolean) => boolean,
-    private readonly open: OpenPage
+    private readonly open: OpenPage,
+    private readonly readUrl: (value: string) => URL | null = supplierObservationResourceUrl
   ) {}
 
   close(): void {
@@ -91,7 +95,7 @@ export class SupplierPortalRenderedObserver {
     if (this.busy) {
       throw new Error('supplier_observation_busy')
     }
-    const url = supplierObservationResourceUrl(this.destination(request, context.scope))
+    const url = this.readUrl(this.destination(request, context.scope))
     if (!url || !this.allowed(url.href, request.kind !== 'open')) {
       throw new Error('supplier_observation_address_refused')
     }
@@ -105,7 +109,8 @@ export class SupplierPortalRenderedObserver {
         capture = await observeSupplierPortalNetwork(
           contents,
           (value) => this.allowed(value, true),
-          current
+          current,
+          this.readUrl
         )
         return () => capture?.close()
       })
@@ -113,7 +118,7 @@ export class SupplierPortalRenderedObserver {
       const network = await capture!.settle(signal)
       const document = await readSupplierRenderedDocument(page.contents)
       current()
-      const actual = supplierObservationResourceUrl(page.contents.getURL())
+      const actual = this.readUrl(page.contents.getURL())
       if (!actual || actual.href !== url.href) {
         throw new Error('supplier_observation_document_changed')
       }
@@ -122,6 +127,11 @@ export class SupplierPortalRenderedObserver {
         ...supplierObservationAddress(actual),
         title: document.title,
         text: document.challenge ? '' : document.text,
+        ...(document.orderConditions?.length && { orderConditions: document.orderConditions }),
+        ...(document.orderRequirements?.length && {
+          orderRequirements: document.orderRequirements
+        }),
+        ...(document.checkoutPath && { checkoutPath: document.checkoutPath }),
         structure: [],
         links: [],
         searches: [],
@@ -152,7 +162,7 @@ export class SupplierPortalRenderedObserver {
       }
       const remember = (value: string, search?: string) => {
         const target = URL.parse(value, actual)
-        const safe = target && supplierObservationResourceUrl(target.href)
+        const safe = target && this.readUrl(target.href)
         if (!safe || !this.allowed(safe.href, true) || this.references.size >= 100) {
           return null
         }
@@ -205,4 +215,38 @@ export class SupplierPortalRenderedObserver {
       this.busy = false
     }
   }
+}
+
+export function createSupplierPortalRenderedObserver(
+  profileId: string,
+  lifetime: AbortSignal,
+  policyReadUrl: (value: string) => URL | null,
+  mayNavigate: (url: string) => boolean,
+  openReadOnlyPage: (
+    url: string,
+    allowResource: SupplierPortalResourcePolicy,
+    signal: AbortSignal,
+    options: SupplierReadOnlyPreviewOptions,
+    beforeOpen: (contents: WebContents) => Promise<() => void>
+  ) => Promise<{ contents: WebContents; close: () => void }>,
+  observedReadPath?: (url: URL) => boolean
+): SupplierPortalRenderedObserver {
+  const readUrl = supplierObservationReadUrl(policyReadUrl, observedReadPath)
+  return new SupplierPortalRenderedObserver(
+    profileId,
+    lifetime,
+    (value, observed) =>
+      mayNavigate(value) && readUrl(value) !== null && (observed || policyReadUrl(value) !== null),
+    (url, signal, beforeOpen) =>
+      openReadOnlyPage(
+        url,
+        (value) =>
+          readUrl(value.href) !== null ||
+          /\.(?:m?js|css|woff2?|png|jpg|svg)$/i.test(value.pathname),
+        signal,
+        { enableScripts: true },
+        beforeOpen
+      ),
+    readUrl
+  )
 }

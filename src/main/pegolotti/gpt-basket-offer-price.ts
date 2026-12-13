@@ -18,16 +18,23 @@ export function sameDispatchOfferPrice(
     (current.variantGroupId ?? null) === (previous.variantGroupId ?? null) &&
     current.taxBasis === previous.taxBasis &&
     current.amountCents === previous.amountCents &&
+    (current.priceBasis ?? null) === (previous.priceBasis ?? null) &&
+    (current.fulfillment ?? null) === (previous.fulfillment ?? null) &&
     isSameStoreOfferPackaging(current, previous)
   )
 }
 
 export function dispatchLineMatchesOfferPrice(
   line: Pick<PegolottiBasketLine, 'packs' | 'subtotalCents'>,
-  { amountCents, taxBasis }: Pick<PegolottiCatalogueProduct, 'amountCents' | 'taxBasis'>,
+  {
+    amountCents,
+    taxBasis,
+    priceBasis
+  }: Pick<PegolottiCatalogueProduct, 'amountCents' | 'taxBasis' | 'priceBasis'>,
   vatRate: number | null = null
 ): boolean {
   if (
+    (priceBasis != null && priceBasis !== 'pack') ||
     amountCents == null ||
     !Number.isSafeInteger(amountCents) ||
     amountCents < 0 ||

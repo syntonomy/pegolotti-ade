@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect, useRef } from 'react'
-import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../../shared/distribution/desktop-product'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../store/index'
 import { CliSection } from '../cli/install/CliSection'
@@ -31,7 +31,7 @@ import { GeneralSearchResults } from './GeneralSearchResults'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
 import { isPegolottiGuided } from '@/app-shell/use-pegolotti-expert-mode'
-import { PegolottiExpertModeSetting } from './PegolottiExpertModeSetting'
+import { PegolottiGeneralSettings } from './PegolottiGeneralSettings'
 
 export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
   if (userAgent.includes('Mac')) {
@@ -132,7 +132,7 @@ function GeneralPaneView({
   })
   return (
     <div className="space-y-6">
-      <PegolottiExpertModeSetting query={showNavigation ? '' : query} />
+      <PegolottiGeneralSettings query={showNavigation ? '' : query} />
       <GeneralRootSettings {...props} query={query} showNavigation={showNavigation} />
       {!guided && query.trim() && !showNavigation ? (
         <GeneralSearchResults query={query} onSelect={props.onSelectSubPage} />

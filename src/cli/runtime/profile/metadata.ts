@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
-import desktopProduct from '../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../shared/distribution/desktop-product'
 import {
   findTransport,
   getRuntimeMetadataPath,
@@ -67,7 +67,12 @@ export function getPlatformUserDataPath(
   homeDir = homedir()
 ): string {
   if (platform === 'darwin') {
-    return join(homeDir, 'Library', 'Application Support', desktopProduct.name)
+    return join(
+      homeDir,
+      'Library',
+      'Application Support',
+      desktopProduct.profileDirectoryName ?? desktopProduct.name
+    )
   }
   if (platform === 'win32') {
     const appData = process.env.APPDATA

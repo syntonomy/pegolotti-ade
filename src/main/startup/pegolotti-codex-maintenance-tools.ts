@@ -1,6 +1,10 @@
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { z } from 'zod'
-import { PEGOLOTTI_LOG_OPERATIONS, PEGOLOTTI_LOG_PERIOD_DAYS } from '../../shared/pegolotti-logs'
+import {
+  PEGOLOTTI_LOG_OPERATIONS,
+  PEGOLOTTI_LOG_PERIOD_DAYS,
+  PEGOLOTTI_LOG_RESOLUTIONS
+} from '../../shared/pegolotti-logs'
 import { pegolottiLiveSupplierIdSchema } from '../../shared/pegolotti-supplier-id-schema'
 import type {
   CodexStructuredDynamicTool,
@@ -34,6 +38,10 @@ const incidentQuery = z.strictObject({
   supplierId: pegolottiLiveSupplierIdSchema.optional(),
   operation: z.enum(PEGOLOTTI_LOG_OPERATIONS).optional(),
   periodDays: z.literal(PEGOLOTTI_LOG_PERIOD_DAYS).optional(),
+  resolution: z
+    .enum(PEGOLOTTI_LOG_RESOLUTIONS)
+    .optional()
+    .describe('open : incidents encore actifs ; resolved : incidents réglés par une réussite.'),
   offset: z.int().min(0).max(40_000).optional()
 })
 const incidentTarget = z.strictObject({ incident: z.uuid() })
@@ -116,7 +124,7 @@ export function pegolottiCodexMaintenanceTools(
         operationTool(
           scope,
           'consulter_recette_connecteur',
-          'Consulte le résultat ou l’avancement de la recette d’un connecteur créé pour ce profil.',
+          'Consulte une fois le résultat ou l’avancement de la recette d’un connecteur créé pour ce profil. Le compte rendu de l’ouvrier te réveille à la fin : ne la reconsulte pas en boucle.',
           connectorTask,
           ({ tache }, isCurrent) =>
             inspectPegolottiConnectorCandidateInProfile(
@@ -165,14 +173,24 @@ export function pegolottiCodexMaintenanceTools(
             return {
               hasMore,
               incidents: items.map(
-                ({ id, supplierId, operation, code, firstAt, lastAt, occurrences }) => ({
+                ({
                   id,
                   supplierId,
                   operation,
                   code,
                   firstAt,
                   lastAt,
-                  occurrences
+                  occurrences,
+                  resolvedAt
+                }) => ({
+                  id,
+                  supplierId,
+                  operation,
+                  code,
+                  firstAt,
+                  lastAt,
+                  occurrences,
+                  resolvedAt: resolvedAt ?? null
                 })
               )
             }

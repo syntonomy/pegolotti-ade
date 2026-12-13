@@ -1,5 +1,6 @@
-import type { PegolottiLiveSupplierId } from './pegolotti'
+import type { PegolottiLiveSupplierId, PegolottiSupplierId } from './pegolotti'
 import type { PegolottiDesktopSourceReview } from './pegolotti-maintenance-validation'
+import type { PegolottiConnectorReviewProvenance } from './pegolotti-connector-review'
 
 export const PEGOLOTTI_LOG_OPERATIONS = [
   'connection',
@@ -10,12 +11,40 @@ export const PEGOLOTTI_LOG_OPERATIONS = [
   'invoice-list',
   'invoice-download',
   'invoice-analysis',
-  'startup'
+  'startup',
+  'cart',
+  'agent'
 ] as const
 
 export type PegolottiLogOperation = (typeof PEGOLOTTI_LOG_OPERATIONS)[number]
-export type PegolottiLogCategory = 'action' | 'warning' | 'incident'
+/** `activity` records a real write the owner should be able to trace, not a problem. */
+export type PegolottiLogCategory = 'action' | 'warning' | 'incident' | 'activity'
+
+/** A supplier operation that started at `startedAt` and finished without failing. */
+export type PegolottiLogSuccess = {
+  succeeded: readonly PegolottiLogOperation[]
+  /** Absent for app-wide operations such as startup. */
+  supplierId?: PegolottiSupplierId
+  startedAt: string
+  /** The invoice read or reviewed; only it closes an unreadable-invoice request. */
+  invoiceId?: string
+  /** The supplier was archived: none of its open episodes can still be acted on. */
+  retired?: true
+  /** Closes only these codes, for operations shared by unrelated episodes. */
+  codes?: readonly PegolottiLogCode[]
+  /** The catalogue reading a complete import ran on. */
+  catalogueSourceVersion?: number
+}
+
+export function isPegolottiLogSuccess<T extends object>(
+  event: T | PegolottiLogSuccess
+): event is PegolottiLogSuccess {
+  return 'succeeded' in event
+}
 export const PEGOLOTTI_LOG_PERIOD_DAYS = [1, 7, 30, 90] as const
+/** An episode stays open until the same supplier operation succeeds after its last failure. */
+export const PEGOLOTTI_LOG_RESOLUTIONS = ['open', 'resolved'] as const
+export type PegolottiLogResolution = (typeof PEGOLOTTI_LOG_RESOLUTIONS)[number]
 
 export const PEGOLOTTI_LOG_CATEGORIES = {
   'login-required': 'action',
@@ -28,7 +57,16 @@ export const PEGOLOTTI_LOG_CATEGORIES = {
   'operation-failed': 'warning',
   'incompatible-response': 'incident',
   'pagination-inconsistent': 'warning',
-  'startup-failed': 'incident'
+  'startup-failed': 'incident',
+  'session-restore-failed': 'warning',
+  'cart-changed': 'activity',
+  'agent-usage-limit': 'warning',
+  'agent-sharing-required': 'warning',
+  'agent-question': 'warning',
+  'agent-recovery-paused': 'warning',
+  'agent-app-correction': 'warning',
+  'agent-tool-failed': 'warning',
+  'agent-task-closed': 'activity'
 } as const satisfies Record<string, PegolottiLogCategory>
 
 export type PegolottiLogCode = keyof typeof PEGOLOTTI_LOG_CATEGORIES
@@ -51,9 +89,12 @@ export type PegolottiLog = {
   runId: string | null
   httpStatus: number | null
   retryAt: string | null
+  resolvedAt?: string
   lastInvoiceId?: string
   metroInvoiceShape?: PegolottiMetroInvoiceShape
+  connectorReview?: PegolottiConnectorReviewProvenance
   task?: PegolottiLogTask | null
+  connectorRepairAvailable?: true
 }
 
 export type PegolottiLogFilters = {
@@ -62,6 +103,7 @@ export type PegolottiLogFilters = {
   category?: PegolottiLogCategory
   operation?: PegolottiLogOperation
   periodDays?: (typeof PEGOLOTTI_LOG_PERIOD_DAYS)[number]
+  resolution?: PegolottiLogResolution
   offset?: number
   includeMaintenanceMetrics?: boolean
 }
@@ -88,6 +130,8 @@ export type PegolottiLogTask = {
   dispatchId?: string
   role?: 'connectors' | 'developer'
   status: 'pending' | 'ready' | 'dispatched' | 'completed' | 'failed' | 'blocked'
+  /** A blocked task the owner cancelled, not one waiting on something. */
+  cancelled?: true
   sourceReview?: PegolottiDesktopSourceReview
   attempt?: {
     startedAt: string | null

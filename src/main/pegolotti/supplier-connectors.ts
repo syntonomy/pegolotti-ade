@@ -1,114 +1,173 @@
+import {
+  readConnectorLiveCapabilities,
+  withConnectorLiveReadDeadline
+} from './connector-live-capability-read'
+import { supplierOrderConditionRequirement } from '../../shared/pegolotti-supplier-order-requirements'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import { createOdooSupplierAdapter } from './odoo-supplier-adapter'
-import { createOdooSupplierSession } from './odoo-supplier-session'
 import {
   readActivatedPegolottiConnectors,
   PegolottiConnectorActivationStore,
   type ActivatedPegolottiConnector
 } from './database-worker/connector-storage-client'
-import { connectorManifestId } from './connector-activation-record'
-import { createDeclarativeSupplierAdapter } from './declarative-supplier-adapter'
-import { createDeclarativeSupplierSession } from './declarative-supplier-session'
-import { createEasyCmdSupplierAdapter } from './easycmd-supplier-adapter'
-import { createEasyCmdSupplierSession } from './easycmd-supplier-session'
+import { connectorCatalogueVersion, connectorManifestId } from './connector-activation-record'
 import {
   describeSupplierConnector,
   SupplierLoginRequired,
   type SupplierAdapter
 } from './supplier-adapter'
 import type { SupplierPortalSession } from './supplier-portal-session'
-import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
+import type { SupplierConnectorReplacement } from './supplier-adapter-lifecycle'
+import type { SupplierStoredCredential } from './supplier-credential-vault'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import { SupplierPortalContractError } from './supplier-failure-log'
-import { declarativeCatalogue } from './declarative-supplier-payloads'
+import { readConnectorLiveCatalogue } from './connector-live-catalogue-read'
+import { createConnectorLiveReadProgress } from './connector-recipe-diagnostic'
+import { createConnectorProgramFailureObserver } from './connector-program-failure-observer'
 import { hasConnectedConnectorPortal, releaseConnectorPortal } from './connector-portal-onboarding'
+import {
+  createConnectorLiveReadBudget,
+  ConnectorLiveReadBudgetExceeded
+} from './connector-live-read-budget'
+import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
+import { createSupplierConnector, type OrderDraftDiscarded } from './supplier-connector-factory'
+import type { SupplierSignInRemembering } from './supplier-portal-session-options'
+export { createSupplierConnector } from './supplier-connector-factory'
 
-type ActiveConnector = { signature: string; session: SupplierPortalSession }
+type ActiveConnector = { signature: string; session: SupplierPortalSession; origin: string }
 export type SupplierConnectorRegistration = {
   canReplace: (id: PegolottiLiveSupplierId) => boolean
-  register: (adapter: SupplierAdapter, replacing: boolean, documentRepair: boolean) => Promise<void>
-}
-
-function createSupplierConnector(
-  profileId: string,
-  manifest: ConnectorDeliveryManifest,
-  options?: { passive?: true }
-): { session: SupplierPortalSession; adapter: SupplierAdapter } {
-  const id = connectorManifestId(manifest)
-  if (manifest.version === 2) {
-    const session = createOdooSupplierSession(profileId, id, manifest, options)
-    return { session, adapter: createOdooSupplierAdapter(manifest, id, session) }
-  }
-  if (manifest.version === 4) {
-    const session = createEasyCmdSupplierSession(profileId, id, manifest)
-    return { session, adapter: createEasyCmdSupplierAdapter(id, manifest, session) }
-  }
-  const session = createDeclarativeSupplierSession(profileId, id, manifest, options)
-  return { session, adapter: createDeclarativeSupplierAdapter(id, manifest, session) }
+  register: (
+    adapter: SupplierAdapter,
+    replacing: boolean,
+    replacement: SupplierConnectorReplacement
+  ) => Promise<void>
 }
 
 export async function verifySupplierConnectorLiveRead(
   profileId: string,
   manifest: PegolottiConnectorManifest,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  onVerifiedCatalogue?: (catalogue: VerifiedConnectorLiveCatalogue) => void
 ): Promise<PegolottiConnectorLiveReadProof> {
+  const budget = createConnectorLiveReadBudget(manifest, Date.now())
   const assertCurrent = () => {
+    if (Date.now() >= budget.deadline()) {
+      throw new ConnectorLiveReadBudgetExceeded()
+    }
     if (!isCurrent()) {
       throw new Error('La demande de connexion fournisseur a changé.')
     }
   }
   assertCurrent()
-  const { session, adapter } = createSupplierConnector(profileId, manifest, { passive: true })
+  const progress = createConnectorLiveReadProgress(manifest.origin)
+  const programFailures = createConnectorProgramFailureObserver()
+  const { session, adapter } = createSupplierConnector(profileId, manifest, {
+    passive: true,
+    readDeadline: budget.ceiling,
+    onProgramFailure: programFailures.onProgramFailure,
+    onReadRequest: progress.request
+  })
   try {
-    return await withPegolottiDatabaseAuthority(assertCurrent, async () => {
-      if (!adapter.verifyAccount || !adapter.catalogue) {
-        throw new SupplierPortalContractError(
-          'La lecture du compte et du catalogue est indisponible.'
-        )
-      }
-      const accountKey = await adapter.verifyAccount()
-      assertCurrent()
-      if (!accountKey) {
-        throw new SupplierPortalContractError('Le compte fournisseur n’a pas été vérifié.')
-      }
-      const catalogue = await adapter.catalogue(accountKey, null)
-      assertCurrent()
-      const partialReadOnly =
-        manifest.version === 1 &&
-        manifest.mode === 'catalogue-read-only' &&
-        manifest.catalogueCoverage === 'partial'
-      if (catalogue.incomplete && !partialReadOnly) {
-        throw new SupplierPortalContractError('La première page du catalogue est incomplète.')
-      }
-      if (
-        partialReadOnly &&
-        !catalogue.products.some(
-          (product) =>
-            declarativeCatalogue.shape.products.element.safeParse(product).success &&
-            typeof product.amountCents === 'number' &&
-            Number.isSafeInteger(product.amountCents) &&
-            product.amountCents >= 0 &&
-            (product.taxBasis === 'HT' || product.taxBasis === 'TTC')
-        )
-      ) {
-        throw new SupplierPortalContractError(
-          'Aucun article identifiable avec un prix exploitable n’a été vérifié.'
-        )
-      }
-      if ((await adapter.verifyAccount()) !== accountKey) {
-        throw new SupplierLoginRequired('Le compte fournisseur a changé pendant la vérification.')
-      }
-      assertCurrent()
-      return { accountKey }
-    })
+    return await withConnectorLiveReadDeadline(
+      budget.deadline,
+      () =>
+        withPegolottiDatabaseAuthority(assertCurrent, async () => {
+          const accountKey = await progress.read('account', () =>
+            readVerifiedSupplierAccount(adapter)
+          )
+          assertCurrent()
+          const catalogue = await progress.read('catalogue', () =>
+            readConnectorLiveCatalogue(
+              manifest,
+              adapter,
+              accountKey,
+              assertCurrent,
+              budget,
+              programFailures
+            )
+          )
+          const cart = await progress.read('cart', async () => adapter.cart?.read(accountKey))
+          assertCurrent()
+          const orderRequirements = [
+            ...new Map(
+              (cart?.orderConditions ?? []).flatMap((condition) => {
+                const rule = supplierOrderConditionRequirement(condition)
+                return rule ? [[rule.id, rule] as const] : []
+              })
+            ).values()
+          ]
+          const capabilities = await readConnectorLiveCapabilities(
+            manifest,
+            adapter,
+            accountKey,
+            catalogue.products[0],
+            assertCurrent,
+            budget.deadline(),
+            progress,
+            catalogue.promotions,
+            catalogue.products
+          )
+          await progress.read('account', async () => {
+            if ((await adapter.verifyAccount!()) !== accountKey) {
+              throw new SupplierLoginRequired(
+                'Le compte fournisseur a changé pendant la vérification.'
+              )
+            }
+          })
+          assertCurrent()
+          if (catalogue.proof.complete) {
+            onVerifiedCatalogue?.({
+              profileId,
+              manifest,
+              accountKey,
+              products: catalogue.products,
+              assertCurrent
+            })
+          }
+          assertCurrent()
+          return {
+            accountKey,
+            ...capabilities,
+            ...(orderRequirements.length && { orderRequirements }),
+            catalogueRead: catalogue.proof,
+            ...(adapter.cart && { cartRead: true as const })
+          }
+        }),
+      progress.failure
+    )
   } finally {
     session.close()
   }
 }
 
-export async function openPegolottiSupplierConnectors(profileId: string, directory: string) {
+export async function readVerifiedSupplierAccount(adapter: SupplierAdapter): Promise<string> {
+  if (!adapter.verifyAccount) {
+    throw new SupplierPortalContractError('La lecture du compte et du catalogue est indisponible.')
+  }
+  const account = await adapter.verifyAccount()
+  if (!account) {
+    throw new SupplierPortalContractError('Le compte fournisseur n’a pas été vérifié.')
+  }
+  return account
+}
+
+export async function openPegolottiSupplierConnectors(
+  profileId: string,
+  directory: string,
+  onOrderDraftDiscarded?: OrderDraftDiscarded,
+  live?: {
+    storedCredential?: (
+      id: PegolottiLiveSupplierId,
+      origin: string
+    ) => Promise<SupplierStoredCredential | null>
+    rememberSignIn?: (manifest: { origin: string; name: string }) => SupplierSignInRemembering
+    onCookieRestoreFailure?: (id: PegolottiLiveSupplierId) => void
+    allowsLoginChallenges?: (id: PegolottiLiveSupplierId) => boolean
+  }
+) {
+  const { storedCredential, onCookieRestoreFailure, allowsLoginChallenges } = live ?? {}
   const manifestEntries = await readActivatedPegolottiConnectors(directory)
   const historical = await new PegolottiConnectorActivationStore(directory).archived()
   const sessions = new Set<{ close: () => void }>()
@@ -123,7 +182,7 @@ export async function openPegolottiSupplierConnectors(profileId: string, directo
     sessions.clear()
   }
   const attach = async (
-    { id, manifest, revision = 0, documentRepair }: ActivatedPegolottiConnector,
+    { id, manifest, revision = 0, catalogueRevision, documentRepair }: ActivatedPegolottiConnector,
     apply?: SupplierConnectorRegistration
   ): Promise<'unchanged' | 'waiting' | 'registered' | 'replaced'> => {
     if (closed || id !== connectorManifestId(manifest)) {
@@ -139,25 +198,52 @@ export async function openPegolottiSupplierConnectors(profileId: string, directo
     }
     let candidate: SupplierPortalSession | undefined
     try {
-      const created = createSupplierConnector(profileId, manifest)
+      const created = createSupplierConnector(profileId, manifest, {
+        storedCredential: storedCredential && (() => storedCredential(id, manifest.origin)),
+        rememberSignIn: live?.rememberSignIn?.(manifest),
+        onCookieRestoreFailure: onCookieRestoreFailure && (() => onCookieRestoreFailure(id)),
+        allowsLoginChallenges: allowsLoginChallenges && (() => allowsLoginChallenges(id)),
+        onOrderDraftDiscarded: onOrderDraftDiscarded
+          ? (supplierId, account, order) => {
+              const assertCurrent = () => {
+                if (closed || active.get(id)?.session !== candidate) {
+                  throw new Error('Le connecteur a changé pendant l’annulation du brouillon.')
+                }
+              }
+              assertCurrent()
+              return withPegolottiDatabaseAuthority(assertCurrent, () =>
+                onOrderDraftDiscarded(supplierId, account, order)
+              )
+            }
+          : undefined
+      })
       candidate = created.session
       let adapter = created.adapter
       adapter = {
         ...adapter,
-        connector: describeSupplierConnector(adapter),
-        catalogueSourceVersion: manifest.version + 2 * revision
+        catalogueSourceVersion: connectorCatalogueVersion(manifest, revision, catalogueRevision),
+        ...(manifest.version !== 4 && {
+          orderTerms: {
+            requirements: manifest.orderRequirements ?? [],
+            ...(manifest.deliveryTerms && { delivery: manifest.deliveryTerms })
+          }
+        })
       }
+      adapter = { ...adapter, connector: describeSupplierConnector(adapter) }
       const assertCurrent = () => {
         if (closed || active.get(id) !== existing) {
           throw new Error('Le registre fournisseur a changé pendant son rattachement.')
         }
       }
       await withPegolottiDatabaseAuthority(assertCurrent, () =>
-        apply?.register(adapter, Boolean(existing), Boolean(documentRepair))
+        apply?.register(adapter, Boolean(existing), {
+          documentRepair: Boolean(documentRepair),
+          catalogueKept: catalogueRevision !== undefined
+        })
       )
       assertCurrent()
       sessions.add(candidate)
-      active.set(id, { signature, session: candidate })
+      active.set(id, { signature, session: candidate, origin: manifest.origin })
       if (existing) {
         adapters[adapters.findIndex((entry) => entry.id === id)] = adapter
         sessions.delete(existing.session)
@@ -207,7 +293,8 @@ export async function openPegolottiSupplierConnectors(profileId: string, directo
       attach,
       canDetach,
       detach,
-      takeOnboardingConnection
+      takeOnboardingConnection,
+      portalOrigin: (id: PegolottiLiveSupplierId) => active.get(id)?.origin ?? null
     }
   } catch (error) {
     close()

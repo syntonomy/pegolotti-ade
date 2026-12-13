@@ -1,7 +1,8 @@
 const { readdirSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { execFileSync } = require('node:child_process')
-const desktopProduct = require('../../../../resources/pegolotti/product.json')
+const { resolveDistributionDesktopProduct } = require('../../../pegolotti-distribution-build.cjs')
+const desktopProduct = resolveDistributionDesktopProduct()
 
 const MACOS_FOLDER_USAGE_DESCRIPTIONS = {
   NSDesktopFolderUsageDescription: `${desktopProduct.name} allows terminal tools to access the user's Desktop folder when requested.`,
@@ -9,12 +10,12 @@ const MACOS_FOLDER_USAGE_DESCRIPTIONS = {
   NSDownloadsFolderUsageDescription: `${desktopProduct.name} allows terminal tools to access the user's Downloads folder when requested.`
 }
 
-function applyMacHelperFolderUsageDescriptions(appPath, productFilename, run = execFileSync) {
+function applyMacHelperFolderUsageDescriptions(appPath, helperNamePrefix, run = execFileSync) {
   const frameworks = join(appPath, 'Contents', 'Frameworks')
   for (const entry of readdirSync(frameworks, { withFileTypes: true })) {
     if (
       !entry.isDirectory() ||
-      !entry.name.startsWith(`${productFilename} Helper`) ||
+      !entry.name.startsWith(`${helperNamePrefix} Helper`) ||
       !entry.name.endsWith('.app')
     ) {
       continue

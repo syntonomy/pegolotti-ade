@@ -9,7 +9,11 @@ import type { PegolottiBasketReceiptTarget } from './pegolotti-basket-receipt'
 import { PEGOLOTTI_BUSINESS_PAGES, type PegolottiBusinessRoute } from './pegolotti-business-modules'
 import { pegolottiCatalogueFiltersSchema } from './pegolotti-catalogue-search'
 import { pegolottiInvoiceReviewTargetSchema } from './pegolotti-invoice-review'
-import { PEGOLOTTI_LOG_OPERATIONS, PEGOLOTTI_LOG_PERIOD_DAYS } from './pegolotti-logs'
+import {
+  PEGOLOTTI_LOG_OPERATIONS,
+  PEGOLOTTI_LOG_PERIOD_DAYS,
+  PEGOLOTTI_LOG_RESOLUTIONS
+} from './pegolotti-logs'
 import type { PegolottiRecipeFocus } from './pegolotti-recipe-chat'
 import { PEGOLOTTI_STORE_UNITS } from './pegolotti-restaurant-store'
 import type { PegolottiSupplierChatResult } from './pegolotti-supplier-chat'
@@ -18,14 +22,8 @@ import { pegolottiLiveSupplierIdSchema } from './pegolotti-supplier-id-schema'
 export const PEGOLOTTI_OPEN_ASSISTANT_VIEW_TOOL = 'ouvrir_interface_pegolotti'
 
 const destination = z.enum(PEGOLOTTI_BUSINESS_PAGES.map(({ route }) => route))
-const supplierDestinations: ReadonlySet<PegolottiBusinessRoute> = new Set([
-  'suppliers',
-  'catalogue',
-  'orders',
-  'invoices',
-  'prices',
-  'logs'
-])
+const supplierRoutes = ['suppliers', 'catalogue', 'orders', 'invoices', 'prices', 'logs'] as const
+const supplierDestinations: ReadonlySet<PegolottiBusinessRoute> = new Set(supplierRoutes)
 
 const viewReason = z.enum(['demande-explicite', 'widget-indisponible'])
 export const pegolottiAssistantViewFiltersSchema = z.strictObject({
@@ -37,8 +35,9 @@ export const pegolottiAssistantViewFiltersSchema = z.strictObject({
   logs: z
     .strictObject({
       operation: z.enum(PEGOLOTTI_LOG_OPERATIONS).optional(),
-      category: z.enum(['action', 'warning', 'incident']).optional(),
-      periodDays: z.literal(PEGOLOTTI_LOG_PERIOD_DAYS).optional()
+      category: z.enum(['action', 'warning', 'incident', 'activity']).optional(),
+      periodDays: z.literal(PEGOLOTTI_LOG_PERIOD_DAYS).optional(),
+      resolution: z.enum(PEGOLOTTI_LOG_RESOLUTIONS).optional()
     })
     .optional(),
   status: z.enum(['all', 'attention', 'connected', 'manual', 'archived']).optional(),
@@ -140,6 +139,7 @@ type ProfileFocus = { profileId: string }
 type DocumentFocus = ProfileFocus & { id: string }
 type SupplierFocus = { supplierId?: PegolottiLiveSupplierId }
 type PlainDestination =
+  | 'overview'
   | 'connections'
   | 'formation'
   | 'graph'

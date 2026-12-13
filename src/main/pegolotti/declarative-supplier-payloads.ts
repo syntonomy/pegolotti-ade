@@ -1,8 +1,15 @@
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
+import { pegolottiSupplierOrderConditionsSchema } from '../../shared/pegolotti-supplier-order-conditions'
 import { pegolottiCartQuantity } from '../../shared/pegolotti-cart-schema'
 import { supplierOrderLineSchema } from './supplier-order-lines'
 import { readReportedStockQuantity, readSupplierStockFlag } from './supplier-stock-evidence'
+import {
+  pegolottiCataloguePriceSchema,
+  pegolottiPriceBasis,
+  pegolottiPriceFulfillment,
+  type PegolottiCataloguePrice
+} from '../../shared/pegolotti-catalogue-prices'
 
 export const declarativeSupplierReference = z
   .string()
@@ -29,6 +36,13 @@ export function declarativeSupplierProductUrl(
     : null
 }
 
+export function declarativeSupplierPrices(origin: string, prices?: PegolottiCataloguePrice[]) {
+  return prices?.map((price) => ({
+    ...price,
+    sourceUrl: declarativeSupplierProductUrl(origin, price.sourceUrl)
+  }))
+}
+
 export function declarativeSupplierFingerprint(namespace: string, sourceId: string): string {
   return createHash('sha256')
     .update(JSON.stringify([namespace, sourceId]))
@@ -45,6 +59,7 @@ const product = z.object({
   brand: optionalCaption,
   category: optionalCaption,
   packaging: optionalCaption,
+  format: optionalCaption,
   unit: optionalCaption,
   variant: optionalCaption,
   variantGroupId: id.nullish(),
@@ -59,6 +74,10 @@ const product = z.object({
     .optional(),
   amountCents: z.number().int().nonnegative().safe().nullish(),
   taxBasis: z.enum(['HT', 'TTC']).nullish(),
+  vatRate: z.number().min(0).max(100).nullish(),
+  priceBasis: pegolottiPriceBasis.nullish(),
+  fulfillment: pegolottiPriceFulfillment.nullish(),
+  prices: z.array(pegolottiCataloguePriceSchema).max(16).optional(),
   promotion: z.enum(['active', 'inactive']).nullish(),
   availability: z.enum(['available', 'unavailable', 'unknown']).optional(),
   stockEvidence: z
@@ -87,6 +106,7 @@ export const declarativeDispatchOffer = z.strictObject({
   }),
   currency: z.literal('EUR'),
   priceBasis: z.literal('pack'),
+  fulfillment: pegolottiPriceFulfillment.nullish(),
   vatRate: z.number().min(0).max(100).nullish(),
   stockPacks: z.number().int().nonnegative().safe().nullish(),
   availableOn: date.optional(),
@@ -137,10 +157,17 @@ export const declarativeCart = z.object({
         productId: id,
         name: caption,
         quantity: pegolottiCartQuantity,
+        category: optionalCaption,
         amountCents: money,
-        variant: optionalCaption
+        variant: optionalCaption,
+        packaging: optionalCaption,
+        format: optionalCaption,
+        unit: optionalCaption
       })
     )
     .max(1000),
-  totalCents: money
+  totalCents: money,
+  totalTaxBasis: z.enum(['HT', 'TTC']).nullish(),
+  fulfillment: z.enum(['delivery', 'pickup']).nullish(),
+  orderConditions: pegolottiSupplierOrderConditionsSchema.optional()
 })

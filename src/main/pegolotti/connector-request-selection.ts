@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
+import { isPegolottiConnectorRequestCancelled } from './connector-request-cancellation'
+import { easyCmdActivationKey } from './connector-easycmd-activation'
 
 export const connectorMarkerPrefix = 'Connecteur Pegolotti ADE '
 export const connectorPortalPrefix = 'Adresse de départ du portail '
@@ -34,7 +36,7 @@ export function connectorTaskId(
 }
 
 export type ConnectorRequestRevisions = AwaitableDatabaseMethods<
-  Pick<PegolottiConnectorActivationStore, 'read' | 'revisionForOrigin'>
+  Pick<PegolottiConnectorActivationStore, 'read' | 'revisionForOrigin' | 'activeDelivery'>
 >
 
 function connectorRequestTaskCandidates(
@@ -55,12 +57,34 @@ async function resumableConnectorRequestTaskId(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
   candidates: readonly string[],
   store?: ConnectorRequestRevisions,
-  requestedPortal?: string
+  requestedPortal?: string,
+  nextVersion = false
 ): Promise<string | undefined> {
   const db = runtime.getOrchestrationDb()
   for (const id of candidates) {
     const task = db.getTask(id)
+    if (task && isPegolottiConnectorRequestCancelled(task)) {
+      continue
+    }
     const dispatch = task && db.getDispatchContext(id)
+    const dispatchedReceipt = dispatch && (await store?.read(dispatch.id))
+    const bundledId = easyCmdActivationKey(id)
+    const bundledReceipt = task && !dispatchedReceipt ? await store?.read(bundledId) : undefined
+    const receipt =
+      dispatchedReceipt ??
+      (bundledReceipt?.status === 'activated' && bundledReceipt.portalProof?.protocol === 'easycmd'
+        ? bundledReceipt
+        : undefined)
+    const receiptOwner = dispatchedReceipt ? dispatch?.id : bundledId
+    // Only an explicit next-version request leaves the active delivery's task behind.
+    if (
+      task?.status === 'completed' &&
+      receipt?.status === 'activated' &&
+      (nextVersion ||
+        (await store?.activeDelivery(receipt.supplierId))?.dispatchId !== receiptOwner)
+    ) {
+      continue
+    }
     if (task && requestedPortal && (task.status === 'ready' || task.status === 'failed')) {
       const line = task.spec.split('\n').find((value) => value.startsWith(connectorPortalPrefix))
       const savedPortal =
@@ -73,7 +97,7 @@ async function resumableConnectorRequestTaskId(
       task &&
       (task.status !== 'failed' ||
         (dispatch?.status === 'failed' && db.getWorkerDispatch(dispatch.id)?.state === 'failed')) &&
-      (!dispatch || (await store?.read(dispatch.id))?.status !== 'rejected')
+      (!dispatch || receipt?.status !== 'rejected')
     ) {
       return id
     }
@@ -86,12 +110,19 @@ export async function nextConnectorRequestTask(
   origin: string,
   runId: string,
   portal: string,
-  store?: ConnectorRequestRevisions
+  store?: ConnectorRequestRevisions,
+  nextVersion = false
 ): Promise<{ id: string; revision: number }> {
   const db = runtime.getOrchestrationDb()
   for (let revision = (await store?.revisionForOrigin(origin)) ?? 0; ; revision++) {
     const candidates = connectorRequestTaskCandidates(origin, runId, revision)
-    const previous = await resumableConnectorRequestTaskId(runtime, candidates, store, portal)
+    const previous = await resumableConnectorRequestTaskId(
+      runtime,
+      candidates,
+      store,
+      portal,
+      nextVersion
+    )
     if (previous) {
       return { id: previous, revision }
     }

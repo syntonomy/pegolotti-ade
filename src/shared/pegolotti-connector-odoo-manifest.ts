@@ -5,6 +5,11 @@ import {
   validateCheckoutNavigation
 } from './pegolotti-connector-checkout'
 import { unsupportedPreview } from './pegolotti-connector-routes'
+import {
+  pegolottiSupplierOrderRequirementsSchema,
+  validateSupplierOrderRequirementSources
+} from './pegolotti-supplier-order-requirements'
+import { pegolottiSupplierDeliveryTermsSchema } from './pegolotti-supplier-delivery-terms'
 
 const odooRoutes = z.strictObject({
   account: z.string().regex(/^(?:\/[a-z]{2}(?:[-_][A-Za-z]{2})?)?\/my(?:\/home)?$/),
@@ -26,6 +31,8 @@ export const pegolottiOdooSupplierManifestSchema = z
     invoiceIssuer: connectorIdentity.name.min(2),
     routes: odooRoutes,
     checkout: pegolottiConnectorCheckoutSchema.optional(),
+    orderRequirements: pegolottiSupplierOrderRequirementsSchema.optional(),
+    deliveryTerms: pegolottiSupplierDeliveryTermsSchema.optional(),
     portalPreview: z
       .discriminatedUnion('kind', [z.strictObject({ kind: z.literal('odoo') }), unsupportedPreview])
       .optional()
@@ -34,7 +41,9 @@ export const pegolottiOdooSupplierManifestSchema = z
     path: ['routes', 'cart'],
     message: 'La lecture du panier doit correspondre à la boutique Odoo.'
   })
-  .superRefine(({ checkout, routes }, context) => {
+  .superRefine((manifest, context) => {
+    const { checkout, routes } = manifest
+    validateSupplierOrderRequirementSources(manifest, context)
     validateCheckoutNavigation(
       checkout,
       routes.cart,

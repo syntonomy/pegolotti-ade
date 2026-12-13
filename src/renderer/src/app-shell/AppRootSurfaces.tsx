@@ -107,6 +107,9 @@ const FloatingTerminalPanel = lazy(() =>
 const PetOverlay = lazy(() => import('../components/pet/PetOverlay'))
 // Avoid fetching onboarding assets for users past first launch.
 const OnboardingFlow = lazy(() => import('../components/onboarding/OnboardingFlow'))
+const PegolottiAccessSetupHost = lazy(
+  () => import('../components/pegolotti/PegolottiAccessSetupHost')
+)
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
@@ -379,6 +382,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             document.body
           )
         : null}
+      <Suspense fallback={null}>
+        <PegolottiAccessSetupHost paused={onboardingGate.shouldRender} />
+      </Suspense>
       {shouldMountDictationController ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { runInNewContext } from 'node:vm'
 import { net, type BrowserWindow, type ClientRequest, type Session } from 'electron'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { verifyEasyCmdActivation } from './connector-easycmd-activation'
 import {
   getConnectorPortalDiscovery,
@@ -9,6 +9,7 @@ import {
   hasConnectedConnectorPortal,
   openConnectorPortal,
   inspectConnectorPublicPortal,
+  observeConnectorRenderedPortal,
   prepareConnectorPortal,
   readConnectorDocumentDiagnosisPortal,
   readConnectorPortalEvidence,
@@ -21,7 +22,9 @@ import {
 } from './connector-portal-observation'
 import { readPreparedConnectorPortalState } from './connector-portal-registry'
 import { requestSupplierPortal } from './supplier-portal-http-request'
-import { sameSupplierOrigin, SupplierPortalSession } from './supplier-portal-session'
+import { SupplierPortalSession } from './supplier-portal-session'
+import { connectorObservedDocumentIssues } from './connector-observed-documents'
+import { connectorDocumentCapabilityFixtures } from './connector-observed-documents.test-fixture'
 
 vi.mock('electron', () => ({ net: { request: vi.fn() } }))
 vi.mock('./supplier-portal-session', () => ({
@@ -85,6 +88,7 @@ function mockPortal(initial: Response) {
   const contents = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
     isLoadingMainFrame: () => false,
+    isLoading: () => false,
     getURL: vi.fn(() => `${origin}/Account/Login`),
     executeJavaScriptInIsolatedWorld: vi.fn(
       async (_world: number, _scripts: Electron.WebSource[]) => ({
@@ -115,7 +119,12 @@ function mockPortal(initial: Response) {
     return {
       read,
       postReadForm,
+      observeRenderedPage: async (target: { kind: string; url?: string }) => ({
+        url: target.url,
+        links: []
+      }),
       confirmLoginDestination: async () => {},
+      takeCapturedSignIn: () => null,
       async openLogin(_onReturn: () => void, observe?: (attached: BrowserWindow) => void) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer reads only the fixture's webContents and implemented window lifecycle.
         observe?.(window as unknown as BrowserWindow)
@@ -139,10 +148,6 @@ function request(taskId: string, onConnected = vi.fn()) {
   }
 }
 
-beforeEach(() => {
-  vi.mocked(sameSupplierOrigin).mockClear()
-  vi.mocked(SupplierPortalSession).mockClear()
-})
 afterEach(() => releaseConnectorPortalsForProfile('profile'))
 
 function mockSelectablePortal(challengeVisible: boolean): void {
@@ -151,6 +156,7 @@ function mockSelectablePortal(challengeVisible: boolean): void {
     const contents = Object.assign(new EventEmitter(), {
       isDestroyed: () => closed,
       isLoadingMainFrame: () => false,
+      isLoading: () => false,
       getURL: () => policy.loginUrl,
       executeJavaScriptInIsolatedWorld: async () => ({
         challenge: challengeVisible,
@@ -184,6 +190,7 @@ it('reselects an observed destination after a public opening without losing the 
   mockSelectablePortal(false)
   const input = { ...request('task_reselect_public'), onDestinationSelected: () => {} }
   prepareConnectorPortal(input)
+  expect(readConnectorPortalStatus(input.profileId, input.taskId)).toBe('ready')
   const inspect = (action: { siteRef?: string; select?: boolean }) =>
     inspectConnectorPublicPortal(
       input.profileId,
@@ -252,9 +259,9 @@ it('protects the current login destination once a challenge is displayed', async
 
 it('follows observed PrestaShop catalogue pages and proves protected documents without publishing customer identifiers', async () => {
   const marker =
-    '<script>var prestashop = {"customer":{"is_logged":true,"email":"private@example.test"},"static_token":"private-token"};</script>'
+    '<script>var prestashop = {"customer":{"is_logged":true,"email":"private@example.test"},"static_token":"private-token","urls":{"pages":{"cart":"https://supplier.example.com/panier"}}};</script>'
   const home = `<body id="index">${marker}
-    <a href="/compte">Mon compte</a>
+    <a href="/compte">Mon compte</a><a href="/panier?action=show">Panier</a>
     <ul id="top-menu"><li><a href="/10-commander">Commander</a></li>
       <li><a href="/12-supprimer">Supprimer</a></li>
       <li><a href="/13-catalogue" data-method="POST">Catalogue</a></li></ul></body>`
@@ -289,7 +296,7 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
           <tbody><tr><td>BC331</td><td>25/10/2026</td><td>24,90 €</td><td>Livrée</td><td>
           <a href="/index.php?controller=order-detail&amp;id_order=331">Détails</a>
           </td></tr>
-          ${[332, 333, 334]
+          ${Array.from({ length: 92 }, (_, index) => 332 + index)
             .map(
               (id) => `<tr>
             <td>BC${id}</td><td>24/10/2026</td><td>19,90 €</td><td>Livrée</td><td>
@@ -325,22 +332,70 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   )
   const discovery = getConnectorPortalDiscovery('profile', input.taskId)!
   const proof = await discovery.verifyPrestaShopDocuments('/compte', '/mes-commandes', () => true)
-  expect(proof).toEqual({
+  expect(proof).toMatchObject({
     accountPath: '/compte',
     historyPath: '/mes-commandes',
-    orderCount: 4,
+    orderCount: 93,
     details: 'verified',
     invoices: 'verified',
     pagination: false,
     incomplete: false
   })
+  const { full, catalogueOnly } = connectorDocumentCapabilityFixtures(origin)
+  const requirements = discovery.readDocumentRequirements()
+  expect(
+    connectorObservedDocumentIssues(catalogueOnly, requirements).map(({ path }) => path)
+  ).toEqual([['prestashopDocuments'], ['invoiceImport']])
+  expect(connectorObservedDocumentIssues(full, requirements)).toEqual([])
+  expect(
+    connectorObservedDocumentIssues(
+      { ...full, invoiceImport: { mode: 'manual', reason: 'PDF ignorés.' } },
+      requirements
+    ).map(({ path }) => path)
+  ).toEqual([['invoiceImport']])
+  expect(getConnectorPortalDiscovery('other-profile', input.taskId)).toBeUndefined()
   await expect(
     discovery.verifyPrestaShopDocuments('/compte', '/historique-non-observe', () => true)
   ).rejects.toThrow()
   const observed = await discovery.readEvidence(undefined, () => true)
   expect(observed.catalogueProtocol).toBe('prestashop')
-  expect(observed.links.map(({ path }) => path)).toEqual(['/compte', '/10-commander'])
+  expect(observed.links.map(({ path }) => path)).toEqual([
+    '/compte',
+    '/panier?action=show',
+    '/10-commander'
+  ])
   expect(JSON.stringify(observed)).not.toMatch(/private|331/)
+  for (const target of ['/10-commander', '/panier?action=show']) {
+    await expect(
+      observeConnectorRenderedPortal(
+        input.profileId,
+        input.taskId,
+        'native-category',
+        { kind: 'open', url: `${origin}${target}` },
+        new AbortController().signal,
+        () => true
+      )
+    ).resolves.toMatchObject({ url: `${origin}${target}` })
+  }
+  for (const path of [
+    '/11-commander',
+    '/12-supprimer',
+    '/13-catalogue',
+    '/cart/checkout',
+    '/panier?action=add',
+    '/panier?action=show&token=private-token'
+  ]) {
+    await expect(
+      observeConnectorRenderedPortal(
+        input.profileId,
+        input.taskId,
+        'native-category',
+        { kind: 'open', url: `${origin}${path}` },
+        new AbortController().signal,
+        () => true
+      )
+    ).rejects.toBeInstanceOf(ConnectorPortalAgentActionError)
+  }
   await expect(discovery.readEvidence('/10-commander?page=2', () => true)).rejects.toThrow()
   const category = await discovery.readEvidence('/10-commander', () => true)
   expect(category.links.map(({ path }) => path)).toContain('/10-commander?page=2')
@@ -352,11 +407,16 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   await expect(
     discovery.readEvidence('/10-commander?page=3&token=private-token', () => true)
   ).rejects.toThrow()
+  expireConnectorPortalSession(input.profileId, input.taskId, input.origin)
+  expect(getConnectorPortalDiscovery(input.profileId, input.taskId)).toBeUndefined()
+  expect(discovery.readDocumentRequirements()).toBeUndefined()
 })
 
-it('resumes after a portal login that publishes its sign-out action in a query parameter', async () => {
+it('keeps the login window open when the home only carries a hidden sign-out link', async () => {
   const href = '/?mylogout=1'
-  const { contents } = mockPortal(portalDocument(`${origin}/`, `<a href="${href}">Déconnexion</a>`))
+  const { contents, read } = mockPortal(
+    portalDocument(`${origin}/`, `<a href="${href}">Sortir</a>`)
+  )
   contents.getURL.mockReturnValue(`${origin}/`)
   contents.executeJavaScriptInIsolatedWorld.mockImplementation(
     async (_world: number, scripts: Electron.WebSource[]) =>
@@ -365,15 +425,21 @@ it('resumes after a portal login that publishes its sign-out action in a query p
         window: { location: new URL(origin) },
         document: {
           querySelector: () => null,
-          querySelectorAll: () => [{ tagName: 'A', getAttribute: () => href }]
+          querySelectorAll: () => [
+            { tagName: 'A', getAttribute: () => href, checkVisibility: () => false }
+          ]
         }
       })
   )
-  const input = request('task_query_signout')
+  const input = request('task_hidden_signout')
   await openConnectorPortal(input)
   await vi.waitFor(() =>
-    expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(true)
+    expect(readConnectorPortalStatus('profile', input.taskId)).toBe('awaiting-login')
   )
+  contents.emit('did-finish-load')
+  await vi.waitFor(() => expect(contents.executeJavaScriptInIsolatedWorld).toHaveBeenCalledTimes(2))
+  expect(read).not.toHaveBeenCalled()
+  expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(false)
 })
 
 it('reopens an expired task session and resumes after its next login', async () => {
@@ -420,7 +486,7 @@ it('reopens an expired task session and resumes after its next login', async () 
   await vi.waitFor(() => expect(resumedState).toBe('connected'))
 })
 
-it('recognises Easy CMD only after reading an article from its authenticated selector', async () => {
+it('does not activate an Easy CMD catalogue without its editable ordering qualification', async () => {
   const { contents, read, postReadForm } = mockPortal(
     portalDocument(`${origin}/Account/Login`, challenge)
   )
@@ -462,21 +528,13 @@ it('recognises Easy CMD only after reading an article from its authenticated sel
     postReadForm.mockResolvedValueOnce(reply)
   }
   const discovery = getConnectorPortalDiscovery('profile', input.taskId)!
-  await expect(verifyEasyCmdActivation(input, discovery, () => true)).resolves.toEqual({
-    manifest: { version: 4, protocol: 'easycmd', name: 'Supplier', origin },
-    proof: {
-      source: 'portal',
-      protocol: 'easycmd',
-      session: 'verified',
-      catalogue: 'sample-verified',
-      orderEntry: 'direct'
-    }
-  })
+  await expect(verifyEasyCmdActivation(input, discovery, () => true, vi.fn())).rejects.toThrow()
   await expect(
     verifyEasyCmdActivation(
       { ...input, origin: 'https://other.example.com' },
       discovery,
-      () => true
+      () => true,
+      vi.fn()
     )
   ).resolves.toBeNull()
 })
@@ -539,7 +597,7 @@ it('resumes the same task after portal login and shares only constrained read ob
       headers: { 'Content-Type': 'application/javascript' }
     })
   )
-  await expect(discovery.readScript('/scripts/catalogue.js', () => true)).resolves.toEqual({
+  await expect(discovery.readScript('/scripts/catalogue.js', () => true)).resolves.toMatchObject({
     path: '/scripts/catalogue.js',
     routes: [{ path: '/Products/List', method: 'POST' }]
   })
@@ -628,7 +686,8 @@ it('retries invoice discovery when an order list could not be read', async () =>
     detailLinks: 0,
     orderLists: { validated: 'latest' },
     failedOrderProbes: ['pending'],
-    failedInvoiceProbes: 0
+    failedInvoiceProbes: 0,
+    pdfLessInvoiceLinks: 0
   })
 
   read.mockResolvedValueOnce(

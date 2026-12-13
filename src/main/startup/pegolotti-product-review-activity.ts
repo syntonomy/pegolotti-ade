@@ -15,6 +15,7 @@ import type {
 } from '../bots/bot-run-turn-watch'
 import { mainProcessState as state } from './main-process-state'
 import { publishPegolottiWebActivityChange } from './pegolotti-web-activity-change'
+import type { PegolottiStoreReviewProgress } from '../../shared/pegolotti-store-review'
 
 const steps = new Map<string, PegolottiProductReviewStep>([
   ['lister_articles_achetes', 'purchases'],
@@ -32,6 +33,9 @@ let latest:
 let latestCases:
   | { profileId: string; progress: PegolottiProductOrderCaseProgress; key: string }
   | undefined
+let latestGeneral:
+  | { profileId: string; progress: PegolottiStoreReviewProgress | null; key: string }
+  | undefined
 
 export function readPegolottiProductReviewActivity(
   profileId: string
@@ -41,8 +45,25 @@ export function readPegolottiProductReviewActivity(
   return {
     profileId,
     activity,
-    ...(latestCases?.profileId === profileId && { orderCases: latestCases.progress })
+    ...(latestCases?.profileId === profileId && { orderCases: latestCases.progress }),
+    ...(latestGeneral?.profileId === profileId && { generalReview: latestGeneral.progress })
   }
+}
+
+export function publishPegolottiGeneralReviewProgress(
+  profileId: string,
+  progress: PegolottiStoreReviewProgress | null
+): void {
+  if (state.activeOrcaProfile?.profile.id !== profileId) {
+    return
+  }
+  const key = JSON.stringify(progress)
+  if (latestGeneral?.profileId === profileId && latestGeneral.key === key) {
+    return
+  }
+  latestGeneral = { profileId, progress, key }
+  broadcast(profileId)
+  publishPegolottiWebActivityChange(profileId)
 }
 
 function broadcast(profileId: string): void {
@@ -82,13 +103,15 @@ export async function watchPegolottiProductReviewActivity(
     botId,
     folderWorkspaceId,
     kind = 'review',
-    isCurrent
+    isCurrent,
+    hasBusinessResult
   }: {
     profileId: string
     botId: string
     folderWorkspaceId: string
     kind?: 'review' | 'order-case'
     isCurrent: () => boolean
+    hasBusinessResult?: () => Promise<boolean>
   },
   receipt: BotRunSend
 ): Promise<BotTurnEnd> {
@@ -134,8 +157,13 @@ export async function watchPegolottiProductReviewActivity(
   publish('requested')
   try {
     const end = await watch.next(receipt, observe)
+    const confirmed = !hasBusinessResult || (await hasBusinessResult())
     publish(
-      'unavailable' in end ? 'unconfirmed' : end.outcome === 'success' ? 'completed' : 'interrupted'
+      'unavailable' in end
+        ? 'unconfirmed'
+        : end.outcome === 'success' && confirmed
+          ? 'completed'
+          : 'interrupted'
     )
     return end
   } catch (error) {

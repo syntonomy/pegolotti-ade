@@ -1,16 +1,15 @@
+import { createDeclarativeSupplierPortalPolicy } from './declarative-supplier-browser-policy'
+import type {
+  ConnectorProgramSessionOptions,
+  ConnectorProgramFailureObserver
+} from './connector-program-failure-observer'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
-import { isConnectorReadPath } from './connector-portal-route-policy'
-import { declarativeSupplierReference } from './declarative-supplier-payloads'
 import { readSupplierRenderedNetwork } from './supplier-portal-rendered-network'
 import { supplierObservationResourceUrl } from './supplier-portal-observation-data'
-import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
-import { prestaShopDocumentLink, prestaShopHistoryPage } from './prestashop-document-routes'
-import {
-  prestaShopCartReadUrl,
-  prestaShopCartWriteUrl,
-  prestaShopProductPath
-} from './prestashop-cart-routes'
+import { readPrestaShopReadOnlyCatalogue } from './prestashop-catalogue-traversal'
+import { SupplierPortalContractError } from './supplier-failure-log'
+import { isPrestaShopCategoryPath } from '../../shared/pegolotti-connector-routes'
 import {
   allowDeclarativeCatalogueResource,
   readDeclarativeSupplierCataloguePreview
@@ -20,134 +19,75 @@ import {
   readSupplierPortalDom,
   type SupplierPortalPreview
 } from './supplier-catalogue-preview'
-import {
-  sameSupplierOrigin,
-  SupplierPortalSession,
-  type SupplierPortalPolicy
-} from './supplier-portal-session'
-
-function declarativePortalPolicy(
-  id: PegolottiLiveSupplierId,
-  manifest: PegolottiDeclarativeSupplierManifest
-): SupplierPortalPolicy {
-  const { origin, name, loginPath, routes } = manifest
-  if (manifest.mode === 'catalogue-read-only') {
-    return {
-      origin,
-      name,
-      partition: id,
-      loginUrl: new URL(loginPath, origin).href,
-      loginRedirectUrl: new URL(loginPath, origin).href,
-      jsonPostPaths: [],
-      readUrl(value) {
-        const url = sameSupplierOrigin(value, origin)
-        return url &&
-          !url.search &&
-          !url.hash &&
-          isConnectorReadPath(url.pathname) &&
-          [routes.account, routes.catalogue].includes(url.pathname)
-          ? url
-          : null
-      }
-    }
-  }
-  const cart = requireDeclarativeSupplierRoute(manifest, 'cart')
-  const orders = requireDeclarativeSupplierRoute(manifest, 'orders')
-  const cartMutation = requireDeclarativeSupplierRoute(manifest, 'cartMutation')
-  const writes = Object.values(manifest.cartWrites ?? {}).filter((operation) => operation != null)
-  const formPaths = new Set(
-    writes.filter(({ encoding }) => encoding === 'form').map(({ path }) => path)
-  )
-  const catalogueCursor = manifest.queryParameters?.catalogueCursor ?? 'cursor'
-  const invoiceId = manifest.queryParameters?.invoiceId ?? 'id'
-  const invoiceList = manifest.invoiceImport?.mode === 'manual' ? undefined : routes.invoices
-  const invoicePdf = manifest.invoiceImport?.mode === 'manual' ? undefined : routes.invoicePdf
-  const paths = new Set([routes.account, routes.catalogue, orders, invoiceList, cart])
-  const catalogue = manifest.prestashopCatalogue
-  const categoryPaths = new Set(catalogue?.categoryPaths)
-  return {
-    origin,
-    name,
-    partition: id,
-    loginUrl: new URL(loginPath, origin).href,
-    loginRedirectUrl: new URL(loginPath, origin).href,
-    jsonPostPaths: manifest.prestashopCart
-      ? []
-      : manifest.cartWrites
-        ? writes.filter(({ encoding }) => encoding === 'json').map(({ path }) => path)
-        : [cartMutation],
-    cartFollowGetRedirects: false,
-    cartUrl(value) {
-      if (manifest.prestashopCart) {
-        return prestaShopCartWriteUrl(value, origin, cart)
-      }
-      const url = sameSupplierOrigin(value, origin)
-      return url && !url.search && !url.hash && formPaths.has(url.pathname) ? url : null
-    },
-    readUrl(value) {
-      const url = sameSupplierOrigin(value, origin)
-      if (!url || url.hash) {
-        return null
-      }
-      if (catalogue) {
-        if (url.pathname === catalogue.indexPath) {
-          return !url.search && isConnectorReadPath(url.pathname) ? url : null
-        }
-        if (categoryPaths.has(url.pathname)) {
-          return !url.search || /^\?page=[1-9]\d{0,3}$/.test(url.search) ? url : null
-        }
-      }
-      if (manifest.prestashopDocuments) {
-        if (prestaShopHistoryPage(url, orders) !== null) {
-          return url
-        }
-        const documentLink = prestaShopDocumentLink(url.href, new URL(origin))
-        if (
-          documentLink?.kind === 'order' ||
-          (documentLink?.kind === 'invoice' && manifest.invoiceImport?.mode === 'portal')
-        ) {
-          return url
-        }
-        if (
-          url.pathname === loginPath &&
-          (!url.search || (url.searchParams.size === 1 && url.searchParams.has('back')))
-        ) {
-          return url
-        }
-      }
-      if (
-        manifest.prestashopCart &&
-        (prestaShopProductPath(url.href, origin) || prestaShopCartReadUrl(url.href, origin, cart))
-      ) {
-        return url
-      }
-      if (url.pathname === invoicePdf) {
-        return url.searchParams.size === 1 && url.searchParams.get(invoiceId) ? url : null
-      }
-      const quote = manifest.dispatchOffer
-      if (quote && url.pathname === quote.path) {
-        return url.searchParams.size === 1 &&
-          declarativeSupplierReference.safeParse(url.searchParams.get(quote.referenceParameter))
-            .success
-          ? url
-          : null
-      }
-      if (url.pathname === routes.catalogue && url.search) {
-        return url.searchParams.size === 1 && url.searchParams.get(catalogueCursor) ? url : null
-      }
-      return paths.has(url.pathname) && !url.search ? url : null
-    }
-  }
-}
+import { SupplierPortalSession } from './supplier-portal-session'
 
 export class DeclarativeSupplierSession extends SupplierPortalSession {
+  private readonly observedCataloguePaths: Set<string>
+  private readonly discoveredCategoryPaths: Set<string>
+  readonly onProgramFailure?: ConnectorProgramFailureObserver
   constructor(
     profileId: string,
     id: PegolottiLiveSupplierId,
     private readonly manifest: PegolottiDeclarativeSupplierManifest,
-    options?: { passive?: true }
+    options?: ConnectorProgramSessionOptions
   ) {
-    super(profileId, declarativePortalPolicy(id, manifest), options)
+    const observedCataloguePaths = new Set<string>()
+    const discoveredCategoryPaths = new Set<string>()
+    super(
+      profileId,
+      createDeclarativeSupplierPortalPolicy(
+        id,
+        manifest,
+        observedCataloguePaths,
+        discoveredCategoryPaths
+      ),
+      options
+    )
+    this.observedCataloguePaths = observedCataloguePaths
+    this.discoveredCategoryPaths = discoveredCategoryPaths
+    this.onProgramFailure = options?.onProgramFailure
+  }
+
+  authorizeCatalogueCategory(path: string): void {
+    if (
+      this.manifest.mode === 'catalogue-read-only' ||
+      !this.manifest.prestashopCatalogue ||
+      !isPrestaShopCategoryPath(path)
+    ) {
+      throw new SupplierPortalContractError('Cette catégorie ne fait pas partie du contrat.')
+    }
+    this.discoveredCategoryPaths.add(path)
+  }
+
+  async readPrestaShopCatalogue(accountKey: string, cursor: string | null = null) {
+    this.observedCataloguePaths.clear()
+    try {
+      return await readPrestaShopReadOnlyCatalogue(
+        this,
+        this.manifest,
+        accountKey,
+        (path) => {
+          this.lifetime.signal.throwIfAborted()
+          const target = new URL(path, this.manifest.origin)
+          const complete = this.manifest.catalogueCoverage === 'complete'
+          const category = complete
+            ? this.manifest.prestashopCatalogue?.categoryPaths.includes(target.pathname)
+            : target.pathname === this.manifest.routes.catalogue
+          if (
+            target.origin !== this.manifest.origin ||
+            target.hash ||
+            !category ||
+            (target.search && (!complete || !/^\?page=[1-9]\d{0,3}$/.test(target.search)))
+          ) {
+            throw new SupplierPortalContractError('Cette catégorie ne fait pas partie du contrat.')
+          }
+          this.observedCataloguePaths.add(target.pathname + target.search)
+        },
+        cursor
+      )
+    } finally {
+      this.observedCataloguePaths.clear()
+    }
   }
 
   readRenderedNetwork<T>(
@@ -219,7 +159,7 @@ export function createDeclarativeSupplierSession(
   profileId: string,
   id: PegolottiLiveSupplierId,
   manifest: PegolottiDeclarativeSupplierManifest,
-  options?: { passive?: true }
+  options?: ConnectorProgramSessionOptions
 ): DeclarativeSupplierSession {
   return new DeclarativeSupplierSession(profileId, id, manifest, options)
 }
@@ -236,5 +176,11 @@ export type DeclarativeSupplierTransport = Pick<
       | 'openCheckout'
       | 'confirmLoginDestination'
       | 'readRenderedNetwork'
+      | 'readPrestaShopCatalogue'
+      | 'readRenderedDocument'
+      | 'signInAutomatically'
+      | 'persistSession'
+      | 'usesNativeSession'
+      | 'authorizeCatalogueCategory'
     >
-  >
+  > & { onProgramFailure?: ConnectorProgramFailureObserver }

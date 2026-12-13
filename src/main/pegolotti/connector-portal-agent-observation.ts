@@ -95,12 +95,14 @@ export async function observeConnectorRenderedPortal(
   }
   if (request.kind === 'open') {
     const url = sameSupplierOrigin(request.url, entry.origin)
+    const path = url ? url.pathname + url.search : ''
+    const prestaBrowse = entry.prestaBrowsePaths.has(path)
     if (
       !url ||
-      url.search ||
+      (url.search && !prestaBrowse) ||
       url.hash ||
-      !entry.paths.has(url.pathname) ||
-      !isConnectorReadPath(url.pathname) ||
+      !entry.paths.has(path) ||
+      (!isConnectorReadPath(url.pathname) && !prestaBrowse) ||
       entry.blockedPaths.has(url.pathname.toLowerCase())
     ) {
       throw new ConnectorPortalAgentActionError(
@@ -108,14 +110,29 @@ export async function observeConnectorRenderedPortal(
       )
     }
   }
-  const observed = await entry.session.observeRenderedPage(request, {
-    profileId,
-    scope,
-    signal,
-    isCurrent: owns
-  })
+  const observed = await entry.session.observeRenderedPage(
+    request,
+    { profileId, scope, signal, isCurrent: owns },
+    (url) => entry.prestaBrowsePaths.has(url.pathname + url.search)
+  )
   if (!owns()) {
     throw new ConnectorPortalAgentActionError('La demande de connecteur a changé.')
+  }
+  const source = sameSupplierOrigin(observed.url, entry.origin)?.pathname
+  if (source && observed.orderRequirements?.length) {
+    entry.discovery?.recordCapabilityEvidence({
+      capability: 'orderRequirements',
+      state: 'verified',
+      source,
+      requirements: observed.orderRequirements
+    })
+  }
+  if (observed.checkoutPath) {
+    entry.discovery?.recordCapabilityEvidence({
+      capability: 'checkout',
+      state: 'verified',
+      source: observed.checkoutPath
+    })
   }
   for (const link of observed.links) {
     const url = sameSupplierOrigin(link.url, entry.origin)

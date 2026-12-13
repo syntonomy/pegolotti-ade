@@ -67,12 +67,14 @@ export function watchConnectorPortalLogin(
     stopped = true
     cancelTimer()
     contents.off('did-finish-load', inspect)
+    contents.off('dom-ready', inspect)
     contents.off('did-navigate-in-page', inspect)
     contents.off('before-input-event', resume)
     window.off('show', inspect)
     window.off('hide', cancelTimer)
   }
   contents.on('did-finish-load', inspect)
+  contents.on('dom-ready', inspect)
   contents.on('did-navigate-in-page', inspect)
   contents.on('before-input-event', resume)
   window.on('show', inspect)

@@ -9,6 +9,8 @@ import {
   type PegolottiSupplierConnector,
   type PegolottiSupplierDirectoryEntry
 } from '../../shared/pegolotti'
+import type { PegolottiSupplierDeliveryTerms } from '../../shared/pegolotti-supplier-delivery-terms'
+import type { PegolottiSupplierOrderRequirement } from '../../shared/pegolotti-supplier-order-requirements'
 import type { SupplierPdfDownload } from './supplier-invoice-downloads'
 import type { PegolottiCartExpectation } from './supplier-cart-expectation'
 import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-evidence'
@@ -21,6 +23,8 @@ import type {
   PegolottiSupplierCheckoutResult,
   PegolottiSupplierOrderPortalResult
 } from '../../shared/pegolotti-catalogue'
+import type { SupplierAutomaticLoginOutcome } from './supplier-portal-automatic-login'
+import { supplierAdapterOrdering } from './connector-ordering-capability'
 
 export type SupplierIdentity = Pick<
   PegolottiSupplier,
@@ -28,6 +32,8 @@ export type SupplierIdentity = Pick<
   | 'name'
   | 'description'
   | 'invoiceImport'
+  | 'invoiceImportReason'
+  | 'invoiceChannel'
   | 'orderHistory'
   | 'orderSource'
   | 'connector'
@@ -62,16 +68,23 @@ export type SupplierInvoiceBackfillProgress = {
   status: 'ready' | 'complete' | 'deferred' | 'restricted' | 'temporary' | 'unavailable'
   httpStatus?: 403 | 429 | 503
 }
+export type SupplierOrderCoverage = {
+  pages: number
+  complete: boolean
+  /** The portal publishes only its latest orders online; older ones exist only on invoices. */
+  scope?: 'portal-latest'
+}
 export type SupplierCollection = {
   prices: SupplierPrice[]
   invoices: SupplierInvoice[]
   orders?: SupplierOrder[]
+  orderCoverage?: SupplierOrderCoverage
   notice?: string
   invoiceBackfill?: SupplierInvoiceBackfillProgress
 }
 export type SupplierDocumentCollection = Pick<
   SupplierCollection,
-  'invoices' | 'orders' | 'notice' | 'invoiceBackfill'
+  'invoices' | 'orders' | 'orderCoverage' | 'notice' | 'invoiceBackfill'
 >
 export type SupplierDocumentOperation = 'invoice-list' | 'orders'
 
@@ -89,6 +102,7 @@ export type SupplierCollectionContext = {
   knownInvoices: ReadonlySet<string>
   deferredInvoiceFiles?: ReadonlySet<string>
   knownOrderDetails?: ReadonlySet<string>
+  documentDetailLimit?: number
   catalogueSources?: SupplierCatalogueSourceStatus
   reportCatalogueFailure?: (error: unknown) => void
   reportReadFailure?: (operation: SupplierDocumentOperation, error: unknown) => void
@@ -114,17 +128,26 @@ export type SupplierPromotionCollection = {
   observedRegularIds?: string[]
 }
 
+export type SupplierPortalOrderTerms = {
+  requirements: readonly PegolottiSupplierOrderRequirement[]
+  delivery?: PegolottiSupplierDeliveryTerms
+}
+
 export type SupplierDispatchOffer = {
   product: PegolottiCatalogueProduct
   vatRate: number | null
   stockPacks: number | null
   fulfillment?: 'delivery' | 'pickup' | null
+  /** The owner's delivery or pickup choice among the catalogue's two prices. */
+  priceFulfillment?: 'delivery' | 'pickup'
   cartContext?: { accountProof: string; fulfillment: string }
   metroPurchaseModeUnconfirmed?: true
   availableOn: string | null
   deliveryOn: string | null
   validThrough: string | null
   datedDeliveryPrice?: { date: string; establishment: string; scopeFingerprint: string }
+  /** Taken from the same-day catalogue reading: the supplier's cart confirms the price. */
+  catalogueReading?: true
 }
 
 export type SupplierAdapter = SupplierIdentity & {
@@ -132,6 +155,10 @@ export type SupplierAdapter = SupplierIdentity & {
   catalogueImageOrigin?: string
   parseInvoice?: (text: string) => PegolottiInvoiceAnalysis
   connect?: (onReturn: () => void) => Promise<void>
+  signInAutomatically?: () => Promise<SupplierAutomaticLoginOutcome>
+  persistSession?: () => Promise<void>
+  /** False while a browser extension carries the session: nothing of Pegolotti's to keep warm. */
+  usesNativeSession?: () => boolean
   verifyAccount?: () => Promise<string>
   openCataloguePreview?: (
     accountKey: string,
@@ -148,7 +175,12 @@ export type SupplierAdapter = SupplierIdentity & {
     sources?: SupplierCatalogueSourceStatus
   ) => Promise<SupplierCataloguePage>
   catalogueSourceVersion?: number
+  /** Order minimums and delivery terms the activated connector read on the portal. */
+  orderTerms?: SupplierPortalOrderTerms
+  cataloguePromotionCoverage?: SupplierPromotionCollection['coverage']
   catalogueStockPublished?: boolean
+  /** Its collection reads no prices: catalogue readings record the price history instead. */
+  catalogueRecordsPrices?: boolean
   readDispatchOffer?: (
     accountKey: string,
     product: PegolottiCatalogueProduct
@@ -162,6 +194,8 @@ export type SupplierAdapter = SupplierIdentity & {
     accountKey: string,
     assertCurrent: () => void
   ) => Promise<PegolottiSupplierOrderPortalResult>
+  /** The cart below is the portal's editable order draft, submitted separately by the owner. */
+  orderEntry?: 'direct-order'
   cart?: {
     read(accountKey: string): Promise<PegolottiSupplierCart>
     readWithContext?(
@@ -181,7 +215,26 @@ export type SupplierAdapter = SupplierIdentity & {
       expected?: PegolottiCartExpectation,
       authorizeWrite?: () => void | Promise<void>
     ): Promise<PegolottiSupplierCart>
+    /** Removes an empty cart container (such as a pending order) left by an interrupted probe. */
+    discardEmptyContext?(
+      accountKey: string,
+      contextKey: readonly (string | null)[],
+      authorizeWrite?: () => void | Promise<void>
+    ): Promise<PegolottiSupplierCart>
     canChangeVariant?: boolean
+  }
+}
+
+type SupplierPortalSignIn = Pick<
+  SupplierAdapter,
+  'signInAutomatically' | 'persistSession' | 'usesNativeSession'
+>
+
+export function supplierPortalSignIn(transport: SupplierPortalSignIn): SupplierPortalSignIn {
+  return {
+    signInAutomatically: transport.signInAutomatically?.bind(transport),
+    persistSession: transport.persistSession?.bind(transport),
+    usesNativeSession: transport.usesNativeSession?.bind(transport)
   }
 }
 
@@ -222,10 +275,6 @@ export function describeSupplierConnector(adapter: SupplierAdapter): PegolottiSu
     promotions: adapter.catalogueMetadata?.promotions ?? 'unavailable',
     orders: adapter.orderSource ?? (adapter.orderHistory ? 'portal' : 'unavailable'),
     invoices: adapter.invoiceImport ?? 'unavailable',
-    cart: adapter.cart
-      ? adapter.cart.canChangeVariant
-        ? 'portal-variants'
-        : 'portal'
-      : 'unavailable'
+    ordering: supplierAdapterOrdering(adapter)
   }
 }

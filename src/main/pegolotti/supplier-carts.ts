@@ -1,5 +1,3 @@
-import type { SupplierStorageClient } from './database-worker/supplier-storage-client'
-import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiCartChange,
@@ -10,12 +8,22 @@ import type {
 } from '../../shared/pegolotti-catalogue'
 import { openVerifiedSupplierCheckout, withSupplierCartOperation } from './supplier-cart-operations'
 import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
+import {
+  assertSupplierCartChangeQuantity,
+  readSupplierCartChangeProduct
+} from './supplier-cart-quantity'
 
 import type { SupplierAdapter } from './supplier-adapter'
+import type { PegolottiLogReporter } from './pegolotti-logs'
+import {
+  readSupplierCartChangeEvidence,
+  writeSupplierCartChange
+} from './supplier-cart-change-write'
 import {
   catalogueCartLine,
   hasCatalogueCartIdentity,
-  projectCatalogueCart
+  projectCatalogueCart,
+  type SupplierCatalogueProducts
 } from './supplier-catalogue-cart'
 import {
   assertPegolottiCartContext,
@@ -29,7 +37,6 @@ import {
   assertSupplierCartAdapter,
   assertSupplierCartScope,
   readSupplierCartEvidence,
-  supplierCartAccountProof,
   SupplierCartIntents,
   type SupplierCartAuthorization,
   type SupplierCartEvidence,
@@ -44,7 +51,8 @@ export class SupplierCarts {
     private readonly products: Pick<SupplierCatalogueProducts, 'product'>,
     private readonly adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter,
     private readonly account: (supplier: SupplierAdapter) => Promise<string>,
-    private readonly promotionsRunning: (supplierId: PegolottiLiveSupplierId) => boolean
+    private readonly collectionRunning: (supplierId: PegolottiLiveSupplierId) => boolean,
+    private readonly report?: PegolottiLogReporter
   ) {}
 
   readonly isChanging = (id: PegolottiLiveSupplierId): boolean => this.changing.has(id)
@@ -56,8 +64,10 @@ export class SupplierCarts {
 
   readonly readCart = async (id: PegolottiLiveSupplierId) => (await this.readCartEvidence(id)).cart
 
-  readonly readCartEvidence = (id: PegolottiLiveSupplierId) =>
-    readSupplierCartEvidence(id, this.adapter, this.account)
+  readonly readCartEvidence = (
+    id: PegolottiLiveSupplierId,
+    add?: Parameters<typeof readSupplierCartEvidence>[3]
+  ) => readSupplierCartEvidence(id, this.adapter, this.account, add, this.report)
 
   private projectCatalogueCart(profileId: string, evidence: SupplierCartEvidence) {
     return projectCatalogueCart(
@@ -76,7 +86,13 @@ export class SupplierCarts {
     assertActiveProfile: () => void
   ) =>
     this.withCartWrite(input.supplierId, () =>
-      openVerifiedSupplierCheckout(input, this.adapter, this.account, assertActiveProfile)
+      openVerifiedSupplierCheckout(
+        input,
+        this.adapter,
+        this.account,
+        assertActiveProfile,
+        this.report
+      )
     )
 
   readonly setCatalogueCartQuantity = (
@@ -127,7 +143,7 @@ export class SupplierCarts {
         expected.selectedLine.by = 'product'
       }
       if (change.kind === 'add' && product && supplier.cart?.readWithContext) {
-        const offer = await readSupplierCartEvidence(supplierId, this.adapter, this.account, {
+        const offer = await this.readCartEvidence(supplierId, {
           product,
           quantity
         })
@@ -152,7 +168,13 @@ export class SupplierCarts {
       ) {
         throw new Error('Le portail n’a pas confirmé la quantité demandée. Relis le panier.')
       }
-      return this.projectCatalogueCart(profileId, { ...evidence, cart: result })
+      const confirmed = await readSupplierCartChangeEvidence(profileId, evidence, result, {
+        adapter: this.adapter,
+        account: this.account,
+        report: this.report
+      })
+      assertActiveProfile()
+      return this.projectCatalogueCart(profileId, confirmed)
     })
 
   async prepareCartChange(
@@ -162,19 +184,17 @@ export class SupplierCarts {
     scope?: SupplierCartScopePin
   ): Promise<PegolottiPreparedCartChange> {
     const supplier = this.adapter(supplierId)
+    const readProduct = this.products.product.bind(this.products, supplierId)
     const cart = supplier.cart
     if (!cart || (change.kind === 'set-variant' && !cart.canChangeVariant)) {
       throw new Error('Cette action panier est indisponible pour ce fournisseur.')
     }
-    const product =
-      'productId' in change ? await this.products.product(supplierId, change.productId) : null
-    if ('productId' in change && (!product || product.availability === 'unavailable')) {
-      throw new Error('Cette référence est indisponible dans le catalogue du fournisseur.')
-    }
+    const product = await readSupplierCartChangeProduct(change, readProduct)
     const add =
       change.kind === 'add' && product ? { product, quantity: change.quantity } : undefined
-    const evidence = await readSupplierCartEvidence(supplierId, this.adapter, this.account, add)
+    const evidence = await this.readCartEvidence(supplierId, add)
     const current = evidence.cart
+    await assertSupplierCartChangeQuantity(current, change, readProduct)
     if (scope) {
       assertSupplierCartScope(scope, evidence)
     }
@@ -260,60 +280,28 @@ export class SupplierCarts {
   }
 
   private withCartWrite<T>(supplierId: PegolottiLiveSupplierId, action: () => Promise<T>) {
-    return withSupplierCartOperation(supplierId, this.changing, this.promotionsRunning, action)
+    return withSupplierCartOperation(supplierId, this.changing, this.collectionRunning, action)
   }
 
-  private async writeCartChange(
+  private writeCartChange(
     supplierId: PegolottiLiveSupplierId,
     change: PegolottiCartChange,
     expected?: PegolottiCartExpectation,
     beforeWrite?: () => void | Promise<void>,
     authorization?: SupplierCartAuthorization
   ): Promise<PegolottiSupplierCart> {
-    const supplier = this.adapter(supplierId)
-    if (!supplier.cart || (change.kind === 'set-variant' && !supplier.cart.canChangeVariant)) {
-      throw new Error('Cette action panier est indisponible pour ce fournisseur.')
-    }
-    const product =
-      'productId' in change ? await this.products.product(supplierId, change.productId) : null
-    if ('productId' in change && (!product || product.availability === 'unavailable')) {
-      throw new Error('Cette référence est indisponible dans le catalogue du fournisseur.')
-    }
-    const account = await this.account(supplier)
-    assertSupplierCartAdapter(this.adapter(supplierId) === supplier)
-    if (authorization) {
-      assertSupplierCartAdapter(supplier.cart === authorization.adapter)
-      if (
-        supplierCartAccountProof(supplierId, account, expected?.contextKey ?? null) !==
-        authorization.accountProof
-      ) {
-        throw new Error('Le compte fournisseur a changé. Relis le panier.')
-      }
-      if (pegolottiCartProductIdentity(product) !== authorization.productIdentity) {
-        throw new Error('La référence ou le conditionnement a changé. Relis le catalogue.')
-      }
-    }
-    if (!authorization) {
-      await beforeWrite?.()
-    }
-    const authorizeWrite =
-      authorization &&
-      (async () => {
-        assertSupplierCartAdapter(this.adapter(supplierId) === supplier)
-        const latest =
-          'productId' in change ? await this.products.product(supplierId, change.productId) : null
-        if (
-          latest?.availability === 'unavailable' ||
-          pegolottiCartProductIdentity(latest) !== authorization.productIdentity
-        ) {
-          throw new Error('La référence ou le conditionnement a changé. Relis le catalogue.')
-        }
-        await beforeWrite?.()
-      })
-    return supplier.cart.change(account, change, product ?? undefined, expected, authorizeWrite)
+    return writeSupplierCartChange(
+      supplierId,
+      change,
+      {
+        products: this.products,
+        adapter: this.adapter,
+        account: this.account,
+        report: this.report
+      },
+      expected,
+      beforeWrite,
+      authorization
+    )
   }
 }
-
-type SupplierCatalogueProducts = AwaitableDatabaseMethods<
-  SupplierStorageClient['catalogueProducts']
->

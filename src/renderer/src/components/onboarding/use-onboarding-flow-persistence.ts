@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import desktopProduct from '../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../shared/distribution/desktop-product'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { track } from '@/diagnostics/telemetry/telemetry'

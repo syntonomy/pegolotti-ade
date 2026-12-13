@@ -1,5 +1,10 @@
 import * as z from 'zod'
 import { pegolottiLiveSupplierIdSchema as supplierId } from './pegolotti-supplier-id-schema'
+import {
+  pegolottiCataloguePriceSchema,
+  pegolottiPriceBasis,
+  pegolottiPriceFulfillment
+} from './pegolotti-catalogue-prices'
 
 const offset = z.number().int().min(0).max(1_000_000)
 const amountCents = z.number().int().nullable()
@@ -43,10 +48,15 @@ const product = z.object({
   category: z.string().nullish(),
   brand: z.string().nullish(),
   packaging: z.string().nullish(),
+  format: z.string().nullish(),
   variant: z.string().nullish(),
   unit: z.string().nullish(),
   amountCents: amountCents.optional(),
   taxBasis: taxBasis.optional(),
+  vatRate: z.number().nullable().optional(),
+  priceBasis: pegolottiPriceBasis.nullish(),
+  fulfillment: pegolottiPriceFulfillment.nullish(),
+  prices: z.array(pegolottiCataloguePriceSchema).optional(),
   promotion: z.enum(['active', 'inactive']).nullish(),
   availability: z.enum(['available', 'unavailable', 'unknown']).optional(),
   observedAt: z.string()

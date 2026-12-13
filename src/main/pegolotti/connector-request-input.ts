@@ -5,7 +5,13 @@ export const connectorRequestInput = z.strictObject({
     .string()
     .trim()
     .regex(/^[\p{L}\p{N}][\p{L}\p{N}\p{M} &.'’()-]{0,79}$/u),
-  portal: z.string().trim().min(1).max(512)
+  portal: z.string().trim().min(1).max(512),
+  nextVersion: z
+    .boolean()
+    .optional()
+    .describe(
+      'Only when the owner explicitly asks to update an already active connector: prepare its next version.'
+    )
 })
 
 export function validatePegolottiConnectorRequest(input: unknown) {
@@ -17,7 +23,12 @@ export function validatePegolottiConnectorRequest(input: unknown) {
   if (!url) {
     throw new Error('Indique l’adresse HTTPS du portail officiel du fournisseur.')
   }
-  return { name: parsed.data.name, origin: url.origin, portal: url.href }
+  return {
+    name: parsed.data.name,
+    origin: url.origin,
+    portal: url.href,
+    nextVersion: parsed.data.nextVersion === true
+  }
 }
 
 export function parsePegolottiConnectorPortal(value: string): URL | null {

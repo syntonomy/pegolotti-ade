@@ -1,3 +1,5 @@
+import type { PegolottiStoreReviewProgress } from './pegolotti-store-review'
+
 export type PegolottiProductReviewPhase =
   | 'requested'
   | 'queued'
@@ -31,6 +33,7 @@ export type PegolottiProductReviewActivityUpdate = Readonly<{
   profileId: string
   activity: PegolottiProductReviewActivity | null
   orderCases?: PegolottiProductOrderCaseProgress
+  generalReview?: PegolottiStoreReviewProgress | null
 }>
 
 export type PegolottiProductOrderCaseProgress = Readonly<{
@@ -43,4 +46,7 @@ export type PegolottiProductOrderCaseProgress = Readonly<{
   retrying?: number
   concluded: number
   incomplete: number
+  /** Incomplete cases left without a conclusion for more than a day. */
+  waitingOverADay?: number
+  storeProductsToResolve?: number
 }>

@@ -25,6 +25,11 @@ const PegolottiLogs = lazy(() =>
     default: PegolottiLogs
   }))
 )
+const PegolottiOverview = lazy(() =>
+  import('../components/pegolotti/PegolottiOverview').then(({ PegolottiOverview }) => ({
+    default: PegolottiOverview
+  }))
+)
 const PegolottiCatalogue = lazy(() =>
   import('../components/pegolotti/PegolottiCatalogue').then(({ PegolottiCatalogue }) => ({
     default: PegolottiCatalogue
@@ -159,6 +164,9 @@ function OperationsScreen({
         initialFilters={initialFilters}
       />
     )
+  }
+  if (page === 'overview') {
+    return <PegolottiOverview key={activeProfileId} api={api} />
   }
   if (page === 'formation') {
     return <PegolottiTraining navigate={navigate} api={api} />

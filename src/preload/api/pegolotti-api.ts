@@ -1,5 +1,6 @@
 import type { Bot } from '../../shared/bot-types'
 import type { PegolottiAiSharingApi } from '../../shared/pegolotti-ai-sharing'
+import type { PegolottiInvoiceInboxApi } from '../../shared/pegolotti-invoice-inbox'
 import type { PegolottiAssistantApi } from './pegolotti-assistant-api'
 import type {
   PegolottiSignedReleaseSource,
@@ -9,24 +10,14 @@ import type {
   PegolottiWhatsAppPersonalStatus,
   PegolottiWhatsAppStatus
 } from '../../shared/pegolotti-whatsapp'
+import type { PegolottiSupplierCredentialsApi } from '../../shared/pegolotti-supplier-credentials'
 import type { PegolottiInvoiceRelationsApi } from './pegolotti-invoice-relations-api'
-import type { PegolottiBasketInput, PegolottiBasketResult } from '../../shared/pegolotti-basket'
-import type {
-  PegolottiBasketCartActivityUpdate,
-  PegolottiBasketCartApplication,
-  PegolottiBasketCartConfirmation,
-  PegolottiBasketCartReview,
-  PegolottiBasketCartReviewRequest,
-  PegolottiBasketDraftState
-} from '../../shared/pegolotti-basket-carts'
-import type {
-  PegolottiBasketDraftSave,
-  PegolottiBasketDraftScope
-} from '../../shared/pegolotti-basket-draft-edit'
-import type {
-  PegolottiBasketReceiptTarget,
-  PegolottiBasketReceiptView
-} from '../../shared/pegolotti-basket-receipt'
+import type { PegolottiBasketPreferencesApi } from '../../shared/pegolotti-basket-preferences'
+import type { PegolottiBasketHabitualNeedsApi } from '../../shared/pegolotti-basket-habitual-needs'
+import type { PegolottiAgentAutoWorkApi } from '../../shared/pegolotti-agent-auto-work'
+import type { PegolottiBackgroundCollectionApi } from '../../shared/pegolotti-background-collection'
+import type { PegolottiBasketReceiptTarget } from '../../shared/pegolotti-basket-receipt'
+import type { PegolottiBasketPreparationApi } from './pegolotti-basket-preparation-api'
 import type {
   PegolottiPurchasingAccessApproval,
   PegolottiPurchasingAccessResult
@@ -96,6 +87,7 @@ import type {
 import type { PegolottiRestaurantStoreApi } from '../../shared/pegolotti-restaurant-store'
 import type { PegolottiPurchaseStatisticsApi } from '../../shared/pegolotti-purchase-statistics'
 import type { PegolottiConnectorLifecycleApi } from '../../shared/pegolotti-connector-lifecycle'
+import type { PegolottiConnectorRequestsApi } from '../../shared/pegolotti-connector-requests'
 import type {
   PegolottiMission,
   PegolottiMissionHistoryPage,
@@ -132,8 +124,10 @@ import type {
 export type PegolottiApi = PegolottiAssistantApi &
   PegolottiBrowserConnectionsApi &
   PegolottiAiSharingApi &
+  PegolottiInvoiceInboxApi &
   PegolottiSupplierRecordsApi &
   PegolottiConnectorLifecycleApi &
+  PegolottiConnectorRequestsApi &
   PegolottiInvoiceChatApi &
   PegolottiInvoiceRelationsApi &
   PegolottiCatalogueApi &
@@ -142,6 +136,11 @@ export type PegolottiApi = PegolottiAssistantApi &
   PegolottiCommercialConditionsApi &
   PegolottiDemoBasketApi &
   PegolottiNativeDelegationApi &
+  PegolottiBasketPreferencesApi &
+  PegolottiBasketHabitualNeedsApi &
+  PegolottiAgentAutoWorkApi &
+  PegolottiBackgroundCollectionApi &
+  PegolottiBasketPreparationApi &
   PegolottiApplicationApi
 
 type PegolottiApplicationApi = {
@@ -151,12 +150,6 @@ type PegolottiApplicationApi = {
   commercialModules: PegolottiCommercialModulesApi
   commercialExtensions(): Promise<PegolottiCommercialExtension[]>
   installCommercialExtension(id: PegolottiCommercialExtensionId): Promise<string>
-  basketDraft(): Promise<PegolottiBasketDraftState>
-  saveBasketDraft(
-    input: PegolottiBasketDraftSave
-  ): Promise<{ draft: PegolottiBasketInput; revision: string }>
-  onBasketDraftChange(listener: (profileId: string) => void): () => void
-  basketReceipt(target: PegolottiBasketReceiptTarget): Promise<PegolottiBasketReceiptView>
   approvePurchasingAccess(
     input: PegolottiPurchasingAccessApproval
   ): Promise<PegolottiPurchasingAccessResult>
@@ -164,14 +157,6 @@ type PegolottiApplicationApi = {
   prepareTreasuryAssistant(
     target: PegolottiBasketReceiptTarget | { profileId: string }
   ): Promise<Bot>
-  calculateBasket(
-    input: PegolottiBasketInput,
-    scope?: PegolottiBasketDraftScope
-  ): Promise<PegolottiBasketResult>
-  previewBasketCarts(scope: PegolottiBasketCartReviewRequest): Promise<PegolottiBasketCartReview>
-  applyBasketCarts(scope: PegolottiBasketCartConfirmation): Promise<PegolottiBasketCartApplication>
-  basketCartActivity(): Promise<PegolottiBasketCartActivityUpdate>
-  onBasketCartActivity(callback: (update: PegolottiBasketCartActivityUpdate) => void): () => void
   logs(filters: PegolottiLogFilters): Promise<PegolottiLogPage>
   onLogsChange(listener: () => void): () => void
   maintenanceSettings(): Promise<PegolottiMaintenanceSettings>
@@ -247,6 +232,7 @@ type PegolottiApplicationApi = {
     pairPersonal(): Promise<PegolottiWhatsAppPersonalStatus>
     disconnectPersonal(): Promise<PegolottiWhatsAppPersonalStatus>
   }
+  supplierCredentials: PegolottiSupplierCredentialsApi
   codexReadiness(): Promise<PegolottiCodexReadiness>
   supplierAutomation(supplierId: PegolottiSupplierId): Promise<PegolottiSupplierAutomation>
   invoiceCadence(supplierId: PegolottiLiveSupplierId): Promise<PegolottiInvoiceCadence | null>

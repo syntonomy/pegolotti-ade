@@ -58,6 +58,11 @@ import {
   registerPegolottiPriceViewTools,
   type PegolottiPriceViewReadings
 } from './pegolotti-price-view-tools'
+import {
+  registerPegolottiProductReviewCompletionTool,
+  type PegolottiArticleReviewTools
+} from './pegolotti-product-review-completion-tool'
+import { PegolottiToolRefusal } from './pegolotti-tool-failure'
 
 export { PEGOLOTTI_MCP_NAME }
 export const PEGOLOTTI_MCP_ROUTE = 'pegolotti-supplier-read'
@@ -93,6 +98,8 @@ type SupplierMcpContext = {
   requireExtensionAccess?: PegolottiProductToolScope['requireExtensionAccess']
   assertAssistantViewAccess?: (input: PegolottiAssistantViewToolInput) => Promise<void>
   productReview?: PegolottiProductProposalActions
+  articleReview?: PegolottiArticleReviewTools
+  canReadActive?: ReadAccess
 }
 
 export function createPegolottiSupplierMcp(
@@ -121,7 +128,10 @@ export function createPegolottiSupplierMcp(
         start &&
           ((id, signal) => {
             if (context.allowWrites?.() === false) {
-              throw new Error('Les actions de suivi sont indisponibles pour cet agent.')
+              throw new PegolottiToolRefusal(
+                'access_missing',
+                'Les actions de suivi ne sont pas autorisées pour cet agent.'
+              )
             }
             return start(id, signal)
           })
@@ -137,8 +147,19 @@ export function createPegolottiSupplierMcp(
       scope === 'price-watch')
   ) {
     const suppliers = getReadings().supplierDirectory?.(true) ?? []
-    const consult = (id: Supplier, signal: AbortSignal) => read(id, () => consultPortal(id, signal))
-    registerSupplierPortalTools(server, suppliers, canRead, consult)
+    const active = context?.canReadActive ?? canRead
+    const consult = (id: Supplier, signal: AbortSignal) =>
+      read(id, async () => {
+        if (!active(id)) {
+          throw new Error('Ce portail fournisseur est indisponible.')
+        }
+        const result = await consultPortal(id, signal)
+        if (!active(id)) {
+          throw new Error('Les autorisations du portail ont changé.')
+        }
+        return result
+      })
+    registerSupplierPortalTools(server, suppliers, active, consult)
   }
   const annotations = { readOnlyHint: true, openWorldHint: false }
   if (scope === 'products') {
@@ -151,11 +172,16 @@ export function createPegolottiSupplierMcp(
             profileId: context.profileId,
             allowWrites: context.allowWrites ?? (() => false),
             requireExtensionAccess: context.requireExtensionAccess,
-            productReview: context.productReview
+            productReview: context.productReview,
+            articleReview: context.articleReview,
+            canReadActive: context.canReadActive
           }
         : undefined
     )
     registerPegolottiOrderCatalogueCaseTool(server, read)
+    if (context?.articleReview) {
+      registerPegolottiProductReviewCompletionTool(server, context.articleReview)
+    }
     if (saveProposal) {
       registerPegolottiProductProposals(server, saveProposal)
     }

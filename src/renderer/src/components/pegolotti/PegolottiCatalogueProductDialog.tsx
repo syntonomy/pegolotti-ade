@@ -1,3 +1,4 @@
+import { pegolottiCatalogueFormat } from '../../../../shared/pegolotti-product-measurements'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { ExternalLink } from 'lucide-react'
 import { useRef } from 'react'
@@ -8,12 +9,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/class-names'
 import type { PegolottiCatalogueProduct as Product } from '../../../../shared/pegolotti-catalogue'
 import type { PegolottiCatalogueLiveOffer } from '../../../../shared/pegolotti-catalogue-live-offer'
-import {
-  PEGOLOTTI_ATTRIBUTE_LABELS,
-  readPegolottiCatalogueAttributes
-} from '../../../../shared/pegolotti-product-attributes'
-import { PEGOLOTTI_MEASUREMENT_LABELS } from '../../../../shared/pegolotti-product-measurements'
 import { PegolottiCatalogueImage } from './PegolottiCatalogueImage'
+import { PegolottiCatalogueCharacteristics } from './PegolottiCatalogueCharacteristics'
+import { PegolottiCataloguePrices } from './PegolottiCataloguePrices'
+import { PegolottiCatalogueQualityIssues } from './PegolottiCatalogueQualityIssues'
 import { PegolottiCatalogueLiveOffer as LiveOfferCheck } from './PegolottiCatalogueLiveOffer'
 import { PegolottiCataloguePriceLinks } from './PegolottiCataloguePriceLinks'
 import {
@@ -25,6 +24,7 @@ import { PegolottiCatalogueStockHistory } from './PegolottiCatalogueStockHistory
 import { PegolottiDetailDialog } from './PegolottiDetailDialog'
 import { PegolottiCatalogueStoreLink } from './PegolottiCatalogueStoreLink'
 import { PegolottiCartQuantityControl } from './PegolottiCartQuantityControl'
+import { PegolottiQuantityRules } from './PegolottiQuantityRules'
 import {
   PegolottiOfferAvailability,
   PegolottiSupplierStockDetails
@@ -56,79 +56,6 @@ type Props = {
   onOfferVerified: (offer: CatalogueVerifiedOffer) => void
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
-}
-
-function ProductCharacteristics({ product }: { product: Product }): React.JSX.Element {
-  const t = useTranslate()
-  const evidence = readPegolottiCatalogueAttributes(product)
-  const properties = [
-    { name: 'Référence', value: product.reference },
-    { name: 'Marque', value: product.brand },
-    { name: 'Catégorie', value: product.category },
-    { name: 'Variante', value: product.variant },
-    { name: 'Conditionnement', value: product.packaging },
-    { name: 'Unité', value: product.unit },
-    { name: 'Quantité minimale', value: product.minQuantity },
-    { name: 'Pas de quantité', value: product.quantityStep },
-    ...(product.measurements ?? []).map(({ key, unit, value, status }) => ({
-      name: PEGOLOTTI_MEASUREMENT_LABELS[key],
-      value:
-        value !== null
-          ? `${value.toLocaleString('fr-FR')} ${unit}`
-          : status === 'conflict'
-            ? 'Valeurs contradictoires'
-            : 'Unité ou valeur à vérifier'
-    })),
-    ...(product.attributes ?? [])
-  ].filter(({ value }) => value != null && value !== '')
-
-  return (
-    <div className="space-y-4">
-      {product.description && (
-        <p className="wrap-anywhere whitespace-pre-line">{product.description}</p>
-      )}
-      {properties.length > 0 && (
-        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-          {properties.map(({ name, value }, index) => (
-            <div key={`${name}-${index}`} className="min-w-0">
-              <dt className="text-xs text-muted-foreground">{name}</dt>
-              <dd className="wrap-anywhere font-medium">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {evidence.length > 0 && (
-        <section className="space-y-2 border-t border-border pt-3">
-          <h3 className="font-medium">
-            {t('pegolotti.products.f5ee3f89e837', 'Comparable specifications')}
-          </h3>
-          <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-            {evidence.map(({ key, status, value, sources }) => (
-              <div key={key} className="min-w-0">
-                <dt className="text-xs text-muted-foreground">{PEGOLOTTI_ATTRIBUTE_LABELS[key]}</dt>
-                <dd className="wrap-anywhere">
-                  {value ??
-                    (status === 'conflict'
-                      ? t('pegolotti.products.3bb1cace4c95', 'Conflicting values')
-                      : t('pegolotti.products.38232e9ff56e', 'To specify'))}
-                  {status !== 'observed' && (
-                    <span className="block text-xs text-muted-foreground">
-                      {sources.map((source) => `${source.name} · ${source.value}`).join(' / ')}
-                    </span>
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
-      {!product.description && !properties.length && !evidence.length && (
-        <p className="text-muted-foreground">
-          {t('pegolotti.products.d89401a4cc24', 'No specifications provided.')}
-        </p>
-      )}
-    </div>
-  )
 }
 
 export function PegolottiCatalogueProductDialog({
@@ -166,18 +93,6 @@ export function PegolottiCatalogueProductDialog({
   const minQuantity = live?.minQuantity ?? product.minQuantity
   const quantityStep = live?.quantityStep ?? product.quantityStep
   const canIncrease = canAdd && offer.availability !== 'unavailable'
-  const quantityHelp = [
-    minQuantity != null && minQuantity > 1 && `Minimum ${minQuantity.toLocaleString('fr-FR')}`,
-    quantityStep != null && quantityStep !== 1 && `Pas ${quantityStep.toLocaleString('fr-FR')}`
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const price =
-    offer.amountCents == null
-      ? live
-        ? 'Prix indisponible'
-        : 'Prix non publié'
-      : [formatPegolottiAmount(offer.amountCents), offer.taxBasis].filter(Boolean).join(' ')
   const recordedPrice =
     live &&
     product.amountCents != null &&
@@ -185,7 +100,11 @@ export function PegolottiCatalogueProductDialog({
       ? [formatPegolottiAmount(product.amountCents), product.taxBasis].filter(Boolean).join(' ')
       : null
   const packaging = [
-    ...new Set([product.variant, offer.packaging, product.unit].filter(Boolean))
+    ...new Set(
+      [product.variant, pegolottiCatalogueFormat(offer), offer.packaging, product.unit].filter(
+        Boolean
+      )
+    )
   ].join(' · ')
   const stockTab = !showPromotionHistory && Boolean(readStockHistory || offer.stockEvidence)
   const promotionTab = Boolean(
@@ -233,7 +152,7 @@ export function PegolottiCatalogueProductDialog({
           <div className="min-w-0 space-y-3">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-2xl font-semibold tabular-nums">{price}</p>
+                <PegolottiCataloguePrices product={offer} detail />
                 {!showPromotionHistory && (
                   <PegolottiOfferAvailability
                     availability={offer.availability}
@@ -279,7 +198,7 @@ export function PegolottiCatalogueProductDialog({
                   addVariant="default"
                   onChange={onSetQuantity}
                 />
-                {quantityHelp && <p className="text-xs text-muted-foreground">{quantityHelp}</p>}
+                <PegolottiQuantityRules minQuantity={minQuantity} quantityStep={quantityStep} />
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2 empty:hidden">
@@ -313,6 +232,11 @@ export function PegolottiCatalogueProductDialog({
             )}
           </div>
         </div>
+        {product.qualityIssues?.length ? (
+          <div className="px-4 pb-4 sm:px-6">
+            <PegolottiCatalogueQualityIssues issues={product.qualityIssues} />
+          </div>
+        ) : null}
         <Tabs
           defaultValue={showPromotionHistory ? 'promotions' : 'characteristics'}
           className="gap-0"
@@ -349,7 +273,7 @@ export function PegolottiCatalogueProductDialog({
             </TabsList>
           </div>
           <TabsContent value="characteristics" className="px-4 py-4 text-sm sm:px-6">
-            <ProductCharacteristics product={product} />
+            <PegolottiCatalogueCharacteristics product={product} />
           </TabsContent>
           {relatedProducts && (
             <TabsContent value="references" className="px-4 py-4 text-sm sm:px-6">

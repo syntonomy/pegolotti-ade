@@ -90,8 +90,9 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
         {
           fournisseur: 'metro' as const,
           produit: 'l-27',
-          type: 'alternative' as const,
-          preuves: 'Lentilles de même variété et même usage.'
+          type: 'autre_conditionnement' as const,
+          preuves: 'Lentilles de même variété et même usage.',
+          points_a_verifier: 'Le calibre de la référence reste inconnu.'
         }
       ]
     }
@@ -162,6 +163,9 @@ it('keeps a single reviewable native task and refuses catalogue evidence outside
     await expect(savePegolottiProductProposal(context, input)).rejects.toThrow('response was lost')
     const saved = store.byNumber(1)!
     expect(saved.status).toBe('needs_you')
+    // The owner's request is a short summary; the raw evidence stays on the article.
+    expect(saved.description?.split('\n')).toHaveLength(3)
+    expect(saved.description).not.toContain('Preuves ')
     const result = await Promise.all([
       savePegolottiProductProposal(context, input),
       savePegolottiProductProposal(context, input)
@@ -283,7 +287,7 @@ it('completes only the current exact group after all references are linked and k
           candidates: ids.map((supplierProductId) => ({
             supplierId: 'metro',
             supplierProductId,
-            kind: 'alternative',
+            kind: 'autre_conditionnement',
             evidence: 'Lentilles de même variété et même usage.'
           }))
         })
@@ -354,12 +358,12 @@ it('completes only the current exact group after all references are linked and k
       },
       items: () => ({
         get: async (...args: Parameters<typeof items.get>) => items.get(...args),
-        ownerStatus: async (...args: Parameters<typeof items.ownerStatus>) => {
-          if (workerUnavailable && args[0].uids.includes(current.uid)) {
+        set: async (...args: Parameters<typeof items.set>) => {
+          if (workerUnavailable && args[0] === current.uid) {
             workerUnavailable = false
             throw new Error('Native store temporarily unavailable')
           }
-          if (args[0].uids.includes(ownerClosed.uid)) {
+          if (args[0] === ownerClosed.uid) {
             items.ownerStatus(
               {
                 uids: [ownerClosed.uid],
@@ -369,7 +373,7 @@ it('completes only the current exact group after all references are linked and k
               { kind: 'owner' }
             )
           }
-          return items.ownerStatus(...args)
+          return items.set(...args)
         }
       }),
       isCurrent: () => true,

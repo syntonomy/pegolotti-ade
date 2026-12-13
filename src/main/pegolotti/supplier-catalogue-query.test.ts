@@ -51,3 +51,53 @@ it('scopes facets, totals and sorted pages to the supplier and filters across al
     db.close()
   }
 })
+
+it('retains the saved commercial facts while a replaced reader requires a fresh catalogue pass', () => {
+  const db = new Database(':memory:')
+  try {
+    initializeSupplierSchema(db)
+    db.exec("INSERT INTO suppliers (id) VALUES ('bullays')")
+    const catalogue = new SupplierCatalogueProducts((work) => work(db))
+    const first = catalogue.begin('bullays', 1)
+    catalogue.commitPage('bullays', first.scanId, {
+      products: [
+        {
+          id: 'sauce',
+          name: 'Sauce',
+          format: '12 kg',
+          packaging: '5 sachets de 2 kg',
+          unit: 'colis',
+          amountCents: 6100,
+          taxBasis: 'HT',
+          fulfillment: 'delivery',
+          priceBasis: 'pack',
+          prices: [
+            { fulfillment: 'delivery', amountCents: 6100, taxBasis: 'HT', priceBasis: 'pack' },
+            { fulfillment: 'pickup', amountCents: 5700, taxBasis: 'HT', priceBasis: 'pack' }
+          ]
+        }
+      ],
+      nextCursor: null
+    })
+    catalogue.invalidate('bullays')
+    expect(catalogue.progress('bullays', 1).status).toBe('idle')
+    expect(catalogue.product('bullays', 'sauce')).toMatchObject({
+      format: '12 kg',
+      packaging: '5 sachets de 2 kg',
+      unit: 'colis',
+      amountCents: 6100,
+      fulfillment: 'delivery',
+      priceBasis: 'pack',
+      prices: [
+        { fulfillment: 'delivery', amountCents: 6100, taxBasis: 'HT', priceBasis: 'pack' },
+        { fulfillment: 'pickup', amountCents: 5700, taxBasis: 'HT', priceBasis: 'pack' }
+      ]
+    })
+    const restarted = catalogue.begin('bullays', 1)
+    expect(restarted.cursor).toBeNull()
+    expect(restarted.scanId).not.toBe(first.scanId)
+    expect(catalogue.product('bullays', 'sauce')?.packaging).toBe('5 sachets de 2 kg')
+  } finally {
+    db.close()
+  }
+})

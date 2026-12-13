@@ -175,14 +175,14 @@ it('takes the blocked collection and its partial invoice to the corresponding na
     status: 'idle',
     error: null,
     connector: {
-      version: 1,
+      version: 2,
       session: 'portal',
       catalogue: 'portal',
       photos: 'unavailable',
       promotions: 'unavailable',
       orders: 'invoice',
       invoices: 'portal',
-      cart: 'unavailable'
+      ordering: { entry: 'unavailable', variants: false, checkout: 'unavailable', orderMinimums: 0 }
     }
   } as const
   render(

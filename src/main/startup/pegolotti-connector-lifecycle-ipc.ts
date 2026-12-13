@@ -1,11 +1,7 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
-import {
-  isPegolottiConnectorId,
-  isPegolottiLiveSupplierId,
-  type PegolottiLiveSupplierId,
-  type PegolottiSupplierId
-} from '../../shared/pegolotti'
+import { pegolottiConnectorContentVersionSchema } from '../../shared/pegolotti-connector-lifecycle'
+import type { PegolottiSupplierId } from '../../shared/pegolotti'
 import {
   pegolottiConnectorIdSchema,
   pegolottiLiveSupplierIdSchema
@@ -18,11 +14,11 @@ import {
 import type { followSupplierConnectorDeployments } from '../pegolotti/supplier-connector-deployments'
 import type { PegolottiService } from '../pegolotti'
 import type { Store } from '../persistence/loading-store/store'
+import { pauseConnectorSchedules } from '../pegolotti/connector-native-schedules'
 import {
-  pauseConnectorSchedules,
-  resumeConnectorSchedules
-} from '../pegolotti/connector-native-schedules'
-import { provisionLinkedSupplierSchedules } from '../pegolotti/supplier-native-schedules'
+  provisionSupplierConnectionSchedules,
+  type SupplierConnectionLease
+} from '../pegolotti/supplier-connection-schedules'
 import { mainProcessState as state } from './main-process-state'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
@@ -34,18 +30,16 @@ const scope = z.strictObject({
 })
 const versionRequest = scope.extend({
   dispatchId: z.string().min(1).max(200),
-  commit: z.string().regex(/^(?:[a-f\d]{40}|[a-f\d]{64})$/u),
+  commit: pegolottiConnectorContentVersionSchema,
   revision: z.number().int().nonnegative()
 })
 const archiveRequest = versionRequest.extend({ supplierId: pegolottiConnectorIdSchema })
 const restoreRequest = versionRequest.extend({ previousDispatchId: z.string().min(1).max(200) })
 
 type ReadConnectorLease = (profileId: string) =>
-  | {
+  | (SupplierConnectionLease & {
       deployment: ReturnType<typeof followSupplierConnectorDeployments>
-      updatingSchedules: Set<PegolottiLiveSupplierId>
-      service: PegolottiService
-    }
+    })
   | undefined
 
 export async function pauseUnavailableSupplierSchedules(
@@ -71,39 +65,18 @@ export async function provisionConnectedSupplier(
   readLease: ReadConnectorLease
 ): Promise<void> {
   const lease = readLease(profileId)
-  await lease?.deployment.refresh()
   const store = state.store
-  if (
-    !store ||
-    !lease ||
-    !isPegolottiLiveSupplierId(supplierId) ||
-    lease.updatingSchedules.has(supplierId)
-  ) {
+  if (!store || !lease) {
     return
   }
-  const { service, updatingSchedules } = lease
-  const current = () =>
-    state.store === store &&
-    readLease(profileId) === lease &&
-    service.liveSupplierIds().includes(supplierId)
-  updatingSchedules.add(supplierId)
-  try {
-    const resumed = isPegolottiConnectorId(supplierId)
-      ? await resumeConnectorSchedules(
-          store,
-          service,
-          supplierId,
-          pegolottiConnectorStoreForProfile(profileId),
-          current
-        )
-      : false
-    const provisioned = await provisionLinkedSupplierSchedules(store, service, supplierId, current)
-    if (current() && (resumed || provisioned)) {
-      state.runtime?.notifyAutomationsChanged({ reason: 'definition' })
-    }
-  } finally {
-    updatingSchedules.delete(supplierId)
-  }
+  await provisionSupplierConnectionSchedules({
+    store,
+    lease,
+    supplierId,
+    connectors: () => pegolottiConnectorStoreForProfile(profileId),
+    isLeaseCurrent: () => state.store === store && readLease(profileId) === lease,
+    onChanged: () => state.runtime?.notifyAutomationsChanged({ reason: 'definition' })
+  })
 }
 
 export function registerPegolottiConnectorLifecycleIpc(readLease: ReadConnectorLease): void {

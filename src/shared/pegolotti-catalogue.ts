@@ -1,6 +1,9 @@
 import type { PegolottiLiveSupplierId, PegolottiPriceFocus } from './pegolotti'
 import type { PegolottiLog } from './pegolotti-logs'
 import type { PegolottiProductMeasurement } from './pegolotti-product-measurements'
+import type { PegolottiSupplierOrderCondition } from './pegolotti-supplier-order-conditions'
+import type { PegolottiCataloguePrice } from './pegolotti-catalogue-prices'
+import type { PegolottiCatalogueQualityIssue } from './pegolotti-catalogue-quality'
 
 export type PegolottiPromotionEvidence =
   | { kind: 'struck-price' | 'delivery-discount'; previousAmountCents: number }
@@ -8,7 +11,7 @@ export type PegolottiPromotionEvidence =
   | { kind: 'store-promotion'; label: string }
   | { kind: 'supplier-listing'; label: string }
 
-export type PegolottiPromotionCoverage = 'partial' | 'unknown' | 'unavailable'
+export type PegolottiPromotionCoverage = 'listed' | 'partial' | 'unknown' | 'unavailable'
 
 export type PegolottiPromotionDailyCheck = {
   runId?: string
@@ -55,6 +58,34 @@ export type PegolottiSupplierStockEvidence = {
   outOfStockOrderAllowed: boolean | null
 }
 
+export const PEGOLOTTI_CATALOGUE_STALE_AFTER_MS = 48 * 60 * 60_000
+
+export function isPegolottiCatalogueStale(observedAt: string | null | undefined, now: number) {
+  const at = Date.parse(observedAt ?? '')
+  return Number.isFinite(at) && now - at > PEGOLOTTI_CATALOGUE_STALE_AFTER_MS
+}
+
+// Portals publish huge placeholders for unlimited stock and negative counts for oversold items.
+export const PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY = 100_000
+
+/** A stock seeded at a round sentinel (50 000, 100 000) and decremented by sales, not a count. */
+export function isPegolottiPlaceholderStockQuantity(quantity: number): boolean {
+  return (
+    quantity > PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY ||
+    [50_000, 100_000].some((sentinel) => quantity <= sentinel && quantity >= sentinel * 0.8)
+  )
+}
+
+export function pegolottiPublishedStockQuantity(
+  quantity: number | null | undefined
+): number | null {
+  return typeof quantity === 'number' &&
+    Number.isSafeInteger(quantity) &&
+    !isPegolottiPlaceholderStockQuantity(quantity)
+    ? Math.max(0, quantity)
+    : null
+}
+
 export type PegolottiStockObservation = Omit<PegolottiSupplierStockEvidence, 'reportedQuantity'> & {
   reportedQuantity: number
   observedAt: string
@@ -81,11 +112,16 @@ export type PegolottiCatalogueProduct = {
   brand?: string | null
   category?: string | null
   packaging?: string | null
+  format?: string | null
   unit?: string | null
   variant?: string | null
   variantGroupId?: string | null
   amountCents?: number | null
   taxBasis?: 'HT' | 'TTC' | null
+  vatRate?: number | null
+  priceBasis?: PegolottiCataloguePrice['priceBasis']
+  fulfillment?: PegolottiCataloguePrice['fulfillment'] | null
+  prices?: PegolottiCataloguePrice[]
   promotion?: 'active' | 'inactive' | null
   promotionEvidence?: PegolottiPromotionEvidence
   promotionPeriods?: PegolottiPromotionPeriod[]
@@ -93,9 +129,12 @@ export type PegolottiCatalogueProduct = {
   stockEvidence?: PegolottiSupplierStockEvidence
   minQuantity?: number | null
   quantityStep?: number | null
+  /** Rules read in the supplier cart, kept until a catalogue reading of the same rule replaces them. */
+  cartQuantityRules?: { minQuantity?: number; quantityStep?: number }
   attributes?: { name: string; value: string }[]
   measurements?: PegolottiProductMeasurement[]
   identity?: PegolottiCatalogueIdentityEvidence
+  qualityIssues?: PegolottiCatalogueQualityIssue[]
 }
 
 export type PegolottiCatalogueRelation = {
@@ -135,6 +174,8 @@ export type PegolottiCatalogueState = {
   expectedCount: number | null
   progressUnit?: 'variants' | 'products'
   importedCount?: number
+  /** Distinct product categories this reading covered, rather than the portal route it started from. */
+  categoryCount?: number
   missingCount?: number
   error: string | null
   updatedAt: string | null
@@ -144,6 +185,7 @@ export type PegolottiCatalogueState = {
   liveOfferAvailable?: true
   promotionCoverage?: PegolottiPromotionCoverage
   promotionCheck?: PegolottiPromotionDailyCheck | null
+  qualityWarningCount?: number
 }
 
 export type PegolottiCataloguePage = {
@@ -159,6 +201,7 @@ export type PegolottiCatalogueFilters = {
   availability?: NonNullable<PegolottiCatalogueProduct['availability']>
   promotionOnly?: boolean
   promotionHistory?: boolean
+  qualityIssuesOnly?: boolean
   sort?: 'name' | 'recent' | 'price-asc' | 'price-desc'
 }
 
@@ -212,12 +255,19 @@ export type PegolottiSupplierCart = {
     name: string
     quantity: number
     amountCents?: number | null
+    category?: string | null
     variant?: string | null
     variantKey?: string | null
+    packaging?: string | null
+    format?: string | null
+    unit?: string | null
     minQuantity?: number | null
     quantityStep?: number | null
   }[]
   totalCents?: number | null
+  totalTaxBasis?: 'HT' | 'TTC' | null
+  fulfillment?: 'delivery' | 'pickup' | null
   proof?: PegolottiSupplierCartProof
   checkout?: boolean
+  orderConditions?: PegolottiSupplierOrderCondition[]
 }

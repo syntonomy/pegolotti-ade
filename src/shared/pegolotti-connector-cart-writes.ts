@@ -1,22 +1,21 @@
 import * as z from 'zod'
 import type { PegolottiConnectorRecipeSamples } from './pegolotti-connector-recipe-samples'
+import { isConnectorOrderSubmission } from './pegolotti-connector-order-submission'
 
 const source = z.enum(['productId', 'lineId', 'quantity', 'currentProductId', 'currentQuantity'])
 type CartFieldSource = z.infer<typeof source>
 
-const forbiddenLiteral =
-  /(?:checkout|payment|placeorder|submitorder|confirmorder|validateorder|createorder|purchase)/i
 const safeName = z
   .string()
   .regex(/^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/)
   .refine((key) => !['__proto__', 'prototype', 'constructor'].includes(key))
-  .refine((key) => !forbiddenLiteral.test(key.replace(/[-_]/g, '')))
+  .refine((key) => !isConnectorOrderSubmission(key))
 const target = z.array(safeName).min(1).max(5)
 const scalar = z.union([
   z
     .string()
     .max(128)
-    .refine((value) => !forbiddenLiteral.test(value.replace(/[^A-Za-z]/g, ''))),
+    .refine((value) => !isConnectorOrderSubmission(value)),
   z.number().min(-1_000_000_000).max(1_000_000_000),
   z.boolean(),
   z.null()

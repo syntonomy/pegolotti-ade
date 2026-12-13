@@ -19,6 +19,7 @@ import {
 } from './connector-delivery-manifest'
 import { easyCmdActivationKey, easyCmdActivationVersion } from './connector-easycmd-activation'
 import type { SupplierDocumentOperation } from './supplier-adapter'
+import { pegolottiConnectorRecipeDiagnosticSchema } from '../../shared/pegolotti-connector-recipe-diagnostic'
 
 type ConnectorDocumentRecovery = { runId: string; operation: SupplierDocumentOperation }
 export type ConnectorActivationProof = PegolottiConnectorRecipeProof | PegolottiEasyCmdPortalProof
@@ -27,6 +28,8 @@ export type ActivatedPegolottiConnector = {
   id: PegolottiLiveSupplierId
   manifest: ConnectorDeliveryManifest
   revision?: number
+  /** Earlier revision whose catalogue reading this delivery keeps unchanged. */
+  catalogueRevision?: number
   verifiedAccountKey?: string
   documentRecoveries?: readonly ConnectorDocumentRecovery[]
   documentRepair?: true
@@ -35,6 +38,16 @@ export type ActivatedPegolottiConnector = {
 export type ActiveConnectorDelivery = ActivatedPegolottiConnector & {
   dispatchId: string
   commit: string
+  activatedAt?: string
+}
+
+/** The catalogue reading a delivery's adapter imports under; a kept reading keeps its version. */
+export function connectorCatalogueVersion(
+  manifest: Pick<ConnectorDeliveryManifest, 'version'>,
+  revision = 0,
+  catalogueRevision?: number
+): number {
+  return manifest.version + 2 * (catalogueRevision ?? revision)
 }
 
 export function pegolottiConnectorIdForOrigin(origin: string): PegolottiConnectorId {
@@ -80,7 +93,8 @@ export function readActiveConnectorDelivery(
     return null
   }
   const proof = readStoredProof(manifest, row.recipeProof)
-  const verifiedAccountKey = proof?.source === 'fixture' ? proof.liveRead?.accountKey : undefined
+  const verifiedAccountKey =
+    proof?.source === 'fixture' ? proof.liveRead?.accountKey : proof?.accountKey
   const revision = Number(row.revision)
   const documentRecoveries: ConnectorDocumentRecovery[] = []
   let documentRepair = false
@@ -101,11 +115,14 @@ export function readActiveConnectorDelivery(
     id: connectorManifestId(manifest),
     manifest,
     ...(revision > 0 && { revision }),
+    ...(typeof row.catalogueRevision === 'number' &&
+      row.catalogueRevision < revision && { catalogueRevision: row.catalogueRevision }),
     ...(verifiedAccountKey !== undefined && { verifiedAccountKey }),
     ...(documentRecoveries.length > 0 && { documentRecoveries }),
     ...(documentRepair && { documentRepair: true }),
     dispatchId: row.dispatchId,
-    commit: row.commitHash
+    commit: row.commitHash,
+    ...(typeof row.activatedAt === 'string' && { activatedAt: row.activatedAt })
   }
 }
 
@@ -136,7 +153,14 @@ function missingRequiredConnectorRecipeProof(
   candidateProof?: ConnectorActivationProof
 ): boolean {
   if (manifest.version === 4) {
-    return !pegolottiEasyCmdPortalProofSchema.safeParse(candidateProof).success
+    const proof = pegolottiEasyCmdPortalProofSchema.safeParse(candidateProof)
+    return (
+      !proof.success ||
+      Boolean(
+        manifest.orderDraft &&
+        (proof.data.orderEntry !== 'editable-draft' || !proof.data.orderDraft?.cart.restored)
+      )
+    )
   }
   const proof = candidateProof?.source === 'fixture' ? candidateProof : undefined
   if (manifest.checkout && !isDeepStrictEqual(manifest.checkout, proof?.checkout)) {
@@ -154,11 +178,14 @@ function missingRequiredConnectorRecipeProof(
     return false
   }
   return (
+    (manifest.mode === 'catalogue-read-only' &&
+      (proof?.scope !== manifest.mode || proof.catalogueCoverage !== manifest.catalogueCoverage)) ||
     (manifest.invoiceImport?.mode === 'manual' &&
       !isDeepStrictEqual(manifest.invoiceImport, proof?.invoices)) ||
     (manifest.promotions !== undefined &&
       !isDeepStrictEqual(manifest.promotions, proof?.promotions)) ||
     (manifest.dispatchOffer !== undefined && proof?.dispatchOffer !== 'recipe-verified') ||
+    manifest.orderEntry !== proof?.orderEntry ||
     (manifest.cartVariants !== undefined &&
       (!isDeepStrictEqual(manifest.cartVariants, proof?.cartVariants) ||
         !isDeepStrictEqual(proof?.cart, ['read', 'add', 'set-quantity', 'remove'])))
@@ -174,7 +201,7 @@ export function connectorActivationRejection(
     manifest.version === 4 &&
     (identity.dispatchId !== easyCmdActivationKey(identity.taskId) ||
       identity.commit !== easyCmdActivationVersion(manifest) ||
-      identity.replacesDispatchId)
+      (identity.replacesDispatchId && !manifest.orderDraft))
   ) {
     return 'manifest-invalid'
   }
@@ -239,5 +266,17 @@ export function readConnectorReceipt(row: SqliteRow | undefined): PegolottiConne
       : null
   }
   const reason = rejectionReasons.find((entry) => entry === row.reason)
-  return row.status === 'rejected' && reason ? { status: 'rejected', reason } : null
+  if (row.status !== 'rejected' || !reason) {
+    return null
+  }
+  let diagnostic
+  try {
+    const parsed = pegolottiConnectorRecipeDiagnosticSchema.safeParse(
+      JSON.parse(String(row.diagnostic))
+    )
+    diagnostic = parsed.success ? parsed.data : undefined
+  } catch {
+    /* Older receipts have no native diagnostic. */
+  }
+  return { status: 'rejected', reason, ...(diagnostic && { diagnostic }) }
 }

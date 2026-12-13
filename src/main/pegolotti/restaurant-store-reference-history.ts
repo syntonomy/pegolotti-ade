@@ -9,6 +9,8 @@ import type Database from '../sqlite/sync-database'
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { foldCatalogueText } from './supplier-catalogue'
 import { readCataloguePack } from './supplier-catalogue-identity'
+import { catalogueProductGtins } from './supplier-catalogue-gtins'
+import type { PegolottiStoreOfferLink } from '../../shared/pegolotti-restaurant-store'
 
 export function initializeRestaurantReferenceHistory(db: Database): void {
   db.exec(`
@@ -73,6 +75,40 @@ export function selectSingleDefaultReferences(db: Database, at: string, productI
         WHERE other.productId = link.productId AND other.id <> link.id
           AND other.kind = 'exact' AND other.endedAt IS NULL)
   `).run(at, productId ?? null, productId ?? null)
+}
+
+export function followReplacementDefaultReference(
+  db: Database,
+  productId: string,
+  previous: PegolottiStoreOfferLink,
+  offer: PegolottiCatalogueProduct
+): void {
+  if (
+    previous.offer ||
+    previous.supplierId !== offer.supplierId ||
+    previous.supplierProductId === offer.id
+  ) {
+    return
+  }
+  const reference = referenceKey(previous.offerWhenLinked.reference)
+  const codes = catalogueProductGtins(previous.offerWhenLinked)
+  if (
+    !(reference && reference === referenceKey(offer.reference)) &&
+    !catalogueProductGtins(offer).some((code) => codes.includes(code))
+  ) {
+    return
+  }
+  const replacement = db
+    .prepare(`
+    SELECT link.id FROM restaurantProductDefaultReferences selected
+    JOIN restaurantProductOffers link ON link.productId = selected.productId
+    WHERE selected.productId = ? AND selected.offerLinkId = ? AND selected.endedAt IS NULL
+      AND link.supplierId = ? AND link.supplierProductId = ? AND link.kind = 'exact' AND link.endedAt IS NULL
+  `)
+    .get(productId, previous.id, offer.supplierId, offer.id)
+  if (replacement && typeof replacement.id === 'string') {
+    writeDefaultReference(db, productId, replacement.id, new Date().toISOString())
+  }
 }
 
 export function compareReferencePacks(

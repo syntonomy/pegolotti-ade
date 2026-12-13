@@ -4,8 +4,10 @@ import { foldCatalogueText } from './supplier-catalogue'
 export function packagingEvidence(value: string): string | null {
   const normalized = foldCatalogueText(value)
     .replace(/[×*]/g, 'x')
+    .replace(/_/g, ' ')
     .replace(/(\d),(\d)/g, '$1.$2')
     .replace(/\b(?:pcs?|pieces?|unites?)\b/g, 'pc')
+    .replace(/(\d+(?:\.\d+)?)\s*(kg|mg|g|ml|cl|dl|l|pc)\s*x\s*(\d+)(?![\d.])/gu, '$3x$1$2')
   const signatures = new Set(
     [
       ...normalized.matchAll(
@@ -39,4 +41,29 @@ export function documentUnitPrice(line: PegolottiOrderLine) {
     return null
   }
   return { micros, quantity, totalCents }
+}
+
+/** For portals that only print the line total: the unit price that line total implies. */
+export function unitPriceFromLineTotal(
+  totalCents: number | null,
+  quantity: number | null
+): Pick<PegolottiOrderLine, 'unitPriceCents' | 'unitPriceDecimal'> | null {
+  if (totalCents === null || !Number.isSafeInteger(totalCents) || totalCents < 0 || !quantity) {
+    return null
+  }
+  const micros = Math.round((totalCents * 10_000) / quantity)
+  if (
+    !Number.isSafeInteger(micros) ||
+    micros < 0 ||
+    Math.round((micros * quantity) / 10_000) !== totalCents
+  ) {
+    return null
+  }
+  if (micros % 10_000 === 0) {
+    return { unitPriceCents: micros / 10_000 }
+  }
+  const fraction = String(micros % 1_000_000)
+    .padStart(6, '0')
+    .replace(/0+$/, '')
+  return { unitPriceCents: null, unitPriceDecimal: `${Math.trunc(micros / 1_000_000)}.${fraction}` }
 }

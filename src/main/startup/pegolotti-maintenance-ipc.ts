@@ -17,6 +17,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState as state } from './main-process-state'
 import { refreshPegolottiConnectorActivation } from './pegolotti-connector-activation'
 import { registerPegolottiConnectorRequestIpc } from './pegolotti-connector-request-ipc'
+import { registerPegolottiConnectorRequestsIpc } from './pegolotti-connector-requests-ipc'
 import { publishPegolottiLogs, resumePegolottiIncidentTasks } from './pegolotti-incident-dispatch'
 import { registerPegolottiMaintenanceReleaseIpc } from './pegolotti-maintenance-release-ipc'
 import { registerPegolottiOrchestratedWorkIpc } from './pegolotti-orchestrated-work-ipc'
@@ -148,6 +149,7 @@ export function registerPegolottiMaintenanceIpc(
     return result
   })
   registerPegolottiConnectorRequestIpc(requireMainWindow, requireRuntime, getLogs)
+  registerPegolottiConnectorRequestsIpc(requireMainWindow, getLogs)
   registerPegolottiOrchestratedWorkIpc(requireMainWindow, getLogs)
   ipcMain.handle('pegolotti:maintenanceConversations', async (event) => {
     const { runtime, assertCurrent } = access(event, true)
@@ -225,9 +227,12 @@ export function registerPegolottiMaintenanceIpc(
   ipcMain.handle('pegolotti:openMaintenanceTask', async (event, id: unknown) =>
     openPegolottiMaintenanceTask(await incidentContext(event, id))
   )
-  ipcMain.handle('pegolotti:startMaintenanceWorker', async (event, id: unknown) =>
-    runPegolottiMaintenanceTask(await incidentContext(event, id, true))
-  )
+  ipcMain.handle('pegolotti:startMaintenanceWorker', async (event, id: unknown) => {
+    const context = await incidentContext(event, id)
+    return runPegolottiMaintenanceTask(
+      context.business ? context : await incidentContext(event, id, true)
+    )
+  })
   ipcMain.handle(
     'pegolotti:inspectMaintenanceCandidate',
     async (event, id: unknown): Promise<PegolottiMaintenanceInspection> =>

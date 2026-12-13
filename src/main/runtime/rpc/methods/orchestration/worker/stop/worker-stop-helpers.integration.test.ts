@@ -77,7 +77,6 @@ describe('worker-stop through CLI argv, RPC and SQLite', () => {
     const helper = await start('term_worker', 'term_helper')
     const nested = await start('term_helper', 'term_nested')
     h.db.beginWorkerStop(helper.dispatchId, h.runtime.getRuntimeId())
-    h.db.markWorkerStopUnknown(helper.dispatchId, 'close not proven')
 
     const result = await cli('worker-stop', '--dispatch', worker.dispatchId)
 

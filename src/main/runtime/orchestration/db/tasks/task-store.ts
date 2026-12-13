@@ -159,6 +159,18 @@ export function getTask(
     | undefined
 }
 
+export function updateTaskSpec(
+  this: OrchestrationDb,
+  id: string,
+  spec: string,
+  expected: { runId: string; spec: string }
+): TaskRow | undefined {
+  const result = this.db
+    .prepare('UPDATE tasks SET spec = ? WHERE id = ? AND run_id = ? AND spec = ?')
+    .run(spec, id, expected.runId, expected.spec)
+  return result.changes === 1 ? this.getTask(id) : undefined
+}
+
 export function listTasks(
   this: OrchestrationDb,
   filter?: { status?: TaskStatus; ready?: boolean; runId?: string }
@@ -266,6 +278,7 @@ export function promoteReadyTasks(this: OrchestrationDb, completedTaskId: string
 }
 
 export type TaskStoreMethods = {
+  updateTaskSpec: typeof updateTaskSpec
   createTask: typeof createTask
   getTask: typeof getTask
   listTasks: typeof listTasks
@@ -275,6 +288,7 @@ export type TaskStoreMethods = {
 
 export function attachTaskStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
+    updateTaskSpec,
     createTask,
     getTask,
     listTasks,

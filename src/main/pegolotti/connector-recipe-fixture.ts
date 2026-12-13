@@ -12,8 +12,16 @@ import type { PegolottiConnectorRecipeSamples } from '../../shared/pegolotti-con
 import { connectorRecipeInvoicePdf } from './connector-recipe-pdf'
 import type { DeclarativeSupplierTransport } from './declarative-supplier-adapter'
 import { prestaShopCartRecipe } from './connector-prestashop-cart-recipe'
+import { readPrestaShopDocumentRecipe } from './connector-prestashop-document-recipe'
 import { withPrestaShopCartProductId } from './prestashop-cart'
 import { connectorRecipeRenderedReader } from './connector-recipe-rendered-reader'
+import { readPrestaShopReadOnlyCatalogue } from './prestashop-catalogue-traversal'
+import {
+  serializeConnectorRecipeResponse,
+  readConnectorProgramFixtureResponse,
+  connectorProgramRenderedFixtureReader
+} from './connector-program-recipe-response'
+import { createConnectorRecipeRequestDiagnostics } from './connector-recipe-request-diagnostic'
 
 export function connectorRecipeFixture(
   manifest: Extract<PegolottiConnectorManifest, { version: 1 }>
@@ -26,7 +34,6 @@ export function connectorRecipeFixture(
   const catalogueNext = `${routes.catalogue}?${new URLSearchParams({
     [manifest.queryParameters?.catalogueCursor ?? 'cursor']: nextCursor
   })}`
-  const prestaOrderDetail = '/index.php?controller=order-detail&id_order=71'
   const prestaInvoice = '/index.php?controller=pdf-invoice&id_order=71'
   const invoicePdf =
     manifest.prestashopDocuments && manifest.invoiceImport?.mode === 'portal'
@@ -49,14 +56,16 @@ export function connectorRecipeFixture(
     : []
   const reads = new Set<string | undefined>()
   const readOnly = manifest.mode === 'catalogue-read-only'
+  const partialReadOnly = readOnly && manifest.catalogueCoverage !== 'complete'
   const actions: PegolottiCartChange[] = []
   const promotionSource = manifest.promotions?.mode === 'catalogue' ? manifest.promotions : null
   let promotionCheck: 'partial' | 'settled' | undefined
   let line: PegolottiSupplierCart['lines'][number] | undefined
   let forbidden = false
+  const diagnostics = createConnectorRecipeRequestDiagnostics(manifest.origin)
   const refuse = (): never => {
     forbidden = true
-    throw new Error('Appel inattendu pendant la recette isolée.')
+    throw diagnostics.missing()
   }
   const prestaCart = manifest.prestashopCart ? prestaShopCartRecipe(manifest, refuse) : undefined
   const expectedChanges =
@@ -71,12 +80,18 @@ export function connectorRecipeFixture(
   }
   type Sample = Exclude<
     keyof PegolottiConnectorRecipeSamples,
-    'writes' | 'promotionChecks' | 'dispatchOffers'
+    'writes' | 'promotionChecks' | 'dispatchOffers' | 'programReads'
   >
   type Endpoint = Exclude<Sample, 'catalogueFirst' | 'catalogueNext'> | 'catalogue'
 
   function serve(path: string, acceptsJson: boolean): Response {
+    diagnostics.request(path)
     reads.add(path)
+    const explicit = readConnectorProgramFixtureResponse(manifest, path, parsePath)
+    if (explicit) {
+      prestaCart?.observeRead(path)
+      return explicit
+    }
     const cartResponse = prestaCart?.read(path, acceptsJson)
     if (cartResponse) {
       return cartResponse
@@ -86,7 +101,7 @@ export function connectorRecipeFixture(
         (category, index) => `<a href="${category}">Catégorie ${index + 1}</a>`
       )
       const response = new Response(
-        `<body id="index"><nav id="top-menu">${links.join('')}</nav><script>var prestashop = {};</script></body>`,
+        `<body id="index"><nav id="top-menu">${links.join('')}</nav><script>var prestashop = ${manifest.prestashopAccount ? '{"customer":{"is_logged":true,"email":"recipe@merchant.invalid"}}' : '{}'};</script></body>`,
         { headers: { 'content-type': 'text/html' } }
       )
       Object.defineProperty(response, 'url', { value: new URL(path, manifest.origin).href })
@@ -99,51 +114,12 @@ export function connectorRecipeFixture(
       Object.defineProperty(response, 'url', { value: new URL(path, manifest.origin).href })
       return response
     }
-    if (manifest.prestashopDocuments) {
-      const document =
-        path === routes.account
-          ? '<body id="my-account"><main id="content"></main></body>'
-          : path === routes.orders
-            ? `<body id="history"><main id="content"><table>
-              <thead><tr><th>Référence de commande</th><th>Date</th><th>Prix total</th><th>État</th></tr></thead>
-              <tbody><tr><td>BC-71</td><td>19/10/2026</td><td>82,30 €</td><td>Livrée</td><td>
-              <a href="${prestaOrderDetail}">Détails</a>${invoicePdf === prestaInvoice ? `<a href="${prestaInvoice}">Facture</a>` : ''}
-              </td></tr></tbody></table></main></body>`
-            : path === prestaOrderDetail
-              ? `<body id="order-detail"><main id="content"><table id="order-products">
-                <thead><tr><th>Produit</th><th>Quantité</th><th>Prix unitaire HT</th><th>Prix total HT</th></tr></thead>
-                <tbody><tr><td><strong>Riz basmati 10 kg</strong> Référence : RIZ-10</td><td>2</td><td>39,00 €</td><td>78,00 €</td></tr></tbody>
-                </table></main></body>`
-              : undefined
-      if (document) {
-        if (acceptsJson) {
-          return refuse()
-        }
-        const response = new Response(
-          document.replace(
-            '</body>',
-            '<script>var prestashop = {"customer":{"is_logged":true,"email":"recipe@merchant.invalid"}};</script></body>'
-          ),
-          { headers: { 'content-type': 'text/html' } }
-        )
-        Object.defineProperty(response, 'url', { value: new URL(path, manifest.origin).href })
-        return response
-      }
+    const document = readPrestaShopDocumentRecipe(manifest, path, invoicePdf)
+    if (document) {
+      return acceptsJson ? refuse() : document
     }
-    const serialize = (endpoint: Endpoint | 'offer', payload: unknown) => {
-      const html = manifest.htmlJson?.[endpoint] || manifest.htmlDom?.[endpoint]
-      if (html) {
-        if (acceptsJson || typeof payload !== 'string') {
-          return refuse()
-        }
-        const result = new Response(payload, { headers: { 'content-type': 'text/html' } })
-        if (prestashopCatalogue && endpoint === 'catalogue') {
-          Object.defineProperty(result, 'url', { value: new URL(path, manifest.origin).href })
-        }
-        return result
-      }
-      return acceptsJson && payload !== undefined ? Response.json(payload) : refuse()
-    }
+    const serialize = (endpoint: Endpoint | 'offer', payload: unknown) =>
+      serializeConnectorRecipeResponse(manifest, endpoint, path, payload, acceptsJson, refuse)
     const quoteIndex = quotePaths.indexOf(path)
     if (quoteIndex !== -1) {
       return serialize(
@@ -186,17 +162,19 @@ export function connectorRecipeFixture(
         })
       case routes.cart:
         return response('cart', 'cart', { lines: line ? [existingLine, line] : [existingLine] })
-      default:
+      default: {
         return prestashopCatalogue?.categoryPaths.includes(path)
           ? response('catalogueNext', 'catalogue', {
               products: nextCatalogueProducts(promotionCheck),
               nextCursor: null
             })
           : refuse()
+      }
     }
   }
 
   function write(raw: string, encoding: 'json' | 'form', body: unknown) {
+    diagnostics.request(raw)
     const action = expectedChanges[actions.length]
     if (prestaCart && action) {
       const response = prestaCart.write(parsePath(raw), encoding, body)
@@ -248,19 +226,29 @@ export function connectorRecipeFixture(
     return Response.json({})
   }
 
+  const read = async (raw: string, json: boolean) =>
+    diagnostics.response(serve(parsePath(raw), json))
   const transport: DeclarativeSupplierTransport = {
+    onProgramFailure: diagnostics.programFailure,
+    readPrestaShopCatalogue: (accountKey, cursor = null) =>
+      readPrestaShopReadOnlyCatalogue(transport, manifest, accountKey, () => {}, cursor),
     readRenderedNetwork: connectorRecipeRenderedReader(manifest, (path) =>
       serve(parsePath(path), true)
     ),
     async openLogin() {
       refuse()
     },
-    async readJson(raw) {
-      return serve(parsePath(raw), true)
-    },
-    async read(raw) {
-      return serve(parsePath(raw), false)
-    },
+    readJson: (raw) => read(raw, true),
+    read: (raw) => read(raw, false),
+    readRenderedDocument: connectorProgramRenderedFixtureReader(
+      manifest,
+      parsePath,
+      (path) => {
+        diagnostics.request(path)
+        reads.add(path)
+      },
+      refuse
+    ),
     async postJson(raw, body) {
       return write(raw, 'json', body)
     },
@@ -272,25 +260,39 @@ export function connectorRecipeFixture(
     transport,
     pdf,
     prestaCart,
+    incompleteCatalogue: diagnostics.incomplete,
     setPromotionCheck(check: 'partial' | 'settled'): void {
       promotionCheck = check
     },
-    receivedAll(expectedActions: PegolottiCartChange['kind'][]): boolean {
-      return (
-        !forbidden &&
-        reads.has(routes.account) &&
-        reads.has(routes.catalogue) &&
-        (readOnly || reads.has(catalogueNext)) &&
-        (!prestashopCatalogue ||
-          (reads.has(prestashopCatalogue.indexPath) &&
-            prestashopCatalogue.categoryPaths.every((path) => reads.has(path)))) &&
-        (!routes.invoices || reads.has(routes.invoices)) &&
-        (!invoicePdf || reads.has(invoicePdf)) &&
-        quotePaths.every((path) => reads.has(path)) &&
-        reads.has(routes.orders) === (manifest.orderSource === 'portal') &&
-        (readOnly || reads.has(routes.cart)) &&
-        actions.map(({ kind }) => kind).join(',') === expectedActions.join(',')
-      )
+    verifyRequests(expectedActions: PegolottiCartChange['kind'][]): void {
+      diagnostics.verify({
+        reads,
+        refused: forbidden,
+        required: [
+          routes.account,
+          routes.catalogue,
+          ...(!partialReadOnly ? [catalogueNext] : []),
+          ...(prestashopCatalogue
+            ? [
+                prestashopCatalogue.indexPath,
+                ...(!partialReadOnly ? prestashopCatalogue.categoryPaths : [])
+              ]
+            : []),
+          routes.invoices,
+          invoicePdf,
+          ...quotePaths,
+          ...(recipe?.programReads ?? [])
+            .filter((sample) => sample.transport !== 'rendered')
+            .map((sample) => parsePath(sample.path)),
+          ...(manifest.orderSource === 'portal' ? [routes.orders] : []),
+          ...(!readOnly
+            ? [manifest.prestashopCart ? `${routes.cart}?action=show` : routes.cart]
+            : [])
+        ],
+        forbidden: manifest.orderSource === 'portal' ? [] : [routes.orders],
+        expectedActions,
+        actions: actions.map(({ kind }) => kind)
+      })
     }
   }
 }

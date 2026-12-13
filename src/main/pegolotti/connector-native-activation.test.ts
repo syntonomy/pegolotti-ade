@@ -18,6 +18,13 @@ import {
   disposePegolottiConnectorStorage
 } from './database-worker/connector-storage-client'
 import { runtimeStub } from '../runtime/rpc/methods/agent-launch/agent-launch.test-fixture'
+import type { ConnectorLiveReadVerification } from './connector-candidate-recipe'
+import { createConnectorLiveReadProgress } from './connector-recipe-diagnostic'
+import { ConnectorLiveReadBudgetExceeded } from './connector-live-read-budget'
+import {
+  ConnectorObservedManifestOmissions,
+  connectorObservedCapabilityIssues
+} from './connector-observed-capabilities'
 
 vi.mock('../worker-thread-child-process/worker-thread-child-process', async (original) => ({
   ...(await original<typeof workerThreadChildProcess>()),
@@ -28,7 +35,16 @@ vi.mock('../google/google-pdf-text-client', async (original) => ({
   pdfTextViaWorker: (await import('../google/google-pdf-text')).pdfText
 }))
 
-it('activates a native JSON delivery after its own successful worker report without a Git checkout', async () => {
+async function nativeDelivery(
+  verifyLiveRead: ConnectorLiveReadVerification,
+  check: (scenario: {
+    receipt: PegolottiConnectorReceipt
+    store: PegolottiConnectorActivationStore
+    taskId: string
+    dispatchId: string
+    root: string
+  }) => Promise<void>
+) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'pegolotti-native-delivery-'))
   const db = new OrchestrationDb(':memory:')
   const store = new PegolottiConnectorActivationStore(root)
@@ -58,7 +74,7 @@ it('activates a native JSON delivery after its own successful worker report with
     runtime,
     store,
     coordinator: () => coordinator,
-    verifyLiveRead: async () => true,
+    verifyLiveRead,
     onReceipt: (receipt) => events.emit('receipt', receipt)
   })
   try {
@@ -109,7 +125,9 @@ it('activates a native JSON delivery after its own successful worker report with
     const identity = { taskId: task.id, dispatchId: dispatch.id, sessionId: workerId, blob }
     await store.stageNativeCandidate(identity)
     expect(await store.activeDelivery('connector-97850c1158aeaedb')).toBeNull()
-    await expect(store.stageNativeCandidate({ ...identity, blob: '{}' })).rejects.toThrow()
+    await expect(store.stageNativeCandidate({ ...identity, blob: '{}' })).rejects.toThrow(
+      'Une autre livraison existe pour cette tentative de connecteur.'
+    )
     const accepted = once(events, 'receipt', { signal: AbortSignal.timeout(45_000) })
     db.settleWorkerReport({
       taskId: task.id,
@@ -118,20 +136,84 @@ it('activates a native JSON delivery after its own successful worker report with
       result: 'Manifeste livré.'
     })
     const receipt: PegolottiConnectorReceipt = (await accepted)[0]
-    expect(receipt).toMatchObject({
-      status: 'activated',
-      supplierId: 'connector-97850c1158aeaedb',
-      recipeProof: { source: 'fixture', orders: 'portal' }
-    })
-    expect(await store.activeDelivery('connector-97850c1158aeaedb')).toMatchObject({
-      dispatchId: dispatch.id,
-      manifest: { name: 'Grossiste de recette', origin: 'https://grossiste.example.com' },
-      commit: expect.stringMatching(/^sha256:[a-f0-9]{64}$/)
-    })
+    await check({ receipt, store, taskId, dispatchId: dispatch.id, root })
   } finally {
     activation.stop()
     disposePegolottiConnectorStorage(root)
     db.close()
     await rm(root, { recursive: true, force: true })
   }
+}
+
+it('activates a native JSON delivery after its own successful worker report without a Git checkout', async () => {
+  await nativeDelivery(
+    async () => true,
+    async ({ receipt, store, dispatchId }) => {
+      expect(receipt).toMatchObject({
+        status: 'activated',
+        supplierId: 'connector-97850c1158aeaedb',
+        recipeProof: { source: 'fixture', orders: 'portal' }
+      })
+      expect(await store.activeDelivery('connector-97850c1158aeaedb')).toMatchObject({
+        dispatchId,
+        manifest: { name: 'Grossiste de recette', origin: 'https://grossiste.example.com' },
+        commit: expect.stringMatching(/^sha256:[a-f0-9]{64}$/)
+      })
+    }
+  )
+})
+
+it('retains the native activation failure and safe last request across a registry reload', async () => {
+  await nativeDelivery(
+    async () => {
+      const progress = createConnectorLiveReadProgress('https://grossiste.example.com')
+      return progress.read('catalogue', async () => {
+        progress.request('/api/catalogue?page=private-value', 'http')
+        throw new ConnectorLiveReadBudgetExceeded()
+      })
+    },
+    async ({ receipt, store, dispatchId, root }) => {
+      expect(receipt).toMatchObject({
+        status: 'rejected',
+        reason: 'recipe-failed',
+        diagnostic: {
+          stage: 'catalogue',
+          code: 'live-read-budget-exceeded',
+          lastRequest: { route: '/api/catalogue', queryKeys: ['page'] },
+          substep: 'http-read'
+        }
+      })
+      const reread = await new PegolottiConnectorActivationStore(root).read(dispatchId)
+      expect(reread).toMatchObject({
+        status: 'rejected',
+        reason: 'recipe-failed',
+        diagnostic: { stage: 'catalogue', code: 'live-read-budget-exceeded' }
+      })
+      expect(JSON.stringify(reread)).not.toContain('private-value')
+      expect(await store.activeDelivery('connector-97850c1158aeaedb')).toBeNull()
+    }
+  )
+})
+
+it('retains which observed capability the activated candidate failed to cover', async () => {
+  await nativeDelivery(
+    async (_task, candidate) => {
+      throw new ConnectorObservedManifestOmissions(
+        connectorObservedCapabilityIssues(candidate, [
+          { capability: 'quantityStep', state: 'verified', source: '/catalogue' }
+        ])
+      )
+    },
+    async ({ receipt }) => {
+      expect(receipt).toMatchObject({
+        status: 'rejected',
+        reason: 'recipe-failed',
+        diagnostic: {
+          code: 'observed-capability-omitted',
+          stage: 'portal',
+          issues: [{ code: 'observed-capability-omitted', path: ['quantityStep'] }]
+        }
+      })
+    }
+  )
 })

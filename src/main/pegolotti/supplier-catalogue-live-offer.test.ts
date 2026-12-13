@@ -36,7 +36,8 @@ it('quotes the exact attached reference without persisting it and rejects a chan
         ...saved,
         availability: 'available',
         observedAt: '2020-10-03T10:00:00Z',
-        amountCents: 2100
+        amountCents: 2100,
+        attributes: [{ name: 'Poids publié', value: '130g' }]
       },
       stockPacks: 3,
       vatRate: null,
@@ -81,6 +82,7 @@ it('quotes the exact attached reference without persisting it and rejects a chan
       taxBasis: 'HT',
       observedAt: '2020-10-03T10:00:00Z',
       stockPacks: 3,
+      measurements: [{ key: 'publishedWeight', unit: 'g', value: 130, status: 'observed' }],
       fulfillment: 'pickup',
       deliveryOn: '2020-10-03'
     })

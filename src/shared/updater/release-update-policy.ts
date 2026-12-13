@@ -1,4 +1,4 @@
-import desktopProduct from '../../../resources/pegolotti/product.json'
+import desktopProduct from '../distribution/desktop-product'
 import { distributionCapabilities } from '../distribution/distribution-policy'
 
 export const releaseUpdatesEnabled =

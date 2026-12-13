@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
   isPegolottiCatalogueQuantityValid,
+  isPegolottiCartQuantityValid,
   PEGOLOTTI_CART_MAX_QUANTITY
 } from '../../../../shared/pegolotti-cart-schema'
 import { useTranslate } from '@/i18n/use-translate'
@@ -67,14 +68,7 @@ export function PegolottiCartQuantityControl({
     if (wholeUnits) {
       return isPegolottiCatalogueQuantityValid(next, { minQuantity, quantityStep })
     }
-    if (!Number.isFinite(next) || next <= 0 || next > PEGOLOTTI_CART_MAX_QUANTITY) {
-      return false
-    }
-    if (minQuantity != null && next < minQuantity) {
-      return false
-    }
-    const steps = (next - (minQuantity ?? 0)) / step
-    return !quantityStep || Math.abs(steps - Math.round(steps)) < 1e-9
+    return isPegolottiCartQuantityValid(next, { minQuantity, quantityStep })
   }
 
   function changeQuantity(next: number): void {

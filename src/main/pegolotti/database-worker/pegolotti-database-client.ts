@@ -5,6 +5,12 @@ import {
 import { SupplierLoginRequired } from '../supplier-adapter'
 import { OrderCatalogueProposalRefused } from '../order-catalogue-publication-refusal'
 import { isPegolottiDatabaseRead } from './pegolotti-database-read-operations'
+import {
+  PEGOLOTTI_STORAGE_CRASH_LOOP,
+  PEGOLOTTI_STORAGE_STOPPED,
+  PEGOLOTTI_STORAGE_TIMEOUT,
+  PegolottiStorageUnavailable
+} from './pegolotti-storage-unavailable'
 import { spawnPegolottiDatabaseWorker } from './pegolotti-database-worker-host'
 import { WorkerThreadRequestQueue } from '../../worker-threads/worker-thread-request-queue'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
@@ -38,7 +44,11 @@ export class PegolottiDatabaseClient {
     private readonly onEvent: (event: PegolottiDatabaseEvent) => void = () => {},
     factory: WorkerThreadFactory = spawnPegolottiDatabaseWorker,
     idleTeardownMs: number | null = null,
-    private readonly onMutation?: () => void,
+    private readonly onMutation?: (
+      target?: PegolottiDatabaseTarget,
+      operation?: string,
+      args?: unknown[]
+    ) => void,
     private readonly assertAccess?: () => void
   ) {
     Atomics.store(new Int32Array(this.authority), 0, 1)
@@ -53,11 +63,13 @@ export class PegolottiDatabaseClient {
       awaitRetirement: true,
       isProgress: (message) => this.checkHostAuthority(message),
       createUnavailableError: (message) => new Error(message),
-      describeTimeout: () =>
-        'Le stockage Pegolotti n’a pas répondu. Une écriture peut avoir été enregistrée ; relis les données avant de recommencer.',
-      describeExit: (code) => `Le stockage Pegolotti s’est arrêté (${code}).`,
-      describeCrashLoop: () => 'Le stockage Pegolotti ne peut pas redémarrer.',
-      onUnavailable: (error) => console.warn('[pegolotti] Stockage indisponible', error)
+      describeTimeout: () => PEGOLOTTI_STORAGE_TIMEOUT,
+      describeExit: (code) => `${PEGOLOTTI_STORAGE_STOPPED} (${code}).`,
+      describeCrashLoop: () => PEGOLOTTI_STORAGE_CRASH_LOOP,
+      onUnavailable: (error) => {
+        this.invalidate()
+        console.warn('[pegolotti] Stockage indisponible', error)
+      }
     })
   }
 
@@ -79,23 +91,27 @@ export class PegolottiDatabaseClient {
     let requestId: number | undefined
     const mutates = !isPegolottiDatabaseRead(target, operation)
     if (mutates) {
-      this.invalidate()
+      this.invalidate(target, operation, args)
     }
     let settled = false
     try {
-      const response = await this.queue.dispatch((id) => {
-        requestId = id
-        this.hostAuthorities.set(id, { guards })
-        return {
-          id,
-          scope: this.scope,
-          target,
-          operation,
-          args,
-          authority: this.authority,
-          hasHostAuthority: guards.length > 0
-        }
-      }, 60_000)
+      const response = await this.queue
+        .dispatch((id) => {
+          requestId = id
+          this.hostAuthorities.set(id, { guards })
+          return {
+            id,
+            scope: this.scope,
+            target,
+            operation,
+            args,
+            authority: this.authority,
+            hasHostAuthority: guards.length > 0
+          }
+        }, 60_000)
+        .catch((error: unknown) => {
+          throw new PegolottiStorageUnavailable(error, mutates)
+        })
       if (!('ok' in response)) {
         throw new Error('Le stockage Pegolotti a renvoyé un message incomplet.')
       }
@@ -103,7 +119,7 @@ export class PegolottiDatabaseClient {
         requireSynchronousAuthority(guard)
       }
       if (mutates) {
-        this.invalidate()
+        this.invalidate(target, operation, args)
       }
       settled = true
       for (const event of response.events) {
@@ -117,7 +133,7 @@ export class PegolottiDatabaseClient {
       return response.value
     } finally {
       if (mutates && !settled) {
-        this.invalidate()
+        this.invalidate(target, operation, args)
       }
       if (requestId !== undefined) {
         this.hostAuthorities.delete(requestId)
@@ -161,9 +177,9 @@ export class PegolottiDatabaseClient {
     return this.currentRevision
   }
 
-  private invalidate(): void {
+  private invalidate(target?: PegolottiDatabaseTarget, operation?: string, args?: unknown[]): void {
     this.currentRevision++
-    this.onMutation?.()
+    this.onMutation?.(target, operation, args)
   }
 
   methods<T, K extends keyof T>(

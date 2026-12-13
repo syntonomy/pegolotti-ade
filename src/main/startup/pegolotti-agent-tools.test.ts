@@ -78,7 +78,11 @@ vi.mock('../bots/bot-tools-revision', () => ({ advanceBotToolsEpoch: vi.fn() }))
 vi.mock('../runtime/rpc/methods/bots-share-create-deps', () => ({
   botShareCreateDeps: () => ({
     bots: { delete: async () => {} },
-    filesystem: { makeDirectory: async () => {}, writeText: async () => {} },
+    filesystem: {
+      makeDirectory: async () => {},
+      writeText: async () => {},
+      readText: async () => null
+    },
     botsRoot: () => folder,
     createPausedSchedule: async () => {}
   })

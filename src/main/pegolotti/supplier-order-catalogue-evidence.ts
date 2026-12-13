@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
 import { purchaseProductKey } from './restaurant-purchase-identity'
+import { readRestaurantPurchaseProductSelection } from './restaurant-purchase-product-resolution'
 import { readOrderCatalogueMatchEvidence } from './supplier-order-catalogue'
 import type { SupplierOrderCatalogueCaseRef } from './supplier-order-catalogue-cases'
 import { readSupplierOrder, supplierOrderLineSchema } from './supplier-orders'
@@ -13,14 +14,16 @@ import {
 } from './supplier-order-catalogue-proposal-evidence'
 import {
   archiveSupplierOrderCatalogueCaseProof,
+  hasEarlierProductCase,
   readSupplierOrderCatalogueCaseProof
 } from './supplier-order-catalogue-case-proofs'
+import { keepFirstOrderProductCases } from './supplier-order-catalogue-product-waits'
 import {
   orderCataloguePurchaseLineMaterial,
   orderCatalogueReferenceMaterial
 } from './supplier-order-catalogue-material-evidence'
 
-type CaseEvidence = NonNullable<ReturnType<typeof readCaseEvidence>>[number]
+type CaseEvidence = NonNullable<ReturnType<typeof readOrderCaseEvidenceCandidates>>[number]
 
 export type SupplierOrderCatalogueCase = Omit<CaseEvidence, 'candidates'> & {
   articleId: string | null
@@ -34,10 +37,18 @@ function fingerprint(value: unknown): string {
 }
 
 function sameMatchingEvidence(previous: CaseEvidence, current: CaseEvidence): boolean {
-  const material = ({ line, candidates, reason }: CaseEvidence) => [
+  const material = ({
+    line,
+    candidates,
+    reason,
+    storeCandidates,
+    catalogueStatus
+  }: CaseEvidence) => [
     orderCataloguePurchaseLineMaterial(line),
     reason,
-    candidates.map(orderCatalogueReferenceMaterial)
+    candidates.map(orderCatalogueReferenceMaterial),
+    storeCandidates ?? [],
+    catalogueStatus ?? null
   ]
   return JSON.stringify(material(previous)) === JSON.stringify(material(current))
 }
@@ -67,13 +78,15 @@ export function readOrderCaseEvidence(
   return json === null ? null : decodeOrderCaseEvidence(json, ref)
 }
 
-function readCaseEvidence(db: Database, supplierId: PegolottiLiveSupplierId, orderId: string) {
+export function readOrderCaseEvidenceCandidates(
+  db: Database,
+  supplierId: PegolottiLiveSupplierId,
+  orderId: string
+) {
   const catalogue = db
     .prepare('SELECT status FROM supplierCatalogueImports WHERE supplierId = ?')
     .get(supplierId)
-  if (catalogue?.status !== 'complete' && catalogue?.status !== 'partial') {
-    return null
-  }
+  const catalogueReady = catalogue?.status === 'complete' || catalogue?.status === 'partial'
   const order = readSupplierOrder(db, supplierId, orderId)
   if (
     order?.supplierId !== supplierId ||
@@ -84,19 +97,15 @@ function readCaseEvidence(db: Database, supplierId: PegolottiLiveSupplierId, ord
   }
   const matcher = readOrderCatalogueMatchEvidence(db, true)
   const occurrences = new Map<string, number>()
-  return order.lines.flatMap((raw, index) => {
+  const cases = order.lines.flatMap((raw, index) => {
     const { sourceInvoiceId, sourceInvoiceIssuedOn } = order
     const page = raw.sourceInvoicePage
     const source =
-      order.source === 'invoice' &&
-      sourceInvoiceId &&
-      typeof page === 'number' &&
-      Number.isSafeInteger(page) &&
-      page > 0
+      order.source === 'invoice' && sourceInvoiceId
         ? {
             kind: 'invoice' as const,
             invoiceId: sourceInvoiceId,
-            page,
+            page: typeof page === 'number' && Number.isSafeInteger(page) && page > 0 ? page : null,
             date: sourceInvoiceIssuedOn ?? null
           }
         : order.source === 'portal'
@@ -119,11 +128,17 @@ function readCaseEvidence(db: Database, supplierId: PegolottiLiveSupplierId, ord
     ])
     const occurrence = (occurrences.get(identity) ?? 0) + 1
     occurrences.set(identity, occurrence)
-    if (raw.catalogueMatch?.status === 'matched') {
-      return []
-    }
     const result = matcher(supplierId, line)
-    if (result.status !== 'ambiguous') {
+    const binding = db
+      .prepare('SELECT 1 FROM restaurantPurchaseProductKeys WHERE identity = ?')
+      .get(purchaseIdentity)
+    const storeCandidates = binding
+      ? []
+      : readRestaurantPurchaseProductSelection(db, supplierId, line).candidates
+    if (
+      !storeCandidates.length &&
+      (!catalogueReady || raw.catalogueMatch?.status === 'matched' || result.status !== 'ambiguous')
+    ) {
       return []
     }
     const caseId = fingerprint([
@@ -142,11 +157,19 @@ function readCaseEvidence(db: Database, supplierId: PegolottiLiveSupplierId, ord
       lineNumber: index + 1,
       line,
       purchaseIdentity,
-      reason: result.reason,
-      candidates: result.candidates
+      reason: storeCandidates.length
+        ? ('store-product-to-review' as const)
+        : result.status === 'ambiguous'
+          ? result.reason
+          : ('label-candidates-to-review' as const),
+      candidates: catalogueReady && result.status === 'ambiguous' ? result.candidates : [],
+      ...(storeCandidates.length
+        ? { storeCandidates, catalogueStatus: String(catalogue?.status ?? 'not-started') }
+        : {})
     }
     return [{ caseId, evidenceRevision: fingerprint(evidence), ...evidence }]
   })
+  return catalogueReady || cases.length ? cases : null
 }
 
 export function persistOrderCases(
@@ -154,10 +177,11 @@ export function persistOrderCases(
   supplierId: PegolottiLiveSupplierId,
   orderId: string
 ): SupplierOrderCatalogueCaseRef[] | null {
-  const cases = readCaseEvidence(db, supplierId, orderId)
-  if (!cases) {
+  const candidates = readOrderCaseEvidenceCandidates(db, supplierId, orderId)
+  if (!candidates) {
     return null
   }
+  const cases = keepFirstOrderProductCases(db, supplierId, orderId, candidates)
   const active = new Set(cases.map(({ caseId }) => caseId))
   const previousRows = db
     .prepare(`SELECT caseId, evidenceRevision, evidenceJson FROM supplierOrderCatalogueCases
@@ -220,10 +244,15 @@ export function readCurrentCase(
     return null
   }
   const pinned = decodeOrderCaseEvidence(saved.evidenceJson, ref)
-  const current = readCaseEvidence(db, supplierId, saved.orderId)?.find(
+  const current = readOrderCaseEvidenceCandidates(db, supplierId, saved.orderId)?.find(
     (candidate) => candidate.caseId === caseId
   )
-  if (!pinned || !current || !sameMatchingEvidence(pinned, current)) {
+  if (
+    !pinned ||
+    !current ||
+    !sameMatchingEvidence(pinned, current) ||
+    hasEarlierProductCase(db, supplierId, caseId, current.purchaseIdentity)
+  ) {
     return null
   }
   const product = db

@@ -1,5 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import product from '../../../resources/pegolotti/product.json'
+import product from '../../shared/distribution/desktop-product'
 
 export const LEGACY_ARTIFACTS_API_URL = 'https://share.onorca.dev'
 

@@ -17,8 +17,7 @@ import { resolvePinnedFederatedServer } from '../../../../orchestration/legacy-r
 import { readArchivedWorkerOutput } from './output/worker-archive-read'
 import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { readStructuredWorkerOutput } from '../structured-workers/orchestration-structured-worker-lifecycle'
-import { releaseStructuredWorkerSession } from '../structured-workers/orchestration-structured-worker-session'
-import { sessionIdFromStructuredWorkerIncarnation } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { abandonWorkerDispatchWithEffects } from './worker-dispatch-abandonment'
 import { readExactWorkerOutput } from './output/worker-output'
 import { exposeWorkerTerminalResource } from './release/worker-terminal-resource-presentation'
 import { liveWorkerTerminalAutoReleaseAt } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
@@ -161,18 +160,13 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           { effectsApplied: false, dispatchId: params.dispatch }
         )
       }
-      const abandoned = db.abandonWorkerDispatch(
+      const abandoned = abandonWorkerDispatchWithEffects(
+        runtime,
         params.dispatch,
-        runtime.getRuntimeId(),
         // Why: only a session caller is verified; terminal env could name anyone.
         orchestrationCaller?.address
       )
-      // Mail still queued as cards for the abandoned Dispatch must not run.
-      runtime.withdrawStaleChatMail([`dispatch:${params.dispatch}`])
       if (abandoned.disposition === 'context_only') {
-        if (!abandoned.alreadySettled) {
-          runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
-        }
         return {
           dispatchId: params.dispatch,
           state: abandoned.state,
@@ -184,16 +178,6 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         }
       }
       const worker = abandoned.worker
-      if (abandoned.disposition === 'abandoned') {
-        // Only the worker's own Dispatch settles the worker; a side task's parked mail stays.
-        releaseStructuredWorkerSession(
-          sessionIdFromStructuredWorkerIncarnation(
-            db.getDispatchContextById(params.dispatch)?.process_incarnation
-          ),
-          runtime
-        )
-        runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
-      }
       return {
         dispatchId: params.dispatch,
         state: worker.state,

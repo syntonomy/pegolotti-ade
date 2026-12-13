@@ -1,5 +1,8 @@
 import type Database from '../sqlite/sync-database'
 import { initializeRestaurantOrderLineLinks } from './restaurant-order-line-links'
+import { initializeRestaurantProductMerges } from './restaurant-product-merges'
+import { initializeRestaurantReplacementRules } from './restaurant-replacement-rules'
+import { initializeRestaurantStoreSearchSettings } from './restaurant-store-search-settings'
 import { initializeRestaurantProductProposals } from './restaurant-product-proposals'
 import { initializeRestaurantProductReview } from './restaurant-product-review'
 import { initializeRestaurantRecipeNeedBindings } from './restaurant-recipe-need-bindings'
@@ -42,6 +45,9 @@ export function initializeRestaurantStoreSchema(db: Database): void {
   initializeRestaurantInventory(db)
   initializeRestaurantProductReview(db)
   initializeRestaurantProductProposals(db)
+  initializeRestaurantProductMerges(db)
+  initializeRestaurantReplacementRules(db)
+  initializeRestaurantStoreSearchSettings(db)
   const offerColumns = db.prepare('PRAGMA table_info(restaurantProductOffers)').all()
   if (!offerColumns.some(({ name }) => name === 'relationship')) {
     db.exec(`

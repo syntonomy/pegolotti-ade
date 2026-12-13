@@ -5,22 +5,29 @@ import { join } from 'node:path'
 import {
   PEGOLOTTI_LOG_CATEGORIES,
   PEGOLOTTI_LOG_PAGE_SIZE,
+  isPegolottiLogSuccess,
+  type PegolottiLogSuccess,
   type PegolottiLog,
   type PegolottiLogFilters,
   type PegolottiLogPage,
   type PegolottiMaintenanceCoordinator,
   type PegolottiMaintenanceSettings
 } from '../../shared/pegolotti-logs'
-import type { PegolottiSupplierId } from '../../shared/pegolotti'
+import type { PegolottiConnectorId, PegolottiSupplierId } from '../../shared/pegolotti'
+import { pegolottiConnectorIdSchema } from '../../shared/pegolotti-supplier-id-schema'
+import {
+  pegolottiConnectorReviewProvenanceSchema,
+  type PegolottiConnectorReviewNativeOrigin
+} from '../../shared/pegolotti-connector-review'
 import { pegolottiInvoiceReviewTargetSchema } from '../../shared/pegolotti-invoice-review'
 import type Database from '../sqlite/sync-database'
-import type { SqliteRow } from '../sqlite/sqlite-statement'
-import {
-  initializeMaintenanceDeliveryJournal,
-  MaintenanceDeliveryJournal
-} from './maintenance-delivery-journal'
+import { MaintenanceDeliveryJournal } from './maintenance-delivery-journal'
 import { readMaintenanceMetrics, type FinishedMaintenanceAttempt } from './maintenance-metrics'
 import { validateMetroInvoiceShape } from './metro-invoice-shape'
+import { readPegolottiLog as readLog } from './pegolotti-log-row'
+import { initializePegolottiLogSchema, OPEN_PEGOLOTTI_LOG_EPISODES } from './pegolotti-log-schema'
+import { resolvePegolottiLogEpisodes } from './pegolotti-log-resolution'
+import { connectorCatalogueImportDelivery } from './connector-catalogue-import-delivery'
 
 export type PegolottiLogEvent = Pick<PegolottiLog, 'code' | 'operation'> & {
   supplierId?: PegolottiSupplierId
@@ -30,47 +37,10 @@ export type PegolottiLogEvent = Pick<PegolottiLog, 'code' | 'operation'> & {
   occurrences?: number
   invoiceId?: string
   metroInvoiceShape?: PegolottiLog['metroInvoiceShape']
+  connectorReview?: PegolottiLog['connectorReview']
 }
 
-export type PegolottiLogReporter = (event: PegolottiLogEvent) => void
-
-function readLog(row: SqliteRow): PegolottiLog {
-  const code = row.code as PegolottiLog['code']
-  const lastInvoiceId =
-    typeof row.lastInvoiceId === 'string' && row.lastInvoiceId.length > 0
-      ? row.lastInvoiceId
-      : undefined
-  let metroInvoiceShape: PegolottiLog['metroInvoiceShape']
-  if (
-    row.supplierId === 'metro' &&
-    row.operation === 'invoice-list' &&
-    code === 'incompatible-response' &&
-    typeof row.metroInvoiceShape === 'string' &&
-    row.metroInvoiceShape.length <= 8192
-  ) {
-    try {
-      metroInvoiceShape = validateMetroInvoiceShape(JSON.parse(row.metroInvoiceShape))
-    } catch {
-      // A damaged diagnostic must not make the incident unreadable.
-    }
-  }
-  return {
-    id: String(row.id),
-    code,
-    operation: row.operation as PegolottiLog['operation'],
-    supplierId: (row.supplierId || null) as PegolottiLog['supplierId'],
-    category: PEGOLOTTI_LOG_CATEGORIES[code],
-    build: String(row.build),
-    firstAt: String(row.firstAt),
-    lastAt: String(row.lastAt),
-    occurrences: Number(row.occurrences),
-    runId: typeof row.runId === 'string' ? row.runId : null,
-    httpStatus: typeof row.httpStatus === 'number' && row.httpStatus > 0 ? row.httpStatus : null,
-    retryAt: typeof row.retryAt === 'string' ? row.retryAt : null,
-    ...(lastInvoiceId && { lastInvoiceId }),
-    ...(metroInvoiceShape && { metroInvoiceShape })
-  }
-}
+export type PegolottiLogReporter = (event: PegolottiLogEvent | PegolottiLogSuccess) => void
 
 export class PegolottiLogStore {
   private readonly path: string
@@ -85,13 +55,35 @@ export class PegolottiLogStore {
     this.path = join(root, 'maintenance.sqlite3')
   }
 
-  report = (event: PegolottiLogEvent): void => {
+  report = (event: PegolottiLogEvent | PegolottiLogSuccess): void => {
     try {
-      const log = this.record(event)
-      this.onChange?.(log)
+      for (const log of isPegolottiLogSuccess(event) ? this.resolve(event) : [this.record(event)]) {
+        this.onChange?.(log)
+      }
     } catch {
       console.warn('[pegolotti] Le journal local n’a pas pu enregistrer un événement.')
     }
+  }
+
+  recordConnectorReview(input: {
+    supplierId: PegolottiConnectorId
+    reason: string
+    replacesDispatchId: string
+    origin?: PegolottiConnectorReviewNativeOrigin
+  }): PegolottiLog {
+    const supplierId = pegolottiConnectorIdSchema.parse(input.supplierId)
+    const connectorReview = pegolottiConnectorReviewProvenanceSchema.parse({
+      id: randomUUID(),
+      ...(input.origin ?? { source: 'user' }),
+      reason: input.reason,
+      replacesDispatchId: input.replacesDispatchId
+    })
+    return this.record({
+      supplierId,
+      operation: 'catalogue',
+      code: 'incompatible-response',
+      connectorReview
+    })
   }
 
   incidentIds(): string[] {
@@ -158,7 +150,7 @@ export class PegolottiLogStore {
       db
         .prepare(`
       SELECT * FROM pegolottiLogs WHERE category = 'incident' AND lastAt >= ?
-        AND code <> 'pagination-inconsistent'
+        AND resolvedAt IS NULL AND code <> 'pagination-inconsistent'
         AND (code <> 'incompatible-response' OR httpStatus = 0 OR httpStatus BETWEEN 200 AND 299)
       ORDER BY lastAt ASC, id ASC
     `)
@@ -177,7 +169,7 @@ export class PegolottiLogStore {
           ) AS rank
           FROM pegolottiLogs
           WHERE supplierId LIKE 'connector-%' AND operation IN ('orders', 'invoice-list')
-            AND category = 'incident' AND code = 'incompatible-response'
+            AND category = 'incident' AND code = 'incompatible-response' AND resolvedAt IS NULL
             AND (httpStatus = 0 OR httpStatus BETWEEN 200 AND 299)
         ) WHERE rank = 1 ORDER BY lastAt ASC, id ASC
       `)
@@ -187,12 +179,18 @@ export class PegolottiLogStore {
   }
 
   list(filters: PegolottiLogFilters): PegolottiLogPage {
-    const { id, supplierId, category, operation, periodDays, offset = 0 } = filters
+    const { id, supplierId, category, operation, periodDays, resolution, offset = 0 } = filters
     const since = periodDays ? new Date(Date.now() - periodDays * 86_400_000).toISOString() : null
+    const source =
+      resolution === 'open'
+        ? `(${OPEN_PEGOLOTTI_LOG_EPISODES})`
+        : resolution === 'resolved'
+          ? '(SELECT * FROM pegolottiLogs WHERE resolvedAt IS NOT NULL)'
+          : 'pegolottiLogs'
     return this.withDatabase((db) => {
       const rows = db
         .prepare(`
-        SELECT * FROM pegolottiLogs
+        SELECT * FROM ${source}
         WHERE (? IS NULL OR id = ?) AND (? IS NULL OR supplierId = ?) AND (? IS NULL OR category = ?)
           AND (? IS NULL OR operation = ?) AND (? IS NULL OR lastAt >= ?)
         ORDER BY lastAt DESC, id DESC LIMIT ? OFFSET ?
@@ -218,6 +216,11 @@ export class PegolottiLogStore {
     })
   }
 
+  private resolve(success: PegolottiLogSuccess): PegolottiLog[] {
+    const delivery = connectorCatalogueImportDelivery(this.root, success)
+    return this.withDatabase((db) => resolvePegolottiLogEpisodes(db, success, delivery))
+  }
+
   private record(event: PegolottiLogEvent): PegolottiLog {
     const now = new Date().toISOString()
     const runId = event.runId && /^[a-z0-9_-]{1,80}$/i.test(event.runId) ? event.runId : null
@@ -234,17 +237,25 @@ export class PegolottiLogStore {
       event.code === 'incompatible-response'
         ? validateMetroInvoiceShape(event.metroInvoiceShape)
         : undefined
+    const connectorReview = pegolottiConnectorReviewProvenanceSchema.safeParse(
+      event.connectorReview
+    ).data
     return this.withDatabase((db) =>
       readLog(
         db
           .prepare(`
       INSERT INTO pegolottiLogs
-        (id, code, operation, supplierId, category, build, firstAt, lastAt, occurrences, runId, httpStatus, retryAt, metroInvoiceShape, lastInvoiceId)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, code, operation, supplierId, category, build, firstAt, lastAt, occurrences, runId, httpStatus, retryAt, metroInvoiceShape, lastInvoiceId, connectorReview, resolvedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(build, supplierId, operation, code, httpStatus) DO UPDATE SET
-        lastAt = excluded.lastAt, occurrences = pegolottiLogs.occurrences + excluded.occurrences,
-        runId = excluded.runId, retryAt = excluded.retryAt,
-        metroInvoiceShape = excluded.metroInvoiceShape, lastInvoiceId = excluded.lastInvoiceId
+        firstAt = CASE WHEN pegolottiLogs.resolvedAt IS NULL OR excluded.category = 'activity'
+          THEN pegolottiLogs.firstAt ELSE excluded.firstAt END,
+        occurrences = excluded.occurrences + CASE
+          WHEN pegolottiLogs.resolvedAt IS NULL OR excluded.category = 'activity'
+          THEN pegolottiLogs.occurrences ELSE 0 END,
+        lastAt = excluded.lastAt, resolvedAt = excluded.resolvedAt, runId = excluded.runId, retryAt = excluded.retryAt,
+        metroInvoiceShape = excluded.metroInvoiceShape, lastInvoiceId = excluded.lastInvoiceId,
+        connectorReview = excluded.connectorReview
       RETURNING *
     `)
           .get(
@@ -261,7 +272,10 @@ export class PegolottiLogStore {
             event.httpStatus ?? 0,
             retryAt,
             metroInvoiceShape ? JSON.stringify(metroInvoiceShape) : null,
-            lastInvoiceId
+            lastInvoiceId,
+            connectorReview ? JSON.stringify(connectorReview) : null,
+            // An activity is a trace that keeps counting, never an open episode.
+            PEGOLOTTI_LOG_CATEGORIES[event.code] === 'activity' ? now : null
           )!
       )
     )
@@ -273,32 +287,7 @@ export class PegolottiLogStore {
     }
     const result = withPegolottiRequestDatabase(this.path, { timeout: 1000 }, (database) => {
       if (!this.initialized) {
-        database.exec(`
-          CREATE TABLE IF NOT EXISTS pegolottiLogs (
-            id TEXT PRIMARY KEY, code TEXT NOT NULL, operation TEXT NOT NULL,
-            supplierId TEXT NOT NULL, category TEXT NOT NULL, build TEXT NOT NULL,
-            firstAt TEXT NOT NULL, lastAt TEXT NOT NULL, occurrences INTEGER NOT NULL,
-            runId TEXT, httpStatus INTEGER NOT NULL, retryAt TEXT, metroInvoiceShape TEXT, lastInvoiceId TEXT,
-            UNIQUE(build, supplierId, operation, code, httpStatus)
-          );
-          CREATE INDEX IF NOT EXISTS pegolottiLogsRecent ON pegolottiLogs(lastAt DESC, id DESC);
-          CREATE TABLE IF NOT EXISTS pegolottiMaintenance (
-            id INTEGER PRIMARY KEY CHECK(id = 1), sessionId TEXT NOT NULL,
-            workspaceId TEXT NOT NULL, runId TEXT NOT NULL, automaticSince TEXT
-          );
-        `)
-        const columns = database.prepare('PRAGMA table_info(pegolottiLogs)').all()
-        if (!columns.some(({ name }) => name === 'metroInvoiceShape')) {
-          database.exec('ALTER TABLE pegolottiLogs ADD COLUMN metroInvoiceShape TEXT')
-        }
-        if (!columns.some(({ name }) => name === 'lastInvoiceId')) {
-          database.exec('ALTER TABLE pegolottiLogs ADD COLUMN lastInvoiceId TEXT')
-        }
-        database.exec(`
-          UPDATE pegolottiLogs SET category = 'warning'
-          WHERE code = 'pagination-inconsistent' AND category = 'incident'
-        `)
-        initializeMaintenanceDeliveryJournal(database)
+        initializePegolottiLogSchema(database)
       }
       return query(database)
     })

@@ -2,7 +2,7 @@ import { parseWindowsCommandLine } from '@orca/process-host/windows-command-line
 import { app } from 'electron'
 import { link, lstat, readdir, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
-import desktopProduct from '../../../resources/pegolotti/product.json'
+import desktopProduct from '../../shared/distribution/desktop-product'
 import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
 import { loadWindowsNativeRegistry, WINDOWS_REG_SZ } from '../windows/windows-native-registry'
 import { readWindowsProcessTableFresh } from '../windows/windows-process-table'

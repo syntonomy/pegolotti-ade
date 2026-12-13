@@ -1,10 +1,77 @@
+import { lazy, Suspense, useRef, useState } from 'react'
+import { useAppStore } from '@/store'
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { SidebarBotsSection } from '@/components/bots/SidebarBotsSection'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Box, UsersRound } from 'lucide-react'
+import { Box, History, UsersRound } from 'lucide-react'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
 import { useTranslate } from '@/i18n/use-translate'
+
+const MissionHistory = lazy(() =>
+  import('./PegolottiMissionHistory').then(({ PegolottiMissionHistory }) => ({
+    default: PegolottiMissionHistory
+  }))
+)
+
+function TeamHistory({ expertMode, onOpenChat }: { expertMode: boolean; onOpenChat: () => void }) {
+  const t = useTranslate()
+  const profileId = useAppStore((state) =>
+    state.orcaProfileSwitching ? null : state.activeOrcaProfileId
+  )
+  const [historyProfile, setHistoryProfile] = useState<string | null>(null)
+  const followingConversation = useRef(false)
+  const title = t('pegolotti.workspaces.fe4449733a08', 'Team history')
+  return (
+    <Sheet
+      open={Boolean(profileId && historyProfile === profileId)}
+      onOpenChange={(open) => setHistoryProfile(open ? profileId : null)}
+    >
+      <SheetTrigger asChild>
+        <Button type="button" variant="outline" disabled={!profileId}>
+          <History aria-hidden="true" /> {title}
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        side="right"
+        className="min-w-0 sm:max-w-xl"
+        aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          if (followingConversation.current) {
+            followingConversation.current = false
+            event.preventDefault()
+          }
+        }}
+      >
+        <div className="shrink-0 border-b border-border">
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+          </SheetHeader>
+        </div>
+        {profileId && historyProfile === profileId && (
+          <Suspense>
+            <div className="flex min-h-0 flex-1 flex-col p-3">
+              <MissionHistory
+                key={profileId}
+                profileId={profileId}
+                expertMode={expertMode}
+                onOpened={() => {
+                  const current = useAppStore.getState()
+                  if (current.activeOrcaProfileId === profileId && !current.orcaProfileSwitching) {
+                    followingConversation.current = true
+                    setHistoryProfile(null)
+                    onOpenChat()
+                  }
+                }}
+              />
+            </div>
+          </Suspense>
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}
 
 export default function PegolottiAgents({
   expertMode,
@@ -24,6 +91,7 @@ export default function PegolottiAgents({
   return (
     <PegolottiPage>
       <PegolottiPageHeader title={t('pegolotti.assistants.264e200115d5', 'Team')} icon={UsersRound}>
+        <TeamHistory expertMode={expertMode} onOpenChat={onOpenChat} />
         {onOpenWorld && (
           <Button type="button" variant="outline" onClick={onOpenWorld}>
             <Box aria-hidden="true" /> {t('pegolotti.assistants.d50a4cec21e4', 'View team in 3D')}

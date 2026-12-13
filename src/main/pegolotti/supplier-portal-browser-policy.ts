@@ -5,6 +5,7 @@ export type SupplierPortalPolicy = {
   loginUrl: string
   loginRedirectUrl?: string
   readUrl: (value: string) => URL | null
+  retryReadUrl?: (url: URL) => boolean
   navigationOrigins?: readonly string[]
   resourceOrigins?: readonly string[]
   formReadPaths?: ReadonlySet<string>
@@ -14,15 +15,19 @@ export type SupplierPortalPolicy = {
 }
 
 import type { BrowserWindow, Session } from 'electron'
+import { isCookieDebuggerHelperRequest } from '../browser/cookies/browser-cookie-debugger-session'
 import { sameSupplierOrigin } from './supplier-portal-http-request'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
+import type { SupplierLoginCredentialCapture } from './supplier-login-credential-capture'
 import { supplierReadOnlyRequest } from './supplier-portal-readonly-registry'
 import {
+  allowsSupplierLoginDisplayResource,
   allowsSupplierLoginStaticResource,
   supplierIdentityScriptPolicy,
   supplierLoginScriptPolicy,
   supplierLoginStaticOrigins
 } from './supplier-login-static-resources'
+import { allowsSupplierLoginChallengeRequest } from './supplier-login-challenge-providers'
 import {
   restrictSupplierPreviewDocument,
   type SupplierPreviewRequestPolicy
@@ -37,8 +42,11 @@ export type SupplierPortalLogin = {
   window: BrowserWindow
   onReturn: () => void
   identity: SupplierLoginIdentity
+  /** Only the window the owner sees may load anti-bot challenges; hidden sign-in must stop at them. */
+  ownerSolvesChallenges?: boolean
   staticOrigins?: ReadonlySet<string>
   scripts?: ReturnType<typeof supplierLoginScriptPolicy>
+  credentialCapture?: SupplierLoginCredentialCapture
 }
 
 type BrowserPolicyState = {
@@ -46,6 +54,7 @@ type BrowserPolicyState = {
   checkoutRequests: ReadonlyMap<number, ReadonlySet<string>>
   readOnlyRequests: ReadonlyMap<number, SupplierPreviewRequestPolicy>
   mayNavigate: (url: string) => boolean
+  allowsLoginChallenges: () => boolean
   rejectDownload: (event: Electron.Event) => void
 }
 
@@ -58,12 +67,17 @@ export function configureSupplierPortalBrowser(
   browserSession.setPermissionCheckHandler(() => false)
   browserSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false))
   browserSession.webRequest.onBeforeRequest((details, answer) => {
+    if (isCookieDebuggerHelperRequest(browserSession, details)) {
+      answer({ cancel: false })
+      return
+    }
     const login =
       !temporary &&
       details.webContentsId !== undefined &&
       options.login()?.window.webContents.id === details.webContentsId
         ? options.login()
         : undefined
+    login?.credentialCapture?.inspect(details)
     if (login && details.resourceType === 'mainFrame') {
       login.staticOrigins = undefined
       login.scripts = undefined
@@ -83,6 +97,14 @@ export function configureSupplierPortalBrowser(
         options.readOnlyRequests.get(details.webContentsId))
     if (readOnly) {
       answer({ cancel: !readOnly.allows(details) })
+      return
+    }
+    if (
+      login?.ownerSolvesChallenges &&
+      options.allowsLoginChallenges() &&
+      allowsSupplierLoginChallengeRequest(details)
+    ) {
+      answer({ cancel: false })
       return
     }
     const identityDecision = login?.identity.decideRequest(details)
@@ -106,6 +128,7 @@ export function configureSupplierPortalBrowser(
             Boolean(sameSupplierOrigin(details.url, origin))
           ) ||
           login?.scripts?.(details) === true ||
+          Boolean(login && allowsSupplierLoginDisplayResource(details)) ||
           Boolean(
             login?.staticOrigins && allowsSupplierLoginStaticResource(login.staticOrigins, details)
           ))

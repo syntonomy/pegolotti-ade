@@ -1,20 +1,11 @@
-import type { Root } from 'hast'
-import { declarativeSupplierFingerprint } from './declarative-supplier-payloads'
-import { parseConnectorHtml, requireSupplierResponse } from './declarative-supplier-response'
+import { requireSupplierResponse } from './declarative-supplier-response'
 import { SupplierLoginRequired } from './supplier-adapter'
 import { SupplierPortalContextError, SupplierPortalContractError } from './supplier-failure-log'
-import { attribute, elements, hasClass, textContent } from './supplier-html'
+import { easyCmdCataloguePaths, easyCmdExactPath, easyCmdLoginPath } from './easycmd-portal-paths'
+import { readEasyCmdPreparation } from './easycmd-preparation-page'
 
-export const easyCmdLoginPath = '/Account/Login'
-
-export const easyCmdCataloguePaths = {
-  entry: '/Home/SelectClient',
-  preparation: '/Home/PasserCommande',
-  script: '/Scripts/passerCommande_articles_1.js',
-  families: '/Home/getListeFamilles',
-  subfamilies: '/Home/getListeSousFamilles',
-  articles: '/Home/getListeArticles'
-} as const
+export { easyCmdCataloguePaths, easyCmdLoginPath } from './easycmd-portal-paths'
+export { isEasyCmdCatalogueHome, readEasyCmdAccount } from './easycmd-preparation-page'
 
 type EasyCmdTransport = {
   readHtml(path: string): Promise<Response>
@@ -52,69 +43,9 @@ type CatalogueSelection = {
 
 const maxJsonBytes = 8 * 1024 * 1024
 const maxRows = 10_000
-const catalogueId = /^[A-Za-z0-9_-]{1,64}$/
 
 function invalidReply(): never {
   throw new SupplierPortalContractError('Le catalogue Easy CMD a renvoyé un format inattendu.')
-}
-
-function exactPath(value: string, origin: string, path: string): boolean {
-  const url = URL.parse(value, origin)
-  return url?.href === new URL(path, origin).href
-}
-
-export function isEasyCmdCatalogueHome(document: Root, pageUrl: URL): boolean {
-  const links = elements(document, (node) => node.tagName === 'a')
-  const brand = links.some(
-    (node) =>
-      hasClass(node, 'navbar-brand') &&
-      attribute(node, 'href') === '/' &&
-      /^easy\s+cmd\b/i.test(textContent(node))
-  )
-  return (
-    brand &&
-    links.some((node) => {
-      const href = attribute(node, 'href')
-      return href !== null && exactPath(href, pageUrl.origin, easyCmdCataloguePaths.entry)
-    })
-  )
-}
-
-function readPreparation(html: string, origin: string): { clientId: string; accountKey: string } {
-  const document = parseConnectorHtml(html)
-  const byId = (id: string) => elements(document, (node) => attribute(node, 'id') === id)
-  const [client, ...otherClients] = byId('clientID')
-  const clientId = client && attribute(client, 'value')
-  if (!client || otherClients.length || !clientId || !catalogueId.test(clientId)) {
-    throw new SupplierLoginRequired('Le compte Easy CMD doit être vérifié à nouveau.')
-  }
-  const script = elements(document, (node) => {
-    const src = node.tagName === 'script' ? attribute(node, 'src') : null
-    const url = src && URL.parse(src, origin)
-    return Boolean(
-      url &&
-      url.origin === origin &&
-      url.pathname === easyCmdCataloguePaths.script &&
-      !url.username &&
-      !url.password &&
-      !url.hash &&
-      [...url.searchParams.keys()].every((key) => key === 'version')
-    )
-  })
-  if (byId('modalDesFamilles').length !== 1 || script.length !== 1) {
-    throw new SupplierPortalContextError('Le sélecteur de familles Easy CMD est indisponible.')
-  }
-  const [order, ...otherOrders] = byId('idCommande_text')
-  if (
-    !order ||
-    otherOrders.length ||
-    order.tagName !== 'input' ||
-    attribute(order, 'type') !== 'text' ||
-    attribute(order, 'value') !== 'CM000000'
-  ) {
-    throw new SupplierPortalContextError('Le portail Easy CMD ne présente pas une commande vierge.')
-  }
-  return { clientId, accountKey: declarativeSupplierFingerprint(origin, clientId) }
 }
 
 async function readJsonReply(response: Response): Promise<unknown> {
@@ -225,16 +156,14 @@ export function createEasyCmdCatalogueReader(origin: string, transport: EasyCmdT
 
   async function preparation(expectedAccountKey?: string) {
     const response = await transport.readHtml(easyCmdCataloguePaths.entry)
-    requireSupplierResponse(response)
-    if (!response.url || !exactPath(response.url, origin, easyCmdCataloguePaths.preparation)) {
-      throw new SupplierLoginRequired('Le compte Easy CMD doit être vérifié à nouveau.')
-    }
+    requireSupplierResponse(response, new URL(easyCmdLoginPath, origin))
     if (
+      !response.url ||
       !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get('content-type') ?? '')
     ) {
       return invalidReply()
     }
-    const account = readPreparation(await response.text(), origin)
+    const account = readEasyCmdPreparation(await response.text(), origin, response.url)
     if (selection?.accountKey !== account.accountKey) {
       selection = { accountKey: account.accountKey, families: new Set(), subfamilies: new Map() }
     }
@@ -259,7 +188,7 @@ export function createEasyCmdCatalogueReader(origin: string, transport: EasyCmdT
     const path = easyCmdCataloguePaths[role]
     const response = await transport.postReadForm(path, body)
     requireSupplierResponse(response)
-    if (response.redirected || !response.url || !exactPath(response.url, origin, path)) {
+    if (response.redirected || !response.url || !easyCmdExactPath(response.url, origin, path)) {
       return invalidReply()
     }
     const reply = record(await readJsonReply(response))

@@ -15,14 +15,38 @@ vi.mock('electron', async () => {
   return {
     BrowserWindow: class extends EventEmitter {
       private url = 'https://portal.example.com/'
-      webContents = Object.assign(new EventEmitter(), {
+      private destroyed = false
+      private contents = Object.assign(new EventEmitter(), {
+        isDestroyed: () => this.destroyed,
         mainFrame: { url: this.url, parent: null },
-        getURL: () => this.url,
+        getURL: () => {
+          if (this.destroyed) {
+            throw new TypeError('Object has been destroyed')
+          }
+          return this.url
+        },
         setWindowOpenHandler(handler: NonNullable<typeof popup.open>) {
           popup.open = handler
         }
       })
+      get webContents() {
+        if (this.destroyed) {
+          throw new TypeError('Object has been destroyed')
+        }
+        return this.contents
+      }
+      isDestroyed() {
+        return this.destroyed
+      }
+      destroy() {
+        this.destroyed = true
+        this.contents.emit('destroyed')
+        this.emit('closed')
+      }
       async loadURL(url: string, options: Electron.LoadURLOptions = {}) {
+        if (this.destroyed) {
+          throw new TypeError('Object has been destroyed')
+        }
         this.url = url
         const headers = new Headers()
         for (const header of options.extraHeaders?.split('\n') ?? []) {
@@ -135,4 +159,38 @@ it('keeps supplier form editing in its own web contents instead of the app rende
   )
 
   expect(resolveNativeEditTarget(portal)).toBe(portal.webContents)
+})
+
+it('denies delayed navigation and popup events after the supplier window is destroyed', () => {
+  const portal = createSupplierPortalWindow(
+    'Fournisseur fictif',
+    session.fromPartition('supplier-destroyed-fixture'),
+    () => true
+  )
+  const contents = portal.webContents
+  const delayedPopup = popup.open!
+  portal.destroy()
+  for (const name of ['will-frame-navigate', 'will-navigate', 'will-redirect']) {
+    let prevented = false
+    expect(() =>
+      contents.emit(name, {
+        url: 'https://portal.example.com/login',
+        isMainFrame: true,
+        preventDefault: () => {
+          prevented = true
+        }
+      })
+    ).not.toThrow()
+    expect(prevented).toBe(true)
+  }
+  expect(
+    delayedPopup({
+      url: 'https://portal.example.com/login',
+      frameName: '_blank',
+      features: '',
+      disposition: 'new-window',
+      referrer: { url: 'https://portal.example.com/', policy: 'unsafe-url' }
+    })
+  ).toEqual({ action: 'deny' })
+  expect(portal.isDestroyed()).toBe(true)
 })

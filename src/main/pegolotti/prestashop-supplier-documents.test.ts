@@ -1,11 +1,17 @@
 import type * as timers from 'node:timers/promises'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pegolottiDeclarativeSupplierManifestSchema } from '../../shared/pegolotti-connector-manifest'
 import { parseConnectorHtml } from './declarative-supplier-response'
 import {
   collectPrestaShopDocuments,
   readPrestaShopAccountKey
 } from './prestashop-supplier-documents'
+
+const fixtureNow = 1_800_000_000_000
+beforeEach(() => {
+  vi.useFakeTimers({ now: fixtureNow, toFake: ['Date'] })
+})
+afterEach(() => vi.useRealTimers())
 
 vi.mock('node:timers/promises', async (original) => ({
   ...(await original<typeof timers>()),
@@ -163,4 +169,75 @@ it('preserves the details already read when the portal asks to slow down', async
   ])
   expect(result.notice).toBeDefined()
   expect(reportReadFailure).toHaveBeenCalledWith('orders', expect.objectContaining({ status: 429 }))
+})
+
+it('samples live-check details explicitly while keeping every summary and leaving the business import complete', async () => {
+  const { readConnectorLiveCapabilities } = await import('./connector-live-capability-read')
+  const account = readPrestaShopAccountKey(parseConnectorHtml(customer), manifest.origin)!
+  const read = async (value: string) =>
+    portalPage(
+      value,
+      new URL(value).pathname === '/commandes' ? history([42, 57, 63, 81]) : detail('Farine')
+    )
+  const proof = await readConnectorLiveCapabilities(
+    manifest,
+    {
+      id: 'connector-0123456789abcdef',
+      name: 'Recette',
+      description: 'Recette',
+      collectDocuments: (revision, context) =>
+        collectPrestaShopDocuments(
+          'connector-0123456789abcdef',
+          manifest,
+          read,
+          account,
+          revision,
+          context
+        )
+    },
+    account,
+    undefined,
+    () => {},
+    fixtureNow + 90000
+  )
+  expect(proof).toMatchObject({ ordersRead: { listed: 4, detailed: 3, lines: 3, sampled: true } })
+  const result = await collectPrestaShopDocuments(
+    'connector-0123456789abcdef',
+    manifest,
+    read,
+    account,
+    1,
+    {
+      accountKey: account,
+      knownInvoices: new Set(),
+      downloadInvoice: vi.fn()
+    }
+  )
+  expect(result.orders).toMatchObject([
+    {
+      reference: 'CMD-42',
+      detailsStatus: 'available',
+      totalCents: 550,
+      lines: [{ name: 'Farine' }]
+    },
+    {
+      reference: 'CMD-57',
+      detailsStatus: 'available',
+      totalCents: 550,
+      lines: [{ name: 'Farine' }]
+    },
+    {
+      reference: 'CMD-63',
+      detailsStatus: 'available',
+      totalCents: 550,
+      lines: [{ name: 'Farine' }]
+    },
+    {
+      reference: 'CMD-81',
+      detailsStatus: 'available',
+      totalCents: 550,
+      lines: [{ name: 'Farine' }]
+    }
+  ])
+  expect(result.notice).toBeUndefined()
 })

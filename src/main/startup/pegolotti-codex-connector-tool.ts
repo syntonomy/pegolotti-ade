@@ -16,7 +16,7 @@ const descriptor = {
   get description() {
     return translateMain(
       'pegolotti.startup.pegolotti.codex.connector.tool.39a878bf1d',
-      "At the restaurant owner's explicit request, delegate integration of a new supplier to the Connector Agent. Ask only for the name and official HTTPS portal address. Return the existing or created task. ADE opens the official portal for sign-in and automatically starts the agent once the session is verified."
+      "At the restaurant owner's explicit request, delegate integration of a new supplier to the Connector Agent. Ask only for the name and official HTTPS portal address. Return the existing or created task. For a supplier whose connector is already active, it returns that connector's task; set nextVersion only when the owner explicitly asks to update it, which prepares a new version that replaces it once verified. ADE opens the official portal for sign-in and automatically starts the agent once the session is verified."
     )
   },
   inputSchema: z.toJSONSchema(connectorRequestInput)
@@ -63,7 +63,11 @@ export function pegolottiCodexConnectorTool(
             return refused(stale)
           }
           if (!('task' in result)) {
-            return refused('L’Agent Connecteurs est indisponible sur ce profil.')
+            return refused(
+              result.agent === 'sharing-required'
+                ? 'L’Agent Connecteurs attend votre autorisation de partage avec le fournisseur d’IA. Ouvrez la demande dans Fournisseurs pour examiner cette autorisation avant de continuer.'
+                : 'L’Agent Connecteurs est indisponible sur ce profil.'
+            )
           }
           const { taskId, runId, status } = result.task
           const card: PegolottiConnectorRequestCard = {

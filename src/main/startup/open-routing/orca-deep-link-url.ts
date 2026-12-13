@@ -1,4 +1,4 @@
-import desktopProduct from '../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../shared/distribution/desktop-product'
 import { isPluginInstallLinkArgument } from '../../../shared/plugins/catalog/plugin-install-link'
 import { parseSkillShareId } from '../../../shared/skills/sharing/skill-share-link'
 

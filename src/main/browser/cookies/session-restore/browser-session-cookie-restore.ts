@@ -8,8 +8,10 @@ import type { BrowserSessionProfile } from '../../../../shared/browser/workspace
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { cdpCookieScopeKey, openCookieClearStore } from '../browser-cookie-clear-store'
-import { mergeCdpCookiesIntoSession } from '../browser-partition-cookie-copy'
-import { restoreUnpartitionedCookies } from './browser-session-cookie-unpartitioned-restore'
+import {
+  putSavedCookiesBack,
+  type SessionCookieRestoreOutcome
+} from './browser-session-cookie-jar-restore'
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import {
@@ -25,6 +27,7 @@ import {
   removeSessionCookieSnapshot,
   routeSnapshotPath,
   snapshotPath,
+  supplierSnapshotPath,
   writeSessionCookieSnapshot
 } from './browser-session-cookie-snapshot-file'
 import { cancelPendingSave, type SessionCookieTracker } from './browser-session-cookie-tracker'
@@ -41,9 +44,10 @@ const SAVE_PRIORITY = 1
 let quitting = false
 // Why keyed by file path: the same browser profile id ('default') exists in every Orca profile.
 const trackers = new Map<string, SessionCookieTracker>()
-const routeRestores = new Map<string, Promise<void>>()
+const partitionRestores = new Map<string, Promise<SessionCookieRestoreOutcome>>()
 
 type SnapshotTarget = { label: string; filePath: string; partition: string }
+export type { SessionCookieRestoreOutcome }
 
 /** Puts back each profile's saved session cookies; tracking starts first so no change is missed. */
 export async function restoreBrowserSessionCookies(
@@ -63,15 +67,37 @@ export async function restoreBrowserSessionCookies(
  * go back before its first page loads. Once per launch: later pages share the live jar.
  */
 export async function restoreBrowserRoutePartitionSessionCookies(partition: string): Promise<void> {
-  const filePath = routeSnapshotPath(partition)
-  let restore = routeRestores.get(filePath)
+  await restorePartitionSessionCookies('route partition', routeSnapshotPath(partition), partition)
+}
+
+export async function restoreSupplierPortalSessionCookies(
+  profileId: string,
+  partition: string,
+  directory: string
+): Promise<SessionCookieRestoreOutcome> {
+  return restorePartitionSessionCookies(
+    'supplier partition',
+    supplierSnapshotPath(profileId, partition, directory),
+    partition
+  )
+}
+
+function restorePartitionSessionCookies(
+  label: string,
+  filePath: string,
+  partition: string
+): Promise<SessionCookieRestoreOutcome> {
+  let restore = partitionRestores.get(filePath)
   if (!restore) {
     // Never rejects: a jar that can't be restored still opens, signed out.
-    restore = restoreSnapshotTargets([{ label: 'route partition', filePath, partition }]).catch(
-      (error: unknown) =>
-        console.warn('[browser-session-cookies] Route partition restore failed:', error)
+    restore = restoreSnapshotTargets([{ label, filePath, partition }]).then(
+      ([outcome]) => outcome ?? 'failed',
+      (error: unknown): SessionCookieRestoreOutcome => {
+        console.warn('[browser-session-cookies] Restore failed for', label, error)
+        return 'failed'
+      }
     )
-    routeRestores.set(filePath, restore)
+    partitionRestores.set(filePath, restore)
   }
   return restore
 }
@@ -89,16 +115,19 @@ export async function forgetBrowserRoutePartitionSessionCookies(partition: strin
   } finally {
     // One that read it already (or ran past its page's timeout) finishes before the jar is cleared,
     // and the next restore tracks the jar again even when the file could not go.
-    const restore = routeRestores.get(filePath)
+    const restore = partitionRestores.get(filePath)
     await restore
     // Only after it settles, so an overlapping retirement waits for the same restore.
-    if (routeRestores.get(filePath) === restore) {
-      routeRestores.delete(filePath)
+    if (partitionRestores.get(filePath) === restore) {
+      partitionRestores.delete(filePath)
     }
   }
 }
 
-async function restoreSnapshotTargets(targets: readonly SnapshotTarget[]): Promise<void> {
+/** Resolves one outcome per target, in order. */
+async function restoreSnapshotTargets(
+  targets: readonly SnapshotTarget[]
+): Promise<SessionCookieRestoreOutcome[]> {
   const restores = await Promise.all(
     targets.map(async (snapshotTarget) => {
       const target = session.fromPartition(snapshotTarget.partition)
@@ -113,58 +142,14 @@ async function restoreSnapshotTargets(targets: readonly SnapshotTarget[]): Promi
       if (tracker.changedScopes.size > 0) {
         scheduleSave(tracker)
       }
-      return { label: snapshotTarget.label, target, saved, tracker }
+      return { label: snapshotTarget.label, target, saved, tracker, unreadable: !snapshot }
     })
   )
   // A route partition cleared while its restore ran must not get its cookies back.
-  const current = (tracker: SessionCookieTracker): boolean =>
-    trackers.get(tracker.filePath) === tracker
-  const leftovers = await Promise.all(
-    restores
-      .filter(({ saved, tracker }) => saved.length > 0 && current(tracker))
-      .map(async (restore) => {
-        try {
-          return {
-            ...restore,
-            saved: await restoreUnpartitionedCookies(restore.target, restore.saved)
-          }
-        } catch (error) {
-          console.warn('[browser-session-cookies] Restore failed for', restore.label, error)
-          return restore
-        }
-      })
-  )
-  await Promise.all(
-    leftovers.map(async ({ label, target, saved, tracker }) => {
-      if (saved.length === 0) {
-        return
-      }
-      // Shared with saves, so route partitions opening at once can't multiply hidden helpers.
-      const release = await helperTargetSlots.acquire(RESTORE_PRIORITY)
-      let allWritten = false
-      try {
-        if (!current(tracker)) {
-          return
-        }
-        allWritten =
-          (await mergeCdpCookiesIntoSession(saved, target, { sameJar: true })).copied ===
-          saved.length
-      } catch (error) {
-        console.warn('[browser-session-cookies] Restore failed for', label, error)
-      } finally {
-        release()
-      }
-      if (allWritten) {
-        return
-      }
-      // The jar may hold another cookie there, so only a CDP read can tell what a later change is.
-      for (const cookie of saved) {
-        const key = cdpCookieScopeKey(cookie)
-        if (key) {
-          noteScopeChange(tracker.changedScopes, key, 'other')
-        }
-      }
-    })
+  return putSavedCookiesBack(
+    restores,
+    (tracker) => trackers.get(tracker.filePath) === tracker,
+    () => helperTargetSlots.acquire(RESTORE_PRIORITY)
   )
 }
 
@@ -226,7 +211,10 @@ function scheduleSave(tracker: SessionCookieTracker): void {
   }
 }
 
-async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
+/** For an immediate save: none once quitting, whose final save owns the files. */
+export const liveCookieTracker = (path: string) => (quitting ? undefined : trackers.get(path))
+
+export async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
   tracker.timer = null
   const changedDuringSave = new Map<string, ScopeChange>()
   tracker.changedDuringSave = changedDuringSave

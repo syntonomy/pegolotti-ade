@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import logo from '../../../../../../resources/logo.svg'
-import desktopProduct from '../../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../../shared/distribution/desktop-product'
 import { releaseUpdatesEnabled } from '../../../../../shared/updater/release-update-policy'
 import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'

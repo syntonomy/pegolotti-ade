@@ -5,6 +5,7 @@ import type {
   PegolottiStoreProductDetails
 } from '../../shared/pegolotti-restaurant-store'
 import type { PegolottiStoreOfferComparison } from '../../shared/pegolotti-store-offer-comparison'
+import { readPegolottiProductMeasurements } from '../../shared/pegolotti-product-measurements'
 import {
   isCurrentDispatchOfferUnavailable,
   readCurrentDispatchOffer
@@ -65,6 +66,9 @@ export function confirmedStoreReferenceSelection(
         observed.availability,
         observed.reference,
         observed.packaging,
+        observed.format,
+        observed.priceBasis,
+        fact.fulfillment ?? observed.fulfillment,
         observed.amountCents,
         observed.taxBasis,
         observed.promotion,
@@ -157,6 +161,14 @@ export function readStoreOfferComparison(
         reference: observed.reference ?? null,
         name: observed.name,
         packaging: observed.packaging ?? null,
+        format: observed.format,
+        measurements: readPegolottiProductMeasurements(
+          observed.attributes ?? [],
+          observed.measurements
+        ),
+        fulfillment: fact?.fulfillment ?? observed.fulfillment,
+        priceBasis: observed.priceBasis,
+        prices: observed.prices,
         observedAt: observed.observedAt,
         availability: unavailable ? 'unavailable' : confirmedAvailable ? 'available' : 'unknown',
         observedAmountCents: observed.amountCents ?? null,

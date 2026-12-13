@@ -3,13 +3,19 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
   PegolottiStoreOfferInput,
   PegolottiStoreProposalDecision,
+  PegolottiStoreProposalDecisions,
   PegolottiStoreProposalReview
 } from '../../shared/pegolotti-restaurant-store'
 import { completePegolottiProductProposals } from '../bots/pegolotti-product-proposal-completions'
 import { pegolottiProductProposalUid } from '../bots/pegolotti-product-proposals'
+import { rewriteLegacyPegolottiProductRequests } from '../bots/pegolotti-product-request-rewrite'
 import type { PegolottiService } from '../pegolotti'
+import { readProductReviewSupplierScope } from '../pegolotti/restaurant-product-review-supplier-scope'
 import { catalogueStorePackQuantity } from '../pegolotti/restaurant-purchase-packaging'
 import { mainProcessState as state } from './main-process-state'
+import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
+import type { PegolottiArticleReviewTools } from '../bots/pegolotti-product-review-completion-tool'
+import { publishPegolottiGeneralReviewProgress } from './pegolotti-product-review-activity'
 
 async function verifiedProductProposal(
   service: PegolottiService,
@@ -54,7 +60,7 @@ export async function readPegolottiProductProposal(
   return {
     profileId,
     uid,
-    productId: review.productId,
+    productId: review.canonicalProductId,
     revision: review.revision,
     canDecide,
     candidates: await Promise.all(
@@ -68,7 +74,10 @@ export async function readPegolottiProductProposal(
           return {
             ...candidate,
             offer,
-            quantityPerPack: offer && unit ? catalogueStorePackQuantity(offer, unit) : null
+            quantityPerPack:
+              offer && unit && !candidate.conversionReservation
+                ? catalogueStorePackQuantity(offer, unit)
+                : null
           }
         })
     )
@@ -95,7 +104,7 @@ export async function linkPegolottiStoreOffer(
     if (
       !current ||
       current.review.revision !== revision ||
-      current.review.productId !== offer.productId ||
+      current.review.canonicalProductId !== offer.productId ||
       (!current.canDecide && !accepted)
     ) {
       throw stale()
@@ -109,7 +118,7 @@ export async function linkPegolottiStoreOffer(
 
 export async function decidePegolottiProductProposal(
   service: PegolottiService,
-  input: PegolottiStoreProposalDecision,
+  input: PegolottiStoreProposalDecision | PegolottiStoreProposalDecisions,
   assertCurrent?: () => void,
   owner?: string
 ) {
@@ -119,8 +128,8 @@ export async function decidePegolottiProductProposal(
   }
   assertCurrent?.()
   await service.restaurantStore.productProposals.decide(input)
-  resumePegolottiProductProposalCompletions(service, current.review.productId)
-  return current.review.productId
+  resumePegolottiProductProposalCompletions(service, current.review.canonicalProductId)
+  return current.review.canonicalProductId
 }
 
 export function pegolottiProductReviewForAgent({
@@ -176,6 +185,94 @@ export function pegolottiProductReviewForAgent({
 
 export type PegolottiProductProposalActions = ReturnType<typeof pegolottiProductReviewForAgent>
 
+export function pegolottiArticleReviewForAgent({
+  profileId,
+  botId,
+  getService,
+  canRead,
+  assertCanConclude
+}: {
+  profileId: string
+  botId: string
+  getService: () => PegolottiService
+  canRead: (supplier: PegolottiLiveSupplierId) => boolean
+  assertCanConclude: () => void
+}): PegolottiArticleReviewTools {
+  const run = async <T>(
+    operation: (
+      service: PegolottiService,
+      suppliers: PegolottiLiveSupplierId[],
+      catalogueSuppliers: PegolottiLiveSupplierId[],
+      assertCurrent: () => void
+    ) => Promise<T>,
+    conclude = false
+  ): Promise<T> => {
+    const service = getService()
+    const { localSuppliers: suppliers, catalogueSuppliers } = await readProductReviewSupplierScope(
+      service,
+      canRead
+    )
+    const assertCurrent = () => {
+      if (conclude) {
+        assertCanConclude()
+      }
+      if (
+        getService() !== service ||
+        [...suppliers, ...catalogueSuppliers].some((id) => !canRead(id))
+      ) {
+        throw new Error('Le profil ou les droits de cet agent ont changé.')
+      }
+    }
+    return withPegolottiDatabaseAuthority(assertCurrent, () =>
+      operation(service, suppliers, catalogueSuppliers, assertCurrent)
+    )
+  }
+  return {
+    readArticle: (articleId, review) =>
+      run((service, suppliers, catalogueSuppliers) =>
+        service.restaurantStore.productReview.recordArticleRead(
+          botId,
+          suppliers,
+          articleId,
+          review,
+          catalogueSuppliers
+        )
+      ),
+    searchSupplier: (search) =>
+      run((service, suppliers, catalogueSuppliers) =>
+        service.restaurantStore.productReview.recordSupplierSearch(
+          botId,
+          suppliers,
+          search,
+          catalogueSuppliers
+        )
+      ),
+    conclude: (conclusion) =>
+      run(async (service, suppliers, catalogueSuppliers, assertCurrent) => {
+        const review = service.restaurantStore.productReview
+        const receipt = await review.completeArticle(
+          botId,
+          suppliers,
+          conclusion,
+          catalogueSuppliers
+        )
+        if (receipt.recorded) {
+          try {
+            assertCurrent()
+            const progress = await review.progress(botId, suppliers, catalogueSuppliers)
+            assertCurrent()
+            if (progress?.revision === receipt.revision) {
+              publishPegolottiGeneralReviewProgress(profileId, progress)
+            }
+          } catch {
+            console.warn('[pegolotti] La progression sera publiée à la fin du tour.')
+          }
+        }
+        return receipt
+      }, true)
+  }
+}
+
 export function resumePegolottiProductProposalCompletions(
   service: PegolottiService,
   productId?: string
@@ -186,17 +283,18 @@ export function resumePegolottiProductProposalCompletions(
     return
   }
   const isCurrent = () => state.runtime === runtime && state.activeOrcaProfile === profile
-  const proposals = service.restaurantStore.productProposals
-  void completePegolottiProductProposals(
-    {
-      proposals,
-      items: () => runtime.botItems.store(),
-      isCurrent,
-      changed: (botId) => {
-        runtime.botItems.changed([botId])
-        void runtime.botItems.sendOwedMail().catch(() => {})
-      }
-    },
-    productId
-  ).catch(() => console.warn('[pegolotti] La synchronisation des propositions reste en attente.'))
+  const inputs = {
+    proposals: service.restaurantStore.productProposals,
+    items: () => runtime.botItems.store(),
+    isCurrent,
+    changed: (botId: string) => {
+      runtime.botItems.changed([botId])
+      void runtime.botItems.sendOwedMail().catch(() => {})
+    }
+  }
+  // At startup, requests still in the long format are rewritten before completion is checked.
+  void (productId ? Promise.resolve(0) : rewriteLegacyPegolottiProductRequests(inputs))
+    .catch(() => console.warn('[pegolotti] Les anciennes demandes seront réécrites plus tard.'))
+    .then(() => completePegolottiProductProposals(inputs, productId))
+    .catch(() => console.warn('[pegolotti] La synchronisation des propositions reste en attente.'))
 }

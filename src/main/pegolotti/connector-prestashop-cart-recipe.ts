@@ -54,6 +54,7 @@ export function prestaShopCartRecipe(
         id_customization: '0',
         qty: '2',
         add: '1',
+        ajax: '1',
         action: 'update',
         id_product_attribute: '5'
       }
@@ -70,8 +71,13 @@ export function prestaShopCartRecipe(
   return {
     initial,
     steps,
+    observeRead(requestPath: string): void {
+      if (requestPath === productPath) {
+        productRead = true
+      }
+    },
     read(requestPath: string, acceptsJson: boolean): Response | undefined {
-      if (requestPath !== path && requestPath !== productPath) {
+      if (requestPath !== `${path}?action=show` && requestPath !== productPath) {
         return
       }
       if (acceptsJson) {
@@ -106,7 +112,7 @@ export function prestaShopCartRecipe(
       }
       return html(
         `<script>var prestashop = ${JSON.stringify({ cart: { products } })};</script>`,
-        path
+        `${path}?action=show`
       )
     },
     write(target: string, encoding: 'json' | 'form', body: unknown) {

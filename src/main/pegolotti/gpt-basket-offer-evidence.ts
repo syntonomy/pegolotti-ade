@@ -5,6 +5,29 @@ import type { SupplierDispatchOffer } from './supplier-adapter'
 
 const dayMs = 86_400_000
 
+function missingPriceContext(fact: SupplierDispatchOffer) {
+  const { product } = fact
+  if (
+    (product.priceBasis != null && product.priceBasis !== 'pack') ||
+    (fact.fulfillment != null &&
+      product.fulfillment != null &&
+      fact.fulfillment !== product.fulfillment)
+  ) {
+    return {
+      missing: ['tarif par colis pour le mode de retrait ou de livraison'],
+      cause: 'offer' as const
+    }
+  }
+  if (
+    fact.fulfillment == null &&
+    product.fulfillment == null &&
+    new Set(product.prices?.map((price) => price.fulfillment)).size > 1
+  ) {
+    return { missing: ['mode de retrait ou de livraison du tarif'], cause: 'fulfillment' as const }
+  }
+  return undefined
+}
+
 function businessDay(asOf: string, date: string | null, kind: 'floor' | 'ceil' | 'exact') {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return null
@@ -50,6 +73,10 @@ export function readCurrentDispatchOffer(
   if (fact.metroPurchaseModeUnconfirmed) {
     return { missing: ['mode de retrait ou de livraison METRO'], cause: 'fulfillment' }
   }
+  const missingContext = missingPriceContext(fact)
+  if (missingContext) {
+    return missingContext
+  }
   const availableDay = businessDay(asOf, fact.availableOn, 'ceil')
   const currentPriceOnly =
     allowCurrentPriceOnly &&
@@ -83,10 +110,12 @@ export function readCurrentDispatchOffer(
     deliveryDay !== null && available !== null && deliveryDay >= available
       ? deliveryDay - available
       : null
+  // An HT price prices the basket without its VAT rate; the line shows the rate is still to confirm.
+  const taxMissing = tax === null && taxBasis !== 'HT'
   if (
     price === null ||
     !taxBasis ||
-    tax === null ||
+    taxMissing ||
     stock === null ||
     available === null ||
     delivery === null ||
@@ -96,7 +125,7 @@ export function readCurrentDispatchOffer(
       cause: stock === null || available === null ? 'availability' : 'offer',
       missing: [
         price === null || !taxBasis ? 'tarif par colis' : '',
-        tax === null ? 'TVA' : '',
+        taxMissing ? 'TVA' : '',
         stock === null ? 'stock en colis' : '',
         available === null ? 'disponibilité' : '',
         deliveryDay === null || (available !== null && delivery === null)

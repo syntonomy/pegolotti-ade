@@ -17,6 +17,9 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
 import { missionWorkspaces } from './missions'
 import { foldCatalogueText } from './supplier-catalogue'
+import { missionHistoryTitle } from './mission-history-title'
+import type { ConnectorDeliveryOutcome } from './connector-delivery-outcomes'
+import { easyCmdActivationKey } from './connector-easycmd-activation'
 
 const PAGE_SIZE = 20
 
@@ -38,26 +41,53 @@ const HISTORY_SQL = `
   matches AS (
     SELECT id, MIN(owner_session) AS owner_session FROM links GROUP BY id
   ),
-  history AS (
+  receipts AS (
+    SELECT json_extract(value, '$.key') AS key, json_extract(value, '$.state') AS state FROM json_each(?8)
+  ),
+  attempts AS (
     SELECT d.rowid AS seq, d.id, d.task_id, matches.owner_session,
       d.creator_orca_session_id, d.assignee_orca_session_id,
+      d.status, d.last_failure, t.status AS task_status,
+      CASE WHEN json_valid(t.result) THEN json_extract(t.result, '$.kind') END AS task_result_kind,
       COALESCE(d.completed_at, d.dispatched_at, d.created_at) AS recorded_at,
       COALESCE(NULLIF(t.task_title, ''), NULLIF(t.display_name, '')) AS title,
-      CASE
-        WHEN d.last_failure IN ('abandoned', 'stopped') AND d.status = 'failed' THEN 'stopped'
-        WHEN d.status = 'completed' THEN 'completed'
-        WHEN d.status IN ('failed', 'circuit_broken') THEN 'failed'
-        ELSE 'open'
-      END AS state
+      d.id = (
+        SELECT latest.id FROM dispatch_contexts latest
+        WHERE latest.task_id = d.task_id ORDER BY latest.rowid DESC LIMIT 1
+      ) AS is_latest
     FROM matches
     JOIN dispatch_contexts d ON d.id = matches.id
     LEFT JOIN tasks t ON t.id = d.task_id AND t.run_id = d.run_id
     WHERE (?2 IS NULL OR d.rowid < ?2)
+  ),
+  history AS (
+    SELECT seq, id, task_id, owner_session, creator_orca_session_id, assignee_orca_session_id,
+      recorded_at, title,
+      CASE
+        WHEN task_status = 'blocked' AND status <> 'completed'
+          AND task_result_kind = 'pegolotti-connector-request-cancelled' AND is_latest
+          THEN 'cancelled'
+        -- A connector attempt succeeded only if its delivery was activated, whatever its worker reported.
+        WHEN status IN ('completed', 'failed', 'circuit_broken') AND receipt_state IS NOT NULL
+          THEN receipt_state
+        WHEN last_failure IN ('abandoned', 'stopped') AND status = 'failed' THEN 'stopped'
+        WHEN status = 'completed' THEN 'completed'
+        WHEN status IN ('failed', 'circuit_broken') THEN 'failed'
+        ELSE 'open'
+      END AS state
+    FROM (
+      SELECT attempts.*, COALESCE(
+        (SELECT state FROM receipts WHERE key = attempts.id),
+        CASE WHEN is_latest
+          THEN (SELECT state FROM receipts WHERE key = easy_cmd_activation_key(task_id)) END
+      ) AS receipt_state
+      FROM attempts
+    )
   )
   SELECT * FROM history
   WHERE (?3 IS NULL OR state = ?3)
     AND (?4 IS NULL OR julianday(recorded_at) >= julianday(?4))
-    AND (?5 = '' OR instr(fold_catalogue_text(COALESCE(title, task_id)), ?5) > 0)
+    AND (?5 = '' OR instr(fold_catalogue_text(mission_history_title(COALESCE(title, task_id))), ?5) > 0)
   ORDER BY seq DESC
   LIMIT ?6`
 
@@ -78,12 +108,19 @@ export function readMissionDispatchPage(
   sessions: readonly string[],
   query: PegolottiMissionHistoryQuery,
   now = Date.now(),
-  coordinators: readonly PegolottiMaintenanceCoordinator[] = []
+  coordinators: readonly PegolottiMaintenanceCoordinator[] = [],
+  receipts: readonly ConnectorDeliveryOutcome[] = []
 ): { rows: HistoryRow[]; next: number | null } {
   if (sessions.length === 0 && coordinators.length === 0) {
     return { rows: [], next: null }
   }
   db.db.function('fold_catalogue_text', foldCatalogueText)
+  db.db.function('mission_history_title', (title) =>
+    typeof title === 'string' ? missionHistoryTitle(title) : title
+  )
+  db.db.function('easy_cmd_activation_key', (taskId) =>
+    typeof taskId === 'string' ? easyCmdActivationKey(taskId) : null
+  )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these columns and states are projected by HISTORY_SQL.
   const matches = db.db
     .prepare(HISTORY_SQL)
@@ -94,7 +131,8 @@ export function readMissionDispatchPage(
       query.days ? new Date(now - query.days * 86_400_000).toISOString() : null,
       foldCatalogueText(query.search ?? ''),
       PAGE_SIZE + 1,
-      JSON.stringify(coordinators)
+      JSON.stringify(coordinators),
+      JSON.stringify(receipts)
     ) as HistoryRow[]
   const rows = matches.slice(0, PAGE_SIZE)
   return { rows, next: matches.length > PAGE_SIZE ? (rows.at(-1)?.seq ?? null) : null }
@@ -112,7 +150,8 @@ export async function readPegolottiMissionHistory(
   readCoordinators: () =>
     | readonly PegolottiMaintenanceCoordinator[]
     | Promise<readonly PegolottiMaintenanceCoordinator[]>,
-  assertCurrentProfile: () => void
+  assertCurrentProfile: () => void,
+  readReceipts: () => Promise<readonly ConnectorDeliveryOutcome[]> = async () => []
 ): Promise<PegolottiMissionHistoryPage> {
   await runtime.ensureStructuredAgentSessionHost()
   assertCurrentProfile()
@@ -121,7 +160,7 @@ export async function readPegolottiMissionHistory(
     return { entries: [], owners: [], next: null }
   }
   const db = runtime.getOrchestrationDb()
-  const coordinatorSnapshot = await readCoordinators()
+  const [coordinatorSnapshot, receipts] = await Promise.all([readCoordinators(), readReceipts()])
   assertCurrentProfile()
   const coordinators = coordinatorSnapshot.filter((coordinator) => {
     const record = store.getRecord(coordinator.sessionId)
@@ -175,7 +214,8 @@ export async function readPegolottiMissionHistory(
     sessionIds,
     query,
     Date.now(),
-    eligibleCoordinators
+    eligibleCoordinators,
+    receipts
   )
   const workers = await readDispatchWorkers(
     runtime,
@@ -216,7 +256,7 @@ export async function readPegolottiMissionHistory(
     const specialist = row.assignee_orca_session_id
       ? (sessionOwners.get(row.assignee_orca_session_id)?.label ?? null)
       : null
-    const title = worker?.title ?? row.title ?? row.task_id
+    const title = missionHistoryTitle(worker?.title ?? row.title ?? row.task_id)
     const workerConversation =
       worker?.host === 'remote' &&
       worker.chatSessionId &&

@@ -88,7 +88,7 @@ export function beginWorkerStop(
     refuseStopWhileKeptOpen(this, dispatchId)
     // A different runtime epoch may retry a stranded stop; this epoch must preserve its in-flight stopping verdict for the exit event.
     if (
-      !['ready', 'start_unknown'].includes(worker.state) &&
+      !['ready', 'start_unknown', 'stop_unknown'].includes(worker.state) &&
       !isStopStrandedByAnotherRuntime(worker, runtimeEpoch)
     ) {
       throw new OrchestrationError(

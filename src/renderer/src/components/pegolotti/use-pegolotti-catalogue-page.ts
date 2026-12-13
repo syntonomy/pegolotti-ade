@@ -1,5 +1,8 @@
 import { finishPegolottiAction } from '@/components/pegolotti/pegolotti-action-lifecycle'
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { useTranslate } from '@/i18n/use-translate'
 import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import type {
@@ -11,7 +14,8 @@ import type {
 type CatalogueApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
   'catalogueProducts' | 'onSupplierChange'
->
+> &
+  Partial<Pick<NonNullable<Window['api']['pegolotti']>, 'importCatalogue'>>
 
 export function catalogueMode(
   filters?: PegolottiCatalogueFilters
@@ -31,6 +35,9 @@ export function usePegolottiCataloguePage(
   const [page, setPage] = useState<
     (PegolottiCataloguePage & { mode: ReturnType<typeof catalogueMode> }) | null
   >(null)
+  const t = useTranslate()
+  const mounted = useMountedRef()
+  const [starting, setStarting] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [retry, setRetry] = useState(0)
 
@@ -101,5 +108,46 @@ export function usePegolottiCataloguePage(
     }
   }, [api, supplier, query, filters, offset, limit, productId, retry, setOffset])
 
-  return { page, setPage, loadError, retry: () => setRetry((number) => number + 1) }
+  async function startCatalogue(): Promise<void> {
+    const importCatalogue = api.importCatalogue
+    if (!importCatalogue) {
+      return
+    }
+    setStarting(true)
+    await finishPegolottiAction(
+      async () => {
+        try {
+          const next = await importCatalogue(supplier)
+          if (mounted.current) {
+            setPage((previous) =>
+              previous && (previous.state.updatedAt ?? '') <= (next.updatedAt ?? '')
+                ? { ...previous, state: next }
+                : previous
+            )
+          }
+        } catch {
+          if (mounted.current) {
+            toast.error(
+              t('pegolotti.catalogue.faa680312a57', "Could not start this supplier's import."),
+              { closeButton: true }
+            )
+          }
+        }
+      },
+      () => {
+        if (mounted.current) {
+          setStarting(false)
+        }
+      }
+    )
+  }
+
+  return {
+    page,
+    setPage,
+    loadError,
+    starting,
+    startCatalogue,
+    retry: () => setRetry((number) => number + 1)
+  }
 }

@@ -1,5 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
-import desktopProduct from '../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../shared/distribution/desktop-product'
 import { relaunchApp } from '../quit/app-relaunch'
 import { destroySystemTray } from '../../tray/system-tray'
 import {

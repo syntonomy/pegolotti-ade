@@ -6,7 +6,8 @@ import {
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { SupplierAdapter } from './supplier-adapter'
 
-type Replacement = { documentRepair: boolean }
+/** A catalogue kept by the new delivery stays imported instead of being reread from scratch. */
+export type SupplierConnectorReplacement = { documentRepair: boolean; catalogueKept?: boolean }
 
 export function supplierAdapterLifecycle({
   adapters,
@@ -21,7 +22,11 @@ export function supplierAdapterLifecycle({
   persist: (adapter: SupplierAdapter) => Promise<void>
   busy: (id: PegolottiLiveSupplierId) => boolean
   analyzing: (id: PegolottiLiveSupplierId) => boolean
-  afterReplacement: (id: PegolottiLiveSupplierId, archived: boolean, options?: Replacement) => void
+  afterReplacement: (
+    id: PegolottiLiveSupplierId,
+    archived: boolean,
+    options?: SupplierConnectorReplacement
+  ) => void | Promise<void>
   afterReactivation: (adapter: SupplierAdapter) => void
   reschedule: () => Promise<void>
 }) {
@@ -33,7 +38,7 @@ export function supplierAdapterLifecycle({
 
   async function replace(
     adapter: SupplierAdapter,
-    options?: Replacement,
+    options?: SupplierConnectorReplacement,
     archiving = false
   ): Promise<void> {
     const suppliers = adapters()
@@ -58,7 +63,12 @@ export function supplierAdapterLifecycle({
       await withPegolottiDatabaseAuthority(assertCurrent, () => persist(adapter))
       assertCurrent()
       suppliers[index] = adapter
-      afterReplacement(id, adapter.connectorArchived === true, options)
+      await afterReplacement(id, adapter.connectorArchived === true, {
+        documentRepair: options?.documentRepair === true,
+        catalogueKept:
+          options?.catalogueKept === true &&
+          previous.catalogueSourceVersion === adapter.catalogueSourceVersion
+      })
     } finally {
       changing.delete(id)
     }
@@ -67,7 +77,8 @@ export function supplierAdapterLifecycle({
     isChangingSupplier,
     canReplaceSupplier,
     canArchiveSupplier,
-    replaceSupplier: (adapter: SupplierAdapter, options?: Replacement) => replace(adapter, options),
+    replaceSupplier: (adapter: SupplierAdapter, options?: SupplierConnectorReplacement) =>
+      replace(adapter, options),
     async registerSupplier(adapter: SupplierAdapter): Promise<boolean> {
       const suppliers = adapters()
       const { id } = adapter

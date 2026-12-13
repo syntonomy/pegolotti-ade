@@ -1,3 +1,7 @@
+import {
+  connectorProgramsSchema,
+  validateConnectorProgramProtocols
+} from './pegolotti-connector-program'
 import * as z from 'zod'
 import { pegolottiConnectorIdentity as connectorIdentity } from './pegolotti-connector-identity'
 import { pegolottiOdooSupplierManifestSchema } from './pegolotti-connector-odoo-manifest'
@@ -10,7 +14,7 @@ import {
 import {
   cartRoute,
   dispatchOffer,
-  isPrestaShopCategoryPath,
+  prestaShopCatalogueSchema,
   loginPath,
   parameter,
   htmlPreview,
@@ -39,6 +43,15 @@ import {
   validateConnectorDocumentImport
 } from './pegolotti-connector-document-import'
 import { validateConnectorReadOnlyManifest } from './pegolotti-connector-readonly'
+import {
+  pegolottiSupplierOrderRequirementsSchema,
+  validateSupplierOrderRequirementSources
+} from './pegolotti-supplier-order-requirements'
+import { pegolottiSupplierDeliveryTermsSchema } from './pegolotti-supplier-delivery-terms'
+import {
+  pegolottiConnectorOrderEntrySchema,
+  validateConnectorOrderEntry
+} from './pegolotti-connector-ordering'
 
 export { pegolottiConnectorInvoiceImportSchema } from './pegolotti-connector-document-import'
 
@@ -47,20 +60,11 @@ export const pegolottiConnectorPromotionsSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('unavailable'), reason: z.string().trim().min(1).max(360) })
 ])
 
-const prestaShopCatalogueSchema = z.strictObject({
-  indexPath: z.union([z.literal('/'), route]),
-  categoryPaths: z
-    .array(route.refine(isPrestaShopCategoryPath))
-    .min(1)
-    .max(256)
-    .refine((paths) => new Set(paths).size === paths.length)
-})
-
 export const pegolottiDeclarativeSupplierManifestSchema = z
   .strictObject({
     version: z.literal(1),
     mode: z.literal('catalogue-read-only').optional(),
-    catalogueCoverage: z.literal('partial').optional(),
+    catalogueCoverage: z.enum(['partial', 'complete']).optional(),
     ...connectorIdentity,
     loginPath,
     routes: z.strictObject({
@@ -76,24 +80,31 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     promotions: pegolottiConnectorPromotionsSchema.optional(),
     dispatchOffer: dispatchOffer.optional(),
     orderSource: z.enum(['portal', 'invoice']),
+    prestashopAccount: z.literal(true).optional(),
     prestashopDocuments: z.literal(true).optional(),
     prestashopCatalogue: prestaShopCatalogueSchema.optional(),
     queryParameters: z
       .strictObject({ catalogueCursor: parameter.optional(), invoiceId: parameter.optional() })
       .optional(),
     responses: connectorResponseRoles(connectorProjectionSchema).optional(),
+    programs: connectorProgramsSchema.optional(),
     htmlJson: connectorResponseRoles(connectorScriptId).optional(),
     htmlDom: connectorResponseRoles(z.literal(true)).optional(),
     renderedNetwork: connectorRenderedNetworkSchema.optional(),
     cartVariants: pegolottiConnectorCartVariantsSchema.optional(),
     cartWrites: createConnectorCartWritesSchema(cartRoute).optional(),
     prestashopCart: z.literal(true).optional(),
+    orderEntry: pegolottiConnectorOrderEntrySchema.optional(),
     checkout: pegolottiConnectorCheckoutSchema.optional(),
+    orderRequirements: pegolottiSupplierOrderRequirementsSchema.optional(),
+    deliveryTerms: pegolottiSupplierDeliveryTermsSchema.optional(),
     recipe: pegolottiConnectorRecipeSamplesSchema.optional(),
     portalPreview: z.discriminatedUnion('kind', [htmlPreview, unsupportedPreview]).optional()
   })
   .superRefine((manifest, context) => {
     const { routes, portalPreview } = manifest
+    validateSupplierOrderRequirementSources(manifest, context)
+    validateConnectorOrderEntry(manifest, context)
     if (
       portalPreview?.kind === 'html' &&
       [
@@ -112,9 +123,22 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
         message: 'L’aperçu doit afficher une page distincte du compte, des achats et du panier.'
       })
     }
+    validateConnectorProgramProtocols(manifest, context)
     validateConnectorRenderedNetwork(manifest, context)
     validateConnectorDocumentImport(manifest, context)
     validateConnectorResponseProjections(manifest, context)
+    if (
+      manifest.recipe &&
+      !manifest.prestashopDocuments &&
+      !manifest.prestashopAccount &&
+      manifest.recipe.account === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['recipe', 'account'],
+        message: 'La recette doit inclure une réponse du portail pour le compte.'
+      })
+    }
     if (validateConnectorReadOnlyManifest(manifest, context)) {
       return
     }
@@ -167,7 +191,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
           routes.orders,
           routes.invoices,
           routes.invoicePdf,
-          routes.cartMutation,
+          manifest.prestashopCart ? undefined : routes.cartMutation,
           manifest.dispatchOffer?.path,
           portalPreview?.kind === 'html' ? portalPreview.path : undefined,
           ...Object.values(manifest.cartWrites ?? {}).map((operation) => operation?.path)
@@ -205,6 +229,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
       })
     }
     const custom =
+      manifest.programs ||
       manifest.renderedNetwork ||
       manifest.cartWrites ||
       Object.values(manifest.queryParameters ?? {}).some(Boolean) ||

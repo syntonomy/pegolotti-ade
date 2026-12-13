@@ -1,44 +1,27 @@
+import { runSupplierConnectorProgram } from './connector-program'
+import type { ConnectorProgramReadCache } from './connector-program-read-cache'
 import type { Root } from 'hast'
 import type * as z from 'zod'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import type { ConnectorResponseRole } from '../../shared/pegolotti-connector-projection'
 import { projectConnectorResponse } from './declarative-supplier-projection'
+import { ConnectorResponseContractError } from './connector-response-contract-error'
 import { readPrestaShopCataloguePagination } from './prestashop-catalogue-pagination'
 import { readPrestaShopPageData } from './prestashop-page-data'
 import { SupplierLoginRequired } from './supplier-adapter'
-import { SupplierPortalContractError, SupplierPortalHttpError } from './supplier-failure-log'
 import { attribute, elements, parseHtml, rawText } from './supplier-html'
 import type { SupplierPortalSession } from './supplier-portal-session'
+import { requireSupplierResponse } from './supplier-response-status'
+
+export { requireSupplierResponse }
 
 type Transport = Pick<SupplierPortalSession, 'read' | 'readJson'> & {
+  onProgramFailure?: (role: ConnectorResponseRole, error: unknown) => void
   readRenderedNetwork?: <T>(
     pagePath: string,
     responsePath: string,
     project: (value: unknown) => T
   ) => Promise<T>
-}
-
-function invalidConnectorResponse(): SupplierPortalContractError {
-  return new SupplierPortalContractError(
-    'La réponse du portail ne respecte pas le contrat Pegolotti.'
-  )
-}
-
-export function requireSupplierResponse(response: Response, login?: URL): void {
-  const target = login && response.ok ? URL.parse(response.url) : null
-  if (
-    response.status === 401 ||
-    (login && target?.origin === login.origin && target.pathname === login.pathname)
-  ) {
-    throw new SupplierLoginRequired('Reconnecte le compte sur le portail fournisseur.')
-  }
-  if (!response.ok) {
-    throw new SupplierPortalHttpError(
-      `Le portail fournisseur a répondu HTTP ${response.status}.`,
-      response.status,
-      response.headers.get('retry-after')
-    )
-  }
 }
 
 export function parseConnectorHtml(html: string): Root {
@@ -67,8 +50,29 @@ export async function readConnectorResponse<T>(
   manifest: PegolottiDeclarativeSupplierManifest,
   role: ConnectorResponseRole,
   path: string,
-  schema: z.ZodType<T>
+  schema: z.ZodType<T>,
+  readCache?: ConnectorProgramReadCache
 ): Promise<T> {
+  if (manifest.programs?.[role]) {
+    try {
+      const output = await runSupplierConnectorProgram(
+        manifest,
+        role,
+        { path, role },
+        transport,
+        undefined,
+        readCache
+      )
+      const parsed = schema.safeParse(output)
+      if (!parsed.success) {
+        throw new ConnectorResponseContractError(role, path, manifest.origin, parsed.error)
+      }
+      return parsed.data
+    } catch (error) {
+      transport.onProgramFailure?.(role, error)
+      throw error
+    }
+  }
   const project = (value: unknown) => {
     const projection = manifest.responses?.[role]
     const projected = projection ? projectConnectorResponse(value, projection) : value
@@ -88,7 +92,7 @@ export async function readConnectorResponse<T>(
     role === 'account' || role === 'catalogue' ? manifest.renderedNetwork?.[role] : undefined
   if (network) {
     if (!transport.readRenderedNetwork || path !== network.pagePath) {
-      throw invalidConnectorResponse()
+      throw new ConnectorResponseContractError(role, path, manifest.origin)
     }
     return transport.readRenderedNetwork(network.pagePath, network.responsePath, (value) => {
       try {
@@ -97,7 +101,7 @@ export async function readConnectorResponse<T>(
         if (error instanceof SupplierLoginRequired) {
           throw error
         }
-        throw invalidConnectorResponse()
+        throw new ConnectorResponseContractError(role, network.responsePath, manifest.origin, error)
       }
     })
   }
@@ -149,6 +153,6 @@ export async function readConnectorResponse<T>(
     if (error instanceof SupplierLoginRequired) {
       throw error
     }
-    throw invalidConnectorResponse()
+    throw new ConnectorResponseContractError(role, path, manifest.origin, error)
   }
 }

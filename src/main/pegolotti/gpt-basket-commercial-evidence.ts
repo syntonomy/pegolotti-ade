@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { PegolottiCommercialSettings } from '../../shared/pegolotti-commercial-modules'
 import type { PegolottiTreasuryBudgetReading } from '../../shared/pegolotti-treasury-projection'
 import type { DeclaredDispatchCondition } from './declared-dispatch-pricing'
+import type { DispatchOfferQuantityRule } from './dispatch-offer-quantity-rules'
 import { withCommercialEvidence } from './gpt-basket-commercial-application'
 import { parseGptBasketStockRows } from './gpt-basket-stock-bindings'
 import { readPegolottiTreasuryBudget } from './gpt-basket-treasury'
@@ -11,7 +12,11 @@ type CommercialReader = {
   revision: string
   validUntil: number
   treasury: PegolottiTreasuryBudgetReading
-  apply(data: GptDispatchData, asOf: string): ReturnType<typeof withCommercialEvidence>
+  apply(
+    data: GptDispatchData,
+    asOf: string,
+    quantityRules?: ReadonlyMap<string, DispatchOfferQuantityRule>
+  ): ReturnType<typeof withCommercialEvidence>
 }
 
 export async function loadPegolottiDispatchCommercialEvidence({
@@ -54,6 +59,7 @@ export async function loadPegolottiDispatchCommercialEvidence({
     revision,
     validUntil: declaredValidUntil,
     treasury,
-    apply: (data, asOf) => withCommercialEvidence(data, asOf, declared, controls, verifyTreasury)
+    apply: (data, asOf, quantityRules) =>
+      withCommercialEvidence(data, asOf, declared, controls, verifyTreasury, quantityRules)
   }
 }

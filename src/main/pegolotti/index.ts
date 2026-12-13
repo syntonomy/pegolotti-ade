@@ -9,7 +9,7 @@ import type { PegolottiInvoiceAnalysisActivity } from '../../shared/pegolotti-in
 import type { PegolottiCommercialRecordModuleId } from '../../shared/pegolotti-commercial-modules'
 import type { PegolottiSupplierRecordsScope } from '../../shared/pegolotti-supplier-records'
 import { supplierAdapterDirectory, type SupplierAdapter } from './supplier-adapter'
-import type { SupplierConnections } from './supplier-connection'
+import type { SupplierConnections, SupplierReconnection } from './supplier-connection'
 import type { SupplierOnboarding } from './supplier-onboarding'
 import { SupplierStorage } from './database-worker/supplier-storage-client'
 import type { SupplierCollectionLifecycle } from './supplier-collection-lifecycle'
@@ -41,7 +41,7 @@ export class PegolottiService extends SupplierBusinessRecords {
   readonly metroInvoiceBackfill: SupplierCollectionLifecycle['metroInvoiceBackfill']
   readonly runSupplierCollection: SupplierCollectionLifecycle['run']
   readonly resumeSupplierDocuments: SupplierCollectionLifecycle['resumeDocuments']
-  private readonly monitor: SupplierServiceRuntime['monitor']
+  readonly supplierReconnection: SupplierReconnection
   private readonly runtime: SupplierServiceRuntime
 
   constructor(
@@ -77,10 +77,9 @@ export class PegolottiService extends SupplierBusinessRecords {
       onSupplierConnected,
       report
     })
-    this.connections = runtime.connections
+    this.connections = this.supplierReconnection = runtime.connections
     this.commerce = runtime.commerce
     this.collections = runtime.collections
-    this.monitor = runtime.monitor
     this.onboarding = runtime.onboarding
     this.runtime = runtime
     this.registerSupplier = runtime.adapters.registerSupplier
@@ -142,10 +141,10 @@ export class PegolottiService extends SupplierBusinessRecords {
     readSchedule: () => SupplierDeadline
   ): Promise<void> {
     this.runtime.nativeSchedules.set(id, readSchedule)
-    await this.monitor.schedule()
+    await this.runtime.monitor.schedule()
   }
 
-  readonly recoverInterruptedCollections = () => this.monitor.recover()
+  readonly recoverInterruptedCollections = () => this.runtime.monitor.recover()
 
   readonly hasMigratedSupplierScheduler = (id: PegolottiSupplierId) =>
     this.runtime.migratedSchedules.has(id)
@@ -254,9 +253,9 @@ export class PegolottiService extends SupplierBusinessRecords {
         this.connections.set(id, 'failed', 'La vérification est indisponible. Réessayez.')
       })
     })
-    await this.monitor.schedule()
+    await this.runtime.monitor.schedule()
     await opening
-    await this.monitor.schedule()
+    await this.runtime.monitor.schedule()
     return this.snapshot()
   }
 
@@ -272,7 +271,7 @@ export class PegolottiService extends SupplierBusinessRecords {
     try {
       return await this.onboarding.initialize(supplier)
     } finally {
-      await this.monitor.schedule()
+      await this.runtime.monitor.schedule()
     }
   }
 
@@ -315,7 +314,7 @@ export class PegolottiService extends SupplierBusinessRecords {
       enabled,
       this.runtime.migratedSchedules.has(id) || this.runtime.nativeSchedules.has(id)
     )
-    await this.monitor.reschedule()
+    await this.runtime.monitor.reschedule()
     return this.snapshot()
   }
 

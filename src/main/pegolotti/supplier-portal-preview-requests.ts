@@ -1,4 +1,6 @@
 import type { BrowserWindow } from 'electron'
+import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
+import { SupplierPortalHttpError } from './supplier-failure-log'
 
 const previewCsp = "worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
 
@@ -140,37 +142,71 @@ export async function loadSupplierPreviewDocument(
   window: BrowserWindow,
   url: string,
   supplierName: string,
-  {
-    enableScripts,
-    matchesDocument = (candidate: string) => candidate === url
-  }: SupplierReadOnlyPreviewOptions
+  { matchesDocument = (candidate: string) => candidate === url }: SupplierReadOnlyPreviewOptions
 ): Promise<void> {
   const contents = window.webContents
+  const captureDocument = createSupplierPortalDocumentReadiness(window)
+  const opened = Promise.withResolvers<() => boolean>()
   let committed = false
+  const unavailable = () => new Error(`Le catalogue ${supplierName} ne s’est pas ouvert.`)
+  const observeReady = (): boolean => {
+    const current = captureDocument()
+    if (!committed || !current || contents.isCrashed() || !matchesDocument(contents.getURL())) {
+      return false
+    }
+    opened.resolve(current)
+    return true
+  }
   const onNavigation = (_event: Electron.Event, location: string, status: number): void => {
     committed = location === url && status >= 200 && status < 300
+    if (!committed) {
+      opened.reject(
+        location === url && status > 0
+          ? new SupplierPortalHttpError('Le portail a refusé la lecture rendue.', status)
+          : unavailable()
+      )
+    }
   }
-  if (enableScripts) {
-    contents.on('did-navigate', onNavigation)
+  const onStarted = (event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
+    if (event.isMainFrame) {
+      committed = false
+      if (!matchesDocument(event.url)) {
+        opened.reject(unavailable())
+      }
+    }
   }
+  const onReady = () => {
+    observeReady()
+  }
+  const onClosed = () => opened.reject(unavailable())
+  contents.on('did-start-navigation', onStarted)
+  contents.on('did-navigate', onNavigation)
+  contents.on('dom-ready', onReady)
+  contents.on('destroyed', onClosed)
+  contents.on('render-process-gone', onClosed)
   try {
-    await window.loadURL(url)
-  } catch (error) {
-    if (
-      !committed ||
-      contents.isDestroyed() ||
-      contents.isCrashed() ||
-      !matchesDocument(contents.getURL())
-    ) {
-      throw error
+    void window.loadURL(url).then(
+      () => {
+        if (!observeReady()) {
+          opened.reject(unavailable())
+        }
+      },
+      (error: unknown) => {
+        if (!observeReady()) {
+          opened.reject(error)
+        }
+      }
+    )
+    const current = await opened.promise
+    if (!committed || !current() || contents.isCrashed() || !matchesDocument(contents.getURL())) {
+      throw unavailable()
     }
   } finally {
-    if (enableScripts && !contents.isDestroyed()) {
-      contents.off('did-navigate', onNavigation)
-    }
-  }
-  if (contents.isDestroyed() || !matchesDocument(contents.getURL())) {
-    throw new Error(`Le catalogue ${supplierName} ne s’est pas ouvert.`)
+    contents.off('did-start-navigation', onStarted)
+    contents.off('did-navigate', onNavigation)
+    contents.off('dom-ready', onReady)
+    contents.off('destroyed', onClosed)
+    contents.off('render-process-gone', onClosed)
   }
 }
 

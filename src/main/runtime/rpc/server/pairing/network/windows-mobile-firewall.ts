@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { win32 } from 'node:path'
-import desktopProduct from '../../../../../../../resources/pegolotti/product.json'
+import desktopProduct from '../../../../../../shared/distribution/desktop-product'
 import type {
   WindowsMobileFirewallRepairResult,
   WindowsMobileFirewallStatus,

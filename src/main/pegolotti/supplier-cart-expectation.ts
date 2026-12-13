@@ -153,6 +153,7 @@ export function pegolottiCartProductIdentity(
       product.variantGroupId,
       product.variant,
       product.packaging,
+      product.format,
       product.unit,
       product.minQuantity,
       product.quantityStep,

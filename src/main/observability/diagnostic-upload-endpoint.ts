@@ -1,4 +1,4 @@
-import product from '../../../resources/pegolotti/product.json'
+import product from '../../shared/distribution/desktop-product'
 
 export function resolveDiagnosticBuildTokenEndpoint(): string | null {
   const endpoint =

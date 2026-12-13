@@ -1,4 +1,4 @@
-import { Box, ChevronRight, RefreshCw, Store } from 'lucide-react'
+import { Box, ChevronRight, MessageSquare, RefreshCw, Store } from 'lucide-react'
 import { useContext, useState, type ReactNode } from 'react'
 import { usePegolottiExpertMode } from '@/app-shell/use-pegolotti-expert-mode'
 import { SupplierInvoiceCadence } from '@/components/automations/details/SupplierInvoiceCadence'
@@ -8,13 +8,25 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { isPegolottiLiveSupplierId, type PegolottiSupplier } from '../../../../shared/pegolotti'
+import {
+  isPegolottiConnectorId,
+  isPegolottiLiveSupplierId,
+  type PegolottiSupplier
+} from '../../../../shared/pegolotti'
 import type { PegolottiSupplierOverviewRecords } from '../../../../shared/pegolotti-supplier-records'
 import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
 import { PegolottiChatButton } from './PegolottiChatButton'
 import { PegolottiSupplierConditions } from './PegolottiSupplierConditions'
 import { PegolottiSupplierConnection } from './PegolottiSupplierConnection'
+import { PegolottiSupplierCapabilities } from './PegolottiSupplierCapabilities'
+import {
+  PegolottiSupplierCredentials,
+  usePegolottiSupplierCredentialStatus
+} from './PegolottiSupplierCredentials'
+import { PegolottiSupplierLoginChallenges } from './PegolottiSupplierLoginChallenges'
+import { PegolottiConnectorReview } from './PegolottiConnectorReview'
+import { PegolottiSupplierQualityNotice } from './PegolottiSupplierQualityNotice'
 import {
   PegolottiSupplierOverview,
   PegolottiSupplierRecordPreview,
@@ -28,6 +40,7 @@ export type SupplierAction = 'sync' | 'agent' | 'connect' | 'checkConnection' | 
 
 export function PegolottiSupplierCard({
   supplier,
+  reviewPending,
   openConditions,
   openImports,
   focusConnection,
@@ -41,9 +54,11 @@ export function PegolottiSupplierCard({
   onCheckConnection,
   onSync,
   onOpenChat,
+  onOpenConnectorConversation,
   onOpenAgent
 }: {
   supplier: PegolottiSupplier
+  reviewPending?: boolean
   openConditions?: boolean
   openImports?: boolean
   focusConnection?: boolean
@@ -57,6 +72,7 @@ export function PegolottiSupplierCard({
   onCheckConnection: () => void
   onSync: () => void
   onOpenChat?: () => void
+  onOpenConnectorConversation?: () => void
   onOpenAgent?: () => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -75,6 +91,7 @@ export function PegolottiSupplierCard({
     active && connector?.session !== 'unavailable'
       ? (supplier.connectionStatus ?? 'needs_login')
       : null
+  const credentials = usePegolottiSupplierCredentialStatus(connection ? supplierId : null)
   const collecting = pending === 'sync' || supplier.status === 'running'
   const syncDisabled = Boolean(pending || supplier.portalBusy || collecting)
   const orderCount = records?.orderCount ?? 0
@@ -115,7 +132,7 @@ export function PegolottiSupplierCard({
     {
       value: 'settings',
       label: t('pegolotti.suppliers.5ea38511dacd', 'Settings'),
-      available: active && Boolean(connector || expertMode)
+      available: active && Boolean(connector || expertMode || connection)
     }
   ].filter(({ available }) => available)
   const selected = tabs.some(({ value }) => value === tab) ? tab : 'overview'
@@ -147,6 +164,11 @@ export function PegolottiSupplierCard({
             onConnect={onConnect}
             onCheckConnection={onCheckConnection}
             onViewImports={() => setTab('imports')}
+            onRememberCredentials={
+              credentials.status?.vault === 'available' && !credentials.status.saved
+                ? () => setTab('settings')
+                : undefined
+            }
           />
         ) : (
           <Badge variant="outline">
@@ -181,8 +203,27 @@ export function PegolottiSupplierCard({
             invoiceCount={invoiceCount}
             onOpenTab={setTab}
           />
+          {active && supplierId && <PegolottiSupplierQualityNotice supplierId={supplierId} />}
           <div className="flex flex-wrap gap-2 empty:hidden">
             {archived && connectorLifecycle}
+            {onOpenConnectorConversation && (
+              <Button type="button" variant="ghost" onClick={onOpenConnectorConversation}>
+                <MessageSquare aria-hidden="true" />
+                {t('pegolotti.connectorRequests.conversation', 'Connector conversation')}
+              </Button>
+            )}
+            {active &&
+              !reviewPending &&
+              connection === 'connected' &&
+              isPegolottiConnectorId(id) &&
+              api?.requestConnectorReview && (
+                <PegolottiConnectorReview
+                  supplierId={id}
+                  supplierName={name}
+                  request={api.requestConnectorReview}
+                  disabled={Boolean(pending || supplier.portalBusy)}
+                />
+              )}
             {supplierId && active && workspace && (
               <Button
                 type="button"
@@ -290,47 +331,17 @@ export function PegolottiSupplierCard({
               />
             </TabsContent>
             <TabsContent value="settings" className={panelClass}>
-              {connector && (
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
-                  <dt className="font-medium">
-                    {t('pegolotti.suppliers.29329eb6a62c', 'Catalogue photos')}
-                  </dt>
-                  <dd className="text-muted-foreground">
-                    {connector.photos === 'published'
-                      ? t('pegolotti.suppliers.27816c2f3c31', 'According to published sheets')
-                      : t('pegolotti.suppliers.0d2e88a81dc4', 'Unavailable')}
-                  </dd>
-                  <dt className="font-medium">
-                    {t('pegolotti.suppliers.e9979ec12b8a', 'Supplier cart')}
-                  </dt>
-                  <dd className="text-muted-foreground">
-                    {
-                      {
-                        portal: 'Ajout, retrait et quantité',
-                        'portal-variants': 'Ajout, retrait, quantité et variante',
-                        unavailable: 'Indisponible'
-                      }[connector.cart]
-                    }
-                  </dd>
-                  {supplier.portalPreview && (
-                    <>
-                      <dt className="font-medium">
-                        {t('pegolotti.suppliers.20d8f5d42815', 'Live portal')}
-                      </dt>
-                      <dd className="text-muted-foreground">
-                        {
-                          {
-                            'awaiting-connection': 'Vérification après connexion',
-                            checking: 'Vérification en cours',
-                            ready: 'Vérifié sur le portail connecté',
-                            unavailable: 'Aperçu indisponible'
-                          }[supplier.portalPreview]
-                        }
-                      </dd>
-                    </>
-                  )}
-                </dl>
+              <PegolottiSupplierCapabilities supplier={supplier} />
+              {connection && (
+                <PegolottiSupplierCredentials
+                  supplierId={supplierId}
+                  supplierName={name}
+                  status={credentials.status}
+                  onStatusChange={credentials.setStatus}
+                  onRefresh={credentials.refresh}
+                />
               )}
+              {connection && <PegolottiSupplierLoginChallenges supplierId={supplierId} />}
               <div className="flex flex-wrap gap-2 empty:hidden">
                 {connectorLifecycle}
                 {onOpenAgent && (

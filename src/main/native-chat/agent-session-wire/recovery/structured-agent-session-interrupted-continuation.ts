@@ -40,12 +40,16 @@ export async function continueInterruptedStructuredAgentSessionTurn(
     /** Optional restart-offer wording for lost background work. */
     offer: Pick<AgentSessionResumeMarker, 'activity'> | null
     nonce: string
+    assertCurrent?: () => void | Promise<void>
   }
 ): Promise<StructuredAgentSessionInterruptedContinuationOutcome> {
   const { sessionId, turnItemId } = input
   const stillCut = async (): Promise<boolean> => {
+    await input.assertCurrent?.()
     const journal = host.sessions.get(sessionId)?.journal
-    return journal !== undefined && (await journal.reads.orcaStopCut())?.turnItemId === turnItemId
+    const cut = journal && (await journal.reads.orcaStopCut())
+    await input.assertCurrent?.()
+    return cut?.turnItemId === turnItemId
   }
   const continuationId = interruptedContinuationId(sessionId, turnItemId, host.now(), input.nonce)
   try {
@@ -87,9 +91,10 @@ export function createInterruptedContinuation(
   readOffers: () => Promise<readonly AgentSessionResumeMarker[]>
 ): (
   sessionId: string,
-  turnItemId: string
+  turnItemId: string,
+  assertCurrent?: () => void | Promise<void>
 ) => Promise<StructuredAgentSessionInterruptedContinuationOutcome> {
-  return async (sessionId, turnItemId) => {
+  return async (sessionId, turnItemId, assertCurrent) => {
     const offers = await withTimeout(
       readOffers().catch(() => []),
       OFFER_READ_TIMEOUT_MS,
@@ -99,7 +104,8 @@ export function createInterruptedContinuation(
       sessionId,
       turnItemId,
       offer: offers.find((offer) => offer.sessionId === sessionId) ?? null,
-      nonce: randomUUID()
+      nonce: randomUUID(),
+      ...(assertCurrent ? { assertCurrent } : {})
     })
   }
 }
