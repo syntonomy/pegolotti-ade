@@ -50,6 +50,23 @@ function scheduleRecheck(profileId: string, supplierId: string, at: number | nul
   rechecks.set(key, timer)
 }
 
+// Work held by a spent AI quota is offered again at the reset, or sooner once another account runs.
+const quotaRechecks = new Map<string, ReturnType<typeof setTimeout>>()
+
+function scheduleQuotaRecheck(profileId: string, supplierId: string, resetsAt: number | null) {
+  const key = `${profileId}:${supplierId}`
+  if (quotaRechecks.has(key)) {
+    return
+  }
+  const delay = Math.min(Math.max((resetsAt ?? Infinity) - Date.now(), 60_000), 15 * 60_000)
+  const timer = setTimeout(() => {
+    quotaRechecks.delete(key)
+    requestPegolottiAgentAutoWork(profileId, supplierId)
+  }, delay)
+  timer.unref?.()
+  quotaRechecks.set(key, timer)
+}
+
 export function pegolottiAgentAutoWorkLedger(profileId: string): AgentAutoWorkLedger {
   const path = join(pegolottiConnectorDirectoryForProfile(profileId), 'agent-auto-work.json')
   let ledger = ledgers.get(path)
@@ -126,9 +143,15 @@ async function handOver(
   if (!agents) {
     return false
   }
-  // Paused while the agent's AI quota is spent; the trigger stays due for the next import.
+  // Paused while the agent's AI quota is spent; the trigger stays due and is read again by then.
   const host = await requireStructuredHost(runtime)
-  if (!isCurrent() || (await readPegolottiAgentQuotaHold(host, agents.recipient.chatSessionId))) {
+  const quotaHold = isCurrent()
+    ? await readPegolottiAgentQuotaHold(host, agents.recipient.chatSessionId)
+    : null
+  if (!isCurrent() || quotaHold) {
+    if (quotaHold && isCurrent()) {
+      scheduleQuotaRecheck(profileId, supplierId, quotaHold.resetsAt)
+    }
     return false
   }
   const chats = runtimeBotChats(runtime)

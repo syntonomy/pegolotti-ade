@@ -41,6 +41,15 @@ export type ActiveConnectorDelivery = ActivatedPegolottiConnector & {
   activatedAt?: string
 }
 
+/** The catalogue reading a delivery's adapter imports under; a kept reading keeps its version. */
+export function connectorCatalogueVersion(
+  manifest: Pick<ConnectorDeliveryManifest, 'version'>,
+  revision = 0,
+  catalogueRevision?: number
+): number {
+  return manifest.version + 2 * (catalogueRevision ?? revision)
+}
+
 export function pegolottiConnectorIdForOrigin(origin: string): PegolottiConnectorId {
   return `connector-${createHash('sha256').update(origin).digest('hex').slice(0, 16)}`
 }

@@ -10,7 +10,7 @@ import {
   PegolottiConnectorActivationStore,
   type ActivatedPegolottiConnector
 } from './database-worker/connector-storage-client'
-import { connectorManifestId } from './connector-activation-record'
+import { connectorCatalogueVersion, connectorManifestId } from './connector-activation-record'
 import {
   describeSupplierConnector,
   SupplierLoginRequired,
@@ -221,7 +221,7 @@ export async function openPegolottiSupplierConnectors(
       let adapter = created.adapter
       adapter = {
         ...adapter,
-        catalogueSourceVersion: manifest.version + 2 * (catalogueRevision ?? revision),
+        catalogueSourceVersion: connectorCatalogueVersion(manifest, revision, catalogueRevision),
         ...(manifest.version !== 4 && {
           orderTerms: {
             requirements: manifest.orderRequirements ?? [],
