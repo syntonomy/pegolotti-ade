@@ -196,3 +196,63 @@ it('projects an activated integrated reader from its portal proof and waits for 
     'importer'
   ])
 })
+
+it('settles the import on a final partial run and keeps it running while a document retry waits', async () => {
+  const record = newConnectorWorkflow('task_222222222222', 'https://supplier.example.com', {
+    dispatchId: 'ctx_222222222222',
+    sessionId: 'worker',
+    fence: 3
+  })
+  const supplier = {
+    id: 'connector-2222222222222222' as const,
+    name: 'Fournisseur',
+    description: '',
+    status: 'partial' as const,
+    lastSyncedAt: '2026-12-13T19:29:12.852Z',
+    nextRunAt: null,
+    monitoring: true,
+    error: 'Les factures du portail restent indisponibles.'
+  }
+  const overview = (documentRecoveryPending?: true) =>
+    readConnectorWorkflowOverview({
+      taskId: record.taskId,
+      origin: record.origin,
+      dispatchId: record.owner.dispatchId,
+      store: { readWorkflow: async () => record },
+      receipt: {
+        status: 'activated',
+        supplierId: 'connector-2222222222222222',
+        commit: 'c'.repeat(64)
+      },
+      current: () => {},
+      readImport: async () => ({
+        catalogue: {
+          supplierId: 'connector-2222222222222222',
+          status: 'complete',
+          count: 1,
+          batches: 1,
+          inspectedCount: 1,
+          expectedCount: null,
+          error: null,
+          updatedAt: '2026-12-13T19:29:12.852Z',
+          importAvailable: true,
+          cartAvailable: false,
+          canChangeVariant: false
+        },
+        supplier: { ...supplier, ...(documentRecoveryPending && { documentRecoveryPending }) }
+      })
+    })
+  expect((await overview())?.steps.at(-1)).toEqual({
+    phase: 'importer',
+    state: 'verified',
+    blockedBy: [],
+    proofKind: 'native-import',
+    diagnosticCode: 'documents-partial'
+  })
+  expect((await overview(true))?.steps.at(-1)).toEqual({
+    phase: 'importer',
+    state: 'running',
+    blockedBy: [],
+    diagnosticCode: 'documents-recovery-scheduled'
+  })
+})

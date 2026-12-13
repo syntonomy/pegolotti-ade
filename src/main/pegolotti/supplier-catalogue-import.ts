@@ -45,6 +45,7 @@ export async function scanSupplierCatalogue({
   report?: PegolottiLogReporter
 }): Promise<void> {
   const { scanId } = checkpoint
+  const startedAt = new Date().toISOString()
   const sourceVersion = supplier.catalogueSourceVersion
   const promotionObservations =
     promotions && supplier.cataloguePromotionCoverage
@@ -89,7 +90,10 @@ export async function scanSupplierCatalogue({
       if (page.nextCursor !== null && visited.has(cursorHash(page.nextCursor))) {
         throw new SupplierPaginationError('Le portail répète la même page du catalogue.')
       }
-      await products.commitPage(supplierId, scanId, page, key, supplier.catalogueStockPublished)
+      await products.commitPage(supplierId, scanId, page, key, {
+        checksStock: supplier.catalogueStockPublished,
+        recordsPrices: supplier.catalogueRecordsPrices
+      })
       promotionObservations?.observe(page)
       if (page.missingProducts) {
         report?.({
@@ -124,6 +128,14 @@ export async function scanSupplierCatalogue({
             )
             onChange?.(supplierId)
           }
+        }
+        if (result.status === 'complete' && result.runId === scanId) {
+          report?.({
+            succeeded: ['catalogue'],
+            supplierId,
+            startedAt,
+            ...(sourceVersion !== undefined && { catalogueSourceVersion: sourceVersion })
+          })
         }
         if (result.status === 'partial') {
           report?.({

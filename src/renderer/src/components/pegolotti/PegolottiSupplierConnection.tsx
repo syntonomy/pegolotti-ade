@@ -25,7 +25,8 @@ export function PegolottiSupplierConnection({
   onConnect,
   onCheckConnection,
   onViewCatalogue,
-  onViewImports
+  onViewImports,
+  onRememberCredentials
 }: {
   supplierName: string
   status: PegolottiConnectionStatus
@@ -41,6 +42,7 @@ export function PegolottiSupplierConnection({
   onCheckConnection: () => void
   onViewCatalogue?: () => void
   onViewImports?: () => void
+  onRememberCredentials?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const connectionLabels: Record<PegolottiConnectionStatus, { title: string; detail: string }> = {
@@ -50,8 +52,10 @@ export function PegolottiSupplierConnection({
     },
     awaiting_login: {
       title: t('pegolotti.suppliers.966f39918f79', 'Signing in to the portal'),
-      detail:
-        'Identifiez-vous dans la fenêtre du fournisseur, puis fermez-la pour vérifier la session.'
+      detail: t(
+        'pegolotti.suppliers.awaitingLoginDetail',
+        'Sign in in the supplier window. Pegolotti closes it and checks the session once you have signed in; if you were already signed in, close it yourself.'
+      )
     },
     checking: {
       title: t('pegolotti.suppliers.7578ead5f001', 'Verification in progress'),
@@ -195,6 +199,11 @@ export function PegolottiSupplierConnection({
             {awaiting
               ? t('pegolotti.suppliers.2a67bb9c726d', "I'm done, verify")
               : t('pegolotti.suppliers.f06c377d81e8', 'Check connection')}
+          </Button>
+        )}
+        {connected && !busy && onRememberCredentials && (
+          <Button type="button" size="sm" variant="ghost" onClick={onRememberCredentials}>
+            {t('pegolotti.supplierCredentials.remember', 'Remember your credentials')}
           </Button>
         )}
         {inHeader && importing && onViewImports && (

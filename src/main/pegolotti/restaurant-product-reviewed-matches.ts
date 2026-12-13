@@ -12,11 +12,20 @@ import {
 } from './restaurant-product-match-evidence'
 import { followReplacementDefaultReference } from './restaurant-store-reference-history'
 import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
+import { attestedStorePackQuantity } from './restaurant-purchase-attested-pack'
 import { mergeRestaurantStoreProductGroup } from './restaurant-store-consolidation-write'
 import { linkRestaurantStoreOffer } from './restaurant-store-links-write'
 import { readProduct } from './restaurant-store-records'
-import { acceptRestaurantProductProposal } from './restaurant-product-proposals'
-import { contradictoryStoreMatchIdentity } from './restaurant-product-match-identity'
+import { acceptRestaurantProductProposal } from './restaurant-product-proposal-review'
+import {
+  contradictoryStoreMatchIdentity,
+  differentStoreUnitMeasure
+} from './restaurant-product-match-identity'
+import { areSeparatedRestaurantProducts } from './restaurant-product-merges'
+import {
+  readRestaurantReplacementRules,
+  replacementRuleObjection
+} from './restaurant-replacement-rules'
 import { reservedRestaurantProductConversion } from './restaurant-product-conversion-reservations'
 import {
   readPurchasedStoreMatchReference,
@@ -125,6 +134,12 @@ export function applyReviewedRestaurantMatch(
         link.supplierId === observedReference.supplierId &&
         link.supplierProductId === observedReference.id
     )
+  const ruleObjection =
+    match.relationship === 'alternative' &&
+    replacementRuleObjection(readRestaurantReplacementRules(db), match.reference, offer)
+  if (ruleObjection) {
+    throw new ReviewedRestaurantMatchPending(ruleObjection)
+  }
   if (match.relationship !== 'alternative') {
     const purchased = match.purchase
       ? readPurchasedStoreMatchReference(
@@ -196,10 +211,22 @@ export function applyReviewedRestaurantMatch(
       ) {
         throw new Error('La fusion doit conserver les limites des fournisseurs autorisés.')
       }
+      if (areSeparatedRestaurantProducts(db, canonicalProductId, String(other.productId))) {
+        throw new ReviewedRestaurantMatchPending(
+          'Le restaurateur a séparé ces deux articles ; ils restent distincts.'
+        )
+      }
+      const measure = differentStoreUnitMeasure(reference, offer)
+      if (measure) {
+        throw new ReviewedRestaurantMatchPending(measure)
+      }
     }
     if (
       other &&
-      !mergeRestaurantStoreProductGroup(db, details.product.id, [String(other.productId)], true)
+      !mergeRestaurantStoreProductGroup(db, details.product.id, [String(other.productId)], true, {
+        origin: 'review',
+        reason: String(candidate.evidence)
+      })
     ) {
       throw new ReviewedRestaurantMatchPending(
         'La fusion conserve des stocks, préférences ou préparations distincts ; examine ces données avant de les réunir.'
@@ -216,7 +243,15 @@ export function applyReviewedRestaurantMatch(
         link.provenance === 'manual' &&
         !link.packagingChanged
     )
-  const quantity = manual ? manual.quantityPerPack : catalogueQuantity
+  const attestedQuantity =
+    catalogueQuantity === null
+      ? attestedStorePackQuantity(
+          [...details.offers, ...details.history],
+          offer,
+          details.product.unit
+        )
+      : null
+  const quantity = manual ? manual.quantityPerPack : (catalogueQuantity ?? attestedQuantity)
   linkRestaurantStoreOffer(
     db,
     details,
@@ -227,7 +262,7 @@ export function applyReviewedRestaurantMatch(
       kind: storeRelationshipLinkKind(match.relationship),
       relationship: match.relationship,
       quantityPerPack: quantity,
-      ...(!manual && quantity !== null && { expectedPackQuantity: quantity })
+      ...(!manual && catalogueQuantity !== null && { expectedPackQuantity: catalogueQuantity })
     },
     'catalogue'
   )

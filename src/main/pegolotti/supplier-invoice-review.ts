@@ -91,7 +91,7 @@ export function supplierInvoiceWorkflow(
       return true
     },
     preview: supplierInvoiceReviewer(storage, supplier),
-    confirm: supplierInvoiceConfirmer(storage, supplier, onSupplierChange),
+    confirm: supplierInvoiceConfirmer(storage, supplier, onSupplierChange, report),
     manualImportAccountKey: storage.invoiceImportAccountKey,
     documentaryNet: storage.invoiceRelations.documentaryNet,
     orderReview: storage.invoiceRelations.orderReview,
@@ -150,7 +150,8 @@ export function supplierInvoiceReviewer(
 export function supplierInvoiceConfirmer(
   storage: Pick<InvoiceWorkflowStorage, 'invoice' | 'invoiceCorrections' | 'restaurantStore'>,
   activeAdapter: SupplierReader,
-  onPublished?: (id: PegolottiLiveSupplierId) => void
+  onPublished?: (id: PegolottiLiveSupplierId) => void,
+  report?: PegolottiLogReporter
 ): (
   command: PegolottiInvoiceCorrection,
   assertCurrent: () => void
@@ -162,6 +163,7 @@ export function supplierInvoiceConfirmer(
       return receipt
     }
     const { supplierId, invoiceId } = command
+    const startedAt = new Date().toISOString()
     const adapter = activeAdapter(supplierId)
     if (!adapter) {
       throw new Error('Ce fournisseur n’est plus disponible.')
@@ -183,6 +185,8 @@ export function supplierInvoiceConfirmer(
     }
     const result = await storage.invoiceCorrections.confirm(command, candidate, adapter.orderSource)
     await storage.restaurantStore.invalidatePurchases()
+    // The owner's reviewed reading answers this invoice's unreadable-invoice request.
+    report?.({ succeeded: ['invoice-analysis'], supplierId, startedAt, invoiceId })
     onPublished?.(supplierId)
     return result
   }

@@ -81,6 +81,7 @@ function portal(proof: Promise<Response> | ((url: string) => Response)) {
         return typeof proof === 'function' ? proof(url) : proof
       },
       confirmLoginDestination: async (assertCurrent?: () => void) => assertCurrent?.(),
+      takeCapturedSignIn: () => null,
       openLogin: async (_returned: () => void, observe?: (value: BrowserWindow) => void) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer uses only this fixture window's lifecycle and web contents.
         observe?.(window as unknown as BrowserWindow)

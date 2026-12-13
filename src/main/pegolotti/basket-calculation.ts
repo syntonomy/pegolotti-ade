@@ -11,6 +11,7 @@ import {
   type PegolottiBasketDraftQuantity
 } from '../../shared/pegolotti-basket-draft-edit'
 import type { PegolottiBasketReceipt } from '../../shared/pegolotti-basket-receipt'
+import type { PegolottiOrderFulfillments } from '../../shared/pegolotti-basket-preferences'
 import { prepareBasketCartPlan, type BasketCartCandidate } from './basket-cart-plan'
 import {
   checkedBasketNeed,
@@ -18,7 +19,11 @@ import {
   requireExistingBasketReferences
 } from './basket-draft-validation'
 import { pegolottiBasketSuppliers } from './basket-required-reference'
-import { collectDispatchOffers, dispatchCatalogueProducts } from './gpt-dispatch-offers'
+import {
+  basketCatalogueOfferScope,
+  collectDispatchOffers,
+  dispatchCatalogueProducts
+} from './gpt-dispatch-offers'
 import type { PegolottiService } from './index'
 import { commercialCategoriesForOffers } from './supplier-catalogue'
 
@@ -31,8 +36,7 @@ type SavedBasketCalculation = {
   commercialRevision: string
   result: PegolottiBasketResult
 }
-type CalculationRequest = SavedBasketDraft &
-  (
+type CalculationRequest = SavedBasketDraft & { fulfillments?: PegolottiOrderFulfillments } & (
     | { source: 'screen'; authority: CalculationAuthority }
     | { source: 'assistant'; authority: SavedCalculationAuthority }
   )
@@ -144,7 +148,8 @@ class PegolottiBasketCalculation {
   async calculateFromScreen(
     input: unknown,
     authority: CalculationAuthority,
-    expectedRevision?: string
+    expectedRevision?: string,
+    fulfillments?: PegolottiOrderFulfillments
   ): Promise<PegolottiBasketResult> {
     const saved = await this.readSavedDraft(authority)
     if (expectedRevision !== undefined) {
@@ -153,7 +158,8 @@ class PegolottiBasketCalculation {
     const proposed = versionedDraft(input)
     requireExistingBasketReferences(proposed.draft.needs, saved.draft.needs)
     const next = await this.persistDraft(proposed, saved, authority, true)
-    return this.calculate({ ...next, source: 'screen', authority }, async (verified, plan) => {
+    const request = { ...next, source: 'screen', authority, fulfillments } as const
+    return this.calculate(request, async (verified, plan) => {
       if ('lines' in verified.result) {
         await this.recordCalculation(verified, plan)
       }
@@ -229,9 +235,11 @@ class PegolottiBasketCalculation {
       const isActive = () => isCurrent() && canRead()
       requireCurrent(isActive)
       const now = new Date()
+      const preferences = await basketDraft.readPreferences()
+      const priceScope = basketCatalogueOfferScope(preferences, now, request.fulfillments)
       const [commercial, offers] = await Promise.all([
         readPegolottiProfileCommercialEvidence(this.service, now),
-        collectDispatchOffers(chosen, commerce, isActive)
+        collectDispatchOffers(chosen, commerce, isActive, priceScope)
       ])
       const { planPegolottiBasketFromCurrentEvidence } = await import('./gpt-basket-current')
       requireCurrent(isActive)
@@ -253,18 +261,13 @@ class PegolottiBasketCalculation {
           offers,
           catalogueCategories: await commercialCategoriesForOffers(commerce, offers),
           supplierName,
-          allowCurrentPriceOnly: true
+          allowCurrentPriceOnly: true,
+          catalogueReadings: priceScope.asOf !== undefined
         },
         now
       )
       requireCurrent(isActive)
-      const presented = prepareBasketCartPlan(
-        result,
-        offers,
-        commercial,
-        (supplierId) => commerce.supportsCart(supplierId),
-        (supplierId) => this.service.supportsSupplierOrderPortal(supplierId)
-      )
+      const presented = prepareBasketCartPlan(result, offers, commercial, commerce.ordering)
       return finish(
         {
           draftRevision: revision,

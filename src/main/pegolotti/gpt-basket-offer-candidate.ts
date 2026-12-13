@@ -1,6 +1,7 @@
 import type {
   PegolottiBasketIssue,
   PegolottiBasketNeed,
+  PegolottiBasketReferenceBlocker,
   PegolottiBasketReferenceEvidence
 } from '../../shared/pegolotti-basket'
 import type {
@@ -8,10 +9,16 @@ import type {
   PegolottiStoreProduct
 } from '../../shared/pegolotti-restaurant-store'
 import { matchesBasketPackQuantity } from './basket-required-reference'
+import { missingReadingBlocker, storeLinkBlocker } from './gpt-basket-reference-blocker'
 import {
   isCurrentDispatchOfferUnavailable,
   readCurrentDispatchOffer
 } from './gpt-basket-offer-evidence'
+import {
+  catalogueOrderQuantityRule,
+  dispatchOfferQuantityConditionsText,
+  type DispatchOfferQuantityRule
+} from './dispatch-offer-quantity-rules'
 import type { GptDispatchOffer } from './gpt-dispatch/engine'
 import { confirmedStorePackQuantity } from '../../shared/pegolotti-store-offer-packaging'
 import type { SupplierDispatchOffer } from './supplier-adapter'
@@ -23,6 +30,7 @@ type Candidate =
       offer: GptDispatchOffer
       packQuantity: number
       currentPriceOnly: boolean
+      quantityRule: DispatchOfferQuantityRule | null
     }
 
 export function readBasketOfferCandidate({
@@ -34,7 +42,8 @@ export function readBasketOfferCandidate({
   previous,
   requestedPackQuantity,
   asOf,
-  allowCurrentPriceOnly
+  allowCurrentPriceOnly,
+  catalogueReadings
 }: {
   row: PegolottiBasketReferenceEvidence
   link: PegolottiStoreOfferLink
@@ -45,11 +54,14 @@ export function readBasketOfferCandidate({
   requestedPackQuantity: PegolottiBasketNeed['packQuantity']
   asOf: string
   allowCurrentPriceOnly: boolean
+  catalogueReadings: boolean
 }): Candidate {
   const reject = (
     kind: PegolottiBasketIssue['kind'],
     message: string,
-    unverified = true
+    unverified = true,
+    connectorLimit = false,
+    cause?: PegolottiBasketReferenceBlocker
   ): Candidate => {
     row.reason = message
     row.blocker = `${row.supplierName} · ${product.name} · ${message}`
@@ -60,7 +72,11 @@ export function readBasketOfferCandidate({
         productId: product.id,
         productName: product.name,
         supplierId: link.supplierId,
-        supplierProductId: link.supplierProductId
+        supplierName: row.supplierName,
+        supplierProductId: link.supplierProductId,
+        offerName: row.offerName,
+        ...(cause && { cause }),
+        ...(connectorLimit && { connectorLimit: true })
       },
       unverified
     }
@@ -68,14 +84,29 @@ export function readBasketOfferCandidate({
   if (fact && isCurrentDispatchOfferUnavailable(fact, asOf)) {
     return reject('availability', 'Indisponible selon le relevé du jour.', false)
   }
-  if (!fact) {
-    return link.packagingChanged || !link.offer || !link.quantityPerPack
-      ? reject('reference', 'Référence ou conditionnement à confirmer.')
-      : reject('offer', 'Offre du jour non confirmée.')
+  const blocker =
+    storeLinkBlocker(link) ?? (fact ? null : missingReadingBlocker(link, asOf, catalogueReadings))
+  if (blocker || !fact) {
+    const { kind, message, cause } = blocker ?? missingReadingBlocker(link, asOf, catalogueReadings)
+    return reject(kind, message, true, false, cause)
   }
   const packQuantity = confirmedStorePackQuantity(link, fact.product)
   if (packQuantity === null) {
-    return reject('reference', 'Conditionnement à confirmer.')
+    return reject(
+      'reference',
+      'Le conditionnement relevé aujourd’hui diffère de celui confirmé : vérifiez-le dans Mon magasin.',
+      true,
+      false,
+      'packaging-changed'
+    )
+  }
+  const quantityRule = catalogueOrderQuantityRule(fact.product)
+  if (quantityRule === 'unsupported') {
+    return reject(
+      'constraints',
+      'Le minimum et le pas de commande de ce produit ne tombent pas sur des multiples simples. Commandez-le depuis le panier du fournisseur.',
+      false
+    )
   }
   if (!matchesBasketPackQuantity(requestedPackQuantity, packQuantity)) {
     return reject('constraints', 'Le conditionnement relevé diffère du format choisi.', false)
@@ -122,5 +153,16 @@ export function readBasketOfferCandidate({
       unit: product.unit
     }
   }
-  return { ...collected, fact, packQuantity }
+  return {
+    ...collected,
+    ...(quantityRule && {
+      offer: {
+        ...collected.offer,
+        conditionsText: dispatchOfferQuantityConditionsText(quantityRule)
+      }
+    }),
+    fact,
+    packQuantity,
+    quantityRule
+  }
 }

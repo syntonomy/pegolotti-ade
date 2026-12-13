@@ -224,7 +224,12 @@ export function consolidateCommercialRestaurantProducts(db: Database) {
   )
   for (const { productIds, name } of readRestaurantCommercialProductGroups(db)) {
     const [keeperId, ...sourceIds] = productIds
-    if (keeperId && mergeRestaurantStoreProductGroup(db, keeperId, sourceIds, true)) {
+    if (
+      keeperId &&
+      mergeRestaurantStoreProductGroup(db, keeperId, sourceIds, true, {
+        origin: 'commercial-identity'
+      })
+    ) {
       names.set(keeperId, name)
     }
   }

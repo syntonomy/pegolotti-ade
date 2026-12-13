@@ -170,5 +170,12 @@ export function initializeSupplierSchema(db: Database): void {
     requalifyStoredCatalogueProducts(db)
     db.exec('PRAGMA user_version = 8')
   }
+  // Older builds still open this file, so the run kind is a tolerated extra column, not a version.
+  const runColumns = db.prepare('PRAGMA table_info(supplierRuns)').all()
+  for (const column of ['documentsOnly', 'startup']) {
+    if (!runColumns.some(({ name }) => name === column)) {
+      db.exec(`ALTER TABLE supplierRuns ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)
+    }
+  }
   db.exec('COMMIT')
 }

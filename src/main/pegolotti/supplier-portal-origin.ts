@@ -4,3 +4,12 @@ export function sameSupplierOrigin(value: string, origin: string): URL | null {
     ? url
     : null
 }
+
+export function mayNavigateSupplierPortal(
+  policy: { origin: string; navigationOrigins?: readonly string[] },
+  url: string
+): boolean {
+  return [policy.origin, ...(policy.navigationOrigins ?? [])].some(
+    (origin) => sameSupplierOrigin(url, origin) !== null
+  )
+}

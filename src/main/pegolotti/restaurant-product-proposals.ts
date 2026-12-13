@@ -1,14 +1,15 @@
-import { createHash } from 'node:crypto'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type {
-  PegolottiStoreOfferInput,
   PegolottiStoreProposalDecision,
+  PegolottiStoreProposalDecisions,
   PegolottiStoreProposalKind
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
 import type { ReviewedStoreMatch } from './restaurant-product-reviewed-matches'
 import { applyReviewedRestaurantMatches } from './restaurant-product-match-application'
 import { repairReviewedRestaurantConversions } from './restaurant-product-conversion-reservations'
+import { restoreAttestedPackQuantities } from './restaurant-purchase-attested-pack'
+import { recordedProposalCandidates } from './restaurant-product-proposal-candidate-set'
 import {
   completedProductProposalQuery as unsynchronized,
   readCompletableNativeProductProposals,
@@ -32,6 +33,7 @@ type ProposalSetInput = {
   candidates: readonly RestaurantProductProposalCandidate[]
   newItem: boolean
   publicationBaseEvent?: number
+  carriedSuppliers?: readonly string[]
 }
 
 export type ProductProposalCompletion = {
@@ -43,34 +45,6 @@ export type ProductProposalCompletion = {
 }
 
 export { initializeRestaurantProductProposals } from './restaurant-product-proposals-schema'
-
-export function acceptRestaurantProductProposal(
-  db: Database,
-  { productId, supplierId, supplierProductId }: PegolottiStoreOfferInput,
-  linkId: string,
-  automatic = false
-): void {
-  db.prepare(`
-    UPDATE restaurantProductProposalCandidates AS candidate
-    SET acceptedLinkId = ?, disposition = NULL, decidedAt = ?
-    WHERE supplierId = ? AND supplierProductId = ? AND acceptedLinkId IS NULL
-      AND disposition IS NOT 'rejected'
-      AND (? = 0 OR (disposition IS NULL AND withdrawnAt IS NULL))
-      AND EXISTS (
-        SELECT 1 FROM restaurantProductProposalSets AS proposal
-        WHERE proposal.uid = candidate.uid AND
-          COALESCE((SELECT mergedInto FROM restaurantProducts WHERE id = proposal.productId), proposal.productId) = ?
-          AND proposal.revision = candidate.revision
-      )
-  `).run(
-    linkId,
-    new Date().toISOString(),
-    supplierId,
-    supplierProductId,
-    Number(automatic),
-    productId
-  )
-}
 
 export function withdrawRestaurantProductProposal(
   db: Database,
@@ -89,21 +63,22 @@ export class RestaurantProductProposals {
     private readonly onRejection: () => void
   ) {}
 
-  record({ uid, botId, productId, candidates, newItem, publicationBaseEvent }: ProposalSetInput) {
+  record({
+    uid,
+    botId,
+    productId,
+    candidates,
+    newItem,
+    publicationBaseEvent,
+    carriedSuppliers = []
+  }: ProposalSetInput) {
     if (!candidates.length) {
       throw new Error('Une proposition doit contenir une référence.')
     }
-    const ordered = candidates
-      .map((candidate) => ({
-        ...candidate,
-        conversionReservation: candidate.conversionReservation?.trim() || ''
-      }))
-      .toSorted(
-        (first, second) =>
-          first.supplierId.localeCompare(second.supplierId) ||
-          first.supplierProductId.localeCompare(second.supplierProductId)
-      )
-    const fingerprint = createHash('sha256').update(JSON.stringify(ordered)).digest('hex')
+    const proposed = candidates.map((candidate) => ({
+      ...candidate,
+      conversionReservation: candidate.conversionReservation?.trim() || ''
+    }))
     return this.withDatabase((db) => {
       db.exec('BEGIN IMMEDIATE')
       try {
@@ -124,11 +99,33 @@ export class RestaurantProductProposals {
         ) {
           throw new Error('Cette proposition est rattachée à un autre article.')
         }
+        const { ordered, fingerprint } = recordedProposalCandidates(
+          db,
+          uid,
+          previous ? Number(previous.revision) : null,
+          proposed,
+          carriedSuppliers
+        )
         const completeAutomatically = previous ? previous.completeAutomatically === 1 : newItem
         const unchanged = previous?.fingerprint === fingerprint
         const revision = Number(previous?.revision ?? 0) + Number(!unchanged)
         const baseEvent = unchanged ? previous?.publicationBaseEvent : publicationBaseEvent
-        if (!unchanged) {
+        if (unchanged) {
+          const refresh = db.prepare(`
+            UPDATE restaurantProductProposalCandidates SET evidence = ?, conversionReservation = ?
+            WHERE uid = ? AND revision = ? AND supplierId = ? AND supplierProductId = ?
+          `)
+          for (const candidate of ordered) {
+            refresh.run(
+              candidate.evidence,
+              candidate.conversionReservation,
+              uid,
+              revision,
+              candidate.supplierId,
+              candidate.supplierProductId
+            )
+          }
+        } else {
           db.prepare(`
             INSERT INTO restaurantProductProposalSets
               (uid, botId, productId, revision, fingerprint, completeAutomatically, publicationBaseEvent)
@@ -147,8 +144,8 @@ export class RestaurantProductProposals {
           )
           const insert = db.prepare(`
             INSERT INTO restaurantProductProposalCandidates
-              (uid, revision, supplierId, supplierProductId, kind, evidence, conversionReservation, disposition, decidedAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+              (uid, revision, supplierId, supplierProductId, kind, evidence, conversionReservation, disposition, decidedAt, acceptedLinkId)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `)
           const previousDecision = db.prepare(`
             SELECT disposition, decidedAt FROM restaurantProductProposalCandidates
@@ -170,7 +167,8 @@ export class RestaurantProductProposals {
               candidate.evidence,
               candidate.conversionReservation,
               decision?.disposition ?? null,
-              decision?.disposition ? (decision.decidedAt ?? null) : null
+              decision?.disposition ? (decision.decidedAt ?? null) : null,
+              candidate.acceptedLinkId ?? null
             )
           }
         }
@@ -208,7 +206,8 @@ export class RestaurantProductProposals {
     const repaired = this.withDatabase((db) =>
       repairReviewedRestaurantConversions(db, botId, suppliers)
     )
-    if (repaired.length) {
+    const restored = this.withDatabase((db) => restoreAttestedPackQuantities(db, suppliers))
+    if (repaired.length || restored) {
       this.onRejection()
     }
     return repaired
@@ -222,7 +221,9 @@ export class RestaurantProductProposals {
     return this.withDatabase((db) => readPendingRestaurantProductProposals(db, productIds))
   }
 
-  readonly decide = (input: PegolottiStoreProposalDecision): void => {
+  readonly decide = (
+    input: PegolottiStoreProposalDecision | PegolottiStoreProposalDecisions
+  ): void => {
     this.withDatabase((db) => decideRestaurantProductProposal(db, input))
     if (input.decision === 'rejected') {
       this.onRejection()
@@ -238,6 +239,26 @@ export class RestaurantProductProposals {
       WHERE uid = ? AND revision = ? AND nativeVersion IS NULL
     `)
           .run(version, uid, revision).changes === 1
+    )
+  }
+
+  publishedRequests(): { uid: string; botId: string }[] {
+    return this.withDatabase((db) =>
+      db
+        .prepare('SELECT uid, botId FROM restaurantProductProposalSets ORDER BY uid')
+        .all()
+        .map(({ uid, botId }) => ({ uid: String(uid), botId: String(botId) }))
+    )
+  }
+
+  /** Keeps automatic completion bound to the request after a rewrite that only changed its text. */
+  moveNativeVersion(uid: string, from: number, to: number): void {
+    this.withDatabase((db) =>
+      db
+        .prepare(
+          'UPDATE restaurantProductProposalSets SET nativeVersion = ? WHERE uid = ? AND nativeVersion = ?'
+        )
+        .run(to, uid, from)
     )
   }
 

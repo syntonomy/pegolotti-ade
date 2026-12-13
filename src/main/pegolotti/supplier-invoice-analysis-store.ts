@@ -33,6 +33,7 @@ import {
   invoiceReconstructionDigest
 } from './supplier-invoice-reconstruction-proof'
 import {
+  isMissingFromPortalHistory,
   reconstructNewInvoiceSource,
   restoreMissingSupplierInvoiceOrders
 } from './supplier-invoice-reconstruction'
@@ -287,7 +288,10 @@ export function writeSupplierInvoiceAnalysisInTransaction(
     analysis,
     typeof invoice.issuedOn === 'string' ? invoice.issuedOn : null
   )
-  if (orderSource === 'invoice') {
+  if (
+    orderSource === 'invoice' ||
+    (orderSource === 'portal' && isMissingFromPortalHistory(db, supplierId, analysis))
+  ) {
     reconstructNewInvoiceSource(
       db,
       supplierId,

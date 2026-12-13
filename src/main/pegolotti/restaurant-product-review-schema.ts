@@ -35,7 +35,8 @@ export function initializeRestaurantProductReviewWork(db: Database): void {
     ['localReads', "TEXT NOT NULL DEFAULT '[]'"],
     ['localReadFacts', "TEXT NOT NULL DEFAULT '{}'"],
     ['localPublicationErrors', "TEXT NOT NULL DEFAULT '{}'"],
-    ['localReceipt', 'TEXT']
+    ['localReceipt', 'TEXT'],
+    ['evidence', 'TEXT']
   ]) {
     if (!columns.some((column) => column.name === name)) {
       db.exec(`ALTER TABLE restaurantProductReviewArticles ADD COLUMN ${name} ${type}`)

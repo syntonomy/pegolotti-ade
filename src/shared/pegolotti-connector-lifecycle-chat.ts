@@ -16,6 +16,7 @@ const version = z.strictObject({
 })
 const active = z.strictObject({
   status: z.literal('active'),
+  origin: z.url().max(2048).optional(),
   version,
   previous: version.omit({ revision: true }).optional()
 })

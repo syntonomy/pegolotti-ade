@@ -2,10 +2,10 @@ import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { ProductProposalContext } from './pegolotti-product-proposals'
-import { completePegolottiProductProposals } from './pegolotti-product-proposal-completions'
-
-export const automaticProductMatchNote =
-  'Les rapprochements documentés ont été appliqués automatiquement dans Mon magasin.'
+import {
+  automaticProductMatchNote,
+  completePegolottiProductProposals
+} from './pegolotti-product-proposal-completions'
 
 export const reviewQuestion =
   'Les cas encore ambigus restent à vérifier dans Mon magasin ; les rapprochements documentés sont appliqués automatiquement.'

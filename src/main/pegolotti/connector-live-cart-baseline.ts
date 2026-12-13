@@ -17,3 +17,20 @@ export function sameConnectorLiveCartBaseline(
     )
   )
 }
+
+export function withNativeCartQuantityRules(
+  baseline: PegolottiSupplierCart,
+  native: PegolottiSupplierCart
+): PegolottiSupplierCart {
+  return {
+    ...baseline,
+    lines: baseline.lines.map((line) => {
+      const entry = native.lines.find((candidate) => candidate.id === line.id)
+      return {
+        ...line,
+        minQuantity: line.minQuantity ?? entry?.minQuantity,
+        quantityStep: line.quantityStep ?? entry?.quantityStep
+      }
+    })
+  }
+}

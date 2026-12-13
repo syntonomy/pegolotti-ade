@@ -35,7 +35,17 @@ const providers = new Map<
   { bridge: SupplierBrowserBridge; provider: SupplierBrowserProvider }
 >()
 
+// A closed Chrome falls back to the built-in window, whose stored sign-in can reconnect alone.
 export function getSupplierBrowserProvider(profileId: string): SupplierBrowserProvider | undefined {
+  const entry = providers.get(profileId)
+  const status = entry?.bridge.status()
+  return status?.mode === 'extension' && status.connected ? entry?.provider : undefined
+}
+
+// Cart writes and checkout never fall back, so one cart never spans Chrome and the built-in window.
+export function getSupplierBrowserCartProvider(
+  profileId: string
+): SupplierBrowserProvider | undefined {
   const entry = providers.get(profileId)
   return entry?.bridge.status().mode === 'extension' ? entry.provider : undefined
 }

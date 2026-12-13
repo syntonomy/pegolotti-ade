@@ -18,6 +18,7 @@ import { pegolottiCandidateStatus } from './pegolotti-candidate-status'
 import { RecordSelect } from './PegolottiRecordView'
 import { openPegolottiOrchestratedWork } from './world/PegolottiOrchestratedActivity'
 import { releaseRefusal } from './pegolotti-release-copy'
+import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type PegolottiLogMaintenanceApi = Pick<
@@ -184,7 +185,10 @@ const logAgentName = (role: PegolottiLogTask['role']): string =>
   role === 'connectors' ? 'Agent Connecteurs' : 'Agent développeur'
 
 export function pegolottiLogTaskLabel(task: PegolottiLogTask): string {
-  return `${task.role ? logAgentName(task.role) : 'Tâche'} · ${taskStatuses[task.status]}`
+  const status = task.cancelled
+    ? translate('pegolotti.logs.taskCancelled', 'Cancelled')
+    : taskStatuses[task.status]
+  return `${task.role ? logAgentName(task.role) : 'Tâche'} · ${status}`
 }
 
 export function PegolottiLogTaskActions({

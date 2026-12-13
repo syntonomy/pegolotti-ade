@@ -21,8 +21,8 @@ export function readProductReviewProgress(
       ? 'pending'
       : row.outcome === 'reviewed' || row.outcome === 'no-match' || row.outcome === 'needs-review'
         ? row.outcome
-        : row.catalogueEligible !== 1 && !local.assignments.has(String(row.productId))
-          ? 'reviewed'
+        : row.catalogueEligible !== 1
+          ? 'not-compared'
           : 'pending',
     attempts: Number(row.attempts),
     lastError: typeof row.lastError === 'string' ? row.lastError : null,
@@ -30,6 +30,8 @@ export function readProductReviewProgress(
     summary: typeof row.summary === 'string' ? row.summary : null
   }))
   const completed = items.filter((item) => item.status !== 'pending').length
+  const count = (status: (typeof items)[number]['status']) =>
+    items.filter((item) => item.status === status).length
   const active = rows.find(
     (row) =>
       row.assigned === 1 &&
@@ -45,6 +47,12 @@ export function readProductReviewProgress(
     total: items.length,
     completed,
     pending: items.length - completed,
+    outcomes: {
+      settled: count('reviewed'),
+      noMatch: count('no-match'),
+      waitingForYou: count('needs-review'),
+      notCompared: count('not-compared')
+    },
     retrying: retries.length,
     nextRetryAt: retries.length ? Math.min(...retries) : null,
     activeArticleId: active ? String(active.productId) : null,

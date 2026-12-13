@@ -16,6 +16,7 @@ import {
 } from './odoo-portal-read'
 import {
   SupplierLoginRequired,
+  supplierPortalSignIn,
   type SupplierAdapter,
   type SupplierCollectionContext,
   type SupplierInvoice,
@@ -159,6 +160,7 @@ export function buildOdooSupplierAdapter(
     invoiceImport: 'portal',
     orderSource: 'invoice',
     connect: (onReturn) => transport.openLogin(onReturn),
+    ...supplierPortalSignIn(transport),
     verifyAccount: async () => {
       const key = await verifyOdooAccount(transport)
       await transport.confirmLoginDestination?.()
@@ -237,7 +239,8 @@ export function createOdooSupplierAdapter(
     readRenderedDocument: transport.readRenderedDocument?.bind(transport),
     postJson: transport.postJson?.bind(transport),
     openCheckout: transport.openCheckout?.bind(transport),
-    confirmLoginDestination: transport.confirmLoginDestination?.bind(transport)
+    confirmLoginDestination: transport.confirmLoginDestination?.bind(transport),
+    ...supplierPortalSignIn(transport)
   }
   return {
     ...buildOdooSupplierAdapter(

@@ -10,7 +10,11 @@ import {
   observedEasyCmdOrderDetail,
   readEasyCmdOrderLines
 } from './easycmd-order-detail'
-import { easyCmdOrderPaths, easyCmdPendingOrderPage } from './easycmd-order-reader'
+import {
+  easyCmdOrderListPage,
+  easyCmdOrderPaths,
+  hasOtherOrderListPage
+} from './easycmd-order-list-pages'
 import { attribute, elements, textContent } from './supplier-html'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { describeConnectorPortalDocument } from './connector-portal-evidence'
@@ -47,13 +51,13 @@ function orderTableShape(document: Root) {
     })
 }
 
-function observedOrderPages(document: Root, current: URL) {
+function observedOrderPages(document: Root, current: URL, state: keyof typeof easyCmdOrderPaths) {
   const pages = new Map<number, URL>()
   for (const anchor of elements(document, (node) => node.tagName === 'a')) {
     const href = attribute(anchor, 'href')
     const url = href && URL.parse(href, current)
     if (url && sameSupplierOrigin(url.href, current.origin)) {
-      const page = easyCmdPendingOrderPage(url)
+      const page = easyCmdOrderListPage(url, state)
       if (page !== null) {
         pages.set(page, url)
       }
@@ -108,6 +112,7 @@ export async function observeConnectorOrderHistory(
   let next: URL | undefined = new URL(path, origin)
   let detail: URL | undefined
   const diagnosticDetails = new Map<string, URL>()
+  let paginated = false
   const pageLimit = diagnoseDocuments ? maxDiagnosisPages : maxOrderEvidencePages
   for (let page = 1; next && page <= pageLimit; page += 1) {
     const document = await readConnectorOrderDocument(session, next, isCurrent)
@@ -120,8 +125,8 @@ export async function observeConnectorOrderHistory(
         diagnosticDetails.set(target.href, target)
       }
     }
-    const linkedPages =
-      state === 'pending' ? observedOrderPages(document, next) : new Map<number, URL>()
+    const linkedPages = observedOrderPages(document, next, state)
+    paginated ||= hasOtherOrderListPage(linkedPages, page)
     for (const number of linkedPages.keys()) {
       observed.add(number)
     }
@@ -166,7 +171,8 @@ export async function observeConnectorOrderHistory(
     }
   }
   const hasUnvisitedPages = next || [...observed].some((page) => page > visited.length)
-  const coverage = state === 'validated' ? 'latest' : hasUnvisitedPages ? 'sampled' : 'all-linked'
+  const coverage =
+    state === 'validated' && !paginated ? 'latest' : hasUnvisitedPages ? 'sampled' : 'all-linked'
   return {
     path,
     visited,

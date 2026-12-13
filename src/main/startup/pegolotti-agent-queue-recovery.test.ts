@@ -8,7 +8,7 @@ import {
 const NOW = Date.parse('2026-12-12T10:00:00Z')
 const RESETS_AT = Date.parse('2026-12-13T16:57:00Z')
 
-function setup(sessionUsedPercent: number) {
+function setup(sessionUsedPercent: number, switchTo?: number) {
   const queuedMessagesResume = vi.fn(async () => ({ ok: true, value: { resumed: true } }))
   const host: PegolottiQueueRecoveryHost = {
     deps: { store: { getRecord: () => ({ lease: { runtimeFence: 3 } }) } },
@@ -31,7 +31,7 @@ function setup(sessionUsedPercent: number) {
     usageLimitContinue: { readState: () => undefined },
     queuedMessagesResume
   }
-  const reading: ProviderRateLimits = {
+  let reading: ProviderRateLimits = {
     provider: 'codex',
     session: {
       usedPercent: sessionUsedPercent,
@@ -49,6 +49,12 @@ function setup(sessionUsedPercent: number) {
     sessionIds: async () => ['s1'],
     accountReading: async () => reading,
     sharingAllowed: async () => false,
+    ...(switchTo !== undefined && {
+      switchAccount: async () => {
+        reading = { ...reading, session: { ...reading.session!, usedPercent: switchTo } }
+        return true
+      }
+    }),
     now: () => NOW,
     log: () => {}
   })
@@ -65,6 +71,12 @@ describe('createPegolottiAgentQueueRecovery', () => {
       { callerKey: 'pegolotti-queue-recovery:s1' },
       { envelope: expect.objectContaining({ sessionId: 's1', expectedRuntimeFence: 3 }) }
     )
+  })
+
+  it('resumes the queue on the backup account once the spent one is switched away', async () => {
+    const { recover, queuedMessagesResume } = setup(100, 8)
+    expect(await recover('turn-failed')).toBe(false)
+    expect(queuedMessagesResume).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the queue held while the only account is still spent until a later reset', async () => {

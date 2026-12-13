@@ -7,7 +7,7 @@ vi.mock('electron', () => ({}))
 
 type Request = Electron.OnBeforeRequestListenerDetails
 
-function supplierBrowser() {
+function supplierBrowser(allowsLoginChallenges = () => true, ownerSolvesChallenges = true) {
   let decide: ((details: Request, answer: (response: { cancel: boolean }) => void) => void) | null =
     null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy only registers handlers on this Session surface.
@@ -28,7 +28,8 @@ function supplierBrowser() {
     window: { webContents: { id: 7 } } as BrowserWindow,
     onReturn: () => {},
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy calls only the identity's request decision.
-    identity: { decideRequest: () => undefined } as unknown as SupplierLoginIdentity
+    identity: { decideRequest: () => undefined } as unknown as SupplierLoginIdentity,
+    ...(ownerSolvesChallenges ? { ownerSolvesChallenges: true } : {})
   }
   configureSupplierPortalBrowser(
     browserSession,
@@ -44,6 +45,7 @@ function supplierBrowser() {
       checkoutRequests: new Map(),
       readOnlyRequests: new Map(),
       mayNavigate: (url) => URL.parse(url)?.origin === 'https://shop.fournisseur.fr',
+      allowsLoginChallenges,
       rejectDownload: () => {}
     }
   )
@@ -74,4 +76,39 @@ it('lets the interactive login window render assets from any HTTPS origin', () =
     request({ url: 'https://api.cdn.example/track', resourceType: 'xhr', method: 'POST' })
   ).toBe(true)
   expect(request({ url: 'https://autre-domaine.example/', resourceType: 'mainFrame' })).toBe(true)
+})
+
+it('lets the owner solve known captchas in the login window only, never Google sign-in', () => {
+  const request = supplierBrowser()
+  const challenges: Partial<Request>[] = [
+    { url: 'https://www.google.com/recaptcha/api2/anchor?k=site', resourceType: 'subFrame' },
+    {
+      url: 'https://www.google.com/recaptcha/api2/reload?k=site',
+      resourceType: 'xhr',
+      method: 'POST'
+    },
+    { url: 'https://api.hcaptcha.com/checkcaptcha/site', resourceType: 'xhr', method: 'POST' },
+    {
+      url: 'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/flow',
+      resourceType: 'xhr',
+      method: 'POST'
+    }
+  ]
+  for (const challenge of challenges) {
+    expect(request(challenge)).toBe(false)
+    expect(request({ ...challenge, webContentsId: 8 })).toBe(true)
+  }
+  expect(
+    request({ url: 'https://accounts.google.com/o/oauth2/v2/auth', resourceType: 'subFrame' })
+  ).toBe(true)
+  expect(
+    request({ url: 'https://www.google.com/recaptcha/api2/anchor', resourceType: 'mainFrame' })
+  ).toBe(true)
+  const hcaptcha: Partial<Request> = {
+    url: 'https://api.hcaptcha.com/checkcaptcha/site',
+    resourceType: 'xhr',
+    method: 'POST'
+  }
+  expect(supplierBrowser(() => false)(hcaptcha)).toBe(true)
+  expect(supplierBrowser(() => true, false)(hcaptcha)).toBe(true)
 })

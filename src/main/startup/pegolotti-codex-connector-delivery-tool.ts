@@ -8,7 +8,7 @@ import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector
 import { createPegolottiWorkerReportTool } from './pegolotti-codex-worker-report-tool'
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { connectorAuthoringSeed } from '../pegolotti/connector-authoring-seed'
-import { validateConnectorAuthoring } from '../pegolotti/connector-authoring-validation'
+import { validateConnectorAuthoring } from '../pegolotti/connector-workflow-validation'
 import {
   connectorSkillSteps,
   connectorSkillMissions,

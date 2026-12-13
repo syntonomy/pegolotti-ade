@@ -13,7 +13,9 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 
 export function registerCodexAccountHandlers(
   codexAccounts: CodexAccountService,
-  getSettings?: () => GlobalSettings
+  getSettings?: () => GlobalSettings,
+  /** Wraps the user's own host-account pick. */
+  onUserHostSelection?: <T>(accountId: string | null, select: () => Promise<T>) => Promise<T>
 ): void {
   ipcMain.handle('codexAccounts:listStalePanes', (_event, args: { ptyIds?: unknown }) => {
     const settings = getSettings?.()
@@ -66,11 +68,14 @@ export function registerCodexAccountHandlers(
   ipcMain.handle(
     'codexAccounts:select',
     (_event, args: { accountId: string | null } & CodexAccountSelectionTarget) => {
-      if (!args.runtime) {
+      const select = () =>
         // Legacy renderers omit runtime; infer it from the account so valid WSL selection still works.
-        return codexAccounts.selectAccount(args.accountId)
-      }
-      return codexAccounts.selectAccountForTarget(args.accountId, args)
+        args.runtime
+          ? codexAccounts.selectAccountForTarget(args.accountId, args)
+          : codexAccounts.selectAccount(args.accountId)
+      return args.runtime !== 'wsl' && onUserHostSelection
+        ? onUserHostSelection(args.accountId, select)
+        : select()
     }
   )
 }

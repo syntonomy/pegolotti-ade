@@ -67,6 +67,7 @@ export type PegolottiSupplierWorkDetail = Readonly<{
     | 'expectedCount'
     | 'progressUnit'
     | 'importedCount'
+    | 'categoryCount'
     | 'missingCount'
     | 'partialReason'
     | 'failureReason'

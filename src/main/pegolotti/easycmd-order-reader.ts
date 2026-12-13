@@ -6,6 +6,12 @@ import {
   observedEasyCmdOrderDetail,
   readEasyCmdOrderLines
 } from './easycmd-order-detail'
+import {
+  easyCmdOrderPaths,
+  hasOtherOrderListPage,
+  orderListPages,
+  type EasyCmdOrderList
+} from './easycmd-order-list-pages'
 import { SupplierLoginRequired, type SupplierOrder } from './supplier-adapter'
 import {
   SupplierPaginationError,
@@ -14,29 +20,10 @@ import {
 } from './supplier-failure-log'
 import { attribute, elements, hasClass, textContent } from './supplier-html'
 
-export const easyCmdOrderPaths = {
-  pending: '/Home/CommandesEnAttente',
-  validated: '/Home/CommandesValide'
-} as const
-
 const maxOrderPages = 100
 const maxDetailsPerRun = 100
 
 type OrderSummary = { order: SupplierOrder; detail?: URL }
-
-export function easyCmdPendingOrderPage(url: URL): number | null {
-  if (url.pathname !== easyCmdOrderPaths.pending || url.hash) {
-    return null
-  }
-  if (!url.search) {
-    return 1
-  }
-  const page = url.searchParams.get('Page_no')
-  if (url.searchParams.size !== 1 || !page || !/^[1-9]\d{0,5}$/.test(page)) {
-    return null
-  }
-  return Number(page)
-}
 
 function cells(row: Element, tagName: 'th' | 'td'): Element[] {
   return row.children.filter(
@@ -93,14 +80,14 @@ function isEmptyPendingOrderList(
     textContent(heading) === 'Commandes en attente' &&
     message?.tagName === 'h4' &&
     textContent(message) === 'Aucune commandes en attentes' &&
-    !pendingNextPage(document, page, 1)
+    !hasOtherOrderListPage(orderListPages(document, page, 'pending'), 1)
   )
 }
 
 function readOrderTable(
   document: ReturnType<typeof parseConnectorHtml>,
   page: URL,
-  kind: keyof typeof easyCmdOrderPaths
+  kind: EasyCmdOrderList
 ): OrderSummary[] {
   const dateHeader = kind === 'pending' ? 'Date' : 'Date de validation'
   const tables = elements(document, (node) => node.tagName === 'table')
@@ -171,24 +158,57 @@ async function readPage(origin: string, path: string, read: (path: string) => Pr
   return { url, document: parseConnectorHtml(await response.text()) }
 }
 
-function pendingNextPage(document: ReturnType<typeof parseConnectorHtml>, url: URL, page: number) {
-  const paths = new Map<number, string>()
-  for (const link of elements(document, (node) => node.tagName === 'a')) {
-    const href = attribute(link, 'href')
-    const target = href && URL.parse(href, url)
-    if (!target || target.origin !== url.origin || target.username || target.password) {
-      continue
-    }
-    const number = easyCmdPendingOrderPage(target)
-    if (number !== null && number > page) {
-      paths.set(number, target.pathname + target.search)
+function isPartialHistoryStop(error: unknown) {
+  return (
+    error instanceof SupplierPaginationError ||
+    (error instanceof SupplierPortalHttpError && [429, 503].includes(error.status))
+  )
+}
+
+async function readOrderList(
+  origin: string,
+  read: (path: string) => Promise<Response>,
+  kind: EasyCmdOrderList,
+  { firstPageOnly = false } = {}
+) {
+  const orders = new Map<string, OrderSummary>()
+  let paginated = false
+  let truncated = false
+  let pages = 0
+  let path: string | undefined = easyCmdOrderPaths[kind]
+  while (path) {
+    try {
+      if (pages >= maxOrderPages) {
+        throw new SupplierPaginationError(
+          'La limite de lecture des commandes Easy CMD a été atteinte.'
+        )
+      }
+      const { url, document } = await readPage(origin, path, read)
+      const summaries = readOrderTable(document, url, kind)
+      if (summaries.some(({ order }) => orders.has(order.id))) {
+        throw new SupplierPaginationError('Une commande Easy CMD apparaît sur plusieurs pages.')
+      }
+      pages += 1
+      for (const summary of summaries) {
+        orders.set(summary.order.id, summary)
+      }
+      const links = orderListPages(document, url, kind)
+      paginated ||= hasOtherOrderListPage(links, pages)
+      path = firstPageOnly ? undefined : links.get(pages + 1)
+      truncated = Boolean(path) || (firstPageOnly && paginated)
+      if (!path && [...links.keys()].some((number) => number > pages)) {
+        throw new SupplierPaginationError('La pagination des commandes Easy CMD est incomplète.')
+      }
+    } catch (error) {
+      // Older validated pages are optional: keep the recent history instead of failing the import.
+      if (kind !== 'validated' || pages === 0 || !isPartialHistoryStop(error)) {
+        throw error
+      }
+      truncated = true
+      path = undefined
     }
   }
-  const next = paths.get(page + 1)
-  if (paths.size > 0 && !next) {
-    throw new SupplierPaginationError('La pagination des commandes Easy CMD est incomplète.')
-  }
-  return next
+  return { orders, pages, paginated, truncated }
 }
 
 export async function readEasyCmdOrders(
@@ -198,34 +218,26 @@ export async function readEasyCmdOrders(
     knownOrderDetails = new Set<string>(),
     readDetails = true,
     revision = 1,
-    reportReadFailure
+    reportReadFailure,
+    validatedPages = 'all'
   }: {
     knownOrderDetails?: ReadonlySet<string>
     readDetails?: boolean
+    /** Cart checks only need the latest validated orders. */
+    validatedPages?: 'all' | 'first'
     revision?: number
     reportReadFailure?: (error: unknown) => void
   } = {}
 ) {
-  const orders = new Map<string, OrderSummary>()
-  let path: string | undefined = easyCmdOrderPaths.pending
-  for (let page = 1; path; page += 1) {
-    if (page > maxOrderPages) {
-      throw new SupplierPaginationError(
-        'La limite de lecture des commandes Easy CMD a été atteinte.'
-      )
-    }
-    const { url, document } = await readPage(origin, path, read)
-    for (const summary of readOrderTable(document, url, 'pending')) {
-      const { order } = summary
-      if (orders.has(order.id)) {
-        throw new SupplierPaginationError('Une commande Easy CMD apparaît sur plusieurs pages.')
-      }
-      orders.set(order.id, summary)
-    }
-    path = pendingNextPage(document, url, page)
-  }
-  const validated = await readPage(origin, easyCmdOrderPaths.validated, read)
-  for (const summary of readOrderTable(validated.document, validated.url, 'validated')) {
+  const pending = await readOrderList(origin, read, 'pending')
+  const validated = await readOrderList(origin, read, 'validated', {
+    firstPageOnly: validatedPages === 'first'
+  })
+  const complete = validated.paginated && !validated.truncated
+  const scope: false | 'portal-latest' =
+    validatedPages === 'all' && !validated.paginated && !validated.truncated && 'portal-latest'
+  const orders = pending.orders
+  for (const summary of validated.orders.values()) {
     const previous = orders.get(summary.order.id)
     orders.set(summary.order.id, { ...summary, detail: summary.detail ?? previous?.detail })
   }
@@ -272,8 +284,17 @@ export async function readEasyCmdOrders(
   const incomplete = summaries.some(
     ({ order }) => order.detailsStatus === 'unavailable' && !knownOrderDetails.has(order.id)
   )
+  const notice = [
+    !complete &&
+      !scope &&
+      (validated.paginated
+        ? 'Toutes les pages de commandes validées n’ont pas pu être lues : les commandes plus anciennes ne sont peut-être pas importées.'
+        : 'Le portail n’a présenté qu’une page de commandes validées : les commandes plus anciennes ne sont peut-être pas importées.'),
+    incomplete && 'Les détails de certaines commandes restent indisponibles.'
+  ].filter(Boolean)
   return {
     orders: summaries.map(({ order }) => order),
-    ...(incomplete && { notice: 'Les détails de certaines commandes restent indisponibles.' })
+    orderCoverage: { pages: pending.pages + validated.pages, complete, ...(scope && { scope }) },
+    ...(notice.length && { notice: notice.join(' ') })
   }
 }

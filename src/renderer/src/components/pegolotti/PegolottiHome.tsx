@@ -24,6 +24,7 @@ import type { PegolottiConnectorRequestOverview } from '../../../../shared/pegol
 import { pegolottiConnectorWorkflowPending } from './pegolotti-connector-request-state'
 import { PegolottiRecordView } from './PegolottiRecordView'
 import { PegolottiInvoiceImportMenu } from './PegolottiInvoiceImportMenu'
+import { PegolottiInvoiceInbox } from './PegolottiInvoiceInbox'
 import { PegolottiInvoicePreview } from './PegolottiInvoicePreview'
 import { PegolottiManualInvoiceImport } from './PegolottiManualInvoiceImport'
 import { PegolottiMetroInvoiceProgress } from './PegolottiMetroInvoiceProgress'
@@ -38,14 +39,7 @@ import { PegolottiConnectorLifecycle } from './PegolottiConnectorLifecycle'
 import { usePegolottiInvoiceOpening } from './use-pegolotti-invoice-opening'
 import { formatPegolottiInvoiceTitle } from './pegolotti-format'
 import { useTranslate } from '@/i18n/use-translate'
-
-const actionErrorMessages: Record<SupplierAction, string> = {
-  sync: 'La synchronisation a échoué. Réessayez.',
-  agent: 'L’agent n’a pas pu être ouvert.',
-  connect: 'Le portail fournisseur n’a pas pu être ouvert. Réessayez.',
-  checkConnection: 'La connexion au portail n’a pas pu être vérifiée. Réessayez.',
-  importInvoices: 'Les PDF n’ont pas pu être importés. Réessayez.'
-}
+import { supplierActionErrorMessages as actionErrorMessages } from './pegolotti-supplier-work-labels'
 
 export function PegolottiHome({
   api,
@@ -267,6 +261,9 @@ export function PegolottiHome({
             inspect={api.inspectConnectorCandidate}
             onOpenChat={onOpenChat}
           />
+        )}
+        {view === 'invoices' && (
+          <PegolottiInvoiceInbox api={api} revision={recordsState?.revision} />
         )}
         {view === 'invoices' && (
           <PegolottiInvoiceImportMenu

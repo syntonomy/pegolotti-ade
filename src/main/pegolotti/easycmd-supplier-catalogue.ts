@@ -37,7 +37,14 @@ function toCatalogueProduct(
         label: 'Promotion signalée dans le catalogue'
       }
     }),
-    ...(article.barcode && { attributes: [{ name: 'Code-barres', value: article.barcode }] })
+    ...((article.barcode || article.lot !== null) && {
+      attributes: [
+        ...(article.barcode ? [{ name: 'Code-barres', value: article.barcode }] : []),
+        ...(article.lot !== null
+          ? [{ name: 'Conditionnement par', value: String(article.lot) }]
+          : [])
+      ]
+    })
   }
 }
 

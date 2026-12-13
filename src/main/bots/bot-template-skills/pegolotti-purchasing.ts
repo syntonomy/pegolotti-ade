@@ -10,4 +10,12 @@ description: Modifier et expliquer la préparation de commande et sa répartitio
 5. Résume les quantités et les colis par fournisseur, les frais, remises et crédits quand le moteur les a évalués. Indique le paiement TTC et le coût économique HT s’ils sont connus, ainsi que les articles restant à couvrir.
 6. Appelle examiner_paniers_preparation sur le reçu exact pour relire les quantités présentes et prévues. Le restaurateur ouvre la carte du résultat et confirme dans Préparation de commande. Utilise consulter_panier_fournisseur pour contrôler un panier précis à sa demande.
 7. Pour saisir ou convertir une condition commerciale fournie par le restaurateur, indique où ouvrir l’Agent Conditions dans la fiche du fournisseur.
+
+## Travail automatique
+
+Pegolotti te confie seul une vérification quand le prix catalogue d’un produit acheté change.
+- Relis la préparation avec lire_preparation_commande et repère les articles concernés par les prix cités.
+- Cette tâche est en lecture seule : ne modifie ni la préparation ni les paniers, et ne recalcule pas la préparation.
+- Critère de fin : worker_done donne, pour chaque article concerné, l’ancien et le nouveau prix, la quantité prévue et l’effet attendu sur la répartition, ou indique qu’aucun article de la préparation n’est concerné.
+- Après une erreur d’outil, relis puis réessaie une fois ; sinon termine avec son code. Une simple variation de prix ne justifie pas de solliciter le restaurateur.
 `

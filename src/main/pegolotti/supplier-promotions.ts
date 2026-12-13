@@ -56,7 +56,8 @@ export class SupplierPromotions {
     }
     const controller = new AbortController()
     const { signal } = controller
-    this.running.set(id, { runId, startedAt: Date.now(), controller })
+    const startedAt = Date.now()
+    this.running.set(id, { runId, startedAt, controller })
     this.onChange?.(id)
     try {
       const account = await this.verify(supplier)
@@ -64,6 +65,11 @@ export class SupplierPromotions {
       const observations = await supplier.promotions(account, signal)
       signal.throwIfAborted()
       await this.observations.record(id, runId, observations)
+      this.report?.({
+        succeeded: ['promotions'],
+        supplierId: id,
+        startedAt: new Date(startedAt).toISOString()
+      })
     } catch (error) {
       if (signal.aborted) {
         return null

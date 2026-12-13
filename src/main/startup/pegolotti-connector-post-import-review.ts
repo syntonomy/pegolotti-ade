@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   isPegolottiConnectorId,
   type PegolottiLiveSupplierId,
@@ -15,13 +14,21 @@ import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboar
 import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
 import type { ActiveConnectorDelivery } from '../pegolotti/connector-activation-record'
 import type { PegolottiMaintenanceCoordinator } from '../pegolotti/maintenance-coordinator'
-import { connectorInitialImportProgress } from './pegolotti-connector-workflow-overview'
+import {
+  connectorInitialImportProgress,
+  settleImportedConnectorWorkflow
+} from './pegolotti-connector-workflow-overview'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { currentPegolottiLogs } from './pegolotti-profile-logs'
 import { mainProcessState as state } from './main-process-state'
 import { sendConnectorPostImportReview } from './pegolotti-connector-post-import-notification'
+import {
+  postImportCompleted,
+  postImportRequestId,
+  recordPostImportReviewed
+} from './pegolotti-connector-post-import-receipts'
 
 type ImportedSnapshot = {
   catalogue: PegolottiCatalogueState
@@ -37,6 +44,13 @@ type PostImportPorts = {
   current: () => boolean
   readActive: () => Promise<ActiveConnectorDelivery | null>
   readImport: (account: string) => Promise<ImportedSnapshot>
+  settleImport?: (
+    taskId: string,
+    origin: string,
+    dispatchId: string,
+    progress: ReturnType<typeof connectorInitialImportProgress>,
+    assertCurrent: () => void
+  ) => Promise<unknown>
   send: (
     coordinator: PegolottiMaintenanceCoordinator,
     dispatchId: string,
@@ -45,7 +59,10 @@ type PostImportPorts = {
     assertCurrent: () => void
   ) => Promise<void>
 }
-const postImportReviewContract = 'completed-lineage-v2'
+// Each send keeps the former per-scan request, so reviews completed before catalogue revisions still count.
+const scanReviewContract = 'completed-lineage-v2'
+const catalogueReviewContract = 'catalogue-revision-v3'
+const sending = new Set<string>()
 
 const ready = ({ catalogue, supplier, accountMatches }: ImportedSnapshot) =>
   accountMatches &&
@@ -56,6 +73,15 @@ const ready = ({ catalogue, supplier, accountMatches }: ImportedSnapshot) =>
       catalogue.promotionCheck.runId === catalogue.runId &&
       catalogue.updatedAt !== null &&
       Date.parse(catalogue.promotionCheck.checkedAt) >= Date.parse(catalogue.updatedAt)))
+
+// One review per catalogue the connector reads: later scans and catalogue-neutral deliveries reuse it.
+const reviewedCatalogue = (active: ActiveConnectorDelivery) => [
+  active.id,
+  active.manifest.origin,
+  active.manifest.version,
+  active.verifiedAccountKey,
+  active.catalogueRevision ?? active.revision ?? 0
+]
 
 const sourceKey = (active: ActiveConnectorDelivery, snapshot: ImportedSnapshot) =>
   JSON.stringify([
@@ -110,19 +136,48 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
     return false
   }
   const snapshot = await ports.readImport(active.verifiedAccountKey)
+  if (!current()) {
+    return false
+  }
   const deliveredAt = Date.parse(
     exposeUtcTimestamp(active.manifest.version === 4 ? task.created_at : source.completed_at) ?? ''
   )
-  if (
-    !current() ||
-    !ready(snapshot) ||
-    !snapshot.catalogue.updatedAt ||
-    Date.parse(snapshot.catalogue.updatedAt) < deliveredAt ||
-    !Number.isFinite(deliveredAt)
-  ) {
+  const importedAt = snapshot.catalogue.updatedAt
+    ? Date.parse(snapshot.catalogue.updatedAt)
+    : Number.NaN
+  const importedAfterDelivery = Number.isFinite(deliveredAt) && importedAt >= deliveredAt
+  if (snapshot.accountMatches && importedAfterDelivery) {
+    await ports
+      .settleImport?.(
+        task.id,
+        active.manifest.origin,
+        source.id,
+        connectorInitialImportProgress(snapshot.catalogue, snapshot.supplier),
+        () => {
+          if (!current()) {
+            throw new Error('connector-post-import-source-changed')
+          }
+        }
+      )
+      ?.catch(() => {})
+  }
+  const reviewedId = postImportRequestId(
+    ports.profileId,
+    catalogueReviewContract,
+    reviewedCatalogue(active)
+  )
+  if (postImportCompleted(db, reviewedId)) {
+    return true
+  }
+  if (!current() || !ready(snapshot) || !importedAfterDelivery) {
     return false
   }
   const key = sourceKey(active, snapshot)
+  const requestId = postImportRequestId(ports.profileId, scanReviewContract, key)
+  if (postImportCompleted(db, requestId)) {
+    recordPostImportReviewed(db, reviewedId, requestId)
+    return true
+  }
   const unchanged = async () => {
     const after = await ports.readActive()
     if (!current() || !after?.verifiedAccountKey) {
@@ -130,14 +185,6 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
     }
     const latest = await ports.readImport(after.verifiedAccountKey)
     return current() && ready(latest) && sourceKey(after, latest) === key
-  }
-  const fingerprint = createHash('sha256')
-    .update(JSON.stringify([ports.profileId, postImportReviewContract, key]))
-    .digest('hex')
-  const requestId = `pegolotti-post-import-${fingerprint}`
-  const receipt = db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), requestId)
-  if (receipt?.state === 'completed') {
-    return true
   }
   const examples = snapshot.products.map(
     ({ id, reference, name, format, packaging, unit, prices, qualityIssues }) => ({
@@ -164,14 +211,20 @@ export async function reviewConnectorPostImport(ports: PostImportPorts): Promise
     'Si tu constates un défaut du lecteur, appelle observer_portail_fournisseur avec suivi:true,rechercheLocale et signalerLectureLocale décrivant les écarts sourcés. ADE qualifie la preuve fraîche et crée ou reprend une nouvelle réparation fencée. Relève son reçu correction et son état effectif ; une attente n’est pas une réparation démarrée.',
     'Ne réouvre pas le portail ni les outils de préparation de la tâche terminée. Ne livre pas de manifeste depuis ce suivi. Si les données sont conformes, rends le résultat du contrôle. Aucune commande finale, aucun paiement ni aucune modification du panier.'
   ].join('\n\n')
-  if (!(await unchanged())) {
+  if (!(await unchanged()) || sending.has(reviewedId)) {
     return false
   }
-  await ports.send(coordinator, source.id, requestId, instructions, () => {
-    if (!current()) {
-      throw new Error('connector-post-import-source-changed')
-    }
-  })
+  sending.add(reviewedId)
+  try {
+    await ports.send(coordinator, source.id, requestId, instructions, () => {
+      if (!current()) {
+        throw new Error('connector-post-import-source-changed')
+      }
+    })
+  } finally {
+    sending.delete(reviewedId)
+  }
+  recordPostImportReviewed(db, reviewedId, requestId)
   return true
 }
 
@@ -222,6 +275,15 @@ export async function reviewCurrentConnectorPostImport(
         accountMatches: await service.hasConnectedSupplierAccount(supplierId, account)
       }
     },
+    settleImport: (taskId, origin, dispatchId, progress, assertCurrent) =>
+      settleImportedConnectorWorkflow({
+        store,
+        taskId,
+        origin,
+        dispatchId,
+        progress,
+        assertCurrent
+      }),
     send: (coordinator, dispatchId, requestId, body, assertCurrent) =>
       sendConnectorPostImportReview(
         runtime,

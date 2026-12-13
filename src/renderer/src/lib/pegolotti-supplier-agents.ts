@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { isPegolottiLiveSupplierId, type PegolottiSupplierId } from '../../../shared/pegolotti'
+import { isPegolottiAssistantPermissionMode } from '../../../shared/bots/pegolotti-assistant-permissions'
 import { openPegolottiAssistantChat } from './pegolotti-assistant-chat'
 
 export async function openPegolottiSupplierAgent(
@@ -16,7 +17,11 @@ export async function openPegolottiSupplierAgent(
   if (current.orcaProfileSwitching || current.activeOrcaProfileId !== profileId) {
     throw new Error('Le profil Pegolotti a changé.')
   }
-  if (bot.paused || bot.agent !== 'codex' || bot.permissionMode !== 'ask') {
+  if (
+    bot.paused ||
+    bot.agent !== 'codex' ||
+    !isPegolottiAssistantPermissionMode(bot.permissionMode)
+  ) {
     throw new Error('L’Agent Veille est en pause ou sa configuration Codex a changé.')
   }
   const draft = `Consulte les derniers prix de ${supplierName} (fournisseur ${supplierId}) et indique les variations que tu peux documenter.`

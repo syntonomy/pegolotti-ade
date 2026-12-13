@@ -94,9 +94,7 @@ vi.mock('../pegolotti/supplier-connectors', () => ({
 vi.mock('../pegolotti/connector-activation-account', () => ({
   verifySupplierConnectorAccount: async () => 'account-a'
 }))
-vi.mock('./pegolotti-connector-workflow-recovery', () => ({
-  startConnectorWorkflowRecovery: () => ({ stop() {}, refresh() {} })
-}))
+const idleRecovery = () => ({ stop() {}, refresh() {} })
 const host = {
   deps: { store: { getRecord: fixture.record } },
   subscribeTurnCompletions: () => () => {}
@@ -196,7 +194,7 @@ async function activate(proof: 'missing' | 'unrestored' | 'foreign-owner' | 'res
       }
     })
   } as unknown as PegolottiLogStore
-  startPegolottiConnectorActivation('restaurant', logs, () => {}, receipt.resolve)
+  startPegolottiConnectorActivation('restaurant', logs, idleRecovery, () => {}, receipt.resolve)
   return {
     receipt: await receipt.promise,
     active: await store.activeDelivery('connector-97850c1158aeaedb')

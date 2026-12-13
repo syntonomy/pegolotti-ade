@@ -10,6 +10,7 @@ import type { createEasyCmdCartSelection } from './easycmd-cart-selection'
 import type { EasyCmdDraftDiscarded } from './easycmd-cart-draft'
 import {
   SupplierLoginRequired,
+  supplierPortalSignIn,
   type SupplierAdapter,
   type SupplierCollectionContext
 } from './supplier-adapter'
@@ -19,7 +20,17 @@ export type EasyCmdSupplierTransport = Pick<
   SupplierPortalSession,
   'read' | 'postReadForm' | 'openLogin' | 'openCheckout'
 > &
-  Partial<Pick<SupplierPortalSession, 'confirmLoginDestination' | 'postCart' | 'postJson'>>
+  Partial<
+    Pick<
+      SupplierPortalSession,
+      | 'confirmLoginDestination'
+      | 'postCart'
+      | 'postJson'
+      | 'signInAutomatically'
+      | 'persistSession'
+      | 'usesNativeSession'
+    >
+  >
 
 export function createEasyCmdSupplierAdapter(
   id: PegolottiLiveSupplierId,
@@ -97,7 +108,12 @@ export function createEasyCmdSupplierAdapter(
       })
       await requireAccount(accountKey)
       const notice = [invoices.notice, history.notice].filter(Boolean).join(' ')
-      return { invoices: invoices.invoices, orders: history.orders, ...(notice && { notice }) }
+      return {
+        invoices: invoices.invoices,
+        orders: history.orders,
+        orderCoverage: history.orderCoverage,
+        ...(notice && { notice })
+      }
     } catch (error) {
       reportReadFailure?.('orders', error)
       throw error
@@ -111,13 +127,21 @@ export function createEasyCmdSupplierAdapter(
     catalogueMetadata: { photos: 'published', promotions: 'product-indicator' },
     catalogueSourceVersion: version,
     cataloguePromotionCoverage: 'listed',
+    catalogueRecordsPrices: true,
     invoiceImport: documents?.invoices ? 'portal' : 'manual',
+    ...(!documents?.invoices &&
+      documents?.invoiceChannel && { invoiceChannel: documents.invoiceChannel }),
     orderHistory: true,
     orderSource: 'portal',
     connect: (onReturn) => transport.openLogin(onReturn),
+    ...supplierPortalSignIn(transport),
     verifyAccount,
     catalogue,
-    ...(ordering && { cart: ordering.cart, openCheckout: ordering.openCheckout }),
+    ...(ordering && {
+      orderEntry: 'direct-order' as const,
+      cart: ordering.cart,
+      openCheckout: ordering.openCheckout
+    }),
     promotions(accountKey, signal) {
       return collectDeclarativePromotions(
         (cursor) => catalogue(accountKey, cursor),

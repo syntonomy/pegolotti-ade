@@ -124,6 +124,7 @@ function mockPortal(initial: Response) {
         links: []
       }),
       confirmLoginDestination: async () => {},
+      takeCapturedSignIn: () => null,
       async openLogin(_onReturn: () => void, observe?: (attached: BrowserWindow) => void) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer reads only the fixture's webContents and implemented window lifecycle.
         observe?.(window as unknown as BrowserWindow)
@@ -685,7 +686,8 @@ it('retries invoice discovery when an order list could not be read', async () =>
     detailLinks: 0,
     orderLists: { validated: 'latest' },
     failedOrderProbes: ['pending'],
-    failedInvoiceProbes: 0
+    failedInvoiceProbes: 0,
+    pdfLessInvoiceLinks: 0
   })
 
   read.mockResolvedValueOnce(

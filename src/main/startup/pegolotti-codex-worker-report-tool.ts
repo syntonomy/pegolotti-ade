@@ -13,17 +13,26 @@ import type {
 import { currentPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
-import { findCallerWorkerDispatches } from '../runtime/orchestration/db/runs/worker-run-binding'
+import {
+  findCallerSettledWorkerDispatch,
+  findCallerWorkerDispatches
+} from '../runtime/orchestration/db/runs/worker-run-binding'
 import { dispatchReportMailbox } from '../runtime/orchestration/workers/reports/dispatch-report-mailbox'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { guardOrchestrationWorkerDoneMutation } from '../runtime/rpc/methods/orchestration/access/orchestration-method-access'
 import { ORCHESTRATION_SEND_METHODS } from '../runtime/rpc/methods/orchestration/messaging/send-methods'
 import { readActingSessionRecord } from '../runtime/rpc/orchestration/callers/orchestration-session-caller'
 
-const input = z.strictObject({
-  outcome: z.enum(['succeeded', 'failed']),
-  report: z.string().trim().min(1).max(16000)
-})
+const input = z
+  .strictObject({
+    outcome: z.enum(['succeeded', 'failed']),
+    report: z.string().trim().min(1).max(16000),
+    blockedCode: z
+      .string()
+      .regex(/^[a-z][a-z0-9._-]{0,95}$/)
+      .optional()
+  })
+  .refine((value) => value.blockedCode === undefined || value.outcome === 'failed')
 const settlement = z.object({
   lifecycle: z.object({
     action: z.enum(['completed', 'failed']),
@@ -36,7 +45,7 @@ const descriptor = {
   get description() {
     return translateMain(
       'pegolotti.startup.pegolotti.codex.worker.report.tool.223b270bf0',
-      'Explicitly report completion of the task delegated to you and its verified result. Set outcome=succeeded when completed or failed when it cannot be completed, and provide report with facts, limits and missing data. This native tool sends the report to the coordinator and settles this task; no shell command or identifier is needed. Leave other tasks and pending requests open.'
+      'Explicitly report completion of the task delegated to you and its verified result. Set outcome=succeeded when completed or failed when it cannot be completed, and provide report with facts, limits and missing data. When blocked, also set blockedCode to the native diagnostic code, or app-correction-required for a missing engine capability. This native tool sends the report to the coordinator and settles this task; no shell command or identifier is needed. Leave other tasks and pending requests open.'
     )
   },
   inputSchema: z.toJSONSchema(input)
@@ -72,6 +81,28 @@ const refuse = (code: ReportRefusal, stage: ReportStage, rpcCode?: string) => ({
       'This task or its authorization has changed. No completion result has been confirmed.'
     ),
     ...(rpcCode && /^[a-z][a-z0-9_]{0,63}$/.test(rpcCode) ? { rpcCode } : {})
+  })
+})
+
+// A late or repeated report must end the worker's turn instead of inviting retries.
+const alreadyClosed = (dispatch: { task_id: string; id: string; status: string } | undefined) => ({
+  success: true,
+  text: JSON.stringify({
+    action: 'already-closed',
+    ...(dispatch && {
+      taskId: dispatch.task_id,
+      dispatchId: dispatch.id,
+      dispatchStatus: dispatch.status
+    }),
+    message: dispatch
+      ? translateMain(
+          'pegolotti.startup.pegolotti.codex.worker.report.tool.5b0e4f1c2a',
+          'This task is already closed: its result was recorded or it was reassigned. This report was not sent again. Stop working on it now and end your turn.'
+        )
+      : translateMain(
+          'pegolotti.startup.pegolotti.codex.worker.report.tool.8d3a6c07e9',
+          'No delegated task is open in this conversation, so there is nothing to settle. Results recorded with the business tools stand. End your turn now.'
+        )
   })
 })
 
@@ -172,6 +203,9 @@ export function createPegolottiWorkerReportTool(
           return { dispatch, task }
         }
         stage = 'dispatch'
+        if (findCallerWorkerDispatches(db, caller).length === 0) {
+          return alreadyClosed(findCallerSettledWorkerDispatch(db, caller))
+        }
         const { dispatch, task } = ownDispatch()
         stage = 'rpc-registry'
         const methods = ORCHESTRATION_SEND_METHODS.map((method) =>
@@ -211,7 +245,8 @@ export function createPegolottiWorkerReportTool(
               payload: JSON.stringify({
                 taskId: task.id,
                 dispatchId: dispatch.id,
-                outcome: parsed.data.outcome
+                outcome: parsed.data.outcome,
+                ...(parsed.data.blockedCode && { blockedCode: parsed.data.blockedCode })
               })
             }
           },

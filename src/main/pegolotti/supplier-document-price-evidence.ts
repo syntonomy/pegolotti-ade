@@ -42,3 +42,28 @@ export function documentUnitPrice(line: PegolottiOrderLine) {
   }
   return { micros, quantity, totalCents }
 }
+
+/** For portals that only print the line total: the unit price that line total implies. */
+export function unitPriceFromLineTotal(
+  totalCents: number | null,
+  quantity: number | null
+): Pick<PegolottiOrderLine, 'unitPriceCents' | 'unitPriceDecimal'> | null {
+  if (totalCents === null || !Number.isSafeInteger(totalCents) || totalCents < 0 || !quantity) {
+    return null
+  }
+  const micros = Math.round((totalCents * 10_000) / quantity)
+  if (
+    !Number.isSafeInteger(micros) ||
+    micros < 0 ||
+    Math.round((micros * quantity) / 10_000) !== totalCents
+  ) {
+    return null
+  }
+  if (micros % 10_000 === 0) {
+    return { unitPriceCents: micros / 10_000 }
+  }
+  const fraction = String(micros % 1_000_000)
+    .padStart(6, '0')
+    .replace(/0+$/, '')
+  return { unitPriceCents: null, unitPriceDecimal: `${Math.trunc(micros / 1_000_000)}.${fraction}` }
+}

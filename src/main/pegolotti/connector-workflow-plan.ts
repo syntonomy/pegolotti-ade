@@ -23,9 +23,7 @@ import {
   retireConnectorWorkflowRoles
 } from './connector-workflow-role-plan'
 import { refreshEasyCmdWorkflow } from './connector-easycmd-workflow-plan'
-import { connectorDeliveryManifestSchema } from './connector-delivery-manifest'
 import {
-  invalidateConnectorCartReview,
   connectorCartQualificationSummary,
   connectorQualificationDiscoveryRoles
 } from './connector-cart-qualification'
@@ -145,66 +143,6 @@ export function refreshConnectorWorkflowPlan(record: ConnectorWorkflowRecord): v
     }
   }
   lockConnectorWorkflowDescendants(record)
-}
-
-export function rebindConnectorWorkflowOwner(
-  record: ConnectorWorkflowRecord,
-  owner: ConnectorWorkflowOwner
-): void {
-  if (
-    record.owner.dispatchId === owner.dispatchId &&
-    record.owner.sessionId === owner.sessionId &&
-    record.owner.fence === owner.fence
-  ) {
-    return
-  }
-  const portal = connectorWorkflowStep(record, 'recette-portail')
-  let interruptedCart =
-    portal.state === 'waiting-user' && portal.diagnosticCode === 'cart-restoration-unverified'
-  if (portal.state === 'running' && record.cartProbeStarted !== false) {
-    try {
-      const draft = connectorDeliveryManifestSchema.safeParse(
-        JSON.parse(record.draft?.manifest ?? 'null')
-      )
-      interruptedCart =
-        draft.success &&
-        Boolean(draft.data.version === 4 ? draft.data.orderDraft : draft.data.routes.cart)
-    } catch {
-      interruptedCart = record.roles.some((role) => role.role === 'cart')
-    }
-  }
-  record.owner = owner
-  invalidateConnectorCartReview(record)
-  delete record.cartProbeStarted
-  delete record.portal
-  for (const step of [...record.steps, ...record.roles.flatMap((entry) => entry.steps)]) {
-    if (step.phase === 'recette-fictive' && step.state === 'running') {
-      Object.assign(step, { state: 'ready', blockedBy: [] })
-    }
-    if (
-      ['recette-portail', 'activer', 'importer'].includes(step.phase) &&
-      step.state !== 'unsupported'
-    ) {
-      step.state = 'locked'
-      step.blockedBy = [
-        step.phase === 'recette-portail'
-          ? 'recette-fictive'
-          : step.phase === 'activer'
-            ? 'recette-portail'
-            : 'activer'
-      ]
-      delete step.proofKind
-      delete step.diagnosticCode
-    }
-  }
-  if (interruptedCart) {
-    Object.assign(portal, {
-      state: 'waiting-user',
-      blockedBy: [],
-      diagnosticCode: 'cart-restoration-unverified'
-    })
-  }
-  refreshConnectorWorkflowPlan(record)
 }
 
 export function connectorWorkflowTests(record: ConnectorWorkflowRecord): ConnectorProgramTest[] {

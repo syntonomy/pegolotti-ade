@@ -1,5 +1,6 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiSupplierCart } from '../../shared/pegolotti-catalogue'
+import type { PegolottiSupplierOrderCondition } from '../../shared/pegolotti-supplier-order-conditions'
 import {
   supplierOrderConditionRequirement,
   supplierOrderRequirementIdentity,
@@ -9,6 +10,7 @@ import { readConnectorProgramOrderConditions } from './connector-program-order-c
 import { readSupplierOrderConditions } from './supplier-order-condition-reader'
 import { requireSupplierResponse } from './declarative-supplier-response'
 import { SupplierOrderConditionsNotRetrievedError } from './supplier-order-condition-failure'
+import { connectorProgramFailureDiagnostic } from './connector-program-failure-diagnostic'
 
 export type SupplierOrderPortalConfiguration =
   | PegolottiConnectorManifest
@@ -29,6 +31,32 @@ export function supplierOrderCartPath(manifest: SupplierOrderPortalConfiguration
     cartPath === manifest.routes.cart
     ? `${cartPath}?action=show`
     : cartPath
+}
+
+function unverifiedCondition(sourceUrl: string, message: string): PegolottiSupplierOrderCondition {
+  return {
+    id: 'order-conditions-unverified',
+    kind: 'portal-blocker',
+    scope: { kind: 'unknown' },
+    observedAt: new Date().toISOString(),
+    sourceUrl,
+    blocksCheckout: false,
+    message
+  }
+}
+
+// A program that throws on wording it does not recognize reports an unknown condition, not a broken cart.
+async function readProgramOrderConditions(
+  ...args: Parameters<typeof readConnectorProgramOrderConditions>
+): Promise<PegolottiSupplierOrderCondition[] | 'unrecognized' | undefined> {
+  try {
+    return await readConnectorProgramOrderConditions(...args)
+  } catch (error) {
+    if (connectorProgramFailureDiagnostic(error) === 'program-execution-failed') {
+      return 'unrecognized'
+    }
+    throw error
+  }
 }
 
 export function createSupplierOrderConditionReader(
@@ -58,18 +86,30 @@ export function createSupplierOrderConditionReader(
       return cached.pending
     }
     const pending = (async () => {
+      const sourceUrl = new URL(path, manifest.origin).href
       const programmed =
         manifest.version === 1
-          ? await readConnectorProgramOrderConditions(manifest, transport, cart, path)
+          ? await readProgramOrderConditions(manifest, transport, cart, path)
           : undefined
+      if (programmed === 'unrecognized') {
+        await requireAccount(accountKey)
+        const retained = readSupplierOrderConditions('', sourceUrl, cart, requirements).conditions
+        const conditions = [
+          ...(cart.orderConditions ?? []),
+          ...retained,
+          unverifiedCondition(
+            sourceUrl,
+            'Une condition de commande affichée par le fournisseur n’est pas reconnue. Vérifiez-la dans son panier.'
+          )
+        ]
+        return {
+          ...cart,
+          orderConditions: [...new Map(conditions.map((rule) => [rule.id, rule])).values()]
+        }
+      }
       if (programmed) {
         await requireAccount(accountKey)
-        const inherited = readSupplierOrderConditions(
-          '',
-          new URL(path, manifest.origin).href,
-          cart,
-          requirements
-        ).conditions
+        const inherited = readSupplierOrderConditions('', sourceUrl, cart, requirements).conditions
         const nextRequirements = new Map(
           requirements.map((rule) => [supplierOrderRequirementIdentity(rule), rule])
         )
@@ -97,12 +137,7 @@ export function createSupplierOrderConditionReader(
           throw new SupplierOrderConditionsNotRetrievedError(missing)
         }
         requirements = [...nextRequirements.values()]
-        const retained = readSupplierOrderConditions(
-          '',
-          new URL(path, manifest.origin).href,
-          cart,
-          requirements
-        ).conditions
+        const retained = readSupplierOrderConditions('', sourceUrl, cart, requirements).conditions
         const conditions = [...retained, ...(cart.orderConditions ?? []), ...normalized]
         return {
           ...cart,
@@ -110,12 +145,7 @@ export function createSupplierOrderConditionReader(
         }
       }
       if (manifest.version === 1 && !manifest.prestashopCart && !transport.readRenderedDocument) {
-        const observed = readSupplierOrderConditions(
-          '',
-          new URL(path, manifest.origin).href,
-          cart,
-          requirements
-        )
+        const observed = readSupplierOrderConditions('', sourceUrl, cart, requirements)
         return {
           ...cart,
           orderConditions: [...(cart.orderConditions ?? []), ...observed.conditions]
@@ -130,7 +160,7 @@ export function createSupplierOrderConditionReader(
           const response = await transport.read(path)
           requireSupplierResponse(response)
           if (
-            response.url !== new URL(path, manifest.origin).href ||
+            response.url !== sourceUrl ||
             !/^text\/html\b/iu.test(response.headers.get('content-type') ?? '')
           ) {
             throw new Error('Le panier fournisseur n’a pas confirmé le document attendu.')
@@ -141,26 +171,17 @@ export function createSupplierOrderConditionReader(
         unavailable = true
       }
       await requireAccount(accountKey)
-      const observed = readSupplierOrderConditions(
-        html,
-        new URL(path, manifest.origin).href,
-        cart,
-        requirements
-      )
+      const observed = readSupplierOrderConditions(html, sourceUrl, cart, requirements)
       requirements = observed.requirements
       checkoutPath = observed.checkoutPath ?? checkoutPath
       const conditions = [...(cart.orderConditions ?? []), ...observed.conditions]
       if (unavailable) {
-        conditions.push({
-          id: 'order-conditions-unverified',
-          kind: 'portal-blocker',
-          scope: { kind: 'unknown' },
-          observedAt: new Date().toISOString(),
-          sourceUrl: new URL(path, manifest.origin).href,
-          blocksCheckout: false,
-          message:
+        conditions.push(
+          unverifiedCondition(
+            sourceUrl,
             'Les conditions de commande doivent être vérifiées dans le panier du fournisseur.'
-        })
+          )
+        )
       }
       return {
         ...cart,

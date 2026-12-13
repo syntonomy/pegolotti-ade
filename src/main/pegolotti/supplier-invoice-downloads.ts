@@ -90,8 +90,12 @@ export class SupplierInvoiceDownloads {
     }
     const token = permit.token
     let response: Response | undefined
+    const startedAt = new Date().toISOString()
     try {
       response = await request()
+      if (response.ok) {
+        report?.({ succeeded: ['invoice-download'], supplierId, startedAt })
+      }
       if (documentId && (response.status === 204 || response.status === 404)) {
         await this.cadence.recordUnavailable(supplierId, documentId)
       }
