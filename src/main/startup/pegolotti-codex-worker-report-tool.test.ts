@@ -25,6 +25,7 @@ import { resolveOrchestrationSessionCaller } from '../runtime/rpc/orchestration/
 import { orchestrationRequest } from '../runtime/rpc/orchestration/callers/session.test-fixture'
 import { pegolottiCodexWorkerReportTool } from './pegolotti-codex-worker-report-tool'
 import { guardPegolottiCodexTool } from './pegolotti-codex-tool-authority'
+import { askPegolottiConnectorCoordinator } from './pegolotti-codex-connector-question-tool'
 
 const composition = vi.hoisted(
   (): {
@@ -220,4 +221,36 @@ it('accepts a worker’s own report after the inherited delegating call has ende
     to_handle: `run:${receipt.runId}`,
     body: '{"article":"Farine","solde":12.4,"unite":"kg"}'
   })
+})
+
+it('records a worker’s question for its run without a shell and leaves its task open', async () => {
+  const { receipt, call } = await assignedStockTask()
+  const origin = { sessionId: call.sessionId, workspaceId: call.workspaceId, fence: call.fence }
+  const question = guardPegolottiCodexTool(
+    {
+      descriptor: { name: 'question_coordinateur', description: '', inputSchema: {} },
+      invoke: (asked) => askPegolottiConnectorCoordinator(runtime, origin, asked, () => true)
+    },
+    origin,
+    runtime
+  )
+
+  const asked = await question.invoke({
+    ...call,
+    callId: 'stock-question',
+    arguments: { question: 'Le minimum est-il par article ou par commande ?' }
+  })
+
+  expect(asked.success).toBe(true)
+  const { questionId, pending } = JSON.parse(asked.text)
+  expect(pending).toBe(true)
+  expect(db.getQuestion(questionId)).toMatchObject({
+    status: 'pending',
+    dispatch_id: receipt.dispatchId
+  })
+  expect(db.getInbox(100).find((message) => message.id === questionId)).toMatchObject({
+    type: 'question',
+    to_handle: `run:${receipt.runId}`
+  })
+  expect(db.getTask(receipt.taskId)?.status).toBe('dispatched')
 })
