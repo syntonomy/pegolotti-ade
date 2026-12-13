@@ -26259,8 +26259,10 @@
         "capacity": "La préparation garde au plus 40 articles : seules les premières lignes cochées sont ajoutées.",
         "add_one": "Ajouter {{count}} article habituel",
         "add_other": "Ajouter {{count}} articles habituels",
+        "add_many": "Ajouter {{count}} articles habituels",
         "rhythm_one": "Environ tous les jours, dernière commande le {{date}} ({{orders}} commandes)",
         "rhythm_other": "Environ tous les {{count}} jours, dernière commande le {{date}} ({{orders}} commandes)",
+        "rhythm_many": "Environ tous les {{count}} jours, dernière commande le {{date}} ({{orders}} commandes)",
         "rounded": "Quantité habituelle {{usual}}, arrondie au minimum et au pas du fournisseur."
       },
       "priceSource": {

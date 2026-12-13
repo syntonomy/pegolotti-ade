@@ -102,7 +102,7 @@ export function proposeHabitualNeeds(
     .slice(0, PEGOLOTTI_BASKET_MAX_NEEDS)
 }
 
-/** Each article's default reference, or else its latest exact offer, with a known pack size. */
+/** Each article's current default reference with a known pack size; other offers may be unrelated packs. */
 export function readHabitualNeedPacks(db: Database): Map<string, HabitualNeedPack> {
   const finite = (value: unknown) =>
     typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
@@ -117,11 +117,11 @@ export function readHabitualNeedPacks(db: Database): Map<string, HabitualNeedPac
       FROM restaurantProductOffers AS offer
       LEFT JOIN supplierCatalogueProducts AS catalogue
         ON catalogue.supplierId = offer.supplierId AND catalogue.id = offer.supplierProductId
-      LEFT JOIN restaurantProductDefaultReferences AS reference
+      JOIN restaurantProductDefaultReferences AS reference
         ON reference.productId = offer.productId AND reference.endedAt IS NULL
           AND reference.offerLinkId = offer.id
       WHERE offer.kind = 'exact' AND offer.endedAt IS NULL AND offer.quantityPerPack IS NOT NULL
-      ORDER BY offer.productId, reference.id IS NULL, offer.linkedAt DESC, offer.id
+      ORDER BY offer.productId
     `)
     .all()
   for (const row of rows) {

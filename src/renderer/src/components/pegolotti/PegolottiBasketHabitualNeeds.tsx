@@ -123,7 +123,8 @@ export function PegolottiBasketHabitualNeeds({
             onClick={() => onAdd(selected.map(({ product, quantity }) => ({ product, quantity })))}
           >
             {t('pegolotti.baskets.habitualNeeds.add', 'Add {{count}} usual items', {
-              count: selected.length
+              count: selected.length,
+              defaultValue_one: 'Add {{count}} usual item'
             })}
           </Button>
         </>
@@ -166,7 +167,8 @@ function HabitualNeedLine({
             {
               count: need.cadenceDays,
               date: formatPegolottiDate(need.lastOrderedOn),
-              orders: need.orders
+              orders: need.orders,
+              defaultValue_one: 'About every day, last ordered on {{date}} ({{orders}} orders)'
             }
           )}
           {need.quantity !== need.usualQuantity &&
