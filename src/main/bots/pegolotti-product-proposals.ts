@@ -18,7 +18,8 @@ import {
 import type { BotItemsRemote } from './bot-items-ops'
 import {
   pegolottiProductProposalSummary,
-  proposalEvidence
+  proposalEvidence,
+  withOriginalRequestText
 } from './pegolotti-product-proposal-summary'
 
 export { pegolottiProductProposalOffers } from './pegolotti-product-proposal-schema'
@@ -136,7 +137,8 @@ export async function savePegolottiProductProposal(
           productId: input.article,
           candidates,
           newItem: !existing,
-          publicationBaseEvent: existing?.lastEventId ?? 0
+          publicationBaseEvent: existing?.lastEventId ?? 0,
+          carriedSuppliers: [...new Set(reviewedSuppliers)]
         })
       )
       const ownerChat = existing?.chatId ?? chatId
@@ -183,11 +185,14 @@ export async function savePegolottiProductProposal(
           BOT_ITEM_LIMITS.title
         )
       const reviewed = await proposals.review(uid)
-      const description = pegolottiProductProposalSummary(
-        details.product.name,
-        reviewed?.candidates ?? recorded.candidates,
-        ownerQuestions,
-        allApplied
+      const description = withOriginalRequestText(
+        pegolottiProductProposalSummary(
+          details.product.name,
+          reviewed?.candidates ?? recorded.candidates,
+          ownerQuestions,
+          allApplied
+        ),
+        existing?.description ?? null
       )
       assertAccess()
       if (!existing) {

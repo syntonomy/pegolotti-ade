@@ -72,6 +72,11 @@ export function pegolottiCodexConnectorTestTool(
               dispatchId: scope.dispatchId,
               sessionId: scope.workerSessionId,
               fence: origin.fence
+            },
+            report: (event) => {
+              if (current()) {
+                getLogs().report(event)
+              }
             }
           }
         })

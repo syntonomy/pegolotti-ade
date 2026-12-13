@@ -234,6 +234,8 @@ export async function readEasyCmdOrders(
     firstPageOnly: validatedPages === 'first'
   })
   const complete = validated.paginated && !validated.truncated
+  const scope: false | 'portal-latest' =
+    validatedPages === 'all' && !validated.paginated && !validated.truncated && 'portal-latest'
   const orders = pending.orders
   for (const summary of validated.orders.values()) {
     const previous = orders.get(summary.order.id)
@@ -284,6 +286,7 @@ export async function readEasyCmdOrders(
   )
   const notice = [
     !complete &&
+      !scope &&
       (validated.paginated
         ? 'Toutes les pages de commandes validées n’ont pas pu être lues : les commandes plus anciennes ne sont peut-être pas importées.'
         : 'Le portail n’a présenté qu’une page de commandes validées : les commandes plus anciennes ne sont peut-être pas importées.'),
@@ -291,7 +294,7 @@ export async function readEasyCmdOrders(
   ].filter(Boolean)
   return {
     orders: summaries.map(({ order }) => order),
-    orderCoverage: { pages: pending.pages + validated.pages, complete },
+    orderCoverage: { pages: pending.pages + validated.pages, complete, ...(scope && { scope }) },
     ...(notice.length && { notice: notice.join(' ') })
   }
 }

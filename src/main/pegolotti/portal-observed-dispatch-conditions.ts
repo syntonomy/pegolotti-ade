@@ -11,6 +11,7 @@ import {
 import type { DeclaredDispatchCondition } from './declared-dispatch-pricing'
 import type { GptDispatchCommercialProgram, GptDispatchCommercialRule } from './gpt-dispatch/engine'
 import type { SupplierPortalOrderTerms } from './supplier-adapter'
+import type { PegolottiSupplierMinimumScope } from '../../shared/pegolotti-basket-preferences'
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
 const weekdayLabels = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.']
@@ -151,6 +152,32 @@ function deliveryClauses(terms: PegolottiSupplierDeliveryTerms): Clause[] {
     clauses.push({ text: `Modification de commande : ${terms.modificationDeadline}.${source}` })
   }
   return clauses
+}
+
+// Connectors often file a whole-order minimum under the category they read it on; the owner decides.
+export function withOwnerMinimumScope(
+  terms: SupplierPortalOrderTerms | null,
+  scope: PegolottiSupplierMinimumScope
+): SupplierPortalOrderTerms | null {
+  if (!terms || scope === 'category') {
+    return terms
+  }
+  return {
+    ...terms,
+    requirements: terms.requirements.map((requirement) =>
+      requirement.scope.kind === 'category'
+        ? {
+            ...requirement,
+            scope: {
+              kind: 'cart',
+              ...(requirement.scope.fulfillment != null && {
+                fulfillment: requirement.scope.fulfillment
+              })
+            }
+          }
+        : requirement
+    )
+  }
 }
 
 /** Conditions the connector read on the portal, priced like owner-declared conditions. */

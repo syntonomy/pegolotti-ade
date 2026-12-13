@@ -46,6 +46,8 @@ function recoveryPorts(
     current: () => current() && state.store === profileStore,
     coordinators: () => readPegolottiConnectorCoordinators(profileId, logs),
     readReceipt: (dispatchId) => store.read(dispatchId),
+    portalSignedIn: (taskId) => readConnectorPortalStatus(profileId, taskId) === 'connected',
+    report: logs.report,
     afterActivatedImport: (supplierId) => reviewCurrentConnectorPostImport(profileId, supplierId),
     async resumeCoordinator(coordinator, dispatchId, assertCurrent) {
       const profile = state.activeOrcaProfile

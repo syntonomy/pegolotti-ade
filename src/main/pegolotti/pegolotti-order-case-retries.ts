@@ -19,7 +19,8 @@ type RetryDependencies = {
     supplierId: PegolottiLiveSupplierId
   ): boolean
   managedSessionAuthority(
-    delivery: SupplierOrderCatalogueCaseDelivery
+    delivery: SupplierOrderCatalogueCaseDelivery,
+    active: () => SupplierOrderCatalogueReviewSession | null
   ): Promise<ReviewLeaseRecord | null>
 }
 
@@ -54,11 +55,20 @@ export function createPegolottiOrderCaseRetryReservations({
         caseId: ref.caseId,
         evidenceRevision: ref.evidenceRevision
       })
-      if (!original || !(await managedSessionAuthority(original))) {
+      if (!original) {
+        continue
+      }
+      // A retry continues in its original conversation, even after newer cases moved to a fresh one.
+      const continued = () => ({ ...destination, sessionId: original.sessionId })
+      if (!(await managedSessionAuthority(original, continued))) {
         continue
       }
       const state = await observeSupplierOrderCatalogueCaseDelivery(host, original, true)
-      if (state.kind === 'turn' && state.retryProof && (await managedSessionAuthority(original))) {
+      if (
+        state.kind === 'turn' &&
+        state.retryProof &&
+        (await managedSessionAuthority(original, continued))
+      ) {
         const retry = await cases.reserveRetry(scope, original, state.retryProof)
         if (retry) {
           return { delivery: retry, nextCursor: null }

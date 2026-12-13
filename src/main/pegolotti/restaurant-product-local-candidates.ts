@@ -187,10 +187,11 @@ export function readLocalReviewGraph(
       }
     }
   }
+  // Pair keys digest both articles' facts, so a receipt from an earlier supplier list still applies.
   const receipts = db
-    .prepare(
-      'SELECT localReceipt FROM restaurantProductReviewArticles WHERE scope = ? AND localReceipt IS NOT NULL'
-    )
+    .prepare(`SELECT localReceipt FROM restaurantProductReviewArticles
+    WHERE localReceipt IS NOT NULL AND (scope = ?1 OR (json_valid(scope) AND json_valid(?1)
+      AND json_extract(scope, '$[1]') = json_extract(?1, '$[1]')))`)
     .all(scope)
     .flatMap(({ localReceipt }) => readLocalReceipts(localReceipt))
     .sort(

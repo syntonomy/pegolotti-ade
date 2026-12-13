@@ -7,6 +7,8 @@ import { subscribeToProductReviewActivity } from './world/product-review-activit
 import { readablePegolottiEvidenceText } from './pegolotti-proposal-evidence'
 import { PegolottiStoreReplacementRules } from './PegolottiStoreReplacementRules'
 import { PegolottiStoreProbableDuplicates } from './PegolottiStoreProbableDuplicates'
+import { PegolottiStoreCatalogueScope } from './PegolottiStoreCatalogueScope'
+import { PegolottiStoreLegacyMerges } from './PegolottiStoreLegacyMerges'
 
 export function PegolottiStoreMatchingProgress({
   profileId,
@@ -44,8 +46,15 @@ export function PegolottiStoreMatchingProgress({
       }),
     [profileId, onChanged]
   )
+  const ownerChoices = (
+    <>
+      <PegolottiStoreReplacementRules profileId={profileId} />
+      <PegolottiStoreCatalogueScope profileId={profileId} />
+      <PegolottiStoreLegacyMerges profileId={profileId} onOpenArticle={onOpenArticle} />
+    </>
+  )
   if (!progress?.total && !progress?.local?.total && !importsPending) {
-    return <PegolottiStoreReplacementRules profileId={profileId} />
+    return ownerChoices
   }
   const statuses = {
     pending: t('pegolotti.products.matchPending', 'Pending'),
@@ -64,7 +73,7 @@ export function PegolottiStoreMatchingProgress({
     ) ?? []
   return (
     <>
-      <PegolottiStoreReplacementRules profileId={profileId} />
+      {ownerChoices}
       <section className="space-y-2 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">

@@ -16,8 +16,9 @@ import {
   supplierPortalJson,
   type SupplierPortalPost
 } from './supplier-portal-http-request'
-import { sameSupplierOrigin } from './supplier-portal-origin'
+import { mayNavigateSupplierPortal, sameSupplierOrigin } from './supplier-portal-origin'
 import { createSupplierPortalWindow } from './supplier-portal-window'
+import { supplierPortalWindowNavigation } from './supplier-login-challenge-providers'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import {
   openSupplierCheckoutWindow,
@@ -39,6 +40,7 @@ import type { SupplierPortalExternalLoginObserver } from './supplier-portal-exte
 import { SupplierPortalExtensionSession } from './supplier-portal-extension-session'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 import { SupplierPortalSessionAccess } from './supplier-portal-session-access'
+import { captureSupplierOwnerSignIn } from './supplier-login-credential-form-watch'
 export type { SupplierPortalPolicy } from './supplier-portal-browser-policy'
 
 export { sameSupplierOrigin } from './supplier-portal-origin'
@@ -104,16 +106,14 @@ export class SupplierPortalSession {
         checkoutRequests: this.checkoutRequests,
         readOnlyRequests: this.readOnlyRequests,
         mayNavigate: (url) => this.mayNavigate(url),
+        allowsLoginChallenges: () => this.options?.allowsLoginChallenges?.() !== false,
         rejectDownload: this.rejectDownload
       },
       temporary
     )
   }
 
-  private readonly mayNavigate = (url: string): boolean =>
-    [this.policy.origin, ...(this.policy.navigationOrigins ?? [])].some(
-      (origin) => sameSupplierOrigin(url, origin) !== null
-    )
+  private readonly mayNavigate = (url: string) => mayNavigateSupplierPortal(this.policy, url)
 
   async openCheckout(target: SupplierCheckoutTarget, assertCurrent: () => void) {
     if (this.options?.checkoutProbe) {
@@ -142,14 +142,13 @@ export class SupplierPortalSession {
   private createPortalWindow(
     preview?: { enableScripts?: boolean },
     browserSession = this.portal,
-    identity?: SupplierLoginIdentity
+    identity?: SupplierLoginIdentity,
+    solvable?: boolean
   ) {
     return createSupplierPortalWindow(
       `Connexion ${this.policy.name} · ${new URL(this.policy.origin).hostname}`,
       browserSession,
-      (event, priorUrl, redirect) =>
-        this.mayNavigate(event.url) ||
-        identity?.allowsNavigation(event, priorUrl, redirect) === true,
+      supplierPortalWindowNavigation(this.mayNavigate, identity, this.options, solvable),
       preview
     )
   }
@@ -168,9 +167,9 @@ export class SupplierPortalSession {
     return this.loginDestination.open({
       current: () => this.login,
       assign: (login) => {
-        this.login = login
+        this.login = captureSupplierOwnerSignIn(login, this.access.signInCapture)
       },
-      createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity),
+      createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity, true),
       onReturn,
       observe
     })
@@ -190,7 +189,8 @@ export class SupplierPortalSession {
       mayNavigate: this.mayNavigate
     })
 
-  readonly persistSession = () => this.access.persistNativeSession()
+  readonly persistSession = () => this.access.persistVerifiedSession()
+  readonly takeCapturedSignIn = () => this.access.signInCapture.take()
   readonly usesNativeSession = () => !this.extension.provider
 
   confirmLoginDestination(assertCurrent?: () => void): Promise<void> {

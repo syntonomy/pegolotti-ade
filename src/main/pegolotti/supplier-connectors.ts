@@ -10,7 +10,7 @@ import {
   PegolottiConnectorActivationStore,
   type ActivatedPegolottiConnector
 } from './database-worker/connector-storage-client'
-import { connectorManifestId } from './connector-activation-record'
+import { connectorCatalogueVersion, connectorManifestId } from './connector-activation-record'
 import {
   describeSupplierConnector,
   SupplierLoginRequired,
@@ -32,6 +32,7 @@ import {
 } from './connector-live-read-budget'
 import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
 import { createSupplierConnector, type OrderDraftDiscarded } from './supplier-connector-factory'
+import type { SupplierSignInRemembering } from './supplier-portal-session-options'
 export { createSupplierConnector } from './supplier-connector-factory'
 
 type ActiveConnector = { signature: string; session: SupplierPortalSession; origin: string }
@@ -161,10 +162,12 @@ export async function openPegolottiSupplierConnectors(
       id: PegolottiLiveSupplierId,
       origin: string
     ) => Promise<SupplierStoredCredential | null>
+    rememberSignIn?: (manifest: { origin: string; name: string }) => SupplierSignInRemembering
     onCookieRestoreFailure?: (id: PegolottiLiveSupplierId) => void
+    allowsLoginChallenges?: (id: PegolottiLiveSupplierId) => boolean
   }
 ) {
-  const { storedCredential, onCookieRestoreFailure } = live ?? {}
+  const { storedCredential, onCookieRestoreFailure, allowsLoginChallenges } = live ?? {}
   const manifestEntries = await readActivatedPegolottiConnectors(directory)
   const historical = await new PegolottiConnectorActivationStore(directory).archived()
   const sessions = new Set<{ close: () => void }>()
@@ -197,7 +200,9 @@ export async function openPegolottiSupplierConnectors(
     try {
       const created = createSupplierConnector(profileId, manifest, {
         storedCredential: storedCredential && (() => storedCredential(id, manifest.origin)),
+        rememberSignIn: live?.rememberSignIn?.(manifest),
         onCookieRestoreFailure: onCookieRestoreFailure && (() => onCookieRestoreFailure(id)),
+        allowsLoginChallenges: allowsLoginChallenges && (() => allowsLoginChallenges(id)),
         onOrderDraftDiscarded: onOrderDraftDiscarded
           ? (supplierId, account, order) => {
               const assertCurrent = () => {
@@ -216,7 +221,7 @@ export async function openPegolottiSupplierConnectors(
       let adapter = created.adapter
       adapter = {
         ...adapter,
-        catalogueSourceVersion: manifest.version + 2 * (catalogueRevision ?? revision),
+        catalogueSourceVersion: connectorCatalogueVersion(manifest, revision, catalogueRevision),
         ...(manifest.version !== 4 && {
           orderTerms: {
             requirements: manifest.orderRequirements ?? [],

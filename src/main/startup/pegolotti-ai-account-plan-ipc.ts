@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import * as z from 'zod'
 import { PEGOLOTTI_AI_DISCLOSURE_VERSION } from '../../shared/pegolotti-ai-sharing'
-import { pegolottiCodexAccountOrder } from '../../shared/pegolotti-ai-account-plan'
+import { pegolottiPrimaryCodexAccountId } from '../../shared/pegolotti-ai-account-plan'
 import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
 import { preparePegolottiAccessSetup } from './pegolotti-access-setup-ipc'
 
@@ -24,12 +24,11 @@ export function registerPegolottiAiAccountPlanIpc(): void {
     }
     const settings = store.getSettings()
     const prior = settings.pegolottiAiAccountPlan
-    const active = normalizeCodexRuntimeSelection(settings).host
     // While on the backup after a switch, the owner's main account stays the main one.
-    const primary =
-      prior && pegolottiCodexAccountOrder(prior).includes(active)
-        ? prior.primaryCodexAccountId
-        : active
+    const primary = pegolottiPrimaryCodexAccountId(
+      settings,
+      normalizeCodexRuntimeSelection(settings).host
+    )
     const account = settings.codexManagedAccounts.find((entry) => entry.id === accountId)
     if (
       accountId !== null &&

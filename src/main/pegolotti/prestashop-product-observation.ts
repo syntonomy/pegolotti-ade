@@ -1,6 +1,7 @@
 import type { Element, Root, RootContent } from 'hast'
 import { prestaShopInteger, prestaShopProductPath } from './prestashop-cart-routes'
 import { attribute, elements } from './supplier-html'
+import { readPrestaShopProductStock } from './prestashop-product-stock'
 
 const productFields = [
   'id_product',
@@ -226,8 +227,12 @@ export function describePrestaShopProduct(document: Root, source: URL, productPa
             }
           }
         : unobserved('identity-unverified')
+  // Bounded stock scalars, normalised as the catalogue saves them, only for the bound product.
+  const productStockEvidence =
+    identity && (readPrestaShopProductStock(parsed.value).stockEvidence ?? null)
   return {
     ...(Object.keys(safeTypes).length && { productFields: safeTypes }),
-    ...(productPage && { productPromotionData })
+    ...(productPage && { productPromotionData }),
+    ...(productPage && identity && { productStockEvidence })
   }
 }

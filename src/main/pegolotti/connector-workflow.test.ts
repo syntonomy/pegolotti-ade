@@ -14,9 +14,9 @@ import {
   newConnectorWorkflow,
   connectorWorkflowStep,
   updateConnectorWorkflowDraft,
-  rebindConnectorWorkflowOwner,
   connectorWorkflowDigest
 } from './connector-workflow-plan'
+import { rebindConnectorWorkflowOwner } from './connector-workflow-owner-rebind'
 import {
   recordConnectorWorkflowObservation,
   recordConnectorWorkflowSource

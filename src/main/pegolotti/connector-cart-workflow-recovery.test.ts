@@ -126,12 +126,19 @@ it('restores a confirmed changed line after interruption between confirmation an
     await seedRecovery(context)
     const { state, adapter } = recoveryPortal(context)
     native.adapter = adapter
-    const journal = createConnectorCartProbeJournal('restaurant', manifest, context)
+    const report = vi.fn()
+    const journal = createConnectorCartProbeJournal('restaurant', manifest, context, report)
     await expect(
       probeConnectorLiveCart('restaurant', manifest, context.current, undefined, undefined, journal)
     ).rejects.toMatchObject({ proof: { restored: false } })
     state.offline = false
+    report.mockClear()
     await journal.confirmed(await readConnectorCartSnapshot(adapter.cart!, 'account'))
+    expect(report).toHaveBeenCalledWith({
+      code: 'cart-changed',
+      operation: 'cart',
+      supplierId: 'connector-0123456789abcdef'
+    })
     await mutateConnectorWorkflow(context, (record) => {
       Object.assign(
         record.steps.find((step) => step.phase === 'recette-portail')!,

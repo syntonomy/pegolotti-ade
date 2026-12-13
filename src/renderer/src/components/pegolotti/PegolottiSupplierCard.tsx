@@ -24,6 +24,7 @@ import {
   PegolottiSupplierCredentials,
   usePegolottiSupplierCredentialStatus
 } from './PegolottiSupplierCredentials'
+import { PegolottiSupplierLoginChallenges } from './PegolottiSupplierLoginChallenges'
 import { PegolottiConnectorReview } from './PegolottiConnectorReview'
 import { PegolottiSupplierQualityNotice } from './PegolottiSupplierQualityNotice'
 import {
@@ -340,6 +341,7 @@ export function PegolottiSupplierCard({
                   onRefresh={credentials.refresh}
                 />
               )}
+              {connection && <PegolottiSupplierLoginChallenges supplierId={supplierId} />}
               <div className="flex flex-wrap gap-2 empty:hidden">
                 {connectorLifecycle}
                 {onOpenAgent && (

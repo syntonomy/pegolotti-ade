@@ -1,6 +1,10 @@
 import { loadPegolottiDispatchCommercialEvidence } from './gpt-basket-commercial-evidence'
 import type { PegolottiService } from './index'
-import { portalObservedDispatchCondition } from './portal-observed-dispatch-conditions'
+import {
+  portalObservedDispatchCondition,
+  withOwnerMinimumScope
+} from './portal-observed-dispatch-conditions'
+import { pegolottiSupplierMinimumScope } from '../../shared/pegolotti-basket-preferences'
 
 // Portal terms carry no owner revision date; a fixed one keeps the commercial revision stable.
 const portalObservedTermsDate = new Date(0).toISOString()
@@ -36,17 +40,25 @@ export async function readPegolottiProfileCommercialEvidence(
         ]
       : [])
   ]
-  const declared = declarations.flatMap(({ condition }) => (condition ? [condition] : []))
+  // Example conditions are fictitious: a real calculation never prices with them.
+  const declared = declarations.flatMap(({ condition }) =>
+    condition && !condition.example ? [condition] : []
+  )
   // Without the owner's own terms, the connector's portal reading prices the supplier.
-  const observed = (service.declaredCommercialConditions ? service.liveSupplierIds() : [])
-    .filter((supplierId) => !declared.some((condition) => condition.supplierId === supplierId))
-    .map((supplierId) =>
-      portalObservedDispatchCondition(
-        supplierId,
+  const observedSuppliers = (
+    service.declaredCommercialConditions ? service.liveSupplierIds() : []
+  ).filter((supplierId) => !declared.some((condition) => condition.supplierId === supplierId))
+  const preferences = observedSuppliers.length ? await service.basketDraft.readPreferences() : null
+  const observed = observedSuppliers.map((supplierId) =>
+    portalObservedDispatchCondition(
+      supplierId,
+      withOwnerMinimumScope(
         service.commerce.portalOrderTerms(supplierId),
-        portalObservedTermsDate
-      )
+        preferences ? pegolottiSupplierMinimumScope(preferences, supplierId) : 'order'
+      ),
+      portalObservedTermsDate
     )
+  )
   const commercial = await loadPegolottiDispatchCommercialEvidence({
     declaredConditions: [...declared, ...observed],
     declaredValidUntil: Math.min(...declarations.map(({ validUntil }) => validUntil)),

@@ -13,6 +13,7 @@ export function PegolottiSupplierCapabilities({
   if (!connector) {
     return null
   }
+  const { ordering } = connector
   const supported = t('pegolotti.suppliers.supported', 'Supported')
   const unsupported = t('pegolotti.suppliers.unsupported', 'Not supported')
   return (
@@ -32,44 +33,45 @@ export function PegolottiSupplierCapabilities({
           ? t('pegolotti.suppliers.27816c2f3c31', 'According to published sheets')
           : t('pegolotti.suppliers.0d2e88a81dc4', 'Unavailable')}
       </dd>
-      <dt className="font-medium">{t('pegolotti.suppliers.e9979ec12b8a', 'Supplier cart')}</dt>
+      <dt className="font-medium">
+        {ordering.entry === 'direct-order'
+          ? t('pegolotti.suppliers.directOrderCapability', 'Order form')
+          : t('pegolotti.suppliers.e9979ec12b8a', 'Supplier cart')}
+      </dt>
       <dd className="text-muted-foreground">
-        {connector.cart === 'portal'
-          ? t('pegolotti.suppliers.cartPortal', 'Add, remove and quantity')
-          : connector.cart === 'portal-variants'
-            ? t('pegolotti.suppliers.cartPortalVariants', 'Add, remove, quantity and variant')
+        {ordering.entry === 'direct-order'
+          ? t(
+              'pegolotti.suppliers.directOrderDraft',
+              'Editable draft on the portal; you send it yourself'
+            )
+          : ordering.entry === 'cart'
+            ? ordering.variants
+              ? t('pegolotti.suppliers.cartPortalVariants', 'Add, remove, quantity and variant')
+              : t('pegolotti.suppliers.cartPortal', 'Add, remove and quantity')
             : t('pegolotti.suppliers.0d2e88a81dc4', 'Unavailable')}
       </dd>
-      {connector.checkout && (
-        <>
-          <dt className="font-medium">
-            {t('pegolotti.suppliers.checkoutCapability', 'Order summary')}
-          </dt>
-          <dd className="text-muted-foreground">
-            {connector.checkout === 'summary'
-              ? t(
-                  'pegolotti.suppliers.checkoutSummary',
-                  'Opens the portal summary; you place the order yourself'
-                )
-              : t('pegolotti.suppliers.0d2e88a81dc4', 'Unavailable')}
-          </dd>
-          <dt className="font-medium">
-            {t('pegolotti.suppliers.orderMinimumsCapability', 'Order minimums')}
-          </dt>
-          <dd className="text-muted-foreground">
-            {connector.orderMinimums
-              ? t(
-                  'pegolotti.suppliers.orderMinimumsRead',
-                  '{{count}} conditions read on the portal',
-                  {
-                    count: connector.orderMinimums,
-                    defaultValue_one: '{{count}} condition read on the portal'
-                  }
-                )
-              : t('pegolotti.suppliers.orderMinimumsNone', 'None read on the portal')}
-          </dd>
-        </>
-      )}
+      <dt className="font-medium">
+        {t('pegolotti.suppliers.checkoutCapability', 'Order summary')}
+      </dt>
+      <dd className="text-muted-foreground">
+        {ordering.checkout === 'summary'
+          ? t(
+              'pegolotti.suppliers.checkoutSummary',
+              'Opens the portal summary; you place the order yourself'
+            )
+          : t('pegolotti.suppliers.0d2e88a81dc4', 'Unavailable')}
+      </dd>
+      <dt className="font-medium">
+        {t('pegolotti.suppliers.orderMinimumsCapability', 'Order minimums')}
+      </dt>
+      <dd className="text-muted-foreground">
+        {ordering.orderMinimums
+          ? t('pegolotti.suppliers.orderMinimumsRead', '{{count}} conditions read on the portal', {
+              count: ordering.orderMinimums,
+              defaultValue_one: '{{count}} condition read on the portal'
+            })
+          : t('pegolotti.suppliers.orderMinimumsNone', 'None read on the portal')}
+      </dd>
       {supplier.portalPreview && (
         <>
           <dt className="font-medium">{t('pegolotti.suppliers.20d8f5d42815', 'Live portal')}</dt>

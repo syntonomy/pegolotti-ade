@@ -32,7 +32,7 @@ import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
-import { pegolottiAppAgentSession } from '../pegolotti/pegolotti-app-agent-session'
+import { pegolottiLaunchDeps } from '../pegolotti/pegolotti-app-agent-session'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import { googleSetupRuns } from '../google/google-setup-runs'
 import { onBotToolSignInChanged } from '../bots/bot-tool-sign-in-changed'
@@ -286,7 +286,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
-      isPegolottiAppAgentSession: pegolottiAppAgentSession(() => this.wiredBots())
+      ...pegolottiLaunchDeps(() => this.wiredBots(), this)
     }
   }
 

@@ -1,16 +1,78 @@
+import { z } from 'zod'
 import type { PegolottiConnectorActivationStore as ConnectorStore } from '../connector-activation-store'
 import type { PegolottiMaintenanceCoordinator } from '../incident-orchestration'
+import { samePegolottiCoordinator } from '../maintenance-coordinator-identity'
 import { PegolottiDatabaseClient, PEGOLOTTI_DATABASE_OPERATIONS } from './pegolotti-database-client'
 import type { AsyncDatabaseMethods } from './pegolotti-database-protocol'
 import { disposeSupplierLoginDestinationStorage } from './supplier-login-destination-client'
 
 const clients = new Map<string, PegolottiDatabaseClient>()
-const revisions = new Map<string, number>()
-export function connectorStorageRevision(root: string): number {
-  return revisions.get(root) ?? 0
+const revisions = new Map<string, { profile: number; keys: Map<string, number> }>()
+export type ConnectorStorageScope = { origin?: string; taskId?: string }
+
+// Without a scope, every write counts; a scope keeps only profile-wide writes and that supplier's.
+export function connectorStorageRevision(root: string, scope?: ConnectorStorageScope): number {
+  const bucket = revisions.get(root)
+  if (!bucket) {
+    return 0
+  }
+  if (!scope) {
+    return [...bucket.keys.values()].reduce((sum, value) => sum + value, bucket.profile)
+  }
+  const key = (name: string | undefined) => (name ? (bucket.keys.get(name) ?? 0) : 0)
+  return (
+    bucket.profile +
+    key(scope.origin && `origin:${scope.origin}`) +
+    key(scope.taskId && `task:${scope.taskId}`)
+  )
 }
-function invalidateRevision(root: string): void {
-  revisions.set(root, connectorStorageRevision(root) + 1)
+type ConnectorMutationScope = 'profile' | `origin:${string}` | `task:${string}`
+
+function invalidateRevision(root: string, key: ConnectorMutationScope): void {
+  const bucket = revisions.get(root) ?? { profile: 0, keys: new Map<string, number>() }
+  revisions.set(root, bucket)
+  if (key === 'profile') {
+    bucket.profile++
+  } else {
+    bucket.keys.set(key, (bucket.keys.get(key) ?? 0) + 1)
+  }
+}
+const text = (value: unknown): string | null =>
+  typeof value === 'string' && value.length > 0 ? value : null
+const taskIdOf = (value: unknown): string | null =>
+  text(z.object({ taskId: z.unknown() }).safeParse(value).data?.taskId)
+const originOf = (value: unknown): string | null =>
+  text(z.object({ origin: z.unknown() }).safeParse(value).data?.origin)
+
+// Null skips the bump; anything unrecognised fences the whole profile.
+function connectorMutationScope(
+  target: string | undefined,
+  operation: string | undefined,
+  args: readonly unknown[] = []
+): ConnectorMutationScope | null {
+  if (target === 'connectorRegistration') {
+    return operation === 'reserve' ? null : 'profile'
+  }
+  if (target !== 'connectors') {
+    return 'profile'
+  }
+  const scoped = (prefix: 'origin' | 'task', value: string | null): ConnectorMutationScope =>
+    value ? `${prefix}:${value}` : 'profile'
+  switch (operation ?? '') {
+    case 'saveWorkflow':
+      return null
+    case 'archiveOrigin':
+    case 'completeScheduleResume':
+      return scoped('origin', text(args[0]))
+    case 'stageNativeCandidate':
+      return scoped('task', taskIdOf(args[0]))
+    case 'complete':
+      return typeof args[1] === 'string'
+        ? scoped('task', taskIdOf(args[0]))
+        : scoped('origin', originOf(args[1]))
+    default:
+      return 'profile'
+  }
 }
 function clientFor(root: string): PegolottiDatabaseClient {
   let client = clients.get(root)
@@ -20,9 +82,10 @@ function clientFor(root: string): PegolottiDatabaseClient {
       undefined,
       undefined,
       60_000,
-      (target, operation) => {
-        if (target !== 'connectors' || operation !== 'saveWorkflow') {
-          invalidateRevision(root)
+      (target, operation, args) => {
+        const key = target ? connectorMutationScope(target, operation, args) : 'profile'
+        if (key) {
+          invalidateRevision(root, key)
         }
       }
     )
@@ -36,9 +99,10 @@ type Remote = AsyncDatabaseMethods<
   (typeof PEGOLOTTI_DATABASE_OPERATIONS.connectors)[number]
 >
 export class PegolottiConnectorActivationStore {
-  readonly revision: () => number
+  readonly revision: (scope?: ConnectorStorageScope) => number
   readonly activated: Remote['activated']
   readonly read: Remote['read']
+  readonly deliveryOutcomes: Remote['deliveryOutcomes']
   readonly activeDelivery: Remote['activeDelivery']
   readonly archived: Remote['archived']
   readonly archiveOrigin: Remote['archiveOrigin']
@@ -51,16 +115,19 @@ export class PegolottiConnectorActivationStore {
   readonly nativeCandidate: Remote['nativeCandidate']
   readonly readWorkflow: Remote['readWorkflow']
   readonly readLatestWorkflow: Remote['readLatestWorkflow']
+  readonly readOriginWorkflows: Remote['readOriginWorkflows']
   readonly hasOpenCartRecovery: Remote['hasOpenCartRecovery']
+  readonly readOpenCartRecoveryWorkflows: Remote['readOpenCartRecoveryWorkflows']
   readonly saveWorkflow: Remote['saveWorkflow']
   constructor(root: string) {
-    this.revision = () => connectorStorageRevision(root)
+    this.revision = (scope) => connectorStorageRevision(root, scope)
     const remote = clientFor(root).methods<ConnectorStore, keyof Remote>(
       'connectors',
       PEGOLOTTI_DATABASE_OPERATIONS.connectors
     )
     this.activated = remote.activated
     this.read = remote.read
+    this.deliveryOutcomes = remote.deliveryOutcomes
     this.activeDelivery = remote.activeDelivery
     this.archived = remote.archived
     this.archiveOrigin = remote.archiveOrigin
@@ -73,7 +140,9 @@ export class PegolottiConnectorActivationStore {
     this.nativeCandidate = remote.nativeCandidate
     this.readWorkflow = remote.readWorkflow
     this.readLatestWorkflow = remote.readLatestWorkflow
+    this.readOriginWorkflows = remote.readOriginWorkflows
     this.hasOpenCartRecovery = remote.hasOpenCartRecovery
+    this.readOpenCartRecoveryWorkflows = remote.readOpenCartRecoveryWorkflows
     this.saveWorkflow = remote.saveWorkflow
   }
 }
@@ -107,6 +176,10 @@ export async function savePegolottiConnectorCoordinator(
   root: string,
   coordinator: PegolottiMaintenanceCoordinator
 ): Promise<void> {
+  const registered = await readRegisteredPegolottiConnectorCoordinators(root)
+  if (registered.some((entry) => samePegolottiCoordinator(entry, coordinator))) {
+    return
+  }
   await clientFor(root).call('connectorRegistration', 'save', [coordinator])
 }
 export function disposePegolottiConnectorStorage(root: string): void {
@@ -115,7 +188,7 @@ export function disposePegolottiConnectorStorage(root: string): void {
   if (client) {
     client.dispose()
   } else {
-    invalidateRevision(root)
+    invalidateRevision(root, 'profile')
   }
   clients.delete(root)
 }

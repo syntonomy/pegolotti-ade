@@ -11,7 +11,13 @@ export type PegolottiMission = {
   title: string
   objective: string
 }
-export const PEGOLOTTI_MISSION_HISTORY_STATES = ['open', 'completed', 'failed', 'stopped'] as const
+export const PEGOLOTTI_MISSION_HISTORY_STATES = [
+  'open',
+  'completed',
+  'failed',
+  'stopped',
+  'cancelled'
+] as const
 export type PegolottiMissionHistoryState = (typeof PEGOLOTTI_MISSION_HISTORY_STATES)[number]
 
 export type PegolottiMissionHistoryQuery = {

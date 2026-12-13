@@ -52,6 +52,12 @@ export type PegolottiBasketLine = {
   subtotalCents: number
   datedDeliveryPrice?: PegolottiBasketDatedDeliveryPrice
   currentPriceOnly?: true
+  /** Priced from the same-day catalogue reading: recheck it in the supplier's cart. */
+  priceToRecheck?: true
+  /** Priced HT without a published VAT rate. */
+  vatToConfirm?: true
+  /** Priced at the catalogue's delivery or pickup price, as chosen by the owner. */
+  priceFulfillment?: 'delivery' | 'pickup'
 }
 
 export type PegolottiBasketSupplierQuote = {
@@ -132,8 +138,21 @@ export type PegolottiBasketIssue = {
   productId?: string
   productName?: string
   supplierId?: PegolottiLiveSupplierId
+  supplierName?: string
   supplierProductId?: string
+  offerName?: string
+  cause?: PegolottiBasketReferenceBlocker
+  /** The connector could not read this fact from the supplier: the owner has nothing to settle. */
+  connectorLimit?: true
 }
+
+/** Why a linked reference could not be priced today, so the owner gets the matching next step. */
+export type PegolottiBasketReferenceBlocker =
+  | 'no-reading'
+  | 'reading-unreadable'
+  | 'pack-unknown'
+  | 'packaging-changed'
+  | 'reference-missing'
 
 export type PegolottiBasketEngine = {
   version: 'lab-v25'
@@ -178,6 +197,8 @@ export type PegolottiBasketResult =
       engine?: PegolottiBasketEngine
       cartPlanId?: string
       cartUnavailableSuppliers?: PegolottiLiveSupplierId[]
+      /** Suppliers whose cart is the portal's order draft, submitted separately by the owner. */
+      directOrderSuppliers?: PegolottiLiveSupplierId[]
       treasuryProjection?: PegolottiBasketTreasuryProjection
     }
   | {

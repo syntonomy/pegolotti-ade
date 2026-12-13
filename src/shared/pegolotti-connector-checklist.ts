@@ -1,7 +1,12 @@
 import type { PegolottiLogTask } from './pegolotti-logs'
 import type { PegolottiAiSharingScope } from './pegolotti-ai-sharing'
 
-export type PegolottiConnectorRequest = { name: string; portal: string }
+export type PegolottiConnectorRequest = {
+  name: string
+  portal: string
+  /** Prepares the next version of the supplier's active connector instead of a new one. */
+  nextVersion?: boolean
+}
 export type PegolottiConnectorPortalStatus =
   | 'ready'
   | 'opening'

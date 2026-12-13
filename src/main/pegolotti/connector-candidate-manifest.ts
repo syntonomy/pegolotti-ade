@@ -53,6 +53,7 @@ const diagnosticFields = new Set([
   'cartVariants',
   'cartWrites',
   'prestashopCart',
+  'orderEntry',
   'checkout',
   'recipe',
   'catalogueFirst',
@@ -205,6 +206,7 @@ function repairContract(manifest: PegolottiConnectorManifest) {
     login: manifest.loginPath,
     cartMutation: manifest.routes.cartMutation,
     prestashopCart: manifest.prestashopCart,
+    orderEntry: manifest.orderEntry,
     canChangeVariant: manifest.cartVariants === undefined,
     cartWrites: manifest.cartWrites,
     accountProjection: [

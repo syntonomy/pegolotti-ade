@@ -5,7 +5,7 @@ import {
   PegolottiStorageUnavailable
 } from '../pegolotti/database-worker/pegolotti-storage-unavailable'
 import { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
-import { PegolottiToolRefusal } from './pegolotti-tool-failure'
+import { journalPegolottiToolFailures, PegolottiToolRefusal } from './pegolotti-tool-failure'
 
 const errorOf = (output: { content: { text: string }[]; isError?: true }) => {
   expect(output.isError).toBe(true)
@@ -42,4 +42,54 @@ it('tells the agent whether to retry later, report a missing right or report mis
   expect(errorOf(await read('metro', failing(new TypeError('boom'))))).toBe('internal_error')
   allowed = false
   expect(errorOf(await read('metro', () => 'never read'))).toBe('access_missing')
+})
+
+it('journals an internal tool failure for the owner and closes it at the next success', async () => {
+  const service = {}
+  const journal: unknown[] = []
+  journalPegolottiToolFailures(service, (event) => journal.push(event))
+  const read = pegolottiToolReader(
+    () => service,
+    () => true
+  )
+
+  await read('metro', () => {
+    throw new PegolottiToolRefusal('data_missing', 'Absent.')
+  })
+  expect(journal).toEqual([])
+  await read('metro', () => {
+    throw new TypeError('boom')
+  })
+  await read('metro', () => 'read')
+  await read('metro', () => 'read')
+  expect(journal).toEqual([
+    { code: 'agent-tool-failed', operation: 'agent', supplierId: 'metro' },
+    {
+      succeeded: ['agent'],
+      startedAt: expect.any(String),
+      codes: ['agent-tool-failed'],
+      supplierId: 'metro'
+    }
+  ])
+})
+
+it('closes an entry a previous session left open at the first success', async () => {
+  const service = {}
+  const journal: unknown[] = []
+  journalPegolottiToolFailures(service, (event) => journal.push(event))
+  const read = pegolottiToolReader(
+    () => service,
+    () => true
+  )
+
+  await read('metro', () => 'read')
+  await read('metro', () => 'read')
+  expect(journal).toEqual([
+    {
+      succeeded: ['agent'],
+      startedAt: expect.any(String),
+      codes: ['agent-tool-failed'],
+      supplierId: 'metro'
+    }
+  ])
 })

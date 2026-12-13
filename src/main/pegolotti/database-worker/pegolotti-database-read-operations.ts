@@ -30,16 +30,23 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'invoicePath',
     'readInvoicePdf'
   ],
-  restaurantStore: ['purchaseStatistics', 'listProducts', 'product', 'catalogueProductTarget'],
+  restaurantStore: [
+    'purchaseStatistics',
+    'habitualNeeds',
+    'listProducts',
+    'product',
+    'catalogueProductTarget'
+  ],
   productReview: ['articles', 'hasResult', 'historicalSuppliers', 'cataloguedSuppliers'],
   productProposals: [
     'review',
     'pendingForProduct',
     'pendingForProducts',
+    'publishedRequests',
     'pendingNativeItems',
     'completion'
   ],
-  basketDraft: ['read'],
+  basketDraft: ['read', 'readPreferences'],
   basketCarts: ['read', 'current', 'pending'],
   basketReceipts: ['find', 'latestTreasuryReceiptId', 'read'],
   recipeNeedBindings: ['read'],
@@ -108,10 +115,13 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
   connectors: [
     'readWorkflow',
     'readLatestWorkflow',
+    'readOriginWorkflows',
     'hasOpenCartRecovery',
+    'readOpenCartRecoveryWorkflows',
     'nativeCandidate',
     'activated',
     'read',
+    'deliveryOutcomes',
     'activeDelivery',
     'archived',
     'previousDelivery',

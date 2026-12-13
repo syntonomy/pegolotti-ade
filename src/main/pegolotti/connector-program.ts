@@ -9,6 +9,10 @@ import { requireSupplierResponse } from './supplier-response-status'
 import { connectorProgramRouteDiagnostic } from './connector-program-route-diagnostic'
 import { currentPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import { withSupplierPortalReadAttempt } from './supplier-portal-read-attempt'
+import {
+  rememberConnectorProgramRead,
+  type ConnectorProgramReadCache
+} from './connector-program-read-cache'
 export { connectorProgramIdentity } from './connector-program-runtime'
 
 type Transport = {
@@ -23,7 +27,8 @@ export async function runSupplierConnectorProgram(
   role: ConnectorProgramRole,
   input: unknown,
   transport: Transport,
-  authorizeWrite?: () => void | Promise<void>
+  authorizeWrite?: () => void | Promise<void>,
+  readCache?: ConnectorProgramReadCache
 ): Promise<unknown> {
   const program = manifest.programs?.[role]
   if (!program) {
@@ -72,9 +77,13 @@ export async function runSupplierConnectorProgram(
     let requestRoute = connectorProgramRouteDiagnostic(role, path, manifest.origin)
     try {
       current()
-      budget()
       const target = readUrl(path)
       requestRoute = connectorProgramRouteDiagnostic(role, target.href, manifest.origin)
+      const cached = readCache?.replies.get(target.href)
+      if (cached) {
+        return cached
+      }
+      budget()
       const reply = await withSupplierPortalReadAttempt(
         (retry) => {
           current()
@@ -91,6 +100,9 @@ export async function runSupplierConnectorProgram(
       }
       const result = await response(reply)
       current()
+      if (readCache) {
+        rememberConnectorProgramRead(readCache, target.href, result)
+      }
       return result
     } catch (error) {
       if (error instanceof Error && requestRoute) {

@@ -96,7 +96,12 @@ export class SupplierLoginDestinationController {
     const window = ports.createWindow(identity)
     const contents = window.webContents
     window.setTitle(this.title())
-    const login = { window, onReturn: ports.onReturn, identity }
+    const login: SupplierPortalLogin = {
+      window,
+      onReturn: ports.onReturn,
+      identity,
+      ownerSolvesChallenges: true
+    }
     ports.assign(login)
     let failedToOpen = false
     window.webContents.on('did-navigate', (_event, location) => {

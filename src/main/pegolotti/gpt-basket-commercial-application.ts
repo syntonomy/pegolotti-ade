@@ -39,7 +39,7 @@ export function withCommercialEvidence(
     }
     blockConditions(
       supplier.id,
-      `${supplier.name} · Déclare les conditions ou charge un exemple dans Fournisseurs.`
+      `${supplier.name} · Déclarez les conditions de ce fournisseur dans Fournisseurs.`
     )
     return supplier
   })

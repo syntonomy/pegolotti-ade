@@ -13,7 +13,10 @@ import type {
 import { currentPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
-import { findCallerWorkerDispatches } from '../runtime/orchestration/db/runs/worker-run-binding'
+import {
+  findCallerSettledWorkerDispatch,
+  findCallerWorkerDispatches
+} from '../runtime/orchestration/db/runs/worker-run-binding'
 import { dispatchReportMailbox } from '../runtime/orchestration/workers/reports/dispatch-report-mailbox'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { guardOrchestrationWorkerDoneMutation } from '../runtime/rpc/methods/orchestration/access/orchestration-method-access'
@@ -78,6 +81,28 @@ const refuse = (code: ReportRefusal, stage: ReportStage, rpcCode?: string) => ({
       'This task or its authorization has changed. No completion result has been confirmed.'
     ),
     ...(rpcCode && /^[a-z][a-z0-9_]{0,63}$/.test(rpcCode) ? { rpcCode } : {})
+  })
+})
+
+// A late or repeated report must end the worker's turn instead of inviting retries.
+const alreadyClosed = (dispatch: { task_id: string; id: string; status: string } | undefined) => ({
+  success: true,
+  text: JSON.stringify({
+    action: 'already-closed',
+    ...(dispatch && {
+      taskId: dispatch.task_id,
+      dispatchId: dispatch.id,
+      dispatchStatus: dispatch.status
+    }),
+    message: dispatch
+      ? translateMain(
+          'pegolotti.startup.pegolotti.codex.worker.report.tool.5b0e4f1c2a',
+          'This task is already closed: its result was recorded or it was reassigned. This report was not sent again. Stop working on it now and end your turn.'
+        )
+      : translateMain(
+          'pegolotti.startup.pegolotti.codex.worker.report.tool.8d3a6c07e9',
+          'No delegated task is open in this conversation, so there is nothing to settle. Results recorded with the business tools stand. End your turn now.'
+        )
   })
 })
 
@@ -178,6 +203,9 @@ export function createPegolottiWorkerReportTool(
           return { dispatch, task }
         }
         stage = 'dispatch'
+        if (findCallerWorkerDispatches(db, caller).length === 0) {
+          return alreadyClosed(findCallerSettledWorkerDispatch(db, caller))
+        }
         const { dispatch, task } = ownDispatch()
         stage = 'rpc-registry'
         const methods = ORCHESTRATION_SEND_METHODS.map((method) =>

@@ -55,6 +55,7 @@ export type LaunchTestSources = {
   prepareLaunch?: StructuredAgentLaunchSources['prepareLaunch']
   resolveLinkedSkills?: StructuredAgentLaunchSources['resolveLinkedSkills']
   reportLinkedSkills?: StructuredAgentLaunchSources['reportLinkedSkills']
+  toolLimits?: StructuredAgentLaunchSources['toolLimits']
 }
 
 function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
@@ -106,7 +107,8 @@ function launchSources(deps: LaunchTestSources): StructuredAgentLaunchSources {
     ...(deps.resolveToolServers ? { resolveToolServers: deps.resolveToolServers } : {}),
     ...(deps.prepareLaunch ? { prepareLaunch: deps.prepareLaunch } : {}),
     ...(deps.resolveLinkedSkills ? { resolveLinkedSkills: deps.resolveLinkedSkills } : {}),
-    ...(deps.reportLinkedSkills ? { reportLinkedSkills: deps.reportLinkedSkills } : {})
+    ...(deps.reportLinkedSkills ? { reportLinkedSkills: deps.reportLinkedSkills } : {}),
+    ...(deps.toolLimits ? { toolLimits: deps.toolLimits } : {})
   }
 }
 

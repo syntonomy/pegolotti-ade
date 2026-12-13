@@ -672,11 +672,13 @@ it('reopens the current plan and reconciles an uncertain write without duplicati
       issue: expect.stringContaining('attend la confirmation de 2 colis')
     })
 
-    vi.setSystemTime(new Date(`${date}T12:11:00.000Z`))
+    vi.setSystemTime(new Date(`${date}T23:01:00.000Z`))
     expect(
       (await invoke<PegolottiBasketDraftState>('basketDraft')).cartResume?.result.cartPlanId
     ).toBeUndefined()
     await expect(apply(plan)).rejects.toThrow('Recalcule')
+    // The fixture's offers are dated for this day only.
+    vi.setSystemTime(new Date(`${date}T12:11:00.000Z`))
 
     const changedNeeds = [{ ...needs[0]!, quantity: 4 }, ...needs.slice(1)]
     const change = {

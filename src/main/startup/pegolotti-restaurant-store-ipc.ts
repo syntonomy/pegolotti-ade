@@ -15,6 +15,7 @@ import { pegolottiProductProposalUid } from '../bots/pegolotti-product-proposals
 import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 import { requirePegolottiMainWindow } from './pegolotti-main-window'
+import { requestPegolottiProductReview } from './pegolotti-product-review'
 import {
   decidePegolottiProductProposal,
   linkPegolottiStoreOffer,
@@ -44,6 +45,7 @@ const replacementRules = z.strictObject({
   brand: z.enum(['same-brand', 'any-brand']),
   size: z.enum(['same-size', 'close-size'])
 })
+const searchSettings = z.strictObject({ archivedCatalogues: z.boolean() })
 const proposalScope = z.strictObject({
   profileId: profileSchema,
   uid: proposalUid,
@@ -225,6 +227,25 @@ export function registerPegolottiRestaurantStoreIpc(
   )
   ipcMain.handle('pegolotti:restaurantStore:setReplacementRules', (event, rules: unknown) =>
     fromMainWindow(event).restaurantStore.setReplacementRules(replacementRules.parse(rules))
+  )
+  ipcMain.handle('pegolotti:restaurantStore:searchSettings', (event) =>
+    fromMainWindow(event).restaurantStore.searchSettings()
+  )
+  ipcMain.handle(
+    'pegolotti:restaurantStore:setSearchSettings',
+    async (event, settings: unknown) => {
+      const saved = await fromMainWindow(event).restaurantStore.setSearchSettings(
+        searchSettings.parse(settings)
+      )
+      requestPegolottiProductReview()
+      return saved
+    }
+  )
+  ipcMain.handle('pegolotti:restaurantStore:legacyMerges', (event) =>
+    fromMainWindow(event).restaurantStore.legacyMerges()
+  )
+  ipcMain.handle('pegolotti:restaurantStore:keepLegacyMerge', (event, sourceId: unknown) =>
+    fromMainWindow(event).restaurantStore.keepLegacyMerge(id.parse(sourceId))
   )
   ipcMain.handle('pegolotti:restaurantStore:productMerges', (event, productId: unknown) =>
     fromMainWindow(event).restaurantStore.productMerges(id.parse(productId))

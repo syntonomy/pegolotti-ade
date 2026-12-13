@@ -193,12 +193,13 @@ async function reviewConnector(
     if (nativeOrigin) {
       await assertNativeReviewSource(runtime, input, nativeOrigin, context.isCurrent)
     }
-    const repairs = connectorSupplierRepairs(
-      runtime,
-      context.coordinator.runId,
-      input.supplierId
-    ).filter(({ repair }) => repair.replacesDispatchId === active.dispatchId)
-    const open = openConnectorSupplierRepair(repairs, active.dispatchId)
+    const repairs = connectorSupplierRepairs(runtime, input.supplierId).filter(
+      ({ repair }) => repair.replacesDispatchId === active.dispatchId
+    )
+    const open = openConnectorSupplierRepair(repairs, context.coordinator.runId, active.dispatchId)
+    if (open && open.runId !== context.coordinator.runId) {
+      return { task: open, agent: 'waiting' }
+    }
     if (open) {
       return startConnectorTask(
         runtime,
@@ -217,7 +218,11 @@ async function reviewConnector(
           previous.proof.dispatchId === nativeOrigin.proof.dispatchId &&
           previous.proof.commit === nativeOrigin.proof.commit
         ) {
-          if (task.status === 'failed' && !isPegolottiConnectorRequestCancelled(task)) {
+          if (
+            task.status === 'failed' &&
+            task.run_id === context.coordinator.runId &&
+            !isPegolottiConnectorRequestCancelled(task)
+          ) {
             const { resumeConnectorWorkflowRecovery } =
               await import('./pegolotti-connector-workflow-recovery')
             const recovery = await resumeConnectorWorkflowRecovery(

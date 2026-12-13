@@ -175,10 +175,18 @@ export async function requestPegolottiConnectorRepair(
   if (previous && !recurred) {
     return startConnectorTask(runtime, coordinator, previous, log.build, isCurrent)
   }
-  const repairs = connectorSupplierRepairs(runtime, coordinator.runId, log.supplierId)
-  const open = openConnectorSupplierRepair(repairs, active.dispatchId, log.operation)
+  const repairs = connectorSupplierRepairs(runtime, log.supplierId)
+  const open = openConnectorSupplierRepair(
+    repairs,
+    coordinator.runId,
+    active.dispatchId,
+    log.operation
+  )
   if (open) {
-    return startConnectorTask(runtime, coordinator, open, log.build, isCurrent)
+    // Another run's repair is already being worked on by its agent; this incident only joins it.
+    return open.runId === coordinator.runId
+      ? startConnectorTask(runtime, coordinator, open, log.build, isCurrent)
+      : { task: open, agent: 'waiting' }
   }
   // Only automatic sweeps trust an earlier conclusion; a user asking again gets a new diagnosis.
   if (diagnosisDispatchId && !options?.userRequested && connectorDiagnosisConcluded(repairs, log)) {

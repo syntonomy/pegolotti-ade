@@ -42,7 +42,7 @@ export async function listSupplierInvoices(
     invoiceImport: source?.invoiceImport,
     note:
       source?.invoiceImport === 'manual'
-        ? 'Import automatique indisponible. Les PDF peuvent être importés manuellement dans Factures.'
+        ? 'Le portail ne fournit pas les factures. Les PDF enregistrés dans le dossier « Factures reçues » (Accueil), à la main ou par une règle de messagerie, sont importés automatiquement.'
         : (source?.error ?? null)
   }
 }
@@ -132,6 +132,7 @@ export async function readSupplierStatus(
     runs: runs.map(
       ({
         trigger,
+        startup,
         status,
         startedAt,
         finishedAt,
@@ -140,7 +141,7 @@ export async function readSupplierStatus(
         invoiceCount,
         message
       }) => ({
-        trigger,
+        trigger: startup ? ('startup' as const) : trigger,
         status,
         startedAt,
         finishedAt,

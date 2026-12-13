@@ -20,7 +20,8 @@ export type SupplierArrivalPorts = {
   handOver: (step: SupplierArrivalStep, requestId: string) => Promise<boolean>
 }
 
-// Orders before invoices: invoices rebuild orders the portal history misses.
+// Orders before invoices: invoices rebuild orders the portal history misses. A step its agent
+// cannot take yet (busy, paused) does not hold back the other one.
 const steps: readonly SupplierArrivalStep[] = ['orders', 'invoices']
 
 /** Hands a newly arrived supplier account to its business agents once; `handled` holds the
@@ -51,17 +52,27 @@ export async function handOverSupplierArrival(
   let complete = false
   try {
     const handed = new Set(await ports.handedSteps(key))
+    let pending = false
+    let failure: { error: unknown } | undefined
     for (const step of steps) {
       if (handed.has(step)) {
         continue
       }
-      if (!(await ports.handOver(step, `arrival-${step}-${key.slice(0, 48)}`))) {
-        return false
+      try {
+        if (await ports.handOver(step, `arrival-${step}-${key.slice(0, 48)}`)) {
+          await ports.recordStep(key, step)
+        } else {
+          pending = true
+        }
+      } catch (error) {
+        failure ??= { error }
       }
-      await ports.recordStep(key, step)
     }
-    complete = true
-    return true
+    if (failure) {
+      throw failure.error
+    }
+    complete = !pending
+    return complete
   } finally {
     if (!complete) {
       handled.delete(key)
@@ -86,6 +97,13 @@ export function hasSupplierArrivalAgents(bots: readonly Bot[], step: SupplierArr
   }
 }
 
+/** An agent that can take supplier work now: not paused, past its first run, allowed to read it. */
+export function isReadyPegolottiAgent(bot: Bot | undefined, supplierId: string): bot is Bot {
+  return Boolean(
+    bot && !bot.paused && !bot.firstRun && hasPegolottiSupplierReadAccess(bot, supplierId)
+  )
+}
+
 /** The step's agents once both can take the handover: not paused, past their first run, and
  *  allowed to read this supplier. Null while the owner or a kickoff still holds one back. */
 export function readySupplierArrivalAgents(
@@ -95,9 +113,10 @@ export function readySupplierArrivalAgents(
 ): { principal: Bot; recipient: Bot } | null {
   const principal = bots.find((bot) => roleOf(bot) === 'main-assistant')
   const recipient = findPegolottiDocumentAssistant(bots, step)
-  const ready = (bot: Bot | undefined): bot is Bot =>
-    Boolean(bot && !bot.paused && !bot.firstRun && hasPegolottiSupplierReadAccess(bot, supplierId))
-  if (!ready(principal) || !ready(recipient)) {
+  if (
+    !isReadyPegolottiAgent(principal, supplierId) ||
+    !isReadyPegolottiAgent(recipient, supplierId)
+  ) {
     return null
   }
   if (

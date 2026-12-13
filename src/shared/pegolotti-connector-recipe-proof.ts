@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { pegolottiConnectorCartVariantsSchema } from './pegolotti-connector-cart-writes'
 import { pegolottiConnectorCheckoutSchema } from './pegolotti-connector-checkout'
 import { pegolottiConnectorCheckoutProofSchema } from './pegolotti-connector-checkout-proof'
+import { pegolottiConnectorOrderEntrySchema } from './pegolotti-connector-ordering'
 import {
   pegolottiConnectorInvoiceImportSchema,
   pegolottiConnectorPromotionsSchema
@@ -72,6 +73,7 @@ export const pegolottiConnectorRecipeProofSchema = z
       .min(0)
       .max(5),
     cartVariants: pegolottiConnectorCartVariantsSchema.optional(),
+    orderEntry: pegolottiConnectorOrderEntrySchema.optional(),
     checkout: pegolottiConnectorCheckoutSchema.optional(),
     portalPreview: z
       .discriminatedUnion('status', [

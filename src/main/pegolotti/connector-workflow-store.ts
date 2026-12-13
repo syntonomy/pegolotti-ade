@@ -44,7 +44,7 @@ export function readConnectorWorkflowRecord(
   )
 }
 
-function readOriginConnectorWorkflowRecords(
+export function readOriginConnectorWorkflowRecords(
   root: string,
   origin: string
 ): ConnectorWorkflowRecord[] {
@@ -79,6 +79,33 @@ function openCartRecoveryIds(records: readonly ConnectorWorkflowRecord[]): Set<s
 /** Whether any dossier of the supplier's portal still holds an unverified cart restoration. */
 export function hasOpenConnectorCartRecovery(root: string, origin: string): boolean {
   return openCartRecoveryIds(readOriginConnectorWorkflowRecords(root, origin)).size > 0
+}
+
+/** For each portal, the latest dossier still holding a cart journal that no copy has verified. */
+export function readOpenCartRecoveryWorkflows(root: string): ConnectorWorkflowRecord[] {
+  const origins = withRegistryTable(
+    connectorRegistryPath(root),
+    connectorWorkflowsTable,
+    [],
+    (db) =>
+      db
+        .prepare(
+          `SELECT DISTINCT origin FROM ${connectorWorkflowsTable}
+         WHERE json_valid(record)
+           AND json_extract(record, '$.cartRecovery.id') IS NOT NULL
+           AND json_extract(record, '$.cartRecovery.verifiedAt') IS NULL`
+        )
+        .all()
+        .flatMap((row) => (typeof row.origin === 'string' ? [row.origin] : []))
+  )
+  return origins.flatMap((origin) => {
+    const records = readOriginConnectorWorkflowRecords(root, origin)
+    const open = openCartRecoveryIds(records)
+    const latest = records
+      .filter((record) => record.cartRecovery && open.has(record.cartRecovery.id))
+      .sort((left, right) => right.updatedAt - left.updatedAt)[0]
+    return latest ? [latest] : []
+  })
 }
 
 /**

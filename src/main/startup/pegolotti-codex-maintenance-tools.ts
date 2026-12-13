@@ -124,7 +124,7 @@ export function pegolottiCodexMaintenanceTools(
         operationTool(
           scope,
           'consulter_recette_connecteur',
-          'Consulte le résultat ou l’avancement de la recette d’un connecteur créé pour ce profil.',
+          'Consulte une fois le résultat ou l’avancement de la recette d’un connecteur créé pour ce profil. Le compte rendu de l’ouvrier te réveille à la fin : ne la reconsulte pas en boucle.',
           connectorTask,
           ({ tache }, isCurrent) =>
             inspectPegolottiConnectorCandidateInProfile(

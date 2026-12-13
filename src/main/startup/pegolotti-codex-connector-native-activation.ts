@@ -9,7 +9,8 @@ export async function invokeConnectorNativeActivation(
   origin: CodexStructuredDynamicToolOrigin,
   current: (ownMutation?: boolean) => boolean,
   ownsCall: () => boolean,
-  discovery?: EasyCmdActivationDiscovery
+  discovery?: EasyCmdActivationDiscovery,
+  lossReason?: () => string | null
 ) {
   const activated = await activatePegolottiEasyCmdConnector(
     scope.profileId,
@@ -30,6 +31,12 @@ export async function invokeConnectorNativeActivation(
             next: activated ? 'suivi:true' : 'commande:true'
           })
         }
-      : { success: false, text: JSON.stringify({ code: 'connector_activation_unavailable' }) }
+      : {
+          success: false,
+          text: JSON.stringify({
+            code: 'connector_activation_unavailable',
+            ...(lossReason && { reason: lossReason() })
+          })
+        }
   }
 }

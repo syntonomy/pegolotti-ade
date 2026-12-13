@@ -1,5 +1,6 @@
 import {
   PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY,
+  isPegolottiPlaceholderStockQuantity,
   type PegolottiCatalogueProduct,
   type PegolottiSupplierStockEvidence
 } from '../../shared/pegolotti-catalogue'
@@ -62,4 +63,15 @@ export function resolveSupplierStockEvidence(
     return { availability: 'unknown', stockPacks: null }
   }
   return { availability, stockPacks }
+}
+
+/** Keeps a listing's availability but stores a placeholder stock count as unknown. */
+export function withoutPlaceholderStock<T extends Pick<PegolottiCatalogueProduct, 'stockEvidence'>>(
+  product: T
+): T {
+  const evidence = product.stockEvidence
+  return evidence?.reportedQuantity != null &&
+    isPegolottiPlaceholderStockQuantity(evidence.reportedQuantity)
+    ? { ...product, stockEvidence: { ...evidence, reportedQuantity: null } }
+    : product
 }

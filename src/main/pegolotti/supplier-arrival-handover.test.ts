@@ -87,13 +87,13 @@ describe('handOverSupplierArrival', () => {
     expect(resumed.calls.map(({ step }) => step)).toEqual(['invoices'])
   })
 
-  it('does not start invoices when the orders handover is refused', async () => {
+  it('still hands invoices when the orders handover is refused, and retries orders later', async () => {
     const failed = arrival('account-a', { failOn: 'orders' })
     await expect(handOverSupplierArrival(new Set(), scope, failed.ports)).rejects.toThrow(
       'delegation refused'
     )
-    expect(failed.calls.map(({ step }) => step)).toEqual(['orders'])
-    expect(failed.ledger.size).toBe(0)
+    expect(failed.calls.map(({ step }) => step)).toEqual(['orders', 'invoices'])
+    expect([...failed.ledger.values()]).toEqual([['invoices']])
   })
 })
 

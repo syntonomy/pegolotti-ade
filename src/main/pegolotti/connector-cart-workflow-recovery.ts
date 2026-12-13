@@ -20,15 +20,27 @@ import type { PegolottiCartChange } from '../../shared/pegolotti-catalogue'
 import type { ConnectorCartRecoverySnapshot } from '../../shared/pegolotti-connector-cart-recovery'
 import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
 
+/**
+ * Puts the supplier cart back to its pre-probe state. With `removeOnly`, the app acts alone: it
+ * only removes the line its own probe added, never adds or changes another, and never orders.
+ * `interruptedBefore` also covers a probe whose process ended before its dossier was locked.
+ */
 export async function recoverConnectorCartBaseline(
   profileId: string,
-  context: ConnectorWorkflowContext
+  context: ConnectorWorkflowContext,
+  options: { removeOnly?: true; interruptedBefore?: number } = {}
 ): Promise<boolean> {
   let record = await context.store.readWorkflow(context.taskId, context.origin)
   if (
     !context.current() ||
     !record?.cartRecovery ||
-    !record.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified')
+    (options.removeOnly && record.cartRecovery.verifiedAt !== undefined) ||
+    !(
+      record.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified') ||
+      (options.interruptedBefore !== undefined &&
+        record.cartRecovery.verifiedAt === undefined &&
+        record.updatedAt < options.interruptedBefore)
+    )
   ) {
     return false
   }
@@ -159,6 +171,9 @@ export async function recoverConnectorCartBaseline(
           : line
             ? { kind: 'set-quantity', lineId: line.id, quantity }
             : { kind: 'add', productId: original.product.id, quantity }
+      if (options.removeOnly && change.kind !== 'remove') {
+        return false
+      }
       const expected = pinPegolottiCartChange(current.cart, change, line, current.contextKey)
       await update((value) => {
         const journal = value.cartRecovery!
@@ -194,6 +209,10 @@ export async function recoverConnectorCartBaseline(
       delete value.cartRecovery!.manualReviewRequired
       delete value.cartRecovery!.pending
       releaseConnectorCartRestorationLock(value, Date.now())
+      const probe = value.steps.find((step) => step.phase === 'recette-portail')
+      if (options.interruptedBefore !== undefined && probe?.state === 'running') {
+        Object.assign(probe, { state: 'ready', blockedBy: [] })
+      }
     })
     return true
   } catch (error) {

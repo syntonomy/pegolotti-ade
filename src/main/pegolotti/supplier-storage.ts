@@ -82,9 +82,9 @@ export class SupplierStorage {
   readonly restaurantMenu = new RestaurantMenuStore(this.withDatabase.bind(this))
   readonly commercialModules = new PegolottiCommercialModulesStore(this.withDatabase.bind(this))
   readonly declaredCommercialConditions: DeclaredCommercialConditions
-  readonly restaurantStore = new RestaurantStore(this.withDatabase.bind(this), () =>
+  readonly restaurantStore = new RestaurantStore(this.withDatabase.bind(this), (archived = false) =>
     this.suppliers.flatMap(({ id, connectorArchived }) =>
-      !connectorArchived && isPegolottiLiveSupplierId(id) ? [id] : []
+      Boolean(connectorArchived) === archived && isPegolottiLiveSupplierId(id) ? [id] : []
     )
   )
   readonly supplierDiscovery = new SupplierDiscovery(

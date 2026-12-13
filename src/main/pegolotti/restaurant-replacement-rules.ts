@@ -39,32 +39,51 @@ export function writeRestaurantReplacementRules(
 // A close size stays within a quarter of the reference's own weight or volume per item.
 const CLOSE_SIZE_RATIO = 1.25
 
-/** Why a replacement breaks the owner's rules; such a suggestion is kept aside, never applied. */
+const strictIdentity =
+  'Tant que vous n’avez pas indiqué quels remplacements vous acceptez, seul un remplacement strictement identique (même marque, même poids ou volume, même conditionnement) est appliqué.'
+
+/**
+ * Why a replacement breaks the owner's rules; such a suggestion is kept aside, never applied.
+ * Before the owner answers, only a strictly identical replacement passes.
+ */
 export function replacementRuleObjection(
-  rules: PegolottiStoreReplacementRules | null,
+  answered: PegolottiStoreReplacementRules | null,
   reference: PegolottiCatalogueProduct | null,
   offer: PegolottiCatalogueProduct
 ): string | null {
-  if (!rules) {
-    return null
-  }
+  const rules = answered ?? { brand: 'same-brand', size: 'same-size' }
+  const objection = (owner: string) => (answered ? owner : strictIdentity)
   if (!reference) {
-    return 'Vos règles de remplacement se vérifient sur la référence de départ : indiquez-la.'
+    return objection(
+      'Vos règles de remplacement se vérifient sur la référence de départ : indiquez-la.'
+    )
   }
   if (rules.brand === 'same-brand' && !attestedSameStoreBrand(reference, offer)) {
-    return 'Vos règles de remplacement demandent la même marque.'
+    return objection('Vos règles de remplacement demandent la même marque.')
   }
-  const first = readCataloguePack(reference).measurement
-  const second = readCataloguePack(offer).measurement
-  if (!first && !second) {
-    return null
+  const first = readCataloguePack(reference)
+  const second = readCataloguePack(offer)
+  if (!answered && first.units !== second.units) {
+    return strictIdentity
   }
-  if (!first || !second || first.unit !== second.unit) {
-    return 'Le poids ou le volume unitaire n’est pas attesté des deux côtés pour appliquer vos règles.'
+  if (!first.measurement && !second.measurement) {
+    // Strict identity needs the size attested, not merely absent on both sides.
+    return answered ? null : strictIdentity
   }
-  const ratio = Math.max(first.amount, second.amount) / Math.min(first.amount, second.amount)
+  if (
+    !first.measurement ||
+    !second.measurement ||
+    first.measurement.unit !== second.measurement.unit
+  ) {
+    return objection(
+      'Le poids ou le volume unitaire n’est pas attesté des deux côtés pour appliquer vos règles.'
+    )
+  }
+  const ratio =
+    Math.max(first.measurement.amount, second.measurement.amount) /
+    Math.min(first.measurement.amount, second.measurement.amount)
   if (rules.size === 'same-size' && ratio > 1.000001) {
-    return 'Vos règles de remplacement demandent le même poids ou volume unitaire.'
+    return objection('Vos règles de remplacement demandent le même poids ou volume unitaire.')
   }
   if (ratio > CLOSE_SIZE_RATIO) {
     return 'Vos règles de remplacement demandent un poids ou volume unitaire proche.'

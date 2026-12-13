@@ -137,7 +137,11 @@ export function createEasyCmdSupplierAdapter(
     ...supplierPortalSignIn(transport),
     verifyAccount,
     catalogue,
-    ...(ordering && { cart: ordering.cart, openCheckout: ordering.openCheckout }),
+    ...(ordering && {
+      orderEntry: 'direct-order' as const,
+      cart: ordering.cart,
+      openCheckout: ordering.openCheckout
+    }),
     promotions(accountKey, signal) {
       return collectDeclarativePromotions(
         (cursor) => catalogue(accountKey, cursor),

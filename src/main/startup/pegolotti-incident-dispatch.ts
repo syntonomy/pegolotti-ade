@@ -172,11 +172,7 @@ async function resumeConnectorDocumentDiagnoses(
     if (
       (prior && !['ready', 'pending'].includes(prior.status)) ||
       (!prior &&
-        authoring &&
-        connectorDiagnosisConcluded(
-          connectorSupplierRepairs(runtime, authoring.runId, log.supplierId),
-          log
-        ))
+        connectorDiagnosisConcluded(connectorSupplierRepairs(runtime, log.supplierId), log))
     ) {
       continue
     }

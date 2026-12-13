@@ -2,11 +2,12 @@ import type {
   ConnectorWorkflowOwner,
   ConnectorWorkflowRecord
 } from '../../shared/pegolotti-connector-workflow'
-import { connectorWorkflowStep, rebindConnectorWorkflowOwner } from './connector-workflow-plan'
+import { connectorWorkflowStep } from './connector-workflow-plan'
+import { rebindConnectorWorkflowOwner } from './connector-workflow-owner-rebind'
 
 /**
  * Opens a supplier's new request on its previous dossier: the draft, discovery evidence and
- * fixture proof carry over, owner-bound proofs do not, and an unverified cart lock stays.
+ * fixture proof carry over, a reusable portal proof too, and an unverified cart lock stays.
  */
 export function inheritConnectorWorkflow(
   previous: ConnectorWorkflowRecord,
