@@ -186,6 +186,7 @@ export const pegolottiApi: PegolottiApi = {
   catalogueStockHistory: (input) => ipcRenderer.invoke('pegolotti:catalogueStockHistory', input),
   catalogueRelatedProducts: (input) =>
     ipcRenderer.invoke('pegolotti:catalogueRelatedProducts', input),
+  catalogueGraph: (profileId) => ipcRenderer.invoke('pegolotti:catalogueGraph', profileId),
   catalogueStoreTarget: (input) => ipcRenderer.invoke('pegolotti:catalogueStoreTarget', input),
   checkCatalogueLiveOffer: (input) =>
     ipcRenderer.invoke('pegolotti:checkCatalogueLiveOffer', input),

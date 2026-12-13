@@ -12,6 +12,7 @@ import type {
   PegolottiSupplierOrderPortalInput,
   PegolottiSupplierOrderPortalResult
 } from '../../shared/pegolotti-catalogue'
+import type { PegolottiCatalogueGraph } from '../../shared/pegolotti-catalogue-graph'
 import type {
   PegolottiCatalogueLiveOffer,
   PegolottiCatalogueLiveOfferRequest
@@ -46,6 +47,7 @@ export type PegolottiCatalogueApi = {
   catalogueRelatedProducts?(
     input: PegolottiCatalogueProductScope
   ): Promise<PegolottiCatalogueRelation[] | null>
+  catalogueGraph?(profileId: string): Promise<PegolottiCatalogueGraph | null>
   catalogueStoreTarget?(input: PegolottiCatalogueProductScope): Promise<string | null>
   checkCatalogueLiveOffer(
     input: PegolottiCatalogueLiveOfferRequest

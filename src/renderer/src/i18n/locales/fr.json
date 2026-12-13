@@ -24554,7 +24554,8 @@
       "pos": "Caisse de simulation",
       "logs": "Journal",
       "connections": "Connexions",
-      "formation": "Formation"
+      "formation": "Formation",
+      "graph": "Graph"
     },
     "startup": {
       "pegolotti": {
@@ -26815,6 +26816,50 @@
       "62ffc24c1809": "Candidats validés",
       "f3819ccaca02": "Délai médian de diagnostic",
       "efc24edf2b46": "Suivi de la maintenance"
+    },
+    "catalogueGraph": {
+      "canvasLabel": "Graphe de similitude des produits de tous les catalogues fournisseurs",
+      "summary": "{{value0}} produits · {{value1}} liens · {{value2}} familles",
+      "empty": "Aucun catalogue n’a encore été importé. Importez le catalogue d’un fournisseur pour voir ses produits ici.",
+      "unavailable": "Le graphe des produits est disponible dans l’application de bureau.",
+      "searchPlaceholder": "Rechercher un produit, une marque, une référence ou un EAN",
+      "allProducts": "Tous les produits ({{value0}})",
+      "allSuppliers": "Tous les fournisseurs",
+      "brand": "Marque",
+      "byCategory": "Catégorie",
+      "bySupplier": "Fournisseur",
+      "category": "Catégorie",
+      "close": "Fermer la fiche produit",
+      "colorBy": "Couleur par",
+      "content": "Contenu du colis",
+      "failed": "Impossible de construire le graphe des produits.",
+      "fit": "Afficher tout le graphe",
+      "gtin": "EAN",
+      "kind": {
+        "same": "Même produit",
+        "equivalent": "Équivalent",
+        "substitute": "Substitut",
+        "family": "Même famille"
+      },
+      "links": "Liens affichés",
+      "linksFrom": "Liens : {{value0}} ou plus proche",
+      "loading": "Rapprochement des produits de tous les catalogues…",
+      "matches": "{{value0}} produits sur {{value1}}",
+      "neighbours": "Produits similaires ({{value0}})",
+      "noCategory": "Sans catégorie",
+      "openInCatalogue": "Ouvrir dans le catalogue",
+      "others": "Autres",
+      "price": "Prix",
+      "reference": "Référence",
+      "search": "Rechercher dans les catalogues",
+      "showMore": "Afficher {{value0}} de plus",
+      "supplier": "Fournisseur",
+      "unit": {
+        "piece": "pièce"
+      },
+      "unitPrice": "Prix unitaire",
+      "zoomIn": "Zoom avant",
+      "zoomOut": "Zoom arrière"
     }
   },
   "skills": {

@@ -31,7 +31,7 @@ function positiveCount(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
 }
 
-function globalGtin(value: unknown): string | undefined {
+export function globalGtin(value: unknown): string | undefined {
   if (typeof value !== 'string') {
     return undefined
   }

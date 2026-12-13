@@ -9,6 +9,7 @@ import {
 } from '../../../shared/pegolotti-business-modules'
 import { PegolottiPurchasingPage } from './PegolottiPurchasingPage'
 import { PegolottiSupplierRecordsPage } from './PegolottiSupplierRecordsPage'
+import { CatalogueGraphScreen } from './PegolottiCatalogueGraphScreen'
 import type { PegolottiNavigation, PegolottiSurfaceProps } from './pegolotti-surface-props'
 import { usePegolottiExpertMode } from './use-pegolotti-expert-mode'
 import { useTranslate } from '@/i18n/use-translate'
@@ -76,6 +77,9 @@ const NewBotDialog = lazy(() =>
 function SupplierScreen(props: PegolottiSurfaceProps): React.JSX.Element {
   if (props.page === 'suppliers') {
     return <PegolottiSupplierRecordsPage {...props} view="suppliers" />
+  }
+  if (props.page === 'graph') {
+    return <CatalogueGraphScreen {...props} />
   }
   const { api, activeProfileId, navigation } = props
   const { supplierFocus, screenFilters, openBusinessAssistant } = navigation
