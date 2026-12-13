@@ -1,4 +1,7 @@
-import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
+import {
+  sessionWorkerIsWorking,
+  type OrchestrationSessionWorker
+} from '../../shared/orchestration-session-workers'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
@@ -9,12 +12,16 @@ import type { PegolottiLogReporter } from './pegolotti-logs'
 export const PEGOLOTTI_SILENT_TASK_MS = 24 * 60 * 60_000
 
 // Any trace of life counts: start, heartbeat, worker state change, or mail to or from the attempt.
+// An open question waits on its answer, however long the owner takes.
 const SILENT_DISPATCHES_SQL = `
   SELECT d.id, d.task_id AS taskId, d.run_id AS runId
   FROM dispatch_contexts d
   LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
   WHERE d.run_id IN (SELECT value FROM json_each(?1))
     AND d.status IN ('pending', 'dispatched')
+    AND NOT EXISTS (
+      SELECT 1 FROM question_threads q WHERE q.dispatch_id = d.id AND q.status = 'pending'
+    )
     AND julianday(?2) - MAX(
       julianday(d.created_at),
       COALESCE(julianday(d.dispatched_at), 0),
@@ -55,6 +62,8 @@ export async function closeSilentPegolottiTasks(input: {
   runIds: readonly string[]
   report?: PegolottiLogReporter
   current: () => boolean
+  /** Set while the agent's last turn hit its AI usage limit and its queue waits for the quota. */
+  quotaHold?: (sessionId: string) => Promise<{ resetsAt: number | null } | null>
   now?: number
 }): Promise<number> {
   const { runtime } = input
@@ -67,19 +76,19 @@ export async function closeSilentPegolottiTasks(input: {
   if (silent.length === 0) {
     return 0
   }
-  const working = new Set(
-    (
-      await readDispatchWorkers(
-        runtime,
-        silent.map(({ id }) => id)
-      )
-    )
-      .filter(sessionWorkerIsWorking)
-      .map(({ dispatchId }) => dispatchId)
+  const workers = await readDispatchWorkers(
+    runtime,
+    silent.map(({ id }) => id)
   )
+  const spared = new Set<string>()
+  for (const worker of workers) {
+    if (await waitsOnSomething(worker, input.quotaHold)) {
+      spared.add(worker.dispatchId)
+    }
+  }
   let closed = 0
   for (const dispatch of silent) {
-    if (!input.current() || working.has(dispatch.id)) {
+    if (!input.current() || spared.has(dispatch.id)) {
       continue
     }
     try {
@@ -108,4 +117,22 @@ export async function closeSilentPegolottiTasks(input: {
     }
   }
   return closed
+}
+
+// Mid-turn, waiting on the owner (question or prompt) or on an AI quota reset is not silence.
+async function waitsOnSomething(
+  worker: OrchestrationSessionWorker,
+  quotaHold: ((sessionId: string) => Promise<unknown>) | undefined
+): Promise<boolean> {
+  if (
+    sessionWorkerIsWorking(worker) ||
+    worker.pendingQuestion ||
+    worker.activity === 'waiting' ||
+    worker.activity === 'blocked'
+  ) {
+    return true
+  }
+  return Boolean(
+    worker.chatSessionId && (await quotaHold?.(worker.chatSessionId).catch(() => null))
+  )
 }

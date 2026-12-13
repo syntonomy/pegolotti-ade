@@ -15,6 +15,7 @@ it('finds open attempts of Pegolotti runs that showed no activity for 24 hours',
     for (const [id, run, status, at] of [
       ['silent', 'run-pegolotti', 'dispatched', '2026-12-07T22:44:56.000Z'],
       ['messaged', 'run-pegolotti', 'dispatched', '2026-12-07T22:44:56.000Z'],
+      ['asking', 'run-pegolotti', 'dispatched', '2026-12-07T22:44:56.000Z'],
       ['recent', 'run-pegolotti', 'dispatched', '2026-12-09T20:00:00.000Z'],
       ['settled', 'run-pegolotti', 'completed', '2026-12-07T22:44:56.000Z'],
       ['elsewhere', 'run-other', 'dispatched', '2026-12-07T22:44:56.000Z']
@@ -26,6 +27,12 @@ it('finds open attempts of Pegolotti runs that showed no activity for 24 hours',
       .prepare(
         `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, created_at)
         VALUES ('msg-1', 'run-pegolotti', 'handle-messaged', 'coordinator', 'Avancement', '2026-12-09 18:00:00')`
+      )
+      .run()
+    db.db
+      .prepare(
+        `INSERT INTO question_threads (message_id, run_id, dispatch_id, asker_handle, created_at)
+        VALUES ('question-1', 'run-pegolotti', 'asking', 'handle-asking', '2026-12-07 22:50:00')`
       )
       .run()
 

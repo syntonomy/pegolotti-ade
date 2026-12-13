@@ -75,7 +75,8 @@ export function followConnectorWorkflowRecovery(
         runtime: ports.runtime,
         runIds: coordinators.map(({ runId }) => runId),
         report: ports.report,
-        current
+        current,
+        quotaHold: ports.quotaHold
       }).catch(() => 0)
       if (closed > 0) {
         ports.publish()
