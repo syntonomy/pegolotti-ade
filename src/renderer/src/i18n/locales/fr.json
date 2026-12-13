@@ -923,10 +923,7 @@
     "minimizeNotice": {
       "applicationBody": "{{appName}} continue de tourner dans la zone de notification"
     },
-    "activityWaitingSuffix": "activité en attente",
-    "backgroundNotice": {
-      "applicationBody": "{{appName}} continue de tourner en arrière-plan. Rouvrez-le depuis vos applications."
-    }
+    "activityWaitingSuffix": "activité en attente"
   },
   "worktreeJumpPalette": {
     "matchLabel": {

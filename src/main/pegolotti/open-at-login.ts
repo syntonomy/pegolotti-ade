@@ -13,7 +13,7 @@ type LoginItemApp = {
   isPackaged: boolean
   getLoginItemSettings(
     options?: LoginItemSettingsOptions
-  ): Pick<LoginItemSettings, 'openAtLogin' | 'status'>
+  ): Pick<LoginItemSettings, 'openAtLogin' | 'status' | 'executableWillLaunchAtLogin'>
   setLoginItemSettings(settings: Settings): void
   getPath(name: 'appData'): string
 }
@@ -101,6 +101,10 @@ export async function readOpenAtLogin(
   )
   if (host.platform === 'darwin' && settings.status === 'requires-approval') {
     return 'requires-approval'
+  }
+  if (host.platform === 'win32') {
+    // The Run key can stay while Startup apps (StartupApproved) has switched it off.
+    return settings.openAtLogin && settings.executableWillLaunchAtLogin ? 'enabled' : 'disabled'
   }
   return settings.openAtLogin || settings.status === 'enabled' ? 'enabled' : 'disabled'
 }

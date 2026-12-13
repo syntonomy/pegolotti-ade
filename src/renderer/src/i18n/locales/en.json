@@ -2006,10 +2006,7 @@
       "applicationBody": "{{appName}} is still running in the system tray"
     },
     "activityWaitingSuffix": "activity waiting",
-    "openApplication": "Open {{appName}}",
-    "backgroundNotice": {
-      "applicationBody": "{{appName}} keeps running in the background. Open it again from your applications."
-    }
+    "openApplication": "Open {{appName}}"
   },
   "worktreeJumpPalette": {
     "goToWebsite": "Go to {{value0}}",

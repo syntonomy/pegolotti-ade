@@ -3,7 +3,11 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import desktopProduct from '../../../../shared/distribution/desktop-product'
-import { keepsCollectingWhenClosed } from '../../../../shared/pegolotti-background-collection'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import {
+  canKeepCollectingWhenClosed,
+  keepsCollectingWhenClosed
+} from '../../../../shared/pegolotti-background-collection'
 import { SettingsSwitchRow } from '../settings/form-controls/SettingsFormControls'
 import { finishPegolottiAction } from './pegolotti-action-lifecycle'
 import { usePegolottiOpenAtLogin } from './use-pegolotti-open-at-login'
@@ -35,23 +39,26 @@ export function PegolottiBackgroundCollection() {
     )
   }
 
+  const showKeep = canKeepCollectingWhenClosed(getShortcutPlatform())
   const showLogin = login.status !== null && login.status !== 'unsupported'
   return (
     <div className="space-y-1">
-      <SettingsSwitchRow
-        label={t(
-          'pegolotti.backgroundCollection.keepLabel',
-          'Keep collecting when the window is closed'
-        )}
-        description={t(
-          'pegolotti.backgroundCollection.keepDescription',
-          '{{appName}} keeps running after you close its window, so scheduled supplier collections still happen. When off, closing the last window quits {{appName}}.',
-          { appName }
-        )}
-        checked={keepCollecting}
-        disabled={savingKeep}
-        onChange={() => void saveKeepCollecting(!keepCollecting)}
-      />
+      {showKeep && (
+        <SettingsSwitchRow
+          label={t(
+            'pegolotti.backgroundCollection.keepLabel',
+            'Keep collecting when the window is closed'
+          )}
+          description={t(
+            'pegolotti.backgroundCollection.keepDescription',
+            '{{appName}} keeps running after you close its window, so scheduled supplier collections still happen. When off, closing the last window quits {{appName}}.',
+            { appName }
+          )}
+          checked={keepCollecting}
+          disabled={savingKeep}
+          onChange={() => void saveKeepCollecting(!keepCollecting)}
+        />
+      )}
       {showLogin && (
         <SettingsSwitchRow
           label={t(

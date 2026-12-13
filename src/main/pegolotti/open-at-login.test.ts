@@ -13,7 +13,11 @@ function host(overrides: Partial<OpenAtLoginHost> = {}) {
     executable: '/opt/Pegolotti ADE/pegolotti%ade',
     app: {
       isPackaged: true,
-      getLoginItemSettings: () => ({ openAtLogin: false, status: 'requires-approval' }),
+      getLoginItemSettings: () => ({
+        openAtLogin: false,
+        status: 'requires-approval',
+        executableWillLaunchAtLogin: false
+      }),
       setLoginItemSettings,
       getPath: () => '/home/owner/.config'
     },
@@ -41,6 +45,16 @@ describe('open at login', () => {
     dev.value.app.isPackaged = false
     expect(await readOpenAtLogin(dev.value)).toBe('unsupported')
     expect(store.setLoginItemSettings).not.toHaveBeenCalled()
+  })
+
+  it('reports a Windows Run key switched off in Startup apps as disabled', async () => {
+    const { value } = host({ platform: 'win32' })
+    value.app.getLoginItemSettings = () => ({
+      openAtLogin: true,
+      status: 'enabled',
+      executableWillLaunchAtLogin: false
+    })
+    expect(await readOpenAtLogin(value)).toBe('disabled')
   })
 
   it('writes and removes a Linux autostart entry that opens in the background', async () => {

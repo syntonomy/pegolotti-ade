@@ -4,7 +4,7 @@ import { shouldQuitWhenAllWindowsClosed } from './window-all-closed-quit-policy'
 const opened = { isQuitting: false, isServeMode: false, hasOpenedMainWindow: true }
 
 describe('shouldQuitWhenAllWindowsClosed', () => {
-  it('keeps a Pegolotti profile running on Windows and Linux while collections stay on', () => {
+  it('keeps a Pegolotti profile running on Windows while collections stay on', () => {
     expect(
       shouldQuitWhenAllWindowsClosed({
         ...opened,
@@ -12,13 +12,16 @@ describe('shouldQuitWhenAllWindowsClosed', () => {
         pegolottiKeepCollecting: true
       })
     ).toBe(false)
+  })
+
+  it('quits a Pegolotti profile on Linux, which has no tray to show it still runs', () => {
     expect(
       shouldQuitWhenAllWindowsClosed({
         ...opened,
         platform: 'linux',
         pegolottiKeepCollecting: true
       })
-    ).toBe(false)
+    ).toBe(true)
   })
 
   it('quits a Pegolotti profile on macOS when the owner turned collections off', () => {

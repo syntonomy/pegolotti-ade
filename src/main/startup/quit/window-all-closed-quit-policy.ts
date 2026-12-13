@@ -1,3 +1,5 @@
+import { canKeepCollectingWhenClosed } from '../../../shared/pegolotti-background-collection'
+
 export function shouldQuitWhenAllWindowsClosed(options: {
   platform: NodeJS.Platform
   isQuitting: boolean
@@ -15,7 +17,7 @@ export function shouldQuitWhenAllWindowsClosed(options: {
   }
   if (typeof options.pegolottiKeepCollecting === 'boolean') {
     // Scheduled supplier collections run in main, so staying alive is what keeps them running.
-    return !options.pegolottiKeepCollecting
+    return !(options.pegolottiKeepCollecting && canKeepCollectingWhenClosed(options.platform))
   }
   return options.platform !== 'darwin'
 }

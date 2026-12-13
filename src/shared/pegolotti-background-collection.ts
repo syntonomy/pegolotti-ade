@@ -17,3 +17,8 @@ export function keepsCollectingWhenClosed(
 ): boolean {
   return settings?.pegolottiKeepCollectingWhenClosed !== false
 }
+
+/** Linux has no tray to show the windowless app is still running, so closing the last window quits there. */
+export function canKeepCollectingWhenClosed(platform: string): boolean {
+  return platform !== 'linux'
+}
