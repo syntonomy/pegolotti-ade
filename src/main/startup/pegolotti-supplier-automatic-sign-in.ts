@@ -3,6 +3,7 @@ import {
   type PegolottiLiveSupplierId,
   type PegolottiSupplierId
 } from '../../shared/pegolotti'
+import { allowsSupplierLoginChallenges } from '../../shared/pegolotti-supplier-login-challenges'
 import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
 import type { SupplierStoredCredential } from '../pegolotti/supplier-credential-vault'
 import type { SupplierReconnection } from '../pegolotti/supplier-connection'
@@ -35,7 +36,7 @@ export function readPegolottiStoredSupplierCredential(
   }
 }
 
-/** What live connectors get from the profile: stored credentials and a log for lost sessions. */
+/** What live connectors get from the profile: stored credentials, a log for lost sessions and login-window choices. */
 export function pegolottiLiveConnectorHooks(
   profileId: string,
   profile: NonNullable<typeof state.activeOrcaProfile>,
@@ -44,7 +45,10 @@ export function pegolottiLiveConnectorHooks(
   return {
     storedCredential: readPegolottiStoredSupplierCredential(profileId, profile),
     onCookieRestoreFailure: (supplierId: PegolottiLiveSupplierId) =>
-      report({ code: 'session-restore-failed', operation: 'connection', supplierId })
+      report({ code: 'session-restore-failed', operation: 'connection', supplierId }),
+    allowsLoginChallenges: (supplierId: PegolottiLiveSupplierId) =>
+      state.activeOrcaProfile === profile &&
+      allowsSupplierLoginChallenges(state.store?.getSettings(), supplierId)
   }
 }
 

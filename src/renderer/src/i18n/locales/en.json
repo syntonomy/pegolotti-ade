@@ -32355,6 +32355,11 @@
       "sessionRestoreFailedLabel": "Saved supplier session not restored",
       "sessionRestoreFailedNextAction": "The saved supplier session could not be restored on this computer. Check the connection; sign in again if Pegolotti asks you to."
     },
+    "supplierLoginChallenges": {
+      "label": "Allow anti-bot checks at sign-in",
+      "description": "The supplier login window may show a reCAPTCHA, hCaptcha or Cloudflare Turnstile check. You complete it yourself; Pegolotti never solves it and does not open Google sign-in. Automatic reconnection stops and alerts you when a check appears.",
+      "saveError": "This choice could not be saved. Try again."
+    },
     "invoiceInbox": {
       "open": "Invoice inbox",
       "openFailed": "The invoice inbox could not be opened.",

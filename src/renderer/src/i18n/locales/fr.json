@@ -27188,6 +27188,11 @@
       "sessionRestoreFailedLabel": "Session fournisseur enregistrée non restaurée",
       "sessionRestoreFailedNextAction": "La session fournisseur enregistrée n’a pas pu être restaurée sur cet ordinateur. Vérifiez la connexion et reconnectez-vous si Pegolotti vous le demande."
     },
+    "supplierLoginChallenges": {
+      "label": "Autoriser les vérifications anti-robot à la connexion",
+      "description": "La fenêtre de connexion du fournisseur peut afficher une vérification reCAPTCHA, hCaptcha ou Cloudflare Turnstile. Vous la complétez vous-même ; Pegolotti ne la résout jamais et n’ouvre pas la connexion Google. La reconnexion automatique s’arrête et vous prévient quand une vérification apparaît.",
+      "saveError": "Ce choix n’a pas pu être enregistré. Réessayez."
+    },
     "invoiceInbox": {
       "open": "Factures reçues",
       "openFailed": "Le dossier des factures reçues n’a pas pu être ouvert.",

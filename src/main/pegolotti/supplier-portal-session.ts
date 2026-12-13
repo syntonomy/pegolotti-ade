@@ -18,6 +18,7 @@ import {
 } from './supplier-portal-http-request'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 import { createSupplierPortalWindow } from './supplier-portal-window'
+import { supplierPortalWindowNavigation } from './supplier-login-challenge-providers'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import {
   openSupplierCheckoutWindow,
@@ -104,6 +105,7 @@ export class SupplierPortalSession {
         checkoutRequests: this.checkoutRequests,
         readOnlyRequests: this.readOnlyRequests,
         mayNavigate: (url) => this.mayNavigate(url),
+        allowsLoginChallenges: () => this.options?.allowsLoginChallenges?.() !== false,
         rejectDownload: this.rejectDownload
       },
       temporary
@@ -147,9 +149,7 @@ export class SupplierPortalSession {
     return createSupplierPortalWindow(
       `Connexion ${this.policy.name} · ${new URL(this.policy.origin).hostname}`,
       browserSession,
-      (event, priorUrl, redirect) =>
-        this.mayNavigate(event.url) ||
-        identity?.allowsNavigation(event, priorUrl, redirect) === true,
+      supplierPortalWindowNavigation(this.mayNavigate, identity, this.options),
       preview
     )
   }

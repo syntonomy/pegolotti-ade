@@ -29,6 +29,7 @@ import { normalizeWorktreeVisibilityDefaults } from '../../../shared/worktree/vi
 import { normalizePRBotAuthorOverrides } from '../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
 import { normalizeWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { normalizeSupplierLoginChallengesOff } from '../../../shared/pegolotti-supplier-login-challenges'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   addMobilePairingCustomAddress,
@@ -82,6 +83,11 @@ export function updateSettings(
   if ('pegolottiKeepCollectingWhenClosed' in updates) {
     sanitizedUpdates.pegolottiKeepCollectingWhenClosed =
       updates.pegolottiKeepCollectingWhenClosed !== false
+  }
+  if ('pegolottiSupplierLoginChallengesOff' in updates) {
+    sanitizedUpdates.pegolottiSupplierLoginChallengesOff = normalizeSupplierLoginChallengesOff(
+      updates.pegolottiSupplierLoginChallengesOff
+    )
   }
   if ('showMenuBarIcon' in updates) {
     sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true

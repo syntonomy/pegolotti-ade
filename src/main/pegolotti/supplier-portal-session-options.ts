@@ -14,4 +14,6 @@ export type SupplierPortalSessionOptions = {
   storedCredential?: () => Promise<SupplierStoredCredential | null>
   // Live connectors only: a saved session that could not be put back is worth a log entry.
   onCookieRestoreFailure?: (outcome: SessionCookieRestoreOutcome) => void
+  // Read at each login-window request so the owner's per-supplier choice applies at once; default on.
+  allowsLoginChallenges?: () => boolean
 }

@@ -26,6 +26,7 @@ import {
   supplierLoginScriptPolicy,
   supplierLoginStaticOrigins
 } from './supplier-login-static-resources'
+import { allowsSupplierLoginChallengeRequest } from './supplier-login-challenge-providers'
 import {
   restrictSupplierPreviewDocument,
   type SupplierPreviewRequestPolicy
@@ -49,6 +50,7 @@ type BrowserPolicyState = {
   checkoutRequests: ReadonlyMap<number, ReadonlySet<string>>
   readOnlyRequests: ReadonlyMap<number, SupplierPreviewRequestPolicy>
   mayNavigate: (url: string) => boolean
+  allowsLoginChallenges: () => boolean
   rejectDownload: (event: Electron.Event) => void
 }
 
@@ -90,6 +92,10 @@ export function configureSupplierPortalBrowser(
         options.readOnlyRequests.get(details.webContentsId))
     if (readOnly) {
       answer({ cancel: !readOnly.allows(details) })
+      return
+    }
+    if (login && options.allowsLoginChallenges() && allowsSupplierLoginChallengeRequest(details)) {
+      answer({ cancel: false })
       return
     }
     const identityDecision = login?.identity.decideRequest(details)
