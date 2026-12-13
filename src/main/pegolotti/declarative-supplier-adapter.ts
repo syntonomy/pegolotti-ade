@@ -15,9 +15,7 @@ import {
   declarativeCart,
   declarativeCatalogue,
   declarativeDispatchOffer,
-  declarativeSupplierFingerprint,
-  declarativeSupplierPrices,
-  declarativeSupplierProductUrl
+  declarativeSupplierFingerprint
 } from './declarative-supplier-payloads'
 import {
   parseConnectorHtml,
@@ -28,7 +26,6 @@ import type { DeclarativeSupplierTransport } from './declarative-supplier-sessio
 export type { DeclarativeSupplierTransport } from './declarative-supplier-session'
 import { collectDeclarativePromotions } from './declarative-supplier-promotions'
 import { resolveCurrentDeclarativeOffer } from './declarative-supplier-dispatch-offer'
-import { listedSupplierAvailability, resolveSupplierStockEvidence } from './supplier-stock-evidence'
 import { readPrestaShopProtectedPage } from './prestashop-supplier-documents'
 import { createPrestaShopCart, withPrestaShopCartProductId } from './prestashop-cart'
 import {
@@ -42,6 +39,11 @@ import { createDeclarativeSupplierCart } from './declarative-supplier-cart-adapt
 import { createSupplierOrderConditionReader } from './supplier-portal-order-conditions'
 import { createSupplierCheckout } from './supplier-portal-checkout'
 import { withSupplierCartOrderConditions } from './supplier-cart-order-conditions'
+import { declarativeCatalogueProduct } from './declarative-supplier-catalogue-product'
+import {
+  connectorProgramReadCache,
+  type ConnectorProgramReadCache
+} from './connector-program-read-cache'
 
 function withParameter(path: string, key: string, value: string): string {
   return `${path}?${new URLSearchParams([[key, value]])}`
@@ -168,6 +170,7 @@ export function createDeclarativeSupplierAdapter(
   const collectDocuments = (revision: number, context: SupplierCollectionContext) =>
     collectDeclarativeSupplierDocuments(id, manifest, transport, revision, context, requireAccount)
 
+  let catalogueReads: ConnectorProgramReadCache | undefined
   async function catalogue(
     accountKey: string,
     cursor: string | null
@@ -176,6 +179,7 @@ export function createDeclarativeSupplierAdapter(
       throw new SupplierPortalContractError('La pagination rendue du catalogue n’est pas vérifiée.')
     }
     await requireAccount(accountKey)
+    catalogueReads = connectorProgramReadCache(catalogueReads, accountKey, cursor === null)
     const path =
       cursor === null ? routes.catalogue : withParameter(routes.catalogue, catalogueCursor, cursor)
     if (manifest.prestashopAccount && !transport.readPrestaShopCatalogue) {
@@ -187,13 +191,19 @@ export function createDeclarativeSupplierAdapter(
       manifest.prestashopAccount && transport.readPrestaShopCatalogue
         ? await transport.readPrestaShopCatalogue(accountKey, cursor)
         : prestaCatalogue
-          ? await readPrestaShopCategoryCatalogue(transport, prestaCatalogue, cursor)
+          ? await readPrestaShopCategoryCatalogue(
+              transport,
+              prestaCatalogue,
+              cursor,
+              catalogueReads
+            )
           : await readConnectorResponse(
               transport,
               manifest,
               'catalogue',
               path,
-              declarativeCatalogue
+              declarativeCatalogue,
+              catalogueReads
             )
     await requireAccount(accountKey)
     return {
@@ -204,26 +214,7 @@ export function createDeclarativeSupplierAdapter(
           incomplete: true,
           partialReason: 'portal-limit'
         }),
-      products: page.products.map((product) => ({
-        ...(manifest.prestashopCart ? withPrestaShopCartProductId(product) : product),
-        ...(product.stockEvidence && {
-          availability: resolveSupplierStockEvidence(
-            product.stockEvidence,
-            listedSupplierAvailability(product),
-            null
-          ).availability
-        }),
-        sourceUrl: declarativeSupplierProductUrl(origin, product.sourceUrl),
-        imageUrl: declarativeSupplierProductUrl(origin, product.imageUrl),
-        ...(product.prices && { prices: declarativeSupplierPrices(origin, product.prices) }),
-        ...(promotionSource &&
-          product.promotion === 'active' && {
-            promotionEvidence: {
-              kind: 'supplier-listing',
-              label: 'Promotion signalée dans le catalogue'
-            }
-          })
-      }))
+      products: page.products.map((product) => declarativeCatalogueProduct(manifest, product))
     }
   }
 

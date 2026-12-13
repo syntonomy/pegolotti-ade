@@ -108,3 +108,27 @@ it('matches observed rules semantically across different ids and retains a newly
     { id: 'minimum-items', minimum: 60, current: 60, blocksCheckout: false }
   ])
 })
+
+it('reports an unknown condition when the program does not recognize the portal wording', async () => {
+  const manifest = manifestWithProgram("throw new Error('order-condition-format-unknown');")
+  const reader = createSupplierOrderConditionReader(
+    manifest,
+    {
+      read: async () => {
+        throw new Error('No network read is part of this generated program')
+      }
+    },
+    async () => {}
+  )
+  const cart = await reader.read(
+    {
+      supplierId: 'connector-0123456789abcdef',
+      lines: [{ id: 'dessert', productId: 'dessert', name: 'Dessert', quantity: 20 }]
+    },
+    'account'
+  )
+  expect(cart.orderConditions).toMatchObject([
+    { id: 'minimum-items', minimum: 50, current: 20, blocksCheckout: true },
+    { id: 'order-conditions-unverified', kind: 'portal-blocker', scope: { kind: 'unknown' } }
+  ])
+})

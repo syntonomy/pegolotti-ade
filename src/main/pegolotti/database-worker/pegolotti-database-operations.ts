@@ -207,6 +207,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'stockHistory',
     'canRefreshStock',
     'recordStockObservation',
+    'recordQuantityObservation',
     'recordDispatchObservation',
     'begin',
     'commitPage',

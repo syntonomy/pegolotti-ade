@@ -31,3 +31,48 @@ it('retains the purchase constraints verified by a current dispatch offer', () =
     db.close()
   }
 })
+
+it('keeps the rules and refusal read in the supplier cart across the next import', () => {
+  const db = new Database(':memory:')
+  try {
+    initializeSupplierSchema(db)
+    db.exec("INSERT INTO suppliers(id) VALUES ('bullays')")
+    const catalogue = new SupplierCatalogueProducts((work) => work(db))
+    const importPage = () => {
+      const { scanId } = catalogue.begin('bullays')
+      catalogue.commitPage('bullays', scanId, {
+        products: [
+          {
+            id: 'eau',
+            name: 'Eau 33cl',
+            packaging: '24 / pack Origine : Pologne',
+            amountCents: 480,
+            taxBasis: 'HT'
+          }
+        ],
+        nextCursor: null
+      })
+    }
+    importPage()
+    catalogue.recordQuantityObservation('bullays', 'eau', {
+      minQuantity: 6,
+      quantityStep: 6,
+      refusal: 'Quantité minimale : 6.'
+    })
+    importPage()
+    expect(catalogue.product('bullays', 'eau')).toMatchObject({
+      packaging: '24 / pack',
+      minQuantity: 6,
+      quantityStep: 6,
+      attributes: [
+        { name: 'Origine', value: 'Pologne' },
+        {
+          name: 'Refus du fournisseur',
+          value: expect.stringMatching(/^\d{4}-\d{2}-\d{2} : Quantité minimale : 6\.$/)
+        }
+      ]
+    })
+  } finally {
+    db.close()
+  }
+})

@@ -190,3 +190,32 @@ it.each([
       : expect(result).rejects.toThrow())
   }
 )
+
+it('keeps the portal wording when it refuses a quantity', async () => {
+  const cart = createPrestaShopCart(
+    'connector-0123456789abcdef',
+    'https://supplier.example.com',
+    '/panier',
+    {
+      async read() {
+        return parseConnectorHtml(`<script>var prestashop = {
+          "cart": {"products": [
+            {"id_product":20,"name":"Tiramisu","cart_quantity":5,
+              "update_quantity_url":"/panier?update=1&id_product=20&token=fixture-cart-token"}
+          ]}
+        };</script>`)
+      },
+      async post() {
+        return Response.json({
+          hasError: true,
+          errors: ['<p>La quantité minimale pour ce produit est de <b>6</b>.</p>']
+        })
+      }
+    }
+  )
+  await expect(
+    cart.change('verified-account', { kind: 'set-quantity', lineId: '20:0:0', quantity: 7 })
+  ).rejects.toMatchObject({
+    portalMessage: 'La quantité minimale pour ce produit est de 6.'
+  })
+})

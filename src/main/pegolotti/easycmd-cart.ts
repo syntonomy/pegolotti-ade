@@ -19,6 +19,7 @@ import {
 } from './easycmd-cart-draft'
 import { freshEasyCmdCartArticle } from './easycmd-cart-article'
 import { easyCmdOrderPaths } from './easycmd-order-list-pages'
+import { SupplierCartRefusedError, supplierCartRefusal } from './supplier-cart-refusal'
 
 type Transport = Pick<SupplierPortalSession, 'read' | 'postJson' | 'postCart' | 'openCheckout'>
 type Selection = ReturnType<typeof createEasyCmdCartSelection>
@@ -180,8 +181,9 @@ export function createEasyCmdCart(
             String(reply.meta_code) !== '200' ||
             !('commandeId' in reply)
           ) {
-            throw new Error(
-              'La création du brouillon Easy CMD reste à vérifier sur le portail. Ne répète pas l’ajout.'
+            throw supplierCartRefusal(
+              'La création du brouillon Easy CMD reste à vérifier sur le portail. Ne répète pas l’ajout.',
+              reply
             )
           }
           const confirmed = easyCmdDraftId(String(reply.commandeId))
@@ -200,8 +202,9 @@ export function createEasyCmdCart(
           )
           const reply = await jsonReply(response, easyCmdCartPaths.quantity, origin)
           if (!Array.isArray(reply) || reply.length !== 1 || reply[0]?.dsisEtat !== 1) {
-            throw new Error(
-              'La quantité du brouillon Easy CMD reste à vérifier. Actualise le panier avant de réessayer.'
+            throw supplierCartRefusal(
+              'La quantité du brouillon Easy CMD reste à vérifier. Actualise le panier avant de réessayer.',
+              reply
             )
           }
         }
@@ -224,10 +227,11 @@ export function createEasyCmdCart(
         !cartRetainsLines(after.cart, retained) ||
         after.cart.lines.length !== retained.length + (quantity > 0 ? 1 : 0)
       ) {
-        throw new Error(
-          'Le portail Easy CMD n’a pas confirmé la modification. Actualise le panier avant de réessayer.',
-          { cause: writeFailure }
-        )
+        const unconfirmed =
+          'Le portail Easy CMD n’a pas confirmé la modification. Actualise le panier avant de réessayer.'
+        throw writeFailure instanceof SupplierCartRefusedError
+          ? new SupplierCartRefusedError(unconfirmed, writeFailure.portalMessage)
+          : new Error(unconfirmed, { cause: writeFailure })
       }
       if (article) {
         const confirmed = after.controls.get(id)

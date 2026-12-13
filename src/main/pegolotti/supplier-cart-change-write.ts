@@ -20,6 +20,7 @@ import {
   type PegolottiCartExpectation
 } from './supplier-cart-expectation'
 import { withSupplierCartFailure } from './supplier-cart-failure'
+import { SupplierCartRefusedError } from './supplier-cart-refusal'
 
 export async function readSupplierCartChangeEvidence(
   profileId: string,
@@ -59,7 +60,8 @@ export async function writeSupplierCartChange(
   supplierId: PegolottiLiveSupplierId,
   change: PegolottiCartChange,
   source: {
-    products: Pick<SupplierCatalogueProducts, 'product'>
+    products: Pick<SupplierCatalogueProducts, 'product'> &
+      Partial<Pick<SupplierCatalogueProducts, 'recordQuantityObservation'>>
     adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter
     account: (supplier: SupplierAdapter) => Promise<string>
     report?: PegolottiLogReporter
@@ -78,11 +80,13 @@ export async function writeSupplierCartChange(
   const account = await source.account(supplier)
   const current = () => assertSupplierCartAdapter(source.adapter(supplierId) === supplier)
   current()
-  await assertSupplierCartChangeQuantity(
-    await withSupplierCartFailure(supplierId, source.report, () => cart.read(account), current),
-    change,
-    readProduct
+  const before = await withSupplierCartFailure(
+    supplierId,
+    source.report,
+    () => cart.read(account),
+    current
   )
+  await assertSupplierCartChangeQuantity(before, change, readProduct)
   current()
   if (authorization) {
     assertSupplierCartAdapter(supplier.cart === authorization.adapter)
@@ -118,7 +122,22 @@ export async function writeSupplierCartChange(
     source.report,
     () => cart.change(account, change, product ?? undefined, expected, authorizeWrite),
     current
-  )
+  ).catch(async (error: unknown) => {
+    const productId =
+      'productId' in change
+        ? change.productId
+        : before.lines.find(({ id }) => id === change.lineId)?.productId
+    if (error instanceof SupplierCartRefusedError && productId) {
+      await Promise.resolve()
+        .then(() =>
+          source.products.recordQuantityObservation?.(supplierId, productId, {
+            refusal: error.portalMessage
+          })
+        )
+        .catch(() => false)
+    }
+    throw error
+  })
   source.report?.({ code: 'cart-changed', operation: 'cart', supplierId })
   return changed
 }

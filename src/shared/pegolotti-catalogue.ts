@@ -164,6 +164,8 @@ export type PegolottiCatalogueState = {
   expectedCount: number | null
   progressUnit?: 'variants' | 'products'
   importedCount?: number
+  /** Distinct product categories this reading covered, rather than the portal route it started from. */
+  categoryCount?: number
   missingCount?: number
   error: string | null
   updatedAt: string | null

@@ -32,7 +32,11 @@ import {
   supplierStockWriter
 } from './supplier-stock-history'
 import { supplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
-import { readPegolottiCatalogueProduct } from './product-measurements'
+import {
+  recordSupplierDispatchPrice,
+  recordSupplierQuantityObservation,
+  type SupplierQuantityObservation
+} from './supplier-catalogue-portal-observations'
 
 export { initializeSupplierCatalogueProducts } from './supplier-catalogue-state'
 
@@ -186,6 +190,16 @@ export class SupplierCatalogueProducts {
     }
   }
 
+  recordQuantityObservation(
+    supplierId: PegolottiLiveSupplierId,
+    productId: string,
+    observed: SupplierQuantityObservation
+  ): boolean {
+    return this.withDatabase((db) =>
+      recordSupplierQuantityObservation(db, supplierId, productId, observed)
+    )
+  }
+
   recordDispatchObservation(
     previous: PegolottiCatalogueProduct,
     observed: PegolottiCatalogueProduct,
@@ -205,30 +219,7 @@ export class SupplierCatalogueProducts {
     ) {
       return observed
     }
-    const fresh = readPegolottiCatalogueProduct(
-      JSON.stringify({
-        ...previous,
-        amountCents: observed.amountCents,
-        taxBasis: observed.taxBasis,
-        vatRate: observed.vatRate,
-        priceBasis: observed.priceBasis,
-        fulfillment: observed.fulfillment,
-        prices: observed.prices,
-        availability: observed.availability,
-        stockEvidence: observed.stockEvidence,
-        minQuantity: observed.minQuantity ?? previous.minQuantity,
-        quantityStep: observed.quantityStep ?? previous.quantityStep,
-        observedAt: observed.observedAt
-      })
-    )
-    return this.withDatabase((db) =>
-      db
-        .prepare(`UPDATE supplierCatalogueProducts SET document=?
-        WHERE supplierId=? AND id=? AND json_extract(document, '$.observedAt')=? RETURNING id`)
-        .get(JSON.stringify(fresh), previous.supplierId, previous.id, previous.observedAt)
-        ? readPegolottiCatalogueProduct(JSON.stringify(observed))
-        : null
-    )
+    return this.withDatabase((db) => recordSupplierDispatchPrice(db, previous, observed))
   }
 
   begin(

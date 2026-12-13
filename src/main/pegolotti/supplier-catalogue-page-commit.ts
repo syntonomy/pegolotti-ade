@@ -10,6 +10,8 @@ import { commitCatalogueImportProgress } from './supplier-catalogue-state'
 import { supplierStockWriter } from './supplier-stock-history'
 import { cataloguePriceObservationWriter } from './supplier-catalogue-price-history'
 import { readPegolottiCatalogueProduct } from './product-measurements'
+import { separatePackagingOrigin } from './supplier-catalogue-packaging'
+import { keepSupplierQuantityObservations } from './supplier-catalogue-portal-observations'
 
 export type SupplierCatalogueCommitCapabilities = {
   checksStock?: boolean
@@ -59,8 +61,10 @@ export function commitSupplierCataloguePage(
     const savePrice = capabilities.recordsPrices
       ? cataloguePriceObservationWriter(db, supplierId)
       : undefined
+    const keepObservations = keepSupplierQuantityObservations(db, supplierId)
     let rejectedProducts = false
-    for (const item of page.products) {
+    for (const listed of page.products) {
+      const item = keepObservations(separatePackagingOrigin(listed))
       const product: PegolottiCatalogueProduct = readPegolottiCatalogueProduct(
         JSON.stringify({
           ...item,

@@ -72,7 +72,11 @@ export function readCatalogueImportProgress(
     SELECT scanId, status, error, updatedAt, sourceVersion, batches, inspectedCount, expectedCount,
       partialReason, progressUnit, missingCount, failureReason, retryAt,
       (SELECT COUNT(*) FROM supplierCatalogueProducts AS p
-       WHERE p.supplierId = i.supplierId AND p.scanId = i.scanId) AS importedCount
+       WHERE p.supplierId = i.supplierId AND p.scanId = i.scanId) AS importedCount,
+      CASE WHEN i.status IN ('complete', 'partial') THEN
+        (SELECT COUNT(DISTINCT json_extract(p.document, '$.category'))
+         FROM supplierCatalogueProducts AS p
+         WHERE p.supplierId = i.supplierId AND p.scanId = i.scanId) END AS categoryCount
     FROM supplierCatalogueImports AS i WHERE supplierId = ?
   `)
     .get(supplierId)
@@ -100,6 +104,10 @@ export function readCatalogueImportProgress(
     ...(!outdated &&
       typeof current?.importedCount === 'number' && {
         importedCount: current.importedCount
+      }),
+    ...(!outdated &&
+      typeof current?.categoryCount === 'number' && {
+        categoryCount: current.categoryCount
       }),
     ...(!outdated &&
       typeof current?.missingCount === 'number' && {
