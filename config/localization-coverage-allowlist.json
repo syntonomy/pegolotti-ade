@@ -1,12 +1,5 @@
 [
   {
-    "filePath": "src/main/startup/pegolotti-codex-connector-portal-ownership.ts",
-    "kind": "object-property:message",
-    "text": "Le portail authentifié demandé est indisponible.",
-    "dynamic": false,
-    "count": 1
-  },
-  {
     "filePath": "src/renderer/src/component-fixtures/component-fixture-explorer.tsx",
     "kind": "jsx-text",
     "text": "Component fixtures",
