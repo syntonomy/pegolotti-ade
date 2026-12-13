@@ -31400,6 +31400,7 @@
         "liveRereadHint": "Only references the connector can re-read live are used."
       },
       "priceToRecheck": "Price from today's catalogue reading, to recheck in the supplier's cart",
+      "vatToConfirm": "Price excl. VAT · VAT rate to confirm",
       "issueAction": {
         "refreshCatalogue": "Refresh the catalogue",
         "openItem": "Open in My store",

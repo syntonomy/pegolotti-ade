@@ -132,6 +132,7 @@ export async function readSupplierStatus(
     runs: runs.map(
       ({
         trigger,
+        startup,
         status,
         startedAt,
         finishedAt,
@@ -140,7 +141,7 @@ export async function readSupplierStatus(
         invoiceCount,
         message
       }) => ({
-        trigger,
+        trigger: startup ? ('startup' as const) : trigger,
         status,
         startedAt,
         finishedAt,

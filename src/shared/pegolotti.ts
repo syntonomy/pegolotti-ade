@@ -130,6 +130,8 @@ export type PegolottiSupplierRun = {
   message: string | null
   /** An orders or invoice read alone, not a full collection. */
   documentsOnly?: true
+  /** Collected when a saved connection was restored, at app start or connector redeploy. */
+  startup?: true
 }
 
 export type PegolottiSupplierAutomation = {
