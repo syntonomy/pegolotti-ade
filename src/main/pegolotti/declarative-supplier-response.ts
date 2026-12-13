@@ -1,4 +1,5 @@
 import { runSupplierConnectorProgram } from './connector-program'
+import type { ConnectorProgramReadCache } from './connector-program-read-cache'
 import type { Root } from 'hast'
 import type * as z from 'zod'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
@@ -8,9 +9,11 @@ import { ConnectorResponseContractError } from './connector-response-contract-er
 import { readPrestaShopCataloguePagination } from './prestashop-catalogue-pagination'
 import { readPrestaShopPageData } from './prestashop-page-data'
 import { SupplierLoginRequired } from './supplier-adapter'
-import { SupplierPortalHttpError } from './supplier-failure-log'
 import { attribute, elements, parseHtml, rawText } from './supplier-html'
 import type { SupplierPortalSession } from './supplier-portal-session'
+import { requireSupplierResponse } from './supplier-response-status'
+
+export { requireSupplierResponse }
 
 type Transport = Pick<SupplierPortalSession, 'read' | 'readJson'> & {
   onProgramFailure?: (role: ConnectorResponseRole, error: unknown) => void
@@ -19,23 +22,6 @@ type Transport = Pick<SupplierPortalSession, 'read' | 'readJson'> & {
     responsePath: string,
     project: (value: unknown) => T
   ) => Promise<T>
-}
-
-export function requireSupplierResponse(response: Response, login?: URL): void {
-  const target = login && response.ok ? URL.parse(response.url) : null
-  if (
-    response.status === 401 ||
-    (login && target?.origin === login.origin && target.pathname === login.pathname)
-  ) {
-    throw new SupplierLoginRequired('Reconnecte le compte sur le portail fournisseur.')
-  }
-  if (!response.ok) {
-    throw new SupplierPortalHttpError(
-      `Le portail fournisseur a répondu HTTP ${response.status}.`,
-      response.status,
-      response.headers.get('retry-after')
-    )
-  }
 }
 
 export function parseConnectorHtml(html: string): Root {
@@ -64,11 +50,19 @@ export async function readConnectorResponse<T>(
   manifest: PegolottiDeclarativeSupplierManifest,
   role: ConnectorResponseRole,
   path: string,
-  schema: z.ZodType<T>
+  schema: z.ZodType<T>,
+  readCache?: ConnectorProgramReadCache
 ): Promise<T> {
   if (manifest.programs?.[role]) {
     try {
-      const output = await runSupplierConnectorProgram(manifest, role, { path, role }, transport)
+      const output = await runSupplierConnectorProgram(
+        manifest,
+        role,
+        { path, role },
+        transport,
+        undefined,
+        readCache
+      )
       const parsed = schema.safeParse(output)
       if (!parsed.success) {
         throw new ConnectorResponseContractError(role, path, manifest.origin, parsed.error)

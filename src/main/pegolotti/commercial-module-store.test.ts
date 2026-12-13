@@ -173,7 +173,7 @@ it('uses a treasury entered in a fresh profile as a TTC dispatch constraint inde
       settings: {
         treasury: { enabled: true, availableAmount: 0, reserveAmount: 25, taxBasis: 'TTC' }
       },
-      blockers: ['METRO · Déclare les conditions ou charge un exemple dans Fournisseurs.']
+      blockers: ['METRO · Déclarez les conditions de ce fournisseur dans Fournisseurs.']
     })
     await expect(reopened.saveTreasury({ ...edit, commandId: 'stale-input' })).rejects.toThrow()
   } finally {

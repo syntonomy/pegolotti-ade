@@ -14,7 +14,7 @@ import {
 import {
   cartRoute,
   dispatchOffer,
-  isPrestaShopCategoryPath,
+  prestaShopCatalogueSchema,
   loginPath,
   parameter,
   htmlPreview,
@@ -47,6 +47,11 @@ import {
   pegolottiSupplierOrderRequirementsSchema,
   validateSupplierOrderRequirementSources
 } from './pegolotti-supplier-order-requirements'
+import { pegolottiSupplierDeliveryTermsSchema } from './pegolotti-supplier-delivery-terms'
+import {
+  pegolottiConnectorOrderEntrySchema,
+  validateConnectorOrderEntry
+} from './pegolotti-connector-ordering'
 
 export { pegolottiConnectorInvoiceImportSchema } from './pegolotti-connector-document-import'
 
@@ -54,15 +59,6 @@ export const pegolottiConnectorPromotionsSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('catalogue'), coverage: z.enum(['listed', 'partial']) }),
   z.strictObject({ mode: z.literal('unavailable'), reason: z.string().trim().min(1).max(360) })
 ])
-
-const prestaShopCatalogueSchema = z.strictObject({
-  indexPath: z.union([z.literal('/'), route]),
-  categoryPaths: z
-    .array(route.refine(isPrestaShopCategoryPath))
-    .min(1)
-    .max(256)
-    .refine((paths) => new Set(paths).size === paths.length)
-})
 
 export const pegolottiDeclarativeSupplierManifestSchema = z
   .strictObject({
@@ -98,14 +94,17 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     cartVariants: pegolottiConnectorCartVariantsSchema.optional(),
     cartWrites: createConnectorCartWritesSchema(cartRoute).optional(),
     prestashopCart: z.literal(true).optional(),
+    orderEntry: pegolottiConnectorOrderEntrySchema.optional(),
     checkout: pegolottiConnectorCheckoutSchema.optional(),
     orderRequirements: pegolottiSupplierOrderRequirementsSchema.optional(),
+    deliveryTerms: pegolottiSupplierDeliveryTermsSchema.optional(),
     recipe: pegolottiConnectorRecipeSamplesSchema.optional(),
     portalPreview: z.discriminatedUnion('kind', [htmlPreview, unsupportedPreview]).optional()
   })
   .superRefine((manifest, context) => {
     const { routes, portalPreview } = manifest
-    validateSupplierOrderRequirementSources(manifest.orderRequirements, manifest.origin, context)
+    validateSupplierOrderRequirementSources(manifest, context)
+    validateConnectorOrderEntry(manifest, context)
     if (
       portalPreview?.kind === 'html' &&
       [

@@ -37,6 +37,7 @@ import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
 import { runGptDispatch, type GptDispatchData, type GptDispatchSearch } from './gpt-dispatch/engine'
 
 import { confirmedStoreReferenceSelection } from './store-offer-comparisons'
+import type { DispatchOfferQuantityRule } from './dispatch-offer-quantity-rules'
 import type { SupplierDispatchOffer } from './supplier-adapter'
 
 export async function planPegolottiBasketFromCurrentEvidence(
@@ -49,6 +50,7 @@ export async function planPegolottiBasketFromCurrentEvidence(
     treasury,
     search,
     allowCurrentPriceOnly = false,
+    catalogueReadings = false,
     supplierName = pegolottiSupplierName
   }: {
     offers: readonly SupplierDispatchOffer[]
@@ -57,6 +59,8 @@ export async function planPegolottiBasketFromCurrentEvidence(
     treasury?: PegolottiTreasuryBudgetReading
     search?: GptDispatchSearch
     allowCurrentPriceOnly?: boolean
+    /** Same-day catalogue readings count as the day's offer, so a missing one can be refreshed. */
+    catalogueReadings?: boolean
     supplierName?: (id: PegolottiLiveSupplierId) => string
   },
   now = new Date()
@@ -88,6 +92,7 @@ export async function planPegolottiBasketFromCurrentEvidence(
   const confirmed = new Map<string, ConfirmedDispatchOffer>()
   const currentPriceOnly = new Map<string, string>()
   const refs = new Map<string, string>()
+  const quantityRules = new Map<string, DispatchOfferQuantityRule>()
   const items: GptDispatchData['scenario']['items'] = []
   const products: PegolottiStoreProduct[] = []
   const needProducts: Parameters<typeof projectStoreLinksV6>[1]['needProducts'] = []
@@ -160,14 +165,18 @@ export async function planPegolottiBasketFromCurrentEvidence(
         previous: confirmed.get(offerId)?.offer,
         requestedPackQuantity: need.packQuantity,
         asOf,
-        allowCurrentPriceOnly
+        allowCurrentPriceOnly,
+        catalogueReadings
       })
       if ('issue' in candidate) {
         productIssues.push(candidate.issue)
         unverifiedOffers ||= candidate.unverified
         continue
       }
-      const { offer, fact, packQuantity } = candidate
+      const { offer, fact, packQuantity, quantityRule } = candidate
+      if (quantityRule) {
+        quantityRules.set(offerId, quantityRule)
+      }
       if (!reference) {
         row.selection = confirmedStoreReferenceSelection(product, link, fact, packQuantity, asOf)
       }
@@ -233,7 +242,8 @@ export async function planPegolottiBasketFromCurrentEvidence(
       undatedReceptionOfferIds: [...currentPriceOnly.values()],
       catalogueCategories
     }),
-    asOf
+    asOf,
+    quantityRules
   )
   issues.push(...commercialBasketIssues(evidence))
   blockers.push(...evidence.blockers)

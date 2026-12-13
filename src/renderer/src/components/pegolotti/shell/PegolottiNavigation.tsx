@@ -11,6 +11,7 @@ import {
   FolderOpen,
   GraduationCap,
   Inbox,
+  LayoutDashboard,
   ListTodo,
   MessageCircle,
   PackageOpen,
@@ -30,7 +31,6 @@ import {
   Zap,
   type LucideIcon
 } from 'lucide-react'
-import type { ReactElement } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -38,7 +38,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useAppStore } from '@/store'
 import {
@@ -50,7 +49,10 @@ import {
   shouldShowMobileButton
 } from '@/app-shell/sidebar-shortcut-visibility'
 import { PegolottiBrandMark } from './PegolottiBrandMark'
+import { CompactLabel } from './PegolottiCompactLabel'
+import { PegolottiProfileMenu } from './PegolottiProfileMenu'
 import { usePegolottiDiscoveryUnread } from './use-pegolotti-discovery-unread'
+import { usePegolottiOwnerAttentionCount } from '../use-pegolotti-owner-attention'
 import {
   PEGOLOTTI_BUSINESS_PAGES,
   type PegolottiBusinessRoute
@@ -77,6 +79,7 @@ export type PegolottiRoute =
 type NavigationItem = { route: PegolottiRoute; label: string; Icon: LucideIcon }
 
 const businessRouteIcons: Record<PegolottiBusinessRoute, LucideIcon> = {
+  overview: LayoutDashboard,
   suppliers: Store,
   catalogue: PackageOpen,
   store: Boxes,
@@ -99,28 +102,6 @@ const businessRoutes = PEGOLOTTI_BUSINESS_PAGES.map(({ route }) => ({
   route,
   Icon: businessRouteIcons[route]
 }))
-
-function CompactLabel({
-  compact,
-  label,
-  children
-}: {
-  compact: boolean
-  label: string
-  children: ReactElement
-}): ReactElement {
-  if (!compact) {
-    return children
-  }
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right" sideOffset={6}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
 
 export function PegolottiNavigation({
   active,
@@ -192,6 +173,7 @@ export function PegolottiNavigation({
   const discoveryUnread = usePegolottiDiscoveryUnread(
     commercialAccess?.['supplier-discovery'] === true
   )
+  const ownerAttention = usePegolottiOwnerAttentionCount()
   const showMobile = useAppStore((state) => shouldShowMobileButton(state.settings))
   const showAutomations = useAppStore((state) => shouldShowAutomationsButton(state.settings))
   const showPublishedReports = useAppStore((state) =>
@@ -205,11 +187,14 @@ export function PegolottiNavigation({
   const visibleWorkspaceRoutes = workspaceRoutes.filter(
     ({ route }) => (route !== 'tasks' || expertMode) && (route !== 'automations' || showAutomations)
   )
-  const createLabel = expertMode ? 'Nouvel agent' : 'Créer un assistant'
+  const createLabel = expertMode
+    ? t('pegolotti.navigation.newAgent', 'New agent')
+    : t('pegolotti.navigation.createAssistant', 'Create an assistant')
 
   function navigationItem({ route, label: name, Icon }: NavigationItem): React.JSX.Element {
     const label = !expertMode && route === 'workspaces' ? 'Missions' : name
-    const unread = route === 'supplier-discovery' ? discoveryUnread : 0
+    const unread =
+      route === 'supplier-discovery' ? discoveryUnread : route === 'overview' ? ownerAttention : 0
     const selected = active === route
     return (
       <li key={route}>
@@ -219,12 +204,21 @@ export function PegolottiNavigation({
             variant="ghost"
             className="pegolotti-navigation-row"
             aria-label={
-              unread
-                ? t('pegolotti.desktop.28076547c14b', '{{value0}} · {{value1}} unread', {
-                    value0: label,
-                    value1: unread
-                  })
-                : label
+              !unread
+                ? label
+                : route === 'overview'
+                  ? t(
+                      'pegolotti.overview.navigationWaiting',
+                      '{{value0}} · {{value1}} waiting for you',
+                      {
+                        value0: label,
+                        value1: unread
+                      }
+                    )
+                  : t('pegolotti.desktop.28076547c14b', '{{value0}} · {{value1}} unread', {
+                      value0: label,
+                      value1: unread
+                    })
             }
             aria-current={selected ? 'page' : undefined}
             data-current={selected}
@@ -329,6 +323,7 @@ export function PegolottiNavigation({
             </DropdownMenu>
           </li>
         )}
+        <PegolottiProfileMenu compact={compact} />
         <li>
           <CompactLabel compact={compact} label={t('pegolotti.desktop.935a52e205a9', 'Settings')}>
             <Button

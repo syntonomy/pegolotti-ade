@@ -1,69 +1,35 @@
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
-import { createHash } from 'node:crypto'
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isOpenBotItemStatus, BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import {
+  pegolottiProductProposalUid,
+  withPegolottiProductProposalItem
+} from './pegolotti-product-proposal-item'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiService } from '../pegolotti'
 import { reviewPegolottiProductCandidates } from './pegolotti-product-reviewed-candidates'
+import type { PegolottiProductProposal } from './pegolotti-product-proposal-schema'
+import { automaticProductMatchNote } from './pegolotti-product-proposal-completions'
 import {
-  pegolottiProductProposalSchema,
-  type PegolottiProductProposal
-} from './pegolotti-product-proposal-schema'
-import {
-  automaticProductMatchNote,
   completePublishedProductProposals,
   confirmsPublication,
   isAutomaticallyCompletedProductProposal,
   reviewQuestion
 } from './pegolotti-product-proposal-reopening'
 import type { BotItemsRemote } from './bot-items-ops'
-import { pegolottiToolResult } from './pegolotti-supplier-mcp-access'
-import { productProposalFailure } from './pegolotti-product-proposal-failure'
+import {
+  pegolottiProductProposalSummary,
+  proposalEvidence,
+  withOriginalRequestText
+} from './pegolotti-product-proposal-summary'
 
 export { pegolottiProductProposalOffers } from './pegolotti-product-proposal-schema'
 export type { PegolottiProductProposal } from './pegolotti-product-proposal-schema'
 export type SavePegolottiProductProposal = (
   input: PegolottiProductProposal
 ) => ReturnType<typeof savePegolottiProductProposal>
+export { registerPegolottiProductProposals } from './pegolotti-product-proposal-tool'
 
-export function registerPegolottiProductProposals(
-  server: McpServer,
-  save: SavePegolottiProductProposal
-): void {
-  server.registerTool(
-    'proposer_rapprochement_produit',
-    {
-      description:
-        'Enregistre les preuves puis applique les rapprochements documentés dans Mon magasin. Classe identique (même produit et format), autre_conditionnement (même produit sous un autre format) ou alternative (produit distinct qui convient au même usage). Une ambiguïté sur l’identité doit figurer dans points_a_verifier et empêche son application. Une unité vendue ou conversion inconnue se signale séparément dans conversion_a_verifier : l’identité peut être rapprochée avec quantité null. Pour un premier lien sans référence active, recopie achat depuis achatsSources de consulter_article_magasin ; crée d’abord la référence exacte retrouvée chez le fournisseur de cet achat. Peut réattester une référence devenue obsolète. Ne passe aucune commande.',
-      inputSchema: pegolottiProductProposalSchema.shape,
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false
-      }
-    },
-    async (input) => {
-      try {
-        return pegolottiToolResult(await save(input))
-      } catch (error) {
-        return productProposalFailure(error)
-      }
-    }
-  )
-}
-
-const writing = new Map<string, Promise<void>>()
-export function pegolottiProductProposalUid(botId: string, productId: string): string {
-  return `pegolotti-product-${createHash('sha256')
-    .update(JSON.stringify([botId, productId]))
-    .digest('hex')}`
-}
-
-export function withPegolottiProductProposalItem<T>(uid: string, operation: () => Promise<T>) {
-  return runKeyedSerializedOperation(writing, uid, operation)
-}
+export { pegolottiProductProposalUid }
 
 export type ProductProposalContext = {
   botId: string
@@ -162,6 +128,8 @@ export async function savePegolottiProductProposal(
         }
       }
       assertRecordCurrent()
+      // New evidence republishes the request even when its short summary reads the same.
+      const previousEvidence = proposalEvidence(await proposals.review(uid))
       const recorded = await withPegolottiDatabaseAuthority(assertRecordCurrent, () =>
         proposals.record({
           uid,
@@ -169,7 +137,8 @@ export async function savePegolottiProductProposal(
           productId: input.article,
           candidates,
           newItem: !existing,
-          publicationBaseEvent: existing?.lastEventId ?? 0
+          publicationBaseEvent: existing?.lastEventId ?? 0,
+          carriedSuppliers: [...new Set(reviewedSuppliers)]
         })
       )
       const ownerChat = existing?.chatId ?? chatId
@@ -197,17 +166,34 @@ export async function savePegolottiProductProposal(
           })
         }
       }
+      // Replacement suggestions stay visible on the article without asking the owner; only identity doubts do.
+      const suggestions = new Set(
+        candidates.flatMap(({ kind, supplierId, supplierProductId }) =>
+          kind === 'alternative' ? [JSON.stringify([supplierId, supplierProductId])] : []
+        )
+      )
+      const ownerQuestions = application.a_verifier.filter(
+        ({ supplierId, supplierProductId }) =>
+          !suggestions.has(JSON.stringify([supplierId, supplierProductId]))
+      )
       const allApplied =
-        application.appliques.length === candidates.length && application.a_verifier.length === 0
+        ownerQuestions.length === 0 &&
+        application.appliques.length + application.a_verifier.length === candidates.length
       const title =
         `${allApplied ? 'Rapprochements appliqués' : 'Rapprochements à vérifier'} · ${details.product.name}`.slice(
           0,
           BOT_ITEM_LIMITS.title
         )
       const reviewed = await proposals.review(uid)
-      const description = (reviewed?.candidates ?? recorded.candidates)
-        .map(({ evidence }) => evidence)
-        .join('\n\n')
+      const description = withOriginalRequestText(
+        pegolottiProductProposalSummary(
+          details.product.name,
+          reviewed?.candidates ?? recorded.candidates,
+          ownerQuestions,
+          allApplied
+        ),
+        existing?.description ?? null
+      )
       assertAccess()
       if (!existing) {
         await items.add(
@@ -228,6 +214,7 @@ export async function savePegolottiProductProposal(
       if (
         !existing ||
         existing.description !== description ||
+        proposalEvidence(reviewed) !== previousEvidence ||
         existing.version === 1 ||
         (recorded.completeAutomatically && recorded.changed)
       ) {

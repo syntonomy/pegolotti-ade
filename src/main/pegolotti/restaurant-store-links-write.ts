@@ -9,8 +9,10 @@ import {
 import type Database from '../sqlite/sync-database'
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { catalogueStorePackQuantity } from './restaurant-purchase-packaging'
-import { requireRestaurantProductProposal } from './restaurant-product-proposal-review'
-import { acceptRestaurantProductProposal } from './restaurant-product-proposals'
+import {
+  acceptRestaurantProductProposal,
+  requireRestaurantProductProposal
+} from './restaurant-product-proposal-review'
 import {
   closeDefaultReference,
   selectSingleDefaultReferences,
@@ -81,7 +83,7 @@ export function linkRestaurantStoreOffer(
     sameOffer?.kind === kind &&
     storeLinkRelationship(sameOffer) === relationship &&
     (sameOffer.provenance === provenance ||
-      (provenance === 'catalogue' && sameOffer.provenance === 'manual')) &&
+      (provenance === 'catalogue' && sameOffer.provenance !== 'catalogue')) &&
     !sameOffer.packagingChanged &&
     sameOffer.quantityPerPack === quantityPerPack &&
     (sameOffer.usageComment ?? null) === usageComment

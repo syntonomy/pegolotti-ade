@@ -176,6 +176,7 @@ export type GptDispatchDeclaredPurchase = {
   revision: number
   updatedAt: string
   example: boolean
+  observedOnPortal?: true
   summary?: string
   paymentDays?: number
 }

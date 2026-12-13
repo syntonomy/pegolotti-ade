@@ -15,6 +15,7 @@ import {
 import type { SupplierConnections } from './supplier-connection'
 import type { SupplierStorage } from './database-worker/supplier-storage-client'
 import type { PegolottiLogReporter } from './pegolotti-logs'
+import { isPegolottiLogSuccess, type PegolottiLogOperation } from '../../shared/pegolotti-logs'
 import {
   SupplierPortalHttpError,
   supplierFailureLog,
@@ -36,6 +37,7 @@ export async function collectSupplierRun({
   trigger,
   verifiedAccount,
   firstOnly = false,
+  startup = false,
   documentOperation,
   documentRecovery = false,
   invoiceBackfill,
@@ -52,13 +54,18 @@ export async function collectSupplierRun({
   trigger: PegolottiSupplierRun['trigger']
   verifiedAccount?: string
   firstOnly?: boolean
+  startup?: boolean
   documentOperation?: SupplierDocumentOperation
   documentRecovery?: boolean
   invoiceBackfill?: { jobId: string; intervalSeconds: MetroBackfillInterval }
   runId?: string
   nextRun: () => string
   queueInvoiceAnalysis: (id: PegolottiSupplierId) => void
-  refreshCatalogue?: (supplier: SupplierAdapter, accountKey: string) => void | Promise<void>
+  refreshCatalogue?: (
+    supplier: SupplierAdapter,
+    accountKey: string,
+    runId: string
+  ) => void | Promise<void>
   onSupplierChange?: (id: PegolottiSupplierId) => void
   report?: PegolottiLogReporter
 }): Promise<SupplierInvoiceBackfillResult | void> {
@@ -70,12 +77,15 @@ export async function collectSupplierRun({
   if (invoiceBackfill && (id !== 'metro' || documentOperation !== 'invoice-list')) {
     throw new Error('Le rattrapage accéléré est réservé aux factures METRO.')
   }
+  const startedAt = new Date().toISOString()
   const revision = await storage.beginRun(
     id,
     runId,
     trigger,
     firstOnly,
-    documentRecovery ? documentOperation : undefined
+    documentRecovery ? documentOperation : undefined,
+    Boolean(documentOperation),
+    startup
   )
   if (revision === null) {
     return
@@ -102,6 +112,7 @@ export async function collectSupplierRun({
     }
   }
   const reportedReadErrors = new Set<unknown>()
+  const failedReads = new Set<PegolottiLogOperation>()
   const reportReadFailure = (
     operation: SupplierDocumentOperation | 'catalogue',
     error: unknown
@@ -112,6 +123,7 @@ export async function collectSupplierRun({
     }
     report?.({ ...diagnostic, operation, supplierId: id, runId })
     reportedReadErrors.add(error)
+    failedReads.add(operation)
   }
   try {
     const accountKey = invoiceBackfill
@@ -123,7 +135,11 @@ export async function collectSupplierRun({
       throw new SupplierLoginRequired('Connecte METRO depuis Fournisseurs.')
     }
     allowScheduledRetry = true
-    const reportDownload = (event: Parameters<PegolottiLogReporter>[0]) => {
+    const reportDownload: PegolottiLogReporter = (event) => {
+      if (isPegolottiLogSuccess(event)) {
+        report?.(event)
+        return
+      }
       if (event.code === 'download-deferred') {
         holdRecovery(event)
       }
@@ -188,6 +204,15 @@ export async function collectSupplierRun({
       documentRecovery ? recovery : undefined,
       accountKey
     )
+    const read: PegolottiLogOperation[] = documentOperation
+      ? [documentOperation]
+      : [
+          ...(collection.notice ? [] : (['collection'] as const)),
+          ...(collection.orders ? (['orders'] as const) : []),
+          ...(collection.invoices.length ? (['invoice-list'] as const) : [])
+        ]
+    const succeeded = read.filter((operation) => !failedReads.has(operation))
+    report?.({ succeeded, supplierId: id, startedAt })
     if (collection.notice) {
       report?.({ code: 'partial-coverage', operation: 'collection', supplierId: id, runId })
     }
@@ -196,7 +221,7 @@ export async function collectSupplierRun({
     }
     if (!documentOperation && !firstOnly && accountKey) {
       try {
-        await refreshCatalogue?.(supplier, accountKey)
+        await refreshCatalogue?.(supplier, accountKey, runId)
       } catch (error) {
         reportReadFailure('catalogue', error)
       }

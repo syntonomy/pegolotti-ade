@@ -9,7 +9,8 @@ import {
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import {
   disposePegolottiConnectorStorage,
-  reservePegolottiConnectorSession
+  reservePegolottiConnectorSession,
+  savePegolottiConnectorCoordinator
 } from '../pegolotti/database-worker/connector-storage-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { ConnectorRepair } from '../pegolotti/connector-repair-task'
@@ -84,7 +85,8 @@ vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getOrcaProfileDirectory: () => fixture.root
 }))
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => host
+  getStructuredAgentSessionHost: () => host,
+  onStructuredAgentSessionHostChanged: () => () => {}
 }))
 vi.mock(
   '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority',
@@ -121,11 +123,12 @@ vi.mock('../pegolotti/connector-live-cart-probe', () => ({ probeConnectorLiveCar
 vi.mock('./pegolotti-codex-connector-observation-actions', () => ({
   invokeConnectorObservationAction: async () => undefined
 }))
-vi.mock('./pegolotti-connector-workflow-recovery', () => ({
-  startConnectorWorkflowRecovery: () => ({ stop() {}, refresh() {} })
-}))
+const idleRecovery = () => ({ stop() {}, refresh() {} })
 
-const host = { deps: { store: { getRecord: fixture.record } } }
+const host = {
+  deps: { store: { getRecord: fixture.record } },
+  subscribeTurnCompletions: () => () => {}
+}
 const db = {
   getActiveDispatchForIdentity: () => fixture.dispatch,
   getDispatchContext: () => fixture.dispatch,
@@ -172,7 +175,7 @@ beforeEach(async () => {
   record.location.workspaceId = origin.workspaceId
   record.location.workspaceKind = 'folder'
   fixture.record.mockReturnValue(record)
-  startPegolottiConnectorActivation('restaurant', logs, () => {})
+  startPegolottiConnectorActivation('restaurant', logs, idleRecovery, () => {})
 })
 
 afterEach(async () => {
@@ -309,15 +312,57 @@ it('refuses activation when coordinator authority changes during portal verifica
   ).resolves.toBeNull()
 })
 
-it('refuses a foreign registry mutation during portal verification', async () => {
+it('refuses a stale write to the same supplier task during portal verification', async () => {
   fixture.articles.mockImplementationOnce(async () => {
-    await reservePegolottiConnectorSession(join(fixture.root, 'pegolotti-ade'), 'native')
+    await pegolottiConnectorStoreForProfile('restaurant').stageNativeCandidate({
+      taskId: fixture.request.taskId,
+      dispatchId: 'ctx_dddddddddddd',
+      sessionId: 'stale-worker',
+      blob: '{}'
+    })
     return articlePage
   })
   expect((await activate()).success).toBe(false)
   await expect(
     pegolottiConnectorStoreForProfile('restaurant').read('bundled:task_0123456789ab')
   ).resolves.toBeNull()
+})
+
+it('keeps a supplier activation while another supplier is requested and staged', async () => {
+  const directory = join(fixture.root, 'pegolotti-ade')
+  const store = pegolottiConnectorStoreForProfile('restaurant')
+  const sessionId = await reservePegolottiConnectorSession(directory, 'native')
+  const other = {
+    sessionId,
+    workspaceId: 'connector-folder',
+    runId: 'run-other',
+    connectorMode: 'native' as const
+  }
+  await savePegolottiConnectorCoordinator(directory, other)
+  fixture.probe.mockImplementationOnce(async () => {
+    await reservePegolottiConnectorSession(directory, 'native')
+    await savePegolottiConnectorCoordinator(directory, other)
+    await store.stageNativeCandidate({
+      taskId: 'task_bbbbbbbbbbbb',
+      dispatchId: 'ctx_bbbbbbbbbbbb',
+      sessionId: 'other-worker',
+      blob: '{}'
+    })
+    await store.complete(
+      { taskId: 'task_cccccccccccc', dispatchId: 'ctx_cccccccccccc', commit: 'c'.repeat(40) },
+      'checkout-missing'
+    )
+    return {
+      operations: ['read', 'add', 'set-quantity', 'restore'],
+      restored: true,
+      accountKey: 'faee776f791fff56ca8b0be26bb0edabe0fbc48190d010b629594eb43a60178e'
+    }
+  })
+  expect((await activate()).success).toBe(true)
+  await expect(store.read('bundled:task_0123456789ab')).resolves.toMatchObject({
+    status: 'activated',
+    supplierId: 'connector-97850c1158aeaedb'
+  })
 })
 
 it('refuses activation when the account changes during portal verification', async () => {

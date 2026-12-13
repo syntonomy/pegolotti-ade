@@ -15,19 +15,32 @@ import {
   canRestoreConnectorCartLine
 } from './connector-cart-recovery-eligibility'
 import { pinPegolottiCartChange } from './supplier-cart-expectation'
+import { releaseConnectorCartRestorationLock } from './connector-cart-owner-check'
 import type { PegolottiCartChange } from '../../shared/pegolotti-catalogue'
 import type { ConnectorCartRecoverySnapshot } from '../../shared/pegolotti-connector-cart-recovery'
 import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
 
+/**
+ * Puts the supplier cart back to its pre-probe state. With `removeOnly`, the app acts alone: it
+ * only removes the line its own probe added, never adds or changes another, and never orders.
+ * `interruptedBefore` also covers a probe whose process ended before its dossier was locked.
+ */
 export async function recoverConnectorCartBaseline(
   profileId: string,
-  context: ConnectorWorkflowContext
+  context: ConnectorWorkflowContext,
+  options: { removeOnly?: true; interruptedBefore?: number } = {}
 ): Promise<boolean> {
   let record = await context.store.readWorkflow(context.taskId, context.origin)
   if (
     !context.current() ||
     !record?.cartRecovery ||
-    !record.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified')
+    (options.removeOnly && record.cartRecovery.verifiedAt !== undefined) ||
+    !(
+      record.steps.some((step) => step.diagnosticCode === 'cart-restoration-unverified') ||
+      (options.interruptedBefore !== undefined &&
+        record.cartRecovery.verifiedAt === undefined &&
+        record.updatedAt < options.interruptedBefore)
+    )
   ) {
     return false
   }
@@ -127,6 +140,22 @@ export async function recoverConnectorCartBaseline(
       sameConnectorCartContext(snapshot, original.baseline)
     let current = await readConnectorCartSnapshot(recovery, account)
     await verify()
+    if (
+      !matches(current) &&
+      current.contextKey &&
+      recovery.discardEmptyContext &&
+      !current.cart.lines.length &&
+      !original.baseline.cart.lines.length &&
+      original.baseline.contextKey?.[0] === 'easycmd' &&
+      original.baseline.contextKey[2] === 'new'
+    ) {
+      // The probe started without a pending order, so the empty one now selected is its own.
+      await recovery.discardEmptyContext(account, current.contextKey, async () => {
+        await verify()
+      })
+      current = await readConnectorCartSnapshot(recovery, account)
+      await verify()
+    }
     if (!matches(current)) {
       if (!canRestoreConnectorCartLine(original, current)) {
         await manual()
@@ -142,6 +171,9 @@ export async function recoverConnectorCartBaseline(
           : line
             ? { kind: 'set-quantity', lineId: line.id, quantity }
             : { kind: 'add', productId: original.product.id, quantity }
+      if (options.removeOnly && change.kind !== 'remove') {
+        return false
+      }
       const expected = pinPegolottiCartChange(current.cart, change, line, current.contextKey)
       await update((value) => {
         const journal = value.cartRecovery!
@@ -176,19 +208,10 @@ export async function recoverConnectorCartBaseline(
       value.cartRecovery!.verifiedAt = Date.now()
       delete value.cartRecovery!.manualReviewRequired
       delete value.cartRecovery!.pending
-      value.cartProbeStarted = false
-      delete value.portal
-      for (const step of [...value.steps, ...value.roles.flatMap((role) => role.steps)]) {
-        if (step.diagnosticCode === 'cart-restoration-unverified') {
-          Object.assign(step, { state: 'ready', blockedBy: [] })
-          delete step.diagnosticCode
-          delete step.proofKind
-        }
-      }
-      if (value.recovery?.code === 'cart-restoration-unverified') {
-        value.recovery.state = 'scheduled'
-        value.recovery.nextAt = Date.now()
-        delete value.recovery.code
+      releaseConnectorCartRestorationLock(value, Date.now())
+      const probe = value.steps.find((step) => step.phase === 'recette-portail')
+      if (options.interruptedBefore !== undefined && probe?.state === 'running') {
+        Object.assign(probe, { state: 'ready', blockedBy: [] })
       }
     })
     return true

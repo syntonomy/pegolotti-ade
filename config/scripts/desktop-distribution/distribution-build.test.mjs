@@ -6,6 +6,7 @@ import { expect, it } from 'vitest'
 
 const {
   assertDistributionPackagingTarget,
+  assertNotInstalledAppAgent,
   distributionOutputDirectory,
   verifyDistributionBuildProofs,
   writeDistributionBuildProof
@@ -139,4 +140,9 @@ it('refuses Direct JavaScript sealed for another desktop identity', async () => 
   } finally {
     await rm(root, { force: true, recursive: true })
   }
+})
+
+it('refuses to package Pegolotti from a command run by an agent of the installed app', () => {
+  expect(() => assertNotInstalledAppAgent({ PEGOLOTTI_INSTALLED_APP_AGENT: '1' })).toThrow()
+  expect(() => assertNotInstalledAppAgent({ PEGOLOTTI_INSTALLED_APP_AGENT: '' })).not.toThrow()
 })

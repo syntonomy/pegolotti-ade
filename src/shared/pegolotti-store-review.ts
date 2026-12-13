@@ -72,21 +72,35 @@ export type PegolottiStoreReviewConclusion = {
   results?: PegolottiStoreLocalReviewResult[]
 }
 
+export type PegolottiStoreProbableDuplicate = {
+  articles: { id: string; name: string }[]
+  evidence: string
+}
+
 export type PegolottiStoreReviewProgress = {
   botId: string
   revision: string
   total: number
   completed: number
   pending: number
+  // Items without any supplier catalogue to compare against are never counted as settled.
+  outcomes: { settled: number; noMatch: number; waitingForYou: number; notCompared: number }
   retrying: number
   nextRetryAt: number | null
   activeArticleId: string | null
   phase?: 'local-duplicates'
-  local?: { total: number; completed: number; pending: number; unresolved: number }
+  aiUsageLimit?: { resetsAt: number | null }
+  local?: {
+    total: number
+    completed: number
+    pending: number
+    unresolved: number
+    probableDuplicates?: PegolottiStoreProbableDuplicate[]
+  }
   items: {
     articleId: string
     name: string
-    status: 'pending' | PegolottiStoreReviewConclusion['outcome']
+    status: 'pending' | 'not-compared' | PegolottiStoreReviewConclusion['outcome']
     attempts: number
     lastError: string | null
     retryAt: number | null

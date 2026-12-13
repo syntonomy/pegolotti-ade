@@ -77,7 +77,8 @@ export function createEasyCmdDraftAccess(
         throw error
       }
       const history = await readEasyCmdOrders(origin, (path) => transport.read(path), {
-        readDetails: false
+        readDetails: false,
+        validatedPages: 'first'
       })
       await requireAccount(account)
       if (
@@ -110,6 +111,24 @@ export function createEasyCmdDraftAccess(
     }
     return draft
   }
+  async function discard(
+    account: string,
+    id: string,
+    authorizeWrite?: () => void | Promise<void>
+  ): Promise<EasyCmdDraftForm> {
+    await discardEmptyEasyCmdDraft(origin, id, transport, () => read(account), authorizeWrite)
+    await requireAccount(account)
+    if ((await selection.read(account)) !== id) {
+      throw new Error('Le brouillon Easy CMD sélectionné a changé après son annulation.')
+    }
+    if (onDiscarded) {
+      await authorizeWrite?.()
+      await onDiscarded(account, `CM${id.padStart(6, '0')}`)
+    }
+    await selection.save(account, null)
+    initialEmpty.delete(key(account, id))
+    return read(account)
+  }
   return {
     read,
     async completeRemoval(
@@ -120,20 +139,27 @@ export function createEasyCmdDraftAccess(
       const id = draft.draftId
       // An existing empty draft is part of the baseline and survives a reversible probe.
       if (id && !draft.cart.lines.length && initialEmpty.get(key(account, id)) === false) {
-        await discardEmptyEasyCmdDraft(origin, id, transport, () => read(account), authorizeWrite)
-        await requireAccount(account)
-        if ((await selection.read(account)) !== id) {
-          throw new Error('Le brouillon Easy CMD sélectionné a changé après son annulation.')
-        }
-        if (onDiscarded) {
-          await authorizeWrite?.()
-          await onDiscarded(account, `CM${id.padStart(6, '0')}`)
-        }
-        await selection.save(account, null)
-        initialEmpty.delete(key(account, id))
-        return read(account)
+        return discard(account, id, authorizeWrite)
       }
       return draft
+    },
+    /** Discards the empty pending order Pegolotti selected, once it is no longer wanted. */
+    async discardEmpty(
+      account: string,
+      contextKey: readonly (string | null)[],
+      authorizeWrite?: () => void | Promise<void>
+    ) {
+      const draft = await read(account)
+      const id = draft.draftId
+      if (
+        !id ||
+        draft.cart.lines.length ||
+        id === preserveEmptyOrderDraft ||
+        JSON.stringify(easyCmdDraftContext(draft).contextKey) !== JSON.stringify(contextKey)
+      ) {
+        throw new Error('Le brouillon Easy CMD à annuler a changé.')
+      }
+      return (await discard(account, id, authorizeWrite)).cart
     }
   }
 }

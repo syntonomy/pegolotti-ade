@@ -43,10 +43,18 @@ export function initializeSupplierCatalogueProducts(db: Database): void {
     ['progressUnit', 'TEXT'],
     ['missingCount', 'INTEGER'],
     ['failureReason', 'TEXT'],
-    ['retryAt', 'TEXT']
+    ['retryAt', 'TEXT'],
+    ['completedAt', 'TEXT'],
+    ['runId', 'TEXT']
   ]) {
     if (!imports.some((column) => column.name === name)) {
       db.exec(`ALTER TABLE supplierCatalogueImports ADD COLUMN ${name} ${type}`)
+      if (name === 'completedAt') {
+        db.exec(`
+          UPDATE supplierCatalogueImports SET completedAt = updatedAt
+          WHERE status IN ('complete', 'partial')
+        `)
+      }
     }
   }
   initializeSupplierCatalogueGtins(db)
@@ -65,7 +73,11 @@ export function readCatalogueImportProgress(
     SELECT scanId, status, error, updatedAt, sourceVersion, batches, inspectedCount, expectedCount,
       partialReason, progressUnit, missingCount, failureReason, retryAt,
       (SELECT COUNT(*) FROM supplierCatalogueProducts AS p
-       WHERE p.supplierId = i.supplierId AND p.scanId = i.scanId) AS importedCount
+       WHERE p.supplierId = i.supplierId AND p.scanId = i.scanId) AS importedCount,
+      CASE WHEN i.status IN ('complete', 'partial') THEN
+        (SELECT COUNT(DISTINCT json_extract(p.document, '$.category'))
+         FROM supplierCatalogueProducts AS p
+         WHERE p.supplierId = i.supplierId AND p.scanId = i.scanId) END AS categoryCount
     FROM supplierCatalogueImports AS i WHERE supplierId = ?
   `)
     .get(supplierId)
@@ -93,6 +105,10 @@ export function readCatalogueImportProgress(
     ...(!outdated &&
       typeof current?.importedCount === 'number' && {
         importedCount: current.importedCount
+      }),
+    ...(!outdated &&
+      typeof current?.categoryCount === 'number' && {
+        categoryCount: current.categoryCount
       }),
     ...(!outdated &&
       typeof current?.missingCount === 'number' && {
@@ -178,7 +194,7 @@ export function commitCatalogueImportProgress(
     )
   }
   db.prepare(`
-    UPDATE supplierCatalogueImports SET status = ?, partialReason = CASE
+    UPDATE supplierCatalogueImports SET status = ?, completedAt = updatedAt, partialReason = CASE
       WHEN ? = 'complete' THEN NULL
       WHEN ? AND coalesce(partialReason,'') <> 'unrecognized-format' THEN 'portal-limit'
       ELSE coalesce(partialReason, 'unknown') END

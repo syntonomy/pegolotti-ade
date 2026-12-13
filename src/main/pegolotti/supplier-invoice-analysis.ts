@@ -228,6 +228,7 @@ export class SupplierInvoiceAnalysisQueue {
           const sourceHash = invoiceReconstructionDigest(pdf)
           attempted.sourceHash = sourceHash
           attempted.stage = 'reader'
+          const startedAt = new Date().toISOString()
           this.setActivity({ ...batch, completed, currentDocument: { invoiceId, title } })
           const { analysis, layoutDrift, localRead } = await analyseSupplierInvoicePdf(
             supplierId,
@@ -268,6 +269,8 @@ export class SupplierInvoiceAnalysisQueue {
               supplierId,
               invoiceId
             })
+          } else {
+            this.report?.({ succeeded: ['invoice-analysis'], supplierId, startedAt, invoiceId })
           }
           this.onSupplierChange?.(supplierId)
         }

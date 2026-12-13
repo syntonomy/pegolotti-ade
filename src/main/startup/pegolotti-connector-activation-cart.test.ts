@@ -71,7 +71,8 @@ vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getOrcaProfileDirectory: () => fixture.root
 }))
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => host
+  getStructuredAgentSessionHost: () => host,
+  onStructuredAgentSessionHostChanged: () => () => {}
 }))
 vi.mock('../worker-thread-child-process/worker-thread-child-process', async (original) => ({
   ...(await original<typeof workerThreadChildProcess>()),
@@ -93,10 +94,11 @@ vi.mock('../pegolotti/supplier-connectors', () => ({
 vi.mock('../pegolotti/connector-activation-account', () => ({
   verifySupplierConnectorAccount: async () => 'account-a'
 }))
-vi.mock('./pegolotti-connector-workflow-recovery', () => ({
-  startConnectorWorkflowRecovery: () => ({ stop() {}, refresh() {} })
-}))
-const host = { deps: { store: { getRecord: fixture.record } } }
+const idleRecovery = () => ({ stop() {}, refresh() {} })
+const host = {
+  deps: { store: { getRecord: fixture.record } },
+  subscribeTurnCompletions: () => () => {}
+}
 
 afterEach(async () => {
   stopPegolottiConnectorActivation()
@@ -192,7 +194,7 @@ async function activate(proof: 'missing' | 'unrestored' | 'foreign-owner' | 'res
       }
     })
   } as unknown as PegolottiLogStore
-  startPegolottiConnectorActivation('restaurant', logs, () => {}, receipt.resolve)
+  startPegolottiConnectorActivation('restaurant', logs, idleRecovery, () => {}, receipt.resolve)
   return {
     receipt: await receipt.promise,
     active: await store.activeDelivery('connector-97850c1158aeaedb')

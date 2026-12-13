@@ -5,6 +5,33 @@ import { resolveStructuredWorkerAuthority } from '../runtime/orchestration/termi
 import type { PegolottiMaintenanceCoordinator } from './maintenance-coordinator'
 import { updateConnectorWorkerDiscovery } from './connector-worker-discovery'
 
+type ConnectorWorkerWork = NonNullable<
+  Awaited<
+    ReturnType<NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['currentWorkAtRest']>
+  >
+>
+
+function connectorWorkerTurnKey(sessionId: string, work: ConnectorWorkerWork | null): string {
+  const latest = work?.publishedLatestTurn(null)
+  return `${sessionId}:${latest?.itemId ?? 'no-turn'}:${latest?.turn.state ?? 'idle'}`
+}
+
+/** Changes once the worker takes a new turn, so a resume is sent once per turn it ended on. */
+export async function readConnectorWorkerTurnKey(
+  runtime: OrcaRuntimeService,
+  dispatchId: string
+): Promise<string> {
+  const db = runtime.getOrchestrationDb()
+  const handle = db.getWorkerDispatch(dispatchId)?.agent_terminal_handle
+  const authority = handle ? resolveStructuredWorkerAuthority(handle, db) : null
+  const host = getStructuredAgentSessionHost()
+  if (!authority || !host) {
+    return 'no-session'
+  }
+  const { sessionId } = authority.running
+  return connectorWorkerTurnKey(sessionId, await host.currentWorkAtRest(sessionId))
+}
+
 export async function recoverConnectorWorkerPreparation(
   runtime: OrcaRuntimeService,
   coordinator: PegolottiMaintenanceCoordinator,
@@ -57,8 +84,6 @@ export async function recoverConnectorWorkerPreparation(
   if (work.working() || work.hasActionablePrompt()) {
     return
   }
-  const latest = work.publishedLatestTurn(null)
-  const resumeKey = `${sessionId}:${latest?.itemId ?? 'no-turn'}:${latest?.turn.state ?? 'idle'}`
   await updateConnectorWorkerDiscovery(
     runtime,
     coordinator,
@@ -67,6 +92,6 @@ export async function recoverConnectorWorkerPreparation(
     assertCurrent,
     instructions,
     'preparation',
-    resumeKey
+    connectorWorkerTurnKey(sessionId, work)
   )
 }

@@ -378,24 +378,19 @@ it('finds new portal orders after restart and offers only the authorised current
     })
     const [ref] = batch.cases
     expect(store.orderCatalogueCases.read(ref!)?.orderReference).toBe('ORDER-1')
-    const second = store.orderCatalogueCases.captureChanges([supplierId], 1)
-    expect(second.more).toBe(false)
-    expect(store.orderCatalogueCases.read(second.cases[0]!)?.orderReference).toBe('ORDER-2')
+    expect(store.orderCatalogueCases.captureChanges([supplierId], 1)).toEqual({
+      cases: [],
+      more: false
+    })
     record(store, 'run-identical', [order])
     expect(store.orderCatalogueCases.captureChanges([supplierId], 1)).toEqual({
       cases: [],
       more: false
     })
-    const firstPending = store.orderCatalogueCases.listPendingRefs([supplierId], 1)
-    const nextPending = store.orderCatalogueCases.listPendingRefs(
-      [supplierId],
-      1,
-      firstPending.nextCursor
-    )
-    expect([firstPending.refs[0], nextPending.refs[0]]).toEqual(
-      expect.arrayContaining([ref, second.cases[0]])
-    )
-    expect(nextPending.nextCursor).toBeNull()
+    expect(store.orderCatalogueCases.listPendingRefs([supplierId], 2)).toEqual({
+      refs: [ref],
+      nextCursor: null
+    })
     expect(store.orderCatalogueCases.readReceipt(ref!)).toBeNull()
 
     let authorized = true
@@ -439,7 +434,7 @@ it('finds new portal orders after restart and offers only the authorised current
       reason: 'Le catalogue ne permet pas de confirmer la variante.'
     } as const
     const newStore = new SupplierStorage(root, suppliers)
-    expect(newStore.orderCatalogueCases.listPendingRefs([supplierId], 2).refs).toHaveLength(2)
+    expect(newStore.orderCatalogueCases.listPendingRefs([supplierId], 2).refs).toEqual([ref])
     expect(
       newStore.orderCatalogueCases.recordResult(
         { ...ref!, supplierId: 'metro' },
@@ -451,7 +446,7 @@ it('finds new portal orders after restart and offers only the authorised current
     })
     const saved = newStore.orderCatalogueCases.recordResult(ref!, 'products', result)
     expect(saved).toMatchObject({ status: 'recorded', receipt: { botId: 'products', result } })
-    expect(newStore.orderCatalogueCases.listPendingRefs([supplierId], 2).refs).toEqual(second.cases)
+    expect(newStore.orderCatalogueCases.listPendingRefs([supplierId], 2).refs).toEqual([])
     const restartedAgain = new SupplierStorage(root, suppliers)
     expect(restartedAgain.orderCatalogueCases.recordResult(ref!, 'products', result)).toMatchObject(
       { status: 'replayed' }
@@ -464,6 +459,11 @@ it('finds new portal orders after restart and offers only the authorised current
     ).toEqual({ status: 'result-conflict' })
 
     const activeCases = restartedAgain.orderCatalogueCases
+    const packed = (kilograms: number) => [{ ...order.lines[0]!, name: `Levure ${kilograms} kg` }]
+    record(restartedAgain, 'run-other', [
+      { ...order, id: 'other-order', reference: 'OTHER', lines: packed(20) }
+    ])
+    activeCases.captureChanges([supplierId], 20)
     const otherAgent = {
       botId: 'other-agent',
       workspaceId: 'other-folder',
@@ -481,7 +481,8 @@ it('finds new portal orders after restart and offers only the authorised current
       Array.from({ length: 15 }, (_, index) => ({
         ...order,
         id: `review-order-${index}`,
-        reference: `REVIEW-${index}`
+        reference: `REVIEW-${index}`,
+        lines: packed(index + 1)
       }))
     )
     activeCases.captureChanges([supplierId], 20)
@@ -513,9 +514,8 @@ it('finds new portal orders after restart and offers only the authorised current
         expect.objectContaining({
           orderReference: 'REVIEW-2',
           lineNumber: 1,
-          name: 'Levure',
+          name: 'Levure 3 kg',
           reason: 'turn-without-result',
-          matchReason: 'multiple-candidates',
           reference: 'L-2',
           candidates: [
             { productId: '101', name: 'Levure fraîche', reference: 'L-2' },
@@ -546,7 +546,7 @@ it('finds new portal orders after restart and offers only the authorised current
         ...order,
         id: 'review-order-2',
         reference: 'REVIEW-2',
-        lines: [{ ...order.lines[0]!, reference: 'L-3' }]
+        lines: [{ ...packed(3)[0]!, reference: 'L-3' }]
       }
     ])
     expect(

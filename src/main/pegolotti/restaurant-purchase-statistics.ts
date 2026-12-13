@@ -128,7 +128,10 @@ export function readRestaurantPurchaseStatistics(
   focusProductId?: string,
   supplierIds?: ReadonlySet<PegolottiLiveSupplierId>
 ): PegolottiPurchaseStatistics {
-  const { purchases, credits, invoicesToReview } = readSupplierPurchases(db, supplierIds)
+  const { purchases, credits, invoicesToReview, mergedOrders } = readSupplierPurchases(
+    db,
+    supplierIds
+  )
   const within = inPeriod(period, now)
   const readOrderLine = readRestaurantOrderLineLinks(db)
   const readInvoiceLines = readRestaurantOrderInvoiceLines(db)
@@ -141,6 +144,7 @@ export function readRestaurantPurchaseStatistics(
     unmatchedLines: 0,
     undatedPurchases: 0,
     creditsExcluded: credits.filter(within).length,
+    mergedOrdersExcluded: mergedOrders.filter(within).length,
     invoicesToReview: invoicesToReview.filter((date) => date === null || within(date)).length
   }
   for (const purchase of purchases) {

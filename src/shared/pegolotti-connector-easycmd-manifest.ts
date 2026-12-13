@@ -16,7 +16,8 @@ export const pegolottiEasyCmdSupplierManifestSchema = z.strictObject({
           pdfPath: route,
           idParameter: parameter
         })
-        .optional()
+        .optional(),
+      invoiceChannel: z.enum(['no-section-found', 'links-without-pdf']).optional()
     })
     .optional()
 })

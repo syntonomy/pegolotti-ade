@@ -27,6 +27,7 @@ import {
 } from './worker-follow-up'
 import { captureReportedWorkerResumeSession } from '../worker/follow-up/worker-resume-session-capture'
 import { reportedWorkerOutcome } from '../worker/start/worker-start-receipt'
+import { pegolottiConnectorRequestRetriesItself } from '../../../../../pegolotti/connector-follow-up-ownership'
 
 /** After a report settles (or replays): save the worker's conversation, then continue mail it never read. */
 export function followThroughWorkerReport(
@@ -76,8 +77,9 @@ async function continueUnreadMail(
     return
   }
   const worker = db.getWorkerDispatch(dispatchId)
-  if (worker?.state === 'stopped') {
-    // Orca does not restart a stopped worker on its own; the next send carries its mail.
+  // Orca does not restart a stopped worker on its own, and an unfinished Pegolotti connector request
+  // retries on its own Task with its tools; the next send carries the mail.
+  if (worker?.state === 'stopped' || pegolottiConnectorRequestRetriesItself(runtime, dispatchId)) {
     return
   }
   if (

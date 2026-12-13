@@ -60,6 +60,8 @@ export type PegolottiDiscoveryProduct = {
   unreadCount: number
   enabled: boolean
   notes: string
+  /** The first monitoring search failed: `retrying` until its last retry, then `failed`. */
+  firstSearch?: 'retrying' | 'failed'
 }
 
 export type PegolottiDiscoveryInbox = {

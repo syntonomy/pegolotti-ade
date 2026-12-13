@@ -2,6 +2,11 @@ import { isSameStoreOfferPackaging } from '../../shared/pegolotti-store-offer-pa
 import type Database from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import { readPegolottiCatalogueProduct } from './product-measurements'
+import {
+  journalRestaurantProductMerge,
+  withoutSeparatedSources,
+  type RestaurantProductMergeCause
+} from './restaurant-product-merges'
 
 const productReferenceTables = [
   'restaurantProductDefaultReferences',
@@ -156,15 +161,18 @@ export function mergeRestaurantStoreProductGroup(
   db: Database,
   keeperId: string,
   sourceIds: readonly string[],
-  reviewed = false
+  reviewed = false,
+  cause: RestaurantProductMergeCause = { origin: reviewed ? 'review' : 'consolidation' }
 ): boolean {
-  const sources = [...new Set(sourceIds.filter((id) => id !== keeperId))]
+  const sources = withoutSeparatedSources(db, keeperId, [
+    ...new Set(sourceIds.filter((id) => id !== keeperId))
+  ])
   if (!sources.length) {
     return false
   }
   db.exec('SAVEPOINT restaurantStoreProductGroup')
   try {
-    const merged = applyMerge(db, keeperId, sources, reviewed)
+    const merged = applyMerge(db, keeperId, sources, reviewed, cause)
     db.exec('RELEASE restaurantStoreProductGroup')
     return merged
   } catch (error) {
@@ -173,7 +181,13 @@ export function mergeRestaurantStoreProductGroup(
   }
 }
 
-function applyMerge(db: Database, keeperId: string, sources: string[], reviewed: boolean): boolean {
+function applyMerge(
+  db: Database,
+  keeperId: string,
+  sources: string[],
+  reviewed: boolean,
+  cause: RestaurantProductMergeCause
+): boolean {
   const group = [keeperId, ...sources]
   const productIds = JSON.stringify(group)
   const products = db
@@ -206,6 +220,14 @@ function applyMerge(db: Database, keeperId: string, sources: string[], reviewed:
   }
 
   const now = new Date().toISOString()
+  journalRestaurantProductMerge(
+    db,
+    keeperId,
+    sources,
+    closed.map(({ id }) => String(id)),
+    now,
+    cause
+  )
   const closeLink = db.prepare('UPDATE restaurantProductOffers SET endedAt = ? WHERE id = ?')
   for (const { id } of closed) {
     closeLink.run(now, String(id))

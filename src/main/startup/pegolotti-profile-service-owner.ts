@@ -1,7 +1,7 @@
 import { withoutPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { disposePegolottiPosSandboxClients } from '../pegolotti/database-worker/pos-sandbox-client'
 import { join } from 'node:path'
-import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { PegolottiLiveSupplierId, PegolottiSupplierId } from '../../shared/pegolotti'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { PegolottiService } from '../pegolotti'
 import { releaseConnectorPortalsForProfile } from '../pegolotti/connector-portal-onboarding'
@@ -9,7 +9,8 @@ import { followSupplierConnectorDeployments } from '../pegolotti/supplier-connec
 import { openPegolottiSupplierConnectors } from '../pegolotti/supplier-connectors'
 import { bindNativeSupplierSchedules } from '../pegolotti/supplier-automation'
 import { mainProcessState as state } from './main-process-state'
-import { publishPegolottiDiscoveryChange } from './pegolotti-supplier-discovery-ipc'
+import { journalPegolottiToolFailures } from '../bots/pegolotti-tool-failure'
+import { publishPegolottiDiscoveryChange } from './pegolotti-discovery-change'
 import { resumePegolottiDiscoveryWatch } from './pegolotti-discovery-watch'
 import {
   publishPegolottiInvoiceAnalysisActivity,
@@ -22,23 +23,27 @@ import { preparePegolottiCommercialAccess } from './pegolotti-commercial-extensi
 import { closePegolottiRestaurantMenuSource } from './pegolotti-restaurant-menu-ipc'
 import { startPegolottiWhatsApp, stopPegolottiWhatsApp } from './pegolotti-whatsapp-ipc'
 import { publishPegolottiLogs, resumePegolottiIncidentTasks } from './pegolotti-incident-dispatch'
-import {
-  startPegolottiConnectorActivation,
-  stopPegolottiConnectorActivation
-} from './pegolotti-connector-activation'
-import {
-  requestPegolottiProductReview,
-  stopPegolottiProductReview
-} from './pegolotti-product-review'
+import { stopPegolottiConnectorActivation } from './pegolotti-connector-activation'
+import { startPegolottiConnectorSupervision } from './pegolotti-connector-supervision'
+import { stopPegolottiProductReview } from './pegolotti-product-review'
 import { requirePegolottiActiveProfile } from './pegolotti-main-window'
+import {
+  startPegolottiInvoiceInbox,
+  stopPegolottiInvoiceInbox
+} from './pegolotti-invoice-inbox-watch'
 import { bindPegolottiMobileSuppliers } from '../runtime/rpc/methods/pegolotti-mobile'
 import { readPegolottiWebActivity } from './pegolotti-web-activity'
-import { publishPegolottiSupplierChange } from './pegolotti-supplier-change'
+import {
+  publishPegolottiSupplierChange,
+  resumePegolottiSupplierFollowUps
+} from './pegolotti-supplier-change'
 import { publishPegolottiWebActivityChange } from './pegolotti-web-activity-change'
 import { bindPegolottiMetroInvoiceBackfill } from '../runtime/rpc/methods/pegolotti-metro-invoice-backfill'
 import { provisionConnectedSupplier } from './pegolotti-connector-lifecycle-ipc'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { hasActiveConnectorPortalForProfile } from '../pegolotti/connector-portal-registry'
+import { pegolottiLiveConnectorHooks } from './pegolotti-supplier-automatic-sign-in'
+import { followPegolottiSupplierReconnection } from './pegolotti-supplier-run-resumption'
 import {
   disposePegolottiBrowserExtension,
   getActiveSupplierBrowserBridge
@@ -50,6 +55,7 @@ let active:
       profile: NonNullable<typeof state.activeOrcaProfile>
       service: PegolottiService
       deployment: ReturnType<typeof followSupplierConnectorDeployments>
+      portalOrigin: (id: PegolottiLiveSupplierId) => string | null
       updatingSchedules: Set<PegolottiLiveSupplierId>
       closeSessions: () => void
       startup?: Promise<void>
@@ -63,6 +69,7 @@ export function disposePegolottiProfileService(): void {
   stopPegolottiConnectorActivation()
   stopPegolottiProductReview()
   stopPegolottiWhatsApp()
+  stopPegolottiInvoiceInbox()
   active?.service.stop()
   active?.closeSessions()
   disposePegolottiBrowserExtension()
@@ -102,14 +109,23 @@ async function createProfileService(profileId: string, generation: number): Prom
           throw new Error('Le profil Pegolotti a changé pendant l’annulation du brouillon.')
         }
         await lease.service.forgetCancelledPortalOrder(supplierId, account, order)
-      }
+      },
+      pegolottiLiveConnectorHooks(profileId, profile, logs.report)
     )
     closeSessions = connectors.close
+    const followReconnection = followPegolottiSupplierReconnection(
+      profileId,
+      () => candidate?.supplierReconnection,
+      connectors.portalOrigin
+    )
+    const publishSupplierChange = (id: PegolottiSupplierId) => {
+      publishPegolottiSupplierChange(profileId, id)
+      followReconnection(id)
+    }
     const service = new PegolottiService(
       directory,
       connectors.adapters,
-      (id) =>
-        withoutPegolottiDatabaseAuthority(() => publishPegolottiSupplierChange(profileId, id)),
+      (id) => withoutPegolottiDatabaseAuthority(() => publishSupplierChange(id)),
       logs.report,
       (id) =>
         withoutPegolottiDatabaseAuthority(() =>
@@ -140,6 +156,7 @@ async function createProfileService(profileId: string, generation: number): Prom
       }
     )
     candidate = service
+    journalPegolottiToolFailures(service, logs.report)
     browserBridge.setChangeGuard(
       () => !service.hasMaintenanceConflict() && !hasActiveConnectorPortalForProfile(profileId),
       () => service.invalidateSupplierBrowser()
@@ -160,8 +177,11 @@ async function createProfileService(profileId: string, generation: number): Prom
     ) {
       throw new Error('Le profil Pegolotti a changé pendant la préparation du suivi.')
     }
-    const deployment = followSupplierConnectorDeployments(directory, connectors, service, (id) =>
-      publishPegolottiSupplierChange(profileId, id)
+    const deployment = followSupplierConnectorDeployments(
+      directory,
+      connectors,
+      service,
+      publishSupplierChange
     )
     const stopDraftUpdates = service.basketDraft.onChange(() =>
       publishPegolottiBasketDraftChange(profileId)
@@ -182,6 +202,7 @@ async function createProfileService(profileId: string, generation: number): Prom
       service,
       closeSessions,
       deployment,
+      portalOrigin: connectors.portalOrigin,
       updatingSchedules: new Set()
     }
   } catch (error) {
@@ -211,7 +232,7 @@ async function startProfileService(): Promise<void> {
     if (active !== current || state.activeOrcaProfile !== current.profile) {
       return
     }
-    startPegolottiConnectorActivation(
+    startPegolottiConnectorSupervision(
       current.profileId,
       currentPegolottiLogs(),
       () => {
@@ -225,6 +246,7 @@ async function startProfileService(): Promise<void> {
       },
       () => publishPegolottiLogs(current.profileId)
     )
+    startPegolottiInvoiceInbox(current, () => readConnectorLease(current.profileId) === current)
   })().catch((error: unknown) => {
     current.startup = undefined
     throw error
@@ -262,7 +284,7 @@ export async function startPegolottiMonitoring(): Promise<void> {
     if (service !== (await preparePegolottiProfileService())) {
       return
     }
-    requestPegolottiProductReview()
+    resumePegolottiSupplierFollowUps(service.liveSupplierIds())
     for (const id of service.liveSupplierIds()) {
       void service.restoreSupplierConnection(id).catch((error: unknown) => {
         console.warn('[pegolotti] Connexion fournisseur indisponible au démarrage.', error)

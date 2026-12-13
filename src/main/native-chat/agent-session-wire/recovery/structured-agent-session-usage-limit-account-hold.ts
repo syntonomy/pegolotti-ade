@@ -330,7 +330,10 @@ export class UsageLimitAccountHolds {
   }
 }
 
-function sameAccountHome(left: AgentSessionAccountHome, right: AgentSessionAccountHome): boolean {
+export function sameAccountHome(
+  left: AgentSessionAccountHome,
+  right: AgentSessionAccountHome
+): boolean {
   return isLegacyAgentSessionAccountHome(left) && isLegacyAgentSessionAccountHome(right)
     ? left.variable === right.variable &&
         normalizeRuntimePathForComparison(left.path) ===

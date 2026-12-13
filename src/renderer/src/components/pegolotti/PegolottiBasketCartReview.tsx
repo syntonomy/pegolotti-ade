@@ -2,32 +2,61 @@ import { useId } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
-import type { PegolottiBasketSupplierQuote } from '../../../../shared/pegolotti-basket'
+import type {
+  PegolottiBasketLine,
+  PegolottiBasketSupplierQuote
+} from '../../../../shared/pegolotti-basket'
 import type { PegolottiBasketCartReview as Review } from '../../../../shared/pegolotti-basket-carts'
 import { formatPegolottiAmount } from './pegolotti-format'
+import { PegolottiBasketCartPriceCheck } from './PegolottiBasketCartPriceCheck'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiBasketCartReview({
   review,
   quotes,
+  lines,
   verified,
   disabled,
   onVerify
 }: {
   review: Review
   quotes: readonly PegolottiBasketSupplierQuote[]
+  lines: readonly PegolottiBasketLine[]
   verified: ReadonlySet<PegolottiLiveSupplierId>
   disabled: boolean
   onVerify: (supplierId: PegolottiLiveSupplierId, checked: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const reviewId = useId()
+  const ready = review.confirmation
+    ? review.suppliers.filter(
+        ({ existing, issue, targets }) => existing && !issue && targets.length > 0
+      )
+    : []
+  const allReady = ready.length > 0 && ready.every(({ supplierId }) => verified.has(supplierId))
   return (
     <section
       aria-label={t('pegolotti.baskets.a71a5524489b', 'Carts to verify')}
       className="space-y-3"
       aria-live="polite"
     >
+      {ready.length > 1 && (
+        <Label htmlFor={`${reviewId}-all`} className="w-fit">
+          <Checkbox
+            id={`${reviewId}-all`}
+            checked={allReady}
+            disabled={disabled}
+            onCheckedChange={(checked) => {
+              for (const { supplierId } of ready) {
+                onVerify(supplierId, checked === true)
+              }
+            }}
+          />
+          {t('pegolotti.baskets.verifyAllReady', 'I checked all {{total}} ready carts', {
+            total: ready.length
+          })}
+        </Label>
+      )}
       {review.suppliers.map(
         ({ supplierId, supplierName, establishment, existing, targets: productLines, issue }) => {
           const quote = quotes.find((entry) => entry.supplierId === supplierId)
@@ -103,6 +132,14 @@ export function PegolottiBasketCartReview({
                         {currentPacks ?? '—'} → {plannedPacks}{' '}
                         {t('pegolotti.baskets.3d746c2e9037', 'packages')}
                       </dd>
+                      <PegolottiBasketCartPriceCheck
+                        line={lines.find(
+                          (line) =>
+                            line.supplierId === supplierId &&
+                            line.supplierProductId === supplierProductId
+                        )}
+                        cart={existing}
+                      />
                       {lineIssue && (
                         <dd role="alert" className="w-full text-xs text-destructive">
                           {lineIssue}
@@ -134,7 +171,7 @@ export function PegolottiBasketCartReview({
                   {formatPegolottiAmount(existing.totalCents)}
                 </p>
               )}
-              {review.confirmation && existing && !issue && productLines.length > 0 && (
+              {ready.some((entry) => entry.supplierId === supplierId) && (
                 <Label htmlFor={`${reviewId}-${supplierId}`} className="w-fit py-1">
                   <Checkbox
                     id={`${reviewId}-${supplierId}`}

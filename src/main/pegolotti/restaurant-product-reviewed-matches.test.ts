@@ -116,6 +116,7 @@ it('applies reviewed identities, reattests obsolete conversions and keeps anothe
       ]
     })
     store.productProposals.bindNativeVersion('old-article-review', legacy.revision, 1)
+    store.setReplacementRules({ brand: 'any-brand', size: 'close-size' })
     const result = apply(storage, product.id, [
       { reference, offer: reference, relationship: 'identique' },
       { reference, offer: matching, relationship: 'identique' },
@@ -294,5 +295,118 @@ it('unifies a documented commercial identity while keeping an unproven sale-unit
     expect(
       store.product(product.id)?.history.some(({ quantityPerPack }) => quantityPerPack === 0.33)
     ).toBe(true)
+  })
+})
+
+it('keeps one proposal revision while only the wording of its proof changes', () => {
+  withCatalogue((storage) => {
+    const proposals = storage.restaurantStore.productProposals
+    const product = storage.restaurantStore.createProduct({ name: 'Boisson cerise', unit: 'l' })
+    const record = (evidence: string, kind: 'identique' | 'alternative' = 'identique') =>
+      proposals.record({
+        uid: 'stable-proof',
+        botId: 'products',
+        productId: product.id,
+        newItem: true,
+        candidates: [{ supplierId: 'metro', supplierProductId: 'cherry', kind, evidence }]
+      })
+    expect(record('Commande CM101 ligne 2.')).toMatchObject({ revision: 1, changed: true })
+    expect(record('Commande CM102 ligne 4.')).toMatchObject({ revision: 1, changed: false })
+    expect(proposals.review('stable-proof')?.candidates[0]?.evidence).toBe(
+      'Commande CM102 ligne 4.'
+    )
+    expect(record('Commande CM102 ligne 4.', 'alternative')).toMatchObject({ revision: 2 })
+  })
+})
+
+it('keeps two articles apart when another packaging changes the weight of a single item', () => {
+  withCatalogue((storage, db) => {
+    const store = storage.restaurantStore
+    const small = store.createProduct({ name: 'Pain burger 55 g', unit: 'piece' })
+    const large = store.createProduct({ name: 'Pain burger 83 g', unit: 'piece' })
+    for (const [supplierId, name] of [
+      ['bullays', 'Pain burger sésame 48 x 55 g'],
+      ['metro', 'Pain burger sésame 30 x 83 g']
+    ] as const) {
+      db.prepare(`UPDATE supplierCatalogueProducts SET document = json_set(document,
+        '$.name', ?, '$.packaging', NULL) WHERE supplierId = ? AND id = 'cherry'`).run(
+        name,
+        supplierId
+      )
+    }
+    store.linkOffer({
+      productId: small.id,
+      supplierId: 'bullays',
+      supplierProductId: 'cherry',
+      kind: 'exact',
+      quantityPerPack: 48
+    })
+    store.linkOffer({
+      productId: large.id,
+      supplierId: 'metro',
+      supplierProductId: 'cherry',
+      kind: 'exact',
+      quantityPerPack: 30
+    })
+    const result = apply(storage, small.id, [
+      {
+        reference: storage.catalogueProducts.product('bullays', 'cherry')!,
+        offer: storage.catalogueProducts.product('metro', 'cherry')!,
+        relationship: 'autre_conditionnement'
+      }
+    ])
+    expect(result.a_verifier.map(({ reason }) => reason)).toEqual([
+      'Le poids ou le volume unitaire diffère (0.055 kg contre 0.083 kg) : les deux articles restent distincts.'
+    ])
+    expect(store.product(large.id)?.product.id).toBe(large.id)
+  })
+})
+
+it('closes a proposal whose only open entries are replacement suggestions', () => {
+  withCatalogue((storage) => {
+    const proposals = storage.restaurantStore.productProposals
+    const product = storage.restaurantStore.createProduct({ name: 'Boisson cerise', unit: 'l' })
+    const record = (kind: 'alternative' | 'autre_conditionnement') =>
+      proposals.record({
+        uid: `suggestions-${kind}`,
+        botId: 'products',
+        productId: product.id,
+        newItem: true,
+        candidates: [
+          { supplierId: 'metro', supplierProductId: 'other', kind, evidence: 'À vérifier.' }
+        ]
+      })
+    for (const kind of ['alternative', 'autre_conditionnement'] as const) {
+      proposals.bindNativeVersion(`suggestions-${kind}`, record(kind).revision, 1)
+    }
+    expect(proposals.pendingNativeItems(product.id)).toEqual(['suggestions-alternative'])
+  })
+})
+
+it('keeps a replacement of another brand aside when the owner asked for the same brand', () => {
+  withCatalogue((storage) => {
+    const store = storage.restaurantStore
+    const product = store.createProduct({ name: 'Boisson cerise', unit: 'l' })
+    store.linkOffer({
+      productId: product.id,
+      supplierId: 'bullays',
+      supplierProductId: 'cherry',
+      kind: 'exact',
+      quantityPerPack: 7.92
+    })
+    store.setReplacementRules({ brand: 'same-brand', size: 'close-size' })
+    const result = apply(storage, product.id, [
+      {
+        reference: storage.catalogueProducts.product('bullays', 'cherry')!,
+        offer: storage.catalogueProducts.product('metro', 'other')!,
+        relationship: 'alternative'
+      }
+    ])
+    expect(result.a_verifier.map(({ reason }) => reason)).toEqual([
+      'Vos règles de remplacement demandent la même marque.'
+    ])
+    expect(store.product(product.id)?.offers.map(({ supplierId }) => supplierId)).toEqual([
+      'bullays'
+    ])
   })
 })

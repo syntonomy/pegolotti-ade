@@ -25,6 +25,8 @@ export type PegolottiActiveConnectorVersion = {
 export type PegolottiConnectorLifecycle =
   | {
       status: 'active'
+      /** Absent on confirmation cards saved before the origin was part of the lifecycle. */
+      origin?: string
       version: PegolottiActiveConnectorVersion
       previous?: Pick<PegolottiActiveConnectorVersion, 'dispatchId' | 'commit'>
     }

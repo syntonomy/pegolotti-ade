@@ -7,6 +7,7 @@ import type { PegolottiInvoiceAnalysis } from '../../shared/pegolotti'
 import { SupplierStorage } from './supplier-storage'
 import { parseSupplierInvoice } from './supplier-invoice-parser'
 import { builtInInvoiceRecipeSamples } from './builtin-invoice-recipe-samples'
+import { readSupplierPurchases } from './supplier-purchase-documents'
 
 it('counts persisted invoice outcomes and reconstructed orders per supplier', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pegolotti-invoice-progress-'))
@@ -351,6 +352,81 @@ TOTAL TTC : 26,38 EUR`
     const [paged] = reopened.mobileOrders(supplierId, 1, 1)
     expect(paged?.id).toBe(order.id)
     expect(paged?.linkedInvoices).toBeUndefined()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('rebuilds an HFS connector purchase from its invoice until the portal history lists it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-invoice-portal-gap-'))
+  const hfs = 'connector-a61e74ab29831c67'
+  const suppliers = [
+    {
+      id: hfs,
+      name: 'HFS',
+      description: '',
+      invoiceImport: 'manual' as const,
+      orderSource: 'portal' as const
+    }
+  ]
+  const purchases = () => {
+    const db = new Database(join(root, 'suppliers.sqlite3'))
+    try {
+      return readSupplierPurchases(db).purchases.map(({ order, invoices }) => ({
+        provenance: order?.provenance,
+        reference: order?.reference,
+        invoices: invoices.map(({ id }) => id)
+      }))
+    } finally {
+      db.close()
+    }
+  }
+  try {
+    const storage = new SupplierStorage(root, suppliers)
+    storage.importManualInvoices(hfs, [
+      { fileName: 'FAC-0042.pdf', pdf: Buffer.from('%PDF-1.4\n% hfs\n%%EOF\n') }
+    ])
+    const [invoiceId] = storage.pendingInvoiceIds(hfs, 5)
+    const analysis = parseSupplierInvoice(hfs, builtInInvoiceRecipeSamples['halal-food-service'])
+    expect(analysis).toMatchObject({ status: 'complete', orderReference: 'COMMANDE42' })
+    storage.saveInvoiceAnalysis(hfs, invoiceId!, analysis)
+    expect(purchases()).toEqual([
+      { provenance: 'reconstructed', reference: null, invoices: [invoiceId] }
+    ])
+
+    const runId = 'portal-history'
+    storage.completeRun(
+      hfs,
+      runId,
+      storage.beginRun(hfs, runId, 'manual')!,
+      {
+        prices: [],
+        invoices: [],
+        orders: [
+          {
+            id: '42',
+            reference: 'commande42',
+            orderedOn: '2026-10-24',
+            status: null,
+            totalCents: 2627,
+            currency: 'EUR',
+            detailsStatus: 'available',
+            source: 'portal',
+            lines: analysis.lines
+          }
+        ]
+      },
+      '2026-10-26T00:00:00.000Z'
+    )
+    expect(purchases()).toEqual([
+      { provenance: 'portal', reference: 'commande42', invoices: [invoiceId] }
+    ])
+    const db = new Database(join(root, 'suppliers.sqlite3'))
+    try {
+      expect(db.prepare(`SELECT id FROM supplierOrders WHERE source = 'invoice'`).all()).toEqual([])
+    } finally {
+      db.close()
+    }
   } finally {
     await rm(root, { recursive: true, force: true })
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Package, Plus } from 'lucide-react'
 import type { PegolottiStoreFocus } from '@/app-shell/pegolotti-navigation-intent'
 import { Button } from '@/components/ui/button'
@@ -28,9 +28,11 @@ import {
 import { PegolottiStoreReferences } from './PegolottiStoreReferences'
 import { PegolottiStoreProposalReview } from './PegolottiStoreProposalReview'
 import { PegolottiStoreMatchingProgress } from './PegolottiStoreMatchingProgress'
+import { PegolottiStoreHistoryCoverage } from './PegolottiOrderHistoryCoverage'
 import { PegolottiInventoryObservation } from './PegolottiInventoryObservation'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
 import { usePegolottiStorePreparation } from './use-pegolotti-store-preparation'
+import { usePegolottiStoreCatalogueRevision } from './use-pegolotti-store-catalogue-revision'
 import { usePegolottiStoreProductDetail } from './use-pegolotti-store-product-detail'
 import {
   usePegolottiStoreProductFilters,
@@ -45,9 +47,13 @@ type Api = Pick<
   'catalogueProducts' | 'onSupplierChange' | 'basketDraft' | 'saveBasketDraft' | 'supplierDirectory'
 > &
   PurchaseHistoryApi &
-  Partial<Pick<PegolottiApi, 'commercialModules' | 'onBasketDraftChange' | 'supplierDiscovery'>>
+  Partial<
+    Pick<
+      PegolottiApi,
+      'commercialModules' | 'onBasketDraftChange' | 'supplierDiscovery' | 'supplierRecords'
+    >
+  >
 
-const supplierRefreshDelayMs = 250
 const emptyProducts = [] as const
 
 export function PegolottiRestaurantStore({
@@ -84,7 +90,10 @@ export function PegolottiRestaurantStore({
   const productTrigger = useRef<HTMLButtonElement | null>(null)
   const [creating, setCreating] = useState(false)
   const [linking, setLinking] = useState<PegolottiStoreOfferPickerTarget>(null)
-  const [catalogueRevision, setCatalogueRevision] = useState(0)
+  const [catalogueRevision, refreshCatalogue] = usePegolottiStoreCatalogueRevision(
+    api,
+    activeProfile
+  )
   const proposalRevision = usePegolottiStoreProposalRevision(activeProfile)
   const listRevision = catalogueRevision + proposalRevision
   const allProducts = useStoreProductList(api.restaurantStore, activeProfile, '', listRevision)
@@ -127,35 +136,19 @@ export function PegolottiRestaurantStore({
   }
   const candidate =
     typeof linking === 'object' && linking && 'candidate' in linking ? linking : null
-  const refreshMatches = useCallback(() => setCatalogueRevision((value) => value + 1), [])
-
-  useEffect(() => {
-    if (!activeProfile) {
-      return
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const unsubscribe = api.onSupplierChange(() => {
-      if (timer == null) {
-        timer = setTimeout(() => {
-          timer = undefined
-          setCatalogueRevision((value) => value + 1)
-        }, supplierRefreshDelayMs)
-      }
-    })
-    return () => {
-      clearTimeout(timer)
-      unsubscribe()
-    }
-  }, [api, activeProfile])
 
   const openProduct = useCallback(
-    (product: PegolottiStoreProduct, trigger: HTMLButtonElement): void => {
+    (target: PegolottiStoreProduct | string, trigger: HTMLButtonElement): void => {
       if (activeProfile) {
         productTrigger.current = trigger
-        select({ id: product.id, profileId: activeProfile, preview: product })
+        const preview =
+          typeof target === 'string'
+            ? allProducts.products?.find((product) => product.id === target)
+            : target
+        select({ id: preview?.id ?? String(target), profileId: activeProfile, preview })
       }
     },
-    [activeProfile]
+    [activeProfile, allProducts.products]
   )
 
   return (
@@ -171,9 +164,11 @@ export function PegolottiRestaurantStore({
             <PegolottiStoreMatchingProgress
               key={activeProfile}
               profileId={activeProfile}
-              onChanged={refreshMatches}
+              onChanged={refreshCatalogue}
+              onOpenArticle={openProduct}
             />
           )}
+          <PegolottiStoreHistoryCoverage api={api} />
           {selectedFocus && !currentFocus && (
             <p role="status" className="text-sm text-muted-foreground">
               {selectedFocus.proposalUid
@@ -241,7 +236,7 @@ export function PegolottiRestaurantStore({
                   detail.update((loaded) =>
                     loaded.product.id === renamed.id ? { ...loaded, product: renamed } : loaded
                   )
-                  setCatalogueRevision((value) => value + 1)
+                  refreshCatalogue()
                 }
               : undefined
           }
@@ -289,7 +284,7 @@ export function PegolottiRestaurantStore({
                       purchased={purchasedOffer}
                       suppliers={suppliers}
                       refresh={catalogueRevision + proposalRevision}
-                      onRejected={() => setCatalogueRevision((value) => value + 1)}
+                      onRejected={() => refreshCatalogue()}
                       onExamine={(offer, proposal, initialRelationship, initialQuantity) =>
                         setLinking({
                           candidate: offer,
@@ -310,7 +305,7 @@ export function PegolottiRestaurantStore({
                   onUpdated={(updated, action) => {
                     detail.update(() => updated)
                     if (action === 'withdraw') {
-                      setCatalogueRevision((value) => value + 1)
+                      refreshCatalogue()
                     }
                   }}
                 />
@@ -371,7 +366,7 @@ export function PegolottiRestaurantStore({
                 onClose={() => setLinking(null)}
                 onLinked={(updated) => {
                   detail.update(() => updated)
-                  setCatalogueRevision((value) => value + 1)
+                  refreshCatalogue()
                   setLinking(null)
                 }}
               />
@@ -390,7 +385,7 @@ export function PegolottiRestaurantStore({
             if (activeProfile) {
               select({ id: product.id, profileId: activeProfile, preview: product })
             }
-            setCatalogueRevision((value) => value + 1)
+            refreshCatalogue()
           }}
         />
       )}

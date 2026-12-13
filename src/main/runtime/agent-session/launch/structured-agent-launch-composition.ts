@@ -1,6 +1,7 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { AgentSessionToolLimits } from './agent-session-tool-limits'
 import { BotLaunchTools } from '../../../bots/bot-launch-tools'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -60,6 +61,13 @@ export type StructuredAgentLaunchSources = {
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** The agent loaded fewer linked skills than its instructions said; this section replaces it. */
   reportLinkedSkills?: (sessionId: string, linkedSkills: string | null) => void
+  /** Whether the session is one of the app's own Pegolotti agents; absent: none is. */
+  isPegolottiAppAgent?: (record: AgentSessionRecord, launchDirectory: string) => Promise<boolean>
+  /** Tools the app withholds from this session; absent or null withholds none. */
+  toolLimits?: (
+    record: AgentSessionRecord,
+    launchDirectory: string
+  ) => Promise<AgentSessionToolLimits | null>
 }
 
 /** Resolve each input lazily once in agent-defined order; refusals before directory reads leave floating records unpinned. */
@@ -89,6 +97,8 @@ export type StructuredAgentLaunchBasis = {
   permissionMode?: AgentChatPermissionChoice
   /** The session may only read: the agent's part adds its own enforcement of this mode. */
   readOnly: ReadOnlySessionMode | null
+  /** Tools the agent's part must remove; null removes none. */
+  toolLimits(): Promise<AgentSessionToolLimits | null>
 }
 
 export type StructuredLaunchRequest = {
@@ -229,7 +239,10 @@ async function composedPart<L>(
       : {}),
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
-    readOnly
+    readOnly,
+    toolLimits: once(
+      async () => (await sources.toolLimits?.(record, await launchDirectory())) ?? null
+    )
   }
   await sources.prepareLaunch?.(record, await launchDirectory())
   const composed = await part(basis, identity)
@@ -249,12 +262,14 @@ export function composeStructuredLaunch<L>(
   return async ({ identity, spawnToken, permissionMode }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode)
-    admittedRecord(definition, sources.store, identity.sessionId)
+    const record = admittedRecord(definition, sources.store, identity.sessionId)
+    const pegolottiAppAgent = (await sources.isPegolottiAppAgent?.(record, cwd)) === true
     const child = sealStructuredSessionChild({
       sessionId: identity.sessionId,
       spawnToken,
       env,
       inheritedEnvToDelete,
+      pegolottiAppAgent,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
     return {
@@ -312,6 +327,10 @@ export function structuredAgentLaunchSources(
       : {}),
     ...(deps.reportSessionLinkedSkills
       ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
+      : {}),
+    ...(deps.sessionToolLimits ? { toolLimits: deps.sessionToolLimits } : {}),
+    ...(deps.isPegolottiAppAgentSession
+      ? { isPegolottiAppAgent: deps.isPegolottiAppAgentSession }
       : {}),
     // Wired by the real hosts only, so a test runtime never loads the bundled skill.
     ...(deps.nativeChatVisuals

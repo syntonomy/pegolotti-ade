@@ -62,6 +62,7 @@ import {
   registerPegolottiProductReviewCompletionTool,
   type PegolottiArticleReviewTools
 } from './pegolotti-product-review-completion-tool'
+import { PegolottiToolRefusal } from './pegolotti-tool-failure'
 
 export { PEGOLOTTI_MCP_NAME }
 export const PEGOLOTTI_MCP_ROUTE = 'pegolotti-supplier-read'
@@ -127,7 +128,10 @@ export function createPegolottiSupplierMcp(
         start &&
           ((id, signal) => {
             if (context.allowWrites?.() === false) {
-              throw new Error('Les actions de suivi sont indisponibles pour cet agent.')
+              throw new PegolottiToolRefusal(
+                'access_missing',
+                'Les actions de suivi ne sont pas autorisées pour cet agent.'
+              )
             }
             return start(id, signal)
           })

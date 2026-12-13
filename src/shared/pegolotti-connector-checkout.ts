@@ -30,6 +30,11 @@ export const pegolottiConnectorCheckoutSchema = z.discriminatedUnion('state', [
   z.strictObject({
     state: z.literal('unavailable'),
     reason: z.string().trim().min(1).max(360)
+  }),
+  // The live probe could not reach the order minimum: the review stays unread, not absent.
+  z.strictObject({
+    state: z.literal('unverified'),
+    reason: z.string().trim().min(1).max(360)
   })
 ])
 

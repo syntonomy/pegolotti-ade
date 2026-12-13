@@ -2,11 +2,13 @@ import type { PegolottiService } from '../pegolotti'
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { BotItemError } from './bot-item-error'
 import type { BotItemsRemote } from './bot-items-ops'
-import { automaticProductMatchNote } from './pegolotti-product-proposal-reopening'
 import {
   pegolottiProductProposalUid,
   withPegolottiProductProposalItem
-} from './pegolotti-product-proposals'
+} from './pegolotti-product-proposal-item'
+
+export const automaticProductMatchNote =
+  'Les rapprochements documentés ont été appliqués automatiquement dans Mon magasin.'
 
 type CompletionInputs = {
   proposals: Pick<

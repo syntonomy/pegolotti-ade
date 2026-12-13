@@ -10,6 +10,10 @@ import {
   projectGptBasketModuleControls,
   type GptBasketModuleControls
 } from './gpt-basket-module-controls'
+import {
+  withDispatchOfferQuantityRules,
+  type DispatchOfferQuantityRule
+} from './dispatch-offer-quantity-rules'
 import type { GptDispatchData, GptDispatchRegistry } from './gpt-dispatch/engine'
 
 export function withCommercialEvidence(
@@ -17,7 +21,8 @@ export function withCommercialEvidence(
   asOf: string,
   declared: ReadonlyMap<string, DeclaredDispatchCondition>,
   controls: GptBasketModuleControls = { stock: null, treasury: null },
-  verifyTreasury = false
+  verifyTreasury = false,
+  quantityRules: ReadonlyMap<string, DispatchOfferQuantityRule> = new Map()
 ) {
   const { settings, blockers } = projectGptBasketModuleControls(data, controls, verifyTreasury)
   const conditionIssues: { supplierId: PegolottiLiveSupplierId; message: string }[] = []
@@ -34,7 +39,7 @@ export function withCommercialEvidence(
     }
     blockConditions(
       supplier.id,
-      `${supplier.name} · Déclare les conditions ou charge un exemple dans Fournisseurs.`
+      `${supplier.name} · Déclarez les conditions de ce fournisseur dans Fournisseurs.`
     )
     return supplier
   })
@@ -74,7 +79,15 @@ export function withCommercialEvidence(
     if (!declaration) {
       continue
     }
-    const entry = prepareDeclaredDispatchPricing(current, declaration)
+    const entry = prepareDeclaredDispatchPricing(current, {
+      ...declaration,
+      program: withDispatchOfferQuantityRules(
+        declaration.program,
+        current,
+        supplier.id,
+        quantityRules
+      )
+    })
     if (!entry) {
       blockConditions(
         supplier.id,

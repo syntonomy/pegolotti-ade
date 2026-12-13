@@ -34,3 +34,11 @@ it('keeps unstructured evidence as proofs', () => {
     conversion: null
   })
 })
+
+it('keeps pack counts and the readable part of clauses with an empty field', () => {
+  expect(
+    parsePegolottiProposalEvidence(
+      'Conversion à vérifier Papier Plateau x1000 publié. Quantité par colis null : compte x1000 annoncé.'
+    ).conversion
+  ).toBe('Papier Plateau x1000 publié. Quantité par colis à préciser : compte x1000 annoncé.')
+})

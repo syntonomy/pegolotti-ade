@@ -11,6 +11,7 @@ import { pegolottiChatDraftContexts } from '../bots/pegolotti-chat-draft-context
 import type { PegolottiService } from '../pegolotti'
 import { mainProcessState as state } from './main-process-state'
 import { prepareDiscoveryAssistant } from './pegolotti-assistant-provisioning'
+import { clearFirstWatchFailure, recordFirstWatchFailure } from './pegolotti-first-watch-search'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 
 const preferenceWrites = new Map<string, Promise<void>>()
@@ -137,13 +138,81 @@ export async function launchPegolottiDiscoverySearch(
       message: { text, clientMessageId: randomUUID() },
       beforeFirstMessage: assertSearch
     })
-  } else {
-    chatThatTookIt(
-      await chats.sendToSession(bot.id, sessionId, text, undefined, undefined, assertSearch)
-    )
+    // Once started, a later change must not fail it: its retry would run the first search twice.
+    return { ...bot, chatSessionId: sessionId }
   }
+  chatThatTookIt(
+    await chats.sendToSession(bot.id, sessionId, text, undefined, undefined, assertSearch)
+  )
   assertSearch()
+  if (!firstWatchChains.has(`${profileId}:${productId}`)) {
+    clearFirstWatchFailure(profileId, productId)
+  }
   return { ...bot, chatSessionId: sessionId }
+}
+
+const firstWatchRetryDelaysMs = [60_000, 5 * 60_000, 15 * 60_000]
+type FirstWatchChain = { timer?: ReturnType<typeof setTimeout> }
+// One retry chain per watched item; changing its watch ends the chain.
+const firstWatchChains = new Map<string, FirstWatchChain>()
+
+function endFirstWatchChain(profileId: string, productId: string): void {
+  const key = `${profileId}:${productId}`
+  clearTimeout(firstWatchChains.get(key)?.timer)
+  firstWatchChains.delete(key)
+  clearFirstWatchFailure(profileId, productId)
+}
+
+// The daily watch would otherwise be the first search of an item whose first search failed.
+function launchFirstWatchSearch(
+  profileId: string,
+  productId: string,
+  service: PegolottiService,
+  assertCurrent: () => void,
+  chain: FirstWatchChain = {},
+  attempt = 0
+): void {
+  const key = `${profileId}:${productId}`
+  if (attempt === 0) {
+    endFirstWatchChain(profileId, productId)
+    firstWatchChains.set(key, chain)
+  }
+  const ownsChain = () => firstWatchChains.get(key) === chain
+  const end = () => {
+    if (ownsChain()) {
+      endFirstWatchChain(profileId, productId)
+    }
+  }
+  void launchPegolottiDiscoverySearch(profileId, productId, service, assertCurrent, true).then(
+    end,
+    (error: unknown) => {
+      console.warn('[pegolotti] Première recherche fournisseur indisponible.', error)
+      const delay = firstWatchRetryDelaysMs[attempt]
+      if (!ownsChain()) {
+        return
+      }
+      if (delay === undefined) {
+        clearTimeout(chain.timer)
+        firstWatchChains.delete(key)
+        recordFirstWatchFailure(profileId, productId, 'failed')
+        return
+      }
+      recordFirstWatchFailure(profileId, productId, 'retrying')
+      chain.timer = setTimeout(() => {
+        void runKeyedSerializedOperation(preferenceWrites, profileId, async () => {
+          if (!ownsChain()) {
+            return
+          }
+          assertCurrent()
+          if (!(await service.supplierDiscovery.product(productId)).enabled) {
+            throw new Error('Cet article n’est plus suivi.')
+          }
+          launchFirstWatchSearch(profileId, productId, service, assertCurrent, chain, attempt + 1)
+        }).catch(end)
+      }, delay)
+      chain.timer.unref?.()
+    }
+  )
 }
 
 export function savePegolottiDiscoveryPreference(
@@ -156,17 +225,16 @@ export function savePegolottiDiscoveryPreference(
     assertCurrent()
     const discovery = service.supplierDiscovery
     const changed = (await discovery.product(productId)).enabled !== enabled
+    if (changed) {
+      endFirstWatchChain(profileId, productId)
+    }
     if (changed && enabled) {
       await configureDiscoverySchedule(profileId, true, assertCurrent)
       assertCurrent()
     }
     await discovery.savePreference(productId, enabled, notes)
     if (changed && enabled) {
-      void launchPegolottiDiscoverySearch(profileId, productId, service, assertCurrent, true).catch(
-        (error: unknown) => {
-          console.warn('[pegolotti] Première recherche fournisseur indisponible.', error)
-        }
-      )
+      launchFirstWatchSearch(profileId, productId, service, assertCurrent)
     } else if (changed && !(await discovery.hasWatch())) {
       await configureDiscoverySchedule(profileId, false, assertCurrent)
     }

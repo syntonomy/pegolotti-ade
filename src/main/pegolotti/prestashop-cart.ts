@@ -16,8 +16,9 @@ import {
   prestaShopInteger,
   prestaShopProductPath
 } from './prestashop-cart-routes'
-import { readPrestaShopPageData } from './prestashop-page-data'
+import { prestaShopDisplayedTaxBasis, readPrestaShopPageData } from './prestashop-page-data'
 import { readPrestaShopQuantityRules } from './prestashop-quantity-rules'
+import { supplierCartRefusal } from './supplier-cart-refusal'
 
 type CartLine = PegolottiSupplierCart['lines'][number]
 type NativeCartLine = {
@@ -50,8 +51,7 @@ function cartTotalTaxBasis(
     return (['HT', 'TTC'] as const).filter((basis) => new RegExp(`\\b${basis}\\b`, 'i').test(label))
   }
   const published = labels(total)
-  const included = object(page?.configuration)?.display_prices_tax_incl
-  const configured = typeof included === 'boolean' ? (included ? 'TTC' : 'HT') : undefined
+  const configured = prestaShopDisplayedTaxBasis(page)
   const basis = published[0] ?? configured
   if (
     totalCents === null ||
@@ -179,7 +179,10 @@ export function createPrestaShopCart(
       (Array.isArray(result.errors) && result.errors.length > 0) ||
       (typeof result.errors === 'string' && result.errors.trim())
     ) {
-      throw new Error('Le portail PrestaShop n’a pas confirmé la modification du panier.')
+      throw supplierCartRefusal(
+        'Le portail PrestaShop n’a pas confirmé la modification du panier.',
+        result
+      )
     }
   }
   return {
