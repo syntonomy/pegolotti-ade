@@ -26298,7 +26298,7 @@
         "store_one": "{{count}} article a une référence ou un conditionnement à régler dans Mon magasin : utilisez « Ouvrir dans Mon magasin » sous cet article.",
         "store_other": "{{count}} articles ont une référence ou un conditionnement à régler dans Mon magasin : utilisez « Ouvrir dans Mon magasin » sous chaque article.",
         "store_many": "{{count}} articles ont une référence ou un conditionnement à régler dans Mon magasin : utilisez « Ouvrir dans Mon magasin » sous chaque article.",
-        "unread": "Pas de relevé du jour chez {{suppliers}} : actualisez leur catalogue, puis relancez le calcul.",
+        "unread": "Références non relevées aujourd’hui chez {{suppliers}} : actualisez leur catalogue, puis relancez le calcul.",
         "other": "Consultez la raison sous chaque article de la liste, puis relancez le calcul."
       },
       "issueOwner": {

@@ -7,7 +7,7 @@ import { dispatchObservedDay } from './gpt-basket-result'
 
 type ReferenceBlocker = {
   kind: PegolottiBasketIssue['kind']
-  cause: PegolottiBasketReferenceBlocker
+  cause?: PegolottiBasketReferenceBlocker
   message: string
 }
 
@@ -38,17 +38,30 @@ export function storeLinkBlocker(link: PegolottiStoreOfferLink): ReferenceBlocke
   return null
 }
 
+/** Without a fact, only the same-day catalogue mode can blame a reading that a refresh would bring. */
 export function missingReadingBlocker(
   link: PegolottiStoreOfferLink,
-  asOf: string
+  asOf: string,
+  catalogueReadings: boolean
 ): ReferenceBlocker {
+  if (!catalogueReadings) {
+    return {
+      kind: 'offer',
+      message: 'L’offre du jour n’a pas pu être relue chez le fournisseur.'
+    }
+  }
   const last = dispatchObservedDay(link.offer?.observedAt)
+  if (last && last < asOf) {
+    return {
+      kind: 'offer',
+      cause: 'no-reading',
+      message: `Cette référence n’a pas été relevée aujourd’hui (dernier relevé le ${last.split('-').toReversed().join('/')}) : actualisez le catalogue du fournisseur. Si elle n’y figure plus, choisissez-en une autre dans Mon magasin.`
+    }
+  }
   return {
     kind: 'offer',
-    cause: 'no-reading',
+    cause: 'reading-unreadable',
     message:
-      last && last !== asOf
-        ? `Pas de relevé du jour pour ce fournisseur (dernier relevé le ${last.split('-').toReversed().join('/')}) : actualisez son catalogue.`
-        : 'Le relevé du jour de cette référence n’a pas pu être lu : actualisez le catalogue du fournisseur.'
+      'Le relevé du jour de cette référence n’a pas pu être lu : actualisez le catalogue du fournisseur.'
   }
 }

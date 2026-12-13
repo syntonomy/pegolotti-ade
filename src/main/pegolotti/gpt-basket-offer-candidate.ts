@@ -42,7 +42,8 @@ export function readBasketOfferCandidate({
   previous,
   requestedPackQuantity,
   asOf,
-  allowCurrentPriceOnly
+  allowCurrentPriceOnly,
+  catalogueReadings
 }: {
   row: PegolottiBasketReferenceEvidence
   link: PegolottiStoreOfferLink
@@ -53,6 +54,7 @@ export function readBasketOfferCandidate({
   requestedPackQuantity: PegolottiBasketNeed['packQuantity']
   asOf: string
   allowCurrentPriceOnly: boolean
+  catalogueReadings: boolean
 }): Candidate {
   const reject = (
     kind: PegolottiBasketIssue['kind'],
@@ -82,9 +84,10 @@ export function readBasketOfferCandidate({
   if (fact && isCurrentDispatchOfferUnavailable(fact, asOf)) {
     return reject('availability', 'Indisponible selon le relevé du jour.', false)
   }
-  const blocker = storeLinkBlocker(link) ?? (fact ? null : missingReadingBlocker(link, asOf))
+  const blocker =
+    storeLinkBlocker(link) ?? (fact ? null : missingReadingBlocker(link, asOf, catalogueReadings))
   if (blocker || !fact) {
-    const { kind, message, cause } = blocker ?? missingReadingBlocker(link, asOf)
+    const { kind, message, cause } = blocker ?? missingReadingBlocker(link, asOf, catalogueReadings)
     return reject(kind, message, true, false, cause)
   }
   const packQuantity = confirmedStorePackQuantity(link, fact.product)

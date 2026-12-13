@@ -75,7 +75,8 @@ async function prepare(
       offers,
       commercial: (data, asOf, rules) =>
         withCommercialEvidence(data, asOf, declared, undefined, false, rules),
-      allowCurrentPriceOnly: true
+      allowCurrentPriceOnly: true,
+      catalogueReadings: sameDay
     },
     now
   )
@@ -179,7 +180,7 @@ it('tells a supplier without a reading today apart from a pack size still unknow
       supplierName: 'mydolcedessert',
       offerName: 'Fraisier',
       message:
-        'Pas de relevé du jour pour ce fournisseur (dernier relevé le 12/12/2026) : actualisez son catalogue.'
+        'Cette référence n’a pas été relevée aujourd’hui (dernier relevé le 12/12/2026) : actualisez le catalogue du fournisseur. Si elle n’y figure plus, choisissez-en une autre dans Mon magasin.'
     }),
     expect.objectContaining({
       kind: 'reference',

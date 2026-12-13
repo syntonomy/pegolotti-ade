@@ -41,7 +41,7 @@ export function PegolottiBasketIssueSummary({
           <li>
             {t(
               'pegolotti.baskets.issueSummary.unread',
-              'No reading today from {{suppliers}}: refresh their catalogue, then calculate again.',
+              'References not read today from {{suppliers}}: refresh their catalogue, then calculate again.',
               { suppliers: unreadSuppliers.join(', ') }
             )}
           </li>

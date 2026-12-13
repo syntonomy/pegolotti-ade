@@ -31416,7 +31416,7 @@
         "blocked_other": "No basket yet: {{count}} items are blocked.",
         "store_one": "{{count}} item has a reference or pack size to settle in My store: use “Open in My store” under it.",
         "store_other": "{{count}} items have a reference or pack size to settle in My store: use “Open in My store” under each item.",
-        "unread": "No reading today from {{suppliers}}: refresh their catalogue, then calculate again.",
+        "unread": "References not read today from {{suppliers}}: refresh their catalogue, then calculate again.",
         "other": "Read the reason under each item in the list, then calculate again."
       },
       "issueOwner": {

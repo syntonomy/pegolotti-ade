@@ -261,7 +261,8 @@ class PegolottiBasketCalculation {
           offers,
           catalogueCategories: await commercialCategoriesForOffers(commerce, offers),
           supplierName,
-          allowCurrentPriceOnly: true
+          allowCurrentPriceOnly: true,
+          catalogueReadings: priceScope.asOf !== undefined
         },
         now
       )

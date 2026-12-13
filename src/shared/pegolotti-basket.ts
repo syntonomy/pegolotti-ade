@@ -147,6 +147,7 @@ export type PegolottiBasketIssue = {
 /** Why a linked reference could not be priced today, so the owner gets the matching next step. */
 export type PegolottiBasketReferenceBlocker =
   | 'no-reading'
+  | 'reading-unreadable'
   | 'pack-unknown'
   | 'packaging-changed'
   | 'reference-missing'

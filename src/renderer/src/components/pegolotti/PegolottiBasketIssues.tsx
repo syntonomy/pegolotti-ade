@@ -30,7 +30,7 @@ function issueAction(
   t: ReturnType<typeof useTranslate>
 ): IssueAction | undefined {
   const { kind, cause, productId, supplierId, supplierProductId } = issue
-  if (cause === 'no-reading' && supplierId) {
+  if ((cause === 'no-reading' || cause === 'reading-unreadable') && supplierId) {
     return {
       name: t('pegolotti.baskets.issueAction.refreshCatalogue', 'Refresh the catalogue'),
       request: { destination: 'suppliers', supplierId, importsFocus: { profileId } }
