@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { PegolottiConnectorActivationStore as ConnectorStore } from '../connector-activation-store'
 import type { PegolottiMaintenanceCoordinator } from '../incident-orchestration'
 import { samePegolottiCoordinator } from '../maintenance-coordinator-identity'
@@ -25,7 +26,9 @@ export function connectorStorageRevision(root: string, scope?: ConnectorStorageS
     key(scope.taskId && `task:${scope.taskId}`)
   )
 }
-function invalidateRevision(root: string, key: string | 'profile'): void {
+type ConnectorMutationScope = 'profile' | `origin:${string}` | `task:${string}`
+
+function invalidateRevision(root: string, key: ConnectorMutationScope): void {
   const bucket = revisions.get(root) ?? { profile: 0, keys: new Map<string, number>() }
   revisions.set(root, bucket)
   if (key === 'profile') {
@@ -36,35 +39,37 @@ function invalidateRevision(root: string, key: string | 'profile'): void {
 }
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value.length > 0 ? value : null
-const field = (value: unknown, name: string): string | null =>
-  value && typeof value === 'object' ? text(Reflect.get(value, name)) : null
+const taskIdOf = (value: unknown): string | null =>
+  text(z.object({ taskId: z.unknown() }).safeParse(value).data?.taskId)
+const originOf = (value: unknown): string | null =>
+  text(z.object({ origin: z.unknown() }).safeParse(value).data?.origin)
 
 // Null skips the bump; anything unrecognised fences the whole profile.
 function connectorMutationScope(
   target: string | undefined,
   operation: string | undefined,
   args: readonly unknown[] = []
-): string | 'profile' | null {
+): ConnectorMutationScope | null {
   if (target === 'connectorRegistration') {
     return operation === 'reserve' ? null : 'profile'
   }
   if (target !== 'connectors') {
     return 'profile'
   }
-  const scoped = (prefix: 'origin' | 'task', value: string | null) =>
+  const scoped = (prefix: 'origin' | 'task', value: string | null): ConnectorMutationScope =>
     value ? `${prefix}:${value}` : 'profile'
-  switch (operation) {
+  switch (operation ?? '') {
     case 'saveWorkflow':
       return null
     case 'archiveOrigin':
     case 'completeScheduleResume':
       return scoped('origin', text(args[0]))
     case 'stageNativeCandidate':
-      return scoped('task', field(args[0], 'taskId'))
+      return scoped('task', taskIdOf(args[0]))
     case 'complete':
       return typeof args[1] === 'string'
-        ? scoped('task', field(args[0], 'taskId'))
-        : scoped('origin', field(args[1], 'origin'))
+        ? scoped('task', taskIdOf(args[0]))
+        : scoped('origin', originOf(args[1]))
     default:
       return 'profile'
   }

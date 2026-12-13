@@ -61,7 +61,7 @@ export type ConnectorProgramTest = z.infer<typeof connectorProgramTestSchema>
 
 const stockEvidenceKeys = ['reportedQuantity', 'orderAllowed', 'outOfStockOrderAllowed']
 const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+  value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value)) : {}
 
 // The catalogue saves the parsed stock, so a reported quantity must survive the contract.
 function assertStockEvidenceSaved(role: ConnectorProgramRole, raw: unknown, parsed: unknown) {
