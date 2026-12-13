@@ -27125,6 +27125,7 @@
       "appCorrection": "Pegolotti doit être corrigé"
     },
     "connectorReview": {
+      "liveCartProofRefresh": "Livrez de nouveau la connexion sans nouvelle écriture dans le panier : la recette panier restaurée sur ce compte est reprise pour cette session.",
       "liveCartTestRequired": "La nouvelle connexion exige une recette panier réelle restaurée sur ce compte depuis moins de 7 jours.",
       "trigger": "Vérifier et compléter",
       "title": "Vérifier le connecteur de {{name}}",

@@ -86,6 +86,9 @@ it('keeps a restored cart proof across a restart for seven days without moving i
 })
 
 it('drops the proof after seven days, after a connector change or while a cart write is unsettled', () => {
+  const kept = verifiedDossier()
+  rebindConnectorWorkflowOwner(kept, restartedOwner, cartWrittenAt + day)
+  expect(kept.portal?.verifiedAt).toBe(cartWrittenAt)
   const expired = verifiedDossier()
   rebindConnectorWorkflowOwner(expired, restartedOwner, cartWrittenAt + 8 * day)
   const changed = verifiedDossier()

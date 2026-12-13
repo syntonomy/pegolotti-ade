@@ -32292,6 +32292,7 @@
       "appCorrection": "Pegolotti needs a fix"
     },
     "connectorReview": {
+      "liveCartProofRefresh": "Deliver the connection again without a new cart write: the restored cart test on this account is reused for this session.",
       "liveCartTestRequired": "The new connection requires a restored live cart test on this account from the last 7 days.",
       "trigger": "Verify and complete",
       "title": "Verify the connector for {{name}}",

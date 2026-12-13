@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { translateMain } from '../i18n/main-i18n'
 import type { ConnectorWorkflowContext } from '../pegolotti/connector-workflow-authoring'
 import type { EasyCmdActivationDiscovery } from '../pegolotti/connector-easycmd-activation'
 import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
@@ -21,7 +20,10 @@ import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-l
 import { SupplierLoginRequired } from '../pegolotti/supplier-adapter'
 import { verifySupplierConnectorLiveRead } from '../pegolotti/supplier-connectors'
 import { verifySupplierConnectorAccount } from '../pegolotti/connector-activation-account'
-import { freshConnectorWorkflowLiveProof } from '../pegolotti/connector-workflow-live-proof'
+import {
+  connectorLiveCartTestIssue,
+  freshConnectorWorkflowLiveProof
+} from '../pegolotti/connector-workflow-live-proof'
 import { connectorCartQualificationIssue } from '../pegolotti/connector-cart-qualification'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -184,16 +186,7 @@ export function startPegolottiConnectorActivation(
           return undefined
         }
         if (native && manifest.routes.cart && !fresh) {
-          throw new ConnectorObservedManifestOmissions([
-            {
-              path: ['cart'],
-              code: 'live-cart-test-required',
-              message: translateMain(
-                'pegolotti.connectorReview.liveCartTestRequired',
-                'The new connection requires a restored live cart test on this account from the last 7 days.'
-              )
-            }
-          ])
+          throw new ConnectorObservedManifestOmissions([connectorLiveCartTestIssue(workflow)])
         }
         const proof =
           fresh ?? (await verifySupplierConnectorLiveRead(profileId, manifest, validationCurrent))
