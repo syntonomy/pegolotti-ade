@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiBasketResult } from '../../shared/pegolotti-basket'
 import type { PegolottiBasketCartApplication } from '../../shared/pegolotti-basket-carts'
+import type { PegolottiConnectorOrdering } from '../../shared/pegolotti-connector-ordering'
 import type { SupplierDispatchOffer } from './supplier-adapter'
 import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
 
@@ -53,15 +54,19 @@ export function prepareBasketCartPlan(
   result: PegolottiBasketResult,
   offers: SupplierDispatchOffer[],
   commercial: { revision: string; validUntil?: number },
-  cartAvailable: (supplierId: PegolottiLiveSupplierId) => boolean
+  ordering: (supplierId: PegolottiLiveSupplierId) => PegolottiConnectorOrdering
 ): { result: PegolottiBasketResult; plan?: BasketCartCandidate } {
   if (!('suppliers' in result) || result.engine?.source !== 'current') {
     return { result }
   }
-  const unavailable = [...new Set(result.lines.map(({ supplierId }) => supplierId))].filter(
-    (supplierId) => !cartAvailable(supplierId)
-  )
-  const quote = unavailable.length ? { ...result, cartUnavailableSuppliers: unavailable } : result
+  const suppliers = [...new Set(result.lines.map(({ supplierId }) => supplierId))]
+  const unavailable = suppliers.filter((supplierId) => ordering(supplierId).entry === 'unavailable')
+  const direct = suppliers.filter((supplierId) => ordering(supplierId).entry === 'direct-order')
+  const quote = {
+    ...result,
+    ...(unavailable.length && { cartUnavailableSuppliers: unavailable }),
+    ...(direct.length && { directOrderSuppliers: direct })
+  }
   // Cart-less suppliers get an order list; they never hold back the other carts.
   if (!basketCartDispatchLines(quote).length) {
     return { result: quote }

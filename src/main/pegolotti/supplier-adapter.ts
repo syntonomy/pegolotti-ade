@@ -24,6 +24,7 @@ import type {
   PegolottiSupplierOrderPortalResult
 } from '../../shared/pegolotti-catalogue'
 import type { SupplierAutomaticLoginOutcome } from './supplier-portal-automatic-login'
+import { supplierAdapterOrdering } from './connector-ordering-capability'
 
 export type SupplierIdentity = Pick<
   PegolottiSupplier,
@@ -188,6 +189,8 @@ export type SupplierAdapter = SupplierIdentity & {
     accountKey: string,
     assertCurrent: () => void
   ) => Promise<PegolottiSupplierOrderPortalResult>
+  /** The cart below is the portal's editable order draft, submitted separately by the owner. */
+  orderEntry?: 'direct-order'
   cart?: {
     read(accountKey: string): Promise<PegolottiSupplierCart>
     readWithContext?(
@@ -267,14 +270,6 @@ export function describeSupplierConnector(adapter: SupplierAdapter): PegolottiSu
     promotions: adapter.catalogueMetadata?.promotions ?? 'unavailable',
     orders: adapter.orderSource ?? (adapter.orderHistory ? 'portal' : 'unavailable'),
     invoices: adapter.invoiceImport ?? 'unavailable',
-    cart: adapter.cart
-      ? adapter.cart.canChangeVariant
-        ? 'portal-variants'
-        : 'portal'
-      : 'unavailable',
-    checkout: adapter.openCheckout ? 'summary' : 'unavailable',
-    ...(adapter.orderTerms?.requirements.length
-      ? { orderMinimums: adapter.orderTerms.requirements.length }
-      : {})
+    ordering: supplierAdapterOrdering(adapter)
   }
 }

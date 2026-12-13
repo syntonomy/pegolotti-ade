@@ -184,6 +184,8 @@ export type PegolottiBasketResult =
       engine?: PegolottiBasketEngine
       cartPlanId?: string
       cartUnavailableSuppliers?: PegolottiLiveSupplierId[]
+      /** Suppliers whose cart is the portal's order draft, submitted separately by the owner. */
+      directOrderSuppliers?: PegolottiLiveSupplierId[]
       treasuryProjection?: PegolottiBasketTreasuryProjection
     }
   | {

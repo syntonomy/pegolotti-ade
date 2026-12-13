@@ -24,6 +24,7 @@ import type { SupplierAdapter } from './supplier-adapter'
 import { readSupplierDispatchOffers } from './gpt-dispatch-offers'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { SupplierCarts } from './supplier-carts'
+import { supplierAdapterOrdering } from './connector-ordering-capability'
 import { retrySupplierCatalogueImport } from './supplier-catalogue-retry'
 import type { SupplierCatalogueResume } from './supplier-catalogue-resume'
 
@@ -80,7 +81,7 @@ export class SupplierCommerce {
     }
   }
 
-  readonly supportsCart = (id: PegolottiLiveSupplierId): boolean => Boolean(this.adapter(id).cart)
+  readonly ordering = (id: PegolottiLiveSupplierId) => supplierAdapterOrdering(this.adapter(id))
   readonly portalOrderTerms = (id: PegolottiLiveSupplierId) => this.adapter(id).orderTerms ?? null
 
   readonly catalogueRunning = (id: PegolottiLiveSupplierId) => this.importing.has(id)

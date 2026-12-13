@@ -14,7 +14,7 @@ it('keeps a cart plan until the end of the Paris day it was calculated on', () =
   )
 })
 
-it('prepares the other carts when one supplier has neither a cart nor an order portal', () => {
+it('prepares the other carts around a cart-less supplier and flags direct-order drafts', () => {
   const line = { productName: 'Fraisier', offerName: 'Fraisier', packs: 2, quantity: 2 } as const
   const result: PegolottiBasketResult = {
     status: 'optimal',
@@ -50,13 +50,14 @@ it('prepares the other carts when one supplier has neither a cart nor an order p
     }
   }
 
-  const { plan } = prepareBasketCartPlan(
-    result,
-    [],
-    { revision: 'r1' },
-    (supplierId) => supplierId === 'hfs'
-  )
+  const { plan } = prepareBasketCartPlan(result, [], { revision: 'r1' }, (supplierId) => ({
+    entry: supplierId === 'hfs' ? 'direct-order' : 'unavailable',
+    variants: false,
+    checkout: 'unavailable',
+    orderMinimums: 0
+  }))
 
   expect(plan?.result.cartUnavailableSuppliers).toEqual(['khadispal78'])
+  expect(plan?.result.directOrderSuppliers).toEqual(['hfs'])
   expect(plan?.result.lines.map(({ supplierId }) => supplierId)).toEqual(['hfs', 'khadispal78'])
 })

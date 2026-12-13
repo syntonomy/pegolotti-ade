@@ -67,6 +67,7 @@ export function PegolottiBasketCartFill({
   const review = currentReview?.view
   const confirmation = review?.confirmation
   const unavailable = result?.cartUnavailableSuppliers ?? []
+  const directOrder = result?.directOrderSuppliers ?? []
   const openOrderPortal = checkoutApi?.openSupplierOrderPortal
   const directory = usePegolottiSupplierDirectory(openOrderPortal ? checkoutApi : undefined)
   const canFill = Boolean(cartPlanId)
@@ -184,6 +185,23 @@ export function PegolottiBasketCartFill({
           {t(
             'pegolotti.baskets.cadd1f4c2224',
             'Prices and terms are checked again at confirmation. You confirm orders on supplier portals.'
+          )}
+        </p>
+      )}
+      {canFill && directOrder.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'pegolotti.baskets.directOrderDraft',
+            '{{suppliers}}: Pegolotti fills the editable order form on the portal. It is sent only when you submit it there.',
+            {
+              suppliers: directOrder
+                .map(
+                  (id) =>
+                    result?.suppliers.find(({ supplierId }) => supplierId === id)?.supplierName ??
+                    pegolottiSupplierName(id, directory)
+                )
+                .join(', ')
+            }
           )}
         </p>
       )}

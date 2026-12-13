@@ -3,6 +3,7 @@ import type {
   ConnectorWorkflowRecord
 } from '../../shared/pegolotti-connector-workflow'
 import { connectorDeliveryManifestSchema } from './connector-delivery-manifest'
+import { connectorManifestOrderEntry } from './connector-ordering-capability'
 import { invalidateConnectorCartReview } from './connector-cart-qualification'
 import { connectorWorkflowStep, refreshConnectorWorkflowPlan } from './connector-workflow-plan'
 import { connectorWorkflowPortalProofReusable } from './connector-workflow-portal-proof'
@@ -28,9 +29,7 @@ export function rebindConnectorWorkflowOwner(
       const draft = connectorDeliveryManifestSchema.safeParse(
         JSON.parse(record.draft?.manifest ?? 'null')
       )
-      interruptedCart =
-        draft.success &&
-        Boolean(draft.data.version === 4 ? draft.data.orderDraft : draft.data.routes.cart)
+      interruptedCart = draft.success && connectorManifestOrderEntry(draft.data) !== 'unavailable'
     } catch {
       interruptedCart = record.roles.some((role) => role.role === 'cart')
     }

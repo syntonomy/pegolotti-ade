@@ -254,6 +254,7 @@ async function executeConnectorRecipe(
         cart: ['read', ...new Set(actions)],
         ...(checkout && { checkout }),
         ...(manifest.cartVariants && { cartVariants: manifest.cartVariants }),
+        ...(manifest.orderEntry && { orderEntry: manifest.orderEntry }),
         ...(preview && {
           portalPreview:
             preview.kind === 'unsupported'

@@ -266,9 +266,7 @@ class PegolottiBasketCalculation {
         now
       )
       requireCurrent(isActive)
-      const presented = prepareBasketCartPlan(result, offers, commercial, (supplierId) =>
-        commerce.supportsCart(supplierId)
-      )
+      const presented = prepareBasketCartPlan(result, offers, commercial, commerce.ordering)
       return finish(
         {
           draftRevision: revision,

@@ -285,6 +285,7 @@ export function createDeclarativeSupplierAdapter(
     async collect(revision, context) {
       return { prices: [], ...(await collectDocuments(revision, context)) }
     },
+    ...(manifest.orderEntry && { orderEntry: manifest.orderEntry }),
     cart:
       prestaCart && !manifest.programs?.cart && !manifest.programs?.cartChange
         ? withSupplierCartOrderConditions(prestaCart, orderConditions.read)

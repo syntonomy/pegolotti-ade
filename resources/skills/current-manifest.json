@@ -260,16 +260,16 @@
     {
       "name": "pegolotti-connecteur-panier",
       "sourcePath": "skills/pegolotti-connecteur-panier",
-      "packageDigest": "cb1e24fd30598da38baf2362e599491e09b7bc586b726dbc30219cc147b96542",
+      "packageDigest": "b68c833e8328c5bbe65f961d1433f931463a352df74ebbed7cebab754ed3a57d",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3463,
+          "size": 3715,
           "executable": false,
           "classification": "text",
-          "exactSha256": "fecad8c6761d2d5143217214ac94ccc3cb36e7d1d0f90f0e516eb4cb87cce4b2",
-          "textNormalizedSha256": "fecad8c6761d2d5143217214ac94ccc3cb36e7d1d0f90f0e516eb4cb87cce4b2",
-          "identitySha256": "fecad8c6761d2d5143217214ac94ccc3cb36e7d1d0f90f0e516eb4cb87cce4b2"
+          "exactSha256": "09e573671047eefbb891279877e35a52b1eda90feed8e6a1cc9ca30e7c171953",
+          "textNormalizedSha256": "09e573671047eefbb891279877e35a52b1eda90feed8e6a1cc9ca30e7c171953",
+          "identitySha256": "09e573671047eefbb891279877e35a52b1eda90feed8e6a1cc9ca30e7c171953"
         }
       ]
     },

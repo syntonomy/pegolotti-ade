@@ -178,6 +178,7 @@ function missingRequiredConnectorRecipeProof(
     (manifest.promotions !== undefined &&
       !isDeepStrictEqual(manifest.promotions, proof?.promotions)) ||
     (manifest.dispatchOffer !== undefined && proof?.dispatchOffer !== 'recipe-verified') ||
+    manifest.orderEntry !== proof?.orderEntry ||
     (manifest.cartVariants !== undefined &&
       (!isDeepStrictEqual(manifest.cartVariants, proof?.cartVariants) ||
         !isDeepStrictEqual(proof?.cart, ['read', 'add', 'set-quantity', 'remove'])))
