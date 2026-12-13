@@ -67,7 +67,8 @@ export function replacementRuleObjection(
     return strictIdentity
   }
   if (!first.measurement && !second.measurement) {
-    return null
+    // Strict identity needs the size attested, not merely absent on both sides.
+    return answered ? null : strictIdentity
   }
   if (
     !first.measurement ||

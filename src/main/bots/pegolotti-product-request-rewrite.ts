@@ -46,12 +46,16 @@ export async function rewriteLegacyPegolottiProductRequests({
         return
       }
       const review = await proposals.review(uid)
-      if (!review?.candidates.length || !isCurrent()) {
+      // Only candidates still waiting for the owner are summarized, an identity link first.
+      const pending = (review?.candidates ?? [])
+        .filter(({ decision }) => decision === 'pending')
+        .sort((a, b) => Number(a.kind === 'alternative') - Number(b.kind === 'alternative'))
+      if (!pending.length || !isCurrent()) {
         return
       }
       const productName = item.title.split(' · ').slice(1).join(' · ') || item.title
       const description = withOriginalRequestText(
-        pegolottiProductProposalSummary(productName, review.candidates, [], false),
+        pegolottiProductProposalSummary(productName, pending, [], false),
         item.description
       )
       let outcome: Awaited<ReturnType<BotItemsRemote['set']>>

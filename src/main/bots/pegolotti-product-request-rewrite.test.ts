@@ -20,7 +20,7 @@ it('rewrites a long waiting request once into three lines and keeps its original
     const proposals = storage.restaurantStore.productProposals
     const article = storage.restaurantStore.createProduct({ name: 'Sauce tomate', unit: 'kg' })
     const uid = pegolottiProductProposalUid('products', article.id)
-    proposals.record({
+    const { revision } = proposals.record({
       uid,
       botId: 'products',
       productId: article.id,
@@ -28,11 +28,25 @@ it('rewrites a long waiting request once into three lines and keeps its original
       candidates: [
         {
           supplierId: 'bullays',
+          supplierProductId: 'sauce-1',
+          kind: 'identique',
+          evidence: 'Sauce tomate 1 kg\nÀ vérifier le poids net.'
+        },
+        {
+          supplierId: 'bullays',
           supplierProductId: 'sauce-6',
           kind: 'identique',
           evidence: 'Sauce tomate 6 x 1 kg\nÀ vérifier le nombre de boîtes par carton.'
         }
       ]
+    })
+    proposals.decide({
+      profileId: 'local-default',
+      uid,
+      revision,
+      supplierId: 'bullays',
+      supplierProductId: 'sauce-1',
+      decision: 'rejected'
     })
     const actor = { kind: 'bot', botId: 'products', chatId: 'products-chat' } as const
     items.add(

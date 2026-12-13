@@ -50,4 +50,11 @@ it('applies only a strictly identical replacement until the owner answers', () =
   expect(
     replacementRuleObjection(null, cola, product('Cola zéro 24 x 33 cl', '24 x 33 cl', 'Maison A'))
   ).toBeNull()
+  expect(
+    replacementRuleObjection(
+      null,
+      product('Huile Lesieur', '', 'Lesieur'),
+      product('Huile Lesieur friture', '', 'Lesieur')
+    )
+  ).toBe(strict)
 })
