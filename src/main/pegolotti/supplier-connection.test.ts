@@ -134,3 +134,39 @@ it('leaves the portal to a manual login window being opened', async () => {
   await expect(verifying).rejects.toBeInstanceOf(SupplierLoginRequired)
   expect(signInAutomatically).not.toHaveBeenCalled()
 })
+
+it('signs in with saved credentials before opening the login window', async () => {
+  const connect = vi.fn(async () => {})
+  const returned = vi.fn()
+  const supplier: SupplierAdapter = {
+    id,
+    name: 'Fournisseur fictif',
+    description: '',
+    verifyAccount: async () => 'acct-1',
+    connect,
+    signInAutomatically: async () => 'signed_in'
+  }
+
+  await connections.open(supplier, returned)
+
+  expect(connect).not.toHaveBeenCalled()
+  expect(returned).toHaveBeenCalledTimes(1)
+})
+
+it('opens the login window once the saved sign-in stops at a captcha', async () => {
+  const connect = vi.fn(async () => {})
+  const signInAutomatically = vi.fn(async () => 'captcha' as const)
+  const supplier: SupplierAdapter = {
+    id,
+    name: 'Fournisseur fictif',
+    description: '',
+    verifyAccount: async () => 'acct-1',
+    connect,
+    signInAutomatically
+  }
+
+  await connections.open(supplier, () => {})
+
+  expect(signInAutomatically).toHaveBeenCalledTimes(1)
+  expect(connect).toHaveBeenCalledTimes(1)
+})

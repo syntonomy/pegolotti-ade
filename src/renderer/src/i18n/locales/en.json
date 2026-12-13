@@ -32188,7 +32188,9 @@
       "unverifiedAccess": "macOS does not automatically report the status of some access.",
       "resumedAccess": "Setup has resumed after restarting. If you have already responded to this request, continue. Otherwise, open this setting to finish.",
       "confirmExistingAccess": "I have already allowed this access",
-      "limitedChoiceInfo": "You chose to continue before completing computer access setup. You can resume these requests here."
+      "limitedChoiceInfo": "You chose to continue before completing computer access setup. You can resume these requests here.",
+      "supplierCredentialsTitle": "Automatic supplier reconnection",
+      "supplierCredentialsDescription": "Keep the credentials you type in supplier portals in the keychain of this computer. You can turn this off at any time."
     },
     "connectorRequests": {
       "conversation": "Connector conversation",
@@ -32394,7 +32396,20 @@
       "reconnectNoticeTitle": "Supplier sign-in required",
       "reconnectNoticeBody": "The {{supplier}} session expired and Pegolotti could not sign in again by itself. Open Suppliers, then “Reconnect”.",
       "sessionRestoreFailedLabel": "Saved supplier session not restored",
-      "sessionRestoreFailedNextAction": "The saved supplier session could not be restored on this computer. Check the connection; sign in again if Pegolotti asks you to."
+      "sessionRestoreFailedNextAction": "The saved supplier session could not be restored on this computer. Check the connection; sign in again if Pegolotti asks you to.",
+      "willRemember": "They will be remembered the next time you sign in in the portal.",
+      "consentOff": "Automatic reconnection is off for this profile.",
+      "consentFailed": "Pegolotti could not turn on automatic reconnection.",
+      "turnOn": "Turn on automatic reconnection",
+      "manualEntry": "Enter manually",
+      "offer": {
+        "title": "Remember your supplier credentials?",
+        "description": "Pegolotti can keep the credentials you type in supplier portals in this computer's keychain and sign you back in automatically. This choice applies to every supplier in this profile. Assistants never have access to them.",
+        "account": "Account: {{identifier}} ({{supplier}})",
+        "accept": "Remember and sign me back in automatically",
+        "decline": "No thanks",
+        "failed": "This choice could not be saved. Try again."
+      }
     },
     "supplierLoginChallenges": {
       "label": "Allow anti-bot checks at sign-in",

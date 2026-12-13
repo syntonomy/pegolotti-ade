@@ -32,6 +32,7 @@ import {
 } from './connector-live-read-budget'
 import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
 import { createSupplierConnector, type OrderDraftDiscarded } from './supplier-connector-factory'
+import type { SupplierSignInRemembering } from './supplier-portal-session-options'
 export { createSupplierConnector } from './supplier-connector-factory'
 
 type ActiveConnector = { signature: string; session: SupplierPortalSession; origin: string }
@@ -161,6 +162,7 @@ export async function openPegolottiSupplierConnectors(
       id: PegolottiLiveSupplierId,
       origin: string
     ) => Promise<SupplierStoredCredential | null>
+    rememberSignIn?: (manifest: { origin: string; name: string }) => SupplierSignInRemembering
     onCookieRestoreFailure?: (id: PegolottiLiveSupplierId) => void
     allowsLoginChallenges?: (id: PegolottiLiveSupplierId) => boolean
   }
@@ -198,6 +200,7 @@ export async function openPegolottiSupplierConnectors(
     try {
       const created = createSupplierConnector(profileId, manifest, {
         storedCredential: storedCredential && (() => storedCredential(id, manifest.origin)),
+        rememberSignIn: live?.rememberSignIn?.(manifest),
         onCookieRestoreFailure: onCookieRestoreFailure && (() => onCookieRestoreFailure(id)),
         allowsLoginChallenges: allowsLoginChallenges && (() => allowsLoginChallenges(id)),
         onOrderDraftDiscarded: onOrderDraftDiscarded

@@ -25,6 +25,7 @@ import {
   supplierPortalSignOutQuery as signOutQuery
 } from './supplier-portal-login-observation'
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
+import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 
 export type { PegolottiConnectorPortalEvidence } from './connector-portal-evidence'
 
@@ -111,7 +112,8 @@ export function createConnectorObservationSession({
   origin,
   portal,
   passive,
-  documentOnly = passive === true
+  documentOnly = passive === true,
+  storedCredential
 }: {
   profileId: string
   name: string
@@ -119,6 +121,7 @@ export function createConnectorObservationSession({
   portal: string
   passive?: true
   documentOnly?: boolean
+  storedCredential?: SupplierPortalSessionOptions['storedCredential']
 }) {
   const url = sameSupplierOrigin(portal, origin)
   if (!url || url.search || url.hash) {
@@ -170,7 +173,7 @@ export function createConnectorObservationSession({
         : null
     }
   }
-  const session = new SupplierPortalSession(profileId, policy, { passive })
+  const session = new SupplierPortalSession(profileId, policy, { passive, storedCredential })
   return {
     session,
     origin,

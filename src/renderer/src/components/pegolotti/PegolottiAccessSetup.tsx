@@ -17,6 +17,7 @@ import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
 import { PegolottiBackgroundCollection } from './PegolottiBackgroundCollection'
 import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
 import { PegolottiSystemAccess } from './PegolottiSystemAccess'
+import { PegolottiSupplierCredentialConsent } from './PegolottiSupplierCredentialConsent'
 import { usePegolottiAssistantStatus } from './use-pegolotti-assistant-status'
 
 export function PegolottiAccessSetup({
@@ -108,6 +109,7 @@ export function PegolottiAccessSetup({
           </h3>
           <PegolottiBackgroundCollection />
         </section>
+        <PegolottiSupplierCredentialConsent />
         {failed && (
           <p role="alert" className="text-sm">
             {t(

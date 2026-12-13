@@ -27025,7 +27025,9 @@
       "unverifiedAccess": "macOS ne communique pas automatiquement l’état de certains accès.",
       "resumedAccess": "La configuration reprend après le redémarrage. Si vous avez déjà répondu à cette demande, continuez. Sinon, ouvrez ce réglage pour terminer.",
       "confirmExistingAccess": "J’ai déjà autorisé ces accès",
-      "limitedChoiceInfo": "Vous avez choisi de continuer sans terminer la configuration des accès à l’ordinateur. Vous pouvez reprendre ces demandes ici."
+      "limitedChoiceInfo": "Vous avez choisi de continuer sans terminer la configuration des accès à l’ordinateur. Vous pouvez reprendre ces demandes ici.",
+      "supplierCredentialsTitle": "Reconnexion automatique aux fournisseurs",
+      "supplierCredentialsDescription": "Mémoriser dans le trousseau de cet ordinateur les identifiants saisis sur les portails fournisseurs. Révocable à tout moment."
     },
     "connectorRequests": {
       "conversation": "Conversation du connecteur",
@@ -27231,7 +27233,20 @@
       "reconnectNoticeTitle": "Reconnexion fournisseur nécessaire",
       "reconnectNoticeBody": "La session {{supplier}} a expiré et Pegolotti n’a pas pu se reconnecter seul. Ouvrez Fournisseurs puis « Reconnecter ».",
       "sessionRestoreFailedLabel": "Session fournisseur enregistrée non restaurée",
-      "sessionRestoreFailedNextAction": "La session fournisseur enregistrée n’a pas pu être restaurée sur cet ordinateur. Vérifiez la connexion et reconnectez-vous si Pegolotti vous le demande."
+      "sessionRestoreFailedNextAction": "La session fournisseur enregistrée n’a pas pu être restaurée sur cet ordinateur. Vérifiez la connexion et reconnectez-vous si Pegolotti vous le demande.",
+      "willRemember": "Ils seront mémorisés à votre prochaine connexion dans le portail.",
+      "consentOff": "La reconnexion automatique est désactivée pour ce profil.",
+      "consentFailed": "Pegolotti n’a pas pu activer la reconnexion automatique.",
+      "turnOn": "Activer la reconnexion automatique",
+      "manualEntry": "Saisir manuellement",
+      "offer": {
+        "title": "Mémoriser vos identifiants fournisseurs ?",
+        "description": "Pegolotti peut garder dans le trousseau de cet ordinateur les identifiants que vous saisissez sur les portails fournisseurs, et vous reconnecter automatiquement. Ce choix vaut pour tous les fournisseurs de ce profil. Les assistants n'y ont jamais accès.",
+        "account": "Compte : {{identifier}} ({{supplier}})",
+        "accept": "Mémoriser et me reconnecter automatiquement",
+        "decline": "Non merci",
+        "failed": "Ce choix n’a pas pu être enregistré. Réessayez."
+      }
     },
     "supplierLoginChallenges": {
       "label": "Autoriser les vérifications anti-robot à la connexion",
