@@ -1,4 +1,6 @@
+import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { startSpan } from '../observability/tracer'
+import type { PegolottiLogReporter } from '../pegolotti/pegolotti-logs'
 import { PegolottiStorageUnavailable } from '../pegolotti/database-worker/pegolotti-storage-unavailable'
 import {
   SupplierPortalHttpError,
@@ -18,6 +20,8 @@ const conduct = {
     'Le profil ou les autorisations ont changé pendant l’appel. Arrête cette tâche sans rien conclure.',
   data_missing:
     'Pegolotti n’a pas encore ces données. Ne réessaie pas en boucle : signale la donnée absente.',
+  not_supported:
+    'Ce fournisseur ne prend pas en charge cette opération. Ne réessaie pas : continue sans elle et signale la capacité manquante.',
   invalid_request: 'Les arguments ont été refusés. Corrige-les d’après la description de l’outil.',
   internal_error:
     'Erreur interne de Pegolotti. Réessaie une seule fois, puis signale ce code dans ton compte rendu.'
@@ -34,6 +38,14 @@ export class PegolottiToolRefusal extends Error {
     super(message)
     this.name = 'PegolottiToolRefusal'
   }
+}
+
+/** The supplier's connector does not offer this operation. */
+export function pegolottiToolUnsupported(operation: string): PegolottiToolRefusal {
+  return new PegolottiToolRefusal(
+    'not_supported',
+    `Ce fournisseur ne prend pas en charge ${operation}.`
+  )
 }
 
 function classify(error: unknown): { code: PegolottiToolFailureCode; cause: string } {
@@ -80,4 +92,43 @@ export function pegolottiToolFailure(error: unknown) {
     // Diagnostics must never change the tool's answer.
   }
   return { erreur: code, cause, conduite: conduct[code] }
+}
+
+// Keyed by profile service, so a failure never reaches another profile's journal.
+const failureJournals = new WeakMap<object, PegolottiLogReporter>()
+const openFailures = new WeakMap<object, Set<string>>()
+const journaledCodes: readonly PegolottiToolFailureCode[] = ['internal_error', 'write_unconfirmed']
+
+export function journalPegolottiToolFailures(service: object, report: PegolottiLogReporter): void {
+  failureJournals.set(service, report)
+}
+
+/** Records a failure the owner should see, and closes it at the next success for that supplier. */
+export function journalPegolottiToolOutcome(
+  service: unknown,
+  supplierId: PegolottiLiveSupplierId | undefined,
+  code: PegolottiToolFailureCode | null
+): void {
+  const report = typeof service === 'object' && service ? failureJournals.get(service) : undefined
+  if (!report || !service) {
+    return
+  }
+  const open = openFailures.get(service) ?? new Set<string>()
+  openFailures.set(service, open)
+  const key = supplierId ?? ''
+  try {
+    if (code && journaledCodes.includes(code)) {
+      open.add(key)
+      report({ code: 'agent-tool-failed', operation: 'agent', ...(supplierId && { supplierId }) })
+    } else if (!code && open.delete(key)) {
+      report({
+        succeeded: ['agent'],
+        startedAt: new Date().toISOString(),
+        codes: ['agent-tool-failed'],
+        ...(supplierId && { supplierId })
+      })
+    }
+  } catch {
+    // The journal must never change the tool's answer.
+  }
 }

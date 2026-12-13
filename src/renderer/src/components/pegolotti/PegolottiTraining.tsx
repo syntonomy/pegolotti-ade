@@ -352,6 +352,19 @@ export function PegolottiTraining({
                       <PegolottiMetroInvoiceProgress backfill={metro} compact />
                     </Button>
                   )}
+                  {id === 'activity' && Boolean(toCheck?.waitingOverADay) && (
+                    <p role="status" className="text-sm font-medium">
+                      {t(
+                        'pegolotti.training.orderCasesWaiting',
+                        '{{count}} order matches have been waiting for more than 24 hours.',
+                        {
+                          count: toCheck?.waitingOverADay,
+                          defaultValue_one:
+                            '{{count}} order match has been waiting for more than 24 hours.'
+                        }
+                      )}
+                    </p>
+                  )}
                   {id === 'activity' && profileId && Boolean(toCheck?.incomplete) && (
                     <PegolottiProductOrderCaseQueue profileId={profileId} />
                   )}

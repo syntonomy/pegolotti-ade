@@ -248,7 +248,7 @@ export function connectorWorkflowNeedsAppCorrection(
   )
 }
 
-function connectorWorkflowHasCartRestorationLock(
+export function connectorWorkflowHasCartRestorationLock(
   workflow: Pick<ConnectorWorkflowSummary, 'steps' | 'roles'> | undefined
 ): boolean {
   return Boolean(

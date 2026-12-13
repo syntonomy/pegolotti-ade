@@ -44,7 +44,7 @@ export function readConnectorWorkflowRecord(
   )
 }
 
-function readOriginConnectorWorkflowRecords(
+export function readOriginConnectorWorkflowRecords(
   root: string,
   origin: string
 ): ConnectorWorkflowRecord[] {

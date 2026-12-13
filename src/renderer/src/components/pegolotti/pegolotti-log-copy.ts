@@ -63,5 +63,8 @@ export const pegolottiLogLabels: Record<PegolottiLogCode, string> = {
   },
   get 'agent-app-correction'() {
     return translate('pegolotti.logs.agentAppCorrection', 'Agent stopped by a Pegolotti limit')
+  },
+  get 'agent-tool-failed'() {
+    return translate('pegolotti.logs.agentToolFailed', 'An agent could not read Pegolotti data')
   }
 }

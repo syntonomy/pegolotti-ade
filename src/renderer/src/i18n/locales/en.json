@@ -30999,7 +30999,9 @@
       "2ce27865694e": "Review invoice",
       "eb97a750e920": "Add {{value0}}",
       "814230b0b01f": "Add",
-      "staleOfferReading": "Price read more than 48 hours ago."
+      "staleOfferReading": "Price read more than 48 hours ago.",
+      "firstWatchRetrying": "The first search failed. Pegolotti tries again in a few minutes.",
+      "firstWatchFailed": "The first search failed. The daily monitoring at 9 a.m. will search again."
     },
     "automations": {
       "23441962c490": "Collection result",
@@ -31457,7 +31459,8 @@
       "ccd876c4668a": "After you sign in to the portal, the Connector Agent prepares and tests the integration.",
       "556f498f072c": "Request a supplier",
       "49ed2ed42a2a": "Reinstall connector",
-      "99c626c754b4": "Connector · {{value0}}"
+      "99c626c754b4": "Connector · {{value0}}",
+      "nextVersion": "Prepare a new version"
     },
     "orders": {
       "a7bdc645ba12": "Invoice PDF",
@@ -32183,7 +32186,8 @@
       "updateFailedRefresh": "The request could not be updated. Refresh its status and try again.",
       "cartCheckHint": "Open the supplier's pending orders and cart. If nothing left by Pegolotti remains there (an empty pending order or a test quantity), confirm below so the work resumes.",
       "cartCheckConfirm": "I checked the supplier cart, it is clean",
-      "cartCheckConfirming": "Recording…"
+      "cartCheckConfirming": "Recording…",
+      "loading": "Loading connection requests…"
     },
     "connectorWorkflow": {
       "agentPlan": "Agent's plan",
@@ -32454,7 +32458,9 @@
       "agentQuestion": "An agent is waiting for your answer",
       "agentRecoveryPaused": "Automatic recovery paused",
       "agentAppCorrection": "Agent stopped by a Pegolotti limit",
-      "taskCancelled": "Cancelled"
+      "taskCancelled": "Cancelled",
+      "agentToolFailed": "An agent could not read Pegolotti data",
+      "agentToolFailedNext": "An internal error interrupted an agent’s read. The agent was told to retry once; this entry closes at its next successful read."
     },
     "overview": {
       "since": "since {{date}}",
@@ -32558,6 +32564,10 @@
       "keywordLogin": "login",
       "keywordStartup": "startup",
       "keywordTray": "menu bar"
+    },
+    "training": {
+      "orderCasesWaiting_one": "{{count}} order match has been waiting for more than 24 hours.",
+      "orderCasesWaiting_other": "{{count}} order matches have been waiting for more than 24 hours."
     }
   },
   "skills": {

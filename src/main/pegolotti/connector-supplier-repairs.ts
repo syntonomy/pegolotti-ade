@@ -3,23 +3,30 @@ import type { PegolottiLog } from '../../shared/pegolotti-logs'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { TaskRow } from '../runtime/orchestration/db/orchestration-records'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
-import type { ConnectorRepair } from './connector-repair-task'
+import { connectorRepairPrefix, type ConnectorRepair } from './connector-repair-task'
 import { isPegolottiConnectorRequestCancelled } from './connector-request-cancellation'
+import { connectorMarkerPrefix } from './connector-request-selection'
 import { readPegolottiConnectorTaskRequest } from './connector-task-request'
 import type { PegolottiIncidentTaskReference } from './incident-orchestration'
 
 export type ConnectorSupplierRepair = { task: TaskRow; repair: ConnectorRepair }
 
-/** Every repair and diagnosis the coordinator run holds for one supplier. */
+/** Every repair and diagnosis of one supplier, across all coordination runs. */
 export function connectorSupplierRepairs(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
-  runId: string,
   supplierId: PegolottiLiveSupplierId
 ): ConnectorSupplierRepair[] {
   return runtime
     .getOrchestrationDb()
-    .listTasks({ runId })
+    .listTasks()
     .flatMap((task) => {
+      const [marker, , header] = task.spec.split('\n', 3)
+      if (
+        !marker?.startsWith(connectorMarkerPrefix) ||
+        !header?.startsWith(connectorRepairPrefix)
+      ) {
+        return []
+      }
       const repair = readPegolottiConnectorTaskRequest(runtime, task.id)?.repair
       return repair?.supplierId === supplierId ? [{ task, repair }] : []
     })

@@ -4,7 +4,11 @@ import {
   readPegolottiSupplierChatResult,
   type PegolottiSupplierChatResult
 } from '../../shared/pegolotti-supplier-chat'
-import { pegolottiToolFailure, PegolottiToolRefusal } from './pegolotti-tool-failure'
+import {
+  journalPegolottiToolOutcome,
+  pegolottiToolFailure,
+  PegolottiToolRefusal
+} from './pegolotti-tool-failure'
 
 type PegolottiToolOutput = {
   content: { type: 'text'; text: string }[]
@@ -34,6 +38,7 @@ export function pegolottiToolReader<Service>(
     const allowed = () => !supplier || !requiresAccess || canRead(supplier)
     const changed = () =>
       new PegolottiToolRefusal('access_changed', 'Le profil ou les droits de cet agent ont changé.')
+    let service: Service | undefined
     try {
       if (!allowed()) {
         throw new PegolottiToolRefusal(
@@ -41,22 +46,26 @@ export function pegolottiToolReader<Service>(
           `La lecture de ${name} n’est pas autorisée pour cet agent.`
         )
       }
-      const service = getService()
-      const isCurrent = () => allowed() && service === getService()
+      const current = getService()
+      service = current
+      const isCurrent = () => allowed() && current === getService()
       const result = await withPegolottiDatabaseAuthority(
         () => {
           if (!isCurrent()) {
             throw changed()
           }
         },
-        () => operation(service, isCurrent)
+        () => operation(current, isCurrent)
       )
       if (!isCurrent()) {
         throw changed()
       }
+      journalPegolottiToolOutcome(current, supplier, null)
       return pegolottiToolResult(result, card?.(result))
     } catch (error) {
-      return { ...pegolottiToolResult(pegolottiToolFailure(error)), isError: true }
+      const failure = pegolottiToolFailure(error)
+      journalPegolottiToolOutcome(service, supplier, failure.erreur)
+      return { ...pegolottiToolResult(failure), isError: true }
     }
   }
 }

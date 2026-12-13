@@ -1,6 +1,7 @@
 import type Database from '../sqlite/sync-database'
 import {
   hasOpenConnectorCartRecovery,
+  readOriginConnectorWorkflowRecords,
   readOpenCartRecoveryWorkflows,
   readConnectorWorkflowRecord,
   readLatestConnectorWorkflowRecord,
@@ -84,6 +85,10 @@ export class PegolottiConnectorActivationStore {
 
   readLatestWorkflow(origin: string, excludedTaskId: string) {
     return readLatestConnectorWorkflowRecord(this.profileDirectory, origin, excludedTaskId)
+  }
+
+  readOriginWorkflows(origin: string) {
+    return readOriginConnectorWorkflowRecords(this.profileDirectory, origin)
   }
 
   hasOpenCartRecovery(origin: string) {

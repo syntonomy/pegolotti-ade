@@ -265,6 +265,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
   connectors: [
     'readWorkflow',
     'readLatestWorkflow',
+    'readOriginWorkflows',
     'hasOpenCartRecovery',
     'readOpenCartRecoveryWorkflows',
     'saveWorkflow',

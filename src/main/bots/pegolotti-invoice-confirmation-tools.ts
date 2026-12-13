@@ -4,6 +4,7 @@ import { pegolottiInvoiceCorrectionSchema } from '../../shared/pegolotti-invoice
 import { pegolottiInvoiceRelationCommandSchema } from '../../shared/pegolotti-invoice-relations'
 import type { PegolottiService } from '../pegolotti'
 import type { pegolottiToolReader } from './pegolotti-supplier-mcp-access'
+import { PegolottiToolRefusal, pegolottiToolUnsupported } from './pegolotti-tool-failure'
 
 export type PegolottiInvoiceConfirmationReadings = {
   invoiceWorkflow?: Partial<
@@ -30,11 +31,14 @@ export function registerPegolottiInvoiceConfirmationTools(
       read(input.supplierId, ({ invoiceWorkflow }, isCurrent) => {
         const assertCurrent = () => {
           if (!isCurrent() || !allowWrites()) {
-            throw new Error('La facture ou les droits ont changé. Relance la relecture.')
+            throw new PegolottiToolRefusal(
+              'access_changed',
+              'La facture ou les droits ont changé. Relance la relecture.'
+            )
           }
         }
         if (!invoiceWorkflow?.confirm) {
-          throw new Error('La correction de la facture est indisponible.')
+          throw pegolottiToolUnsupported('la correction de facture')
         }
         assertCurrent()
         return invoiceWorkflow.confirm(
@@ -65,11 +69,14 @@ export function registerPegolottiInvoiceConfirmationTools(
       read(input.supplierId, ({ invoiceWorkflow }, isCurrent) => {
         const assertCurrent = () => {
           if (!isCurrent() || !allowWrites()) {
-            throw new Error('Les pièces ou les droits ont changé. Relance la vérification.')
+            throw new PegolottiToolRefusal(
+              'access_changed',
+              'Les pièces ou les droits ont changé. Relance la vérification.'
+            )
           }
         }
         if (!invoiceWorkflow?.confirmRelation) {
-          throw new Error('Le rattachement des pièces est indisponible.')
+          throw pegolottiToolUnsupported('le rattachement des pièces')
         }
         assertCurrent()
         return invoiceWorkflow.confirmRelation({ ...input, commandId: randomUUID() }, assertCurrent)

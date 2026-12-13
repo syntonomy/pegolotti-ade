@@ -319,6 +319,7 @@ it('restores a compatible previous connector under a new revision and rejects st
     }
     expect(await readConnectorLifecycle(registry, scope)).toEqual({
       status: 'active',
+      origin: 'https://grossiste.example.net',
       version: { dispatchId: 'repair-delivery', commit: 'b'.repeat(40), revision: 1 },
       previous: { dispatchId: 'first-delivery', commit: 'a'.repeat(40) }
     })
@@ -338,6 +339,7 @@ it('restores a compatible previous connector under a new revision and rejects st
     expect(await restore(false)).toBe('recipe-failed')
     expect(await readConnectorLifecycle(registry, scope)).toEqual({
       status: 'active',
+      origin: 'https://grossiste.example.net',
       version: { dispatchId: 'repair-delivery', commit: 'b'.repeat(40), revision: 1 },
       previous: { dispatchId: 'first-delivery', commit: 'a'.repeat(40) }
     })

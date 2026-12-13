@@ -25,6 +25,7 @@ import {
   readSupplierInvoiceByNumber,
   readSupplierInvoiceText
 } from './pegolotti-supplier-readings'
+import { PegolottiToolRefusal, pegolottiToolUnsupported } from './pegolotti-tool-failure'
 
 export type PegolottiSupplierDocumentReadings = Pick<
   PegolottiService,
@@ -76,7 +77,10 @@ function registerPegolottiInvoiceRelationTool(
       read(
         fournisseur,
         async (service) => {
-          const proof = await service.invoiceWorkflow?.previewRelation?.({
+          if (!service.invoiceWorkflow?.previewRelation) {
+            throw pegolottiToolUnsupported('la vérification de pièces liées')
+          }
+          const proof = await service.invoiceWorkflow.previewRelation({
             supplierId: fournisseur,
             kind: type,
             invoiceId: facture,
@@ -84,7 +88,10 @@ function registerPegolottiInvoiceRelationTool(
             action
           })
           if (!proof) {
-            throw new Error('La vérification de ces pièces est indisponible.')
+            throw new PegolottiToolRefusal(
+              'data_missing',
+              'Ces deux pièces sont introuvables ou ne peuvent pas être rapprochées.'
+            )
           }
           return {
             kind: 'invoice-relation-proposal',
@@ -133,7 +140,7 @@ export function registerPegolottiSupplierDocumentTools(
         fournisseur,
         async (service) => {
           if (!service.invoiceWorkflow?.preview) {
-            throw new Error('La relecture documentée est indisponible.')
+            throw pegolottiToolUnsupported('la relecture documentée')
           }
           return service.invoiceWorkflow.preview({ supplierId: fournisseur, invoiceId: facture })
         },
@@ -158,7 +165,10 @@ export function registerPegolottiSupplierDocumentTools(
           }
           const { supplier } = await service.readSupplierAutomation(fournisseur)
           if (supplier.id !== fournisseur || progress.supplierId !== fournisseur) {
-            throw new Error('Le bilan de ce fournisseur est indisponible.')
+            throw new PegolottiToolRefusal(
+              'data_missing',
+              'Pegolotti n’a pas encore de bilan pour ce fournisseur.'
+            )
           }
           return {
             ...progress,

@@ -25875,7 +25875,9 @@
       "2ce27865694e": "Relire la facture",
       "eb97a750e920": "Ajouter {{value0}}",
       "814230b0b01f": "Ajouter",
-      "staleOfferReading": "Prix relevé il y a plus de 48 heures."
+      "staleOfferReading": "Prix relevé il y a plus de 48 heures.",
+      "firstWatchRetrying": "La première recherche a échoué. Pegolotti réessaie dans quelques minutes.",
+      "firstWatchFailed": "La première recherche a échoué. La veille quotidienne de 9 h relancera la recherche."
     },
     "automations": {
       "23441962c490": "Résultat du relevé",
@@ -26337,7 +26339,8 @@
       "ccd876c4668a": "Après connexion au portail, l’Agent Connecteurs prépare et teste l’intégration.",
       "556f498f072c": "Demander un fournisseur",
       "49ed2ed42a2a": "Réinstaller le connecteur",
-      "99c626c754b4": "Connecteur · {{value0}}"
+      "99c626c754b4": "Connecteur · {{value0}}",
+      "nextVersion": "Préparer une nouvelle version"
     },
     "orders": {
       "a7bdc645ba12": "Facture PDF",
@@ -27018,7 +27021,8 @@
       "updateFailedRefresh": "La demande n’a pas pu être mise à jour. Actualise son état et réessaie.",
       "cartCheckHint": "Ouvrez les commandes en attente et le panier du fournisseur. S’il n’y reste rien laissé par Pegolotti (commande en attente vide ou quantité de test), confirmez ci-dessous pour que le travail reprenne.",
       "cartCheckConfirm": "J’ai vérifié le panier fournisseur, il est propre",
-      "cartCheckConfirming": "Enregistrement…"
+      "cartCheckConfirming": "Enregistrement…",
+      "loading": "Chargement des demandes de connexion…"
     },
     "connectorWorkflow": {
       "agentPlan": "Plan de l’agent",
@@ -27289,7 +27293,9 @@
       "agentQuestion": "Un agent attend votre réponse",
       "agentRecoveryPaused": "Reprise automatique en pause",
       "agentAppCorrection": "Agent arrêté par une limite de Pegolotti",
-      "taskCancelled": "Annulée"
+      "taskCancelled": "Annulée",
+      "agentToolFailed": "Un agent n’a pas pu lire les données de Pegolotti",
+      "agentToolFailedNext": "Une erreur interne a interrompu une lecture d’un agent. L’agent a pour consigne de réessayer une fois ; cette entrée se ferme à sa prochaine lecture réussie."
     },
     "overview": {
       "since": "depuis le {{date}}",
@@ -27393,6 +27399,10 @@
       "keywordLogin": "session",
       "keywordStartup": "démarrage",
       "keywordTray": "barre des menus"
+    },
+    "training": {
+      "orderCasesWaiting_one": "{{count}} rapprochement de commande attend depuis plus de 24 h.",
+      "orderCasesWaiting_other": "{{count}} rapprochements de commande attendent depuis plus de 24 h."
     }
   },
   "skills": {

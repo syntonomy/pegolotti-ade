@@ -4,13 +4,17 @@ import type { Bot } from '../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import type { PegolottiDiscoveryPreference } from '../../shared/pegolotti-supplier-discovery'
+import type {
+  PegolottiDiscoveryPreference,
+  PegolottiDiscoveryProduct
+} from '../../shared/pegolotti-supplier-discovery'
 import { chatThatTookIt } from '../bots/bot-automation-sessions'
 import { runtimeBotChats, startBotSession } from '../bots/bot-chat-session'
 import { pegolottiChatDraftContexts } from '../bots/pegolotti-chat-draft-context'
 import type { PegolottiService } from '../pegolotti'
 import { mainProcessState as state } from './main-process-state'
 import { prepareDiscoveryAssistant } from './pegolotti-assistant-provisioning'
+import { publishPegolottiDiscoveryChange } from './pegolotti-discovery-change'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 
 const preferenceWrites = new Map<string, Promise<void>>()
@@ -151,10 +155,29 @@ const firstWatchRetryDelaysMs = [60_000, 5 * 60_000, 15 * 60_000]
 type FirstWatchChain = { timer?: ReturnType<typeof setTimeout> }
 // One retry chain per watched item; changing its watch ends the chain.
 const firstWatchChains = new Map<string, FirstWatchChain>()
+// Shown on the item until its watch changes; the daily watch takes over after a final failure.
+const firstWatchFailures = new Map<string, NonNullable<PegolottiDiscoveryProduct['firstSearch']>>()
+
+export function readPegolottiFirstWatchSearch(
+  profileId: string,
+  productId: string
+): PegolottiDiscoveryProduct['firstSearch'] {
+  return firstWatchFailures.get(`${profileId}:${productId}`)
+}
 
 function endFirstWatchChain(key: string): void {
   clearTimeout(firstWatchChains.get(key)?.timer)
   firstWatchChains.delete(key)
+  firstWatchFailures.delete(key)
+}
+
+function recordFirstWatchFailure(
+  profileId: string,
+  key: string,
+  failure: NonNullable<PegolottiDiscoveryProduct['firstSearch']>
+): void {
+  firstWatchFailures.set(key, failure)
+  publishPegolottiDiscoveryChange(profileId)
 }
 
 // The daily watch would otherwise be the first search of an item whose first search failed.
@@ -174,7 +197,11 @@ function launchFirstWatchSearch(
   const ownsChain = () => firstWatchChains.get(key) === chain
   const end = () => {
     if (ownsChain()) {
+      const failed = firstWatchFailures.has(key)
       endFirstWatchChain(key)
+      if (failed) {
+        publishPegolottiDiscoveryChange(profileId)
+      }
     }
   }
   void launchPegolottiDiscoverySearch(profileId, productId, service, assertCurrent, true).then(
@@ -182,10 +209,16 @@ function launchFirstWatchSearch(
     (error: unknown) => {
       console.warn('[pegolotti] Première recherche fournisseur indisponible.', error)
       const delay = firstWatchRetryDelaysMs[attempt]
-      if (delay === undefined || !ownsChain()) {
-        end()
+      if (!ownsChain()) {
         return
       }
+      if (delay === undefined) {
+        clearTimeout(chain.timer)
+        firstWatchChains.delete(key)
+        recordFirstWatchFailure(profileId, key, 'failed')
+        return
+      }
+      recordFirstWatchFailure(profileId, key, 'retrying')
       chain.timer = setTimeout(() => {
         void runKeyedSerializedOperation(preferenceWrites, profileId, async () => {
           if (!ownsChain()) {

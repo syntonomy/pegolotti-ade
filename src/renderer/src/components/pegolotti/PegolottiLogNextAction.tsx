@@ -201,6 +201,13 @@ function agentStopAction(code: AgentStopCode, t: Translate): NextAction {
           'The work is kept and can resume once Pegolotti has been updated.'
         )
       }
+    case 'agent-tool-failed':
+      return {
+        text: t(
+          'pegolotti.logs.agentToolFailedNext',
+          'An internal error interrupted an agent’s read. The agent was told to retry once; this entry closes at its next successful read.'
+        )
+      }
   }
 }
 
