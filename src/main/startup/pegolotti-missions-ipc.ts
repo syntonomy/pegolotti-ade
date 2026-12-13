@@ -11,7 +11,10 @@ import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { readPegolottiMissionHistory } from '../pegolotti/mission-history'
 import { createMission, missionFromWorkspace, missionWorkspaces } from '../pegolotti/missions'
 import { mainProcessState as state } from './main-process-state'
-import { readPegolottiConnectorCoordinators } from './pegolotti-connector-activation'
+import {
+  pegolottiConnectorStoreForProfile,
+  readPegolottiConnectorCoordinators
+} from './pegolotti-connector-activation'
 import { currentPegolottiLogs } from './pegolotti-profile-logs'
 
 const missionInput = z.object({
@@ -73,7 +76,8 @@ export function registerPegolottiMissionsIpc(): void {
       directory,
       query,
       () => readPegolottiConnectorCoordinators(profileId, currentPegolottiLogs()),
-      assertCurrentProfile
+      assertCurrentProfile,
+      pegolottiConnectorStoreForProfile(profileId).read
     )
   })
   ipcMain.handle('pegolotti:createMission', async (event, input: unknown) => {

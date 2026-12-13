@@ -136,3 +136,42 @@ it('searches the title the owner sees, not the stored maintenance label', () => 
     db.close()
   }
 })
+
+it('shows the last attempt of a cancelled connector request as cancelled', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    db.db
+      .prepare(
+        "INSERT INTO tasks (id, task_title, spec, status, result) VALUES ('request', 'Connecteur HFS', '{}', 'blocked', ?)"
+      )
+      .run(
+        JSON.stringify({
+          kind: 'pegolotti-connector-request-cancelled',
+          previousResult: null,
+          confirmed: true
+        })
+      )
+    db.db
+      .prepare(
+        "INSERT INTO tasks (id, spec, status, result) VALUES ('other', '{}', 'blocked', 'texte')"
+      )
+      .run()
+    const dispatch = db.db.prepare(
+      `INSERT INTO dispatch_contexts (id, task_id, creator_orca_session_id, status, last_failure, created_at)
+      VALUES (?, ?, 'assistant-principal', ?, ?, '2026-12-08 17:38:00')`
+    )
+    dispatch.run('first', 'request', 'completed', null)
+    dispatch.run('second', 'request', 'failed', 'stopped')
+    dispatch.run('plain', 'other', 'failed', 'stopped')
+    const states = readMissionDispatchPage(db, ['assistant-principal'], {
+      profileId: 'test-profile'
+    }).rows.map(({ id, state }) => [id, state])
+    expect(states).toEqual([
+      ['plain', 'stopped'],
+      ['second', 'cancelled'],
+      ['first', 'completed']
+    ])
+  } finally {
+    db.close()
+  }
+})

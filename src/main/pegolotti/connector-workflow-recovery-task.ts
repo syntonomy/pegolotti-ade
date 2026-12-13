@@ -33,7 +33,8 @@ import {
   recordConnectorRecoveryWorking,
   createConnectorRecoveryPause,
   holdConnectorRecoveryForQuota,
-  scheduleConnectorRecoveryRetry
+  scheduleConnectorRecoveryRetry,
+  settleActivatedConnectorWorkflow
 } from './connector-workflow-recovery-status'
 import { rejectConnectorWorkflowActivation } from './connector-workflow-invalidation'
 import { recoverConnectorCartBaseline } from './connector-cart-workflow-recovery'
@@ -101,6 +102,7 @@ export async function recoverConnectorWorkflowTask(
     (await ports.readReceipt(easyCmdActivationKey(taskId)))
   assertAttempt()
   if (receipt?.status === 'activated') {
+    await settleActivatedConnectorWorkflow(ports, { taskId, origin, dispatch }, assertAttempt)
     await ports.afterActivatedImport?.(receipt.supplierId)
     return 'unavailable'
   }

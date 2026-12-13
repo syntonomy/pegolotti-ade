@@ -142,3 +142,47 @@ it('clears a resolved internal-question wait when the same native worker works, 
     await fixture.dispose()
   }
 })
+
+it('ends the stored recovery once the delivery is activated', async () => {
+  const fixture = await recoveryFixture()
+  try {
+    const { ports, db, task, coordinator, started, store } = fixture
+    await ports.start(
+      coordinator,
+      { taskId: task.id, runId: coordinator.runId, status: 'failed' },
+      started.dispatch.id,
+      () => {}
+    )
+    const dispatch = db.getDispatchContext(task.id)!
+    const origin = 'https://grossiste.example.com'
+    const record = newConnectorWorkflow(task.id, origin, {
+      dispatchId: dispatch.id,
+      sessionId: 'native-worker',
+      fence: 7
+    })
+    record.recovery = {
+      attempts: 6,
+      limit: 8,
+      state: 'running',
+      code: 'workflow-incomplete',
+      signature: 'observed-turn',
+      nextAt: 0
+    }
+    store.saveWorkflow(record, 0)
+    const outcome = await recoverConnectorWorkflowTask({
+      ...ports,
+      readReceipt: () => ({ status: 'activated', commit: 'a'.repeat(40), supplierId: 'grossiste' }),
+      taskId: task.id,
+      origin,
+      coordinator,
+      observe: async () => {
+        throw new Error('an activated delivery is not observed')
+      }
+    })
+    expect(outcome).toBe('unavailable')
+    expect(store.readWorkflow(task.id, origin)).toMatchObject({ revision: 2 })
+    expect(store.readWorkflow(task.id, origin)?.recovery).toBeUndefined()
+  } finally {
+    await fixture.dispose()
+  }
+})

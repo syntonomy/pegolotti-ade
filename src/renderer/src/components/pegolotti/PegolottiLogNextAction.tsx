@@ -208,6 +208,13 @@ function agentStopAction(code: AgentStopCode, t: Translate): NextAction {
           'An internal error interrupted an agent’s read. The agent was told to retry once; this entry closes at its next successful read.'
         )
       }
+    case 'agent-task-closed':
+      return {
+        text: t(
+          'pegolotti.logs.agentTaskClosedNext',
+          'This agent task had shown no activity for 24 hours, so Pegolotti closed it. Its unfinished work is not resumed automatically; team history shows it as stopped.'
+        )
+      }
   }
 }
 

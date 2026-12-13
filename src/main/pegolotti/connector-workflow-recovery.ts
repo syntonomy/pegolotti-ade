@@ -8,6 +8,10 @@ import { recoverConnectorWorkflowTask } from './connector-workflow-recovery-task
 import type { ConnectorWorkflowRecoveryPorts } from './connector-workflow-recovery-contract'
 import { observeConnectorRecoveryWorker } from './connector-workflow-recovery-worker'
 import { createConnectorProbeLineRemoval } from './connector-cart-probe-line-removal'
+import type { PegolottiLogReporter } from './pegolotti-logs'
+import { closeSilentPegolottiTasks } from './silent-task-closing'
+
+const SILENT_TASK_SWEEP_MS = 60 * 60_000
 
 export function latestConnectorWorkflowRequests(
   runtime: ConnectorWorkflowRecoveryPorts['runtime'],
@@ -42,6 +46,7 @@ export function followConnectorWorkflowRecovery(
     coordinators: () =>
       | readonly PegolottiMaintenanceCoordinator[]
       | Promise<readonly PegolottiMaintenanceCoordinator[]>
+    report?: PegolottiLogReporter
   }
 ) {
   const db = ports.runtime.getOrchestrationDb()
@@ -50,6 +55,8 @@ export function followConnectorWorkflowRecovery(
   let scheduled = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let quietRuns = 0
+  // The first sweep waits an hour, so restart recovery can mark the workers it resumes first.
+  let silentSweptAt = Date.now()
   const current = () => !stopped && ports.current()
   const removeProbeLines = createConnectorProbeLineRemoval({ ...ports, current })
 
@@ -61,6 +68,18 @@ export function followConnectorWorkflowRecovery(
     const coordinators = await ports.coordinators()
     if (!current()) {
       return
+    }
+    if (Date.now() - silentSweptAt >= SILENT_TASK_SWEEP_MS) {
+      silentSweptAt = Date.now()
+      const closed = await closeSilentPegolottiTasks({
+        runtime: ports.runtime,
+        runIds: coordinators.map(({ runId }) => runId),
+        report: ports.report,
+        current
+      }).catch(() => 0)
+      if (closed > 0) {
+        ports.publish()
+      }
     }
     const host = getStructuredAgentSessionHost()
     const owned = coordinators.filter((coordinator) => {

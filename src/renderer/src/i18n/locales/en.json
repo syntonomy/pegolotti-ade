@@ -32460,7 +32460,9 @@
       "agentAppCorrection": "Agent stopped by a Pegolotti limit",
       "taskCancelled": "Cancelled",
       "agentToolFailed": "An agent could not read Pegolotti data",
-      "agentToolFailedNext": "An internal error interrupted an agent’s read. The agent was told to retry once; this entry closes at its next successful read."
+      "agentToolFailedNext": "An internal error interrupted an agent’s read. The agent was told to retry once; this entry closes at its next successful read.",
+      "agentTaskClosed": "Agent task closed after 24 hours without activity",
+      "agentTaskClosedNext": "This agent task had shown no activity for 24 hours, so Pegolotti closed it. Its unfinished work is not resumed automatically; team history shows it as stopped."
     },
     "overview": {
       "since": "since {{date}}",
@@ -32543,7 +32545,8 @@
       "stateOpen": "In progress",
       "stateCompleted": "Done",
       "stateFailed": "Failed",
-      "stateStopped": "Stopped"
+      "stateStopped": "Stopped",
+      "stateCancelled": "Cancelled"
     },
     "home": {
       "syncFailed": "Synchronisation failed. Please try again.",

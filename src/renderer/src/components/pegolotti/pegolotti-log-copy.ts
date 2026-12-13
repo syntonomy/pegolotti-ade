@@ -66,5 +66,11 @@ export const pegolottiLogLabels: Record<PegolottiLogCode, string> = {
   },
   get 'agent-tool-failed'() {
     return translate('pegolotti.logs.agentToolFailed', 'An agent could not read Pegolotti data')
+  },
+  get 'agent-task-closed'() {
+    return translate(
+      'pegolotti.logs.agentTaskClosed',
+      'Agent task closed after 24 hours without activity'
+    )
   }
 }

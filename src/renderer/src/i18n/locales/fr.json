@@ -27295,7 +27295,9 @@
       "agentAppCorrection": "Agent arrêté par une limite de Pegolotti",
       "taskCancelled": "Annulée",
       "agentToolFailed": "Un agent n’a pas pu lire les données de Pegolotti",
-      "agentToolFailedNext": "Une erreur interne a interrompu une lecture d’un agent. L’agent a pour consigne de réessayer une fois ; cette entrée se ferme à sa prochaine lecture réussie."
+      "agentToolFailedNext": "Une erreur interne a interrompu une lecture d’un agent. L’agent a pour consigne de réessayer une fois ; cette entrée se ferme à sa prochaine lecture réussie.",
+      "agentTaskClosed": "Tâche d’agent close après 24 heures sans activité",
+      "agentTaskClosedNext": "Cette tâche d’agent n’avait montré aucune activité depuis 24 heures : Pegolotti l’a close. Son travail inachevé n’est pas repris automatiquement ; l’historique de l’équipe l’indique comme arrêtée."
     },
     "overview": {
       "since": "depuis le {{date}}",
@@ -27378,7 +27380,8 @@
       "stateOpen": "En cours",
       "stateCompleted": "Terminé",
       "stateFailed": "Échec",
-      "stateStopped": "Interrompu"
+      "stateStopped": "Interrompu",
+      "stateCancelled": "Annulée"
     },
     "home": {
       "syncFailed": "La synchronisation a échoué. Réessayez.",

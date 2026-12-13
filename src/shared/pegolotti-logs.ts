@@ -63,7 +63,8 @@ export const PEGOLOTTI_LOG_CATEGORIES = {
   'agent-question': 'warning',
   'agent-recovery-paused': 'warning',
   'agent-app-correction': 'warning',
-  'agent-tool-failed': 'warning'
+  'agent-tool-failed': 'warning',
+  'agent-task-closed': 'activity'
 } as const satisfies Record<string, PegolottiLogCategory>
 
 export type PegolottiLogCode = keyof typeof PEGOLOTTI_LOG_CATEGORIES

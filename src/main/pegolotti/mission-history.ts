@@ -18,6 +18,8 @@ import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker
 import { missionWorkspaces } from './missions'
 import { foldCatalogueText } from './supplier-catalogue'
 import { missionHistoryTitle } from './mission-history-title'
+import type { PegolottiConnectorReceipt } from '../../shared/pegolotti-maintenance-validation'
+import { readPegolottiConnectorTaskRequest } from './connector-task-request'
 
 const PAGE_SIZE = 20
 
@@ -45,6 +47,13 @@ const HISTORY_SQL = `
       COALESCE(d.completed_at, d.dispatched_at, d.created_at) AS recorded_at,
       COALESCE(NULLIF(t.task_title, ''), NULLIF(t.display_name, '')) AS title,
       CASE
+        WHEN t.status = 'blocked' AND d.status <> 'completed'
+          AND (CASE WHEN json_valid(t.result) THEN json_extract(t.result, '$.kind') END)
+            = 'pegolotti-connector-request-cancelled'
+          AND d.id = (
+            SELECT latest.id FROM dispatch_contexts latest
+            WHERE latest.task_id = d.task_id ORDER BY latest.rowid DESC LIMIT 1
+          ) THEN 'cancelled'
         WHEN d.last_failure IN ('abandoned', 'stopped') AND d.status = 'failed' THEN 'stopped'
         WHEN d.status = 'completed' THEN 'completed'
         WHEN d.status IN ('failed', 'circuit_broken') THEN 'failed'
@@ -116,7 +125,8 @@ export async function readPegolottiMissionHistory(
   readCoordinators: () =>
     | readonly PegolottiMaintenanceCoordinator[]
     | Promise<readonly PegolottiMaintenanceCoordinator[]>,
-  assertCurrentProfile: () => void
+  assertCurrentProfile: () => void,
+  readReceipt?: (dispatchId: string) => Promise<PegolottiConnectorReceipt | null>
 ): Promise<PegolottiMissionHistoryPage> {
   await runtime.ensureStructuredAgentSessionHost()
   assertCurrentProfile()
@@ -181,6 +191,21 @@ export async function readPegolottiMissionHistory(
     Date.now(),
     eligibleCoordinators
   )
+  // A connector attempt succeeded only if its delivery was activated, whatever its worker reported.
+  const receiptStates = new Map<string, PegolottiMissionHistoryState>()
+  for (const row of rows) {
+    if (
+      readReceipt &&
+      (row.state === 'completed' || row.state === 'failed' || row.state === 'stopped') &&
+      readPegolottiConnectorTaskRequest(runtime, row.task_id)
+    ) {
+      const receipt = await readReceipt(row.id).catch(() => null)
+      if (receipt) {
+        receiptStates.set(row.id, receipt.status === 'activated' ? 'completed' : 'failed')
+      }
+    }
+  }
+  assertCurrentProfile()
   const workers = await readDispatchWorkers(
     runtime,
     rows.map(({ id }) => id)
@@ -210,7 +235,8 @@ export async function readPegolottiMissionHistory(
     const owner = row.owner_session.startsWith('run:')
       ? coordinatorOwner
       : sessionOwners.get(row.owner_session)
-    if (!owner) {
+    const state = receiptStates.get(row.id) ?? row.state
+    if (!owner || (query.state && state !== query.state)) {
       return []
     }
     const worker = byDispatch.get(row.id) ?? null
@@ -241,7 +267,7 @@ export async function readPegolottiMissionHistory(
       {
         id: row.id,
         title,
-        state: row.state,
+        state,
         at: Date.parse(exposeUtcTimestamp(row.recorded_at) ?? row.recorded_at),
         owner: owner.label,
         coordinator,

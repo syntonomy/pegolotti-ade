@@ -34,6 +34,9 @@ const stateLabels: Record<PegolottiMissionHistoryState, string> = {
   },
   get stopped() {
     return translate('pegolotti.missionHistory.stateStopped', 'Stopped')
+  },
+  get cancelled() {
+    return translate('pegolotti.missionHistory.stateCancelled', 'Cancelled')
   }
 }
 

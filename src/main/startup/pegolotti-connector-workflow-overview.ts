@@ -122,8 +122,8 @@ export async function readConnectorWorkflowOverview(input: {
         }
       }
     }
-    delete summary.recovery
   }
+  delete summary.recovery
   const activation = summary.steps.find((step) => step.phase === 'activer')
   if (activation) {
     Object.assign(activation, { state: 'verified', blockedBy: [], proofKind: 'native-activation' })
