@@ -564,6 +564,7 @@ it('keeps local identity decisions after automatic alternatives and derived pack
   fixture((storage) => {
     const { review, delivery: initial } = preparePair(storage)
     const store = storage.restaurantStore
+    store.setReplacementRules({ brand: 'any-brand', size: 'close-size' })
     store.createProduct({ name: 'Velouté champignon forestier', unit: 'kg' })
     const { scanId } = storage.catalogueProducts.begin('halal-food-service')
     storage.catalogueProducts.commitPage('halal-food-service', scanId, {

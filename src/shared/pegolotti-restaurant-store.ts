@@ -85,6 +85,19 @@ export type PegolottiStoreReplacementRules = {
   updatedAt: string
 }
 
+/** Mon magasin search scope the owner can change. */
+export type PegolottiStoreSearchSettings = {
+  archivedCatalogues: boolean
+}
+
+/** An article merged before merges were journaled: shown for the owner to check, never changed. */
+export type PegolottiStoreLegacyMerge = {
+  sourceId: string
+  sourceName: string
+  keeperId: string
+  keeperName: string
+}
+
 export type PegolottiStoreProductDetails = {
   product: PegolottiStoreProduct
   defaultOfferLinkId?: string
@@ -184,6 +197,10 @@ export type PegolottiRestaurantStoreApi = {
   setReplacementRules?(
     rules: Omit<PegolottiStoreReplacementRules, 'updatedAt'>
   ): Promise<PegolottiStoreReplacementRules>
+  searchSettings?(): Promise<PegolottiStoreSearchSettings>
+  setSearchSettings?(settings: PegolottiStoreSearchSettings): Promise<PegolottiStoreSearchSettings>
+  legacyMerges?(): Promise<PegolottiStoreLegacyMerge[]>
+  keepLegacyMerge?(sourceId: string): Promise<PegolottiStoreLegacyMerge[]>
   productMerges?(productId: string): Promise<PegolottiStoreProductMerge[]>
   separateMerge?(productId: string, mergeId: string): Promise<PegolottiStoreProductDetails>
   proposalReview?(profileId: string, uid: string): Promise<PegolottiStoreProposalReview | null>

@@ -27231,7 +27231,20 @@
       "closeSize": "Un poids ou volume proche convient",
       "failed": "Vos règles n’ont pas pu être enregistrées.",
       "cancel": "Annuler",
-      "save": "Enregistrer mes règles"
+      "save": "Enregistrer mes règles",
+      "strictUntilAnswered": "Tant que vous n’avez pas répondu, seuls les remplacements strictement identiques sont appliqués : même marque, même poids ou volume, même conditionnement. Tout le reste reste une proposition."
+    },
+    "legacyMerges": {
+      "title": "Fusions anciennes à vérifier ({{count}})",
+      "description": "Ces articles ont été fusionnés avant que les fusions soient enregistrées : ils ne peuvent pas être séparés automatiquement. Gardez la fusion s’il s’agit du même produit ; sinon, ouvrez l’article et retirez la référence qui n’y a pas sa place.",
+      "failed": "Cette vérification n’a pas pu être enregistrée.",
+      "entry": "{{source}} fusionné dans",
+      "keep": "Garder cette fusion"
+    },
+    "storeSearch": {
+      "archivedCatalogues": "Chercher aussi dans les catalogues des fournisseurs archivés",
+      "archivedCataloguesHelp": "L’Agent Produits compare vos articles avec le dernier catalogue importé de ces fournisseurs. Leur panier et leurs commandes restent fermés.",
+      "failed": "Ce réglage n’a pas pu être enregistré."
     },
     "logs": {
       "connectorReview": "Vérification du connecteur demandée",

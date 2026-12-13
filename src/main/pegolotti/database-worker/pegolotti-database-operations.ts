@@ -66,6 +66,10 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'productMerges',
     'replacementRules',
     'setReplacementRules',
+    'searchSettings',
+    'setSearchSettings',
+    'legacyMerges',
+    'keepLegacyMerge',
     'separateMerge'
   ],
   productReview: [
@@ -92,6 +96,8 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'pendingForProducts',
     'decide',
     'bindNativeVersion',
+    'publishedRequests',
+    'moveNativeVersion',
     'pendingNativeItems',
     'completion',
     'synchronized'

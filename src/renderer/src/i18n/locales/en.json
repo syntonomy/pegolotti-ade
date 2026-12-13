@@ -32398,7 +32398,20 @@
       "closeSize": "A close weight or volume is fine",
       "failed": "Your rules could not be saved.",
       "cancel": "Cancel",
-      "save": "Save my rules"
+      "save": "Save my rules",
+      "strictUntilAnswered": "Until you answer, only strictly identical replacements are applied: same brand, same weight or volume, same pack. Everything else stays a suggestion."
+    },
+    "legacyMerges": {
+      "title": "Old merges to check ({{count}})",
+      "description": "These items were merged before merges were recorded, so they cannot be separated automatically. Keep the merge if it is the same product; otherwise open the item and withdraw the reference that does not belong.",
+      "failed": "This check could not be saved.",
+      "entry": "{{source}} merged into",
+      "keep": "Keep this merge"
+    },
+    "storeSearch": {
+      "archivedCatalogues": "Also search the catalogues of archived suppliers",
+      "archivedCataloguesHelp": "The Products Agent compares your items with the last catalogue imported from these suppliers. Their cart and orders stay closed.",
+      "failed": "This setting could not be saved."
     },
     "logs": {
       "connectorReview": "Connector check requested",

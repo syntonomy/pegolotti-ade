@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   storeProductMergeOrigin,
+  type PegolottiStoreLegacyMerge,
   type PegolottiStoreProductMerge,
   type PegolottiStoreProductMergeOrigin
 } from '../../shared/pegolotti-restaurant-store'
@@ -18,7 +19,10 @@ export function initializeRestaurantProductMerges(db: Database): void {
     purchaseKeys TEXT NOT NULL, defaultReferenceIds TEXT NOT NULL, mergedChildren TEXT NOT NULL,
     separatedAt TEXT, recipeNeedBindings TEXT NOT NULL DEFAULT '[]'
   );
-  CREATE INDEX IF NOT EXISTS restaurantProductMergesByKeeper ON restaurantProductMerges(keeperId);`)
+  CREATE INDEX IF NOT EXISTS restaurantProductMergesByKeeper ON restaurantProductMerges(keeperId);
+  CREATE TABLE IF NOT EXISTS restaurantLegacyMergeChecks (
+    sourceId TEXT PRIMARY KEY, keeperId TEXT NOT NULL, checkedAt TEXT NOT NULL
+  );`)
   const columns = db.prepare('PRAGMA table_info(restaurantProductMerges)').all()
   if (!columns.some(({ name }) => name === 'recipeNeedBindings')) {
     db.exec(
@@ -144,6 +148,37 @@ export function readRestaurantProductMerges(
       origin: storeProductMergeOrigin(row.origin),
       reason: typeof row.reason === 'string' ? row.reason : null
     }))
+}
+
+/** Merges made before the journal: nothing records what they moved, so they cannot be separated. */
+export function readRestaurantLegacyMerges(db: Database): PegolottiStoreLegacyMerge[] {
+  return db
+    .prepare(`SELECT source.id AS sourceId, source.name AS sourceName, keeper.id AS keeperId,
+      keeper.name AS keeperName
+    FROM restaurantProducts AS source
+    JOIN restaurantProducts AS keeper ON keeper.id = source.mergedInto
+    WHERE NOT EXISTS (SELECT 1 FROM restaurantProductMerges
+        WHERE sourceId = source.id AND separatedAt IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM restaurantLegacyMergeChecks
+        WHERE sourceId = source.id AND keeperId = source.mergedInto)
+    ORDER BY keeper.searchName, source.searchName, source.id`)
+    .all()
+    .map((row) => ({
+      sourceId: String(row.sourceId),
+      sourceName: String(row.sourceName),
+      keeperId: String(row.keeperId),
+      keeperName: String(row.keeperName)
+    }))
+}
+
+export function keepRestaurantLegacyMerge(db: Database, sourceId: string): void {
+  const merge = readRestaurantLegacyMerges(db).find((entry) => entry.sourceId === sourceId)
+  if (!merge) {
+    throw new Error('Cette fusion ancienne a déjà été vérifiée ou a changé depuis son affichage.')
+  }
+  db.prepare(`INSERT INTO restaurantLegacyMergeChecks (sourceId, keeperId, checkedAt)
+    VALUES (?, ?, ?) ON CONFLICT(sourceId) DO UPDATE SET keeperId = excluded.keeperId,
+      checkedAt = excluded.checkedAt`).run(sourceId, merge.keeperId, new Date().toISOString())
 }
 
 const jsonIds = (value: unknown): unknown[] => {

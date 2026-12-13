@@ -241,6 +241,26 @@ export class RestaurantProductProposals {
     )
   }
 
+  publishedRequests(): { uid: string; botId: string }[] {
+    return this.withDatabase((db) =>
+      db
+        .prepare('SELECT uid, botId FROM restaurantProductProposalSets ORDER BY uid')
+        .all()
+        .map(({ uid, botId }) => ({ uid: String(uid), botId: String(botId) }))
+    )
+  }
+
+  /** Keeps automatic completion bound to the request after a rewrite that only changed its text. */
+  moveNativeVersion(uid: string, from: number, to: number): void {
+    this.withDatabase((db) =>
+      db
+        .prepare(
+          'UPDATE restaurantProductProposalSets SET nativeVersion = ? WHERE uid = ? AND nativeVersion = ?'
+        )
+        .run(to, uid, from)
+    )
+  }
+
   pendingNativeItems(productId?: string): string[] {
     return this.withDatabase((db) => readCompletableNativeProductProposals(db, productId))
   }

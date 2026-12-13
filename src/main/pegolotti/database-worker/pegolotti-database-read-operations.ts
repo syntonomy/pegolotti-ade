@@ -36,6 +36,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'review',
     'pendingForProduct',
     'pendingForProducts',
+    'publishedRequests',
     'pendingNativeItems',
     'completion'
   ],

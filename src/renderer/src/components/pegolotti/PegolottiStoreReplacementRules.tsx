@@ -132,6 +132,14 @@ export function PegolottiStoreReplacementRules({ profileId }: { profileId: strin
             'Answer once: the Products Agent applies these rules to every item and only asks you about real doubts on what a product is.'
           )}
         </p>
+        {rules === null && (
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'pegolotti.replacementRules.strictUntilAnswered',
+              'Until you answer, only strictly identical replacements are applied: same brand, same weight or volume, same pack. Everything else stays a suggestion.'
+            )}
+          </p>
+        )}
       </div>
       <RuleChoice
         label={t('pegolotti.replacementRules.brand', 'Brand')}

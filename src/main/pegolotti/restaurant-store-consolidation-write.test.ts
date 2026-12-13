@@ -7,6 +7,8 @@ import {
 } from './restaurant-store-consolidation-write'
 import { initializeRestaurantStoreSchema } from './restaurant-store-schema'
 import {
+  keepRestaurantLegacyMerge,
+  readRestaurantLegacyMerges,
   readRestaurantProductMerges,
   separateRestaurantProductMerge
 } from './restaurant-product-merges'
@@ -143,5 +145,29 @@ it('gives a recipe need back to the separated article after a reviewed merge mov
     const [merge] = readRestaurantProductMerges(db, 'keeper')
     separateRestaurantProductMerge(db, 'keeper', merge!.id)
     expect(binding.get()).toEqual({ productId: 'source' })
+  })
+})
+
+it('flags a merge made before the journal until the owner keeps it, without changing it', () => {
+  withStore((db) => {
+    expect(readRestaurantLegacyMerges(db)).toEqual([
+      {
+        sourceId: 'old-alias',
+        sourceName: 'Farine 1 kg',
+        keeperId: 'source',
+        keeperName: 'Farine 5 kg'
+      }
+    ])
+    expect(mergeRestaurantStoreProductGroup(db, 'keeper', ['source'])).toBe(true)
+    expect(readRestaurantLegacyMerges(db)).toEqual([
+      { sourceId: 'old-alias', sourceName: 'Farine 1 kg', keeperId: 'keeper', keeperName: 'Farine' }
+    ])
+    keepRestaurantLegacyMerge(db, 'old-alias')
+    expect(readRestaurantLegacyMerges(db)).toEqual([])
+    expect(
+      db.prepare("SELECT mergedInto FROM restaurantProducts WHERE id = 'old-alias'").get()
+    ).toEqual({
+      mergedInto: 'keeper'
+    })
   })
 })
