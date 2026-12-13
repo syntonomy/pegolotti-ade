@@ -2806,8 +2806,6 @@
   },
   "pegolotti": {
     "baskets": {
-      "2edbc53c9d1a_one": "{{count}} item to verify in the list.",
-      "2edbc53c9d1a_other": "{{count}} items to verify in the list.",
       "5079e87e488a_one": "{{count}} item",
       "5079e87e488a_other": "{{count}} items",
       "habitualNeeds": {
@@ -2815,6 +2813,16 @@
         "add_other": "Add {{count}} usual items",
         "rhythm_one": "About every day, last ordered on {{date}} ({{orders}} orders)",
         "rhythm_other": "About every {{count}} days, last ordered on {{date}} ({{orders}} orders)"
+      },
+      "issueGroup": {
+        "references_one": "{{count}} reference",
+        "references_other": "{{count}} references"
+      },
+      "issueSummary": {
+        "blocked_one": "No basket yet: {{count}} item is blocked.",
+        "blocked_other": "No basket yet: {{count}} items are blocked.",
+        "store_one": "{{count}} item has a reference or pack size to settle in My store: use “Open in My store” under it.",
+        "store_other": "{{count}} items have a reference or pack size to settle in My store: use “Open in My store” under each item."
       }
     },
     "products": {
