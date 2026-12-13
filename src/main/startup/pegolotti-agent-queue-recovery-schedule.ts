@@ -12,6 +12,8 @@ import {
 import { createPegolottiAiAccountFallback } from './pegolotti-ai-account-fallback'
 import { pegolottiAiAccountFallbackPorts } from './pegolotti-ai-account-fallback-ports'
 import { createPegolottiCodexAccountPin } from './pegolotti-codex-account-pin'
+import { setPegolottiCodexLaunchPin } from './pegolotti-codex-launch-guard'
+import { extendPegolottiAiAccountPlanConsent } from './pegolotti-ai-sharing-consents'
 import { resolveCodexHomeOwnerAccountId } from '../codex/configuration/homes/codex-pane-launch-account'
 import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
 import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -112,17 +114,44 @@ export function startPegolottiAgentQueueRecovery(
     now: Date.now,
     log: (message, fields) => console.info(message, fields)
   })
-  // Runs before every pass, so a resumed queue never lands on the owner's personal Codex.
+  // Runs before every pass and every Codex chat launch, so none lands on the owner's personal Codex.
   const pinAccount = createPegolottiCodexAccountPin({
     settings: () => (live() && profileStore ? profileStore.getSettings() : null),
     async select(accountId) {
       await runtime.selectCodexAccount(accountId)
     },
+    async authorize() {
+      if (!profileStore || !live()) {
+        return 'unavailable'
+      }
+      const context = await runtime.pegolottiAiSharingContext({ profileId, agent: 'codex' })
+      const status = await readPegolottiAiSharingStatus(
+        profileId,
+        context,
+        profileStore.getSettings()
+      )
+      if (!live() || (!status.allowed && status.reason === 'unresolved-provider')) {
+        return 'unavailable'
+      }
+      return (await extendPegolottiAiAccountPlanConsent(profileStore, status))
+        ? 'allowed'
+        : 'refused'
+    },
+    forgetComputerSignInChoice() {
+      if (profileStore && live()) {
+        profileStore.updateSettings(
+          { pegolottiCodexComputerSignInChosen: undefined },
+          { notifyListeners: true }
+        )
+      }
+    },
     log: (message, fields) => console.info(message, fields)
   })
+  setPegolottiCodexLaunchPin(pinAccount)
   let running: Promise<void> | null = null
   let pending: PegolottiQueueRecoveryTrigger | null = null
   let accountsAt = 0
+  let accountsTimer: ReturnType<typeof setTimeout> | null = null
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let retryMs = PERIODIC_MS
@@ -193,11 +222,19 @@ export function startPegolottiAgentQueueRecovery(
   })
   let unsubscribeAccounts = (): void => {}
   try {
+    // Throttled, never dropped: a burst ends with one wake that sees the last change.
+    const wakeForAccounts = (): void => {
+      accountsTimer = null
+      accountsAt = Date.now()
+      wake('accounts')
+    }
     unsubscribeAccounts = runtime.onAccountsChanged(() => {
-      const now = Date.now()
-      if (now - accountsAt >= ACCOUNTS_THROTTLE_MS) {
-        accountsAt = now
-        wake('accounts')
+      const wait = accountsAt + ACCOUNTS_THROTTLE_MS - Date.now()
+      if (wait <= 0) {
+        wakeForAccounts()
+      } else if (!accountsTimer) {
+        accountsTimer = setTimeout(wakeForAccounts, wait)
+        accountsTimer.unref?.()
       }
     })
   } catch {
@@ -210,6 +247,10 @@ export function startPegolottiAgentQueueRecovery(
       if (timer) {
         clearTimeout(timer)
       }
+      if (accountsTimer) {
+        clearTimeout(accountsTimer)
+      }
+      setPegolottiCodexLaunchPin(null)
       unsubscribeHost()
       unsubscribeFailures()
       unsubscribeAccounts()

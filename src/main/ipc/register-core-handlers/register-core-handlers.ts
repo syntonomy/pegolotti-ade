@@ -99,7 +99,7 @@ import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/age
 import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { PluginService } from '../../plugins/plugin-service'
 import type { PluginMarketplaceHandlerServices } from '../plugins/plugin-marketplaces'
-import { recordPegolottiCodexHostChoice } from '../../startup/pegolotti-codex-account-pin'
+import { withPegolottiCodexHostChoice } from '../../startup/pegolotti-codex-account-pin'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import {
   closeNotificationDismissalsBeforeRelaunch,
@@ -149,7 +149,7 @@ export async function registerCoreHandlers(
     registerCodexAccountHandlers(
       codexAccounts,
       () => store.getSettings(),
-      (accountId) => recordPegolottiCodexHostChoice(store, accountId)
+      (accountId, select) => withPegolottiCodexHostChoice(store, accountId, select)
     )
     registerAgentHookHandlers(runtime, { getPtyIdForPaneKey })
     registerCodexConfigSyncHandlers(codexAccounts.runtimeHomeService)

@@ -35,15 +35,24 @@ function pinFor(chosen: boolean) {
     },
     ...(chosen ? { pegolottiCodexComputerSignInChosen: true } : {})
   })
-  const ports: PegolottiCodexAccountPinPorts = { settings, select, log: () => {} }
-  return { pin: createPegolottiCodexAccountPin(ports), select }
+  const authorize = vi.fn(async () => 'allowed' as const)
+  const ports: PegolottiCodexAccountPinPorts = {
+    settings,
+    select,
+    authorize,
+    forgetComputerSignInChoice: () => {},
+    log: () => {}
+  }
+  return { pin: createPegolottiCodexAccountPin(ports), select, authorize }
 }
 
 describe('createPegolottiCodexAccountPin', () => {
   it("moves agents off the computer's own sign-in onto the profile's saved account", async () => {
-    const { pin, select } = pinFor(false)
+    const { pin, select, authorize } = pinFor(false)
     expect(await pin()).toBe(true)
     expect(select.mock.calls).toEqual([['pegolotti']])
+    // The plan's sharing permission follows the agents to that account's destination.
+    expect(authorize).toHaveBeenCalledTimes(1)
   })
 
   it("keeps the computer's own sign-in the owner picked", async () => {
