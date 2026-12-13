@@ -260,7 +260,7 @@ export function acknowledgeProductReviewArticle(
 export function interruptProductReviewArticle(
   db: Database,
   delivery: ProductReviewDelivery,
-  error: string
+  error: string | null
 ): number {
   const row = db
     .prepare(`SELECT attempts FROM restaurantProductReviewArticles
@@ -269,14 +269,17 @@ export function interruptProductReviewArticle(
   if (!row) {
     return 0
   }
-  const attempts = Number(row.attempts) + 1
-  const retryAt = Date.now() + Math.min(900_000, 60_000 * 2 ** Math.min(attempts - 1, 4))
+  // A superseded assignment is released without counting an attempt against the article.
+  const attempts = Number(row.attempts) + Number(error !== null)
+  const retryAt =
+    error === null ? 0 : Date.now() + Math.min(900_000, 60_000 * 2 ** Math.min(attempts - 1, 4))
   db.prepare(`UPDATE restaurantProductReviewArticles
-    SET attempts = ?, retryAt = ?, lastError = ?, sessionId = NULL, clientMessageId = NULL, fingerprint = NULL, assigned = 0, phase = NULL, localAssignment = NULL, localReads = '[]'
+    SET attempts = ?, retryAt = CASE WHEN ? THEN ? ELSE retryAt END, lastError = coalesce(?, lastError), sessionId = NULL, clientMessageId = NULL, fingerprint = NULL, assigned = 0, phase = NULL, localAssignment = NULL, localReads = '[]'
     WHERE scope = ? AND revision = ? AND productId = ? AND (completedAt IS NULL OR phase = 'local-duplicates')`).run(
     attempts,
+    Number(error !== null),
     retryAt,
-    error.slice(0, 1000),
+    error?.slice(0, 1000) ?? null,
     delivery.scope,
     delivery.revision,
     delivery.article.id

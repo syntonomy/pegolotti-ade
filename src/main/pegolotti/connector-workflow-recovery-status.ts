@@ -89,7 +89,8 @@ export async function scheduleConnectorRecoveryRetry(input: ConnectorRecoveryHol
 
 export async function recordConnectorRecoveryWorking(
   context: ConnectorWorkflowContext,
-  questionPending: () => boolean
+  questionPending: () => boolean,
+  portalSignedIn: () => boolean = () => false
 ): Promise<boolean> {
   const guard = () => {
     if (!context.current() || questionPending()) {
@@ -119,11 +120,11 @@ export async function recordConnectorRecoveryWorking(
     steps.some((step) => step.state === 'waiting-user') ||
     connectorRecoveryNeedsUser(code) ||
     connectorRecoveryNeedsUser(record.recovery.code ?? '') ||
-    [
-      'portal-user-action-required',
-      'portal-authority-unverified',
-      'connector-owner-unverified'
-    ].includes(record.recovery.code ?? '')
+    ['portal-authority-unverified', 'connector-owner-unverified'].includes(
+      record.recovery.code ?? ''
+    ) ||
+    // A busy worker alone does not prove the sign-in; ADE's own verified portal session does.
+    (record.recovery.code === 'portal-user-action-required' && !portalSignedIn())
   ) {
     return false
   }

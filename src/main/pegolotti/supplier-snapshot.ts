@@ -157,6 +157,19 @@ export function readSuppliers(
       .all()
       .map(({ supplierId, completedAt }) => [supplierId, String(completedAt)])
   )
+  const recovering = new Set(
+    db
+      .prepare(`
+        SELECT recovery.supplierId FROM supplierDocumentRecoveryState recovery
+        WHERE (recovery.waitingForLogin = 1 OR recovery.retryAt IS NOT NULL)
+          AND recovery.runId = (
+            SELECT run.id FROM supplierRuns run WHERE run.supplierId = recovery.supplierId
+            ORDER BY run.startedAt DESC LIMIT 1
+          )
+      `)
+      .all()
+      .map(({ supplierId }) => String(supplierId))
+  )
   return suppliers.map((supplier) => {
     const orderCoverage = coverage.get(supplier.id)
     const catalogueObservedAt = catalogues.get(supplier.id)
@@ -166,7 +179,8 @@ export function readSuppliers(
         rows.find((candidate) => candidate.id === supplier.id)
       ),
       ...(orderCoverage && { orderCoverage }),
-      ...(catalogueObservedAt && { catalogueObservedAt })
+      ...(catalogueObservedAt && { catalogueObservedAt }),
+      ...(recovering.has(supplier.id) && { documentRecoveryPending: true as const })
     }
   })
 }

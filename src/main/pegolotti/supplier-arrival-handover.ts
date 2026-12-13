@@ -20,7 +20,8 @@ export type SupplierArrivalPorts = {
   handOver: (step: SupplierArrivalStep, requestId: string) => Promise<boolean>
 }
 
-// Orders before invoices: invoices rebuild orders the portal history misses.
+// Orders before invoices: invoices rebuild orders the portal history misses. A step its agent
+// cannot take yet (busy, paused) does not hold back the other one.
 const steps: readonly SupplierArrivalStep[] = ['orders', 'invoices']
 
 /** Hands a newly arrived supplier account to its business agents once; `handled` holds the
@@ -51,17 +52,27 @@ export async function handOverSupplierArrival(
   let complete = false
   try {
     const handed = new Set(await ports.handedSteps(key))
+    let pending = false
+    let failure: { error: unknown } | undefined
     for (const step of steps) {
       if (handed.has(step)) {
         continue
       }
-      if (!(await ports.handOver(step, `arrival-${step}-${key.slice(0, 48)}`))) {
-        return false
+      try {
+        if (await ports.handOver(step, `arrival-${step}-${key.slice(0, 48)}`)) {
+          await ports.recordStep(key, step)
+        } else {
+          pending = true
+        }
+      } catch (error) {
+        failure ??= { error }
       }
-      await ports.recordStep(key, step)
     }
-    complete = true
-    return true
+    if (failure) {
+      throw failure.error
+    }
+    complete = !pending
+    return complete
   } finally {
     if (!complete) {
       handled.delete(key)

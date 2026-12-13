@@ -9,16 +9,23 @@ const UNKNOWN_RESET_HOLD_MS = 60 * 60_000
 
 export type PegolottiAiAccountAuthorization = 'allowed' | 'refused' | 'unavailable'
 
-export type PegolottiSpentQuota = { sessionId: string; resetsAt?: number; turnEndedAt?: number }
+export type PegolottiSpentQuota = {
+  sessionId: string
+  resetsAt?: number
+  turnEndedAt?: number
+  /** The account the chat launched on when cut: null is this computer's sign-in, undefined unknown. */
+  accountId?: string | null
+}
 
 /** The next account of the owner's plan with room: a saved account needs a fresh reading without
- *  a spent window; the computer's own sign-in, never read while inactive, is tried unless a cut
- *  recorded it spent (that record is lost on restart, so the next cut decides). */
+ *  a spent window; the computer's own sign-in, never read while inactive, is tried only when allowed
+ *  and unless a cut recorded it spent (that record is lost on restart, so the next cut decides). */
 export function nextPegolottiCodexAccount(input: {
   plan: PegolottiAiAccountPlan
   activeAccountId: string | null
   readings: ReadonlyMap<string, ProviderRateLimits | null>
   spentUntil: ReadonlyMap<string | null, number>
+  computerSignIn: boolean
   now: number
 }): string | null | undefined {
   return pegolottiCodexAccountOrder(input.plan).find((accountId) => {
@@ -30,7 +37,7 @@ export function nextPegolottiCodexAccount(input: {
       return false
     }
     if (accountId === null) {
-      return true
+      return input.computerSignIn
     }
     const reading = input.readings.get(accountId)
     return reading?.status === 'ok' && rateLimitSpentUntil(reading) === undefined
@@ -40,6 +47,8 @@ export function nextPegolottiCodexAccount(input: {
 export type PegolottiAiAccountFallbackPorts = {
   plan: () => PegolottiAiAccountPlan | null
   activeAccountId: () => string | null
+  /** Whether this computer's own sign-in (the owner's personal Codex) may run Pegolotti's agents. */
+  computerSignIn: () => boolean
   /** Fresh readings of the saved accounts not selected now. */
   readings: () => Promise<ReadonlyMap<string, ProviderRateLimits | null>>
   select: (accountId: string | null) => Promise<void>
@@ -65,19 +74,35 @@ export function createPegolottiAiAccountFallback(ports: PegolottiAiAccountFallba
   const attempt = async (spent: readonly PegolottiSpentQuota[]): Promise<boolean> => {
     const plan = ports.plan()
     const active = ports.activeAccountId()
-    // Cuts before the last switch hit the account it left; only a newer one says this one is spent.
-    const fresh = spent.filter((quota) => (quota.turnEndedAt ?? 0) > switchedAt)
-    if (!plan || !fresh[0] || !pegolottiCodexAccountOrder(plan).includes(active)) {
+    if (!plan || !pegolottiCodexAccountOrder(plan).includes(active)) {
       return false
     }
     const now = ports.now()
-    const resets = fresh.map((quota) => quota.resetsAt ?? now + UNKNOWN_RESET_HOLD_MS)
-    spentUntil.set(active, Math.max(spentUntil.get(active) ?? 0, ...resets))
+    const spend = (accountId: string | null, quotas: readonly PegolottiSpentQuota[]): void => {
+      const resets = quotas.map((quota) => quota.resetsAt ?? now + UNKNOWN_RESET_HOLD_MS)
+      spentUntil.set(accountId, Math.max(spentUntil.get(accountId) ?? 0, ...resets))
+    }
+    // A cut names the account it hit; an unattributed one before the last switch hit the one it left.
+    const fresh = spent.filter((quota) =>
+      quota.accountId === undefined
+        ? (quota.turnEndedAt ?? 0) > switchedAt
+        : quota.accountId === active
+    )
+    for (const quota of spent) {
+      if (quota.accountId !== undefined && quota.accountId !== active) {
+        spend(quota.accountId, [quota])
+      }
+    }
+    if (!fresh[0]) {
+      return false
+    }
+    spend(active, fresh)
     const next = nextPegolottiCodexAccount({
       plan,
       activeAccountId: active,
       readings: await ports.readings(),
       spentUntil,
+      computerSignIn: ports.computerSignIn(),
       now
     })
     if (next === undefined) {

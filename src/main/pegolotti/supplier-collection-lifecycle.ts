@@ -37,6 +37,7 @@ type CollectionOptions = Pick<
   Parameters<typeof collectSupplierRun>[0],
   | 'verifiedAccount'
   | 'firstOnly'
+  | 'startup'
   | 'runId'
   | 'documentOperation'
   | 'documentRecovery'

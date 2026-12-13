@@ -11,6 +11,15 @@ import {
 } from './pegolotti-agent-queue-recovery'
 import { createPegolottiAiAccountFallback } from './pegolotti-ai-account-fallback'
 import { pegolottiAiAccountFallbackPorts } from './pegolotti-ai-account-fallback-ports'
+import { createPegolottiCodexAccountPin } from './pegolotti-codex-account-pin'
+import { setPegolottiCodexLaunchPin } from './pegolotti-codex-launch-guard'
+import { extendPegolottiAiAccountPlanConsent } from './pegolotti-ai-sharing-consents'
+import { resolveCodexHomeOwnerAccountId } from '../codex/configuration/homes/codex-pane-launch-account'
+import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
+import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
+import { wakePegolottiQuotaHeldWork } from './pegolotti-quota-held-work'
 
 const PERIODIC_MS = 5 * 60_000
 const PERIODIC_MAX_MS = 30 * 60_000
@@ -85,6 +94,21 @@ export function startPegolottiAgentQueueRecovery(
       )
       return live() && status.allowed
     },
+    launchedAccountId(sessionId) {
+      const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
+      const home = agentSessionAccountHomePath(record?.accountHome ?? null)
+      if (!profileStore || !record || record.provider !== 'codex' || !home) {
+        return undefined
+      }
+      return resolveCodexHomeOwnerAccountId({
+        launchCodexHomePath: home,
+        systemCodexHomePath: getSystemCodexHomePath(),
+        settings: profileStore.getSettings(),
+        target: record.location.wslDistro
+          ? { runtime: 'wsl', wslDistro: record.location.wslDistro }
+          : { runtime: 'host' }
+      })
+    },
     switchAccount: profileStore
       ? createPegolottiAiAccountFallback(
           pegolottiAiAccountFallbackPorts({ runtime, profileId, store: profileStore, live })
@@ -93,9 +117,44 @@ export function startPegolottiAgentQueueRecovery(
     now: Date.now,
     log: (message, fields) => console.info(message, fields)
   })
+  // Runs before every pass and every Codex chat launch, so none lands on the owner's personal Codex.
+  const pinAccount = createPegolottiCodexAccountPin({
+    settings: () => (live() && profileStore ? profileStore.getSettings() : null),
+    async select(accountId) {
+      await runtime.selectCodexAccount(accountId)
+    },
+    async authorize() {
+      if (!profileStore || !live()) {
+        return 'unavailable'
+      }
+      const context = await runtime.pegolottiAiSharingContext({ profileId, agent: 'codex' })
+      const status = await readPegolottiAiSharingStatus(
+        profileId,
+        context,
+        profileStore.getSettings()
+      )
+      if (!live() || (!status.allowed && status.reason === 'unresolved-provider')) {
+        return 'unavailable'
+      }
+      return (await extendPegolottiAiAccountPlanConsent(profileStore, status))
+        ? 'allowed'
+        : 'refused'
+    },
+    forgetComputerSignInChoice() {
+      if (profileStore && live()) {
+        profileStore.updateSettings(
+          { pegolottiCodexComputerSignInChosen: undefined },
+          { notifyListeners: true }
+        )
+      }
+    },
+    log: (message, fields) => console.info(message, fields)
+  })
+  setPegolottiCodexLaunchPin(pinAccount)
   let running: Promise<void> | null = null
   let pending: PegolottiQueueRecoveryTrigger | null = null
   let accountsAt = 0
+  let accountsTimer: ReturnType<typeof setTimeout> | null = null
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let retryMs = PERIODIC_MS
@@ -125,7 +184,11 @@ export function startPegolottiAgentQueueRecovery(
       pending = trigger
       return
     }
-    running = recover(trigger)
+    running = pinAccount()
+      .catch((error: unknown) => {
+        console.warn('[pegolotti] Compte IA du profil non vérifié.', error)
+      })
+      .then(() => recover(trigger))
       .then(
         (held) => arm(held, trigger),
         (error: unknown) => {
@@ -160,13 +223,38 @@ export function startPegolottiAgentQueueRecovery(
     watchFailures()
     wake('startup')
   })
+  // Another Codex account frees the work its spent quota held, without waiting for that reset.
+  const selectionOf = (settings: GlobalSettings): string =>
+    JSON.stringify([
+      normalizeCodexRuntimeSelection(settings),
+      settings.pegolottiCodexComputerSignInChosen === true
+    ])
+  let selection = profileStore ? selectionOf(profileStore.getSettings()) : ''
+  const unsubscribeSettings =
+    profileStore?.onSettingsChanged((_updates, settings) => {
+      const next = selectionOf(settings)
+      if (next === selection || !live()) {
+        return
+      }
+      selection = next
+      wake('accounts')
+      wakePegolottiQuotaHeldWork(profileId)
+    }) ?? ((): void => {})
   let unsubscribeAccounts = (): void => {}
   try {
+    // Throttled, never dropped: a burst ends with one wake that sees the last change.
+    const wakeForAccounts = (): void => {
+      accountsTimer = null
+      accountsAt = Date.now()
+      wake('accounts')
+    }
     unsubscribeAccounts = runtime.onAccountsChanged(() => {
-      const now = Date.now()
-      if (now - accountsAt >= ACCOUNTS_THROTTLE_MS) {
-        accountsAt = now
-        wake('accounts')
+      const wait = accountsAt + ACCOUNTS_THROTTLE_MS - Date.now()
+      if (wait <= 0) {
+        wakeForAccounts()
+      } else if (!accountsTimer) {
+        accountsTimer = setTimeout(wakeForAccounts, wait)
+        accountsTimer.unref?.()
       }
     })
   } catch {
@@ -179,8 +267,13 @@ export function startPegolottiAgentQueueRecovery(
       if (timer) {
         clearTimeout(timer)
       }
+      if (accountsTimer) {
+        clearTimeout(accountsTimer)
+      }
+      setPegolottiCodexLaunchPin(null)
       unsubscribeHost()
       unsubscribeFailures()
+      unsubscribeSettings()
       unsubscribeAccounts()
     }
   }

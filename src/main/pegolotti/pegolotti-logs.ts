@@ -27,6 +27,7 @@ import { validateMetroInvoiceShape } from './metro-invoice-shape'
 import { readPegolottiLog as readLog } from './pegolotti-log-row'
 import { initializePegolottiLogSchema, OPEN_PEGOLOTTI_LOG_EPISODES } from './pegolotti-log-schema'
 import { resolvePegolottiLogEpisodes } from './pegolotti-log-resolution'
+import { connectorCatalogueImportDelivery } from './connector-catalogue-import-delivery'
 
 export type PegolottiLogEvent = Pick<PegolottiLog, 'code' | 'operation'> & {
   supplierId?: PegolottiSupplierId
@@ -216,7 +217,8 @@ export class PegolottiLogStore {
   }
 
   private resolve(success: PegolottiLogSuccess): PegolottiLog[] {
-    return this.withDatabase((db) => resolvePegolottiLogEpisodes(db, success))
+    const delivery = connectorCatalogueImportDelivery(this.root, success)
+    return this.withDatabase((db) => resolvePegolottiLogEpisodes(db, success, delivery))
   }
 
   private record(event: PegolottiLogEvent): PegolottiLog {

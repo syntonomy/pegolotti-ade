@@ -2,8 +2,14 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import Database from '../sqlite/sync-database'
 import type * as workerThreadChildProcess from '../worker-thread-child-process/worker-thread-child-process'
 import { SupplierStorage } from './database-worker/supplier-storage-client'
+import {
+  initializeSupplierOrderCoverage,
+  readSupplierOrderCoverage,
+  writeSupplierOrderCoverage
+} from './supplier-order-coverage'
 import type { SupplierOrder } from './supplier-adapter'
 
 vi.mock('../worker-thread-child-process/worker-thread-child-process', async (original) => ({
@@ -57,5 +63,49 @@ it('keeps the period and the completeness of the last order history read', async
   } finally {
     storage.dispose()
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('adds the publication scope to an older coverage table and keeps it across reads', () => {
+  const db = new Database(':memory:')
+  try {
+    db.exec(`
+      CREATE TABLE suppliers (id TEXT PRIMARY KEY);
+      CREATE TABLE supplierOrders (supplierId TEXT, orderedOn TEXT);
+      INSERT INTO suppliers (id) VALUES ('easycmd'), ('prestashop');
+      CREATE TABLE supplierOrderCoverage (
+        supplierId TEXT PRIMARY KEY REFERENCES suppliers(id),
+        pages INTEGER NOT NULL CHECK (pages >= 0),
+        complete INTEGER NOT NULL CHECK (complete IN (0, 1)),
+        observedAt TEXT NOT NULL
+      );
+    `)
+    initializeSupplierOrderCoverage(db)
+    writeSupplierOrderCoverage(
+      db,
+      'easycmd',
+      { pages: 2, complete: false, scope: 'portal-latest' },
+      '2026-12-13T10:00:00.000Z'
+    )
+    writeSupplierOrderCoverage(
+      db,
+      'prestashop',
+      { pages: 3, complete: true },
+      '2026-12-13T11:00:00.000Z'
+    )
+    const coverage = readSupplierOrderCoverage(db)
+    expect(coverage.get('easycmd')?.read).toEqual({
+      pages: 2,
+      complete: false,
+      observedAt: '2026-12-13T10:00:00.000Z',
+      scope: 'portal-latest'
+    })
+    expect(coverage.get('prestashop')?.read).toEqual({
+      pages: 3,
+      complete: true,
+      observedAt: '2026-12-13T11:00:00.000Z'
+    })
+  } finally {
+    db.close()
   }
 })

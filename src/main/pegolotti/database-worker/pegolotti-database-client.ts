@@ -44,7 +44,11 @@ export class PegolottiDatabaseClient {
     private readonly onEvent: (event: PegolottiDatabaseEvent) => void = () => {},
     factory: WorkerThreadFactory = spawnPegolottiDatabaseWorker,
     idleTeardownMs: number | null = null,
-    private readonly onMutation?: (target?: PegolottiDatabaseTarget, operation?: string) => void,
+    private readonly onMutation?: (
+      target?: PegolottiDatabaseTarget,
+      operation?: string,
+      args?: unknown[]
+    ) => void,
     private readonly assertAccess?: () => void
   ) {
     Atomics.store(new Int32Array(this.authority), 0, 1)
@@ -87,7 +91,7 @@ export class PegolottiDatabaseClient {
     let requestId: number | undefined
     const mutates = !isPegolottiDatabaseRead(target, operation)
     if (mutates) {
-      this.invalidate(target, operation)
+      this.invalidate(target, operation, args)
     }
     let settled = false
     try {
@@ -115,7 +119,7 @@ export class PegolottiDatabaseClient {
         requireSynchronousAuthority(guard)
       }
       if (mutates) {
-        this.invalidate(target, operation)
+        this.invalidate(target, operation, args)
       }
       settled = true
       for (const event of response.events) {
@@ -129,7 +133,7 @@ export class PegolottiDatabaseClient {
       return response.value
     } finally {
       if (mutates && !settled) {
-        this.invalidate(target, operation)
+        this.invalidate(target, operation, args)
       }
       if (requestId !== undefined) {
         this.hostAuthorities.delete(requestId)
@@ -173,9 +177,9 @@ export class PegolottiDatabaseClient {
     return this.currentRevision
   }
 
-  private invalidate(target?: PegolottiDatabaseTarget, operation?: string): void {
+  private invalidate(target?: PegolottiDatabaseTarget, operation?: string, args?: unknown[]): void {
     this.currentRevision++
-    this.onMutation?.(target, operation)
+    this.onMutation?.(target, operation, args)
   }
 
   methods<T, K extends keyof T>(

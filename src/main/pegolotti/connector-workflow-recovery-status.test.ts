@@ -114,6 +114,19 @@ it('clears a resolved internal-question wait when the same native worker works, 
       state: 'running',
       code: 'workflow-incomplete'
     })
+    const signedIn = store.readWorkflow(task.id, origin)!
+    signedIn.recovery = {
+      ...signedIn.recovery!,
+      state: 'waiting-user',
+      code: 'portal-user-action-required'
+    }
+    store.saveWorkflow(signedIn, signedIn.revision)
+    await recoverConnectorWorkflowTask({ ...input, portalSignedIn: (id) => id === task.id })
+    expect(store.readWorkflow(task.id, origin)?.recovery).toMatchObject({
+      state: 'running',
+      code: 'workflow-incomplete',
+      attempts: 3
+    })
     for (const state of ['waiting-user', 'blocked'] as const) {
       for (const code of ['portal-user-action-required', 'cart-restoration-unverified']) {
         const waiting = store.readWorkflow(task.id, origin)!

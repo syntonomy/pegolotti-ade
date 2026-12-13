@@ -113,3 +113,52 @@ it('keeps reconciled purchases on their original offer after it becomes an alter
     db.close()
   }
 })
+
+it('drops a pending portal cart whose lines have no quantity, with its line links', () => {
+  const db = new Database(':memory:')
+  const supplier = 'khadispal'
+  try {
+    initializeSupplierSchema(db)
+    initializeSupplierOrderSchema(db)
+    initializeSupplierInvoiceAnalysisSchema(db, [])
+    initializeRestaurantStoreSchema(db)
+    db.prepare('INSERT INTO suppliers (id) VALUES (?)').run(supplier)
+    const store = new RestaurantStore(
+      (work) => work(db),
+      () => [supplier]
+    )
+    const pending = (quantity: number) => ({
+      id: 'CM081634',
+      reference: 'CM081634',
+      orderedOn: '2026-12-10',
+      status: 'En attente',
+      totalCents: null,
+      currency: 'EUR' as const,
+      detailsStatus: 'available' as const,
+      source: 'portal' as const,
+      lines: [
+        {
+          name: 'CRISTALINE CASSIS POMME FRAMB PET 50CL X24',
+          reference: null,
+          quantity,
+          unitPriceCents: quantity ? 449 : null,
+          totalCents: quantity * 449,
+          taxBasis: 'HT' as const
+        }
+      ]
+    })
+    const count = (table: string) =>
+      db.prepare(`SELECT COUNT(*) AS rows FROM ${table} WHERE orderId = 'CM081634'`).get()
+    writeSupplierOrders(db, supplier, [pending(2)])
+    store.reconcilePurchases()
+    expect(count('restaurantOrderLineLinks')).toEqual({ rows: 1 })
+
+    writeSupplierOrders(db, supplier, [pending(0)])
+    store.invalidatePurchases()
+    store.reconcilePurchases()
+    expect(db.prepare('SELECT COUNT(*) AS rows FROM supplierOrders').get()).toEqual({ rows: 0 })
+    expect(count('restaurantOrderLineLinks')).toEqual({ rows: 0 })
+  } finally {
+    db.close()
+  }
+})

@@ -99,7 +99,7 @@ export function startPegolottiConnectorActivation(
     store: pegolottiConnectorStoreForProfile(profileId),
     coordinatorRevision: () =>
       logs.coordinatorRevision +
-      connectorStorageRevision(pegolottiConnectorDirectoryForProfile(profileId)),
+      connectorStorageRevision(pegolottiConnectorDirectoryForProfile(profileId), {}),
     coordinator: () =>
       state.runtime === runtime && state.activeOrcaProfile === profile
         ? readPegolottiConnectorCoordinators(profileId, logs)
@@ -251,13 +251,13 @@ export function startPegolottiConnectorActivation(
     }
   })
   const current = () => state.runtime === runtime && state.activeOrcaProfile === profile
-  const recovery = startRecovery(runtime, profileId, logs, current)
   startPegolottiAgentQueueRecovery(
     runtime,
     profileId,
     () => readPegolottiConnectorCoordinators(profileId, logs),
     current
   )
+  const recovery = startRecovery(runtime, profileId, logs, current)
   activation = { runtime, profileId, profile, service, recovery, logs }
 }
 

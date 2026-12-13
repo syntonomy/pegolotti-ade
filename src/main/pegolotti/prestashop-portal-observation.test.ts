@@ -100,6 +100,22 @@ it.each([
   }
 )
 
+it('reports the bound product stock evidence as the catalogue normalises it', () => {
+  const stock = { quantity: -8, available_for_order: '1', allow_oosp: 1 }
+  expect(
+    observeProduct(productDetails(JSON.stringify({ ...productIdentity, ...stock })))
+  ).toMatchObject({
+    productFields: { quantity: 'number' },
+    productStockEvidence: { reportedQuantity: -8, orderAllowed: true, outOfStockOrderAllowed: true }
+  })
+  expect(
+    observeProduct(
+      productDetails(JSON.stringify({ ...productIdentity, ...stock })),
+      productForm.replace('value="101"', 'value="102"')
+    )
+  ).not.toHaveProperty('productStockEvidence')
+})
+
 it('distinguishes bound absent fields and an empty flag collection from a negative promotion signal', () => {
   expect(observeProduct(productDetails(JSON.stringify(productIdentity)))).toMatchObject({
     productPromotionData: {

@@ -47,7 +47,7 @@ const arrivalContext: Record<SupplierArrivalStep, (supplier: string) => string> 
   orders: (supplier) =>
     `Arrivée du fournisseur ${supplier} : son connecteur est actif et son premier import est terminé. Pegolotti te confie le contrôle des commandes importées, sans attendre de demande du restaurateur. Indique aussi les lignes encore à rapprocher (a_rapprocher:true) ; l’Agent Produits les reprend dans Mon magasin.`,
   invoices: (supplier) =>
-    `Arrivée du fournisseur ${supplier} : son connecteur est actif et ses commandes sont importées. Pegolotti te confie le suivi de ses factures, sans attendre de demande du restaurateur. D’après invoiceImport, précise d’où viendront les factures (portail, dossier « Factures reçues » surveillé ou e-mail) et, s’il n’existe aucun canal automatique, le seul geste à faire une fois par le restaurateur.`
+    `Arrivée du fournisseur ${supplier} : son connecteur est actif et ses commandes sont importées. Pegolotti te confie le suivi de ses factures, sans attendre de demande du restaurateur. Pegolotti surveille déjà le dossier « Factures reçues » du profil (bouton sur l’Accueil) : chaque PDF qui y est enregistré, à la main ou par une règle de messagerie, est rangé chez son fournisseur et importé. D’après invoiceImport, précise si le portail fournit aussi les factures ; sinon, indique ce dossier et le seul geste à faire une fois par le restaurateur : une règle de messagerie qui y enregistre les factures PDF de ce fournisseur.`
 }
 
 export async function mainAssistantCaller(
