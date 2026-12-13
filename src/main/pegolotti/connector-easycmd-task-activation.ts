@@ -128,7 +128,7 @@ export function createEasyCmdTaskActivation({
             test.profileId,
             manifest,
             accountKey,
-            { ...test.workflow, current: currentRequest },
+            { ...test.workflow, current: currentRequest, ownerCurrent: test.workflow.current },
             reused ?? undefined,
             test.report
           )
@@ -137,12 +137,11 @@ export function createEasyCmdTaskActivation({
       if (!verified || !currentRequest()) {
         return false
       }
-      const revision = store.revision()
+      const scope = { origin: request.origin, taskId }
+      const revision = store.revision(scope)
       const authority = () => {
-        if (
-          !currentRequest(true) ||
-          (store.revision() !== revision && store.revision() !== revision + 1)
-        ) {
+        const latest = store.revision(scope)
+        if (!currentRequest(true) || (latest !== revision && latest !== revision + 1)) {
           throw new Error('L’autorisation du connecteur a changé avant son activation.')
         }
       }

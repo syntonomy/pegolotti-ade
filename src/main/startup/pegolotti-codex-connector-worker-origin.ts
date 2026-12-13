@@ -34,7 +34,10 @@ export async function pegolottiCodexConnectorWorkerOrigin(
     return
   }
   const { dispatch, request, head, crossedFailedFollowUp } = working
-  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profile.profile.id, getLogs())
+  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profile.profile.id, getLogs(), {
+    origin: request.origin,
+    taskId: request.taskId
+  })
   const coordinator = snapshot?.coordinators.find(
     (entry) =>
       entry.runId === request.runId &&

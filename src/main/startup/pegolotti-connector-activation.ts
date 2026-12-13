@@ -99,7 +99,7 @@ export function startPegolottiConnectorActivation(
     store: pegolottiConnectorStoreForProfile(profileId),
     coordinatorRevision: () =>
       logs.coordinatorRevision +
-      connectorStorageRevision(pegolottiConnectorDirectoryForProfile(profileId)),
+      connectorStorageRevision(pegolottiConnectorDirectoryForProfile(profileId), {}),
     coordinator: () =>
       state.runtime === runtime && state.activeOrcaProfile === profile
         ? readPegolottiConnectorCoordinators(profileId, logs)

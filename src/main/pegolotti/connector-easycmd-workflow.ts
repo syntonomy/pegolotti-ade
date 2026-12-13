@@ -23,7 +23,7 @@ export async function testEasyCmdOrderDraft(
   profileId: string,
   manifest: PegolottiEasyCmdSupplierManifest,
   accountKey: string,
-  context: ConnectorWorkflowContext,
+  context: ConnectorWorkflowContext & { ownerCurrent?: () => boolean },
   reused?: EasyCmdCartProbe,
   report?: PegolottiLogReporter
 ): Promise<EasyCmdCartProbe> {
@@ -75,8 +75,11 @@ export async function testEasyCmdOrderDraft(
     record.cartProbeStarted = true
     delete record.portal
   })
+  // The cart journal and failure record follow the worker's lease, not unrelated coordinator edits.
+  const owned = { ...context, current: context.ownerCurrent ?? context.current }
+  let probed: EasyCmdCartProbe | undefined
   try {
-    const proof =
+    const proof = (probed =
       reused ??
       (await probeConnectorLiveCart(
         profileId,
@@ -84,8 +87,8 @@ export async function testEasyCmdOrderDraft(
         context.current,
         undefined,
         accountKey,
-        createConnectorCartProbeJournal(profileId, manifest, context, report)
-      ))
+        createConnectorCartProbeJournal(profileId, manifest, owned, report)
+      )))
     // A reused proof keeps the time its real cart write was verified.
     const verifiedAt = reused?.verifiedAt ?? Date.now()
     await mutateConnectorWorkflow(context, (record) => {
@@ -111,15 +114,16 @@ export async function testEasyCmdOrderDraft(
     })
     return { ...proof, verifiedAt }
   } catch (error) {
-    await mutateConnectorWorkflow(context, (record) => {
+    const restored =
+      error instanceof ConnectorLiveCartProbeFailure ? error.proof.restored : !!probed?.restored
+    await mutateConnectorWorkflow(owned, (record) => {
       record.cartProbeStarted = false
-      const restored = error instanceof ConnectorLiveCartProbeFailure && error.proof.restored
       Object.assign(connectorWorkflowStep(record, 'recette-portail'), {
         state: restored ? 'needs-fix' : 'waiting-user',
         blockedBy: [],
         diagnosticCode: restored ? 'live-cart-test-failed' : 'cart-restoration-unverified'
       })
-    })
+    }).catch(() => {})
     throw error
   }
 }

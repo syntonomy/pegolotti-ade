@@ -48,7 +48,10 @@ async function connectorPortalRequest(
   if (!request || request.repair) {
     return undefined
   }
-  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, getLogs())
+  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, getLogs(), {
+    origin: request.origin,
+    taskId
+  })
   const coordinator = snapshot?.coordinators.find((entry) => entry.runId === request.runId)
   if (!coordinator || !snapshot) {
     return undefined
@@ -187,7 +190,7 @@ export async function requestPegolottiConnectorInProfile(
   const coordinator =
     reusable ??
     (await preparePegolottiConnectorCoordinator(runtime, profileId, directory, assertProfile))
-  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, logs)
+  const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, logs, { origin })
   if (
     !snapshot?.coordinators.some(
       (entry) =>
