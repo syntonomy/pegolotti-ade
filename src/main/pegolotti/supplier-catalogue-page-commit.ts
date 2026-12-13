@@ -12,6 +12,7 @@ import { cataloguePriceObservationWriter } from './supplier-catalogue-price-hist
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { separatePackagingOrigin } from './supplier-catalogue-packaging'
 import { keepSupplierQuantityObservations } from './supplier-catalogue-portal-observations'
+import { withoutPlaceholderStock } from './supplier-stock-evidence'
 
 export type SupplierCatalogueCommitCapabilities = {
   checksStock?: boolean
@@ -63,8 +64,9 @@ export function commitSupplierCataloguePage(
       : undefined
     const keepObservations = keepSupplierQuantityObservations(db, supplierId)
     let rejectedProducts = false
+    const prices = { count: 0, changes: 0 }
     for (const listed of page.products) {
-      const item = keepObservations(separatePackagingOrigin(listed))
+      const item = keepObservations(withoutPlaceholderStock(separatePackagingOrigin(listed)))
       const product: PegolottiCatalogueProduct = readPegolottiCatalogueProduct(
         JSON.stringify({
           ...item,
@@ -95,7 +97,19 @@ export function commitSupplierCataloguePage(
       )
       saveGtins(product)
       saveStock(product, now)
-      savePrice?.(product)
+      const price = savePrice?.(product)
+      prices.count += price ? 1 : 0
+      prices.changes += price === 'changed' ? 1 : 0
+    }
+    if (prices.count) {
+      // The collection that started this reading reports the prices it brought.
+      db.prepare(`
+        UPDATE supplierRuns SET priceCount = COALESCE(priceCount, 0) + ?,
+          priceChanges = COALESCE(priceChanges, 0) + ?
+        WHERE supplierId = ? AND id = (
+          SELECT runId FROM supplierCatalogueImports WHERE supplierId = ? AND scanId = ?
+        )
+      `).run(prices.count, prices.changes, supplierId, supplierId, scanId)
     }
     commitCatalogueImportProgress(db, supplierId, scanId, page, rejectedProducts, now)
     if (capabilities.checksStock && page.nextCursor === null) {

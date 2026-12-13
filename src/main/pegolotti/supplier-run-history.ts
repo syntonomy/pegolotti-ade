@@ -10,10 +10,8 @@ import { readSupplierState } from './supplier-snapshot'
 
 const runRow = z.object({
   id: z.string(),
-  // A few builds stored restart collections as 'startup'; they read back as automatic.
-  trigger: z
-    .enum(['manual', 'scheduled', 'startup'])
-    .transform((trigger) => (trigger === 'startup' ? 'scheduled' : trigger)),
+  // A few builds stored restart collections as 'startup'; newer ones flag them in their own column.
+  trigger: z.enum(['manual', 'scheduled', 'startup']),
   status: z.enum(['running', 'done', 'partial', 'failed', 'needs_login', 'interrupted']),
   startedAt: z.string(),
   finishedAt: z.string().nullable(),
@@ -21,17 +19,24 @@ const runRow = z.object({
   priceChanges: z.number().nullable(),
   invoiceCount: z.number().nullable(),
   message: z.string().nullable(),
-  documentsOnly: z.number().nullish()
+  documentsOnly: z.number().nullish(),
+  startup: z.number().nullish()
 })
 
 function readRunRow(row: unknown, supplierId: PegolottiSupplierId): PegolottiSupplierRun {
-  const { documentsOnly, ...run } = runRow.parse(row)
-  return { ...run, supplierId, ...(documentsOnly ? { documentsOnly: true } : {}) }
+  const { documentsOnly, startup, trigger, ...run } = runRow.parse(row)
+  return {
+    ...run,
+    supplierId,
+    trigger: trigger === 'startup' ? 'scheduled' : trigger,
+    ...(documentsOnly ? { documentsOnly: true } : {}),
+    ...(startup || trigger === 'startup' ? { startup: true } : {})
+  }
 }
 
 const selectRuns = `
   SELECT id, trigger, status, startedAt, finishedAt, priceCount, priceChanges, invoiceCount, message,
-    documentsOnly
+    documentsOnly, startup
   FROM supplierRuns WHERE supplierId = ?
 `
 

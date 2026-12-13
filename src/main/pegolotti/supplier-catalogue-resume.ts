@@ -2,6 +2,8 @@ import type Database from '../sqlite/sync-database'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 
 export type SupplierCatalogueResume = { scanId: string; accountKey: string }
+/** A reading resumes a checkpoint or starts for the collection that requested it. */
+export type SupplierCatalogueStart = { resume?: SupplierCatalogueResume; runId?: string }
 
 export function assertSupplierCatalogueResume(
   db: Database,

@@ -148,3 +148,50 @@ it('keeps catalogue quantities separate after a change of METRO Halle or fulfill
     db.close()
   }
 })
+
+it('stores a sentinel-minus-sales stock as unknown and hides older absurd counts', () => {
+  const db = new Database(':memory:')
+  try {
+    initializeSupplierSchema(db)
+    db.exec(
+      "INSERT INTO suppliers(id) VALUES ('halal-food-service'); INSERT INTO supplierAccounts VALUES ('halal-food-service', 'linked-account');"
+    )
+    const catalogue = new SupplierCatalogueProducts((work) => work(db))
+    const save = (reportedQuantity: number) =>
+      catalogue.commitPage(
+        supplierId,
+        catalogue.begin(supplierId).scanId,
+        {
+          nextCursor: null,
+          products: [
+            {
+              id: '777:0',
+              name: 'Boite à salade 1000 ml x 200',
+              availability: 'available',
+              stockEvidence: { reportedQuantity, orderAllowed: true, outOfStockOrderAllowed: true }
+            }
+          ]
+        },
+        accountKey
+      )
+    save(12)
+    const legacy = db.prepare(`
+      INSERT INTO supplierStockObservations
+      SELECT supplierId, accountProof, productId, referenceFormat, ?, ?, ?, 1, 1
+      FROM supplierStockObservations LIMIT 1
+    `)
+    legacy.run('2999-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z', -22_000_051)
+    legacy.run('2999-01-02T00:00:00.000Z', '2999-01-02T00:00:00.000Z', 99_957)
+    save(49_990)
+
+    expect(catalogue.product(supplierId, '777:0')).toMatchObject({
+      availability: 'available',
+      stockEvidence: { reportedQuantity: null, orderAllowed: true }
+    })
+    expect(
+      catalogue.stockHistory(supplierId, '777:0').map((point) => point.reportedQuantity)
+    ).toEqual([12])
+  } finally {
+    db.close()
+  }
+})

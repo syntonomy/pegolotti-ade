@@ -23,7 +23,7 @@ import {
 import type { SupplierFailureDiagnostic } from './supplier-failure-log'
 import {
   assertSupplierCatalogueResume,
-  type SupplierCatalogueResume
+  type SupplierCatalogueStart
 } from './supplier-catalogue-resume'
 import { isSupplierDispatchObservationForProduct } from './supplier-catalogue-live-offer'
 import {
@@ -225,7 +225,7 @@ export class SupplierCatalogueProducts {
   begin(
     supplierId: PegolottiLiveSupplierId,
     sourceVersion = 0,
-    resume?: SupplierCatalogueResume
+    { resume, runId }: SupplierCatalogueStart = {}
   ): { scanId: string; cursor: string | null } {
     return this.withDatabase((db) => {
       const old = db
@@ -242,9 +242,9 @@ export class SupplierCatalogueProducts {
       ) {
         db.prepare(`
           UPDATE supplierCatalogueImports SET status = 'running', error = NULL, updatedAt = ?,
-            failureReason = NULL, retryAt = NULL
+            failureReason = NULL, retryAt = NULL, runId = COALESCE(?, runId)
           WHERE supplierId = ?
-        `).run(timestamp(), supplierId)
+        `).run(timestamp(), runId ?? null, supplierId)
         return {
           scanId: String(old.scanId),
           cursor: typeof old.cursor === 'string' ? old.cursor : null
@@ -252,14 +252,15 @@ export class SupplierCatalogueProducts {
       }
       const scanId = randomUUID()
       db.prepare(`
-        INSERT INTO supplierCatalogueImports (supplierId, scanId, status, updatedAt, sourceVersion)
-        VALUES (?, ?, 'running', ?, ?)
+        INSERT INTO supplierCatalogueImports (supplierId, scanId, status, updatedAt, sourceVersion, runId)
+        VALUES (?, ?, 'running', ?, ?, ?)
         ON CONFLICT(supplierId) DO UPDATE SET scanId = excluded.scanId, updatedAt = excluded.updatedAt,
+          runId = excluded.runId,
           cursor = NULL, incomplete = 0, status = 'running', error = NULL, partialReason = NULL,
           stockChecked = CASE WHEN sourceVersion = excluded.sourceVersion THEN stockChecked ELSE 0 END,
           sourceVersion = excluded.sourceVersion, batches = 0, inspectedCount = 0, expectedCount = NULL,
           progressUnit = NULL, missingCount = NULL, failureReason = NULL, retryAt = NULL
-      `).run(supplierId, scanId, timestamp(), sourceVersion)
+      `).run(supplierId, scanId, timestamp(), sourceVersion, runId ?? null)
       db.prepare('DELETE FROM supplierCatalogueInspectedVariants WHERE supplierId = ?').run(
         supplierId
       )

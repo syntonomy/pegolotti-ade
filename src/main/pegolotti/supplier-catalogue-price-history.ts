@@ -2,12 +2,22 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type Database from '../sqlite/sync-database'
 
+// The delivery price is the one orders use; a pickup price alone is not tracked.
+function trackedCataloguePrice(product: PegolottiCatalogueProduct) {
+  const prices = product.prices ?? []
+  if (prices.length > 1) {
+    const delivery = prices.filter(({ fulfillment }) => fulfillment === 'delivery')
+    return delivery.length === 1 ? delivery[0]! : null
+  }
+  return product.fulfillment == null || product.fulfillment === 'delivery' ? product : null
+}
+
 // Records each catalogue price change as a portal price observation, for suppliers whose
 // collection does not read prices itself (adapter flag catalogueRecordsPrices).
 export function cataloguePriceObservationWriter(
   db: Database,
   supplierId: PegolottiLiveSupplierId
-): (product: PegolottiCatalogueProduct) => void {
+): (product: PegolottiCatalogueProduct) => 'unchanged' | 'recorded' | 'changed' | null {
   const save = db.prepare(`
     INSERT INTO priceObservations (supplierId, reference, revision, name, unit, amountCents,
       currency, observedAt, taxBasis, sourceUrl, variant, packaging, promotion, category)
@@ -22,31 +32,28 @@ export function cataloguePriceObservationWriter(
         AND (previous.promotion IS 'active') = (?11 IS 'active')
       ORDER BY previous.revision DESC LIMIT 1
     )
+    RETURNING revision
   `)
   return (product) => {
-    const { amountCents } = product
-    if (
-      typeof amountCents !== 'number' ||
-      !Number.isSafeInteger(amountCents) ||
-      amountCents < 0 ||
-      product.fulfillment != null ||
-      (product.prices?.length ?? 0) > 1
-    ) {
-      return
+    const price = trackedCataloguePrice(product)
+    const amountCents = price?.amountCents
+    if (typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents < 0) {
+      return null
     }
-    save.run(
+    const saved = save.get(
       supplierId,
       product.reference || product.id,
       product.name,
       product.unit ?? product.packaging ?? '',
       amountCents,
       product.observedAt,
-      product.taxBasis ?? null,
+      price?.taxBasis ?? product.taxBasis ?? null,
       product.sourceUrl ?? null,
       product.variant ?? null,
       product.packaging ?? null,
       product.promotion ?? null,
       product.category ?? null
     )
+    return !saved ? 'unchanged' : Number(saved.revision) > 1 ? 'changed' : 'recorded'
   }
 }

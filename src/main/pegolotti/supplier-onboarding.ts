@@ -32,7 +32,8 @@ export class SupplierOnboarding {
       ? // A restored session's collection is automatic, never the owner's request.
         await this.collections.sync(supplier.id, restore ? 'scheduled' : 'manual', {
           verifiedAccount: account,
-          firstOnly: !refresh
+          firstOnly: !refresh,
+          startup: restore
         })
       : await this.snapshot()
     if (

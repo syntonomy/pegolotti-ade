@@ -159,11 +159,18 @@ export function followSupplierConnectorDeployments(
         }
         const refresh = isPegolottiConnectorId(entry.id)
         const resumeCatalogue = status === 'replaced' && repairingCatalogue
+        // A restart only reconnects when a full collection finished recently; the schedule follows.
+        const recentCollection = async () =>
+          status === 'registered' &&
+          recentSupplierCollection(
+            await service.readSupplierRunHistory(entry.id, 20).catch(() => [])
+          )
         if (
           !entry.documentRepair &&
           entry.verifiedAccountKey &&
           !(await service.hasConnectedSupplierAccount(entry.id, entry.verifiedAccountKey))
         ) {
+          const recent = await recentCollection()
           await withPegolottiDatabaseAuthority(
             () => {
               if (stopped) {
@@ -172,7 +179,7 @@ export function followSupplierConnectorDeployments(
             },
             () =>
               service.restoreSupplierConnection(entry.id, {
-                refresh: true,
+                refresh: !recent,
                 verifiedAccountKey: entry.verifiedAccountKey
               })
           )
@@ -189,12 +196,7 @@ export function followSupplierConnectorDeployments(
           (refresh || resumeCatalogue)
         ) {
           void (async () => {
-            // A restart only reconnects when a full collection finished recently; the schedule follows.
-            const recent =
-              status === 'registered' &&
-              recentSupplierCollection(
-                await service.readSupplierRunHistory(entry.id, 20).catch(() => [])
-              )
+            const recent = await recentCollection()
             await service.restoreSupplierConnection(entry.id, { refresh: refresh && !recent })
           })().catch(() => {
             console.warn('[pegolotti] La connexion du connecteur redéployé sera revérifiée.')

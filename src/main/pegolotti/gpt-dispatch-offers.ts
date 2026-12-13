@@ -5,14 +5,17 @@ import type {
 import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiBasketInput, PegolottiBasketLine } from '../../shared/pegolotti-basket'
-import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
 import type { PegolottiStoreOfferLink } from '../../shared/pegolotti-restaurant-store'
 import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-schema'
 import { eligibleBasketLinks } from './basket-required-reference'
 import { dispatchLineMatchesOfferPrice, sameDispatchOfferPrice } from './gpt-basket-offer-price'
 import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
 import { resolveSupplierStockEvidence } from './supplier-stock-evidence'
-import { PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY } from '../../shared/pegolotti-catalogue'
+import {
+  PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY,
+  pegolottiPublishedStockQuantity,
+  type PegolottiCatalogueProduct
+} from '../../shared/pegolotti-catalogue'
 import {
   pegolottiPriceFulfillment,
   type PegolottiBasketPreferences,
@@ -180,7 +183,7 @@ export function sameDayCatalogueDispatchOffer(
     return null
   }
   const evidence = product.stockEvidence
-  const reported = evidence?.reportedQuantity ?? null
+  const reported = pegolottiPublishedStockQuantity(evidence?.reportedQuantity)
   const counted = evidence?.orderAllowed === true && reported !== null && reported > 0
   const stock = resolveSupplierStockEvidence(
     evidence,

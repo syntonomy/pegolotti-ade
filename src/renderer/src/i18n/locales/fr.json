@@ -26279,6 +26279,7 @@
         "liveRereadHint": "Seules les références que le connecteur sait relire en direct sont utilisées."
       },
       "priceToRecheck": "Prix du relevé du jour, à recontrôler dans le panier du fournisseur",
+      "vatToConfirm": "Prix HT · taux de TVA à confirmer",
       "issueAction": {
         "refreshCatalogue": "Actualiser le catalogue",
         "openItem": "Ouvrir dans Mon magasin",

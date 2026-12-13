@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import {
   PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY,
+  isPegolottiPlaceholderStockQuantity,
   pegolottiPublishedStockQuantity,
   type PegolottiCatalogueProduct,
   type PegolottiSupplierStockEvidence,
@@ -185,26 +186,30 @@ export function readSupplierStockHistory(
   }
   const flag = (value: unknown): PegolottiSupplierStockEvidence['orderAllowed'] =>
     value === 1 ? true : value === 0 ? false : null
-  return db
-    .prepare(`
+  return (
+    db
+      .prepare(`
     SELECT observedAt, lastSeenAt, reportedQuantity, orderAllowed, outOfStockOrderAllowed
     FROM supplierStockObservations WHERE supplierId = ? AND accountProof = ?
-      AND productId = ? AND referenceFormat = ? AND reportedQuantity <= ?
+      AND productId = ? AND referenceFormat = ? AND reportedQuantity BETWEEN 0 AND ?
     ORDER BY observedAt DESC LIMIT 1000
   `)
-    .all(
-      supplierId,
-      accountProof(accountKey),
-      id,
-      comparableReference(supplierId, product),
-      PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY
-    )
-    .toReversed()
-    .map((row) => ({
-      observedAt: String(row.observedAt),
-      lastSeenAt: String(row.lastSeenAt),
-      reportedQuantity: Math.max(0, Number(row.reportedQuantity)),
-      orderAllowed: flag(row.orderAllowed),
-      outOfStockOrderAllowed: flag(row.outOfStockOrderAllowed)
-    }))
+      .all(
+        supplierId,
+        accountProof(accountKey),
+        id,
+        comparableReference(supplierId, product),
+        PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY
+      )
+      // Older builds stored placeholder and oversold counts; they are not quantities to show.
+      .filter((row) => !isPegolottiPlaceholderStockQuantity(Number(row.reportedQuantity)))
+      .toReversed()
+      .map((row) => ({
+        observedAt: String(row.observedAt),
+        lastSeenAt: String(row.lastSeenAt),
+        reportedQuantity: Number(row.reportedQuantity),
+        orderAllowed: flag(row.orderAllowed),
+        outOfStockOrderAllowed: flag(row.outOfStockOrderAllowed)
+      }))
+  )
 }

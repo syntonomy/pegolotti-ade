@@ -44,7 +44,8 @@ export function initializeSupplierCatalogueProducts(db: Database): void {
     ['missingCount', 'INTEGER'],
     ['failureReason', 'TEXT'],
     ['retryAt', 'TEXT'],
-    ['completedAt', 'TEXT']
+    ['completedAt', 'TEXT'],
+    ['runId', 'TEXT']
   ]) {
     if (!imports.some((column) => column.name === name)) {
       db.exec(`ALTER TABLE supplierCatalogueImports ADD COLUMN ${name} ${type}`)

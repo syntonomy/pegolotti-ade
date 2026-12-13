@@ -218,15 +218,15 @@ it('requires the same account, activation source and failed scan before a resume
     products.commitPage(id, checkpoint.scanId, firstPage)
     products.mark(id, checkpoint.scanId, 'failed', 'Transport.', { code: 'temporary-unavailable' })
     expect(() =>
-      products.begin(id, 7, { scanId: checkpoint.scanId, accountKey: 'other-account' })
+      products.begin(id, 7, { resume: { scanId: checkpoint.scanId, accountKey: 'other-account' } })
     ).toThrow('a changé')
     expect(() =>
-      products.begin(id, 8, { scanId: checkpoint.scanId, accountKey: 'linked-account' })
+      products.begin(id, 8, { resume: { scanId: checkpoint.scanId, accountKey: 'linked-account' } })
     ).toThrow('a changé')
     products.mark(id, checkpoint.scanId, 'paused', null)
     products.invalidate(id)
     expect(() =>
-      products.begin(id, 7, { scanId: checkpoint.scanId, accountKey: 'linked-account' })
+      products.begin(id, 7, { resume: { scanId: checkpoint.scanId, accountKey: 'linked-account' } })
     ).toThrow('a changé')
     expect(products.progress(id, 7)).toMatchObject({ status: 'idle', count: 1 })
   } finally {
