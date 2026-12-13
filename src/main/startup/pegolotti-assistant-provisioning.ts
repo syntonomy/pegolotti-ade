@@ -267,11 +267,11 @@ export function startPegolottiAssistants(): void {
   const assistants = [
     ['Factures', prepareInvoicesAssistant, 'pegolotti-consulter-factures'],
     ['Commandes', prepareOrdersAssistant],
-    ['Fournisseurs', prepareSuppliersAssistant],
+    ['Fournisseurs', prepareSuppliersAssistant, 'pegolotti-suivre-fournisseurs'],
     ['Achats', preparePurchasingAssistant, 'pegolotti-preparer-achats'],
     ['Veille', preparePriceWatchAssistant, 'pegolotti-suivre-prix'],
     ['Produits', prepareProductsAssistant],
-    ['Conditions', prepareConditionsAssistant]
+    ['Conditions', prepareConditionsAssistant, 'pegolotti-preparer-conditions']
   ] as const
   for (const [name, prepare, skill] of assistants) {
     void prepare(activeOrcaProfile.profile.id)

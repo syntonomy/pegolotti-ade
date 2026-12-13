@@ -64,6 +64,8 @@ export const pegolottiApi: PegolottiApi = {
     ipcRenderer.on(PEGOLOTTI_BASKET_DRAFT_CHANGED, listener)
     return () => ipcRenderer.removeListener(PEGOLOTTI_BASKET_DRAFT_CHANGED, listener)
   },
+  agentAutoWork: () => ipcRenderer.invoke('pegolotti:agentAutoWork'),
+  setAgentAutoWork: (input) => ipcRenderer.invoke('pegolotti:setAgentAutoWork', input),
   basketPreferences: () => ipcRenderer.invoke('pegolotti:basketPreferences'),
   saveBasketPreferences: (input) => ipcRenderer.invoke('pegolotti:saveBasketPreferences', input),
   basketReceipt: (target) => ipcRenderer.invoke('pegolotti:basketReceipt', target),

@@ -86,6 +86,13 @@ export function hasSupplierArrivalAgents(bots: readonly Bot[], step: SupplierArr
   }
 }
 
+/** An agent that can take supplier work now: not paused, past its first run, allowed to read it. */
+export function isReadyPegolottiAgent(bot: Bot | undefined, supplierId: string): bot is Bot {
+  return Boolean(
+    bot && !bot.paused && !bot.firstRun && hasPegolottiSupplierReadAccess(bot, supplierId)
+  )
+}
+
 /** The step's agents once both can take the handover: not paused, past their first run, and
  *  allowed to read this supplier. Null while the owner or a kickoff still holds one back. */
 export function readySupplierArrivalAgents(
@@ -95,9 +102,10 @@ export function readySupplierArrivalAgents(
 ): { principal: Bot; recipient: Bot } | null {
   const principal = bots.find((bot) => roleOf(bot) === 'main-assistant')
   const recipient = findPegolottiDocumentAssistant(bots, step)
-  const ready = (bot: Bot | undefined): bot is Bot =>
-    Boolean(bot && !bot.paused && !bot.firstRun && hasPegolottiSupplierReadAccess(bot, supplierId))
-  if (!ready(principal) || !ready(recipient)) {
+  if (
+    !isReadyPegolottiAgent(principal, supplierId) ||
+    !isReadyPegolottiAgent(recipient, supplierId)
+  ) {
     return null
   }
   if (

@@ -9,6 +9,7 @@ import type {
 } from '../../shared/pegolotti-restaurant-store'
 import type Database from '../sqlite/sync-database'
 import { readRestaurantPurchaseStatistics } from './restaurant-purchase-statistics'
+import { readRestaurantPurchasedOffers } from './restaurant-purchased-offers'
 import { reconcileRestaurantPurchaseProducts } from './restaurant-store-purchases'
 import { readStoreComparisonCandidates } from './restaurant-store-comparison'
 import { cleanAlternativeComment, linkRestaurantStoreOffer } from './restaurant-store-links-write'
@@ -90,6 +91,11 @@ export class RestaurantStore {
       }
       return work(db)
     })
+  }
+
+  /** Read after the purchases are projected, so new articles bring their offers. */
+  purchasedOffers(supplierId: PegolottiLiveSupplierId) {
+    return this.read((db) => readRestaurantPurchasedOffers(db, supplierId))
   }
 
   purchaseStatistics(

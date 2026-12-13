@@ -37,7 +37,16 @@ const previousSkillHashes = {
     '4c0ade16dfe5a27cdc5264d93d0c4b81dd26be4e8f65b492896ed65dae39eefe',
     'a01604bd41255c9e8f9e71128c8554ef2026d14e75887a28fac939f64b0673a7'
   ],
-  'pegolotti-preparer-achats': ['10249083bd3f373d6bb374695d807a4ec037a44ab0c56780a0df281fc39a2c76'],
+  'pegolotti-preparer-achats': [
+    '10249083bd3f373d6bb374695d807a4ec037a44ab0c56780a0df281fc39a2c76',
+    '450c4f73ffacfdd15c368777c0e42421e7abe1f917b9b75238dc0e98dbb18537'
+  ],
+  'pegolotti-preparer-conditions': [
+    '2723b8ff296cf7de9fb417065c7455c20fca6f064db2214a41dacb1293fccc3b'
+  ],
+  'pegolotti-suivre-fournisseurs': [
+    '7d6fc24ccca2ac26cd74157c122bde3156759b2edf6f6d774203351558adfe1c'
+  ],
   'pegolotti-rechercher-fournisseurs': [
     '58c4b959b4e6dcc39caf9705814dc325f976566bae3ded4209132f6052131303'
   ],

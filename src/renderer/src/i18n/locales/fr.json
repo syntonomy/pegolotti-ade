@@ -27288,7 +27288,21 @@
       "nextCollection": "prochain le {{date}}",
       "noScheduledCollection": "aucun relevé automatique",
       "collectionToSchedule": "À planifier",
-      "openImports": "Voir les imports"
+      "openImports": "Voir les imports",
+      "agents": "Agents",
+      "autoWork": {
+        "toggle": "Travail automatique",
+        "conditions": "Agent Conditions",
+        "conditionsDescription": "Compare vos conditions déclarées quand un import change un minimum, un pas de commande ou des frais de livraison.",
+        "purchasing": "Agent Achats",
+        "purchasingDescription": "Vérifie votre préparation de commande quand le prix d’un produit que vous achetez change.",
+        "suppliers": "Agent Fournisseurs",
+        "suppliersDescription": "Relance un catalogue de plus de 48 heures et, au plus une fois par semaine, recherche les conditions de livraison manquantes.",
+        "products": "Agent Produits",
+        "productsDescription": "Examine chaque article du magasin, y compris ceux créés à partir de vos achats.",
+        "limits": "Au plus une demande par agent, fournisseur et jour. Rien ne démarre tant que la limite d’usage de l’IA est atteinte.",
+        "failed": "Les réglages du travail automatique n’ont pas pu être lus ou enregistrés. Réessayez."
+      }
     },
     "backupAccount": {
       "title": "Compte IA de secours",

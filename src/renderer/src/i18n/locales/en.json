@@ -32455,7 +32455,21 @@
       "nextCollection": "next {{date}}",
       "noScheduledCollection": "no automatic collection",
       "collectionToSchedule": "To schedule",
-      "openImports": "View imports"
+      "openImports": "View imports",
+      "agents": "Agents",
+      "autoWork": {
+        "toggle": "Automatic work",
+        "conditions": "Conditions Agent",
+        "conditionsDescription": "Compares your declared conditions when an import changes a minimum, an order step or delivery fees.",
+        "purchasing": "Purchasing Agent",
+        "purchasingDescription": "Checks your order preparation when the price of a product you buy changes.",
+        "suppliers": "Suppliers Agent",
+        "suppliersDescription": "Restarts a catalogue older than 48 hours and, at most once a week, looks for missing delivery terms.",
+        "products": "Products Agent",
+        "productsDescription": "Reviews each store article, including those created from your purchases.",
+        "limits": "At most one request per agent, supplier and day. Nothing starts while the AI usage limit is reached.",
+        "failed": "Automatic work settings could not be read or saved. Try again."
+      }
     },
     "backupAccount": {
       "title": "Backup AI account",

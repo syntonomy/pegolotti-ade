@@ -15,6 +15,7 @@ import { pegolottiLogLabels, operationLabels } from './pegolotti-log-copy'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
 import { PegolottiOverviewCollections } from './PegolottiOverviewCollections'
+import { PegolottiOverviewAgents } from './PegolottiOverviewAgents'
 import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
 import { hasTeamActivity } from './pegolotti-team-activity-filters'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
@@ -207,6 +208,9 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
         )}
         <OverviewSection title={t('pegolotti.overview.collections', 'Supplier collections')}>
           <PegolottiOverviewCollections api={api} profileId={profileId} />
+        </OverviewSection>
+        <OverviewSection title={t('pegolotti.overview.agents', 'Agents')}>
+          <PegolottiOverviewAgents profileId={profileId} />
         </OverviewSection>
         <OverviewSection
           title={t('pegolotti.overview.running', 'Running now')}

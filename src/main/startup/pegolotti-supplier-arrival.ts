@@ -50,7 +50,7 @@ const arrivalContext: Record<SupplierArrivalStep, (supplier: string) => string> 
     `Arrivée du fournisseur ${supplier} : son connecteur est actif et ses commandes sont importées. Pegolotti te confie le suivi de ses factures, sans attendre de demande du restaurateur. D’après invoiceImport, précise d’où viendront les factures (portail, dossier « Factures reçues » surveillé ou e-mail) et, s’il n’existe aucun canal automatique, le seul geste à faire une fois par le restaurateur.`
 }
 
-async function mainAssistantCaller(
+export async function mainAssistantCaller(
   runtime: OrcaRuntimeService,
   chatSessionId: string
 ): Promise<OrchestrationSessionCaller> {

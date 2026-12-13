@@ -52,6 +52,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
   restaurantStore: [
     'invalidatePurchases',
     'reconcilePurchases',
+    'purchasedOffers',
     'purchaseStatistics',
     'listProducts',
     'product',
