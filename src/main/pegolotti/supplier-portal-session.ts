@@ -144,12 +144,13 @@ export class SupplierPortalSession {
   private createPortalWindow(
     preview?: { enableScripts?: boolean },
     browserSession = this.portal,
-    identity?: SupplierLoginIdentity
+    identity?: SupplierLoginIdentity,
+    solvable?: boolean
   ) {
     return createSupplierPortalWindow(
       `Connexion ${this.policy.name} · ${new URL(this.policy.origin).hostname}`,
       browserSession,
-      supplierPortalWindowNavigation(this.mayNavigate, identity, this.options),
+      supplierPortalWindowNavigation(this.mayNavigate, identity, this.options, solvable),
       preview
     )
   }
@@ -170,7 +171,7 @@ export class SupplierPortalSession {
       assign: (login) => {
         this.login = login
       },
-      createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity),
+      createWindow: (identity) => this.createPortalWindow(undefined, this.portal, identity, true),
       onReturn,
       observe
     })

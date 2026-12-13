@@ -7,7 +7,7 @@ vi.mock('electron', () => ({}))
 
 type Request = Electron.OnBeforeRequestListenerDetails
 
-function supplierBrowser(allowsLoginChallenges = () => true) {
+function supplierBrowser(allowsLoginChallenges = () => true, ownerSolvesChallenges = true) {
   let decide: ((details: Request, answer: (response: { cancel: boolean }) => void) => void) | null =
     null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy only registers handlers on this Session surface.
@@ -28,7 +28,8 @@ function supplierBrowser(allowsLoginChallenges = () => true) {
     window: { webContents: { id: 7 } } as BrowserWindow,
     onReturn: () => {},
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy calls only the identity's request decision.
-    identity: { decideRequest: () => undefined } as unknown as SupplierLoginIdentity
+    identity: { decideRequest: () => undefined } as unknown as SupplierLoginIdentity,
+    ...(ownerSolvesChallenges ? { ownerSolvesChallenges: true } : {})
   }
   configureSupplierPortalBrowser(
     browserSession,
@@ -103,11 +104,11 @@ it('lets the owner solve known captchas in the login window only, never Google s
   expect(
     request({ url: 'https://www.google.com/recaptcha/api2/anchor', resourceType: 'mainFrame' })
   ).toBe(true)
-  expect(
-    supplierBrowser(() => false)({
-      url: 'https://api.hcaptcha.com/checkcaptcha/site',
-      resourceType: 'xhr',
-      method: 'POST'
-    })
-  ).toBe(true)
+  const hcaptcha: Partial<Request> = {
+    url: 'https://api.hcaptcha.com/checkcaptcha/site',
+    resourceType: 'xhr',
+    method: 'POST'
+  }
+  expect(supplierBrowser(() => false)(hcaptcha)).toBe(true)
+  expect(supplierBrowser(() => true, false)(hcaptcha)).toBe(true)
 })

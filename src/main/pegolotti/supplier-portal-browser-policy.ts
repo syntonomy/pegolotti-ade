@@ -41,6 +41,8 @@ export type SupplierPortalLogin = {
   window: BrowserWindow
   onReturn: () => void
   identity: SupplierLoginIdentity
+  /** Only the window the owner sees may load anti-bot challenges; hidden sign-in must stop at them. */
+  ownerSolvesChallenges?: boolean
   staticOrigins?: ReadonlySet<string>
   scripts?: ReturnType<typeof supplierLoginScriptPolicy>
 }
@@ -94,7 +96,11 @@ export function configureSupplierPortalBrowser(
       answer({ cancel: !readOnly.allows(details) })
       return
     }
-    if (login && options.allowsLoginChallenges() && allowsSupplierLoginChallengeRequest(details)) {
+    if (
+      login?.ownerSolvesChallenges &&
+      options.allowsLoginChallenges() &&
+      allowsSupplierLoginChallengeRequest(details)
+    ) {
       answer({ cancel: false })
       return
     }

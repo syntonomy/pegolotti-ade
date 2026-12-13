@@ -38,16 +38,18 @@ export function allowsSupplierLoginChallengeRequest({
   )
 }
 
-/** Portal pages, the login identity flow, and challenge frames inside the login window only. */
+/** Portal pages, the login identity flow, and challenge frames in the owner's login window only. */
 export function supplierPortalWindowNavigation(
   mayNavigate: (url: string) => boolean,
   identity: SupplierLoginIdentity | undefined,
-  options: Pick<SupplierPortalSessionOptions, 'allowsLoginChallenges'> | undefined
+  options: Pick<SupplierPortalSessionOptions, 'allowsLoginChallenges'> | undefined,
+  ownerSolvesChallenges = false
 ) {
   return (navigation: SupplierPortalNavigation, priorUrl: string, redirect?: true): boolean =>
     mayNavigate(navigation.url) ||
     identity?.allowsNavigation(navigation, priorUrl, redirect) === true ||
     (identity !== undefined &&
+      ownerSolvesChallenges &&
       !navigation.isMainFrame &&
       options?.allowsLoginChallenges?.() !== false &&
       isSupplierLoginChallengeUrl(navigation.url))
