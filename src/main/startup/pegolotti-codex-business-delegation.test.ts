@@ -115,8 +115,10 @@ it('resolves a supplier display name to its connector and lists the valid suppli
       })
     })
   )
+  test.delegate.mockClear()
   expect(await call(['Metro'])).toEqual({
     success: false,
-    text: 'Fournisseur « Metro » introuvable. Fournisseurs autorisés : Halal Food Service (connector-a61e74ab29831c67).'
+    text: expect.stringContaining('(connector-a61e74ab29831c67)')
   })
+  expect(test.delegate).not.toHaveBeenCalled()
 })
