@@ -196,7 +196,7 @@ async function reviewConnector(
     const repairs = connectorSupplierRepairs(runtime, input.supplierId).filter(
       ({ repair }) => repair.replacesDispatchId === active.dispatchId
     )
-    const open = openConnectorSupplierRepair(repairs, active.dispatchId)
+    const open = openConnectorSupplierRepair(repairs, context.coordinator.runId, active.dispatchId)
     if (open && open.runId !== context.coordinator.runId) {
       return { task: open, agent: 'waiting' }
     }

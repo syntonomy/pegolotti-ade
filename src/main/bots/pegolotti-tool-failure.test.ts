@@ -72,3 +72,24 @@ it('journals an internal tool failure for the owner and closes it at the next su
     }
   ])
 })
+
+it('closes an entry a previous session left open at the first success', async () => {
+  const service = {}
+  const journal: unknown[] = []
+  journalPegolottiToolFailures(service, (event) => journal.push(event))
+  const read = pegolottiToolReader(
+    () => service,
+    () => true
+  )
+
+  await read('metro', () => 'read')
+  await read('metro', () => 'read')
+  expect(journal).toEqual([
+    {
+      succeeded: ['agent'],
+      startedAt: expect.any(String),
+      codes: ['agent-tool-failed'],
+      supplierId: 'metro'
+    }
+  ])
+})

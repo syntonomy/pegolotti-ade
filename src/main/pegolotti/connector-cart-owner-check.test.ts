@@ -120,15 +120,17 @@ it('keeps native recovery in charge of an open cart journal until it needs the o
   }
 })
 
-it('releases the cart lock older requests of the same portal still hold', async () => {
+it('releases the cart lock older requests of the same portal hold, except under native recovery', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pegolotti-cart-owner-check-'))
   try {
     const older = recoveryContextAt(root)
     const newer = { ...older, taskId: 'task_222222222222' }
+    const restoring = { ...older, taskId: 'task_333333333333' }
     const cart = { supplierId: 'connector-0123456789abcdef', lines: [] }
-    for (const [context, id] of [
-      [older, '00000000-0000-4000-8000-000000000001'],
-      [newer, '00000000-0000-4000-8000-000000000002']
+    for (const [context, id, manualReviewRequired] of [
+      [older, '00000000-0000-4000-8000-000000000001', true],
+      [newer, '00000000-0000-4000-8000-000000000002', true],
+      [restoring, '00000000-0000-4000-8000-000000000003', false]
     ] as const) {
       await seedRecovery(context)
       await mutateConnectorWorkflow(context, (record) => {
@@ -147,7 +149,7 @@ it('releases the cart lock older requests of the same portal still hold', async 
           baseline: { cart, contextKey: null },
           product: { id: 'perrier', name: 'Perrier', amountCents: 1104 },
           lastConfirmed: { cart, contextKey: null },
-          manualReviewRequired: true
+          ...(manualReviewRequired && { manualReviewRequired })
         }
       })
     }
@@ -165,7 +167,9 @@ it('releases the cart lock older requests of the same portal still hold', async 
     const released = (await older.store.readWorkflow(older.taskId, older.origin))!
     expect(released.cartRecovery?.verifiedAt).toBe(5_000)
     expect(connectorWorkflowStep(released, 'recette-portail').diagnosticCode).toBeUndefined()
-    expect(hasOpenConnectorCartRecovery(root, older.origin)).toBe(false)
+    const kept = (await restoring.store.readWorkflow(restoring.taskId, restoring.origin))!
+    expect(kept.cartRecovery?.verifiedAt).toBeUndefined()
+    expect(hasOpenConnectorCartRecovery(root, older.origin)).toBe(true)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -27402,6 +27402,7 @@
     },
     "training": {
       "orderCasesWaiting_one": "{{count}} rapprochement de commande attend depuis plus de 24 h.",
+      "orderCasesWaiting_many": "{{count}} rapprochements de commande attendent depuis plus de 24 h.",
       "orderCasesWaiting_other": "{{count}} rapprochements de commande attendent depuis plus de 24 h."
     }
   },

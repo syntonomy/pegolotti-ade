@@ -176,9 +176,14 @@ export async function requestPegolottiConnectorRepair(
     return startConnectorTask(runtime, coordinator, previous, log.build, isCurrent)
   }
   const repairs = connectorSupplierRepairs(runtime, log.supplierId)
-  const open = openConnectorSupplierRepair(repairs, active.dispatchId, log.operation)
+  const open = openConnectorSupplierRepair(
+    repairs,
+    coordinator.runId,
+    active.dispatchId,
+    log.operation
+  )
   if (open) {
-    // Another run's repair is driven by its own coordinator; this incident only joins it.
+    // Another run's repair is already being worked on by its agent; this incident only joins it.
     return open.runId === coordinator.runId
       ? startConnectorTask(runtime, coordinator, open, log.build, isCurrent)
       : { task: open, agent: 'waiting' }

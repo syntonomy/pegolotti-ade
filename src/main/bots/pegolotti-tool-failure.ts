@@ -96,7 +96,8 @@ export function pegolottiToolFailure(error: unknown) {
 
 // Keyed by profile service, so a failure never reaches another profile's journal.
 const failureJournals = new WeakMap<object, PegolottiLogReporter>()
-const openFailures = new WeakMap<object, Set<string>>()
+// Suppliers known to have no open entry; the journal outlives this memory, so it starts empty.
+const closedFailures = new WeakMap<object, Set<string>>()
 const journaledCodes: readonly PegolottiToolFailureCode[] = ['internal_error', 'write_unconfirmed']
 
 export function journalPegolottiToolFailures(service: object, report: PegolottiLogReporter): void {
@@ -113,14 +114,15 @@ export function journalPegolottiToolOutcome(
   if (!report || !service) {
     return
   }
-  const open = openFailures.get(service) ?? new Set<string>()
-  openFailures.set(service, open)
+  const closed = closedFailures.get(service) ?? new Set<string>()
+  closedFailures.set(service, closed)
   const key = supplierId ?? ''
   try {
     if (code && journaledCodes.includes(code)) {
-      open.add(key)
+      closed.delete(key)
       report({ code: 'agent-tool-failed', operation: 'agent', ...(supplierId && { supplierId }) })
-    } else if (!code && open.delete(key)) {
+    } else if (!code && !closed.has(key)) {
+      closed.add(key)
       report({
         succeeded: ['agent'],
         startedAt: new Date().toISOString(),

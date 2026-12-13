@@ -17,13 +17,15 @@ import {
 import { ConnectorLiveCartProbeFailure } from './connector-live-cart-probe-failure'
 import { createConnectorCartProbeJournal } from './connector-cart-probe-journal'
 import { easyCmdWorkflowRoles as nativeRoles } from './connector-easycmd-workflow-plan'
+import type { PegolottiLogReporter } from './pegolotti-logs'
 
 export async function testEasyCmdOrderDraft(
   profileId: string,
   manifest: PegolottiEasyCmdSupplierManifest,
   accountKey: string,
   context: ConnectorWorkflowContext,
-  reused?: EasyCmdCartProbe
+  reused?: EasyCmdCartProbe,
+  report?: PegolottiLogReporter
 ): Promise<EasyCmdCartProbe> {
   const build = easyCmdCartProbeBuild()
   await mutateConnectorWorkflow(context, (record) => {
@@ -82,7 +84,7 @@ export async function testEasyCmdOrderDraft(
         context.current,
         undefined,
         accountKey,
-        createConnectorCartProbeJournal(profileId, manifest, context)
+        createConnectorCartProbeJournal(profileId, manifest, context, report)
       ))
     // A reused proof keeps the time its real cart write was verified.
     const verifiedAt = reused?.verifiedAt ?? Date.now()

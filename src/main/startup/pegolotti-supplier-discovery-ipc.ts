@@ -10,9 +10,9 @@ import type { PegolottiService } from '../pegolotti'
 import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extension-access'
 import {
   launchPegolottiDiscoverySearch,
-  readPegolottiFirstWatchSearch,
   savePegolottiDiscoveryPreference
 } from './pegolotti-discovery-watch'
+import { readPegolottiFirstWatchSearch } from './pegolotti-first-watch-search'
 import { requirePegolottiMainWindow } from './pegolotti-main-window'
 
 export function registerPegolottiSupplierDiscoveryIpc(

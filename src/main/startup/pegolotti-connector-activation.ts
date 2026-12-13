@@ -46,6 +46,7 @@ let activation:
       profile: NonNullable<typeof state.activeOrcaProfile>
       service: ReturnType<typeof followPegolottiConnectorActivations>
       recovery: ReturnType<typeof startConnectorWorkflowRecovery>
+      logs: PegolottiLogStore
     }
   | undefined
 
@@ -257,7 +258,7 @@ export function startPegolottiConnectorActivation(
     () => readPegolottiConnectorCoordinators(profileId, logs),
     current
   )
-  activation = { runtime, profileId, profile, service, recovery }
+  activation = { runtime, profileId, profile, service, recovery, logs }
 }
 
 export function refreshPegolottiConnectorActivation(): void {
@@ -285,7 +286,15 @@ export async function activatePegolottiEasyCmdConnector(
         dispatchId,
         discovery,
         (ownMutation) => activation === lease && isCurrent(ownMutation),
-        { profileId, workflow }
+        {
+          profileId,
+          workflow,
+          report: (event) => {
+            if (activation === lease) {
+              lease.logs.report(event)
+            }
+          }
+        }
       )
     : false
 }

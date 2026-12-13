@@ -87,7 +87,8 @@ function settleOwnerCartCheck(record: ConnectorWorkflowRecord, now: number) {
 
 /**
  * The owner's check covers the whole supplier cart, so older requests of the same portal and
- * account stop holding the lock too; a recovery running right now keeps its own.
+ * account stop holding the lock too. A running recovery or a journal native restoration still
+ * drives keeps its own, and a journal is only settled for the account the owner checked.
  */
 async function releaseStaleCartLocks(
   store: ConnectorWorkflowStore,
@@ -98,11 +99,13 @@ async function releaseStaleCartLocks(
   const account = checked.cartRecovery?.accountFingerprint
   for (const record of (await store.readOriginWorkflows?.(checked.origin)) ?? []) {
     guard()
-    const open = record.cartRecovery && record.cartRecovery.verifiedAt === undefined
+    const journal = record.cartRecovery
+    const open = journal && journal.verifiedAt === undefined
     if (
       record.taskId === checked.taskId ||
       record.recovery?.state === 'running' ||
-      (open && account && record.cartRecovery?.accountFingerprint !== account) ||
+      (open &&
+        (!journal.manualReviewRequired || !account || journal.accountFingerprint !== account)) ||
       (!open && !connectorWorkflowHasCartRestorationLock(record))
     ) {
       continue

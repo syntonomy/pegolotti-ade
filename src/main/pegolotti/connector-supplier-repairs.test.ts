@@ -38,7 +38,7 @@ it('remembers a diagnosis conclusion until the incident occurs again', () => {
   ).toBe(false)
 })
 
-it('joins a repair a previous coordination run left open', () => {
+it('finds a repair across runs but leaves an undispatched one of an earlier run behind', () => {
   const db = new OrchestrationDb(':memory:')
   try {
     const run = (uuid: string) =>
@@ -49,7 +49,7 @@ it('joins a repair a previous coordination run left open', () => {
         coordinatorOrcaSessionId: createOrcaSessionId(() => uuid)
       }).id
     const earlier = run('e7e51caf-e6a1-4ca7-a423-07d34ef4866d')
-    run('9247dfc7-aa9f-45bc-9cbd-01cb08a41d93')
+    const current = run('9247dfc7-aa9f-45bc-9cbd-01cb08a41d93')
     const supplierId = pegolottiConnectorIdForOrigin('https://dessert.example.com')
     const repairId = connectorRepairTaskId(earlier, supplierId, incident.id)
     db.createTask({
@@ -58,11 +58,14 @@ it('joins a repair a previous coordination run left open', () => {
       spec: `Connecteur Pegolotti ADE https://dessert.example.com\nFournisseur demandé Desserts\nRéparation du connecteur ${supplierId} ${incident.id} ctx_222222222222\nOpération catalogue`
     })
     const repairs = connectorSupplierRepairs({ getOrchestrationDb: () => db }, supplierId)
-    expect(openConnectorSupplierRepair(repairs, 'ctx_222222222222', 'catalogue')).toEqual({
+    expect(openConnectorSupplierRepair(repairs, earlier, 'ctx_222222222222', 'catalogue')).toEqual({
       runId: earlier,
       taskId: repairId,
       status: 'ready'
     })
+    expect(openConnectorSupplierRepair(repairs, current, 'ctx_222222222222', 'catalogue')).toBe(
+      null
+    )
   } finally {
     db.close()
   }

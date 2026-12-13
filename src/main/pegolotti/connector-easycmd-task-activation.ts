@@ -16,6 +16,7 @@ import type { PegolottiMaintenanceCoordinator } from './incident-orchestration'
 import type { ConnectorWorkflowContext } from './connector-workflow-authoring'
 import { testEasyCmdOrderDraft } from './connector-easycmd-workflow'
 import { samePegolottiCoordinator as sameCoordinator } from './orchestrated-work'
+import type { PegolottiLogReporter } from './pegolotti-logs'
 
 export function createEasyCmdTaskActivation({
   runtime,
@@ -47,7 +48,7 @@ export function createEasyCmdTaskActivation({
     workerDispatchId: string,
     discovery: EasyCmdActivationDiscovery,
     isCurrent: (ownMutation?: boolean) => boolean,
-    test: { profileId: string; workflow: ConnectorWorkflowContext }
+    test: { profileId: string; workflow: ConnectorWorkflowContext; report?: PegolottiLogReporter }
   ): Promise<boolean> {
     await loadCoordinators()
     const request = readPegolottiConnectorTaskRequest(runtime, taskId)
@@ -128,7 +129,8 @@ export function createEasyCmdTaskActivation({
             manifest,
             accountKey,
             { ...test.workflow, current: currentRequest },
-            reused ?? undefined
+            reused ?? undefined,
+            test.report
           )
         }
       )
