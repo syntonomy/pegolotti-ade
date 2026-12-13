@@ -206,13 +206,19 @@ function pegolottiProductReview(profileId: string) {
         retryAt = 0
         changed = true
       } else {
+        const latest = await readProductReviewSupplierScope(service, (id) =>
+          hasPegolottiSupplierReadAccess(bot, id)
+        )
+        const now = await review.progress(bot.id, latest.localSuppliers, latest.catalogueSuppliers)
+        const superseded =
+          now?.revision !== delivery.revision ||
+          latest.localSuppliers.join() !== localSuppliers.join()
+        // The agent's closing text is prose, not an error to show on the article.
         const reason =
           'unavailable' in completion
             ? `Le résultat du tour ne peut pas être confirmé (${completion.unavailable}).`
-            : completion.error ||
-              completion.message ||
-              'Le tour a terminé sans reçu métier pour cet article.'
-        notBefore = await review.interrupted(delivery, reason)
+            : completion.error || 'Le tour a terminé sans reçu métier pour cet article.'
+        notBefore = await review.interrupted(delivery, superseded ? null : reason)
       }
       const progress = await publish()
       if (notBefore !== undefined) {

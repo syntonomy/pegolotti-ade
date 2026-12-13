@@ -135,6 +135,12 @@ it('decides local neighbours before catalogue expansion, with explicit comparati
       completed: 2,
       pending: 1
     })
+    const widened = ['halal-food-service', 'metro']
+    expect(reopened.progress('products', widened, scope)?.local).toMatchObject({
+      completed: 1,
+      pending: 0
+    })
+    expect(reopened.delivery('products', widened, scope)?.phase).toBeUndefined()
   }))
 
 it('rejects stale exclusions and technical publication failures while keeping genuine unresolved decisions once', () =>
