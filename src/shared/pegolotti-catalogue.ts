@@ -121,6 +121,8 @@ export type PegolottiCatalogueProduct = {
   stockEvidence?: PegolottiSupplierStockEvidence
   minQuantity?: number | null
   quantityStep?: number | null
+  /** Rules read in the supplier cart, kept until a catalogue reading of the same rule replaces them. */
+  cartQuantityRules?: { minQuantity?: number; quantityStep?: number }
   attributes?: { name: string; value: string }[]
   measurements?: PegolottiProductMeasurement[]
   identity?: PegolottiCatalogueIdentityEvidence

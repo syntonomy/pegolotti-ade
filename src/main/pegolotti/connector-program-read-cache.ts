@@ -48,3 +48,32 @@ export function rememberConnectorProgramRead(
     cache.bytes -= Buffer.byteLength(entry.body)
   }
 }
+
+/** Keeps an import's reads between its pages and releases them once it ends or sits idle. */
+export function connectorProgramReadHolder() {
+  let held: ConnectorProgramReadCache | undefined
+  let release: ReturnType<typeof setTimeout> | undefined
+  return {
+    take(accountKey: string, restart: boolean): ConnectorProgramReadCache {
+      clearTimeout(release)
+      held = connectorProgramReadCache(held, accountKey, restart)
+      return held
+    },
+    settle(cache: ConnectorProgramReadCache, more: boolean): void {
+      if (held !== cache) {
+        return
+      }
+      clearTimeout(release)
+      const drop = () => {
+        held = held === cache ? undefined : held
+      }
+      if (!more) {
+        drop()
+        return
+      }
+      // One-shot: a paused or abandoned import does not keep logged-in pages in memory.
+      release = setTimeout(drop, idleLifetimeMs)
+      release.unref?.()
+    }
+  }
+}

@@ -11,7 +11,8 @@ const maximumAttributes = 60
 export type SupplierQuantityObservation = {
   minQuantity?: number | null
   quantityStep?: number | null
-  refusal?: string
+  /** The portal's refusal wording; null clears it once the portal accepted a change. */
+  refusal?: string | null
 }
 
 function quantity(value: unknown): number | undefined {
@@ -21,14 +22,26 @@ function quantity(value: unknown): number | undefined {
 
 function withRefusal(
   attributes: SupplierCatalogueProduct['attributes'],
-  value: string
+  value: string | null
 ): NonNullable<SupplierCatalogueProduct['attributes']> {
-  return [
-    ...(attributes ?? [])
-      .filter(({ name }) => name !== supplierRefusalAttribute)
-      .slice(0, maximumAttributes - 1),
-    { name: supplierRefusalAttribute, value }
-  ]
+  const kept = (attributes ?? []).filter(({ name }) => name !== supplierRefusalAttribute)
+  return value
+    ? [...kept.slice(0, maximumAttributes - 1), { name: supplierRefusalAttribute, value }]
+    : kept
+}
+
+function cartRules(
+  minQuantity: number | undefined,
+  quantityStep: number | undefined
+): Pick<PegolottiCatalogueProduct, 'cartQuantityRules'> {
+  return minQuantity !== undefined || quantityStep !== undefined
+    ? {
+        cartQuantityRules: {
+          ...(minQuantity !== undefined && { minQuantity }),
+          ...(quantityStep !== undefined && { quantityStep })
+        }
+      }
+    : {}
 }
 
 /** Keeps quantity rules and refusals the supplier's cart reported on the catalogue product. */
@@ -53,8 +66,15 @@ export function recordSupplierQuantityObservation(
     ...product,
     ...(minQuantity !== undefined && { minQuantity }),
     ...(quantityStep !== undefined && { quantityStep }),
-    ...(refusal && {
-      attributes: withRefusal(product.attributes, `${now.toISOString().slice(0, 10)} : ${refusal}`)
+    ...cartRules(
+      minQuantity ?? quantity(product.cartQuantityRules?.minQuantity),
+      quantityStep ?? quantity(product.cartQuantityRules?.quantityStep)
+    ),
+    ...(observed.refusal !== undefined && {
+      attributes: withRefusal(
+        product.attributes,
+        refusal ? `${now.toISOString().slice(0, 10)} : ${refusal}` : null
+      )
     })
   }
   const document = JSON.stringify(next)
@@ -67,14 +87,14 @@ export function recordSupplierQuantityObservation(
   return true
 }
 
-/** A new import keeps observed rules and the last refusal when its own reading has none. */
+/** A new import keeps cart-read rules and the last refusal when its own reading has none. */
 export function keepSupplierQuantityObservations(
   db: Database,
   supplierId: PegolottiLiveSupplierId
 ) {
   const select = db.prepare(`
-    SELECT json_extract(document, '$.minQuantity') AS minQuantity,
-      json_extract(document, '$.quantityStep') AS quantityStep,
+    SELECT json_extract(document, '$.cartQuantityRules.minQuantity') AS minQuantity,
+      json_extract(document, '$.cartQuantityRules.quantityStep') AS quantityStep,
       (SELECT json_extract(attribute.value, '$.value')
        FROM json_each(document, '$.attributes') AS attribute
        WHERE json_extract(attribute.value, '$.name') = ?) AS refusal
@@ -85,8 +105,9 @@ export function keepSupplierQuantityObservations(
     if (!prior) {
       return item
     }
-    const minQuantity = item.minQuantity ?? quantity(prior.minQuantity)
-    const quantityStep = item.quantityStep ?? quantity(prior.quantityStep)
+    // A rule the import reads itself replaces the cart's; one an earlier import read is not kept.
+    const minQuantity = item.minQuantity == null ? quantity(prior.minQuantity) : undefined
+    const quantityStep = item.quantityStep == null ? quantity(prior.quantityStep) : undefined
     const refusal =
       typeof prior.refusal === 'string' &&
       !item.attributes?.some(({ name }) => name === supplierRefusalAttribute)
@@ -94,8 +115,9 @@ export function keepSupplierQuantityObservations(
         : undefined
     return {
       ...item,
-      ...(minQuantity != null && { minQuantity }),
-      ...(quantityStep != null && { quantityStep }),
+      ...(minQuantity !== undefined && { minQuantity }),
+      ...(quantityStep !== undefined && { quantityStep }),
+      ...cartRules(minQuantity, quantityStep),
       ...(refusal && { attributes: withRefusal(item.attributes, refusal) })
     }
   }
@@ -120,6 +142,10 @@ export function recordSupplierDispatchPrice(
       stockEvidence: observed.stockEvidence,
       minQuantity: observed.minQuantity ?? previous.minQuantity,
       quantityStep: observed.quantityStep ?? previous.quantityStep,
+      cartQuantityRules: cartRules(
+        observed.minQuantity == null ? previous.cartQuantityRules?.minQuantity : undefined,
+        observed.quantityStep == null ? previous.cartQuantityRules?.quantityStep : undefined
+      ).cartQuantityRules,
       observedAt: observed.observedAt
     })
   )

@@ -40,10 +40,7 @@ import { createSupplierOrderConditionReader } from './supplier-portal-order-cond
 import { createSupplierCheckout } from './supplier-portal-checkout'
 import { withSupplierCartOrderConditions } from './supplier-cart-order-conditions'
 import { declarativeCatalogueProduct } from './declarative-supplier-catalogue-product'
-import {
-  connectorProgramReadCache,
-  type ConnectorProgramReadCache
-} from './connector-program-read-cache'
+import { connectorProgramReadHolder } from './connector-program-read-cache'
 
 function withParameter(path: string, key: string, value: string): string {
   return `${path}?${new URLSearchParams([[key, value]])}`
@@ -170,7 +167,7 @@ export function createDeclarativeSupplierAdapter(
   const collectDocuments = (revision: number, context: SupplierCollectionContext) =>
     collectDeclarativeSupplierDocuments(id, manifest, transport, revision, context, requireAccount)
 
-  let catalogueReads: ConnectorProgramReadCache | undefined
+  const catalogueReadHolder = connectorProgramReadHolder()
   async function catalogue(
     accountKey: string,
     cursor: string | null
@@ -179,7 +176,6 @@ export function createDeclarativeSupplierAdapter(
       throw new SupplierPortalContractError('La pagination rendue du catalogue n’est pas vérifiée.')
     }
     await requireAccount(accountKey)
-    catalogueReads = connectorProgramReadCache(catalogueReads, accountKey, cursor === null)
     const path =
       cursor === null ? routes.catalogue : withParameter(routes.catalogue, catalogueCursor, cursor)
     if (manifest.prestashopAccount && !transport.readPrestaShopCatalogue) {
@@ -187,17 +183,13 @@ export function createDeclarativeSupplierAdapter(
         'La lecture native du catalogue PrestaShop est indisponible.'
       )
     }
-    const page: SupplierCataloguePage =
+    const catalogueReads = catalogueReadHolder.take(accountKey, cursor === null)
+    const page: SupplierCataloguePage = await (
       manifest.prestashopAccount && transport.readPrestaShopCatalogue
-        ? await transport.readPrestaShopCatalogue(accountKey, cursor)
+        ? transport.readPrestaShopCatalogue(accountKey, cursor)
         : prestaCatalogue
-          ? await readPrestaShopCategoryCatalogue(
-              transport,
-              prestaCatalogue,
-              cursor,
-              catalogueReads
-            )
-          : await readConnectorResponse(
+          ? readPrestaShopCategoryCatalogue(transport, prestaCatalogue, cursor, catalogueReads)
+          : readConnectorResponse(
               transport,
               manifest,
               'catalogue',
@@ -205,6 +197,11 @@ export function createDeclarativeSupplierAdapter(
               declarativeCatalogue,
               catalogueReads
             )
+    ).catch((error: unknown) => {
+      catalogueReadHolder.settle(catalogueReads, false)
+      throw error
+    })
+    catalogueReadHolder.settle(catalogueReads, !partial && page.nextCursor !== null)
     await requireAccount(accountKey)
     return {
       ...page,

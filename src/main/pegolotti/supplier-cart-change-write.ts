@@ -117,27 +117,31 @@ export async function writeSupplierCartChange(
       }
       await beforeWrite?.()
     })
+  const productId =
+    'productId' in change
+      ? change.productId
+      : before.lines.find(({ id }) => id === change.lineId)?.productId
+  const recordRefusal = (refusal: string | null) =>
+    productId
+      ? Promise.resolve()
+          .then(() =>
+            source.products.recordQuantityObservation?.(supplierId, productId, { refusal })
+          )
+          .catch(() => false)
+      : undefined
   const changed = await withSupplierCartFailure(
     supplierId,
     source.report,
     () => cart.change(account, change, product ?? undefined, expected, authorizeWrite),
     current
   ).catch(async (error: unknown) => {
-    const productId =
-      'productId' in change
-        ? change.productId
-        : before.lines.find(({ id }) => id === change.lineId)?.productId
-    if (error instanceof SupplierCartRefusedError && productId) {
-      await Promise.resolve()
-        .then(() =>
-          source.products.recordQuantityObservation?.(supplierId, productId, {
-            refusal: error.portalMessage
-          })
-        )
-        .catch(() => false)
+    if (error instanceof SupplierCartRefusedError) {
+      await recordRefusal(error.portalMessage)
     }
     throw error
   })
+  // The portal accepted this product, so an earlier refusal no longer describes it.
+  await recordRefusal(null)
   source.report?.({ code: 'cart-changed', operation: 'cart', supplierId })
   return changed
 }

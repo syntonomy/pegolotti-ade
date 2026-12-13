@@ -76,3 +76,28 @@ it('keeps the rules and refusal read in the supplier cart across the next import
     db.close()
   }
 })
+
+it('drops a rule the supplier no longer publishes and a refusal the portal since accepted', () => {
+  const db = new Database(':memory:')
+  try {
+    initializeSupplierSchema(db)
+    db.exec("INSERT INTO suppliers(id) VALUES ('bullays')")
+    const catalogue = new SupplierCatalogueProducts((work) => work(db))
+    const importPage = (minQuantity?: number) => {
+      const { scanId } = catalogue.begin('bullays')
+      catalogue.commitPage('bullays', scanId, {
+        products: [{ id: 'eau', name: 'Eau 33cl', amountCents: 480, taxBasis: 'HT', minQuantity }],
+        nextCursor: null
+      })
+    }
+    importPage(6)
+    catalogue.recordQuantityObservation('bullays', 'eau', { refusal: 'Rupture de stock.' })
+    catalogue.recordQuantityObservation('bullays', 'eau', { refusal: null })
+    importPage()
+    const product = catalogue.product('bullays', 'eau')!
+    expect(product.minQuantity ?? null).toBeNull()
+    expect(product.attributes ?? []).toEqual([])
+  } finally {
+    db.close()
+  }
+})
