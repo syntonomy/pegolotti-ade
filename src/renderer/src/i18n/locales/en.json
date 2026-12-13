@@ -30322,7 +30322,13 @@
       "previewAwaitingConnection": "Checked after sign-in",
       "previewChecking": "Checking",
       "previewReady": "Checked on the connected portal",
-      "previewUnavailable": "Preview unavailable"
+      "previewUnavailable": "Preview unavailable",
+      "minimumScope": {
+        "label": "The minimum applies to",
+        "order": "The whole order",
+        "category": "Only the {{categories}} category",
+        "failed": "This choice could not be saved."
+      }
     },
     "pairing": {
       "78bc760f73ee": "Resume connection",
@@ -31364,7 +31370,16 @@
       "5079e87e488a_one": "{{count}} item",
       "5079e87e488a_other": "{{count}} items",
       "f77e1ea3d035": "Verify sheet {{value0}} · {{value1}}",
-      "fa169f67ad4f": "Verify sheet"
+      "fa169f67ad4f": "Verify sheet",
+      "priceSource": {
+        "label": "Prices used to prepare an order",
+        "sameDay": "Today's catalogue reading",
+        "liveReread": "Live re-read required when preparing",
+        "failed": "This setting could not be saved.",
+        "sameDayHint": "Prices collected today count as the day's offer. Each line is marked for a price check in the supplier's cart, and Pegolotti never places the order.",
+        "liveRereadHint": "Only references the connector can re-read live are used."
+      },
+      "priceToRecheck": "Price from today's catalogue reading, to recheck in the supplier's cart"
     },
     "connectors": {
       "324f5dfd0b7d": "Restoring a previous version is available in Expert mode.",

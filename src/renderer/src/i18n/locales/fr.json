@@ -25200,7 +25200,13 @@
       "previewAwaitingConnection": "Vérification après connexion",
       "previewChecking": "Vérification en cours",
       "previewReady": "Vérifié sur le portail connecté",
-      "previewUnavailable": "Aperçu indisponible"
+      "previewUnavailable": "Aperçu indisponible",
+      "minimumScope": {
+        "label": "Le minimum s’applique à",
+        "order": "Toute la commande",
+        "category": "La seule catégorie {{categories}}",
+        "failed": "Ce choix n’a pas pu être enregistré."
+      }
     },
     "pairing": {
       "78bc760f73ee": "Reprendre la connexion",
@@ -26242,7 +26248,16 @@
       "5079e87e488a_other": "{{count}} articles",
       "5079e87e488a_many": "{{count}} articles",
       "f77e1ea3d035": "Vérifier la fiche {{value0}} · {{value1}}",
-      "fa169f67ad4f": "Vérifier la fiche"
+      "fa169f67ad4f": "Vérifier la fiche",
+      "priceSource": {
+        "label": "Prix utilisés pour préparer une commande",
+        "sameDay": "Relevé du jour",
+        "liveReread": "Relecture exigée au moment de préparer",
+        "failed": "Ce réglage n’a pas pu être enregistré.",
+        "sameDayHint": "Les prix relevés aujourd’hui valent offre du jour. Chaque ligne porte la mention « prix à recontrôler dans le panier du fournisseur », et Pegolotti ne valide jamais la commande.",
+        "liveRereadHint": "Seules les références que le connecteur sait relire en direct sont utilisées."
+      },
+      "priceToRecheck": "Prix du relevé du jour, à recontrôler dans le panier du fournisseur"
     },
     "connectors": {
       "324f5dfd0b7d": "Le retour à une version précédente est disponible en mode Expert.",

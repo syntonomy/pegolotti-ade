@@ -3,6 +3,7 @@ import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiBasketResult } from '../../shared/pegolotti-basket'
 import type { PegolottiBasketCartApplication } from '../../shared/pegolotti-basket-carts'
 import type { SupplierDispatchOffer } from './supplier-adapter'
+import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
 
 export type BasketCartTarget = PegolottiBasketCartApplication['confirmed'][number]
 export type BasketCartQuote = Extract<PegolottiBasketResult, { lines: unknown }>
@@ -26,6 +27,18 @@ export function basketCartDispatchLines({ lines, cartUnavailableSuppliers }: Bas
 
 function hasApprovedOfferLinks({ lines }: BasketCartQuote): boolean {
   return lines.length > 0 && lines.every(({ storeOfferLinkId }) => Boolean(storeOfferLinkId))
+}
+
+// Offers are dated by the Paris civil day, so a plan holds until that day ends.
+export function endOfBasketPlanDay(now: number): number {
+  const today = gptDispatchCivilDate(new Date(now))
+  const [year, month, day] = today.split('-').map(Number)
+  // Paris midnight falls between 22:00 and 23:00 UTC of the previous day.
+  let candidate = Date.UTC(year, month - 1, day + 1) - 2 * 3_600_000
+  while (gptDispatchCivilDate(new Date(candidate)) === today) {
+    candidate += 15 * 60_000
+  }
+  return candidate
 }
 
 export function canDispatchBasketCartPlan(plan: SavedBasketCartPlan): boolean {
@@ -67,7 +80,7 @@ export function prepareBasketCartPlan(
       result: quote,
       offers,
       commercialRevision: commercial.revision,
-      expiresAt: Math.min(now + 10 * 60_000, commercial.validUntil ?? Infinity)
+      expiresAt: Math.min(endOfBasketPlanDay(now), commercial.validUntil ?? Infinity)
     }
   }
 }

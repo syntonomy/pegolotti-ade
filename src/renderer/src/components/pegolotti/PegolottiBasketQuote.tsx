@@ -304,7 +304,15 @@ export function PegolottiBasketQuote({
                       {line.datedDeliveryPrice.establishment}
                     </p>
                   )}
-                  {line.currentPriceOnly && (
+                  {line.priceToRecheck && (
+                    <p className="text-muted-foreground">
+                      {t(
+                        'pegolotti.baskets.priceToRecheck',
+                        "Price from today's catalogue reading, to recheck in the supplier's cart"
+                      )}
+                    </p>
+                  )}
+                  {line.currentPriceOnly && !line.priceToRecheck && (
                     <p className="text-muted-foreground">
                       {t('pegolotti.baskets.d4b139584891', 'Verified price')}
                       {engine?.asOf &&

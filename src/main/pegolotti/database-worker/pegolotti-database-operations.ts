@@ -95,7 +95,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'completion',
     'synchronized'
   ],
-  basketDraft: ['read', 'save'],
+  basketDraft: ['read', 'save', 'readPreferences', 'savePreferences'],
   basketCarts: [
     'beginReviewToken',
     'issueReview',

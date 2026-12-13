@@ -16,7 +16,11 @@ import type { PegolottiService } from '../pegolotti'
 import { pegolottiBasketCalculation } from '../pegolotti/basket-calculation'
 import { assertPegolottiCommercialModuleWritable } from '../pegolotti/commercial-module-write'
 import { readPegolottiBasketCartPlan } from '../pegolotti/gpt-basket-cart-review'
-import { allDispatchLinesAvailable, collectDispatchOffers } from '../pegolotti/gpt-dispatch-offers'
+import {
+  allDispatchLinesAvailable,
+  basketCatalogueOfferScope,
+  collectDispatchOffers
+} from '../pegolotti/gpt-dispatch-offers'
 import { mainProcessState as state } from './main-process-state'
 import {
   preparePegolottiCommercialAccess,
@@ -24,6 +28,7 @@ import {
 } from './pegolotti-commercial-extension-access'
 import { registerPegolottiCommercialModulesIpc } from './pegolotti-commercial-modules-ipc'
 import { registerPegolottiTreasuryProjectionIpc } from './pegolotti-treasury-projection-ipc'
+import { registerPegolottiBasketPreferencesIpc } from './pegolotti-basket-preferences-ipc'
 import {
   observePegolottiBasketCartApplication,
   registerPegolottiBasketCartActivityIpc
@@ -54,6 +59,7 @@ export function registerPegolottiBasketIpc(
   get: (event: IpcMainInvokeEvent) => PegolottiService
 ): void {
   registerPegolottiTreasuryProjectionIpc(get)
+  registerPegolottiBasketPreferencesIpc(get)
   registerPegolottiBasketCartActivityIpc(get)
   registerPegolottiCommercialModulesIpc(get, assertPegolottiCommercialModuleWritable)
   const assertActive = (event: IpcMainInvokeEvent, service: PegolottiService) => {
@@ -203,7 +209,12 @@ export function registerPegolottiBasketIpc(
           )
         )
       ).flatMap((product) => (product ? [product] : []))
-      const confirmations = await collectDispatchOffers(products, service.commerce, isActive)
+      const confirmations = await collectDispatchOffers(
+        products,
+        service.commerce,
+        isActive,
+        basketCatalogueOfferScope(await service.basketDraft.readPreferences(), new Date())
+      )
       if (
         !(await isActive()) ||
         !allDispatchLinesAvailable(plan.result.lines, confirmations, plan.offers)

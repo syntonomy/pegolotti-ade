@@ -138,6 +138,8 @@ export type SupplierDispatchOffer = {
   deliveryOn: string | null
   validThrough: string | null
   datedDeliveryPrice?: { date: string; establishment: string; scopeFingerprint: string }
+  /** Taken from the same-day catalogue reading: the supplier's cart confirms the price. */
+  catalogueReading?: true
 }
 
 export type SupplierAdapter = SupplierIdentity & {

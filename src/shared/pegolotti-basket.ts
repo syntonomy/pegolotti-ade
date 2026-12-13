@@ -52,6 +52,8 @@ export type PegolottiBasketLine = {
   subtotalCents: number
   datedDeliveryPrice?: PegolottiBasketDatedDeliveryPrice
   currentPriceOnly?: true
+  /** Priced from the same-day catalogue reading: recheck it in the supplier's cart. */
+  priceToRecheck?: true
 }
 
 export type PegolottiBasketSupplierQuote = {

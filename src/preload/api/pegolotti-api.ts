@@ -13,6 +13,7 @@ import type {
 import type { PegolottiSupplierCredentialsApi } from '../../shared/pegolotti-supplier-credentials'
 import type { PegolottiInvoiceRelationsApi } from './pegolotti-invoice-relations-api'
 import type { PegolottiBasketInput, PegolottiBasketResult } from '../../shared/pegolotti-basket'
+import type { PegolottiBasketPreferencesApi } from '../../shared/pegolotti-basket-preferences'
 import type {
   PegolottiBasketCartActivityUpdate,
   PegolottiBasketCartApplication,
@@ -147,6 +148,7 @@ export type PegolottiApi = PegolottiAssistantApi &
   PegolottiCommercialConditionsApi &
   PegolottiDemoBasketApi &
   PegolottiNativeDelegationApi &
+  PegolottiBasketPreferencesApi &
   PegolottiApplicationApi
 
 type PegolottiApplicationApi = {

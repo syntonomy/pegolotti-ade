@@ -25,6 +25,7 @@ import {
 } from './PegolottiBasketDispatchPanel'
 import { PegolottiBasketTreasuryProof } from './PegolottiBasketTreasuryProof'
 import { PegolottiBasketPlannerFooter } from './PegolottiBasketPlannerFooter'
+import { PegolottiBasketPriceSource } from './PegolottiBasketPriceSource'
 
 import type { BasketNeedDraft } from './PegolottiBasketNeedRow'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
@@ -338,6 +339,7 @@ function BasketForm({
                   }}
                 />
                 <section aria-labelledby="pegolotti-basket-dispatch" className="min-w-0 space-y-3">
+                  <PegolottiBasketPriceSource profileId={profileId} disabled={working} />
                   <PegolottiBasketDispatchPanel
                     receipt={receipt}
                     result={result}

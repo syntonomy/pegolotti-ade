@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import { PegolottiDeclaredSupplierConditions } from './PegolottiDeclaredSupplierConditions'
+import { PegolottiSupplierMinimumScope } from './PegolottiSupplierMinimumScope'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiSupplierConditions({
@@ -21,6 +22,13 @@ export function PegolottiSupplierConditions({
       className="space-y-3 text-sm"
     >
       <h3 className="font-semibold">{t('pegolotti.suppliers.2475b512c3ec', 'Purchase terms')}</h3>
+      {profileId && (
+        <PegolottiSupplierMinimumScope
+          key={`${profileId}:${supplierId}`}
+          profileId={profileId}
+          supplierId={supplierId}
+        />
+      )}
       {profileId && api && onOpenChat ? (
         <PegolottiDeclaredSupplierConditions
           key={`${profileId}:${supplierId}`}

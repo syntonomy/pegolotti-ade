@@ -1,4 +1,10 @@
 import type { PegolottiBasketInput } from '../../shared/pegolotti-basket'
+import {
+  defaultPegolottiBasketPreferences,
+  pegolottiBasketPreferencesSchema,
+  type PegolottiBasketPreferenceChange,
+  type PegolottiBasketPreferences
+} from '../../shared/pegolotti-basket-preferences'
 import type Database from '../sqlite/sync-database'
 import {
   BasketCartApplicationStore,
@@ -15,6 +21,9 @@ import { RestaurantRecipeEdits } from './restaurant-recipe-edits'
 export function initializePegolottiBasketDraft(db: Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS restaurantBasketDraft (
+      id INTEGER PRIMARY KEY CHECK (id = 1), document TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS restaurantBasketPreferences (
       id INTEGER PRIMARY KEY CHECK (id = 1), document TEXT NOT NULL
     );
   `)
@@ -53,6 +62,44 @@ export class PegolottiBasketDraft {
         ? (JSON.parse(String(row.document)) as PegolottiBasketInput)
         : { needs: [], terms: [] }
     })
+  }
+
+  readPreferences(): PegolottiBasketPreferences {
+    return this.withDatabase((db) => {
+      const row = db.prepare('SELECT document FROM restaurantBasketPreferences WHERE id = 1').get()
+      if (!row) {
+        return defaultPegolottiBasketPreferences
+      }
+      try {
+        return pegolottiBasketPreferencesSchema.parse(JSON.parse(String(row.document)))
+      } catch {
+        return defaultPegolottiBasketPreferences
+      }
+    })
+  }
+
+  // A price source or minimum scope change makes the saved cart plan obsolete.
+  savePreferences(update: PegolottiBasketPreferenceChange): PegolottiBasketPreferences {
+    const current = this.readPreferences()
+    const next: PegolottiBasketPreferences =
+      'offerPrices' in update
+        ? { ...current, offerPrices: update.offerPrices }
+        : {
+            ...current,
+            minimumScopes: { ...current.minimumScopes, [update.supplierId]: update.minimumScope }
+          }
+    this.invalidatePlanWith((db) =>
+      db
+        .prepare(`
+        INSERT INTO restaurantBasketPreferences(id, document) VALUES (1, ?)
+        ON CONFLICT(id) DO UPDATE SET document = excluded.document
+      `)
+        .run(JSON.stringify(next))
+    )
+    for (const listener of this.listeners) {
+      listener()
+    }
+    return next
   }
 
   onChange(listener: () => void): () => void {

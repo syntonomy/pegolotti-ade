@@ -11,6 +11,9 @@ import { isPegolottiCatalogueQuantityValid } from '../../shared/pegolotti-cart-s
 import { eligibleBasketLinks } from './basket-required-reference'
 import { dispatchLineMatchesOfferPrice, sameDispatchOfferPrice } from './gpt-basket-offer-price'
 import { gptDispatchCivilDate } from './gpt-dispatch/civil-date'
+import { resolveSupplierStockEvidence } from './supplier-stock-evidence'
+import { PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY } from '../../shared/pegolotti-catalogue'
+import type { PegolottiBasketPreferences } from '../../shared/pegolotti-basket-preferences'
 
 import type { SupplierAdapter, SupplierDispatchOffer } from './supplier-adapter'
 
@@ -144,10 +147,52 @@ export function dispatchLinkedCatalogueProducts(
   )
 }
 
+export function basketCatalogueOfferScope(
+  { offerPrices }: Pick<PegolottiBasketPreferences, 'offerPrices'>,
+  now: Date
+): { asOf: string } | undefined {
+  return offerPrices === 'same-day-catalogue' ? { asOf: gptDispatchCivilDate(now) } : undefined
+}
+
+/** The catalogue collected today stands for the day's offer; its price is rechecked in the cart. */
+export function sameDayCatalogueDispatchOffer(
+  product: PegolottiCatalogueProduct,
+  asOf: string
+): SupplierDispatchOffer | null {
+  const observed = Date.parse(product.observedAt)
+  if (!Number.isFinite(observed) || gptDispatchCivilDate(new Date(observed)) !== asOf) {
+    return null
+  }
+  const evidence = product.stockEvidence
+  const reported = evidence?.reportedQuantity ?? null
+  const counted = evidence?.orderAllowed === true && reported !== null && reported > 0
+  const stock = resolveSupplierStockEvidence(
+    evidence,
+    product.availability ?? 'unknown',
+    counted ? reported : null
+  )
+  const available = stock.availability === 'available'
+  return {
+    product,
+    vatRate: product.vatRate ?? null,
+    // A listing that only says "available" bounds nothing; the supplier's cart checks the stock.
+    stockPacks:
+      available && stock.stockPacks === null
+        ? PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY
+        : stock.stockPacks,
+    fulfillment: product.fulfillment ?? null,
+    availableOn: available ? asOf : null,
+    deliveryOn: null,
+    validThrough: null,
+    catalogueReading: true
+  }
+}
+
 export async function collectDispatchOffers(
   candidates: readonly PegolottiCatalogueProduct[],
   commerce: Pick<SupplierCommerce, 'readDispatchOffers'>,
-  isActive: () => boolean | Promise<boolean>
+  isActive: () => boolean | Promise<boolean>,
+  sameDayCatalogue?: { asOf: string }
 ): Promise<SupplierDispatchOffer[]> {
   const groups = new Map<PegolottiLiveSupplierId, Map<string, PegolottiCatalogueProduct>>()
   for (const product of candidates) {
@@ -160,7 +205,20 @@ export async function collectDispatchOffers(
       commerce.readDispatchOffers(supplier, [...products.values()], isActive)
     )
   )
-  return reads.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
+  const live = reads.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
+  if (!sameDayCatalogue) {
+    return live
+  }
+  const read = new Set(live.map(({ product }) => JSON.stringify([product.supplierId, product.id])))
+  const catalogue = [...groups.values()].flatMap((products) =>
+    [...products.values()].flatMap((product) => {
+      const offer = read.has(JSON.stringify([product.supplierId, product.id]))
+        ? null
+        : sameDayCatalogueDispatchOffer(product, sameDayCatalogue.asOf)
+      return offer ? [offer] : []
+    })
+  )
+  return [...live, ...catalogue]
 }
 
 export function allDispatchLinesAvailable(

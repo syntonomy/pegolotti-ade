@@ -18,7 +18,11 @@ import {
   requireExistingBasketReferences
 } from './basket-draft-validation'
 import { pegolottiBasketSuppliers } from './basket-required-reference'
-import { collectDispatchOffers, dispatchCatalogueProducts } from './gpt-dispatch-offers'
+import {
+  basketCatalogueOfferScope,
+  collectDispatchOffers,
+  dispatchCatalogueProducts
+} from './gpt-dispatch-offers'
 import type { PegolottiService } from './index'
 import { commercialCategoriesForOffers } from './supplier-catalogue'
 
@@ -229,9 +233,10 @@ class PegolottiBasketCalculation {
       const isActive = () => isCurrent() && canRead()
       requireCurrent(isActive)
       const now = new Date()
+      const priceScope = basketCatalogueOfferScope(await basketDraft.readPreferences(), now)
       const [commercial, offers] = await Promise.all([
         readPegolottiProfileCommercialEvidence(this.service, now),
-        collectDispatchOffers(chosen, commerce, isActive)
+        collectDispatchOffers(chosen, commerce, isActive, priceScope)
       ])
       const { planPegolottiBasketFromCurrentEvidence } = await import('./gpt-basket-current')
       requireCurrent(isActive)

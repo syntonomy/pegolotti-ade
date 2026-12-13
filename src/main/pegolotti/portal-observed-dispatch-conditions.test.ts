@@ -11,7 +11,10 @@ import {
   type GptDispatchData,
   type GptDispatchScenario
 } from './gpt-dispatch/engine'
-import { portalObservedDispatchCondition } from './portal-observed-dispatch-conditions'
+import {
+  portalObservedDispatchCondition,
+  withOwnerMinimumScope
+} from './portal-observed-dispatch-conditions'
 import type { SupplierPortalOrderTerms } from './supplier-adapter'
 
 const supplierId = 'metro'
@@ -163,4 +166,24 @@ it('leaves a portal minimum counted in another unit to the portal cart', () => {
 it('orders a product in its catalogue minimum and quantity step', () => {
   expect(plan(null, { minimum: 10, step: 5 }).lines.map(({ packs }) => packs)).toEqual([10])
   expect(plan(null, { minimum: 4, step: 4 }).lines.map(({ packs }) => packs)).toEqual([4])
+})
+
+it('applies a minimum read under one category to the whole order unless the owner limits it', () => {
+  const terms: SupplierPortalOrderTerms = {
+    requirements: [
+      {
+        id: 'articles',
+        kind: 'minimum-quantity',
+        minimum: 7,
+        unit: 'articles',
+        scope: { kind: 'category', category: 'Accueil' },
+        sourceUrl
+      }
+    ]
+  }
+
+  expect(plan(withOwnerMinimumScope(terms, 'order')).lines.map(({ packs }) => packs)).toEqual([7])
+  expect(plan(withOwnerMinimumScope(terms, 'category')).lines.map(({ packs }) => packs)).toEqual([
+    3
+  ])
 })

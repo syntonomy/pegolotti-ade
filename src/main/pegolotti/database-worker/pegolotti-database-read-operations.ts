@@ -39,7 +39,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'pendingNativeItems',
     'completion'
   ],
-  basketDraft: ['read'],
+  basketDraft: ['read', 'readPreferences'],
   basketCarts: ['read', 'current', 'pending'],
   basketReceipts: ['find', 'latestTreasuryReceiptId', 'read'],
   recipeNeedBindings: ['read'],
