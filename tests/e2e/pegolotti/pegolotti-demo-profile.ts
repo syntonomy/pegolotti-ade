@@ -1,8 +1,10 @@
 // Seed a stopped profile with one fictitious supplier, its orders, journal entries and store items.
 
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PegolottiLiveSupplierId } from '../../../src/shared/pegolotti'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../../src/shared/orca-profiles/orca-profiles'
+import { UI_LANGUAGE_FRENCH } from '../../../src/shared/i18n/ui-language'
 import { PegolottiConnectorActivationStore } from '../../../src/main/pegolotti/connector-activation-store'
 import { easyCmdActivationVersion } from '../../../src/main/pegolotti/connector-easycmd-activation'
 import { connectorManifestId } from '../../../src/main/pegolotti/connector-activation-record'
@@ -19,7 +21,16 @@ const manifest = {
   origin: 'https://grossiste-demo.example.com'
 } as const
 
+// The spec asserts French copy, so the profile pins it instead of following the host locale.
+function pinFrenchInterface(userDataDir: string): void {
+  const dataPath = join(userDataDir, 'orca-data.json')
+  const data = JSON.parse(readFileSync(dataPath, 'utf8'))
+  data.settings = { ...data.settings, uiLanguage: UI_LANGUAGE_FRENCH }
+  writeFileSync(dataPath, `${JSON.stringify(data, null, 2)}\n`)
+}
+
 export function seedPegolottiDemoProfile(userDataDir: string): PegolottiLiveSupplierId {
+  pinFrenchInterface(userDataDir)
   const root = join(userDataDir, 'profiles', DEFAULT_LOCAL_ORCA_PROFILE_ID, 'pegolotti-ade')
   const taskId = 'task_0d3e0d3e0d3e'
   new PegolottiConnectorActivationStore(root).complete(
