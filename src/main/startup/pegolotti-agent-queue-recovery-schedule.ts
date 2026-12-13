@@ -11,6 +11,10 @@ import {
 } from './pegolotti-agent-queue-recovery'
 import { createPegolottiAiAccountFallback } from './pegolotti-ai-account-fallback'
 import { pegolottiAiAccountFallbackPorts } from './pegolotti-ai-account-fallback-ports'
+import { createPegolottiCodexAccountPin } from './pegolotti-codex-account-pin'
+import { resolveCodexHomeOwnerAccountId } from '../codex/configuration/homes/codex-pane-launch-account'
+import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
+import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 const PERIODIC_MS = 5 * 60_000
 const PERIODIC_MAX_MS = 30 * 60_000
@@ -85,12 +89,35 @@ export function startPegolottiAgentQueueRecovery(
       )
       return live() && status.allowed
     },
+    launchedAccountId(sessionId) {
+      const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
+      const home = agentSessionAccountHomePath(record?.accountHome ?? null)
+      if (!profileStore || !record || record.provider !== 'codex' || !home) {
+        return undefined
+      }
+      return resolveCodexHomeOwnerAccountId({
+        launchCodexHomePath: home,
+        systemCodexHomePath: getSystemCodexHomePath(),
+        settings: profileStore.getSettings(),
+        target: record.location.wslDistro
+          ? { runtime: 'wsl', wslDistro: record.location.wslDistro }
+          : { runtime: 'host' }
+      })
+    },
     switchAccount: profileStore
       ? createPegolottiAiAccountFallback(
           pegolottiAiAccountFallbackPorts({ runtime, profileId, store: profileStore, live })
         )
       : undefined,
     now: Date.now,
+    log: (message, fields) => console.info(message, fields)
+  })
+  // Runs before every pass, so a resumed queue never lands on the owner's personal Codex.
+  const pinAccount = createPegolottiCodexAccountPin({
+    settings: () => (live() && profileStore ? profileStore.getSettings() : null),
+    async select(accountId) {
+      await runtime.selectCodexAccount(accountId)
+    },
     log: (message, fields) => console.info(message, fields)
   })
   let running: Promise<void> | null = null
@@ -125,7 +152,11 @@ export function startPegolottiAgentQueueRecovery(
       pending = trigger
       return
     }
-    running = recover(trigger)
+    running = pinAccount()
+      .catch((error: unknown) => {
+        console.warn('[pegolotti] Compte IA du profil non vérifié.', error)
+      })
+      .then(() => recover(trigger))
       .then(
         (held) => arm(held, trigger),
         (error: unknown) => {

@@ -38,6 +38,8 @@ export type PegolottiQueueRecoveryPorts = {
   /** The polled usage of the account the chat would launch on now. */
   accountReading: (sessionId: string) => Promise<ProviderRateLimits | null>
   sharingAllowed: (sessionId: string) => Promise<boolean>
+  /** The account the chat last launched on; null is this computer's sign-in, undefined unknown. */
+  launchedAccountId?: (sessionId: string) => string | null | undefined
   /** Moves to another account of the owner when these queues wait on a spent quota. */
   switchAccount?: (spent: readonly PegolottiSpentQuota[]) => Promise<boolean>
   now: () => number
@@ -77,7 +79,12 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
       ) {
         return 'quota'
       }
-      spent.push({ sessionId, resetsAt: cut.resetsAt, turnEndedAt: cut.turnEndedAt })
+      spent.push({
+        sessionId,
+        resetsAt: cut.resetsAt,
+        turnEndedAt: cut.turnEndedAt,
+        accountId: ports.launchedAccountId?.(sessionId)
+      })
       return null
     }
     const kind = (await journal.reads.statusState()).turnFailure?.kind

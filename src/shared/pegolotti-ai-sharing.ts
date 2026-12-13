@@ -24,6 +24,8 @@ export type PegolottiAiSharingSettings = {
   // Separate from pegolottiAccessSetup so granting it never reopens onboarding.
   pegolottiSupplierCredentialConsent?: PegolottiSupplierCredentialConsent
   pegolottiAiAccountPlan?: PegolottiAiAccountPlan
+  /** The owner picked this computer's own ChatGPT sign-in for Pegolotti over its saved accounts. */
+  pegolottiCodexComputerSignInChosen?: boolean
 }
 
 export type PegolottiAiSharingScope = {
