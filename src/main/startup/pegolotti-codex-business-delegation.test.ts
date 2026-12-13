@@ -51,7 +51,10 @@ vi.mock('./pegolotti-codex-principal-origin', () => ({
   })
 }))
 vi.mock('./pegolotti-profile-service', () => ({
-  getPegolottiServiceForProfile: () => ({ liveSupplierIds: () => ['metro'] })
+  getPegolottiServiceForProfile: () => ({
+    liveSupplierIds: () => ['connector-a61e74ab29831c67'],
+    supplierDirectory: () => [{ id: 'connector-a61e74ab29831c67', name: 'Halal Food Service' }]
+  })
 }))
 vi.mock('./pegolotti-commercial-extension-access', () => ({
   requirePegolottiCommercialAccess: async () => () => undefined
@@ -87,4 +90,33 @@ it('routes the request to the official specialist only after both supplier manda
       instructions: expect.arrayContaining(['Enregistrer 12 kg de farine.'])
     })
   )
+})
+
+it('resolves a supplier display name to its connector and lists the valid suppliers otherwise', async () => {
+  test.read.mockReturnValue(true)
+  test.delegate.mockClear()
+  const tool = pegolottiCodexBusinessDelegation({
+    bots: { list: () => [test.specialist] }
+  } as never)({} as never)
+  const call = (fournisseurs: string[]) =>
+    tool?.invoke({
+      arguments: { agent: 'produits', titre: 'Fiches', demande: 'Revoir.', fournisseurs }
+    } as never)
+
+  expect(await call(['halal food service'])).toMatchObject({ success: true })
+  expect(test.delegate).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    expect.objectContaining({
+      subject: JSON.stringify({
+        agent: 'produits',
+        demande: 'Revoir.',
+        fournisseurs: ['connector-a61e74ab29831c67']
+      })
+    })
+  )
+  expect(await call(['Metro'])).toEqual({
+    success: false,
+    text: 'Fournisseur « Metro » introuvable. Fournisseurs autorisés : Halal Food Service (connector-a61e74ab29831c67).'
+  })
 })
