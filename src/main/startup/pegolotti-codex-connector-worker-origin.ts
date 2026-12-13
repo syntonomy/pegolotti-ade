@@ -2,7 +2,6 @@ import { agentSessionLeaseAdmitsWriter } from '../../shared/agent-session/lifecy
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
 import type { CodexStructuredDynamicToolOrigin } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readPegolottiConnectorTaskRequest } from '../pegolotti/connector-onboarding'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/runs/run-coordinator-orca-session'
@@ -11,107 +10,10 @@ import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordina
 import { mainProcessState as state } from './main-process-state'
 import { maintenanceWorkspaceKind } from '../pegolotti/maintenance-coordinator'
 import { isPegolottiConnectorRequestCancelled } from '../pegolotti/connector-request-cancellation'
-import type { StructuredWorkerIdentity } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import type { DispatchContextRow, TaskRow } from '../runtime/orchestration/db/orchestration-records'
+import { readConnectorWorkerRequest } from '../pegolotti/connector-worker-request'
 import { pegolottiConnectorIdForOrigin } from '../pegolotti/connector-activation-record'
 import { easyCmdActivationKey } from '../pegolotti/connector-easycmd-activation'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
-
-function historicalWorkerFailure(dispatch: DispatchContextRow, task: TaskRow): boolean {
-  if (
-    dispatch.status !== 'failed' ||
-    task.status !== 'failed' ||
-    !dispatch.completed_at ||
-    !task.completed_at ||
-    dispatch.termination_reason !== null ||
-    !task.result ||
-    dispatch.last_failure !== task.result
-  ) {
-    return false
-  }
-  try {
-    const report: unknown = JSON.parse(task.result)
-    return (
-      report !== null &&
-      typeof report === 'object' &&
-      'provenance' in report &&
-      report.provenance === 'worker_report' &&
-      'outcome' in report &&
-      report.outcome === 'failed' &&
-      'reportedBy' in report &&
-      report.reportedBy === dispatch.assignee_handle
-    )
-  } catch {
-    return false
-  }
-}
-
-function readConnectorWorkerRequest(
-  runtime: OrcaRuntimeService,
-  identity: StructuredWorkerIdentity,
-  allowCompleted: boolean
-) {
-  const db = runtime.getOrchestrationDb()
-  const head =
-    db.getActiveDispatchForIdentity(identity.handle, identity.paneKey) ??
-    (allowCompleted
-      ? db.getLatestDispatchForTerminal(identity.handle, identity.paneKey)
-      : undefined)
-  const seen = new Set<string>()
-  let crossedFailedFollowUp = false
-  for (let dispatch = head; head && dispatch && seen.size < 16;) {
-    if (
-      seen.has(dispatch.id) ||
-      dispatch.creator_dispatch_id ||
-      dispatch.run_id !== head.run_id ||
-      dispatch.creator_orca_session_id !== head.creator_orca_session_id ||
-      dispatch.assignee_orca_session_id !== identity.sessionId ||
-      dispatch.assignee_handle !== head.assignee_handle ||
-      dispatch.assignee_pane_key !== head.assignee_pane_key ||
-      dispatch.process_incarnation !== head.process_incarnation
-    ) {
-      return
-    }
-    seen.add(dispatch.id)
-    const request = readPegolottiConnectorTaskRequest(runtime, dispatch.task_id)
-    if (request) {
-      if (
-        crossedFailedFollowUp &&
-        (request.status !== 'completed' || dispatch.status !== 'completed')
-      ) {
-        return
-      }
-      return dispatch.id === head.id || request.status === 'completed'
-        ? { head, dispatch, request, crossedFailedFollowUp }
-        : undefined
-    }
-    const task = db.getTask(dispatch.task_id, dispatch.run_id)
-    const failedFollowUp =
-      dispatch.id !== head.id &&
-      head.status === 'dispatched' &&
-      !head.capability_revoked_at &&
-      task !== undefined &&
-      historicalWorkerFailure(dispatch, task)
-    if (
-      !allowCompleted ||
-      !dispatch.follow_up_of_dispatch_id ||
-      !task ||
-      isPegolottiConnectorRequestCancelled(task) ||
-      !(
-        (task.status === 'dispatched' &&
-          ['pending', 'dispatched'].includes(dispatch.status) &&
-          !dispatch.capability_revoked_at) ||
-        (task.status === 'completed' && dispatch.status === 'completed') ||
-        failedFollowUp
-      )
-    ) {
-      return
-    }
-    crossedFailedFollowUp ||= failedFollowUp
-    dispatch = db.getDispatchContextById(dispatch.follow_up_of_dispatch_id)
-  }
-  return undefined
-}
 
 export async function pegolottiCodexConnectorWorkerOrigin(
   runtime: OrcaRuntimeService,

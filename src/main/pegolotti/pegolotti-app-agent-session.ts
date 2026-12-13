@@ -3,12 +3,12 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { isPegolottiAssistantBot } from '../../shared/bots/pegolotti-assistant-permissions'
 import type { AgentSessionToolLimits } from '../runtime/agent-session/launch/agent-session-tool-limits'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { resolveStructuredWorkerIdentityForSession } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { isPegolottiConnectorAuthoringFolder } from './connector-native-workspace'
+import { readConnectorWorkerRequest } from './connector-worker-request'
+import { folderWorkspacePath } from './connector-worker-placement'
 
 /** The app's own Pegolotti agents: its assistants, and the connector coordinator with its workers.
  *  An owner's ordinary coding chat is none of them, so it may still build and deliver Pegolotti. */
@@ -20,10 +20,11 @@ export function pegolottiAppAgentSession(
     isPegolottiConnectorAuthoringFolder(launchDirectory)
 }
 
-/** Connector sessions are woken by Orca mail, so none waits on hidden subagents; workers act only
- *  through ADE's native tools, so they get no shell. The coordinator keeps its shell for the CLI. */
+/** Connector sessions are woken by Orca mail, so none waits on hidden subagents. Workers of an
+ *  app-created connector request act only through ADE's native tools, so they get no shell; the
+ *  coordinator and workers of its own tasks keep theirs for the CLI. */
 export function pegolottiConnectorToolLimits(
-  db: () => OrchestrationDb | null
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
 ): (
   record: Pick<AgentSessionRecord, 'sessionId'>,
   launchDirectory: string
@@ -32,8 +33,12 @@ export function pegolottiConnectorToolLimits(
     if (!(await isPegolottiConnectorAuthoringFolder(launchDirectory))) {
       return null
     }
+    const identity = resolveStructuredWorkerIdentityForSession(
+      record.sessionId,
+      runtime.getOrchestrationDb()
+    )
     return {
-      shell: resolveStructuredWorkerIdentityForSession(record.sessionId, db()) !== null,
+      shell: identity !== null && readConnectorWorkerRequest(runtime, identity, true) !== undefined,
       subagents: true
     }
   }
@@ -48,15 +53,8 @@ export async function isPegolottiConnectorWorkerSession(
   if (record?.provider !== 'codex' || record.location.workspaceKind !== 'folder') {
     return false
   }
-  const folder = runtime
-    .listFolderWorkspaces()
-    .find((entry) => folderWorkspaceKey(entry.id) === record.location.workspaceId)
-  const limits =
-    folder &&
-    (await pegolottiConnectorToolLimits(() => runtime.getOrchestrationDb())(
-      record,
-      folder.folderPath
-    ))
+  const folderPath = folderWorkspacePath(runtime, record.location.workspaceId)
+  const limits = folderPath ? await pegolottiConnectorToolLimits(runtime)(record, folderPath) : null
   return limits?.shell === true
 }
 
@@ -67,6 +65,6 @@ export function pegolottiLaunchDeps(
 ) {
   return {
     isPegolottiAppAgentSession: pegolottiAppAgentSession(bots),
-    sessionToolLimits: pegolottiConnectorToolLimits(() => runtime.getOrchestrationDb())
+    sessionToolLimits: pegolottiConnectorToolLimits(runtime)
   }
 }
