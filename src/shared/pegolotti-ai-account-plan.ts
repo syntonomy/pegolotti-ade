@@ -28,8 +28,9 @@ export function pegolottiCodexAccountOrder(plan: PegolottiAiAccountPlan): (strin
   return [plan.primaryCodexAccountId, ...plan.backupCodexAccountIds]
 }
 
-/** The saved host account Pegolotti's agents run on. This computer's own sign-in is the owner's
- *  personal Codex (~/.codex), so it is used only when no account is saved or the owner chose it. */
+/** The saved host account Pegolotti's agents run on: the plan's main account, chosen in the profile
+ *  setup. Null means this computer's own sign-in (~/.codex), when the plan names it or the owner
+ *  picked it, or when no plan names a saved account. */
 export function pegolottiConfiguredCodexAccountId(
   settings: PegolottiCodexAccountSettings,
   activeAccountId: string | null
@@ -44,16 +45,8 @@ export function pegolottiConfiguredCodexAccountId(
   if (isSaved(activeAccountId)) {
     return activeAccountId
   }
-  const plan = settings.pegolottiAiAccountPlan
-  const planned = plan ? pegolottiCodexAccountOrder(plan).find(isSaved) : undefined
-  if (planned) {
-    return planned
-  }
-  const latest = saved.reduce<(typeof saved)[number] | null>(
-    (found, account) => (!found || account.createdAt > found.createdAt ? account : found),
-    null
-  )
-  return latest?.id ?? null
+  const primary = settings.pegolottiAiAccountPlan?.primaryCodexAccountId ?? null
+  return isSaved(primary) ? primary : null
 }
 
 /** The account shown and kept as the main one: the plan's while it runs one of the plan's accounts. */

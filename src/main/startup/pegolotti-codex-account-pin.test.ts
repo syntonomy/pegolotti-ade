@@ -15,7 +15,7 @@ const account: CodexManagedAccount = {
   lastAuthenticatedAt: 1
 }
 
-function pinFor(chosen: boolean) {
+function pinFor(chosen: boolean, primary: string | null = 'pegolotti') {
   let host: string | null = null
   const select = vi.fn(async (accountId: string) => {
     host = accountId
@@ -25,8 +25,8 @@ function pinFor(chosen: boolean) {
     activeCodexManagedAccountId: host,
     activeCodexManagedAccountIdsByRuntime: { host, wsl: {} },
     pegolottiAiAccountPlan: {
-      primaryCodexAccountId: null,
-      backupCodexAccountIds: ['pegolotti'],
+      primaryCodexAccountId: primary,
+      backupCodexAccountIds: [],
       providerName: 'OpenAI',
       endpoint: null,
       disclosureVersion: 1 as const,
@@ -53,6 +53,12 @@ describe('createPegolottiCodexAccountPin', () => {
     expect(select.mock.calls).toEqual([['pegolotti']])
     // The plan's sharing permission follows the agents to that account's destination.
     expect(authorize).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the computer's own sign-in when the profile setup made it the main account", async () => {
+    const { pin, select } = pinFor(false, null)
+    expect(await pin()).toBe(false)
+    expect(select).not.toHaveBeenCalled()
   })
 
   it("keeps the computer's own sign-in the owner picked", async () => {
