@@ -191,7 +191,7 @@ export function readSupplierStockHistory(
       .prepare(`
     SELECT observedAt, lastSeenAt, reportedQuantity, orderAllowed, outOfStockOrderAllowed
     FROM supplierStockObservations WHERE supplierId = ? AND accountProof = ?
-      AND productId = ? AND referenceFormat = ? AND reportedQuantity BETWEEN 0 AND ?
+      AND productId = ? AND referenceFormat = ? AND reportedQuantity <= ?
     ORDER BY observedAt DESC LIMIT 1000
   `)
       .all(
@@ -201,13 +201,13 @@ export function readSupplierStockHistory(
         comparableReference(supplierId, product),
         PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY
       )
-      // Older builds stored placeholder and oversold counts; they are not quantities to show.
+      // Older builds stored placeholder counts; they are not quantities to show.
       .filter((row) => !isPegolottiPlaceholderStockQuantity(Number(row.reportedQuantity)))
       .toReversed()
       .map((row) => ({
         observedAt: String(row.observedAt),
         lastSeenAt: String(row.lastSeenAt),
-        reportedQuantity: Number(row.reportedQuantity),
+        reportedQuantity: Math.max(0, Number(row.reportedQuantity)),
         orderAllowed: flag(row.orderAllowed),
         outOfStockOrderAllowed: flag(row.outOfStockOrderAllowed)
       }))

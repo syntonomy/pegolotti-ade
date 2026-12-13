@@ -149,7 +149,7 @@ it('keeps catalogue quantities separate after a change of METRO Halle or fulfill
   }
 })
 
-it('stores a sentinel-minus-sales stock as unknown and hides older absurd counts', () => {
+it('stores a sentinel-minus-sales stock as unknown and hides older placeholder counts', () => {
   const db = new Database(':memory:')
   try {
     initializeSupplierSchema(db)
@@ -190,7 +190,7 @@ it('stores a sentinel-minus-sales stock as unknown and hides older absurd counts
     })
     expect(
       catalogue.stockHistory(supplierId, '777:0').map((point) => point.reportedQuantity)
-    ).toEqual([12])
+    ).toEqual([12, 0])
   } finally {
     db.close()
   }
