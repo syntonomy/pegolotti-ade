@@ -168,6 +168,9 @@ it('waits on a usage limit only while its work resumes by itself', () => {
   expect(
     failed('given-up', { usageLimited: true, usageLimitContinue: { ...cut, state: 'failed' } })
   ).toMatchObject({ state: 'error', usageLimit: { resumes: false, abandoned: true } })
+  expect(
+    failed('off', { usageLimited: true, usageLimitContinue: { ...cut, state: 'off' } })
+  ).toMatchObject({ state: 'error', usageLimit: { resumes: false, abandoned: false } })
   expect(failed('spent', { usageLimited: true, usageLimitRetry: 'abandoned' })).toMatchObject({
     state: 'error',
     usageLimit: { resumes: false, abandoned: true }

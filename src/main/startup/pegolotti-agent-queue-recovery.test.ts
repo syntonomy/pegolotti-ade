@@ -11,12 +11,25 @@ const RESETS_AT = Date.parse('2026-12-13T16:57:00Z')
 function setup(
   sessionUsedPercent: number,
   switchTo?: number,
-  owed?: { resetsAt?: number; reading?: boolean; now?: number; hostState?: 'scheduled' }
+  owed?: {
+    resetsAt?: number
+    reading?: boolean
+    now?: number
+    hostState?: 'scheduled' | 'failed'
+    cancelled?: boolean
+  }
 ) {
   const queuedMessagesResume = vi.fn(async () => ({ ok: true, value: { resumed: true } }))
   const send = vi.fn(async () => ({ ok: true }))
   const host: PegolottiQueueRecoveryHost = {
-    deps: { store: { getRecord: () => ({ lease: { runtimeFence: 3 } }) } },
+    deps: {
+      store: {
+        getRecord: () => ({
+          lease: { runtimeFence: 3 },
+          ...(owed?.cancelled && { usageLimitContinueCancel: { turnItemId: 'turn-1' } })
+        })
+      }
+    },
     conversation: async () => ({
       journal: {
         queuedMessages: {
@@ -118,6 +131,23 @@ describe('createPegolottiAgentQueueRecovery', () => {
     const { recover, switchAccount, send } = setup(100, 8, { hostState: 'scheduled' })
     expect(await recover('turn-failed')).toBe(true)
     expect(switchAccount).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('never continues owed work the person cancelled once the host can no longer schedule it', async () => {
+    const { recover, send } = setup(100, undefined, {
+      resetsAt: NOW - 2 * 24 * 60 * 60_000,
+      reading: false,
+      cancelled: true
+    })
+    expect(await recover('startup')).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('neither holds nor switches accounts for owed work the host gave up on', async () => {
+    const { recover, switchAccount, send } = setup(100, 8, { hostState: 'failed' })
+    expect(await recover('turn-failed')).toBe(false)
+    expect(switchAccount).not.toHaveBeenCalled()
     expect(send).not.toHaveBeenCalled()
   })
 

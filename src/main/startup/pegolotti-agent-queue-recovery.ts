@@ -32,7 +32,14 @@ type RecoveryJournal = {
 }
 
 export type PegolottiQueueRecoveryHost = {
-  deps: { store: { getRecord(id: string): { lease: { runtimeFence: number } } | null } }
+  deps: {
+    store: {
+      getRecord(id: string): {
+        lease: { runtimeFence: number }
+        usageLimitContinueCancel?: { turnItemId: string }
+      } | null
+    }
+  }
   conversation(id: string): Promise<{ journal: RecoveryJournal }>
   usageLimitContinue: Pick<StructuredAgentSessionHost['usageLimitContinue'], 'readState'>
   queuedMessagesResume(
@@ -44,6 +51,10 @@ export type PegolottiQueueRecoveryHost = {
 export type PegolottiQueueRecoveryPorts = {
   host: () => PegolottiQueueRecoveryHost | null
   sessionIds: () => Promise<readonly string[]>
+  /** Whether a pass visits this chat now: one `sessionIds` would leave out is never retried. */
+  visits?: (sessionId: string) => boolean
+  /** Republishes a chat's status, which a refused retry leaves unchanged in the journal. */
+  publishStatus?: (sessionId: string) => void
   /** The polled usage of the account the chat would launch on now. */
   accountReading: (sessionId: string) => Promise<ProviderRateLimits | null>
   sharingAllowed: (sessionId: string) => Promise<boolean>
@@ -73,6 +84,10 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
 
   const triesOf = (sessionId: string, cut: HostUsageLimitCut): number =>
     Math.max(cut.chain, continued.get(sessionId)?.tries ?? 0)
+
+  // The person's Cancel outlives the host's schedule: an overdue cut is not continued against it.
+  const cancelled = (host: PegolottiQueueRecoveryHost, sessionId: string, cut: HostUsageLimitCut) =>
+    host.deps.store.getRecord(sessionId)?.usageLimitContinueCancel?.turnItemId === cut.turnItemId
 
   const quotaBack = async (
     sessionId: string,
@@ -111,14 +126,18 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
       continued.delete(sessionId)
       return false
     }
-    // The host continues any cut it can schedule; another account can still free the work sooner.
+    if (cancelled(host, sessionId, cut)) {
+      return false
+    }
+    // The host continues a scheduled cut; another account can still free the work sooner. Off
+    // waits for the chat to open or its workspace to wake; failed is never sent again.
     const hostState = host.usageLimitContinue.readState(sessionId, cut)?.state
-    if (hostState !== undefined) {
-      if (hostState === 'cancelled') {
-        return false
-      }
+    if (hostState === 'scheduled') {
       spent.push(spentQuota(sessionId, cut))
       return true
+    }
+    if (hostState !== undefined) {
+      return hostState === 'off'
     }
     const last = continued.get(sessionId)
     const tries = triesOf(sessionId, cut)
@@ -158,6 +177,7 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     if (!result.ok) {
       // A refused send changed nothing: a later pass tries again, within the same bound.
       continued.set(sessionId, { turnItemId: null, tries: tries + 1, at })
+      ports.publishStatus?.(sessionId)
     }
     ports.log('[pegolotti] Reprise automatique d’un travail arrêté par une limite IA.', {
       sessionId,
@@ -280,7 +300,13 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     sessionId: string,
     cut: HostUsageLimitCut
   ): 'retrying' | 'abandoned' | undefined => {
-    if (!ports.owesWork?.(sessionId)) {
+    const host = ports.host()
+    if (
+      !host ||
+      !ports.owesWork?.(sessionId) ||
+      ports.visits?.(sessionId) === false ||
+      cancelled(host, sessionId, cut)
+    ) {
       return undefined
     }
     return triesOf(sessionId, cut) >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ? 'abandoned' : 'retrying'

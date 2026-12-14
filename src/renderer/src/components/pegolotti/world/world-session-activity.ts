@@ -28,7 +28,11 @@ function worldUsageLimit(
   if (!cut && session.usageLimitRetry === 'retrying') {
     return { resumes: true }
   }
-  return { resumes: false, abandoned: !!cut || session.usageLimitRetry === 'abandoned' }
+  // Off or cancelled by the person was never given up: only a failed resume or spent retries were.
+  return {
+    resumes: false,
+    abandoned: cut?.state === 'failed' || (!cut && session.usageLimitRetry === 'abandoned')
+  }
 }
 
 function readSessionActivity(

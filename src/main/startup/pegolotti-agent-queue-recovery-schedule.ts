@@ -11,6 +11,7 @@ import {
   createPegolottiAgentQueueRecovery,
   type PegolottiQueueRecoveryTrigger
 } from './pegolotti-agent-queue-recovery'
+import { pegolottiAgentQueueRecoverySessions } from './pegolotti-agent-queue-recovery-sessions'
 import { createPegolottiAiAccountFallback } from './pegolotti-ai-account-fallback'
 import { pegolottiAiAccountFallbackPorts } from './pegolotti-ai-account-fallback-ports'
 import { createPegolottiCodexAccountPin } from './pegolotti-codex-account-pin'
@@ -68,19 +69,9 @@ export function startPegolottiAgentQueueRecovery(
   }
   const recover = createPegolottiAgentQueueRecovery({
     host: () => (live() ? getStructuredAgentSessionHost() : null),
-    async sessionIds() {
-      const host = getStructuredAgentSessionHost()
-      if (!host) {
-        return []
-      }
-      const ids = [
-        ...host.deps.store.listBackgroundSessionIds(),
-        ...(await coordinators()).map((coordinator) => coordinator.sessionId)
-      ]
-      return [...new Set(ids)].filter((id) => {
-        const record = host.deps.store.getRecord(id)
-        return record?.location.executionHostId === host.deps.store.hostId && !record.sleptAt
-      })
+    ...pegolottiAgentQueueRecoverySessions(owesWork, coordinators),
+    publishStatus(sessionId) {
+      getStructuredAgentSessionHost()?.usageLimitContinue.publish(sessionId)
     },
     async accountReading(sessionId) {
       const host = getStructuredAgentSessionHost()

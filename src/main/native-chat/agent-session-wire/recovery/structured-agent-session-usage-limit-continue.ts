@@ -73,6 +73,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds.clear()
   }
 
+  publish = (id: string): void => this.deps.publish(id)
+
   /** An opened chat reads its cut from the loaded journal; its hold stays until it is hidden. */
   forget = (id: string): void => {
     this.cold.forget(id)
