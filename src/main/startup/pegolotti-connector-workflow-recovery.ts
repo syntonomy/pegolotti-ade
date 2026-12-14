@@ -31,6 +31,11 @@ import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordina
 import { readPegolottiAgentQuotaHold } from './pegolotti-agent-quota-hold'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
+const buildCommit =
+  typeof ORCA_BUILD_COMMIT === 'string' && /^[a-f0-9]{12,64}$/i.test(ORCA_BUILD_COMMIT)
+    ? ORCA_BUILD_COMMIT.toLowerCase()
+    : undefined
+
 function recoveryPorts(
   runtime: OrcaRuntimeService,
   profileId: string,
@@ -188,6 +193,7 @@ function recoveryPorts(
       )
     },
     publish: () => publishPegolottiLogs(profileId),
+    ...(buildCommit && { build: buildCommit }),
     async quotaHold(sessionId) {
       const host = getStructuredAgentSessionHost()
       return host ? readPegolottiAgentQuotaHold(host, sessionId) : null
@@ -197,6 +203,12 @@ function recoveryPorts(
         runtimeBotOwnerNotice(runtime).notify,
         `${profileId}:connector:${origin}`,
         pegolottiConnectorBlocking(origin, code, since)
+      ),
+    noticeCleared: (origin) =>
+      publishPegolottiBlocking(
+        runtimeBotOwnerNotice(runtime).notify,
+        `${profileId}:connector:${origin}`,
+        null
       )
   }
 }

@@ -249,9 +249,18 @@ it('retains a published reanalysis on local failure and resumes the exact stored
       lastLocalRead: { durationMs: expect.any(Number), completedAt: expect.any(String) }
     })
     expect(await resumed.backlogFocus([supplier.id])).toBeUndefined()
-    expect(reopened.snapshot().orders).toEqual([
-      expect.objectContaining({ sourceInvoiceId: firstId })
-    ])
+    expect(reopened.snapshot().orders).toHaveLength(2)
+    expect(reopened.snapshot().orders).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ sourceInvoiceId: firstId, detailsStatus: 'available' }),
+        expect.objectContaining({
+          sourceInvoiceId: secondId,
+          reference: 'deuxieme.pdf',
+          detailsStatus: 'unavailable',
+          lines: []
+        })
+      ])
+    )
   } finally {
     interrupted.analysis.stop()
     resumed.analysis.stop()

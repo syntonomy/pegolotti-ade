@@ -197,14 +197,15 @@ export function pegolottiRuntimeProductCaseTool(runtime: OrcaRuntimeService) {
     }
     return {
       conclude,
-      async recordValidationVeto(ref, call) {
+      async recordValidationVeto(ref, call, issues) {
         const chosen = await review.readForCall(ref, call)
         return Boolean(
           chosen &&
           canRead(ref.supplierId) &&
           (await review.recordPublicationAttempt(chosen.destination, call, {
             kind: 'refused-before-publication',
-            stage: 'invalid-conclusion-arguments'
+            stage: 'invalid-conclusion-arguments',
+            issues
           }))
         )
       }

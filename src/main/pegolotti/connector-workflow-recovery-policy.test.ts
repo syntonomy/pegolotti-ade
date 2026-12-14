@@ -60,3 +60,24 @@ it('starts a fresh recovery budget a day after the budget pause', () => {
   reserveConnectorRecovery(record, settled('paused'), blockedAt + 24 * hour)
   expect(record.recovery).toMatchObject({ attempts: 1, state: 'running' })
 })
+
+it('retries an app correction once on a newly installed build', () => {
+  const record = failedWorkflow('catalogue-timeout')
+  const blocked = { ...settled('limit'), workerBlock: 'app-correction-required' }
+  record.recovery = {
+    attempts: 8,
+    limit: 8,
+    signature: 'spent',
+    nextAt: 0,
+    state: 'blocked',
+    code: 'app-correction-required',
+    build: 'aaaaaaaaaaaa'
+  }
+
+  expect(connectorRecoveryDecision(record, { ...blocked, build: 'aaaaaaaaaaaa' }, 1)).toBe(
+    'blocked'
+  )
+  expect(connectorRecoveryDecision(record, { ...blocked, build: 'bbbbbbbbbbbb' }, 1)).toBe('resume')
+  reserveConnectorRecovery(record, { ...blocked, build: 'bbbbbbbbbbbb' }, 1)
+  expect(record.recovery).toMatchObject({ attempts: 1, state: 'running' })
+})

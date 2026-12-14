@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
 import { readInvoiceLayout } from './invoice-layout-reader'
+import {
+  discountNoteInvoice,
+  doubledLabelInvoice
+} from './invoice-layout-report-variants.test-fixture'
 import { labelThenAmountsInvoice } from './invoice-layout-samples.test-fixture'
 
 it('reads label-then-amounts rows with their billing unit, order reference and HT basis', () => {
@@ -24,4 +28,22 @@ it('reads label-then-amounts rows with their billing unit, order reference and H
       }
     ]
   })
+})
+
+it('reads amount-like notes and doubled labels of older reports when rows reconcile', () => {
+  const discount = readInvoiceLayout(discountNoteInvoice.layout, discountNoteInvoice.text)
+  expect(discount).toMatchObject({ status: 'complete', totalHtCents: 7380, totalTtcCents: 7786 })
+  expect(discount.lines.map(({ totalCents, taxBasis }) => [totalCents, taxBasis])).toEqual([
+    [6380, 'HT'],
+    [1000, 'HT']
+  ])
+  const doubled = readInvoiceLayout(doubledLabelInvoice.layout, doubledLabelInvoice.text)
+  expect(doubled).toMatchObject({
+    status: 'complete',
+    number: 'FAC/2026/0007',
+    issuedOn: '2026-01-03',
+    totalHtCents: 1200,
+    totalTtcCents: 1266
+  })
+  expect(doubled.lines).toHaveLength(2)
 })

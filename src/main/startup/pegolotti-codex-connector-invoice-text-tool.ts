@@ -4,6 +4,7 @@ import type { PegolottiInvoiceLayout } from '../../shared/pegolotti-connector-in
 import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structured/tools/codex-structured-dynamic-tool'
 import { pdfTextViaWorker } from '../google/google-pdf-text-client'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
+import { invoiceLayoutReadGaps } from '../pegolotti/invoice-layout-read-gaps'
 import { readInvoiceLayout } from '../pegolotti/invoice-layout-reader'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
@@ -19,9 +20,13 @@ const listed = 10
 const checked = 20
 
 async function storedInvoices(profileId: string, supplierId: PegolottiLiveSupplierId) {
-  const { invoices } = await getPegolottiServiceForProfile(profileId).snapshot()
+  const { suppliers, invoices } = await getPegolottiServiceForProfile(profileId).snapshot()
+  // A portal connector's layout reads its portal documents, never hand uploads of other origins.
+  const portal = suppliers.find(({ id }) => id === supplierId)?.invoiceImport === 'portal'
   return invoices
-    .filter((invoice) => invoice.supplierId === supplierId)
+    .filter(
+      (invoice) => invoice.supplierId === supplierId && !(portal && invoice.source === 'manual')
+    )
     .toSorted(
       (a, b) => Number(a.analysisStatus === 'complete') - Number(b.analysisStatus === 'complete')
     )
@@ -37,19 +42,24 @@ function firstPages(text: string): string {
   return text.slice(0, Math.min(fourth, 12_000))
 }
 
-/** A candidate layout must read at least one of the supplier's stored invoices completely. */
+/** True when the layout reads a stored invoice completely, else the fields the closest read missed. */
 export async function invoiceLayoutParsesStored(
   profileId: string,
   supplierId: PegolottiLiveSupplierId,
   layout: PegolottiInvoiceLayout
-): Promise<boolean> {
+): Promise<true | readonly string[]> {
+  let closest: readonly string[] = []
   for (const invoice of (await storedInvoices(profileId, supplierId)).slice(0, checked)) {
     const text = await invoiceText(profileId, supplierId, invoice.id).catch(() => '')
-    if (text && readInvoiceLayout(layout, text).status === 'complete') {
+    const gaps = text ? invoiceLayoutReadGaps(readInvoiceLayout(layout, text)) : null
+    if (gaps && !gaps.length) {
       return true
     }
+    if (gaps && (!closest.length || gaps.length < closest.length)) {
+      closest = gaps
+    }
   }
-  return false
+  return closest
 }
 
 export function pegolottiCodexConnectorInvoiceTextTool(

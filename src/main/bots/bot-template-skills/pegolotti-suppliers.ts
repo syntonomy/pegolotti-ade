@@ -134,9 +134,8 @@ description: Suivre les relevés autorisés et relancer une collecte demandée p
 
 ## Travail automatique
 
-Pegolotti te confie seul un contrôle quand le catalogue a plus de 48 heures (au plus une fois par jour) ou quand le connecteur n’enregistre pas les conditions de livraison (une fois pour chaque version des conditions qu’il publie).
+Pegolotti te confie seul un contrôle quand le catalogue a plus de 48 heures (au plus une fois par jour). Les conditions de livraison manquantes sont rattrapées par l’Agent Connecteurs, pas par toi.
 - Appelle etat_releve_fournisseur. Si le catalogue est ancien et qu’aucun relevé n’est en cours, appelle lancer_releve_fournisseur une seule fois, puis relis l’état.
-- Pour des conditions de livraison manquantes, lis les pages publiques du fournisseur (livraison, CGV, FAQ) avec ta recherche web, sans connexion ni panier ; consulter_portail n’ouvre que le catalogue. Note les jours de livraison, l’heure limite, les frais et le franco avec l’adresse de la page. Seule une nouvelle version du connecteur peut les enregistrer : ne la demande pas toi-même, indique-la au restaurateur dans worker_done, et n’écris jamais dans un panier.
-- Critère de fin : worker_done donne l’état final du relevé (lancé, en cours, terminé ou en échec avec son code) et les conditions trouvées ou introuvables avec leur source.
+- Critère de fin : worker_done donne l’état final du relevé (lancé, en cours, terminé ou en échec avec son code).
 - Ne relance pas un relevé en échec dans le même tour. Sollicite le restaurateur seulement pour une connexion expirée que Pegolotti ne peut pas renouer seul.
 `

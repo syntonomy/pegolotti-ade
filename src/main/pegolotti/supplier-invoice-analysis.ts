@@ -21,6 +21,7 @@ import { invoiceReconstructionDigest } from './supplier-invoice-reconstruction-d
 import type { SupplierInvoiceAnalysisFailure } from './supplier-invoice-analysis-backlog'
 import type { SupplierIdentity } from './supplier-adapter'
 import { invoiceParserProfile } from './supplier-invoice-parser-profile'
+import { supplierInvoiceAnalysisIssue } from './supplier-invoice-analysis-outcome'
 
 const batchSize = 12
 const maxAnalysisText = 250_000
@@ -223,7 +224,7 @@ export class SupplierInvoiceAnalysisQueue {
           }
           const parserProfile = invoiceParserProfile(this.readSupplier(supplierId))
           attempted = { invoiceId, parserProfile, stage: 'document' }
-          const { pdf, title } = await this.storage.invoice(invoiceId, supplierId, true)
+          const { pdf, title, source } = await this.storage.invoice(invoiceId, supplierId, true)
           const sourceHash = invoiceReconstructionDigest(pdf)
           attempted.sourceHash = sourceHash
           attempted.stage = 'reader'
@@ -253,23 +254,17 @@ export class SupplierInvoiceAnalysisQueue {
           saved = true
           completed += 1
           this.setActivity({ ...batch, completed })
-          if (layoutDrift) {
-            this.report?.({
-              code: 'incompatible-response',
-              operation: 'invoice-analysis',
-              supplierId,
-              invoiceId
-            })
-          } else if (analysis.status !== 'complete') {
-            this.report?.({
-              code: 'invoice-unreadable',
-              operation: 'invoice-analysis',
-              supplierId,
-              invoiceId
-            })
-          } else {
-            this.report?.({ succeeded: ['invoice-analysis'], supplierId, startedAt, invoiceId })
-          }
+          const issue = supplierInvoiceAnalysisIssue({
+            layoutDrift,
+            status: analysis.status,
+            source,
+            invoiceImport: this.readSupplier(supplierId)?.invoiceImport
+          })
+          this.report?.(
+            issue
+              ? { code: issue, operation: 'invoice-analysis', supplierId, invoiceId }
+              : { succeeded: ['invoice-analysis'], supplierId, startedAt, invoiceId }
+          )
           this.onSupplierChange?.(supplierId)
         }
         if (invoiceIds.length === batchSize) {

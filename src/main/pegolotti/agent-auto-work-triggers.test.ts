@@ -78,36 +78,23 @@ describe('planAgentAutoWork', () => {
     expect(plan.baseline).toEqual({ 'purchasing:hfs': '{"butter":1310}' })
   })
 
-  it('asks the Suppliers Agent about a stale catalogue daily and each set of terms without delivery once', () => {
+  it('asks the Suppliers Agent about a stale catalogue once a day, never about delivery terms', () => {
     const stale = {
       ...observation,
       orderTerms: { requirements: [] },
       catalogueUpdatedAt: new Date(now - 3 * day).toISOString()
     }
-    const first = planAgentAutoWork(stale, seen(stale), enabled, now).due
-    expect(first).toEqual([
+    expect(planAgentAutoWork(stale, seen(stale), enabled, now).due).toEqual([
       expect.objectContaining({
         agent: 'suppliers',
-        handed: ['suppliers-stale:hfs:2026-12-13', 'suppliers-delivery:hfs:2026-12-13'],
-        observed: { 'suppliers-delivery:hfs': '{"requirements":[]}' }
+        handed: ['suppliers-stale:hfs:2026-12-13'],
+        observed: {}
       })
     ])
-    const checked = {
-      handed: { 'suppliers-stale:hfs:2026-12-13': now },
-      observed: { 'suppliers-delivery:hfs': '{"requirements":[]}' }
-    }
-    expect(planAgentAutoWork(stale, checked, enabled, now + 8 * day).due).toEqual([
-      expect.objectContaining({
-        handed: ['suppliers-stale:hfs:2026-12-21'],
-        reasons: ['Le catalogue n’a pas été relu depuis plus de 48 heures.']
-      })
-    ])
-    const delivered = planAgentAutoWork(observation, checked, enabled, now + 8 * day).baseline
-    const lostAgain = { ...checked, observed: { ...checked.observed, ...delivered } }
-    const again = planAgentAutoWork(stale, lostAgain, enabled, now + 9 * day).due
-    expect(again.find(({ agent }) => agent === 'suppliers')?.handed).toEqual([
-      'suppliers-stale:hfs:2026-12-22',
-      'suppliers-delivery:hfs:2026-12-22'
+    const checked = { ...seen(stale), handed: { 'suppliers-stale:hfs:2026-12-13': now } }
+    expect(planAgentAutoWork(stale, checked, enabled, now + 60_000).due).toEqual([])
+    expect(planAgentAutoWork(stale, checked, enabled, now + day).due).toEqual([
+      expect.objectContaining({ handed: ['suppliers-stale:hfs:2026-12-14'] })
     ])
   })
 

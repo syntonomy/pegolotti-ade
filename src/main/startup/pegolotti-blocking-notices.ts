@@ -122,10 +122,11 @@ const BLOCKING_LOG_CODES: Partial<Record<PegolottiBlocking['kind'], PegolottiLog
   'app-correction': 'agent-app-correction'
 }
 
-// Only the products review raises the quota stop, so its first clear closes one an earlier run left open.
-// Connector stops are shared by every connector and stay open until one of them clears its own.
+// A first clear closes the stops an earlier run left open: the quota stop only the products review
+// raises, and connector stops, which a connector still blocked raises again when it is read.
 const STARTUP_SWEEPS: Partial<Record<string, readonly PegolottiLogCode[]>> = {
-  products: ['agent-usage-limit']
+  products: ['agent-usage-limit'],
+  connector: ['agent-recovery-paused', 'agent-app-correction']
 }
 
 /** One owner notice and journal entry per new blocking state of a subject; a cleared subject can alert again. */

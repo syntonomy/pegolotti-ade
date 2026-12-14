@@ -32,7 +32,8 @@ const labels = z.array(label).min(1).max(6)
 export const pegolottiInvoiceLayoutSchema = z
   .strictObject({
     revision: z.int().min(1).max(100_000),
-    issuer: label.min(2),
+    // A list covers reports printed with a typo or another legal form of the issuer's name.
+    issuer: z.union([label.min(2), z.array(label.min(2)).min(1).max(6)]),
     headings: z.strictObject({ invoice: labels, creditNote: labels.optional() }),
     numberLabel: labels.optional(),
     dateLabel: labels,

@@ -187,3 +187,38 @@ it('applies a minimum read under one category to the whole order unless the owne
     3
   ])
 })
+
+it('quotes one minimum read both on the cart and under the root category as one clause', () => {
+  const terms: SupplierPortalOrderTerms = {
+    requirements: [
+      {
+        id: 'cart',
+        kind: 'minimum-quantity',
+        minimum: 7,
+        unit: 'articles',
+        scope: { kind: 'cart' },
+        sourceUrl
+      },
+      {
+        id: 'root',
+        kind: 'minimum-quantity',
+        minimum: 7,
+        unit: 'produits',
+        scope: { kind: 'category', category: 'Rayon général' },
+        sourceUrl: 'https://grossiste.example/panier'
+      }
+    ]
+  }
+
+  for (const scope of ['order', 'category'] as const) {
+    const condition = portalObservedDispatchCondition(
+      supplierId,
+      withOwnerMinimumScope(terms, scope),
+      '2026-12-12T00:00:00.000Z'
+    )
+    expect(condition.text.split('\n').slice(1)).toEqual([
+      'Minimum de commande : 7 articles par commande. Sources : https://grossiste.example/content/livraison ; https://grossiste.example/panier.'
+    ])
+    expect(condition.summary).toBe('Minimum 7 articles')
+  }
+})

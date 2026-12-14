@@ -9,10 +9,12 @@ import type { PegolottiInvoiceInboxApi } from '../../../../shared/pegolotti-invo
 
 export function PegolottiInvoiceInbox({
   api,
-  revision
+  revision,
+  size
 }: {
   api: PegolottiInvoiceInboxApi
   revision?: number
+  size?: React.ComponentProps<typeof Button>['size']
 }): React.JSX.Element {
   const t = useTranslate()
   const [unsorted, setUnsorted] = useState(0)
@@ -39,6 +41,7 @@ export function PegolottiInvoiceInbox({
       <TooltipTrigger asChild>
         <Button
           variant="outline"
+          size={size}
           onClick={() =>
             void api.invoiceInbox.open().catch(() => {
               toast.error(

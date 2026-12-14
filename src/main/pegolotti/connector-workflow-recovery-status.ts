@@ -34,7 +34,8 @@ export function createConnectorRecoveryPause(input: {
         signatures: value.recovery?.signatures ?? [],
         nextAt: input.now,
         state,
-        code
+        code,
+        ...(state === 'blocked' && input.evidence.build && { build: input.evidence.build })
       }
     })
     input.ports.publish()

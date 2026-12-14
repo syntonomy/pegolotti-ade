@@ -4,6 +4,16 @@ import {
   type PegolottiInvoiceLayout,
   type PegolottiInvoiceLayoutRole
 } from '../../shared/pegolotti-connector-invoice-layout'
+import {
+  afterLabel,
+  escape,
+  fold,
+  key,
+  labelPattern,
+  namesIssuer,
+  repeatable,
+  undoubled
+} from './invoice-layout-labels'
 import { normalizeSupplierGtin } from './supplier-product-gtins'
 import {
   cents,
@@ -25,14 +35,6 @@ import {
 type Cells = Partial<Record<PegolottiInvoiceLayoutRole, string>>
 type Matcher = (line: string) => Cells | null
 
-const fold = (value: string) =>
-  value
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[’‘`]/gu, "'")
-    .toLowerCase()
-const key = (value: string) => fold(value).replace(/[^\p{L}\p{N}]/gu, '')
-const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 const currency = String.raw`(?:\s?(?:€|EUR))?`
 const amount = String.raw`[+-]?\d{1,3}(?: \d{3})+(?:[.,]\d{1,6})?\s?(?:€|EUR)|[+-]?\d+(?:[.,']\d+)*${currency}`
 const number = String.raw`[+-]?\d+(?:[.,]\d+)?`
@@ -49,34 +51,6 @@ const fragments: Record<PegolottiInvoiceLayoutRole, string> = {
   ignore: String.raw`\S+`
 }
 const looksLikeAmounts = /€|\bEUR\b|[.,]\d+\s*%|\d[.,]\d{2}\D+\d[.,]\d{2}/i
-
-function labelPattern(labels: readonly string[], tail: string): RegExp {
-  const alternatives = labels
-    .map((label) =>
-      fold(label)
-        .trim()
-        .split(/\s+/u)
-        .map(escape)
-        .join(String.raw`\s*`)
-    )
-    .toSorted((a, b) => b.length - a.length)
-  return new RegExp(`^(?:${alternatives.join('|')})(?![\\p{L}\\p{N}])${tail}`, 'u')
-}
-
-/** Returns the original text printed after a label matched without case, accents or spacing. */
-function afterLabel(line: string, pattern: RegExp): string | null {
-  let folded = ''
-  const origin: number[] = []
-  for (let index = 0; index < line.length; index += 1) {
-    const part = fold(line[index]!)
-    origin.push(...Array.from({ length: part.length }, () => index))
-    folded += part
-  }
-  origin.push(line.length)
-  const match = pattern.exec(folded)
-  return match ? line.slice(origin[match[0].length]).trim() : null
-}
-
 function roleMatcher(roles: readonly PegolottiInvoiceLayoutRole[]): Matcher {
   const whole = new RegExp(
     `^${roles
@@ -138,11 +112,11 @@ function readLine(cells: Cells, page: number, taxBasis: InvoiceLine['taxBasis'])
 
 function readTable(layout: PegolottiInvoiceLayout, pages: InvoicePage[], aliases: string[]) {
   const { columns, rowShape, header, billingUnitLabel, end, taxBasis } = layout.lines
-  const headers = new Set([
-    key(header.join('')),
-    header.map((cell) => key(cell).repeat(2)).join(''),
-    ...aliases.map(key)
-  ])
+  const headers = new Set(aliases.map(key))
+  const headerPattern = new RegExp(
+    `^${header.map((cell) => repeatable(escape(key(cell)))).join('')}$`,
+    'u'
+  )
   const stop = labelPattern(
     [...end, ...layout.totals.ht, ...layout.totals.ttc, ...(layout.totals.merchandise ?? [])],
     ''
@@ -155,8 +129,11 @@ function readTable(layout: PegolottiInvoiceLayout, pages: InvoicePage[], aliases
   const basis = taxBasis === 'proved-by-subtotal' ? null : taxBasis
   const lines: InvoiceLine[] = []
   let incomplete = false
+  let unread = false
   for (const page of pages) {
-    const start = page.lines.findIndex((line) => headers.has(key(line)))
+    const start = page.lines.findIndex(
+      (line) => headers.has(key(line)) || headerPattern.test(key(line))
+    )
     if (start === -1) {
       continue
     }
@@ -187,11 +164,12 @@ function readTable(layout: PegolottiInvoiceLayout, pages: InvoicePage[], aliases
         pending = label
         continue
       }
-      incomplete ||= line.includes('|') || looksLikeAmounts.test(line)
+      incomplete ||= line.includes('|')
+      unread ||= looksLikeAmounts.test(line)
     }
     incomplete ||= pending !== undefined
   }
-  return { lines, incomplete }
+  return { lines, incomplete, unread }
 }
 
 export function readInvoiceLayout(
@@ -201,8 +179,7 @@ export function readInvoiceLayout(
 ): PegolottiInvoiceAnalysis {
   const pages = readPages(text)
   const source = pages.flatMap((page) => page.lines)
-  const issuer = key(layout.issuer)
-  if (!source.some((line) => key(line).includes(issuer))) {
+  if (!source.some(namesIssuer(layout.issuer))) {
     return unavailable()
   }
   const { invoice, creditNote = [] } = layout.headings
@@ -216,7 +193,7 @@ export function readInvoiceLayout(
   )
   const numberLabel = layout.numberLabel && labelPattern(layout.numberLabel, String.raw`\s*:?\s*`)
   const typed = source.flatMap((line): { type: DocumentType; number: string | null }[] => {
-    const exact = kinds.get(key(line))
+    const exact = kinds.get(undoubled(key(line)))
     if (numberLabel) {
       return exact ? [{ type: exact, number: null }] : []
     }
@@ -250,13 +227,17 @@ export function readInvoiceLayout(
   const totalHtCents = amountAfter(layout.totals.ht)
   const totalTtcCents = amountAfter(layout.totals.ttc)
   const merchandise = amountAfter(layout.totals.merchandise)
-  const { lines, incomplete } = readTable(layout, pages, [...aliases])
+  const table = readTable(layout, pages, [...aliases])
+  const { lines } = table
   const subtotal = layout.totals.merchandise
     ? merchandise
     : layout.lines.taxBasis === 'TTC'
       ? totalTtcCents
       : totalHtCents
-  const proved = !incomplete && matchesSubtotal(lines, subtotal)
+  const reconciled = matchesSubtotal(lines, subtotal)
+  // Amount-like notes (price changes, discounts) only matter when the rows read miss the subtotal.
+  const incomplete = table.incomplete || (table.unread && !reconciled)
+  const proved = !incomplete && reconciled
   if (layout.lines.taxBasis === 'proved-by-subtotal' && proved && totalHtCents !== totalTtcCents) {
     for (const line of lines) {
       line.taxBasis = 'HT'

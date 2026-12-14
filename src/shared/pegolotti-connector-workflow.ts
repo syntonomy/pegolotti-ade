@@ -80,6 +80,11 @@ export const connectorWorkflowRecoverySchema = z.strictObject({
   code: code.optional(),
   waitingSince: z.number().finite().nonnegative().optional(),
   remindedAt: z.number().finite().nonnegative().optional(),
+  /** The app commit a blocked recovery stopped on; another commit may have lifted an engine limit. */
+  build: z
+    .string()
+    .regex(/^[a-f0-9]{12,64}$/)
+    .optional(),
   /** A streak of supplier-side outages retried apart from the attempt budget. */
   transient: z
     .strictObject({

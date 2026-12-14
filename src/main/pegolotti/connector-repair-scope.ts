@@ -54,7 +54,8 @@ export async function connectorRepairScopeIssues(
   manifest: PegolottiConnectorManifest,
   evidence: {
     observedPaths: readonly string[]
-    readsStoredInvoice: (layout: PegolottiInvoiceLayout) => Promise<boolean>
+    /** True, or the layout fields left unread on the closest stored invoice. */
+    readsStoredInvoice: (layout: PegolottiInvoiceLayout) => Promise<boolean | readonly string[]>
   }
 ): Promise<ConnectorManifestIssue[]> {
   if (repair?.scope === 'delivery-terms') {
@@ -65,21 +66,23 @@ export async function connectorRepairScopeIssues(
             path: ['deliveryTerms'],
             code: 'repair-scope-unchanged',
             message:
-              'Cette tâche livre seulement deliveryTerms. Si les pages lues ne les établissent pas, termine sans livrer et explique pourquoi.'
+              'Cette tâche livre seulement deliveryTerms. Si les pages lues ne les établissent pas, termine sans livrer, explique pourquoi et, si tu as vérifié que le site n’en publie aucune, écris la ligne ADE_DELIVERY_TERMS=NONE_PUBLISHED dans ton rapport.'
           }
         ]
   }
   if (repair?.operation !== 'invoice-analysis') {
     return []
   }
-  return manifest.invoiceLayout && (await evidence.readsStoredInvoice(manifest.invoiceLayout))
-    ? []
-    : [
-        {
-          path: ['invoiceLayout'],
-          code: 'invoice-layout-unread',
-          message:
-            'Cette disposition ne lit entièrement aucune facture enregistrée de ce fournisseur. Relis leur texte avec lire_facture_connecteur et corrige les libellés ou les colonnes.'
-        }
-      ]
+  const read = manifest.invoiceLayout && (await evidence.readsStoredInvoice(manifest.invoiceLayout))
+  if (read === true) {
+    return []
+  }
+  const gaps = Array.isArray(read) && read.length ? ` Champs non lus : ${read.join(', ')}.` : ''
+  return [
+    {
+      path: ['invoiceLayout'],
+      code: 'invoice-layout-unread',
+      message: `Cette disposition ne lit entièrement aucune facture enregistrée de ce fournisseur.${gaps} Relis leur texte avec lire_facture_connecteur et corrige les libellés ou les colonnes.`
+    }
+  ]
 }

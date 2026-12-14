@@ -10,98 +10,16 @@ import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import { connectorRepairScopeAllows } from './connector-repair-scope'
+import {
+  connectorManifestIssues,
+  type ConnectorManifestIssue
+} from './connector-manifest-issue-report'
+
+export { connectorManifestIssues, type ConnectorManifestIssue }
 
 type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
 
-export type ConnectorManifestIssue = {
-  path: (string | number)[]
-  code: string
-  message: string
-}
-
 type ManifestIssueReporter = (issues: ConnectorManifestIssue[]) => void
-const diagnosticFields = new Set([
-  'version',
-  'mode',
-  'catalogueCoverage',
-  'name',
-  'origin',
-  'loginPath',
-  'routes',
-  'account',
-  'catalogue',
-  'orders',
-  'invoices',
-  'invoicePdf',
-  'invoiceLayout',
-  'cart',
-  'cartMutation',
-  'invoiceImport',
-  'promotions',
-  'dispatchOffer',
-  'orderSource',
-  'prestashopDocuments',
-  'prestashopAccount',
-  'prestashopCatalogue',
-  'indexPath',
-  'categoryPaths',
-  'catalogueCursor',
-  'invoiceId',
-  'responses',
-  'htmlJson',
-  'htmlDom',
-  'renderedNetwork',
-  'cartVariants',
-  'cartWrites',
-  'prestashopCart',
-  'orderEntry',
-  'checkout',
-  'recipe',
-  'catalogueFirst',
-  'catalogueNext',
-  'writes',
-  'promotionChecks',
-  'dispatchOffers',
-  'portalPreview',
-  'programs',
-  'source',
-  'reads',
-  'path',
-  'queryParameters',
-  'cartChange',
-  'orderConditions',
-  'programReads',
-  'body',
-  'contentType',
-  'status',
-  'orderRequirements',
-  'deliveryTerms',
-  'minQuantity',
-  'quantityStep',
-  'imageUrl',
-  'stockEvidence'
-])
-
-export function connectorManifestIssues(
-  issues: readonly { path: PropertyKey[]; code: string; message: string }[]
-): ConnectorManifestIssue[] {
-  return issues.slice(0, 16).map((issue) => ({
-    path: issue.path
-      .slice(0, 8)
-      .map((part) =>
-        typeof part === 'number'
-          ? part
-          : typeof part === 'string' && diagnosticFields.has(part)
-            ? part
-            : '*'
-      ),
-    code: issue.code,
-    message:
-      issue.code === 'custom'
-        ? issue.message.slice(0, 240)
-        : 'Cette valeur doit respecter le schéma du contrat.'
-  }))
-}
 
 export const connectorIdentityIssue = (field: 'name' | 'origin'): ConnectorManifestIssue => ({
   path: [field],

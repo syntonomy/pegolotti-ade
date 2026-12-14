@@ -48,6 +48,8 @@ export function followConnectorWorkflowRecovery(
       | readonly PegolottiMaintenanceCoordinator[]
       | Promise<readonly PegolottiMaintenanceCoordinator[]>
     report?: PegolottiLogReporter
+    /** The connector no longer waits on its owner, so its open stop notice can close. */
+    noticeCleared?: (origin: string) => void
   }
 ) {
   const db = ports.runtime.getOrchestrationDb()
@@ -147,6 +149,9 @@ export function followConnectorWorkflowRecovery(
         ports.publish()
       }
       const after = await ports.store.readWorkflow(task.id, request.origin)
+      if (current() && !['blocked', 'waiting-user'].includes(after?.recovery?.state ?? '')) {
+        ports.noticeCleared?.(request.origin)
+      }
       if ((after?.recovery?.attempts ?? 0) > (before?.recovery?.attempts ?? 0)) {
         return
       }

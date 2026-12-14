@@ -35,6 +35,8 @@ export type ConnectorWorkflowRecoveryPorts = {
     assertCurrent: () => void
   ) => Promise<void>
   publish: () => void
+  /** The running app's commit; an engine limit blocked on another commit is retried once. */
+  build?: string
   portalSignedIn?: (taskId: string) => boolean
   /** Set while the agent's last turn hit its AI usage limit and its queue waits for the quota. */
   quotaHold?: (sessionId: string) => Promise<{ resetsAt: number | null } | null>

@@ -10,7 +10,7 @@ export function usePegolottiInvoiceSourceNote(
     case 'disabled-by-supplier':
       return t(
         'pegolotti.invoiceChannel.disabledBySupplier',
-        'The supplier has turned off invoice downloads on its site.'
+        'The supplier has turned off invoice downloads on its site: save its invoices in the invoice inbox.'
       )
     case 'sent-by-email':
       return t(
@@ -20,12 +20,12 @@ export function usePegolottiInvoiceSourceNote(
     case 'no-section-found':
       return t(
         'pegolotti.invoiceChannel.noSectionFound',
-        'No invoice section was found on the supplier’s site.'
+        'No invoice section was found on the supplier’s site: save its invoices in the invoice inbox.'
       )
     case 'links-without-pdf':
       return t(
         'pegolotti.invoiceChannel.linksWithoutPdf',
-        'The supplier’s site shows invoice links, but none of them returned a PDF.'
+        'The supplier’s site shows invoice links, but none of them returned a PDF: save its invoices in the invoice inbox.'
       )
     case undefined:
       return supplier.invoiceImportReason

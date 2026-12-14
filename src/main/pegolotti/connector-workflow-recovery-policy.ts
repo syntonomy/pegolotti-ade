@@ -12,6 +12,8 @@ export type ConnectorRecoveryEvidence = {
   state: 'idle' | 'settled' | 'working' | 'waiting-user' | 'unknown'
   /** The blocking code the worker's own report or its coordinator's answer gave. */
   workerBlock?: string
+  /** The running app's commit, when the build carries one. */
+  build?: string
 }
 
 export function connectorRecoveryFailure(
@@ -45,6 +47,19 @@ function connectorRecoveryEngineLimit(
 ): string | undefined {
   return [evidence.workerBlock, connectorRecoveryFailure(record).code].find(
     (code) => code === PEGOLOTTI_APP_CORRECTION_CODE || code === 'live-read-budget-exceeded'
+  )
+}
+
+/** An app correction blocked on another commit gets one new attempt per installed build. */
+export function connectorRecoveryNewBuild(
+  record: ConnectorWorkflowRecord,
+  evidence: Pick<ConnectorRecoveryEvidence, 'workerBlock' | 'build'>
+): boolean {
+  return Boolean(
+    evidence.build &&
+    record.recovery?.state === 'blocked' &&
+    record.recovery.build !== evidence.build &&
+    connectorRecoveryEngineLimit(record, evidence) === PEGOLOTTI_APP_CORRECTION_CODE
   )
 }
 
@@ -127,7 +142,7 @@ export function connectorRecoveryDecision(
     return 'waiting-user'
   }
   if (connectorRecoveryEngineLimit(record, evidence)) {
-    return manual ? 'resume' : 'blocked'
+    return manual || connectorRecoveryNewBuild(record, evidence) ? 'resume' : 'blocked'
   }
   const prior = record.recovery
   const transient = connectorRecoveryTransient(record, now)
@@ -200,6 +215,7 @@ export function reserveConnectorRecovery(
 ): void {
   const reset =
     (manual && connectorRecoveryDecision(record, evidence, now) === 'blocked') ||
+    connectorRecoveryNewBuild(record, evidence) ||
     (connectorRecoveryBudgetSpent(record) && connectorRecoveryBudgetRefreshed(record, now))
   if (connectorRecoveryDecision(record, evidence, now, manual) !== 'resume') {
     throw new Error('connector-workflow-recovery-not-admitted')

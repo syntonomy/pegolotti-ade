@@ -12,6 +12,7 @@ import {
   type PegolottiSupplierWork
 } from '../../../../shared/pegolotti-supplier-collection-activity'
 import { PegolottiCatalogueImportReceipt } from './PegolottiCatalogueImportReceipt'
+import { PegolottiInvoiceInbox } from './PegolottiInvoiceInbox'
 import {
   PegolottiInvoiceAnalysisReport,
   usePegolottiInvoiceAnalysisProgress
@@ -78,6 +79,7 @@ export function PegolottiSupplierWorkSection({
   const invoiceNote = usePegolottiInvoiceSourceNote(supplier)
   const { profileId, detail, loaded } = useSupplierWorkDetail(supplierId)
   const loadInvoiceAnalysis = window.api?.pegolotti?.supplierInvoiceAnalysisProgress
+  const invoiceInboxApi = window.api?.pegolotti
   const invoiceAnalysis = usePegolottiInvoiceAnalysisProgress(
     supplierId,
     invoiceRevision,
@@ -177,6 +179,9 @@ export function PegolottiSupplierWorkSection({
                 ? t('pegolotti.suppliers.bc94ed68e6e6', "Add the supplier's PDFs with Import PDFs.")
                 : t('pegolotti.suppliers.9b1a17c6530f', 'No PDFs saved.')}
             </p>
+          )}
+          {invoiceSource === 'manual' && invoiceInboxApi && (
+            <PegolottiInvoiceInbox api={invoiceInboxApi} revision={invoiceRevision} size="sm" />
           )}
         </SupplierImportRow>
         {loadInvoiceAnalysis && (

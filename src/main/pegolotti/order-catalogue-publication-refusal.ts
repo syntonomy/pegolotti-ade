@@ -1,4 +1,5 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import type { SupplierOrderCatalogueConclusionIssue } from './supplier-order-catalogue-case-result-contract'
 import type {
   OrderCatalogueCandidateAvailability,
   OrderCatalogueAvailabilityProof
@@ -36,7 +37,11 @@ export type OrderCatalogueProposalRefusal = {
 
 export type OrderCataloguePublicationRefusal =
   | OrderCatalogueProposalRefusal
-  | { kind: 'refused-before-publication'; stage: 'invalid-conclusion-arguments' }
+  | {
+      kind: 'refused-before-publication'
+      stage: 'invalid-conclusion-arguments'
+      issues?: readonly SupplierOrderCatalogueConclusionIssue[]
+    }
 
 export function validateOrderCatalogueProposalOffers(
   supplierId: PegolottiLiveSupplierId,

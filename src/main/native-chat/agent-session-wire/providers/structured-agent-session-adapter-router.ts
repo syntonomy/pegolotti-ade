@@ -132,13 +132,16 @@ export class StructuredAgentSessionAdapterRouter
     )
 
   /** Routed by the record's agent so a chat at rest still reaches its adapter. */
-  nameProviderConversation: NonNullable<Adapter['nameProviderConversation']> = (input) =>
-    this.sharing.independent({ agent: input.record.provider, record: input.record }, () =>
-      this.capabilityOwner(
-        input.record.sessionId,
-        input.record.provider
-      )?.adapter.nameProviderConversation?.(input)
-    )
+  nameProviderConversation: NonNullable<Adapter['nameProviderConversation']> = (input) => {
+    const owner = () => this.capabilityOwner(input.record.sessionId, input.record.provider)
+    // Undefined hands the name to renameProviderSession, as the adapter contract says.
+    if (!owner()?.adapter.nameProviderConversation) {
+      return undefined
+    }
+    return this.sharing
+      .ownConversation(input.record, () => owner()?.adapter.nameProviderConversation?.(input))
+      .then(() => undefined)
+  }
 
   stopProviderNaming = (): void => {
     for (const adapter of this.adapters()) {
@@ -161,14 +164,14 @@ export class StructuredAgentSessionAdapterRouter
   }
 
   renameProviderSession: NonNullable<Adapter['renameProviderSession']> = (input) =>
-    this.sharing.independent(
-      { agent: input.record.provider, record: input.record },
-      () =>
+    this.sharing
+      .ownConversation(input.record, () =>
         this.capabilityOwner(
           input.record.sessionId,
           input.record.provider
-        )?.adapter.renameProviderSession?.(input) ?? Promise.resolve()
-    )
+        )?.adapter.renameProviderSession?.(input)
+      )
+      .then(() => undefined)
 
   recoverRewind: NonNullable<Adapter['recoverRewind']> = async (input) => {
     await this.liveSharing(input.sessionId)

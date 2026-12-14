@@ -9,6 +9,8 @@ import {
 import { StructuredAgentSessionAdapterRouter } from './structured-agent-session-adapter-router'
 import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
 import { claudeAndCodexAgents } from './testing/structured-agent-session-adapter-router.test-fixture'
+import { AgentSessionAcquisitionRefusal } from './structured-agent-session-adapter-errors'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   createPegolottiAiSharingPolicy,
   type PegolottiAiSharingPolicySettings
@@ -222,5 +224,31 @@ describe('Pegolotti provider transmission consent', () => {
     queueMicrotask(() => guard.stop())
     await refusal
     await expect(readFile(sink, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('names a chat under its held lease and quietly skips a chat at rest', async () => {
+    const guard = new StructuredAgentSessionSharingGuard(
+      {
+        authorize: async (context) => {
+          if (!context.launchEnv) {
+            throw new AgentSessionAcquisitionRefusal(
+              'pegolotti_ai_sharing_consent_required',
+              'aiSharingDestinationUnresolved'
+            )
+          }
+          return { assertCurrent: () => {}, destinationKey: 'destination-one' }
+        },
+        subscribe: () => () => {}
+      },
+      async () => true,
+      () => {}
+    )
+    await guard.acquire({ agent: 'codex', sessionId: 'held-chat', launchEnv: {} })
+    const rename = vi.fn(async () => 'renamed')
+    const record = (sessionId: string) => ({ sessionId, provider: 'codex' }) as AgentSessionRecord
+
+    await expect(guard.ownConversation(record('held-chat'), rename)).resolves.toBe('renamed')
+    await expect(guard.ownConversation(record('resting-chat'), rename)).resolves.toBeUndefined()
+    expect(rename).toHaveBeenCalledTimes(1)
   })
 })

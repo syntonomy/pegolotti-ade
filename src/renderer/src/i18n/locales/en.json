@@ -32430,10 +32430,10 @@
       "hint": "Save here the invoice PDFs your suppliers email you, by hand or with a mail rule. Pegolotti files each one under the supplier printed on it; the others wait in “À classer”."
     },
     "invoiceChannel": {
-      "disabledBySupplier": "The supplier has turned off invoice downloads on its site.",
+      "disabledBySupplier": "The supplier has turned off invoice downloads on its site: save its invoices in the invoice inbox.",
       "sentByEmail": "The supplier sends its invoices by email: save them in the invoice inbox.",
-      "noSectionFound": "No invoice section was found on the supplier’s site.",
-      "linksWithoutPdf": "The supplier’s site shows invoice links, but none of them returned a PDF."
+      "noSectionFound": "No invoice section was found on the supplier’s site: save its invoices in the invoice inbox.",
+      "linksWithoutPdf": "The supplier’s site shows invoice links, but none of them returned a PDF: save its invoices in the invoice inbox."
     },
     "productMerges": {
       "title": "Items merged into this sheet",
@@ -32550,7 +32550,7 @@
         "purchasing": "Purchasing Agent",
         "purchasingDescription": "Checks your order preparation when the price of a product you buy changes.",
         "suppliers": "Suppliers Agent",
-        "suppliersDescription": "Restarts a catalogue older than 48 hours and, at most once a week, looks for missing delivery terms.",
+        "suppliersDescription": "Restarts a catalogue older than 48 hours.",
         "products": "Products Agent",
         "productsDescription": "Reviews each store article, including those created from your purchases.",
         "limits": "At most one request per agent, supplier and day. Nothing starts while the AI usage limit is reached.",

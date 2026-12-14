@@ -28,18 +28,21 @@ function currentQuantity(
   if (scope.kind === 'products' && !scope.productIds?.length) {
     return null
   }
-  return cart.lines
-    .filter((line) => {
-      if (scope.kind === 'products') {
-        return scope.productIds?.includes(line.productId)
-      }
-      return (
-        scope.kind === 'cart' ||
-        normalizeSupplierOrderCategory(line.category!) ===
-          normalizeSupplierOrderCategory(scope.category!)
-      )
-    })
-    .reduce((sum, line) => sum + line.quantity, 0)
+  const lines = cart.lines.filter((line) => {
+    if (scope.kind === 'products') {
+      return scope.productIds?.includes(line.productId)
+    }
+    return (
+      scope.kind === 'cart' ||
+      normalizeSupplierOrderCategory(line.category!) ===
+        normalizeSupplierOrderCategory(scope.category!)
+    )
+  })
+  // A line carries its default category only; no match may mean a parent category, so the portal judges.
+  if (scope.kind === 'category' && !lines.length) {
+    return null
+  }
+  return lines.reduce((sum, line) => sum + line.quantity, 0)
 }
 
 export function evaluateSupplierOrderRequirement(

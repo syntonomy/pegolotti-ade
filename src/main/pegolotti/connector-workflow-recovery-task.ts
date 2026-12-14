@@ -15,6 +15,7 @@ import {
   connectorRecoveryDecision,
   connectorRecoveryWaitCode,
   connectorRecoveryInstructions,
+  connectorRecoveryNewBuild,
   connectorRecoverySignature,
   reserveConnectorRecovery
 } from './connector-workflow-recovery-policy'
@@ -172,6 +173,7 @@ export async function recoverConnectorWorkflowTask(
   const evidence = {
     ...worker,
     ...(workerBlock && { workerBlock }),
+    ...(ports.build && { build: ports.build }),
     key: connectorWorkflowDigest({
       worker: worker.key,
       failure: connectorRecoverySignature(record)
@@ -189,13 +191,7 @@ export async function recoverConnectorWorkflowTask(
     return questionWait
   }
   const decision = connectorRecoveryDecision(record, evidence, now, ports.manual)
-  const pause = createConnectorRecoveryPause({
-    context,
-    record,
-    evidence,
-    now,
-    ports
-  })
+  const pause = createConnectorRecoveryPause({ context, record, evidence, now, ports })
   if (decision === 'wait') {
     return 'busy'
   }
@@ -240,6 +236,8 @@ export async function recoverConnectorWorkflowTask(
     return 'busy'
   }
   const signature = connectorRecoverySignature(record)
+  // A fresh resume key, so the resume is sent again rather than deduplicated as an earlier one.
+  const fresh = ports.manual || connectorRecoveryNewBuild(record, evidence)
   record = await mutateConnectorWorkflow(context, (value) => {
     if (connectorRecoverySignature(value) !== signature) {
       throw new Error('connector-workflow-recovery-draft-changed')
@@ -260,7 +258,7 @@ export async function recoverConnectorWorkflowTask(
       assertWorker,
       instructions,
       'workflow',
-      ports.manual ? `${evidence.key}:manual:${record.revision}` : evidence.key,
+      fresh ? `${evidence.key}:manual:${record.revision}` : evidence.key,
       () => refreshConnectorRecoveryOwner(context, dispatch, ports.observe, assertAttempt, true)
     )
     ports.publish()

@@ -27267,10 +27267,10 @@
       "hint": "Enregistrez ici les factures PDF que vos fournisseurs vous envoient par e-mail, à la main ou avec une règle de messagerie. Pegolotti range chacune chez le fournisseur qui y figure ; les autres attendent dans « À classer »."
     },
     "invoiceChannel": {
-      "disabledBySupplier": "Le fournisseur a désactivé le téléchargement des factures sur son site.",
+      "disabledBySupplier": "Le fournisseur a désactivé le téléchargement des factures sur son site : enregistrez ses factures dans le dossier des factures reçues.",
       "sentByEmail": "Le fournisseur envoie ses factures par e-mail : enregistrez-les dans le dossier des factures reçues.",
-      "noSectionFound": "Aucune rubrique de factures n’a été trouvée sur le site du fournisseur.",
-      "linksWithoutPdf": "Le site du fournisseur affiche des liens de facture, mais aucun n’a renvoyé de PDF."
+      "noSectionFound": "Aucune rubrique de factures n’a été trouvée sur le site du fournisseur : enregistrez ses factures dans le dossier des factures reçues.",
+      "linksWithoutPdf": "Le site du fournisseur affiche des liens de facture, mais aucun n’a renvoyé de PDF : enregistrez ses factures dans le dossier des factures reçues."
     },
     "productMerges": {
       "title": "Articles réunis dans cette fiche",
@@ -27387,7 +27387,7 @@
         "purchasing": "Agent Achats",
         "purchasingDescription": "Vérifie votre préparation de commande quand le prix d’un produit que vous achetez change.",
         "suppliers": "Agent Fournisseurs",
-        "suppliersDescription": "Relance un catalogue de plus de 48 heures et, au plus une fois par semaine, recherche les conditions de livraison manquantes.",
+        "suppliersDescription": "Relance un catalogue de plus de 48 heures.",
         "products": "Agent Produits",
         "productsDescription": "Examine chaque article du magasin, y compris ceux créés à partir de vos achats.",
         "limits": "Au plus une demande par agent, fournisseur et jour. Rien ne démarre tant que la limite d’usage de l’IA est atteinte.",

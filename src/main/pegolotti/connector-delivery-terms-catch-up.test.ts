@@ -85,3 +85,46 @@ it('queues one delivery-terms catch-up for a connector whose home page publishes
     scope: 'delivery-terms'
   })
 })
+
+it('still queues one catch-up when no page was recognised as publishing delivery terms', async () => {
+  const { catchUpConnectorDeliveryTerms } = await import('./connector-delivery-terms-catch-up')
+  const runId = db.createRun({
+    objective: 'Création des connecteurs Pegolotti',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: createOrcaSessionId(() => '5b1f3c7e-6f0a-4d8e-9c2b-7a4e1d3f8b60')
+  }).id
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The catch-up reads only these delivery fields.
+  const delivery = {
+    id: 'connector-1d2c3b4a5f6e7d8c',
+    dispatchId: 'ctx_333333333333',
+    commit: 'def',
+    manifest: {
+      version: 1,
+      name: 'Primeurs Beta',
+      origin: 'https://primeurs.example.com',
+      routes: {}
+    }
+  } as unknown as ActiveConnectorDelivery
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The catch-up reads only the orchestration database.
+  const runtime = { getOrchestrationDb: () => db } as unknown as OrcaRuntimeService
+  const sweep = () =>
+    catchUpConnectorDeliveryTerms({
+      runtime,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The catch-up reads only the run and its connector mode.
+      coordinator: { runId, connectorMode: 'native' } as PegolottiMaintenanceCoordinator,
+      store: { activated: async () => [delivery], activeDelivery: async () => delivery },
+      connected: async () => true,
+      readPages: () => ({
+        read: async () => ({ deliveryTerms: false, links: [] }),
+        close: () => {}
+      }),
+      build: 'test',
+      isCurrent: () => true
+    })
+
+  await sweep()
+  await sweep()
+
+  expect(db.listTasks().filter((task) => task.run_id === runId)).toHaveLength(1)
+})

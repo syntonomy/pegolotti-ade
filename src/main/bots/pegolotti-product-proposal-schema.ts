@@ -8,7 +8,7 @@ export const pegolottiProductProposalOffers = z
       fournisseur: pegolottiLiveSupplierIdSchema,
       produit: z.string().trim().min(1).max(240),
       type: z.enum(PEGOLOTTI_PROPOSAL_KINDS),
-      preuves: z.string().trim().min(12).max(800),
+      preuves: z.string().trim().min(12).max(2000),
       achat: z
         .object({
           sourceId: z.string().min(1).max(800),

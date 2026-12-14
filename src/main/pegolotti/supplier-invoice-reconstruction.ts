@@ -1,22 +1,72 @@
 import type {
   PegolottiInvoiceAnalysis,
   PegolottiLiveSupplierId,
+  PegolottiOrderSource,
   PegolottiSupplierId
 } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
 import { recordInvoiceReconstructionProof } from './supplier-invoice-reconstruction-proof'
 import { writeSupplierOrders } from './supplier-orders'
+import {
+  parkSupplierInvoiceAnalysis,
+  type SupplierInvoiceAnalysisFailure
+} from './supplier-invoice-analysis-backlog'
 
 type SourceInvoice = { number?: unknown; issuedOn?: unknown; fileName?: unknown }
+
+const invoiceReference = (number: unknown, fileName: unknown): string =>
+  typeof number === 'string' && number ? `Facture ${number}` : String(fileName ?? 'Facture PDF')
+
+/** An unreadable invoice still stands for one order: its portal row gives number, date and total. */
+function writePlaceholderSupplierOrder(
+  db: Database,
+  supplierId: PegolottiSupplierId,
+  invoiceId: string
+): void {
+  const id = `invoice-${invoiceId}`
+  const invoice = db
+    .prepare(
+      'SELECT number, issuedOn, fileName, totalCents FROM invoices WHERE supplierId = ? AND id = ?'
+    )
+    .get(supplierId, invoiceId)
+  // Why: lines from an earlier reading are no longer backed by the current analysis.
+  db.prepare(
+    `DELETE FROM supplierOrders WHERE supplierId = ? AND id = ? AND source = 'invoice'`
+  ).run(supplierId, id)
+  if (!invoice) {
+    return
+  }
+  writeSupplierOrders(db, supplierId, [
+    {
+      id,
+      reference: invoiceReference(invoice.number, invoice.fileName),
+      orderedOn: null,
+      status: null,
+      totalCents: typeof invoice.totalCents === 'number' ? invoice.totalCents : null,
+      currency: 'EUR',
+      detailsStatus: 'unavailable',
+      lines: [],
+      source: 'invoice',
+      sourceInvoiceId: invoiceId,
+      sourceInvoiceIssuedOn: typeof invoice.issuedOn === 'string' ? invoice.issuedOn : null,
+      reconstructionStatus: 'partial'
+    }
+  ])
+}
 
 function writeReconstructedSupplierOrder(
   db: Database,
   supplierId: PegolottiSupplierId,
   invoiceId: string,
   invoice: SourceInvoice,
-  analysis: PegolottiInvoiceAnalysis
+  analysis: PegolottiInvoiceAnalysis,
+  orderSource?: PegolottiOrderSource
 ): (number | null)[] {
   const id = `invoice-${invoiceId}`
+  if (analysis.documentType === null && orderSource === 'invoice') {
+    writePlaceholderSupplierOrder(db, supplierId, invoiceId)
+    return []
+  }
   if (analysis.documentType !== 'invoice') {
     db.prepare(
       `DELETE FROM supplierOrders WHERE supplierId = ? AND id = ? AND source = 'invoice'`
@@ -25,11 +75,10 @@ function writeReconstructedSupplierOrder(
   }
 
   const lines = analysis.lines.filter(({ quantity }) => quantity === null || quantity >= 0)
-  const number = analysis.number ?? (typeof invoice.number === 'string' ? invoice.number : null)
   writeSupplierOrders(db, supplierId, [
     {
       id,
-      reference: number ? `Facture ${number}` : String(invoice.fileName ?? 'Facture PDF'),
+      reference: invoiceReference(analysis.number ?? invoice.number, invoice.fileName),
       orderedOn: null,
       status: null,
       totalCents: analysis.totalTtcCents,
@@ -52,7 +101,7 @@ function writeReconstructedSupplierOrder(
 }
 
 /** An invoice naming an order the portal history does not hold rebuilds that order from its lines. */
-export function isMissingFromPortalHistory(
+function isMissingFromPortalHistory(
   db: Database,
   supplierId: PegolottiLiveSupplierId,
   analysis: PegolottiInvoiceAnalysis
@@ -98,24 +147,48 @@ export function restoreMissingSupplierInvoiceOrders(
       .prepare(`
       SELECT invoice.id, invoice.number, invoice.issuedOn, invoice.fileName, analysis.result
       FROM invoices AS invoice
-      JOIN supplierInvoiceAnalyses AS analysis
+      LEFT JOIN supplierInvoiceAnalyses AS analysis
         ON analysis.supplierId = invoice.supplierId AND analysis.invoiceId = invoice.id
       LEFT JOIN supplierOrders AS reconstructed
         ON reconstructed.supplierId = invoice.supplierId AND reconstructed.id = 'invoice-' || invoice.id
-      WHERE invoice.supplierId = ? AND reconstructed.id IS NULL
-        AND json_extract(analysis.result, '$.documentType') = 'invoice'
+      WHERE invoice.supplierId = ? AND reconstructed.id IS NULL AND (
+        json_extract(analysis.result, '$.documentType') = 'invoice'
+        OR (analysis.invoiceId IS NOT NULL AND json_extract(analysis.result, '$.documentType') IS NULL)
+        OR (analysis.invoiceId IS NULL AND EXISTS (
+          SELECT 1 FROM supplierInvoiceAnalysisFailures AS failure
+          WHERE failure.supplierId = invoice.supplierId AND failure.invoiceId = invoice.id
+        ))
+      )
     `)
       .all(supplierId)
     for (const invoice of missing) {
+      if (typeof invoice.result !== 'string') {
+        writePlaceholderSupplierOrder(db, supplierId, String(invoice.id))
+        continue
+      }
       writeReconstructedSupplierOrder(
         db,
         supplierId,
         String(invoice.id),
         invoice,
-        JSON.parse(String(invoice.result)) as PegolottiInvoiceAnalysis
+        JSON.parse(invoice.result) as PegolottiInvoiceAnalysis,
+        'invoice'
       )
     }
   }
+}
+
+export function parkUnreadSupplierInvoice(
+  db: Database,
+  supplierId: PegolottiLiveSupplierId,
+  failure: SupplierInvoiceAnalysisFailure,
+  orderSource?: PegolottiOrderSource
+): boolean {
+  const parked = parkSupplierInvoiceAnalysis(db, supplierId, failure)
+  if (parked && orderSource === 'invoice') {
+    restoreMissingSupplierInvoiceOrders(db, [supplierId])
+  }
+  return parked
 }
 
 export function reconstructNewInvoiceSource(
@@ -125,8 +198,15 @@ export function reconstructNewInvoiceSource(
   invoice: SourceInvoice & { source?: unknown },
   analysis: PegolottiInvoiceAnalysis,
   analysisJson: string,
-  sourceHash?: string
+  sourceHash?: string,
+  orderSource?: PegolottiOrderSource
 ): void {
+  if (
+    orderSource !== 'invoice' &&
+    (orderSource !== 'portal' || !isMissingFromPortalHistory(db, supplierId, analysis))
+  ) {
+    return
+  }
   const previous =
     sourceHash === undefined
       ? null
@@ -135,7 +215,14 @@ export function reconstructNewInvoiceSource(
     SELECT source, detailsStatus FROM supplierOrders WHERE supplierId = ? AND id = ?
   `)
           .get(supplierId, `invoice-${invoiceId}`)
-  const pages = writeReconstructedSupplierOrder(db, supplierId, invoiceId, invoice, analysis)
+  const pages = writeReconstructedSupplierOrder(
+    db,
+    supplierId,
+    invoiceId,
+    invoice,
+    analysis,
+    orderSource
+  )
   if (
     sourceHash !== undefined &&
     (!previous || previous.source === 'invoice') &&

@@ -246,6 +246,10 @@ export function startPegolottiConnectorActivation(
       }
       if (receipt.status === 'activated') {
         onActivated()
+        // The stored workflow settles now, not at the next quiet sweep.
+        if (activation?.runtime === runtime && activation.profile === profile) {
+          activation.recovery.refresh()
+        }
       }
       onReceipt?.(receipt)
     }
