@@ -27,6 +27,8 @@ export function createConnectorRecoveryPause(input: {
       return
     }
     await mutateConnectorWorkflow(input.context, (value) => {
+      // A wait for the owner keeps the commit the correction last stopped on.
+      const build = state === 'blocked' ? input.evidence.build : value.recovery?.build
       value.recovery = {
         attempts: value.recovery?.attempts ?? 0,
         limit: 8,
@@ -35,7 +37,7 @@ export function createConnectorRecoveryPause(input: {
         nextAt: input.now,
         state,
         code,
-        ...(state === 'blocked' && input.evidence.build && { build: input.evidence.build })
+        ...(build && { build })
       }
     })
     input.ports.publish()

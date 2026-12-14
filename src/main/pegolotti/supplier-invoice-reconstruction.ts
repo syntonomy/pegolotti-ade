@@ -12,7 +12,7 @@ import {
   type SupplierInvoiceAnalysisFailure
 } from './supplier-invoice-analysis-backlog'
 
-type SourceInvoice = { number?: unknown; issuedOn?: unknown; fileName?: unknown }
+type SourceInvoice = { number?: unknown; issuedOn?: unknown; fileName?: unknown; source?: unknown }
 
 const invoiceReference = (number: unknown, fileName: unknown): string =>
   typeof number === 'string' && number ? `Facture ${number}` : String(fileName ?? 'Facture PDF')
@@ -21,7 +21,8 @@ const invoiceReference = (number: unknown, fileName: unknown): string =>
 function writePlaceholderSupplierOrder(
   db: Database,
   supplierId: PegolottiSupplierId,
-  invoiceId: string
+  invoiceId: string,
+  number: string | null = null
 ): void {
   const id = `invoice-${invoiceId}`
   const invoice = db
@@ -39,7 +40,7 @@ function writePlaceholderSupplierOrder(
   writeSupplierOrders(db, supplierId, [
     {
       id,
-      reference: invoiceReference(invoice.number, invoice.fileName),
+      reference: invoiceReference(invoice.number ?? number, invoice.fileName),
       orderedOn: null,
       status: null,
       totalCents: typeof invoice.totalCents === 'number' ? invoice.totalCents : null,
@@ -63,8 +64,13 @@ function writeReconstructedSupplierOrder(
   orderSource?: PegolottiOrderSource
 ): (number | null)[] {
   const id = `invoice-${invoiceId}`
-  if (analysis.documentType === null && orderSource === 'invoice') {
-    writePlaceholderSupplierOrder(db, supplierId, invoiceId)
+  // Only a portal document or a read number proves the PDF is one of this supplier's invoices.
+  if (
+    analysis.documentType === null &&
+    orderSource === 'invoice' &&
+    (invoice.source === 'portal' || analysis.number)
+  ) {
+    writePlaceholderSupplierOrder(db, supplierId, invoiceId, analysis.number)
     return []
   }
   if (analysis.documentType !== 'invoice') {
@@ -145,7 +151,8 @@ export function restoreMissingSupplierInvoiceOrders(
   for (const supplierId of supplierIds) {
     const missing = db
       .prepare(`
-      SELECT invoice.id, invoice.number, invoice.issuedOn, invoice.fileName, analysis.result
+      SELECT invoice.id, invoice.number, invoice.issuedOn, invoice.fileName, invoice.source,
+        analysis.result
       FROM invoices AS invoice
       LEFT JOIN supplierInvoiceAnalyses AS analysis
         ON analysis.supplierId = invoice.supplierId AND analysis.invoiceId = invoice.id
@@ -153,8 +160,9 @@ export function restoreMissingSupplierInvoiceOrders(
         ON reconstructed.supplierId = invoice.supplierId AND reconstructed.id = 'invoice-' || invoice.id
       WHERE invoice.supplierId = ? AND reconstructed.id IS NULL AND (
         json_extract(analysis.result, '$.documentType') = 'invoice'
-        OR (analysis.invoiceId IS NOT NULL AND json_extract(analysis.result, '$.documentType') IS NULL)
-        OR (analysis.invoiceId IS NULL AND EXISTS (
+        OR (analysis.invoiceId IS NOT NULL AND json_extract(analysis.result, '$.documentType') IS NULL
+          AND (invoice.source = 'portal' OR json_extract(analysis.result, '$.number') IS NOT NULL))
+        OR (analysis.invoiceId IS NULL AND invoice.source = 'portal' AND EXISTS (
           SELECT 1 FROM supplierInvoiceAnalysisFailures AS failure
           WHERE failure.supplierId = invoice.supplierId AND failure.invoiceId = invoice.id
         ))

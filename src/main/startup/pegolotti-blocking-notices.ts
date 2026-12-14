@@ -122,8 +122,14 @@ const BLOCKING_LOG_CODES: Partial<Record<PegolottiBlocking['kind'], PegolottiLog
   'app-correction': 'agent-app-correction'
 }
 
+/** The journal stop a stored connector pause keeps open, if any. */
+export function pegolottiConnectorStopCode(code: string): PegolottiLogCode | undefined {
+  const kind = CONNECTOR_BLOCKING_CODES[code]
+  return kind && BLOCKING_LOG_CODES[kind]
+}
+
 // A first clear closes the stops an earlier run left open: the quota stop only the products review
-// raises, and connector stops, which a connector still blocked raises again when it is read.
+// raises, and connector stops no other stored connector pause still holds.
 const STARTUP_SWEEPS: Partial<Record<string, readonly PegolottiLogCode[]>> = {
   products: ['agent-usage-limit'],
   connector: ['agent-recovery-paused', 'agent-app-correction']
@@ -135,11 +141,16 @@ export function createPegolottiBlockingNotices(
 ) {
   const shown = new Map<string, { key: string; code?: PegolottiLogCode }>()
   const settled = new Set<string>()
-  const close = (subject: string, codes: readonly (PegolottiLogCode | undefined)[]) => {
+  const close = (
+    subject: string,
+    codes: readonly (PegolottiLogCode | undefined)[],
+    stored: readonly PegolottiLogCode[]
+  ) => {
     const profile = subject.slice(0, subject.indexOf(':') + 1)
-    const held = new Set(
-      [...shown].flatMap(([other, { code }]) => (other.startsWith(profile) ? [code] : []))
-    )
+    const held = new Set([
+      ...stored,
+      ...[...shown].flatMap(([other, { code }]) => (other.startsWith(profile) ? [code] : []))
+    ])
     const closing = codes.filter((code): code is PegolottiLogCode => !!code && !held.has(code))
     if (closing.length) {
       journal(subject)?.({
@@ -153,7 +164,9 @@ export function createPegolottiBlockingNotices(
     notify: (notice: OwnerNotice) => void,
     subject: string,
     blocking: PegolottiBlocking | null,
-    target: NoticeTarget = {}
+    target: NoticeTarget = {},
+    /** Stops that stored states of other subjects of the profile still hold, read or not yet. */
+    held: readonly PegolottiLogCode[] = []
   ) => {
     const previous = shown.get(subject)
     const firstRead = !settled.has(subject)
@@ -161,7 +174,11 @@ export function createPegolottiBlockingNotices(
     if (!blocking) {
       shown.delete(subject)
       if (previous || firstRead) {
-        close(subject, firstRead ? (STARTUP_SWEEPS[subject.split(':')[1]] ?? []) : [previous?.code])
+        close(
+          subject,
+          firstRead ? (STARTUP_SWEEPS[subject.split(':')[1]] ?? []) : [previous?.code],
+          held
+        )
       }
       return
     }
@@ -181,7 +198,7 @@ export function createPegolottiBlockingNotices(
       })
     }
     if (previous && previous.code !== code) {
-      close(subject, [previous.code])
+      close(subject, [previous.code], held)
     }
   }
 }

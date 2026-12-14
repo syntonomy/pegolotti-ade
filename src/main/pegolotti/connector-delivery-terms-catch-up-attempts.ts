@@ -25,7 +25,7 @@ function endedAt(task: ConnectorDeliveryTermsAttempt): number {
 }
 
 /**
- * The catch-up attempt one active delivery is owed now, or null: while one runs, after the owner
+ * The catch-up attempt one active delivery is owed now, or null: while one runs or waits to resume, after the owner
  * cancelled one or the agent verified that no terms are published, and until an attempt that ended
  * without terms is a day old and either a week old or from an older build.
  */
@@ -40,6 +40,7 @@ export function connectorDeliveryTermsCatchUpAttempt(
         isPegolottiConnectorRequestCancelled(task) ||
         task.status === 'pending' ||
         task.status === 'dispatched' ||
+        task.status === 'blocked' ||
         (task.status === 'completed' &&
           Boolean(task.result?.includes(connectorDeliveryTermsNonePublished)))
     )

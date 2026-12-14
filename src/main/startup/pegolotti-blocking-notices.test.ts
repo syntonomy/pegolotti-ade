@@ -59,4 +59,13 @@ describe('createPegolottiBlockingNotices', () => {
       { succeeded: ['agent'], startedAt: expect.any(String), codes: ['agent-usage-limit'] }
     ])
   })
+
+  it('after a restart, keeps a stop that a stored pause of another connector still holds', () => {
+    const events: unknown[] = []
+    const publish = createPegolottiBlockingNotices(() => (event) => events.push(event))
+    publish(vi.fn(), 'p1:connector:a', null, {}, ['agent-app-correction'])
+    expect(events).toEqual([
+      { succeeded: ['agent'], startedAt: expect.any(String), codes: ['agent-recovery-paused'] }
+    ])
+  })
 })

@@ -81,3 +81,29 @@ it('retries an app correction once on a newly installed build', () => {
   reserveConnectorRecovery(record, { ...blocked, build: 'bbbbbbbbbbbb' }, 1)
   expect(record.recovery).toMatchObject({ attempts: 1, state: 'running' })
 })
+
+it('keeps the new build attempt across a wait for the owner and spends it once', () => {
+  const record = failedWorkflow('app-correction-required')
+  const onB = { ...settled('limit'), build: 'bbbbbbbbbbbb' }
+  record.recovery = {
+    attempts: 8,
+    limit: 8,
+    signature: 'spent',
+    nextAt: 0,
+    state: 'waiting-user',
+    code: 'portal-user-action-required',
+    build: 'aaaaaaaaaaaa'
+  }
+
+  expect(connectorRecoveryDecision(record, onB, 1)).toBe('resume')
+  reserveConnectorRecovery(record, onB, 1)
+  expect(record.recovery).toMatchObject({ attempts: 1, build: 'bbbbbbbbbbbb' })
+  record.recovery = {
+    ...record.recovery!,
+    state: 'waiting-user',
+    code: 'portal-user-action-required'
+  }
+  expect(connectorRecoveryDecision(record, onB, 2)).toBe('blocked')
+  delete record.recovery.build
+  expect(connectorRecoveryDecision(record, onB, 2)).toBe('blocked')
+})

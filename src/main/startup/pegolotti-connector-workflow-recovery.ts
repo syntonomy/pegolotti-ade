@@ -8,6 +8,7 @@ import {
 } from '../pegolotti/connector-workflow-recovery'
 import { recoverConnectorWorkflowTask } from '../pegolotti/connector-workflow-recovery-task'
 import { observeConnectorRecoveryWorker } from '../pegolotti/connector-workflow-recovery-worker'
+import { readConnectorRecoveryPauses } from '../pegolotti/connector-workflow-store'
 import type { PegolottiMaintenanceCoordinator } from '../pegolotti/maintenance-coordinator'
 import { startPegolottiMaintenanceWorker } from '../pegolotti/incident-orchestration'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
@@ -21,7 +22,10 @@ import {
 import { openPegolottiConnectorPortal } from './pegolotti-connector-request-ipc'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
-import { pegolottiConnectorBlocking } from './pegolotti-blocking-notices'
+import {
+  pegolottiConnectorBlocking,
+  pegolottiConnectorStopCode
+} from './pegolotti-blocking-notices'
 import { publishPegolottiBlocking } from './pegolotti-blocking-publication'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-workflow-recovery-contract'
@@ -208,7 +212,15 @@ function recoveryPorts(
       publishPegolottiBlocking(
         runtimeBotOwnerNotice(runtime).notify,
         `${profileId}:connector:${origin}`,
-        null
+        null,
+        {},
+        readConnectorRecoveryPauses(pegolottiConnectorDirectoryForProfile(profileId)).flatMap(
+          (pause) => {
+            const code =
+              pause.origin === origin ? undefined : pegolottiConnectorStopCode(pause.code)
+            return code ? [code] : []
+          }
+        )
       )
   }
 }

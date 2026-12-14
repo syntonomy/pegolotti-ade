@@ -112,12 +112,7 @@ it('counts persisted invoice outcomes and reconstructed orders per supplier', as
     ).toMatchObject({ lines: [{ promotion: true, sourceInvoicePage: 1 }] })
     const unreadOrder = () =>
       storage.snapshot().orders?.find(({ sourceInvoiceId }) => sourceInvoiceId === unavailable)
-    expect(unreadOrder()).toMatchObject({
-      reference: 'unavailable.pdf',
-      detailsStatus: 'unavailable',
-      reconstructionStatus: 'partial',
-      lines: []
-    })
+    expect(unreadOrder()).toBeUndefined()
     storage.saveInvoiceAnalysis('metro', unavailable!, { ...invoice, number: 'FACTURE-3' })
     expect(unreadOrder()).toMatchObject({
       reference: 'Facture FACTURE-3',

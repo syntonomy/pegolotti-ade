@@ -30,6 +30,7 @@ type InvoiceStorage = AwaitableDatabaseMethods<
     SupplierStorage,
     | 'importManualInvoices'
     | 'invoice'
+    | 'invoiceAnalysisReference'
     | 'pendingInvoiceIds'
     | 'parkInvoiceAnalysis'
     | 'reconcileRestaurantPurchases'
@@ -225,8 +226,7 @@ export class SupplierInvoiceAnalysisQueue {
           const parserProfile = invoiceParserProfile(this.readSupplier(supplierId))
           attempted = { invoiceId, parserProfile, stage: 'document' }
           const { pdf, title, source } = await this.storage.invoice(invoiceId, supplierId, true)
-          const sourceHash = invoiceReconstructionDigest(pdf)
-          attempted.sourceHash = sourceHash
+          const sourceHash = (attempted.sourceHash = invoiceReconstructionDigest(pdf))
           attempted.stage = 'reader'
           const startedAt = new Date().toISOString()
           this.setActivity({ ...batch, completed, currentDocument: { invoiceId, title } })
@@ -243,6 +243,7 @@ export class SupplierInvoiceAnalysisQueue {
             break
           }
           attempted.stage = 'publication'
+          const stored = await this.storage.invoiceAnalysisReference(supplierId, invoiceId)
           await this.storage.saveInvoiceAnalysis(
             supplierId,
             invoiceId,
@@ -256,15 +257,18 @@ export class SupplierInvoiceAnalysisQueue {
           this.setActivity({ ...batch, completed })
           const issue = supplierInvoiceAnalysisIssue({
             layoutDrift,
-            status: analysis.status,
+            analysis,
             source,
-            invoiceImport: this.readSupplier(supplierId)?.invoiceImport
+            invoiceImport: this.readSupplier(supplierId)?.invoiceImport,
+            storedResult: stored?.result
           })
-          this.report?.(
-            issue
-              ? { code: issue, operation: 'invoice-analysis', supplierId, invoiceId }
-              : { succeeded: ['invoice-analysis'], supplierId, startedAt, invoiceId }
-          )
+          if (issue !== 'unchanged') {
+            this.report?.(
+              issue
+                ? { code: issue, operation: 'invoice-analysis', supplierId, invoiceId }
+                : { succeeded: ['invoice-analysis'], supplierId, startedAt, invoiceId }
+            )
+          }
           this.onSupplierChange?.(supplierId)
         }
         if (invoiceIds.length === batchSize) {
@@ -286,7 +290,6 @@ export class SupplierInvoiceAnalysisQueue {
             // A storage outage can also prevent persisting the failure.
           }
         }
-        // Operational failures leave the remaining originals queued for the next start or import.
       } finally {
         try {
           if (saved && !signal.aborted) {

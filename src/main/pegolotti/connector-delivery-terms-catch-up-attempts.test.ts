@@ -35,6 +35,9 @@ it('stops for a delivery while an attempt runs or once the agent found none publ
   expect(
     connectorDeliveryTermsCatchUpAttempt([{ ...queued, status: 'dispatched' }], '1.4.0', week)
   ).toBeNull()
+  expect(
+    connectorDeliveryTermsCatchUpAttempt([{ ...queued, status: 'blocked' }], '1.4.0', week)
+  ).toBeNull()
   const concluded = ended(
     'completed',
     '{"body":"Accueil et CGV lus.\\nADE_DELIVERY_TERMS=NONE_PUBLISHED"}'

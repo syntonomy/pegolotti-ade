@@ -50,15 +50,17 @@ function connectorRecoveryEngineLimit(
   )
 }
 
-/** An app correction blocked on another commit gets one new attempt per installed build. */
+/** An app correction blocked on another commit gets one new attempt per installed build,
+ *  also once that attempt stopped for the owner before it started. */
 export function connectorRecoveryNewBuild(
   record: ConnectorWorkflowRecord,
   evidence: Pick<ConnectorRecoveryEvidence, 'workerBlock' | 'build'>
 ): boolean {
+  const prior = record.recovery
   return Boolean(
     evidence.build &&
-    record.recovery?.state === 'blocked' &&
-    record.recovery.build !== evidence.build &&
+    (prior?.state === 'blocked' || (prior?.state === 'waiting-user' && prior.build)) &&
+    prior.build !== evidence.build &&
     connectorRecoveryEngineLimit(record, evidence) === PEGOLOTTI_APP_CORRECTION_CODE
   )
 }
@@ -213,9 +215,10 @@ export function reserveConnectorRecovery(
   now: number,
   manual = false
 ): void {
+  const newBuild = connectorRecoveryNewBuild(record, evidence)
   const reset =
     (manual && connectorRecoveryDecision(record, evidence, now) === 'blocked') ||
-    connectorRecoveryNewBuild(record, evidence) ||
+    newBuild ||
     (connectorRecoveryBudgetSpent(record) && connectorRecoveryBudgetRefreshed(record, now))
   if (connectorRecoveryDecision(record, evidence, now, manual) !== 'resume') {
     throw new Error('connector-workflow-recovery-not-admitted')
@@ -254,7 +257,9 @@ export function reserveConnectorRecovery(
     code: connectorRecoveryFailure(record).code,
     // A supplier outage outlasting its window keeps its streak so it is not retried apart again.
     ...(recovery?.transient &&
-      connectorRecoveryTransientCode(record) && { transient: recovery.transient })
+      connectorRecoveryTransientCode(record) && { transient: recovery.transient }),
+    // This build has had its attempt, even if the owner is asked something before it ends.
+    ...(newBuild && { build: evidence.build })
   }
 }
 

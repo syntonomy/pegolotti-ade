@@ -150,7 +150,10 @@ export function followConnectorWorkflowRecovery(
       }
       const after = await ports.store.readWorkflow(task.id, request.origin)
       if (current() && !['blocked', 'waiting-user'].includes(after?.recovery?.state ?? '')) {
-        ports.noticeCleared?.(request.origin)
+        // An unreadable profile state keeps the stop open rather than ending the sweep.
+        try {
+          ports.noticeCleared?.(request.origin)
+        } catch {}
       }
       if ((after?.recovery?.attempts ?? 0) > (before?.recovery?.attempts ?? 0)) {
         return
