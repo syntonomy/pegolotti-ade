@@ -95,6 +95,7 @@ export const connectorWorkflowRecoverySchema = z.strictObject({
     })
     .optional()
 })
+export const connectorRecoveryBuildSchema = z.string().regex(/^[a-f0-9]{12,64}$/)
 /** A spent recovery budget starts over after this pause, so a lasting failure is retried daily. */
 export const CONNECTOR_RECOVERY_BUDGET_REFRESH_MS = 24 * 60 * 60_000
 export const connectorWorkflowRecordSchema = z
@@ -154,7 +155,13 @@ export const connectorWorkflowRecordSchema = z
         verifiedAt: z.number().finite().nonnegative()
       })
       .optional(),
-    recovery: connectorWorkflowRecoverySchema.optional()
+    recovery: connectorWorkflowRecoverySchema
+      .extend({
+        /** Held beside the stored record, which older builds parse strictly: the commit an app
+         *  correction last stopped on, so another commit retries it once. */
+        build: connectorRecoveryBuildSchema.optional()
+      })
+      .optional()
   })
   .superRefine((record, context) => {
     if (

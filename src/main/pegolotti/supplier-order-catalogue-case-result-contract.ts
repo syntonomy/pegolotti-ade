@@ -17,7 +17,7 @@ export const supplierOrderStoreProductResultSchema = z.strictObject({
 
 export const supplierOrderCatalogueInsufficientEvidenceSchema = z.strictObject({
   kind: z.literal('insufficient-evidence'),
-  reason: z.string().trim().min(10).max(500)
+  reason: z.string().trim().min(10).max(2000)
 })
 
 export const supplierOrderCatalogueCaseResultSchema = z.discriminatedUnion('kind', [
@@ -30,6 +30,16 @@ export const supplierOrderCatalogueCaseResultSchema = z.discriminatedUnion('kind
   supplierOrderCatalogueInsufficientEvidenceSchema,
   supplierOrderStoreProductResultSchema
 ])
+
+export type SupplierOrderCatalogueConclusionIssue = {
+  path: string
+  code: string
+  message: string
+  minimum?: number
+  maximum?: number
+  origin?: string
+  length?: number
+}
 
 export type SupplierOrderCatalogueCaseResult = z.infer<
   typeof supplierOrderCatalogueCaseResultSchema

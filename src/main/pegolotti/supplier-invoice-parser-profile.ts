@@ -7,7 +7,7 @@ import {
   type SupplierIdentity
 } from './supplier-adapter'
 
-export const invoiceParserVersion = 6
+export const invoiceParserVersion = 8
 
 export function invoiceParserProfile(supplier?: SupplierIdentity): string | null {
   const layout = supplier?.connector?.invoiceLayout ?? null

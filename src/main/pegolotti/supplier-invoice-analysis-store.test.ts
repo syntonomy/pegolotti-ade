@@ -110,6 +110,15 @@ it('counts persisted invoice outcomes and reconstructed orders per supplier', as
     expect(
       storage.snapshot().orders?.find(({ sourceInvoiceId }) => sourceInvoiceId === complete)
     ).toMatchObject({ lines: [{ promotion: true, sourceInvoicePage: 1 }] })
+    const unreadOrder = () =>
+      storage.snapshot().orders?.find(({ sourceInvoiceId }) => sourceInvoiceId === unavailable)
+    expect(unreadOrder()).toBeUndefined()
+    storage.saveInvoiceAnalysis('metro', unavailable!, { ...invoice, number: 'FACTURE-3' })
+    expect(unreadOrder()).toMatchObject({
+      reference: 'Facture FACTURE-3',
+      detailsStatus: 'available',
+      reconstructionStatus: 'complete'
+    })
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -195,7 +204,7 @@ it('links a reconstruction to its invoice only for the supplier configured for i
       legacy.close()
     }
     const upgraded = new SupplierStorage(root, suppliers)
-    expect(upgraded.pendingInvoiceIds('bullays', 5)).toEqual([])
+    expect(upgraded.pendingInvoiceIds('bullays', 5)).toEqual([bullays])
     expect(upgraded.snapshot().orders).toEqual([
       expect.objectContaining({
         sourceInvoiceId: bullays,

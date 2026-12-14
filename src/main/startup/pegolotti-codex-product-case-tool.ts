@@ -7,8 +7,10 @@ import type {
   CodexStructuredDynamicToolOrigin,
   CodexStructuredDynamicToolResolver
 } from '../codex/structured/tools/codex-structured-dynamic-tool'
+import type { SupplierOrderCatalogueConclusionIssue } from '../pegolotti/supplier-order-catalogue-case-result-contract'
 import type { SupplierOrderCatalogueCaseRef } from '../pegolotti/supplier-order-catalogue-cases'
 import {
+  describePegolottiConclusionIssue,
   pegolottiProductCaseConclusionSchema,
   readPegolottiProductCaseInput,
   type PegolottiProductCaseConclusion
@@ -32,7 +34,8 @@ export type PegolottiProductCaseConclusionHandler = {
   ) => Promise<{ success: boolean; text: string }>
   recordValidationVeto: (
     ref: SupplierOrderCatalogueCaseRef,
-    call: CodexStructuredDynamicToolCall
+    call: CodexStructuredDynamicToolCall,
+    issues: readonly SupplierOrderCatalogueConclusionIssue[]
   ) => Promise<boolean>
 }
 
@@ -85,11 +88,14 @@ function productCaseTool(
         return handler.conclude(input.conclusion, call)
       }
       if (input.kind === 'pre-handler-veto') {
-        await handler.recordValidationVeto(input.ref, call)
+        await handler.recordValidationVeto(input.ref, call, input.issues)
       }
       return {
         success: false,
-        text: 'Vérifie la référence du dossier et les preuves du résultat.'
+        text: [
+          'Arguments refusés, corrige-les puis rappelle cet outil :',
+          ...input.issues.map((issue) => `- ${describePegolottiConclusionIssue(issue)}`)
+        ].join('\n')
       }
     }
   }

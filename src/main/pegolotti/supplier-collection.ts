@@ -12,6 +12,7 @@ import type { PegolottiLogReporter } from './pegolotti-logs'
 import { isPegolottiLogSuccess, type PegolottiLogOperation } from '../../shared/pegolotti-logs'
 import {
   SupplierPortalHttpError,
+  SupplierPortalPacingPause,
   supplierFailureLog,
   type SupplierFailureDiagnostic
 } from './supplier-failure-log'
@@ -19,6 +20,7 @@ import {
   supplierDocumentRecoveryWait,
   type SupplierDocumentRecoveryWait
 } from './supplier-document-retry'
+import { createSupplierPortalPass } from './supplier-portal-pass'
 
 export async function collectSupplierRun({
   supplier,
@@ -76,6 +78,19 @@ export async function collectSupplierRun({
     return
   }
   onSupplierChange?.(id)
+  // Document recovery keeps its own schedule; other passes resume after a pause or an app close.
+  const pass = createSupplierPortalPass()
+  const marksPass = !documentRecovery && isPegolottiLiveSupplierId(id)
+  let passOpen = false
+  // A portal wait met before the pass, by the account check, still keeps the marker.
+  let portalPause: string | null = null
+  const endPass = async () => {
+    // A pass the session closed under keeps its marker, so it resumes like one cut short by an app close.
+    if (passOpen && !pass.interrupted()) {
+      passOpen = false
+      await storage.invoiceDownloads.endPass(id, pass.resumeAt() ?? portalPause)
+    }
+  }
   let allowScheduledRetry = Boolean(documentOperation) || !supplier.verifyAccount
   const recovery: { wait: SupplierDocumentRecoveryWait | null; accessDenied: boolean } = {
     wait: null,
@@ -111,6 +126,17 @@ export async function collectSupplierRun({
     failedReads.add(operation)
   }
   try {
+    if (marksPass) {
+      const portalWait = await storage.invoiceDownloads.beginPass(
+        id,
+        documentOperation ?? 'collection'
+      )
+      // The portal's wait from an earlier pass still runs: its marker resumes the paused read.
+      if (portalWait) {
+        throw new SupplierPortalPacingPause(portalWait)
+      }
+      passOpen = true
+    }
     const accountKey = documentOperation
       ? await connections.verifyAttachedAccount(supplier)
       : (verifiedAccount ?? (supplier.verifyAccount ? await connections.verify(supplier) : null))
@@ -120,50 +146,55 @@ export async function collectSupplierRun({
         report?.(event)
         return
       }
-      if (event.code === 'download-deferred') {
-        holdRecovery(event)
-      }
       report?.({ ...event, runId })
     }
-    const collection = await collect(revision, {
-      accountKey,
-      documentOperation,
-      catalogueSources:
-        !documentOperation && accountKey && isPegolottiLiveSupplierId(id)
-          ? storage.catalogueProducts.sourceStatus(id, accountKey)
+    const collected = await pass.run(async () =>
+      collect(revision, {
+        accountKey,
+        documentOperation,
+        catalogueSources:
+          !documentOperation && accountKey && isPegolottiLiveSupplierId(id)
+            ? storage.catalogueProducts.sourceStatus(id, accountKey)
+            : undefined,
+        ...(await storage.collectionReferences(supplier)),
+        reportCatalogueFailure: (error) => reportReadFailure('catalogue', error),
+        reportReadFailure,
+        deferredInvoiceFiles: isPegolottiConnectorId(id)
+          ? await storage.invoiceDownloads.deferredFiles(id)
           : undefined,
-      ...(await storage.collectionReferences(supplier)),
-      reportCatalogueFailure: (error) => reportReadFailure('catalogue', error),
-      reportReadFailure,
-      deferredInvoiceFiles: isPegolottiConnectorId(id)
-        ? await storage.invoiceDownloads.deferredFiles(id)
-        : undefined,
-      downloadInvoice: async (request, documentId) => {
-        try {
-          const response = await storage.invoiceDownloads.download(
-            id,
-            request,
-            reportDownload,
-            documentId
-          )
-          if (response && !response.ok) {
-            holdRecovery(
-              supplierFailureLog(
-                new SupplierPortalHttpError(
-                  'Le téléchargement du PDF est indisponible.',
-                  response.status,
-                  response.headers.get('retry-after')
+        downloadInvoice: async (request, documentId) => {
+          try {
+            const response = await storage.invoiceDownloads.download(
+              id,
+              request,
+              reportDownload,
+              documentId
+            )
+            if (!response.ok) {
+              holdRecovery(
+                supplierFailureLog(
+                  new SupplierPortalHttpError(
+                    'Le téléchargement du PDF est indisponible.',
+                    response.status,
+                    response.headers.get('retry-after')
+                  )
                 )
               )
-            )
+            }
+            return response
+          } catch (error) {
+            holdRecovery(supplierFailureLog(error))
+            throw error
           }
-          return response
-        } catch (error) {
-          holdRecovery(supplierFailureLog(error))
-          throw error
         }
-      }
-    })
+      })
+    )
+    const resumeAt = pass.resumeAt()
+    // A paused pass stays partial so its marker resumes it.
+    const collection =
+      resumeAt && !collected.notice
+        ? { ...collected, notice: 'La lecture du portail reprendra après la pause demandée.' }
+        : collected
     if (recovery.wait?.kind === 'login') {
       connections.set(
         id,
@@ -180,6 +211,8 @@ export async function collectSupplierRun({
       documentRecovery ? recovery : undefined,
       accountKey
     )
+    // The catalogue refresh that follows resumes through its own cursor.
+    await endPass()
     const read: PegolottiLogOperation[] = documentOperation
       ? [documentOperation]
       : [
@@ -195,7 +228,7 @@ export async function collectSupplierRun({
     if (documentOperation !== 'orders') {
       queueInvoiceAnalysis(id)
     }
-    if (!documentOperation && !firstOnly && accountKey) {
+    if (!documentOperation && !firstOnly && accountKey && !resumeAt) {
       try {
         await refreshCatalogue?.(supplier, accountKey, runId)
       } catch (error) {
@@ -203,6 +236,7 @@ export async function collectSupplierRun({
       }
     }
   } catch (error) {
+    portalPause = error instanceof SupplierPortalPacingPause ? error.retryAt : null
     const message = error instanceof Error ? error.message : 'Synchronisation impossible.'
     const diagnostic = supplierFailureLog(error)
     const needsLogin = diagnostic.code === 'login-required'
@@ -226,9 +260,11 @@ export async function collectSupplierRun({
       needsLogin ? 'needs_login' : 'failed',
       message,
       allowScheduledRetry && !needsLogin
-        ? [nextRun(), diagnostic.retryAt ?? ''].sort().at(-1)!
+        ? [nextRun(), diagnostic.retryAt ?? '', pass.resumeAt() ?? ''].sort().at(-1)!
         : null,
       documentRecovery ? recovery : undefined
     )
+  } finally {
+    await endPass()
   }
 }

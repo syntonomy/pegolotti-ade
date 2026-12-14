@@ -34,6 +34,7 @@ import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiConnectorIncidentContext } from './pegolotti-connector-incident-context'
 import { resumeConnectorDeliveryTermsCatchUp } from './pegolotti-delivery-terms-catch-up-dispatch'
+import { manualInvoiceOnPortalConnector } from './pegolotti-manual-invoice-incident'
 
 const draining = new Map<string, { retry: boolean }>()
 // Incidents logged just before a restart must still be resumed; prior repair tasks dedupe replays.
@@ -56,7 +57,7 @@ async function connectorRepairSettled(
     runtime.getOrchestrationDb().getTask(prior.taskId),
     readPegolottiConnectorTaskRequest(runtime, prior.taskId)?.repair,
     active,
-    log.lastAt
+    log
   )
 }
 
@@ -76,6 +77,9 @@ async function resumeBusinessConnectorIncidents(
       continue
     }
     try {
+      if (await manualInvoiceOnPortalConnector(profileId, log)) {
+        continue
+      }
       const context = await pegolottiConnectorIncidentContext(
         runtime,
         profileId,
@@ -259,7 +263,10 @@ export function resumePegolottiIncidentTasks(profileId: string, logs: PegolottiL
           }
         }
         const prior = readPegolottiConnectorRepairTask(runtime, coordinator, log)
-        if (await connectorRepairSettled(runtime, prior, log, profileId)) {
+        if (
+          (await connectorRepairSettled(runtime, prior, log, profileId)) ||
+          (await manualInvoiceOnPortalConnector(profileId, log).catch(() => false))
+        ) {
           continue
         }
         const repair = await requestPegolottiConnectorRepair(

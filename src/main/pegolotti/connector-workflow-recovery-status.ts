@@ -27,6 +27,9 @@ export function createConnectorRecoveryPause(input: {
       return
     }
     await mutateConnectorWorkflow(input.context, (value) => {
+      // The commit the last attempt ran on, not the one observing its end.
+      const build =
+        value.recovery?.build ?? (state === 'blocked' ? input.evidence.build : undefined)
       value.recovery = {
         attempts: value.recovery?.attempts ?? 0,
         limit: 8,
@@ -34,7 +37,8 @@ export function createConnectorRecoveryPause(input: {
         signatures: value.recovery?.signatures ?? [],
         nextAt: input.now,
         state,
-        code
+        code,
+        ...(build && { build })
       }
     })
     input.ports.publish()

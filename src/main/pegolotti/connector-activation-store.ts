@@ -3,6 +3,7 @@ import {
   hasOpenConnectorCartRecovery,
   readOriginConnectorWorkflowRecords,
   readOpenCartRecoveryWorkflows,
+  readConnectorRecoveryPauses,
   readConnectorWorkflowRecord,
   readLatestConnectorWorkflowRecord,
   saveConnectorWorkflowRecord
@@ -98,6 +99,10 @@ export class PegolottiConnectorActivationStore {
 
   readOpenCartRecoveryWorkflows() {
     return readOpenCartRecoveryWorkflows(this.profileDirectory)
+  }
+
+  readRecoveryPauses() {
+    return readConnectorRecoveryPauses(this.profileDirectory)
   }
 
   saveWorkflow(

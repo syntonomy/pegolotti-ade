@@ -210,7 +210,7 @@ export function connectorRepairSpecificationDetails(
       : []),
     ...(log.operation === 'invoice-analysis'
       ? [
-          'Des factures enregistrées restent illisibles. Lis-les avec lire_facture_connecteur, puis écris ou ajuste uniquement invoiceLayout avec des libellés copiés mot pour mot, recipe.invoiceTexts fictifs compris, et incrémente sa revision. La disposition doit lire entièrement au moins une facture enregistrée.'
+          'Des factures enregistrées restent illisibles. Appelle lire_facture_connecteur sans argument : il donne la disposition qui lit aujourd’hui ces factures, les factures illisibles et celles déjà lues. Pars de cette disposition, garde ses libellés, lis le texte des factures illisibles, puis écris ou ajuste uniquement invoiceLayout avec des libellés copiés mot pour mot, recipe.invoiceTexts fictifs compris, et incrémente sa revision. La disposition doit lire entièrement au moins une facture encore illisible sans cesser de lire celles déjà lues. S’il ne reste aucune facture illisible, termine sans livrer.'
         ]
       : []),
     ...(log.connectorReview

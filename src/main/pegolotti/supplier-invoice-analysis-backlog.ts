@@ -18,7 +18,8 @@ const eligible = `
     SELECT 1 FROM supplierInvoiceCorrections AS correction
     WHERE correction.supplierId = invoice.supplierId AND correction.invoiceId = invoice.id
   ) AND (
-    analysis.invoiceId IS NULL OR (? IS NOT NULL AND analysis.parserProfile IS NOT ? AND (
+    analysis.invoiceId IS NULL OR (analysis.status <> 'complete' AND analysis.parserVersion < ${invoiceParserVersion})
+    OR (? IS NOT NULL AND analysis.parserProfile IS NOT ? AND (
       analysis.status <> 'complete' OR analysis.parserProfile LIKE '%"layout":"layout:%'
     ))
   )`

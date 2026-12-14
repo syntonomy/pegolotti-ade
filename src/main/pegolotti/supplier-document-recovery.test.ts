@@ -67,7 +67,6 @@ it('replays only the activated supplier documents once for the attached account 
     expect(await service.supplierInvoiceDocument(supplierId, 'metro-document-1')).toEqual(
       new Uint8Array(pdf)
     )
-    expect((await service.invoiceDownloads.read(supplierId))?.nextDownloadAt).not.toBeNull()
     expect(storage.scheduled()).toEqual([{ id: supplierId, nextRunAt: ordinaryDeadline }])
     service.stop()
 

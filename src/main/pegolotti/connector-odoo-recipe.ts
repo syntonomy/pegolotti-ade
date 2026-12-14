@@ -18,7 +18,8 @@ export async function runPegolottiOdooRecipe(
 ): Promise<PegolottiConnectorRecipeProof> {
   const fixture = connectorOdooRecipeFixture(manifest)
   const checkoutRecipe = connectorCheckoutRecipe(manifest)
-  const adapter = createOdooSupplierAdapter(manifest, id, {
+  // The fixed fixture prints Odoo's stock report; a declared layout is proven by recipe.invoiceTexts.
+  const adapter = createOdooSupplierAdapter({ ...manifest, invoiceLayout: undefined }, id, {
     ...fixture.transport,
     openCheckout: checkoutRecipe.openCheckout
   })

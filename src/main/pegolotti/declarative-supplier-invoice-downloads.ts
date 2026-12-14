@@ -8,6 +8,7 @@ import {
 } from './declarative-supplier-payloads'
 import { readConnectorResponse, requireSupplierResponse } from './declarative-supplier-response'
 import { isSupplierPdf } from './supplier-invoice-pdf'
+import { isSupplierPortalPushback } from './supplier-portal-pass'
 
 export async function readDeclarativeSupplierInvoices(
   id: PegolottiLiveSupplierId,
@@ -40,11 +41,21 @@ export async function readDeclarativeSupplierInvoices(
       incomplete = true
       continue
     }
-    const pdf = await context.downloadInvoice(
-      () =>
-        transport.read(`${invoicePdf}?${new URLSearchParams([[invoiceIdParameter, sourceId]])}`),
-      invoiceId
-    )
+    let pdf: Response | null
+    try {
+      pdf = await context.downloadInvoice(
+        () =>
+          transport.read(`${invoicePdf}?${new URLSearchParams([[invoiceIdParameter, sourceId]])}`),
+        invoiceId
+      )
+    } catch (error) {
+      // Keep the PDFs this pass already read; the paused pass resumes the rest.
+      if (!isSupplierPortalPushback(error)) {
+        throw error
+      }
+      incomplete = true
+      break
+    }
     if (pdf?.status === 401 || pdf?.status === 403) {
       requireSupplierResponse(pdf)
     }

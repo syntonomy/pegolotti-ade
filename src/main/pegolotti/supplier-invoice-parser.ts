@@ -5,7 +5,7 @@ import {
 } from '../../shared/pegolotti'
 import type { PegolottiInvoiceLayout } from '../../shared/pegolotti-connector-invoice-layout'
 import { readInvoiceLayout } from './invoice-layout-reader'
-import { odooEnglishInvoiceHeader, odooInvoiceLayout } from './odoo-invoice-layout'
+import { connectorInvoiceReading } from './odoo-invoice-layout'
 import { unavailable } from './supplier-invoice-text'
 
 export function readOdooSupplierInvoice(
@@ -13,9 +13,8 @@ export function readOdooSupplierInvoice(
   text: string,
   override?: PegolottiInvoiceLayout
 ): PegolottiInvoiceAnalysis {
-  return override
-    ? readInvoiceLayout(override, text)
-    : readInvoiceLayout(odooInvoiceLayout(invoiceIssuer), text, [odooEnglishInvoiceHeader])
+  const reading = connectorInvoiceReading({ version: 2, invoiceIssuer, invoiceLayout: override })
+  return reading ? readInvoiceLayout(reading.layout, text, reading.aliases) : unavailable()
 }
 
 /** Reads only with the supplier's declared layout; a supplier never borrows another's. */

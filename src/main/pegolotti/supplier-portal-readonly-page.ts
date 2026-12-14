@@ -24,9 +24,18 @@ type PageState = {
   mayNavigate: (url: string) => boolean
   configureBrowser: (session: Session, temporary: boolean) => void
   createWindow: (options: SupplierReadOnlyPreviewOptions, session: Session) => BrowserWindow
+  // Hidden-window loads keep the same spacing and pass bounds as HTTP reads.
+  pace: <T>(open: () => Promise<T>) => Promise<T>
 }
 
-export async function openSupplierReadOnlyPage(
+export function openSupplierReadOnlyPage(
+  state: PageState,
+  ...page: Parameters<typeof openPage> extends [unknown, ...infer Rest] ? Rest : never
+): Promise<{ contents: WebContents; close: () => void }> {
+  return state.pace(() => openPage(state, ...page))
+}
+
+async function openPage(
   state: PageState,
   url: string,
   allowResource: SupplierPortalResourcePolicy,

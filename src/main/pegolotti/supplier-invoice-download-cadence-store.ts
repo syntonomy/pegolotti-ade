@@ -4,12 +4,12 @@ import type {
 } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
 import {
-  finishSupplierInvoiceDownload,
+  beginSupplierPortalPass,
+  deferredSupplierPassesDue,
+  endSupplierPortalPass,
   readSupplierInvoiceCadence,
-  reserveSupplierInvoiceDownload,
   setSupplierInvoiceCadence,
-  type SupplierInvoiceCadencePolicy,
-  type SupplierInvoiceDownloadOutcome
+  type SupplierPassOperation
 } from './supplier-invoice-download-cadence'
 import { policyFor } from './supplier-invoice-download-policy'
 
@@ -45,17 +45,16 @@ export class SupplierInvoiceDownloadCadenceStore {
     )
   }
 
-  reserve(supplierId: PegolottiLiveSupplierId, policy: SupplierInvoiceCadencePolicy) {
-    return this.withDatabase((db) => reserveSupplierInvoiceDownload(db, supplierId, policy))
+  beginPass(supplierId: PegolottiLiveSupplierId, operation: SupplierPassOperation): string | null {
+    return this.withDatabase((db) => beginSupplierPortalPass(db, supplierId, operation))
   }
 
-  finish(
-    supplierId: PegolottiLiveSupplierId,
-    policy: SupplierInvoiceCadencePolicy,
-    token: string,
-    outcome: SupplierInvoiceDownloadOutcome
-  ): void {
-    this.withDatabase((db) => finishSupplierInvoiceDownload(db, supplierId, policy, token, outcome))
+  endPass(supplierId: PegolottiLiveSupplierId, retryAt: string | null): void {
+    this.withDatabase((db) => endSupplierPortalPass(db, supplierId, retryAt))
+  }
+
+  deferredPasses() {
+    return this.withDatabase(deferredSupplierPassesDue)
   }
 
   recordUnavailable(supplierId: PegolottiLiveSupplierId, documentId: string): void {

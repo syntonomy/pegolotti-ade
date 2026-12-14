@@ -12,6 +12,7 @@ export type ConnectorWorkflowRecoveryOutcome =
   | 'waiting-user'
   | 'blocked'
   | 'unavailable'
+  | 'resolved'
 
 export type ConnectorWorkflowRecoveryPorts = {
   runtime: OrcaRuntimeService
@@ -28,6 +29,8 @@ export type ConnectorWorkflowRecoveryPorts = {
     | { state: 'ready'; authenticated: boolean }
     | { state: 'waiting-user' | 'unknown'; code?: string }
   >
+  /** True once the trigger of a repair no longer holds, so there is nothing left to repair. */
+  repairResolved?: (taskId: string, assertCurrent: () => void) => Promise<boolean>
   start: (
     coordinator: PegolottiMaintenanceCoordinator,
     task: PegolottiIncidentTaskReference,
@@ -35,6 +38,8 @@ export type ConnectorWorkflowRecoveryPorts = {
     assertCurrent: () => void
   ) => Promise<void>
   publish: () => void
+  /** The running app's commit; an engine limit blocked on another commit is retried once. */
+  build?: string
   portalSignedIn?: (taskId: string) => boolean
   /** Set while the agent's last turn hit its AI usage limit and its queue waits for the quota. */
   quotaHold?: (sessionId: string) => Promise<{ resetsAt: number | null } | null>

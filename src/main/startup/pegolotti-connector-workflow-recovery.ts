@@ -21,7 +21,10 @@ import {
 import { openPegolottiConnectorPortal } from './pegolotti-connector-request-ipc'
 import { publishPegolottiLogs } from './pegolotti-incident-dispatch'
 import { runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
-import { pegolottiConnectorBlocking } from './pegolotti-blocking-notices'
+import {
+  pegolottiConnectorBlocking,
+  pegolottiConnectorStopCode
+} from './pegolotti-blocking-notices'
 import { publishPegolottiBlocking } from './pegolotti-blocking-publication'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { ConnectorWorkflowRecoveryOutcome } from '../pegolotti/connector-workflow-recovery-contract'
@@ -29,7 +32,13 @@ import { reviewCurrentConnectorPostImport } from './pegolotti-connector-post-imp
 import { resumeInterruptedConnectorCoordinator } from '../pegolotti/connector-workflow-coordinator-recovery'
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
 import { readPegolottiAgentQuotaHold } from './pegolotti-agent-quota-hold'
+import { connectorRepairTriggerResolved } from './pegolotti-connector-repair-resolution'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+
+const buildCommit =
+  typeof ORCA_BUILD_COMMIT === 'string' && /^[a-f0-9]{12,64}$/i.test(ORCA_BUILD_COMMIT)
+    ? ORCA_BUILD_COMMIT.toLowerCase()
+    : undefined
 
 function recoveryPorts(
   runtime: OrcaRuntimeService,
@@ -177,6 +186,8 @@ function recoveryPorts(
         authenticated: portal === 'connected' || portal === 'resume-failed'
       }
     },
+    repairResolved: (taskId, assertCurrent) =>
+      connectorRepairTriggerResolved(runtime, profileId, logs, taskId, assertCurrent),
     async start(coordinator, task, previousDispatchId, assertCurrent) {
       await startPegolottiMaintenanceWorker(
         runtime,
@@ -188,6 +199,7 @@ function recoveryPorts(
       )
     },
     publish: () => publishPegolottiLogs(profileId),
+    ...(buildCommit && { build: buildCommit }),
     async quotaHold(sessionId) {
       const host = getStructuredAgentSessionHost()
       return host ? readPegolottiAgentQuotaHold(host, sessionId) : null
@@ -197,7 +209,20 @@ function recoveryPorts(
         runtimeBotOwnerNotice(runtime).notify,
         `${profileId}:connector:${origin}`,
         pegolottiConnectorBlocking(origin, code, since)
+      ),
+    noticeCleared: async (origin) => {
+      const held = (await store.readRecoveryPauses()).flatMap((pause) => {
+        const code = pause.origin === origin ? undefined : pegolottiConnectorStopCode(pause.code)
+        return code ? [code] : []
+      })
+      publishPegolottiBlocking(
+        runtimeBotOwnerNotice(runtime).notify,
+        `${profileId}:connector:${origin}`,
+        null,
+        {},
+        held
       )
+    }
   }
 }
 

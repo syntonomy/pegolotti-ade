@@ -15,6 +15,7 @@ import {
   connectorRecoveryDecision,
   connectorRecoveryWaitCode,
   connectorRecoveryInstructions,
+  connectorRecoveryNewBuild,
   connectorRecoverySignature,
   reserveConnectorRecovery
 } from './connector-workflow-recovery-policy'
@@ -26,6 +27,7 @@ import type {
 } from './connector-workflow-recovery-contract'
 import {
   adoptConnectorLegacyDraft,
+  connectorRecoveryOwner,
   refreshConnectorRecoveryOwner,
   refreshRetriedConnectorOwner
 } from './connector-workflow-recovery-handoff'
@@ -40,6 +42,7 @@ import { rejectConnectorWorkflowActivation } from './connector-workflow-invalida
 import { recoverConnectorCartBaseline } from './connector-cart-workflow-recovery'
 import { followConnectorQuestion } from './connector-workflow-question-escalation'
 import { readConnectorWorkerBlock } from './connector-worker-block'
+import { closeResolvedConnectorRepair } from './connector-repair-resolution'
 
 export async function recoverConnectorWorkflowTask(
   ports: ConnectorWorkflowRecoveryPorts & {
@@ -107,8 +110,11 @@ export async function recoverConnectorWorkflowTask(
     return 'unavailable'
   }
   const actions = connectorRequestActions(runtime, db.getTask(taskId)!, dispatch, receipt)
+  const now = ports.now?.() ?? Date.now()
+  const closeResolved = (assertCurrent: () => void) =>
+    closeResolvedConnectorRepair({ ports, taskId, origin, dispatch, now, assertCurrent })
   if (actions.activationPending) {
-    return 'busy'
+    return (await closeResolved(assertAttempt)) ?? 'busy'
   }
   const worker = await ports.observe(dispatch, assertAttempt)
   assertAttempt()
@@ -137,16 +143,11 @@ export async function recoverConnectorWorkflowTask(
     }
     return 'busy'
   }
-  if (!worker.owner || (worker.state === 'settled' && !actions.canRetry)) {
-    return worker.owner ? 'unavailable' : 'waiting-user'
+  const owner = connectorRecoveryOwner(worker, record, dispatch.id)
+  if (!owner || (worker.state === 'settled' && !actions.canRetry)) {
+    return owner ? 'unavailable' : 'waiting-user'
   }
-  const context = {
-    store: ports.store,
-    taskId,
-    origin,
-    owner: worker.owner,
-    current: workerCurrent
-  }
+  const context = { store: ports.store, taskId, origin, owner, current: workerCurrent }
   record = await adoptConnectorLegacyDraft(context, worker, record, assertWorker)
   const ownerChanged =
     record?.owner.dispatchId !== context.owner.dispatchId ||
@@ -168,16 +169,20 @@ export async function recoverConnectorWorkflowTask(
     record = (await ports.store.readWorkflow(taskId, origin)) ?? record
     ports.publish()
   }
+  const resolved = await closeResolved(assertWorker)
+  if (resolved) {
+    return resolved
+  }
   const workerBlock = readConnectorWorkerBlock(db, dispatch.id)
   const evidence = {
     ...worker,
     ...(workerBlock && { workerBlock }),
+    ...(ports.build && { build: ports.build }),
     key: connectorWorkflowDigest({
       worker: worker.key,
       failure: connectorRecoverySignature(record)
     })
   }
-  const now = ports.now?.() ?? Date.now()
   if (
     await holdConnectorRecoveryForQuota({ context, record, evidence, now, ports }, assertWorker)
   ) {
@@ -189,13 +194,7 @@ export async function recoverConnectorWorkflowTask(
     return questionWait
   }
   const decision = connectorRecoveryDecision(record, evidence, now, ports.manual)
-  const pause = createConnectorRecoveryPause({
-    context,
-    record,
-    evidence,
-    now,
-    ports
-  })
+  const pause = createConnectorRecoveryPause({ context, record, evidence, now, ports })
   if (decision === 'wait') {
     return 'busy'
   }
@@ -240,6 +239,8 @@ export async function recoverConnectorWorkflowTask(
     return 'busy'
   }
   const signature = connectorRecoverySignature(record)
+  // A fresh resume key, so the resume is sent again rather than deduplicated as an earlier one.
+  const fresh = ports.manual || connectorRecoveryNewBuild(record, evidence)
   record = await mutateConnectorWorkflow(context, (value) => {
     if (connectorRecoverySignature(value) !== signature) {
       throw new Error('connector-workflow-recovery-draft-changed')
@@ -260,7 +261,7 @@ export async function recoverConnectorWorkflowTask(
       assertWorker,
       instructions,
       'workflow',
-      ports.manual ? `${evidence.key}:manual:${record.revision}` : evidence.key,
+      fresh ? `${evidence.key}:manual:${record.revision}` : evidence.key,
       () => refreshConnectorRecoveryOwner(context, dispatch, ports.observe, assertAttempt, true)
     )
     ports.publish()

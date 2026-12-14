@@ -54,6 +54,57 @@ export function supplierOrderRequirementIdentity(rule: PegolottiSupplierOrderReq
   ])
 }
 
+// Only these units count what the split orders (supplier packs); kg or bottles do not.
+const packUnits = new Set(['article', 'colis', 'unite', 'item', 'produit', 'piece'])
+
+export function supplierOrderUnitCountsPacks(unit: string): boolean {
+  return packUnits.has(normalizeSupplierOrderCategory(unit).replace(/[sx]$/u, ''))
+}
+
+function equivalenceKey(
+  rule: PegolottiSupplierOrderRequirement,
+  scope: PegolottiSupplierOrderRequirement['scope']
+): string {
+  return JSON.stringify([
+    rule.kind,
+    rule.kind === 'minimum-quantity'
+      ? [
+          rule.minimum,
+          supplierOrderUnitCountsPacks(rule.unit) ? '' : normalizeSupplierOrderCategory(rule.unit)
+        ]
+      : [rule.minimumCents, rule.currency, rule.taxBasis],
+    scope.kind,
+    scope.category && normalizeSupplierOrderCategory(scope.category),
+    scope.productIds?.toSorted(),
+    scope.fulfillment ?? null
+  ])
+}
+
+/** One constraint read on several pages (or filed under a category) yields one group, cart first. */
+export function groupEquivalentSupplierOrderRequirements(
+  rules: readonly PegolottiSupplierOrderRequirement[]
+): PegolottiSupplierOrderRequirement[][] {
+  const cartKey = (rule: PegolottiSupplierOrderRequirement) =>
+    equivalenceKey(rule, {
+      kind: 'cart',
+      ...(rule.scope.fulfillment != null && { fulfillment: rule.scope.fulfillment })
+    })
+  const cartKeys = new Set(
+    rules.flatMap((rule) => (rule.scope.kind === 'cart' ? [cartKey(rule)] : []))
+  )
+  const groups = new Map<string, PegolottiSupplierOrderRequirement[]>()
+  for (const rule of rules) {
+    const key =
+      rule.scope.kind === 'category' && cartKeys.has(cartKey(rule))
+        ? cartKey(rule)
+        : equivalenceKey(rule, rule.scope)
+    groups.set(key, [...(groups.get(key) ?? []), rule])
+  }
+  return [...groups.values()].map((group) =>
+    group.toSorted((a, b) => Number(b.scope.kind === 'cart') - Number(a.scope.kind === 'cart'))
+  )
+}
+
 export function supplierOrderRequirementEvidence(
   requirement: PegolottiSupplierOrderRequirement
 ): PegolottiSupplierOrderRequirement | null {

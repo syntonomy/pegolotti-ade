@@ -37,15 +37,26 @@ it('accepts one well-formed conclusion from the declared conversation and lease'
     callId: 'invalid-note',
     arguments: {
       ...call.arguments,
-      outcome: { kind: 'insufficient-evidence', reason: 'A'.repeat(501) }
+      outcome: { kind: 'insufficient-evidence', reason: ` ${'A'.repeat(2001)} ` }
     }
   }
   await expect(tool.invoke({ ...oversized, fence: 3 })).resolves.toMatchObject({ success: false })
   expect(recordValidationVeto).not.toHaveBeenCalled()
-  await expect(tool.invoke(oversized)).resolves.toMatchObject({ success: false })
+  await expect(tool.invoke(oversized)).resolves.toEqual({
+    success: false,
+    text: 'Arguments refusés, corrige-les puis rappelle cet outil :\n- outcome.reason : 2001 caractères, maximum 2000'
+  })
   expect(recordValidationVeto).toHaveBeenCalledExactlyOnceWith(
     { supplierId: 'metro', caseId: 'a'.repeat(64), evidenceRevision: 'b'.repeat(64) },
-    oversized
+    oversized,
+    [
+      expect.objectContaining({
+        path: 'outcome.reason',
+        code: 'too_big',
+        maximum: 2000,
+        length: 2001
+      })
+    ]
   )
   expect(record).not.toHaveBeenCalled()
   await expect(tool.invoke(call)).resolves.toEqual({ success: true, text: 'receipt-1' })

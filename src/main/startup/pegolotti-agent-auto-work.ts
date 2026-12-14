@@ -110,7 +110,7 @@ function instructions(
   }
   return [
     opening,
-    'Appelle etat_releve_fournisseur. Si le catalogue a plus de 48 heures et qu’aucun relevé n’est en cours, appelle lancer_releve_fournisseur une seule fois puis relis son état. Pour des conditions de livraison manquantes, lis les pages publiques du fournisseur (livraison, CGV, FAQ) avec ta recherche web, sans connexion ni panier, et note les jours de livraison, l’heure limite, les frais et le franco avec leur adresse source. Les outils consulter_portail n’ouvrent que le catalogue : leur absence n’empêche pas ce travail. Seule une nouvelle version du connecteur peut enregistrer ces conditions : ne la demande pas toi-même et signale-la au restaurateur. Dans worker_done, avec outcome=succeeded, indique le résultat du relevé et les conditions trouvées ou introuvables avec leurs sources.'
+    'Appelle etat_releve_fournisseur. Si le catalogue a plus de 48 heures et qu’aucun relevé n’est en cours, appelle lancer_releve_fournisseur une seule fois puis relis son état. Dans worker_done, avec outcome=succeeded, indique le résultat du relevé.'
   ]
 }
 

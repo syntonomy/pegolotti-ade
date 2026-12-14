@@ -228,8 +228,9 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'read',
     'set',
     'deferredFiles',
-    'reserve',
-    'finish',
+    'deferredPasses',
+    'beginPass',
+    'endPass',
     'recordUnavailable'
   ],
   prices: [
@@ -268,6 +269,7 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'readOriginWorkflows',
     'hasOpenCartRecovery',
     'readOpenCartRecoveryWorkflows',
+    'readRecoveryPauses',
     'saveWorkflow',
     'stageNativeCandidate',
     'nativeCandidate',

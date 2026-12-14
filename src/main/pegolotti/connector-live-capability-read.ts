@@ -92,16 +92,7 @@ export async function readConnectorLiveCapabilities(
     knownInvoices: new Set<string>(),
     knownOrderDetails: new Set<string>(),
     deferredInvoiceFiles: new Set<string>(),
-    reportReadFailure(operation, error) {
-      // PrestaShop reports null download permits; later PDFs are deliberately deferred here.
-      if (
-        operation === 'invoice-list' &&
-        deferredPdfReads > 0 &&
-        error instanceof Error &&
-        error.message === 'Le portail n’a pas encore publié le document attendu.'
-      ) {
-        return
-      }
+    reportReadFailure(_operation, error) {
       documentFailure ??= { error }
     },
     async downloadInvoice(request) {

@@ -12,6 +12,8 @@ export type ConnectorRecoveryEvidence = {
   state: 'idle' | 'settled' | 'working' | 'waiting-user' | 'unknown'
   /** The blocking code the worker's own report or its coordinator's answer gave. */
   workerBlock?: string
+  /** The running app's commit, when the build carries one. */
+  build?: string
 }
 
 export function connectorRecoveryFailure(
@@ -45,6 +47,24 @@ function connectorRecoveryEngineLimit(
 ): string | undefined {
   return [evidence.workerBlock, connectorRecoveryFailure(record).code].find(
     (code) => code === PEGOLOTTI_APP_CORRECTION_CODE || code === 'live-read-budget-exceeded'
+  )
+}
+
+/** An app correction whose attempt ran on another commit gets one new attempt per installed build,
+ *  also once that attempt stopped for the owner, or paused before any build judged its outcome. */
+export function connectorRecoveryNewBuild(
+  record: ConnectorWorkflowRecord,
+  evidence: Pick<ConnectorRecoveryEvidence, 'workerBlock' | 'build'>
+): boolean {
+  const prior = record.recovery
+  const unjudged =
+    prior?.state === 'blocked' ||
+    (prior?.state === 'waiting-user' && prior.code === 'worker-authority-unverified')
+  return Boolean(
+    evidence.build &&
+    prior &&
+    (prior.build ? prior.build !== evidence.build : unjudged) &&
+    connectorRecoveryEngineLimit(record, evidence) === PEGOLOTTI_APP_CORRECTION_CODE
   )
 }
 
@@ -127,7 +147,7 @@ export function connectorRecoveryDecision(
     return 'waiting-user'
   }
   if (connectorRecoveryEngineLimit(record, evidence)) {
-    return manual ? 'resume' : 'blocked'
+    return manual || connectorRecoveryNewBuild(record, evidence) ? 'resume' : 'blocked'
   }
   const prior = record.recovery
   const transient = connectorRecoveryTransient(record, now)
@@ -198,8 +218,10 @@ export function reserveConnectorRecovery(
   now: number,
   manual = false
 ): void {
+  const newBuild = connectorRecoveryNewBuild(record, evidence)
   const reset =
     (manual && connectorRecoveryDecision(record, evidence, now) === 'blocked') ||
+    newBuild ||
     (connectorRecoveryBudgetSpent(record) && connectorRecoveryBudgetRefreshed(record, now))
   if (connectorRecoveryDecision(record, evidence, now, manual) !== 'resume') {
     throw new Error('connector-workflow-recovery-not-admitted')
@@ -238,7 +260,9 @@ export function reserveConnectorRecovery(
     code: connectorRecoveryFailure(record).code,
     // A supplier outage outlasting its window keeps its streak so it is not retried apart again.
     ...(recovery?.transient &&
-      connectorRecoveryTransientCode(record) && { transient: recovery.transient })
+      connectorRecoveryTransientCode(record) && { transient: recovery.transient }),
+    // The attempt's own build, kept even if the owner is asked something before it ends.
+    ...(evidence.build && { build: evidence.build })
   }
 }
 

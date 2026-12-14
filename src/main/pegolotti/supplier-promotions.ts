@@ -3,6 +3,7 @@ import type { SupplierDatabaseRemote } from './database-worker/supplier-storage-
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
 import { supplierFailureLog } from './supplier-failure-log'
+import { createSupplierPortalPass } from './supplier-portal-pass'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 
 export class SupplierPromotions {
@@ -51,7 +52,8 @@ export class SupplierPromotions {
       return null
     }
     const supplier = this.supplier(id)
-    if (!supplier.promotions) {
+    const { promotions } = supplier
+    if (!promotions) {
       throw new Error('Le relevé des promotions est indisponible pour ce fournisseur.')
     }
     const controller = new AbortController()
@@ -62,7 +64,10 @@ export class SupplierPromotions {
     try {
       const account = await this.verify(supplier)
       signal.throwIfAborted()
-      const observations = await supplier.promotions(account, signal)
+      // A portal pause ends the relevé as a temporary failure with the portal's retry date.
+      const observations = await createSupplierPortalPass().run(() =>
+        promotions.call(supplier, account, signal)
+      )
       signal.throwIfAborted()
       await this.observations.record(id, runId, observations)
       this.report?.({

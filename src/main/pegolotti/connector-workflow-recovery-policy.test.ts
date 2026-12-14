@@ -60,3 +60,71 @@ it('starts a fresh recovery budget a day after the budget pause', () => {
   reserveConnectorRecovery(record, settled('paused'), blockedAt + 24 * hour)
   expect(record.recovery).toMatchObject({ attempts: 1, state: 'running' })
 })
+
+it('retries an app correction once on a newly installed build', () => {
+  const record = failedWorkflow('catalogue-timeout')
+  const blocked = { ...settled('limit'), workerBlock: 'app-correction-required' }
+  record.recovery = {
+    attempts: 8,
+    limit: 8,
+    signature: 'spent',
+    nextAt: 0,
+    state: 'blocked',
+    code: 'app-correction-required',
+    build: 'aaaaaaaaaaaa'
+  }
+
+  expect(connectorRecoveryDecision(record, { ...blocked, build: 'aaaaaaaaaaaa' }, 1)).toBe(
+    'blocked'
+  )
+  expect(connectorRecoveryDecision(record, { ...blocked, build: 'bbbbbbbbbbbb' }, 1)).toBe('resume')
+  reserveConnectorRecovery(record, { ...blocked, build: 'bbbbbbbbbbbb' }, 1)
+  expect(record.recovery).toMatchObject({ attempts: 1, state: 'running' })
+})
+
+it('keeps the new build attempt across a wait for the owner and spends it once', () => {
+  const record = failedWorkflow('app-correction-required')
+  const onB = { ...settled('limit'), build: 'bbbbbbbbbbbb' }
+  record.recovery = {
+    attempts: 8,
+    limit: 8,
+    signature: 'spent',
+    nextAt: 0,
+    state: 'waiting-user',
+    code: 'portal-user-action-required',
+    build: 'aaaaaaaaaaaa'
+  }
+
+  expect(connectorRecoveryDecision(record, onB, 1)).toBe('resume')
+  reserveConnectorRecovery(record, onB, 1)
+  expect(record.recovery).toMatchObject({ attempts: 1, build: 'bbbbbbbbbbbb' })
+  record.recovery = {
+    ...record.recovery!,
+    state: 'waiting-user',
+    code: 'portal-user-action-required'
+  }
+  expect(connectorRecoveryDecision(record, onB, 2)).toBe('blocked')
+  delete record.recovery.build
+  expect(connectorRecoveryDecision(record, onB, 2)).toBe('blocked')
+})
+
+it('gives an app correction its build attempt after a pause that never judged it', () => {
+  const record = failedWorkflow('app-correction-required')
+  const onB = { ...settled('limit'), build: 'bbbbbbbbbbbb' }
+  record.recovery = {
+    attempts: 2,
+    limit: 8,
+    signature: 'paused',
+    nextAt: 0,
+    state: 'waiting-user',
+    code: 'worker-authority-unverified'
+  }
+
+  expect(connectorRecoveryDecision(record, onB, 1)).toBe('resume')
+  reserveConnectorRecovery(record, onB, 1)
+  expect(record.recovery).toMatchObject({ state: 'running', build: 'bbbbbbbbbbbb' })
+  expect(connectorRecoveryDecision(record, { ...onB, build: 'cccccccccccc' }, 99_999)).toBe(
+    'resume'
+  )
+  expect(connectorRecoveryDecision(record, onB, 99_999)).toBe('blocked')
+})

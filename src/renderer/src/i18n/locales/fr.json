@@ -25895,9 +25895,6 @@
       "7a1d587b498e": "Cadence personnalisée"
     },
     "invoices": {
-      "5f7fed56c16f": "Prochain téléchargement possible le",
-      "d78aea802af8": "PDF par heure.",
-      "7f5280ee66ea": "s entre deux PDF, jusqu’à",
       "d8588aa5034b": "Au moins",
       "d14bcafca580": "Import automatique indisponible. Les PDF s’ajoutent manuellement.",
       "58a868702d1f": "Téléchargement des factures",
@@ -25907,8 +25904,6 @@
       "555819c94c47": "Cadence de téléchargement enregistrée.",
       "43d20ddc8dca": "Enregistrer la cadence",
       "5691dadb6dd5": "Impossible d’enregistrer la cadence. Réessayez.",
-      "cdd2fa9b4e78": "De 1 à",
-      "003198aef30f": "Plafond de PDF par heure",
       "ff5d9d67a2c2": "s.",
       "d59d8e3f05cc": "s. Maximum",
       "b9ad5be3553d": "Minimum",
@@ -26058,7 +26053,9 @@
       "034b289e6c4a": "Pièces liées à la commande du portail",
       "ac24cd2326b0": "Facture source",
       "b1fdb53fe6e0": "Justificatifs de la commande",
-      "0a6d2c2b6e7f": "Suivi des factures ·"
+      "0a6d2c2b6e7f": "Suivi des factures ·",
+      "2b6c0e1f4a7d": "s entre deux PDF, davantage quand le portail demande de ralentir.",
+      "9c3e7a51d204": "Mis en pause par le portail, reprise le"
     },
     "baskets": {
       "f87bcefde681": "Vérifier la proposition",
@@ -27267,10 +27264,10 @@
       "hint": "Enregistrez ici les factures PDF que vos fournisseurs vous envoient par e-mail, à la main ou avec une règle de messagerie. Pegolotti range chacune chez le fournisseur qui y figure ; les autres attendent dans « À classer »."
     },
     "invoiceChannel": {
-      "disabledBySupplier": "Le fournisseur a désactivé le téléchargement des factures sur son site.",
+      "disabledBySupplier": "Le fournisseur a désactivé le téléchargement des factures sur son site : enregistrez ses factures dans le dossier des factures reçues.",
       "sentByEmail": "Le fournisseur envoie ses factures par e-mail : enregistrez-les dans le dossier des factures reçues.",
-      "noSectionFound": "Aucune rubrique de factures n’a été trouvée sur le site du fournisseur.",
-      "linksWithoutPdf": "Le site du fournisseur affiche des liens de facture, mais aucun n’a renvoyé de PDF."
+      "noSectionFound": "Aucune rubrique de factures n’a été trouvée sur le site du fournisseur : enregistrez ses factures dans le dossier des factures reçues.",
+      "linksWithoutPdf": "Le site du fournisseur affiche des liens de facture, mais aucun n’a renvoyé de PDF : enregistrez ses factures dans le dossier des factures reçues."
     },
     "productMerges": {
       "title": "Articles réunis dans cette fiche",
@@ -27387,7 +27384,7 @@
         "purchasing": "Agent Achats",
         "purchasingDescription": "Vérifie votre préparation de commande quand le prix d’un produit que vous achetez change.",
         "suppliers": "Agent Fournisseurs",
-        "suppliersDescription": "Relance un catalogue de plus de 48 heures et, au plus une fois par semaine, recherche les conditions de livraison manquantes.",
+        "suppliersDescription": "Relance un catalogue de plus de 48 heures.",
         "products": "Agent Produits",
         "productsDescription": "Examine chaque article du magasin, y compris ceux créés à partir de vos achats.",
         "limits": "Au plus une demande par agent, fournisseur et jour. Rien ne démarre tant que la limite d’usage de l’IA est atteinte.",

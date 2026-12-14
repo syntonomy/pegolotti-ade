@@ -1,4 +1,25 @@
-import type { PegolottiDatabaseTarget } from './pegolotti-database-operations'
+import type {
+  PEGOLOTTI_DATABASE_OPERATIONS,
+  PegolottiDatabaseTarget
+} from './pegolotti-database-operations'
+
+export const CONNECTOR_READ_OPERATIONS = [
+  'readWorkflow',
+  'readLatestWorkflow',
+  'readOriginWorkflows',
+  'hasOpenCartRecovery',
+  'readOpenCartRecoveryWorkflows',
+  'readRecoveryPauses',
+  'nativeCandidate',
+  'activated',
+  'read',
+  'deliveryOutcomes',
+  'activeDelivery',
+  'archived',
+  'previousDelivery',
+  'readSchedulePause',
+  'revisionForOrigin'
+] as const satisfies readonly (typeof PEGOLOTTI_DATABASE_OPERATIONS.connectors)[number][]
 
 const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
   suppliers: [
@@ -93,7 +114,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'canRefreshStock'
   ],
   promotions: ['hasProvisionedSchedule', 'latest', 'receipt', 'periods', 'list'],
-  invoiceDownloadCadence: ['read', 'deferredFiles'],
+  invoiceDownloadCadence: ['read', 'deferredFiles', 'deferredPasses'],
   prices: [
     'history',
     'series',
@@ -112,22 +133,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'list'
   ],
   maintenanceDelivery: ['read', 'readActive', 'readSourceReview'],
-  connectors: [
-    'readWorkflow',
-    'readLatestWorkflow',
-    'readOriginWorkflows',
-    'hasOpenCartRecovery',
-    'readOpenCartRecoveryWorkflows',
-    'nativeCandidate',
-    'activated',
-    'read',
-    'deliveryOutcomes',
-    'activeDelivery',
-    'archived',
-    'previousDelivery',
-    'readSchedulePause',
-    'revisionForOrigin'
-  ],
+  connectors: CONNECTOR_READ_OPERATIONS,
   connectorRegistration: ['read', 'readAll'],
   supplierLoginDestinations: ['readLoginDestination']
 }

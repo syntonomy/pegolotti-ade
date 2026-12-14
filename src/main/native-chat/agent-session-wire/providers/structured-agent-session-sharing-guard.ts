@@ -119,6 +119,29 @@ export class StructuredAgentSessionSharingGuard {
     }
   }
 
+  /** Work on a chat's own conversation reuses the lease its launch was authorized under; a record
+   *  at rest carries no launch environment, so its destination cannot be proven and it is skipped. */
+  async ownConversation<T>(
+    record: AgentSessionRecord,
+    run: () => Promise<T> | T
+  ): Promise<T | undefined> {
+    if (this.policy && this.sessions.has(record.sessionId)) {
+      this.session(record.sessionId)
+      return run()
+    }
+    try {
+      return await this.independent({ agent: record.provider, record }, run)
+    } catch (error) {
+      if (
+        error instanceof AgentSessionAcquisitionRefusal &&
+        error.reason === 'aiSharingDestinationUnresolved'
+      ) {
+        return undefined
+      }
+      throw error
+    }
+  }
+
   release(sessionId: string): void {
     const lease = this.sessions.get(sessionId)
     if (lease) {

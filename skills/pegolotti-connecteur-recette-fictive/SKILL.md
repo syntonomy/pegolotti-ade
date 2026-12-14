@@ -46,7 +46,9 @@ Avec `invoiceLayout`, `recipe.invoiceTexts` contient un à trois textes de factu
 fictifs : émetteur, numéro, références, désignations et montants inventés, mais
 libellés, ordre des colonnes et forme des lignes identiques à l’original. Inclue
 une ligne d’unité facturée ou une référence de commande lorsque le format en
-imprime. Chaque texte doit être lu en entier, totaux compris.
+imprime. Chaque texte doit être lu en entier, totaux compris. Sur Odoo aussi, ces
+textes éprouvent la disposition déclarée ; la recette fixe du protocole lit son
+propre PDF avec la disposition standard.
 
 ## Livrable et reprise
 

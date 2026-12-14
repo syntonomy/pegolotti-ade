@@ -17,7 +17,6 @@ import {
   initializeSupplierInvoiceAnalysisBacklog,
   invoiceParserProfile,
   invoiceParserVersion,
-  parkSupplierInvoiceAnalysis,
   pendingSupplierInvoiceIds,
   readSupplierInvoiceAnalysisBacklog,
   type SupplierInvoiceAnalysisFailure
@@ -33,7 +32,7 @@ import {
   invoiceReconstructionDigest
 } from './supplier-invoice-reconstruction-proof'
 import {
-  isMissingFromPortalHistory,
+  parkUnreadSupplierInvoice,
   reconstructNewInvoiceSource,
   restoreMissingSupplierInvoiceOrders
 } from './supplier-invoice-reconstruction'
@@ -62,7 +61,7 @@ export function supplierInvoiceAnalysisStore(
     backlog: (id: PegolottiLiveSupplierId) =>
       withDatabase((db) => readSupplierInvoiceAnalysisBacklog(db, id, profile(id))),
     park: (id: PegolottiLiveSupplierId, failure: SupplierInvoiceAnalysisFailure) =>
-      withDatabase((db) => parkSupplierInvoiceAnalysis(db, id, failure)),
+      withDatabase((db) => parkUnreadSupplierInvoice(db, id, failure, supplier(id)?.orderSource)),
     save(
       id: PegolottiLiveSupplierId,
       invoiceId: string,
@@ -177,7 +176,9 @@ export function readSupplierInvoiceAnalysisProgress(
         count(*) FILTER (WHERE analysis.status = 'partial') AS partial,
         count(*) FILTER (WHERE analysis.status = 'unavailable') AS unavailable,
         count(*) FILTER (WHERE analysis.invoiceId IS NULL) AS pending,
-        count(reconstructed.id) AS reconstructedOrders
+        count(reconstructed.id) FILTER (
+          WHERE json_extract(analysis.result, '$.documentType') = 'invoice'
+        ) AS reconstructedOrders
       FROM invoices AS invoice
       LEFT JOIN supplierInvoiceAnalyses AS analysis
         ON analysis.supplierId = invoice.supplierId AND analysis.invoiceId = invoice.id
@@ -288,20 +289,16 @@ export function writeSupplierInvoiceAnalysisInTransaction(
     analysis,
     typeof invoice.issuedOn === 'string' ? invoice.issuedOn : null
   )
-  if (
-    orderSource === 'invoice' ||
-    (orderSource === 'portal' && isMissingFromPortalHistory(db, supplierId, analysis))
-  ) {
-    reconstructNewInvoiceSource(
-      db,
-      supplierId,
-      invoiceId,
-      invoice,
-      analysis,
-      analysisJson,
-      sourceHash
-    )
-  }
+  reconstructNewInvoiceSource(
+    db,
+    supplierId,
+    invoiceId,
+    invoice,
+    analysis,
+    analysisJson,
+    sourceHash,
+    orderSource
+  )
   db.prepare(
     'DELETE FROM supplierInvoiceAnalysisFailures WHERE supplierId = ? AND invoiceId = ?'
   ).run(supplierId, invoiceId)

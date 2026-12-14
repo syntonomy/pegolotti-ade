@@ -1,141 +1,62 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import Database from '../sqlite/sync-database'
 import {
-  finishSupplierInvoiceDownload,
-  initializeSupplierInvoiceCadenceSchema,
-  readSupplierInvoiceCadence,
-  reserveSupplierInvoiceDownload,
-  setSupplierInvoiceCadence
+  beginSupplierPortalPass,
+  deferredSupplierPassesDue,
+  endSupplierPortalPass,
+  initializeSupplierInvoiceCadenceSchema
 } from './supplier-invoice-download-cadence'
 
-const policy = {
-  intervalSeconds: 10,
-  maxPerHour: 4,
-  minimumIntervalSeconds: 5,
-  maximumPerHour: 6
-}
-const supplier = 'bullays'
 const noon = Date.parse('2040-01-15T12:00:00.000Z')
 
-function openDatabase(path: string): Database {
-  const db = new Database(path)
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS suppliers (id TEXT PRIMARY KEY);
-    INSERT OR IGNORE INTO suppliers (id) VALUES ('bullays'), ('halal-food-service'), ('metro');
-  `)
-  initializeSupplierInvoiceCadenceSchema(db)
-  return db
-}
-
-function reserve(db: Database, at: number): string {
-  const result = reserveSupplierInvoiceDownload(db, supplier, policy, at)
-  if (!result.granted) {
-    throw new Error(`Unexpected refusal until ${result.retryAt}`)
-  }
-  return result.token
-}
-
-it('keeps the lease, spacing, and rolling window across a reopen and a stricter quota', () => {
-  const root = mkdtempSync(join(tmpdir(), 'pegolotti-invoice-cadence-'))
-  const path = join(root, 'suppliers.sqlite3')
-  let db = openDatabase(path)
+it('resumes only interrupted or paused passes, until a later run starts', () => {
+  const db = new Database(':memory:')
   try {
-    setSupplierInvoiceCadence(db, supplier, policy, { intervalSeconds: 15, maxPerHour: 3 }, noon)
-    const expired = reserve(db, noon)
-    db.close()
-    db = openDatabase(path)
+    db.exec(`
+      CREATE TABLE suppliers (id TEXT PRIMARY KEY, status TEXT);
+      CREATE TABLE supplierRuns (supplierId TEXT, startedAt TEXT);
+      INSERT INTO suppliers VALUES ('supplier-a', 'running');
+      INSERT INTO supplierRuns VALUES ('supplier-a', '2040-01-15T11:59:59.000Z');
+    `)
+    initializeSupplierInvoiceCadenceSchema(db)
+    beginSupplierPortalPass(db, 'supplier-a', 'collection', noon)
+    expect(new Map(deferredSupplierPassesDue(db)).get('supplier-a') ?? null).toBeNull()
+    // The app closed mid-pass: startup recovery marks the supplier failed.
+    db.exec("UPDATE suppliers SET status = 'failed'")
+    expect(new Map(deferredSupplierPassesDue(db)).get('supplier-a') ?? null).toEqual({
+      dueAt: '2040-01-15T12:00:00.000Z',
+      operation: 'collection'
+    })
+    // Resumed and cut short again: the next resume backs off instead of looping.
+    beginSupplierPortalPass(db, 'supplier-a', 'collection', noon + 30_000)
+    expect(new Map(deferredSupplierPassesDue(db)).get('supplier-a') ?? null).toEqual({
+      dueAt: '2040-01-15T12:15:30.000Z',
+      operation: 'collection'
+    })
 
-    expect(reserveSupplierInvoiceDownload(db, supplier, policy, noon + 20_000)).toEqual({
-      granted: false,
-      retryAt: '2040-01-15T12:01:00.000Z'
-    })
-    const active = reserve(db, noon + 60_000)
-    finishSupplierInvoiceDownload(db, supplier, policy, expired, {}, noon + 61_000)
-    expect(reserveSupplierInvoiceDownload(db, supplier, policy, noon + 61_000)).toEqual({
-      granted: false,
-      retryAt: '2040-01-15T12:02:00.000Z'
-    })
-    finishSupplierInvoiceDownload(db, supplier, policy, active, {}, noon + 65_000)
-    expect(reserveSupplierInvoiceDownload(db, supplier, policy, noon + 71_000)).toEqual({
-      granted: false,
-      retryAt: '2040-01-15T12:01:15.000Z'
-    })
-    const third = reserve(db, noon + 75_000)
-    finishSupplierInvoiceDownload(db, supplier, policy, third, {}, noon + 78_000)
-    expect(readSupplierInvoiceCadence(db, supplier, policy, noon + 80_000)).toMatchObject({
-      intervalSeconds: 15,
-      maxPerHour: 3,
-      nextDownloadAt: '2040-01-15T13:00:00.000Z'
-    })
-    expect(
-      setSupplierInvoiceCadence(
-        db,
-        supplier,
-        policy,
-        { intervalSeconds: 15, maxPerHour: 2 },
-        noon + 80_000
-      ).nextDownloadAt
-    ).toBe('2040-01-15T13:01:00.000Z')
-    expect(reserveSupplierInvoiceDownload(db, supplier, policy, noon + 3_660_000)).toMatchObject({
-      granted: true
-    })
-  } finally {
-    db.close()
-    rmSync(root, { recursive: true, force: true })
-  }
-})
+    db.exec("UPDATE suppliers SET status = 'running'")
+    beginSupplierPortalPass(db, 'supplier-a', 'invoice-list', noon + 60_000)
+    endSupplierPortalPass(db, 'supplier-a', null)
+    db.exec("UPDATE suppliers SET status = 'done'")
+    expect(new Map(deferredSupplierPassesDue(db)).get('supplier-a') ?? null).toBeNull()
 
-it('keeps Retry-After independent of settings and other suppliers and backs off a bare 429', () => {
-  const db = openDatabase(':memory:')
-  try {
-    const previous = reserve(db, noon)
-    const first = reserve(db, noon + 60_000)
-    finishSupplierInvoiceDownload(
-      db,
-      supplier,
-      policy,
-      previous,
-      { status: 503, retryAfter: 'Sun, 15 Jan 2040 14:00:00 GMT' },
-      noon + 61_000
-    )
-    finishSupplierInvoiceDownload(db, supplier, policy, first, { retryAfter: '1' }, noon + 62_000)
-    finishSupplierInvoiceDownload(
-      db,
-      supplier,
-      policy,
-      previous,
-      { retryAfter: '14400' },
-      noon + 63_000
-    )
-    expect(
-      setSupplierInvoiceCadence(
-        db,
-        supplier,
-        policy,
-        { intervalSeconds: 5, maxPerHour: 6 },
-        noon + 70_000
-      ).nextDownloadAt
-    ).toBe('2040-01-15T14:00:00.000Z')
-    expect(
-      reserveSupplierInvoiceDownload(db, 'halal-food-service', policy, noon + 70_000)
-    ).toMatchObject({ granted: true })
-
-    const second = reserve(db, noon + 7_200_000)
-    finishSupplierInvoiceDownload(
-      db,
-      supplier,
-      policy,
-      second,
-      { status: 429, retryAfter: 'absent' },
-      noon + 7_203_000
-    )
-    expect(reserveSupplierInvoiceDownload(db, supplier, policy, noon + 7_300_000)).toEqual({
-      granted: false,
-      retryAt: '2040-01-15T15:00:03.000Z'
+    beginSupplierPortalPass(db, 'supplier-a', 'invoice-list', noon + 120_000)
+    endSupplierPortalPass(db, 'supplier-a', '2040-01-15T13:00:00.000Z')
+    db.exec("UPDATE suppliers SET status = 'partial'")
+    expect(new Map(deferredSupplierPassesDue(db)).get('supplier-a') ?? null).toEqual({
+      dueAt: '2040-01-15T13:00:00.000Z',
+      operation: 'invoice-list'
     })
+    // An orders pass refused during the portal's wait is resumed with the paused read, at its date.
+    expect(beginSupplierPortalPass(db, 'supplier-a', 'orders', noon + 180_000)).toBe(
+      '2040-01-15T13:00:00.000Z'
+    )
+    expect(new Map(deferredSupplierPassesDue(db)).get('supplier-a') ?? null).toEqual({
+      dueAt: '2040-01-15T13:00:00.000Z',
+      operation: 'collection'
+    })
+    db.exec("INSERT INTO supplierRuns VALUES ('supplier-a', '2040-01-15T12:30:00.000Z')")
+    expect(new Map(deferredSupplierPassesDue(db)).get('supplier-a') ?? null).toBeNull()
   } finally {
     db.close()
   }

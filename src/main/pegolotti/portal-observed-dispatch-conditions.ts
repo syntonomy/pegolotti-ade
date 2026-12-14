@@ -5,7 +5,8 @@ import {
   type PegolottiSupplierDeliveryTerms
 } from '../../shared/pegolotti-supplier-delivery-terms'
 import {
-  normalizeSupplierOrderCategory,
+  groupEquivalentSupplierOrderRequirements,
+  supplierOrderUnitCountsPacks,
   type PegolottiSupplierOrderRequirement
 } from '../../shared/pegolotti-supplier-order-requirements'
 import type { DeclaredDispatchCondition } from './declared-dispatch-pricing'
@@ -52,21 +53,20 @@ function rule(
   }
 }
 
-// Only these units count what the split orders (supplier packs); kg or bottles do not.
-const packUnits = new Set(['article', 'colis', 'unite', 'item', 'produit', 'piece'])
-
-function countsPacks(unit: string) {
-  return packUnits.has(normalizeSupplierOrderCategory(unit).replace(/[sx]$/u, ''))
-}
-
-function requirementClause(requirement: PegolottiSupplierOrderRequirement, index: number): Clause {
+function requirementClause(
+  [requirement, ...equivalents]: PegolottiSupplierOrderRequirement[],
+  index: number
+): Clause {
   const { scope } = requirement
   const enforced = scope.kind === 'cart' && scope.fulfillment !== 'pickup'
-  const quote = requirement.refinement ? ` (« ${requirement.refinement.quote} »)` : ''
-  const source = ` Source : ${requirement.sourceUrl}${quote}.`
+  const cited = [requirement, ...equivalents].map(
+    ({ sourceUrl, refinement }) => `${sourceUrl}${refinement ? ` (« ${refinement.quote} »)` : ''}`
+  )
+  const sources = [...new Set(cited)]
+  const source = ` Source${sources.length > 1 ? 's' : ''} : ${sources.join(' ; ')}.`
   if (requirement.kind === 'minimum-quantity') {
     const label = `${requirement.minimum} ${requirement.unit}`
-    return enforced && countsPacks(requirement.unit)
+    return enforced && supplierOrderUnitCountsPacks(requirement.unit)
       ? {
           text: `Minimum de commande : ${label} par commande.${source}`,
           summary: `Minimum ${label}`,
@@ -224,7 +224,7 @@ export function portalObservedDispatchCondition(
   terms: SupplierPortalOrderTerms | null,
   updatedAt: string
 ): DeclaredDispatchCondition {
-  const requirements = terms?.requirements ?? []
+  const requirements = groupEquivalentSupplierOrderRequirements(terms?.requirements ?? [])
   // An unread minimum is not an absent one: the quote says so instead of implying none.
   const unknownMinimum: Clause = {
     text: 'Minimum de commande non relevé par le connecteur : le panier du portail le vérifie avant le paiement.',

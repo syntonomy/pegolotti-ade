@@ -106,9 +106,19 @@ exemple « minimum de 50 produits par commande ») ; une catégorie doit y être
 nommée. Le code `observed-requirement-scope-unconfirmed` signale une citation
 absente ou insuffisante. Une portée déjà connue ne se modifie jamais.
 
+Un minimum rattaché à la catégorie racine de la boutique, celle qui contient tout
+le catalogue, porte sur la commande entière. Ne le recopie pas en double sous une
+portée `cart` : ADE fusionne lui-même un minimum de catégorie identique à un
+minimum de commande.
+
 Les URL de photos proviennent des attributs observés et respectent le contrat natif ;
 ne fabrique pas une miniature. Préserve les commandes exploitables si les PDF sont
-absents. Le checkout reste distinct d’un minimum actuellement non atteint : conserve
+absents. À l’inverse, si le portail publie des factures mais aucun historique de
+commandes (pas de rubrique de commandes dans l’espace client, ou une liste vide
+alors que des factures existent sur la même période), déclare
+`orderSource:"invoice"` : ADE reconstitue alors les achats depuis les factures.
+Garde `"portal"` dès qu’un historique de commandes est observé, même sans lignes.
+Le checkout reste distinct d’un minimum actuellement non atteint : conserve
 le parcours officiel vérifié sans ajouter d’envoi de commande ni de paiement. Si le
 panier est vide, laisse `checkout` absent : la sonde `panierReel:true` le qualifiera,
 puis reporte sa route observée avant livraison.
@@ -117,7 +127,10 @@ puis reporte sa route observée avant livraison.
 
 Le moteur lit les PDF de factures avec `invoiceLayout`, déclaré par le connecteur.
 Copie chaque libellé mot pour mot depuis le texte de la facture, sans expression
-régulière : le moteur ignore la casse, les accents et les espaces. Renseigne
+régulière : le moteur ignore la casse, les accents et les espaces. `issuer`
+accepte un libellé ou une liste de variantes qui doit reconnaître chaque
+version de rapport observée, car un ancien modèle peut inverser des mots, changer
+la forme juridique ou contenir une faute de frappe. Renseigne
 `issuer`, `headings.invoice` et `headings.creditNote`, `numberLabel`, `dateLabel`,
 `orderReferenceLabel` si la commande est citée, et `totals.ht`, `totals.ttc`,
 `totals.merchandise`.
@@ -134,11 +147,15 @@ libellés qui terminent le tableau. `taxBasis` vaut `HT`, `TTC`, ou
 
 Joins dans `recipe.invoiceTexts` un à trois textes de facture fictifs, inventés
 mais structurés comme l’original, que cette disposition lit entièrement. Pour
-Odoo, la disposition standard s’applique sans déclaration ; `invoiceLayout` ne
-la remplace que si le rapport imprimé diffère. Après la correction d’une lecture
-erronée, incrémente `revision` : ADE relit alors les factures concernées. Une
-réparation `invoice-analysis` ne modifie que `invoiceLayout` et
-`recipe.invoiceTexts`, et doit lire entièrement au moins une facture enregistrée.
+Odoo, la disposition standard s’applique sans déclaration ; `invoiceLayout` la
+remplace entièrement si le rapport imprimé diffère. Pars alors de la disposition
+standard fournie par ADE ; la `recipe` d’un manifeste Odoo contient seulement
+`invoiceTexts`. Un nom d’émetteur imprimé avec une coquille ou dans un autre ordre
+s’ajoute aux variantes de `issuer`. Après la correction d’une lecture erronée,
+incrémente `revision` : ADE relit alors les factures concernées. Une réparation
+`invoice-analysis` ne modifie que `invoiceLayout` et `recipe.invoiceTexts`, et
+doit lire entièrement au moins une facture enregistrée encore illisible sans
+cesser de lire celles déjà lues.
 
 ## Livrable et reprise
 

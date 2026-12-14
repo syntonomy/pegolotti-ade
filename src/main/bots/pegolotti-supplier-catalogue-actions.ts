@@ -130,17 +130,17 @@ export function registerPegolottiSupplierCatalogueActions(
     'regler_cadence_factures_fournisseur',
     {
       description:
-        'Enregistre la cadence demandée par le restaurateur. Indique le délai en secondes et le maximum de PDF par heure, dans les limites du fournisseur.',
+        'Enregistre la cadence demandée par le restaurateur. Indique le délai en secondes entre deux PDF, dans les limites du fournisseur.',
       annotations: localAction,
       inputSchema: { fournisseur, ...pegolottiInvoiceDownloadSettings.shape }
     },
-    ({ fournisseur, intervalSeconds, maxPerHour }, { signal }) =>
+    ({ fournisseur, intervalSeconds }, { signal }) =>
       read(fournisseur, (service) => {
         assertAction(signal)
         if (!service.invoiceDownloads) {
           throw pegolottiToolUnsupported('le réglage de la cadence de téléchargement')
         }
-        return service.invoiceDownloads.set(fournisseur, { intervalSeconds, maxPerHour })
+        return service.invoiceDownloads.set(fournisseur, { intervalSeconds })
       })
   )
 }

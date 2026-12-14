@@ -7,6 +7,7 @@ import {
   type PegolottiBasketPreferencesView
 } from '../../shared/pegolotti-basket-preferences'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
+import { groupEquivalentSupplierOrderRequirements } from '../../shared/pegolotti-supplier-order-requirements'
 import type { PegolottiService } from '../pegolotti'
 import { hasDeliveryAndPickupPrices } from '../pegolotti/basket-price-fulfillment'
 import { pegolottiBasketCalculation } from '../pegolotti/basket-calculation'
@@ -27,8 +28,15 @@ async function preferencesView(
 ): Promise<PegolottiBasketPreferencesView> {
   const categoryMinimums: PegolottiBasketPreferencesView['categoryMinimums'] = {}
   for (const supplierId of service.liveSupplierIds()) {
-    const categories = (service.commerce.portalOrderTerms(supplierId)?.requirements ?? []).flatMap(
-      ({ scope }) => (scope.kind === 'category' && scope.category ? [scope.category] : [])
+    // A category minimum equal to a whole-order one offers the owner no real choice.
+    const categories = groupEquivalentSupplierOrderRequirements(
+      service.commerce.portalOrderTerms(supplierId)?.requirements ?? []
+    ).flatMap((group) =>
+      group[0].scope.kind === 'cart'
+        ? []
+        : group.flatMap(({ scope }) =>
+            scope.kind === 'category' && scope.category ? [scope.category] : []
+          )
     )
     if (categories.length) {
       categoryMinimums[supplierId] = [...new Set(categories)]

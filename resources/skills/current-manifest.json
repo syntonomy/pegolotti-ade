@@ -228,32 +228,32 @@
     {
       "name": "pegolotti-connecteur-construire",
       "sourcePath": "skills/pegolotti-connecteur-construire",
-      "packageDigest": "5886359100a1b3879d3f039ab4da97379153412188213a463e8654f3ccba35a2",
+      "packageDigest": "9a4b64a4cf2024b6d7a4d701c3a3258f0b75c5bb319c085d77725904dbb0a7e2",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 10120,
+          "size": 11296,
           "executable": false,
           "classification": "text",
-          "exactSha256": "2b347c03b655dda92f126ca867b33b4ed3c1eed82f50c0021499a188c9e08fa6",
-          "textNormalizedSha256": "2b347c03b655dda92f126ca867b33b4ed3c1eed82f50c0021499a188c9e08fa6",
-          "identitySha256": "2b347c03b655dda92f126ca867b33b4ed3c1eed82f50c0021499a188c9e08fa6"
+          "exactSha256": "97c7ad71bdaf1427a43ea78fded5fa81f13eec751eff0b824babada2ffebf841",
+          "textNormalizedSha256": "97c7ad71bdaf1427a43ea78fded5fa81f13eec751eff0b824babada2ffebf841",
+          "identitySha256": "97c7ad71bdaf1427a43ea78fded5fa81f13eec751eff0b824babada2ffebf841"
         }
       ]
     },
     {
       "name": "pegolotti-connecteur-decouvrir",
       "sourcePath": "skills/pegolotti-connecteur-decouvrir",
-      "packageDigest": "558aeeb55f9541aabae42dd1d0f8f4ff041b409617d6e59e9b1998fada91f590",
+      "packageDigest": "ddf29e686a058a0632e3dc556bc04a11a51bdf7a16d95db3f389328553027349",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 6489,
+          "size": 6741,
           "executable": false,
           "classification": "text",
-          "exactSha256": "1a9befd60176ca54c03feb691abccae23debbc72f51b8d998f4856b2b5107f00",
-          "textNormalizedSha256": "1a9befd60176ca54c03feb691abccae23debbc72f51b8d998f4856b2b5107f00",
-          "identitySha256": "1a9befd60176ca54c03feb691abccae23debbc72f51b8d998f4856b2b5107f00"
+          "exactSha256": "7f98dbce3e5de17628e00e67d4b7612d214a2e081a8bfc01c16361fcebd3dd79",
+          "textNormalizedSha256": "7f98dbce3e5de17628e00e67d4b7612d214a2e081a8bfc01c16361fcebd3dd79",
+          "identitySha256": "7f98dbce3e5de17628e00e67d4b7612d214a2e081a8bfc01c16361fcebd3dd79"
         }
       ]
     },
@@ -308,32 +308,32 @@
     {
       "name": "pegolotti-connecteur-recette-fictive",
       "sourcePath": "skills/pegolotti-connecteur-recette-fictive",
-      "packageDigest": "6ab86c9c586c608318641553ae87a7160317bb556a9babb7e583ffec3edf056a",
+      "packageDigest": "e57eea929e6e9bf35207f822c359ccc4dc74511b8fdbc20ed9343d623a813d13",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3312,
+          "size": 3456,
           "executable": false,
           "classification": "text",
-          "exactSha256": "ec00d7d26665bd9c8fd8e77fdad72f313eeb77e809cd6c28cd544c5ab80327fa",
-          "textNormalizedSha256": "ec00d7d26665bd9c8fd8e77fdad72f313eeb77e809cd6c28cd544c5ab80327fa",
-          "identitySha256": "ec00d7d26665bd9c8fd8e77fdad72f313eeb77e809cd6c28cd544c5ab80327fa"
+          "exactSha256": "7361152b446641125cbde82b9b8e64f7cd3e4f331a2548a6a96e2b13285f2ccc",
+          "textNormalizedSha256": "7361152b446641125cbde82b9b8e64f7cd3e4f331a2548a6a96e2b13285f2ccc",
+          "identitySha256": "7361152b446641125cbde82b9b8e64f7cd3e4f331a2548a6a96e2b13285f2ccc"
         }
       ]
     },
     {
       "name": "pegolotti-connecteur-recette-portail",
       "sourcePath": "skills/pegolotti-connecteur-recette-portail",
-      "packageDigest": "b85d6452242887600b8a12d31fe34a79bcba502d0584326d59eb67c1d26193ad",
+      "packageDigest": "d34c23dd45bf12f6a260f407b5bddcd1b1bf38a90a2698d2559bd984bf69fb0a",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 7623,
+          "size": 7817,
           "executable": false,
           "classification": "text",
-          "exactSha256": "4082fa3db41be8e6e82c63c9f5fb353d8ca506744fdf3b2fa9201f37d47ae35d",
-          "textNormalizedSha256": "4082fa3db41be8e6e82c63c9f5fb353d8ca506744fdf3b2fa9201f37d47ae35d",
-          "identitySha256": "4082fa3db41be8e6e82c63c9f5fb353d8ca506744fdf3b2fa9201f37d47ae35d"
+          "exactSha256": "7c276dfe7617e09af2f9c365d0c33c1e42732899e60a86842902c7f68043906c",
+          "textNormalizedSha256": "7c276dfe7617e09af2f9c365d0c33c1e42732899e60a86842902c7f68043906c",
+          "identitySha256": "7c276dfe7617e09af2f9c365d0c33c1e42732899e60a86842902c7f68043906c"
         }
       ]
     }

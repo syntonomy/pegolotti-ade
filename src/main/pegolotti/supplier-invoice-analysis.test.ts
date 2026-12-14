@@ -121,6 +121,7 @@ it('resumes a pending invoice without persisting a result from a stopped queue',
   const queue = new SupplierInvoiceAnalysisQueue(
     {
       importManualInvoices: () => ({ imported: 0, duplicates: 0 }),
+      invoiceAnalysisReference: () => null,
       pendingInvoiceIds: () => (saved.has('invoice-1') ? [] : ['invoice-1']),
       parkInvoiceAnalysis: () => false,
       reconcileRestaurantPurchases: () => undefined,
@@ -250,7 +251,7 @@ it('retains a published reanalysis on local failure and resumes the exact stored
     })
     expect(await resumed.backlogFocus([supplier.id])).toBeUndefined()
     expect(reopened.snapshot().orders).toEqual([
-      expect.objectContaining({ sourceInvoiceId: firstId })
+      expect.objectContaining({ sourceInvoiceId: firstId, detailsStatus: 'available' })
     ])
   } finally {
     interrupted.analysis.stop()
@@ -271,6 +272,7 @@ it('reports a connector without an invoice layout as an incompatible response wi
   const queue = new SupplierInvoiceAnalysisQueue(
     {
       importManualInvoices: () => ({ imported: 0, duplicates: 0 }),
+      invoiceAnalysisReference: () => null,
       pendingInvoiceIds: () => (saved.length ? [] : ['invoice-1']),
       parkInvoiceAnalysis: () => false,
       reconcileRestaurantPurchases: () => undefined,

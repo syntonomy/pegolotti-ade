@@ -9,6 +9,7 @@ import { requireSupplierResponse } from './supplier-response-status'
 import { connectorProgramRouteDiagnostic } from './connector-program-route-diagnostic'
 import { currentPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import { withSupplierPortalReadAttempt } from './supplier-portal-read-attempt'
+import { inSupplierPortalPass } from './supplier-portal-pass'
 import {
   rememberConnectorProgramRead,
   type ConnectorProgramReadCache
@@ -39,8 +40,10 @@ export async function runSupplierConnectorProgram(
   let bytes = 0
   let written = false
   let route: ReturnType<typeof connectorProgramRouteDiagnostic>
+  // A collection or catalogue pass is bounded pass-wide; proofs and owner reads stay strict.
+  const requestLimit = inSupplierPortalPass() ? 10_000 : 128
   const budget = () => {
-    if (++requests > 128) {
+    if (++requests > requestLimit) {
       throw new Error('program-request-limit')
     }
   }

@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { isSupplierPortalPushback, withSupplierPortalAccountCheck } from './supplier-portal-pass'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiOdooSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import type { OdooReadProfile } from './odoo-read-profile'
@@ -29,7 +30,8 @@ import { createSupplierOrderConditionReader } from './supplier-portal-order-cond
 import { createSupplierCheckout } from './supplier-portal-checkout'
 import { withSupplierCartOrderConditions } from './supplier-cart-order-conditions'
 
-const maximumCataloguePages = 20
+// A safety bound against looping portals; a healthy catalogue ends long before.
+const maximumCataloguePages = 1_000
 const requestSpacing = 250
 type CheckoutPaths = { cartPath?: string; reviewPath: string }
 
@@ -47,7 +49,16 @@ async function collectCatalogue(
   let path: string | null = portal.routes.catalogue
   let incomplete = false
   for (let page = 1; path && page <= maximumCataloguePages; page++) {
-    const document = await readOdooPage(transport, path, key)
+    let document: Awaited<ReturnType<typeof readOdooPage>>
+    try {
+      document = await readOdooPage(transport, path, key)
+    } catch (error) {
+      // A paused pass keeps the prices already read; the resume reads the catalogue again.
+      if (prices.size && isSupplierPortalPushback(error)) {
+        break
+      }
+      throw error
+    }
     const batch = parseOdooCatalogue(document, page, portal, profile)
     if (!batch.recognized) {
       throw new SupplierPortalContractError(`Le catalogue ${portal.name} a changé de format.`)
@@ -109,7 +120,10 @@ export function buildOdooSupplierAdapter(
   )
   const cart = withSupplierCartOrderConditions(nativeCart, orderConditions.read)
   async function verifyCollectionAccount(accountKey: string): Promise<void> {
-    if ((await verifyOdooAccount(transport)) !== accountKey) {
+    if (
+      (await withSupplierPortalAccountCheck(accountKey, () => verifyOdooAccount(transport))) !==
+      accountKey
+    ) {
       throw new SupplierLoginRequired(`Le compte ${name} a changé pendant la collecte.`)
     }
   }
@@ -144,7 +158,7 @@ export function buildOdooSupplierAdapter(
     return {
       invoices: documents.invoices,
       notice: documents.deferred
-        ? 'Des factures restent en attente de la prochaine plage de téléchargement.'
+        ? 'Le portail a freiné la lecture : les factures restantes seront lues à la reprise.'
         : documents.incomplete
           ? 'Certaines factures restent à récupérer.'
           : undefined

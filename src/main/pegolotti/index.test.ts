@@ -301,7 +301,11 @@ describe('Pegolotti supplier collection', () => {
       verify.mockResolvedValue('original')
       await service.checkConnection('bullays')
       await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
-      await scheduled(service, 'bullays')
+      // Wait for the new run itself: the earlier scheduled run is already settled.
+      await waitForConnectorRecipeChange(changes, async () => {
+        const runs = await service.readSupplierRunHistory('bullays')
+        return runs.length > 1 && runs[0]?.status !== 'running' ? runs : undefined
+      })
       expect(await service.readSupplierRunHistory('bullays')).toMatchObject([
         { trigger: 'scheduled', status: 'partial', priceCount: 0, invoiceCount: 0 },
         { trigger: 'scheduled', status: 'needs_login' }

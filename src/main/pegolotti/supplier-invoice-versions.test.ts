@@ -154,7 +154,8 @@ it('keeps the same original PDF and gives an exact durable receipt to each new p
 
     expect(readStoredSupplierInvoice(db, original.id, [supplier.id], supplier.id)).toEqual({
       id: original.id,
-      pdf: new Uint8Array(original.pdf)
+      pdf: new Uint8Array(original.pdf),
+      source: 'portal'
     })
     expect(pendingSupplierInvoiceIds(db, supplier.id, 10)).toEqual(['bullays-42'])
     expect(readSupplierCollectionReferences(db, supplier).knownInvoices).toEqual(

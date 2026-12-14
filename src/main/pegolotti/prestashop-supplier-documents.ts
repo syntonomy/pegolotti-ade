@@ -25,7 +25,9 @@ import { SupplierPortalContractError, supplierFailureLog } from './supplier-fail
 import { parseSupplierInvoice } from './supplier-invoice-parser'
 
 type ReadPage = (path: string, accept?: string) => Promise<Response>
-const maxHistoryPages = 50
+// A safety bound against looping portals; a healthy history ends long before.
+const maxHistoryPages = 1_000
+// Bounded proofs only: a collection pass details every pending order in one go.
 export const maxPrestaShopDocumentDetails = 120
 export const prestaShopDocumentReadWindowMs = 3 * 60_000
 export const prestaShopDocumentReadSpacingMs = 250
@@ -122,17 +124,18 @@ async function downloadInvoice(
   summary: PrestaShopOrderSummary,
   url: URL,
   context: SupplierCollectionContext
-): Promise<SupplierInvoice | undefined> {
+): Promise<SupplierInvoice | 'known' | 'unavailable' | 'stopped'> {
   const id = declarativeSupplierFingerprint(supplierId, summary.orderId)
   if (context.knownInvoices.has(id)) {
-    return
+    return 'known'
   }
   if (context.deferredInvoiceFiles?.has(id)) {
-    throw new Error('Cette facture reste en attente de téléchargement.')
+    return 'unavailable'
   }
   const response = await context.downloadInvoice(() => read(url.href, 'application/pdf'), id)
+  // A bounded proof leaves the remaining PDFs unread on purpose.
   if (!response) {
-    throw new Error('Le portail n’a pas encore publié le document attendu.')
+    return 'stopped'
   }
   requireSupplierResponse(response, login)
   const pdf = await readSupplierPortalPdf(response, url)
@@ -178,11 +181,12 @@ export async function collectPrestaShopDocuments(
   context: SupplierCollectionContext
 ): Promise<SupplierDocumentCollection> {
   const login = new URL(manifest.loginPath, manifest.origin)
-  const detailLimit = context.documentDetailLimit ?? maxPrestaShopDocumentDetails
+  const detailLimit = context.documentDetailLimit ?? Number.POSITIVE_INFINITY
   if (
-    !Number.isInteger(detailLimit) ||
-    detailLimit < 0 ||
-    detailLimit > maxPrestaShopDocumentDetails
+    context.documentDetailLimit !== undefined &&
+    (!Number.isInteger(detailLimit) ||
+      detailLimit < 0 ||
+      detailLimit > maxPrestaShopDocumentDetails)
   ) {
     throw new SupplierPortalContractError('La limite de détails documentaires est invalide.')
   }
@@ -216,8 +220,13 @@ export async function collectPrestaShopDocuments(
   const invoices: SupplierInvoice[] = []
   let incomplete = summaries.incomplete || selected.size < pending.size + invoiceDetails.length
   let readingBlocked = false
+  let pdfsStopped = false
   let failureReported = false
-  const detailDeadline = Date.now() + prestaShopDocumentReadWindowMs
+  // Only bounded proofs keep a reading window; a pass relies on the portal pacer.
+  const detailDeadline =
+    context.documentDetailLimit === undefined
+      ? Number.POSITIVE_INFINITY
+      : Date.now() + prestaShopDocumentReadWindowMs
   function reportFailure(operation: SupplierDocumentOperation, error: unknown): void {
     incomplete = true
     const { code } = supplierFailureLog(error)
@@ -249,7 +258,7 @@ export async function collectPrestaShopDocuments(
       incomplete = true
     }
     orders.set(order.id, order)
-    if (includeInvoices && invoice && !readingBlocked) {
+    if (includeInvoices && invoice && !readingBlocked && !pdfsStopped) {
       try {
         const result = await downloadInvoice(
           supplierId,
@@ -260,7 +269,11 @@ export async function collectPrestaShopDocuments(
           invoice,
           context
         )
-        if (result) {
+        if (result === 'stopped') {
+          pdfsStopped = true
+        } else if (result === 'unavailable') {
+          incomplete = true
+        } else if (result !== 'known') {
           invoices.push(result)
         }
       } catch (error) {

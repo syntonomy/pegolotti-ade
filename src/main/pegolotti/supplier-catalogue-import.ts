@@ -12,10 +12,18 @@ import {
 } from './supplier-promotion-catalogue'
 import type { SupplierPromotions } from './supplier-promotions'
 import { supplierDocumentRecoveryWait } from './supplier-document-retry'
+import { createSupplierPortalPass } from './supplier-portal-pass'
 
 const maxCataloguePages = 20_000
 
-export async function scanSupplierCatalogue({
+type CatalogueScan = Parameters<typeof scanCatalogue>[0]
+
+// One catalogue pass: a portal pause ends it with a retry date that resumes the same cursor.
+export function scanSupplierCatalogue(scan: CatalogueScan): Promise<void> {
+  return createSupplierPortalPass().run(() => scanCatalogue(scan))
+}
+
+async function scanCatalogue({
   supplierId,
   supplier,
   catalogue,

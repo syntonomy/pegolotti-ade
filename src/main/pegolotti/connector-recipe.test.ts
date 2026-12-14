@@ -352,26 +352,30 @@ it('refuses a catalogue preview that still identifies the linked account in the 
   )
 })
 
+const odooCandidate = {
+  version: 2,
+  protocol: 'odoo-website-sale',
+  name: 'Grossiste de recette',
+  origin: 'https://grossiste.example.com',
+  orderSource: 'invoice',
+  invoiceIssuer: 'Grossiste de recette',
+  routes: {
+    account: '/my/home',
+    login: '/web/login',
+    catalogue: '/shop',
+    invoices: '/my/invoices',
+    cart: '/shop/cart',
+    cartAdd: '/shop/cart/add',
+    cartUpdate: '/shop/cart/update',
+    variant: '/website_sale/get_combination_info'
+  }
+}
+
 it('validates an Odoo adapter with reconstructed orders, cart operations and a documented checkout page', async () => {
   const candidate = pegolottiConnectorManifestSchema.parse({
-    version: 2,
-    protocol: 'odoo-website-sale',
-    name: 'Grossiste de recette',
-    origin: 'https://grossiste.example.com',
-    orderSource: 'invoice',
-    invoiceIssuer: 'Grossiste de recette',
+    ...odooCandidate,
     portalPreview: { kind: 'odoo' },
-    checkout: { state: 'supported', reviewPath: '/shop/checkout' },
-    routes: {
-      account: '/my/home',
-      login: '/web/login',
-      catalogue: '/shop',
-      invoices: '/my/invoices',
-      cart: '/shop/cart',
-      cartAdd: '/shop/cart/add',
-      cartUpdate: '/shop/cart/update',
-      variant: '/website_sale/get_combination_info'
-    }
+    checkout: { state: 'supported', reviewPath: '/shop/checkout' }
   })
   await expect(runPegolottiConnectorRecipe(candidate)).resolves.toMatchObject({
     invoices: { mode: 'portal' },
@@ -380,4 +384,44 @@ it('validates an Odoo adapter with reconstructed orders, cart operations and a d
     checkout: { state: 'supported', reviewPath: '/shop/checkout' },
     portalPreview: { status: 'recipe-verified' }
   })
+})
+
+it('runs the fictive invoices of an Odoo layout override against that layout', async () => {
+  const invoiceLayout = {
+    revision: 2,
+    issuer: ['Grossiste de recette', 'Grosiste du recette'],
+    headings: { invoice: ['Facture'] },
+    dateLabel: ['Émise le'],
+    totals: { ht: ['Montant HT'], ttc: ['Total TTC'] },
+    lines: {
+      header: ['Description', 'Quantité', 'Prix unitaire', 'Taxes', 'Montant'],
+      columns: ['name', 'quantity', 'billingUnit', 'unitPrice', 'vatRate', 'total'],
+      rowShape: 'single-line',
+      end: ['Conditions de règlement'],
+      taxBasis: 'proved-by-subtotal'
+    }
+  }
+  const invoice = `Grosiste du recette
+Facture FAC/2026/0009
+Émise le : 04/02/2026
+Description Quantité Prix unitaire Taxes Montant
+[RIZ5] Riz basmati 2,00 sac 21,00 5.5% 42,00 €
+Montant HT 42,00 €
+TVA 5,5% 2,31 €
+Total TTC 44,31 €`
+  const candidate = (invoiceTexts: string[]) =>
+    pegolottiConnectorManifestSchema.parse({
+      ...odooCandidate,
+      invoiceLayout,
+      recipe: { invoiceTexts }
+    })
+  expect(() =>
+    pegolottiConnectorManifestSchema.parse({ ...odooCandidate, invoiceLayout, recipe: {} })
+  ).toThrow()
+  await expect(runPegolottiConnectorRecipe(candidate([invoice]))).resolves.toMatchObject({
+    orders: 'invoice'
+  })
+  await expect(
+    runPegolottiConnectorRecipe(candidate([invoice.replace('Émise le', 'Date')]))
+  ).rejects.toThrow('recipe.invoiceTexts[0]')
 })

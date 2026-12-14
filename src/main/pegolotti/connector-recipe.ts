@@ -5,6 +5,7 @@ import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-conne
 import type { PegolottiConnectorId } from '../../shared/pegolotti'
 import { connectorRecipeFixture } from './connector-recipe-fixture'
 import { connectorRecipeInvoiceLayout } from './connector-recipe-pdf'
+import { invoiceLayoutReadGaps } from './invoice-layout-read-gaps'
 import { readInvoiceLayout } from './invoice-layout-reader'
 import { createDeclarativeSupplierAdapter } from './declarative-supplier-adapter'
 import {
@@ -71,17 +72,19 @@ async function executeConnectorRecipe(
   mark: (stage: ConnectorRecipeStage) => void
 ): Promise<PegolottiConnectorRecipeProof> {
   const id: PegolottiConnectorId = `connector-${createHash('sha256').update(manifest.origin).digest('hex').slice(0, 16)}`
+  const { invoiceLayout, recipe } = manifest
+  if (invoiceLayout) {
+    for (const [index, text] of (recipe?.invoiceTexts ?? []).entries()) {
+      const gaps = invoiceLayoutReadGaps(readInvoiceLayout(invoiceLayout, text))
+      if (gaps.length) {
+        throw new Error(
+          `La disposition de facture déclarée ne lit pas entièrement recipe.invoiceTexts[${index}] : ${gaps.join(', ')}.`
+        )
+      }
+    }
+  }
   if (manifest.version === 2) {
     return runPegolottiOdooRecipe(manifest, id)
-  }
-  const { invoiceLayout, recipe } = manifest
-  if (
-    invoiceLayout &&
-    recipe?.invoiceTexts?.some(
-      (text) => readInvoiceLayout(invoiceLayout, text).status !== 'complete'
-    )
-  ) {
-    throw new Error('La disposition de facture déclarée ne lit pas entièrement les textes fictifs.')
   }
   if (manifest.mode === 'catalogue-read-only') {
     return runConnectorReadOnlyRecipe(manifest, id)

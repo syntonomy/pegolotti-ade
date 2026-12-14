@@ -5,6 +5,7 @@ import { createEasyCmdCatalogueReader, easyCmdCataloguePaths } from './easycmd-c
 import { readEasyCmdInvoices } from './easycmd-invoice-reader'
 import { parseSupplierInvoice } from './supplier-invoice-parser'
 import { readEasyCmdOrders } from './easycmd-order-reader'
+import { isSupplierPortalPushback, withSupplierPortalAccountCheck } from './supplier-portal-pass'
 import { createEasyCmdSupplierCatalogue } from './easycmd-supplier-catalogue'
 import { createEasyCmdCart } from './easycmd-cart'
 import type { createEasyCmdCartSelection } from './easycmd-cart-selection'
@@ -72,12 +73,13 @@ export function createEasyCmdSupplierAdapter(
     return key
   }
   const requireAccount = async (expected: string | null) => {
-    if (!expected || (await verifyAccount()) !== expected) {
+    if (!expected || (await withSupplierPortalAccountCheck(expected, verifyAccount)) !== expected) {
       throw new SupplierLoginRequired('Le compte a changé sur le portail fournisseur.')
     }
   }
   async function collectDocuments(revision: number, context: SupplierCollectionContext) {
-    const { accountKey, documentOperation, knownOrderDetails, reportReadFailure } = context
+    const { accountKey, documentDetailLimit, documentOperation } = context
+    const { knownOrderDetails, reportReadFailure } = context
     await requireAccount(accountKey)
     let invoices: Awaited<ReturnType<typeof readEasyCmdInvoices>> = { invoices: [] }
     if (documents?.invoices && documentOperation !== 'orders') {
@@ -105,6 +107,7 @@ export function createEasyCmdSupplierAdapter(
       const history = await readEasyCmdOrders(origin, (path) => transport.read(path), {
         revision,
         knownOrderDetails,
+        detailLimit: documentDetailLimit,
         reportReadFailure: (error) => reportReadFailure?.('orders', error)
       })
       await requireAccount(accountKey)
@@ -117,7 +120,14 @@ export function createEasyCmdSupplierAdapter(
       }
     } catch (error) {
       reportReadFailure?.('orders', error)
-      throw error
+      // Keep the invoices this pass already read; the paused pass resumes the orders.
+      if (!isSupplierPortalPushback(error) || !invoices.invoices.length) {
+        throw error
+      }
+      return {
+        invoices: invoices.invoices,
+        notice: 'Le portail a freiné la lecture : les commandes seront lues à la reprise.'
+      }
     }
   }
   return {

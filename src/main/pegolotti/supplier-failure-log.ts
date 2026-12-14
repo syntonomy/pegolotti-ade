@@ -30,6 +30,12 @@ export class SupplierPortalTransportError extends Error {
     super(message)
   }
 }
+// The portal asked for a longer wait than a pass holds inline: the pass resumes at `retryAt`.
+export class SupplierPortalPacingPause extends Error {
+  constructor(readonly retryAt: string) {
+    super('Le portail demande une pause : la lecture reprendra plus tard.')
+  }
+}
 export class SupplierPaginationError extends Error {}
 export class SupplierPortalContextError extends Error {}
 
@@ -50,6 +56,9 @@ export function supplierFailureLog(error: unknown, now = Date.now()): SupplierFa
       code: 'incompatible-response',
       ...(error.responseShape && { responseShape: error.responseShape })
     }
+  }
+  if (error instanceof SupplierPortalPacingPause) {
+    return { code: 'temporary-unavailable', retryAt: error.retryAt }
   }
   if (error instanceof SupplierPortalTransportError) {
     return { code: 'temporary-unavailable' }

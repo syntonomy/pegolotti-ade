@@ -145,39 +145,19 @@ export function planAgentAutoWork(
     }
   }
 
-  if (enabled.suppliers) {
-    const staleKey = `suppliers-stale:${supplierId}:${day}`
-    // Missing delivery terms only change with a new connector delivery, so each published set is checked once.
-    const deliveryKey = `suppliers-delivery:${supplierId}`
-    const deliveryValue = JSON.stringify(orderTerms)
-    const stale =
-      isPegolottiCatalogueStale(observation.catalogueUpdatedAt, now) && !handed(staleKey)
-    const deliveryMissing =
-      orderTerms !== null &&
-      !orderTerms.delivery &&
-      memory.observed[deliveryKey] !== deliveryValue &&
-      !handed(`${deliveryKey}:${day}`)
-    if (orderTerms?.delivery && memory.observed[deliveryKey] !== deliveryValue) {
-      baseline[deliveryKey] = deliveryValue
-    }
-    if (stale || deliveryMissing) {
-      due.push({
-        agent: 'suppliers',
-        handed: [
-          ...(stale ? [staleKey] : []),
-          ...(deliveryMissing ? [`${deliveryKey}:${day}`] : [])
-        ],
-        observed: deliveryMissing ? { [deliveryKey]: deliveryValue } : {},
-        reasons: [
-          ...(stale ? ['Le catalogue n’a pas été relu depuis plus de 48 heures.'] : []),
-          ...(deliveryMissing
-            ? [
-                'Le connecteur n’enregistre ni jours de livraison, ni heure limite, ni frais de port.'
-              ]
-            : [])
-        ]
-      })
-    }
+  // Missing delivery terms are completed by the connector agents' scoped catch-up, not here.
+  const staleKey = `suppliers-stale:${supplierId}:${day}`
+  if (
+    enabled.suppliers &&
+    isPegolottiCatalogueStale(observation.catalogueUpdatedAt, now) &&
+    !handed(staleKey)
+  ) {
+    due.push({
+      agent: 'suppliers',
+      handed: [staleKey],
+      observed: {},
+      reasons: ['Le catalogue n’a pas été relu depuis plus de 48 heures.']
+    })
   }
   return { due, baseline }
 }

@@ -44,12 +44,28 @@ describe('createPegolottiBlockingNotices', () => {
     const events: unknown[] = []
     const publish = createPegolottiBlockingNotices(() => (event) => events.push(event))
     const notify = vi.fn()
+    publish(
+      notify,
+      'p1:connector:b',
+      pegolottiConnectorBlocking('https://b.example', 'app-correction-required', 1_000)
+    )
     publish(notify, 'p1:connector:a', null)
     publish(notify, 'p1:products', { kind: 'ai-usage-limit', resetsAt: null })
     publish(notify, 'p2:products', null)
     expect(events).toEqual([
+      { code: 'agent-app-correction', operation: 'agent' },
+      { succeeded: ['agent'], startedAt: expect.any(String), codes: ['agent-recovery-paused'] },
       { code: 'agent-usage-limit', operation: 'agent' },
       { succeeded: ['agent'], startedAt: expect.any(String), codes: ['agent-usage-limit'] }
+    ])
+  })
+
+  it('after a restart, keeps a stop that a stored pause of another connector still holds', () => {
+    const events: unknown[] = []
+    const publish = createPegolottiBlockingNotices(() => (event) => events.push(event))
+    publish(vi.fn(), 'p1:connector:a', null, {}, ['agent-app-correction'])
+    expect(events).toEqual([
+      { succeeded: ['agent'], startedAt: expect.any(String), codes: ['agent-recovery-paused'] }
     ])
   })
 })

@@ -1,5 +1,8 @@
 import type { DispatchContextRow } from '../runtime/orchestration/db/orchestration-records'
-import type { ConnectorWorkflowRecord } from '../../shared/pegolotti-connector-workflow'
+import type {
+  ConnectorWorkflowOwner,
+  ConnectorWorkflowRecord
+} from '../../shared/pegolotti-connector-workflow'
 import {
   mutateConnectorWorkflow,
   saveConnectorWorkflowDraft,
@@ -8,6 +11,20 @@ import {
 import { connectorWorkflowStep } from './connector-workflow-plan'
 import type { ConnectorRecoveryWorker } from './connector-workflow-recovery-worker'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+
+/** A settled attempt whose session left keeps the stored owner of that same Dispatch. */
+export function connectorRecoveryOwner(
+  worker: ConnectorRecoveryWorker,
+  record: Pick<ConnectorWorkflowRecord, 'owner'> | null,
+  dispatchId: string
+): ConnectorWorkflowOwner | undefined {
+  return (
+    worker.owner ??
+    (worker.state === 'settled' && record?.owner.dispatchId === dispatchId
+      ? record.owner
+      : undefined)
+  )
+}
 
 export async function refreshRetriedConnectorOwner(
   context: Pick<ConnectorWorkflowContext, 'store' | 'taskId' | 'origin'>,

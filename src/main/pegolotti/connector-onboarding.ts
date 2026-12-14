@@ -170,7 +170,7 @@ export async function requestPegolottiConnectorRepair(
       db.getTask(previous.taskId),
       readPegolottiConnectorTaskRequest(runtime, previous.taskId)?.repair,
       active,
-      log.lastAt
+      log
     )
   if (previous && !recurred) {
     return startConnectorTask(runtime, coordinator, previous, log.build, isCurrent)

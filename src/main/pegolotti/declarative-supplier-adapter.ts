@@ -1,4 +1,5 @@
 import { distributionChannel } from '../../shared/distribution/distribution-policy'
+import { withSupplierPortalAccountCheck } from './supplier-portal-pass'
 import { collectDeclarativeSupplierDocuments } from './declarative-supplier-documents'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { manualInvoiceSource } from '../../shared/pegolotti-connector-document-import'
@@ -107,7 +108,7 @@ export function createDeclarativeSupplierAdapter(
     return key
   }
   const requireAccount = async (expected: string) => {
-    if (!expected || (await verifyAccount()) !== expected) {
+    if (!expected || (await withSupplierPortalAccountCheck(expected, verifyAccount)) !== expected) {
       throw new SupplierLoginRequired('Le compte a changé sur le portail fournisseur.')
     }
   }

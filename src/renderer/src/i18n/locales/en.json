@@ -31019,9 +31019,6 @@
       "7a1d587b498e": "Custom frequency"
     },
     "invoices": {
-      "5f7fed56c16f": "Next possible download on",
-      "d78aea802af8": "PDFs per hour.",
-      "7f5280ee66ea": "s between PDFs, up to",
       "d8588aa5034b": "At least",
       "d14bcafca580": "Automatic import unavailable. Add PDFs manually.",
       "58a868702d1f": "Invoice download",
@@ -31031,8 +31028,6 @@
       "555819c94c47": "Download frequency saved.",
       "43d20ddc8dca": "Save frequency",
       "5691dadb6dd5": "Could not save the frequency. Try again.",
-      "cdd2fa9b4e78": "From 1 to",
-      "003198aef30f": "Maximum PDFs per hour",
       "ff5d9d67a2c2": "s.",
       "d59d8e3f05cc": "s. Maximum",
       "b9ad5be3553d": "Minimum",
@@ -31182,7 +31177,9 @@
       "034b289e6c4a": "Documents linked to the portal order",
       "ac24cd2326b0": "Source invoice",
       "b1fdb53fe6e0": "Order documents",
-      "0a6d2c2b6e7f": "Invoice tracking ·"
+      "0a6d2c2b6e7f": "Invoice tracking ·",
+      "2b6c0e1f4a7d": "s between PDFs, longer when the portal asks to slow down.",
+      "9c3e7a51d204": "Paused by the portal, resumes on"
     },
     "baskets": {
       "f87bcefde681": "Verify proposal",
@@ -32430,10 +32427,10 @@
       "hint": "Save here the invoice PDFs your suppliers email you, by hand or with a mail rule. Pegolotti files each one under the supplier printed on it; the others wait in “À classer”."
     },
     "invoiceChannel": {
-      "disabledBySupplier": "The supplier has turned off invoice downloads on its site.",
+      "disabledBySupplier": "The supplier has turned off invoice downloads on its site: save its invoices in the invoice inbox.",
       "sentByEmail": "The supplier sends its invoices by email: save them in the invoice inbox.",
-      "noSectionFound": "No invoice section was found on the supplier’s site.",
-      "linksWithoutPdf": "The supplier’s site shows invoice links, but none of them returned a PDF."
+      "noSectionFound": "No invoice section was found on the supplier’s site: save its invoices in the invoice inbox.",
+      "linksWithoutPdf": "The supplier’s site shows invoice links, but none of them returned a PDF: save its invoices in the invoice inbox."
     },
     "productMerges": {
       "title": "Items merged into this sheet",
@@ -32550,7 +32547,7 @@
         "purchasing": "Purchasing Agent",
         "purchasingDescription": "Checks your order preparation when the price of a product you buy changes.",
         "suppliers": "Suppliers Agent",
-        "suppliersDescription": "Restarts a catalogue older than 48 hours and, at most once a week, looks for missing delivery terms.",
+        "suppliersDescription": "Restarts a catalogue older than 48 hours.",
         "products": "Products Agent",
         "productsDescription": "Reviews each store article, including those created from your purchases.",
         "limits": "At most one request per agent, supplier and day. Nothing starts while the AI usage limit is reached.",

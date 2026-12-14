@@ -14,16 +14,15 @@ export type PegolottiAutomatedSupplierId = PegolottiLiveSupplierId
 export type PegolottiSupplierId = PegolottiLiveSupplierId
 export type PegolottiOrderSource = 'portal' | 'invoice'
 
-export const PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS = 86_400
+export const PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS = 300
 
 export type PegolottiInvoiceCadenceSettings = {
   intervalSeconds: number
-  maxPerHour: number
 }
 
 export type PegolottiInvoiceCadence = PegolottiInvoiceCadenceSettings & {
   minimumIntervalSeconds: number
-  maximumPerHour: number
+  // When a pass the portal paused resumes; null while nothing waits.
   nextDownloadAt: string | null
 }
 
