@@ -44,7 +44,7 @@ export function readSupplierOrderConditionScope(
     return { kind: 'products', productIds, fulfillment }
   }
   const cart =
-    /\b(?:panier|cart|minimum\s+(?:order|purchase)\s+(?:amount|quantity)|minimum\s+de\s+commande|montant\s+minimum\s+de\s+commande)\b/iu.test(
+    /\b(?:panier|cart|minimum\s+(?:order|purchase)|minimum\s+de\s+commande|montant\s+minimum\s+de\s+commande|(?:par|pour\s+(?:toute|chaque)|chaque)\s+commande|per\s+(?:order|purchase))\b|(?:^|\s)à\s+la\s+commande\b/iu.test(
       message
     ) || checkoutValidation.test(message)
   return { kind: cart ? 'cart' : 'unknown', fulfillment }

@@ -9,8 +9,10 @@ import { getConnectorPortalDiscovery } from './connector-portal-onboarding'
 import { connectorObservedDocumentIssues } from './connector-observed-documents'
 import {
   connectorObservedCapabilityIssues,
-  connectorObservedOrderRequirements
+  connectorObservedOrderRequirementReport
 } from './connector-observed-capabilities'
+import { connectorDeliveryTermsSourceIssues } from './connector-delivery-terms-evidence'
+import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import type { ConnectorProgramTest } from './connector-program-recipe'
 import {
   checkConnectorWorkflowFixtures,
@@ -63,9 +65,26 @@ export async function runConnectorAuthoringValidation(
     discovery?.origin === manifest.origin ? discovery.readCapabilityRequirements() : []
   const documents = () =>
     discovery?.origin === manifest.origin ? discovery.readDocumentRequirements() : undefined
+  // Repairs keep delivery sources the active connector already proved.
+  const active =
+    discovery?.origin === manifest.origin && (input.request.repair || input.request.nextVersion)
+      ? await input.store.activeDelivery(
+          input.request.repair?.supplierId ?? pegolottiConnectorIdForOrigin(manifest.origin)
+        )
+      : null
   const omitted = () => [
     ...connectorObservedDocumentIssues(manifest, documents()),
-    ...connectorObservedCapabilityIssues(manifest, evidence())
+    ...connectorObservedCapabilityIssues(manifest, evidence()),
+    ...(discovery?.origin === manifest.origin
+      ? connectorDeliveryTermsSourceIssues(
+          manifest,
+          [
+            ...(input.preparedWorkflow?.observedPaths ?? []),
+            ...evidence().map(({ source }) => source)
+          ],
+          active && 'deliveryTerms' in active.manifest ? active.manifest.deliveryTerms : undefined
+        )
+      : [])
   ]
   const missing = omitted()
   if (missing.length) {
@@ -75,7 +94,7 @@ export async function runConnectorAuthoringValidation(
         code: 'manifest-invalid',
         failurePhase: 'construire' as const,
         issues: missing,
-        portal: { orderRequirements: connectorObservedOrderRequirements(evidence()) }
+        portal: { orderRequirements: connectorObservedOrderRequirementReport(evidence()) }
       }
     }
   }
@@ -203,7 +222,7 @@ export async function runConnectorAuthoringValidation(
         report: {
           code: 'observed-capability-omitted',
           issues: finalIssues,
-          portal: { orderRequirements: connectorObservedOrderRequirements(evidence(), live) }
+          portal: { orderRequirements: connectorObservedOrderRequirementReport(evidence(), live) }
         }
       }
     }

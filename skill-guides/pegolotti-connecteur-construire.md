@@ -98,6 +98,14 @@ calcule le courant seulement depuis des appartenances vérifiées ; l’égalit�
 total du panier n’établit pas cette appartenance. Conserve unités, devise et base HT
 ou TTC ; un montant inconnu ne vaut pas zéro.
 
+Une condition observée avec une portée `unknown` garde son identifiant, sa source,
+son minimum et son unité. Tu peux préciser sa portée en `cart` ou en catégorie
+seulement avec `refinement:{from:"unknown-scope",quote}`, où `quote` cite mot pour
+mot la phrase observée renvoyée dans `portal.orderRequirements[].message` (par
+exemple « minimum de 50 produits par commande ») ; une catégorie doit y être
+nommée. Le code `observed-requirement-scope-unconfirmed` signale une citation
+absente ou insuffisante. Une portée déjà connue ne se modifie jamais.
+
 Les URL de photos proviennent des attributs observés et respectent le contrat natif ;
 ne fabrique pas une miniature. Préserve les commandes exploitables si les PDF sont
 absents. Le checkout reste distinct d’un minimum actuellement non atteint : conserve

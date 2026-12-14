@@ -3,7 +3,10 @@ import {
   pegolottiSupplierOrderConditionSchema,
   type PegolottiSupplierOrderCondition
 } from './pegolotti-supplier-order-conditions'
-import type { PegolottiSupplierDeliveryTerms } from './pegolotti-supplier-delivery-terms'
+import {
+  deliveryTermsSources,
+  type PegolottiSupplierDeliveryTerms
+} from './pegolotti-supplier-delivery-terms'
 
 const runtimeFields = { blocksCheckout: true, observedAt: true, message: true } as const
 
@@ -67,7 +70,10 @@ export function supplierOrderRequirementEvidence(
       ...(scope.category !== undefined && { category: scope.category }),
       ...(scope.productIds !== undefined && { productIds: scope.productIds }),
       ...(scope.fulfillment != null && { fulfillment: scope.fulfillment })
-    }
+    },
+    ...(requirement.refinement && {
+      refinement: { from: requirement.refinement.from, quote: requirement.refinement.quote }
+    })
   }
   return requirement.kind === 'minimum-quantity'
     ? { ...base, kind: requirement.kind, minimum: requirement.minimum, unit: requirement.unit }
@@ -118,7 +124,7 @@ export function validateSupplierOrderRequirementSources(
       })
     }
   })
-  if (deliveryTerms && !portalSource(deliveryTerms.sourceUrl)) {
+  if (deliveryTermsSources(deliveryTerms).some((source) => !portalSource(source))) {
     context.addIssue({
       code: 'custom',
       path: ['deliveryTerms', 'sourceUrl'],

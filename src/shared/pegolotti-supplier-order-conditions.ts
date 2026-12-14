@@ -14,6 +14,10 @@ const metadata = {
     category: label.optional(),
     fulfillment: z.enum(['delivery', 'pickup']).nullable().optional()
   }),
+  // Portal sentence that narrowed an observed unknown scope.
+  refinement: z
+    .strictObject({ from: z.literal('unknown-scope'), quote: z.string().trim().min(8).max(500) })
+    .optional(),
   observedAt: z.iso.datetime(),
   sourceUrl: z.url().max(2048),
   blocksCheckout: z.boolean()

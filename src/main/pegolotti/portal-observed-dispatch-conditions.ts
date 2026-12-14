@@ -26,7 +26,7 @@ type Clause = {
 }
 
 function amount(cents: number, taxBasis: string) {
-  return `${euro.format(cents / 100)} ${taxBasis}`
+  return `${euro.format(cents / 100)} ${taxBasis === 'unknown' ? '(HT ou TTC non précisé)' : taxBasis}`
 }
 
 function rule(
@@ -53,7 +53,7 @@ function rule(
 }
 
 // Only these units count what the split orders (supplier packs); kg or bottles do not.
-const packUnits = new Set(['article', 'colis', 'unite', 'item'])
+const packUnits = new Set(['article', 'colis', 'unite', 'item', 'produit', 'piece'])
 
 function countsPacks(unit: string) {
   return packUnits.has(normalizeSupplierOrderCategory(unit).replace(/[sx]$/u, ''))
@@ -62,7 +62,8 @@ function countsPacks(unit: string) {
 function requirementClause(requirement: PegolottiSupplierOrderRequirement, index: number): Clause {
   const { scope } = requirement
   const enforced = scope.kind === 'cart' && scope.fulfillment !== 'pickup'
-  const source = ` Source : ${requirement.sourceUrl}.`
+  const quote = requirement.refinement ? ` (« ${requirement.refinement.quote} »)` : ''
+  const source = ` Source : ${requirement.sourceUrl}${quote}.`
   if (requirement.kind === 'minimum-quantity') {
     const label = `${requirement.minimum} ${requirement.unit}`
     return enforced && countsPacks(requirement.unit)
@@ -150,6 +151,43 @@ function deliveryClauses(terms: PegolottiSupplierDeliveryTerms): Clause[] {
   }
   if (terms.modificationDeadline) {
     clauses.push({ text: `Modification de commande : ${terms.modificationDeadline}.${source}` })
+  }
+  // Zone terms and conflicting pages stay informative: the owner's delivery zone is not known here.
+  for (const zone of terms.zones ?? []) {
+    const parts = [
+      zone.deliveryWeekdays &&
+        `livraison ${pegolottiDeliveryWeekdays
+          .flatMap((day, index) =>
+            zone.deliveryWeekdays?.includes(day) ? [weekdayLabels[index]] : []
+          )
+          .join(', ')}`,
+      zone.orderCutoff &&
+        `commande avant ${zone.orderCutoff.time}${zone.orderCutoff.daysBeforeDelivery ? `, ${zone.orderCutoff.daysBeforeDelivery} jour(s) avant` : ''}`,
+      zone.leadTime && `délai ${zone.leadTime}`,
+      zone.deliveryFee &&
+        `frais ${amount(zone.deliveryFee.amountCents, zone.deliveryFee.taxBasis)}${zone.deliveryFee.per ? ` par ${zone.deliveryFee.per}` : ''}`,
+      zone.freeDeliveryFrom &&
+        `franco ${amount(zone.freeDeliveryFrom.amountCents, zone.freeDeliveryFrom.taxBasis)}`,
+      zone.minimumOrder &&
+        `minimum ${amount(zone.minimumOrder.amountCents, zone.minimumOrder.taxBasis)}`
+    ].filter(Boolean)
+    if (parts.length) {
+      clauses.push({
+        text: `Zone ${zone.zone} : ${parts.join(' ; ')}. Source : ${zone.sourceUrl}.`
+      })
+    }
+  }
+  for (const conflict of terms.conflicts ?? []) {
+    clauses.push({
+      text: `Pages contradictoires sur ${conflict.field}${conflict.zone ? ` (${conflict.zone})` : ''} : ${conflict.values
+        .map((value) => `« ${value.text} » (${value.sourceUrl})`)
+        .join(' / ')}.`
+    })
+  }
+  if (terms.review) {
+    clauses.push({
+      text: `Conditions de livraison ${terms.review.state === 'unreadable' ? 'illisibles' : 'non publiées'} : ${terms.review.reason} Sources : ${terms.review.sources.join(', ')}.`
+    })
   }
   return clauses
 }

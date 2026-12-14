@@ -25,6 +25,7 @@ import {
   supplierPortalSignOutQuery as signOutQuery
 } from './supplier-portal-login-observation'
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
+import { admitsConnectorCapabilityEvidence } from './connector-delivery-terms-evidence'
 import type { SupplierPortalSessionOptions } from './supplier-portal-session-options'
 
 export type { PegolottiConnectorPortalEvidence } from './connector-portal-evidence'
@@ -221,7 +222,7 @@ export async function observeConnectorPortalPage(
   const observed = observeConnectorPortalHtml(html, url)
   if (isCurrent() && 'evidence' in observed) {
     for (const fact of observed.evidence.capabilities ?? []) {
-      if (session.capabilityEvidence.size < 128) {
+      if (admitsConnectorCapabilityEvidence(session.capabilityEvidence, fact)) {
         session.capabilityEvidence.set(`${fact.capability}:${fact.source}`, fact)
       }
     }

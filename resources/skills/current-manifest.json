@@ -212,32 +212,32 @@
     {
       "name": "pegolotti-connecteur-commerce",
       "sourcePath": "skills/pegolotti-connecteur-commerce",
-      "packageDigest": "ece3bca3ad892626981df8a75a750f48a576d1947d34a9eaf10a9fcdd9f5679a",
+      "packageDigest": "3749160142fc7c7cd6c5edc113b353ad925a7498c09f724c77c1ca5fad955ff1",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 9431,
+          "size": 10186,
           "executable": false,
           "classification": "text",
-          "exactSha256": "304fc6d834d5486b4b0440d5e5c0999954696327723d86c24b4ccb408e06fd44",
-          "textNormalizedSha256": "304fc6d834d5486b4b0440d5e5c0999954696327723d86c24b4ccb408e06fd44",
-          "identitySha256": "304fc6d834d5486b4b0440d5e5c0999954696327723d86c24b4ccb408e06fd44"
+          "exactSha256": "5d0af8bede8253309f2c4428fc716f815c0f8c0abe05abf34918bb97ef85865b",
+          "textNormalizedSha256": "5d0af8bede8253309f2c4428fc716f815c0f8c0abe05abf34918bb97ef85865b",
+          "identitySha256": "5d0af8bede8253309f2c4428fc716f815c0f8c0abe05abf34918bb97ef85865b"
         }
       ]
     },
     {
       "name": "pegolotti-connecteur-construire",
       "sourcePath": "skills/pegolotti-connecteur-construire",
-      "packageDigest": "4dc02ab4d0d9f531818bf2f57fd12273c576ab0e820787cf81ffc20ffd28f56a",
+      "packageDigest": "a4ac21f2dd77a0b0b1ed7761d81a36c9a57cef0da70f2a77c0233819e8c9911e",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 7879,
+          "size": 8446,
           "executable": false,
           "classification": "text",
-          "exactSha256": "cebde9c6b504ce7b88f7cb1e484c7d473a366ae5453b58e3b7200b9d7f9a37ff",
-          "textNormalizedSha256": "cebde9c6b504ce7b88f7cb1e484c7d473a366ae5453b58e3b7200b9d7f9a37ff",
-          "identitySha256": "cebde9c6b504ce7b88f7cb1e484c7d473a366ae5453b58e3b7200b9d7f9a37ff"
+          "exactSha256": "7434baf94f4899c410fec55fe5f80900a5e4522a8cd9f0a93f9f523cb35d00e7",
+          "textNormalizedSha256": "7434baf94f4899c410fec55fe5f80900a5e4522a8cd9f0a93f9f523cb35d00e7",
+          "identitySha256": "7434baf94f4899c410fec55fe5f80900a5e4522a8cd9f0a93f9f523cb35d00e7"
         }
       ]
     },
