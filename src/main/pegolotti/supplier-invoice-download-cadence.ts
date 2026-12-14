@@ -7,12 +7,11 @@ import {
   type PegolottiLiveSupplierId
 } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
+import { supplierInvoiceInlineWaitMs } from './supplier-invoice-download-policy'
 
 const hourMs = 60 * 60 * 1_000
 const requestLeaseMs = 60_000
 const maxDateMs = 8_640_000_000_000_000
-// Longer refusals leave the invoice for a later run.
-export const supplierInvoiceInlineWaitMs = 4_000
 
 export type SupplierInvoiceCadencePolicy = Omit<PegolottiInvoiceCadence, 'nextDownloadAt'>
 

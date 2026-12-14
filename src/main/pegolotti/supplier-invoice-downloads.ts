@@ -5,10 +5,8 @@ import {
   type PegolottiLiveSupplierId
 } from '../../shared/pegolotti'
 import type { PegolottiLogReporter } from './pegolotti-logs'
-import {
-  supplierInvoiceInlineWaitMs,
-  type SupplierInvoiceCadencePolicy
-} from './supplier-invoice-download-cadence'
+import type { SupplierInvoiceCadencePolicy } from './supplier-invoice-download-cadence'
+import { supplierInvoiceInlineWaitMs } from './supplier-invoice-download-policy'
 import type { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import type {
   AsyncDatabaseMethods,
