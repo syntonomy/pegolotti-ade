@@ -37,13 +37,11 @@ type PegolottiConclusionInput =
   | { kind: 'invalid-reference'; issues: SupplierOrderCatalogueConclusionIssue[] }
 
 export function readPegolottiProductCaseInput(input: unknown): PegolottiConclusionInput {
-  const conclusion = pegolottiProductCaseConclusionSchema.safeParse(input)
+  const conclusion = pegolottiProductCaseConclusionSchema.safeParse(input, { reportInput: true })
   if (conclusion.success) {
     return { kind: 'valid', conclusion: conclusion.data }
   }
-  const issues = conclusion.error.issues
-    .slice(0, MAX_REPORTED_ISSUES)
-    .map((issue) => conclusionIssue(input, issue))
+  const issues = conclusion.error.issues.slice(0, MAX_REPORTED_ISSUES).map(conclusionIssue)
   const ref = caseReference.safeParse(input)
   return ref.success
     ? { kind: 'pre-handler-veto', ref: ref.data, issues }
@@ -69,15 +67,8 @@ export function describePegolottiConclusionIssue({
   return `${where} : ${actual}, ${limit}`
 }
 
-function conclusionIssue(
-  input: unknown,
-  issue: z.core.$ZodIssue
-): SupplierOrderCatalogueConclusionIssue {
-  const value = issue.path.reduce<unknown>(
-    (parent, key) =>
-      parent !== null && typeof parent === 'object' ? Reflect.get(parent, key) : undefined,
-    input
-  )
+function conclusionIssue(issue: z.core.$ZodIssue): SupplierOrderCatalogueConclusionIssue {
+  const value: unknown = issue.input
   const sized = typeof value === 'string' ? value.trim() : value
   const length = typeof sized === 'string' || Array.isArray(sized) ? sized.length : undefined
   const bound = (limit: unknown) => (typeof limit === 'number' ? limit : undefined)
