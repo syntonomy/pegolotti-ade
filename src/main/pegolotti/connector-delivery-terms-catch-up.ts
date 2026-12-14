@@ -143,7 +143,6 @@ function connectorDeliveryTermsDetails(manifest: ConnectorDeliveryManifest, sour
   ]
 }
 
-// A declared cart needs a live cart probe before delivery, which an automatic catch-up never runs.
 function needsDeliveryTerms({ manifest, dispatchId }: ActiveConnectorDelivery): boolean {
   return manifest.version !== 4 && !manifest.deliveryTerms && isGeneratedId(dispatchId, 'ctx')
 }
@@ -182,8 +181,10 @@ export async function catchUpConnectorDeliveryTerms(input: {
       !needsDeliveryTerms(delivery) ||
       checkedDeliveries.has(delivery.dispatchId) ||
       connectorSupplierRepairs(runtime, supplierId).some(
-        ({ repair }) =>
-          repair.scope === 'delivery-terms' && repair.replacesDispatchId === delivery.dispatchId
+        ({ repair, task }) =>
+          repair.scope === 'delivery-terms' &&
+          repair.replacesDispatchId === delivery.dispatchId &&
+          task.status !== 'ready'
       ) ||
       !(await input.connected(supplierId))
     ) {
@@ -193,7 +194,11 @@ export async function catchUpConnectorDeliveryTerms(input: {
     const sources = await connectorDeliveryTermsSources(pages.read)
       .catch(() => null)
       .finally(pages.close)
-    if (!sources || !isCurrent()) {
+    if (!isCurrent()) {
+      continue
+    }
+    if (!sources) {
+      checkedDeliveries.add(delivery.dispatchId)
       continue
     }
     if (sources.length) {

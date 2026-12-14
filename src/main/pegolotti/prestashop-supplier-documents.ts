@@ -146,7 +146,7 @@ async function downloadInvoice(
     invoice.documentType === 'invoice'
       ? invoice.number
       : invoice.documentType === null && text.trim()
-        ? summary.order.reference
+        ? `${summary.order.reference}#${summary.orderId}`
         : null
   if (!number) {
     throw new Error('Le numéro de facture publié n’a pas pu être vérifié.')

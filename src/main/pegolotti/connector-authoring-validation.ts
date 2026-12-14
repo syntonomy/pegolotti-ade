@@ -31,7 +31,10 @@ import { probeConnectorLiveCart } from './connector-live-cart-probe'
 import { connectorLiveCartProbeFailureReport } from './connector-live-cart-probe-failure'
 import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
 import { connectorCartProbeJournalForInput } from './connector-cart-probe-journal'
-import { connectorCheckoutQualificationFailure } from './connector-checkout-qualification-gate'
+import {
+  connectorCheckoutQualificationFailure,
+  connectorLiveCartMissing
+} from './connector-checkout-qualification-gate'
 type Store = AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
 export type ConnectorAuthoringInput = {
   blob: string
@@ -260,15 +263,9 @@ export async function runConnectorAuthoringValidation(
         }
       }
     }
-    if (phase === 'portail' && manifest.routes.cart && !saved.cart?.restored) {
-      return {
-        success: false as const,
-        report: {
-          status: 'waiting',
-          code: 'live-cart-test-required',
-          blockedBy: ['recette-portail']
-        }
-      }
+    const cartMissing = connectorLiveCartMissing(manifest, input.request, saved.cart, phase)
+    if (cartMissing) {
+      return cartMissing
     }
     if (saved.cart?.checkout) {
       live.checkout = saved.cart.checkout

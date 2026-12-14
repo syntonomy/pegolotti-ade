@@ -1,3 +1,4 @@
+import { pegolottiAiSharingLaunchSettingsFingerprint } from '../../shared/pegolotti-ai-sharing'
 import { readPegolottiConnectorSharingRequirement } from '../pegolotti/connector-ai-sharing'
 import {
   catchUpConnectorDeliveryTerms,
@@ -23,10 +24,29 @@ export async function resumeConnectorDeliveryTermsCatchUp(
   const settingsStore = state.store
   const snapshot = await readPegolottiCoordinatorSnapshot(runtime, profileId, logs)
   const coordinator = snapshot?.coordinators.find((entry) => entry.connectorMode === 'native')
-  if (!settingsStore || !snapshot || !coordinator || !isActiveProfile()) {
+  if (
+    !settingsStore?.isPegolottiDesktopProfile() ||
+    !snapshot ||
+    !coordinator ||
+    !isActiveProfile()
+  ) {
     return
   }
-  const isCurrent = () => isActiveProfile() && state.store === settingsStore && snapshot.isCurrent()
+  const sharingKey = () => {
+    const settings = settingsStore.getSettings()
+    return JSON.stringify([
+      pegolottiAiSharingLaunchSettingsFingerprint(settings),
+      settings.pegolottiAiSharingConsents
+    ])
+  }
+  const authorizedSharing = sharingKey()
+  // Revoked consent or a switched profile stops the catch-up before any page read or task start.
+  const isCurrent = () =>
+    isActiveProfile() &&
+    state.store === settingsStore &&
+    settingsStore.isPegolottiDesktopProfile() &&
+    sharingKey() === authorizedSharing &&
+    snapshot.isCurrent()
   const assertCurrent = () => {
     if (!isCurrent()) {
       throw new Error('Le profil ou la coordination des connecteurs a changé.')
