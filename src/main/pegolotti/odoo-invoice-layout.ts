@@ -1,7 +1,7 @@
 import type { PegolottiInvoiceLayout } from '../../shared/pegolotti-connector-invoice-layout'
 
 /** Odoo's stock invoice report, in its French and English editions. */
-export const odooEnglishInvoiceHeader = 'Description Quantity Unit Price Taxes Amount'
+const odooEnglishInvoiceHeader = 'Description Quantity Unit Price Taxes Amount'
 
 export function odooInvoiceLayout(invoiceIssuer: string): PegolottiInvoiceLayout {
   return {
@@ -39,18 +39,36 @@ export function odooInvoiceLayout(invoiceIssuer: string): PegolottiInvoiceLayout
   }
 }
 
+type InvoiceLayoutManifest = Readonly<{
+  version: number
+  invoiceIssuer?: string
+  invoiceLayout?: PegolottiInvoiceLayout
+}>
+
+/** How a connector's invoices are read: its own layout, else Odoo's stock report and its aliases. */
+export function connectorInvoiceReading(manifest: InvoiceLayoutManifest):
+  | {
+      layout: PegolottiInvoiceLayout
+      /** Header lines also read as the table header; a manifest's own layout has none. */
+      aliases: readonly string[]
+      origin: 'manifest' | 'standard'
+    }
+  | undefined {
+  if (manifest.invoiceLayout) {
+    return { layout: manifest.invoiceLayout, aliases: [], origin: 'manifest' }
+  }
+  return manifest.version === 2 && manifest.invoiceIssuer
+    ? {
+        layout: odooInvoiceLayout(manifest.invoiceIssuer),
+        aliases: [odooEnglishInvoiceHeader],
+        origin: 'standard'
+      }
+    : undefined
+}
+
 /** The layout a connector's invoices are read by: its own, else Odoo's stock report. */
 export function connectorInvoiceLayout(
-  manifest: Readonly<{
-    version: number
-    invoiceIssuer?: string
-    invoiceLayout?: PegolottiInvoiceLayout
-  }>
+  manifest: InvoiceLayoutManifest
 ): PegolottiInvoiceLayout | undefined {
-  return (
-    manifest.invoiceLayout ??
-    (manifest.version === 2 && manifest.invoiceIssuer
-      ? odooInvoiceLayout(manifest.invoiceIssuer)
-      : undefined)
-  )
+  return connectorInvoiceReading(manifest)?.layout
 }

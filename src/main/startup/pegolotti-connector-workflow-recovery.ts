@@ -32,6 +32,7 @@ import { reviewCurrentConnectorPostImport } from './pegolotti-connector-post-imp
 import { resumeInterruptedConnectorCoordinator } from '../pegolotti/connector-workflow-coordinator-recovery'
 import { readPegolottiCoordinatorSnapshot } from './pegolotti-connector-coordinator-snapshot'
 import { readPegolottiAgentQuotaHold } from './pegolotti-agent-quota-hold'
+import { connectorRepairTriggerResolved } from './pegolotti-connector-repair-resolution'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 const buildCommit =
@@ -185,6 +186,8 @@ function recoveryPorts(
         authenticated: portal === 'connected' || portal === 'resume-failed'
       }
     },
+    repairResolved: (taskId, assertCurrent) =>
+      connectorRepairTriggerResolved(runtime, profileId, logs, taskId, assertCurrent),
     async start(coordinator, task, previousDispatchId, assertCurrent) {
       await startPegolottiMaintenanceWorker(
         runtime,

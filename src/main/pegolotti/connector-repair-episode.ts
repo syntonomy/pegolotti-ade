@@ -7,6 +7,7 @@ import {
   connectorRepairTaskId,
   type ConnectorRepair
 } from './connector-repair-task'
+import { readConnectorRepairResolution } from './connector-repair-resolution'
 
 /** The incident's latest repair task and the id its next episode would take. */
 export function latestConnectorRepairTask(
@@ -27,19 +28,27 @@ export function latestConnectorRepairTask(
   return { id }
 }
 
-/** A finished repair whose replacement breaks the same way again calls for a new episode. */
+/**
+ * A finished repair whose replacement breaks the same way again calls for a new episode, as does
+ * one closed with nothing left to repair whose incident has reopened since.
+ */
 export function connectorRepairRecurred(
-  task: Pick<TaskRow, 'status'> | undefined,
+  task: Pick<TaskRow, 'status' | 'result'> | undefined,
   repair: Pick<ConnectorRepair, 'replacesDispatchId'> | undefined,
   active: Pick<ActiveConnectorDelivery, 'dispatchId' | 'activatedAt'> | null | undefined,
-  lastAt: string
+  log: Pick<PegolottiLog, 'firstAt' | 'lastAt'>
 ): boolean {
+  if (task?.status !== 'completed' || !repair) {
+    return false
+  }
+  const resolution = readConnectorRepairResolution(task.result)
+  if (resolution) {
+    return Date.parse(log.firstAt) > resolution.resolvedAt
+  }
   // Failures the old delivery logs before its replacement goes live must not count against it.
   return Boolean(
-    task?.status === 'completed' &&
-    repair &&
     active?.activatedAt &&
     active.dispatchId !== repair.replacesDispatchId &&
-    Date.parse(lastAt) > Date.parse(active.activatedAt)
+    Date.parse(log.lastAt) > Date.parse(active.activatedAt)
   )
 }

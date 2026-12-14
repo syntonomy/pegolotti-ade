@@ -57,7 +57,7 @@ async function connectorRepairSettled(
     runtime.getOrchestrationDb().getTask(prior.taskId),
     readPegolottiConnectorTaskRequest(runtime, prior.taskId)?.repair,
     active,
-    log.lastAt
+    log
   )
 }
 

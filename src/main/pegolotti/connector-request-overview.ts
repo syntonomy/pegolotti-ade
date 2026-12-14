@@ -12,6 +12,7 @@ import { workerResultSummary } from '../runtime/rpc/methods/orchestration/worker
 import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import { connectorRequestActions } from './connector-request-lifecycle'
+import { readConnectorRepairResolution } from './connector-repair-resolution'
 import { easyCmdActivationKey } from './connector-easycmd-activation'
 import type { ConnectorProgressScope } from './connector-progress'
 import type { PegolottiConnectorProgress } from '../../shared/pegolotti-connector-progress'
@@ -127,6 +128,8 @@ export async function readPegolottiConnectorRequests({
       )
       const failed = currentTask.status === 'failed' || currentTask.status === 'blocked'
       const actions = connectorRequestActions(runtime, currentTask, dispatch, currentReceipt)
+      // A repair closed with nothing left to repair keeps no failure or workflow steps to finish.
+      const resolved = Boolean(readConnectorRepairResolution(currentTask.result))
       const startedAt = Date.parse(exposeUtcTimestamp(dispatch?.created_at ?? null) ?? '')
       const progress = await readProgress?.(
         {
@@ -137,12 +140,12 @@ export async function readPegolottiConnectorRequests({
           ...(Number.isFinite(startedAt) && { startedAt }),
           state: actions.state,
           activationPending: actions.activationPending,
-          receipt: currentReceipt
+          receipt: resolved ? null : currentReceipt
         },
         Boolean(conversation && dispatch && progressReads++ < 8)
       )
       const workflow =
-        workflowReads++ < 32
+        !resolved && workflowReads++ < 32
           ? await readWorkflow?.(task.id, request.origin, dispatch?.id ?? null, currentReceipt)
           : null
       assertCurrent()
@@ -151,7 +154,7 @@ export async function readPegolottiConnectorRequests({
       }
       const summary = failed && currentTask.result ? workerResultSummary(currentTask.result) : null
       const failure =
-        actions.state === 'cancelled'
+        actions.state === 'cancelled' || resolved
           ? undefined
           : currentReceipt?.status === 'rejected'
             ? currentReceipt.reason

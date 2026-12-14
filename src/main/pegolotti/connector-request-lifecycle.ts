@@ -5,6 +5,7 @@ import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import { closeConnectorPortal } from './connector-portal-registry'
+import { readConnectorRepairResolution } from './connector-repair-resolution'
 import type {
   PegolottiIncidentTaskReference,
   PegolottiMaintenanceCoordinator
@@ -25,10 +26,12 @@ export function connectorRequestActions(
 ) {
   const cancelled = cancellation(task.result)
   const intent = isPegolottiConnectorRequestCancelled(task)
+  // A repair closed with nothing left to repair is done, whatever its last delivery became.
+  const rejected = receipt?.status === 'rejected' && !readConnectorRepairResolution(task.result)
   const state =
     task.status === 'blocked' && cancelled?.confirmed
       ? ('cancelled' as const)
-      : task.status === 'completed' && receipt?.status === 'rejected'
+      : task.status === 'completed' && rejected
         ? ('failed' as const)
         : task.status
   const worker = dispatch && runtime.getOrchestrationDb().getWorkerDispatch(dispatch.id)
@@ -39,7 +42,10 @@ export function connectorRequestActions(
   const active = receipt?.status === 'activated'
   return {
     state,
-    ...(task.status === 'completed' && !receipt && !intent && { activationPending: true }),
+    ...(task.status === 'completed' &&
+      !receipt &&
+      !intent &&
+      !readConnectorRepairResolution(task.result) && { activationPending: true }),
     canCancel: !active && state !== 'cancelled',
     canRetry:
       !active &&
@@ -48,7 +54,7 @@ export function connectorRequestActions(
       (task.status === 'ready' ||
         task.status === 'failed' ||
         task.status === 'blocked' ||
-        (task.status === 'completed' && receipt?.status === 'rejected'))
+        (task.status === 'completed' && rejected))
   }
 }
 
