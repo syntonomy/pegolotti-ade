@@ -10,7 +10,11 @@ import {
   validateSupplierOrderRequirementSources
 } from './pegolotti-supplier-order-requirements'
 import { pegolottiSupplierDeliveryTermsSchema } from './pegolotti-supplier-delivery-terms'
-import { pegolottiInvoiceLayoutSchema } from './pegolotti-connector-invoice-layout'
+import {
+  pegolottiInvoiceLayoutSchema,
+  validateConnectorInvoiceLayout
+} from './pegolotti-connector-invoice-layout'
+import { pegolottiConnectorRecipeInvoiceTextsSchema } from './pegolotti-connector-recipe-samples'
 
 const odooRoutes = z.strictObject({
   account: z.string().regex(/^(?:\/[a-z]{2}(?:[-_][A-Za-z]{2})?)?\/my(?:\/home)?$/),
@@ -31,6 +35,8 @@ export const pegolottiOdooSupplierManifestSchema = z
     orderSource: z.literal('invoice'),
     invoiceIssuer: connectorIdentity.name.min(2),
     invoiceLayout: pegolottiInvoiceLayoutSchema.optional(),
+    // The Odoo fixture is fixed, so a recipe only carries the invoices its layout must read.
+    recipe: z.strictObject({ invoiceTexts: pegolottiConnectorRecipeInvoiceTextsSchema }).optional(),
     routes: odooRoutes,
     checkout: pegolottiConnectorCheckoutSchema.optional(),
     orderRequirements: pegolottiSupplierOrderRequirementsSchema.optional(),
@@ -46,6 +52,7 @@ export const pegolottiOdooSupplierManifestSchema = z
   .superRefine((manifest, context) => {
     const { checkout, routes } = manifest
     validateSupplierOrderRequirementSources(manifest, context)
+    validateConnectorInvoiceLayout(manifest, context)
     validateCheckoutNavigation(
       checkout,
       routes.cart,

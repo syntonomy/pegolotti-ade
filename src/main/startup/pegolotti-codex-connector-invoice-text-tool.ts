@@ -6,6 +6,7 @@ import { pdfTextViaWorker } from '../google/google-pdf-text-client'
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import { invoiceLayoutReadGaps } from '../pegolotti/invoice-layout-read-gaps'
 import { readInvoiceLayout } from '../pegolotti/invoice-layout-reader'
+import type { StoredInvoiceLayoutRead } from '../pegolotti/connector-repair-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
@@ -42,24 +43,35 @@ function firstPages(text: string): string {
   return text.slice(0, Math.min(fourth, 12_000))
 }
 
-/** True when the layout reads a stored invoice completely, else the fields the closest read missed. */
+/**
+ * True when the layout fully reads a stored invoice still unread (any, if none is) and every
+ * invoice read today; else the closest read's missing fields and the invoices it would lose.
+ */
 export async function invoiceLayoutParsesStored(
   profileId: string,
   supplierId: PegolottiLiveSupplierId,
   layout: PegolottiInvoiceLayout
-): Promise<true | readonly string[]> {
+): Promise<StoredInvoiceLayoutRead> {
   let closest: readonly string[] = []
-  for (const invoice of (await storedInvoices(profileId, supplierId)).slice(0, checked)) {
+  let read = false
+  const regressed: string[] = []
+  const invoices = (await storedInvoices(profileId, supplierId)).slice(0, checked)
+  const unread = invoices.some(({ analysisStatus }) => analysisStatus !== 'complete')
+  for (const invoice of invoices) {
     const text = await invoiceText(profileId, supplierId, invoice.id).catch(() => '')
     const gaps = text ? invoiceLayoutReadGaps(readInvoiceLayout(layout, text)) : null
-    if (gaps && !gaps.length) {
-      return true
+    const complete = invoice.analysisStatus === 'complete'
+    if (gaps?.length && complete) {
+      regressed.push(invoice.number || invoice.id)
     }
-    if (gaps && (!closest.length || gaps.length < closest.length)) {
+    if (gaps && !gaps.length && (!unread || !complete)) {
+      read = true
+    }
+    if (gaps?.length && !complete && (!closest.length || gaps.length < closest.length)) {
       closest = gaps
     }
   }
-  return closest
+  return read && !regressed.length ? true : { gaps: read ? [] : closest, regressed }
 }
 
 export function pegolottiCodexConnectorInvoiceTextTool(

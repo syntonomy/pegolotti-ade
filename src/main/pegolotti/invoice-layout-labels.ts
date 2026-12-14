@@ -30,7 +30,26 @@ export function labelPattern(labels: readonly string[], tail: string): RegExp {
   return new RegExp(`^(?:${alternatives.join('|')})(?![\\p{L}\\p{N}])${tail}`, 'u')
 }
 
-/** Whether a line names the issuer, its words in any order. */
+/** Whether two words differ by at most one substitution, insertion or deletion. */
+function oneEditApart(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) {
+    return false
+  }
+  let start = 0
+  while (start < a.length && a[start] === b[start]) {
+    start += 1
+  }
+  const [long, short] = a.length >= b.length ? [a, b] : [b, a]
+  const skip = long.length === short.length ? 1 : 0
+  return long.slice(start + 1) === short.slice(start + skip)
+}
+
+const typoTolerantLength = 7
+
+/**
+ * Whether a line names the issuer, its words in any order. One long word of a multi-word name
+ * may carry a single typo, as older report templates print it.
+ */
 export function namesIssuer(issuer: PegolottiInvoiceLayout['issuer']): (line: string) => boolean {
   const names = [issuer].flat().map((name) => ({
     whole: key(name),
@@ -40,9 +59,21 @@ export function namesIssuer(issuer: PegolottiInvoiceLayout['issuer']): (line: st
   }))
   return (line) => {
     const words = new Set(fold(line).split(/[^\p{L}\p{N}]+/u))
-    return names.some(
-      (name) => key(line).includes(name.whole) || name.words.every((word) => words.has(word))
-    )
+    return names.some((name) => {
+      if (key(line).includes(name.whole)) {
+        return true
+      }
+      const missing = name.words.filter((word) => !words.has(word))
+      const typo = missing[0]
+      return (
+        !missing.length ||
+        (missing.length === 1 &&
+          name.words.length >= 2 &&
+          typo !== undefined &&
+          typo.length >= typoTolerantLength &&
+          [...words].some((word) => word !== typo && oneEditApart(word, typo)))
+      )
+    })
   }
 }
 

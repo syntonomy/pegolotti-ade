@@ -47,3 +47,15 @@ it('reads amount-like notes and doubled labels of older reports when rows reconc
   })
   expect(doubled.lines).toHaveLength(2)
 })
+
+it('accepts one typo in a long issuer word, never in short words or a lone name', () => {
+  const read = (issuer: string, printed: string) =>
+    readInvoiceLayout(
+      { ...doubledLabelInvoice.layout, issuer },
+      doubledLabelInvoice.text.replace('DISTRIBUTION PRIMEUR FICTIF', printed)
+    ).status
+  expect(read('Primeur Fictif Distribution', 'DISTRIBITION PRIMEUR FICTIF')).toBe('complete')
+  expect(read('Primeur Fictif Distribution', 'DISTRIBUTION PRIMEUR FICTIV')).toBe('unavailable')
+  expect(read('Primeur Fictif Distribution', 'DISTRIBITION PRIMEUR FICTIV')).toBe('unavailable')
+  expect(read('Distribution', 'DISTRIBITION')).toBe('unavailable')
+})

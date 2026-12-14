@@ -7,6 +7,10 @@ import { connectorDeliveryTermsSourceIssues } from './connector-delivery-terms-e
 import type { ConnectorRepair } from './connector-repair-task'
 
 type ScopedRepair = Pick<ConnectorRepair, 'operation' | 'scope'>
+/** True, or the fields the closest unread invoice missed and the read invoices it would lose. */
+export type StoredInvoiceLayoutRead =
+  | true
+  | { gaps: readonly string[]; regressed: readonly string[] }
 
 function scopedFields(repair: ScopedRepair): { top: string; nested?: string } | null {
   if (repair.scope === 'delivery-terms') {
@@ -24,6 +28,7 @@ function outsideScope(
   manifest: ConnectorDeliveryManifest | PegolottiConnectorManifest,
   { top, nested }: { top: string; nested?: string }
 ) {
+  // A recipe holding only invoiceTexts counts as no recipe, so a scoped repair may add one.
   return Object.fromEntries(
     Object.entries(manifest)
       .filter(([field]) => field !== top)
@@ -34,6 +39,10 @@ function outsideScope(
               Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'invoiceTexts'))
             ]
           : [field, value]
+      )
+      .filter(
+        ([field, value]) =>
+          !(field === nested && value && typeof value === 'object' && !Object.keys(value).length)
       )
   )
 }
@@ -54,8 +63,7 @@ export async function connectorRepairScopeIssues(
   manifest: PegolottiConnectorManifest,
   evidence: {
     observedPaths: readonly string[]
-    /** True, or the layout fields left unread on the closest stored invoice. */
-    readsStoredInvoice: (layout: PegolottiInvoiceLayout) => Promise<boolean | readonly string[]>
+    readsStoredInvoice: (layout: PegolottiInvoiceLayout) => Promise<false | StoredInvoiceLayoutRead>
   }
 ): Promise<ConnectorManifestIssue[]> {
   if (repair?.scope === 'delivery-terms') {
@@ -73,16 +81,24 @@ export async function connectorRepairScopeIssues(
   if (repair?.operation !== 'invoice-analysis') {
     return []
   }
+  // Odoo's recipe is optional, so only this check makes a repaired layout prove its fictive invoices.
+  if (manifest.version === 2 && manifest.invoiceLayout && !manifest.recipe) {
+    return [
+      {
+        path: ['recipe', 'invoiceTexts'],
+        code: 'invoice-layout-unproven',
+        message:
+          'Joins dans recipe.invoiceTexts des textes de facture fictifs que cette disposition lit entièrement.'
+      }
+    ]
+  }
   const read = manifest.invoiceLayout && (await evidence.readsStoredInvoice(manifest.invoiceLayout))
   if (read === true) {
     return []
   }
-  const gaps = Array.isArray(read) && read.length ? ` Champs non lus : ${read.join(', ')}.` : ''
-  return [
-    {
-      path: ['invoiceLayout'],
-      code: 'invoice-layout-unread',
-      message: `Cette disposition ne lit entièrement aucune facture enregistrée de ce fournisseur.${gaps} Relis leur texte avec lire_facture_connecteur et corrige les libellés ou les colonnes.`
-    }
-  ]
+  const message =
+    read && read.regressed.length
+      ? `Cette disposition ne lit plus entièrement des factures déjà lues : ${read.regressed.join(', ')}. Garde les libellés qui les lisent et ajoute ceux des factures illisibles en variantes.`
+      : `Cette disposition ne lit entièrement aucune facture enregistrée encore illisible de ce fournisseur.${read && read.gaps.length ? ` Champs non lus : ${read.gaps.join(', ')}.` : ''} Relis leur texte avec lire_facture_connecteur et corrige les libellés ou les colonnes.`
+  return [{ path: ['invoiceLayout'], code: 'invoice-layout-unread', message }]
 }

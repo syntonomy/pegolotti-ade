@@ -6,6 +6,11 @@ const write = z.discriminatedUnion('encoding', [
   z.strictObject({ path, encoding: z.literal('json'), body: json }),
   z.strictObject({ path, encoding: z.literal('form'), body: z.string().max(8000) })
 ])
+/** Fictive invoice texts the declared invoiceLayout must read completely. */
+export const pegolottiConnectorRecipeInvoiceTextsSchema = z
+  .array(z.string().min(1).max(12_000))
+  .min(1)
+  .max(3)
 
 export const pegolottiConnectorRecipeSamplesSchema = z.strictObject({
   account: json.optional(),
@@ -24,7 +29,7 @@ export const pegolottiConnectorRecipeSamplesSchema = z.strictObject({
     .max(128)
     .optional(),
   invoices: json.optional(),
-  invoiceTexts: z.array(z.string().min(1).max(12_000)).min(1).max(3).optional(),
+  invoiceTexts: pegolottiConnectorRecipeInvoiceTextsSchema.optional(),
   orders: json.optional(),
   dispatchOffers: z.tuple([json, json]).optional(),
   cart: z.array(json).min(4).max(5).optional(),

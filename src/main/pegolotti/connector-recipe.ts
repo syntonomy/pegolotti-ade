@@ -72,9 +72,6 @@ async function executeConnectorRecipe(
   mark: (stage: ConnectorRecipeStage) => void
 ): Promise<PegolottiConnectorRecipeProof> {
   const id: PegolottiConnectorId = `connector-${createHash('sha256').update(manifest.origin).digest('hex').slice(0, 16)}`
-  if (manifest.version === 2) {
-    return runPegolottiOdooRecipe(manifest, id)
-  }
   const { invoiceLayout, recipe } = manifest
   if (invoiceLayout) {
     for (const [index, text] of (recipe?.invoiceTexts ?? []).entries()) {
@@ -85,6 +82,9 @@ async function executeConnectorRecipe(
         )
       }
     }
+  }
+  if (manifest.version === 2) {
+    return runPegolottiOdooRecipe(manifest, id)
   }
   if (manifest.mode === 'catalogue-read-only') {
     return runConnectorReadOnlyRecipe(manifest, id)

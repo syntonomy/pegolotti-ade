@@ -147,11 +147,15 @@ libellés qui terminent le tableau. `taxBasis` vaut `HT`, `TTC`, ou
 
 Joins dans `recipe.invoiceTexts` un à trois textes de facture fictifs, inventés
 mais structurés comme l’original, que cette disposition lit entièrement. Pour
-Odoo, la disposition standard s’applique sans déclaration ; `invoiceLayout` ne
-la remplace que si le rapport imprimé diffère. Après la correction d’une lecture
-erronée, incrémente `revision` : ADE relit alors les factures concernées. Une
-réparation `invoice-analysis` ne modifie que `invoiceLayout` et
-`recipe.invoiceTexts`, et doit lire entièrement au moins une facture enregistrée.
+Odoo, la disposition standard s’applique sans déclaration ; `invoiceLayout` la
+remplace entièrement si le rapport imprimé diffère. Pars alors de la disposition
+standard fournie par ADE ; la `recipe` d’un manifeste Odoo contient seulement
+`invoiceTexts`. Un nom d’émetteur imprimé avec une coquille ou dans un autre ordre
+s’ajoute aux variantes de `issuer`. Après la correction d’une lecture erronée,
+incrémente `revision` : ADE relit alors les factures concernées. Une réparation
+`invoice-analysis` ne modifie que `invoiceLayout` et `recipe.invoiceTexts`, et
+doit lire entièrement au moins une facture enregistrée encore illisible sans
+cesser de lire celles déjà lues.
 
 ## Livrable et reprise
 
