@@ -64,7 +64,9 @@ Dans `liveCart.checkout`, `reviewObserved:true` indique un lien trouvé ; seul
 `reviewVerified:true` atteste la lecture authentifiée du récapitulatif, avec
 `finalNotCommitted:true`. Un lien observé seul laisse la vérification à poursuivre.
 Utilise la route réellement observée dans cette preuve pour compléter le candidat,
-puis repasse les recettes invalidées par sa modification.
+puis repasse les recettes invalidées par sa modification. Quand le portail présente
+le récapitulatif et le paiement sur la page du panier elle-même, sans autre route,
+déclare cette page du panier dans `reviewPath` et relance la sonde pour la lire.
 
 Un panier vide ou sous le seuil ne prouve pas l’indisponibilité du checkout. Un
 seuil hors budget, une portée inconnue ou un récapitulatif encore bloqué restent

@@ -59,12 +59,13 @@ export function validateCheckoutNavigation(
       message: 'Indique une page du panier dans le navigateur.'
     })
   }
-  const review = canonical(checkout.reviewPath)
-  if (review === cart || review === canonical(cartRoute) || reservedPaths.has(review)) {
+  // Many shops show the order summary on the cart page itself; the probe still reads it before activation.
+  if (reservedPaths.has(canonical(checkout.reviewPath))) {
     context.addIssue({
       code: 'custom',
       path: ['checkout', 'reviewPath'],
-      message: 'Le récapitulatif avant paiement doit être une page de navigation distincte.'
+      message:
+        'Le récapitulatif avant paiement doit être une page du panier ou du parcours de commande.'
     })
   }
 }
