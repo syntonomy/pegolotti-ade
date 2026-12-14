@@ -24,6 +24,7 @@ import { SupplierStorage } from './supplier-storage'
 import { supplierInvoiceWorkflow } from './supplier-invoice-review'
 import { odooStandardInvoice } from './invoice-layout-samples.test-fixture'
 import { readInvoiceLayout } from './invoice-layout-reader'
+import { describeLayoutConnector } from './supplier-invoice-parser-profile'
 
 const worker = vi.hoisted(() => ({ read: vi.fn<(data: Uint8Array) => Promise<PdfTextReading>>() }))
 
@@ -181,17 +182,14 @@ it('retains a published reanalysis on local failure and resumes the exact stored
     description: '',
     orderSource: 'invoice'
   } as const
+  const changedLayout = {
+    ...odooStandardInvoice.layout,
+    lines: { ...odooStandardInvoice.layout.lines, header: changedHeaders[0]!.split(' ') }
+  }
   const configured = {
     ...supplier,
-    invoiceLineHeaders: changedHeaders,
-    parseInvoice: (text: string) =>
-      readInvoiceLayout(
-        {
-          ...odooStandardInvoice.layout,
-          lines: { ...odooStandardInvoice.layout.lines, header: changedHeaders[0]!.split(' ') }
-        },
-        text
-      )
+    connector: describeLayoutConnector(supplier, changedLayout),
+    parseInvoice: (text: string) => readInvoiceLayout(changedLayout, text)
   }
   const first = { fileName: 'premiere.pdf', pdf: connectorRecipeInvoicePdf(['première']) }
   const second = { fileName: 'deuxieme.pdf', pdf: connectorRecipeInvoicePdf(['deuxième']) }

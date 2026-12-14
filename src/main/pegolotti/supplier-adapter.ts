@@ -38,7 +38,7 @@ export type SupplierIdentity = Pick<
   | 'orderSource'
   | 'connector'
   | 'connectorArchived'
-> & { invoiceLineHeaders?: readonly string[] }
+>
 export type SupplierPrice = Pick<
   PegolottiPrice,
   | 'reference'

@@ -11,8 +11,8 @@ export const invoiceParserVersion = 8
 
 export function invoiceParserProfile(supplier?: SupplierIdentity): string | null {
   const layout = supplier?.connector?.invoiceLayout ?? null
-  const headers = supplier?.invoiceLineHeaders ?? []
-  return layout || headers.length ? JSON.stringify({ layout, headers }) : null
+  // headers keeps the stored profiles of earlier versions current.
+  return layout ? JSON.stringify({ layout, headers: [] }) : null
 }
 
 export function invoiceLayoutDigest(layout: PegolottiInvoiceLayout): string {

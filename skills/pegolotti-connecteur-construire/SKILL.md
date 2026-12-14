@@ -129,10 +129,11 @@ Le moteur lit les PDF de factures avec `invoiceLayout`, déclaré par le connect
 Copie chaque libellé mot pour mot depuis le texte de la facture, sans expression
 régulière : le moteur ignore la casse, les accents et les espaces. `issuer`
 accepte un libellé ou une liste de variantes qui doit reconnaître chaque
-version de rapport observée. Les mots d’un libellé sont reconnus dans n’importe
-quel ordre, et un mot de sept lettres ou plus d’un nom de plusieurs mots peut
-porter une seule faute de frappe ; ajoute une variante pour une autre forme
-juridique, un autre nom ou toute autre coquille. Renseigne
+version de rapport observée. Seuls les mots du nom de `issuer` sont reconnus
+dans n’importe quel ordre, et un mot de sept lettres ou plus d’un nom de
+plusieurs mots peut porter une seule faute de frappe ; ajoute une variante pour
+une autre forme juridique, un autre nom ou toute autre coquille. Les autres
+libellés doivent garder l’ordre imprimé. Renseigne
 `issuer`, `headings.invoice` et `headings.creditNote`, `numberLabel`, `dateLabel`,
 `orderReferenceLabel` si la commande est citée, et `totals.ht`, `totals.ttc`,
 `totals.merchandise`.

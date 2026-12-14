@@ -29,8 +29,7 @@ export function supplierStorageIdentity(supplier: SupplierIdentity): SupplierIde
     orderHistory,
     orderSource,
     connector,
-    connectorArchived,
-    invoiceLineHeaders
+    connectorArchived
   } = supplier
   return {
     id,
@@ -42,8 +41,7 @@ export function supplierStorageIdentity(supplier: SupplierIdentity): SupplierIde
     orderHistory,
     orderSource,
     connector,
-    connectorArchived,
-    invoiceLineHeaders
+    connectorArchived
   }
 }
 
