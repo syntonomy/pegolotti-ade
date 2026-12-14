@@ -5,7 +5,11 @@ import type {
 } from './pegolotti-basket'
 import type { PegolottiStoreProduct } from './pegolotti-restaurant-store'
 
-export const PEGOLOTTI_DEMO_SUPPLIERS = ['bullays', 'halal-food-service', 'metro'] as const
+export const PEGOLOTTI_DEMO_SUPPLIERS = [
+  'grossiste-alpha',
+  'grossiste-beta',
+  'grossiste-gamma'
+] as const
 type DemoSupplierId = (typeof PEGOLOTTI_DEMO_SUPPLIERS)[number]
 
 export const PEGOLOTTI_DEMO_PRODUCTS: readonly (PegolottiStoreProduct & {

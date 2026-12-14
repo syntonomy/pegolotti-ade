@@ -1,4 +1,4 @@
-import type { PegolottiLogCode, PegolottiMetroInvoiceShape } from '../../shared/pegolotti-logs'
+import type { PegolottiLogCode, PegolottiResponseShape } from '../../shared/pegolotti-logs'
 import { parseRetryAfterHeaderMs } from '../../shared/network/retry-after-header'
 import { SupplierLoginRequired } from './supplier-adapter'
 import type { PegolottiSupplierTransportDiagnostic } from '../../shared/pegolotti-connector-recipe-diagnostic'
@@ -16,7 +16,7 @@ export class SupplierPortalHttpError extends Error {
 export class SupplierPortalContractError extends Error {
   constructor(
     message: string,
-    readonly metroInvoiceShape?: PegolottiMetroInvoiceShape
+    readonly responseShape?: PegolottiResponseShape
   ) {
     super(message)
   }
@@ -36,7 +36,7 @@ export class SupplierPortalContextError extends Error {}
 export type SupplierFailureDiagnostic = {
   code: PegolottiLogCode
   httpStatus?: number
-  metroInvoiceShape?: PegolottiMetroInvoiceShape
+  responseShape?: PegolottiResponseShape
   retryAt?: string
   catalogueReason?: 'portal-context-missing'
 }
@@ -48,7 +48,7 @@ export function supplierFailureLog(error: unknown, now = Date.now()): SupplierFa
   if (error instanceof SupplierPortalContractError) {
     return {
       code: 'incompatible-response',
-      ...(error.metroInvoiceShape && { metroInvoiceShape: error.metroInvoiceShape })
+      ...(error.responseShape && { responseShape: error.responseShape })
     }
   }
   if (error instanceof SupplierPortalTransportError) {

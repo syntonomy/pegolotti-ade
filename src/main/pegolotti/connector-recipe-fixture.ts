@@ -80,7 +80,7 @@ export function connectorRecipeFixture(
   }
   type Sample = Exclude<
     keyof PegolottiConnectorRecipeSamples,
-    'writes' | 'promotionChecks' | 'dispatchOffers' | 'programReads'
+    'writes' | 'promotionChecks' | 'dispatchOffers' | 'programReads' | 'invoiceTexts'
   >
   type Endpoint = Exclude<Sample, 'catalogueFirst' | 'catalogueNext'> | 'catalogue'
 

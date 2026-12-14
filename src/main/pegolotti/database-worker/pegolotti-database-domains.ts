@@ -28,7 +28,6 @@ export type PegolottiSupplierDatabaseDomains = {
   catalogueProducts: SupplierStorage['catalogueProducts']
   promotions: SupplierStorage['promotions']
   invoiceDownloadCadence: SupplierStorage['invoiceDownloads']
-  metroInvoiceBackfill: SupplierStorage['metroInvoiceBackfill']
   prices: SupplierStorage['prices']
 }
 

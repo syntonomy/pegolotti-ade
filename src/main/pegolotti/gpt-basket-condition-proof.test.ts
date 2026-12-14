@@ -114,7 +114,7 @@ it('exposes the GPT discount and shipping rule from the confirmed fictitious dec
   expect(result).toMatchObject({
     suppliers: [
       {
-        supplierId: 'bullays',
+        supplierId: 'grossiste-alpha',
         declaredConditions: { revision: 1, example: true },
         conditionProof: {
           agreementVersion: 1,

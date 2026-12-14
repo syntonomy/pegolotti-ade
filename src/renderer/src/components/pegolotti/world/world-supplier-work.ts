@@ -18,8 +18,7 @@ const destination = {
   catalogue: 'catalogue',
   promotions: 'suppliers',
   invoices: 'invoices',
-  orders: 'orders',
-  'metro-backfill': 'invoices'
+  orders: 'orders'
 } as const
 
 const responsibleRole: Record<PegolottiSupplierWork['kind'], PegolottiWorldRole> = {
@@ -27,8 +26,7 @@ const responsibleRole: Record<PegolottiSupplierWork['kind'], PegolottiWorldRole>
   catalogue: 'suppliers',
   promotions: 'price-watch',
   invoices: 'invoices',
-  orders: 'orders',
-  'metro-backfill': 'invoices'
+  orders: 'orders'
 }
 
 export function groupSupplierWorkByBot(
@@ -88,10 +86,9 @@ export function supplierWorkStatus(
     action: `${supplierWorkLabel(work)} · ${supplierWorkPhase(work)}`,
     activity:
       destination[work.kind] === 'invoices' || work.kind === 'orders' ? 'document' : 'catalog',
-    ...(work.phase === 'running' &&
-      work.kind !== 'metro-backfill' && {
-        worksite: { supplierId: work.supplierId, supplierName: work.supplierName }
-      }),
+    ...(work.phase === 'running' && {
+      worksite: { supplierId: work.supplierId, supplierName: work.supplierName }
+    }),
     observedAt: work.observedAt
   }
 }

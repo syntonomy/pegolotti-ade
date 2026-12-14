@@ -2,7 +2,6 @@ import { expect, it, vi } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
-import type { PegolottiMetroInvoiceBackfill } from '../../shared/pegolotti-metro-invoice-backfill'
 import {
   readSupplierCollectionActivity,
   readSupplierWorkDetail
@@ -28,41 +27,21 @@ function nativeRun(
   return { id, automationId, status } as AutomationRun
 }
 
-it('projects simultaneous native collection work and keeps a METRO slot distinct from its persisted backfill', async () => {
-  const metro: PegolottiMetroInvoiceBackfill = {
-    jobId: 'bulk-1',
-    status: 'running',
-    startedAt: '2026-11-22T11:00:00Z',
-    finishedAt: null,
-    nextRunAt: '2099-11-22T11:50:00Z',
-    expected: 12,
-    saved: 8,
-    remaining: 4,
-    unavailable: 0,
-    downloaded: 8,
-    reason: null,
-    httpStatus: null,
-    consecutiveFailures: 0
-  }
+it('projects simultaneous native collection work across suppliers', async () => {
   const dynamicId = 'connector-a0a0a0a0a0a0a0a0'
-  let activeMetro = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection reads only these service members
   const service = {
     liveSupplierIds: () => ['metro', dynamicId] as PegolottiLiveSupplierId[],
     supplierName: (id: PegolottiLiveSupplierId) => (id === 'metro' ? 'METRO' : 'Marché de recette'),
     activeSupplierCollection: (id: PegolottiLiveSupplierId) =>
-      id === 'metro'
-        ? activeMetro
-          ? { id: 'metro-attempt', kind: 'metro-backfill' }
-          : undefined
-        : { id: 'supplier-now', kind: 'collection' },
+      id === 'metro' ? undefined : { id: 'supplier-now', kind: 'collection' },
     commerce: {
       catalogueImportActivity: (id: PegolottiLiveSupplierId) =>
         id === dynamicId
           ? { status: 'running', inspectedCount: 9, expectedCount: null }
           : { status: 'idle', inspectedCount: 0, expectedCount: null },
       promotions: { activeRun: () => undefined }
-    },
-    metroInvoiceBackfill: { read: () => metro }
+    }
   } as unknown as Parameters<typeof readSupplierCollectionActivity>[0]
   const store = {
     listAutomations: () => [
@@ -86,16 +65,6 @@ it('projects simultaneous native collection work and keeps a METRO slot distinct
   }
 
   expect(await readSupplierCollectionActivity(service, store)).toEqual([
-    {
-      key: 'metro:metro-backfill:bulk-1',
-      supplierId: 'metro',
-      supplierName: 'METRO',
-      kind: 'metro-backfill',
-      phase: 'waiting',
-      observedAt: 1795345200000,
-      nextRunAt: '2099-11-22T11:50:00Z',
-      progress: { count: 8, total: 12, unit: 'pdf' }
-    },
     {
       key: 'connector-a0a0a0a0a0a0a0a0:collection:supplier-now',
       supplierId: dynamicId,
@@ -129,16 +98,6 @@ it('projects simultaneous native collection work and keeps a METRO slot distinct
       automation: { id: 'promo', runId: 'promo-now' }
     }
   ])
-  activeMetro = true
-  expect((await readSupplierCollectionActivity(service, null))[0]).toMatchObject({
-    phase: 'running'
-  })
-  metro.status = 'complete'
-  metro.saved = 12
-  expect((await readSupplierCollectionActivity(service, null))[0]).toMatchObject({
-    phase: 'complete',
-    progress: { count: 12 }
-  })
 })
 
 it('projects only the selected supplier’s stored coverage and native schedule facts', async () => {
@@ -171,8 +130,7 @@ it('projects only the selected supplier’s stored coverage and native schedule 
       state: () => ({ ...catalogue, promotionCheck }),
       catalogueImportActivity: () => catalogue,
       promotions: { activeRun: () => undefined, observations: { latest: () => promotionCheck } }
-    },
-    metroInvoiceBackfill: { read: () => null }
+    }
   } as unknown as Parameters<typeof readSupplierWorkDetail>[0]
   const store = {
     listAutomations: (): Automation[] => [

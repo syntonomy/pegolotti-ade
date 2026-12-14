@@ -25,20 +25,26 @@ export const connectorRepairOperationPrefix = 'Opération '
 const connectorRepairReviewOriginPrefix = 'Origine de la réparation '
 const incidentIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/
 const easyCmdActivationPattern = /^bundled:task_[\da-f]{12}$/
+export const connectorDeliveryTermsScopeLine = 'Portée conditions-livraison'
 const repairOperations = new Set<PegolottiLog['operation']>([
   'catalogue',
   'promotions',
   'collection',
   'invoice-download',
   'invoice-list',
+  'invoice-analysis',
   'orders'
 ])
 
 function canRepairOperation(
   supplierId: PegolottiLiveSupplierId,
-  operation: PegolottiLogOperation
+  operation: PegolottiLogOperation,
+  scope?: ConnectorRepair['scope']
 ): boolean {
-  return isPegolottiConnectorId(supplierId) && repairOperations.has(operation)
+  return (
+    isPegolottiConnectorId(supplierId) &&
+    (scope === 'delivery-terms' ? operation === 'agent' : repairOperations.has(operation))
+  )
 }
 
 export type ConnectorRepair = {
@@ -47,6 +53,8 @@ export type ConnectorRepair = {
   replacesDispatchId: string
   operation: PegolottiLogOperation
   diagnosis?: true
+  /** An automatic catch-up limited to one manifest field, not a repair of an incident. */
+  scope?: 'delivery-terms'
   reviewId?: string
   reviewOrigin?: PegolottiConnectorReviewNativeOrigin
 }
@@ -195,6 +203,16 @@ export function connectorRepairSpecificationDetails(
       : []),
     `Code de diagnostic ${log.code}`,
     `Statut HTTP ${httpStatus}`,
+    ...(log.responseShape?.length
+      ? [
+          `Forme de la réponse ${log.responseShape.map(({ path, type }) => `${path.join('.') || '$'}:${type}`).join(', ')}`
+        ]
+      : []),
+    ...(log.operation === 'invoice-analysis'
+      ? [
+          'Des factures enregistrées restent illisibles. Lis-les avec lire_facture_connecteur, puis écris ou ajuste uniquement invoiceLayout avec des libellés copiés mot pour mot, recipe.invoiceTexts fictifs compris, et incrémente sa revision. La disposition doit lire entièrement au moins une facture enregistrée.'
+        ]
+      : []),
     ...(log.connectorReview
       ? log.connectorReview.source === 'agent'
         ? [
@@ -239,6 +257,8 @@ export function readConnectorRepairHeader(
   const operation = PEGOLOTTI_LOG_OPERATIONS.find(
     (entry) => operationLine === `${connectorRepairOperationPrefix}${entry}`
   )
+  const scope =
+    spec?.split('\n', 5)[4] === connectorDeliveryTermsScopeLine ? 'delivery-terms' : undefined
   const diagnosis =
     !reviewId && replacesDispatchId && isConnectorDocumentDiagnosis(replacesDispatchId, operation)
   const reviewOrigin = readConnectorRepairReviewOrigin(
@@ -250,11 +270,11 @@ export function readConnectorRepairHeader(
   if (
     reviewOrigin === null ||
     extra.length > 0 ||
-    (reviewId !== undefined && !incidentIdPattern.test(reviewId)) ||
+    (reviewId !== undefined && (scope || !incidentIdPattern.test(reviewId))) ||
     !supplierId ||
     !isPegolottiConnectorId(supplierId) ||
     !operation ||
-    !canRepairOperation(supplierId, operation) ||
+    !canRepairOperation(supplierId, operation, scope) ||
     supplierId !== pegolottiConnectorIdForOrigin(origin) ||
     !incidentId ||
     !incidentIdPattern.test(incidentId) ||
@@ -276,6 +296,7 @@ export function readConnectorRepairHeader(
     replacesDispatchId,
     operation,
     ...(diagnosis && { diagnosis: true }),
+    ...(scope && { scope }),
     ...(reviewId && { reviewId }),
     ...(reviewOrigin && { reviewOrigin })
   }

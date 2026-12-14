@@ -23,6 +23,11 @@ import { invalidateConnectorWorkflowFixtures } from './connector-workflow-invali
 import { inheritConnectorWorkflow } from './connector-workflow-inheritance'
 import { rebindConnectorWorkflowOwner } from './connector-workflow-owner-rebind'
 import type { PegolottiLogReporter } from './pegolotti-logs'
+import {
+  connectorIdentityIssue,
+  connectorManifestIssues,
+  invalidConnectorManifestJson
+} from './connector-candidate-manifest'
 
 export type ConnectorWorkflowStore = {
   readWorkflow(
@@ -118,18 +123,25 @@ export async function saveConnectorWorkflowDraft(
       throw new Error('connector-workflow-stage-busy')
     }
     let value: unknown
+    let json = true
     try {
       value = JSON.parse(input.blob)
     } catch {
-      value = null
+      json = false
     }
     const parsed = pegolottiConnectorManifestSchema.safeParse(value)
     if (parsed.success && parsed.data.origin === input.origin) {
       updateConnectorWorkflowDraft(record, parsed.data, input.blob, input.tests ?? [])
     } else {
+      const issues = !json
+        ? [invalidConnectorManifestJson]
+        : parsed.success
+          ? [connectorIdentityIssue('origin')]
+          : connectorManifestIssues(parsed.error.issues)
       record.draft = {
         manifest: input.blob,
-        tests: z.array(z.json()).parse(input.tests ?? record.draft?.tests ?? [])
+        tests: z.array(z.json()).parse(input.tests ?? record.draft?.tests ?? []),
+        manifestIssues: issues.map(({ path, message }) => ({ path, message }))
       }
       delete record.fixture
       delete record.portal

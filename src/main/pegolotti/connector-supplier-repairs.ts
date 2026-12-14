@@ -42,18 +42,21 @@ export function isOpenConnectorRepair(task: TaskRow): boolean {
 /**
  * A new incident joins the repair already working on this delivery instead of opening a rival one.
  * Another run's repair counts only while an agent works on it: nothing starts its waiting tasks.
- * With an operation, only a repair whose instructions cover that operation is joined.
+ * With an operation, only a repair whose instructions cover that operation is joined;
+ * a scoped catch-up and an incident repair never join each other.
  */
 export function openConnectorSupplierRepair(
   repairs: readonly ConnectorSupplierRepair[],
   runId: string,
   replacesDispatchId: string,
-  operation?: ConnectorRepair['operation']
+  operation?: ConnectorRepair['operation'],
+  scope?: ConnectorRepair['scope']
 ): PegolottiIncidentTaskReference | null {
   const open = repairs.find(
     ({ task, repair }) =>
       repair.replacesDispatchId === replacesDispatchId &&
       (!operation || repair.operation === operation) &&
+      repair.scope === scope &&
       isOpenConnectorRepair(task) &&
       (task.run_id === runId || task.status === 'dispatched')
   )

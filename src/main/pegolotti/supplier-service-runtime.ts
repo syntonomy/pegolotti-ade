@@ -234,7 +234,6 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
   })
   const startedAt = new Date().toISOString()
   const ready = storage.ready.then(async ({ historicalSuppliers, nativeSchedulers }) => {
-    await collections.metroInvoiceBackfill.ready
     suppliers.push(...historicalSuppliers)
     for (const id of nativeSchedulers) {
       migratedSchedules.add(id)

@@ -5,7 +5,6 @@ import type {
   PegolottiCatalogueRelation
 } from '../../shared/pegolotti-catalogue'
 import type Database from '../sqlite/sync-database'
-import { recordedMetroCatalogueIdentity } from './metro-catalogue-identity'
 import { readPegolottiCatalogueProduct } from './product-measurements'
 import { purchasePackSize } from './restaurant-purchase-packaging'
 import { catalogueProductGtins, normalizeSupplierGtin } from './supplier-catalogue-gtins'
@@ -110,9 +109,7 @@ export function readCataloguePack(offer: PegolottiCatalogueProduct) {
 }
 
 function identityFacts(offer: PegolottiCatalogueProduct) {
-  const evidence = normalizeCatalogueIdentity(
-    offer.identity ?? recordedMetroCatalogueIdentity(offer)
-  )
+  const evidence = normalizeCatalogueIdentity(offer.identity)
   const { units, ...pack } = readCataloguePack(offer)
   const codes = catalogueProductGtins(offer)
   const packUnits = evidence?.containedUnits ?? units ?? evidence?.supplierVariantQuantity

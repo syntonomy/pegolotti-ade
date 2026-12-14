@@ -32,7 +32,7 @@ $env:ORCA_DEV_USER_DATA_PATH = Join-Path $env:LOCALAPPDATA 'PegolottiADE\dev-pro
 & .\node_modules\electron\dist\electron.exe .
 ```
 
-Les deux fournisseurs portant le nom « Démo » et leurs PDF sont fictifs. La carte Bullay’s utilise le portail fournisseur et possède sa propre connexion. Les sources restent disponibles pour le développement ; les versions signées publiées sont accessibles dans les releases Pegolotti.
+Les fournisseurs de démonstration et leurs PDF sont fictifs. Un fournisseur réel utilise son portail et possède sa propre connexion. Les sources restent disponibles pour le développement ; les versions signées publiées sont accessibles dans les releases Pegolotti.
 
 ### Extensions métier
 
@@ -51,7 +51,9 @@ Le code métier vit dans `src/main/pegolotti`. Le bureau appelle les opérations
 
 ## Connecteurs réels
 
-Les fournisseurs réels du restaurant sont connectés par l’**Agent Connecteurs**, qui crée un connecteur natif pour chaque portail selon [CONNECTOR-WORKFLOW.md](CONNECTOR-WORKFLOW.md). Le profil habituel utilise ainsi Halal Food Service et MyDolceDessert (PrestaShop) et Khadispal (Easy CMD). Bullay’s (Odoo) et METRO ont aussi été essayés sur un profil vierge. Chaque adaptateur gère les particularités d’un fournisseur. La collecte, la persistance, les reprises et la validation restent communes.
+Les fournisseurs réels du restaurant sont connectés par l’**Agent Connecteurs**, qui crée un connecteur natif pour chaque portail selon [CONNECTOR-WORKFLOW.md](CONNECTOR-WORKFLOW.md). Les adaptateurs existent par plateforme et sont choisis par détection : Odoo, PrestaShop, Easy CMD, ou un connecteur déclaratif pour un portail sur mesure. Ce qui est propre à un fournisseur (routes, extraction, format des factures, conditions de livraison) vient de ce que l’agent observe et déclare dans le manifeste du connecteur ; le moteur ne contient aucun nom ni règle d’un fournisseur. La collecte, la persistance, les reprises et la validation restent communes.
+
+L’agent observe le portail authentifié, déclare le manifeste, le teste sur une recette fictive puis sur le portail, et ADE l’active. Une réponse devenue illisible ouvre une réparation limitée au format concerné ; une facture illisible ouvre une réparation de son `invoiceLayout` à partir des factures déjà enregistrées. Un connecteur actif sans conditions de livraison déclarées reçoit un rattrapage automatique lorsque ses pages informatives en publient ; ces réparations limitées gardent le panier déjà validé et n’écrivent jamais dans le panier réel.
 
 À l’activation d’un connecteur, Pegolotti lance le premier import et crée deux automatisations activées : un relevé quotidien du catalogue et un relevé des promotions. Un relevé en échec est retenté dans l’heure.
 
@@ -73,15 +75,15 @@ Les modèles sont dans `src/shared/bots/bot-template-catalog/pegolotti.ts`. Leur
 
 Un raccord réel doit distinguer le fournisseur, le compte ou établissement et la référence exacte du produit. Chaque prix porte la date, la devise, le conditionnement, la base HT/TTC lorsqu’elle est connue et la source. Une facture conserve son identifiant fournisseur et le PDF source. Une connexion expirée suspend la collecte et l’opérateur reprend la session.
 
-### Bullay’s
+### Connexion d’un fournisseur
 
-Choisir **Connecter Bullay’s** puis s’identifier dans le portail. Pegolotti ferme seul la fenêtre du fournisseur dès qu’une page connectée suit le formulaire (une fenêtre déjà connectée reste ouverte jusqu’à sa fermeture), vérifie le compte et lance le premier relevé. La carte Bullay’s donne ensuite accès aux prix, aux PDF et au relevé quotidien. Le suivi se suspend si le compte doit être revérifié puis reprend après vérification.
+Après la création du connecteur, s’identifier dans le portail depuis la carte du fournisseur. Pegolotti ferme seul la fenêtre du fournisseur dès qu’une page connectée suit le formulaire (une fenêtre déjà connectée reste ouverte jusqu’à sa fermeture), vérifie le compte et lance le premier relevé. La carte donne ensuite accès aux prix, aux PDF et au relevé quotidien. Le suivi se suspend si le compte doit être revérifié puis reprend après vérification.
 
 Lorsqu’un prix change entre deux relevés comparables, l’icône Pegolotti de la ligne ouvre le chat de l’Agent Veille avec une question préparée à partir des deux relevés. L’utilisateur choisit quand l’envoyer.
 
-Le compte est lié au profil ADE au premier contrôle réussi. La session Chromium est isolée par profil et stocke les cookies. Les lectures utilisent les routes observées du catalogue et des factures, vérifient le compte avant chaque collecte et conservent uniquement les PDF téléchargés et les données structurées. Les liens enregistrés ne comportent pas de jeton. Le connecteur exécute des lectures HTTPS en GET. Le catalogue utilise l’identifiant technique Odoo et le prix affiché en euros, avec la mention HT ou TTC lorsqu’elle est explicite. Un montant de facture inconnu reste inconnu. Le solde à payer ne sert pas à déterminer le total.
+Le compte est lié au profil ADE au premier contrôle réussi. La session Chromium est isolée par profil et stocke les cookies. Les lectures utilisent les routes observées du catalogue et des factures, vérifient le compte avant chaque collecte et conservent uniquement les PDF téléchargés et les données structurées. Les liens enregistrés ne comportent pas de jeton. Le connecteur exécute des lectures HTTPS en GET. Le catalogue utilise l’identifiant technique publié par le portail et le prix affiché, avec la mention HT ou TTC lorsqu’elle est explicite. Un montant de facture inconnu reste inconnu. Le solde à payer ne sert pas à déterminer le total.
 
-Un relevé Bullay’s peut parcourir jusqu’à 20 pages de prix et 16 pages de factures. Les téléchargements PDF suivent la cadence du fournisseur. Les factures déjà téléchargées sont reconnues par leur identifiant fournisseur. METRO passe par la connexion intégrée et le portail documentaire de l’établissement.
+Les relevés sont bornés en pages de prix et de factures. Les téléchargements PDF suivent la cadence du fournisseur. Les factures déjà téléchargées sont reconnues par leur identifiant fournisseur.
 
 ## Catalogue et panier fournisseur
 
@@ -89,11 +91,11 @@ Un relevé Bullay’s peut parcourir jusqu’à 20 pages de prix et 16 pages de 
 
 Un connecteur peut exposer le panier du portail, l’ajout d’une référence, le retrait et la modification de la quantité. Le remplacement d’une variante est proposé si le connecteur sait confirmer cette opération. Depuis l’Assistant Pegolotti, la carte affiche le changement proposé avant son application. L’état affiché ensuite provient du panier fournisseur.
 
-Les opérations panier d’un fournisseur sont celles que sa sonde réversible a prouvées ; sa fiche les affiche. Le produit et la variante sont sélectionnés avant l’ajout. Le catalogue METRO correspond à la Halle reconnue par le portail. Ses prix peuvent dépendre du compte. Les téléchargements automatiques de ses factures utilisent le portail documentaire et la cadence propre au fournisseur. Le panier METRO reste indisponible dans Pegolotti tant que le parcours de commande du compte reste à vérifier.
+Les opérations panier d’un fournisseur sont celles que sa sonde réversible a prouvées ; sa fiche les affiche. Le produit et la variante sont sélectionnés avant l’ajout. Lorsque le portail rattache le catalogue à un magasin ou à un mode de retrait, ce périmètre accompagne les prix. Un panier reste indisponible dans Pegolotti tant que le parcours de commande du compte reste à vérifier.
 
 ## Compagnon web
 
-Dans **Connexions → Compagnon web**, choisissez **Générer le lien de jumelage** puis **Ouvrir dans le navigateur** pour utiliser le serveur local du bureau. Le compagnon donne accès à l’Assistant, aux prix et PDF Bullay’s, ainsi qu’aux commandes et références du catalogue déjà enregistrées sur ce bureau. Les vues **Commandes** et **Catalogue** permettent de filtrer par fournisseur. Le poste doit rester allumé avec Pegolotti ADE ouvert.
+Dans **Connexions → Compagnon web**, choisissez **Générer le lien de jumelage** puis **Ouvrir dans le navigateur** pour utiliser le serveur local du bureau. Le compagnon donne accès à l’Assistant, aux prix et PDF des fournisseurs, ainsi qu’aux commandes et références du catalogue déjà enregistrées sur ce bureau. Les vues **Commandes** et **Catalogue** permettent de filtrer par fournisseur. Le poste doit rester allumé avec Pegolotti ADE ouvert.
 
 Pour jumeler un autre appareil, définissez `PEGOLOTTI_WEB_HTTPS_ORIGIN` au lancement avec une origine HTTPS joignable depuis cet appareil. Cette origine possède un certificat reconnu par le navigateur. L’installation HTTPS achemine la page `/pegolotti`, ses ressources statiques et le WebSocket `/pegolotti-rpc` vers le serveur Orca sur la boucle locale du poste, en conservant le chemin et les paramètres de la mise à niveau WebSocket. Le bouton **Pour un autre appareil** génère alors un lien et un QR code. Chaque jumelage utilise une clé d’appareil et peut être révoqué dans **Connexions**.
 

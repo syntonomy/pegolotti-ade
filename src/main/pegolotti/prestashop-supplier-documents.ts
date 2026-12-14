@@ -116,6 +116,7 @@ export async function readPrestaShopOrderHistory(
 
 async function downloadInvoice(
   supplierId: PegolottiLiveSupplierId,
+  layout: PegolottiDeclarativeSupplierManifest['invoiceLayout'],
   read: ReadPage,
   login: URL,
   summary: PrestaShopOrderSummary,
@@ -139,13 +140,20 @@ async function downloadInvoice(
     throw new Error('Le document fourni ne correspond pas à un PDF.')
   }
   const { text } = await pdfTextViaWorker(new Uint8Array(pdf))
-  const invoice = parseSupplierInvoice(supplierId, text)
-  if (!invoice.number || invoice.documentType !== 'invoice') {
+  const invoice = parseSupplierInvoice(supplierId, text, [], layout)
+  // Unread layouts keep the PDF under the order reference so the layout repair can learn from it.
+  const number =
+    invoice.documentType === 'invoice'
+      ? invoice.number
+      : invoice.documentType === null && text.trim()
+        ? `${summary.order.reference}#${summary.orderId}`
+        : null
+  if (!number) {
     throw new Error('Le numéro de facture publié n’a pas pu être vérifié.')
   }
   return {
     id,
-    number: invoice.number,
+    number,
     issuedOn: invoice.issuedOn,
     totalCents: invoice.totalTtcCents,
     currency: 'EUR',
@@ -243,7 +251,15 @@ export async function collectPrestaShopDocuments(
     orders.set(order.id, order)
     if (includeInvoices && invoice && !readingBlocked) {
       try {
-        const result = await downloadInvoice(supplierId, read, login, summary, invoice, context)
+        const result = await downloadInvoice(
+          supplierId,
+          manifest.invoiceLayout,
+          read,
+          login,
+          summary,
+          invoice,
+          context
+        )
         if (result) {
           invoices.push(result)
         }

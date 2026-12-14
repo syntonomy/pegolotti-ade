@@ -60,7 +60,7 @@ export function attestedStorePackQuantity(
     : null
 }
 
-// A purchase link that kept one unit of a lot-priced pack (Khadispal "33CL X24" at 0.33 l).
+// A purchase link that kept one unit of a lot-priced pack such as '33CL X24'.
 function singleUnitPurchaseCorrection(
   offer: PegolottiCatalogueProduct,
   quantity: number,

@@ -43,7 +43,12 @@ vi.mock('electron', () => ({
     fromPartition: () => ({
       setPermissionCheckHandler() {},
       setPermissionRequestHandler() {},
-      webRequest: { onBeforeRequest: beforeRequest, onHeadersReceived: headersReceived },
+      webRequest: {
+        onBeforeRequest: beforeRequest,
+        onBeforeSendHeaders() {},
+        onHeadersReceived: headersReceived
+      },
+      clearStorageData: () => Promise.resolve(),
       on() {},
       off() {}
     })

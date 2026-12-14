@@ -15,6 +15,7 @@ import {
 import { sameSupplierOrigin } from './supplier-portal-session'
 import { isConnectorReadPath } from './connector-portal-route-policy'
 import { ConnectorPortalAgentActionError } from './connector-portal-observation'
+import { observeConnectorDeliveryTerms } from './connector-delivery-terms-evidence'
 
 export async function inspectConnectorPublicPortal(
   profileId: string,
@@ -124,8 +125,18 @@ export async function observeConnectorRenderedPortal(
       capability: 'orderRequirements',
       state: 'verified',
       source,
-      requirements: observed.orderRequirements
+      requirements: observed.orderRequirements,
+      messages: Object.fromEntries(
+        (observed.orderConditions ?? []).flatMap(({ id, message }) =>
+          message ? [[id, message]] : []
+        )
+      )
     })
+  }
+  for (const fact of source && observed.text
+    ? observeConnectorDeliveryTerms(observed.text, source).capabilities
+    : []) {
+    entry.discovery?.recordCapabilityEvidence(fact)
   }
   if (observed.checkoutPath) {
     entry.discovery?.recordCapabilityEvidence({

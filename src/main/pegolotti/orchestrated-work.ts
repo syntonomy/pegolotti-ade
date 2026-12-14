@@ -147,7 +147,7 @@ export async function projectPegolottiOrchestratedWork(
   ) {
     return null
   }
-  const { metroInvoiceShape: _shape, ...log } = incident
+  const { responseShape: _shape, ...log } = incident
   return {
     ...result,
     task: {

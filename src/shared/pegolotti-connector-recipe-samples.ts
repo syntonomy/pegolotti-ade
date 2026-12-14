@@ -24,6 +24,7 @@ export const pegolottiConnectorRecipeSamplesSchema = z.strictObject({
     .max(128)
     .optional(),
   invoices: json.optional(),
+  invoiceTexts: z.array(z.string().min(1).max(12_000)).min(1).max(3).optional(),
   orders: json.optional(),
   dispatchOffers: z.tuple([json, json]).optional(),
   cart: z.array(json).min(4).max(5).optional(),

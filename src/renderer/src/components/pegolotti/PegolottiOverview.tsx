@@ -29,12 +29,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type OverviewApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
-  | 'logs'
-  | 'onLogsChange'
-  | 'supplierDirectory'
-  | 'supplierRecords'
-  | 'metroInvoiceBackfill'
-  | 'onSupplierChange'
+  'logs' | 'onLogsChange' | 'supplierDirectory' | 'supplierRecords' | 'onSupplierChange'
 >
 
 function OverviewSection({

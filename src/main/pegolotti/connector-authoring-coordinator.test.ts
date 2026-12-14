@@ -84,7 +84,8 @@ vi.mock('electron', () => ({
       Object.assign(new EventEmitter(), {
         setPermissionCheckHandler() {},
         setPermissionRequestHandler() {},
-        webRequest: { onBeforeRequest() {}, onHeadersReceived() {} }
+        webRequest: { onBeforeRequest() {}, onBeforeSendHeaders() {}, onHeadersReceived() {} },
+        clearStorageData: () => Promise.resolve()
       })
   },
   net: {

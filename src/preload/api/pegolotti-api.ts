@@ -61,7 +61,6 @@ import type {
   PegolottiSignedReleaseImport,
   PegolottiSignedReleaseInstall
 } from '../../shared/pegolotti-maintenance-validation'
-import type { PegolottiMetroInvoiceBackfill } from '../../shared/pegolotti-metro-invoice-backfill'
 import type { PegolottiInvoiceAnalysisUpdate } from '../../shared/pegolotti-invoice-analysis-activity'
 import type {
   PegolottiInvoiceReview,
@@ -179,7 +178,6 @@ type PegolottiApplicationApi = {
   ): Promise<PegolottiSignedReleaseInstall>
   reportReleaseStartup(profileId: string): Promise<void>
   snapshot(): Promise<PegolottiSnapshot>
-  metroInvoiceBackfill(): Promise<PegolottiMetroInvoiceBackfill | null>
   supplierInvoiceAnalysisProgress(
     supplierId: PegolottiLiveSupplierId
   ): Promise<PegolottiInvoiceAnalysisProgress>

@@ -22,7 +22,6 @@ const ignoredProductTerms = new Set([
   'epaisse',
   'epaisses',
   'standard',
-  'metro',
   'chef',
   'pro'
 ])

@@ -10,6 +10,7 @@ import {
   validateSupplierOrderRequirementSources
 } from './pegolotti-supplier-order-requirements'
 import { pegolottiSupplierDeliveryTermsSchema } from './pegolotti-supplier-delivery-terms'
+import { pegolottiInvoiceLayoutSchema } from './pegolotti-connector-invoice-layout'
 
 const odooRoutes = z.strictObject({
   account: z.string().regex(/^(?:\/[a-z]{2}(?:[-_][A-Za-z]{2})?)?\/my(?:\/home)?$/),
@@ -29,6 +30,7 @@ export const pegolottiOdooSupplierManifestSchema = z
     ...connectorIdentity,
     orderSource: z.literal('invoice'),
     invoiceIssuer: connectorIdentity.name.min(2),
+    invoiceLayout: pegolottiInvoiceLayoutSchema.optional(),
     routes: odooRoutes,
     checkout: pegolottiConnectorCheckoutSchema.optional(),
     orderRequirements: pegolottiSupplierOrderRequirementsSchema.optional(),

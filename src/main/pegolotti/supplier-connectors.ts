@@ -11,11 +11,9 @@ import {
   type ActivatedPegolottiConnector
 } from './database-worker/connector-storage-client'
 import { connectorCatalogueVersion, connectorManifestId } from './connector-activation-record'
-import {
-  describeSupplierConnector,
-  SupplierLoginRequired,
-  type SupplierAdapter
-} from './supplier-adapter'
+import { describeLayoutConnector } from './supplier-invoice-parser-profile'
+import { connectorInvoiceLayout } from './odoo-invoice-layout'
+import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
 import type { SupplierPortalSession } from './supplier-portal-session'
 import type { SupplierConnectorReplacement } from './supplier-adapter-lifecycle'
 import type { SupplierStoredCredential } from './supplier-credential-vault'
@@ -218,9 +216,8 @@ export async function openPegolottiSupplierConnectors(
           : undefined
       })
       candidate = created.session
-      let adapter = created.adapter
-      adapter = {
-        ...adapter,
+      let adapter: SupplierAdapter = {
+        ...created.adapter,
         catalogueSourceVersion: connectorCatalogueVersion(manifest, revision, catalogueRevision),
         ...(manifest.version !== 4 && {
           orderTerms: {
@@ -229,7 +226,10 @@ export async function openPegolottiSupplierConnectors(
           }
         })
       }
-      adapter = { ...adapter, connector: describeSupplierConnector(adapter) }
+      adapter = {
+        ...adapter,
+        connector: describeLayoutConnector(adapter, connectorInvoiceLayout(manifest))
+      }
       const assertCurrent = () => {
         if (closed || active.get(id) !== existing) {
           throw new Error('Le registre fournisseur a changé pendant son rattachement.')

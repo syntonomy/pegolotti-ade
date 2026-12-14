@@ -9,11 +9,7 @@ import type { PegolottiService } from './index'
 
 type Observations = Pick<
   PegolottiService,
-  | 'liveSupplierIds'
-  | 'supplierName'
-  | 'activeSupplierCollection'
-  | 'commerce'
-  | 'metroInvoiceBackfill'
+  'liveSupplierIds' | 'supplierName' | 'activeSupplierCollection' | 'commerce'
 >
 type CollectionHistory = Pick<Store, 'listAutomations' | 'listAutomationRunsByAutomation'>
 
@@ -173,7 +169,7 @@ async function localWork(
   const supplier = { supplierId, supplierName: service.supplierName(supplierId) }
   const work: PegolottiSupplierWork[] = []
   const active = service.activeSupplierCollection(supplierId)
-  if (active && active.kind !== 'metro-backfill') {
+  if (active) {
     localRuns.add(localRunKey(supplierId, active.id))
     work.push({
       ...supplier,
@@ -222,30 +218,6 @@ async function localWork(
         total: catalogue.expectedCount,
         unit: 'reference'
       }
-    })
-  }
-  const metro = supplierId === 'metro' && service.metroInvoiceBackfill.read()
-  if (metro && metro.status !== 'cancelled') {
-    const next =
-      metro.nextRunAt && Date.parse(metro.nextRunAt) > Date.now() ? metro.nextRunAt : undefined
-    const phase =
-      metro.status === 'running'
-        ? next && active?.kind !== 'metro-backfill'
-          ? 'waiting'
-          : 'running'
-        : metro.status === 'blocked'
-          ? 'paused'
-          : metro.status
-    work.push({
-      ...supplier,
-      key: workKey(supplierId, 'metro-backfill', metro.jobId),
-      kind: 'metro-backfill',
-      phase,
-      ...datedWork(Date.parse(metro.updatedAt ?? metro.finishedAt ?? metro.startedAt)),
-      ...(metro.saved !== null && {
-        progress: { count: metro.saved, total: metro.expected, unit: 'pdf' }
-      }),
-      ...(phase === 'waiting' && next && { nextRunAt: next })
     })
   }
   return work

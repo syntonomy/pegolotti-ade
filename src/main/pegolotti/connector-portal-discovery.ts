@@ -22,6 +22,7 @@ import { easyCmdOrderPaths } from './easycmd-order-list-pages'
 import { SupplierPortalContextError, SupplierPortalContractError } from './supplier-failure-log'
 import { createConnectorPrestaShopDocumentDiscovery } from './connector-prestashop-document-discovery'
 import type { ConnectorCapabilityEvidence } from './connector-observed-capabilities'
+import { admitsConnectorCapabilityEvidence } from './connector-delivery-terms-evidence'
 import { supplierObservationText } from './supplier-portal-observation-data'
 import { createEasyCmdDraftDiscovery } from './connector-easycmd-draft-evidence'
 import {
@@ -202,7 +203,7 @@ export function createConnectorPortalDiscovery(
       if (
         isConnected() &&
         connectorObservedPath(fact.source, origin) === fact.source &&
-        session.capabilityEvidence.size < 128
+        admitsConnectorCapabilityEvidence(session.capabilityEvidence, fact)
       ) {
         session.capabilityEvidence.set(`${fact.capability}:${fact.source}`, { ...fact })
       }

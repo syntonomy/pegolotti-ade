@@ -256,17 +256,9 @@ function InvoicePreviewBody({
           </Button>
         </div>
       )}
-      {scope &&
-        scope.supplierId === 'halal-food-service' &&
-        !selected &&
-        !relationPdf &&
-        !versions.opening &&
-        !isWebClientLocation() && (
-          <PegolottiInvoiceOrderDecision
-            scope={{ ...scope, supplierId: scope.supplierId }}
-            onOpenOrder={onOpenProcessing}
-          />
-        )}
+      {scope && !selected && !relationPdf && !versions.opening && !isWebClientLocation() && (
+        <PegolottiInvoiceOrderDecision scope={scope} onOpenOrder={onOpenProcessing} />
+      )}
       {scope &&
         !selected &&
         !versions.opening &&

@@ -43,8 +43,26 @@ Pour chaque format, relève ce qui est publié :
   publient dans `deliveryTerms`, avec leur `sourceUrl` : `deliveryWeekdays`
   (`monday`…`sunday`), `orderCutoff` (`time` "HH:MM" et `daysBeforeDelivery`),
   `deliveryFee`, `freeDeliveryFrom` et `zoneMinimums` en centimes avec leur base
-  HT/TTC, et `modificationDeadline`. Laisse absent ce qui n’est pas publié. Le
-  minimum qui bloque le panier reste dans `orderRequirements`.
+  HT/TTC, et `modificationDeadline`. Une base non publiée s’écrit `unknown` ;
+  elle reste affichée sans devenir une règle. Des conditions par zone vont dans
+  `zones` (`zone`, `sourceUrl`, jours, heure limite, `leadTime`, `deliveryFee`
+  avec `per` éventuel, `freeDeliveryFrom`, `minimumOrder`) ; des pages qui se
+  contredisent vont dans `conflicts` (`field`, `zone`, au moins deux `values`
+  `{text, sourceUrl}`) au lieu de choisir. Si les pages lues ne publient rien
+  d’utilisable, déclare `review:{state:"not-published"|"unreadable", reason,
+  sources}`. Chaque source doit être une page ouverte pendant la construction ;
+  la lecture structurelle renvoie `deliveryText` pour les pages qui en publient.
+  Une capacité `deliveryTerms` observée et absente du manifeste est refusée
+  (`observed-capability-omitted`). Le minimum qui bloque le panier reste dans
+  `orderRequirements`.
+- Rattrapage automatique : ADE relit les pages informatives d’un connecteur actif
+  sans `deliveryTerms`. S’il y trouve des conditions, il ouvre une
+  tâche `Portée conditions-livraison` qui n’est pas une demande du restaurateur.
+  Ouvre les pages citées, puis livre le manifeste actif inchangé hormis
+  `deliveryTerms`, avec des sources lues pendant cette tâche. Le test panier réel est refusé : le panier
+  déjà validé reste inchangé. Si ces pages ne permettent pas
+  d’établir les conditions, termine sans livrer et explique pourquoi ; cette
+  conclusion vaut jusqu’à la prochaine livraison du connecteur.
 
 Les mêmes noms de champ ne décrivent pas forcément la même chose selon les sites.
 Relie les sources par référence et variante exactes ; ne fusionne pas deux tarifs,

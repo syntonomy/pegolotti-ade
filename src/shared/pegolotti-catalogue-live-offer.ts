@@ -27,7 +27,7 @@ export type PegolottiCatalogueLiveOffer =
       minQuantity: number | null
       quantityStep: number | null
       fulfillment: 'delivery' | 'pickup' | null
-      metroPurchaseModeUnconfirmed?: true
+      purchaseModeUnconfirmed?: true
       deliveryOn: string | null
       validThrough: string | null
     }

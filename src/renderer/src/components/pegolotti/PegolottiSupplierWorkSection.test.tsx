@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { PEGOLOTTI_NAVIGATION_REQUEST } from '@/app-shell/pegolotti-navigation-intent'
 import { useAppStore } from '@/store'
 import type { PegolottiSupplier } from '../../../../shared/pegolotti'
-import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
 import type { PegolottiSupplierWorkDetail } from '../../../../shared/pegolotti-supplier-collection-activity'
 import { PegolottiSupplierWorkSection } from './PegolottiSupplierWorkSection'
 import { installFrenchPegolottiUi } from './pegolotti-ui-locale-test-fixture'
@@ -29,21 +28,6 @@ it('keeps settled imports as expandable receipts and follows the diagnostic for 
     status: 'done',
     connectionStatus: 'connected',
     error: null
-  }
-  const backfill: PegolottiMetroInvoiceBackfill = {
-    jobId: '9b781fea-6f0d-4d2d-9269-1c7cf95f84ee',
-    status: 'complete',
-    startedAt: '2026-11-19T05:00:00Z',
-    finishedAt: '2026-11-19T06:00:00Z',
-    nextRunAt: null,
-    expected: 332,
-    saved: 332,
-    remaining: 0,
-    unavailable: 0,
-    downloaded: 312,
-    reason: null,
-    httpStatus: null,
-    consecutiveFailures: 0
   }
   const detail: PegolottiSupplierWorkDetail = {
     supplierId: 'metro',
@@ -101,7 +85,6 @@ it('keeps settled imports as expandable receipts and follows the diagnostic for 
       priceCount={0}
       orderCount={0}
       detailedOrderCount={0}
-      metroBackfill={backfill}
     />
   )
 
@@ -111,12 +94,6 @@ it('keeps settled imports as expandable receipts and follows the diagnostic for 
   })
   fireEvent.click(analysis)
   expect(screen.getByText('Commandes reconstituées', { selector: 'dt' })).toBeTruthy()
-  expect(
-    screen.queryByRole('progressbar', { name: 'Progression · Import des factures' })
-  ).toBeNull()
-  expect(screen.queryByText(/312 PDF téléchargés/)).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /Import des factures/ }))
-  expect(screen.getByText(/312 PDF téléchargés/)).toBeTruthy()
   catalogue = {
     ...catalogue,
     status: 'partial',

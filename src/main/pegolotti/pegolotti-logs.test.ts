@@ -5,7 +5,8 @@ import { expect, it, vi } from 'vitest'
 import { PegolottiLogStore } from './pegolotti-logs'
 import type { SupplierAdapter } from './supplier-adapter'
 import { SupplierCommerce } from './supplier-commerce'
-import { SupplierPortalContractError } from './supplier-failure-log'
+import { ConnectorResponseContractError } from './connector-response-contract-error'
+import { SupplierPortalContractError, supplierFailureLog } from './supplier-failure-log'
 import { SupplierStorage } from './supplier-storage'
 
 it('persists only typed diagnoses and groups repeat supplier failures after reopen', async () => {
@@ -278,6 +279,34 @@ it('keeps cart writes out of the open episodes while counting each write', async
         occurrences: 2,
         resolvedAt: expect.any(String)
       })
+    ])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('records only the safe key paths of an incompatible connector response', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-logs-'))
+  try {
+    const journal = new PegolottiLogStore(root, '42.0.0')
+    const failure = new ConnectorResponseContractError(
+      'catalogue',
+      '/api/products',
+      'https://grossiste.example',
+      undefined,
+      { products: [{ sku: 'private-sku', price: 12 }], secretKey: 'private-value' }
+    )
+    journal.report({
+      ...supplierFailureLog(failure),
+      operation: 'catalogue',
+      supplierId: 'connector-0123456789abcdef'
+    })
+    const [incident] = new PegolottiLogStore(root, '42.0.0').list({ category: 'incident' }).items
+    expect(incident?.responseShape).toEqual([
+      { path: ['products'], type: 'array' },
+      { path: ['products', '[]'], type: 'object' },
+      { path: ['products', '[]', 'price'], type: 'integer' },
+      { path: ['products', '[]', 'sku'], type: 'string' }
     ])
   } finally {
     await rm(root, { recursive: true, force: true })

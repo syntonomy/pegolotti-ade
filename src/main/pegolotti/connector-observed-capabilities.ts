@@ -2,11 +2,11 @@ import type { Root } from 'hast'
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorLiveReadProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { ConnectorManifestIssue } from './connector-candidate-manifest'
-import { isDeepStrictEqual } from 'node:util'
 import {
   supplierOrderRequirementEvidence,
   type PegolottiSupplierOrderRequirement
 } from '../../shared/pegolotti-supplier-order-requirements'
+import { connectorRequirementCovers } from './connector-observed-requirement-refinement'
 import { attribute, elements } from './supplier-html'
 
 export class ConnectorObservedManifestOmissions extends Error {
@@ -23,12 +23,14 @@ export type ConnectorObservedCapability =
   | 'cart'
   | 'checkout'
   | 'orderRequirements'
+  | 'deliveryTerms'
 export type ConnectorCapabilityEvidence = {
   capability: ConnectorObservedCapability
   state: 'verified' | 'unsupported' | 'not-discovered'
   source: string
   reason?: string
   requirements?: PegolottiSupplierOrderRequirement[]
+  messages?: Record<string, string>
 }
 
 export function observeConnectorPageCapabilities(
@@ -94,38 +96,46 @@ export function connectorObservedCapabilityIssues(
   const catalogue = manifest.version === 1 ? manifest.responses?.catalogue : undefined
   const script = manifest.version === 2 || manifest.programs?.catalogue || manifest.programs?.offer
   const requirements = connectorObservedOrderRequirements(evidence, live)
+  const messages = connectorObservedRequirementMessages(evidence)
+  const covered = (known: PegolottiSupplierOrderRequirement) =>
+    manifest.orderRequirements?.some((candidate) => {
+      const rule = supplierOrderRequirementEvidence(candidate)
+      return rule && connectorRequirementCovers(rule, known, messages.get(known.id))
+    })
+  const unconfirmed = requirements.filter(
+    (known) =>
+      known.scope.kind === 'unknown' &&
+      !covered(known) &&
+      manifest.orderRequirements?.some((candidate) => {
+        const rule = supplierOrderRequirementEvidence(candidate)
+        return rule && connectorRequirementCovers({ ...rule, scope: known.scope }, known, undefined)
+      })
+  )
+  const checkout = live?.checkout
   const supports = (capability: ConnectorObservedCapability) => {
     switch (capability) {
       case 'cart':
         return Boolean(manifest.routes.cart && (!live || live.cartRead))
       case 'checkout':
-        return manifest.checkout?.state === 'supported'
+        // Unverified keeps the capability; the cart probe gates it on a restored minimum-only block.
+        return (
+          manifest.checkout?.state === 'supported' ||
+          (manifest.checkout?.state === 'unverified' &&
+            (!checkout ||
+              (!checkout.eligible &&
+                !checkout.reviewObserved &&
+                checkout.blockingRequirements.length > 0)))
+        )
       case 'orderRequirements':
         return (
           Boolean(
             manifest.orderRequirements?.length ||
             manifest.version === 2 ||
             manifest.programs?.orderConditions
-          ) &&
-          requirements.every((known) =>
-            manifest.orderRequirements?.some((candidate) => {
-              const rule = supplierOrderRequirementEvidence(candidate)
-              return (
-                rule &&
-                rule.kind === known.kind &&
-                isDeepStrictEqual(rule.scope, known.scope) &&
-                rule.sourceUrl === known.sourceUrl &&
-                (rule.kind === 'minimum-quantity' && known.kind === 'minimum-quantity'
-                  ? rule.minimum === known.minimum && rule.unit === known.unit
-                  : rule.kind === 'minimum-amount' &&
-                    known.kind === 'minimum-amount' &&
-                    rule.minimumCents === known.minimumCents &&
-                    rule.currency === known.currency &&
-                    rule.taxBasis === known.taxBasis)
-              )
-            })
-          )
+          ) && requirements.every(covered)
         )
+      case 'deliveryTerms':
+        return Boolean(manifest.deliveryTerms)
       case 'photos':
         return Boolean(
           (script || projects(catalogue, 'imageUrl')) && (!live || live.catalogueRead?.imageUrls)
@@ -155,11 +165,52 @@ export function connectorObservedCapabilityIssues(
     )
   ]
     .filter((capability) => !supports(capability))
-    .map((capability) => ({
-      path: [capability],
-      code: 'observed-capability-omitted',
-      message: `La capacité ${capability} a été observée. Conserve sa lecture et sa preuve au lieu de la retirer pour réussir la recette.`
-    }))
+    .flatMap((capability): ConnectorManifestIssue[] =>
+      capability === 'orderRequirements' &&
+      unconfirmed.length &&
+      requirements.every((known) => covered(known) || unconfirmed.includes(known))
+        ? unconfirmed.map((known) => ({
+            path: ['orderRequirements', known.id],
+            code: 'observed-requirement-scope-unconfirmed',
+            message:
+              'Cette condition observée garde son montant, son unité et sa source. Une portée inconnue ne se précise que par refinement {from:"unknown-scope", quote} citant mot pour mot la phrase observée (portal.orderRequirements[].message) qui justifie cart ou la catégorie.'
+          }))
+        : [
+            {
+              path: [capability],
+              code: 'observed-capability-omitted',
+              message:
+                capability === 'checkout'
+                  ? 'La validation de commande a été observée. Déclare checkout supported avec la revue vérifiée, ou unverified avec sa cause quand la sonde restaurée reste bloquée par un minimum ; unavailable ou une omission sont refusés.'
+                  : capability === 'deliveryTerms'
+                    ? 'Une page lue publie des conditions de livraison (deliveryText). Reporte-les dans deliveryTerms avec leurs sources, en zones ou conflicts si besoin, ou déclare deliveryTerms.review sourcée si rien d’utilisable n’est publié.'
+                    : `La capacité ${capability} a été observée. Conserve sa lecture et sa preuve au lieu de la retirer pour réussir la recette.`
+            }
+          ]
+    )
+}
+
+export function connectorObservedRequirementMessages(
+  evidence: readonly ConnectorCapabilityEvidence[]
+): Map<string, string> {
+  return new Map(
+    evidence.flatMap((entry) =>
+      entry.state === 'verified' && entry.capability === 'orderRequirements'
+        ? Object.entries(entry.messages ?? {})
+        : []
+    )
+  )
+}
+
+export function connectorObservedOrderRequirementReport(
+  evidence: readonly ConnectorCapabilityEvidence[],
+  live?: PegolottiConnectorLiveReadProof
+) {
+  const messages = connectorObservedRequirementMessages(evidence)
+  return connectorObservedOrderRequirements(evidence, live).map((rule) => {
+    const message = messages.get(rule.id)
+    return message ? { ...rule, message } : rule
+  })
 }
 
 export function connectorObservedOrderRequirements(

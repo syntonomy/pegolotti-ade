@@ -9,7 +9,7 @@ import { usePegolottiSupplierRecords } from './use-pegolotti-supplier-records'
 
 type CollectionsApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
-  'supplierRecords' | 'metroInvoiceBackfill' | 'onSupplierChange'
+  'supplierRecords' | 'onSupplierChange'
 >
 
 /** One line per supplier: last collection, next planned one, and whether it needs attention. */

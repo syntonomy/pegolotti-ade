@@ -6,7 +6,6 @@ const portalBusyLabels: Record<PegolottiSupplierPortalBusy['kind'], string> = {
   collection: 'Relevé fournisseur en cours',
   invoices: 'Relevé des factures en cours',
   orders: 'Relevé des commandes en cours',
-  'metro-backfill': 'Rattrapage des factures en cours',
   cart: 'Mise à jour du panier en cours',
   connection: 'Vérification de la connexion en cours'
 }

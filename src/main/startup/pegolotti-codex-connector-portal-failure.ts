@@ -39,6 +39,15 @@ export function connectorPortalFailureResponse(
     success: false,
     text: diagnosed
       ? `${error.message} Essaie un autre parcours de lecture ou le catalogue public officiel.`
-      : 'Ce parcours du portail n’a pas pu être observé. Essaie un autre lien de lecture ou le catalogue public officiel. Demande la réouverture du portail si la session a expiré.'
+      : `Ce parcours du portail n’a pas pu être observé (cause : ${failureCause(error)}). Pour une page d’information, la lecture structurelle avec chemin renvoie le texte de livraison observé (deliveryText). Sinon, essaie un autre lien de lecture ou le catalogue public officiel ; demande la réouverture du portail si la session a expiré.`
   }
+}
+
+// Names the failure class and code only; the raw message may quote portal or credential data.
+function failureCause(error: unknown): string {
+  const code =
+    error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+      ? `/${error.code.slice(0, 60)}`
+      : ''
+  return `${error instanceof Error ? error.name || error.constructor.name : typeof error}${code}`
 }

@@ -242,7 +242,6 @@ export class SupplierCatalogueProducts {
       if (
         old?.sourceVersion === sourceVersion &&
         (typeof old.cursor === 'string' || resume) &&
-        (supplierId !== 'metro' || old.progressUnit === 'variants') &&
         ['running', 'paused', 'failed'].includes(String(old.status))
       ) {
         db.prepare(`

@@ -65,6 +65,7 @@ import { openOffscreenBrowserPageLink } from '../../runtime/browser/commands/off
 import { providePairedDesktopComputerName } from '../../ipc/runtime-environments/connections/paired-desktop-account-declaration'
 import { pegolottiCodexInvoiceTool } from '../pegolotti-codex-invoice-tool'
 import { pegolottiCodexConnectorPortalTool } from '../pegolotti-codex-connector-portal-tool'
+import { pegolottiCodexConnectorInvoiceTextTool } from '../pegolotti-codex-connector-invoice-text-tool'
 import { pegolottiCodexRestaurantMenuTool } from '../pegolotti-codex-restaurant-menu-tool'
 import { pegolottiCodexOrdersTool } from '../pegolotti-codex-orders-tool'
 import { pegolottiCodexCatalogueTool } from '../pegolotti-codex-catalogue-tool'
@@ -183,6 +184,10 @@ export function initializeMainProcessRuntime(): OrcaRuntimeService {
     const connectorContractTool = pegolottiCodexConnectorContractTool(runtime, currentPegolottiLogs)
     const connectorTestTool = pegolottiCodexConnectorTestTool(runtime, currentPegolottiLogs)
     const connectorPlanTool = pegolottiCodexConnectorPlanTool(runtime, currentPegolottiLogs)
+    const connectorInvoiceText = pegolottiCodexConnectorInvoiceTextTool(
+      runtime,
+      currentPegolottiLogs
+    )
     const connectorWorkerReportTool = pegolottiCodexConnectorWorkerReportTool(
       runtime,
       currentPegolottiLogs
@@ -211,6 +216,7 @@ export function initializeMainProcessRuntime(): OrcaRuntimeService {
             connectorContractTool,
             connectorTestTool,
             connectorPlanTool,
+            connectorInvoiceText,
             connectorWorkerReportTool,
             connectorQuestionTool,
             purchasingTool,

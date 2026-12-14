@@ -19,6 +19,8 @@ import type { SupplierStorage } from './database-worker/supplier-storage-client'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import { invoiceReconstructionDigest } from './supplier-invoice-reconstruction-digest'
 import type { SupplierInvoiceAnalysisFailure } from './supplier-invoice-analysis-backlog'
+import type { SupplierIdentity } from './supplier-adapter'
+import { invoiceParserProfile } from './supplier-invoice-parser-profile'
 
 const batchSize = 12
 const maxAnalysisText = 250_000
@@ -37,8 +39,7 @@ type InvoiceStorage = AwaitableDatabaseMethods<
 export async function analyseSupplierInvoicePdf(
   supplierId: PegolottiLiveSupplierId,
   pdf: Uint8Array,
-  parseInvoice: typeof parseSupplierInvoice,
-  headers: readonly string[]
+  parseInvoice: typeof parseSupplierInvoice
 ): Promise<{
   analysis: PegolottiInvoiceAnalysis
   layoutDrift: boolean
@@ -70,7 +71,7 @@ export async function analyseSupplierInvoicePdf(
   const noText = pages > 0 && textPageCount === 0
   if (text.length <= maxAnalysisText) {
     const analysis = parseInvoice(supplierId, text)
-    const layoutDrift = hasUnknownInvoiceColumns(supplierId, text, analysis, headers)
+    const layoutDrift = hasUnknownInvoiceColumns(supplierId, text, analysis)
     const diagnostic = noText
       ? 'no-text'
       : layoutDrift || (textPageCount > 0 && analysis.status === 'unavailable')
@@ -108,7 +109,9 @@ export class SupplierInvoiceAnalysisQueue {
     private readonly onSupplierChange?: (supplierId: PegolottiSupplierId) => void,
     private readonly report?: PegolottiLogReporter,
     private readonly parseInvoice = parseSupplierInvoice,
-    private readonly readHeaders: (id: PegolottiLiveSupplierId) => readonly string[] = () => [],
+    private readonly readSupplier: (
+      id: PegolottiLiveSupplierId
+    ) => SupplierIdentity | undefined = () => undefined,
     private readonly onActivityChange?: (activity: PegolottiInvoiceAnalysisActivity | null) => void
   ) {}
 
@@ -218,12 +221,8 @@ export class SupplierInvoiceAnalysisQueue {
           if (signal.aborted) {
             return
           }
-          const headers = this.readHeaders(supplierId)
-          attempted = {
-            invoiceId,
-            parserProfile: headers.length ? JSON.stringify(headers) : null,
-            stage: 'document'
-          }
+          const parserProfile = invoiceParserProfile(this.readSupplier(supplierId))
+          attempted = { invoiceId, parserProfile, stage: 'document' }
           const { pdf, title } = await this.storage.invoice(invoiceId, supplierId, true)
           const sourceHash = invoiceReconstructionDigest(pdf)
           attempted.sourceHash = sourceHash
@@ -233,13 +232,12 @@ export class SupplierInvoiceAnalysisQueue {
           const { analysis, layoutDrift, localRead } = await analyseSupplierInvoicePdf(
             supplierId,
             pdf,
-            this.parseInvoice,
-            headers
+            this.parseInvoice
           )
           if (signal.aborted) {
             return
           }
-          if (JSON.stringify(headers) !== JSON.stringify(this.readHeaders(supplierId))) {
+          if (parserProfile !== invoiceParserProfile(this.readSupplier(supplierId))) {
             this.pending.add(supplierId)
             break
           }

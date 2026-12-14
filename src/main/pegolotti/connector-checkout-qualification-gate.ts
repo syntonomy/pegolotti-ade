@@ -1,14 +1,49 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
+import type { ConnectorRepair } from './connector-repair-task'
+import { isScopedConnectorRepair } from './connector-repair-scope'
+
+/** A scoped repair keeps the active, already cart-tested contract, so it never needs a new probe. */
+export function connectorNeedsLiveCart(
+  manifest: PegolottiConnectorManifest,
+  request: { repair?: ConnectorRepair }
+): boolean {
+  return Boolean(manifest.routes.cart) && !isScopedConnectorRepair(request.repair)
+}
+
+export function connectorLiveCartMissing(
+  manifest: PegolottiConnectorManifest,
+  request: { repair?: ConnectorRepair },
+  cart: ConnectorLiveCartProbe | undefined,
+  phase: 'fictive' | 'portail' | undefined
+) {
+  return phase === 'portail' && connectorNeedsLiveCart(manifest, request) && !cart?.restored
+    ? {
+        success: false as const,
+        report: {
+          status: 'waiting',
+          code: 'live-cart-test-required',
+          blockedBy: ['recette-portail' as const]
+        }
+      }
+    : undefined
+}
 
 export function connectorCheckoutQualificationFailure(
   manifest: PegolottiConnectorManifest,
   cart: ConnectorLiveCartProbe | undefined,
-  input: { mode: 'test' | 'delivery'; liveCart?: boolean; request: { requiresCheckout?: boolean } },
+  input: {
+    mode: 'test' | 'delivery'
+    liveCart?: boolean
+    request: { requiresCheckout?: boolean; repair?: ConnectorRepair }
+  },
   phase: 'fictive' | 'portail' | undefined
 ) {
   const delivery = input.mode === 'delivery'
-  if (!(delivery || (phase === 'portail' && !input.liveCart)) || !manifest.routes.cart) {
+  if (
+    !(delivery || (phase === 'portail' && !input.liveCart)) ||
+    !connectorNeedsLiveCart(manifest, input.request)
+  ) {
     return undefined
   }
   const proof = cart?.checkout

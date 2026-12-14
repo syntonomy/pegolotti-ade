@@ -17,22 +17,13 @@ function accountProof(accountKey: string): string {
   return createHash('sha256').update(accountKey).digest('hex')
 }
 
-function comparableReference(
-  supplierId: PegolottiLiveSupplierId,
-  product: SupplierCatalogueProduct
-): string {
-  const scope =
-    supplierId === 'metro'
-      ? ['Halle METRO', 'Mode de retrait METRO'].map(
-          (name) => product.attributes?.find((attribute) => attribute.name === name)?.value
-        )
-      : []
+function comparableReference(product: SupplierCatalogueProduct): string {
   return JSON.stringify([
     product.reference,
     product.variant,
     product.packaging,
     product.unit,
-    ...scope
+    ...(product.fulfillment == null ? [] : [product.fulfillment])
   ])
 }
 
@@ -166,7 +157,7 @@ export function supplierStockWriter(
       supplierId,
       proof,
       product.id,
-      comparableReference(supplierId, product),
+      comparableReference(product),
       new Date(at).toISOString(),
       quantity,
       flag(stock.orderAllowed),
@@ -198,7 +189,7 @@ export function readSupplierStockHistory(
         supplierId,
         accountProof(accountKey),
         id,
-        comparableReference(supplierId, product),
+        comparableReference(product),
         PEGOLOTTI_MAX_PUBLISHED_STOCK_QUANTITY
       )
       // Older builds stored placeholder counts; they are not quantities to show.

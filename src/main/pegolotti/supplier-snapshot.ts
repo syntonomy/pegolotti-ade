@@ -208,7 +208,7 @@ export function readSupplierInvoices(
 ): PegolottiInvoice[] {
   return db
     .prepare(`
-    SELECT invoice.id, invoice.supplierId, COALESCE(invoice.number, analysis.number) AS number,
+    SELECT invoice.id, invoice.supplierId, COALESCE(analysis.number, invoice.number) AS number,
       COALESCE(invoice.issuedOn, analysis.issuedOn) AS issuedOn,
       COALESCE(invoice.totalCents, analysis.totalTtcCents) AS totalCents,
       invoice.source, invoice.fileName, analysis.status AS analysisStatus,

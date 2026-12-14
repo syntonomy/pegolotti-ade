@@ -223,6 +223,18 @@ export function readSupplierOrderConditions(
   const requirements = new Map(
     previousRequirements.map((rule) => [supplierOrderRequirementIdentity(rule), rule])
   )
+  const refined = new Set(
+    previousRequirements.flatMap((rule) =>
+      rule.refinement
+        ? [
+            supplierOrderRequirementIdentity({
+              ...rule,
+              scope: { kind: 'unknown', fulfillment: rule.scope.fulfillment }
+            })
+          ]
+        : []
+    )
+  )
   const observed = new Map<string, PegolottiSupplierOrderCondition>()
   const messages = new Set<string>()
   for (const { message, productIds } of orderMessages(nodes)) {
@@ -232,6 +244,10 @@ export function readSupplierOrderConditions(
     }
     messages.add(messageKey)
     const minimum = readMinimum(message, source.href, observedAt, productIds)
+    if (minimum && refined.has(supplierOrderRequirementIdentity(minimum.requirement))) {
+      // The sourced refinement already covers this sentence and is evaluated on the cart.
+      continue
+    }
     if (minimum) {
       const key = supplierOrderRequirementIdentity(minimum.requirement)
       const requirement = {

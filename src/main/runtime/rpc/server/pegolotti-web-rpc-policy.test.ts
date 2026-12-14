@@ -36,7 +36,13 @@ it('keeps browser access on the encrypted Pegolotti path and limits specialist a
     pegolottiWebProfileId: 'restaurant',
     offerTtlMs: 600_000
   })
-  const { entry: browser } = planDeviceKeyFork([offer], offer.deviceId, 'key', 'Safari', Date.now())
+  const { entry: browser } = planDeviceKeyFork(
+    [offer],
+    offer.deviceId,
+    'key',
+    'Safari',
+    Date.parse('2026-12-01T00:00:00Z')
+  )
   const request = (method: string, params: unknown = {}) => ({
     id: 'req',
     authToken: '',
@@ -162,8 +168,7 @@ it('returns paired web progress while preserving ordinary mobile status and revo
   })
   const runtime = { bots: { list: () => [factures] } } as unknown as RpcContext['runtime']
   const activity = {
-    metro: { status: 'running' as const, expected: 332, saved: 8 },
-    invoiceAnalysis: null,
+    invoiceAnalysis: { supplierName: 'Grossiste', completed: 8, total: 332 },
     productReview: null
   }
   const readActivity = vi.fn(async () => activity)

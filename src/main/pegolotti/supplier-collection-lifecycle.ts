@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import type { MetroBackfillInterval } from '../../shared/pegolotti-metro-invoice-backfill'
 import {
   isPegolottiLiveSupplierId,
   type PegolottiLiveSupplierId,
@@ -7,10 +6,9 @@ import {
   type PegolottiSupplierId,
   type PegolottiSupplierRun
 } from '../../shared/pegolotti'
-import { collectSupplierRun, type SupplierInvoiceBackfillResult } from './supplier-collection'
+import { collectSupplierRun } from './supplier-collection'
 import type { SupplierAdapter, SupplierDocumentOperation } from './supplier-adapter'
 import type { SupplierMonitor } from './supplier-monitor'
-import { MetroInvoiceBackfill } from './metro-invoice-backfill'
 import type { SupplierDocumentRecoveryWait } from './supplier-document-recovery-state'
 import type { PegolottiSupplierWorkKind } from '../../shared/pegolotti-supplier-collection-activity'
 
@@ -35,14 +33,8 @@ type CollectionServices = Pick<
 
 type CollectionOptions = Pick<
   Parameters<typeof collectSupplierRun>[0],
-  | 'verifiedAccount'
-  | 'firstOnly'
-  | 'startup'
-  | 'runId'
-  | 'documentOperation'
-  | 'documentRecovery'
-  | 'invoiceBackfill'
-> & { onInvoiceBackfillResult?: (result: SupplierInvoiceBackfillResult) => void }
+  'verifiedAccount' | 'firstOnly' | 'startup' | 'runId' | 'documentOperation' | 'documentRecovery'
+>
 
 export class SupplierCollectionLifecycle {
   private readonly running = new Map<
@@ -63,26 +55,14 @@ export class SupplierCollectionLifecycle {
       result: Promise<PegolottiSupplierRun | null>
     }
   >()
-  readonly metroInvoiceBackfill: MetroInvoiceBackfill
 
-  constructor(private readonly services: CollectionServices) {
-    const { storage } = services
-    this.metroInvoiceBackfill = new MetroInvoiceBackfill(
-      storage.metroInvoiceBackfill,
-      (intervalSeconds) => storage.invoiceDownloads.readMetroBackfill(intervalSeconds),
-      () => this.canStartMetroInvoiceBackfill(),
-      (jobId, intervalSeconds) => this.runMetroInvoiceBackfill(jobId, intervalSeconds),
-      () => services.onSupplierChange?.('metro')
-    )
-  }
+  constructor(private readonly services: CollectionServices) {}
 
   async start(): Promise<void> {
     await this.services.monitor.start()
-    await this.metroInvoiceBackfill.activate()
   }
 
   stop(): void {
-    this.metroInvoiceBackfill.stop()
     this.services.monitor.stop()
   }
 
@@ -151,53 +131,17 @@ export class SupplierCollectionLifecycle {
     runId: string,
     trigger: PegolottiSupplierRun['trigger']
   ) => {
-    if (trigger === 'scheduled' && this.metroInvoiceBackfill.isActive(supplierId)) {
-      return Promise.resolve(null)
-    }
     const existing = this.requested.get(supplierId)
     if (existing) {
       return existing.id === runId ? existing.result : Promise.resolve(null)
     }
     const result = Promise.resolve()
-      .then(async () => {
-        await this.metroInvoiceBackfill.ready
-        return trigger === 'scheduled' && this.metroInvoiceBackfill.isActive(supplierId)
-          ? null
-          : this.execute(supplierId, runId, trigger)
-      })
+      .then(() => this.execute(supplierId, runId, trigger))
       .finally(() => this.requested.delete(supplierId))
     const job = result.then(() => this.services.snapshot())
     void job.catch(() => undefined)
     this.requested.set(supplierId, { id: runId, startedAt: Date.now(), job, result })
     return result
-  }
-
-  private async runMetroInvoiceBackfill(jobId: string, intervalSeconds: MetroBackfillInterval) {
-    if (!this.services.canResumeDocuments('metro')) {
-      return null
-    }
-    const result: { outcome?: SupplierInvoiceBackfillResult } = {}
-    const run = await this.execute('metro', randomUUID(), 'scheduled', {
-      documentOperation: 'invoice-list',
-      invoiceBackfill: { jobId, intervalSeconds },
-      onInvoiceBackfillResult: (outcome) => {
-        result.outcome = outcome
-      }
-    })
-    return run && result.outcome
-      ? { outcome: result.outcome, downloaded: run.invoiceCount ?? 0 }
-      : null
-  }
-
-  private async canStartMetroInvoiceBackfill(): Promise<boolean> {
-    try {
-      return Boolean(
-        (await this.services.storage.metroInvoiceBackfill.boundAccount()) &&
-        this.services.supplier('metro').collectDocuments
-      )
-    } catch {
-      return false
-    }
   }
 
   private async execute(
@@ -276,7 +220,7 @@ export class SupplierCollectionLifecycle {
         const deadline = options.documentOperation
           ? (await storage.scheduled()).find(({ id }) => id === supplierId)?.nextRunAt
           : undefined
-        const result = await collectSupplierRun({
+        await collectSupplierRun({
           supplier: supplier(supplierId),
           storage,
           connections,
@@ -289,9 +233,6 @@ export class SupplierCollectionLifecycle {
           onSupplierChange,
           report
         })
-        if (result) {
-          options.onInvoiceBackfillResult?.(result)
-        }
         return await snapshot()
       } catch (error: unknown) {
         monitor.requireRecovery()
@@ -302,9 +243,8 @@ export class SupplierCollectionLifecycle {
         onSupplierChange?.(supplierId)
       }
     })
-    const kind = options.invoiceBackfill
-      ? 'metro-backfill'
-      : options.documentOperation === 'invoice-list'
+    const kind =
+      options.documentOperation === 'invoice-list'
         ? 'invoices'
         : (options.documentOperation ?? 'collection')
     this.running.set(supplierId, { id, kind, startedAt, job })

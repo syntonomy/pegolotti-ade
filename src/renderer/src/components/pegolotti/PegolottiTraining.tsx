@@ -4,15 +4,10 @@ import { requestPegolottiNavigation } from '@/app-shell/pegolotti-navigation-int
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  isPegolottiLiveSupplierId,
-  type PegolottiLiveSupplierId
-} from '../../../../shared/pegolotti'
+import { isPegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import type { PegolottiSupplierRecords } from '../../../../shared/pegolotti-supplier-records'
 import { isPegolottiInvoiceReviewable } from '../../../../shared/pegolotti-invoice-review'
-import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
 import type { PegolottiSupplierWork } from '../../../../shared/pegolotti-supplier-collection-activity'
-import { PegolottiMetroInvoiceProgress } from './PegolottiMetroInvoiceProgress'
 import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './PegolottiPageHeader'
 import { PegolottiTrainingOrderCases } from './PegolottiTrainingOrderCases'
 import {
@@ -35,11 +30,10 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type TrainingApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
-  'metroInvoiceBackfill' | 'onSupplierChange' | 'supplierRecords' | 'basketDraft'
+  'onSupplierChange' | 'supplierRecords' | 'basketDraft'
 >
 type TrainingSnapshot = {
   profileId: string
-  backfill: PegolottiMetroInvoiceBackfill | null
   records: Extract<PegolottiSupplierRecords, { view: 'training' }> | null
   draft: { count: number; revision: string } | null
 }
@@ -60,9 +54,6 @@ export function PegolottiTraining({
   const [review, setReview] = useState<{ profileId: string; value: ProductReviewFeed | null }>()
   const visible = !switching && result?.profileId === profileId ? result : undefined
   const suppliers = visible?.records?.suppliers ?? []
-  const metro = suppliers.some(({ id, connectorArchived }) => id === 'metro' && !connectorArchived)
-    ? (visible?.backfill ?? null)
-    : null
   const supplierWork = !switching && work?.profileId === profileId ? work.value : []
   const collect = primarySupplierWork(supplierWork)
   const toCheck = !switching && review?.profileId === profileId ? review.value?.orderCases : null
@@ -75,26 +66,23 @@ export function PegolottiTraining({
     let refresh: ReturnType<typeof setTimeout> | undefined
     const load = () => {
       const reading = (sequence += 1)
-      void Promise.allSettled([
-        api.metroInvoiceBackfill(),
-        api.supplierRecords('training'),
-        api.basketDraft()
-      ]).then(([backfill, records, draft]) => {
-        if (reading === sequence) {
-          setResult({
-            profileId,
-            backfill: backfill.status === 'fulfilled' ? backfill.value : null,
-            records:
-              records.status === 'fulfilled' && records.value.view === 'training'
-                ? records.value
-                : null,
-            draft:
-              draft.status === 'fulfilled'
-                ? { count: draft.value.needs.length, revision: draft.value.revision }
-                : null
-          })
+      void Promise.allSettled([api.supplierRecords('training'), api.basketDraft()]).then(
+        ([records, draft]) => {
+          if (reading === sequence) {
+            setResult({
+              profileId,
+              records:
+                records.status === 'fulfilled' && records.value.view === 'training'
+                  ? records.value
+                  : null,
+              draft:
+                draft.status === 'fulfilled'
+                  ? { count: draft.value.needs.length, revision: draft.value.revision }
+                  : null
+            })
+          }
         }
-      })
+      )
     }
     load()
     const unsubscribe = api.onSupplierChange(() => {
@@ -150,15 +138,6 @@ export function PegolottiTraining({
     return Boolean(
       profileId && !state.orcaProfileSwitching && state.activeOrcaProfileId === profileId
     )
-  }
-
-  function openSupplierPage(
-    destination: 'suppliers' | 'invoices',
-    supplierId: PegolottiLiveSupplierId
-  ): void {
-    if (!requestPegolottiNavigation({ destination, supplierId })) {
-      navigate(destination)
-    }
   }
 
   function context(lesson: Lesson): {
@@ -233,12 +212,6 @@ export function PegolottiTraining({
             navigate('invoices')
           }
         }
-      }
-    }
-    if (lesson.id === 'invoices' && metro) {
-      return {
-        action: 'Suivre les factures METRO',
-        open: () => openSupplierPage('invoices', 'metro')
       }
     }
     if (lesson.id === 'store' && profileId && storeExample) {
@@ -337,21 +310,6 @@ export function PegolottiTraining({
                       <li key={step}>{step}</li>
                     ))}
                   </ol>
-                  {id === 'invoices' && metro && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="link"
-                      className="h-auto px-0 text-left"
-                      onClick={() => {
-                        if (currentProfile()) {
-                          openSupplierPage('invoices', 'metro')
-                        }
-                      }}
-                    >
-                      <PegolottiMetroInvoiceProgress backfill={metro} compact />
-                    </Button>
-                  )}
                   {id === 'activity' && toCheck && (
                     <PegolottiTrainingOrderCases
                       profileId={profileId}

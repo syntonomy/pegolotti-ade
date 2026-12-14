@@ -22,7 +22,7 @@ export async function createBuiltinAutomation(
     !service?.supportsAction ||
     (chosen && chosen.selector.kind !== 'self')
   ) {
-    throw new Error('La collecte Bullay’s est disponible sur le poste Pegolotti.')
+    throw new Error('La collecte fournisseur est disponible sur le poste Pegolotti.')
   }
   beforeWrite?.()
   const { action, name, timezoneExplicit, rrule, dtstart, enabled, missedRunGraceMinutes } = input

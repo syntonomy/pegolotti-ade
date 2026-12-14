@@ -9,6 +9,8 @@ import { createPegolottiWorkerReportTool } from './pegolotti-codex-worker-report
 import { withPegolottiDatabaseAuthority } from '../pegolotti/database-worker/pegolotti-database-authority'
 import { connectorAuthoringSeed } from '../pegolotti/connector-authoring-seed'
 import { validateConnectorAuthoring } from '../pegolotti/connector-workflow-validation'
+import { connectorRepairScopeIssues } from '../pegolotti/connector-repair-scope'
+import { invoiceLayoutParsesStored } from './pegolotti-codex-connector-invoice-text-tool'
 import {
   connectorSkillSteps,
   connectorSkillMissions,
@@ -106,6 +108,24 @@ export function pegolottiCodexConnectorDeliveryTool(
           return { success: false, text: JSON.stringify(validated.report) }
         }
         const { manifest } = validated
+        const { repair } = scope.request
+        const outOfScope = await connectorRepairScopeIssues(repair, manifest, {
+          observedPaths:
+            (await store.readWorkflow(scope.request.taskId, scope.request.origin))?.observedPaths ??
+            [],
+          readsStoredInvoice: async (layout) =>
+            !!repair && invoiceLayoutParsesStored(scope.profileId, repair.supplierId, layout)
+        })
+        if (outOfScope.length) {
+          return {
+            success: false,
+            text: JSON.stringify({
+              code: 'manifest-invalid',
+              failurePhase: 'construire',
+              issues: outOfScope
+            })
+          }
+        }
         const sha256 = await withPegolottiDatabaseAuthority(
           () => {
             if (!current()) {

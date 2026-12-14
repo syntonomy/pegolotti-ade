@@ -6,7 +6,6 @@ import { openSupplierAutomation } from '@/components/automations/open-supplier-a
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import type { PegolottiLiveSupplierId, PegolottiSupplier } from '../../../../shared/pegolotti'
-import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
 import {
   supplierWorkKindLabel,
   supplierWorkPhase,
@@ -17,10 +16,6 @@ import {
   PegolottiInvoiceAnalysisReport,
   usePegolottiInvoiceAnalysisProgress
 } from './PegolottiInvoiceAnalysisSummary'
-import {
-  metroInvoiceProgressStatus,
-  PegolottiMetroInvoiceProgress
-} from './PegolottiMetroInvoiceProgress'
 import {
   PegolottiSupplierImportRow as SupplierImportRow,
   supplierImportDate as observedDate
@@ -66,7 +61,6 @@ export function PegolottiSupplierWorkSection({
   invoiceCount,
   orderCount,
   detailedOrderCount,
-  metroBackfill,
   invoiceRevision,
   collectionError
 }: {
@@ -77,7 +71,6 @@ export function PegolottiSupplierWorkSection({
   invoiceCount: number
   orderCount: number
   detailedOrderCount: number
-  metroBackfill?: PegolottiMetroInvoiceBackfill | null
   invoiceRevision?: number
   collectionError?: string
 }): React.JSX.Element {
@@ -109,22 +102,16 @@ export function PegolottiSupplierWorkSection({
         ? `${inspected} ${catalogue.progressUnit === 'variants' ? 'variantes' : 'références'} examinées`
         : undefined
       : undefined
-  const saved = metroBackfill && fraction(metroBackfill.saved, metroBackfill.expected)
-  const invoiceSummary = `${saved ?? number(invoiceCount)} PDF enregistrés`
-  const backfillWork = activeWork(detail?.work, 'metro-backfill')
+  const invoiceSummary = `${number(invoiceCount)} PDF enregistrés`
   const invoicesWork = activeWork(detail?.work, 'invoices')
   const orderWork = activeWork(detail?.work, 'orders')
   const promotionWork = activeWork(detail?.work, 'promotions')
   const collectionWork = activeWork(detail?.work, 'collection')
   const promotion = detail?.promotionCheck
   const promotionWarning = promotion?.status === 'failed' || promotion?.status === 'needs_login'
-  const invoiceStatus = metroBackfill
-    ? metroBackfill.status === 'running' && !metroBackfill.reason && backfillWork
-      ? supplierWorkPhase(backfillWork)
-      : metroInvoiceProgressStatus(metroBackfill)
-    : invoicesWork
-      ? supplierWorkPhase(invoicesWork)
-      : invoiceSource && invoiceSourceLabels[invoiceSource]
+  const invoiceStatus = invoicesWork
+    ? supplierWorkPhase(invoicesWork)
+    : invoiceSource && invoiceSourceLabels[invoiceSource]
 
   function isCurrentProfile(): boolean {
     const current = useAppStore.getState()
@@ -177,28 +164,14 @@ export function PegolottiSupplierWorkSection({
           title={t('pegolotti.suppliers.60a4db914225', 'Invoice import')}
           status={invoiceStatus}
           summary={invoiceNote ? `${invoiceSummary} · ${invoiceNote}` : invoiceSummary}
-          observedAt={
-            metroBackfill?.updatedAt ?? metroBackfill?.finishedAt ?? invoicesWork?.observedAt
-          }
-          warning={
-            metroBackfill?.status === 'blocked' ||
-            metroBackfill?.status === 'unavailable' ||
-            (metroBackfill?.status === 'running' &&
-              metroBackfill.reason === 'temporary-unavailable')
-          }
-          progress={
-            metroBackfill?.status === 'running' && !metroBackfill.reason
-              ? percent(metroBackfill.saved, metroBackfill.expected)
-              : undefined
-          }
+          observedAt={invoicesWork?.observedAt}
         >
-          {metroBackfill && <PegolottiMetroInvoiceProgress backfill={metroBackfill} detailsOnly />}
           {invoiceCount > 0 && (
             <Button variant="outline" size="sm" onClick={() => open('invoices')}>
               {t('pegolotti.suppliers.d0573090227e', 'View invoices')}
             </Button>
           )}
-          {invoiceCount === 0 && !metroBackfill && (
+          {invoiceCount === 0 && (
             <p className="text-sm text-muted-foreground">
               {invoiceSource === 'manual'
                 ? t('pegolotti.suppliers.bc94ed68e6e6', "Add the supplier's PDFs with Import PDFs.")

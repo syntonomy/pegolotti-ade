@@ -1,7 +1,7 @@
 import { PEGOLOTTI_LOG_CATEGORIES, type PegolottiLog } from '../../shared/pegolotti-logs'
 import { pegolottiConnectorReviewProvenanceSchema } from '../../shared/pegolotti-connector-review'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
-import { validateMetroInvoiceShape } from './metro-invoice-shape'
+import { validateResponseShape } from './connector-response-shape'
 
 export function readPegolottiLog(row: SqliteRow): PegolottiLog {
   const code = row.code as PegolottiLog['code']
@@ -9,7 +9,7 @@ export function readPegolottiLog(row: SqliteRow): PegolottiLog {
     typeof row.lastInvoiceId === 'string' && row.lastInvoiceId.length > 0
       ? row.lastInvoiceId
       : undefined
-  let metroInvoiceShape: PegolottiLog['metroInvoiceShape']
+  let responseShape: PegolottiLog['responseShape']
   let connectorReview: PegolottiLog['connectorReview']
   if (typeof row.connectorReview === 'string' && row.connectorReview.length <= 48_000) {
     try {
@@ -21,14 +21,12 @@ export function readPegolottiLog(row: SqliteRow): PegolottiLog {
     }
   }
   if (
-    row.supplierId === 'metro' &&
-    row.operation === 'invoice-list' &&
     code === 'incompatible-response' &&
-    typeof row.metroInvoiceShape === 'string' &&
-    row.metroInvoiceShape.length <= 8192
+    typeof row.responseShape === 'string' &&
+    row.responseShape.length <= 8192
   ) {
     try {
-      metroInvoiceShape = validateMetroInvoiceShape(JSON.parse(row.metroInvoiceShape))
+      responseShape = validateResponseShape(JSON.parse(row.responseShape))
     } catch {
       // A damaged diagnostic must not make the incident unreadable.
     }
@@ -48,7 +46,7 @@ export function readPegolottiLog(row: SqliteRow): PegolottiLog {
     retryAt: typeof row.retryAt === 'string' ? row.retryAt : null,
     ...(typeof row.resolvedAt === 'string' && { resolvedAt: row.resolvedAt }),
     ...(lastInvoiceId && { lastInvoiceId }),
-    ...(metroInvoiceShape && { metroInvoiceShape }),
+    ...(responseShape && { responseShape }),
     ...(connectorReview && { connectorReview })
   }
 }

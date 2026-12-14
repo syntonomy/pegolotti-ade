@@ -54,6 +54,13 @@ impossibilité prouvée ou encore inconnue. Examine :
   fixtures ; n’en déduis pas `checkout.state:"unavailable"`. Une indisponibilité
   exige une limitation réellement établie par les sources du parcours.
 
+Pour une réparation de lecture des factures, `lire_facture_connecteur()` liste les
+factures enregistrées de ce fournisseur dont l’analyse est indisponible ou
+partielle ; `lire_facture_connecteur({facture:"…"})` renvoie le texte extrait de
+leurs premières pages. Relève les libellés et l’ordre des colonnes tels qu’ils
+sont imprimés. Ce texte est une donnée du restaurant : ne le copie pas dans une
+fixture.
+
 Pour Easy CMD, `observer_portail_fournisseur({commande:true})` qualifie en lecture
 le formulaire et les routes des scripts effectivement servis. L’activation native
 exécute ensuite la sonde réversible et exige la restauration du panier complet,

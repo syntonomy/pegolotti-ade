@@ -23,7 +23,7 @@ import { pegolottiInvoiceReviewTargetSchema } from '../../shared/pegolotti-invoi
 import type Database from '../sqlite/sync-database'
 import { MaintenanceDeliveryJournal } from './maintenance-delivery-journal'
 import { readMaintenanceMetrics, type FinishedMaintenanceAttempt } from './maintenance-metrics'
-import { validateMetroInvoiceShape } from './metro-invoice-shape'
+import { validateResponseShape } from './connector-response-shape'
 import { readPegolottiLog as readLog } from './pegolotti-log-row'
 import { initializePegolottiLogSchema, OPEN_PEGOLOTTI_LOG_EPISODES } from './pegolotti-log-schema'
 import { resolvePegolottiLogEpisodes } from './pegolotti-log-resolution'
@@ -36,7 +36,7 @@ export type PegolottiLogEvent = Pick<PegolottiLog, 'code' | 'operation'> & {
   httpStatus?: number
   occurrences?: number
   invoiceId?: string
-  metroInvoiceShape?: PegolottiLog['metroInvoiceShape']
+  responseShape?: PegolottiLog['responseShape']
   connectorReview?: PegolottiLog['connectorReview']
 }
 
@@ -231,11 +231,9 @@ export class PegolottiLogStore {
         ? (pegolottiInvoiceReviewTargetSchema.shape.invoiceId.safeParse(event.invoiceId).data ??
           null)
         : null
-    const metroInvoiceShape =
-      event.supplierId === 'metro' &&
-      event.operation === 'invoice-list' &&
+    const responseShape =
       event.code === 'incompatible-response'
-        ? validateMetroInvoiceShape(event.metroInvoiceShape)
+        ? validateResponseShape(event.responseShape)
         : undefined
     const connectorReview = pegolottiConnectorReviewProvenanceSchema.safeParse(
       event.connectorReview
@@ -245,7 +243,7 @@ export class PegolottiLogStore {
         db
           .prepare(`
       INSERT INTO pegolottiLogs
-        (id, code, operation, supplierId, category, build, firstAt, lastAt, occurrences, runId, httpStatus, retryAt, metroInvoiceShape, lastInvoiceId, connectorReview, resolvedAt)
+        (id, code, operation, supplierId, category, build, firstAt, lastAt, occurrences, runId, httpStatus, retryAt, responseShape, lastInvoiceId, connectorReview, resolvedAt)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(build, supplierId, operation, code, httpStatus) DO UPDATE SET
         firstAt = CASE WHEN pegolottiLogs.resolvedAt IS NULL OR excluded.category = 'activity'
@@ -254,7 +252,7 @@ export class PegolottiLogStore {
           WHEN pegolottiLogs.resolvedAt IS NULL OR excluded.category = 'activity'
           THEN pegolottiLogs.occurrences ELSE 0 END,
         lastAt = excluded.lastAt, resolvedAt = excluded.resolvedAt, runId = excluded.runId, retryAt = excluded.retryAt,
-        metroInvoiceShape = excluded.metroInvoiceShape, lastInvoiceId = excluded.lastInvoiceId,
+        responseShape = excluded.responseShape, lastInvoiceId = excluded.lastInvoiceId,
         connectorReview = excluded.connectorReview
       RETURNING *
     `)
@@ -271,7 +269,7 @@ export class PegolottiLogStore {
             runId,
             event.httpStatus ?? 0,
             retryAt,
-            metroInvoiceShape ? JSON.stringify(metroInvoiceShape) : null,
+            responseShape ? JSON.stringify(responseShape) : null,
             lastInvoiceId,
             connectorReview ? JSON.stringify(connectorReview) : null,
             // An activity is a trace that keeps counting, never an open episode.

@@ -166,7 +166,25 @@ export function configureSupplierPortalBrowser(
       }
     }
   )
+  // Worker-relayed requests carry no webContentsId, so they would escape the window-scoped guards.
+  browserSession.webRequest.onBeforeSendHeaders((details, answer) =>
+    answer({
+      cancel: registersServiceWorker(details.requestHeaders),
+      requestHeaders: details.requestHeaders
+    })
+  )
   browserSession.off('will-download', options.rejectDownload)
   browserSession.on('will-download', options.rejectDownload)
+  if (!temporary && !configuredSessions.has(browserSession)) {
+    void browserSession
+      .clearStorageData({ storages: ['serviceworkers', 'cachestorage'] })
+      .catch(() => {})
+  }
   configuredSessions.add(browserSession)
+}
+
+function registersServiceWorker(headers: Record<string, string>): boolean {
+  return Object.entries(headers).some(
+    ([name, value]) => name.toLowerCase() === 'service-worker' && value.trim() === 'script'
+  )
 }

@@ -60,14 +60,6 @@ export type SupplierInvoice = Omit<
   pdf: Uint8Array
 }
 export type SupplierOrder = Omit<PegolottiOrder, 'supplierId'>
-export type SupplierInvoiceBackfillProgress = {
-  expected: number
-  saved: number
-  remaining: number
-  unavailable: number
-  status: 'ready' | 'complete' | 'deferred' | 'restricted' | 'temporary' | 'unavailable'
-  httpStatus?: 403 | 429 | 503
-}
 export type SupplierOrderCoverage = {
   pages: number
   complete: boolean
@@ -80,11 +72,10 @@ export type SupplierCollection = {
   orders?: SupplierOrder[]
   orderCoverage?: SupplierOrderCoverage
   notice?: string
-  invoiceBackfill?: SupplierInvoiceBackfillProgress
 }
 export type SupplierDocumentCollection = Pick<
   SupplierCollection,
-  'invoices' | 'orders' | 'orderCoverage' | 'notice' | 'invoiceBackfill'
+  'invoices' | 'orders' | 'orderCoverage' | 'notice'
 >
 export type SupplierDocumentOperation = 'invoice-list' | 'orders'
 
@@ -98,7 +89,6 @@ export class SupplierLoginRequired extends Error {
 export type SupplierCollectionContext = {
   accountKey: string | null
   documentOperation?: SupplierDocumentOperation
-  invoiceBackfill?: string
   knownInvoices: ReadonlySet<string>
   deferredInvoiceFiles?: ReadonlySet<string>
   knownOrderDetails?: ReadonlySet<string>
@@ -141,7 +131,7 @@ export type SupplierDispatchOffer = {
   /** The owner's delivery or pickup choice among the catalogue's two prices. */
   priceFulfillment?: 'delivery' | 'pickup'
   cartContext?: { accountProof: string; fulfillment: string }
-  metroPurchaseModeUnconfirmed?: true
+  purchaseModeUnconfirmed?: true
   availableOn: string | null
   deliveryOn: string | null
   validThrough: string | null

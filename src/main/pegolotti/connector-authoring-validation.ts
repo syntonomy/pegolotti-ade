@@ -2,18 +2,17 @@ import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-datab
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import { connectorProgramRoles } from '../../shared/pegolotti-connector-program'
-import {
-  inspectConnectorCandidateManifest,
-  type ConnectorManifestIssue
-} from './connector-candidate-manifest'
+import { inspectConnectorAuthoringManifest } from './connector-candidate-manifest'
 import { runPegolottiConnectorRecipe } from './connector-recipe'
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
 import { getConnectorPortalDiscovery } from './connector-portal-onboarding'
 import { connectorObservedDocumentIssues } from './connector-observed-documents'
 import {
   connectorObservedCapabilityIssues,
-  connectorObservedOrderRequirements
+  connectorObservedOrderRequirementReport
 } from './connector-observed-capabilities'
+import { connectorDeliveryTermsSourceIssues } from './connector-delivery-terms-evidence'
+import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import type { ConnectorProgramTest } from './connector-program-recipe'
 import {
   checkConnectorWorkflowFixtures,
@@ -32,7 +31,10 @@ import { probeConnectorLiveCart } from './connector-live-cart-probe'
 import { connectorLiveCartProbeFailureReport } from './connector-live-cart-probe-failure'
 import type { VerifiedConnectorLiveCatalogue } from './connector-live-cart-catalogue'
 import { connectorCartProbeJournalForInput } from './connector-cart-probe-journal'
-import { connectorCheckoutQualificationFailure } from './connector-checkout-qualification-gate'
+import {
+  connectorCheckoutQualificationFailure,
+  connectorLiveCartMissing
+} from './connector-checkout-qualification-gate'
 type Store = AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
 export type ConnectorAuthoringInput = {
   blob: string
@@ -56,29 +58,36 @@ export async function runConnectorAuthoringValidation(
   if (!input.current()) {
     return changed()
   }
-  let issues: ConnectorManifestIssue[] | undefined
-  const manifest = await inspectConnectorCandidateManifest(
-    input.blob,
-    input.request,
-    input.store,
-    (found) => {
-      issues = found
-    }
-  )
-  if (typeof manifest === 'string') {
-    return {
-      success: false as const,
-      report: { code: manifest, issues, failurePhase: 'construire' as const }
-    }
+  const inspected = await inspectConnectorAuthoringManifest(input)
+  if (inspected.rejected) {
+    return inspected.rejected
   }
+  const { manifest } = inspected
   const discovery = getConnectorPortalDiscovery(input.profileId, input.request.taskId)
   const evidence = () =>
     discovery?.origin === manifest.origin ? discovery.readCapabilityRequirements() : []
   const documents = () =>
     discovery?.origin === manifest.origin ? discovery.readDocumentRequirements() : undefined
+  // Repairs keep delivery sources the active connector already proved.
+  const active =
+    discovery?.origin === manifest.origin && (input.request.repair || input.request.nextVersion)
+      ? await input.store.activeDelivery(
+          input.request.repair?.supplierId ?? pegolottiConnectorIdForOrigin(manifest.origin)
+        )
+      : null
   const omitted = () => [
     ...connectorObservedDocumentIssues(manifest, documents()),
-    ...connectorObservedCapabilityIssues(manifest, evidence())
+    ...connectorObservedCapabilityIssues(manifest, evidence()),
+    ...(discovery?.origin === manifest.origin
+      ? connectorDeliveryTermsSourceIssues(
+          manifest,
+          [
+            ...(input.preparedWorkflow?.observedPaths ?? []),
+            ...evidence().map(({ source }) => source)
+          ],
+          active && 'deliveryTerms' in active.manifest ? active.manifest.deliveryTerms : undefined
+        )
+      : [])
   ]
   const missing = omitted()
   if (missing.length) {
@@ -88,7 +97,7 @@ export async function runConnectorAuthoringValidation(
         code: 'manifest-invalid',
         failurePhase: 'construire' as const,
         issues: missing,
-        portal: { orderRequirements: connectorObservedOrderRequirements(evidence()) }
+        portal: { orderRequirements: connectorObservedOrderRequirementReport(evidence()) }
       }
     }
   }
@@ -216,7 +225,7 @@ export async function runConnectorAuthoringValidation(
         report: {
           code: 'observed-capability-omitted',
           issues: finalIssues,
-          portal: { orderRequirements: connectorObservedOrderRequirements(evidence(), live) }
+          portal: { orderRequirements: connectorObservedOrderRequirementReport(evidence(), live) }
         }
       }
     }
@@ -254,15 +263,9 @@ export async function runConnectorAuthoringValidation(
         }
       }
     }
-    if (phase === 'portail' && manifest.routes.cart && !saved.cart?.restored) {
-      return {
-        success: false as const,
-        report: {
-          status: 'waiting',
-          code: 'live-cart-test-required',
-          blockedBy: ['recette-portail']
-        }
-      }
+    const cartMissing = connectorLiveCartMissing(manifest, input.request, saved.cart, phase)
+    if (cartMissing) {
+      return cartMissing
     }
     if (saved.cart?.checkout) {
       live.checkout = saved.cart.checkout

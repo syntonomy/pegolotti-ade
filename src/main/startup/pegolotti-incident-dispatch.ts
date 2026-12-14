@@ -33,6 +33,7 @@ import {
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiConnectorIncidentContext } from './pegolotti-connector-incident-context'
+import { resumeConnectorDeliveryTermsCatchUp } from './pegolotti-delivery-terms-catch-up-dispatch'
 
 const draining = new Map<string, { retry: boolean }>()
 // Incidents logged just before a restart must still be resumed; prior repair tasks dedupe replays.
@@ -228,6 +229,9 @@ export function resumePegolottiIncidentTasks(profileId: string, logs: PegolottiL
         state.runtime === runtime && state.activeOrcaProfile?.profile.id === profileId
       await resumeConnectorDocumentDiagnoses(profileId, logs, runtime, isActiveProfile)
       await resumeBusinessConnectorIncidents(profileId, logs, runtime, isActiveProfile)
+      await resumeConnectorDeliveryTermsCatchUp(profileId, logs, runtime, isActiveProfile).catch(
+        () => {}
+      )
       const coordinatorRevision = logs.coordinatorRevision
       const settings = await logs.maintenance()
       if (!isActiveProfile() || !settings.coordinator || !settings.automaticSince) {

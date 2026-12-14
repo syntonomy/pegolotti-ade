@@ -9,6 +9,7 @@ import type { PegolottiConnectorActivationStore } from './database-worker/connec
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
+import { connectorRepairScopeAllows } from './connector-repair-scope'
 
 type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
 
@@ -32,6 +33,7 @@ const diagnosticFields = new Set([
   'orders',
   'invoices',
   'invoicePdf',
+  'invoiceLayout',
   'cart',
   'cartMutation',
   'invoiceImport',
@@ -43,7 +45,6 @@ const diagnosticFields = new Set([
   'prestashopCatalogue',
   'indexPath',
   'categoryPaths',
-  'queryParameters',
   'catalogueCursor',
   'invoiceId',
   'responses',
@@ -81,7 +82,7 @@ const diagnosticFields = new Set([
   'stockEvidence'
 ])
 
-function manifestIssues(
+export function connectorManifestIssues(
   issues: readonly { path: PropertyKey[]; code: string; message: string }[]
 ): ConnectorManifestIssue[] {
   return issues.slice(0, 16).map((issue) => ({
@@ -100,6 +101,18 @@ function manifestIssues(
         ? issue.message.slice(0, 240)
         : 'Cette valeur doit respecter le schéma du contrat.'
   }))
+}
+
+export const connectorIdentityIssue = (field: 'name' | 'origin'): ConnectorManifestIssue => ({
+  path: [field],
+  code: 'task-identity-mismatch',
+  message: 'Cette identité doit correspondre à la demande de connecteur.'
+})
+
+export const invalidConnectorManifestJson: ConnectorManifestIssue = {
+  path: [],
+  code: 'invalid-json',
+  message: 'Le manifeste doit être un document JSON valide.'
 }
 
 export function matchesCompletedConnectorRequest(
@@ -128,7 +141,7 @@ export function parseConnectorCandidateManifest(
   try {
     const parsed = pegolottiConnectorManifestSchema.safeParse(JSON.parse(blob))
     if (!parsed.success) {
-      reportIssues?.(manifestIssues(parsed.error.issues))
+      reportIssues?.(connectorManifestIssues(parsed.error.issues))
       return 'manifest-invalid'
     }
     if (parsed.data.name === request.name && parsed.data.origin === request.origin) {
@@ -140,16 +153,10 @@ export function parseConnectorCandidateManifest(
     reportIssues?.(
       (['name', 'origin'] as const)
         .filter((field) => parsed.data[field] !== request[field])
-        .map((field) => ({
-          path: [field],
-          code: 'task-identity-mismatch',
-          message: 'Cette identité doit correspondre à la demande de connecteur.'
-        }))
+        .map(connectorIdentityIssue)
     )
   } catch {
-    reportIssues?.([
-      { path: [], code: 'invalid-json', message: 'Le manifeste doit être un document JSON valide.' }
-    ])
+    reportIssues?.([invalidConnectorManifestJson])
     // An invalid blob is a failed delivery, including files that are not plain JSON.
   }
   return 'manifest-invalid'
@@ -172,9 +179,32 @@ export async function inspectConnectorCandidateManifest(
     return 'replacement-stale'
   }
   // A next version keeps the routes, order source and imports that carts and drafts are pinned to.
-  return !active || preservesConnectorRepairContract(active.manifest, result)
+  return !active ||
+    (preservesConnectorRepairContract(active.manifest, result) &&
+      connectorRepairScopeAllows(request.repair, active.manifest, result))
     ? result
     : 'repair-contract-changed'
+}
+
+export async function inspectConnectorAuthoringManifest(input: {
+  blob: string
+  request: ConnectorRequest
+  store: AwaitableDatabaseMethods<Pick<PegolottiConnectorActivationStore, 'activeDelivery'>>
+}) {
+  let issues: ConnectorManifestIssue[] | undefined
+  const manifest = await inspectConnectorCandidateManifest(
+    input.blob,
+    input.request,
+    input.store,
+    (found) => {
+      issues = found
+    }
+  )
+  if (typeof manifest !== 'string') {
+    return { manifest }
+  }
+  const report = { code: manifest, issues, failurePhase: 'construire' as const }
+  return { rejected: { success: false as const, report } }
 }
 
 function repairContract(manifest: PegolottiConnectorManifest) {

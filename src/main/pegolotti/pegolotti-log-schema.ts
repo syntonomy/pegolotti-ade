@@ -7,7 +7,7 @@ export function initializePegolottiLogSchema(database: Database): void {
       id TEXT PRIMARY KEY, code TEXT NOT NULL, operation TEXT NOT NULL,
       supplierId TEXT NOT NULL, category TEXT NOT NULL, build TEXT NOT NULL,
       firstAt TEXT NOT NULL, lastAt TEXT NOT NULL, occurrences INTEGER NOT NULL,
-      runId TEXT, httpStatus INTEGER NOT NULL, retryAt TEXT, metroInvoiceShape TEXT, lastInvoiceId TEXT, connectorReview TEXT,
+      runId TEXT, httpStatus INTEGER NOT NULL, retryAt TEXT, responseShape TEXT, lastInvoiceId TEXT, connectorReview TEXT,
       resolvedAt TEXT,
       UNIQUE(build, supplierId, operation, code, httpStatus)
     );
@@ -18,7 +18,7 @@ export function initializePegolottiLogSchema(database: Database): void {
     );
   `)
   const columns = database.prepare('PRAGMA table_info(pegolottiLogs)').all()
-  for (const column of ['metroInvoiceShape', 'lastInvoiceId', 'connectorReview', 'resolvedAt']) {
+  for (const column of ['responseShape', 'lastInvoiceId', 'connectorReview', 'resolvedAt']) {
     if (!columns.some(({ name }) => name === column)) {
       database.exec(`ALTER TABLE pegolottiLogs ADD COLUMN ${column} TEXT`)
       if (column === 'resolvedAt') {
@@ -39,7 +39,7 @@ export function initializePegolottiLogSchema(database: Database): void {
 /** Builds repeat the same problem under a new row; an open episode shows once, with its whole count. */
 export const OPEN_PEGOLOTTI_LOG_EPISODES = `
   SELECT id, code, operation, supplierId, category, build, episodeFirstAt AS firstAt, lastAt,
-    episodeOccurrences AS occurrences, runId, httpStatus, retryAt, metroInvoiceShape,
+    episodeOccurrences AS occurrences, runId, httpStatus, retryAt, responseShape,
     lastInvoiceId, connectorReview, resolvedAt
   FROM (
     SELECT *,

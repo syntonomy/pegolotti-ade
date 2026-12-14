@@ -5,6 +5,7 @@ import { describeConnectorPortalStructure } from './connector-portal-structure'
 import { describePrestaShopPortal } from './prestashop-portal-observation'
 import { attribute, elements, textContent } from './supplier-html'
 import { observeConnectorPageCapabilities } from './connector-observed-capabilities'
+import { withConnectorDeliveryTerms } from './connector-delivery-terms-evidence'
 
 const writeLabel =
   /\b(?:(?:nouvel(?:le)?|new|créer|create|place|passer|démarrer|start)\s+(?:(?:un|une|a|an|the)\s+)?(?:commande|order|panier|cart)|ajouter|add|supprimer|retirer|remove|delete|modifier|edit|enregistrer|valider|confirmer|checkout|payer|annuler|cancel|commander|recommander)\b/iu
@@ -31,7 +32,6 @@ export type PegolottiConnectorPortalEvidence = {
     categoryPathsIncomplete?: true
   }
   scripts?: string[]
-  capabilities?: ReturnType<typeof observeConnectorPageCapabilities>
   headings: { tag: string; text: string }[]
   links: PortalLink[]
   publicSites: { origin: string; label: string }[]
@@ -43,7 +43,7 @@ export type PegolottiConnectorPortalEvidence = {
     buttons: PortalButton[]
   }[]
   structure: string[]
-}
+} & ReturnType<typeof withConnectorDeliveryTerms>
 
 function textLabel(value: string): string {
   return value
@@ -85,7 +85,7 @@ function* visibleContent(root: Root | RootContent): Generator<RootContent> {
   }
 }
 
-function visibleText(node: Element): string {
+function visibleText(node: Root | Element): string {
   return [...visibleContent(node)]
     .flatMap((part) => (part.type === 'text' ? [part.value] : []))
     .join(' ')
@@ -285,13 +285,13 @@ export function describeConnectorPortalDocument(document: Root, location: URL) {
       }
     }),
     title: title ? textLabel(textContent(title)) : '',
-    ...(presta?.evidence.accountMarker && {
-      capabilities: observeConnectorPageCapabilities(
-        document,
-        location.pathname,
-        presta.evidence.page
-      )
-    }),
+    ...withConnectorDeliveryTerms(
+      presta?.evidence.accountMarker
+        ? observeConnectorPageCapabilities(document, location.pathname, presta.evidence.page)
+        : [],
+      visibleText(document),
+      location.pathname
+    ),
     headings: nodes
       .filter((node) => /^(h[1-4]|th|legend)$/.test(node.tagName))
       .slice(0, 32)

@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { pegolottiInvoiceReviewRequestSchema } from './pegolotti-invoice-review'
+import { pegolottiLiveSupplierIdSchema } from './pegolotti-supplier-id-schema'
 
 export const pegolottiInvoiceOrderDecisionScope = pegolottiInvoiceReviewRequestSchema.extend({
-  supplierId: z.literal('halal-food-service')
+  supplierId: pegolottiLiveSupplierIdSchema
 })
 
 export const pegolottiInvoiceOrderDecisionCommand = pegolottiInvoiceOrderDecisionScope.extend({

@@ -4,6 +4,8 @@ import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connecto
 import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { PegolottiConnectorId } from '../../shared/pegolotti'
 import { connectorRecipeFixture } from './connector-recipe-fixture'
+import { connectorRecipeInvoiceLayout } from './connector-recipe-pdf'
+import { readInvoiceLayout } from './invoice-layout-reader'
 import { createDeclarativeSupplierAdapter } from './declarative-supplier-adapter'
 import {
   verifyConnectorRecipeCart,
@@ -72,6 +74,15 @@ async function executeConnectorRecipe(
   if (manifest.version === 2) {
     return runPegolottiOdooRecipe(manifest, id)
   }
+  const { invoiceLayout, recipe } = manifest
+  if (
+    invoiceLayout &&
+    recipe?.invoiceTexts?.some(
+      (text) => readInvoiceLayout(invoiceLayout, text).status !== 'complete'
+    )
+  ) {
+    throw new Error('La disposition de facture déclarée ne lit pas entièrement les textes fictifs.')
+  }
   if (manifest.mode === 'catalogue-read-only') {
     return runConnectorReadOnlyRecipe(manifest, id)
   }
@@ -85,10 +96,14 @@ async function executeConnectorRecipe(
       : manifest
   const fixture = connectorRecipeFixture(fixtureManifest)
   const checkoutRecipe = connectorCheckoutRecipe(manifest)
-  const adapter = createDeclarativeSupplierAdapter(id, fixtureManifest, {
-    ...fixture.transport,
-    openCheckout: checkoutRecipe.openCheckout
-  })
+  const adapter = createDeclarativeSupplierAdapter(
+    id,
+    { ...fixtureManifest, invoiceLayout: connectorRecipeInvoiceLayout },
+    {
+      ...fixture.transport,
+      openCheckout: checkoutRecipe.openCheckout
+    }
+  )
   const preview = manifest.portalPreview
   if (preview?.kind === 'html') {
     verifyDeclarativeConnectorPortalPreview(manifest, await adapter.verifyAccount!())

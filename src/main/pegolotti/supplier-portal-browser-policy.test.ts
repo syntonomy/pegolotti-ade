@@ -10,6 +10,12 @@ type Request = Electron.OnBeforeRequestListenerDetails
 function supplierBrowser(allowsLoginChallenges = () => true, ownerSolvesChallenges = true) {
   let decide: ((details: Request, answer: (response: { cancel: boolean }) => void) => void) | null =
     null
+  let sendHeaders:
+    | ((
+        details: Partial<Electron.OnBeforeSendHeadersListenerDetails>,
+        answer: (response: Electron.BeforeSendResponse) => void
+      ) => void)
+    | null = null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy only registers handlers on this Session surface.
   const browserSession = {
     setPermissionCheckHandler: () => {},
@@ -18,8 +24,12 @@ function supplierBrowser(allowsLoginChallenges = () => true, ownerSolvesChalleng
       onBeforeRequest: (handler: typeof decide) => {
         decide = handler
       },
+      onBeforeSendHeaders: (handler: typeof sendHeaders) => {
+        sendHeaders = handler
+      },
       onHeadersReceived: () => {}
     },
+    clearStorageData: () => Promise.resolve(),
     on: () => {},
     off: () => {}
   } as unknown as Session
@@ -49,7 +59,7 @@ function supplierBrowser(allowsLoginChallenges = () => true, ownerSolvesChalleng
       rejectDownload: () => {}
     }
   )
-  return (request: Partial<Request>) => {
+  const request = (request: Partial<Request>) => {
     let cancel: boolean | undefined
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only these request fields.
     decide!({ id: 1, method: 'GET', webContentsId: 7, ...request } as Request, (response) => {
@@ -57,6 +67,14 @@ function supplierBrowser(allowsLoginChallenges = () => true, ownerSolvesChalleng
     })
     return cancel
   }
+  const headers = (requestHeaders: Record<string, string>) => {
+    let cancel: boolean | undefined
+    sendHeaders!({ requestHeaders }, (response) => {
+      cancel = response.cancel
+    })
+    return cancel
+  }
+  return Object.assign(request, { headers })
 }
 
 it('lets the interactive login window render assets from any HTTPS origin', () => {
@@ -111,4 +129,10 @@ it('lets the owner solve known captchas in the login window only, never Google s
   }
   expect(supplierBrowser(() => false)(hcaptcha)).toBe(true)
   expect(supplierBrowser(() => true, false)(hcaptcha)).toBe(true)
+})
+
+it('refuses service worker scripts so no worker can relay requests outside the window guards', () => {
+  const { headers } = supplierBrowser()
+  expect(headers({ 'Service-Worker': 'script', Accept: '*/*' })).toBe(true)
+  expect(headers({ Accept: 'text/html' })).toBe(false)
 })

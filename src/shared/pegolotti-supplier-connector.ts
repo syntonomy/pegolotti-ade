@@ -12,4 +12,6 @@ export type PegolottiSupplierConnector = {
   orders: PegolottiOrderSource | 'unavailable'
   invoices: 'portal' | 'manual' | 'unavailable'
   ordering: PegolottiConnectorOrdering
+  /** Digest of the declared invoice layout; a change reopens analyses it produced. */
+  invoiceLayout?: string
 }

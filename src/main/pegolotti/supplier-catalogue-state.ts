@@ -82,7 +82,6 @@ export function readCatalogueImportProgress(
   `)
     .get(supplierId)
   const outdated = current && Number(current.sourceVersion) < sourceVersion
-  const legacyMetro = supplierId === 'metro' && current?.progressUnit !== 'variants'
   return {
     status: (outdated
       ? 'paused'
@@ -96,11 +95,9 @@ export function readCatalogueImportProgress(
       }),
     updatedAt: !outdated && typeof current?.updatedAt === 'string' ? current.updatedAt : null,
     batches: outdated ? 0 : Number(current?.batches ?? 0),
-    inspectedCount: outdated || legacyMetro ? 0 : Number(current?.inspectedCount ?? 0),
+    inspectedCount: outdated ? 0 : Number(current?.inspectedCount ?? 0),
     expectedCount:
-      !outdated && !legacyMetro && typeof current?.expectedCount === 'number'
-        ? current.expectedCount
-        : null,
+      !outdated && typeof current?.expectedCount === 'number' ? current.expectedCount : null,
     ...(!outdated && typeof current?.scanId === 'string' && { runId: current.scanId }),
     ...(!outdated &&
       typeof current?.importedCount === 'number' && {

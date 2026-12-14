@@ -37,12 +37,7 @@ export function initializeSupplierPromotionPeriods(db: Database): void {
       );
     INSERT OR IGNORE INTO supplierPromotionPeriods
       (supplierId, id, store, firstSeenAt, lastSeenAt, label, keywords, document)
-    SELECT snapshot.supplierId, snapshot.id, coalesce((
-        SELECT json_extract(attribute.value, '$.value')
-        FROM json_each(snapshot.document, '$.attributes') AS attribute
-        WHERE snapshot.supplierId = 'metro'
-          AND json_extract(attribute.value, '$.name') = 'Halle METRO' LIMIT 1
-      ), ''), json_extract(snapshot.document, '$.observedAt'),
+    SELECT snapshot.supplierId, snapshot.id, '', json_extract(snapshot.document, '$.observedAt'),
       json_extract(snapshot.document, '$.observedAt'), snapshot.label, snapshot.keywords,
       snapshot.document
     FROM supplierPromotionProducts AS snapshot

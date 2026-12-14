@@ -22,7 +22,8 @@ import {
 import { parseSupplierInvoice } from './supplier-invoice-parser'
 import { SupplierStorage } from './supplier-storage'
 import { supplierInvoiceWorkflow } from './supplier-invoice-review'
-import { builtInInvoiceRecipeSamples } from './builtin-invoice-recipe-samples'
+import { odooStandardInvoice } from './invoice-layout-samples.test-fixture'
+import { readInvoiceLayout } from './invoice-layout-reader'
 
 const worker = vi.hoisted(() => ({ read: vi.fn<(data: Uint8Array) => Promise<PdfTextReading>>() }))
 
@@ -36,14 +37,14 @@ it('keeps blank PDF pages distinct from text in an unsupported supplier format',
   const blank = connectorRecipeInvoicePdf([])
   const nonInvoice = connectorRecipeInvoicePdf(['Une page de texte sans donnees fournisseur.'])
   await expect(
-    analyseSupplierInvoicePdf('metro', blank, parseSupplierInvoice, [])
+    analyseSupplierInvoicePdf('connector-0123456789abcdef', blank, parseSupplierInvoice)
   ).resolves.toMatchObject({
     analysis: { status: 'unavailable', lines: [] },
     pages: 1,
     diagnostic: 'no-text'
   })
   await expect(
-    analyseSupplierInvoicePdf('metro', nonInvoice, parseSupplierInvoice, [])
+    analyseSupplierInvoicePdf('connector-0123456789abcdef', nonInvoice, parseSupplierInvoice)
   ).resolves.toMatchObject({
     analysis: { status: 'unavailable', lines: [] },
     pages: 1,
@@ -74,7 +75,7 @@ it('keeps a malformed document separate from a protected PDF and a local reader 
     )
     .mockRejectedValueOnce(new PdfTextReaderUnavailableError(new Error('PDF worker timed out')))
   const read = (source: Uint8Array) =>
-    analyseSupplierInvoicePdf('metro', source, parseSupplierInvoice, [])
+    analyseSupplierInvoicePdf('connector-0123456789abcdef', source, parseSupplierInvoice)
   await expect(read(malformed)).resolves.toMatchObject({ pages: 0, diagnostic: 'invalid-pdf' })
   await expect(read(new Uint8Array())).resolves.toMatchObject({
     pages: 0,
@@ -141,13 +142,17 @@ it('resumes a pending invoice without persisting a result from a stopped queue',
     }
   )
 
-  queue.start(['halal-food-service'])
+  queue.start(['connector-0123456789abcdef'])
   await oldReadStarted.promise
   const firstBatch = queue.readActivity()
-  expect(firstBatch).toMatchObject({ supplierId: 'halal-food-service', total: 1, completed: 0 })
+  expect(firstBatch).toMatchObject({
+    supplierId: 'connector-0123456789abcdef',
+    total: 1,
+    completed: 0
+  })
   queue.stop()
   expect(queue.readActivity()).toBeNull()
-  queue.start(['halal-food-service'])
+  queue.start(['connector-0123456789abcdef'])
   oldRead.resolve({ text: 'ANCIEN-RÉSULTAT', pages: 1, textPageCount: 1 })
   await resumedReadStarted.promise
   expect(queue.readActivity()?.batchId).not.toBe(firstBatch?.batchId)
@@ -170,19 +175,20 @@ it('retains a published reanalysis on local failure and resumes the exact stored
   const root = await mkdtemp(join(tmpdir(), 'pegolotti-parked-invoice-'))
   const changedHeaders = ['Article Nb Prix TVA Montant']
   const supplier = {
-    id: 'bullays',
-    name: 'Bullay’s',
+    id: 'connector-0123456789abcdef',
+    name: 'Épicerie Exemple',
     description: '',
     orderSource: 'invoice'
   } as const
   const configured = {
     ...supplier,
     invoiceLineHeaders: changedHeaders,
-    parseInvoice: (text: string) => parseSupplierInvoice(supplier.id, text, changedHeaders)
+    parseInvoice: (text: string) =>
+      readInvoiceLayout(odooStandardInvoice.layout, text, changedHeaders)
   }
   const first = { fileName: 'premiere.pdf', pdf: connectorRecipeInvoicePdf(['première']) }
   const second = { fileName: 'deuxieme.pdf', pdf: connectorRecipeInvoicePdf(['deuxième']) }
-  const parsed = parseSupplierInvoice('bullays', builtInInvoiceRecipeSamples.bullays)
+  const parsed = readInvoiceLayout(odooStandardInvoice.layout, odooStandardInvoice.text)
   const initial = new SupplierStorage(root, [supplier])
   initial.importManualInvoices(supplier.id, [first, second])
   const [firstId, secondId] = initial.pendingInvoiceIds(supplier.id, 2)
@@ -221,7 +227,7 @@ it('retains a published reanalysis on local failure and resumes the exact stored
       reconstructedOrders: 1
     })
 
-    const currentText = builtInInvoiceRecipeSamples.bullays.replace(
+    const currentText = odooStandardInvoice.text.replace(
       'Description Quantité Prix unitaire Taxes Montant',
       changedHeaders[0]!
     )
@@ -251,4 +257,39 @@ it('retains a published reanalysis on local failure and resumes the exact stored
     resumed.analysis.stop()
     await rm(root, { recursive: true, force: true })
   }
+})
+
+it('reports a connector without an invoice layout as an incompatible response without reading lines', async () => {
+  worker.read.mockResolvedValueOnce({
+    text: 'Facture FAC/0042\nTotal HT : 24,90 EUR',
+    pages: 1,
+    textPageCount: 1
+  })
+  const supplierId = 'connector-0123456789abcdef'
+  const saved: PegolottiInvoiceAnalysis[] = []
+  const report = vi.fn()
+  const queue = new SupplierInvoiceAnalysisQueue(
+    {
+      importManualInvoices: () => ({ imported: 0, duplicates: 0 }),
+      pendingInvoiceIds: () => (saved.length ? [] : ['invoice-1']),
+      parkInvoiceAnalysis: () => false,
+      reconcileRestaurantPurchases: () => undefined,
+      invoice: (id) => ({ id, pdf: new Uint8Array([1]) }),
+      saveInvoiceAnalysis: (_supplierId, _id, analysis) => {
+        saved.push(analysis)
+      }
+    },
+    undefined,
+    report
+  )
+  queue.start([supplierId])
+  await vi.waitFor(() => expect(saved).toHaveLength(1))
+  queue.stop()
+  expect(saved[0]).toMatchObject({ status: 'unavailable', lines: [] })
+  expect(report).toHaveBeenCalledWith({
+    code: 'incompatible-response',
+    operation: 'invoice-analysis',
+    supplierId,
+    invoiceId: 'invoice-1'
+  })
 })

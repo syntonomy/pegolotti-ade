@@ -6,6 +6,7 @@ import {
   type PegolottiSupplierOverview,
   type PegolottiMobileInvoicePdfChunk
 } from '../../shared/pegolotti-mobile'
+import { supplierInvoicePdfFilename } from './supplier-invoice-pdf-filename'
 
 const PRICES_PER_PAGE = 500
 const INVOICES_PER_PAGE = 100
@@ -34,7 +35,7 @@ export function readSupplierMobileInvoicePdf(
   }
   const end = offset + data.byteLength
   return {
-    filename: `${supplierId === 'bullays' ? 'Bullays' : supplierId.slice(0, 32)}-${invoiceId.slice(0, 64)}.pdf`,
+    filename: supplierInvoicePdfFilename(supplierId, invoiceId),
     byteLength,
     offset,
     nextOffset: end < byteLength ? end : null,

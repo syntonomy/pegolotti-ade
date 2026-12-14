@@ -64,6 +64,7 @@ export function resolveCurrentDeclarativeOffer(
     stockPacks: stock.stockPacks,
     availableOn: availableOn ?? null,
     deliveryOn: deliveryOn ?? null,
-    validThrough: validThrough ?? null
+    validThrough: validThrough ?? null,
+    ...(offer.purchaseModeUnconfirmed && { purchaseModeUnconfirmed: true })
   }
 }

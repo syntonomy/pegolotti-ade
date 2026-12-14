@@ -114,7 +114,6 @@ export const pegolottiApi: PegolottiApi = {
   supplierRecords: (view) => ipcRenderer.invoke('pegolotti:supplierRecords', view),
   reconstructedOrderId: (scope) => ipcRenderer.invoke('pegolotti:reconstructedOrderId', scope),
   invoiceRecord: (scope) => ipcRenderer.invoke('pegolotti:invoiceRecord', scope),
-  metroInvoiceBackfill: () => ipcRenderer.invoke('pegolotti:metroInvoiceBackfill'),
   supplierInvoiceAnalysisProgress: (supplierId) =>
     ipcRenderer.invoke('pegolotti:supplierInvoiceAnalysisProgress', supplierId),
   resumeSupplierInvoiceAnalysis: (scope) =>

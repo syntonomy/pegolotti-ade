@@ -42,6 +42,12 @@ non unitaires dans les tests propres au format du fournisseur. Dans
 nécessaires. Ne remplace pas un panier HTTP dynamique par une réponse statique pour
 faire passer les gestes.
 
+Avec `invoiceLayout`, `recipe.invoiceTexts` contient un à trois textes de facture
+fictifs : émetteur, numéro, références, désignations et montants inventés, mais
+libellés, ordre des colonnes et forme des lignes identiques à l’original. Inclue
+une ligne d’unité facturée ou une référence de commande lorsque le format en
+imprime. Chaque texte doit être lu en entier, totaux compris.
+
 ## Livrable et reprise
 
 Le livrable est le reçu natif de recette réussie pour l’empreinte courante, avec tous

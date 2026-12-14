@@ -226,14 +226,12 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
   ],
   invoiceDownloadCadence: [
     'read',
-    'readMetroBackfill',
     'set',
     'deferredFiles',
     'reserve',
     'finish',
     'recordUnavailable'
   ],
-  metroInvoiceBackfill: ['boundAccount', 'read', 'start', 'update'],
   prices: [
     'history',
     'series',

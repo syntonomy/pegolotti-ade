@@ -21,7 +21,7 @@ const date = '2026-11-02'
 const observedAt = `${date}T12:00:00.000Z`
 const rates = [
   {
-    supplierId: 'bullays',
+    supplierId: 'grossiste-alpha',
     packs: [
       [2.5, 460],
       [5, 2050],
@@ -29,7 +29,7 @@ const rates = [
     ]
   },
   {
-    supplierId: 'halal-food-service',
+    supplierId: 'grossiste-beta',
     packs: [
       [5, 1700],
       [5, 1185],
@@ -37,7 +37,7 @@ const rates = [
     ]
   },
   {
-    supplierId: 'metro',
+    supplierId: 'grossiste-gamma',
     packs: [
       [2.5, 785],
       [5, 1800],

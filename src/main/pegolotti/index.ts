@@ -38,7 +38,6 @@ export class PegolottiService extends SupplierBusinessRecords {
   readonly commerce: SupplierCommerce
   readonly invoiceWorkflow: ReturnType<typeof supplierInvoiceWorkflow>
   readonly importManualInvoices: SupplierStorage['importManualInvoices']
-  readonly metroInvoiceBackfill: SupplierCollectionLifecycle['metroInvoiceBackfill']
   readonly runSupplierCollection: SupplierCollectionLifecycle['run']
   readonly resumeSupplierDocuments: SupplierCollectionLifecycle['resumeDocuments']
   readonly supplierReconnection: SupplierReconnection
@@ -95,7 +94,6 @@ export class PegolottiService extends SupplierBusinessRecords {
     })
     this.runSupplierCollection = this.collections.run
     this.resumeSupplierDocuments = this.collections.resumeDocuments
-    this.metroInvoiceBackfill = this.collections.metroInvoiceBackfill
   }
 
   readonly liveSupplierIds = () => this.supplierDirectory().map(({ id }) => id)

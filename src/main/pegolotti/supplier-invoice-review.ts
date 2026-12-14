@@ -61,7 +61,7 @@ export function supplierInvoiceWorkflow(
     onSupplierChange,
     report,
     (id, text) => supplier(id)?.parseInvoice?.(text) ?? parseSupplierInvoice(id, text),
-    (id) => supplier(id)?.invoiceLineHeaders ?? [],
+    supplier,
     onInvoiceAnalysisActivity
   )
   return {
@@ -94,10 +94,17 @@ export function supplierInvoiceWorkflow(
     confirm: supplierInvoiceConfirmer(storage, supplier, onSupplierChange, report),
     manualImportAccountKey: storage.invoiceImportAccountKey,
     documentaryNet: storage.invoiceRelations.documentaryNet,
-    orderReview: storage.invoiceRelations.orderReview,
+    async orderReview(supplierId: PegolottiLiveSupplierId, invoiceId: string) {
+      return supplier(supplierId)?.orderSource === 'portal'
+        ? storage.invoiceRelations.orderReview(supplierId, invoiceId)
+        : null
+    },
     async confirmOrder(
       command: Parameters<SupplierStorage['invoiceRelations']['confirmOrder']>[0]
     ) {
+      if (supplier(command.supplierId)?.orderSource !== 'portal') {
+        throw new Error('Ce fournisseur ne publie pas ses commandes.')
+      }
       const receipt = await storage.invoiceRelations.confirmOrder(command)
       await storage.restaurantStore.invalidatePurchases()
       onSupplierChange?.(command.supplierId)
@@ -122,8 +129,7 @@ function analyseInvoice(adapter: SupplierAdapter, id: PegolottiLiveSupplierId, p
   return analyseSupplierInvoicePdf(
     id,
     pdf,
-    (supplier, text) => adapter.parseInvoice?.(text) ?? parseSupplierInvoice(supplier, text),
-    adapter.invoiceLineHeaders ?? []
+    (supplier, text) => adapter.parseInvoice?.(text) ?? parseSupplierInvoice(supplier, text)
   )
 }
 
@@ -180,7 +186,7 @@ export function supplierInvoiceConfirmer(
     const candidate = {
       analysis,
       pages,
-      parserVersion: invoiceParserVersion(supplierId),
+      parserVersion: invoiceParserVersion,
       parserProfile: invoiceParserProfile(adapter)
     }
     const result = await storage.invoiceCorrections.confirm(command, candidate, adapter.orderSource)
@@ -234,7 +240,7 @@ export async function previewSupplierInvoiceReview(
       : isDeepStrictEqual(recorded, analysis)
         ? 'unchanged'
         : 'proposal'
-  const parserVersion = invoiceParserVersion(supplierId)
+  const parserVersion = invoiceParserVersion
   const candidate = { analysis, pages, parserVersion, parserProfile }
   const changed = status === 'proposal' ? supplierInvoiceProofLines(candidate, recorded) : []
   const canConfirm =

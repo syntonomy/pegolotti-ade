@@ -37,8 +37,8 @@ function LiveOfferFacts({
   stockInProduct: boolean
 }) {
   const t = useTranslate()
-  const stock = offer.metroPurchaseModeUnconfirmed
-    ? 'Mode de retrait ou de livraison METRO à confirmer'
+  const stock = offer.purchaseModeUnconfirmed
+    ? t('pegolotti.catalogue.a526c6231fc2', 'Pickup or delivery mode to be confirmed')
     : offer.stockPacks === null
       ? 'Quantité livrable à confirmer'
       : `${offer.stockPacks.toLocaleString('fr-FR')} colis disponibles`

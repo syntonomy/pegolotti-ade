@@ -78,9 +78,6 @@ export function registerPegolottiPurchaseRecordsIpc(
   registerPegolottiProductOrderCaseIpc(fromMainWindow)
   registerPegolottiInvoiceOrderDecisionIpc(fromMainWindow, assertInvoiceVersionProfile)
   registerPegolottiSupplierRecordsIpc(fromMainWindow, assertInvoiceVersionProfile)
-  ipcMain.handle('pegolotti:metroInvoiceBackfill', (event) =>
-    fromMainWindow(event, false).metroInvoiceBackfill.read()
-  )
   ipcMain.handle('pegolotti:supplierDirectory', (event) =>
     fromMainWindow(event).supplierDirectory()
   )

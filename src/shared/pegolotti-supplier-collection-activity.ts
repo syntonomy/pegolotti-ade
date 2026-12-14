@@ -7,7 +7,6 @@ export type PegolottiSupplierWorkKind =
   | 'promotions'
   | 'invoices'
   | 'orders'
-  | 'metro-backfill'
 
 export type PegolottiSupplierPortalBusy = {
   kind: PegolottiSupplierWorkKind | 'cart' | 'connection'
@@ -43,8 +42,7 @@ const workKindLabels: Record<PegolottiSupplierWorkKind, string> = {
   catalogue: 'Collecte du catalogue',
   promotions: 'Relevé des promotions',
   invoices: 'Relevé des factures',
-  orders: 'Relevé des commandes',
-  'metro-backfill': 'Rattrapage des factures'
+  orders: 'Relevé des commandes'
 }
 
 export const supplierWorkKindLabel = (kind: PegolottiSupplierWorkKind): string =>

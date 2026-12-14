@@ -121,7 +121,10 @@ export function validateConnectorReadOnlyManifest(
       issue(['recipe', 'catalogueNext'], 'La recette complète doit vérifier la pagination.')
     }
     if (manifest.catalogueCoverage !== undefined) {
-      issue(['catalogueCoverage'], 'La couverture partielle demande le mode lecture seule.')
+      issue(
+        ['catalogueCoverage'],
+        'catalogueCoverage est réservé au mode lecture seule ; omets-le pour un connecteur complet.'
+      )
     }
     return false
   }

@@ -83,11 +83,7 @@ export function PegolottiPromotionObservation({
 }): React.JSX.Element {
   const t = useTranslate()
   const evidence = product.promotionEvidence
-  const hall =
-    product.supplierId === 'metro'
-      ? product.attributes?.find(({ name }) => name === 'Halle METRO')?.value
-      : undefined
-  const current = product.promotionPeriods?.find(({ endedAt, store }) => !endedAt && store === hall)
+  const current = product.promotionPeriods?.find(({ endedAt }) => !endedAt)
   return (
     <div className="space-y-1 px-4 pb-3 text-xs text-muted-foreground">
       {evidence?.kind === 'struck-price' && (
@@ -107,9 +103,9 @@ export function PegolottiPromotionObservation({
       {evidence?.kind === 'variant-flag' && (
         <p>{t('pegolotti.promotions.f656e77116a1', 'Discount reported for this variant')}</p>
       )}
-      {!!hall && (
+      {!!current?.store && (
         <p>
-          {t('pegolotti.promotions.06afbc8b820e', 'METRO warehouse ·')} {hall}
+          {t('pegolotti.promotions.ad887981b5ce', 'Store ·')} {current.store}
         </p>
       )}
       {current && (
@@ -158,7 +154,7 @@ export function PegolottiPromotionPeriods({
               <>
                 {store && (
                   <p>
-                    {t('pegolotti.promotions.06afbc8b820e', 'METRO warehouse ·')} {store}
+                    {t('pegolotti.promotions.ad887981b5ce', 'Store ·')} {store}
                   </p>
                 )}
                 <p>

@@ -1,6 +1,6 @@
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
-import { readHalalOrderInvoiceProof } from './halal-order-invoice-proof'
+import { readOrderInvoiceProof } from './order-invoice-proof'
 import { foldCatalogueText } from './supplier-catalogue'
 import { invoiceDate } from './supplier-invoice-text'
 
@@ -150,14 +150,13 @@ export function readSupplierPurchases(
     db,
     supplierIds
   )
-  const { documents, references, ambiguousInvoices } = readHalalOrderInvoiceProof(db)
+  const { documents, references, ambiguousInvoices } = readOrderInvoiceProof(db)
   const knownOrderByInvoice = new Map<string, SupplierPurchase>()
-  for (const [orderId, invoices] of documents) {
-    const purchase = purchases.get(JSON.stringify(['halal-food-service', 'order', orderId]))
-    if (purchase) {
-      for (const invoice of invoices) {
-        knownOrderByInvoice.set(invoice.id, purchase)
-      }
+  for (const purchase of purchases.values()) {
+    const { supplierId, id, provenance } = purchase.order
+    const invoices = provenance === 'portal' ? documents.get(JSON.stringify([supplierId, id])) : []
+    for (const invoice of invoices ?? []) {
+      knownOrderByInvoice.set(invoice.id, purchase)
     }
   }
   const invoiceRows = db
@@ -213,15 +212,14 @@ export function readSupplierPurchases(
       continue
     }
     const id = JSON.stringify([row.supplierId, 'invoice', normalizedNumber(row.number)])
-    const halal = row.supplierId === 'halal-food-service'
     const parsedReference =
       typeof row.orderReference === 'string' ? normalizedNumber(row.orderReference) || null : null
-    const orderReference = halal ? (references.get(row.id) ?? parsedReference) : parsedReference
-    const order = halal
-      ? knownOrderByInvoice.get(row.id)
-      : orderReference
+    const orderReference = references.get(row.id) ?? parsedReference
+    const order =
+      knownOrderByInvoice.get(row.id) ??
+      (orderReference
         ? (portalByReference.get(supplierReferenceKey(row.supplierId, orderReference)) ?? undefined)
-        : undefined
+        : undefined)
     const readings = byDocumentNumber.get(id) ?? []
     readings.push({
       document: {

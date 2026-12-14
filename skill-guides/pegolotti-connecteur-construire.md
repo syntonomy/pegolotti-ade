@@ -98,12 +98,47 @@ calcule le courant seulement depuis des appartenances vérifiées ; l’égalit�
 total du panier n’établit pas cette appartenance. Conserve unités, devise et base HT
 ou TTC ; un montant inconnu ne vaut pas zéro.
 
+Une condition observée avec une portée `unknown` garde son identifiant, sa source,
+son minimum et son unité. Tu peux préciser sa portée en `cart` ou en catégorie
+seulement avec `refinement:{from:"unknown-scope",quote}`, où `quote` cite mot pour
+mot la phrase observée renvoyée dans `portal.orderRequirements[].message` (par
+exemple « minimum de 50 produits par commande ») ; une catégorie doit y être
+nommée. Le code `observed-requirement-scope-unconfirmed` signale une citation
+absente ou insuffisante. Une portée déjà connue ne se modifie jamais.
+
 Les URL de photos proviennent des attributs observés et respectent le contrat natif ;
 ne fabrique pas une miniature. Préserve les commandes exploitables si les PDF sont
 absents. Le checkout reste distinct d’un minimum actuellement non atteint : conserve
 le parcours officiel vérifié sans ajouter d’envoi de commande ni de paiement. Si le
 panier est vide, laisse `checkout` absent : la sonde `panierReel:true` le qualifiera,
 puis reporte sa route observée avant livraison.
+
+## Disposition des factures
+
+Le moteur lit les PDF de factures avec `invoiceLayout`, déclaré par le connecteur.
+Copie chaque libellé mot pour mot depuis le texte de la facture, sans expression
+régulière : le moteur ignore la casse, les accents et les espaces. Renseigne
+`issuer`, `headings.invoice` et `headings.creditNote`, `numberLabel`, `dateLabel`,
+`orderReferenceLabel` si la commande est citée, et `totals.ht`, `totals.ttc`,
+`totals.merchandise`.
+
+Dans `lines`, `header` reprend les cellules d’en-tête du tableau et `columns`
+attribue à chaque colonne un rôle : `reference`, `name`, `quantity`,
+`billingUnit`, `unitPrice`, `total`, `vatRate`, `gtin`, `printedPackQuantity` ou
+`ignore`. `rowShape` vaut `single-line` quand une ligne porte tous ses montants,
+ou `label-then-amounts` quand la désignation précède une ligne de montants ;
+`billingUnitLabel` signale alors une sous-ligne d’unité facturée. `end` liste les
+libellés qui terminent le tableau. `taxBasis` vaut `HT`, `TTC`, ou
+`proved-by-subtotal` lorsque seule l’égalité avec le sous-total de marchandises
+établit la base.
+
+Joins dans `recipe.invoiceTexts` un à trois textes de facture fictifs, inventés
+mais structurés comme l’original, que cette disposition lit entièrement. Pour
+Odoo, la disposition standard s’applique sans déclaration ; `invoiceLayout` ne
+la remplace que si le rapport imprimé diffère. Après la correction d’une lecture
+erronée, incrémente `revision` : ADE relit alors les factures concernées. Une
+réparation `invoice-analysis` ne modifie que `invoiceLayout` et
+`recipe.invoiceTexts`, et doit lire entièrement au moins une facture enregistrée.
 
 ## Livrable et reprise
 
@@ -114,6 +149,10 @@ dans une requête autorisée ; il ne la renvoie pas dans ses résultats.
 Corrige le rôle indiqué par le diagnostic puis reprends la recette sur la nouvelle
 empreinte. Ne retire pas une capacité observée pour obtenir un succès. Charge
 `consulter_contrat_connecteur({etape:"recette-fictive"})` avant les tests.
+Un refus `manifest-invalid` liste dans `issues`, et dans `brouillon.manifestIssues`,
+le chemin `path` et la règle `message` de chaque champ refusé. Corrige toi-même
+ces champs puis reteste ; ce refus de schéma ne relève pas de
+`app-correction-required`.
 Le diagnostic `request.sourcePosition` indique la ligne et la colonne du programme
 fourni, sans exposer de valeur du compte. Relis cette ligne puis observe la route
 en échec pour corriger le lecteur ; ne renvoie pas le même candidat sans changement.
