@@ -191,7 +191,8 @@ export function commitCatalogueImportProgress(
     )
   }
   db.prepare(`
-    UPDATE supplierCatalogueImports SET status = ?, completedAt = updatedAt, partialReason = CASE
+    UPDATE supplierCatalogueImports SET status = ?, completedAt = updatedAt, failureReason = NULL,
+      partialReason = CASE
       WHEN ? = 'complete' THEN NULL
       WHEN ? AND coalesce(partialReason,'') <> 'unrecognized-format' THEN 'portal-limit'
       ELSE coalesce(partialReason, 'unknown') END

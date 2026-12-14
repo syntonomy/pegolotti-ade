@@ -1,10 +1,13 @@
-import { scanSupplierCatalogue, beginFirstCatalogueImport } from './supplier-catalogue-import'
+import {
+  scanSupplierCatalogue,
+  beginFirstCatalogueImport,
+  SupplierCatalogueInterrupted
+} from './supplier-catalogue-import'
 import { recoverSupplierCataloguePromotions } from './supplier-promotion-catalogue'
 import type {
   SupplierStorageClient,
   SupplierDatabaseRemote
 } from './database-worker/supplier-storage-client'
-import type { SupplierCatalogueSourceStatus } from './supplier-catalogue-source-evidence'
 import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-database-protocol'
 import { withoutPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
@@ -17,7 +20,7 @@ import type {
 
 import type { PegolottiCatalogueLiveOffer } from '../../shared/pegolotti-catalogue-live-offer'
 import { checkSupplierCatalogueLiveOffer } from './supplier-catalogue-live-offer'
-import { supplierCatalogueState } from './supplier-catalogue-view'
+import { supplierCatalogueState, type SupplierCatalogueProducts } from './supplier-catalogue-view'
 
 import { SupplierPromotions } from './supplier-promotions'
 import type { SupplierAdapter } from './supplier-adapter'
@@ -53,13 +56,14 @@ export class SupplierCommerce {
       id: PegolottiLiveSupplierId
     ) => string | undefined | Promise<string | undefined>,
     private readonly onCatalogueSettled?: () => void,
-    private readonly isActive?: () => boolean
+    private readonly isActive?: () => boolean,
+    private readonly portalWaits?: SupplierStorageClient['invoiceDownloads']['portalWaits']
   ) {
     this.carts = new SupplierCarts(
       products,
       adapter,
       account,
-      (id) => collectionRunning?.(id) === true || this.promotions?.isRunning(id) === true,
+      portalWaits && ((id) => portalWaits(id, false)),
       report
     )
     this.readCart = this.carts.readCart
@@ -76,7 +80,8 @@ export class SupplierCommerce {
         account,
         (id) => collectionRunning?.(id) === true || this.isBusy(id),
         onChange,
-        report
+        report,
+        portalWaits && ((id) => portalWaits(id, true))
       )
     }
   }
@@ -92,7 +97,7 @@ export class SupplierCommerce {
   pause(): void {
     this.carts.clearIntents()
     this.promotions?.stop()
-    this.importing.forEach((importRun) => importRun.abort())
+    this.importing.forEach((importRun) => importRun.abort(new SupplierCatalogueInterrupted()))
   }
 
   async onConnectorReplaced(
@@ -249,7 +254,8 @@ export class SupplierCommerce {
                 !this.boundAccount ||
                 (await this.boundAccount(supplierId)) === accountKey),
             onChange: this.onChange,
-            report: this.report
+            report: this.report,
+            portalWaits: this.portalWaits?.(supplierId, true)
           })
             .finally(() => {
               this.importing.delete(supplierId)
@@ -313,12 +319,5 @@ export class SupplierCommerce {
   }
 }
 
-export type SupplierCatalogueProducts = AwaitableDatabaseMethods<
-  Omit<SupplierStorageClient['catalogueProducts'], 'sourceStatus'>
-> & {
-  sourceStatus(
-    supplierId: PegolottiLiveSupplierId,
-    accountKey: string
-  ): SupplierCatalogueSourceStatus
-}
+export type { SupplierCatalogueProducts } from './supplier-catalogue-view'
 type SupplierPromotionStorage = AwaitableDatabaseMethods<SupplierDatabaseRemote<'promotions'>>

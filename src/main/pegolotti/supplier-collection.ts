@@ -20,7 +20,7 @@ import {
   supplierDocumentRecoveryWait,
   type SupplierDocumentRecoveryWait
 } from './supplier-document-retry'
-import { createSupplierPortalPass } from './supplier-portal-pass'
+import { createSupplierPortalPass, withStoredSupplierPortalWait } from './supplier-portal-pass'
 
 export async function collectSupplierRun({
   supplier,
@@ -81,6 +81,12 @@ export async function collectSupplierRun({
   // Document recovery keeps its own schedule; other passes resume after a pause or an app close.
   const pass = createSupplierPortalPass()
   const marksPass = !documentRecovery && isPegolottiLiveSupplierId(id)
+  // The pass's own resume marker already holds a paused read: only the portal's stated wait seeds it.
+  const waits = isPegolottiLiveSupplierId(id)
+    ? storage.invoiceDownloads.portalWaits(id, false)
+    : undefined
+  const runPass = <T>(work: () => Promise<T>) =>
+    pass.run(() => withStoredSupplierPortalWait(waits, work))
   let passOpen = false
   // A portal wait met before the pass, by the account check, still keeps the marker.
   let portalPause: string | null = null
@@ -148,7 +154,7 @@ export async function collectSupplierRun({
       }
       report?.({ ...event, runId })
     }
-    const collected = await pass.run(async () =>
+    const collected = await runPass(async () =>
       collect(revision, {
         accountKey,
         documentOperation,

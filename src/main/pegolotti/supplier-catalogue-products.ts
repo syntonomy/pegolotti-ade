@@ -227,6 +227,7 @@ export class SupplierCatalogueProducts {
     return this.withDatabase((db) => recordSupplierDispatchPrice(db, previous, observed))
   }
 
+  // A running reading keeps the interruption marker, so one cut short by quitting the app resumes.
   begin(
     supplierId: PegolottiLiveSupplierId,
     sourceVersion = 0,
@@ -246,7 +247,7 @@ export class SupplierCatalogueProducts {
       ) {
         db.prepare(`
           UPDATE supplierCatalogueImports SET status = 'running', error = NULL, updatedAt = ?,
-            failureReason = NULL, retryAt = NULL, runId = COALESCE(?, runId)
+            failureReason = 'interrupted', retryAt = NULL, runId = COALESCE(?, runId)
           WHERE supplierId = ?
         `).run(timestamp(), runId ?? null, supplierId)
         return {
@@ -256,14 +257,15 @@ export class SupplierCatalogueProducts {
       }
       const scanId = randomUUID()
       db.prepare(`
-        INSERT INTO supplierCatalogueImports (supplierId, scanId, status, updatedAt, sourceVersion, runId)
-        VALUES (?, ?, 'running', ?, ?, ?)
+        INSERT INTO supplierCatalogueImports
+          (supplierId, scanId, status, updatedAt, sourceVersion, runId, failureReason)
+        VALUES (?, ?, 'running', ?, ?, ?, 'interrupted')
         ON CONFLICT(supplierId) DO UPDATE SET scanId = excluded.scanId, updatedAt = excluded.updatedAt,
           runId = excluded.runId,
           cursor = NULL, incomplete = 0, status = 'running', error = NULL, partialReason = NULL,
           stockChecked = CASE WHEN sourceVersion = excluded.sourceVersion THEN stockChecked ELSE 0 END,
           sourceVersion = excluded.sourceVersion, batches = 0, inspectedCount = 0, expectedCount = NULL,
-          progressUnit = NULL, missingCount = NULL, failureReason = NULL, retryAt = NULL
+          progressUnit = NULL, missingCount = NULL, failureReason = 'interrupted', retryAt = NULL
       `).run(supplierId, scanId, timestamp(), sourceVersion, runId ?? null)
       db.prepare('DELETE FROM supplierCatalogueInspectedVariants WHERE supplierId = ?').run(
         supplierId
@@ -294,14 +296,17 @@ export class SupplierCatalogueProducts {
   mark(
     supplierId: PegolottiLiveSupplierId,
     scanId: string,
-    status: 'paused' | 'failed',
+    status: 'paused' | 'interrupted' | 'failed',
     error: string | null,
     diagnostic?: SupplierFailureDiagnostic
   ): void {
+    const saved = status === 'interrupted' ? 'paused' : status
     const reason =
-      diagnostic?.httpStatus === 429
-        ? 'rate-limited'
-        : (diagnostic?.catalogueReason ?? diagnostic?.code ?? null)
+      saved !== status
+        ? status
+        : diagnostic?.httpStatus === 429
+          ? 'rate-limited'
+          : (diagnostic?.catalogueReason ?? diagnostic?.code ?? null)
     const result = this.withDatabase((db) =>
       db
         .prepare(`
@@ -309,7 +314,7 @@ export class SupplierCatalogueProducts {
         failureReason = ?, retryAt = ?
       WHERE supplierId = ? AND scanId = ? AND status = 'running'
     `)
-        .run(status, error, timestamp(), reason, diagnostic?.retryAt ?? null, supplierId, scanId)
+        .run(saved, error, timestamp(), reason, diagnostic?.retryAt ?? null, supplierId, scanId)
     )
     if (Number(result.changes) > 0) {
       this.onSettled?.(supplierId)

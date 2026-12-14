@@ -6,6 +6,7 @@ import type {
   SupplierIdentity
 } from './supplier-adapter'
 import { writeSupplierOrders } from './supplier-orders'
+import { withoutCancelledDrafts } from './supplier-cancelled-drafts'
 import { settledPortalOrderDetails } from './supplier-order-price-evidence-refresh'
 import { writeSupplierOrderCoverage } from './supplier-order-coverage'
 import { retireReconstructedOrdersListedOnPortal } from './supplier-invoice-reconstruction'
@@ -41,6 +42,7 @@ type SupplierCollectionWrite = {
   nextRunAt: string
   recovery?: { wait: SupplierDocumentRecoveryWait | null }
   invoiceAccountKey?: string | null
+  cancelledDrafts?: ReadonlyMap<string, number>
 }
 
 export function writeSupplierCollection(db: Database, input: SupplierCollectionWrite): void {
@@ -56,7 +58,16 @@ export function writeSupplierCollection(db: Database, input: SupplierCollectionW
 
 function writeSupplierCollectionInTransaction(
   db: Database,
-  { id, runId, revision, data, nextRunAt, recovery, invoiceAccountKey }: SupplierCollectionWrite
+  {
+    id,
+    runId,
+    revision,
+    data,
+    nextRunAt,
+    recovery,
+    invoiceAccountKey,
+    cancelledDrafts
+  }: SupplierCollectionWrite
 ): void {
   const observedAt = new Date().toISOString()
   const invoiceCount = writeSupplierPortalInvoices(
@@ -117,7 +128,9 @@ function writeSupplierCollectionInTransaction(
     saveObservation.run(revision, id, reference)
   }
   if (data.orders?.length) {
-    writeSupplierOrders(db, id, data.orders)
+    const run = db.prepare('SELECT startedAt FROM supplierRuns WHERE id = ?').get(runId)
+    const startedAt = Date.parse(String(run?.startedAt))
+    writeSupplierOrders(db, id, withoutCancelledDrafts(data.orders, cancelledDrafts, startedAt))
     retireReconstructedOrdersListedOnPortal(db, id)
   }
   if (data.orderCoverage) {

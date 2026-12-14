@@ -160,6 +160,8 @@ export type PegolottiCatalogueFailureReason =
   | 'incompatible-response'
   | 'pagination-inconsistent'
   | 'operation-failed'
+  // Cut short by quitting or pausing the app, never by the owner or a source change: resumed at start.
+  | 'interrupted'
 
 export type PegolottiCatalogueState = {
   supplierId: PegolottiLiveSupplierId

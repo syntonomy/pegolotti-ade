@@ -4,9 +4,18 @@ import type { SupplierAdapter } from './supplier-adapter'
 import type { PegolottiCatalogueState } from '../../shared/pegolotti-catalogue'
 import { supplierDocumentRecoveryWait } from './supplier-document-retry'
 
+const interruptedResumeDelayMs = 60_000
+
 export function supplierCatalogueRetryAt(
   state: Pick<PegolottiCatalogueState, 'status' | 'failureReason' | 'updatedAt' | 'retryAt'>
 ): string | null {
+  if (state.status === 'paused' && state.failureReason === 'interrupted') {
+    const interruptedAt = Date.parse(state.updatedAt ?? '')
+    // A short delay keeps a reading that keeps dying unmarked from restarting in a loop.
+    return Number.isFinite(interruptedAt)
+      ? new Date(interruptedAt + interruptedResumeDelayMs).toISOString()
+      : null
+  }
   if (
     state.status !== 'failed' ||
     !['temporary-unavailable', 'rate-limited'].includes(state.failureReason ?? '')

@@ -3,7 +3,11 @@ import type { SupplierDatabaseRemote } from './database-worker/supplier-storage-
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
 import { supplierFailureLog } from './supplier-failure-log'
-import { createSupplierPortalPass } from './supplier-portal-pass'
+import {
+  createSupplierPortalPass,
+  withStoredSupplierPortalWait,
+  type SupplierPortalWaitStore
+} from './supplier-portal-pass'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 
 export class SupplierPromotions {
@@ -18,7 +22,8 @@ export class SupplierPromotions {
     private readonly verify: (supplier: SupplierAdapter) => Promise<string>,
     private readonly busy: (id: PegolottiLiveSupplierId) => boolean,
     private readonly onChange?: (id: PegolottiLiveSupplierId) => void,
-    private readonly report?: PegolottiLogReporter
+    private readonly report?: PegolottiLogReporter,
+    private readonly portalWaits?: (id: PegolottiLiveSupplierId) => SupplierPortalWaitStore
   ) {}
 
   isRunning(id: PegolottiLiveSupplierId): boolean {
@@ -65,8 +70,8 @@ export class SupplierPromotions {
       const account = await this.verify(supplier)
       signal.throwIfAborted()
       // A portal pause ends the relevé as a temporary failure with the portal's retry date.
-      const observations = await createSupplierPortalPass().run(() =>
-        promotions.call(supplier, account, signal)
+      const observations = await withStoredSupplierPortalWait(this.portalWaits?.(id), () =>
+        createSupplierPortalPass(signal).run(() => promotions.call(supplier, account, signal))
       )
       signal.throwIfAborted()
       await this.observations.record(id, runId, observations)

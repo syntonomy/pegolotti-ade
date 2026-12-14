@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { SupplierPortalPacingPause } from './supplier-failure-log'
 import { SupplierPortalPacer } from './supplier-portal-pacer'
-import { createSupplierPortalPass, withSupplierPortalDocumentRead } from './supplier-portal-pass'
+import {
+  createSupplierPortalPass,
+  withStoredSupplierPortalWait,
+  withSupplierPortalDocumentRead
+} from './supplier-portal-pass'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -57,4 +61,46 @@ it('lets an owner read through while a pass waits between documents', async () =
   await vi.advanceTimersByTimeAsync(5_000)
   await documents
   expect(read).toHaveBeenCalledTimes(3)
+})
+
+it('lets a pass caller cancel its wait between documents', async () => {
+  vi.useFakeTimers({ now: Date.parse('2040-01-15T12:00:00.000Z') })
+  const pacer = new SupplierPortalPacer(new AbortController().signal)
+  const read = vi.fn(async () => new Response('ok'))
+  const caller = new AbortController()
+  const pass = createSupplierPortalPass(caller.signal)
+  const documents = pass.run(() =>
+    withSupplierPortalDocumentRead(80_000, async () => {
+      await pacer.request(read, true)
+      await pacer.request(read, true)
+    })
+  )
+  const settled = expect(documents).rejects.toBe('stopped')
+  await vi.advanceTimersByTimeAsync(1_000)
+  caller.abort('stopped')
+  await settled
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(pass.interrupted()).toBe(false)
+})
+
+it('holds a new session for a portal wait stored before a restart and stores a new one', async () => {
+  vi.useFakeTimers({ now: Date.parse('2040-01-15T12:00:00.000Z') })
+  const read = vi.fn(
+    async () => new Response(null, { status: 429, headers: { 'retry-after': '7200' } })
+  )
+  const record = vi.fn()
+  const stored = { read: () => Date.parse('2040-01-15T13:00:00.000Z'), record }
+  await expect(
+    withStoredSupplierPortalWait(stored, () =>
+      new SupplierPortalPacer(new AbortController().signal).request(read, false)
+    )
+  ).rejects.toEqual(new SupplierPortalPacingPause('2040-01-15T13:00:00.000Z'))
+  expect(read).not.toHaveBeenCalled()
+
+  vi.setSystemTime(Date.parse('2040-01-15T13:00:00.000Z'))
+  const response = await withStoredSupplierPortalWait(stored, () =>
+    new SupplierPortalPacer(new AbortController().signal).request(read, false)
+  )
+  expect(response.status).toBe(429)
+  expect(record).toHaveBeenCalledWith(Date.parse('2040-01-15T15:00:00.000Z'))
 })

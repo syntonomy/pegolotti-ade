@@ -9,23 +9,29 @@ export type SupplierPortalPassState = {
   pausedUntil: number | null
   resumeAfter: number | null
   interrupted: boolean
+  // The caller's own cancellation, which also ends the pass's waits between requests.
+  signal?: AbortSignal
 }
 export const supplierPortalPasses = new AsyncLocalStorage<SupplierPortalPassState>()
 export const supplierPortalDocumentReads = new AsyncLocalStorage<number>()
 export const supplierPortalWaitObservers = new AsyncLocalStorage<(waitMs: number) => void>()
 export const supplierPortalAccountChecks = new AsyncLocalStorage<true>()
+// The portal's own wait for this supplier, read from storage before the work and saved after it.
+export type SupplierPortalWaitMemory = { until: number }
+export const supplierPortalWaitMemories = new AsyncLocalStorage<SupplierPortalWaitMemory>()
 
 // The end-of-pass account check met a portal wait: the account verified before the pass stands.
 export class SupplierPortalAccountCheckDeferred extends SupplierPortalPacingPause {}
 
 // One read pass: the portal's long waits end it with a resume date instead of holding it open.
-export function createSupplierPortalPass() {
+export function createSupplierPortalPass(signal?: AbortSignal) {
   const pass: SupplierPortalPassState = {
     startedAt: Date.now(),
     requests: 0,
     pausedUntil: null,
     resumeAfter: null,
-    interrupted: false
+    interrupted: false,
+    signal
   }
   return {
     run: <T>(work: () => T): T => supplierPortalPasses.run(pass, work),
@@ -36,6 +42,27 @@ export function createSupplierPortalPass() {
       return at ? new Date(at).toISOString() : null
     }
   }
+}
+
+// Ends early when the session closes or the pass's caller cancels.
+export function sleepSupplierPortalWait(
+  ms: number,
+  lifetime: AbortSignal,
+  caller?: AbortSignal
+): Promise<void> {
+  const signal = caller ? AbortSignal.any([lifetime, caller]) : lifetime
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    const abort = (): void => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', abort, { once: true })
+  })
 }
 
 export function inSupplierPortalPass(): boolean {
@@ -80,4 +107,31 @@ export function pauseSupplierPortalPass(
 ): never {
   pass.pausedUntil = now + Math.min(maxPauseMs, waitMs)
   throw new SupplierPortalPacingPause(new Date(pass.pausedUntil).toISOString())
+}
+
+// One supplier's stored portal wait.
+export type SupplierPortalWaitStore = {
+  read(): Promise<number | null> | number | null
+  record(until: number): Promise<void> | void
+}
+
+// Seeds the session's pacer with a wait stored before a restart, and stores a new one for the next start.
+export async function withStoredSupplierPortalWait<T>(
+  store: SupplierPortalWaitStore | undefined,
+  work: () => Promise<T>
+): Promise<T> {
+  if (!store) {
+    return work()
+  }
+  const stored = (await Promise.resolve(store.read()).catch(() => null)) ?? 0
+  const memory: SupplierPortalWaitMemory = { until: stored }
+  try {
+    return await supplierPortalWaitMemories.run(memory, work)
+  } finally {
+    if (memory.until !== stored && memory.until > Date.now()) {
+      await Promise.resolve(store.record(memory.until)).catch((error: unknown) =>
+        console.warn('[Pegolotti] Supplier portal wait not stored', error)
+      )
+    }
+  }
 }

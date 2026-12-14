@@ -59,7 +59,9 @@ export function initializeSupplierInvoiceCadenceSchema(db: Database): void {
       `ALTER TABLE supplierInvoiceDownloadCadence ADD COLUMN deferredPauses INTEGER NOT NULL DEFAULT 0;
       -- The old form saved its 120 s default with the hourly cap: fall back to the new default.
       UPDATE supplierInvoiceDownloadCadence SET intervalSeconds = NULL
-      WHERE intervalSeconds = 120 AND maxPerHour IS NOT NULL;`
+      WHERE intervalSeconds = 120 AND maxPerHour IS NOT NULL;`,
+    !has('portalWaitUntil') &&
+      'ALTER TABLE supplierInvoiceDownloadCadence ADD COLUMN portalWaitUntil INTEGER;'
   ].filter(Boolean)
   if (migrations.length) {
     // One transaction, so a crash never leaves a column whose companion migration was skipped.
@@ -265,4 +267,35 @@ function deferredPasses(
 // One read for every supplier, so the monitor does not query each one.
 export function deferredSupplierPassesDue(db: Database): [string, SupplierDeferredPass][] {
   return transaction(db, 'BEGIN', () => [...deferredPasses(db)])
+}
+
+// The portal's own wait outlives a restart; background reads also honour a paused pass's resume date.
+export function readSupplierPortalWait(
+  db: Database,
+  supplierId: PegolottiLiveSupplierId,
+  background: boolean,
+  now = Date.now()
+): number | null {
+  const row = db
+    .prepare(
+      'SELECT portalWaitUntil, deferredRetryAt FROM supplierInvoiceDownloadCadence WHERE supplierId = ?'
+    )
+    .get(supplierId)
+  const until = Math.max(
+    typeof row?.portalWaitUntil === 'number' ? row.portalWaitUntil : 0,
+    background && typeof row?.deferredRetryAt === 'number' ? row.deferredRetryAt : 0
+  )
+  return until > now ? until : null
+}
+
+export function recordSupplierPortalWait(
+  db: Database,
+  supplierId: PegolottiLiveSupplierId,
+  until: number
+): void {
+  db.prepare(`
+    INSERT INTO supplierInvoiceDownloadCadence (supplierId, portalWaitUntil) VALUES (?, ?)
+    ON CONFLICT(supplierId) DO UPDATE SET
+      portalWaitUntil = MAX(coalesce(portalWaitUntil, 0), excluded.portalWaitUntil)
+  `).run(supplierId, until)
 }

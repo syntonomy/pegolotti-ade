@@ -3,10 +3,8 @@ import { isMainThread } from 'node:worker_threads'
 import { OrderCatalogueProposalRefused } from '../order-catalogue-publication-refusal'
 import type { FinishedMaintenanceAttempt } from '../maintenance-metrics'
 import { caseReviewPrompt } from '../supplier-order-case-review-prompt'
-import {
-  PEGOLOTTI_DATABASE_OPERATIONS,
-  PEGOLOTTI_DATABASE_AUTHORITY_ARGUMENTS
-} from './pegolotti-database-operations'
+import { PEGOLOTTI_DATABASE_OPERATIONS } from './pegolotti-database-operations'
+import { PEGOLOTTI_DATABASE_AUTHORITY_ARGUMENTS } from './pegolotti-database-authority-arguments'
 import type {
   PegolottiDatabaseEvent,
   PegolottiDatabaseProgress,

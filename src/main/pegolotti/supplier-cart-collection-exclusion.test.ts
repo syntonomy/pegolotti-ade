@@ -7,7 +7,7 @@ import { SupplierStorage } from './supplier-storage'
 import type { SupplierAdapter, SupplierOrder } from './supplier-adapter'
 
 it.each(['collection', 'cart'] as const)(
-  'excludes a conflicting operation while %s owns the supplier and retains a confirmed cancellation',
+  'keeps a draft cancelled from the cart cancelled while %s runs',
   async (first) => {
     const root = await mkdtemp(join(tmpdir(), 'pegolotti-cart-collection-'))
     const supplierId = 'connector-1111111111111111'
@@ -85,11 +85,9 @@ it.each(['collection', 'cart'] as const)(
         })
         const intent = await prepare()
         releaseCart.resolve()
-        await expect(service.commerce.confirmCartChange(intent.intentId)).rejects.toThrow()
+        await service.commerce.confirmCartChange(intent.intentId)
         releaseCollection.resolve()
         await collecting
-        const next = await prepare()
-        await service.commerce.confirmCartChange(next.intentId)
       } else {
         const intent = await prepare()
         const changing = service.commerce.confirmCartChange(intent.intentId)

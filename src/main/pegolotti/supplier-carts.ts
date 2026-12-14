@@ -42,6 +42,7 @@ import {
   type SupplierCartEvidence,
   type SupplierCartScopePin
 } from './supplier-cart-intents'
+import { withStoredSupplierPortalWait, type SupplierPortalWaitStore } from './supplier-portal-pass'
 
 export class SupplierCarts {
   private readonly changing = new Set<PegolottiLiveSupplierId>()
@@ -51,7 +52,7 @@ export class SupplierCarts {
     private readonly products: Pick<SupplierCatalogueProducts, 'product'>,
     private readonly adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter,
     private readonly account: (supplier: SupplierAdapter) => Promise<string>,
-    private readonly collectionRunning: (supplierId: PegolottiLiveSupplierId) => boolean,
+    private readonly portalWaits?: (supplierId: PegolottiLiveSupplierId) => SupplierPortalWaitStore,
     private readonly report?: PegolottiLogReporter
   ) {}
 
@@ -67,7 +68,10 @@ export class SupplierCarts {
   readonly readCartEvidence = (
     id: PegolottiLiveSupplierId,
     add?: Parameters<typeof readSupplierCartEvidence>[3]
-  ) => readSupplierCartEvidence(id, this.adapter, this.account, add, this.report)
+  ) =>
+    withStoredSupplierPortalWait(this.portalWaits?.(id), () =>
+      readSupplierCartEvidence(id, this.adapter, this.account, add, this.report)
+    )
 
   private projectCatalogueCart(profileId: string, evidence: SupplierCartEvidence) {
     return projectCatalogueCart(
@@ -280,7 +284,9 @@ export class SupplierCarts {
   }
 
   private withCartWrite<T>(supplierId: PegolottiLiveSupplierId, action: () => Promise<T>) {
-    return withSupplierCartOperation(supplierId, this.changing, this.collectionRunning, action)
+    return withSupplierCartOperation(supplierId, this.changing, () =>
+      withStoredSupplierPortalWait(this.portalWaits?.(supplierId), action)
+    )
   }
 
   private writeCartChange(

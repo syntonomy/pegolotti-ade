@@ -52,7 +52,7 @@ export async function supplierCatalogueState(
   }
 }
 
-type SupplierCatalogueProducts = AwaitableDatabaseMethods<
+export type SupplierCatalogueProducts = AwaitableDatabaseMethods<
   Omit<SupplierStorageClient['catalogueProducts'], 'sourceStatus'>
 > & {
   sourceStatus(
