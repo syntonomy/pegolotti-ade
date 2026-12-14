@@ -27389,7 +27389,10 @@
         "productsDescription": "Examine chaque article du magasin, y compris ceux créés à partir de vos achats.",
         "limits": "Au plus une demande par agent, fournisseur et jour. Rien ne démarre tant que la limite d’usage de l’IA est atteinte.",
         "failed": "Les réglages du travail automatique n’ont pas pu être lus ou enregistrés. Réessayez."
-      }
+      },
+      "usageLimitReached": "Limite d’utilisation atteinte",
+      "usageLimitResumesAt": "Limite d’utilisation atteinte · reprise prévue à {{time}}",
+      "usageLimitResetsAt": "Limite d’utilisation atteinte · réinitialisée à {{time}}"
     },
     "backupAccount": {
       "title": "Compte IA de secours",

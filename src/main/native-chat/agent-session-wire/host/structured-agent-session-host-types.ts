@@ -195,6 +195,8 @@ export type StructuredAgentSessionHostDeps = {
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
   usageLimitAutoContinue?: {
     isEnabled: () => boolean
+    /** Chats continued whatever `isEnabled` says: an agent's delegated work the product owns. */
+    alwaysFor?: (sessionId: string) => boolean
     subscribe: (changed: () => void) => () => void
     isWorkspaceAsleep: (workspaceId: string) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */

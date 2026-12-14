@@ -1,9 +1,17 @@
+import { randomUUID } from 'node:crypto'
 import { rateLimitSpentUntil } from '../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isAgentSessionAiSharingFailureKind } from '../../shared/agent-session/failures/agent-session-sharing-failure'
 import { structuredAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { structuredAgentSessionMessageSendMutation } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  usageLimitContinueMessageId,
+  usageLimitContinueTag,
+  type HostUsageLimitCut
+} from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { DerivedQueuePause } from '../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import type { PegolottiSpentQuota } from './pegolotti-ai-account-fallback'
@@ -30,6 +38,7 @@ export type PegolottiQueueRecoveryHost = {
   queuedMessagesResume(
     ...args: Parameters<StructuredAgentSessionHost['queuedMessagesResume']>
   ): Promise<{ ok: boolean; value?: { resumed: boolean } }>
+  send(...args: Parameters<StructuredAgentSessionHost['send']>): Promise<{ ok: boolean }>
 }
 
 export type PegolottiQueueRecoveryPorts = {
@@ -38,6 +47,8 @@ export type PegolottiQueueRecoveryPorts = {
   /** The polled usage of the account the chat would launch on now. */
   accountReading: (sessionId: string) => Promise<ProviderRateLimits | null>
   sharingAllowed: (sessionId: string) => Promise<boolean>
+  /** Whether the chat still owes delegated work, which a usage limit must not strand. */
+  owesWork?: (sessionId: string) => boolean
   /** The account the chat last launched on; null is this computer's sign-in, undefined unknown. */
   launchedAccountId?: (sessionId: string) => string | null | undefined
   /** Moves to another account of the owner when these queues wait on a spent quota. */
@@ -48,11 +59,22 @@ export type PegolottiQueueRecoveryPorts = {
 
 type LiftedCause = 'quota' | 'sharing'
 
-/** Lifts a Pegolotti agent's failed-turn queue pause once the quota or sharing that failed it is back. */
+/** With no reset to wait for, owed work retries after this, doubling per retry up to the cap. */
+const UNKNOWN_RESET_RETRY_MS = 30 * 60_000
+const UNKNOWN_RESET_RETRY_MAX_MS = 6 * 60 * 60_000
+
+/** Lifts a Pegolotti agent's failed-turn queue pause once the quota or sharing that failed it is back,
+ *  and continues owed work a usage limit cut when the host's own continue cannot schedule it. */
 export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryPorts) {
   const attempted = new Set<string>()
+  // The cut each chat was last continued for and the retries spent; a restart reads the chain again.
+  const continued = new Map<string, { turnItemId: string | null; tries: number }>()
 
-  const quotaBack = async (sessionId: string, cut: HostUsageLimitCut): Promise<boolean> => {
+  const quotaBack = async (
+    sessionId: string,
+    cut: HostUsageLimitCut,
+    unknownResetAt?: number
+  ): Promise<boolean> => {
     const reading = await ports.accountReading(sessionId)
     if (
       reading?.status === 'ok' &&
@@ -61,7 +83,74 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     ) {
       return rateLimitSpentUntil(reading) === undefined
     }
-    return cut.resetsAt !== undefined && ports.now() >= cut.resetsAt
+    const resetsAt = cut.resetsAt ?? unknownResetAt
+    return resetsAt !== undefined && ports.now() >= resetsAt
+  }
+
+  const spentQuota = (sessionId: string, cut: HostUsageLimitCut): PegolottiSpentQuota => ({
+    sessionId,
+    resetsAt: cut.resetsAt,
+    turnEndedAt: cut.turnEndedAt,
+    accountId: ports.launchedAccountId?.(sessionId)
+  })
+
+  /** Resolves true while owed work still waits for its quota or a refused retry. */
+  const continueOwedWork = async (
+    host: PegolottiQueueRecoveryHost,
+    sessionId: string,
+    fence: number,
+    journal: RecoveryJournal,
+    spent: PegolottiSpentQuota[]
+  ): Promise<boolean> => {
+    const cut = ports.owesWork?.(sessionId) ? await journal.reads.usageLimitCut() : null
+    if (!cut) {
+      continued.delete(sessionId)
+      return false
+    }
+    // The host continues, gave up or was cancelled for any cut it can schedule.
+    if (host.usageLimitContinue.readState(sessionId, cut) !== undefined) {
+      return false
+    }
+    const last = continued.get(sessionId)
+    const tries = Math.max(cut.chain, last?.tries ?? 0)
+    if (last?.turnItemId === cut.turnItemId || tries >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT) {
+      return false
+    }
+    const backoff = Math.min(UNKNOWN_RESET_RETRY_MS * 2 ** tries, UNKNOWN_RESET_RETRY_MAX_MS)
+    if (!(await quotaBack(sessionId, cut, (cut.turnEndedAt ?? 0) + backoff))) {
+      spent.push(spentQuota(sessionId, cut))
+      return true
+    }
+    continued.set(sessionId, { turnItemId: cut.turnItemId, tries: tries + 1 })
+    const at = ports.now()
+    const result = await host.send(
+      { callerKey: `pegolotti-usage-limit-retry:${sessionId}` },
+      structuredAgentSessionMessageSendMutation({
+        sessionId,
+        clientOperationId: usageLimitContinueMessageId(
+          at,
+          usageLimitContinueTag(cut),
+          randomUUID().replaceAll('-', '').slice(0, 16)
+        ),
+        expectedRuntimeFence: fence,
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
+        },
+        usageLimitContinuationOfTurnItemId: cut.turnItemId
+      })
+    )
+    if (!result.ok) {
+      // A refused send changed nothing: a later pass tries again, within the same bound.
+      continued.set(sessionId, { turnItemId: null, tries: tries + 1 })
+    }
+    ports.log('[pegolotti] Reprise automatique d’un travail arrêté par une limite IA.', {
+      sessionId,
+      tries: tries + 1,
+      sent: result.ok
+    })
+    return !result.ok
   }
 
   const liftedCause = async (
@@ -79,12 +168,7 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
       ) {
         return 'quota'
       }
-      spent.push({
-        sessionId,
-        resetsAt: cut.resetsAt,
-        turnEndedAt: cut.turnEndedAt,
-        accountId: ports.launchedAccountId?.(sessionId)
-      })
+      spent.push(spentQuota(sessionId, cut))
       return null
     }
     const kind = (await journal.reads.statusState()).turnFailure?.kind
@@ -107,8 +191,11 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     const failed = (await journal.queuedMessages.pauses()).find(
       (pause) => pause.reason === 'failed'
     )
-    const key = JSON.stringify([trigger, sessionId, failed?.since?.sequence ?? 0])
-    if (!failed || attempted.has(key)) {
+    if (!failed) {
+      return continueOwedWork(host, sessionId, fence, journal, spent)
+    }
+    const key = JSON.stringify([trigger, sessionId, failed.since?.sequence ?? 0])
+    if (attempted.has(key)) {
       return false
     }
     const cause = await liftedCause(host, sessionId, journal, spent)

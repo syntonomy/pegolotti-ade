@@ -8,7 +8,7 @@ import type { PegolottiWorldActor } from './usePegolottiWorldActors'
 
 export type ActorActivity = Pick<
   PegolottiWorldActor,
-  'state' | 'session' | 'invoiceBatchSupplierId' | 'observedAt'
+  'state' | 'session' | 'invoiceBatchSupplierId' | 'observedAt' | 'usageLimit'
 > &
   WorldToolActivity
 export type SessionActivity = ActorActivity & { priority: number; at: number }
@@ -16,6 +16,19 @@ type ActivityFeed = Pick<
   StructuredAgentSessionStatusFeedOwner,
   'getSnapshot' | 'getSessionObservation'
 >
+
+/** When a usage-limited turn resumes by itself, else when its limit resets; no time when unknown. */
+function worldUsageLimit(
+  session: AgentSessionStatusSummary
+): NonNullable<PegolottiWorldActor['usageLimit']> {
+  const cut = session.usageLimitContinue
+  if (!cut) {
+    return { resumes: false }
+  }
+  return cut.state === 'scheduled'
+    ? { resumes: true, at: cut.continueAt ?? cut.resetsAt }
+    : { resumes: false, at: cut.resetsAt }
+}
 
 function readSessionActivity(
   session: AgentSessionStatusSummary,
@@ -57,6 +70,9 @@ function readSessionActivity(
   }
   if (turnOutcome === 'interruption') {
     return { ...evidence, priority: 0, state: 'error', action: 'Dernière exécution interrompue' }
+  }
+  if (turnOutcome === 'failure' && (session.usageLimited || session.usageLimitContinue)) {
+    return { ...evidence, priority: 0, state: 'waiting', usageLimit: worldUsageLimit(session) }
   }
   if (turnOutcome === 'failure') {
     return { ...evidence, priority: 0, state: 'error', action: 'Dernière exécution en échec' }

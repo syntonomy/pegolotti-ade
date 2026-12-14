@@ -17,9 +17,10 @@ import {
   openInvoiceBatch,
   openProductReviewConversation,
   productReviewEvidence,
-  productReviewLabel
+  productReviewLabel,
+  worldActorAction
 } from './world-role-activity'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiWorldActorActivity({
   actor,
@@ -35,10 +36,11 @@ export function PegolottiWorldActorActivity({
   openHome?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const review = actor.productReview
   const reviewLabel = review && productReviewLabel(review)
   const proof = review && productReviewEvidence(review)
-  const status = actor.action ?? reviewLabel ?? stateLabel
+  const status = worldActorAction(actor, t, locale) ?? reviewLabel ?? stateLabel
   const station = hideStation || actor.invoiceBatchSupplierId ? undefined : actor.station
   const extraction = actor.invoiceAnalysis
   const observed = actor.observedAt !== undefined ? new Date(actor.observedAt) : null

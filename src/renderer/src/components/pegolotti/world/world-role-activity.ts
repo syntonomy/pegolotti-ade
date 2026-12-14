@@ -18,6 +18,7 @@ import type {
   PegolottiProductReviewStep
 } from '../../../../../shared/pegolotti-product-review-activity'
 import { formatPegolottiDate } from '../pegolotti-format'
+import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { PegolottiWorldActor } from './usePegolottiWorldActors'
 import type { PegolottiSupplierWork } from '../../../../../shared/pegolotti-supplier-collection-activity'
 import type { PegolottiBasketCartActivity } from '../../../../../shared/pegolotti-basket-carts'
@@ -162,6 +163,30 @@ export function productReviewEvidence(
   return date && !Number.isNaN(date.getTime())
     ? `${label} · ${formatPegolottiDate(date.toISOString())}`
     : label
+}
+
+/** What the actor is doing, or why a usage limit stopped it and when it picks up again. */
+export function worldActorAction(
+  actor: Pick<PegolottiWorldActor, 'action' | 'usageLimit'>,
+  t: Translate,
+  locale: string,
+  now: number = Date.now()
+): string | undefined {
+  const limit = actor.usageLimit
+  if (!limit) {
+    return actor.action
+  }
+  if (limit.at === undefined) {
+    return t('pegolotti.overview.usageLimitReached', 'Usage limit reached')
+  }
+  const time = formatUsageLimitResetClock(limit.at, now, locale)
+  return limit.resumes
+    ? t('pegolotti.overview.usageLimitResumesAt', 'Usage limit reached · resumes at {{time}}', {
+        time
+      })
+    : t('pegolotti.overview.usageLimitResetsAt', 'Usage limit reached · resets at {{time}}', {
+        time
+      })
 }
 
 export function invoiceBatchLabel(extraction: PegolottiInvoiceAnalysisActivity): string {

@@ -141,7 +141,6 @@ export class StructuredAgentSessionUsageLimitContinue {
     return (
       !this.disposed &&
       cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-      this.deps.host.usageLimitAutoContinue?.isEnabled() === true &&
       this.holds.schedulable(id, cut, this.deps.now()) &&
       record !== null &&
       record.location.executionHostId === this.deps.host.store.hostId &&
@@ -150,7 +149,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       !(
         record.usageLimitContinueCancel?.turnItemId === cut.turnItemId &&
         record.usageLimitContinueCancel.resetsAt === cut.resetsAt
-      )
+      ) &&
+      (this.enabled() || this.deps.host.usageLimitAutoContinue?.alwaysFor?.(id) === true)
     )
   }
 

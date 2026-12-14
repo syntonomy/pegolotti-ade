@@ -126,3 +126,55 @@ it('picks the active worker over the home chat and ignores a workspace copy on a
     hostId: 'runtime:other'
   })
 })
+
+it('names a usage limit instead of a failure, with when the work resumes', () => {
+  const bot = { id: 'factures', hostId: 'local', folderWorkspaceId: 'factures' } as const
+  const failed = (sessionId: string, extra: Partial<AgentSessionStatusSummary>) =>
+    projectWorldSessionActivity(
+      worldActorWorkspaces([bot], new Map()),
+      new Map([
+        [
+          'local',
+          {
+            getSnapshot: () =>
+              new Map([
+                [
+                  sessionId,
+                  {
+                    sessionId,
+                    workspaceId: 'folder:factures',
+                    agent: 'codex' as const,
+                    latestPrompt: '',
+                    updatedAt: 10,
+                    status: 'idle' as const,
+                    turnOutcome: 'failure' as const,
+                    ...extra
+                  }
+                ]
+              ]),
+            getSessionObservation: () => 'live' as const
+          }
+        ]
+      ])
+    ).get(botRefKey(bot))
+
+  expect(
+    failed('limited', {
+      usageLimited: true,
+      usageLimitContinue: {
+        turnItemId: 'turn',
+        resetsAt: 1_000,
+        continueAt: 2_000,
+        state: 'scheduled'
+      }
+    })
+  ).toMatchObject({ state: 'waiting', usageLimit: { resumes: true, at: 2_000 } })
+  expect(failed('unknown-reset', { usageLimited: true })).toMatchObject({
+    state: 'waiting',
+    usageLimit: { resumes: false }
+  })
+  expect(failed('broken', {})).toMatchObject({
+    state: 'error',
+    action: 'Dernière exécution en échec'
+  })
+})

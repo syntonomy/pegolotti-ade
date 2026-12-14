@@ -63,6 +63,8 @@ export type PegolottiWorldActor = {
   state: 'idle' | 'busy' | 'waiting' | 'error'
   station?: PegolottiWorldRoleStation
   action?: string
+  /** The last turn ended on the AI usage limit: whether it resumes by itself, and when. */
+  usageLimit?: { resumes: boolean; at?: number }
   activity?: 'browser' | 'document' | 'catalog' | 'calculation' | 'cart'
   worksite?: { supplierId: PegolottiLiveSupplierId; supplierName: string }
   homeSupplierId?: PegolottiLiveSupplierId
@@ -155,6 +157,7 @@ function createActorsStore(
       const {
         state,
         action,
+        usageLimit,
         activity,
         worksite,
         portalSupplierId,
@@ -172,6 +175,7 @@ function createActorsStore(
         station: bot.hostId === LOCAL_EXECUTION_HOST_ID ? worldRoleStation(bot) : undefined,
         homeSupplierId: bot.hostId === LOCAL_EXECUTION_HOST_ID ? worldHomeSupplier(bot) : undefined,
         action,
+        ...(usageLimit && { usageLimit }),
         activity,
         worksite,
         portalSupplierId,

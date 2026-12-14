@@ -68,13 +68,21 @@ function findActiveDispatchForCreator(
   if (creator.kind === 'terminal') {
     return this.findActiveDispatchForAssignee(creator.handle, creator.paneKey)
   }
-  const row = this.db
+  return findActiveDispatchForAssigneeSession(this, creator.orcaSessionId)
+}
+
+/** The newest live Dispatch assigned to this structured session, found by its Orca session id. */
+export function findActiveDispatchForAssigneeSession(
+  db: Pick<OrchestrationDb, 'db'>,
+  orcaSessionId: string
+): DispatchContextRow | undefined {
+  const row = db.db
     .prepare(
       `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
        WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched')
        ORDER BY rowid DESC LIMIT 1`
     )
-    .get(creator.orcaSessionId)
+    .get(orcaSessionId)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The schema-pinned complete Dispatch projection returns one Dispatch row or undefined; the adapter exposes unknown.
   return row as DispatchContextRow | undefined
 }

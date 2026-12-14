@@ -4,6 +4,8 @@ import {
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { findActiveDispatchForAssigneeSession } from '../runtime/orchestration/db/dispatch-depth'
+import { setUsageLimitProductContinue } from '../runtime/agent-session/installation/usage-limit-product-continue'
 import { mainProcessState as state } from './main-process-state'
 import {
   createPegolottiAgentQueueRecovery,
@@ -52,6 +54,20 @@ export function startPegolottiAgentQueueRecovery(
   stopPegolottiAgentQueueRecovery()
   const profileStore = state.store
   const live = () => current() && state.store === profileStore && !!profileStore
+  // An agent's tabless chat owing delegated work is continued after a usage limit without the
+  // person's setting: nobody watches it to press Continue.
+  const owesWork = (sessionId: string): boolean => {
+    const host = getStructuredAgentSessionHost()
+    if (!live() || !host?.deps.store.isSessionInBackground(sessionId)) {
+      return false
+    }
+    try {
+      return !!findActiveDispatchForAssigneeSession(runtime.getOrchestrationDb(), sessionId)
+    } catch {
+      return false
+    }
+  }
+  setUsageLimitProductContinue(owesWork)
   const recover = createPegolottiAgentQueueRecovery({
     host: () => (live() ? getStructuredAgentSessionHost() : null),
     async sessionIds() {
@@ -99,6 +115,7 @@ export function startPegolottiAgentQueueRecovery(
       )
       return live() && status.allowed
     },
+    owesWork,
     launchedAccountId(sessionId) {
       const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
       const home = agentSessionAccountHomePath(record?.accountHome ?? null)
@@ -276,6 +293,7 @@ export function startPegolottiAgentQueueRecovery(
         clearTimeout(accountsTimer)
       }
       setPegolottiCodexLaunchPin(null)
+      setUsageLimitProductContinue(null)
       unsubscribeHost()
       unsubscribeFailures()
       unsubscribeSettings()

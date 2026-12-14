@@ -117,7 +117,7 @@ function usageLimitContinueOff(
   sessionId: string
 ): UsageLimitContinueOff {
   const continues = host.deps.usageLimitAutoContinue
-  if (continues?.isEnabled() !== true) {
+  if (continues?.isEnabled() !== true && continues?.alwaysFor?.(sessionId) !== true) {
     return 'setting'
   }
   const workspaceId = host.deps.store.getRecord(sessionId)?.location.workspaceId

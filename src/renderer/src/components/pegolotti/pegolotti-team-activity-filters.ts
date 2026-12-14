@@ -6,7 +6,10 @@ export function hasObservedConversation(actor: PegolottiWorldActor): boolean {
 }
 
 export function waitingWithoutConversation(actor: PegolottiWorldActor): boolean {
-  return (actor.state === 'waiting' || actor.state === 'error') && Boolean(actor.action)
+  return (
+    (actor.state === 'waiting' || actor.state === 'error') &&
+    Boolean(actor.action || actor.usageLimit)
+  )
 }
 
 export function hasTeamActivity(actor: PegolottiWorldActor): boolean {
@@ -86,6 +89,7 @@ export function filterTeamActorActivity(
   return {
     ...actor,
     action: observedSession ? actor.action : undefined,
+    usageLimit: observedSession ? actor.usageLimit : undefined,
     session: observedSession ? actor.session : undefined,
     invoiceAnalysis,
     invoiceBacklog,
