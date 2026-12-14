@@ -228,6 +228,15 @@ it('runs the fictional phase without a portal and preserves that proof after the
     workflow: { store, owner }
   }
   try {
+    const { loginPath: _omitted, ...withoutLogin } = manifest
+    const invalidIssue = { path: ['loginPath'], message: expect.any(String) }
+    expect(
+      await validateConnectorAuthoring({ ...input, blob: JSON.stringify(withoutLogin) })
+    ).toMatchObject({
+      success: false,
+      report: { code: 'manifest-invalid', issues: [invalidIssue] }
+    })
+    expect(store.readWorkflow(taskId, origin)?.draft?.manifestIssues).toEqual([invalidIssue])
     expect(await validateConnectorAuthoring({ ...input, phase: 'fictive' })).toMatchObject({
       success: false,
       report: { status: 'waiting', blockedBy: ['decouvrir'] }

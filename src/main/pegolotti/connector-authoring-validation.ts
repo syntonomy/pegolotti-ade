@@ -2,10 +2,7 @@ import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-datab
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import { connectorProgramRoles } from '../../shared/pegolotti-connector-program'
-import {
-  inspectConnectorCandidateManifest,
-  type ConnectorManifestIssue
-} from './connector-candidate-manifest'
+import { inspectConnectorAuthoringManifest } from './connector-candidate-manifest'
 import { runPegolottiConnectorRecipe } from './connector-recipe'
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
 import { getConnectorPortalDiscovery } from './connector-portal-onboarding'
@@ -56,21 +53,11 @@ export async function runConnectorAuthoringValidation(
   if (!input.current()) {
     return changed()
   }
-  let issues: ConnectorManifestIssue[] | undefined
-  const manifest = await inspectConnectorCandidateManifest(
-    input.blob,
-    input.request,
-    input.store,
-    (found) => {
-      issues = found
-    }
-  )
-  if (typeof manifest === 'string') {
-    return {
-      success: false as const,
-      report: { code: manifest, issues, failurePhase: 'construire' as const }
-    }
+  const inspected = await inspectConnectorAuthoringManifest(input)
+  if (inspected.rejected) {
+    return inspected.rejected
   }
+  const { manifest } = inspected
   const discovery = getConnectorPortalDiscovery(input.profileId, input.request.taskId)
   const evidence = () =>
     discovery?.origin === manifest.origin ? discovery.readCapabilityRequirements() : []

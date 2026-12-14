@@ -117,7 +117,16 @@ export const connectorWorkflowRecordSchema = z
       .strictObject({
         manifest: z.string().max(512 * 1024),
         tests: z.array(z.json()).max(128),
-        diagnostic: pegolottiConnectorCartDiagnosticSchema.optional()
+        diagnostic: pegolottiConnectorCartDiagnosticSchema.optional(),
+        manifestIssues: z
+          .array(
+            z.strictObject({
+              path: z.array(z.union([z.string().max(64), z.number().int()])).max(8),
+              message: z.string().max(240)
+            })
+          )
+          .max(20)
+          .optional()
       })
       .optional(),
     fixture: z

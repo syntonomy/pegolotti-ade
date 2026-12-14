@@ -7,6 +7,7 @@ import {
   type ConnectorWorkflowRecord,
   type ConnectorWorkflowPhase
 } from '../../shared/pegolotti-connector-workflow'
+import { inspectConnectorAuthoringManifest } from './connector-candidate-manifest'
 import {
   runConnectorAuthoringValidation,
   type ConnectorAuthoringInput
@@ -245,6 +246,14 @@ export async function validateConnectorAuthoring(
     return qualification
   }
   if (connectorWorkflowStep(record, 'decouvrir').state !== 'verified') {
+    const inspected = await inspectConnectorAuthoringManifest(input).catch(() => undefined)
+    if (inspected?.rejected) {
+      const { report } = inspected.rejected
+      return {
+        success: false as const,
+        report: { ...report, workflow: readConnectorWorkflowSummary(record) }
+      }
+    }
     return {
       success: false as const,
       report: {
