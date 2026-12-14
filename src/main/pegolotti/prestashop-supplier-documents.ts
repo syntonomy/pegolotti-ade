@@ -143,7 +143,7 @@ async function downloadInvoice(
     throw new Error('Le document fourni ne correspond pas à un PDF.')
   }
   const { text } = await pdfTextViaWorker(new Uint8Array(pdf))
-  const invoice = parseSupplierInvoice(supplierId, text, [], layout)
+  const invoice = parseSupplierInvoice(supplierId, text, layout)
   // Unread layouts keep the PDF under the order reference so the layout repair can learn from it.
   const number =
     invoice.documentType === 'invoice'

@@ -233,7 +233,7 @@ export function createDeclarativeSupplierAdapter(
     ...manualInvoiceSource(manifest.invoiceImport),
     orderHistory: orderSource === 'portal',
     orderSource,
-    parseInvoice: (text) => parseSupplierInvoice(id, text, [], manifest.invoiceLayout),
+    parseInvoice: (text) => parseSupplierInvoice(id, text, manifest.invoiceLayout),
     catalogueSourceVersion: manifest.version,
     ...(promotionSource && { cataloguePromotionCoverage: promotionSource.coverage }),
     catalogueStockPublished: manifest.mode !== 'catalogue-read-only',

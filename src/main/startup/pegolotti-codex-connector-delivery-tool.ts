@@ -113,9 +113,8 @@ export function pegolottiCodexConnectorDeliveryTool(
           observedPaths:
             (await store.readWorkflow(scope.request.taskId, scope.request.origin))?.observedPaths ??
             [],
-          readsStoredInvoice: async (layout, aliases) =>
-            !!repair &&
-            invoiceLayoutParsesStored(scope.profileId, repair.supplierId, layout, aliases)
+          readsStoredInvoice: async (layout) =>
+            !!repair && invoiceLayoutParsesStored(scope.profileId, repair.supplierId, layout)
         })
         if (outOfScope.length) {
           return {

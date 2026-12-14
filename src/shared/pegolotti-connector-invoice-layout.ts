@@ -28,6 +28,7 @@ const label = z
   .max(80)
   .regex(/^[^\r\n|]+$/u)
 const labels = z.array(label).min(1).max(6)
+const headerCells = z.array(label).min(2).max(16)
 
 export const pegolottiInvoiceLayoutSchema = z
   .strictObject({
@@ -40,7 +41,8 @@ export const pegolottiInvoiceLayoutSchema = z
     orderReferenceLabel: labels.optional(),
     totals: z.strictObject({ ht: labels, ttc: labels, merchandise: labels.optional() }),
     lines: z.strictObject({
-      header: z.array(label).min(2).max(16),
+      // A list of headers covers report editions that print the same columns in another language.
+      header: z.union([headerCells, z.array(headerCells).min(1).max(6)]),
       columns: z.array(z.enum(pegolottiInvoiceLayoutRoles)).min(3).max(16),
       rowShape: z.enum(['single-line', 'label-then-amounts']),
       billingUnitLabel: labels.optional(),
@@ -71,6 +73,14 @@ export const pegolottiInvoiceLayoutSchema = z
   })
 
 export type PegolottiInvoiceLayout = z.infer<typeof pegolottiInvoiceLayoutSchema>
+type InvoiceLayoutHeader = PegolottiInvoiceLayout['lines']['header']
+
+const isHeaderList = (header: InvoiceLayoutHeader): header is string[][] => Array.isArray(header[0])
+
+/** Each table header a layout recognizes, as its printed cells. */
+export function invoiceLayoutHeaders(header: InvoiceLayoutHeader): string[][] {
+  return isHeaderList(header) ? header : [header]
+}
 
 export function validateConnectorInvoiceLayout(
   manifest: {

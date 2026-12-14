@@ -20,7 +20,7 @@ export type StoredInvoiceLayoutRead =
   | { gaps: readonly string[]; regressed: readonly StoredInvoiceRegression[] }
 
 export const invoiceLayoutLabelMatching =
-  'Chaque liste de libellés donne des variantes : une seule suffit. La comparaison ignore la casse, les accents, la ponctuation et les espaces, et un libellé imprimé deux fois de suite est déjà reconnu ; ne recopie pas ces doublons. Chaque cellule de lines.header peut aussi être doublée à l’impression. Ajoute les libellés nouveaux aux variantes existantes plutôt que de les remplacer.'
+  'Chaque liste de libellés donne des variantes : une seule suffit. La comparaison ignore la casse, les accents, la ponctuation et les espaces, et un libellé imprimé deux fois de suite est déjà reconnu ; ne recopie pas ces doublons. Chaque cellule de lines.header peut aussi être doublée à l’impression, et lines.header accepte une liste d’en-têtes quand le tableau est imprimé dans plusieurs langues ou éditions. Ajoute les libellés nouveaux aux variantes existantes plutôt que de les remplacer.'
 
 function scopedFields(repair: ScopedRepair): { top: string; nested?: string } | null {
   if (repair.scope === 'delivery-terms') {
@@ -73,10 +73,7 @@ export async function connectorRepairScopeIssues(
   manifest: PegolottiConnectorManifest,
   evidence: {
     observedPaths: readonly string[]
-    readsStoredInvoice: (
-      layout: PegolottiInvoiceLayout,
-      aliases: readonly string[]
-    ) => Promise<false | StoredInvoiceLayoutRead>
+    readsStoredInvoice: (layout: PegolottiInvoiceLayout) => Promise<false | StoredInvoiceLayoutRead>
   }
 ): Promise<ConnectorManifestIssue[]> {
   if (repair?.scope === 'delivery-terms') {
@@ -96,7 +93,7 @@ export async function connectorRepairScopeIssues(
   }
   // The inherited layout also says whether anything is left to repair.
   const reading = connectorInvoiceReading(manifest)
-  const read = reading ? await evidence.readsStoredInvoice(reading.layout, reading.aliases) : false
+  const read = reading ? await evidence.readsStoredInvoice(reading.layout) : false
   if (read === 'nothing-unread') {
     return [
       {

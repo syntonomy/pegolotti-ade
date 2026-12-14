@@ -185,7 +185,13 @@ it('retains a published reanalysis on local failure and resumes the exact stored
     ...supplier,
     invoiceLineHeaders: changedHeaders,
     parseInvoice: (text: string) =>
-      readInvoiceLayout(odooStandardInvoice.layout, text, changedHeaders)
+      readInvoiceLayout(
+        {
+          ...odooStandardInvoice.layout,
+          lines: { ...odooStandardInvoice.layout.lines, header: changedHeaders[0]!.split(' ') }
+        },
+        text
+      )
   }
   const first = { fileName: 'premiere.pdf', pdf: connectorRecipeInvoicePdf(['première']) }
   const second = { fileName: 'deuxieme.pdf', pdf: connectorRecipeInvoicePdf(['deuxième']) }

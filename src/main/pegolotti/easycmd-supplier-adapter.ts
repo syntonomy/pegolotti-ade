@@ -144,7 +144,7 @@ export function createEasyCmdSupplierAdapter(
       documents?.invoiceChannel && { invoiceChannel: documents.invoiceChannel }),
     orderHistory: true,
     orderSource: 'portal',
-    parseInvoice: (text) => parseSupplierInvoice(id, text, [], invoiceLayout),
+    parseInvoice: (text) => parseSupplierInvoice(id, text, invoiceLayout),
     connect: (onReturn) => transport.openLogin(onReturn),
     ...supplierPortalSignIn(transport),
     verifyAccount,

@@ -228,16 +228,16 @@
     {
       "name": "pegolotti-connecteur-construire",
       "sourcePath": "skills/pegolotti-connecteur-construire",
-      "packageDigest": "9a4b64a4cf2024b6d7a4d701c3a3258f0b75c5bb319c085d77725904dbb0a7e2",
+      "packageDigest": "98e640ea32e04129a893ba090b9a562a8f53225c5d94316f45044b6146f26aa8",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 11296,
+          "size": 11471,
           "executable": false,
           "classification": "text",
-          "exactSha256": "97c7ad71bdaf1427a43ea78fded5fa81f13eec751eff0b824babada2ffebf841",
-          "textNormalizedSha256": "97c7ad71bdaf1427a43ea78fded5fa81f13eec751eff0b824babada2ffebf841",
-          "identitySha256": "97c7ad71bdaf1427a43ea78fded5fa81f13eec751eff0b824babada2ffebf841"
+          "exactSha256": "3dbe94337b277f2ba8b3a6d03bd782c45ba0cb95da0081cee52dfa6008e3ed2a",
+          "textNormalizedSha256": "3dbe94337b277f2ba8b3a6d03bd782c45ba0cb95da0081cee52dfa6008e3ed2a",
+          "identitySha256": "3dbe94337b277f2ba8b3a6d03bd782c45ba0cb95da0081cee52dfa6008e3ed2a"
         }
       ]
     },

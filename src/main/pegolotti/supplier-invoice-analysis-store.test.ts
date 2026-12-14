@@ -230,7 +230,13 @@ it('links a reconstruction to its invoice only for the supplier configured for i
     upgraded.saveInvoiceAnalysis(
       'bullays',
       bullays!,
-      readInvoiceLayout(odooStandardInvoice.layout, repairedText, lineHeaders)
+      readInvoiceLayout(
+        {
+          ...odooStandardInvoice.layout,
+          lines: { ...odooStandardInvoice.layout.lines, header: lineHeaders[0]!.split(' ') }
+        },
+        repairedText
+      )
     )
     expect(upgraded.pendingInvoiceIds('bullays', 5)).toEqual([])
     expect(upgraded.snapshot().orders).toEqual([
