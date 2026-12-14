@@ -1,7 +1,12 @@
 import { EventEmitter } from 'node:events'
 import type { Session } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
-import { requestSupplierPortal, supplierPortalForm } from './supplier-portal-http-request'
+import {
+  requestSupplierPortal,
+  supplierPortalForm,
+  type SupplierPortalPost
+} from './supplier-portal-http-request'
+import { SupplierPortalPacer } from './supplier-portal-pacer'
 import { connectorRecipeDiagnostic } from './connector-recipe-diagnostic'
 import { SupplierPortalContextError, SupplierPortalTransportError } from './supplier-failure-log'
 import { pegolottiConnectorRecipeDiagnosticSchema } from '../../shared/pegolotti-connector-recipe-diagnostic'
@@ -67,7 +72,32 @@ function disconnected(beforeError?: () => void) {
 
 afterEach(() => {
   host.request.mockReset()
+  vi.useRealTimers()
 })
+
+// The session sends every request through its pacer, which retries only qualified reads.
+function paced(
+  owner: ReturnType<typeof connection> & { readDeadline?: number },
+  target: URL,
+  post?: SupplierPortalPost
+) {
+  return new SupplierPortalPacer(owner.lifetime, owner.readDeadline).request(
+    () => requestSupplierPortal(owner, target, post),
+    Boolean(!post && owner.retryReadUrl?.())
+  )
+}
+
+async function settle<T>(pending: Promise<T>): Promise<T> {
+  let done = false
+  const tracked = pending.finally(() => {
+    done = true
+  })
+  tracked.catch(() => undefined)
+  for (let step = 0; !done && step < 100; step++) {
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  return tracked
+}
 
 function runReadProgram(source: string) {
   const manifest = pegolottiDeclarativeSupplierManifestSchema.parse({
@@ -81,68 +111,66 @@ function runReadProgram(source: string) {
     'catalogue',
     {},
     {
-      read: (path) => requestSupplierPortal(connection(), new URL(path))
+      read: (path) => paced(connection(), new URL(path))
     }
   )
 }
 
 it('completes an explicitly safe GET after network and server failures', async () => {
+  vi.useFakeTimers()
   disconnected()
   response(503, 'unavailable')
   response(200, 'all products')
-  expect(await (await requestSupplierPortal(connection(), url)).text()).toBe('all products')
+  expect(await (await settle(paced(connection(), url))).text()).toBe('all products')
 })
 
 it('does not replay an unqualified GET or a cart POST even when another attempt could succeed', async () => {
   disconnected()
   response(200, 'unexpected duplicate')
-  await expect(requestSupplierPortal(connection(false), url)).rejects.toMatchObject({
+  await expect(paced(connection(false), url)).rejects.toMatchObject({
     transport: { reason: 'network', networkCode: 'ERR_CONNECTION_RESET' }
   })
   host.request.mockReset()
   disconnected()
   response(200, 'unexpected duplicate')
   await expect(
-    requestSupplierPortal(
-      connection(),
-      url,
-      supplierPortalForm(new URLSearchParams({ qty: '1' }), false)
-    )
+    paced(connection(), url, supplierPortalForm(new URLSearchParams({ qty: '1' }), false))
   ).rejects.toMatchObject({ transport: { reason: 'network' } })
 })
 
 it('returns authentication refusals and long server retry instructions without replay', async () => {
   response(403, 'forbidden')
   response(200, 'unexpected retry')
-  expect((await requestSupplierPortal(connection(), url)).status).toBe(403)
+  expect((await paced(connection(), url)).status).toBe(403)
   host.request.mockReset()
   response(429, 'wait', { 'retry-after': '3600' })
   response(200, 'unexpected retry')
-  expect((await requestSupplierPortal(connection(), url)).status).toBe(429)
+  expect((await paced(connection(), url)).status).toBe(429)
 })
 
 it('stops read recovery when the owning session is cancelled', async () => {
   const controller = new AbortController()
   disconnected(() => controller.abort(new Error('session-cancelled')))
   response(200, 'unexpected retry')
-  await expect(
-    requestSupplierPortal(connection(true, controller.signal), url)
-  ).rejects.not.toBeInstanceOf(SupplierPortalTransportError)
+  await expect(paced(connection(true, controller.signal), url)).rejects.not.toBeInstanceOf(
+    SupplierPortalTransportError
+  )
 })
 
 it('does not begin another attempt beyond the caller budget', async () => {
   disconnected()
   response(200, 'unexpected retry')
-  await expect(
-    requestSupplierPortal({ ...connection(), readDeadline: 0 }, url)
-  ).rejects.toMatchObject({ transport: { reason: 'timeout', attempts: 1 } })
+  await expect(paced({ ...connection(), readDeadline: 0 }, url)).rejects.toMatchObject({
+    transport: { reason: 'timeout', attempts: 1 }
+  })
 })
 
 it('exhausts bounded recovery with a useful diagnostic without disclosing native error text', async () => {
+  vi.useFakeTimers()
   disconnected()
   disconnected()
   disconnected()
-  const failure = await requestSupplierPortal(connection(), url).catch((error) => error)
+  const failure = await settle(paced(connection(), url)).catch((error) => error)
   const diagnostic = pegolottiConnectorRecipeDiagnosticSchema.parse(
     connectorRecipeDiagnostic(failure, 'portal')
   )

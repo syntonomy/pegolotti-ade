@@ -228,9 +228,9 @@ export const PEGOLOTTI_DATABASE_OPERATIONS = {
     'read',
     'set',
     'deferredFiles',
-    'deferredDueAt',
-    'reserve',
-    'finish',
+    'deferredPasses',
+    'beginPass',
+    'endPass',
     'recordUnavailable'
   ],
   prices: [

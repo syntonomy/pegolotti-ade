@@ -135,7 +135,7 @@ it('shares catalogue filters and catalogue actions while checking live supplier 
     facets: { categories: ['Épicerie'], brands: [] }
   }))
   const beginImport = vi.fn(() => ({ status: 'running', inspectedCount: 41, expectedCount: 80 }))
-  const set = vi.fn(() => ({ intervalSeconds: 120, maxPerHour: 8 }))
+  const set = vi.fn(() => ({ intervalSeconds: 120 }))
   let authorized = true
   let editing = true
   const checkLiveOffer = vi.fn(async (_id: string, _product: string, current: () => boolean) => {
@@ -174,7 +174,7 @@ it('shares catalogue filters and catalogue actions while checking live supplier 
     }
     const cadenceTool = {
       name: 'regler_cadence_factures_fournisseur',
-      arguments: { fournisseur: 'metro', intervalSeconds: 120, maxPerHour: 8 }
+      arguments: { fournisseur: 'metro', intervalSeconds: 120 }
     }
     editing = false
     expect((await client.callTool(importTool)).isError).toBe(true)
@@ -184,7 +184,7 @@ it('shares catalogue filters and catalogue actions while checking live supplier 
       { type: 'text', text: expect.stringContaining('"inspectedCount":41') }
     ])
     expect((await client.callTool(cadenceTool)).isError).toBeUndefined()
-    expect(set).toHaveBeenCalledExactlyOnceWith('metro', { intervalSeconds: 120, maxPerHour: 8 })
+    expect(set).toHaveBeenCalledExactlyOnceWith('metro', { intervalSeconds: 120 })
     expect(
       (
         await client.callTool({

@@ -13,15 +13,13 @@ import {
   type EasyCmdOrderList
 } from './easycmd-order-list-pages'
 import { SupplierLoginRequired, type SupplierOrder } from './supplier-adapter'
-import {
-  SupplierPaginationError,
-  SupplierPortalContractError,
-  SupplierPortalHttpError
-} from './supplier-failure-log'
+import { SupplierPaginationError, SupplierPortalContractError } from './supplier-failure-log'
 import { attribute, elements, hasClass, textContent } from './supplier-html'
+import { isSupplierPortalPushback } from './supplier-portal-pass'
 
-const maxOrderPages = 100
-const maxDetailsPerRun = 100
+// Safety bounds against looping portals; a healthy history ends long before.
+const maxOrderPages = 1_000
+const maxDetailsPerRun = 10_000
 
 type OrderSummary = { order: SupplierOrder; detail?: URL }
 
@@ -159,10 +157,7 @@ async function readPage(origin: string, path: string, read: (path: string) => Pr
 }
 
 function isPartialHistoryStop(error: unknown) {
-  return (
-    error instanceof SupplierPaginationError ||
-    (error instanceof SupplierPortalHttpError && [429, 503].includes(error.status))
-  )
+  return error instanceof SupplierPaginationError || isSupplierPortalPushback(error)
 }
 
 async function readOrderList(
@@ -216,12 +211,15 @@ export async function readEasyCmdOrders(
   read: (path: string) => Promise<Response>,
   {
     knownOrderDetails = new Set<string>(),
+    detailLimit = maxDetailsPerRun,
     readDetails = true,
     revision = 1,
     reportReadFailure,
     validatedPages = 'all'
   }: {
     knownOrderDetails?: ReadonlySet<string>
+    /** Bounded live proofs read only a few details. */
+    detailLimit?: number
     readDetails?: boolean
     /** Cart checks only need the latest validated orders. */
     validatedPages?: 'all' | 'first'
@@ -247,16 +245,17 @@ export async function readEasyCmdOrders(
     ({ order }) => order.status === 'En attente' && knownOrderDetails.has(order.id)
   )
   const pendingDetails = unread.filter(({ detail }) => detail)
+  const limit = Math.min(maxDetailsPerRun, detailLimit)
   const offset =
-    pendingDetails.length > maxDetailsPerRun
-      ? ((Math.max(1, revision) - 1) * maxDetailsPerRun) % pendingDetails.length
+    pendingDetails.length > limit
+      ? ((Math.max(1, revision) - 1) * limit) % pendingDetails.length
       : 0
   const batch = readDetails
     ? [
         ...pendingDetails.slice(offset),
         ...pendingDetails.slice(0, offset),
         ...drafts.filter(({ detail }) => detail)
-      ].slice(0, maxDetailsPerRun)
+      ].slice(0, limit)
     : []
   let reported = false
   for (const summary of batch) {
@@ -276,7 +275,7 @@ export async function readEasyCmdOrders(
         reported = true
         reportReadFailure?.(error)
       }
-      if (error instanceof SupplierPortalHttpError && [429, 503].includes(error.status)) {
+      if (isSupplierPortalPushback(error)) {
         break
       }
     }

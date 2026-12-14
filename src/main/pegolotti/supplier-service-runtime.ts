@@ -13,6 +13,7 @@ import { SupplierCommerce } from './supplier-commerce'
 import { SupplierConnections } from './supplier-connection'
 import type { supplierInvoiceWorkflow } from './supplier-invoice-review'
 import { SupplierMonitor } from './supplier-monitor'
+import type { SupplierDeferredPass } from './supplier-invoice-download-cadence'
 import { SupplierOnboarding } from './supplier-onboarding'
 import { supplierCatalogueRetryAt } from './supplier-catalogue-retry'
 import { supplierCollectionRetryAt } from './supplier-collection-retry'
@@ -21,6 +22,7 @@ import { SupplierSessionEpisodes } from './supplier-session-episodes'
 import { SupplierSessionKeepAlive } from './supplier-session-keep-alive'
 
 export type SupplierDeadline = Pick<PegolottiSupplier, 'monitoring' | 'nextRunAt'>
+type DeferredRead = Pick<SupplierDeferredPass, 'dueAt'> & Partial<SupplierDeferredPass>
 
 type SupplierRuntimeOptions = {
   storage: SupplierStorage
@@ -90,7 +92,11 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
   const monitor = new SupplierMonitor(
     () => storage.recoverInterrupted(collections.activeIds()),
     async () => {
-      const scheduledCollections = (await storage.scheduled()).filter(
+      const [scheduled, deferredPasses] = await Promise.all([
+        storage.scheduled(),
+        storage.invoiceDownloads.deferredPasses()
+      ])
+      const scheduledCollections = scheduled.filter(
         ({ id }) =>
           suppliers.some((adapter) => adapter.id === id && !adapter.connectorArchived) &&
           !migratedSchedules.has(id) &&
@@ -98,9 +104,9 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
           !connections.isPending(id)
       )
       const liveDeadlines = async (
-        kind: 'catalogue' | 'invoices',
+        kind: 'catalogue' | 'resume',
         applies: (adapter: SupplierAdapter) => unknown,
-        dueAt: (id: PegolottiLiveSupplierId) => Promise<string | null> | string | null
+        dueAt: (id: PegolottiLiveSupplierId) => Promise<DeferredRead | null> | DeferredRead | null
       ) =>
         (
           await Promise.all(
@@ -114,9 +120,10 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
               ) {
                 return []
               }
-              let nextRunAt: string | null
+              let due: DeferredRead | null
               try {
-                nextRunAt = (await storage.hasBoundAccount(id)) ? await dueAt(id) : null
+                due = await dueAt(id)
+                due &&= (await storage.hasBoundAccount(id)) ? due : null
               } catch (error) {
                 // One unreadable supplier must not stop the monitor for the others: check it again later.
                 console.warn(`[Pegolotti] Supplier ${kind} deadline unavailable for ${id}`, error)
@@ -124,16 +131,17 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
               }
               const busy =
                 connections.isPending(id) || Boolean(collections.active(id)) || commerce.isBusy(id)
-              return nextRunAt
+              return due
                 ? [
                     {
                       id,
                       nextRunAt: busy
                         ? new Date(
-                            Math.max(Date.parse(nextRunAt), Date.now() + 60_000)
+                            Math.max(Date.parse(due.dueAt), Date.now() + 60_000)
                           ).toISOString()
-                        : nextRunAt,
-                      kind
+                        : due.dueAt,
+                      kind,
+                      operation: due.operation
                     }
                   ]
                 : []
@@ -143,13 +151,17 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
       const catalogues = await liveDeadlines(
         'catalogue',
         (adapter) => adapter.catalogue && adapter.verifyAccount,
-        async (id) => supplierCatalogueRetryAt(await commerce.catalogueImportActivity(id))
+        async (id) => {
+          const dueAt = supplierCatalogueRetryAt(await commerce.catalogueImportActivity(id))
+          return dueAt ? { dueAt } : null
+        }
       )
-      // Invoices left for a later download slot resume even with monitoring off.
-      const deferredInvoices = await liveDeadlines(
-        'invoices',
-        (adapter) => adapter.collectDocuments && adapter.invoiceImport === 'portal',
-        (id) => storage.invoiceDownloads.deferredDueAt(id)
+      // A pass the portal paused, or the app closed, resumes its own read even with monitoring off.
+      const pending = new Map(deferredPasses ?? [])
+      const interruptedPasses = await liveDeadlines(
+        'resume',
+        (adapter) => pending.has(adapter.id) && (adapter.collect || adapter.collectDocuments),
+        (id) => pending.get(id) ?? null
       )
       const retries = (
         await Promise.all(
@@ -162,7 +174,10 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
             ) {
               return []
             }
-            const nextRunAt = supplierCollectionRetryAt(await storage.runHistory(id, 5))
+            const retryAt = supplierCollectionRetryAt(await storage.runHistory(id, 5))
+            // A retry never comes before the portal's own wait recorded on the resume marker.
+            const resumeAt = pending.get(id)?.dueAt
+            const nextRunAt = retryAt && resumeAt && resumeAt > retryAt ? resumeAt : retryAt
             const busy =
               Boolean(collections.active(id)) ||
               (isPegolottiLiveSupplierId(id) && commerce.isBusy(id))
@@ -179,12 +194,20 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
           })
         )
       ).flat()
-      return [...scheduledCollections, ...catalogues, ...deferredInvoices, ...retries].sort(
-        (a, b) => a.nextRunAt.localeCompare(b.nextRunAt)
-      )
+      // Unreadable markers are read again within a minute.
+      const nextRunAt = new Date(Date.now() + 60_000).toISOString()
+      const recheck = deferredPasses ? [] : [{ id: '', nextRunAt, kind: 'resume' as const }]
+      return [
+        ...scheduledCollections,
+        ...catalogues,
+        ...interruptedPasses,
+        ...retries,
+        ...recheck
+      ].sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt))
     },
-    (id, kind) => {
-      if (isStopped()) {
+    (id, kind, operation) => {
+      // A resume deadline without an operation only rechecks a supplier whose marker was unreadable.
+      if (isStopped() || (kind === 'resume' && !operation)) {
         return Promise.resolve()
       }
       if (kind === 'catalogue' && isPegolottiLiveSupplierId(id)) {
@@ -193,7 +216,7 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
       return collections.sync(
         id,
         'scheduled',
-        kind === 'invoices' ? { documentOperation: 'invoice-list' } : {}
+        operation && operation !== 'collection' ? { documentOperation: operation } : {}
       )
     }
   )

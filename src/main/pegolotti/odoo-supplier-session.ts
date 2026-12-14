@@ -72,6 +72,12 @@ function portalPolicy(
     origin,
     loginUrl: `${origin}${routes.login}?${query}`,
     readUrl: (value) => odooReadUrl(value, portal),
+    // Document and catalogue pages are idempotent; the cart and sign-in pages are not retried.
+    retryReadUrl: (url) =>
+      url.pathname !== routes.cart &&
+      url.pathname !== routes.login &&
+      !url.pathname.startsWith(`${routes.login}/`) &&
+      odooDocumentUrl(url, portal) !== null,
     jsonPostPaths: [routes.cartAdd, routes.cartUpdate, routes.variant]
   }
 }

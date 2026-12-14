@@ -7,6 +7,7 @@ import type { SupplierCollectionContext, SupplierInvoice } from './supplier-adap
 import { attribute, elements, textContent } from './supplier-html'
 import { readSupplierPortalPdf } from './supplier-portal-pdf'
 import { documentNumber, invoiceDate } from './supplier-invoice-text'
+import { isSupplierPortalPushback } from './supplier-portal-pass'
 import { sameSupplierOrigin } from './supplier-portal-origin'
 
 const safePath = /^\/(?:[\w.~%-]+\/)*[\w.~%-]+\/?$/
@@ -145,10 +146,20 @@ export async function readEasyCmdInvoices(
       incomplete = true
       continue
     }
-    const response = await context.downloadInvoice(
-      () => read(candidate.url.href, 'application/pdf'),
-      id
-    )
+    let response: Response | null
+    try {
+      response = await context.downloadInvoice(
+        () => read(candidate.url.href, 'application/pdf'),
+        id
+      )
+    } catch (error) {
+      // Keep the PDFs this pass already read; the paused pass resumes the rest.
+      if (!isSupplierPortalPushback(error)) {
+        throw error
+      }
+      incomplete = true
+      break
+    }
     if (response && (response.ok || response.status === 401 || response.status === 403)) {
       requireSupplierResponse(response, new URL(easyCmdLoginPath, origin))
     }

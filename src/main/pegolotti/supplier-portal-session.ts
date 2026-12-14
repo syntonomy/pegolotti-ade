@@ -244,7 +244,8 @@ export class SupplierPortalSession {
         rejectDownload: this.rejectDownload,
         mayNavigate: (value) => this.mayNavigate(value),
         configureBrowser: (browser, temporary) => this.configureBrowserSession(browser, temporary),
-        createWindow: (preview, browser) => this.createPortalWindow(preview, browser)
+        createWindow: (preview, browser) => this.createPortalWindow(preview, browser),
+        pace: this.access.paced
       },
       url,
       allowResource,

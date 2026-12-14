@@ -1,18 +1,13 @@
-import { setTimeout as delay } from 'node:timers/promises'
-import {
-  isPegolottiLiveSupplierId,
-  type PegolottiSupplierId,
-  type PegolottiLiveSupplierId
-} from '../../shared/pegolotti'
+import { isPegolottiLiveSupplierId, type PegolottiSupplierId } from '../../shared/pegolotti'
 import type { PegolottiLogReporter } from './pegolotti-logs'
-import type { SupplierInvoiceCadencePolicy } from './supplier-invoice-download-cadence'
 import type { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import type {
   AsyncDatabaseMethods,
   AwaitableDatabaseMethods
 } from './database-worker/pegolotti-database-protocol'
-import { policyFor, supplierInvoiceInlineWaitMs } from './supplier-invoice-download-policy'
+import { withSupplierPortalDocumentRead } from './supplier-portal-pass'
 
+// Null only when a bounded proof deliberately leaves the remaining PDFs unread.
 export type SupplierPdfDownload = (
   request: () => Promise<Response>,
   documentId?: string
@@ -22,82 +17,58 @@ export class SupplierInvoiceDownloads {
   readonly read: CadenceStore['read']
   readonly set: CadenceStore['set']
   readonly deferredFiles: CadenceStore['deferredFiles']
-  readonly deferredDueAt: CadenceStore['deferredDueAt']
+  readonly beginPass: CadenceStore['beginPass']
+  readonly endPass: CadenceStore['endPass']
 
   constructor(private readonly cadence: CadenceStore) {
     this.read = cadence.read.bind(cadence)
     this.set = cadence.set.bind(cadence)
     this.deferredFiles = cadence.deferredFiles.bind(cadence)
-    this.deferredDueAt = cadence.deferredDueAt.bind(cadence)
+    this.beginPass = cadence.beginPass.bind(cadence)
+    this.endPass = cadence.endPass.bind(cadence)
   }
 
+  // Null when the markers are unreadable, so the other deadlines still run and this read is retried.
+  async deferredPasses(): Promise<Awaited<ReturnType<CadenceStore['deferredPasses']>> | null> {
+    try {
+      return await this.cadence.deferredPasses()
+    } catch (error) {
+      console.warn('[Pegolotti] Supplier resume markers unavailable', error)
+      return null
+    }
+  }
+
+  // Every PDF of the pass is read now, spaced by the owner's delay and slowed by portal pushback.
   async download(
     supplierId: PegolottiSupplierId,
     request: () => Promise<Response>,
     report?: PegolottiLogReporter,
     documentId?: string
-  ): Promise<Response | null> {
+  ): Promise<Response> {
     if (!isPegolottiLiveSupplierId(supplierId)) {
       throw new Error('Ce fournisseur ne télécharge pas de factures.')
     }
-    const policy = policyFor(supplierId)
-    if (!policy) {
+    const cadence = await this.cadence.read(supplierId)
+    if (!cadence) {
       throw new Error('La cadence de téléchargement du fournisseur reste à configurer.')
     }
-    return this.downloadWithPolicy(supplierId, policy, request, report, documentId)
-  }
-
-  private async downloadWithPolicy(
-    supplierId: PegolottiLiveSupplierId,
-    policy: SupplierInvoiceCadencePolicy,
-    request: () => Promise<Response>,
-    report?: PegolottiLogReporter,
-    documentId?: string
-  ): Promise<Response | null> {
-    const reserve = () => this.cadence.reserve(supplierId, policy)
-    let permit = await reserve()
-    if (!permit.granted) {
-      const wait = Date.parse(permit.retryAt) - Date.now()
-      if (wait <= supplierInvoiceInlineWaitMs) {
-        await delay(Math.max(0, wait))
-        permit = await reserve()
-      }
+    const startedAt = new Date().toISOString()
+    const response = await withSupplierPortalDocumentRead(cadence.intervalSeconds * 1_000, request)
+    if (response.ok) {
+      report?.({ succeeded: ['invoice-download'], supplierId, startedAt })
     }
-    if (!permit.granted) {
+    if (documentId && (response.status === 204 || response.status === 404)) {
+      await this.cadence.recordUnavailable(supplierId, documentId)
+    }
+    if (response.status === 429 || response.status === 503) {
       report?.({
-        code: 'download-deferred',
+        code: 'temporary-unavailable',
         operation: 'invoice-download',
         supplierId,
-        retryAt: permit.retryAt
-      })
-      return null
-    }
-    const token = permit.token
-    let response: Response | undefined
-    const startedAt = new Date().toISOString()
-    try {
-      response = await request()
-      if (response.ok) {
-        report?.({ succeeded: ['invoice-download'], supplierId, startedAt })
-      }
-      if (documentId && (response.status === 204 || response.status === 404)) {
-        await this.cadence.recordUnavailable(supplierId, documentId)
-      }
-      if (response.status === 429 || response.status === 503) {
-        report?.({
-          code: 'temporary-unavailable',
-          operation: 'invoice-download',
-          supplierId,
-          httpStatus: response.status
-        })
-      }
-      return response
-    } finally {
-      await this.cadence.finish(supplierId, policy, token, {
-        status: response?.status,
-        retryAfter: response?.headers.get('retry-after')
+        httpStatus: response.status
       })
     }
+    return response
   }
 }
 

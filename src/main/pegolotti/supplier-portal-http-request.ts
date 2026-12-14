@@ -2,7 +2,6 @@ import { net, type Session } from 'electron'
 import { SupplierPortalTransportError } from './supplier-failure-log'
 import { SupplierLoginRequired } from './supplier-adapter'
 import { portalResponse } from './supplier-portal-response'
-import { retrySupplierPortalRead } from './supplier-portal-read-retry'
 export { sameSupplierOrigin } from './supplier-portal-origin'
 
 const requestTimeoutMs = 30_000
@@ -50,7 +49,6 @@ type SupplierPortalHttpConnection = {
   readUrl: (value: string) => URL | null
   loginRedirectUrl?: string
   lifetime: AbortSignal
-  retryReadUrl?: (url: URL) => boolean
   readDeadline?: number
 }
 
@@ -89,24 +87,6 @@ function isLoginRedirect(value: string, loginUrl: string | undefined, initial: U
 }
 
 export async function requestSupplierPortal(
-  connection: SupplierPortalHttpConnection,
-  initial: URL | null,
-  post?: SupplierPortalPost,
-  accept = defaultAccept
-): Promise<Response> {
-  const retryable = initial && !post && connection.retryReadUrl?.(initial)
-  const read = () => {
-    if (retryable && initial && connection.readUrl(initial.href)?.href !== initial.href) {
-      throw new Error(`Adresse ${connection.name} non autorisée.`)
-    }
-    return requestSupplierPortalOnce(connection, initial, post, accept)
-  }
-  return retryable
-    ? retrySupplierPortalRead(read, connection.lifetime, connection.readDeadline)
-    : read()
-}
-
-async function requestSupplierPortalOnce(
   {
     session,
     name,
@@ -116,8 +96,8 @@ async function requestSupplierPortalOnce(
     readDeadline
   }: SupplierPortalHttpConnection,
   initial: URL | null,
-  post: SupplierPortalPost | undefined,
-  accept: string
+  post?: SupplierPortalPost,
+  accept = defaultAccept
 ): Promise<Response> {
   if (!initial) {
     throw new Error(`Adresse ${name} non autorisée.`)

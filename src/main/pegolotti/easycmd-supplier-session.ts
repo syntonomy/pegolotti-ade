@@ -46,6 +46,16 @@ export function createEasyCmdSupplierSession(
         easyCmdCataloguePaths.subfamilies,
         easyCmdCataloguePaths.articles
       ]),
+      // Order, invoice and catalogue pages are idempotent; sign-in and draft pages are not retried.
+      retryReadUrl: (url) =>
+        url.pathname !== easyCmdLoginPath &&
+        url.pathname !== easyCmdCataloguePaths.preparation &&
+        (easyCmdOrderListPage(url) !== null ||
+          isEasyCmdOrderDetail(url) ||
+          Boolean(
+            documents?.invoices && isConfiguredEasyCmdInvoiceRead(url, origin, documents.invoices)
+          ) ||
+          (!url.search && url.pathname !== '/' && readPaths.has(url.pathname))),
       readUrl(value) {
         const url = sameSupplierOrigin(value, origin)
         if (!url || url.hash) {

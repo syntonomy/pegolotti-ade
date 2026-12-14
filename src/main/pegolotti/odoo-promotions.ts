@@ -5,7 +5,8 @@ import { odooTransportPortal, readOdooPage, type OdooTransport } from './odoo-po
 import type { SupplierCatalogueProduct, SupplierPromotionCollection } from './supplier-adapter'
 import { SupplierPaginationError, SupplierPortalContractError } from './supplier-failure-log'
 
-const maxPages = 20
+// A safety bound against looping portals; a healthy listing ends long before.
+const maxPages = 1_000
 const pageSpacingMs = 750
 
 export async function collectOdooPromotions(

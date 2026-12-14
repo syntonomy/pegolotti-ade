@@ -31,20 +31,16 @@ function InvoiceCadenceForm({
   const mounted = useMountedRef()
   const id = useId()
   const [interval, setIntervalInput] = useState(String(cadence.intervalSeconds))
-  const [limit, setLimit] = useState(String(cadence.maxPerHour))
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const inFlight = useRef(false)
   const intervalSeconds = Number(interval)
-  const maxPerHour = Number(limit)
   const validInterval =
     Number.isInteger(intervalSeconds) &&
     intervalSeconds >= cadence.minimumIntervalSeconds &&
     intervalSeconds <= PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS
-  const validLimit =
-    Number.isInteger(maxPerHour) && maxPerHour >= 1 && maxPerHour <= cadence.maximumPerHour
-  const changed = intervalSeconds !== cadence.intervalSeconds || maxPerHour !== cadence.maxPerHour
-  const canSave = validInterval && validLimit && changed && !saving
+  const changed = intervalSeconds !== cadence.intervalSeconds
+  const canSave = validInterval && changed && !saving
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
@@ -57,7 +53,7 @@ function InvoiceCadenceForm({
     await finishPegolottiAction(
       async () => {
         try {
-          await onSave({ intervalSeconds, maxPerHour })
+          await onSave({ intervalSeconds })
         } catch {
           if (mounted.current) {
             setFailed(true)
@@ -75,53 +71,29 @@ function InvoiceCadenceForm({
 
   return (
     <form className="space-y-3" onSubmit={(event) => void submit(event)}>
-      <div className="grid gap-3 @sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-interval`}>
-            {t('pegolotti.invoices.a601147d5e01', 'Delay between PDFs (seconds)')}
-          </Label>
-          <Input
-            id={`${id}-interval`}
-            aria-describedby={`${id}-interval-limits`}
-            aria-invalid={!validInterval || undefined}
-            type="number"
-            min={cadence.minimumIntervalSeconds}
-            max={PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS}
-            step={1}
-            required
-            value={interval}
-            disabled={saving}
-            onChange={(event) => setIntervalInput(event.target.value)}
-          />
-          <p id={`${id}-interval-limits`} className="text-xs text-muted-foreground">
-            {t('pegolotti.invoices.b9ad5be3553d', 'Minimum')} {cadence.minimumIntervalSeconds}{' '}
-            {t('pegolotti.invoices.d59d8e3f05cc', 's. Maximum')}{' '}
-            {PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS.toLocaleString('fr-FR')}{' '}
-            {t('pegolotti.invoices.ff5d9d67a2c2', 's.')}
-          </p>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-limit`}>
-            {t('pegolotti.invoices.003198aef30f', 'Maximum PDFs per hour')}
-          </Label>
-          <Input
-            id={`${id}-limit`}
-            aria-describedby={`${id}-hourly-limit`}
-            aria-invalid={!validLimit || undefined}
-            type="number"
-            min={1}
-            max={cadence.maximumPerHour}
-            step={1}
-            required
-            value={limit}
-            disabled={saving}
-            onChange={(event) => setLimit(event.target.value)}
-          />
-          <p id={`${id}-hourly-limit`} className="text-xs text-muted-foreground">
-            {t('pegolotti.invoices.cdd2fa9b4e78', 'From 1 to')} {cadence.maximumPerHour}{' '}
-            {t('pegolotti.invoices.d78aea802af8', 'PDFs per hour.')}
-          </p>
-        </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-interval`}>
+          {t('pegolotti.invoices.a601147d5e01', 'Delay between PDFs (seconds)')}
+        </Label>
+        <Input
+          id={`${id}-interval`}
+          aria-describedby={`${id}-interval-limits`}
+          aria-invalid={!validInterval || undefined}
+          type="number"
+          min={cadence.minimumIntervalSeconds}
+          max={PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS}
+          step={1}
+          required
+          value={interval}
+          disabled={saving}
+          onChange={(event) => setIntervalInput(event.target.value)}
+        />
+        <p id={`${id}-interval-limits`} className="text-xs text-muted-foreground">
+          {t('pegolotti.invoices.b9ad5be3553d', 'Minimum')} {cadence.minimumIntervalSeconds}{' '}
+          {t('pegolotti.invoices.d59d8e3f05cc', 's. Maximum')}{' '}
+          {PEGOLOTTI_MAX_INVOICE_INTERVAL_SECONDS.toLocaleString('fr-FR')}{' '}
+          {t('pegolotti.invoices.ff5d9d67a2c2', 's.')}
+        </p>
       </div>
       {failed && (
         <p role="alert" className="text-sm text-destructive">
@@ -218,21 +190,19 @@ export function SupplierInvoiceCadence({
         </p>
       )}
       {expertMode ? (
-        <InvoiceCadenceForm
-          key={`${cadence.intervalSeconds}:${cadence.maxPerHour}`}
-          cadence={cadence}
-          onSave={saveCadence}
-        />
+        <InvoiceCadenceForm key={cadence.intervalSeconds} cadence={cadence} onSave={saveCadence} />
       ) : (
         <p className="text-sm text-muted-foreground">
           {t('pegolotti.invoices.d8588aa5034b', 'At least')} {cadence.intervalSeconds}{' '}
-          {t('pegolotti.invoices.7f5280ee66ea', 's between PDFs, up to')} {cadence.maxPerHour}{' '}
-          {t('pegolotti.invoices.d78aea802af8', 'PDFs per hour.')}
+          {t(
+            'pegolotti.invoices.2b6c0e1f4a7d',
+            's between PDFs, longer when the portal asks to slow down.'
+          )}
         </p>
       )}
       {cadence.nextDownloadAt && (
         <p className="text-xs text-muted-foreground">
-          {t('pegolotti.invoices.5f7fed56c16f', 'Next possible download on')}{' '}
+          {t('pegolotti.invoices.9c3e7a51d204', 'Paused by the portal, resumes on')}{' '}
           <time dateTime={cadence.nextDownloadAt}>
             {formatPegolottiDate(cadence.nextDownloadAt)}
           </time>

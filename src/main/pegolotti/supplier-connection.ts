@@ -7,7 +7,7 @@ import type { PegolottiSupplierOrderPortalResult } from '../../shared/pegolotti-
 import { SupplierLoginRequired, type SupplierAdapter } from './supplier-adapter'
 import type { SupplierStorage } from './database-worker/supplier-storage-client'
 import type { PegolottiLogReporter } from './pegolotti-logs'
-import { supplierFailureLog } from './supplier-failure-log'
+import { SupplierPortalPacingPause, supplierFailureLog } from './supplier-failure-log'
 import { SupplierPortalPreviewChecks } from './supplier-portal-preview-check'
 import { withPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import { SupplierSignInEpisodes } from './supplier-sign-in-episodes'
@@ -307,17 +307,18 @@ export class SupplierConnections {
         return key
       })
       .catch((error: unknown) => {
-        this.report?.({ ...supplierFailureLog(error), operation: 'connection', supplierId: id })
-        this.set(
-          id,
-          error instanceof SupplierLoginRequired ? 'needs_login' : 'failed',
-          error instanceof Error ? error.message : 'Vérification indisponible.'
-        )
+        // A connected session stays connected while the portal's wait runs.
+        if (!(error instanceof SupplierPortalPacingPause && wasConnected)) {
+          this.report?.({ ...supplierFailureLog(error), operation: 'connection', supplierId: id })
+          this.set(
+            id,
+            error instanceof SupplierLoginRequired ? 'needs_login' : 'failed',
+            error instanceof Error ? error.message : 'Vérification indisponible.'
+          )
+        }
         throw error
       })
-      .finally(() => {
-        this.checks.delete(id)
-      })
+      .finally(() => this.checks.delete(id))
     this.checks.set(id, { promise: pending, expectedAccountKey })
     return pending
   }

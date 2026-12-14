@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { observeSupplierPortalPacing } from './supplier-portal-pass'
 import { newQuickJSAsyncWASMModuleFromVariant, type QuickJSHandle } from 'quickjs-emscripten-core'
 import variant from '@jitl/quickjs-singlefile-cjs-release-asyncify'
 import type { ConnectorProgram } from '../../shared/pegolotti-connector-program'
@@ -11,6 +12,7 @@ import { selectConnectorProgramHtml } from './connector-program-html'
 import {
   SupplierPortalContractError,
   SupplierPortalHttpError,
+  SupplierPortalPacingPause,
   SupplierPortalTransportError,
   SupplierPaginationError,
   SupplierPortalContextError
@@ -26,6 +28,7 @@ function nativeBrokerError(error: unknown): error is Error {
   return (
     error instanceof SupplierLoginRequired ||
     error instanceof SupplierPortalHttpError ||
+    error instanceof SupplierPortalPacingPause ||
     error instanceof SupplierPortalTransportError ||
     error instanceof SupplierPaginationError ||
     error instanceof SupplierPortalContextError ||
@@ -81,7 +84,8 @@ export async function runConnectorProgram(
   const runtime = vm.runtime
   runtime.setMemoryLimit(64 * 1024 * 1024)
   runtime.setMaxStackSize(512 * 1024)
-  const deadline = Date.now() + 120_000
+  // Waits the portal asked for extend the deadline; CPU and operation limits stay strict.
+  let deadline = Date.now() + 120_000
   const started = performance.now()
   let waiting = 0
   let interrupts = 0
@@ -134,23 +138,31 @@ export async function runConnectorProgram(
           const waitStarted = performance.now()
           let timer: ReturnType<typeof setTimeout> | undefined
           try {
-            const pending =
-              name === 'write'
-                ? broker.write!(request, assertActive)
-                : name === 'readMany' && batch?.success
-                  ? broker.readMany!(batch.data, assertActive)
-                  : typeof request === 'string' && name === 'read'
-                    ? broker.read!(request, assertActive)
-                    : typeof request === 'string' && name === 'render'
-                      ? broker.render!(request)
-                      : Promise.reject(new Error('program-operation-invalid'))
+            const pending = observeSupplierPortalPacing(
+              (waitedMs) => {
+                deadline += waitedMs
+              },
+              () =>
+                name === 'write'
+                  ? broker.write!(request, assertActive)
+                  : name === 'readMany' && batch?.success
+                    ? broker.readMany!(batch.data, assertActive)
+                    : typeof request === 'string' && name === 'read'
+                      ? broker.read!(request, assertActive)
+                      : typeof request === 'string' && name === 'render'
+                        ? broker.render!(request)
+                        : Promise.reject(new Error('program-operation-invalid'))
+            )
             const result = await Promise.race([
               pending,
               new Promise<never>((_resolve, reject) => {
-                timer = setTimeout(
-                  () => reject(new Error('program-deadline')),
-                  Math.max(1, deadline - Date.now())
-                )
+                const arm = (): void => {
+                  timer = setTimeout(
+                    () => (Date.now() >= deadline ? reject(new Error('program-deadline')) : arm()),
+                    Math.max(1, deadline - Date.now())
+                  )
+                }
+                arm()
               })
             ])
             return vm.newString(serialized(result))

@@ -1,9 +1,16 @@
 import { withoutPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
+import type { SupplierPassOperation } from './supplier-invoice-download-cadence'
 
-type DeadlineKind = 'catalogue' | 'invoices'
+type DeadlineKind = 'catalogue' | 'resume'
 const maxTimerMs = 2 ** 31 - 1
-type Deadline = { id: PegolottiSupplierId; nextRunAt: string; kind?: DeadlineKind }
+const startedRunGraceMs = 1_000
+type Deadline = {
+  id: PegolottiSupplierId
+  nextRunAt: string
+  kind?: DeadlineKind
+  operation?: SupplierPassOperation
+}
 
 export class SupplierMonitor {
   private timer?: ReturnType<typeof setTimeout>
@@ -16,7 +23,11 @@ export class SupplierMonitor {
   constructor(
     private readonly recoverCollections: () => Promise<void>,
     private readonly deadlines: () => Promise<Deadline[]>,
-    private readonly collect: (id: PegolottiSupplierId, kind?: DeadlineKind) => Promise<unknown>
+    private readonly collect: (
+      id: PegolottiSupplierId,
+      kind?: DeadlineKind,
+      operation?: SupplierPassOperation
+    ) => Promise<unknown>
   ) {}
 
   async start(): Promise<void> {
@@ -92,10 +103,33 @@ export class SupplierMonitor {
       return
     }
     const due = deadlines.filter(({ nextRunAt }) => nextRunAt <= now)
-    const runs = await Promise.allSettled(due.map(({ id, kind }) => this.collect(id, kind)))
-    const failure = runs.find((result) => result.status === 'rejected')
+    // A pass can last hours: the other suppliers' deadlines keep running meanwhile.
+    const runs = Promise.allSettled(
+      due.map(({ id, kind, operation }) => this.collect(id, kind, operation))
+    ).then((results) => results.find((result) => result.status === 'rejected'))
+    let settled = false
+    // Long enough for a started run to show as busy, so it is not started twice.
+    const grace = Promise.withResolvers<undefined>()
+    const started = setTimeout(() => grace.resolve(undefined), startedRunGraceMs)
+    started.unref()
+    const failure = await Promise.race([
+      runs.finally(() => {
+        settled = true
+      }),
+      grace.promise
+    ])
+    clearTimeout(started)
     if (failure) {
       throw new Error('Échec du suivi automatique.', { cause: failure.reason })
+    }
+    if (!settled) {
+      // A late failure only reschedules: the deadlines armed meanwhile keep their time.
+      void runs.then((late) => {
+        if (late && this.started) {
+          console.warn('[Pegolotti] Supplier monitoring run failed', late.reason)
+          void this.schedule()
+        }
+      })
     }
     await this.reschedule()
   }

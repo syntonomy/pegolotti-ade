@@ -17,9 +17,10 @@ import {
 import { SupplierLoginRequired, type SupplierInvoice } from './supplier-adapter'
 import { SupplierPaginationError, SupplierPortalContractError } from './supplier-failure-log'
 import type { SupplierPdfDownload } from './supplier-invoice-downloads'
+import { isSupplierPortalPushback } from './supplier-portal-pass'
 
-const maximumInvoicePages = 16
-const maximumNewPdfs = 15
+// A safety bound against looping portals; a healthy history ends long before.
+const maximumInvoicePages = 1_000
 const requestSpacing = 250
 const pdfByteLimit = 15 * 1024 * 1024
 
@@ -40,7 +41,6 @@ export async function collectOdooInvoices(
   const invoices = new Map<string, SupplierInvoice>()
   const visited = new Set<string>()
   let incomplete = false
-  let attempts = 0
   let reported = false
   function reportOnce(error: SupplierPortalContractError | SupplierPaginationError): void {
     if (!reported) {
@@ -50,14 +50,18 @@ export async function collectOdooInvoices(
   }
   const portal = odooTransportPortal(transport)
   let path: string | null = portal.routes.invoices
-  while (
-    path &&
-    !visited.has(path) &&
-    visited.size < maximumInvoicePages &&
-    attempts < maximumNewPdfs
-  ) {
+  while (path && !visited.has(path) && visited.size < maximumInvoicePages) {
     visited.add(path)
-    const page = await readOdooHtml(transport, path)
+    let page: string
+    try {
+      page = await readOdooHtml(transport, path)
+    } catch (error) {
+      // Keep what this pass already read; the paused pass resumes the rest.
+      if (visited.size > 1 && isSupplierPortalPushback(error)) {
+        return { invoices: [...invoices.values()], incomplete: true, deferred: true }
+      }
+      throw error
+    }
     assertOdooAccount(parseHtml(page), key, portal)
     const batch = parseOdooInvoiceList(page, portal, profile)
     if (!batch.recognized) {
@@ -85,11 +89,6 @@ export async function collectOdooInvoices(
         incomplete = true
         continue
       }
-      if (attempts >= maximumNewPdfs) {
-        incomplete = true
-        break
-      }
-      attempts++
       try {
         await delay(requestSpacing)
         const detail = await readOdooHtml(transport, row.detailPath)
@@ -130,6 +129,9 @@ export async function collectOdooInvoices(
       } catch (error) {
         if (error instanceof SupplierLoginRequired) {
           throw error
+        }
+        if (isSupplierPortalPushback(error)) {
+          return { invoices: [...invoices.values()], incomplete: true, deferred: true }
         }
         incomplete = true
       }
