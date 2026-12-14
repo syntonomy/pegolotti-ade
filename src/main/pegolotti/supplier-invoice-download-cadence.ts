@@ -269,23 +269,24 @@ export function deferredSupplierPassesDue(db: Database): [string, SupplierDeferr
   return transaction(db, 'BEGIN', () => [...deferredPasses(db)])
 }
 
-// The portal's own wait outlives a restart; background reads also honour a paused pass's resume date.
+// The portal's own wait outlives a restart and holds every caller; a paused pass's resume date only holds background passes.
 export function readSupplierPortalWait(
   db: Database,
   supplierId: PegolottiLiveSupplierId,
   background: boolean,
   now = Date.now()
-): number | null {
+): { portalUntil: number | null; passUntil: number | null } {
   const row = db
     .prepare(
       'SELECT portalWaitUntil, deferredRetryAt FROM supplierInvoiceDownloadCadence WHERE supplierId = ?'
     )
     .get(supplierId)
-  const until = Math.max(
-    typeof row?.portalWaitUntil === 'number' ? row.portalWaitUntil : 0,
-    background && typeof row?.deferredRetryAt === 'number' ? row.deferredRetryAt : 0
-  )
-  return until > now ? until : null
+  const future = (value: unknown): number | null =>
+    typeof value === 'number' && value > now ? value : null
+  return {
+    portalUntil: future(row?.portalWaitUntil),
+    passUntil: background ? future(row?.deferredRetryAt) : null
+  }
 }
 
 export function recordSupplierPortalWait(

@@ -5,15 +5,19 @@ import type { PegolottiCatalogueState } from '../../shared/pegolotti-catalogue'
 import { supplierDocumentRecoveryWait } from './supplier-document-retry'
 
 const interruptedResumeDelayMs = 60_000
+const maxInterruptedResumes = 5
 
 export function supplierCatalogueRetryAt(
-  state: Pick<PegolottiCatalogueState, 'status' | 'failureReason' | 'updatedAt' | 'retryAt'>
+  state: Pick<PegolottiCatalogueState, 'status' | 'failureReason' | 'updatedAt' | 'retryAt'> & {
+    interruptedResumes?: number
+  }
 ): string | null {
   if (state.status === 'paused' && state.failureReason === 'interrupted') {
     const interruptedAt = Date.parse(state.updatedAt ?? '')
-    // A short delay keeps a reading that keeps dying unmarked from restarting in a loop.
-    return Number.isFinite(interruptedAt)
-      ? new Date(interruptedAt + interruptedResumeDelayMs).toISOString()
+    const resumes = state.interruptedResumes ?? 0
+    // A reading that keeps dying without progress waits longer each time, then waits for its owner.
+    return Number.isFinite(interruptedAt) && resumes < maxInterruptedResumes
+      ? new Date(interruptedAt + interruptedResumeDelayMs * 4 ** resumes).toISOString()
       : null
   }
   if (

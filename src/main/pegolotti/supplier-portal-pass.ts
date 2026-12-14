@@ -16,8 +16,13 @@ export const supplierPortalPasses = new AsyncLocalStorage<SupplierPortalPassStat
 export const supplierPortalDocumentReads = new AsyncLocalStorage<number>()
 export const supplierPortalWaitObservers = new AsyncLocalStorage<(waitMs: number) => void>()
 export const supplierPortalAccountChecks = new AsyncLocalStorage<true>()
-// The portal's own wait for this supplier, read from storage before the work and saved after it.
-export type SupplierPortalWaitMemory = { until: number }
+// The portal's own wait for this supplier, shared by every caller and stored as soon as it is met.
+// passUntil holds only this background pass: our own resume date after a paused pass.
+export type SupplierPortalWaitMemory = {
+  until: number
+  passUntil: number
+  record(until: number): void
+}
 export const supplierPortalWaitMemories = new AsyncLocalStorage<SupplierPortalWaitMemory>()
 
 // The end-of-pass account check met a portal wait: the account verified before the pass stands.
@@ -111,9 +116,10 @@ export function pauseSupplierPortalPass(
 
 // One supplier's stored portal wait.
 export type SupplierPortalWaitStore = {
-  read(): Promise<number | null> | number | null
+  read(): Promise<SupplierStoredPortalWait | null> | SupplierStoredPortalWait | null
   record(until: number): Promise<void> | void
 }
+export type SupplierStoredPortalWait = { portalUntil: number | null; passUntil: number | null }
 
 // Seeds the session's pacer with a wait stored before a restart, and stores a new one for the next start.
 export async function withStoredSupplierPortalWait<T>(
@@ -123,15 +129,16 @@ export async function withStoredSupplierPortalWait<T>(
   if (!store) {
     return work()
   }
-  const stored = (await Promise.resolve(store.read()).catch(() => null)) ?? 0
-  const memory: SupplierPortalWaitMemory = { until: stored }
-  try {
-    return await supplierPortalWaitMemories.run(memory, work)
-  } finally {
-    if (memory.until !== stored && memory.until > Date.now()) {
-      await Promise.resolve(store.record(memory.until)).catch((error: unknown) =>
-        console.warn('[Pegolotti] Supplier portal wait not stored', error)
-      )
-    }
+  const stored = await Promise.resolve(store.read()).catch(() => null)
+  const memory: SupplierPortalWaitMemory = {
+    until: stored?.portalUntil ?? 0,
+    passUntil: stored?.passUntil ?? 0,
+    record: (until) =>
+      void Promise.resolve()
+        .then(() => store.record(until))
+        .catch((error: unknown) =>
+          console.warn('[Pegolotti] Supplier portal wait not stored', error)
+        )
   }
+  return supplierPortalWaitMemories.run(memory, work)
 }

@@ -9,8 +9,8 @@ import type {
 } from '../../shared/pegolotti-catalogue'
 import type Database from '../sqlite/sync-database'
 import {
-  readCatalogueImportProgress,
-  supplierCatalogueImportStatus
+  readCatalogueImportActivity,
+  readCatalogueImportProgress
 } from './supplier-catalogue-state'
 import type { SupplierAdapter, SupplierCataloguePage } from './supplier-adapter'
 import { readCatalogueGraph } from './catalogue-graph'
@@ -113,10 +113,9 @@ export class SupplierCatalogueProducts {
     adapter: Pick<SupplierAdapter, 'catalogueSourceVersion'>,
     importing: boolean
   ) {
-    return this.withDatabase((db) => {
-      const state = readCatalogueImportProgress(db, supplierId, adapter.catalogueSourceVersion ?? 0)
-      return { ...state, status: supplierCatalogueImportStatus(state.status, importing) }
-    })
+    return this.withDatabase((db) =>
+      readCatalogueImportActivity(db, supplierId, adapter.catalogueSourceVersion ?? 0, importing)
+    )
   }
 
   list(
@@ -247,9 +246,10 @@ export class SupplierCatalogueProducts {
       ) {
         db.prepare(`
           UPDATE supplierCatalogueImports SET status = 'running', error = NULL, updatedAt = ?,
+            interruptedResumes = iif(? AND failureReason = 'interrupted', interruptedResumes + 1, 0),
             failureReason = 'interrupted', retryAt = NULL, runId = COALESCE(?, runId)
           WHERE supplierId = ?
-        `).run(timestamp(), runId ?? null, supplierId)
+        `).run(timestamp(), Number(Boolean(resume)), runId ?? null, supplierId)
         return {
           scanId: String(old.scanId),
           cursor: typeof old.cursor === 'string' ? old.cursor : null
@@ -265,7 +265,8 @@ export class SupplierCatalogueProducts {
           cursor = NULL, incomplete = 0, status = 'running', error = NULL, partialReason = NULL,
           stockChecked = CASE WHEN sourceVersion = excluded.sourceVersion THEN stockChecked ELSE 0 END,
           sourceVersion = excluded.sourceVersion, batches = 0, inspectedCount = 0, expectedCount = NULL,
-          progressUnit = NULL, missingCount = NULL, failureReason = 'interrupted', retryAt = NULL
+          progressUnit = NULL, missingCount = NULL, failureReason = 'interrupted', retryAt = NULL,
+          interruptedResumes = 0
       `).run(supplierId, scanId, timestamp(), sourceVersion, runId ?? null)
       db.prepare('DELETE FROM supplierCatalogueInspectedVariants WHERE supplierId = ?').run(
         supplierId

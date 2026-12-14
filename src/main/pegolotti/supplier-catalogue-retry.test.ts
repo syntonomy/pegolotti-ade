@@ -339,3 +339,31 @@ it('resumes a reading cut short by quitting the app from its cursor', async () =
     vi.useRealTimers()
   }
 })
+
+it('backs off and then stops resuming a reading that keeps dying without progress', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-10T10:00:00.000Z'))
+  const db = new Database(':memory:')
+  try {
+    initializeSupplierSchema(db)
+    db.prepare('INSERT INTO suppliers(id) VALUES (?)').run(id)
+    db.prepare('INSERT INTO supplierAccounts VALUES (?, ?)').run(id, 'linked-account')
+    const products = new SupplierCatalogueProducts((work) => work(db))
+    const { scanId } = products.begin(id, 7)
+    const retryAt = () =>
+      supplierCatalogueRetryAt(products.importProgress(id, { catalogueSourceVersion: 7 }, false))
+    const resume = () => products.begin(id, 7, { resume: { scanId, accountKey: 'linked-account' } })
+    expect(retryAt()).toBe('2026-12-10T10:01:00.000Z')
+    resume()
+    expect(retryAt()).toBe('2026-12-10T10:04:00.000Z')
+    for (let resumes = 2; resumes <= 5; resumes++) {
+      resume()
+    }
+    expect(retryAt()).toBeNull()
+    products.commitPage(id, scanId, firstPage)
+    expect(retryAt()).toBe('2026-12-10T10:01:00.000Z')
+  } finally {
+    db.close()
+    vi.useRealTimers()
+  }
+})

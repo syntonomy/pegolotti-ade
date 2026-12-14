@@ -64,7 +64,8 @@ export class SupplierCommerce {
       adapter,
       account,
       portalWaits && ((id) => portalWaits(id, false)),
-      report
+      report,
+      (id) => collectionRunning?.(id) === true
     )
     this.readCart = this.carts.readCart
     this.readCartEvidence = this.carts.readCartEvidence

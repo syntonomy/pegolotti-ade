@@ -22,7 +22,11 @@ export async function supplierCatalogueState(
   importing: boolean,
   promotions?: SupplierPromotionStorage
 ): Promise<PegolottiCatalogueState> {
-  const saved = await products.progress(supplierId, supplier.catalogueSourceVersion)
+  const { failureReason, ...saved } = await products.progress(
+    supplierId,
+    supplier.catalogueSourceVersion
+  )
+  const status = supplierCatalogueImportStatus(saved.status, importing)
   const promotionCheck = supplier.promotions
     ? ((await promotions?.latest(supplierId)) ?? null)
     : null
@@ -33,8 +37,10 @@ export async function supplierCatalogueState(
         Date.parse(promotionCheck.checkedAt) >= Date.parse(saved.updatedAt)))
   return {
     ...saved,
+    // A running reading keeps its interruption marker only for a restart, never for display.
+    ...(failureReason && status !== 'running' && { failureReason }),
     supplierId,
-    status: supplierCatalogueImportStatus(saved.status, importing),
+    status,
     importAvailable: Boolean(supplier.catalogue),
     cartAvailable: Boolean(supplier.cart),
     canChangeVariant: supplier.cart?.canChangeVariant === true,

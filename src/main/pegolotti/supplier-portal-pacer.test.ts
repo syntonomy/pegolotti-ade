@@ -89,7 +89,10 @@ it('holds a new session for a portal wait stored before a restart and stores a n
     async () => new Response(null, { status: 429, headers: { 'retry-after': '7200' } })
   )
   const record = vi.fn()
-  const stored = { read: () => Date.parse('2040-01-15T13:00:00.000Z'), record }
+  const stored = {
+    read: () => ({ portalUntil: Date.parse('2040-01-15T13:00:00.000Z'), passUntil: null }),
+    record
+  }
   await expect(
     withStoredSupplierPortalWait(stored, () =>
       new SupplierPortalPacer(new AbortController().signal).request(read, false)
@@ -103,4 +106,22 @@ it('holds a new session for a portal wait stored before a restart and stores a n
   )
   expect(response.status).toBe(429)
   expect(record).toHaveBeenCalledWith(Date.parse('2040-01-15T15:00:00.000Z'))
+})
+
+it('holds only the background pass for its own resume date, not owner reads on the same session', async () => {
+  vi.useFakeTimers({ now: Date.parse('2040-01-15T12:00:00.000Z') })
+  const pacer = new SupplierPortalPacer(new AbortController().signal)
+  const read = vi.fn(async () => new Response(null, { status: 200 }))
+  const background = {
+    read: () => ({ portalUntil: null, passUntil: Date.parse('2040-01-15T14:00:00.000Z') }),
+    record: vi.fn()
+  }
+  const pass = createSupplierPortalPass()
+  await expect(
+    withStoredSupplierPortalWait(background, () => pass.run(() => pacer.request(read, false)))
+  ).rejects.toEqual(new SupplierPortalPacingPause('2040-01-15T14:00:00.000Z'))
+  const owner = { read: () => ({ portalUntil: null, passUntil: null }), record: vi.fn() }
+  const response = await withStoredSupplierPortalWait(owner, () => pacer.request(read, false))
+  expect(response.status).toBe(200)
+  expect(read).toHaveBeenCalledTimes(1)
 })

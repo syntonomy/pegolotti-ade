@@ -139,8 +139,9 @@ export class SupplierPortalPacer {
         const until = finished + Math.min(retryAfter, maxPauseMs)
         this.blockedUntil = Math.max(this.blockedUntil, until)
         const memory = waitMemories.getStore()
-        if (memory) {
-          memory.until = Math.max(memory.until, until)
+        if (memory && until > memory.until) {
+          memory.until = until
+          memory.record(until)
         }
       }
       if (!pushback) {
@@ -242,12 +243,14 @@ export class SupplierPortalPacer {
   }
 
   // The portal's remaining wait, or a pause when it is longer than this caller may wait inline.
+  // A background pass's own resume date holds only that pass, never the shared pacer.
   private portalWait(pass: Pass | undefined, accountCheck: boolean, now: number): number {
-    const wait = this.blockedUntil - now
+    const until = Math.max(this.blockedUntil, waitMemories.getStore()?.passUntil ?? 0)
+    const wait = until - now
     if (wait <= 0 || wait <= this.allowed(pass, now)) {
       return Math.max(0, wait)
     }
-    const retryAt = new Date(this.blockedUntil).toISOString()
+    const retryAt = new Date(until).toISOString()
     if (accountCheck) {
       throw new SupplierPortalAccountCheckDeferred(retryAt)
     }

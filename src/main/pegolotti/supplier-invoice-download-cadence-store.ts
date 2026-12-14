@@ -59,7 +59,7 @@ export class SupplierInvoiceDownloadCadenceStore {
     return this.withDatabase(deferredSupplierPassesDue)
   }
 
-  portalWait(supplierId: PegolottiLiveSupplierId, background: boolean): number | null {
+  portalWait(supplierId: PegolottiLiveSupplierId, background: boolean) {
     return this.withDatabase((db) => readSupplierPortalWait(db, supplierId, background))
   }
 
