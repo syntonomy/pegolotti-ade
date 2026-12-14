@@ -152,9 +152,7 @@ describe('BotSlackSetupDialog on a paired computer', () => {
     redeem.mockResolvedValue(ok({ appId: 'A1', authorizeUrl: AUTHORIZE }))
     openDialog()
 
-    await screen.findByText(
-      /signed in to Orca as me@example\.test, which already has a token for Acme\./
-    )
+    await screen.findByText(/as me@example\.test, which already has a token for Acme\./)
     fireEvent.click(screen.getByRole('button', { name: 'Use it →' }))
 
     await screen.findByRole('button', { name: 'Approve in Slack' })

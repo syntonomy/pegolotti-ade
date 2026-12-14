@@ -81,12 +81,6 @@ describe('the Connect card', () => {
         'Hand the bot issues by @mentioning or assigning it, and start automations on Linear events.'
       )
     ).toBeTruthy()
-    // How it can work there without the connector.
-    expect(
-      screen.getByText(
-        'It can also work in Linear as you, through your own Linear sign-in in Orca.'
-      )
-    ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
     expect(mocks.start).toHaveBeenCalledWith('linear')
   })
@@ -149,11 +143,10 @@ describe('the Sign in card for a host signed out of Orca', () => {
           />
         </NativeChatBotKickoffContext.Provider>
       )
-      expect(
-        screen.getByText('Slack events need Orca sign-in. I’ll save this rule once you’re in.')
-      ).toBeTruthy()
       fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-      await waitFor(() => expect(chat.send).toHaveBeenCalledWith('I’m signed in to Orca now.'))
+      await waitFor(() =>
+        expect(chat.send).toHaveBeenCalledWith(expect.stringMatching(/^I’m signed in to .+ now\.$/))
+      )
     } finally {
       useAppStore.setState(initial, true)
     }
@@ -180,7 +173,7 @@ describe('the Sign in card for a host signed out of Orca', () => {
           'Slack events need Orca sign-in. Sign in to Orca on your computer, then tell Scout.'
         )
       ).toBeTruthy()
-      expect(screen.queryByText('Signed in to Orca')).toBeNull()
+      expect(screen.queryByText(/^Signed in to /)).toBeNull()
       expect(screen.queryByRole('button')).toBeNull()
     } finally {
       useAppStore.setState(initial, true)

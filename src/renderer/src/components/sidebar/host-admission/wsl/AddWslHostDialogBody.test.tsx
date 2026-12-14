@@ -72,7 +72,7 @@ describe('AddWslHostDialogBody', () => {
         detailParams: { count: 5 }
       })
     )
-    expect(screen.getByText(ubuntuWait)).toBeTruthy()
+    expect(screen.getByText(/about 5 minutes\./)).toBeTruthy()
 
     act(() =>
       progress?.({
@@ -84,7 +84,7 @@ describe('AddWslHostDialogBody', () => {
       })
     )
     act(() => progress?.({ distro: 'Debian', detail: null }))
-    expect(screen.getByText(ubuntuWait)).toBeTruthy()
+    expect(screen.getByText(/about 5 minutes\./)).toBeTruthy()
     expect(screen.queryByText(/about 1 minute\./)).toBeNull()
   })
 })

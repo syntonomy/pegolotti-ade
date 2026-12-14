@@ -8,7 +8,8 @@ export const ORCA_CONNECTED: OrcaProfileAuthStatus = {
   activeProfileId: 'p1',
   configured: true,
   state: 'connected',
-  persistence: 'encrypted'
+  persistence: 'encrypted',
+  cloudSharing: 'publish'
 }
 export const ORCA_SIGNED_OUT: OrcaProfileAuthStatus = { ...ORCA_CONNECTED, state: 'local' }
 

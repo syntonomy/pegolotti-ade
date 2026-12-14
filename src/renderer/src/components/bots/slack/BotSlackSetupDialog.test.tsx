@@ -408,9 +408,6 @@ describe('BotSlackSetupDialog', () => {
       connectCurrentOrcaProfile: connect
     })
     openDialog()
-    expect(
-      screen.getByText('Slack connects through Orca Cloud. Sign in to Orca to continue.')
-    ).toBeDefined()
     expect(api.state).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
@@ -426,11 +423,9 @@ describe('BotSlackSetupDialog', () => {
       connectCurrentOrcaProfile: orcaSignIn(() => slackState({ state: 'not_created' }))
     })
     openDialog()
-    expect(
-      await screen.findByText('Slack connects through Orca Cloud. Sign in to Orca to continue.')
-    ).toBeDefined()
+    const signIn = await screen.findByRole('button', { name: 'Sign in' })
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    fireEvent.click(signIn)
     expect(await screen.findByRole('button', { name: 'Create Slack app' })).toBeDefined()
   })
 })

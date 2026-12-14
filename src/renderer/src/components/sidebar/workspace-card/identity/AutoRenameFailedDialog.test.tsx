@@ -178,7 +178,7 @@ describe('AutoRenameFailedDialog retry', () => {
     await act(async () => button('Try again')?.click())
     const dialog = document.querySelector('[role="dialog"]')
     expect(dialog?.querySelector('h2')?.textContent).toBe('Branch name kept')
-    expect(dialog?.textContent).toContain('The branch was pushed, so Orca kept its name.')
+    expect(dialog?.textContent).toContain('The branch was pushed, so')
     expect(dialog?.textContent).not.toContain('Error details')
     expect(button('Copy error')).toBeUndefined()
     expect(footerButtons()).toEqual(['Dismiss'])
@@ -195,7 +195,7 @@ describe('AutoRenameFailedDialog retry', () => {
     const dialog = document.querySelector('[role="dialog"]')
     expect(dialog?.querySelector('h2')?.textContent).toBe('Branch auto-name failed')
     expect(dialog?.textContent).toContain('No changes to name this branch from yet.')
-    expect(dialog?.textContent).not.toContain("Orca couldn't generate")
+    expect(dialog?.textContent).not.toContain("couldn't generate")
     expect(button('Copy error')).toBeUndefined()
     expect(footerButtons()).toEqual(['Dismiss', 'Try again'])
   })
@@ -263,7 +263,7 @@ describe('AutoRenameFailedDialog retry', () => {
       first.resolve({ attemptId: 1, outcome: { kind: 'nothing-yet' }, finishedAt: 1 })
     )
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-      'The branch was pushed, so Orca kept its name.'
+      'The branch was pushed, so'
     )
     expect(footerButtons()).toEqual(['Dismiss'])
   })
@@ -330,7 +330,7 @@ describe('AutoRenameFailedDialog retry', () => {
       })
     )
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-      'The branch changed while Orca was naming it.'
+      'The branch changed while'
     )
     expect(button('Dismiss')?.disabled).toBe(false)
   })

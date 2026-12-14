@@ -27,6 +27,11 @@ const FILE = {
   type: 'nativeChatFileReference',
   attrs: { token: '@/repo/note.txt', path: '/repo/note.txt' }
 }
+// The editor fills the file node's attribute defaults, so the upgraded document carries them.
+const EDITOR_FILE = {
+  type: 'nativeChatFileReference',
+  attrs: { token: '@/repo/note.txt', path: '/repo/note.txt', invoiceAttachmentGrantId: null }
+}
 const IMAGE = { type: 'nativeChatImageReference', attrs: { attachmentId: 'image-1' } }
 const AGENT = {
   type: 'nativeChatAgentReference',
@@ -74,7 +79,7 @@ const UPGRADED: JSONContent = {
         { type: 'text', text: ' ' },
         SKILL,
         { type: 'text', text: ' ' },
-        FILE,
+        EDITOR_FILE,
         { type: 'text', text: ' ' },
         IMAGE,
         { type: 'text', text: ' ' },

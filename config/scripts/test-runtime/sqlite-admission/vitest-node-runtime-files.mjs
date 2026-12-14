@@ -12,6 +12,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/ssh/legacy-relay/endpoints/ssh-relay-endpoint-incumbent-shell.integration.test.ts',
   'src/main/ssh/remote-exec/ssh-remote-commands.test.ts',
   'src/packages/process-host/src/run-process.test.ts',
+  // Asserts Node's posix_spawn PATH fallback and errno precedence, as Electron main spawns.
+  'src/packages/process-host/src/native-process-spawn.test.ts',
   'tests/e2e/agents/settings/cursor-quota-transport.unit.test.ts',
   // The parse cache persists through node:sqlite.
   'src/main/ai-vault/parse-cache/session-parse-cache-persistence.test.ts',

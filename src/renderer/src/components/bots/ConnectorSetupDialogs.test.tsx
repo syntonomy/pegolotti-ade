@@ -125,7 +125,10 @@ describe('Add connector › Google', () => {
     render(<Harness />)
     fireEvent.click(screen.getByText('Add Google'))
     await screen.findByRole('dialog', { name: 'Connect Google' })
-    expect(screen.getByRole('radio', { name: /Orca hosted/ })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('radio', { name: /^(?!Self).+ hosted/ })).toHaveProperty(
+      'disabled',
+      true
+    )
     expect(screen.getByRole('radio', { name: 'Self hosted' }).getAttribute('data-state')).toBe(
       'checked'
     )

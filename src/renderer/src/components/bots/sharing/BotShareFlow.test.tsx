@@ -5,7 +5,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
 import type { BotOwnedShare } from '../../../../../shared/bots/bot-share-status'
 import { useAppStore } from '@/store'
-import { ORCA_SIGNED_OUT, orcaSignIn } from '../orca-sign-in.test-fixture'
+import { ORCA_CONNECTED, ORCA_SIGNED_OUT, orcaSignIn } from '../orca-sign-in.test-fixture'
 import { BotSharingPage } from '../settings-view/BotSharingPage'
 import { BotShareFlow } from './BotShareFlow'
 
@@ -252,20 +252,28 @@ it('opens the preview before link status settles and recovers from a failed chec
   const status = Promise.withResolvers<void>()
   calls.statusReady.promise = status.promise
   calls.failStatus = true
-  render(<BotSharingPage bot={bot} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Share bot…' }))
+  const initial = useAppStore.getState()
+  useAppStore.setState({ orcaProfileAuthStatus: ORCA_CONNECTED })
+  try {
+    render(<BotSharingPage bot={bot} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Share bot…' }))
 
-  const preview = within(screen.getByRole('dialog'))
-  await preview.findByRole('button', { name: /Setup note/ })
-  status.resolve()
-  const retry = await preview.findByRole('button', { name: 'Retry' })
-  expect(preview.getByRole('button', { name: 'Publish link' }).hasAttribute('disabled')).toBe(true)
+    const preview = within(screen.getByRole('dialog'))
+    await preview.findByRole('button', { name: /Setup note/ })
+    status.resolve()
+    const retry = await preview.findByRole('button', { name: 'Retry' })
+    expect(preview.getByRole('button', { name: 'Publish link' }).hasAttribute('disabled')).toBe(
+      true
+    )
 
-  calls.failStatus = false
-  fireEvent.click(retry)
-  await readyButton('Publish link')
-  fireEvent.click(preview.getByRole('button', { name: 'Cancel' }))
-  expect(screen.getByRole('button', { name: 'Manage links' })).toBeDefined()
+    calls.failStatus = false
+    fireEvent.click(retry)
+    await readyButton('Publish link')
+    fireEvent.click(preview.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Manage links' })).toBeDefined()
+  } finally {
+    useAppStore.setState(initial, true)
+  }
 })
 
 it('restores saved selections for an existing link while preserving an edited setup note', async () => {
