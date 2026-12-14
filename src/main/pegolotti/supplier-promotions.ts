@@ -23,7 +23,10 @@ export class SupplierPromotions {
     private readonly busy: (id: PegolottiLiveSupplierId) => boolean,
     private readonly onChange?: (id: PegolottiLiveSupplierId) => void,
     private readonly report?: PegolottiLogReporter,
-    private readonly portalWaits?: (id: PegolottiLiveSupplierId) => SupplierPortalWaitStore
+    private readonly portalWaits?: (
+      id: PegolottiLiveSupplierId,
+      background: boolean
+    ) => SupplierPortalWaitStore
   ) {}
 
   isRunning(id: PegolottiLiveSupplierId): boolean {
@@ -48,7 +51,7 @@ export class SupplierPromotions {
     }
   }
 
-  async run(id: PegolottiLiveSupplierId, runId: string) {
+  async run(id: PegolottiLiveSupplierId, runId: string, background = true) {
     const previous = await this.observations.receipt(id, runId)
     if (previous) {
       return previous
@@ -70,8 +73,9 @@ export class SupplierPromotions {
       const account = await this.verify(supplier)
       signal.throwIfAborted()
       // A portal pause ends the relevé as a temporary failure with the portal's retry date.
-      const observations = await withStoredSupplierPortalWait(this.portalWaits?.(id), () =>
-        createSupplierPortalPass(signal).run(() => promotions.call(supplier, account, signal))
+      const observations = await withStoredSupplierPortalWait(
+        this.portalWaits?.(id, background),
+        () => createSupplierPortalPass(signal).run(() => promotions.call(supplier, account, signal))
       )
       signal.throwIfAborted()
       await this.observations.record(id, runId, observations)

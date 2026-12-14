@@ -101,7 +101,7 @@ export async function dispatchSupplierPromotionCheck(
       error: 'Le connecteur ne fournit pas de relevé des promotions.'
     }
   }
-  const check = await promotions.run(supplierId, run.id)
+  const check = await promotions.run(supplierId, run.id, run.trigger !== 'manual')
   return check
     ? promotionResult(check)
     : { status: 'skipped_unavailable', error: 'Le portail est utilisé par une autre collecte.' }

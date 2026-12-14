@@ -82,7 +82,7 @@ export class SupplierCommerce {
         (id) => collectionRunning?.(id) === true || this.isBusy(id),
         onChange,
         report,
-        portalWaits && ((id) => portalWaits(id, true))
+        portalWaits
       )
     }
   }
@@ -256,7 +256,7 @@ export class SupplierCommerce {
                 (await this.boundAccount(supplierId)) === accountKey),
             onChange: this.onChange,
             report: this.report,
-            portalWaits: this.portalWaits?.(supplierId, true)
+            portalWaits: this.portalWaits?.(supplierId, Boolean(start.resume || start.runId))
           })
             .finally(() => {
               this.importing.delete(supplierId)
