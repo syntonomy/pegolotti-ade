@@ -1,7 +1,8 @@
 import { withoutPegolottiDatabaseAuthority } from './database-worker/pegolotti-database-authority'
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
 
-type Deadline = { id: PegolottiSupplierId; nextRunAt: string; kind?: 'catalogue' }
+type DeadlineKind = 'catalogue' | 'invoices'
+type Deadline = { id: PegolottiSupplierId; nextRunAt: string; kind?: DeadlineKind }
 
 export class SupplierMonitor {
   private timer?: ReturnType<typeof setTimeout>
@@ -14,7 +15,7 @@ export class SupplierMonitor {
   constructor(
     private readonly recoverCollections: () => Promise<void>,
     private readonly deadlines: () => Promise<Deadline[]>,
-    private readonly collect: (id: PegolottiSupplierId, kind?: 'catalogue') => Promise<unknown>
+    private readonly collect: (id: PegolottiSupplierId, kind?: DeadlineKind) => Promise<unknown>
   ) {}
 
   async start(): Promise<void> {

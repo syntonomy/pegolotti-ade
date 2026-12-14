@@ -4,6 +4,7 @@ import type {
 } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
 import {
+  deferredSupplierInvoicesDueAt,
   finishSupplierInvoiceDownload,
   readSupplierInvoiceCadence,
   reserveSupplierInvoiceDownload,
@@ -56,6 +57,13 @@ export class SupplierInvoiceDownloadCadenceStore {
     outcome: SupplierInvoiceDownloadOutcome
   ): void {
     this.withDatabase((db) => finishSupplierInvoiceDownload(db, supplierId, policy, token, outcome))
+  }
+
+  deferredDueAt(supplierId: PegolottiLiveSupplierId): string | null {
+    const policy = policyFor(supplierId)
+    return policy
+      ? this.withDatabase((db) => deferredSupplierInvoicesDueAt(db, supplierId, policy))
+      : null
   }
 
   recordUnavailable(supplierId: PegolottiLiveSupplierId, documentId: string): void {

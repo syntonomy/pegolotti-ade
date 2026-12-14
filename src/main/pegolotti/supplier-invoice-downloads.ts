@@ -5,7 +5,10 @@ import {
   type PegolottiLiveSupplierId
 } from '../../shared/pegolotti'
 import type { PegolottiLogReporter } from './pegolotti-logs'
-import type { SupplierInvoiceCadencePolicy } from './supplier-invoice-download-cadence'
+import {
+  supplierInvoiceInlineWaitMs,
+  type SupplierInvoiceCadencePolicy
+} from './supplier-invoice-download-cadence'
 import type { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import type {
   AsyncDatabaseMethods,
@@ -22,11 +25,13 @@ export class SupplierInvoiceDownloads {
   readonly read: CadenceStore['read']
   readonly set: CadenceStore['set']
   readonly deferredFiles: CadenceStore['deferredFiles']
+  readonly deferredDueAt: CadenceStore['deferredDueAt']
 
   constructor(private readonly cadence: CadenceStore) {
     this.read = cadence.read.bind(cadence)
     this.set = cadence.set.bind(cadence)
     this.deferredFiles = cadence.deferredFiles.bind(cadence)
+    this.deferredDueAt = cadence.deferredDueAt.bind(cadence)
   }
 
   async download(
@@ -56,7 +61,7 @@ export class SupplierInvoiceDownloads {
     let permit = await reserve()
     if (!permit.granted) {
       const wait = Date.parse(permit.retryAt) - Date.now()
-      if (wait <= 4_000) {
+      if (wait <= supplierInvoiceInlineWaitMs) {
         await delay(Math.max(0, wait))
         permit = await reserve()
       }

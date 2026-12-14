@@ -11,6 +11,8 @@ import type Database from '../sqlite/sync-database'
 const hourMs = 60 * 60 * 1_000
 const requestLeaseMs = 60_000
 const maxDateMs = 8_640_000_000_000_000
+// Longer refusals leave the invoice for a later run.
+export const supplierInvoiceInlineWaitMs = 4_000
 
 export type SupplierInvoiceCadencePolicy = Omit<PegolottiInvoiceCadence, 'nextDownloadAt'>
 
@@ -32,7 +34,8 @@ export function initializeSupplierInvoiceCadenceSchema(db: Database): void {
       lastAttemptAt INTEGER,
       pausedUntil INTEGER,
       activeToken TEXT,
-      activeUntil INTEGER
+      activeUntil INTEGER,
+      deferredAt INTEGER
     );
     CREATE TABLE IF NOT EXISTS supplierInvoiceDownloadAttempts (
       supplierId TEXT NOT NULL REFERENCES suppliers(id),
@@ -48,6 +51,21 @@ export function initializeSupplierInvoiceCadenceSchema(db: Database): void {
       PRIMARY KEY (supplierId, documentId)
     );
   `)
+  const columns = db.prepare('PRAGMA table_info(supplierInvoiceDownloadCadence)').all()
+  if (!columns.some(({ name }) => name === 'deferredAt')) {
+    db.exec(`
+      ALTER TABLE supplierInvoiceDownloadCadence ADD COLUMN deferredAt INTEGER;
+      -- Suppliers left partial by a download in their last run predate the marker: resume once.
+      UPDATE supplierInvoiceDownloadCadence SET deferredAt = lastAttemptAt
+      WHERE lastAttemptAt >= (
+        SELECT (julianday(MAX(startedAt)) - 2440587.5) * 86400000 FROM supplierRuns
+        WHERE supplierRuns.supplierId = supplierInvoiceDownloadCadence.supplierId
+      ) AND EXISTS (
+        SELECT 1 FROM suppliers
+        WHERE suppliers.id = supplierInvoiceDownloadCadence.supplierId AND status = 'partial'
+      );
+    `)
+  }
 }
 
 function transaction<T>(db: Database, mode: 'BEGIN' | 'BEGIN IMMEDIATE', work: () => T): T {
@@ -153,6 +171,12 @@ export function reserveSupplierInvoiceDownload(
   return transaction(db, 'BEGIN IMMEDIATE', () => {
     const { nextDownloadAt } = nextCadence(db, supplierId, policy, now)
     if (nextDownloadAt) {
+      if (Date.parse(nextDownloadAt) - now > supplierInvoiceInlineWaitMs) {
+        db.prepare(`
+          INSERT INTO supplierInvoiceDownloadCadence (supplierId, deferredAt) VALUES (?, ?)
+          ON CONFLICT(supplierId) DO UPDATE SET deferredAt = excluded.deferredAt
+        `).run(supplierId, now)
+      }
       return { granted: false, retryAt: nextDownloadAt }
     }
     const token = randomUUID()
@@ -198,8 +222,45 @@ export function finishSupplierInvoiceDownload(
       UPDATE supplierInvoiceDownloadCadence SET
         activeUntil = CASE WHEN activeToken = ? THEN NULL ELSE activeUntil END,
         activeToken = CASE WHEN activeToken = ? THEN NULL ELSE activeToken END,
-        pausedUntil = MAX(COALESCE(pausedUntil, 0), ?)
+        pausedUntil = MAX(COALESCE(pausedUntil, 0), ?),
+        deferredAt = CASE WHEN ? THEN ? ELSE deferredAt END
       WHERE supplierId = ?
-    `).run(token, token, wait ? Math.min(maxDateMs, now + wait) : 0, supplierId)
+    `).run(
+      token,
+      token,
+      wait ? Math.min(maxDateMs, now + wait) : 0,
+      Number(Boolean(wait)),
+      now,
+      supplierId
+    )
+  })
+}
+
+// Due once the cadence reopens, until a later run starts or the supplier leaves `partial`.
+export function deferredSupplierInvoicesDueAt(
+  db: Database,
+  supplierId: PegolottiLiveSupplierId,
+  policy: SupplierInvoiceCadencePolicy,
+  now = Date.now()
+): string | null {
+  return transaction(db, 'BEGIN', () => {
+    const state = db
+      .prepare(`
+        SELECT cadence.deferredAt, (
+          SELECT startedAt FROM supplierRuns WHERE supplierId = cadence.supplierId
+          ORDER BY startedAt DESC LIMIT 1
+        ) AS lastRunAt
+        FROM supplierInvoiceDownloadCadence cadence
+        JOIN suppliers ON suppliers.id = cadence.supplierId AND suppliers.status = 'partial'
+        WHERE cadence.supplierId = ?
+      `)
+      .get(supplierId)
+    if (
+      typeof state?.deferredAt !== 'number' ||
+      (typeof state.lastRunAt === 'string' && Date.parse(state.lastRunAt) > state.deferredAt)
+    ) {
+      return null
+    }
+    return nextCadence(db, supplierId, policy, now).nextDownloadAt ?? new Date(now).toISOString()
   })
 }

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import Database from '../sqlite/sync-database'
 import {
+  deferredSupplierInvoicesDueAt,
   finishSupplierInvoiceDownload,
   initializeSupplierInvoiceCadenceSchema,
   readSupplierInvoiceCadence,
@@ -136,6 +137,42 @@ it('keeps Retry-After independent of settings and other suppliers and backs off 
       granted: false,
       retryAt: '2040-01-15T15:00:03.000Z'
     })
+  } finally {
+    db.close()
+  }
+})
+
+it('resumes deferred invoices of a partial supplier until a later run starts', () => {
+  const db = new Database(':memory:')
+  try {
+    db.exec(`
+      CREATE TABLE suppliers (id TEXT PRIMARY KEY, status TEXT);
+      CREATE TABLE supplierRuns (supplierId TEXT, startedAt TEXT);
+      INSERT INTO suppliers (id, status) VALUES ('bullays', 'partial');
+      INSERT INTO supplierRuns VALUES ('bullays', '2040-01-15T11:59:59.000Z');
+    `)
+    initializeSupplierInvoiceCadenceSchema(db)
+    finishSupplierInvoiceDownload(db, supplier, policy, reserve(db, noon), {}, noon + 500)
+    expect(reserveSupplierInvoiceDownload(db, supplier, policy, noon + 8_000)).toMatchObject({
+      granted: false
+    })
+    expect(deferredSupplierInvoicesDueAt(db, supplier, policy, noon + 8_500)).toBeNull()
+    expect(reserveSupplierInvoiceDownload(db, supplier, policy, noon + 1_000)).toMatchObject({
+      granted: false
+    })
+    expect(deferredSupplierInvoicesDueAt(db, supplier, policy, noon + 2_000)).toBe(
+      '2040-01-15T12:00:10.000Z'
+    )
+    expect(deferredSupplierInvoicesDueAt(db, supplier, policy, noon + 20_000)).toBe(
+      '2040-01-15T12:00:20.000Z'
+    )
+    db.exec("UPDATE suppliers SET status = 'failed'")
+    expect(deferredSupplierInvoicesDueAt(db, supplier, policy, noon + 20_000)).toBeNull()
+    db.exec(`
+      UPDATE suppliers SET status = 'partial';
+      INSERT INTO supplierRuns VALUES ('bullays', '2040-01-15T12:00:30.000Z');
+    `)
+    expect(deferredSupplierInvoicesDueAt(db, supplier, policy, noon + 40_000)).toBeNull()
   } finally {
     db.close()
   }
