@@ -81,7 +81,7 @@ function transaction<T>(db: Database, mode: 'BEGIN' | 'BEGIN IMMEDIATE', work: (
   }
 }
 
-function nextCadence(
+function cadenceLimits(
   db: Database,
   supplierId: PegolottiLiveSupplierId,
   policy: SupplierInvoiceCadencePolicy,
@@ -108,20 +108,28 @@ function nextCadence(
       ORDER BY startedAt DESC LIMIT 1 OFFSET ?
     `)
     .get(supplierId, now - hourMs, maxPerHour - 1)
-  const pausedUntil = typeof state?.pausedUntil === 'number' ? state.pausedUntil : now
-  const next = Math.max(
-    now,
-    pausedUntil,
-    typeof state?.activeUntil === 'number' ? state.activeUntil : now,
-    typeof state?.lastAttemptAt === 'number' ? state.lastAttemptAt + intervalSeconds * 1_000 : now,
-    typeof hourlyAttempt?.startedAt === 'number' ? hourlyAttempt.startedAt + hourMs : now
+  const opensAt = Math.max(
+    typeof state?.pausedUntil === 'number' ? state.pausedUntil : 0,
+    typeof state?.activeUntil === 'number' ? state.activeUntil : 0,
+    typeof state?.lastAttemptAt === 'number' ? state.lastAttemptAt + intervalSeconds * 1_000 : 0,
+    typeof hourlyAttempt?.startedAt === 'number' ? hourlyAttempt.startedAt + hourMs : 0
   )
+  return { intervalSeconds, maxPerHour, opensAt: Math.min(maxDateMs, opensAt) }
+}
+
+function nextCadence(
+  db: Database,
+  supplierId: PegolottiLiveSupplierId,
+  policy: SupplierInvoiceCadencePolicy,
+  now: number
+) {
+  const { intervalSeconds, maxPerHour, opensAt } = cadenceLimits(db, supplierId, policy, now)
   return {
     intervalSeconds,
     maxPerHour,
     minimumIntervalSeconds: policy.minimumIntervalSeconds,
     maximumPerHour: policy.maximumPerHour,
-    nextDownloadAt: next > now ? new Date(Math.min(maxDateMs, next)).toISOString() : null
+    nextDownloadAt: opensAt > now ? new Date(opensAt).toISOString() : null
   }
 }
 
@@ -236,6 +244,7 @@ export function finishSupplierInvoiceDownload(
 }
 
 // Due once the cadence reopens, until a later run starts or the supplier leaves `partial`.
+// An open slot keeps its opening time so the monitor sees a fixed, already-past deadline.
 export function deferredSupplierInvoicesDueAt(
   db: Database,
   supplierId: PegolottiLiveSupplierId,
@@ -260,6 +269,7 @@ export function deferredSupplierInvoicesDueAt(
     ) {
       return null
     }
-    return nextCadence(db, supplierId, policy, now).nextDownloadAt ?? new Date(now).toISOString()
+    const { opensAt } = cadenceLimits(db, supplierId, policy, now)
+    return new Date(Math.max(state.deferredAt, opensAt)).toISOString()
   })
 }

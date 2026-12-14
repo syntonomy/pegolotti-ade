@@ -164,7 +164,7 @@ it('resumes deferred invoices of a partial supplier until a later run starts', (
       '2040-01-15T12:00:10.000Z'
     )
     expect(deferredSupplierInvoicesDueAt(db, supplier, policy, noon + 20_000)).toBe(
-      '2040-01-15T12:00:20.000Z'
+      '2040-01-15T12:00:10.000Z'
     )
     db.exec("UPDATE suppliers SET status = 'failed'")
     expect(deferredSupplierInvoicesDueAt(db, supplier, policy, noon + 20_000)).toBeNull()

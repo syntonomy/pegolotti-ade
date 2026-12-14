@@ -6,13 +6,12 @@ import {
 } from '../../shared/pegolotti'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import type { SupplierInvoiceCadencePolicy } from './supplier-invoice-download-cadence'
-import { supplierInvoiceInlineWaitMs } from './supplier-invoice-download-policy'
 import type { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import type {
   AsyncDatabaseMethods,
   AwaitableDatabaseMethods
 } from './database-worker/pegolotti-database-protocol'
-import { policyFor } from './supplier-invoice-download-policy'
+import { policyFor, supplierInvoiceInlineWaitMs } from './supplier-invoice-download-policy'
 
 export type SupplierPdfDownload = (
   request: () => Promise<Response>,

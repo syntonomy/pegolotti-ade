@@ -110,12 +110,18 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
                 isStopped() ||
                 adapter.connectorArchived ||
                 !isPegolottiLiveSupplierId(id) ||
-                !applies(adapter) ||
-                !(await storage.hasBoundAccount(id))
+                !applies(adapter)
               ) {
                 return []
               }
-              const nextRunAt = await dueAt(id)
+              let nextRunAt: string | null
+              try {
+                nextRunAt = (await storage.hasBoundAccount(id)) ? await dueAt(id) : null
+              } catch (error) {
+                // One unreadable supplier must not stop the monitor for the others: check it again later.
+                console.warn(`[Pegolotti] Supplier ${kind} deadline unavailable for ${id}`, error)
+                return [{ id, nextRunAt: new Date(Date.now() + 60_000).toISOString(), kind }]
+              }
               const busy =
                 connections.isPending(id) || Boolean(collections.active(id)) || commerce.isBusy(id)
               return nextRunAt

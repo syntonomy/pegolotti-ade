@@ -2,6 +2,7 @@ import { withoutPegolottiDatabaseAuthority } from './database-worker/pegolotti-d
 import type { PegolottiSupplierId } from '../../shared/pegolotti'
 
 type DeadlineKind = 'catalogue' | 'invoices'
+const maxTimerMs = 2 ** 31 - 1
 type Deadline = { id: PegolottiSupplierId; nextRunAt: string; kind?: DeadlineKind }
 
 export class SupplierMonitor {
@@ -74,7 +75,8 @@ export class SupplierMonitor {
     if (!this.started || revision !== this.revision || !deadline) {
       return
     }
-    const delay = Math.max(1, Date.parse(deadline) - Date.now())
+    // Node fires a longer timeout at once, so a far deadline would spin the monitor.
+    const delay = Math.min(maxTimerMs, Math.max(1, Date.parse(deadline) - Date.now()))
     this.timer = setTimeout(() => {
       void this.runDue().catch((error: unknown) => this.retry(error))
     }, delay)
@@ -83,8 +85,9 @@ export class SupplierMonitor {
 
   private async runDue(): Promise<void> {
     const revision = this.revision
-    const now = new Date().toISOString()
     const deadlines = await this.deadlines()
+    // Read after the deadlines: a source answering with its own clock must count as due.
+    const now = new Date().toISOString()
     if (!this.started || revision !== this.revision) {
       return
     }
@@ -100,12 +103,16 @@ export class SupplierMonitor {
   private retry(error: unknown): void {
     clearTimeout(this.timer)
     console.warn('[Pegolotti] Supplier monitoring schedule unavailable', error)
-    if (this.started && this.failures < 3) {
+    if (this.started) {
+      // Back off after repeated failures but never stop: deferred work must still resume.
       this.requireRecovery()
       this.failures++
-      this.timer = setTimeout(() => {
-        void this.schedule()
-      }, 60_000)
+      this.timer = setTimeout(
+        () => {
+          void this.schedule()
+        },
+        this.failures <= 3 ? 60_000 : 15 * 60_000
+      )
       this.timer.unref()
     }
   }
