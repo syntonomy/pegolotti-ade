@@ -70,7 +70,7 @@ export function PegolottiOverviewAgents({
       name: t('pegolotti.overview.autoWork.suppliers', 'Suppliers Agent'),
       description: t(
         'pegolotti.overview.autoWork.suppliersDescription',
-        'Restarts a catalogue older than 48 hours and, at most once a week, looks for missing delivery terms.'
+        'Restarts a catalogue older than 48 hours.'
       )
     },
     products: {

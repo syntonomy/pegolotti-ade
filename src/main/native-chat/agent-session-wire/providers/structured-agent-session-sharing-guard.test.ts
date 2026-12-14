@@ -245,7 +245,9 @@ describe('Pegolotti provider transmission consent', () => {
     )
     await guard.acquire({ agent: 'codex', sessionId: 'held-chat', launchEnv: {} })
     const rename = vi.fn(async () => 'renamed')
-    const record = (sessionId: string) => ({ sessionId, provider: 'codex' }) as AgentSessionRecord
+    const record = (sessionId: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the session id and provider.
+      ({ sessionId, provider: 'codex' }) as AgentSessionRecord
 
     await expect(guard.ownConversation(record('held-chat'), rename)).resolves.toBe('renamed')
     await expect(guard.ownConversation(record('resting-chat'), rename)).resolves.toBeUndefined()

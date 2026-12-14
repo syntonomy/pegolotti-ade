@@ -179,6 +179,7 @@ export function restoreMissingSupplierInvoiceOrders(
         supplierId,
         String(invoice.id),
         invoice,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this column is only written from a validated analysis.
         JSON.parse(invoice.result) as PegolottiInvoiceAnalysis,
         'invoice'
       )

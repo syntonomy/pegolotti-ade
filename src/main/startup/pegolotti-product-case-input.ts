@@ -75,9 +75,7 @@ function conclusionIssue(
 ): SupplierOrderCatalogueConclusionIssue {
   const value = issue.path.reduce<unknown>(
     (parent, key) =>
-      parent !== null && typeof parent === 'object'
-        ? (parent as Record<PropertyKey, unknown>)[key]
-        : undefined,
+      parent !== null && typeof parent === 'object' ? Reflect.get(parent, key) : undefined,
     input
   )
   const sized = typeof value === 'string' ? value.trim() : value
