@@ -81,6 +81,12 @@ describe('the Connect card', () => {
         'Hand the bot issues by @mentioning or assigning it, and start automations on Linear events.'
       )
     ).toBeTruthy()
+    // How it can work there without the connector.
+    expect(
+      screen.getByText(
+        /^It can also work in Linear as you, through your own Linear sign-in in .+\.$/
+      )
+    ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
     expect(mocks.start).toHaveBeenCalledWith('linear')
   })
