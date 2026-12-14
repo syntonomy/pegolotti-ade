@@ -9,24 +9,6 @@ import { invoiceReconstructionDigest } from './supplier-invoice-reconstruction-p
 import { invoiceParserVersion } from './supplier-invoice-parser-profile'
 export { invoiceParserVersion, invoiceParserProfile } from './supplier-invoice-parser-profile'
 
-// The former parser recorded weight as the price and price as the package size.
-const reversedMetroWeight = `
-  EXISTS (
-    SELECT 1 FROM (
-      SELECT json_extract(line.value, '$.printedPackQuantity') AS recordedPack,
-        abs(json_extract(line.value, '$.quantity')) AS pieces,
-        abs(json_extract(line.value, '$.totalCents')) AS total,
-        abs(coalesce(
-          CAST(json_extract(line.value, '$.unitPriceDecimal') AS REAL) * 100,
-          json_extract(line.value, '$.unitPriceCents')
-        )) AS recordedUnitCents
-      FROM json_each(analysis.result, '$.lines') AS line
-    ) AS previous
-    WHERE recordedPack GLOB '*[,.][0-9][0-9][0-9]*'
-      AND round(recordedUnitCents * CAST(replace(recordedPack, ',', '.') AS REAL)) = total
-      AND round(recordedUnitCents * pieces) <> total
-  )`
-
 const eligible = `
   SELECT invoice.id, invoice.rowid AS position, analysis.invoiceId IS NOT NULL AS reprocessing
   FROM invoices AS invoice
@@ -36,13 +18,9 @@ const eligible = `
     SELECT 1 FROM supplierInvoiceCorrections AS correction
     WHERE correction.supplierId = invoice.supplierId AND correction.invoiceId = invoice.id
   ) AND (
-    analysis.invoiceId IS NULL OR (analysis.parserVersion < ? AND (
-      (invoice.supplierId = 'bullays' AND json_array_length(analysis.result, '$.lines') > 0)
-      OR (invoice.supplierId = 'metro' AND json_array_length(analysis.result, '$.lines') > 0
-          AND (analysis.parserVersion < 6 OR ${reversedMetroWeight}))
-      OR (invoice.supplierId = 'halal-food-service' AND invoice.source = 'manual'
-          AND analysis.status IN ('complete', 'partial'))
-    )) OR (? IS NOT NULL AND analysis.status <> 'complete' AND analysis.parserProfile IS NOT ?)
+    analysis.invoiceId IS NULL OR (? IS NOT NULL AND analysis.parserProfile IS NOT ? AND (
+      analysis.status <> 'complete' OR analysis.parserProfile LIKE '%"layout":"layout:%'
+    ))
   )`
 
 export function initializeSupplierInvoiceAnalysisBacklog(db: Database): void {
@@ -72,7 +50,7 @@ export function pendingSupplierInvoiceIds(
 ): string[] {
   return db
     .prepare(`${eligible} ORDER BY invoice.rowid LIMIT ?`)
-    .all(supplierId, invoiceParserVersion(supplierId), parserProfile, parserProfile, limit)
+    .all(supplierId, parserProfile, parserProfile, limit)
     .map(({ id }) => String(id))
 }
 
@@ -113,12 +91,11 @@ export function parkSupplierInvoiceAnalysis(
   `)
     .run(
       supplierId,
-      invoiceParserVersion(supplierId),
+      invoiceParserVersion,
       parserProfile,
       stage,
       failedAt,
       supplierId,
-      invoiceParserVersion(supplierId),
       parserProfile,
       parserProfile,
       invoiceId,
@@ -151,15 +128,7 @@ export function readSupplierInvoiceAnalysisBacklog(
       max(failedAt) AS failedAt
     FROM work
   `)
-    .get(
-      supplierId,
-      invoiceParserVersion(supplierId),
-      parserProfile,
-      parserProfile,
-      supplierId,
-      invoiceParserVersion(supplierId),
-      parserProfile
-    )
+    .get(supplierId, parserProfile, parserProfile, supplierId, invoiceParserVersion, parserProfile)
   const waiting = Number(row?.waiting ?? 0)
   const reprocessing = Number(row?.reprocessing ?? 0)
   const parked = Number(row?.parked ?? 0)

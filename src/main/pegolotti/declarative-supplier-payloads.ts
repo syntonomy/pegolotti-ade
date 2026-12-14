@@ -107,6 +107,7 @@ export const declarativeDispatchOffer = z.strictObject({
   currency: z.literal('EUR'),
   priceBasis: z.literal('pack'),
   fulfillment: pegolottiPriceFulfillment.nullish(),
+  purchaseModeUnconfirmed: z.literal(true).optional(),
   vatRate: z.number().min(0).max(100).nullish(),
   stockPacks: z.number().int().nonnegative().safe().nullish(),
   availableOn: date.optional(),

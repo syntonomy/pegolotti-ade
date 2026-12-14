@@ -113,6 +113,33 @@ le parcours officiel vérifié sans ajouter d’envoi de commande ni de paiement
 panier est vide, laisse `checkout` absent : la sonde `panierReel:true` le qualifiera,
 puis reporte sa route observée avant livraison.
 
+## Disposition des factures
+
+Le moteur lit les PDF de factures avec `invoiceLayout`, déclaré par le connecteur.
+Copie chaque libellé mot pour mot depuis le texte de la facture, sans expression
+régulière : le moteur ignore la casse, les accents et les espaces. Renseigne
+`issuer`, `headings.invoice` et `headings.creditNote`, `numberLabel`, `dateLabel`,
+`orderReferenceLabel` si la commande est citée, et `totals.ht`, `totals.ttc`,
+`totals.merchandise`.
+
+Dans `lines`, `header` reprend les cellules d’en-tête du tableau et `columns`
+attribue à chaque colonne un rôle : `reference`, `name`, `quantity`,
+`billingUnit`, `unitPrice`, `total`, `vatRate`, `gtin`, `printedPackQuantity` ou
+`ignore`. `rowShape` vaut `single-line` quand une ligne porte tous ses montants,
+ou `label-then-amounts` quand la désignation précède une ligne de montants ;
+`billingUnitLabel` signale alors une sous-ligne d’unité facturée. `end` liste les
+libellés qui terminent le tableau. `taxBasis` vaut `HT`, `TTC`, ou
+`proved-by-subtotal` lorsque seule l’égalité avec le sous-total de marchandises
+établit la base.
+
+Joins dans `recipe.invoiceTexts` un à trois textes de facture fictifs, inventés
+mais structurés comme l’original, que cette disposition lit entièrement. Pour
+Odoo, la disposition standard s’applique sans déclaration ; `invoiceLayout` ne
+la remplace que si le rapport imprimé diffère. Après la correction d’une lecture
+erronée, incrémente `revision` : ADE relit alors les factures concernées. Une
+réparation `invoice-analysis` ne modifie que `invoiceLayout` et
+`recipe.invoiceTexts`, et doit lire entièrement au moins une facture enregistrée.
+
 ## Livrable et reprise
 
 Livre comme entrée de recette un manifeste JSON complet, sans secrets ni documents

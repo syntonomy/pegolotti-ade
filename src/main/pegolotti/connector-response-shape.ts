@@ -1,9 +1,9 @@
 import * as z from 'zod'
-import type { PegolottiMetroInvoiceShape } from '../../shared/pegolotti-logs'
+import type { PegolottiResponseShape } from '../../shared/pegolotti-logs'
 
-// Reject keys that could themselves carry private data, including dynamically keyed invoice maps.
+// Reject keys that could themselves carry private data, including dynamically keyed maps.
 const safeTerms = new Set(
-  'amount billing bill content count currency customer data date document documents embedded entries entry facture factures found has id invoice invoices iso items ledger list next no num number page pages record records reference result results rows size time timestamp total transaction value'.split(
+  'amount billing bill brand category content count currency cursor customer data date document documents ean embedded entries entry facture factures found gtin has id invoice invoices iso items label ledger line lines list next no num number order orders pack page pages price prices product products promotion quantity record records reference result results rows size sku status stock tax time timestamp title total transaction unit value variant variants vat'.split(
     ' '
   )
 )
@@ -37,13 +37,13 @@ const shapeSchema = z
   .min(1)
   .max(shapeLimit)
 
-export function validateMetroInvoiceShape(value: unknown): PegolottiMetroInvoiceShape | undefined {
+export function validateResponseShape(value: unknown): PegolottiResponseShape | undefined {
   const result = shapeSchema.safeParse(value)
   return result.success ? result.data : undefined
 }
 
-export function describeMetroInvoiceShape(value: unknown): PegolottiMetroInvoiceShape | undefined {
-  const fields: PegolottiMetroInvoiceShape = []
+export function describeResponseShape(value: unknown): PegolottiResponseShape | undefined {
+  const fields: PegolottiResponseShape = []
   function visit(item: unknown, path: string[]): void {
     if (fields.length >= shapeLimit || path.length > depthLimit) {
       return

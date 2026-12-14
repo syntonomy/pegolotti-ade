@@ -3,7 +3,6 @@ import type {
   PegolottiTimelinePriceMovement
 } from '../../shared/pegolotti'
 import type { PegolottiCatalogueProduct } from '../../shared/pegolotti-catalogue'
-import { metroPriceObservations } from './metro-price-observations'
 import {
   packIdentity,
   purchasePackSize,
@@ -81,17 +80,11 @@ export function cataloguePortalKey(
   if (printedCount > 1 && printedCount !== (unit === 'piece' ? amount : pieces)) {
     return undefined
   }
-  const hall = product.attributes?.find(({ name }) => name === 'Halle METRO')?.value
-  const reference =
-    product.supplierId === 'metro'
-      ? hall &&
-        metroPriceObservations([{ ...product, amountCents: 0, availability: 'unknown' }], hall)[0]
-          ?.reference
-      : product.reference
+  const reference = product.reference
   const billingUnit = unitIdentity(line.billingUnit)
   const portalPoints = [
     ...(reference ? (byReference.get(JSON.stringify([sample.supplierId, reference])) ?? []) : []),
-    ...(product.supplierId !== 'metro' && product.sourceUrl
+    ...(product.sourceUrl
       ? (byUrl.get(JSON.stringify([sample.supplierId, product.sourceUrl])) ?? [])
       : [])
   ]

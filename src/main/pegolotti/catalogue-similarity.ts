@@ -4,7 +4,6 @@ import type {
   PegolottiCatalogueGraphLinkKind,
   PegolottiCatalogueGraphNode
 } from '../../shared/pegolotti-catalogue-graph'
-import { recordedMetroCatalogueIdentity } from './metro-catalogue-identity'
 import { foldCatalogueText } from './supplier-catalogue'
 import { catalogueProductGtins } from './supplier-catalogue-gtins'
 import {
@@ -37,9 +36,7 @@ export function catalogueWords(text: string): string[] {
 }
 
 function productGtins(product: PegolottiCatalogueProduct): string[] {
-  const identity = normalizeCatalogueIdentity(
-    product.identity ?? recordedMetroCatalogueIdentity(product)
-  )
+  const identity = normalizeCatalogueIdentity(product.identity)
   const codes = [
     identity?.tradeItemGtin,
     identity?.containedUnitGtin,

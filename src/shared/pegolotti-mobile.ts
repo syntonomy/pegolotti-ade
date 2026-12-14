@@ -1,5 +1,4 @@
 import * as z from 'zod'
-import { pegolottiMetroInvoiceProgressSchema } from './pegolotti-metro-invoice-backfill'
 import { pegolottiLiveSupplierIdSchema } from './pegolotti-supplier-id-schema'
 
 export const PEGOLOTTI_MOBILE_PDF_CHUNK_BYTES = 192 * 1024
@@ -19,7 +18,8 @@ export const PegolottiWebSupplierInvoicePdfParams = z.strictObject({
 
 const activityCount = z.int().nonnegative()
 export const PegolottiWebActivitySchema = z.object({
-  metro: pegolottiMetroInvoiceProgressSchema.nullable(),
+  // Retired wire key: version-unpinned phone bundles still read it until the next schema bump.
+  metro: z.null().optional(),
   supplierWork: z
     .array(
       z.object({

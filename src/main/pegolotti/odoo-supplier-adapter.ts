@@ -256,6 +256,7 @@ export function createOdooSupplierAdapter(
       manifest.portalPreview?.kind === 'odoo'
         ? transport.openCataloguePreview?.bind(transport)
         : undefined,
-    parseInvoice: (content) => readOdooSupplierInvoice(manifest.invoiceIssuer, content)
+    parseInvoice: (content) =>
+      readOdooSupplierInvoice(manifest.invoiceIssuer, content, manifest.invoiceLayout)
   }
 }

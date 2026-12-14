@@ -30,7 +30,7 @@ it('opens each concurrent supplier job on its own surface and refuses a profile 
     },
     {
       key: 'metro-invoices',
-      kind: 'metro-backfill',
+      kind: 'invoices',
       supplierId: 'metro',
       supplierName: 'METRO',
       phase: 'paused',
@@ -41,12 +41,12 @@ it('opens each concurrent supplier job on its own surface and refuses a profile 
   expect(screen.getByText('4 références examinées')).toBeTruthy()
   expect(screen.getByText('8 sur 12 PDF enregistrés')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: /ouvrir.*collecte du catalogue/iu }))
-  fireEvent.click(screen.getByRole('button', { name: /ouvrir.*rattrapage des factures/iu }))
+  fireEvent.click(screen.getByRole('button', { name: /ouvrir.*relevé des factures/iu }))
   expect(desktop.navigate.mock.calls).toEqual([
     [{ destination: 'catalogue', supplierId: 'bullays' }],
     [{ destination: 'invoices', supplierId: 'metro' }]
   ])
   desktop.activeOrcaProfileId = 'another-restaurant'
-  fireEvent.click(screen.getByRole('button', { name: /ouvrir.*rattrapage des factures/iu }))
+  fireEvent.click(screen.getByRole('button', { name: /ouvrir.*relevé des factures/iu }))
   expect(desktop.navigate).toHaveBeenCalledTimes(2)
 })

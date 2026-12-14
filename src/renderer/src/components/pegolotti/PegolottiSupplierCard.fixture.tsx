@@ -17,7 +17,6 @@ export const completedConnector = defineFixture({
           nextRunAt: null,
           error: null
         }}
-        metroBackfill={null}
         pending={undefined}
         onConnect={() => undefined}
         onCheckConnection={() => undefined}

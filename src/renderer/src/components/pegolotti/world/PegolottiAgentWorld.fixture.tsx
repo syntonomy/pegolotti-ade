@@ -71,7 +71,7 @@ const invoice: PegolottiInvoiceAnalysisUpdate = {
   profileId: profile,
   activity: {
     batchId: 'fixture-invoice-batch',
-    supplierId: 'metro',
+    supplierId: 'grossiste-beta',
     startedAt: time,
     completed: 3,
     total: 8,
@@ -97,7 +97,7 @@ function setup(): void {
     return { unsubscribe: () => undefined, sendBinary: () => undefined }
   }
   const activities = {
-    supplierDirectory: async () => [{ id: 'metro', name: 'METRO' }],
+    supplierDirectory: async () => [{ id: 'grossiste-beta', name: 'Grossiste Beta' }],
     invoiceAnalysisActivity: async () => invoice,
     onInvoiceAnalysisActivity: () => () => undefined,
     invoiceDelegationActivity: async () => ({ profileId: profile, activity: null }),
@@ -107,8 +107,8 @@ function setup(): void {
       activity: [
         {
           key: 'fixture-promotions',
-          supplierId: 'metro',
-          supplierName: 'METRO',
+          supplierId: 'grossiste-beta',
+          supplierName: 'Grossiste Beta',
           kind: 'promotions',
           phase: 'running'
         }

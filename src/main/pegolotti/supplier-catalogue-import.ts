@@ -194,10 +194,9 @@ export async function beginFirstCatalogueImport(
     const legacyPartial =
       current.status === 'partial' &&
       !current.partialReason &&
-      ((supplier.id === 'metro' && !current.progressUnit && current.batches > 0) ||
-        (current.expectedCount != null &&
-          current.expectedCount > 0 &&
-          current.inspectedCount === current.expectedCount))
+      current.expectedCount != null &&
+      current.expectedCount > 0 &&
+      current.inspectedCount === current.expectedCount
     if (current.status === 'idle' || current.status === 'paused' || legacyPartial) {
       await commerce.beginImport(supplier.id, verifiedAccount)
     }

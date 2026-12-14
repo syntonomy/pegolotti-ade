@@ -8,7 +8,6 @@ import {
   DialogTitle,
   DialogTrigger
 } from '@/components/ui/dialog'
-import { PegolottiMetroInvoiceProgress } from '@/components/pegolotti/PegolottiMetroInvoiceProgress'
 import { formatPegolottiPromotionCheck } from '@/components/pegolotti/pegolotti-format'
 import type { PegolottiLiveSupplierId } from '../../../../shared/pegolotti'
 import type { PegolottiWebActivity } from '../../../../shared/pegolotti-mobile'
@@ -47,7 +46,7 @@ function WebActivitySnapshot({
   onOpenRecord?: OpenActivityRecord
 }) {
   const t = useTranslate()
-  const { metro, supplierWork, promotionResults, invoiceAnalysis, productReview } = data
+  const { supplierWork, promotionResults, invoiceAnalysis, productReview } = data
   const products =
     productReview &&
     (productReview.discovered > 0 ||
@@ -61,22 +60,6 @@ function WebActivitySnapshot({
     products.ordersExamined + products.ordersToCheck + products.ordersWaitingForCatalogue
   return (
     <div className="space-y-4 text-sm" data-activity-live={live || undefined}>
-      {metro && (
-        <div className="space-y-2">
-          <PegolottiMetroInvoiceProgress backfill={metro} />
-          {onOpenRecord && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="min-h-11"
-              onClick={() => onOpenRecord('invoices', 'metro')}
-            >
-              {t('pegolotti.web.b7b36feba4f8', 'Open METRO invoices')}
-            </Button>
-          )}
-        </div>
-      )}
       {supplierWork?.map((work) => {
         const route = workRoutes[work.kind]
         return (
@@ -199,11 +182,9 @@ function WebActivitySnapshot({
           </ul>
         </section>
       )}
-      {!metro &&
-        !supplierWork?.length &&
-        !promotionResults?.length &&
-        !invoiceAnalysis &&
-        !products && <p>{t('pegolotti.web.f8c1cd081e7c', 'No processing shown yet.')}</p>}
+      {!supplierWork?.length && !promotionResults?.length && !invoiceAnalysis && !products && (
+        <p>{t('pegolotti.web.f8c1cd081e7c', 'No processing shown yet.')}</p>
+      )}
     </div>
   )
 }

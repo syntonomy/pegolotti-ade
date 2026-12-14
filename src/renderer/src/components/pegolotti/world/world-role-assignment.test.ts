@@ -41,7 +41,7 @@ it('places simultaneous collections at the responsible local desk and keeps comp
   const work = [
     collection('collection', 'running'),
     collection('catalogue', 'running'),
-    collection('metro-backfill', 'waiting'),
+    collection('invoices', 'waiting'),
     collection('invoices', 'running'),
     collection('orders', 'starting'),
     collection('promotions', 'complete')

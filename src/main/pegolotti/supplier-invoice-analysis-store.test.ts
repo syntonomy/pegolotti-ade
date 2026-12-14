@@ -5,8 +5,8 @@ import { expect, it } from 'vitest'
 import Database from '../sqlite/sync-database'
 import type { PegolottiInvoiceAnalysis } from '../../shared/pegolotti'
 import { SupplierStorage } from './supplier-storage'
-import { parseSupplierInvoice } from './supplier-invoice-parser'
-import { builtInInvoiceRecipeSamples } from './builtin-invoice-recipe-samples'
+import { readInvoiceLayout } from './invoice-layout-reader'
+import { labelThenAmountsInvoice, odooStandardInvoice } from './invoice-layout-samples.test-fixture'
 import { readSupplierPurchases } from './supplier-purchase-documents'
 
 it('counts persisted invoice outcomes and reconstructed orders per supplier', async () => {
@@ -110,15 +110,6 @@ it('counts persisted invoice outcomes and reconstructed orders per supplier', as
     expect(
       storage.snapshot().orders?.find(({ sourceInvoiceId }) => sourceInvoiceId === complete)
     ).toMatchObject({ lines: [{ promotion: true, sourceInvoicePage: 1 }] })
-
-    const oldDb = new Database(join(root, 'suppliers.sqlite3'))
-    try {
-      oldDb.prepare('UPDATE supplierInvoiceAnalyses SET parserVersion = 5').run()
-    } finally {
-      oldDb.close()
-    }
-    expect(storage.pendingInvoiceIds('metro', 10)).toEqual([complete, partial, expect.any(String)])
-    expect(storage.pendingInvoiceIds(halal, 10)).toEqual([])
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -204,7 +195,7 @@ it('links a reconstruction to its invoice only for the supplier configured for i
       legacy.close()
     }
     const upgraded = new SupplierStorage(root, suppliers)
-    expect(upgraded.pendingInvoiceIds('bullays', 5)).toEqual([bullays])
+    expect(upgraded.pendingInvoiceIds('bullays', 5)).toEqual([])
     expect(upgraded.snapshot().orders).toEqual([
       expect.objectContaining({
         sourceInvoiceId: bullays,
@@ -223,14 +214,14 @@ it('links a reconstruction to its invoice only for the supplier configured for i
     const replacementProfile = { ...suppliers[0]!, invoiceLineHeaders: lineHeaders }
     upgraded.setSupplierIdentity(replacementProfile)
     expect(upgraded.pendingInvoiceIds('bullays', 5)).toEqual([bullays])
-    const repairedText = builtInInvoiceRecipeSamples.bullays.replace(
+    const repairedText = odooStandardInvoice.text.replace(
       'Description Quantité Prix unitaire Taxes Montant',
       lineHeaders[0]!
     )
     upgraded.saveInvoiceAnalysis(
       'bullays',
       bullays!,
-      parseSupplierInvoice('bullays', repairedText, lineHeaders)
+      readInvoiceLayout(odooStandardInvoice.layout, repairedText, lineHeaders)
     )
     expect(upgraded.pendingInvoiceIds('bullays', 5)).toEqual([])
     expect(upgraded.snapshot().orders).toEqual([
@@ -251,13 +242,13 @@ it('links a reconstruction to its invoice only for the supplier configured for i
   }
 })
 
-it('links a manually imported HFS PDF only to the unique portal order named on the document', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pegolotti-halal-order-invoice-links-'))
-  const supplierId = 'halal-food-service'
+it('links a connector invoice only to the unique portal order named on the document', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pegolotti-order-invoice-links-'))
+  const supplierId = 'connector-0123456789abcdef'
   const suppliers = [
     {
       id: supplierId,
-      name: 'Halal Food Service',
+      name: 'Primeurs Exemple',
       description: '',
       invoiceImport: 'manual',
       orderSource: 'portal'
@@ -266,7 +257,7 @@ it('links a manually imported HFS PDF only to the unique portal order named on t
   const file = { fileName: 'facture-test.pdf', pdf: Buffer.from('%PDF-1.4\n%%EOF\n') }
   const text = `--- page 1 ---
 FACTURE FOURNISSEUR
-Fournisseur : HALAL FOOD SERVICE
+Fournisseur : PRIMEURS EXEMPLE
 Date : 16/10/2026
 Numero : FAC-26-310
 Référence de la commande : ABCDEFHIJ
@@ -277,7 +268,7 @@ MARCHANDISES HT : 25,00 EUR
 TOTAL HT : 25,00 EUR
 TOTAL TTC : 26,38 EUR`
   const order = {
-    id: 'halal-food-service-order-72',
+    id: 'portal-order-72',
     reference: 'ABCDEFHIJ',
     orderedOn: '2026-10-15',
     status: null,
@@ -315,25 +306,16 @@ TOTAL TTC : 26,38 EUR`
       )
     }
     savePortalOrders('initial-history', [order.id])
-    const ambiguousDocument = parseSupplierInvoice(
+    const read = (source: string) => readInvoiceLayout(labelThenAmountsInvoice.layout, source)
+    storage.saveInvoiceAnalysis(
       supplierId,
-      `${text}\nRéférence commande : AUTRECOMMANDE`
+      invoiceId!,
+      read(`${text}\nRéférence commande : AUTRECOMMANDE`)
     )
-    storage.saveInvoiceAnalysis(supplierId, invoiceId!, ambiguousDocument)
     expect(storage.snapshot().orders?.[0]?.linkedInvoices).toBeUndefined()
 
-    const legacy = new Database(join(root, 'suppliers.sqlite3'))
-    try {
-      legacy
-        .prepare('UPDATE supplierInvoiceAnalyses SET parserVersion = 3 WHERE invoiceId = ?')
-        .run(invoiceId!)
-    } finally {
-      legacy.close()
-    }
     const reopened = new SupplierStorage(root, suppliers)
-    expect(reopened.pendingInvoiceIds(supplierId, 10)).toEqual([invoiceId])
-    reopened.saveInvoiceAnalysis(supplierId, invoiceId!, parseSupplierInvoice(supplierId, text))
-    expect(reopened.pendingInvoiceIds(supplierId, 10)).toEqual([])
+    reopened.saveInvoiceAnalysis(supplierId, invoiceId!, read(text))
     expect(reopened.snapshot().orders).toMatchObject([
       {
         id: order.id,
@@ -346,7 +328,7 @@ TOTAL TTC : 26,38 EUR`
       { id: order.id, linkedInvoices: [{ id: invoiceId, number: 'FAC-26-310' }] }
     ])
 
-    savePortalOrders('ambiguous-history', [order.id, 'halal-food-service-order-73'])
+    savePortalOrders('ambiguous-history', [order.id, 'portal-order-73'])
     expect(reopened.snapshot().orders).toHaveLength(2)
     expect(reopened.snapshot().orders?.every(({ linkedInvoices }) => !linkedInvoices)).toBe(true)
     const [paged] = reopened.mobileOrders(supplierId, 1, 1)
@@ -357,13 +339,13 @@ TOTAL TTC : 26,38 EUR`
   }
 })
 
-it('rebuilds an HFS connector purchase from its invoice until the portal history lists it', async () => {
+it('rebuilds a connector purchase from its invoice until the portal history lists it', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pegolotti-invoice-portal-gap-'))
-  const hfs = 'connector-a61e74ab29831c67'
+  const supplierId = 'connector-a61e74ab29831c67'
   const suppliers = [
     {
-      id: hfs,
-      name: 'HFS',
+      id: supplierId,
+      name: 'Primeurs Exemple',
       description: '',
       invoiceImport: 'manual' as const,
       orderSource: 'portal' as const
@@ -383,22 +365,22 @@ it('rebuilds an HFS connector purchase from its invoice until the portal history
   }
   try {
     const storage = new SupplierStorage(root, suppliers)
-    storage.importManualInvoices(hfs, [
-      { fileName: 'FAC-0042.pdf', pdf: Buffer.from('%PDF-1.4\n% hfs\n%%EOF\n') }
+    storage.importManualInvoices(supplierId, [
+      { fileName: 'FAC-0042.pdf', pdf: Buffer.from('%PDF-1.4\n% exemple\n%%EOF\n') }
     ])
-    const [invoiceId] = storage.pendingInvoiceIds(hfs, 5)
-    const analysis = parseSupplierInvoice(hfs, builtInInvoiceRecipeSamples['halal-food-service'])
+    const [invoiceId] = storage.pendingInvoiceIds(supplierId, 5)
+    const analysis = readInvoiceLayout(labelThenAmountsInvoice.layout, labelThenAmountsInvoice.text)
     expect(analysis).toMatchObject({ status: 'complete', orderReference: 'COMMANDE42' })
-    storage.saveInvoiceAnalysis(hfs, invoiceId!, analysis)
+    storage.saveInvoiceAnalysis(supplierId, invoiceId!, analysis)
     expect(purchases()).toEqual([
       { provenance: 'reconstructed', reference: null, invoices: [invoiceId] }
     ])
 
     const runId = 'portal-history'
     storage.completeRun(
-      hfs,
+      supplierId,
       runId,
-      storage.beginRun(hfs, runId, 'manual')!,
+      storage.beginRun(supplierId, runId, 'manual')!,
       {
         prices: [],
         invoices: [],

@@ -24,11 +24,11 @@ defaults read "/Applications/Pegolotti ADE.app/Contents/Info.plist" CFBundleShor
 ```
 
 **Ce qui dépend encore du propriétaire.** Les vérifications sur les vrais sites
-fournisseurs (lecture de toutes les pages de commandes Khadispal, captures de
+fournisseurs (lecture de toutes les pages de commandes du fournisseur Easy CMD, captures de
 portails réelles pour les essais rejoués), les réglages GitHub de protection de
 `main`, l’essai réel du compte IA de secours et la règle de messagerie qui
 dépose les factures dans « Factures reçues ». L’action « J’ai vérifié le panier
-fournisseur, il est propre » vaut pour tout fournisseur, pas seulement Khadispal.
+fournisseur, il est propre » vaut pour tout fournisseur, pas seulement le fournisseur Easy CMD.
 
 Les sections suivantes décrivent la reprise précédente, du 10 décembre 2026.
 
@@ -73,9 +73,10 @@ pendant les tests de panier.
 - 115 commandes et 810 lignes sources ; les empreintes des faits d’achat étaient
   identiques à la sauvegarde précédant la campagne.
 - 106 articles conservés, dont 89 actifs. Les articles fusionnés restent traçables.
-- Catalogues : My Dolce Dessert 10 références, HFS 609, Khadispal 1 017. Les trois
+- Catalogues : fournisseur PrestaShop catalogue seul 10 références, fournisseur PrestaShop
+  à factures manuelles 609, fournisseur Easy CMD 1 017. Les trois
   imports sont marqués terminés ; cela ne prouve pas toute la recette d’autonomie.
-- HFS : même scan repris après mise à jour, 146 lots, 105 promotions actives et
+- Fournisseur PrestaShop à factures manuelles : même scan repris après mise à jour, 146 lots, 105 promotions actives et
   504 références sans promotion active dans le dernier relevé.
 - La revue de 89 articles était à reprendre. Le dernier échec de l’ancien compte
   était « The agent hit its weekly limit. » La bascule vers le compte du second
@@ -102,7 +103,7 @@ provenait d’un module de stockage, et la reprise de catalogue partageait un mo
 avec sa validation SQL. La révision reste identique ; elle est maintenant dans le
 contrat partagé et la validation de reprise reste dans le graphe du worker.
 
-L’enquête sur les 19 périodes a établi que le lecteur HFS actuel retire volontairement
+L’enquête sur les 19 périodes a établi que le lecteur actuel de ce fournisseur PrestaShop retire volontairement
 des unités/bases non attestées. Une ancienne unité contenait du texte publicitaire
 parasite ; réinjecter les anciens snapshots aurait aussi masqué des corrections de
 format et de qualité. Aucune restauration de ces champs n’a été appliquée. Les 117
@@ -168,13 +169,13 @@ affectation ni interpréter une proposition en attente comme une fusion réussie
   également dans ce chemin, et réussit dans le checkout principal ; cela ne prouve
   pas une régression produit. Garder cette limite visible lors d’une intégration.
 
-## Point bloqué Khadispal
+## Point bloqué du fournisseur Easy CMD
 
-Le 10 décembre 2026, l’utilisateur a explicitement choisi **« Laisser Khadispal
-en attente »**. Conserver ce choix lors de la reprise par l’autre profil et ne pas
+Le 10 décembre 2026, l’utilisateur a explicitement choisi **de laisser le fournisseur Easy CMD
+en attente**. Conserver ce choix lors de la reprise par l’autre profil et ne pas
 relancer sa recette de panier sans une nouvelle demande.
 
-La demande Khadispal de la campagne reste en `waiting-user`, diagnostic
+La demande de ce fournisseur dans la campagne reste en `waiting-user`, diagnostic
 `cart-restoration-unverified`. L’ancien test Easy CMD avait enregistré
 `read`, `add`, `set-quantity`, puis `restored:false` après une rupture réseau.
 L’absence de commande finale ne prouve pas la restauration du brouillon.

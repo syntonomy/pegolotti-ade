@@ -4,6 +4,7 @@ import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structure
 import type { PegolottiLogStore } from '../pegolotti/database-worker/pegolotti-logs-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { connectorProgramTestSchema } from '../pegolotti/connector-program-recipe'
+import { isScopedConnectorRepair } from '../pegolotti/connector-repair-scope'
 import { validateConnectorAuthoring } from '../pegolotti/connector-workflow-validation'
 import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
 import { pegolottiConnectorStoreForProfile } from './pegolotti-connector-activation'
@@ -45,6 +46,7 @@ export function pegolottiCodexConnectorTestTool(
           !parsed.success ||
           !scope ||
           !current() ||
+          (parsed.data.panierReel && isScopedConnectorRepair(scope.request.repair)) ||
           Buffer.byteLength(JSON.stringify(call.arguments)) > 1024 * 1024 ||
           Buffer.byteLength(parsed.data.manifeste) > PEGOLOTTI_CONNECTOR_MANIFEST_MAX_BYTES
         ) {

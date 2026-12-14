@@ -35,10 +35,7 @@ function readApprovedOffer(row: SqliteRow): ApprovedOrderLineProduct {
     },
     reference: typeof row.reference === 'string' ? row.reference.trim().toUpperCase() : null,
     pack: typeof row.packaging === 'string' ? packagingEvidence(row.packaging) : null,
-    detailedOffer:
-      (row.supplierId === 'metro' || row.supplierId === 'halal-food-service') && row.offerDocument
-        ? readPegolottiCatalogueProduct(row.offerDocument)
-        : undefined,
+    detailedOffer: row.offerDocument ? readPegolottiCatalogueProduct(row.offerDocument) : undefined,
     quantityPerPack: typeof row.quantityPerPack === 'number' ? row.quantityPerPack : null,
     provenance: storeOfferProvenance(row.provenance),
     linkedDay: typeof row.linkedDay === 'string' ? row.linkedDay : undefined
@@ -104,25 +101,25 @@ export function readOrderLineProductLookup(db: Database) {
     day: string | null
   ): ApprovedOrderLineProduct | null => {
     const reference = line.reference?.trim().toUpperCase() ?? null
-    const metroGtin = supplierId === 'metro' && Boolean(line.gtin)
+    const gtinMatch = Boolean(line.gtin)
     const match = line.catalogueMatch ?? current(supplierId, line)
     const source = byPurchase.get(purchaseProductKey(supplierId, line))
     const supports = (link: ApprovedOrderLineProduct) =>
       (link.provenance !== 'catalogue' || Boolean(day && link.linkedDay && link.linkedDay < day)) &&
       (link.provenance === 'manual' || !source || source.id === link.product.id)
-    if ((reference || metroGtin) && match.status === 'matched') {
+    if ((reference || gtinMatch) && match.status === 'matched') {
       const link = byId.get(JSON.stringify([supplierId, match.productId]))
-      if (link && (link.reference === reference || metroGtin) && supports(link)) {
+      if (link && (link.reference === reference || gtinMatch) && supports(link)) {
         return link
       }
     }
-    if (match.status === 'unmatched' && reference && !metroGtin) {
+    if (match.status === 'unmatched' && reference && !gtinMatch) {
       const link = byReference.get(JSON.stringify([supplierId, reference]))
       if (link && supports(link)) {
         return link
       }
     }
-    if ((reference || metroGtin) && match.status === 'matched') {
+    if ((reference || gtinMatch) && match.status === 'matched') {
       const eligible = alternative(supplierId, match.productId, day)
       if (eligible && (!source || source.id === eligible.product.id)) {
         return eligible

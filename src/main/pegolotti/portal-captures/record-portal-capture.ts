@@ -2,7 +2,7 @@
  * Adds a real supplier page to the replayed captures, anonymized first.
  * pnpm exec tsx src/main/pegolotti/portal-captures/record-portal-capture.ts \
  *   --page saved.html --url https://shop/historique-commandes --reader prestashop-order-history \
- *   --supplier MyDolceDessert --id mydolcedessert-order-history --mask "Restaurant name" --mask "Owner"
+ *   --supplier "Grossiste exemple" --id grossiste-exemple-order-history --mask "Restaurant name" --mask "Owner"
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

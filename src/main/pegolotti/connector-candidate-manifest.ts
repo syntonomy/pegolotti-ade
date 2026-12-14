@@ -9,6 +9,7 @@ import type { PegolottiConnectorActivationStore } from './database-worker/connec
 import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
+import { connectorRepairScopeAllows } from './connector-repair-scope'
 
 type ConnectorRequest = NonNullable<ReturnType<typeof readPegolottiConnectorTaskRequest>>
 
@@ -32,6 +33,7 @@ const diagnosticFields = new Set([
   'orders',
   'invoices',
   'invoicePdf',
+  'invoiceLayout',
   'cart',
   'cartMutation',
   'invoiceImport',
@@ -43,7 +45,6 @@ const diagnosticFields = new Set([
   'prestashopCatalogue',
   'indexPath',
   'categoryPaths',
-  'queryParameters',
   'catalogueCursor',
   'invoiceId',
   'responses',
@@ -178,7 +179,9 @@ export async function inspectConnectorCandidateManifest(
     return 'replacement-stale'
   }
   // A next version keeps the routes, order source and imports that carts and drafts are pinned to.
-  return !active || preservesConnectorRepairContract(active.manifest, result)
+  return !active ||
+    (preservesConnectorRepairContract(active.manifest, result) &&
+      connectorRepairScopeAllows(request.repair, active.manifest, result))
     ? result
     : 'repair-contract-changed'
 }

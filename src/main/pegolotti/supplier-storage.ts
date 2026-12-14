@@ -29,7 +29,6 @@ import {
 } from './supplier-collection-result'
 import { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import { supplierInvoiceDelegationAssignments } from './pegolotti-invoice-delegation-store'
-import { MetroInvoiceBackfillStore } from './metro-invoice-backfill-store'
 import { forgetCancelledPortalOrder, readConfiguredSupplierOrders } from './supplier-orders'
 import { readReconstructedOrderId } from './supplier-order-queries'
 import { SupplierOrderCatalogueCases } from './supplier-order-catalogue-cases'
@@ -109,7 +108,6 @@ export class SupplierStorage {
   )
   readonly promotions = new SupplierPromotionStorage(this.withDatabase.bind(this))
   readonly invoiceDownloads = new SupplierInvoiceDownloadCadenceStore(this.withDatabase.bind(this))
-  readonly metroInvoiceBackfill = new MetroInvoiceBackfillStore(this.withDatabase.bind(this))
   readonly prices: SupplierPriceHistory
   private readonly dbPath: string
   private readonly ids: PegolottiSupplierId[]

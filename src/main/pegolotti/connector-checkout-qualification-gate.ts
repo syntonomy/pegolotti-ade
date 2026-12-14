@@ -1,14 +1,24 @@
 import type { PegolottiConnectorManifest } from '../../shared/pegolotti-connector-manifest'
 import type { ConnectorLiveCartProbe } from './connector-live-cart-probe'
+import type { ConnectorRepair } from './connector-repair-task'
+import { isScopedConnectorRepair } from './connector-repair-scope'
 
 export function connectorCheckoutQualificationFailure(
   manifest: PegolottiConnectorManifest,
   cart: ConnectorLiveCartProbe | undefined,
-  input: { mode: 'test' | 'delivery'; liveCart?: boolean; request: { requiresCheckout?: boolean } },
+  input: {
+    mode: 'test' | 'delivery'
+    liveCart?: boolean
+    request: { requiresCheckout?: boolean; repair?: ConnectorRepair }
+  },
   phase: 'fictive' | 'portail' | undefined
 ) {
   const delivery = input.mode === 'delivery'
-  if (!(delivery || (phase === 'portail' && !input.liveCart)) || !manifest.routes.cart) {
+  if (
+    !(delivery || (phase === 'portail' && !input.liveCart)) ||
+    !manifest.routes.cart ||
+    isScopedConnectorRepair(input.request.repair)
+  ) {
     return undefined
   }
   const proof = cart?.checkout

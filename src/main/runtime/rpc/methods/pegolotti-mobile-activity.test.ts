@@ -32,8 +32,7 @@ it('sends committed progress only to the paired profile until the open socket is
   const initial = Promise.withResolvers<void>()
   const changed = Promise.withResolvers<void>()
   let activity: PegolottiWebActivity = {
-    metro: { status: 'running', saved: 1, expected: 4 },
-    invoiceAnalysis: null,
+    invoiceAnalysis: { supplierName: 'Grossiste', completed: 1, total: 4 },
     productReview: null
   }
   bindPegolottiMobileSuppliers(context.runtime, suppliers, 'profile-a', async () => activity)
@@ -49,7 +48,7 @@ it('sends committed progress only to the paired profile until the open socket is
   await initial.promise
   activity = {
     ...activity,
-    metro: { status: 'blocked', saved: 2, expected: 4, reason: 'portal-restricted' }
+    invoiceAnalysis: { supplierName: 'Grossiste', completed: 2, total: 4 }
   }
   notifyPegolottiWebActivity(context.runtime, 'another-profile')
   await Promise.resolve()
@@ -63,16 +62,14 @@ it('sends committed progress only to the paired profile until the open socket is
     {
       type: 'snapshot',
       activity: {
-        metro: { status: 'running', saved: 1, expected: 4 },
-        invoiceAnalysis: null,
+        invoiceAnalysis: { supplierName: 'Grossiste', completed: 1, total: 4 },
         productReview: null
       }
     },
     {
       type: 'snapshot',
       activity: {
-        metro: { status: 'blocked', saved: 2, expected: 4, reason: 'portal-restricted' },
-        invoiceAnalysis: null,
+        invoiceAnalysis: { supplierName: 'Grossiste', completed: 2, total: 4 },
         productReview: null
       }
     }
@@ -91,13 +88,11 @@ it('fences out reads from a replaced profile before a pending snapshot can be de
   const subscription = subscribe.handler({}, context, (frame) => frames.push(frame))
   await started.promise
   bindPegolottiMobileSuppliers(context.runtime, suppliers, 'replacement-profile', async () => ({
-    metro: null,
     invoiceAnalysis: null,
     productReview: null
   }))
   pending.resolve({
-    metro: { status: 'complete', saved: 14, expected: 14 },
-    invoiceAnalysis: null,
+    invoiceAnalysis: { supplierName: 'Grossiste', completed: 14, total: 14 },
     productReview: null
   })
   await subscription

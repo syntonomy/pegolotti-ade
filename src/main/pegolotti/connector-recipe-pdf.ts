@@ -1,5 +1,23 @@
+import type { PegolottiInvoiceLayout } from '../../shared/pegolotti-connector-invoice-layout'
+
+export const connectorRecipeInvoiceLayout: PegolottiInvoiceLayout = {
+  revision: 1,
+  issuer: 'Grossiste de recette',
+  headings: { invoice: ['Facture'], creditNote: ['Avoir'] },
+  dateLabel: ['Date'],
+  totals: { ht: ['Total HT'], ttc: ['Total TTC'] },
+  lines: {
+    header: ['Référence', 'Désignation', 'Quantité', 'Prix unitaire HT', 'Total HT'],
+    columns: ['reference', 'name', 'quantity', 'unitPrice', 'total'],
+    rowShape: 'single-line',
+    end: ['TVA', 'Page'],
+    taxBasis: 'HT'
+  }
+}
+
 export function connectorRecipeInvoicePdf(
   lines: readonly string[] = [
+    'Grossiste de recette',
     'Facture F-123',
     'Date : 2026-10-20',
     'Référence | Désignation | Quantité | Prix unitaire HT | Total HT',

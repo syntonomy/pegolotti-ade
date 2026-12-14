@@ -4,13 +4,9 @@ import type {
   PegolottiSupplierRecords,
   PegolottiSupplierRecordsScope
 } from '../../../../shared/pegolotti-supplier-records'
-import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
 
 export function usePegolottiSupplierRecords(
-  api: Pick<
-    NonNullable<Window['api']['pegolotti']>,
-    'supplierRecords' | 'metroInvoiceBackfill' | 'onSupplierChange'
-  >,
+  api: Pick<NonNullable<Window['api']['pegolotti']>, 'supplierRecords' | 'onSupplierChange'>,
   view: PegolottiSupplierRecordsScope
 ) {
   const [recordsState, setRecordsState] = useState<{
@@ -19,17 +15,12 @@ export function usePegolottiSupplierRecords(
     revision: number
   } | null>(null)
   const records = recordsState?.data
-  const [metroBackfill, setMetroBackfill] = useState<PegolottiMetroInvoiceBackfill | null>(null)
   const [loadError, setLoadError] = useState(false)
   const mounted = useMountedGuard()
   const latestRefresh = useRef(0)
-  const showMetroBackfill = view === 'suppliers' || view === 'invoices'
   const refresh = useCallback(async () => {
     const request = (latestRefresh.current += 1)
-    const [recordsResult, backfillResult] = await Promise.allSettled([
-      api.supplierRecords(view),
-      showMetroBackfill ? api.metroInvoiceBackfill?.() : null
-    ])
+    const [recordsResult] = await Promise.allSettled([api.supplierRecords(view)])
     if (!mounted() || request !== latestRefresh.current) {
       return
     }
@@ -43,8 +34,7 @@ export function usePegolottiSupplierRecords(
     } else {
       setLoadError(true)
     }
-    setMetroBackfill(backfillResult.status === 'fulfilled' ? (backfillResult.value ?? null) : null)
-  }, [api, mounted, showMetroBackfill, view])
+  }, [api, mounted, view])
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -70,5 +60,5 @@ export function usePegolottiSupplierRecords(
     }
   }, [api, refresh])
 
-  return { recordsState, records, metroBackfill, loadError, refresh }
+  return { recordsState, records, loadError, refresh }
 }

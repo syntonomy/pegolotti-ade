@@ -1,10 +1,7 @@
 import { expect, it } from 'vitest'
 import type { PegolottiInvoiceAnalysis } from '../../shared/pegolotti'
 import Database from '../sqlite/sync-database'
-import {
-  confirmHalalOrderInvoiceDecision,
-  previewHalalOrderInvoiceDecision
-} from './halal-order-invoice-proof'
+import { confirmOrderInvoiceDecision, previewOrderInvoiceDecision } from './order-invoice-proof'
 import { readRestaurantPurchaseStatistics } from './restaurant-purchase-statistics'
 import { initializeRestaurantStoreSchema } from './restaurant-store-schema'
 import { readSupplierDocumentPriceSeries } from './supplier-document-prices'
@@ -117,11 +114,11 @@ it('keeps a confirmed rectificatif with its portal purchase and holds contradict
   initializeSupplierSchema(db)
   initializeSupplierOrderSchema(db)
   initializeSupplierInvoiceAnalysisSchema(db, [])
-  const supplierId = 'halal-food-service'
+  const supplierId = 'connector-0123456789abcdef'
   db.prepare('INSERT INTO suppliers(id) VALUES (?)').run(supplierId)
   const supplier = {
     id: supplierId,
-    name: 'Halal Food Service',
+    name: 'Primeurs Exemple',
     description: '',
     orderSource: 'portal'
   } as const
@@ -184,19 +181,22 @@ it('keeps a confirmed rectificatif with its portal purchase and holds contradict
       evidence: 'Rectificatif signé et pièces rapprochées.'
     })
   }
-  save('original-hfs', '2026-04-05', 'CFH-42')
-  save('replacement-hfs', '2026-04-09')
-  replace('replacement-hfs', 'original-hfs')
+  save('original-exemple', '2026-04-05', 'CFH-42')
+  save('replacement-exemple', '2026-04-09')
+  replace('replacement-exemple', 'original-exemple')
   expect(readConfiguredSupplierOrders(db, [supplier], { offset: 0, limit: 1 })).toMatchObject([
-    { id: 'portal-order', linkedInvoices: [{ id: 'replacement-hfs', number: 'replacement-hfs' }] }
+    {
+      id: 'portal-order',
+      linkedInvoices: [{ id: 'replacement-exemple', number: 'replacement-exemple' }]
+    }
   ])
   const linked = readSupplierPurchases(db)
   expect(linked.purchases).toHaveLength(1)
-  expect(linked.purchases[0]?.invoices.map(({ id }) => id)).toEqual(['replacement-hfs'])
+  expect(linked.purchases[0]?.invoices.map(({ id }) => id)).toEqual(['replacement-exemple'])
   expect(linked.invoicesToReview).toEqual([])
 
-  save('conflicting-hfs', '2026-04-13', 'AUTRE-COMMANDE')
-  replace('conflicting-hfs', 'replacement-hfs')
+  save('conflicting-exemple', '2026-04-13', 'AUTRE-COMMANDE')
+  replace('conflicting-exemple', 'replacement-exemple')
   expect(readConfiguredSupplierOrders(db, [supplier])[0]?.linkedInvoices).toBeUndefined()
   const uncertain = readSupplierPurchases(db)
   expect(uncertain.purchases).toHaveLength(1)
@@ -205,7 +205,7 @@ it('keeps a confirmed rectificatif with its portal purchase and holds contradict
 
   db.prepare('INSERT INTO supplierAccounts (supplierId, accountKey) VALUES (?, ?)').run(
     supplierId,
-    'hfs-test-account'
+    'exemple-test-account'
   )
   writeSupplierOrders(db, supplierId, [
     {
@@ -220,49 +220,50 @@ it('keeps a confirmed rectificatif with its portal purchase and holds contradict
       lines: []
     }
   ])
-  const review = previewHalalOrderInvoiceDecision(db, 'conflicting-hfs')!
+  const review = previewOrderInvoiceDecision(db, supplierId, 'conflicting-exemple')!
   expect(review.orders).toMatchObject([{ id: 'alternative-order' }, { id: 'portal-order' }])
-  expect(previewHalalOrderInvoiceDecision(db, 'original-hfs')).toBeNull()
+  expect(previewOrderInvoiceDecision(db, supplierId, 'original-exemple')).toBeNull()
   const choice = {
-    invoiceId: 'conflicting-hfs',
+    invoiceId: 'conflicting-exemple',
     supplierId: supplierId as typeof supplierId,
     orderId: 'portal-order',
     proof: review.proof,
     expectedDecision: review.expectedDecision,
     reason: 'Le bon livré porte la référence CFH-42.'
   }
-  expect(() =>
-    confirmHalalOrderInvoiceDecision(db, { ...choice, orderId: 'outside-proof' })
-  ).toThrow()
-  const receipt = confirmHalalOrderInvoiceDecision(db, choice)
-  expect(confirmHalalOrderInvoiceDecision(db, choice)).toEqual(receipt)
+  expect(() => confirmOrderInvoiceDecision(db, { ...choice, orderId: 'outside-proof' })).toThrow()
+  const receipt = confirmOrderInvoiceDecision(db, choice)
+  expect(confirmOrderInvoiceDecision(db, choice)).toEqual(receipt)
   expect(readConfiguredSupplierOrders(db, [supplier], { offset: 1, limit: 1 })).toMatchObject([
-    { id: 'portal-order', linkedInvoices: [{ id: 'conflicting-hfs', number: 'conflicting-hfs' }] }
+    {
+      id: 'portal-order',
+      linkedInvoices: [{ id: 'conflicting-exemple', number: 'conflicting-exemple' }]
+    }
   ])
   expect(
     readSupplierPurchases(db).purchases.find(({ order }) => order?.id === 'portal-order')?.invoices
-  ).toMatchObject([{ id: 'conflicting-hfs' }])
+  ).toMatchObject([{ id: 'conflicting-exemple' }])
   const correction = {
     ...choice,
     orderId: 'alternative-order',
     expectedDecision: receipt.sequence,
     reason: 'Bon de livraison corrigé et vérifié.'
   }
-  const updated = confirmHalalOrderInvoiceDecision(db, correction)
-  expect(previewHalalOrderInvoiceDecision(db, 'conflicting-hfs')).toMatchObject({
+  const updated = confirmOrderInvoiceDecision(db, correction)
+  expect(previewOrderInvoiceDecision(db, supplierId, 'conflicting-exemple')).toMatchObject({
     confirmed: updated,
     previous: [receipt]
   })
-  expect(() => confirmHalalOrderInvoiceDecision(db, choice)).toThrow()
+  expect(() => confirmOrderInvoiceDecision(db, choice)).toThrow()
   db.prepare(
     "UPDATE supplierOrders SET orderedOn = '2026-04-12' WHERE supplierId = ? AND id = ?"
   ).run(supplierId, 'alternative-order')
   expect(readSupplierPurchases(db).invoicesToReview).toContain('2026-04-13')
-  expect(previewHalalOrderInvoiceDecision(db, 'conflicting-hfs')).toMatchObject({
+  expect(previewOrderInvoiceDecision(db, supplierId, 'conflicting-exemple')).toMatchObject({
     confirmed: null,
     previous: [updated, receipt]
   })
-  expect(() => confirmHalalOrderInvoiceDecision(db, correction)).toThrow()
+  expect(() => confirmOrderInvoiceDecision(db, correction)).toThrow()
 })
 
 it('keeps original files but excludes every ancestor and does not move its credit automatically', () => {

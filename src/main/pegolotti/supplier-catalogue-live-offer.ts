@@ -60,7 +60,7 @@ function projectLiveOffer(offer: SupplierDispatchOffer): PegolottiCatalogueLiveO
     minQuantity: finiteQuantity(product.minQuantity, 1),
     quantityStep: finiteQuantity(product.quantityStep, 1),
     fulfillment: offer.fulfillment ?? product.fulfillment ?? null,
-    ...(offer.metroPurchaseModeUnconfirmed && { metroPurchaseModeUnconfirmed: true }),
+    ...(offer.purchaseModeUnconfirmed && { purchaseModeUnconfirmed: true }),
     deliveryOn: verifiedDate(offer.deliveryOn),
     validThrough: verifiedDate(offer.validThrough)
   }

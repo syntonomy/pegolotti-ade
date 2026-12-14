@@ -70,8 +70,8 @@ export function readCurrentDispatchOffer(
   if (dispatchObservedDay(product.observedAt) !== asOf) {
     return { missing: ['confirmation du jour'], cause: 'offer' }
   }
-  if (fact.metroPurchaseModeUnconfirmed) {
-    return { missing: ['mode de retrait ou de livraison METRO'], cause: 'fulfillment' }
+  if (fact.purchaseModeUnconfirmed) {
+    return { missing: ['mode de retrait ou de livraison'], cause: 'fulfillment' }
   }
   const missingContext = missingPriceContext(fact)
   if (missingContext) {

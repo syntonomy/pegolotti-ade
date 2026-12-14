@@ -4,7 +4,6 @@ import {
   type PegolottiSupplierId,
   type PegolottiLiveSupplierId
 } from '../../shared/pegolotti'
-import type { MetroBackfillInterval } from '../../shared/pegolotti-metro-invoice-backfill'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import type { SupplierInvoiceCadencePolicy } from './supplier-invoice-download-cadence'
 import type { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
@@ -12,7 +11,7 @@ import type {
   AsyncDatabaseMethods,
   AwaitableDatabaseMethods
 } from './database-worker/pegolotti-database-protocol'
-import { policyFor, metroBackfillCadence } from './supplier-invoice-download-policy'
+import { policyFor } from './supplier-invoice-download-policy'
 
 export type SupplierPdfDownload = (
   request: () => Promise<Response>,
@@ -21,13 +20,11 @@ export type SupplierPdfDownload = (
 
 export class SupplierInvoiceDownloads {
   readonly read: CadenceStore['read']
-  readonly readMetroBackfill: CadenceStore['readMetroBackfill']
   readonly set: CadenceStore['set']
   readonly deferredFiles: CadenceStore['deferredFiles']
 
   constructor(private readonly cadence: CadenceStore) {
     this.read = cadence.read.bind(cadence)
-    this.readMetroBackfill = cadence.readMetroBackfill.bind(cadence)
     this.set = cadence.set.bind(cadence)
     this.deferredFiles = cadence.deferredFiles.bind(cadence)
   }
@@ -46,21 +43,6 @@ export class SupplierInvoiceDownloads {
       throw new Error('La cadence de téléchargement du fournisseur reste à configurer.')
     }
     return this.downloadWithPolicy(supplierId, policy, request, report, documentId)
-  }
-
-  downloadMetroBackfill(
-    request: () => Promise<Response>,
-    report?: PegolottiLogReporter,
-    documentId?: string,
-    intervalSeconds: MetroBackfillInterval = 18
-  ): Promise<Response | null> {
-    return this.downloadWithPolicy(
-      'metro',
-      metroBackfillCadence(intervalSeconds),
-      request,
-      report,
-      documentId
-    )
   }
 
   private async downloadWithPolicy(
@@ -99,10 +81,9 @@ export class SupplierInvoiceDownloads {
       if (documentId && (response.status === 204 || response.status === 404)) {
         await this.cadence.recordUnavailable(supplierId, documentId)
       }
-      const backfillRefused = policy.temporaryBackfill && response.status === 403
-      if (backfillRefused || response.status === 429 || response.status === 503) {
+      if (response.status === 429 || response.status === 503) {
         report?.({
-          code: backfillRefused ? 'portal-access-denied' : 'temporary-unavailable',
+          code: 'temporary-unavailable',
           operation: 'invoice-download',
           supplierId,
           httpStatus: response.status

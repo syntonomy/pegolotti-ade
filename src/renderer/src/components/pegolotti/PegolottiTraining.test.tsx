@@ -37,7 +37,6 @@ function apiFor(snapshot: () => Promise<Pick<PegolottiSnapshot, 'suppliers' | 'i
       view: 'training' as const,
       storeExample: null
     }),
-    metroInvoiceBackfill: async () => null,
     onSupplierChange: () => () => {},
     basketDraft: async () => ({ revision: 'draft', needs: [], terms: [] })
   }

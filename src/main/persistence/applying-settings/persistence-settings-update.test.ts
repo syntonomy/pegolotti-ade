@@ -65,7 +65,6 @@ describe('Store', () => {
       folder: 'assistant',
       folderWorkspaceId: 'assistant-workspace',
       pegolottiManagedRole: 'main-assistant' as const,
-      pegolottiBullaysReadAccess: true,
       chatSessionId: 'discussion',
       paused: true,
       tidyUp: { on: true }
@@ -106,7 +105,6 @@ describe('Store', () => {
       folderWorkspaceId: 'assistant-workspace',
       paused: false,
       permissionMode: 'ask',
-      pegolottiConnectorReadAccess: { bullays: true },
       tidyUp: { on: false }
     })
     expect(store.getBots().find((bot) => bot.id === 'achats')?.paused).toBe(true)

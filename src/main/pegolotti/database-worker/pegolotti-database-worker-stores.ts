@@ -117,8 +117,6 @@ export class PegolottiDatabaseStores {
         return storage.promotions
       case 'invoiceDownloadCadence':
         return storage.invoiceDownloads
-      case 'metroInvoiceBackfill':
-        return storage.metroInvoiceBackfill
       case 'prices':
         return storage.prices
       case 'pos':

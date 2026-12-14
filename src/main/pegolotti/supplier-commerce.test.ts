@@ -9,7 +9,6 @@ import { assertPegolottiCartQuantity } from './supplier-cart-expectation'
 import { projectSupplierCartRead } from './supplier-cart-intents'
 import { SupplierCatalogueProducts } from './supplier-catalogue-products'
 import { SupplierCommerce } from './supplier-commerce'
-import { SupplierPortalHttpError } from './supplier-failure-log'
 import { initializeSupplierSchema } from './supplier-schema'
 import { SupplierStorage } from './supplier-storage'
 
@@ -64,54 +63,6 @@ it('separates unique variants, imported packs, and missing details after a METRO
       importedCount: 3,
       missingCount: 0
     })
-  } finally {
-    db.close()
-  }
-})
-
-it('rechecks a previously unmeasured METRO import once and stores the reported interruption', async () => {
-  const db = new Database(':memory:')
-  try {
-    initializeSupplierSchema(db)
-    db.prepare('INSERT INTO suppliers(id) VALUES (?)').run(metro.id)
-    const products = new SupplierCatalogueProducts((work) => work(db))
-    const first = products.begin(metro.id)
-    products.commitPage(metro.id, first.scanId, {
-      products: [{ id: 'pack-1', name: 'Farine' }],
-      nextCursor: null,
-      incomplete: true
-    })
-    db.exec('UPDATE supplierCatalogueImports SET partialReason = NULL')
-    const catalogue = vi.fn(async () => {
-      throw new SupplierPortalHttpError('Requête limitée', 429, 'Fri, 05 Dec 2036 13:00:00 GMT')
-    })
-    const adapter: SupplierAdapter = {
-      ...metro,
-      verifyAccount: async () => 'verified-account',
-      catalogue
-    }
-    const commerce = new SupplierCommerce(
-      products,
-      () => adapter,
-      async () => 'verified-account'
-    )
-    expect(await commerce.state(metro.id)).toMatchObject({
-      status: 'partial',
-      count: 1,
-      importedCount: 1,
-      expectedCount: null,
-      inspectedCount: 0
-    })
-    await commerce.beginFirstImport(adapter, 'verified-account')
-    await vi.waitFor(() => expect(commerce.isBusy(metro.id)).toBe(false))
-    expect(await commerce.state(metro.id)).toMatchObject({
-      status: 'failed',
-      count: 1,
-      failureReason: 'rate-limited',
-      retryAt: '2036-12-05T13:00:00.000Z'
-    })
-    await commerce.beginFirstImport(adapter, 'verified-account')
-    expect(catalogue).toHaveBeenCalledTimes(1)
   } finally {
     db.close()
   }

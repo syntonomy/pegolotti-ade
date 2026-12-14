@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ConnectorResponseRole } from '../../shared/pegolotti-connector-projection'
 import { connectorProgramRouteDiagnostic } from './connector-program-route-diagnostic'
+import { describeResponseShape } from './connector-response-shape'
 import { supplierObservationText } from './supplier-portal-observation-data'
 import { SupplierPortalContractError } from './supplier-failure-log'
 
@@ -9,8 +10,17 @@ export class ConnectorResponseContractError extends SupplierPortalContractError 
   readonly issues
   readonly code
 
-  constructor(role: ConnectorResponseRole, path: string, origin: string, failure?: unknown) {
-    super('La réponse du portail ne respecte pas le contrat Pegolotti.')
+  constructor(
+    role: ConnectorResponseRole,
+    path: string,
+    origin: string,
+    failure?: unknown,
+    response?: unknown
+  ) {
+    super(
+      'La réponse du portail ne respecte pas le contrat Pegolotti.',
+      response === undefined ? undefined : describeResponseShape(response)
+    )
     this.connectorProgramRoute = connectorProgramRouteDiagnostic(role, path, origin)
     this.issues =
       failure instanceof z.ZodError

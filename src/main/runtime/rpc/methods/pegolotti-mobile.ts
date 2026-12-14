@@ -16,6 +16,7 @@ import {
 } from '../../../../shared/pegolotti-web-records'
 import {
   isPegolottiLiveSupplierId,
+  pegolottiSupplierName,
   type PegolottiLiveSupplierId,
   type PegolottiOrder
 } from '../../../../shared/pegolotti'
@@ -26,6 +27,7 @@ import {
   readPegolottiPairedWebActivity
 } from './pegolotti-mobile-activity'
 import { readPegolottiWebTeamChannels } from './pegolotti-web-team-channels'
+import { supplierInvoicePdfFilename } from '../../../pegolotti/supplier-invoice-pdf-filename'
 
 type SupplierAccess = Pick<
   PegolottiService,
@@ -184,8 +186,12 @@ export const PEGOLOTTI_MOBILE_METHODS = [
     name: 'pegolotti.web.supplier.invoicePdf',
     permission: 'workspace',
     params: PegolottiWebSupplierInvoicePdfParams,
-    handler: ({ supplierId, invoiceId, offset }, context) =>
-      webSupplierAccess(context, supplierId).supplierMobileInvoicePdf(supplierId, invoiceId, offset)
+    handler: async ({ supplierId, invoiceId, offset }, context) => {
+      const access = webSupplierAccess(context, supplierId)
+      const chunk = await access.supplierMobileInvoicePdf(supplierId, invoiceId, offset)
+      const name = pegolottiSupplierName(supplierId, access.supplierDirectory())
+      return { ...chunk, filename: supplierInvoicePdfFilename(name, invoiceId) }
+    }
   }),
   defineMethod({
     name: 'pegolotti.web.orders',

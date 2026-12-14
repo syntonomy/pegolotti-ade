@@ -2,18 +2,16 @@ import type {
   PegolottiInvoiceCadenceSettings,
   PegolottiLiveSupplierId
 } from '../../shared/pegolotti'
-import type { MetroBackfillInterval } from '../../shared/pegolotti-metro-invoice-backfill'
 import type Database from '../sqlite/sync-database'
 import {
   finishSupplierInvoiceDownload,
-  readSupplierInvoiceBackfillCadence,
   readSupplierInvoiceCadence,
   reserveSupplierInvoiceDownload,
   setSupplierInvoiceCadence,
   type SupplierInvoiceCadencePolicy,
   type SupplierInvoiceDownloadOutcome
 } from './supplier-invoice-download-cadence'
-import { policyFor, metroBackfillCadence } from './supplier-invoice-download-policy'
+import { policyFor } from './supplier-invoice-download-policy'
 
 const unavailableFileRetryMs = 7 * 24 * 60 * 60 * 1_000
 
@@ -23,11 +21,6 @@ export class SupplierInvoiceDownloadCadenceStore {
   read(supplierId: PegolottiLiveSupplierId) {
     const policy = policyFor(supplierId)
     return policy && this.withDatabase((db) => readSupplierInvoiceCadence(db, supplierId, policy))
-  }
-
-  readMetroBackfill(intervalSeconds: MetroBackfillInterval = 18) {
-    const policy = metroBackfillCadence(intervalSeconds)
-    return this.withDatabase((db) => readSupplierInvoiceBackfillCadence(db, policy))
   }
 
   set(supplierId: PegolottiLiveSupplierId, settings: PegolottiInvoiceCadenceSettings) {

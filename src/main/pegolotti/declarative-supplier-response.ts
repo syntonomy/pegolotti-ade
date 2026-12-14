@@ -65,7 +65,7 @@ export async function readConnectorResponse<T>(
       )
       const parsed = schema.safeParse(output)
       if (!parsed.success) {
-        throw new ConnectorResponseContractError(role, path, manifest.origin, parsed.error)
+        throw new ConnectorResponseContractError(role, path, manifest.origin, parsed.error, output)
       }
       return parsed.data
     } catch (error) {
@@ -101,7 +101,13 @@ export async function readConnectorResponse<T>(
         if (error instanceof SupplierLoginRequired) {
           throw error
         }
-        throw new ConnectorResponseContractError(role, network.responsePath, manifest.origin, error)
+        throw new ConnectorResponseContractError(
+          role,
+          network.responsePath,
+          manifest.origin,
+          error,
+          value
+        )
       }
     })
   }
@@ -110,9 +116,10 @@ export async function readConnectorResponse<T>(
   const response = await (html ? transport.read(path) : transport.readJson(path))
   requireSupplierResponse(response, new URL(manifest.loginPath, manifest.origin))
   const body = await response.text()
+  let value: unknown
   try {
     const document = html ? parseConnectorHtml(body) : null
-    const value: unknown = document
+    value = document
       ? scriptId === undefined
         ? document
         : readConnectorJsonScript(document, scriptId)
@@ -153,6 +160,12 @@ export async function readConnectorResponse<T>(
     if (error instanceof SupplierLoginRequired) {
       throw error
     }
-    throw new ConnectorResponseContractError(role, path, manifest.origin, error)
+    throw new ConnectorResponseContractError(
+      role,
+      path,
+      manifest.origin,
+      error,
+      html && scriptId === undefined ? undefined : value
+    )
   }
 }

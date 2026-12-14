@@ -278,7 +278,7 @@ export function writeSupplierInvoiceAnalysisInTransaction(
     analysis.issuedOn,
     analysis.totalTtcCents,
     analysisJson,
-    invoiceParserVersion(supplierId),
+    invoiceParserVersion,
     parserProfile
   )
   recordInvoicePromotionPeriods(

@@ -14,7 +14,6 @@ import {
   type PegolottiSupplier
 } from '../../../../shared/pegolotti'
 import type { PegolottiSupplierOverviewRecords } from '../../../../shared/pegolotti-supplier-records'
-import type { PegolottiMetroInvoiceBackfill } from '../../../../shared/pegolotti-metro-invoice-backfill'
 import { PegolottiAgentButton } from './PegolottiAgentButton'
 import { PegolottiChatButton } from './PegolottiChatButton'
 import { PegolottiSupplierConditions } from './PegolottiSupplierConditions'
@@ -45,7 +44,6 @@ export function PegolottiSupplierCard({
   openImports,
   focusConnection,
   records,
-  metroBackfill,
   invoiceRevision,
   pending,
   invoiceImport,
@@ -63,7 +61,6 @@ export function PegolottiSupplierCard({
   openImports?: boolean
   focusConnection?: boolean
   records?: PegolottiSupplierOverviewRecords
-  metroBackfill: PegolottiMetroInvoiceBackfill | null
   invoiceRevision?: number
   pending: SupplierAction | undefined
   invoiceImport?: ReactNode
@@ -302,7 +299,6 @@ export function PegolottiSupplierCard({
                 orderCount={orderCount}
                 detailedOrderCount={records?.detailedOrderCount ?? 0}
                 invoiceCount={invoiceCount}
-                metroBackfill={metroBackfill}
                 invoiceRevision={invoiceRevision}
               />
               {supplier.invoiceImport === 'portal' && api?.invoiceCadence && (

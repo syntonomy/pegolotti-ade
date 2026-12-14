@@ -26,6 +26,10 @@ import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { readConnectorImportProgress } from './pegolotti-codex-connector-progress'
 import { checkpointConnectorPortalObservation } from './pegolotti-codex-connector-workflow-observation'
 import { invokeConnectorNativeRepair } from './pegolotti-codex-connector-native-repair'
+import {
+  connectorInformationalReadPath,
+  rememberInformationalConnectorLinks
+} from '../pegolotti/connector-delivery-terms-catch-up'
 
 const unavailable = { success: false, text: 'Cette lecture de réparation est indisponible.' }
 
@@ -41,6 +45,7 @@ export async function createConnectorRepairPortalTool(
     return
   }
   const scripts = new Map<string, string>()
+  const informational = new Set(['/'])
   let observedAccount: string | undefined
   return {
     descriptor: {
@@ -115,6 +120,15 @@ export async function createConnectorRepairPortalTool(
         input.documentsPrestaShop ||
         (input.pageRendue && input.pageRendue.action !== 'ouvrir')
       ) {
+        return unavailable
+      }
+      const requested =
+        input.pageRendue?.action === 'ouvrir' ? input.pageRendue.chemin : input.chemin
+      const deliveryTermsPath =
+        repair.scope === 'delivery-terms' &&
+        requested &&
+        connectorInformationalReadPath(requested, scope.request.origin, informational)
+      if (repair.scope === 'delivery-terms' && (input.script || !deliveryTermsPath)) {
         return unavailable
       }
       const store = pegolottiConnectorStoreForProfile(scope.profileId)
@@ -192,18 +206,22 @@ export async function createConnectorRepairPortalTool(
           )
           evidence = await discovery.readScript(input.script, current, input.scriptOffset)
         } else {
-          const path =
-            input.pageRendue?.action === 'ouvrir'
-              ? input.pageRendue.chemin
-              : (input.chemin ?? active.manifest.routes.account)
-          const target = new URL(path, active.manifest.origin)
+          const target = new URL(
+            deliveryTermsPath || requested || active.manifest.routes.account,
+            active.manifest.origin
+          )
+          // Informational pages lie outside the connector's routes: only the document-read policy applies.
+          const reader = deliveryTermsPath ? observation.session : session
+          if (deliveryTermsPath) {
+            observation.paths.add(deliveryTermsPath)
+          }
           let body: string
           let location = target
           let contentType = 'text/html'
           if (input.pageRendue) {
-            body = await session.readRenderedDocument(target.href)
+            body = await reader.readRenderedDocument(target.href)
           } else {
-            const response = await session.read(target.href)
+            const response = await reader.read(target.href)
             requireSupplierResponse(response)
             location = new URL(response.url)
             contentType = response.headers.get('content-type') ?? ''
@@ -240,6 +258,9 @@ export async function createConnectorRepairPortalTool(
           } else {
             return unavailable
           }
+        }
+        if (deliveryTermsPath) {
+          rememberInformationalConnectorLinks(evidence, informational)
         }
         if ((await adapter.verifyAccount()) !== account || !current()) {
           scripts.clear()

@@ -82,7 +82,7 @@ it('routes an incompatible catalogue response to connector maintenance', async (
     active.routes.catalogue,
     declarativeCatalogue
   ).catch(supplierFailureLog)
-  expect(result).toEqual({ code: 'incompatible-response' })
+  expect(result).toMatchObject({ code: 'incompatible-response' })
 })
 
 it('accepts a tested portal-order connector only after its native imports and cart changes succeed', async () => {

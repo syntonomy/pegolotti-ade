@@ -122,7 +122,7 @@ export function readStoreOfferComparison(
       typeof fact.stockPacks === 'number' &&
       Number.isSafeInteger(fact.stockPacks) &&
       fact.stockPacks > 0 &&
-      !fact.metroPurchaseModeUnconfirmed
+      !fact.purchaseModeUnconfirmed
     const reading =
       fact && !unavailable && packQuantity !== null
         ? readCurrentDispatchOffer(link.id, packQuantity, product.unit, fact, asOf, true)

@@ -1,6 +1,5 @@
 import { isPegolottiLiveSupplierId, pegolottiSupplierName } from '../../shared/pegolotti'
 import type { PegolottiWebActivity } from '../../shared/pegolotti-mobile'
-import { pegolottiMetroInvoiceProgressSchema } from '../../shared/pegolotti-metro-invoice-backfill'
 import type { PegolottiService } from '../pegolotti'
 import { readSupplierCollectionActivity } from '../pegolotti/supplier-collection-activity'
 import { mainProcessState as state } from './main-process-state'
@@ -11,22 +10,13 @@ export async function readPegolottiWebActivity(
   readService: () => PegolottiService
 ): Promise<PegolottiWebActivity> {
   const service = readService()
-  const metro = service.metroInvoiceBackfill.read()
-  if (readService() !== service) {
-    throw new Error('Le profil Pegolotti a changé.')
-  }
   const batch = service.invoiceAnalysisActivity()
   const review = readPegolottiProductReviewActivity(profileId).orderCases
   const seen = new Set<string>()
   const supplierWork = (await readSupplierCollectionActivity(service, state.store)).flatMap(
     ({ supplierId, supplierName, kind, phase, progress }) => {
       const key = `${supplierId}:${kind}`
-      if (
-        kind === 'metro-backfill' ||
-        phase === 'complete' ||
-        phase === 'unavailable' ||
-        seen.has(key)
-      ) {
+      if (phase === 'complete' || phase === 'unavailable' || seen.has(key)) {
         return []
       }
       seen.add(key)
@@ -57,7 +47,7 @@ export async function readPegolottiWebActivity(
   }
 
   return {
-    metro: metro && pegolottiMetroInvoiceProgressSchema.parse(metro),
+    metro: null,
     supplierWork,
     ...(promotionResults?.length && { promotionResults }),
     invoiceAnalysis: batch && {

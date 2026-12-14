@@ -55,6 +55,14 @@ Pour chaque format, relève ce qui est publié :
   Une capacité `deliveryTerms` observée et absente du manifeste est refusée
   (`observed-capability-omitted`). Le minimum qui bloque le panier reste dans
   `orderRequirements`.
+- Rattrapage automatique : ADE relit les pages informatives d’un connecteur actif
+  sans `deliveryTerms`. S’il y trouve des conditions, il ouvre une
+  tâche `Portée conditions-livraison` qui n’est pas une demande du restaurateur.
+  Ouvre les pages citées, puis livre le manifeste actif inchangé hormis
+  `deliveryTerms`, avec des sources lues pendant cette tâche. Le test panier réel est refusé : le panier
+  déjà validé reste inchangé. Si ces pages ne permettent pas
+  d’établir les conditions, termine sans livrer et explique pourquoi ; cette
+  conclusion vaut jusqu’à la prochaine livraison du connecteur.
 
 Les mêmes noms de champ ne décrivent pas forcément la même chose selon les sites.
 Relie les sources par référence et variante exactes ; ne fusionne pas deux tarifs,

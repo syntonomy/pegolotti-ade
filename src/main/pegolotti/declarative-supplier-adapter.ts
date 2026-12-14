@@ -27,6 +27,7 @@ export type { DeclarativeSupplierTransport } from './declarative-supplier-sessio
 import { collectDeclarativePromotions } from './declarative-supplier-promotions'
 import { resolveCurrentDeclarativeOffer } from './declarative-supplier-dispatch-offer'
 import { readPrestaShopProtectedPage } from './prestashop-supplier-documents'
+import { parseSupplierInvoice } from './supplier-invoice-parser'
 import { createPrestaShopCart, withPrestaShopCartProductId } from './prestashop-cart'
 import {
   hasPrestaShopCategoryCatalogue,
@@ -231,6 +232,7 @@ export function createDeclarativeSupplierAdapter(
     ...manualInvoiceSource(manifest.invoiceImport),
     orderHistory: orderSource === 'portal',
     orderSource,
+    parseInvoice: (text) => parseSupplierInvoice(id, text, [], manifest.invoiceLayout),
     catalogueSourceVersion: manifest.version,
     ...(promotionSource && { cataloguePromotionCoverage: promotionSource.coverage }),
     catalogueStockPublished: manifest.mode !== 'catalogue-read-only',

@@ -3,6 +3,7 @@ import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolott
 import type { PegolottiConnectorRecipeProof } from '../../shared/pegolotti-connector-recipe-proof'
 import type { PegolottiConnectorId } from '../../shared/pegolotti'
 import { createDeclarativeSupplierAdapter } from './declarative-supplier-adapter'
+import { connectorRecipeInvoiceLayout } from './connector-recipe-pdf'
 import { connectorRecipeFixture } from './connector-recipe-fixture'
 import { waitForConnectorRecipeChange, withConnectorRecipe } from './connector-recipe-runtime'
 
@@ -31,7 +32,11 @@ export async function runConnectorReadOnlyRecipe(
         }
       : manifest
   const fixture = connectorRecipeFixture(fixtureManifest)
-  const adapter = createDeclarativeSupplierAdapter(id, fixtureManifest, fixture.transport)
+  const adapter = createDeclarativeSupplierAdapter(
+    id,
+    { ...fixtureManifest, invoiceLayout: connectorRecipeInvoiceLayout },
+    fixture.transport
+  )
   assert.equal(adapter.cart, undefined)
   assert.equal(adapter.openCheckout, undefined)
   return withConnectorRecipe(adapter, async (service, updates) => {

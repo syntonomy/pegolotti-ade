@@ -13,7 +13,7 @@ export function registerPegolottiInvoiceOrderDecisionIpc(
     const service = fromMainWindow(event, false)
     const scope = pegolottiInvoiceOrderDecisionScope.parse(input)
     assertCurrent(scope)
-    return service.invoiceWorkflow.orderReview(scope.invoiceId)
+    return service.invoiceWorkflow.orderReview(scope.supplierId, scope.invoiceId)
   })
   ipcMain.handle('pegolotti:confirmInvoiceOrder', (event, input: unknown) => {
     const service = fromMainWindow(event, false)

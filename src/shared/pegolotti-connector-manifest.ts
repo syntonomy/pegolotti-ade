@@ -35,6 +35,10 @@ import {
 } from './pegolotti-connector-projection'
 import { pegolottiConnectorRecipeSamplesSchema } from './pegolotti-connector-recipe-samples'
 import {
+  pegolottiInvoiceLayoutSchema,
+  validateConnectorInvoiceLayout
+} from './pegolotti-connector-invoice-layout'
+import {
   connectorRenderedNetworkSchema,
   validateConnectorRenderedNetwork
 } from './pegolotti-connector-rendered-network'
@@ -77,6 +81,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
       cartMutation: cartRoute.optional()
     }),
     invoiceImport: pegolottiConnectorInvoiceImportSchema.optional(),
+    invoiceLayout: pegolottiInvoiceLayoutSchema.optional(),
     promotions: pegolottiConnectorPromotionsSchema.optional(),
     dispatchOffer: dispatchOffer.optional(),
     orderSource: z.enum(['portal', 'invoice']),
@@ -126,6 +131,7 @@ export const pegolottiDeclarativeSupplierManifestSchema = z
     validateConnectorProgramProtocols(manifest, context)
     validateConnectorRenderedNetwork(manifest, context)
     validateConnectorDocumentImport(manifest, context)
+    validateConnectorInvoiceLayout(manifest, context)
     validateConnectorResponseProjections(manifest, context)
     if (
       manifest.recipe &&

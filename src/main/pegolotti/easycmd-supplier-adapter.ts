@@ -3,6 +3,7 @@ import type { PegolottiEasyCmdSupplierManifest } from '../../shared/pegolotti-co
 import { collectDeclarativePromotions } from './declarative-supplier-promotions'
 import { createEasyCmdCatalogueReader, easyCmdCataloguePaths } from './easycmd-catalogue-reader'
 import { readEasyCmdInvoices } from './easycmd-invoice-reader'
+import { parseSupplierInvoice } from './supplier-invoice-parser'
 import { readEasyCmdOrders } from './easycmd-order-reader'
 import { createEasyCmdSupplierCatalogue } from './easycmd-supplier-catalogue'
 import { createEasyCmdCart } from './easycmd-cart'
@@ -34,7 +35,7 @@ export type EasyCmdSupplierTransport = Pick<
 
 export function createEasyCmdSupplierAdapter(
   id: PegolottiLiveSupplierId,
-  { version, name, origin, documents, orderDraft }: PegolottiEasyCmdSupplierManifest,
+  { version, name, origin, documents, orderDraft, invoiceLayout }: PegolottiEasyCmdSupplierManifest,
   transport: EasyCmdSupplierTransport,
   selection?: ReturnType<typeof createEasyCmdCartSelection>,
   onDiscarded?: EasyCmdDraftDiscarded,
@@ -133,6 +134,7 @@ export function createEasyCmdSupplierAdapter(
       documents?.invoiceChannel && { invoiceChannel: documents.invoiceChannel }),
     orderHistory: true,
     orderSource: 'portal',
+    parseInvoice: (text) => parseSupplierInvoice(id, text, [], invoiceLayout),
     connect: (onReturn) => transport.openLogin(onReturn),
     ...supplierPortalSignIn(transport),
     verifyAccount,

@@ -21,7 +21,6 @@ import {
   readSupplierDocumentPriceMovements,
   readSupplierDocumentPriceSeries
 } from './supplier-document-prices'
-import { metroPriceObservations } from './metro-price-observations'
 import {
   readSupplierTimelineMovement,
   readSupplierTimelineMovements,
@@ -75,10 +74,6 @@ export class SupplierPriceHistory {
 
 function cataloguePortalReference(db: Database, product: PegolottiCatalogueProduct): string | null {
   const { supplierId, id, variant, packaging, taxBasis, reference, sourceUrl } = product
-  if (supplierId === 'metro') {
-    const hall = product.attributes?.find(({ name }) => name === 'Halle METRO')?.value
-    return hall ? (metroPriceObservations([product], hall)[0]?.reference ?? null) : null
-  }
   if (
     product.fulfillment != null ||
     product.prices?.length ||

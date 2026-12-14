@@ -6,10 +6,7 @@ import type {
   PegolottiInvoiceRelationTargets
 } from '../../shared/pegolotti-invoice-relations'
 import type Database from '../sqlite/sync-database'
-import {
-  confirmHalalOrderInvoiceDecision,
-  previewHalalOrderInvoiceDecision
-} from './halal-order-invoice-proof'
+import { confirmOrderInvoiceDecision, previewOrderInvoiceDecision } from './order-invoice-proof'
 import { readSupplierInvoiceRelationTargets } from './supplier-invoice-relation-targets'
 import { readSupplierInvoiceDocumentaryNet } from './supplier-invoice-documentary-net'
 import {
@@ -28,13 +25,13 @@ export function supplierInvoiceRelationStore(
   }
 
   return {
-    orderReview(invoiceId: string) {
-      assertConfigured('halal-food-service')
-      return withDatabase((db) => previewHalalOrderInvoiceDecision(db, invoiceId))
+    orderReview(supplierId: PegolottiLiveSupplierId, invoiceId: string) {
+      assertConfigured(supplierId)
+      return withDatabase((db) => previewOrderInvoiceDecision(db, supplierId, invoiceId))
     },
     confirmOrder(command: Omit<PegolottiInvoiceOrderDecisionCommand, 'profileId'>) {
       assertConfigured(command.supplierId)
-      return withDatabase((db) => confirmHalalOrderInvoiceDecision(db, command))
+      return withDatabase((db) => confirmOrderInvoiceDecision(db, command))
     },
     documentaryNet(supplierId: PegolottiLiveSupplierId, invoiceId: string) {
       assertConfigured(supplierId)

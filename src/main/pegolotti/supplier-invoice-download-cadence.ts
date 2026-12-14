@@ -12,9 +12,7 @@ const hourMs = 60 * 60 * 1_000
 const requestLeaseMs = 60_000
 const maxDateMs = 8_640_000_000_000_000
 
-export type SupplierInvoiceCadencePolicy = Omit<PegolottiInvoiceCadence, 'nextDownloadAt'> & {
-  temporaryBackfill?: true
-}
+export type SupplierInvoiceCadencePolicy = Omit<PegolottiInvoiceCadence, 'nextDownloadAt'>
 
 export type SupplierInvoiceDownloadReservation =
   | { granted: true; token: string }
@@ -80,15 +78,11 @@ function nextCadence(
     .get(supplierId)
   const intervalSeconds = Math.max(
     policy.minimumIntervalSeconds,
-    !policy.temporaryBackfill && typeof state?.intervalSeconds === 'number'
-      ? state.intervalSeconds
-      : policy.intervalSeconds
+    typeof state?.intervalSeconds === 'number' ? state.intervalSeconds : policy.intervalSeconds
   )
   const maxPerHour = Math.min(
     policy.maximumPerHour,
-    !policy.temporaryBackfill && typeof state?.maxPerHour === 'number'
-      ? state.maxPerHour
-      : policy.maxPerHour
+    typeof state?.maxPerHour === 'number' ? state.maxPerHour : policy.maxPerHour
   )
   const hourlyAttempt = db
     .prepare(`
@@ -106,15 +100,11 @@ function nextCadence(
     typeof hourlyAttempt?.startedAt === 'number' ? hourlyAttempt.startedAt + hourMs : now
   )
   return {
-    cadence: {
-      intervalSeconds,
-      maxPerHour,
-      minimumIntervalSeconds: policy.minimumIntervalSeconds,
-      maximumPerHour: policy.maximumPerHour,
-      nextDownloadAt: next > now ? new Date(Math.min(maxDateMs, next)).toISOString() : null
-    },
-    portalPauseUntil:
-      pausedUntil > now ? new Date(Math.min(maxDateMs, pausedUntil)).toISOString() : null
+    intervalSeconds,
+    maxPerHour,
+    minimumIntervalSeconds: policy.minimumIntervalSeconds,
+    maximumPerHour: policy.maximumPerHour,
+    nextDownloadAt: next > now ? new Date(Math.min(maxDateMs, next)).toISOString() : null
   }
 }
 
@@ -124,18 +114,7 @@ export function readSupplierInvoiceCadence(
   policy: SupplierInvoiceCadencePolicy,
   now = Date.now()
 ): PegolottiInvoiceCadence {
-  return transaction(db, 'BEGIN', () => nextCadence(db, supplierId, policy, now).cadence)
-}
-
-export function readSupplierInvoiceBackfillCadence(
-  db: Database,
-  policy: SupplierInvoiceCadencePolicy & { temporaryBackfill: true },
-  now = Date.now()
-) {
-  return transaction(db, 'BEGIN', () => {
-    const { cadence, portalPauseUntil } = nextCadence(db, 'metro', policy, now)
-    return { ...cadence, portalPauseUntil }
-  })
+  return transaction(db, 'BEGIN', () => nextCadence(db, supplierId, policy, now))
 }
 
 export function setSupplierInvoiceCadence(
@@ -161,7 +140,7 @@ export function setSupplierInvoiceCadence(
       VALUES (?, ?, ?) ON CONFLICT(supplierId) DO UPDATE SET
         intervalSeconds = excluded.intervalSeconds, maxPerHour = excluded.maxPerHour
     `).run(supplierId, intervalSeconds, maxPerHour)
-    return nextCadence(db, supplierId, policy, now).cadence
+    return nextCadence(db, supplierId, policy, now)
   })
 }
 
@@ -172,7 +151,7 @@ export function reserveSupplierInvoiceDownload(
   now = Date.now()
 ): SupplierInvoiceDownloadReservation {
   return transaction(db, 'BEGIN IMMEDIATE', () => {
-    const { nextDownloadAt } = nextCadence(db, supplierId, policy, now).cadence
+    const { nextDownloadAt } = nextCadence(db, supplierId, policy, now)
     if (nextDownloadAt) {
       return { granted: false, retryAt: nextDownloadAt }
     }
@@ -204,9 +183,6 @@ export function finishSupplierInvoiceDownload(
   let wait = parseRetryAfterHeaderMs(retryAfter, maxDateMs - now, now)
   if (wait === null && (status === 429 || status === 403)) {
     wait = Math.max(hourMs, policy.minimumIntervalSeconds * 1_000)
-  }
-  if (wait === null && status === 503 && policy.temporaryBackfill) {
-    wait = 5 * 60_000
   }
   transaction(db, 'BEGIN IMMEDIATE', () => {
     const finished = db

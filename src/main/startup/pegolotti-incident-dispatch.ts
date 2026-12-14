@@ -33,6 +33,10 @@ import {
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { pegolottiConnectorIncidentContext } from './pegolotti-connector-incident-context'
+import {
+  catchUpConnectorDeliveryTerms,
+  connectorInformationalPageReader
+} from '../pegolotti/connector-delivery-terms-catch-up'
 
 const draining = new Map<string, { retry: boolean }>()
 // Incidents logged just before a restart must still be resumed; prior repair tasks dedupe replays.
@@ -275,6 +279,15 @@ export function resumePegolottiIncidentTasks(profileId: string, logs: PegolottiL
           publishPegolottiLogs(profileId)
         }
       }
+      await catchUpConnectorDeliveryTerms({
+        runtime,
+        coordinator,
+        store,
+        connected: (id) => getPegolottiServiceForProfile(profileId).hasConnectedSupplierAccount(id),
+        readPages: (delivery) => connectorInformationalPageReader(profileId, delivery.manifest),
+        build: (await import('electron')).app.getVersion(),
+        isCurrent
+      })
     })
     .catch(() => {
       console.warn(

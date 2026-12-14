@@ -27,7 +27,6 @@ import { PegolottiInvoiceImportMenu } from './PegolottiInvoiceImportMenu'
 import { PegolottiInvoiceInbox } from './PegolottiInvoiceInbox'
 import { PegolottiInvoicePreview } from './PegolottiInvoicePreview'
 import { PegolottiManualInvoiceImport } from './PegolottiManualInvoiceImport'
-import { PegolottiMetroInvoiceProgress } from './PegolottiMetroInvoiceProgress'
 import { PegolottiOrdersView } from './PegolottiOrdersView'
 import { PegolottiSupplierCard, type SupplierAction } from './PegolottiSupplierCard'
 import type { PegolottiSupplierFilter } from './PegolottiSuppliers'
@@ -84,10 +83,7 @@ export function PegolottiHome({
     card: PegolottiConnectorRequestCard
     revision: number
   } | null>(null)
-  const { recordsState, records, metroBackfill, loadError, refresh } = usePegolottiSupplierRecords(
-    api,
-    view
-  )
+  const { recordsState, records, loadError, refresh } = usePegolottiSupplierRecords(api, view)
   const [pending, setPending] = useState<Partial<Record<PegolottiSupplierId, SupplierAction>>>({})
   const invoices = records?.view === 'invoices' ? records.invoices : undefined
   const {
@@ -223,7 +219,6 @@ export function PegolottiHome({
             ? records.overview.find(({ supplierId }) => supplierId === id)
             : undefined
         }
-        metroBackfill={id === 'metro' ? metroBackfill : null}
         invoiceRevision={recordsState?.revision}
         pending={pending[id]}
         invoiceImport={invoiceImportControl(supplier)}
@@ -293,9 +288,6 @@ export function PegolottiHome({
           </p>
         )}
 
-        {view === 'invoices' && metroBackfill && (
-          <PegolottiMetroInvoiceProgress backfill={metroBackfill} />
-        )}
         {focusedInvoiceUnavailable && (
           <p role="status" className="text-sm text-muted-foreground">
             {t(

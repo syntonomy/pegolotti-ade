@@ -71,7 +71,7 @@ export const PEGOLOTTI_LOG_CATEGORIES = {
 
 export type PegolottiLogCode = keyof typeof PEGOLOTTI_LOG_CATEGORIES
 
-export type PegolottiMetroInvoiceShape = {
+export type PegolottiResponseShape = {
   path: string[]
   type: 'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean' | 'null'
 }[]
@@ -91,7 +91,7 @@ export type PegolottiLog = {
   retryAt: string | null
   resolvedAt?: string
   lastInvoiceId?: string
-  metroInvoiceShape?: PegolottiMetroInvoiceShape
+  responseShape?: PegolottiResponseShape
   connectorReview?: PegolottiConnectorReviewProvenance
   task?: PegolottiLogTask | null
   connectorRepairAvailable?: true

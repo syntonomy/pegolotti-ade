@@ -109,7 +109,6 @@ it('reopens the completed supplier connector from its sheet with the matching co
         return (
           <PegolottiSupplierCard
             supplier={supplier}
-            metroBackfill={null}
             pending={undefined}
             onConnect={() => {}}
             onCheckConnection={() => {}}

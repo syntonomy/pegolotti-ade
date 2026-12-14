@@ -237,7 +237,6 @@ export class SupplierStorageClient {
   }
   readonly promotions = this.domain('promotions')
   readonly invoiceDownloads = new SupplierInvoiceDownloads(this.domain('invoiceDownloadCadence'))
-  readonly metroInvoiceBackfill = this.domain('metroInvoiceBackfill')
   readonly prices = this.domain('prices')
 
   revision(): number {

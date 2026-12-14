@@ -8,7 +8,8 @@ import type {
 } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
 import { configuredOrderSources, orderFilters, type OrderPage } from './supplier-order-queries'
-import { readHalalOrderInvoiceProof } from './halal-order-invoice-proof'
+import { readOrderInvoiceProof } from './order-invoice-proof'
+import { isPegolottiLiveSupplierId } from '../../shared/pegolotti'
 import {
   SupplierLoginRequired,
   type SupplierIdentity,
@@ -269,17 +270,25 @@ export function readConfiguredSupplierOrders(
 ): PegolottiOrder[] {
   const sources = configuredOrderSources(suppliers, page)
   const orders = selectSupplierOrders(db, sources, { page, includeInvoiceEvidence: !page })
-  const halalOrderIds = orders
-    .filter(({ supplierId, source }) => supplierId === 'halal-food-service' && source === 'portal')
-    .map(({ id }) => id)
-  if (!halalOrderIds.length) {
+  const portalSuppliers = suppliers.flatMap(({ id, orderSource }) =>
+    orderSource === 'portal' && isPegolottiLiveSupplierId(id) ? [id] : []
+  )
+  const portalIds = new Set<string>(portalSuppliers)
+  const portalOrders = orders.filter(
+    ({ supplierId, source }) => source === 'portal' && portalIds.has(supplierId)
+  )
+  if (!portalOrders.length) {
     return orders
   }
-  const { documents } = readHalalOrderInvoiceProof(db, page ? halalOrderIds : undefined)
+  const { documents } = readOrderInvoiceProof(
+    db,
+    portalSuppliers,
+    page ? portalOrders.map(({ id }) => id) : undefined
+  )
   return orders.map((order) => {
     const linkedInvoices =
-      order.supplierId === 'halal-food-service' && order.source === 'portal'
-        ? documents.get(order.id)
+      order.source === 'portal'
+        ? documents.get(JSON.stringify([order.supplierId, order.id]))
         : undefined
     return linkedInvoices ? { ...order, linkedInvoices } : order
   })

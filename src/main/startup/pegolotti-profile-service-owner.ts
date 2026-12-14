@@ -38,7 +38,6 @@ import {
   resumePegolottiSupplierFollowUps
 } from './pegolotti-supplier-change'
 import { publishPegolottiWebActivityChange } from './pegolotti-web-activity-change'
-import { bindPegolottiMetroInvoiceBackfill } from '../runtime/rpc/methods/pegolotti-metro-invoice-backfill'
 import { provisionConnectedSupplier } from './pegolotti-connector-lifecycle-ipc'
 import { getPegolottiServiceForProfile } from './pegolotti-profile-service'
 import { hasActiveConnectorPortalForProfile } from '../pegolotti/connector-portal-registry'
@@ -300,7 +299,6 @@ export async function startPegolottiMonitoring(): Promise<void> {
       bindPegolottiMobileSuppliers(runtime, readService, profileId, () =>
         readPegolottiWebActivity(profileId, readService)
       )
-      bindPegolottiMetroInvoiceBackfill(runtime, () => readService().metroInvoiceBackfill)
       startPegolottiWhatsApp(profileId)
     }
   } catch (error) {

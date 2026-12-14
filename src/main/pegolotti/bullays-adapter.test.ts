@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { PegolottiService } from './index'
 import { createBullaysAdapter } from './odoo-supplier.test-fixture'
 import { defaultOdooReadProfile } from './odoo-read-profile'
-import { bullaysInvoiceRecipe } from './odoo-presta-document-recipe-samples'
+import { odooInvoiceRecipe } from './odoo-presta-document-recipe-samples.test-fixture'
 import { SupplierPortalContractError } from './supplier-failure-log'
 
 const testOrigin = 'https://bullays.odoo.com'
@@ -28,7 +28,7 @@ it('reports an incompatible invoice format and reads the same original PDF after
         return portalResponse(
           path,
           session +
-            bullaysInvoiceRecipe.listHtml
+            odooInvoiceRecipe.listHtml
               .replace('invoice_number', 'document_number')
               .replace('invoice_date', 'issued_at')
         )
@@ -40,8 +40,7 @@ it('reports an incompatible invoice format and reads the same original PDF after
       case '/my/invoices/42':
         return portalResponse(
           path,
-          session +
-            bullaysInvoiceRecipe.detailHtml.replaceAll('o_download_btn', 'download_document')
+          session + odooInvoiceRecipe.detailHtml.replaceAll('o_download_btn', 'download_document')
         )
       case pdfPath:
         return portalResponse(path, originalPdf, 'application/pdf')

@@ -4,7 +4,6 @@ import { initializeSupplierCatalogueProducts } from './supplier-catalogue-produc
 import { initializePegolottiBasketDraft } from './basket-draft'
 import { initializeSupplierPromotionSchema } from './supplier-promotion-storage'
 import { initializePegolottiCommercialModules } from './commercial-module-store'
-import { MetroInvoiceBackfillStore } from './metro-invoice-backfill-store'
 import { initializeSupplierDocumentRecoveryState } from './supplier-document-recovery-state'
 import { initializeSupplierInvoiceVersions } from './supplier-invoice-versions'
 import { initializeSupplierInvoiceRelations } from './supplier-invoice-relation-schema'
@@ -53,7 +52,7 @@ export function initializeSupplierSchema(db: Database): void {
   db.exec(schema)
   initializeSupplierDocumentRecoveryState(db)
   initializeSupplierInvoiceCadenceSchema(db)
-  MetroInvoiceBackfillStore.initialize(db)
+  db.exec('DROP TABLE IF EXISTS metroInvoiceBackfill')
   initializeSupplierCatalogueProducts(db)
   initializePegolottiBasketDraft(db)
   initializeSupplierPromotionSchema(db)

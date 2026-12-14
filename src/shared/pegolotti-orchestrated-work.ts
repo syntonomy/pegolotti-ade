@@ -19,7 +19,7 @@ export type PegolottiOrchestratedWork = PegolottiOrchestratedWorkTarget & {
   conversation: { sessionId: string; worktreeId: string } | null
   task:
     | { kind: 'connector-request'; card: PegolottiConnectorRequestCard }
-    | { kind: 'incident'; log: Omit<PegolottiLog, 'metroInvoiceShape'> }
+    | { kind: 'incident'; log: Omit<PegolottiLog, 'responseShape'> }
 }
 
 export type PegolottiOrchestratedWorkUpdate = {

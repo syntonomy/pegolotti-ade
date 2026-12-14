@@ -97,52 +97,43 @@ it('recovers the historic signed stock and stores exact live changes for the lin
   }
 })
 
-it('keeps catalogue quantities separate after a change of METRO Halle or fulfillment', () => {
+it('keeps catalogue quantities separate after a change of fulfillment', () => {
   const db = new Database(':memory:')
+  const connectorId = 'connector-0123456789abcdef'
   try {
     initializeSupplierSchema(db)
-    db.exec(
-      "INSERT INTO suppliers(id) VALUES ('metro'); INSERT INTO supplierAccounts VALUES ('metro', 'linked-account');"
-    )
+    db.prepare('INSERT INTO suppliers(id) VALUES (?)').run(connectorId)
+    db.prepare('INSERT INTO supplierAccounts VALUES (?, ?)').run(connectorId, accountKey)
     const catalogue = new SupplierCatalogueProducts((work) => work(db))
-    const product = {
-      id: 'catalogue-variant',
-      name: 'Un produit METRO',
-      sourceUrl: 'https://shop.metro.fr/catalogue/reference',
-      packaging: 'carton',
-      stockEvidence: { reportedQuantity: 48, orderAllowed: true, outOfStockOrderAllowed: null }
-    }
-    const save = (establishment: string, mode: string, reportedQuantity: number | null) => {
+    const save = (fulfillment: 'delivery' | 'pickup', reportedQuantity: number) =>
       catalogue.commitPage(
-        'metro',
-        catalogue.begin('metro').scanId,
+        connectorId,
+        catalogue.begin(connectorId).scanId,
         {
           nextCursor: null,
           products: [
             {
-              ...product,
-              attributes: [
-                { name: 'Halle METRO', value: establishment },
-                { name: 'Mode de retrait METRO', value: mode }
-              ],
-              stockEvidence: { ...product.stockEvidence, reportedQuantity }
+              id: 'catalogue-variant',
+              name: 'Farine T55 25 kg',
+              packaging: 'sac',
+              fulfillment,
+              stockEvidence: { reportedQuantity, orderAllowed: true, outOfStockOrderAllowed: null }
             }
           ]
         },
         accountKey
       )
-    }
-    save('00001', 'CLICK_AND_COLLECT', 2_147_482_081)
-    expect(catalogue.stockHistory('metro', product.id)).toEqual([])
-    save('00001', 'CLICK_AND_COLLECT', 48)
+    save('delivery', 48)
     expect(
-      catalogue.stockHistory('metro', product.id).map((point) => point.reportedQuantity)
+      catalogue
+        .stockHistory(connectorId, 'catalogue-variant')
+        .map((point) => point.reportedQuantity)
     ).toEqual([48])
-    save('00001', 'FSD', null)
-    expect(catalogue.stockHistory('metro', product.id)).toEqual([])
-    save('00002', 'CLICK_AND_COLLECT', 12)
+    save('pickup', 12)
     expect(
-      catalogue.stockHistory('metro', product.id).map((point) => point.reportedQuantity)
+      catalogue
+        .stockHistory(connectorId, 'catalogue-variant')
+        .map((point) => point.reportedQuantity)
     ).toEqual([12])
   } finally {
     db.close()
