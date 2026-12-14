@@ -50,17 +50,20 @@ function connectorRecoveryEngineLimit(
   )
 }
 
-/** An app correction blocked on another commit gets one new attempt per installed build,
- *  also once that attempt stopped for the owner before it started. */
+/** An app correction whose attempt ran on another commit gets one new attempt per installed build,
+ *  also once that attempt stopped for the owner, or paused before any build judged its outcome. */
 export function connectorRecoveryNewBuild(
   record: ConnectorWorkflowRecord,
   evidence: Pick<ConnectorRecoveryEvidence, 'workerBlock' | 'build'>
 ): boolean {
   const prior = record.recovery
+  const unjudged =
+    prior?.state === 'blocked' ||
+    (prior?.state === 'waiting-user' && prior.code === 'worker-authority-unverified')
   return Boolean(
     evidence.build &&
-    (prior?.state === 'blocked' || (prior?.state === 'waiting-user' && prior.build)) &&
-    prior.build !== evidence.build &&
+    prior &&
+    (prior.build ? prior.build !== evidence.build : unjudged) &&
     connectorRecoveryEngineLimit(record, evidence) === PEGOLOTTI_APP_CORRECTION_CODE
   )
 }
@@ -258,8 +261,8 @@ export function reserveConnectorRecovery(
     // A supplier outage outlasting its window keeps its streak so it is not retried apart again.
     ...(recovery?.transient &&
       connectorRecoveryTransientCode(record) && { transient: recovery.transient }),
-    // This build has had its attempt, even if the owner is asked something before it ends.
-    ...(newBuild && { build: evidence.build })
+    // The attempt's own build, kept even if the owner is asked something before it ends.
+    ...(evidence.build && { build: evidence.build })
   }
 }
 

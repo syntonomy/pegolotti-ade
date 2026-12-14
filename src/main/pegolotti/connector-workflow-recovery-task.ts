@@ -27,6 +27,7 @@ import type {
 } from './connector-workflow-recovery-contract'
 import {
   adoptConnectorLegacyDraft,
+  connectorRecoveryOwner,
   refreshConnectorRecoveryOwner,
   refreshRetriedConnectorOwner
 } from './connector-workflow-recovery-handoff'
@@ -138,14 +139,15 @@ export async function recoverConnectorWorkflowTask(
     }
     return 'busy'
   }
-  if (!worker.owner || (worker.state === 'settled' && !actions.canRetry)) {
-    return worker.owner ? 'unavailable' : 'waiting-user'
+  const owner = connectorRecoveryOwner(worker, record, dispatch.id)
+  if (!owner || (worker.state === 'settled' && !actions.canRetry)) {
+    return owner ? 'unavailable' : 'waiting-user'
   }
   const context = {
     store: ports.store,
     taskId,
     origin,
-    owner: worker.owner,
+    owner,
     current: workerCurrent
   }
   record = await adoptConnectorLegacyDraft(context, worker, record, assertWorker)

@@ -27,6 +27,8 @@ export type ConnectorRecoveryWorker = ConnectorRecoveryEvidence & {
   legacyDraft?: () => Promise<ConnectorLegacyDraft | undefined>
 }
 
+const EXIT_GRACE_MS = 2 * 60_000
+
 export async function observeConnectorRecoveryWorker(input: {
   runtime: OrcaRuntimeService
   coordinator: PegolottiMaintenanceCoordinator
@@ -38,6 +40,11 @@ export async function observeConnectorRecoveryWorker(input: {
   const db = runtime.getOrchestrationDb()
   const worker = db.getWorkerDispatch(dispatch.id)
   const unknown: ConnectorRecoveryWorker = { state: 'unknown', key: dispatch.id }
+  const finished =
+    ['completed', 'failed'].includes(dispatch.status) &&
+    ['failed', 'stopped', 'abandoned', 'succeeded'].includes(worker?.state ?? '')
+  // The database alone proves an attempt is over once its session left the host.
+  const gone: ConnectorRecoveryWorker = finished ? { state: 'settled', key: dispatch.id } : unknown
   const identity = resolveStructuredWorkerForDispatch(db, dispatch.id)
   if (
     !identity ||
@@ -45,7 +52,7 @@ export async function observeConnectorRecoveryWorker(input: {
     identity.worktreeId !== coordinator.workspaceId ||
     dispatch.assignee_orca_session_id !== identity.sessionId
   ) {
-    return unknown
+    return identity ? unknown : gone
   }
   const observation = await inspectSessionWorker(runtime, db, dispatch.id, identity.handle)
   assertCurrent()
@@ -53,6 +60,9 @@ export async function observeConnectorRecoveryWorker(input: {
   const authority = resolveStructuredWorkerAuthority(identity.handle, db)
   const sessionId = authority?.running.sessionId ?? identity.sessionId
   const record = host?.deps.store.getRecord(sessionId)
+  if (host && !record) {
+    return gone
+  }
   if (
     !host ||
     !record ||
@@ -116,11 +126,12 @@ export async function observeConnectorRecoveryWorker(input: {
   if (work?.hasActionablePrompt()) {
     return { state: 'waiting-user', key, owner, current }
   }
-  const settled =
-    ['completed', 'failed'].includes(dispatch.status) &&
-    ['failed', 'stopped', 'abandoned', 'succeeded'].includes(worker.state) &&
-    observation.status === 'exited'
-  if (settled) {
+  const completedAt = Date.parse(exposeUtcTimestamp(dispatch.completed_at) ?? '')
+  if (finished && observation.status !== 'exited' && Date.now() - completedAt < EXIT_GRACE_MS) {
+    // Waited on without an owner, so the attempt that just ended is never recorded as running.
+    return { state: 'working', key, current }
+  }
+  if (finished && observation.status === 'exited') {
     return {
       state: 'settled',
       key,

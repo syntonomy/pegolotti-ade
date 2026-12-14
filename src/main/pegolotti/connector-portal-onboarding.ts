@@ -231,7 +231,10 @@ export async function openPreparedConnectorPortal(
   if (!entry || !current(entry)) {
     throw new Error('La demande de connexion a changé.')
   }
-  await openConnectorPortal(entry.input)
+  // A worker waits on the owner's open sign-in window without pulling it to the front.
+  if (!entry.login || entry.login.isDestroyed()) {
+    await openConnectorPortal(entry.input)
+  }
   const deadline = Date.now() + 120_000
   while (
     signal &&

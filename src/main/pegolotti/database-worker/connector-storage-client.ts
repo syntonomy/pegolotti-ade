@@ -4,6 +4,7 @@ import type { PegolottiMaintenanceCoordinator } from '../incident-orchestration'
 import { samePegolottiCoordinator } from '../maintenance-coordinator-identity'
 import { PegolottiDatabaseClient, PEGOLOTTI_DATABASE_OPERATIONS } from './pegolotti-database-client'
 import type { AsyncDatabaseMethods } from './pegolotti-database-protocol'
+import type { CONNECTOR_READ_OPERATIONS } from './pegolotti-database-read-operations'
 import { disposeSupplierLoginDestinationStorage } from './supplier-login-destination-client'
 
 const clients = new Map<string, PegolottiDatabaseClient>()
@@ -44,7 +45,30 @@ const taskIdOf = (value: unknown): string | null =>
 const originOf = (value: unknown): string | null =>
   text(z.object({ origin: z.unknown() }).safeParse(value).data?.origin)
 
-// Null skips the bump; anything unrecognised fences the whole profile.
+type ConnectorWrite = Exclude<
+  (typeof PEGOLOTTI_DATABASE_OPERATIONS.connectors)[number],
+  (typeof CONNECTOR_READ_OPERATIONS)[number]
+>
+const scoped = (prefix: 'origin' | 'task', value: string | null): ConnectorMutationScope =>
+  value ? `${prefix}:${value}` : 'profile'
+// Every connector write names its fence; null skips the bump. Reads never reach this table.
+const CONNECTOR_WRITE_SCOPES: Record<
+  ConnectorWrite,
+  (args: readonly unknown[]) => ConnectorMutationScope | null
+> = {
+  saveWorkflow: () => null,
+  archiveOrigin: (args) => scoped('origin', text(args[0])),
+  completeScheduleResume: (args) => scoped('origin', text(args[0])),
+  stageNativeCandidate: (args) => scoped('task', taskIdOf(args[0])),
+  complete: (args) =>
+    typeof args[1] === 'string'
+      ? scoped('task', taskIdOf(args[0]))
+      : scoped('origin', originOf(args[1]))
+}
+const isConnectorWrite = (operation: string): operation is ConnectorWrite =>
+  Object.hasOwn(CONNECTOR_WRITE_SCOPES, operation)
+
+// Anything unrecognised fences the whole profile.
 function connectorMutationScope(
   target: string | undefined,
   operation: string | undefined,
@@ -53,26 +77,9 @@ function connectorMutationScope(
   if (target === 'connectorRegistration') {
     return operation === 'reserve' ? null : 'profile'
   }
-  if (target !== 'connectors') {
-    return 'profile'
-  }
-  const scoped = (prefix: 'origin' | 'task', value: string | null): ConnectorMutationScope =>
-    value ? `${prefix}:${value}` : 'profile'
-  switch (operation ?? '') {
-    case 'saveWorkflow':
-      return null
-    case 'archiveOrigin':
-    case 'completeScheduleResume':
-      return scoped('origin', text(args[0]))
-    case 'stageNativeCandidate':
-      return scoped('task', taskIdOf(args[0]))
-    case 'complete':
-      return typeof args[1] === 'string'
-        ? scoped('task', taskIdOf(args[0]))
-        : scoped('origin', originOf(args[1]))
-    default:
-      return 'profile'
-  }
+  return target === 'connectors' && operation && isConnectorWrite(operation)
+    ? CONNECTOR_WRITE_SCOPES[operation](args)
+    : 'profile'
 }
 function clientFor(root: string): PegolottiDatabaseClient {
   let client = clients.get(root)
