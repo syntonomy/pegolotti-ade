@@ -67,8 +67,12 @@ const UNKNOWN_RESET_RETRY_MAX_MS = 6 * 60 * 60_000
  *  and continues owed work a usage limit cut when the host's own continue cannot schedule it. */
 export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryPorts) {
   const attempted = new Set<string>()
-  // The cut each chat was last continued for and the retries spent; a restart reads the chain again.
-  const continued = new Map<string, { turnItemId: string | null; tries: number }>()
+  // The cut each chat was last continued for, the retries spent and when the last one went out;
+  // a restart reads the chain again.
+  const continued = new Map<string, { turnItemId: string | null; tries: number; at: number }>()
+
+  const triesOf = (sessionId: string, cut: HostUsageLimitCut): number =>
+    Math.max(cut.chain, continued.get(sessionId)?.tries ?? 0)
 
   const quotaBack = async (
     sessionId: string,
@@ -107,22 +111,32 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
       continued.delete(sessionId)
       return false
     }
-    // The host continues, gave up or was cancelled for any cut it can schedule.
-    if (host.usageLimitContinue.readState(sessionId, cut) !== undefined) {
-      return false
+    // The host continues any cut it can schedule; another account can still free the work sooner.
+    const hostState = host.usageLimitContinue.readState(sessionId, cut)?.state
+    if (hostState !== undefined) {
+      if (hostState === 'cancelled') {
+        return false
+      }
+      spent.push(spentQuota(sessionId, cut))
+      return true
     }
     const last = continued.get(sessionId)
-    const tries = Math.max(cut.chain, last?.tries ?? 0)
+    const tries = triesOf(sessionId, cut)
     if (last?.turnItemId === cut.turnItemId || tries >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT) {
       return false
     }
     const backoff = Math.min(UNKNOWN_RESET_RETRY_MS * 2 ** tries, UNKNOWN_RESET_RETRY_MAX_MS)
-    if (!(await quotaBack(sessionId, cut, (cut.turnEndedAt ?? 0) + backoff))) {
+    // Backs off from the last attempt, refused sends included, or from the cut for the first.
+    if (last && ports.now() < last.at + backoff) {
+      return true
+    }
+    const since = Math.max(last?.at ?? 0, cut.turnEndedAt ?? 0)
+    if (!(await quotaBack(sessionId, cut, since + backoff))) {
       spent.push(spentQuota(sessionId, cut))
       return true
     }
-    continued.set(sessionId, { turnItemId: cut.turnItemId, tries: tries + 1 })
     const at = ports.now()
+    continued.set(sessionId, { turnItemId: cut.turnItemId, tries: tries + 1, at })
     const result = await host.send(
       { callerKey: `pegolotti-usage-limit-retry:${sessionId}` },
       structuredAgentSessionMessageSendMutation({
@@ -143,7 +157,7 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     )
     if (!result.ok) {
       // A refused send changed nothing: a later pass tries again, within the same bound.
-      continued.set(sessionId, { turnItemId: null, tries: tries + 1 })
+      continued.set(sessionId, { turnItemId: null, tries: tries + 1, at })
     }
     ports.log('[pegolotti] Reprise automatique d’un travail arrêté par une limite IA.', {
       sessionId,
@@ -247,7 +261,7 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
   }
 
   /** Resolves true while a failed queue still waits for its quota or sharing to come back. */
-  return async (trigger: PegolottiQueueRecoveryTrigger): Promise<boolean> => {
+  const recoverAll = async (trigger: PegolottiQueueRecoveryTrigger): Promise<boolean> => {
     const first = await pass(trigger)
     if (!first.spent[0] || !ports.switchAccount) {
       return first.held
@@ -260,4 +274,17 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     }
     return switched ? (await pass('accounts')).held : first.held
   }
+
+  /** Whether owed work a host cannot schedule still gets its own retry, or spent them all. */
+  const retryState = (
+    sessionId: string,
+    cut: HostUsageLimitCut
+  ): 'retrying' | 'abandoned' | undefined => {
+    if (!ports.owesWork?.(sessionId)) {
+      return undefined
+    }
+    return triesOf(sessionId, cut) >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ? 'abandoned' : 'retrying'
+  }
+
+  return Object.assign(recoverAll, { retryState })
 }

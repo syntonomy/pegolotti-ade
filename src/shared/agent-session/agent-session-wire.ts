@@ -205,6 +205,8 @@ export type AgentSessionStatusSummary = {
   /** The latest turn ended on the agent's usage limit and nothing was sent since, its reset known
    *  or not. Absent from older hosts. */
   usageLimited?: true
+  /** The product's own retry of a cut `usageLimitContinue` cannot schedule: still due, or spent. */
+  usageLimitRetry?: 'retrying' | 'abandoned'
   rewindBlockedReason?: AgentSessionRewindReason
   sessionId: string
   workspaceId: string

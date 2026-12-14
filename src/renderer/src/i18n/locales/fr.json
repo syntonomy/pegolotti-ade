@@ -27392,7 +27392,7 @@
       },
       "usageLimitReached": "Limite d’utilisation atteinte",
       "usageLimitResumesAt": "Limite d’utilisation atteinte · reprise prévue à {{time}}",
-      "usageLimitResetsAt": "Limite d’utilisation atteinte · réinitialisée à {{time}}"
+      "usageLimitAbandoned": "Limite d’utilisation atteinte · reprise automatique abandonnée"
     },
     "backupAccount": {
       "title": "Compte IA de secours",

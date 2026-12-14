@@ -176,17 +176,19 @@ export function worldActorAction(
   if (!limit) {
     return actor.action
   }
-  if (limit.at === undefined) {
+  if (!limit.resumes && limit.abandoned) {
+    return t(
+      'pegolotti.overview.usageLimitAbandoned',
+      'Usage limit reached · automatic resume abandoned'
+    )
+  }
+  // A resume time already past is no promise: the resume is due on the next reading.
+  if (!limit.resumes || limit.at === undefined || limit.at <= now) {
     return t('pegolotti.overview.usageLimitReached', 'Usage limit reached')
   }
-  const time = formatUsageLimitResetClock(limit.at, now, locale)
-  return limit.resumes
-    ? t('pegolotti.overview.usageLimitResumesAt', 'Usage limit reached · resumes at {{time}}', {
-        time
-      })
-    : t('pegolotti.overview.usageLimitResetsAt', 'Usage limit reached · resets at {{time}}', {
-        time
-      })
+  return t('pegolotti.overview.usageLimitResumesAt', 'Usage limit reached · resumes at {{time}}', {
+    time: formatUsageLimitResetClock(limit.at, now, locale)
+  })
 }
 
 export function invoiceBatchLabel(extraction: PegolottiInvoiceAnalysisActivity): string {

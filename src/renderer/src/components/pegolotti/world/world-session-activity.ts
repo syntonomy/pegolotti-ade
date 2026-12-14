@@ -17,17 +17,18 @@ type ActivityFeed = Pick<
   'getSnapshot' | 'getSessionObservation'
 >
 
-/** When a usage-limited turn resumes by itself, else when its limit resets; no time when unknown. */
+/** Whether a usage-limited turn resumes by itself and when, or whether its resume was given up. */
 function worldUsageLimit(
   session: AgentSessionStatusSummary
 ): NonNullable<PegolottiWorldActor['usageLimit']> {
   const cut = session.usageLimitContinue
-  if (!cut) {
-    return { resumes: false }
+  if (cut?.state === 'scheduled') {
+    return { resumes: true, at: cut.continueAt ?? cut.resetsAt }
   }
-  return cut.state === 'scheduled'
-    ? { resumes: true, at: cut.continueAt ?? cut.resetsAt }
-    : { resumes: false, at: cut.resetsAt }
+  if (!cut && session.usageLimitRetry === 'retrying') {
+    return { resumes: true }
+  }
+  return { resumes: false, abandoned: !!cut || session.usageLimitRetry === 'abandoned' }
 }
 
 function readSessionActivity(
@@ -72,7 +73,13 @@ function readSessionActivity(
     return { ...evidence, priority: 0, state: 'error', action: 'Dernière exécution interrompue' }
   }
   if (turnOutcome === 'failure' && (session.usageLimited || session.usageLimitContinue)) {
-    return { ...evidence, priority: 0, state: 'waiting', usageLimit: worldUsageLimit(session) }
+    const usageLimit = worldUsageLimit(session)
+    return {
+      ...evidence,
+      priority: 0,
+      state: usageLimit.resumes ? 'waiting' : 'error',
+      usageLimit
+    }
   }
   if (turnOutcome === 'failure') {
     return { ...evidence, priority: 0, state: 'error', action: 'Dernière exécution en échec' }

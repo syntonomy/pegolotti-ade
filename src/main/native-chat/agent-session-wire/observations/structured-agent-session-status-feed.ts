@@ -20,7 +20,8 @@ import {
   renamedStructuredStatusSummary,
   releasedStructuredStatusSummary,
   retainedStructuredStatusSummaries,
-  structuredAgentSessionStatusSummary
+  structuredAgentSessionStatusSummary,
+  structuredStatusUsageLimitFields
 } from './structured-agent-session-status-summary'
 import { structuredStatusChildWorkFields } from './structured-agent-session-status-child-work'
 import type { StructuredAgentSessionJournalProjection } from './structured-agent-session-status-journal-projection'
@@ -208,8 +209,7 @@ export class StructuredAgentSessionStatusFeed {
       record,
       state: projection.state,
       stopping: projection.stopping,
-      usageLimitContinue: this.deps.readUsageLimitContinue?.(sessionId, projection.usageLimitCut),
-      usageLimited: !!projection.usageLimitCut,
+      ...structuredStatusUsageLimitFields(this.deps, sessionId, projection.usageLimitCut),
       runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),
       childWork: this.childWorkFields(sessionId, session.params.provider),
       namingFailure: this.deps.namingFailure?.(sessionId),

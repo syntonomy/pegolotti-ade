@@ -21,7 +21,30 @@ import type {
 } from './structured-agent-session-status-feed-deps'
 import { structuredStatusSummariesEqual } from './structured-agent-session-status-summary-equality'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
+
+/** The usage-limit fields of a chat's status; the product's own retry speaks only where the host's
+ *  continue does not. */
+export function structuredStatusUsageLimitFields(
+  deps: Pick<
+    StructuredAgentSessionStatusFeedDeps,
+    'readUsageLimitContinue' | 'readUsageLimitRetry'
+  >,
+  sessionId: string,
+  cut: HostUsageLimitCut | null
+): Pick<
+  Parameters<typeof structuredAgentSessionStatusSummary>[0],
+  'usageLimitContinue' | 'usageLimited' | 'usageLimitRetry'
+> {
+  const usageLimitContinue = deps.readUsageLimitContinue?.(sessionId, cut)
+  return {
+    usageLimitContinue,
+    usageLimited: !!cut,
+    usageLimitRetry:
+      cut && !usageLimitContinue ? deps.readUsageLimitRetry?.(sessionId, cut) : undefined
+  }
+}
 
 export function structuredAgentSessionStatusSummary({
   sessionId,
@@ -33,6 +56,7 @@ export function structuredAgentSessionStatusSummary({
   starting,
   usageLimitContinue,
   usageLimited,
+  usageLimitRetry,
   runningPermissionMode,
   childWork,
   namingFailure,
@@ -53,6 +77,7 @@ export function structuredAgentSessionStatusSummary({
   starting?: boolean
   usageLimitContinue?: AgentSessionStatusSummary['usageLimitContinue']
   usageLimited?: boolean
+  usageLimitRetry?: AgentSessionStatusSummary['usageLimitRetry']
   runningPermissionMode?: string
   stopping: boolean
   childWork: Pick<AgentSessionStatusSummary, 'children' | 'backgroundTasks'>
@@ -75,6 +100,7 @@ export function structuredAgentSessionStatusSummary({
     sessionId,
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     ...(usageLimited ? { usageLimited: true as const } : {}),
+    ...(usageLimitRetry ? { usageLimitRetry } : {}),
     workspaceId: session.params.location.workspaceId,
     agent: session.params.provider,
     ...(session.child || starting

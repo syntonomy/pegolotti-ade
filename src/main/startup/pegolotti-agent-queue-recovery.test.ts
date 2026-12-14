@@ -11,7 +11,7 @@ const RESETS_AT = Date.parse('2026-12-13T16:57:00Z')
 function setup(
   sessionUsedPercent: number,
   switchTo?: number,
-  owed?: { resetsAt?: number; reading?: boolean; now?: number }
+  owed?: { resetsAt?: number; reading?: boolean; now?: number; hostState?: 'scheduled' }
 ) {
   const queuedMessagesResume = vi.fn(async () => ({ ok: true, value: { resumed: true } }))
   const send = vi.fn(async () => ({ ok: true }))
@@ -36,7 +36,10 @@ function setup(
         }
       }
     }),
-    usageLimitContinue: { readState: () => undefined },
+    usageLimitContinue: {
+      readState: () =>
+        owed?.hostState && { turnItemId: 'turn-1', resetsAt: RESETS_AT, state: owed.hostState }
+    },
     queuedMessagesResume,
     send
   }
@@ -53,22 +56,21 @@ function setup(
     error: null,
     status: 'ok'
   }
+  const switchAccount = vi.fn(async () => {
+    reading = { ...reading, session: { ...reading.session!, usedPercent: switchTo ?? 100 } }
+    return true
+  })
   const recover = createPegolottiAgentQueueRecovery({
     host: () => host,
     sessionIds: async () => ['s1'],
     accountReading: async () => (owed?.reading === false ? null : reading),
     sharingAllowed: async () => false,
     owesWork: () => owed !== undefined,
-    ...(switchTo !== undefined && {
-      switchAccount: async () => {
-        reading = { ...reading, session: { ...reading.session!, usedPercent: switchTo } }
-        return true
-      }
-    }),
+    ...(switchTo !== undefined && { switchAccount }),
     now: () => owed?.now ?? NOW,
     log: () => {}
   })
-  return { recover, queuedMessagesResume, send }
+  return { recover, queuedMessagesResume, send, switchAccount }
 }
 
 describe('createPegolottiAgentQueueRecovery', () => {
@@ -110,6 +112,13 @@ describe('createPegolottiAgentQueueRecovery', () => {
         usageLimitContinuationOfTurnItemId: 'turn-1'
       })
     )
+  })
+
+  it('moves owed work the host continues at a far reset to the backup account', async () => {
+    const { recover, switchAccount, send } = setup(100, 8, { hostState: 'scheduled' })
+    expect(await recover('turn-failed')).toBe(true)
+    expect(switchAccount).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('waits half an hour before retrying owed work whose limit gave no reset', async () => {

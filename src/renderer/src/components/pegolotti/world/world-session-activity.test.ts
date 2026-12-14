@@ -127,7 +127,7 @@ it('picks the active worker over the home chat and ignores a workspace copy on a
   })
 })
 
-it('names a usage limit instead of a failure, with when the work resumes', () => {
+it('waits on a usage limit only while its work resumes by itself', () => {
   const bot = { id: 'factures', hostId: 'local', folderWorkspaceId: 'factures' } as const
   const failed = (sessionId: string, extra: Partial<AgentSessionStatusSummary>) =>
     projectWorldSessionActivity(
@@ -158,23 +158,19 @@ it('names a usage limit instead of a failure, with when the work resumes', () =>
       ])
     ).get(botRefKey(bot))
 
+  const cut = { turnItemId: 'turn', resetsAt: 1_000, continueAt: 2_000 }
   expect(
-    failed('limited', {
-      usageLimited: true,
-      usageLimitContinue: {
-        turnItemId: 'turn',
-        resetsAt: 1_000,
-        continueAt: 2_000,
-        state: 'scheduled'
-      }
-    })
+    failed('limited', { usageLimited: true, usageLimitContinue: { ...cut, state: 'scheduled' } })
   ).toMatchObject({ state: 'waiting', usageLimit: { resumes: true, at: 2_000 } })
-  expect(failed('unknown-reset', { usageLimited: true })).toMatchObject({
-    state: 'waiting',
-    usageLimit: { resumes: false }
+  expect(failed('retried', { usageLimited: true, usageLimitRetry: 'retrying' })).toMatchObject({
+    state: 'waiting'
   })
-  expect(failed('broken', {})).toMatchObject({
+  expect(
+    failed('given-up', { usageLimited: true, usageLimitContinue: { ...cut, state: 'failed' } })
+  ).toMatchObject({ state: 'error', usageLimit: { resumes: false, abandoned: true } })
+  expect(failed('spent', { usageLimited: true, usageLimitRetry: 'abandoned' })).toMatchObject({
     state: 'error',
-    action: 'Dernière exécution en échec'
+    usageLimit: { resumes: false, abandoned: true }
   })
+  expect(failed('broken', {})).toMatchObject({ state: 'error' })
 })

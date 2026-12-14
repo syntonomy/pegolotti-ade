@@ -54,11 +54,10 @@ export function startPegolottiAgentQueueRecovery(
   stopPegolottiAgentQueueRecovery()
   const profileStore = state.store
   const live = () => current() && state.store === profileStore && !!profileStore
-  // An agent's tabless chat owing delegated work is continued after a usage limit without the
-  // person's setting: nobody watches it to press Continue.
+  // An agent's chat owing delegated work is continued after a usage limit without the person's
+  // setting, shown in a tab or not: the Dispatch still waits on it.
   const owesWork = (sessionId: string): boolean => {
-    const host = getStructuredAgentSessionHost()
-    if (!live() || !host?.deps.store.isSessionInBackground(sessionId)) {
+    if (!live()) {
       return false
     }
     try {
@@ -67,7 +66,6 @@ export function startPegolottiAgentQueueRecovery(
       return false
     }
   }
-  setUsageLimitProductContinue(owesWork)
   const recover = createPegolottiAgentQueueRecovery({
     host: () => (live() ? getStructuredAgentSessionHost() : null),
     async sessionIds() {
@@ -139,6 +137,7 @@ export function startPegolottiAgentQueueRecovery(
     now: Date.now,
     log: (message, fields) => console.info(message, fields)
   })
+  setUsageLimitProductContinue({ owns: owesWork, retry: recover.retryState })
   // Runs before every pass and every Codex chat launch, so none lands on the owner's personal Codex.
   const pinAccount = createPegolottiCodexAccountPin({
     settings: () => (live() && profileStore ? profileStore.getSettings() : null),

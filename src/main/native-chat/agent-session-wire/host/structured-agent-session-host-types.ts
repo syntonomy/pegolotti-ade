@@ -31,6 +31,7 @@ import type { AgentJournalCursor } from '../../../../shared/agent-session/journa
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-hold'
+import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 import type {
   AgentSessionNamingError,
   AgentSessionStatusSummary
@@ -197,6 +198,11 @@ export type StructuredAgentSessionHostDeps = {
     isEnabled: () => boolean
     /** Chats continued whatever `isEnabled` says: an agent's delegated work the product owns. */
     alwaysFor?: (sessionId: string) => boolean
+    /** The owning product's retry of a cut this host cannot schedule. */
+    productRetry?: (
+      sessionId: string,
+      cut: HostUsageLimitCut
+    ) => AgentSessionStatusSummary['usageLimitRetry']
     subscribe: (changed: () => void) => () => void
     isWorkspaceAsleep: (workspaceId: string) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */

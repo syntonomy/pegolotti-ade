@@ -63,8 +63,8 @@ export type PegolottiWorldActor = {
   state: 'idle' | 'busy' | 'waiting' | 'error'
   station?: PegolottiWorldRoleStation
   action?: string
-  /** The last turn ended on the AI usage limit: whether it resumes by itself, and when. */
-  usageLimit?: { resumes: boolean; at?: number }
+  /** The last turn ended on the AI usage limit: whether it resumes by itself (and when), or why not. */
+  usageLimit?: { resumes: true; at?: number } | { resumes: false; abandoned: boolean }
   activity?: 'browser' | 'document' | 'catalog' | 'calculation' | 'cart'
   worksite?: { supplierId: PegolottiLiveSupplierId; supplierName: string }
   homeSupplierId?: PegolottiLiveSupplierId

@@ -32555,7 +32555,7 @@
       },
       "usageLimitReached": "Usage limit reached",
       "usageLimitResumesAt": "Usage limit reached · resumes at {{time}}",
-      "usageLimitResetsAt": "Usage limit reached · resets at {{time}}"
+      "usageLimitAbandoned": "Usage limit reached · automatic resume abandoned"
     },
     "backupAccount": {
       "title": "Backup AI account",

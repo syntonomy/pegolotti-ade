@@ -51,6 +51,11 @@ export type StructuredAgentSessionStatusFeedDeps = {
     id: string,
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
+  /** Read only for a cut `readUsageLimitContinue` leaves unscheduled. */
+  readUsageLimitRetry?: (
+    id: string,
+    cut: HostUsageLimitCut
+  ) => AgentSessionStatusSummary['usageLimitRetry']
   /** Absent: the running child applies the mode it launched with. */
   runningPermissionMode?: (sessionId: string) => string | undefined
   now: () => number
