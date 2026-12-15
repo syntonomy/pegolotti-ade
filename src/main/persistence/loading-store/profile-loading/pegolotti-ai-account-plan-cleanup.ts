@@ -1,15 +1,17 @@
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 
-const LEGACY_PLAN_KEY = 'pegolottiAiAccountPlan'
+type LegacySettings = { pegolottiAiAccountPlan?: unknown }
 
 /** Drops the retired backup AI account plan, keeping its main account as the owner's choice. */
 export function forgetPegolottiAiAccountPlan(state: PersistedState): boolean {
-  const plan: unknown = Reflect.get(state.settings, LEGACY_PLAN_KEY)
+  const legacy: LegacySettings = state.settings
+  const plan = legacy.pegolottiAiAccountPlan
   if (plan === undefined) {
     return false
   }
   const settings = { ...state.settings }
-  Reflect.deleteProperty(settings, LEGACY_PLAN_KEY)
+  const retired: LegacySettings = settings
+  delete retired.pegolottiAiAccountPlan
   if (
     settings.pegolottiCodexAccountId === undefined &&
     !settings.pegolottiCodexComputerSignInChosen &&
