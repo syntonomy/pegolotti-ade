@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { connectorProgramRoles } from './pegolotti-connector-program'
 import { pegolottiConnectorRecipeProofSchema } from './pegolotti-connector-recipe-proof'
 import { pegolottiConnectorCartDiagnosticSchema } from './pegolotti-connector-cart-diagnostic'
-import { loginPath } from './pegolotti-connector-routes'
+import { observedPath } from './pegolotti-connector-routes'
 import { connectorCartRecoverySchema } from './pegolotti-connector-cart-recovery'
 import { PEGOLOTTI_APP_CORRECTION_CODE } from './pegolotti-agent-app-integrity'
 
@@ -34,7 +34,7 @@ export const connectorCartQualificationSchema = z.strictObject({
   source: z.literal('agent-review'),
   classification: z.enum(['absent', 'envoi-direct']),
   sources: z
-    .array(z.strictObject({ path: loginPath, digest }))
+    .array(z.strictObject({ path: observedPath, digest }))
     .min(1)
     .max(8),
   reason: z.string().trim().min(1).max(1000),
@@ -110,7 +110,7 @@ export const connectorWorkflowRecordSchema = z
     updatedAt: z.number().finite().nonnegative(),
     steps: z.array(connectorWorkflowStepSchema).max(6),
     roles: z.array(connectorWorkflowRoleSchema).max(8),
-    observedPaths: z.array(loginPath).max(128).optional(),
+    observedPaths: z.array(observedPath).max(128).optional(),
     cartProbeStarted: z.boolean().optional(),
     cartRecovery: connectorCartRecoverySchema.optional(),
     cartOwnerCheckedAt: z.number().finite().nonnegative().optional(),

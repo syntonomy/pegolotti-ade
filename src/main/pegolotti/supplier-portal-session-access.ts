@@ -28,7 +28,7 @@ export class SupplierPortalSessionAccess {
     private readonly policy: SupplierPortalPolicy,
     private readonly portal: Session,
     private readonly extension: SupplierPortalExtensionSession,
-    private readonly lifetime: AbortSignal,
+    readonly lifetime: AbortSignal,
     private readonly options?: Pick<
       SupplierPortalSessionOptions,
       'readDeadline' | 'onCookieRestoreFailure' | 'rememberSignIn'

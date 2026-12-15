@@ -7,11 +7,13 @@ import {
   isConnectorDocumentReadPath,
   isConnectorReadPath
 } from './connector-portal-route-policy'
+import { observeConnectorScopedPage } from './connector-portal-linked-origin'
 import {
-  observeConnectorPortalPage,
+  ConnectorPortalAgentActionError,
   type createConnectorObservationSession,
   type PegolottiConnectorPortalEvidence
 } from './connector-portal-observation'
+import { connectorEvidenceTarget, connectorScopedEvidence } from './connector-portal-origin-scope'
 import {
   describeConnectorPortalScriptRoutes,
   maxConnectorPortalScriptBytes
@@ -157,22 +159,28 @@ export function createConnectorPortalDiscovery(
       const valid = () => isConnected() && isCurrent()
       assertCurrent(valid)
       const target = path ?? verified.path
-      const prestaBrowse = !options?.diagnoseDocuments && session.prestaBrowsePaths.has(target)
+      const scoped = connectorEvidenceTarget(session.linked, target)
+      const primary = scoped?.origin === origin
+      const prestaBrowse =
+        !options?.diagnoseDocuments && primary && session.prestaBrowsePaths.has(target)
       if (
+        !scoped ||
         (!prestaBrowse &&
-          (connectorObservedPath(target, origin) !== target ||
+          (connectorObservedPath(target, scoped.origin) !== scoped.path ||
             !(options?.diagnoseDocuments ? isConnectorDocumentReadPath : isConnectorReadPath)(
-              target
+              scoped.path
             ))) ||
-        session.blockedPaths.has(target.toLowerCase()) ||
-        (path !== undefined && !session.paths.has(target))
+        session.blockedPaths.has(scoped.key.toLowerCase()) ||
+        (path !== undefined && !session.paths.has(scoped.key))
       ) {
-        throw new Error('Cette page ne figure pas dans les liens de lecture observés du portail.')
+        throw new ConnectorPortalAgentActionError(
+          'Cette page ne figure pas dans les liens de lecture observés du portail. Pour une boutique du même domaine, utilise son adresse absolue observée (linkedSites) ou sitePublic={siteRef:"…",rattacher:true}.'
+        )
       }
       const observed =
         path === undefined
           ? { evidence: verified }
-          : await observeConnectorPortalPage(session, origin, target, valid)
+          : await observeConnectorScopedPage(session, scoped, valid)
       assertCurrent(valid)
       if (!('evidence' in observed)) {
         throw new Error('La session du portail doit être vérifiée à nouveau.')
@@ -182,7 +190,7 @@ export function createConnectorPortalDiscovery(
         if (options?.diagnoseDocuments && !isConnectorDocumentReadPath(link.path)) {
           continue
         }
-        session.paths.add(link.path)
+        session.paths.add(primary ? link.path : scoped.origin + link.path)
         if (options?.diagnoseDocuments && /\b(factures?|invoices?|avoirs?)\b/i.test(link.label)) {
           observedInvoiceListings.add(link.path)
         }
@@ -192,7 +200,7 @@ export function createConnectorPortalDiscovery(
             ...evidence,
             links: evidence.links.filter(({ path }) => isConnectorDocumentReadPath(path))
           }
-        : evidence
+        : connectorScopedEvidence(session.linked, scoped.origin, evidence)
     },
 
     verifyPrestaShopDocuments: documents.verify,

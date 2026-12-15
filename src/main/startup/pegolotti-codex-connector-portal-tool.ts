@@ -14,6 +14,7 @@ import type { AsyncCodexStructuredDynamicToolResolver } from '../codex/structure
 import { pegolottiCodexConnectorWorkerOrigin } from './pegolotti-codex-connector-worker-origin'
 import { CONNECTOR_PORTAL_TOOL_NAME } from '../pegolotti/connector-onboarding-worker'
 import {
+  attachConnectorLinkedPortal,
   getConnectorPortalDiscovery,
   readConnectorDocumentDiagnosisPortal
 } from '../pegolotti/connector-portal-onboarding'
@@ -234,11 +235,28 @@ export function pegolottiCodexConnectorPortalTool(
             return unavailable('portal-discovery')
           }
           const selection = connectorPortalCatalogueSelection(parsed.data)
+          const attachLinked = diagnosis
+            ? undefined
+            : (address: string) =>
+                attachConnectorLinkedPortal(
+                  profileId,
+                  request.taskId,
+                  { address },
+                  call.signal,
+                  stillOwnsTask
+                )
           let evidence: unknown
           if (script) {
             evidence = await discovery.readScript(script, stillOwnsTask, parsed.data.scriptOffset)
           } else if (commande) {
-            evidence = await readOrderEntry(scope, origin, commande, discovery, stillOwnsTask)
+            evidence = await readOrderEntry(
+              scope,
+              origin,
+              commande,
+              discovery,
+              stillOwnsTask,
+              attachLinked
+            )
           } else if (documentsPrestaShop) {
             evidence = await discovery.verifyPrestaShopDocuments(
               documentsPrestaShop.compte,
@@ -256,7 +274,13 @@ export function pegolottiCodexConnectorPortalTool(
           } else if (selection) {
             evidence = await discovery.readCatalogue(selection, stillOwnsTask)
           } else {
-            evidence = await readConnectorPage(discovery, chemin, stillOwnsTask, !!diagnosis)
+            evidence = await readConnectorPage(
+              discovery,
+              chemin,
+              stillOwnsTask,
+              !!diagnosis,
+              attachLinked
+            )
           }
           const lost = refusal()
           if (lost) {

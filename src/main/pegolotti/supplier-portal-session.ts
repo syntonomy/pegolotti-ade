@@ -10,7 +10,7 @@ import {
   type SupplierPortalPolicy
 } from './supplier-portal-browser-policy'
 import { session, type BrowserWindow, type Session, type WebContents } from 'electron'
-import { createHash } from 'node:crypto'
+import { supplierPortalPartition } from './supplier-portal-linked-handoff'
 import {
   supplierPortalForm,
   supplierPortalJson,
@@ -57,15 +57,15 @@ export class SupplierPortalSession {
   private readonly checkoutRequests = new Map<number, ReadonlySet<string>>()
   private readonly loginDestination: SupplierLoginDestinationController
   private rendered: ReturnType<typeof createSupplierPortalRenderedObserver> | undefined
-  private readonly access: SupplierPortalSessionAccess
+  // Linked-shop relays restore, persist and outlive calls through the session's own access.
+  readonly access: SupplierPortalSessionAccess
 
   constructor(
     private readonly profileId: string,
     private readonly policy: SupplierPortalPolicy,
     private readonly options?: SupplierPortalSessionOptions
   ) {
-    const profileKey = createHash('sha256').update(profileId).digest('hex')
-    const partition = `persist:pegolotti-${policy.partition}-${profileKey}`
+    const partition = supplierPortalPartition(profileId, policy.partition)
     this.portal = session.fromPartition(partition, { cache: false })
     this.loginDestination = new SupplierLoginDestinationController(
       profileId,
@@ -281,13 +281,13 @@ export class SupplierPortalSession {
 
   postCart(path: string, form: URLSearchParams): Promise<Response> {
     const candidate = this.policy.cartUrl?.(path)
-    const url =
-      candidate && !candidate.hash ? sameSupplierOrigin(candidate.href, this.policy.origin) : null
+    const origin = this.policy.cartOrigin ?? this.policy.origin
+    const url = candidate && !candidate.hash ? sameSupplierOrigin(candidate.href, origin) : null
     return this.request(url, supplierPortalForm(form, this.policy.cartFollowGetRedirects ?? true))
   }
 
   async postJson(path: string, body: unknown): Promise<Response> {
-    const url = sameSupplierOrigin(path, this.policy.origin)
+    const url = sameSupplierOrigin(path, this.policy.cartOrigin ?? this.policy.origin)
     const allowed =
       url && !url.search && !url.hash && this.policy.jsonPostPaths?.includes(url.pathname)
     return this.request(allowed ? url : null, supplierPortalJson(body))

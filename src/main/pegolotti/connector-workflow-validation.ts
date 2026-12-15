@@ -8,6 +8,7 @@ import {
   type ConnectorWorkflowPhase
 } from '../../shared/pegolotti-connector-workflow'
 import { inspectConnectorAuthoringManifest } from './connector-candidate-manifest'
+import { connectorManifestWithLinkedOrigins } from './connector-linked-origin-delivery'
 import {
   runConnectorAuthoringValidation,
   type ConnectorAuthoringInput
@@ -217,8 +218,13 @@ async function finishValidation(
 }
 
 export async function validateConnectorAuthoring(
-  input: Omit<ConnectorAuthoringInput, 'preparedWorkflow'>
+  submitted: Omit<ConnectorAuthoringInput, 'preparedWorkflow'>
 ) {
+  const { blob, request } = submitted
+  const input = {
+    ...submitted,
+    blob: connectorManifestWithLinkedOrigins(blob, request.linkedOrigins, request.identityOrigins)
+  }
   if (!input.workflow || !input.current()) {
     return runConnectorAuthoringValidation(input)
   }

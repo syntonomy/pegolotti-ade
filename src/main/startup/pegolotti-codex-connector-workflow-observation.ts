@@ -5,7 +5,10 @@ import {
   recordConnectorWorkflowObservation,
   recordConnectorWorkflowSource
 } from '../pegolotti/connector-workflow-authoring'
-import { readConnectorPortalStatus } from '../pegolotti/connector-portal-onboarding'
+import {
+  readConnectorPortalLinkedOrigins,
+  readConnectorPortalStatus
+} from '../pegolotti/connector-portal-onboarding'
 import { connectorObservedProgressCapabilities } from '../pegolotti/connector-progress-events'
 import { connectorProgressRecord } from '../pegolotti/connector-progress-report'
 import type { ConnectorProgramRole } from '../../shared/pegolotti-connector-program'
@@ -58,8 +61,21 @@ export async function checkpointConnectorPortalObservation(
       : action?.pageRendue && typeof result.url === 'string'
         ? result.url
         : undefined)
-  if (source && authenticated) {
-    await recordConnectorWorkflowSource({ ...context, sourceUrl: source, authenticated })
+  const sourceOrigin = source ? URL.parse(source)?.origin : undefined
+  const linkedOrigins =
+    sourceOrigin && sourceOrigin !== scope.request.origin ? connectorWorkerLinkedOrigins(scope) : []
+  if (
+    source &&
+    sourceOrigin &&
+    authenticated &&
+    (sourceOrigin === scope.request.origin || linkedOrigins.includes(sourceOrigin))
+  ) {
+    await recordConnectorWorkflowSource({
+      ...context,
+      sourceUrl: source,
+      authenticated,
+      linkedOrigins
+    })
   }
   const saved = await context.store.readWorkflow(context.taskId, context.origin)
   for (const [role, state] of proven) {
@@ -80,4 +96,14 @@ export async function checkpointConnectorPortalObservation(
     }
     await recordConnectorWorkflowObservation({ ...context, role, state })
   }
+}
+
+/** Linked shops of the task: those saved in its spec and those the live session just attached. */
+export function connectorWorkerLinkedOrigins(scope: Scope): string[] {
+  return [
+    ...new Set([
+      ...(scope.request.linkedOrigins ?? []).map(({ origin }) => origin),
+      ...readConnectorPortalLinkedOrigins(scope.profileId, scope.request.taskId)
+    ])
+  ]
 }

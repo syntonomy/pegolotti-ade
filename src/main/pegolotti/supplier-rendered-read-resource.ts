@@ -11,16 +11,17 @@ const cacheParameter =
   /^(?:v|ver|version|rev|hash|cache|cachebust|cachebuster|build|mtime|t|_|w|width|h|height|q|quality|format|fit|auto|dpr)$/i
 
 export function allowsSupplierRenderedReadResource(
-  policy: Pick<SupplierPortalPolicy, 'origin' | 'resourceOrigins' | 'readUrl'>,
+  policy: Pick<SupplierPortalPolicy, 'origin' | 'linkedOrigins' | 'resourceOrigins' | 'readUrl'>,
   resource: URL,
   type: string
 ): boolean {
+  const admitted = [policy.origin, ...(policy.linkedOrigins ?? [])]
   if (type === 'xhr' || type === 'fetch' || type === 'other') {
-    return policy.readUrl(resource.href)?.origin === policy.origin
+    return admitted.includes(policy.readUrl(resource.href)?.origin ?? '')
   }
   if (
     !assetTypes[type]?.test(resource.pathname) ||
-    ![policy.origin, ...(policy.resourceOrigins ?? [])].includes(resource.origin) ||
+    ![...admitted, ...(policy.resourceOrigins ?? [])].includes(resource.origin) ||
     !supplierObservationResourceUrl(resource.href) ||
     resource.searchParams.size > 8
   ) {

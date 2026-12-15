@@ -6,6 +6,7 @@ import {
 } from '../pegolotti/connector-workflow-authoring'
 import type { createConnectorPortalDiscovery } from '../pegolotti/connector-portal-discovery'
 import { recordConnectorCartReview } from '../pegolotti/connector-cart-review'
+import { connectorPathKey } from '../pegolotti/connector-portal-origin-scope'
 import { connectorWorkflowDigest } from '../pegolotti/connector-workflow-plan'
 import { SupplierPortalContractError } from '../pegolotti/supplier-failure-log'
 import type { CodexStructuredDynamicToolOrigin } from '../codex/structured/tools/codex-structured-dynamic-tool'
@@ -16,16 +17,21 @@ export async function readConnectorOrderEntry(
   origin: CodexStructuredDynamicToolOrigin,
   input: true | z.infer<typeof connectorCartReviewInput>,
   discovery: ReturnType<typeof createConnectorPortalDiscovery>,
-  current: () => boolean
+  current: () => boolean,
+  attachLinked?: (address: string) => Promise<unknown>
 ) {
   if (input === true) {
     return discovery.readOrderDraftEvidence(current)
   }
   const { connectorWorkerWorkflowContext } = await import('./pegolotti-codex-connector-workflow')
+  const { connectorWorkerLinkedOrigins } =
+    await import('./pegolotti-codex-connector-workflow-observation')
   return reviewConnectorCartEntry(
     { ...connectorWorkerWorkflowContext(scope, origin), current },
     input,
-    discovery
+    discovery,
+    connectorWorkerLinkedOrigins(scope),
+    attachLinked
   )
 }
 
@@ -35,7 +41,10 @@ export async function reviewConnectorCartEntry(
   discovery: Pick<
     ReturnType<typeof createConnectorPortalDiscovery>,
     'readEvidence' | 'readCapabilityRequirements'
-  >
+  >,
+  linkedOrigins: readonly string[] = [],
+  // Attaches and relays a linked source first, as chemin does, before ADE rereads it.
+  attachLinked?: (address: string) => Promise<unknown>
 ) {
   const assertCurrent = () => {
     if (!context.current()) {
@@ -50,21 +59,27 @@ export async function reviewConnectorCartEntry(
   }
   const paths = input.sources.map((path) => {
     const url = URL.parse(path, context.origin)
+    const key = url && connectorPathKey(context.origin, url)
     if (
       !url ||
-      url.origin !== context.origin ||
+      !key ||
+      (url.origin !== context.origin && !linkedOrigins.includes(url.origin)) ||
       url.username ||
       url.password ||
       url.hash ||
-      !record.observedPaths?.includes(url.pathname)
+      !record.observedPaths?.includes(key)
     ) {
       throw new SupplierPortalContractError('Examine les sources authentifiées avant de conclure.')
     }
-    return { requested: path, path: url.pathname }
+    return { requested: path, path: key, linked: url.origin !== context.origin }
   })
   const observations = new Map<string, unknown[]>()
-  for (const { requested, path } of paths) {
+  for (const { requested, path, linked } of paths) {
     assertCurrent()
+    if (linked) {
+      await attachLinked?.(requested)
+      assertCurrent()
+    }
     const evidence = await discovery.readEvidence(requested, context.current)
     assertCurrent()
     const observedCart = discovery

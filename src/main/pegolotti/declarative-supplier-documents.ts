@@ -1,3 +1,7 @@
+import {
+  connectorRouteAddress,
+  connectorRouteOrigin
+} from '../../shared/pegolotti-connector-linked-site'
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import { requireDeclarativeSupplierRoute } from './declarative-supplier-route'
@@ -20,7 +24,7 @@ export async function collectDeclarativeSupplierDocuments(
   context: SupplierCollectionContext,
   requireAccount: (accountKey: string) => Promise<void>
 ) {
-  const { origin, orderSource } = manifest
+  const { orderSource } = manifest
   const invoiceImport = manifest.invoiceImport?.mode ?? 'portal'
   const { accountKey, documentOperation, reportReadFailure } = context
   if (!accountKey) {
@@ -51,7 +55,11 @@ export async function collectDeclarativeSupplierDocuments(
           transport,
           manifest,
           'orders',
-          requireDeclarativeSupplierRoute(manifest, 'orders'),
+          connectorRouteAddress(
+            manifest,
+            'orders',
+            requireDeclarativeSupplierRoute(manifest, 'orders')
+          ),
           declarativeOrders
         ).catch(reportFailure('orders'))
       : undefined
@@ -68,7 +76,11 @@ export async function collectDeclarativeSupplierDocuments(
       ...order,
       currency: 'EUR' as const,
       source: 'portal' as const,
-      sourceUrl: declarativeSupplierProductUrl(origin, order.sourceUrl) ?? undefined
+      sourceUrl:
+        declarativeSupplierProductUrl(connectorRouteOrigin(manifest, 'orders'), order.sourceUrl, [
+          manifest.origin,
+          ...(manifest.linkedOrigins ?? [])
+        ]) ?? undefined
     })),
     notice: documents?.incomplete ? 'Certaines factures restent à télécharger.' : undefined
   }

@@ -3,7 +3,7 @@ import {
   validateConnectorProgramProtocols
 } from './pegolotti-connector-program'
 import * as z from 'zod'
-import { pegolottiConnectorIdentity as connectorIdentity } from './pegolotti-connector-identity'
+import { pegolottiConnectorSiteIdentity as connectorIdentity } from './pegolotti-connector-linked-site'
 import { pegolottiOdooSupplierManifestSchema } from './pegolotti-connector-odoo-manifest'
 
 export { pegolottiOdooSupplierManifestSchema } from './pegolotti-connector-odoo-manifest'

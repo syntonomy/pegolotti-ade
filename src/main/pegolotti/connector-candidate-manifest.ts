@@ -2,7 +2,8 @@ import type { AwaitableDatabaseMethods } from './database-worker/pegolotti-datab
 import { isDeepStrictEqual } from 'node:util'
 import {
   pegolottiConnectorManifestSchema,
-  type PegolottiConnectorManifest
+  type PegolottiConnectorManifest,
+  type PegolottiDeclarativeSupplierManifest
 } from '../../shared/pegolotti-connector-manifest'
 import type { PegolottiConnectorRejection } from '../../shared/pegolotti-maintenance-validation'
 import type { PegolottiConnectorActivationStore } from './database-worker/connector-storage-client'
@@ -10,6 +11,10 @@ import type { ConnectorDeliveryManifest } from './connector-delivery-manifest'
 import { pegolottiConnectorIdForOrigin } from './connector-activation-record'
 import type { readPegolottiConnectorTaskRequest } from './connector-onboarding'
 import { connectorRepairScopeAllows } from './connector-repair-scope'
+import {
+  unrecordedConnectorLinkedSite,
+  type ConnectorLinkedSiteRecords
+} from './connector-linked-origin-delivery'
 import {
   connectorManifestIssues,
   type ConnectorManifestIssue
@@ -32,6 +37,12 @@ export const invalidConnectorManifestJson: ConnectorManifestIssue = {
   code: 'invalid-json',
   message: 'Le manifeste doit être un document JSON valide.'
 }
+
+const recordedLinkedSite = (request: ConnectorRequest): ConnectorLinkedSiteRecords => ({
+  origins: (request.linkedOrigins ?? []).map(({ origin }) => origin),
+  entries: (request.linkedOrigins ?? []).map(({ url }) => url),
+  identityOrigins: request.identityOrigins ?? []
+})
 
 export function matchesCompletedConnectorRequest(
   source: ConnectorRequest | null,
@@ -66,6 +77,12 @@ export function parseConnectorCandidateManifest(
       if (request.requiresPortalPreview && !parsed.data.portalPreview) {
         return 'portal-preview-missing'
       }
+      // A repair or next version may also keep the shops its active delivery declared.
+      const unattached = unrecordedConnectorLinkedSite(parsed.data, recordedLinkedSite(request))
+      if (unattached.length && !request.repair && !request.nextVersion) {
+        reportIssues?.(unattached)
+        return 'manifest-invalid'
+      }
       return parsed.data
     }
     reportIssues?.(
@@ -95,6 +112,20 @@ export async function inspectConnectorCandidateManifest(
   )
   if (request.repair && active?.dispatchId !== request.repair.replacesDispatchId) {
     return 'replacement-stale'
+  }
+  const recorded = recordedLinkedSite(request)
+  const inherited: Pick<
+    PegolottiDeclarativeSupplierManifest,
+    'linkedOrigins' | 'linkedEntries' | 'identityOrigins'
+  > = active?.manifest.version === 1 ? active.manifest : {}
+  const unattached = unrecordedConnectorLinkedSite(result, {
+    origins: [...recorded.origins, ...(inherited.linkedOrigins ?? [])],
+    entries: [...recorded.entries, ...(inherited.linkedEntries ?? [])],
+    identityOrigins: [...recorded.identityOrigins, ...(inherited.identityOrigins ?? [])]
+  })
+  if (unattached.length) {
+    reportIssues?.(unattached)
+    return 'manifest-invalid'
   }
   // A next version keeps the routes, order source and imports that carts and drafts are pinned to.
   return !active ||

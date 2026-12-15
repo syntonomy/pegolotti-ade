@@ -1,6 +1,10 @@
 import type { PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
-import { anyConnectorProgramReadUrl } from './connector-program-read-route'
+import {
+  anyConnectorProgramReadUrl,
+  connectorManifestReadOrigin
+} from './connector-program-read-route'
+import { connectorRouteOrigin } from '../../shared/pegolotti-connector-linked-site'
 import { canRetryDeclarativeSupplierRead } from './declarative-supplier-read-retry'
 import { isConnectorReadPath } from './connector-portal-route-policy'
 import { declarativeSupplierReference } from './declarative-supplier-payloads'
@@ -19,6 +23,17 @@ export function createDeclarativeSupplierPortalPolicy(
   manifest: PegolottiDeclarativeSupplierManifest,
   observedCataloguePaths: ReadonlySet<string>,
   discoveredCategoryPaths: ReadonlySet<string> = new Set()
+): SupplierPortalPolicy {
+  const policy = createPolicy(id, manifest, observedCataloguePaths, discoveredCategoryPaths)
+  const linked = manifest.linkedOrigins
+  return linked ? { ...policy, navigationOrigins: linked, linkedOrigins: linked } : policy
+}
+
+function createPolicy(
+  id: PegolottiLiveSupplierId,
+  manifest: PegolottiDeclarativeSupplierManifest,
+  observedCataloguePaths: ReadonlySet<string>,
+  discoveredCategoryPaths: ReadonlySet<string>
 ): SupplierPortalPolicy {
   const { origin, name, loginPath, routes } = manifest
   if (manifest.mode === 'catalogue-read-only') {
@@ -64,7 +79,16 @@ export function createDeclarativeSupplierPortalPolicy(
   const invoiceId = manifest.queryParameters?.invoiceId ?? 'id'
   const invoiceList = manifest.invoiceImport?.mode === 'manual' ? undefined : routes.invoices
   const invoicePdf = manifest.invoiceImport?.mode === 'manual' ? undefined : routes.invoicePdf
-  const paths = new Set([routes.account, routes.catalogue, orders, invoiceList, cart])
+  const cartOrigin = connectorRouteOrigin(manifest, 'cart')
+  // Route addresses keyed by the origin serving them, so a linked shop answers only its own routes.
+  const paths = new Set([
+    connectorRouteOrigin(manifest, 'account') + routes.account,
+    connectorRouteOrigin(manifest, 'catalogue') + routes.catalogue,
+    connectorRouteOrigin(manifest, 'orders') + orders,
+    ...(invoiceList ? [origin + invoiceList] : []),
+    cartOrigin + cart
+  ])
+  const catalogueAddress = connectorRouteOrigin(manifest, 'catalogue') + routes.catalogue
   const catalogue = manifest.prestashopCatalogue
   const categoryPaths = new Set(catalogue?.categoryPaths)
   return {
@@ -80,21 +104,30 @@ export function createDeclarativeSupplierPortalPolicy(
         ? writes.filter(({ encoding }) => encoding === 'json').map(({ path }) => path)
         : [cartMutation],
     cartFollowGetRedirects: false,
+    cartOrigin,
     cartUrl(value) {
       if (manifest.prestashopCart) {
         return prestaShopCartWriteUrl(value, origin, cart)
       }
-      const url = sameSupplierOrigin(value, origin)
+      const url = sameSupplierOrigin(value, cartOrigin)
       return url && !url.search && !url.hash && formPaths.has(url.pathname) ? url : null
     },
     readUrl(value) {
-      const url = sameSupplierOrigin(value, origin)
-      if (!url || url.hash) {
-        return null
-      }
       const programmed = anyConnectorProgramReadUrl(manifest, value)
       if (programmed) {
         return programmed
+      }
+      const url = connectorManifestReadOrigin(manifest, value)
+      if (!url || url.hash) {
+        return null
+      }
+      const address = url.origin + url.pathname
+      const cursor =
+        address === catalogueAddress &&
+        url.searchParams.size === 1 &&
+        Boolean(url.searchParams.get(catalogueCursor))
+      if (url.origin !== origin) {
+        return (!url.search && paths.has(address)) || cursor ? url : null
       }
       if (catalogue) {
         if (url.pathname === catalogue.indexPath) {
@@ -139,10 +172,10 @@ export function createDeclarativeSupplierPortalPolicy(
           ? url
           : null
       }
-      if (url.pathname === routes.catalogue && url.search) {
-        return url.searchParams.size === 1 && url.searchParams.get(catalogueCursor) ? url : null
+      if (address === catalogueAddress && url.search) {
+        return cursor ? url : null
       }
-      return paths.has(url.pathname) && !url.search ? url : null
+      return paths.has(address) && !url.search ? url : null
     }
   }
 }

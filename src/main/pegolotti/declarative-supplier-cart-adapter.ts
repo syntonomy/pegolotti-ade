@@ -1,3 +1,4 @@
+import { connectorRouteAddress } from '../../shared/pegolotti-connector-linked-site'
 import { runSupplierConnectorProgram } from './connector-program'
 import type { PegolottiDeclarativeSupplierManifest } from '../../shared/pegolotti-connector-manifest'
 import { pegolottiCartChangeSchema } from '../../shared/pegolotti-cart-schema'
@@ -34,7 +35,13 @@ export function createDeclarativeSupplierCart(
         await runSupplierConnectorProgram(
           manifest,
           'cartChange',
-          { path: manifest.routes.cart, change, before, product: _product ?? null },
+          {
+            path:
+              manifest.routes.cart && connectorRouteAddress(manifest, 'cart', manifest.routes.cart),
+            change,
+            before,
+            product: _product ?? null
+          },
           transport,
           async () => {
             const current = await readCart(accountKey)

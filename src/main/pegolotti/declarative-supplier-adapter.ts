@@ -1,3 +1,4 @@
+import { connectorRouteAddress } from '../../shared/pegolotti-connector-linked-site'
 import { distributionChannel } from '../../shared/distribution/distribution-policy'
 import { withSupplierPortalAccountCheck } from './supplier-portal-pass'
 import { collectDeclarativeSupplierDocuments } from './declarative-supplier-documents'
@@ -90,7 +91,7 @@ export function createDeclarativeSupplierAdapter(
       transport,
       manifest,
       'account',
-      routes.account,
+      connectorRouteAddress(manifest, 'account', routes.account),
       declarativeAccount
     )
     if (
@@ -151,7 +152,7 @@ export function createDeclarativeSupplierAdapter(
       transport,
       manifest,
       'cart',
-      requireDeclarativeSupplierRoute(manifest, 'cart'),
+      connectorRouteAddress(manifest, 'cart', requireDeclarativeSupplierRoute(manifest, 'cart')),
       declarativeCart
     )
     await requireAccount(accountKey)
@@ -178,8 +179,8 @@ export function createDeclarativeSupplierAdapter(
       throw new SupplierPortalContractError('La pagination rendue du catalogue n’est pas vérifiée.')
     }
     await requireAccount(accountKey)
-    const path =
-      cursor === null ? routes.catalogue : withParameter(routes.catalogue, catalogueCursor, cursor)
+    const route = connectorRouteAddress(manifest, 'catalogue', routes.catalogue)
+    const path = cursor === null ? route : withParameter(route, catalogueCursor, cursor)
     if (manifest.prestashopAccount && !transport.readPrestaShopCatalogue) {
       throw new SupplierPortalContractError(
         'La lecture native du catalogue PrestaShop est indisponible.'

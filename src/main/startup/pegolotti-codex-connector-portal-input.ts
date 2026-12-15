@@ -15,12 +15,20 @@ export const connectorPortalToolInput = z
           .regex(/^[a-f0-9]{24}$/)
           .optional(),
         adresseObservee: z.string().min(1).max(512).optional(),
-        selectionner: z.literal(true).optional()
+        selectionner: z.literal(true).optional(),
+        rattacher: z
+          .literal(true)
+          .describe(
+            'After a verified sign-in only: attach a same-site shop observed by this session (linkedSites or a certified probe) without changing the destination.'
+          )
+          .optional()
       })
       .refine(
         (value) =>
           !(value.siteRef && value.adresseObservee) &&
-          (!value.selectionner || Boolean(value.siteRef))
+          !(value.selectionner && value.rattacher) &&
+          (!value.selectionner || Boolean(value.siteRef)) &&
+          (!value.rattacher || Boolean(value.siteRef))
       )
       .optional(),
     connexion: z.literal(true).optional(),

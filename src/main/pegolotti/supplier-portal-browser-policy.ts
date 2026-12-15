@@ -7,8 +7,12 @@ export type SupplierPortalPolicy = {
   readUrl: (value: string) => URL | null
   retryReadUrl?: (url: URL) => boolean
   navigationOrigins?: readonly string[]
+  // Same-site shops read like the primary origin; identity hosts never belong here.
+  linkedOrigins?: readonly string[]
   resourceOrigins?: readonly string[]
   formReadPaths?: ReadonlySet<string>
+  // Origin of cart writes when the cart lives on a linked shop; the primary origin otherwise.
+  cartOrigin?: string
   cartUrl?: (value: string) => URL | null
   cartFollowGetRedirects?: boolean
   jsonPostPaths?: readonly string[]
@@ -19,7 +23,10 @@ import { isCookieDebuggerHelperRequest } from '../browser/cookies/browser-cookie
 import { sameSupplierOrigin } from './supplier-portal-http-request'
 import type { SupplierLoginIdentity } from './supplier-login-identity'
 import type { SupplierLoginCredentialCapture } from './supplier-login-credential-capture'
-import { supplierReadOnlyRequest } from './supplier-portal-readonly-registry'
+import {
+  supplierHandoffRequest,
+  supplierReadOnlyRequest
+} from './supplier-portal-readonly-registry'
 import {
   allowsSupplierLoginDisplayResource,
   allowsSupplierLoginStaticResource,
@@ -81,6 +88,13 @@ export function configureSupplierPortalBrowser(
     if (login && details.resourceType === 'mainFrame') {
       login.staticOrigins = undefined
       login.scripts = undefined
+    }
+    const handoff =
+      details.webContentsId !== undefined &&
+      supplierHandoffRequest(browserSession, details.webContentsId)
+    if (handoff) {
+      answer({ cancel: !handoff(details) })
+      return
     }
     const checkout = options.checkoutRequests.get(details.webContentsId ?? -1)
     if (

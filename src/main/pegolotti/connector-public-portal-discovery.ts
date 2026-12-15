@@ -174,7 +174,7 @@ export async function probePublicSupplierDestination(
     const entries = new Map(observed.map((entry) => [entry.url, entry]))
     entries.set(certified.url, certified)
     return {
-      status: 'selected',
+      status: 'certified',
       entryUrl: certified.url,
       origin: certified.origin,
       candidates: [...entries.values()]

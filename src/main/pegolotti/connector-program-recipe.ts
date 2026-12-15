@@ -86,13 +86,13 @@ export async function runConnectorProgramTest(
   assert(manifest.version === 1 && manifest.programs?.[test.role], 'Le script testé est absent.')
   const path = (value: string) => {
     const url = new URL(value, manifest.origin)
-    assert.equal(
-      url.origin,
-      manifest.origin,
-      'La fixture doit rester sur l’origine du fournisseur.'
+    assert(
+      [manifest.origin, ...(manifest.linkedOrigins ?? [])].includes(url.origin),
+      'La fixture doit rester sur l’origine du fournisseur ou une boutique liée déclarée.'
     )
     assert(!url.username && !url.password && !url.hash, 'La fixture contient une adresse privée.')
-    return url.pathname + url.search
+    // A linked shop's fixtures keep their origin so they never answer a primary read.
+    return (url.origin === manifest.origin ? '' : url.origin) + url.pathname + url.search
   }
   const readPath = (value: string) =>
     path(connectorProgramReadUrl(manifest, test.role, value)?.href ?? value)

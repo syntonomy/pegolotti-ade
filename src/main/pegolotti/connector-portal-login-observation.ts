@@ -15,6 +15,7 @@ import {
   isConnectorSignInPath
 } from './connector-portal-route-policy'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
+import { rememberConnectorIdentityOrigins } from './connector-portal-identity-origins'
 import { readSupplierPortalIsolatedScript } from './supplier-portal-isolated-script'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import {
@@ -62,6 +63,9 @@ export function createConnectorPortalLoginObserver(
     }
     if (observation.challenge || isConnectorSignInPath(url.pathname)) {
       entry.sawChallenge = true
+      if (url.origin !== entry.input.origin && !url.port) {
+        rememberConnectorIdentityOrigins(entry, [url.origin], true)
+      }
       entry.signOutMarkup = undefined
       entry.markupBeforeLogin = new Map(entry.pageMarkup)
       entry.homeChallenge ??= observeConnectorPortalPage(

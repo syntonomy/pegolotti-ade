@@ -9,6 +9,10 @@ import { isConnectorReadPath } from './connector-portal-route-policy'
 import { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import { createConnectorPortalLoginObserver } from './connector-portal-login-observation'
 import {
+  openConnectorLinkedInteraction,
+  restoreConnectorLinkedOrigins
+} from './connector-portal-linked-origin'
+import {
   portals,
   portalKey,
   current,
@@ -18,8 +22,13 @@ import {
   type ConnectorPortalEntry,
   type ConnectorPortalRequest
 } from './connector-portal-registry'
-export { prepareConnectorPortal, expireConnectorPortalSession } from './connector-portal-registry'
 export {
+  prepareConnectorPortal,
+  expireConnectorPortalSession,
+  readConnectorPortalLinkedOrigins
+} from './connector-portal-registry'
+export {
+  attachConnectorLinkedPortal,
   inspectConnectorPublicPortal,
   observeConnectorRenderedPortal
 } from './connector-portal-agent-observation'
@@ -115,6 +124,7 @@ async function checkConnection(
       includeConnectorLoginPublicSites(observed.evidence, protectedHome?.publicSites),
       () => current(entry) && hasVerifiedSession(entry)
     )
+    restoreConnectorLinkedOrigins(entry)
     if (entry.login && !entry.login.isDestroyed()) {
       entry.login.close()
     }
@@ -198,6 +208,16 @@ export async function openPreparedConnectorPortal(
   const entry = portals.get(portalKey(profileId, taskId))
   if (!entry || !current(entry)) {
     throw new Error('La demande de connexion a changé.')
+  }
+  const linked = hasVerifiedSession(entry) ? entry.linkedInteraction : undefined
+  if (linked && signal) {
+    // The verified account stays; only the linked shop's identity step is shown to the owner.
+    return openConnectorLinkedInteraction(
+      entry,
+      linked,
+      signal,
+      () => current(entry) && isCurrent()
+    )
   }
   // A worker waits on the owner's open sign-in window without pulling it to the front.
   if (!entry.login || entry.login.isDestroyed()) {

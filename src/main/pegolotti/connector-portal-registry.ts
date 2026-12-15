@@ -4,6 +4,7 @@ import type { CapturedSupplierSignIn } from './supplier-login-credential-capture
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import type { observeConnectorPortalPage } from './connector-portal-observation'
 import { createConnectorObservationSession } from './connector-portal-observation'
+import { rememberConnectorIdentityOrigins } from './connector-portal-identity-origins'
 import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import type {
   SupplierCommercialCandidate,
@@ -23,7 +24,20 @@ export type ConnectorPortalRequest = {
   storedCredential?: SupplierPortalSessionOptions['storedCredential']
   // Receives the owner's sign-in once the portal proved the session; must not throw values.
   rememberSignIn?: (signIn: CapturedSupplierSignIn) => Promise<unknown>
+  // Same-site shops admitted earlier in this task, restored once the session is verified again.
+  linkedOrigins?: readonly ConnectorLinkedOriginRecord[]
+  onLinkedOriginAdmitted?: (record: ConnectorLinkedOriginRecord) => void
+  // Same-site identity hosts seen earlier in this task, kept apart from the linked shops.
+  identityOrigins?: readonly string[]
+  onIdentityOriginsObserved?: (origins: readonly string[]) => void
+  // Latest linked shops and identity hosts saved in the task, read again at each verification.
+  readLinkedRecords?: () => {
+    linkedOrigins: readonly ConnectorLinkedOriginRecord[]
+    identityOrigins: readonly string[]
+  } | null
 }
+
+export type ConnectorLinkedOriginRecord = { origin: string; url: string; sourceUrl: string }
 
 export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationSession> & {
   input: ConnectorPortalRequest
@@ -44,6 +58,8 @@ export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationS
   homeResolved?: true
   login?: SupplierPortalLoginHandle
   commercial?: SupplierCommercialResolution
+  // Linked shop whose identity provider asked the owner to interact; connexion:true shows it.
+  linkedInteraction?: string
 }
 
 export const portals = new Map<string, ConnectorPortalEntry>()
@@ -105,17 +121,28 @@ export function prepareConnectorPortal(
       release(other)
     }
   }
-  entry = {
+  const created: ConnectorPortalEntry = {
     input,
     ...createConnectorObservationSession(input),
     state: 'ready',
     sawChallenge: false
   }
+  created.linked.bind({
+    verified: () => hasVerifiedSession(created),
+    identity: (origins) => rememberConnectorIdentityOrigins(created, origins)
+  })
+  entry = created
   portals.set(key, entry)
   return entry
 }
 export function hasVerifiedSession(entry: ConnectorPortalEntry): boolean {
   return entry.state === 'connected' || entry.state === 'resume-failed'
+}
+
+/** Linked shops attached by the task's live verified session, for workflow source checks. */
+export function readConnectorPortalLinkedOrigins(profileId: string, taskId: string): string[] {
+  const entry = portals.get(portalKey(profileId, taskId))
+  return entry && current(entry) && hasVerifiedSession(entry) ? [...entry.linked.origins] : []
 }
 
 export function expireConnectorPortalSession(

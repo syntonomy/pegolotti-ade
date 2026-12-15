@@ -2,6 +2,7 @@ import { net, type Session } from 'electron'
 import { SupplierPortalTransportError } from './supplier-failure-log'
 import { SupplierLoginRequired } from './supplier-adapter'
 import { portalResponse } from './supplier-portal-response'
+import { isConnectorSignInPath } from './connector-portal-route-policy'
 export { sameSupplierOrigin } from './supplier-portal-origin'
 
 const requestTimeoutMs = 30_000
@@ -57,10 +58,24 @@ type PortalRedirectDenial = 'origin' | 'route' | 'parameters' | 'method' | 'limi
 export class SupplierPortalRedirectError extends Error {
   constructor(
     name: string,
-    readonly reason: PortalRedirectDenial
+    readonly reason: PortalRedirectDenial,
+    // A redirect to a sign-in page of the requested origin: its session expired there.
+    readonly signIn = false
   ) {
     super(`Redirection ${name} non autorisée.`)
   }
+}
+
+/** A read bounced to an identity provider or to its own origin's sign-in page. */
+export function isSupplierPortalSessionBounce(error: unknown): boolean {
+  return error instanceof SupplierPortalRedirectError && (error.reason === 'origin' || error.signIn)
+}
+
+function signInRedirect(value: string, initial: URL): boolean {
+  const target = URL.parse(value)
+  return Boolean(
+    target && target.origin === initial.origin && isConnectorSignInPath(target.pathname)
+  )
 }
 
 function destinationDenial(value: string, initial: URL): PortalRedirectDenial {
@@ -170,7 +185,11 @@ export async function requestSupplierPortal(
         fail(
           !post && method === 'GET' && isLoginRedirect(url, loginRedirectUrl, initial)
             ? new SupplierLoginRequired('La session fournisseur a expiré. Reconnecte le compte.')
-            : new SupplierPortalRedirectError(name, destinationDenial(url, initial))
+            : new SupplierPortalRedirectError(
+                name,
+                destinationDenial(url, initial),
+                signInRedirect(url, initial)
+              )
         )
         return
       }
