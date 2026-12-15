@@ -143,10 +143,7 @@ export function readProductReviewDelivery(
   )
   const { sessionId, clientMessageId, fingerprint } = row
   const relatedArticleIds = assignment?.relatedArticleIds
-  const examined = previouslyExaminedProductReviewSuppliers(
-    row.examinedSuppliers,
-    material.suppliers
-  )
+  const examined = previouslyExaminedProductReviewSuppliers(row, material.suppliers)
   const remainingSuppliers = material.suppliers.filter((id) => !examined.includes(id))
   return {
     ...material,

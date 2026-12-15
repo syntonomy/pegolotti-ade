@@ -13,22 +13,34 @@ export const sameProductReviewEvidence = (row: string, evidence: string) =>
   `(CASE WHEN json_array_length(${row}.evidence) = 5 THEN json_remove(${row}.evidence, '$[2]')
     ELSE ${row}.evidence END) = ${evidence}`
 
-/** A conclusion holds while its evidence is unchanged; a "no-match" is searched again once a month. */
+const NO_MATCH_SEARCH_DAYS = 30
+
+/** A "no-match" is searched again once a month; an undated one counts as due. */
+const currentProductReviewOutcome = (row: string, concludedAt: string) =>
+  `(${row}.outcome IS NOT 'no-match' OR ${concludedAt} > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${NO_MATCH_SEARCH_DAYS} days'))`
+
+/** A conclusion holds while its evidence is unchanged and its outcome is still current. */
 export const keptProductReviewConclusion = (
   row: string,
   evidence: string
 ) => `(${row}.completedAt IS NOT NULL
   AND ${sameProductReviewEvidence(row, evidence)}
-  AND (${row}.outcome IS NOT 'no-match' OR ${row}.completedAt > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')))`
+  AND ${currentProductReviewOutcome(row, `${row}.completedAt`)})`
 
-/** Suppliers an open article was already searched at; none when they leave nothing new to search. */
+/** Suppliers an open article was already searched at; none when they leave nothing new to search
+ *  or the earlier "no-match" is due for a full search again. */
 export function previouslyExaminedProductReviewSuppliers(
-  value: unknown,
+  row: { examinedSuppliers?: unknown; outcome?: unknown; concludedAt?: unknown } | undefined,
   suppliers: readonly PegolottiLiveSupplierId[]
 ): PegolottiLiveSupplierId[] {
+  const value = row?.examinedSuppliers
   const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : null
   const examined = Array.isArray(parsed) ? parsed.filter(isPegolottiLiveSupplierId) : []
-  return suppliers.every((id) => examined.includes(id)) ? [] : examined
+  const concludedAt =
+    typeof row?.concludedAt === 'string' ? Date.parse(row.concludedAt) : Number.NaN
+  const due =
+    row?.outcome === 'no-match' && !(concludedAt > Date.now() - NO_MATCH_SEARCH_DAYS * 86_400_000)
+  return due || suppliers.every((id) => examined.includes(id)) ? [] : examined
 }
 
 const unexaminedCatalogueSupplier = `EXISTS (SELECT 1 FROM json_each(?) AS supplier WHERE supplier.value NOT IN
@@ -60,15 +72,17 @@ function reopenProductReviewsForNewSuppliers(db: Database, material: ProductRevi
   )
 }
 
-/** A reopened article whose earlier search covers the suppliers again (one was withdrawn) stays concluded. */
+/** A reopened article whose earlier search covers the suppliers again (one was withdrawn) stays
+ *  concluded; one reopened before its conclusion was dated takes the restore time. */
 function restoreProductReviewsCoveringSuppliers(
   db: Database,
   material: ProductReviewMaterial
 ): void {
-  db.prepare(`UPDATE restaurantProductReviewArticles SET completedAt = concludedAt
+  db.prepare(`UPDATE restaurantProductReviewArticles
+    SET completedAt = coalesce(concludedAt, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     WHERE scope = ? AND revision = ? AND completedAt IS NULL AND assigned = 0 AND attempts = 0
-      AND outcome IS NOT NULL AND concludedAt IS NOT NULL AND NOT ${unexaminedCatalogueSupplier}
-      AND (outcome IS NOT 'no-match' OR concludedAt > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days'))`).run(
+      AND outcome IS NOT NULL AND NOT ${unexaminedCatalogueSupplier}
+      AND ${currentProductReviewOutcome('restaurantProductReviewArticles', 'concludedAt')}`).run(
     material.scope,
     material.revision,
     JSON.stringify(material.suppliers)

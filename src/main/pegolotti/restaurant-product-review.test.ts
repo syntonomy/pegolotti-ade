@@ -441,7 +441,7 @@ it('keeps a concluded article when another change renews the review and takes it
   }
 })
 
-function concludeFirstArticle(root: string): void {
+function concludeFirstArticle(root: string, outcome: 'reviewed' | 'no-match' = 'reviewed'): string {
   const review = prepare(root)
   const delivery = review.delivery('products', scope)!
   review.recordArticleRead('products', scope, delivery.article.id)
@@ -451,11 +451,21 @@ function concludeFirstArticle(root: string): void {
   review.completeArticle('products', scope, {
     articleId: delivery.article.id,
     revision: delivery.revision,
-    outcome: 'reviewed',
+    outcome,
     summary: 'Référence exacte liée.',
     examinedSuppliers: [...scope]
   })
   expect(review.acknowledge(delivery)).toBe(true)
+  return delivery.article.id
+}
+
+function editReviewRows(root: string, sql: string): void {
+  const db = new Database(join(root, 'suppliers.sqlite3'))
+  try {
+    db.prepare(sql).run()
+  } finally {
+    db.close()
+  }
 }
 
 it('reopens a conclusion recorded without its evidence once the review is renewed', () => {
@@ -568,6 +578,39 @@ it('keeps a reopened conclusion over an earlier supplier list and restores it on
       status: 'reviewed',
       summary: 'Référence exacte liée.'
     })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('restores a conclusion reopened before its conclusion date was recorded', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-undated-'))
+  try {
+    concludeFirstArticle(root)
+    const widened = [...scope, 'grossiste-ajoute'] as const
+    const review = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(review.progress('products', scope, widened)).toMatchObject({ completed: 0 })
+    editReviewRows(root, 'UPDATE restaurantProductReviewArticles SET concludedAt = NULL')
+    expect(review.progress('products', scope)).toMatchObject({ completed: 1, pending: 1 })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('searches a reopened no-match at every supplier once it is due again', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-due-no-match-'))
+  try {
+    const articleId = concludeFirstArticle(root, 'no-match')
+    const widened = [...scope, 'grossiste-ajoute'] as const
+    const review = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(review.progress('products', scope, widened)).toMatchObject({ completed: 0 })
+    editReviewRows(
+      root,
+      "UPDATE restaurantProductReviewArticles SET concludedAt = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-31 days')"
+    )
+    const delivery = review.delivery('products', scope, widened)!
+    expect(delivery.article.id).toBe(articleId)
+    expect(delivery.remainingSuppliers).toBeUndefined()
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

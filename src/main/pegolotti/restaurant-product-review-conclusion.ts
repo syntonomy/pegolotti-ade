@@ -57,11 +57,11 @@ export function completeProductReviewArticle(
     throw new Error('Termine d’abord les décisions de la famille locale confiée.')
   }
   const proof = db
-    .prepare(`SELECT articleReadAt, searches, publicationError, examinedSuppliers, outcome, summary FROM restaurantProductReviewArticles
+    .prepare(`SELECT articleReadAt, searches, publicationError, examinedSuppliers, outcome, summary, concludedAt FROM restaurantProductReviewArticles
     WHERE scope = ? AND revision = ? AND productId = ?`)
     .get(material.scope, material.revision, conclusion.articleId)
   // An article reopened for a new supplier is searched there alone; its earlier suppliers still count.
-  const previous = previouslyExaminedProductReviewSuppliers(proof?.examinedSuppliers, suppliers)
+  const previous = previouslyExaminedProductReviewSuppliers(proof, suppliers)
   const remaining = suppliers.filter((supplier) => !previous.includes(supplier))
   const examined = [...new Set([...previous, ...conclusion.examinedSuppliers])].sort()
   if (
@@ -97,7 +97,11 @@ export function completeProductReviewArticle(
     .map((part) => (typeof part === 'string' ? part.trim() : ''))
     .filter(Boolean)
     .join('\n')
-  const concludedAt = new Date().toISOString()
+  // A merged "no-match" stays dated by its oldest search, so the monthly full search still comes due.
+  const concludedAt =
+    outcome === 'no-match' && typeof earlier?.concludedAt === 'string'
+      ? earlier.concludedAt
+      : new Date().toISOString()
   const result = db
     .prepare(`UPDATE restaurantProductReviewArticles
     SET outcome = ?, summary = ?, examinedSuppliers = ?, completedAt = ?, concludedAt = ?, lastError = NULL, retryAt = 0
