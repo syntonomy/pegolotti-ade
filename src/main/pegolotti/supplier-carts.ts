@@ -42,6 +42,7 @@ import {
   type SupplierCartEvidence,
   type SupplierCartScopePin
 } from './supplier-cart-intents'
+import { withStoredSupplierPortalWait, type SupplierPortalWaitStore } from './supplier-portal-pass'
 
 export class SupplierCarts {
   private readonly changing = new Set<PegolottiLiveSupplierId>()
@@ -51,8 +52,9 @@ export class SupplierCarts {
     private readonly products: Pick<SupplierCatalogueProducts, 'product'>,
     private readonly adapter: (id: PegolottiLiveSupplierId) => SupplierAdapter,
     private readonly account: (supplier: SupplierAdapter) => Promise<string>,
-    private readonly collectionRunning: (supplierId: PegolottiLiveSupplierId) => boolean,
-    private readonly report?: PegolottiLogReporter
+    private readonly portalWaits?: (supplierId: PegolottiLiveSupplierId) => SupplierPortalWaitStore,
+    private readonly report?: PegolottiLogReporter,
+    private readonly collectionRunning?: (supplierId: PegolottiLiveSupplierId) => boolean
   ) {}
 
   readonly isChanging = (id: PegolottiLiveSupplierId): boolean => this.changing.has(id)
@@ -67,7 +69,10 @@ export class SupplierCarts {
   readonly readCartEvidence = (
     id: PegolottiLiveSupplierId,
     add?: Parameters<typeof readSupplierCartEvidence>[3]
-  ) => readSupplierCartEvidence(id, this.adapter, this.account, add, this.report)
+  ) =>
+    withStoredSupplierPortalWait(this.portalWaits?.(id), () =>
+      readSupplierCartEvidence(id, this.adapter, this.account, add, this.report)
+    )
 
   private projectCatalogueCart(profileId: string, evidence: SupplierCartEvidence) {
     return projectCatalogueCart(
@@ -85,15 +90,19 @@ export class SupplierCarts {
     input: PegolottiSupplierCheckoutInput,
     assertActiveProfile: () => void
   ) =>
-    this.withCartWrite(input.supplierId, () =>
-      openVerifiedSupplierCheckout(
+    this.withCartWrite(input.supplierId, () => {
+      // A collection saving its orders meanwhile could keep the checked-out cart as a draft.
+      if (this.collectionRunning?.(input.supplierId)) {
+        throw new Error('Une collecte de ce fournisseur est déjà en cours.')
+      }
+      return openVerifiedSupplierCheckout(
         input,
         this.adapter,
         this.account,
         assertActiveProfile,
         this.report
       )
-    )
+    })
 
   readonly setCatalogueCartQuantity = (
     supplierId: PegolottiLiveSupplierId,
@@ -280,7 +289,9 @@ export class SupplierCarts {
   }
 
   private withCartWrite<T>(supplierId: PegolottiLiveSupplierId, action: () => Promise<T>) {
-    return withSupplierCartOperation(supplierId, this.changing, this.collectionRunning, action)
+    return withSupplierCartOperation(supplierId, this.changing, () =>
+      withStoredSupplierPortalWait(this.portalWaits?.(supplierId), action)
+    )
   }
 
   private writeCartChange(

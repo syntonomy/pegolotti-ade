@@ -115,7 +115,7 @@ describe("WorktreeCard for a bot's workspace", () => {
     )
 
     expect(markup).toContain('Made by Scout')
-    expect(markup).not.toContain('Created by Orca CLI')
+    expect(markup).not.toMatch(/Created by [^<"]*CLI/)
   })
 
   it("leaves the bot's avatar off its line under the bot", async () => {
@@ -125,6 +125,6 @@ describe("WorktreeCard for a bot's workspace", () => {
     )
 
     expect(markup).not.toContain('Made by Scout')
-    expect(markup).not.toContain('Created by Orca CLI')
+    expect(markup).not.toMatch(/Created by [^<"]*CLI/)
   })
 })

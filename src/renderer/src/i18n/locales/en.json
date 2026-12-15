@@ -32552,7 +32552,10 @@
         "productsDescription": "Reviews each store article, including those created from your purchases.",
         "limits": "At most one request per agent, supplier and day. Nothing starts while the AI usage limit is reached.",
         "failed": "Automatic work settings could not be read or saved. Try again."
-      }
+      },
+      "usageLimitReached": "Usage limit reached",
+      "usageLimitResumesAt": "Usage limit reached · resumes at {{time}}",
+      "usageLimitAbandoned": "Usage limit reached · automatic resume abandoned"
     },
     "backupAccount": {
       "title": "Backup AI account",

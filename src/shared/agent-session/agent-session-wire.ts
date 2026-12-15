@@ -202,6 +202,11 @@ export type AgentSessionAwaitedQuestion = { itemId: string; text: string }
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
 export type AgentSessionStatusSummary = {
   usageLimitContinue?: AgentSessionUsageLimitContinue
+  /** The latest turn ended on the agent's usage limit and nothing was sent since, its reset known
+   *  or not. Absent from older hosts. */
+  usageLimited?: true
+  /** The product's own retry of a cut `usageLimitContinue` cannot schedule: still due, or spent. */
+  usageLimitRetry?: 'retrying' | 'abandoned'
   rewindBlockedReason?: AgentSessionRewindReason
   sessionId: string
   workspaceId: string

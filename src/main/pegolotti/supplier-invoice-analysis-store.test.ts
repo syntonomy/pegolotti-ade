@@ -6,6 +6,7 @@ import Database from '../sqlite/sync-database'
 import type { PegolottiInvoiceAnalysis } from '../../shared/pegolotti'
 import { SupplierStorage } from './supplier-storage'
 import { readInvoiceLayout } from './invoice-layout-reader'
+import { describeLayoutConnector } from './supplier-invoice-parser-profile'
 import { labelThenAmountsInvoice, odooStandardInvoice } from './invoice-layout-samples.test-fixture'
 import { readSupplierPurchases } from './supplier-purchase-documents'
 
@@ -220,7 +221,14 @@ it('links a reconstruction to its invoice only for the supplier configured for i
     expect(saved?.lines[0]?.sourceInvoicePage).toBeUndefined()
 
     const lineHeaders = ['Article Nb Prix TVA Montant']
-    const replacementProfile = { ...suppliers[0]!, invoiceLineHeaders: lineHeaders }
+    const repairedLayout = {
+      ...odooStandardInvoice.layout,
+      lines: { ...odooStandardInvoice.layout.lines, header: lineHeaders[0]!.split(' ') }
+    }
+    const replacementProfile = {
+      ...suppliers[0]!,
+      connector: describeLayoutConnector(suppliers[0]!, repairedLayout)
+    }
     upgraded.setSupplierIdentity(replacementProfile)
     expect(upgraded.pendingInvoiceIds('bullays', 5)).toEqual([bullays])
     const repairedText = odooStandardInvoice.text.replace(
@@ -230,7 +238,7 @@ it('links a reconstruction to its invoice only for the supplier configured for i
     upgraded.saveInvoiceAnalysis(
       'bullays',
       bullays!,
-      readInvoiceLayout(odooStandardInvoice.layout, repairedText, lineHeaders)
+      readInvoiceLayout(repairedLayout, repairedText)
     )
     expect(upgraded.pendingInvoiceIds('bullays', 5)).toEqual([])
     expect(upgraded.snapshot().orders).toEqual([

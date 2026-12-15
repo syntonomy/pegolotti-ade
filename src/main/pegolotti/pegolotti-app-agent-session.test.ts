@@ -14,6 +14,7 @@ import { createOrcaSessionId } from '../../shared/agent-session/identity/orca-se
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { checkoutConnectorProtocol, connectorTaskId } from './connector-request-selection'
 import {
+  pegolottiAgentToolLimits,
   pegolottiAppAgentSession,
   pegolottiConnectorToolLimits
 } from './pegolotti-app-agent-session'
@@ -120,4 +121,12 @@ it('takes the shell only from workers of an app-created connector request', asyn
     workers.forEach((identity) => structuredWorkerIdentities.forget(identity.handle))
     db.close()
   }
+})
+
+it('withholds hidden subagents but not the shell from the Pegolotti assistants', async () => {
+  const project = await folder()
+  const runtime = { getOrchestrationDb: () => new OrchestrationDb(':memory:') }
+  const limits = pegolottiAgentToolLimits(() => [assistant, otherBot], runtime)
+  expect(await limits(record('folder:home-1'), project)).toEqual({ shell: false, subagents: true })
+  expect(await limits(record('folder:home-2'), project)).toBeNull()
 })

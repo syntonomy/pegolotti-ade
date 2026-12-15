@@ -44,7 +44,7 @@ it('keeps catalogue edits usable after the first add creates a supplier draft id
     },
     () => adapter,
     async () => 'account',
-    () => false,
+    undefined,
     (event) => journal.push(event)
   )
   const initial = await carts.readCatalogueCart('connector-fixture', 'profile-A')

@@ -126,3 +126,54 @@ it('picks the active worker over the home chat and ignores a workspace copy on a
     hostId: 'runtime:other'
   })
 })
+
+it('waits on a usage limit only while its work resumes by itself', () => {
+  const bot = { id: 'factures', hostId: 'local', folderWorkspaceId: 'factures' } as const
+  const failed = (sessionId: string, extra: Partial<AgentSessionStatusSummary>) =>
+    projectWorldSessionActivity(
+      worldActorWorkspaces([bot], new Map()),
+      new Map([
+        [
+          'local',
+          {
+            getSnapshot: () =>
+              new Map([
+                [
+                  sessionId,
+                  {
+                    sessionId,
+                    workspaceId: 'folder:factures',
+                    agent: 'codex' as const,
+                    latestPrompt: '',
+                    updatedAt: 10,
+                    status: 'idle' as const,
+                    turnOutcome: 'failure' as const,
+                    ...extra
+                  }
+                ]
+              ]),
+            getSessionObservation: () => 'live' as const
+          }
+        ]
+      ])
+    ).get(botRefKey(bot))
+
+  const cut = { turnItemId: 'turn', resetsAt: 1_000, continueAt: 2_000 }
+  expect(
+    failed('limited', { usageLimited: true, usageLimitContinue: { ...cut, state: 'scheduled' } })
+  ).toMatchObject({ state: 'waiting', usageLimit: { resumes: true, at: 2_000 } })
+  expect(failed('retried', { usageLimited: true, usageLimitRetry: 'retrying' })).toMatchObject({
+    state: 'waiting'
+  })
+  expect(
+    failed('given-up', { usageLimited: true, usageLimitContinue: { ...cut, state: 'failed' } })
+  ).toMatchObject({ state: 'error', usageLimit: { resumes: false, abandoned: true } })
+  expect(
+    failed('off', { usageLimited: true, usageLimitContinue: { ...cut, state: 'off' } })
+  ).toMatchObject({ state: 'error', usageLimit: { resumes: false, abandoned: false } })
+  expect(failed('spent', { usageLimited: true, usageLimitRetry: 'abandoned' })).toMatchObject({
+    state: 'error',
+    usageLimit: { resumes: false, abandoned: true }
+  })
+  expect(failed('broken', {})).toMatchObject({ state: 'error' })
+})

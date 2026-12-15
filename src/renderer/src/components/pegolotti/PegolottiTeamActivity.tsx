@@ -24,7 +24,8 @@ import {
   openProductReviewConversation,
   productReviewEvidence,
   productReviewLabel,
-  getWorldActorStateLabels
+  getWorldActorStateLabels,
+  worldActorAction
 } from './world/world-role-activity'
 import {
   filterTeamActorActivity,
@@ -34,10 +35,11 @@ import {
   waitingWithoutConversation
 } from './pegolotti-team-activity-filters'
 
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export function PegolottiTeamActivity({ onOpened }: { onOpened: () => void }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const worldActorStateLabels = getWorldActorStateLabels(t)
   const periods = [
     {
@@ -193,6 +195,7 @@ export function PegolottiTeamActivity({ onOpened }: { onOpened: () => void }): R
               ? invoiceBatchLabel(invoiceAnalysis)
               : invoiceBacklog && invoiceBacklogLabel(invoiceBacklog)
           const proof = productReview && productReviewEvidence(productReview)
+          const action = worldActorAction(actor, t, locale)
           const observed =
             hasObservedConversation(actor) &&
             !productReview &&
@@ -207,8 +210,8 @@ export function PegolottiTeamActivity({ onOpened }: { onOpened: () => void }): R
                 <p className="text-sm font-medium">{actor.name}</p>
                 <Badge variant="secondary">{worldActorStateLabels[actor.state]}</Badge>
               </div>
-              {(label || ((observed || waitingWithoutConversation(actor)) && actor.action)) && (
-                <p className="text-xs text-muted-foreground">{label || actor.action}</p>
+              {(label || ((observed || waitingWithoutConversation(actor)) && action)) && (
+                <p className="text-xs text-muted-foreground">{label || action}</p>
               )}
               {proof && <p className="text-xs text-muted-foreground">{proof}</p>}
               {productOrderCases && (

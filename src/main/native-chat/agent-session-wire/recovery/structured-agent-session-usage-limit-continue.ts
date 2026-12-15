@@ -73,6 +73,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds.clear()
   }
 
+  publish = (id: string): void => this.deps.publish(id)
+
   /** An opened chat reads its cut from the loaded journal; its hold stays until it is hidden. */
   forget = (id: string): void => {
     this.cold.forget(id)
@@ -141,7 +143,6 @@ export class StructuredAgentSessionUsageLimitContinue {
     return (
       !this.disposed &&
       cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-      this.deps.host.usageLimitAutoContinue?.isEnabled() === true &&
       this.holds.schedulable(id, cut, this.deps.now()) &&
       record !== null &&
       record.location.executionHostId === this.deps.host.store.hostId &&
@@ -150,7 +151,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       !(
         record.usageLimitContinueCancel?.turnItemId === cut.turnItemId &&
         record.usageLimitContinueCancel.resetsAt === cut.resetsAt
-      )
+      ) &&
+      (this.enabled() || this.deps.host.usageLimitAutoContinue?.alwaysFor?.(id) === true)
     )
   }
 

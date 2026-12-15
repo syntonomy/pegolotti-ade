@@ -8,6 +8,8 @@ import {
   deferredSupplierPassesDue,
   endSupplierPortalPass,
   readSupplierInvoiceCadence,
+  readSupplierPortalWait,
+  recordSupplierPortalWait,
   setSupplierInvoiceCadence,
   type SupplierPassOperation
 } from './supplier-invoice-download-cadence'
@@ -55,6 +57,14 @@ export class SupplierInvoiceDownloadCadenceStore {
 
   deferredPasses() {
     return this.withDatabase(deferredSupplierPassesDue)
+  }
+
+  portalWait(supplierId: PegolottiLiveSupplierId, background: boolean) {
+    return this.withDatabase((db) => readSupplierPortalWait(db, supplierId, background))
+  }
+
+  recordPortalWait(supplierId: PegolottiLiveSupplierId, until: number): void {
+    this.withDatabase((db) => recordSupplierPortalWait(db, supplierId, until))
   }
 
   recordUnavailable(supplierId: PegolottiLiveSupplierId, documentId: string): void {

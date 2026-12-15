@@ -1,8 +1,6 @@
 import type { PegolottiInvoiceLayout } from '../../shared/pegolotti-connector-invoice-layout'
 
 /** Odoo's stock invoice report, in its French and English editions. */
-const odooEnglishInvoiceHeader = 'Description Quantity Unit Price Taxes Amount'
-
 export function odooInvoiceLayout(invoiceIssuer: string): PegolottiInvoiceLayout {
   return {
     revision: 1,
@@ -23,7 +21,10 @@ export function odooInvoiceLayout(invoiceIssuer: string): PegolottiInvoiceLayout
       ttc: ['Total TTC', 'Total']
     },
     lines: {
-      header: ['Description', 'Quantité', 'Prix unitaire', 'Taxes', 'Montant'],
+      header: [
+        ['Description', 'Quantité', 'Prix unitaire', 'Taxes', 'Montant'],
+        ['Description', 'Quantity', 'Unit Price', 'Taxes', 'Amount']
+      ],
       columns: ['name', 'quantity', 'billingUnit', 'unitPrice', 'vatRate', 'total'],
       rowShape: 'single-line',
       end: [
@@ -45,24 +46,15 @@ type InvoiceLayoutManifest = Readonly<{
   invoiceLayout?: PegolottiInvoiceLayout
 }>
 
-/** How a connector's invoices are read: its own layout, else Odoo's stock report and its aliases. */
-export function connectorInvoiceReading(manifest: InvoiceLayoutManifest):
-  | {
-      layout: PegolottiInvoiceLayout
-      /** Header lines also read as the table header; a manifest's own layout has none. */
-      aliases: readonly string[]
-      origin: 'manifest' | 'standard'
-    }
-  | undefined {
+/** How a connector's invoices are read: its own layout, else Odoo's stock report. */
+export function connectorInvoiceReading(
+  manifest: InvoiceLayoutManifest
+): { layout: PegolottiInvoiceLayout; origin: 'manifest' | 'standard' } | undefined {
   if (manifest.invoiceLayout) {
-    return { layout: manifest.invoiceLayout, aliases: [], origin: 'manifest' }
+    return { layout: manifest.invoiceLayout, origin: 'manifest' }
   }
   return manifest.version === 2 && manifest.invoiceIssuer
-    ? {
-        layout: odooInvoiceLayout(manifest.invoiceIssuer),
-        aliases: [odooEnglishInvoiceHeader],
-        origin: 'standard'
-      }
+    ? { layout: odooInvoiceLayout(manifest.invoiceIssuer), origin: 'standard' }
     : undefined
 }
 

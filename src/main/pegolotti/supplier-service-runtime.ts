@@ -232,7 +232,8 @@ export function createSupplierServiceRuntime(options: SupplierRuntimeOptions) {
     () => {
       void monitor.reschedule()
     },
-    () => !isStopped()
+    () => !isStopped(),
+    storage.invoiceDownloads.portalWaits
   )
   collections = new SupplierCollectionLifecycle({
     supplier,

@@ -114,7 +114,7 @@ const READS: Partial<Record<PegolottiDatabaseTarget, readonly string[]>> = {
     'canRefreshStock'
   ],
   promotions: ['hasProvisionedSchedule', 'latest', 'receipt', 'periods', 'list'],
-  invoiceDownloadCadence: ['read', 'deferredFiles', 'deferredPasses'],
+  invoiceDownloadCadence: ['read', 'deferredFiles', 'deferredPasses', 'portalWait'],
   prices: [
     'history',
     'series',

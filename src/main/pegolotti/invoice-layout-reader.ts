@@ -1,5 +1,6 @@
 import type { PegolottiInvoiceAnalysis } from '../../shared/pegolotti'
 import {
+  invoiceLayoutHeaders,
   pegolottiInvoiceLabelRoles,
   type PegolottiInvoiceLayout,
   type PegolottiInvoiceLayoutRole
@@ -110,11 +111,12 @@ function readLine(cells: Cells, page: number, taxBasis: InvoiceLine['taxBasis'])
   }
 }
 
-function readTable(layout: PegolottiInvoiceLayout, pages: InvoicePage[], aliases: string[]) {
+function readTable(layout: PegolottiInvoiceLayout, pages: InvoicePage[]) {
   const { columns, rowShape, header, billingUnitLabel, end, taxBasis } = layout.lines
-  const headers = new Set(aliases.map(key))
   const headerPattern = new RegExp(
-    `^${header.map((cell) => repeatable(escape(key(cell)))).join('')}$`,
+    `^(?:${invoiceLayoutHeaders(header)
+      .map((cells) => cells.map((cell) => repeatable(escape(key(cell)))).join(''))
+      .join('|')})$`,
     'u'
   )
   const stop = labelPattern(
@@ -131,9 +133,7 @@ function readTable(layout: PegolottiInvoiceLayout, pages: InvoicePage[], aliases
   let incomplete = false
   let unread = false
   for (const page of pages) {
-    const start = page.lines.findIndex(
-      (line) => headers.has(key(line)) || headerPattern.test(key(line))
-    )
+    const start = page.lines.findIndex((line) => headerPattern.test(key(line)))
     if (start === -1) {
       continue
     }
@@ -174,8 +174,7 @@ function readTable(layout: PegolottiInvoiceLayout, pages: InvoicePage[], aliases
 
 export function readInvoiceLayout(
   layout: PegolottiInvoiceLayout,
-  text: string,
-  aliases: readonly string[] = []
+  text: string
 ): PegolottiInvoiceAnalysis {
   const pages = readPages(text)
   const source = pages.flatMap((page) => page.lines)
@@ -227,7 +226,7 @@ export function readInvoiceLayout(
   const totalHtCents = amountAfter(layout.totals.ht)
   const totalTtcCents = amountAfter(layout.totals.ttc)
   const merchandise = amountAfter(layout.totals.merchandise)
-  const table = readTable(layout, pages, [...aliases])
+  const table = readTable(layout, pages)
   const { lines } = table
   const subtotal = layout.totals.merchandise
     ? merchandise

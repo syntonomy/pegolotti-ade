@@ -25,7 +25,8 @@ import {
   usePegolottiOpenLogs
 } from './use-pegolotti-owner-attention'
 import { usePegolottiWorldActors } from './world/usePegolottiWorldActors'
-import { useTranslate } from '@/i18n/use-translate'
+import { worldActorAction } from './world/world-role-activity'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 type OverviewApi = Pick<
   NonNullable<Window['api']['pegolotti']>,
@@ -58,6 +59,7 @@ function Empty({ children }: { children: ReactNode }): React.JSX.Element {
 
 export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const profileId = useAppStore((state) =>
     state.orcaProfileSwitching ? null : state.activeOrcaProfileId
   )
@@ -66,7 +68,7 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
   const logs = usePegolottiOpenLogs(api)
   const actors = usePegolottiWorldActors()
   const running = actors.filter(hasTeamActivity)
-  const interrupted = actors.filter((actor) => actor.state === 'error')
+  const interrupted = actors.filter((actor) => actor.state === 'error' || actor.usageLimit)
   const actions = logs?.items.filter(isOwnerAction) ?? []
   const reviews = logs?.items.filter((log) => log.connectorReview) ?? []
   const blocking =
@@ -178,7 +180,8 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
                   <li key={actor.id} className="px-4 py-2.5">
                     <p className="text-sm">{actor.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {actor.action ?? t('pegolotti.overview.agentInterrupted', 'Work interrupted')}
+                      {worldActorAction(actor, t, locale) ??
+                        t('pegolotti.overview.agentInterrupted', 'Work interrupted')}
                     </p>
                   </li>
                 ))}

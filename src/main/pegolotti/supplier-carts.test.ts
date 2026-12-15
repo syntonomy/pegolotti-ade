@@ -32,8 +32,7 @@ it('opens review for the current cart and refuses a changed or empty cart', asyn
   const carts = new SupplierCarts(
     { product: () => null },
     () => adapter,
-    async () => 'linked-account',
-    () => false
+    async () => 'linked-account'
   )
   const displayed = await carts.readCatalogueCart('bullays', 'profile-A')
   expect(displayed.checkout).toBe(true)
@@ -92,8 +91,7 @@ it('projects sale-unit facts only for the exact catalogue variant in the supplie
   const carts = new SupplierCarts(
     { product: () => product },
     () => supplier,
-    async () => 'account',
-    () => false
+    async () => 'account'
   )
   const cart = await carts.readCatalogueCart('bullays', 'restaurant')
   expect(cart.lines[0]).toMatchObject({
@@ -152,8 +150,7 @@ it('synchronizes an absolute catalogue quantity without adding to an existing su
   const carts = new SupplierCarts(
     { product: (_supplierId, id) => (id === 'p-1' ? product : null) },
     () => adapter,
-    async () => 'account-A',
-    () => false
+    async () => 'account-A'
   )
   const set = (quantity: number) =>
     carts.setCatalogueCartQuantity('bullays', { productId: 'p-1', quantity }, 'profile-A', () => {})
@@ -216,8 +213,7 @@ it('enforces supplier minimums and steps for agent changes and rechecks them bef
   const carts = new SupplierCarts(
     { product: () => product },
     () => adapter,
-    async () => 'account',
-    () => false
+    async () => 'account'
   )
   await expect(
     carts.prepareCartChange('bullays', { kind: 'add', productId: 'dessert', quantity: 1 })

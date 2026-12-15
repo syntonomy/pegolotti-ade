@@ -2,10 +2,12 @@ import { parseRetryAfterHeaderMs } from '../../shared/network/retry-after-header
 import { SupplierPortalPacingPause, SupplierPortalTransportError } from './supplier-failure-log'
 import {
   pauseSupplierPortalPass as pause,
+  sleepSupplierPortalWait as sleep,
   SupplierPortalAccountCheckDeferred,
   supplierPortalAccountChecks as accountChecks,
   supplierPortalDocumentReads as documentReads,
   supplierPortalPasses as passes,
+  supplierPortalWaitMemories as waitMemories,
   supplierPortalWaitObservers as waitObservers,
   type SupplierPortalPassState as Pass
 } from './supplier-portal-pass'
@@ -36,21 +38,6 @@ const maxPassRequests = 200_000
 const maxPassMs = 12 * 60 * 60_000
 
 type Kind = 'page' | 'document'
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted()
-    const abort = (): void => {
-      clearTimeout(timer)
-      reject(signal.reason)
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', abort)
-      resolve()
-    }, ms)
-    signal.addEventListener('abort', abort, { once: true })
-  })
-}
 
 function isPushbackStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || (status >= 500 && status < 600)
@@ -149,7 +136,13 @@ export class SupplierPortalPacer {
           : null
       this.record(pushback, status, finished - began, kind, documentGap, finished)
       if (retryAfter !== null) {
-        this.blockedUntil = Math.max(this.blockedUntil, finished + Math.min(retryAfter, maxPauseMs))
+        const until = finished + Math.min(retryAfter, maxPauseMs)
+        this.blockedUntil = Math.max(this.blockedUntil, until)
+        const memory = waitMemories.getStore()
+        if (memory && until > memory.until) {
+          memory.until = until
+          memory.record(until)
+        }
       }
       if (!pushback) {
         // A refused document is tried again later in a resumed pass rather than given up.
@@ -201,6 +194,7 @@ export class SupplierPortalPacer {
 
   private enter(pass: Pass | undefined, accountCheck: boolean): void {
     this.lifetime.throwIfAborted()
+    pass?.signal?.throwIfAborted()
     if (!pass || accountCheck) {
       return
     }
@@ -221,16 +215,21 @@ export class SupplierPortalPacer {
   ): Promise<void> {
     authorizeSupplierPortalReadAttempt(false)
     const now = Date.now()
+    // A wait stored before a restart holds this session's first requests too.
+    const stored = waitMemories.getStore()?.until ?? 0
+    if (stored > now) {
+      this.blockedUntil = Math.max(this.blockedUntil, Math.min(stored, now + maxPauseMs))
+    }
     const portalWait = this.portalWait(pass, accountCheck, now)
     const sendAt =
       now + Math.max(portalWait, Math.min(this.nextAt[kind] - now, this.allowed(pass, now)))
     // Reserved before sending, so the next caller is spaced even while this one is in flight.
     this.nextAt[kind] = Math.max(this.nextAt[kind], sendAt + this.gap(kind, documentGap))
-    await this.wait(sendAt - now)
+    await this.wait(sendAt - now, pass)
     authorizeSupplierPortalReadAttempt(false)
     // Another caller may have met a portal wait meanwhile: it holds this request too.
     for (let wait = this.portalWait(pass, accountCheck, Date.now()); wait > 0;) {
-      await this.wait(wait)
+      await this.wait(wait, pass)
       authorizeSupplierPortalReadAttempt(false)
       wait = this.portalWait(pass, accountCheck, Date.now())
     }
@@ -244,12 +243,14 @@ export class SupplierPortalPacer {
   }
 
   // The portal's remaining wait, or a pause when it is longer than this caller may wait inline.
+  // A background pass's own resume date holds only that pass, never the shared pacer.
   private portalWait(pass: Pass | undefined, accountCheck: boolean, now: number): number {
-    const wait = this.blockedUntil - now
+    const until = Math.max(this.blockedUntil, waitMemories.getStore()?.passUntil ?? 0)
+    const wait = until - now
     if (wait <= 0 || wait <= this.allowed(pass, now)) {
       return Math.max(0, wait)
     }
-    const retryAt = new Date(this.blockedUntil).toISOString()
+    const retryAt = new Date(until).toISOString()
     if (accountCheck) {
       throw new SupplierPortalAccountCheckDeferred(retryAt)
     }
@@ -316,7 +317,7 @@ export class SupplierPortalPacer {
     }
   }
 
-  private async wait(ms: number): Promise<void> {
+  private async wait(ms: number, pass: Pass | undefined): Promise<void> {
     const remaining = this.deadline === undefined ? ms : Math.min(ms, this.deadline - Date.now())
     let waitMs = Math.min(remaining, maxInlineWaitMs)
     if (waitMs <= 0) {
@@ -326,7 +327,7 @@ export class SupplierPortalPacer {
     waitObservers.getStore()?.(waitMs)
     while (waitMs > 0) {
       const slice = Math.min(waitMs, waitSliceMs)
-      await sleep(slice, this.lifetime)
+      await sleep(slice, this.lifetime, pass?.signal)
       waitMs -= slice
       authorizeSupplierPortalReadAttempt(false)
     }

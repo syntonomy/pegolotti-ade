@@ -19,7 +19,10 @@ export function readProductReviewProgress(
     name: String(row.name),
     status: local.assignments.has(String(row.productId))
       ? 'pending'
-      : row.outcome === 'reviewed' || row.outcome === 'no-match' || row.outcome === 'needs-review'
+      : row.completedAt != null &&
+          (row.outcome === 'reviewed' ||
+            row.outcome === 'no-match' ||
+            row.outcome === 'needs-review')
         ? row.outcome
         : row.catalogueEligible !== 1
           ? 'not-compared'

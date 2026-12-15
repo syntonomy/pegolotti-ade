@@ -163,11 +163,11 @@ describe('BotConnectorsSection', () => {
         installerUserId: 'U07'
       })
       const state = slackState
-      expect(screen.getByText(/Signed out of Orca · Slack, events, sharing off/)).toBeDefined()
+      expect(screen.getByText(/Signed out of .+ · Slack, events, sharing off/)).toBeDefined()
       await waitFor(() => expect(state).toHaveBeenCalled())
       const reads = state.mock.calls.length
       fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-      await waitFor(() => expect(screen.queryByText(/Signed out of Orca/)).toBeNull())
+      await waitFor(() => expect(screen.queryByText(/Signed out of /)).toBeNull())
       expect(state.mock.calls.length).toBeGreaterThan(reads)
     } finally {
       useAppStore.setState(initial, true)

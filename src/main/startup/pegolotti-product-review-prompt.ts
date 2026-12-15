@@ -26,7 +26,8 @@ export function pegolottiProductReviewPrompt(
       name: delivery.article.name,
       unit: delivery.article.unit,
       articlesApparentes: delivery.relatedArticleIds ?? [],
-      fournisseurs: suppliers,
+      fournisseurs:
+        (delivery.phase !== 'local-duplicates' && delivery.remainingSuppliers) || suppliers,
       fournisseursHistoriqueLocal: delivery.localSuppliers,
       revue: context
     })
@@ -45,7 +46,9 @@ export function pegolottiProductReviewPrompt(
   }
   return [
     ...introduction,
-    'Lis cet article avec consulter_article_magasin et ses références existantes. Recherche ensuite les candidats chez chacun des fournisseurs indiqués, y compris le fournisseur d’origine. Une recherche peut légitimement ne rien trouver ; une erreur de lecture doit être corrigée et ne compte jamais comme une recherche terminée.',
+    delivery.remainingSuppliers
+      ? 'Lis cet article avec consulter_article_magasin et ses références existantes. Il a déjà été examiné chez ses autres fournisseurs : recherche les candidats uniquement chez les fournisseurs indiqués, ajoutés depuis. Une recherche peut légitimement ne rien trouver ; une erreur de lecture doit être corrigée et ne compte jamais comme une recherche terminée.'
+      : 'Lis cet article avec consulter_article_magasin et ses références existantes. Recherche ensuite les candidats chez chacun des fournisseurs indiqués, y compris le fournisseur d’origine. Une recherche peut légitimement ne rien trouver ; une erreur de lecture doit être corrigée et ne compte jamais comme une recherche terminée.',
     'Compare toutes les références pertinentes et leurs preuves ; conserve les différences de marque, recette, format et conditionnement. Enregistre les résultats étayés avec proposer_rapprochement_produit, en regroupant les offres par article. Les liens sûrs seront appliqués et les ambiguïtés resteront visibles.',
     rules
       ? `Règles de remplacement fixées par le restaurateur : ${JSON.stringify({ marque: rules.brand === 'same-brand' ? 'même marque obligatoire' : 'toute marque acceptée', format: rules.size === 'same-size' ? 'même poids ou volume unitaire' : 'poids ou volume proche accepté' })}. Applique-les toi-même aux alternatives : propose sans réserve celles qui les respectent et n’enregistre pas celles qui les enfreignent. Ne demande jamais au restaurateur si une alternative convient ; réserve « À vérifier » aux vrais doutes d’identité.`

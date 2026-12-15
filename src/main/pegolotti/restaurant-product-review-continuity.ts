@@ -1,18 +1,55 @@
+import { isPegolottiLiveSupplierId, type PegolottiLiveSupplierId } from '../../shared/pegolotti'
 import type Database from '../sqlite/sync-database'
 import type { ProductReviewMaterial } from './restaurant-product-review-work'
 
-export const productReviewArticleEvidence = `json_array(article.name, article.unit, json(?),
+// The supplier list stays out: a new supplier is searched alone instead of reopening every article.
+export const productReviewArticleEvidence = `json_array(article.name, article.unit,
   (SELECT json_group_array(identity) FROM (SELECT identity FROM restaurantPurchaseProductKeys
     WHERE productId = article.id ORDER BY identity)),
   (SELECT json_array(brand, size) FROM restaurantReplacementRules))`
+
+/** Earlier evidence carried the supplier list third; comparing without it keeps those conclusions. */
+export const sameProductReviewEvidence = (row: string, evidence: string) =>
+  `(CASE WHEN json_array_length(${row}.evidence) = 5 THEN json_remove(${row}.evidence, '$[2]')
+    ELSE ${row}.evidence END) = ${evidence}`
 
 /** A conclusion holds while its evidence is unchanged; a "no-match" is searched again once a month. */
 export const keptProductReviewConclusion = (
   row: string,
   evidence: string
 ) => `(${row}.completedAt IS NOT NULL
-  AND ${row}.evidence = ${evidence}
+  AND ${sameProductReviewEvidence(row, evidence)}
   AND (${row}.outcome IS NOT 'no-match' OR ${row}.completedAt > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')))`
+
+/** Suppliers an open article was already searched at; none when they leave nothing new to search. */
+export function previouslyExaminedProductReviewSuppliers(
+  value: unknown,
+  suppliers: readonly PegolottiLiveSupplierId[]
+): PegolottiLiveSupplierId[] {
+  const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : null
+  const examined = Array.isArray(parsed) ? parsed.filter(isPegolottiLiveSupplierId) : []
+  return suppliers.every((id) => examined.includes(id)) ? [] : examined
+}
+
+/** Reopens a concluded article for just the catalogue suppliers it was never searched at; its
+ *  earlier outcome and summary stay for the supplemental conclusion to merge with. */
+export function reopenProductReviewsForNewSuppliers(
+  db: Database,
+  material: ProductReviewMaterial
+): void {
+  db.prepare(`UPDATE restaurantProductReviewArticles SET completedAt = NULL
+    WHERE scope = ? AND revision = ? AND completedAt IS NOT NULL AND assigned = 0
+      AND EXISTS (SELECT 1 FROM json_each(?) AS supplier WHERE supplier.value NOT IN
+        (SELECT value FROM json_each(CASE WHEN json_valid(examinedSuppliers) THEN examinedSuppliers ELSE '[]' END)))
+      AND EXISTS (SELECT 1 FROM restaurantPurchaseProductKeys AS purchase
+        WHERE purchase.productId = restaurantProductReviewArticles.productId
+          AND purchase.supplierId IN (SELECT value FROM json_each(?)))`).run(
+    material.scope,
+    material.revision,
+    JSON.stringify(material.suppliers),
+    JSON.stringify(material.suppliers)
+  )
+}
 
 /** Takes over conclusions from an earlier workflow version or supplier list when the article's evidence is unchanged. */
 export function adoptEarlierProductReviewConclusions(

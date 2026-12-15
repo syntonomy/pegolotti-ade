@@ -70,8 +70,7 @@ it('keeps contradictory packaging commandable while saving its warning and withh
     const carts = new SupplierCarts(
       catalogue,
       () => adapter,
-      async () => 'account',
-      () => false
+      async () => 'account'
     )
     await expect(
       carts.setCatalogueCartQuantity(

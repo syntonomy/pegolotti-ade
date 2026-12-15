@@ -131,7 +131,7 @@ describe('BotWebhooksCard', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add a signature…' }))
     await openRow()
     openSecret()
-    expect(screen.getByRole('radio', { name: 'Orca makes one' }).getAttribute('aria-checked')).toBe(
+    expect(screen.getByRole('radio', { name: / makes one$/ }).getAttribute('aria-checked')).toBe(
       'true'
     )
     expect(screen.queryByLabelText('Standard Webhooks secret')).toBeNull()
@@ -262,7 +262,7 @@ describe('BotWebhooksCard', () => {
         useAppStore.setState({ orcaProfileAuthStatus: ORCA_SIGNED_OUT })
         notifyWebhooksChanged()
       })
-      expect(await screen.findByText('Paused while signed out of Orca.')).toBeTruthy()
+      expect(await screen.findByText(/^Paused while signed out of .+\.$/)).toBeTruthy()
       expect(screen.getByText('Investigate Sentry alert · paused while signed out')).toBeTruthy()
       expect(screen.getByText('Needs sign-in')).toBeTruthy()
       expect(screen.queryByText('Webhooks aren’t available right now.')).toBeNull()

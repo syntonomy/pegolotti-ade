@@ -83,4 +83,30 @@ describe('Codex structured launch version admission', () => {
       })
     }
   )
+
+  it('turns agents.enabled off for withheld subagents only on a Codex that accepts it', async () => {
+    const value = record()
+    const resolve = withSupportedCodexCli(
+      createCodexStructuredLaunchResolver({
+        store: { getRecord: () => value, pinLaunchDirectory: vi.fn() },
+        resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
+        resolveLaunchArgs: () => [],
+        resolveWorkspacePath: async () => '/connector-authoring',
+        toolLimits: async () => ({ shell: false, subagents: true })
+      }),
+      readVersion
+    )
+    const launch = () =>
+      resolve({ identity: identityFor(value.sessionId), spawnToken: TEST_SPAWN_TOKEN })
+
+    readVersion.mockResolvedValue({ version: '0.145.0' })
+    expect((await launch()).threadConfig).toEqual({
+      'features.multi_agent': false,
+      'agents.enabled': false
+    })
+    readVersion.mockResolvedValue({ version: '0.144.4' })
+    expect((await launch()).threadConfig).toEqual({ 'features.multi_agent': false })
+    readVersion.mockResolvedValue({ version: null })
+    expect((await launch()).threadConfig).toEqual({ 'features.multi_agent': false })
+  })
 })

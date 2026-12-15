@@ -4,7 +4,7 @@ import {
   discountNoteInvoice,
   doubledLabelInvoice
 } from './invoice-layout-report-variants.test-fixture'
-import { labelThenAmountsInvoice } from './invoice-layout-samples.test-fixture'
+import { labelThenAmountsInvoice, odooStandardInvoice } from './invoice-layout-samples.test-fixture'
 
 it('reads label-then-amounts rows with their billing unit, order reference and HT basis', () => {
   expect(readInvoiceLayout(labelThenAmountsInvoice.layout, labelThenAmountsInvoice.text)).toEqual({
@@ -28,6 +28,23 @@ it('reads label-then-amounts rows with their billing unit, order reference and H
       }
     ]
   })
+})
+
+it('keeps reading every header edition of a layout copied from the stock one', () => {
+  const english = odooStandardInvoice.text
+    .replace('Facture', 'Invoice')
+    .replace('Date de facturation', 'Invoice Date')
+    .replace(
+      'Description Quantité Prix unitaire Taxes Montant',
+      'Description Quantity Unit Price Taxes Amount'
+    )
+    .replace('Montant hors taxes', 'Untaxed Amount')
+  const copied = structuredClone(odooStandardInvoice.layout)
+  expect(readInvoiceLayout(copied, english)).toMatchObject({
+    status: 'complete',
+    totalHtCents: 2490
+  })
+  expect(readInvoiceLayout(copied, odooStandardInvoice.text).lines).toHaveLength(1)
 })
 
 it('reads amount-like notes and doubled labels of older reports when rows reconcile', () => {

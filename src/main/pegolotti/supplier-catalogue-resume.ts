@@ -17,7 +17,9 @@ export function assertSupplierCatalogueResume(
       .prepare(`SELECT 1 FROM supplierCatalogueImports imported
         JOIN supplierAccounts account ON account.supplierId = imported.supplierId
         WHERE imported.supplierId = ? AND imported.scanId = ? AND imported.sourceVersion = ?
-          AND imported.status = 'failed' AND imported.failureReason IN ('temporary-unavailable', 'rate-limited')
+          AND ((imported.status = 'failed'
+              AND imported.failureReason IN ('temporary-unavailable', 'rate-limited'))
+            OR (imported.status IN ('running', 'paused') AND imported.failureReason = 'interrupted'))
           AND account.accountKey = ?`)
       .get(supplierId, resume.scanId, sourceVersion, resume.accountKey)
   ) {

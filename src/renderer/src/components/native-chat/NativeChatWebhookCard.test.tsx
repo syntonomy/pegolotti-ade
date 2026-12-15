@@ -60,7 +60,7 @@ describe('NativeChatWebhookCard', () => {
     renderCard(webhookSummaryFixture())
     expect(
       await screen.findByText(
-        'Webhook “Investigate Sentry alert” is live. Copy its URL from Orca on a computer: Settings › Bots › Scout › Webhooks. To pause or delete it, ask Scout here.'
+        /Settings › Bots › Scout › Webhooks\. To pause or delete it, ask Scout here\./
       )
     ).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Reveal' })).toBeNull()

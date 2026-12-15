@@ -4,11 +4,14 @@ import {
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { findActiveDispatchForAssigneeSession } from '../runtime/orchestration/db/dispatch-depth'
+import { setUsageLimitProductContinue } from '../runtime/agent-session/installation/usage-limit-product-continue'
 import { mainProcessState as state } from './main-process-state'
 import {
   createPegolottiAgentQueueRecovery,
   type PegolottiQueueRecoveryTrigger
 } from './pegolotti-agent-queue-recovery'
+import { pegolottiAgentQueueRecoverySessions } from './pegolotti-agent-queue-recovery-sessions'
 import { createPegolottiAiAccountFallback } from './pegolotti-ai-account-fallback'
 import { pegolottiAiAccountFallbackPorts } from './pegolotti-ai-account-fallback-ports'
 import { createPegolottiCodexAccountPin } from './pegolotti-codex-account-pin'
@@ -52,21 +55,23 @@ export function startPegolottiAgentQueueRecovery(
   stopPegolottiAgentQueueRecovery()
   const profileStore = state.store
   const live = () => current() && state.store === profileStore && !!profileStore
+  // An agent's chat owing delegated work is continued after a usage limit without the person's
+  // setting, shown in a tab or not: the Dispatch still waits on it.
+  const owesWork = (sessionId: string): boolean => {
+    if (!live()) {
+      return false
+    }
+    try {
+      return !!findActiveDispatchForAssigneeSession(runtime.getOrchestrationDb(), sessionId)
+    } catch {
+      return false
+    }
+  }
   const recover = createPegolottiAgentQueueRecovery({
     host: () => (live() ? getStructuredAgentSessionHost() : null),
-    async sessionIds() {
-      const host = getStructuredAgentSessionHost()
-      if (!host) {
-        return []
-      }
-      const ids = [
-        ...host.deps.store.listBackgroundSessionIds(),
-        ...(await coordinators()).map((coordinator) => coordinator.sessionId)
-      ]
-      return [...new Set(ids)].filter((id) => {
-        const record = host.deps.store.getRecord(id)
-        return record?.location.executionHostId === host.deps.store.hostId && !record.sleptAt
-      })
+    ...pegolottiAgentQueueRecoverySessions(owesWork, coordinators),
+    publishStatus(sessionId) {
+      getStructuredAgentSessionHost()?.usageLimitContinue.publish(sessionId)
     },
     async accountReading(sessionId) {
       const host = getStructuredAgentSessionHost()
@@ -76,10 +81,13 @@ export function startPegolottiAgentQueueRecovery(
         return null
       }
       const home = (await host.deps.launchAccountHome?.(record)) ?? record.accountHome
-      const account = (await usage(record.provider, home))?.account
+      const attribution = await usage(record.provider, home)
       // The poller can be idle without a viewer; a paused agent still needs fresh readings.
-      account?.refresh(PERIODIC_MS)
-      return account?.read() ?? null
+      attribution?.account?.refresh(PERIODIC_MS)
+      if (!attribution?.account) {
+        attribution?.bootstrap?.()
+      }
+      return attribution?.account?.read() ?? null
     },
     async sharingAllowed(sessionId) {
       const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
@@ -99,9 +107,13 @@ export function startPegolottiAgentQueueRecovery(
       )
       return live() && status.allowed
     },
+    owesWork,
     launchedAccountId(sessionId) {
       const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
-      const home = agentSessionAccountHomePath(record?.accountHome ?? null)
+      // The cut hit the account it launched on, not the one the record would launch on next.
+      const home = agentSessionAccountHomePath(
+        record?.launchedAccount?.accountHome ?? record?.accountHome ?? null
+      )
       if (!profileStore || !record || record.provider !== 'codex' || !home) {
         return undefined
       }
@@ -122,6 +134,7 @@ export function startPegolottiAgentQueueRecovery(
     now: Date.now,
     log: (message, fields) => console.info(message, fields)
   })
+  setUsageLimitProductContinue({ owns: owesWork, retry: recover.retryState })
   // Runs before every pass and every Codex chat launch, so none lands on the owner's personal Codex.
   const pinAccount = createPegolottiCodexAccountPin({
     settings: () => (live() && profileStore ? profileStore.getSettings() : null),
@@ -276,6 +289,7 @@ export function startPegolottiAgentQueueRecovery(
         clearTimeout(accountsTimer)
       }
       setPegolottiCodexLaunchPin(null)
+      setUsageLimitProductContinue(null)
       unsubscribeHost()
       unsubscribeFailures()
       unsubscribeSettings()

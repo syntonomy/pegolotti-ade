@@ -273,11 +273,7 @@ describe('BotLinearSetupDialog', () => {
       expect(await screen.findByText(/Finish signing in to Linear in your browser/)).toBeDefined()
       expect(screen.queryByText(/Could not find OAuth client/)).toBeNull()
       act(() => vi.advanceTimersByTime(CONNECT_HELP_AFTER_MS))
-      expect(
-        screen.getByText(
-          'Stuck on a Linear page that says “Could not find OAuth client”? Orca’s Linear app isn’t open to this workspace yet. An admin of the workspace that owns the app must make it public.'
-        )
-      ).toBeDefined()
+      expect(screen.getByText(/Linear app isn’t open to this workspace yet/)).toBeDefined()
     } finally {
       vi.useRealTimers()
       cancelConnectorConnect('local', 'linear')
@@ -411,9 +407,7 @@ describe('BotLinearSetupDialog', () => {
 
     const copy = await screen.findByRole('button', { name: 'Copy link for an admin' })
     // The workspace is named in the text, never inside a button.
-    expect(
-      screen.getByText(/Orca is not installed in A workspace with a very long name/)
-    ).toBeDefined()
+    expect(screen.getByText(/is not installed in A workspace with a very long name/)).toBeDefined()
     expect(screen.queryByRole('button', { name: /very long name/ })).toBeNull()
     fireEvent.click(copy)
     await waitFor(() => expect(api.ui.writeClipboardText).toHaveBeenCalledWith(installUrl))

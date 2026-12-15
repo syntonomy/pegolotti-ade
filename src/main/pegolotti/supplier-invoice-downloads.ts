@@ -1,11 +1,18 @@
-import { isPegolottiLiveSupplierId, type PegolottiSupplierId } from '../../shared/pegolotti'
+import {
+  isPegolottiLiveSupplierId,
+  type PegolottiLiveSupplierId,
+  type PegolottiSupplierId
+} from '../../shared/pegolotti'
 import type { PegolottiLogReporter } from './pegolotti-logs'
 import type { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import type {
   AsyncDatabaseMethods,
   AwaitableDatabaseMethods
 } from './database-worker/pegolotti-database-protocol'
-import { withSupplierPortalDocumentRead } from './supplier-portal-pass'
+import {
+  withSupplierPortalDocumentRead,
+  type SupplierPortalWaitStore
+} from './supplier-portal-pass'
 
 // Null only when a bounded proof deliberately leaves the remaining PDFs unread.
 export type SupplierPdfDownload = (
@@ -27,6 +34,15 @@ export class SupplierInvoiceDownloads {
     this.beginPass = cadence.beginPass.bind(cadence)
     this.endPass = cadence.endPass.bind(cadence)
   }
+
+  // Background reads also wait for a paused pass's resume date; owner actions only for the portal's own wait.
+  readonly portalWaits = (
+    supplierId: PegolottiLiveSupplierId,
+    background: boolean
+  ): SupplierPortalWaitStore => ({
+    read: () => this.cadence.portalWait(supplierId, background),
+    record: (until) => this.cadence.recordPortalWait(supplierId, until)
+  })
 
   // Null when the markers are unreadable, so the other deadlines still run and this read is retried.
   async deferredPasses(): Promise<Awaited<ReturnType<CadenceStore['deferredPasses']>> | null> {

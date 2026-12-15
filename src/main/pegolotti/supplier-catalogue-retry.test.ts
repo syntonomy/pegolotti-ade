@@ -7,7 +7,7 @@ import Database from '../sqlite/sync-database'
 import { PegolottiService } from './index'
 import { SupplierStorage } from './supplier-storage'
 import { SupplierCatalogueProducts } from './supplier-catalogue-products'
-import { scanSupplierCatalogue } from './supplier-catalogue-import'
+import { scanSupplierCatalogue, SupplierCatalogueInterrupted } from './supplier-catalogue-import'
 import { supplierCatalogueRetryAt } from './supplier-catalogue-retry'
 import { initializeSupplierSchema } from './supplier-schema'
 import {
@@ -289,3 +289,81 @@ it.each(['manual-supplier', 'inactive-profile'] as const)(
     }
   }
 )
+
+it('resumes a reading cut short by quitting the app from its cursor', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-10T10:00:00.000Z'))
+  const db = new Database(':memory:')
+  try {
+    initializeSupplierSchema(db)
+    db.prepare('INSERT INTO suppliers(id) VALUES (?)').run(id)
+    db.prepare('INSERT INTO supplierAccounts VALUES (?, ?)').run(id, 'linked-account')
+    const products = new SupplierCatalogueProducts((work) => work(db))
+    const controller = new AbortController()
+    const supplier: SupplierAdapter = {
+      id,
+      name: 'Fournisseur',
+      description: '',
+      catalogueSourceVersion: 7,
+      catalogue: async () => {
+        controller.abort(new SupplierCatalogueInterrupted())
+        return firstPage
+      }
+    }
+    const checkpoint = products.begin(id, 7)
+    await scanSupplierCatalogue({
+      supplierId: id,
+      supplier,
+      catalogue: supplier.catalogue!,
+      checkpoint,
+      signal: controller.signal,
+      products,
+      account: async () => 'linked-account',
+      state: async () => ({
+        ...products.progress(id, 7),
+        supplierId: id,
+        importAvailable: true,
+        cartAvailable: false,
+        canChangeVariant: false,
+        promotionCoverage: 'unavailable'
+      })
+    })
+    const interrupted = products.progress(id, 7)
+    expect(interrupted).toMatchObject({ status: 'paused', failureReason: 'interrupted' })
+    expect(supplierCatalogueRetryAt(interrupted)).toBe('2026-12-10T10:01:00.000Z')
+    expect(
+      products.begin(id, 7, { resume: { scanId: checkpoint.scanId, accountKey: 'linked-account' } })
+    ).toEqual({ scanId: checkpoint.scanId, cursor: null })
+  } finally {
+    db.close()
+    vi.useRealTimers()
+  }
+})
+
+it('backs off and then stops resuming a reading that keeps dying without progress', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-10T10:00:00.000Z'))
+  const db = new Database(':memory:')
+  try {
+    initializeSupplierSchema(db)
+    db.prepare('INSERT INTO suppliers(id) VALUES (?)').run(id)
+    db.prepare('INSERT INTO supplierAccounts VALUES (?, ?)').run(id, 'linked-account')
+    const products = new SupplierCatalogueProducts((work) => work(db))
+    const { scanId } = products.begin(id, 7)
+    const retryAt = () =>
+      supplierCatalogueRetryAt(products.importProgress(id, { catalogueSourceVersion: 7 }, false))
+    const resume = () => products.begin(id, 7, { resume: { scanId, accountKey: 'linked-account' } })
+    expect(retryAt()).toBe('2026-12-10T10:01:00.000Z')
+    resume()
+    expect(retryAt()).toBe('2026-12-10T10:04:00.000Z')
+    for (let resumes = 2; resumes <= 5; resumes++) {
+      resume()
+    }
+    expect(retryAt()).toBeNull()
+    products.commitPage(id, scanId, firstPage)
+    expect(retryAt()).toBe('2026-12-10T10:01:00.000Z')
+  } finally {
+    db.close()
+    vi.useRealTimers()
+  }
+})

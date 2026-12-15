@@ -12,15 +12,28 @@ import {
 } from './supplier-promotion-catalogue'
 import type { SupplierPromotions } from './supplier-promotions'
 import { supplierDocumentRecoveryWait } from './supplier-document-retry'
-import { createSupplierPortalPass } from './supplier-portal-pass'
+import {
+  createSupplierPortalPass,
+  withStoredSupplierPortalWait,
+  type SupplierPortalWaitStore
+} from './supplier-portal-pass'
 
 const maxCataloguePages = 20_000
 
 type CatalogueScan = Parameters<typeof scanCatalogue>[0]
 
+// Aborts a catalogue reading because the service stops, not because its owner or source changed.
+export class SupplierCatalogueInterrupted extends Error {
+  constructor() {
+    super('Le relevé de catalogue reprendra au prochain démarrage.')
+  }
+}
+
 // One catalogue pass: a portal pause ends it with a retry date that resumes the same cursor.
 export function scanSupplierCatalogue(scan: CatalogueScan): Promise<void> {
-  return createSupplierPortalPass().run(() => scanCatalogue(scan))
+  return withStoredSupplierPortalWait(scan.portalWaits, () =>
+    createSupplierPortalPass(scan.signal).run(() => scanCatalogue(scan))
+  )
 }
 
 async function scanCatalogue({
@@ -51,6 +64,7 @@ async function scanCatalogue({
   isCurrent?: () => boolean | Promise<boolean>
   onChange?: (supplierId: PegolottiLiveSupplierId) => void
   report?: PegolottiLogReporter
+  portalWaits?: SupplierPortalWaitStore
 }): Promise<void> {
   const { scanId } = checkpoint
   const startedAt = new Date().toISOString()
@@ -163,6 +177,11 @@ async function scanCatalogue({
     throw new Error('Le relevé a atteint sa limite de pages. Relancez-le pour reprendre.')
   } catch (error) {
     const interrupted = !(await current())
+    // A service stop keeps the interruption marker, so the reading resumes once the app starts again.
+    const resumable =
+      signal.reason instanceof SupplierCatalogueInterrupted &&
+      supplier.catalogueSourceVersion === sourceVersion &&
+      ((await isCurrent?.()) ?? true)
     const diagnostic = interrupted ? undefined : supplierFailureLog(error)
     if (diagnostic?.code === 'temporary-unavailable') {
       const wait = supplierDocumentRecoveryWait(diagnostic)
@@ -173,7 +192,7 @@ async function scanCatalogue({
     await products.mark(
       supplierId,
       scanId,
-      interrupted ? 'paused' : 'failed',
+      interrupted ? (resumable ? 'interrupted' : 'paused') : 'failed',
       interrupted
         ? null
         : error instanceof SupplierLoginRequired

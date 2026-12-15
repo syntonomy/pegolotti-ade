@@ -18,6 +18,7 @@ import type {
   PegolottiProductReviewStep
 } from '../../../../../shared/pegolotti-product-review-activity'
 import { formatPegolottiDate } from '../pegolotti-format'
+import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { PegolottiWorldActor } from './usePegolottiWorldActors'
 import type { PegolottiSupplierWork } from '../../../../../shared/pegolotti-supplier-collection-activity'
 import type { PegolottiBasketCartActivity } from '../../../../../shared/pegolotti-basket-carts'
@@ -162,6 +163,32 @@ export function productReviewEvidence(
   return date && !Number.isNaN(date.getTime())
     ? `${label} · ${formatPegolottiDate(date.toISOString())}`
     : label
+}
+
+/** What the actor is doing, or why a usage limit stopped it and when it picks up again. */
+export function worldActorAction(
+  actor: Pick<PegolottiWorldActor, 'action' | 'usageLimit'>,
+  t: Translate,
+  locale: string,
+  now: number = Date.now()
+): string | undefined {
+  const limit = actor.usageLimit
+  if (!limit) {
+    return actor.action
+  }
+  if (!limit.resumes && limit.abandoned) {
+    return t(
+      'pegolotti.overview.usageLimitAbandoned',
+      'Usage limit reached · automatic resume abandoned'
+    )
+  }
+  // A resume time already past is no promise: the resume is due on the next reading.
+  if (!limit.resumes || limit.at === undefined || limit.at <= now) {
+    return t('pegolotti.overview.usageLimitReached', 'Usage limit reached')
+  }
+  return t('pegolotti.overview.usageLimitResumesAt', 'Usage limit reached · resumes at {{time}}', {
+    time: formatUsageLimitResetClock(limit.at, now, locale)
+  })
 }
 
 export function invoiceBatchLabel(extraction: PegolottiInvoiceAnalysisActivity): string {

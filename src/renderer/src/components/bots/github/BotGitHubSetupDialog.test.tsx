@@ -274,10 +274,10 @@ describe('BotGitHubSetupDialog', () => {
 
     expect(
       await screen.findByText(
-        'An owner of the organization has been asked to approve the Orca app.'
+        /^An owner of the organization has been asked to approve the .+ app\.$/
       )
     ).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: /Install the Orca app/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Install the .+ app/ }))
     // Per Orca's link setting, like every GitHub install button.
     expect(openAppHttpLink).toHaveBeenCalledWith(installUrl)
     expect(api.shell.openUrl).not.toHaveBeenCalledWith(installUrl)

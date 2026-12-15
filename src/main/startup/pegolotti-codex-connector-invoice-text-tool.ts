@@ -62,8 +62,7 @@ function firstPages(text: string): string {
 export async function invoiceLayoutParsesStored(
   profileId: string,
   supplierId: PegolottiLiveSupplierId,
-  layout: PegolottiInvoiceLayout,
-  aliases: readonly string[] = []
+  layout: PegolottiInvoiceLayout
 ): Promise<StoredInvoiceLayoutRead> {
   let closest: readonly string[] = []
   let read = false
@@ -74,7 +73,7 @@ export async function invoiceLayoutParsesStored(
   }
   for (const invoice of invoices) {
     const text = await invoiceText(profileId, supplierId, invoice.id).catch(() => '')
-    const gaps = text ? invoiceLayoutReadGaps(readInvoiceLayout(layout, text, aliases)) : null
+    const gaps = text ? invoiceLayoutReadGaps(readInvoiceLayout(layout, text)) : null
     const complete = invoice.analysisStatus === 'complete'
     if (gaps?.length && complete) {
       regressed.push({ id: invoice.id, number: invoice.number || null, gaps })
@@ -150,11 +149,7 @@ export function pegolottiCodexConnectorInvoiceTextTool(
                 ...(reading && {
                   disposition: {
                     origine: reading.origin === 'manifest' ? 'manifeste' : 'standard',
-                    layout: reading.layout,
-                    ...(reading.aliases.length && {
-                      enTetesStandard: reading.aliases,
-                      note: 'La lecture standard reconnaît aussi ces lignes d’en-tête ; une invoiceLayout du manifeste remplace entièrement la lecture standard et ne les reconnaît plus.'
-                    })
+                    layout: reading.layout
                   },
                   libelles: invoiceLayoutLabelMatching
                 }),

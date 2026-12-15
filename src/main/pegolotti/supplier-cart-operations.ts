@@ -54,15 +54,12 @@ export async function openVerifiedSupplierCheckout(
   )
 }
 
+// Owner cart actions go between a running pass's requests: the shared pacer keeps both spaced.
 export async function withSupplierCartOperation<T>(
   supplierId: PegolottiLiveSupplierId,
   changing: Set<PegolottiLiveSupplierId>,
-  collectionRunning: (id: PegolottiLiveSupplierId) => boolean,
   action: () => Promise<T>
 ): Promise<T> {
-  if (collectionRunning(supplierId)) {
-    throw new Error('Une collecte de ce fournisseur est déjà en cours.')
-  }
   if (changing.has(supplierId)) {
     throw new Error('Une modification de ce panier est déjà en cours.')
   }

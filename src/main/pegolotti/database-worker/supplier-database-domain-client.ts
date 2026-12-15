@@ -6,7 +6,7 @@ import {
   PEGOLOTTI_DATABASE_OPERATIONS
 } from './pegolotti-database-client'
 import type { PegolottiSupplierDatabaseDomains } from './pegolotti-database-domains'
-import { PEGOLOTTI_DATABASE_AUTHORITY_ARGUMENTS } from './pegolotti-database-operations'
+import { PEGOLOTTI_DATABASE_AUTHORITY_ARGUMENTS } from './pegolotti-database-authority-arguments'
 import type { AsyncDatabaseMethods } from './pegolotti-database-protocol'
 
 export type Domain = keyof PegolottiSupplierDatabaseDomains
@@ -29,8 +29,7 @@ export function supplierStorageIdentity(supplier: SupplierIdentity): SupplierIde
     orderHistory,
     orderSource,
     connector,
-    connectorArchived,
-    invoiceLineHeaders
+    connectorArchived
   } = supplier
   return {
     id,
@@ -42,8 +41,7 @@ export function supplierStorageIdentity(supplier: SupplierIdentity): SupplierIde
     orderHistory,
     orderSource,
     connector,
-    connectorArchived,
-    invoiceLineHeaders
+    connectorArchived
   }
 }
 

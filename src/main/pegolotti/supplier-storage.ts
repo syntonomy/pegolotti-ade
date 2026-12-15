@@ -29,7 +29,8 @@ import {
 } from './supplier-collection-result'
 import { SupplierInvoiceDownloadCadenceStore } from './supplier-invoice-download-cadence-store'
 import { supplierInvoiceDelegationAssignments } from './pegolotti-invoice-delegation-store'
-import { forgetCancelledPortalOrder, readConfiguredSupplierOrders } from './supplier-orders'
+import { readConfiguredSupplierOrders } from './supplier-orders'
+import { SupplierCancelledDrafts } from './supplier-cancelled-drafts'
 import { readReconstructedOrderId } from './supplier-order-queries'
 import { SupplierOrderCatalogueCases } from './supplier-order-catalogue-cases'
 import {
@@ -109,6 +110,7 @@ export class SupplierStorage {
   readonly promotions = new SupplierPromotionStorage(this.withDatabase.bind(this))
   readonly invoiceDownloads = new SupplierInvoiceDownloadCadenceStore(this.withDatabase.bind(this))
   readonly prices: SupplierPriceHistory
+  private readonly cancelledDrafts = new SupplierCancelledDrafts(this.withDatabase.bind(this))
   private readonly dbPath: string
   private readonly ids: PegolottiSupplierId[]
   private readonly suppliers: SupplierIdentity[]
@@ -287,7 +289,8 @@ export class SupplierStorage {
         data,
         nextRunAt,
         recovery,
-        invoiceAccountKey
+        invoiceAccountKey,
+        cancelledDrafts: this.cancelledDrafts.read(id)
       })
     )
     this.restaurantStore.invalidatePurchases()
@@ -297,10 +300,7 @@ export class SupplierStorage {
   }
 
   forgetCancelledPortalOrder(id: PegolottiSupplierId, accountKey: string, orderId: string): void {
-    const removed = this.withDatabase((db) =>
-      forgetCancelledPortalOrder(db, id, accountKey, orderId)
-    )
-    if (removed) {
+    if (this.cancelledDrafts.forget(id, accountKey, orderId)) {
       this.restaurantStore.invalidatePurchases()
       this.onSupplierChange?.(id)
     }

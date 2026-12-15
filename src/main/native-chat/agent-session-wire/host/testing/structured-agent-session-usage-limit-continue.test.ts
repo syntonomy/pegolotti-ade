@@ -99,8 +99,14 @@ function sweepOver(
   {
     enabled = true,
     loaded = true,
-    unreadable = []
-  }: { enabled?: boolean; loaded?: boolean; unreadable?: readonly string[] } = {}
+    unreadable = [],
+    alwaysFor
+  }: {
+    enabled?: boolean
+    loaded?: boolean
+    unreadable?: readonly string[]
+    alwaysFor?: (id: string) => boolean
+  } = {}
 ): StructuredAgentSessionUsageLimitContinue {
   const now = HOST_TEST_NOW
   const ids = [...open.tabs, ...open.background]
@@ -115,6 +121,7 @@ function sweepOver(
       logger: recordingStructuredAgentSessionLogger().logger,
       usageLimitAutoContinue: {
         isEnabled: () => enabled,
+        ...(alwaysFor && { alwaysFor }),
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {}
       },
@@ -161,6 +168,15 @@ it('continues no tabless chat while automatic continue is off', async () => {
   const sent: string[] = []
   await sweepOver(TABLESS, sent, { enabled: false }).tick()
   expect(sent).toEqual([])
+})
+
+it('continues only the chats the product owns while automatic continue is off', async () => {
+  const sent: string[] = []
+  await sweepOver(TABLESS, sent, {
+    enabled: false,
+    alwaysFor: (id) => id === 'worker-chat'
+  }).tick()
+  expect(sent).toEqual(['worker-chat'])
 })
 
 it('continues tabless chats that are not loaded, as after a restart or a released run', async () => {

@@ -8,6 +8,7 @@ import { initializeSupplierCatalogueIdentity } from './supplier-catalogue-identi
 import { initializeSupplierCatalogueSourceStatus } from './supplier-catalogue-source-status'
 import { initializeSupplierStockHistory } from './supplier-stock-history'
 import { countCataloguePage } from './supplier-catalogue-progress-counts'
+import { supplierCatalogueImportStatus } from './supplier-catalogue-view'
 
 export function initializeSupplierCatalogueProducts(db: Database): void {
   db.exec(`
@@ -45,7 +46,9 @@ export function initializeSupplierCatalogueProducts(db: Database): void {
     ['failureReason', 'TEXT'],
     ['retryAt', 'TEXT'],
     ['completedAt', 'TEXT'],
-    ['runId', 'TEXT']
+    ['runId', 'TEXT'],
+    // Automatic resumes of a reading interrupted without progress since, so one that keeps dying stops.
+    ['interruptedResumes', 'INTEGER NOT NULL DEFAULT 0']
   ]) {
     if (!imports.some((column) => column.name === name)) {
       db.exec(`ALTER TABLE supplierCatalogueImports ADD COLUMN ${name} ${type}`)
@@ -125,6 +128,24 @@ export function readCatalogueImportProgress(
   }
 }
 
+// The import's progress as the service sees it, with its automatic resumes since the last progress.
+export function readCatalogueImportActivity(
+  db: Database,
+  supplierId: PegolottiLiveSupplierId,
+  sourceVersion: number,
+  importing: boolean
+) {
+  const state = readCatalogueImportProgress(db, supplierId, sourceVersion)
+  const resumes = db
+    .prepare('SELECT interruptedResumes FROM supplierCatalogueImports WHERE supplierId = ?')
+    .get(supplierId)?.interruptedResumes
+  return {
+    ...state,
+    status: supplierCatalogueImportStatus(state.status, importing),
+    interruptedResumes: typeof resumes === 'number' ? resumes : 0
+  }
+}
+
 export function commitCatalogueImportProgress(
   db: Database,
   supplierId: PegolottiLiveSupplierId,
@@ -148,6 +169,7 @@ export function commitCatalogueImportProgress(
             OR (partialReason = 'removed-products' AND ?3 = 'unknown')
           THEN ?3 ELSE partialReason END,
         updatedAt = ?4, batches = batches + 1, inspectedCount = inspectedCount + ?5,
+        interruptedResumes = 0,
         expectedCount = CASE WHEN ?6 >= inspectedCount + ?5 THEN ?6 ELSE NULL END,
         progressUnit = coalesce(?7, progressUnit),
         missingCount = CASE WHEN ?8 IS NULL THEN missingCount ELSE coalesce(missingCount, 0) + ?8 END
@@ -191,7 +213,8 @@ export function commitCatalogueImportProgress(
     )
   }
   db.prepare(`
-    UPDATE supplierCatalogueImports SET status = ?, completedAt = updatedAt, partialReason = CASE
+    UPDATE supplierCatalogueImports SET status = ?, completedAt = updatedAt, failureReason = NULL,
+      partialReason = CASE
       WHEN ? = 'complete' THEN NULL
       WHEN ? AND coalesce(partialReason,'') <> 'unrecognized-format' THEN 'portal-limit'
       ELSE coalesce(partialReason, 'unknown') END
@@ -204,4 +227,4 @@ export function commitCatalogueImportProgress(
   )
 }
 
-export { supplierCatalogueImportStatus } from './supplier-catalogue-view'
+export { supplierCatalogueImportStatus }

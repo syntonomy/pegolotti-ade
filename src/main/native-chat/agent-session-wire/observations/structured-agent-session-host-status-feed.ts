@@ -15,7 +15,10 @@ import {
   type StructuredAgentSessionSubagentRowsDeps
 } from './structured-agent-session-subagent-rows'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
-import type { StructuredAgentSessionConversationNaming } from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionConversationNaming,
+  StructuredAgentSessionHostDeps
+} from '../host/structured-agent-session-host-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 
@@ -38,6 +41,10 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     conversationNaming?: StructuredAgentSessionConversationNaming
     quietTurnEnd?: StructuredAgentSessionStatusFeedDeps['quietTurnEnd']
     isBotHome?: StructuredAgentSessionStatusFeedDeps['isBotHome']
+    usageLimitAutoContinue?: Pick<
+      NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>,
+      'productRetry'
+    >
   }
   onPublished?: StructuredAgentSessionStatusFeedDeps['onPublished']
   onAgentStarted?: (sessionId: string) => void
@@ -71,6 +78,8 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     sessions: args.sessions,
     starting: args.starting,
     readUsageLimitContinue: args.readUsageLimitContinue,
+    readUsageLimitRetry: (sessionId, cut) =>
+      args.deps().usageLimitAutoContinue?.productRetry?.(sessionId, cut),
     runningPermissionMode: (sessionId) => args.deps().adapter?.runningPermissionMode?.(sessionId),
     onPublished: args.onPublished,
     getConversation: (sessionId) => args.deps().store.getConversation(sessionId),
