@@ -529,7 +529,10 @@ it('searches a concluded article only at a catalogue supplier added since its re
         widened
       )
     ).toMatchObject({ recorded: true })
-    expect(review.progress('products', scope, widened)?.items[0]).toMatchObject({
+    const concluded = review
+      .progress('products', scope, widened)
+      ?.items.find((item) => item.articleId === delivery.article.id)
+    expect(concluded).toMatchObject({
       status: 'reviewed',
       summary: 'Référence exacte liée.\nAucune nouvelle référence.'
     })
