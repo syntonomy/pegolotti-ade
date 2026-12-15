@@ -23,6 +23,7 @@ import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { catchUpCodexThread } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
+import { codexSubagentsOffForRelease } from '../launch/codex-session-tool-limits'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   restoredCodexSessionOptions,
@@ -91,7 +92,8 @@ export async function openCodexStructuredSession(
     assertCodexConnectionOpen(connection, sessionId)
   }
   current()
-  await waitForPromiseWithSignal(
+  // The running app-server names its release, also where the launch's `--version` probe could not.
+  const codexVersion = await waitForPromiseWithSignal(
     initializeCodexAppServerConnection(connection, null),
     openInput.signal
   )
@@ -140,6 +142,7 @@ export async function openCodexStructuredSession(
       connection,
       {
         ...threadLaunch,
+        threadConfig: codexSubagentsOffForRelease(threadLaunch.threadConfig, codexVersion),
         assertCurrent: current,
         commandEnv,
         ...(dynamicTools.length

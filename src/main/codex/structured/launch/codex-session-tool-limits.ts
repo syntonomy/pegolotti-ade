@@ -15,14 +15,23 @@ export function codexToolLimitsThreadConfig(
 }
 
 /** Multi-agent v2 ignores `features.multi_agent`: also turn `agents.enabled` off where the launched
- *  Codex is known to accept it. */
+ *  Codex accepts it, and never send it to one that does not. An unknown version keeps the config. */
 export function codexSubagentsOffForRelease(
   threadConfig: Record<string, unknown> | undefined,
   version: string | null
 ): Record<string, unknown> | undefined {
-  return threadConfig?.['features.multi_agent'] === false &&
-    version !== null &&
-    compareAppVersions(version, CODEX_AGENTS_ENABLED_MINIMUM_VERSION) >= 0
-    ? { ...threadConfig, 'agents.enabled': false }
-    : threadConfig
+  if (threadConfig?.['features.multi_agent'] !== false || version === null) {
+    return threadConfig
+  }
+  if (compareAppVersions(version, CODEX_AGENTS_ENABLED_MINIMUM_VERSION) >= 0) {
+    return threadConfig['agents.enabled'] === false
+      ? threadConfig
+      : { ...threadConfig, 'agents.enabled': false }
+  }
+  if (!('agents.enabled' in threadConfig)) {
+    return threadConfig
+  }
+  return Object.fromEntries(
+    Object.entries(threadConfig).filter(([key]) => key !== 'agents.enabled')
+  )
 }
