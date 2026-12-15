@@ -31,16 +31,25 @@ export function previouslyExaminedProductReviewSuppliers(
   return suppliers.every((id) => examined.includes(id)) ? [] : examined
 }
 
-/** Reopens a concluded article for just the catalogue suppliers it was never searched at; its
- *  earlier outcome and summary stay for the supplemental conclusion to merge with. */
-export function reopenProductReviewsForNewSuppliers(
+const unexaminedCatalogueSupplier = `EXISTS (SELECT 1 FROM json_each(?) AS supplier WHERE supplier.value NOT IN
+  (SELECT value FROM json_each(CASE WHEN json_valid(examinedSuppliers) THEN examinedSuppliers ELSE '[]' END)))`
+
+/** Keeps each article's conclusion in step with the catalogue suppliers it must cover. */
+export function alignProductReviewsWithSuppliers(
   db: Database,
   material: ProductReviewMaterial
 ): void {
+  adoptEarlierProductReviewConclusions(db, material)
+  reopenProductReviewsForNewSuppliers(db, material)
+  restoreProductReviewsCoveringSuppliers(db, material)
+}
+
+/** Reopens a concluded article for just the catalogue suppliers it was never searched at; its
+ *  earlier outcome and summary stay for the supplemental conclusion to merge with. */
+function reopenProductReviewsForNewSuppliers(db: Database, material: ProductReviewMaterial): void {
   db.prepare(`UPDATE restaurantProductReviewArticles SET completedAt = NULL
     WHERE scope = ? AND revision = ? AND completedAt IS NOT NULL AND assigned = 0
-      AND EXISTS (SELECT 1 FROM json_each(?) AS supplier WHERE supplier.value NOT IN
-        (SELECT value FROM json_each(CASE WHEN json_valid(examinedSuppliers) THEN examinedSuppliers ELSE '[]' END)))
+      AND ${unexaminedCatalogueSupplier}
       AND EXISTS (SELECT 1 FROM restaurantPurchaseProductKeys AS purchase
         WHERE purchase.productId = restaurantProductReviewArticles.productId
           AND purchase.supplierId IN (SELECT value FROM json_each(?)))`).run(
@@ -51,21 +60,34 @@ export function reopenProductReviewsForNewSuppliers(
   )
 }
 
-/** Takes over conclusions from an earlier workflow version or supplier list when the article's evidence is unchanged. */
-export function adoptEarlierProductReviewConclusions(
+/** A reopened article whose earlier search covers the suppliers again (one was withdrawn) stays concluded. */
+function restoreProductReviewsCoveringSuppliers(
   db: Database,
   material: ProductReviewMaterial
 ): void {
+  db.prepare(`UPDATE restaurantProductReviewArticles SET completedAt = concludedAt
+    WHERE scope = ? AND revision = ? AND completedAt IS NULL AND assigned = 0 AND attempts = 0
+      AND outcome IS NOT NULL AND concludedAt IS NOT NULL AND NOT ${unexaminedCatalogueSupplier}
+      AND (outcome IS NOT 'no-match' OR concludedAt > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days'))`).run(
+    material.scope,
+    material.revision,
+    JSON.stringify(material.suppliers)
+  )
+}
+
+/** Takes over conclusions from an earlier workflow version or supplier list when the article's
+ *  evidence is unchanged and it carries no conclusion of its own. */
+function adoptEarlierProductReviewConclusions(db: Database, material: ProductReviewMaterial): void {
   db.prepare(`UPDATE restaurantProductReviewArticles AS work
-    SET (outcome, summary, examinedSuppliers, completedAt) = (
-      SELECT earlier.outcome, earlier.summary, earlier.examinedSuppliers, earlier.completedAt
+    SET (outcome, summary, examinedSuppliers, completedAt, concludedAt) = (
+      SELECT earlier.outcome, earlier.summary, earlier.examinedSuppliers, earlier.completedAt, earlier.completedAt
       FROM restaurantProductReviewArticles AS earlier
       WHERE earlier.scope <> work.scope AND earlier.productId = work.productId
         AND ${keptProductReviewConclusion('earlier', 'work.evidence')}
         AND json_valid(earlier.scope) AND json_extract(earlier.scope, '$[1]') = ?
       ORDER BY earlier.completedAt DESC LIMIT 1)
     WHERE work.scope = ? AND work.revision = ? AND work.completedAt IS NULL AND work.assigned = 0
-      AND work.attempts = 0 AND work.evidence IS NOT NULL
+      AND work.attempts = 0 AND work.evidence IS NOT NULL AND work.outcome IS NULL
       AND EXISTS (SELECT 1 FROM restaurantProductReviewArticles AS earlier
         WHERE earlier.scope <> work.scope AND earlier.productId = work.productId
           AND ${keptProductReviewConclusion('earlier', 'work.evidence')}

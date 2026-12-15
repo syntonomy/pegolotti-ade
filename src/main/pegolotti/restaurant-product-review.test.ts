@@ -540,3 +540,35 @@ it('searches a concluded article only at a catalogue supplier added since its re
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('keeps a reopened conclusion over an earlier supplier list and restores it once the added supplier leaves', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-supplier-shrink-'))
+  try {
+    concludeFirstArticle(root)
+    const db = new Database(join(root, 'suppliers.sqlite3'))
+    try {
+      db.prepare(`INSERT INTO restaurantProductReviewArticles
+        (scope, productId, revision, evidence, outcome, summary, examinedSuppliers, completedAt)
+        SELECT json_set(scope, '$[2]', json('["metro"]')), productId, revision, evidence,
+          'needs-review', 'Liste plus ancienne.', '["metro"]', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        FROM restaurantProductReviewArticles WHERE completedAt IS NOT NULL`).run()
+    } finally {
+      db.close()
+    }
+    const widened = [...scope, 'grossiste-ajoute'] as const
+    const review = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    review.progress('products', scope, widened)
+    expect(review.progress('products', scope, widened)).toMatchObject({ completed: 0 })
+    expect(review.delivery('products', scope, widened)?.remainingSuppliers).toEqual([
+      'grossiste-ajoute'
+    ])
+    const restored = review.progress('products', scope)
+    expect(restored).toMatchObject({ completed: 1, pending: 1 })
+    expect(restored?.items.find((item) => item.status !== 'pending')).toMatchObject({
+      status: 'reviewed',
+      summary: 'Référence exacte liée.'
+    })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

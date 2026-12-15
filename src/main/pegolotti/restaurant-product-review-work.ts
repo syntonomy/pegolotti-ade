@@ -19,11 +19,10 @@ import {
 } from './restaurant-product-review-searches'
 
 import {
-  adoptEarlierProductReviewConclusions,
+  alignProductReviewsWithSuppliers,
   keptProductReviewConclusion,
   productReviewArticleEvidence as articleEvidence,
   previouslyExaminedProductReviewSuppliers,
-  reopenProductReviewsForNewSuppliers,
   sameProductReviewEvidence
 } from './restaurant-product-review-continuity'
 
@@ -69,6 +68,7 @@ export function synchronizeProductReviewArticles(
       outcome = CASE WHEN ${kept} OR (completedAt IS NULL AND ${same}) THEN outcome END,
       summary = CASE WHEN ${kept} OR (completedAt IS NULL AND ${same}) THEN summary END,
       examinedSuppliers = CASE WHEN ${kept} OR (completedAt IS NULL AND ${same}) THEN examinedSuppliers END,
+      concludedAt = CASE WHEN ${kept} OR (completedAt IS NULL AND ${same}) THEN concludedAt END,
       completedAt = CASE WHEN ${kept} THEN completedAt END,
       articleReadAt = NULL, searches = '[]',
       attempts = 0, retryAt = 0, lastError = NULL, assigned = 0, publicationError = NULL,
@@ -80,8 +80,7 @@ export function synchronizeProductReviewArticles(
     participants,
     material.scope
   )
-  adoptEarlierProductReviewConclusions(db, material)
-  reopenProductReviewsForNewSuppliers(db, material)
+  alignProductReviewsWithSuppliers(db, material)
   db.prepare(`DELETE FROM restaurantProductReviewArticles WHERE scope = ? AND (
     revision <> ? OR (productId NOT IN (SELECT value FROM json_each(?))
       AND NOT (coalesce(phase, '') = 'local-duplicates' AND assigned = 1)

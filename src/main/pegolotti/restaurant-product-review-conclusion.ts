@@ -97,15 +97,17 @@ export function completeProductReviewArticle(
     .map((part) => (typeof part === 'string' ? part.trim() : ''))
     .filter(Boolean)
     .join('\n')
+  const concludedAt = new Date().toISOString()
   const result = db
     .prepare(`UPDATE restaurantProductReviewArticles
-    SET outcome = ?, summary = ?, examinedSuppliers = ?, completedAt = ?, lastError = NULL, retryAt = 0
+    SET outcome = ?, summary = ?, examinedSuppliers = ?, completedAt = ?, concludedAt = ?, lastError = NULL, retryAt = 0
     WHERE scope = ? AND revision = ? AND productId = ? AND assigned = 1`)
     .run(
       outcome,
       summary,
       JSON.stringify(examined),
-      new Date().toISOString(),
+      concludedAt,
+      concludedAt,
       material.scope,
       material.revision,
       conclusion.articleId
