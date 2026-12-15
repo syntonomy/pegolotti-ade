@@ -1,5 +1,6 @@
 // A wait: an automation that runs at most once, on its first event or at its deadline, then is deleted.
 import {
+  awaitsUsageLimitRetry,
   isFinalAutomationRunStatus,
   type AutomationRun
 } from './automations/history/automation-run'
@@ -18,22 +19,26 @@ export function onceDueAt(automation: Pick<Automation, 'once' | 'createdAt'>): n
   return automation.once.by ?? automation.createdAt + WAIT_EXPIRY_MS
 }
 
-/** A refused or missed occurrence never starts the agent, so it doesn't spend the one run. */
-function claimsTheRun(run: Pick<AutomationRun, 'status'>): boolean {
-  return !run.status.startsWith('skipped_')
+type OnceRun = Pick<AutomationRun, 'status' | 'trigger' | 'errorCode'>
+
+/** A refused or missed occurrence never starts the agent, so it doesn't spend the one run; one a
+ *  usage limit cut short keeps it, to run again once the limit resets. */
+function claimsTheRun(run: Pick<AutomationRun, 'status' | 'errorCode'>): boolean {
+  return !run.status.startsWith('skipped_') || awaitsUsageLimitRetry(run)
 }
 
 /** Its one run has started; nothing else may start another. */
-export function onceClaimed(runs: readonly Pick<AutomationRun, 'status' | 'trigger'>[]): boolean {
+export function onceClaimed(runs: readonly OnceRun[]): boolean {
   return runs.some((run) => run.trigger !== 'manual' && claimsTheRun(run))
 }
 
 /** Its one run started and has since finished, however it ended. */
-export function onceRunFinished(
-  runs: readonly Pick<AutomationRun, 'status' | 'trigger'>[]
-): boolean {
+export function onceRunFinished(runs: readonly OnceRun[]): boolean {
   const claimed = runs.filter((run) => run.trigger !== 'manual' && claimsTheRun(run))
-  return claimed.length > 0 && claimed.every((run) => isFinalAutomationRunStatus(run.status))
+  return (
+    claimed.length > 0 &&
+    claimed.every((run) => isFinalAutomationRunStatus(run.status) && !awaitsUsageLimitRetry(run))
+  )
 }
 
 /** How a wait's run ends it: on its event, or at its deadline. Run now ends nothing. Its Wait over
@@ -60,7 +65,7 @@ export function onceRunEnding(
 /** Its waits still waiting (their one run not started), deadlines first, soonest first. */
 export function pendingWaits<T extends Pick<Automation, 'id' | 'once'>>(
   automations: readonly T[],
-  runs: readonly Pick<AutomationRun, 'automationId' | 'status' | 'trigger'>[]
+  runs: readonly (OnceRun & Pick<AutomationRun, 'automationId'>)[]
 ): T[] {
   return automations
     .filter(

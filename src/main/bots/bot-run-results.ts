@@ -40,6 +40,7 @@ import * as resultNote from './bot-run-result-note'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
 import { watchBotTurnEnds, type BotRunUnavailable, type BotTurnEnd } from './bot-run-turn-watch'
+import { usageLimitedRunEnd } from '../automations/automation-usage-limit-retry'
 
 export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion']>>
 
@@ -78,6 +79,8 @@ export type BotRunResult = {
   /** The conversation the run went to. */
   sessionId: string
   ended: BotTurnEnd
+  /** This dispatch's attempt, when a usage limit ending it runs the run again. */
+  usageLimitAttempt?: number | null
 }
 
 /** The run's conversation as the Chat shows the sender of its result. */
@@ -130,6 +133,9 @@ export async function deliverBotRunResult(
   // result_unavailable: never another turn's answer in its place.
   if ('unavailable' in ended) {
     return { status: 'dispatch_failed', error: COPY.unavailable[ended.unavailable] }
+  }
+  if (ended.usageLimited && result.usageLimitAttempt) {
+    return usageLimitedRunEnd(ended.usageLimited, result.usageLimitAttempt, Date.now())
   }
   if (ended.outcome !== 'success') {
     notifyBotCouldNotFinish(

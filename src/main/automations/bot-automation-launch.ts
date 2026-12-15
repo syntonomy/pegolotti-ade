@@ -19,6 +19,7 @@ import {
   automationRunPrompt
 } from './automation-event-prompt'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
+import { usageLimitRetryAttempt } from './automation-usage-limit-retry'
 import type { BotRunFields } from '../bots/bot-chat-session'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 
@@ -166,6 +167,7 @@ export function createBotAutomationDispatcher(
 ): AutomationBotLauncher {
   return async ({ automation, run, target }) => {
     const turns = await results.watch()
+    const usageLimitAttempt = usageLimitRetryAttempt(automation, run)
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const text =
       automation.once?.by !== undefined && run.trigger === 'scheduled'
@@ -275,7 +277,8 @@ export function createBotAutomationDispatcher(
               ...(route.kind === 'take' ? {} : { threadPost: route.conversation })
             },
             sessionId: send.sessionId,
-            ended
+            ended,
+            usageLimitAttempt
           })
         )
         .finally(() => {

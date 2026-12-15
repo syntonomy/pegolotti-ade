@@ -36,10 +36,15 @@ export function initializeRestaurantProductReviewWork(db: Database): void {
     ['localReadFacts', "TEXT NOT NULL DEFAULT '{}'"],
     ['localPublicationErrors', "TEXT NOT NULL DEFAULT '{}'"],
     ['localReceipt', 'TEXT'],
-    ['evidence', 'TEXT']
+    ['evidence', 'TEXT'],
+    ['concludedAt', 'TEXT']
   ]) {
     if (!columns.some((column) => column.name === name)) {
       db.exec(`ALTER TABLE restaurantProductReviewArticles ADD COLUMN ${name} ${type}`)
     }
+  }
+  // When a supplier is withdrawn, a conclusion reopened for a newer one counts again from its own date.
+  if (!columns.some((column) => column.name === 'concludedAt')) {
+    db.exec('UPDATE restaurantProductReviewArticles SET concludedAt = completedAt')
   }
 }

@@ -8,6 +8,7 @@ import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycl
 import { pendingStructuredAgentSessionPrompt } from '../../shared/agent-session/view/structured-agent-session-projection'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
+import type { LookUsageLimit } from './bot-background-run-history'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -23,7 +24,13 @@ export type BotRunUnavailable =
   | 'unread'
 
 export type BotTurnEnd =
-  | { outcome: AgentJournalTurnOutcome; message: string; error?: string }
+  | {
+      outcome: AgentJournalTurnOutcome
+      message: string
+      error?: string
+      /** The agent's usage limit ended this failed turn, and no continue is scheduled in its chat. */
+      usageLimited?: LookUsageLimit
+    }
   | { unavailable: BotRunUnavailable }
 
 /** The message a run sent, which names the turn it started, and its body's fingerprint, which a
@@ -49,7 +56,12 @@ export type BotTurnWatch = {
 
 type BotTurnHost = Pick<
   StructuredAgentSessionHost,
-  'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'history' | 'currentWork'
+  | 'subscribeTurnCompletions'
+  | 'subscribe'
+  | 'journalReads'
+  | 'history'
+  | 'currentWork'
+  | 'usageLimitContinue'
 >
 
 /** Streaming changes the journal many times a second; the run re-reads it once it settles. */
@@ -72,9 +84,9 @@ async function readRunTurn(
       (card) => card.messageId === clientMessageId && card.state === 'waiting'
     ) === true
   // The rows that place this send's turn, not the whole chat: the run re-reads at each change.
-  const { items, submissions } = (
-    await (await host.journalReads(sessionId)).operationWindow({ operationIds: [clientMessageId] })
-  ).snapshot
+  const reads = await host.journalReads(sessionId)
+  const { items, submissions } = (await reads.operationWindow({ operationIds: [clientMessageId] }))
+    .snapshot
   const sent = structuredAgentSessionSendTurn({ items, submissions }, send)
   switch (sent.kind) {
     case 'unsent':
@@ -144,15 +156,27 @@ async function readRunTurn(
   if (sent.turn.state === 'running' || (outcome === 'success' && asking)) {
     return null
   }
-  return outcome
-    ? {
-        outcome,
-        message: structuredAgentSessionTurnAssistantMessage(items, sent.itemId),
-        ...(outcome === 'failure'
-          ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
-          : {})
-      }
-    : unavailable('unread')
+  if (!outcome) {
+    return unavailable('unread')
+  }
+  const message = structuredAgentSessionTurnAssistantMessage(items, sent.itemId)
+  if (outcome !== 'failure') {
+    return { outcome, message }
+  }
+  // Only this turn's own cut: a later turn in a busy Chat may be the one the limit ended. A continue
+  // already scheduled in the chat finishes the work there, so running it again would do it twice.
+  const cut = await reads.usageLimitCut()
+  const limited =
+    cut?.turnItemId === sent.itemId &&
+    host.usageLimitContinue.readState(sessionId, cut)?.state !== 'scheduled'
+  return {
+    outcome,
+    message,
+    error: structuredAgentSessionTurnFailureLine(items, sent.itemId),
+    ...(limited
+      ? { usageLimited: cut.resetsAt === undefined ? {} : { resetsAt: cut.resetsAt } }
+      : {})
+  }
 }
 
 /** Started before the prompt is sent, so a turn that ends before its session id is known still

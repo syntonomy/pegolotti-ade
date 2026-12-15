@@ -366,6 +366,28 @@ describe('deliverBotRunResult', () => {
     )
     expect(quiet.notify).not.toHaveBeenCalled()
   })
+
+  it('settles a usage-limited run it runs again as a skip at the reset, and its last try as a failure', async () => {
+    const delivery = deps()
+    const ended = {
+      outcome: 'failure' as const,
+      message: '',
+      usageLimited: { resetsAt: 1_000_000 }
+    }
+
+    await expect(
+      deliverBotRunResult(delivery, result({ ended, usageLimitAttempt: 2 }))
+    ).resolves.toMatchObject({
+      status: 'skipped_unavailable',
+      errorCode: 'usageLimited',
+      errorParams: { attempt: 2, retryAt: expect.any(Number) }
+    })
+    expect(delivery.notify).not.toHaveBeenCalled()
+
+    const last = await deliverBotRunResult(delivery, result({ ended, usageLimitAttempt: null }))
+    expect(last.status).toBe('dispatch_failed')
+    expect(delivery.notify).toHaveBeenCalled()
+  })
 })
 
 describe('watchBotTurnEnds', () => {
@@ -384,11 +406,17 @@ describe('watchBotTurnEnds', () => {
       submission: Record<string, unknown>
       /** Whether the agent that asked is still running. */
       live: boolean
+      /** The session's latest usage-limit cut. */
+      cut: { turnItemId: string; resetsAt?: number } | null
+      /** Whether Orca scheduled a continue of that cut in the chat. */
+      continueScheduled: boolean
     } = {
       turn: { state: 'completed', outcome: 'success' },
       question: null,
       submission: { dispatchState: 'accepted', reason: null },
-      live: true
+      live: true,
+      cut: null,
+      continueScheduled: false
     }
     const host = {
       subscribeTurnCompletions: vi.fn(
@@ -402,7 +430,11 @@ describe('watchBotTurnEnds', () => {
         scope: { isCurrentItem: () => state.live, owesSend: () => false }
       })),
       history: vi.fn(async () => ({ ok: true, page: { queuedMessages: [] } })),
+      usageLimitContinue: {
+        readState: () => (state.continueScheduled ? { state: 'scheduled' } : undefined)
+      },
       journalReads: async () => ({
+        usageLimitCut: async () => state.cut,
         operationWindow: async () => ({
           complete: true,
           snapshot: {
@@ -529,6 +561,22 @@ describe('watchBotTurnEnds', () => {
     state.turn = { state: 'completed', outcome: 'failure' }
 
     await expect(watch.next(SEND)).resolves.toMatchObject({ outcome: 'failure' })
+  })
+
+  it("says a usage limit ended the run's own failed turn, never another turn's nor one its chat continues", async () => {
+    const { watch, state } = feed()
+    state.turn = { state: 'completed', outcome: 'failure' }
+    state.cut = { turnItemId: 'turn-item-0', resetsAt: 5_000 }
+    expect(await watch.next(SEND)).not.toHaveProperty('usageLimited')
+
+    state.cut = { turnItemId: TURN_ITEM, resetsAt: 5_000 }
+    await expect(watch.next(SEND)).resolves.toMatchObject({
+      outcome: 'failure',
+      usageLimited: { resetsAt: 5_000 }
+    })
+
+    state.continueScheduled = true
+    expect(await watch.next(SEND)).not.toHaveProperty('usageLimited')
   })
 
   it('fails a run whose message the agent refused before any turn', async () => {
