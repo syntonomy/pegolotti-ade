@@ -1,5 +1,4 @@
 import type { BrowserWindow } from 'electron'
-import { z } from 'zod'
 import {
   connectorLoginObservation,
   observeConnectorPortalPage
@@ -18,11 +17,12 @@ import {
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
 import { readSupplierPortalIsolatedScript } from './supplier-portal-isolated-script'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
-import type {
-  SupplierPortalLoginHandle,
-  SupplierPortalLoginObservation
+import {
+  supplierPortalLoginFlags as loginFlags,
+  type SupplierPortalLoginHandle,
+  type SupplierPortalLoginObservation
 } from './supplier-portal-login-observation'
-import { sameSupplierOrigin } from './supplier-portal-origin'
+import { includesSupplierSiteHost, sameSupplierOrigin } from './supplier-portal-origin'
 import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
 
 type CheckConnection = (
@@ -31,15 +31,24 @@ type CheckConnection = (
   signOut: boolean,
   isDocumentCurrent?: () => boolean
 ) => Promise<unknown>
-const loginFlags = z.strictObject({ challenge: z.boolean(), signOut: z.boolean() })
 
 export function createConnectorPortalLoginObserver(
   entry: ConnectorPortalEntry,
   checkConnection: CheckConnection
 ) {
+  // A new window starts its own before/after comparison.
+  function attach(page: SupplierPortalLoginHandle): void {
+    entry.login = page
+    entry.pageMarkup = new Map()
+    entry.markupBeforeLogin = undefined
+    entry.signOutMarkup = undefined
+    entry.recheckOnClose = false
+  }
+
   async function observed(
     observation: SupplierPortalLoginObservation,
-    isDocumentCurrent: () => boolean = () => true
+    isDocumentCurrent: () => boolean = () => true,
+    loaded = true
   ): Promise<void> {
     if (!current(entry) || !isDocumentCurrent() || hasVerifiedSession(entry)) {
       return
@@ -53,6 +62,8 @@ export function createConnectorPortalLoginObserver(
     }
     if (observation.challenge || isConnectorSignInPath(url.pathname)) {
       entry.sawChallenge = true
+      entry.signOutMarkup = undefined
+      entry.markupBeforeLogin = new Map(entry.pageMarkup)
       entry.homeChallenge ??= observeConnectorPortalPage(
         entry,
         entry.input.origin,
@@ -71,7 +82,15 @@ export function createConnectorPortalLoginObserver(
         entry.homeResolved = true
       }
     }
-    if (observation.signOut || entry.sawChallenge) {
+    const markup = includesSupplierSiteHost(observation.signOutHosts, entry.input.origin)
+    const page = connectorObservedPath(url.origin + url.pathname, url.href)
+    // An absence counts only once the page has loaded; markup seen while loading always counts.
+    if (page && (markup || loaded)) {
+      entry.pageMarkup?.set(page, markup)
+    }
+    const markupPath = markup ? page : null
+    entry.signOutMarkup = markupPath && isConnectorReadPath(markupPath) ? markupPath : undefined
+    if (observation.signOut || markup || entry.sawChallenge) {
       await checkConnection(
         entry,
         connectorObservedPath(url.href, url.href),
@@ -86,17 +105,22 @@ export function createConnectorPortalLoginObserver(
       return
     }
     entry.login = undefined
-    if (current(entry) && !hasVerifiedSession(entry) && !entry.checking) {
-      if (entry.sawChallenge && entry.state !== 'failed') {
-        void checkConnection(entry, null, false)
-      } else if (entry.state !== 'failed') {
-        entry.state = 'closed'
-      }
+    if (!current(entry) || hasVerifiedSession(entry) || entry.state === 'failed') {
+      return
+    }
+    const signedInSigns = entry.sawChallenge || entry.signOutMarkup !== undefined
+    if (entry.checking) {
+      // A check bound to the closed window's document gives up; it checks the session once more instead.
+      entry.recheckOnClose = signedInSigns
+    } else if (signedInSigns) {
+      void checkConnection(entry, null, false)
+    } else {
+      entry.state = 'closed'
     }
   }
 
   function native(window: BrowserWindow): void {
-    entry.login = window
+    attach(window)
     const contents = window.webContents
     const captureDocument = createSupplierPortalDocumentReadiness(window)
     let sampling = false
@@ -121,7 +145,7 @@ export function createConnectorPortalLoginObserver(
         if (!current(entry) || !isDocumentCurrent()) {
           return
         }
-        await observed({ url: url.href, ...result }, isDocumentCurrent)
+        await observed({ url: url.href, ...result }, isDocumentCurrent, !contents.isLoading())
       } catch {
         // Navigation can replace the DOM while a login is being submitted.
       } finally {
@@ -138,7 +162,7 @@ export function createConnectorPortalLoginObserver(
         page.close()
         return
       }
-      entry.login = page
+      attach(page)
     },
     observed: async (page, observation) => {
       if (entry.login === page) {

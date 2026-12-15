@@ -1,16 +1,16 @@
 import { sameSupplierOrigin } from './supplier-portal-origin'
 
-const challengePath =
+export const connectorChallengePath =
   /(?:^|\/)(?:login|log-in|signin|sign-in|connexion|connexion-compte|authenticate|challenge|verifycode|twofactor|mfa|otp)(?:[./_-]|$)/i
 const writePath =
   /(?:^|[/._-])(?:logoff|logout|signout|sign-out|deconnexion|delete|remove|supprim|retir|cancel|annul|add|creat|edit|update|modifi|payment|pay|paiement|checkout|commander|validate|valider|submit|confirm|download|export)/i
 
 export function isConnectorSignInPath(path: string): boolean {
-  return challengePath.test(path)
+  return connectorChallengePath.test(path)
 }
 
 export function isConnectorReadPath(path: string): boolean {
-  return !challengePath.test(path) && !writePath.test(path)
+  return !connectorChallengePath.test(path) && !writePath.test(path)
 }
 
 export function isConnectorDocumentReadPath(path: string): boolean {

@@ -14,6 +14,7 @@ const loginObservation = z.object({
   url: z.string().url(),
   challenge: z.boolean(),
   signOut: z.boolean(),
+  signOutHosts: z.array(z.string().max(253)).max(16).optional(),
   loading: z.boolean()
 })
 
@@ -94,7 +95,8 @@ export async function openExtensionSupplierLogin(input: {
         const observation = {
           url: result.url,
           challenge: result.challenge,
-          signOut: result.signOut
+          signOut: result.signOut,
+          signOutHosts: result.signOutHosts
         }
         sawChallenge ||= observation.challenge
         input.onObservation(observation)

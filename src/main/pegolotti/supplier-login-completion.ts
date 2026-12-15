@@ -1,15 +1,13 @@
 import type { BrowserWindow } from 'electron'
-import { z } from 'zod'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
 import { createSupplierPortalDocumentReadiness } from './supplier-portal-document-readiness'
 import { readSupplierPortalIsolatedScript } from './supplier-portal-isolated-script'
 import {
+  supplierPortalLoginFlags as loginFlags,
   supplierPortalLoginObservation,
   type SupplierPortalLoginObservation
 } from './supplier-portal-login-observation'
 import { sameSupplierOrigin } from './supplier-portal-origin'
-
-const loginFlags = z.strictObject({ challenge: z.boolean(), signOut: z.boolean() })
 
 /** A supplier page without a password field, after a sign-in form or with a sign-out link, ends the login. */
 export function isSupplierLoginComplete(

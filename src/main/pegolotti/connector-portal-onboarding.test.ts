@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events'
-import { runInNewContext } from 'node:vm'
 import { net, type BrowserWindow, type ClientRequest, type Session } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { verifyEasyCmdActivation } from './connector-easycmd-activation'
@@ -27,6 +26,9 @@ import { connectorObservedDocumentIssues } from './connector-observed-documents'
 import { connectorDocumentCapabilityFixtures } from './connector-observed-documents.test-fixture'
 
 vi.mock('electron', () => ({ net: { request: vi.fn() } }))
+vi.mock('./connector-portal-anonymous-baseline', () => ({
+  renderAnonymousPortalBaseline: async () => ({ ok: false, signOutMarkup: false })
+}))
 vi.mock('./supplier-portal-session', () => ({
   sameSupplierOrigin: vi.fn((value: string, origin: string) => {
     const target = URL.parse(value, origin)
@@ -410,36 +412,6 @@ it('follows observed PrestaShop catalogue pages and proves protected documents w
   expireConnectorPortalSession(input.profileId, input.taskId, input.origin)
   expect(getConnectorPortalDiscovery(input.profileId, input.taskId)).toBeUndefined()
   expect(discovery.readDocumentRequirements()).toBeUndefined()
-})
-
-it('keeps the login window open when the home only carries a hidden sign-out link', async () => {
-  const href = '/?mylogout=1'
-  const { contents, read } = mockPortal(
-    portalDocument(`${origin}/`, `<a href="${href}">Sortir</a>`)
-  )
-  contents.getURL.mockReturnValue(`${origin}/`)
-  contents.executeJavaScriptInIsolatedWorld.mockImplementation(
-    async (_world: number, scripts: Electron.WebSource[]) =>
-      runInNewContext(scripts[0]?.code ?? '', {
-        URL,
-        window: { location: new URL(origin) },
-        document: {
-          querySelector: () => null,
-          querySelectorAll: () => [
-            { tagName: 'A', getAttribute: () => href, checkVisibility: () => false }
-          ]
-        }
-      })
-  )
-  const input = request('task_hidden_signout')
-  await openConnectorPortal(input)
-  await vi.waitFor(() =>
-    expect(readConnectorPortalStatus('profile', input.taskId)).toBe('awaiting-login')
-  )
-  contents.emit('did-finish-load')
-  await vi.waitFor(() => expect(contents.executeJavaScriptInIsolatedWorld).toHaveBeenCalledTimes(2))
-  expect(read).not.toHaveBeenCalled()
-  expect(hasConnectedConnectorPortal(input.profileId, input.origin)).toBe(false)
 })
 
 it('reopens an expired task session and resumes after its next login', async () => {

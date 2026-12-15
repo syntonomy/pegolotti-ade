@@ -13,6 +13,9 @@ vi.mock('electron', () => ({ net: { request: vi.fn() } }))
 vi.mock('../window/activation/foreground-activation-policy', () => ({
   isBackgroundLaunch: () => true
 }))
+vi.mock('./connector-portal-anonymous-baseline', () => ({
+  renderAnonymousPortalBaseline: async () => ({ ok: false, signOutMarkup: false })
+}))
 vi.mock('./supplier-portal-session', async () => ({
   ...(await import('./supplier-portal-origin')),
   SupplierPortalSession: vi.fn()
