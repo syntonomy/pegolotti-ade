@@ -58,6 +58,18 @@ export async function isPegolottiConnectorWorkerSession(
   return limits?.shell === true
 }
 
+/** Assistants keep the shell their tools run through, but no hidden subagent forking their context. */
+export function pegolottiAgentToolLimits(
+  bots: () => readonly Bot[],
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>
+): (record: AgentSessionRecord, launchDirectory: string) => Promise<AgentSessionToolLimits | null> {
+  const connector = pegolottiConnectorToolLimits(runtime)
+  return async (record, launchDirectory) =>
+    isPegolottiAssistantBot(botOfHomeWorkspace(bots(), record.location.workspaceId))
+      ? { shell: false, subagents: true }
+      : connector(record, launchDirectory)
+}
+
 /** The structured host's launch hooks for the app's own Pegolotti agents. */
 export function pegolottiLaunchDeps(
   bots: () => readonly Bot[],
@@ -65,6 +77,6 @@ export function pegolottiLaunchDeps(
 ) {
   return {
     isPegolottiAppAgentSession: pegolottiAppAgentSession(bots),
-    sessionToolLimits: pegolottiConnectorToolLimits(runtime)
+    sessionToolLimits: pegolottiAgentToolLimits(bots, runtime)
   }
 }

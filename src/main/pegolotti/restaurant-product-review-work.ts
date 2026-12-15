@@ -21,7 +21,10 @@ import {
 import {
   adoptEarlierProductReviewConclusions,
   keptProductReviewConclusion,
-  productReviewArticleEvidence as articleEvidence
+  productReviewArticleEvidence as articleEvidence,
+  previouslyExaminedProductReviewSuppliers,
+  reopenProductReviewsForNewSuppliers,
+  sameProductReviewEvidence
 } from './restaurant-product-review-continuity'
 
 export type ProductReviewMaterial = {
@@ -40,6 +43,8 @@ export type ProductReviewDelivery = ProductReviewMaterial & {
   relatedArticleIds?: string[]
   phase?: 'local-duplicates'
   localRevision?: string
+  /** Catalogue suppliers still to search when the article was already examined at the others. */
+  remainingSuppliers?: PegolottiLiveSupplierId[]
   notBefore: number
   receipt?: BotRunSend
 }
@@ -51,9 +56,9 @@ export function synchronizeProductReviewArticles(
 ): void {
   const graph = readLocalReviewGraph(db, material.scope, material.localSuppliers)
   const participants = JSON.stringify(graph.articleIds)
-  const evidence = JSON.stringify([...material.suppliers].sort())
   // A conclusion survives a new global revision while the article's own evidence stays the same.
   const kept = keptProductReviewConclusion('restaurantProductReviewArticles', 'excluded.evidence')
+  const same = sameProductReviewEvidence('restaurantProductReviewArticles', 'excluded.evidence')
   db.prepare(`INSERT INTO restaurantProductReviewArticles(scope, productId, revision, evidence)
     SELECT ?, article.id, ?, ${articleEvidence} FROM restaurantProducts AS article
     WHERE article.mergedInto IS NULL AND (article.id IN (SELECT value FROM json_each(?))
@@ -61,9 +66,9 @@ export function synchronizeProductReviewArticles(
         AND previous.productId = article.id AND previous.localReceipt IS NOT NULL))
     ON CONFLICT(scope, productId) DO UPDATE SET revision = excluded.revision,
       evidence = excluded.evidence,
-      outcome = CASE WHEN ${kept} THEN outcome END,
-      summary = CASE WHEN ${kept} THEN summary END,
-      examinedSuppliers = CASE WHEN ${kept} THEN examinedSuppliers END,
+      outcome = CASE WHEN ${kept} OR (completedAt IS NULL AND ${same}) THEN outcome END,
+      summary = CASE WHEN ${kept} OR (completedAt IS NULL AND ${same}) THEN summary END,
+      examinedSuppliers = CASE WHEN ${kept} OR (completedAt IS NULL AND ${same}) THEN examinedSuppliers END,
       completedAt = CASE WHEN ${kept} THEN completedAt END,
       articleReadAt = NULL, searches = '[]',
       attempts = 0, retryAt = 0, lastError = NULL, assigned = 0, publicationError = NULL,
@@ -72,11 +77,11 @@ export function synchronizeProductReviewArticles(
     WHERE restaurantProductReviewArticles.revision <> excluded.revision`).run(
     material.scope,
     material.revision,
-    evidence,
     participants,
     material.scope
   )
   adoptEarlierProductReviewConclusions(db, material)
+  reopenProductReviewsForNewSuppliers(db, material)
   db.prepare(`DELETE FROM restaurantProductReviewArticles WHERE scope = ? AND (
     revision <> ? OR (productId NOT IN (SELECT value FROM json_each(?))
       AND NOT (coalesce(phase, '') = 'local-duplicates' AND assigned = 1)
@@ -139,10 +144,16 @@ export function readProductReviewDelivery(
   )
   const { sessionId, clientMessageId, fingerprint } = row
   const relatedArticleIds = assignment?.relatedArticleIds
+  const examined = previouslyExaminedProductReviewSuppliers(
+    row.examinedSuppliers,
+    material.suppliers
+  )
+  const remainingSuppliers = material.suppliers.filter((id) => !examined.includes(id))
   return {
     ...material,
     article: { id: String(row.productId), name: String(row.name), unit: String(row.unit) },
     ...(relatedArticleIds?.length && { relatedArticleIds }),
+    ...(!assignment && examined.length > 0 && { remainingSuppliers }),
     ...(assignment && { phase: 'local-duplicates' as const, localRevision: assignment.revision }),
     notBefore: Number(row.retryAt),
     ...(typeof sessionId === 'string' &&

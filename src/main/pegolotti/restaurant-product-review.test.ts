@@ -498,3 +498,42 @@ it('reopens concluded articles when the owner changes the replacement rules', ()
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('searches a concluded article only at a catalogue supplier added since its review', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pegolotti-product-review-added-supplier-'))
+  try {
+    concludeFirstArticle(root)
+    const widened = [...scope, 'grossiste-ajoute'] as const
+    const review = new SupplierStorage(root, suppliers).restaurantStore.productReview
+    expect(review.progress('products', scope, widened)).toMatchObject({ completed: 0 })
+    const delivery = review.delivery('products', scope, widened)!
+    expect(delivery.remainingSuppliers).toEqual(['grossiste-ajoute'])
+    review.recordArticleRead('products', scope, delivery.article.id, undefined, widened)
+    review.recordSupplierSearch(
+      'products',
+      scope,
+      { ...completeSearch, supplierId: 'grossiste-ajoute' },
+      widened
+    )
+    expect(
+      review.completeArticle(
+        'products',
+        scope,
+        {
+          articleId: delivery.article.id,
+          revision: delivery.revision,
+          outcome: 'no-match',
+          summary: 'Aucune nouvelle référence.',
+          examinedSuppliers: ['grossiste-ajoute']
+        },
+        widened
+      )
+    ).toMatchObject({ recorded: true })
+    expect(review.progress('products', scope, widened)?.items[0]).toMatchObject({
+      status: 'reviewed',
+      summary: 'Référence exacte liée.\nAucune nouvelle référence.'
+    })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
