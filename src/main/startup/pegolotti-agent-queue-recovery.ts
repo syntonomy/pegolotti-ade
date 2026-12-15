@@ -225,7 +225,8 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     const failed = (await journal.queuedMessages.pauses()).find(
       (pause) => pause.reason === 'failed'
     )
-    if (!failed) {
+    // A usage-limit cut always leaves a failed pause; owed work needs its own continue, not a resume.
+    if (!failed || (ports.owesWork?.(sessionId) && (await journal.reads.usageLimitCut()))) {
       return continueOwedWork(host, sessionId, fence, journal, spent)
     }
     const key = JSON.stringify([trigger, sessionId, failed.since?.sequence ?? 0])

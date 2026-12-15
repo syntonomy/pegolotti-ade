@@ -33,8 +33,7 @@ function setup(
     conversation: async () => ({
       journal: {
         queuedMessages: {
-          pauses: async () =>
-            owed ? [] : [{ reason: 'failed', since: { epoch: 'e1', sequence: 41 } }]
+          pauses: async () => [{ reason: 'failed', since: { epoch: 'e1', sequence: 41 } }]
         },
         reads: {
           usageLimitCut: async () => ({

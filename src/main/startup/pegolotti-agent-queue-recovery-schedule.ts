@@ -81,10 +81,13 @@ export function startPegolottiAgentQueueRecovery(
         return null
       }
       const home = (await host.deps.launchAccountHome?.(record)) ?? record.accountHome
-      const account = (await usage(record.provider, home))?.account
+      const attribution = await usage(record.provider, home)
       // The poller can be idle without a viewer; a paused agent still needs fresh readings.
-      account?.refresh(PERIODIC_MS)
-      return account?.read() ?? null
+      attribution?.account?.refresh(PERIODIC_MS)
+      if (!attribution?.account) {
+        attribution?.bootstrap?.()
+      }
+      return attribution?.account?.read() ?? null
     },
     async sharingAllowed(sessionId) {
       const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
@@ -107,7 +110,10 @@ export function startPegolottiAgentQueueRecovery(
     owesWork,
     launchedAccountId(sessionId) {
       const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
-      const home = agentSessionAccountHomePath(record?.accountHome ?? null)
+      // The cut hit the account it launched on, not the one the record would launch on next.
+      const home = agentSessionAccountHomePath(
+        record?.launchedAccount?.accountHome ?? record?.accountHome ?? null
+      )
       if (!profileStore || !record || record.provider !== 'codex' || !home) {
         return undefined
       }
