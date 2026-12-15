@@ -25,7 +25,8 @@ export type AutomationLaunch = {
   setupSkippedContent?: AutomationDispatchResult['setupSkippedContent']
   completion?: Promise<
     {
-      status: 'completed' | 'dispatch_failed'
+      /** skipped_unavailable: a usage limit cut it short, and the scheduler runs it again. */
+      status: 'completed' | 'dispatch_failed' | 'skipped_unavailable'
       outputSnapshot?: AutomationRunOutputSnapshot | null
       error?: string | null
     } & AutomationRunFailureCodeFields

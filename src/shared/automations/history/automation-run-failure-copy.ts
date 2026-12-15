@@ -35,6 +35,8 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   agentNoCompletion: 'Automation agent did not report completion.',
   agentInterrupted: 'The agent was interrupted before it finished this run.',
   watchTimedOut: 'Orca stopped watching this run after 6h without a completion signal.',
+  usageLimited:
+    'The agent reached its usage limit before finishing, so Orca runs this again once the limit resets.',
   wslDistroStopped:
     'The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.'
 } as const

@@ -4,8 +4,10 @@ import { onceClaimed, onceDueAt, onceRunFinished } from '../../shared/automation
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
 import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
+import { retryUsageLimitedRuns } from './automation-usage-limit-retry'
 
-/** Runs what is due, in list order; a malformed one never stops the rest. */
+/** Runs what is due, in list order, then usage-limited runs whose limit reset; a malformed one
+ *  never stops the rest. */
 export async function runDueAutomations(input: {
   ctx: AutomationTriggerRunContext
   now: number
@@ -38,6 +40,11 @@ export async function runDueAutomations(input: {
       }
     }
   }
+  await retryUsageLimitedRuns(ctx, now, input.isActive).catch((error: unknown) => {
+    if (!(error instanceof AutomationDispatchCancelledError)) {
+      console.warn('[automations] could not retry usage-limited runs:', error)
+    }
+  })
 }
 
 /** A wait goes once its one run has finished, however it ended; true when it went. */

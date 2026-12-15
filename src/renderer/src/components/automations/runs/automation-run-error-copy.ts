@@ -90,6 +90,7 @@ const COPY: Record<
   agentInterrupted: () =>
     translate('automations.runFailures.agentInterrupted', EN.agentInterrupted),
   watchTimedOut: () => translate('automations.runFailures.watchTimedOut', EN.watchTimedOut),
+  usageLimited: () => translate('automations.runFailures.usageLimited', EN.usageLimited),
   wslDistroStopped: (params) => {
     const distro = params?.distro
     return typeof distro === 'string'

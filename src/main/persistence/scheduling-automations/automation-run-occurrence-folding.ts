@@ -1,4 +1,5 @@
 import {
+  awaitsUsageLimitRetry,
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
@@ -19,7 +20,8 @@ export function touchAutomation(state: PersistedState, automationId: string, now
   )
 }
 
-/** Count a repeat event on a thread, PR or issue into its unfinished run instead of starting another. */
+/** Count a repeat event on a thread, PR or issue into its unfinished run instead of starting another;
+ *  one waiting out a usage limit is unfinished too, and its retry takes the latest event. */
 export function foldAutomationEvent(
   operations: AutomationRunOperations,
   automationId: string,
@@ -31,7 +33,7 @@ export function foldAutomationEvent(
       run.trigger === 'event' &&
       event.subject !== undefined &&
       run.event?.subject === event.subject &&
-      !isFinalAutomationRunStatus(run.status)
+      (!isFinalAutomationRunStatus(run.status) || awaitsUsageLimitRetry(run))
   )
   return active ? foldOccurrence(operations, active, event.occurredAt, event) : null
 }

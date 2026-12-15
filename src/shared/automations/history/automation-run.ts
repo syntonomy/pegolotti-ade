@@ -3,6 +3,7 @@ import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/ta
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
 import type { PegolottiLiveSupplierId } from '../../pegolotti'
+import type { AutomationRunFailureCode } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
   | 'pending'
@@ -49,6 +50,14 @@ export function isFinalAutomationRunStatus(status: AutomationRunStatus): boolean
     status === 'skipped_missed' ||
     status === 'skipped_unavailable' ||
     status === 'skipped_needs_interactive_auth'
+  )
+}
+
+/** A bot run its agent's usage limit cut short, settled as a skip until the scheduler runs it again. */
+export function awaitsUsageLimitRetry(run: Pick<AutomationRun, 'status' | 'errorCode'>): boolean {
+  return (
+    run.status === 'skipped_unavailable' &&
+    run.errorCode === ('usageLimited' satisfies AutomationRunFailureCode)
   )
 }
 

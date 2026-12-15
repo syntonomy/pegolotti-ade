@@ -384,6 +384,7 @@ describe('a bot run in a busy Chat', () => {
       subscribe: rig.host.subscribe.bind(rig.host),
       history: rig.host.history.bind(rig.host),
       currentWork: rig.host.currentWork.bind(rig.host),
+      usageLimitContinue: rig.host.usageLimitContinue,
       journalReads: async (sessionId) => {
         const journal = await rig.host.journalReads(sessionId)
         return {
