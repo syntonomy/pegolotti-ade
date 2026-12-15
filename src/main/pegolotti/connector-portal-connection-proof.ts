@@ -4,6 +4,7 @@ import {
 } from './connector-portal-observation'
 import { current, type ConnectorPortalEntry } from './connector-portal-registry'
 import { renderAnonymousPortalBaseline } from './connector-portal-anonymous-baseline'
+import { continuesConnectorSignIn } from './connector-portal-sign-in-cookies'
 
 const odooAccountPath = '/my/home'
 
@@ -71,6 +72,18 @@ export async function readConnectionProof(
     (await readsOdooAccountPage(entry))
   ) {
     return 'account-page'
+  }
+  // A window opening signed in, with every session cookie of an earlier proven sign-in unchanged, continues that session.
+  const sessionCookies =
+    !entry.sawChallenge && (signOut || entry.signOutMarkup !== undefined)
+      ? await continuesConnectorSignIn(entry)
+      : 0
+  if (sessionCookies > 0) {
+    console.info('[pegolotti] Session fournisseur reprise après une connexion prouvée', {
+      reason: 'sign-in-cookies-unchanged',
+      sessionCookies
+    })
+    return 'proven-session-continues'
   }
   if (await signOutAbsentAnonymously(entry.signOutMarkup, entry)) {
     return 'sign-out-absent-anonymously'

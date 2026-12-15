@@ -127,7 +127,7 @@ export function runSupplierLinkedHandoff(handoff: {
       }
       settled = true
       clearTimeout(timer)
-      clearInterval(poll)
+      clearTimeout(settle)
       handoff.signal.removeEventListener('abort', cancel)
       unregister()
       if (!window.isDestroyed()) {
@@ -164,15 +164,21 @@ export function runSupplierLinkedHandoff(handoff: {
         // A redirect can replace the document while it is read.
       }
     }
-    // Single sign-on often redirects from script after the first load, so the page is rechecked.
-    const poll = setInterval(() => void check(), 1_500)
+    // Single sign-on often redirects or renders the account menu from script after a load, so each load is checked once more.
+    let settle: ReturnType<typeof setTimeout> | undefined
+    const loaded = () => {
+      void check()
+      clearTimeout(settle)
+      settle = setTimeout(() => void check(), 1_500)
+    }
     if (handoff.signal.aborted) {
       cancel()
       return
     }
     handoff.signal.addEventListener('abort', cancel, { once: true })
     window.once('closed', () => finish(handoff.visible ? 'cancelled' : 'interaction'))
-    contents.on('did-stop-loading', () => void check())
+    contents.on('did-stop-loading', loaded)
+    contents.on('did-navigate-in-page', loaded)
     if (handoff.visible) {
       window.once('ready-to-show', () => {
         if (!isBackgroundLaunch() && !window.isDestroyed()) {

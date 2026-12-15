@@ -9,6 +9,10 @@ import { isConnectorReadPath } from './connector-portal-route-policy'
 import { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import { createConnectorPortalLoginObserver } from './connector-portal-login-observation'
 import {
+  forgetConnectorSignInCookies,
+  rememberConnectorSignInCookies
+} from './connector-portal-sign-in-cookies'
+import {
   openConnectorLinkedInteraction,
   restoreConnectorLinkedOrigins
 } from './connector-portal-linked-origin'
@@ -84,6 +88,7 @@ async function checkConnection(
     entry.paths.add(page)
   }
   entry.checking = (async () => {
+    const signInCookies = entry.cookiesBeforeSignIn
     const protectedHome = await entry.homeChallenge
     if (!valid()) {
       return
@@ -91,6 +96,9 @@ async function checkConnection(
     const observed = await observePath(entry, entry.home)
     if (!valid()) {
       return
+    }
+    if (observed.challenge) {
+      void forgetConnectorSignInCookies(entry.input.profileId, entry.input.origin)
     }
     if (observed.challenge || !observed.evidence) {
       unproven('home-requires-login')
@@ -110,6 +118,10 @@ async function checkConnection(
         throw new Error('La demande de connexion a changé.')
       }
     })
+    if (!valid()) {
+      return
+    }
+    await rememberConnectorSignInCookies(entry, signInCookies).catch(() => undefined)
     if (!valid()) {
       return
     }

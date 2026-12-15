@@ -16,6 +16,10 @@ import {
 } from './connector-portal-route-policy'
 import { watchConnectorPortalLogin } from './connector-portal-login-watch'
 import { rememberConnectorIdentityOrigins } from './connector-portal-identity-origins'
+import {
+  forgetConnectorSignInCookies,
+  snapshotConnectorSignInCookies
+} from './connector-portal-sign-in-cookies'
 import { readSupplierPortalIsolatedScript } from './supplier-portal-isolated-script'
 import type { SupplierPortalExternalLoginObserver } from './supplier-portal-extension-login'
 import {
@@ -42,6 +46,7 @@ export function createConnectorPortalLoginObserver(
     entry.login = page
     entry.pageMarkup = new Map()
     entry.markupBeforeLogin = undefined
+    entry.cookiesBeforeSignIn = undefined
     entry.signOutMarkup = undefined
     entry.recheckOnClose = false
   }
@@ -63,6 +68,9 @@ export function createConnectorPortalLoginObserver(
     }
     if (observation.challenge || isConnectorSignInPath(url.pathname)) {
       entry.sawChallenge = true
+      // A sign-in form means the remembered session ended; the cookies it finds are not the new sign-in's.
+      void forgetConnectorSignInCookies(entry.input.profileId, entry.input.origin)
+      snapshotConnectorSignInCookies(entry)
       if (url.origin !== entry.input.origin && !url.port) {
         rememberConnectorIdentityOrigins(entry, [url.origin], true)
       }

@@ -5,6 +5,7 @@ import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-conn
 import type { observeConnectorPortalPage } from './connector-portal-observation'
 import { createConnectorObservationSession } from './connector-portal-observation'
 import { rememberConnectorIdentityOrigins } from './connector-portal-identity-origins'
+import { forgetConnectorSignInCookies } from './connector-portal-sign-in-cookies'
 import type { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import type {
   SupplierCommercialCandidate,
@@ -48,6 +49,8 @@ export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationS
   // Logout markup per supplier path loaded in this window, and its copy taken at the latest sign-in form.
   pageMarkup?: Map<string, boolean>
   markupBeforeLogin?: ReadonlyMap<string, boolean>
+  // Portal-host session cookies present when the latest sign-in form showed, to tell which ones the sign-in set.
+  cookiesBeforeSignIn?: Promise<ReadonlySet<string> | undefined>
   recheckOnClose?: boolean
   homeChallenge?: Promise<Awaited<ReturnType<typeof observeConnectorPortalPage>> | undefined>
   discovery?: ReturnType<typeof createConnectorPortalDiscovery>
@@ -154,6 +157,7 @@ export function expireConnectorPortalSession(
   if (!entry || !current(entry) || entry.origin !== origin || !hasVerifiedSession(entry)) {
     return
   }
+  void forgetConnectorSignInCookies(profileId, entry.input.origin)
   const input = entry.input
   release(entry)
   const next = prepareConnectorPortal(input)
