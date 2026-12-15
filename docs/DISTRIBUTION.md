@@ -71,13 +71,13 @@ Sur macOS, les commandes directes `build:mac`, `build:mac:release` et `build:unp
 
 L’application installée marque avec `PEGOLOTTI_INSTALLED_APP_AGENT=1` les commandes de ses propres agents Pegolotti : les assistants, le coordinateur des connecteurs et ses ouvriers. `pnpm build:desktop` (et donc `build:mac`, `build:win`, `build`) puis l’empaquetage refusent alors de produire Pegolotti : un tel agent ne la recompile ni ne la réinstalle, il signale « correction de l’app nécessaire ». Les conversations de développement ouvertes par le propriétaire dans l’application ne sont pas marquées et peuvent livrer une compilation locale.
 
-Pour une application locale ARM64 sans lancer de signature, même ad hoc, ni de notarisation :
+Pour une application locale ARM64 sans signature de distribution ni notarisation :
 
 ```sh
 PEGOLOTTI_MAC_LOCAL_UNSIGNED=1 ORCA_BACKGROUND_LAUNCH=1 pnpm build:mac --dir --arm64 --publish never
 ```
 
-Cette commande prépare uniquement le bundle dans `.build/pegolotti-macos-direct.noindex/mac-arm64/`, sans DMG ni ZIP ni publication, avec une version `-local.` et le commit source. Le mode refuse les canaux Store et les modes de release. Il conserve les octets du runtime Electron fourni, sans réécriture de son UUID ni nouvelle signature des composants. Le helper signé `Orca Agents.app` n’est pas fabriqué ; le daemon utilise son lancement de repli existant. Les contrôles de provenance JavaScript, des ressources et du runtime restent actifs. Cette compilation appartient au canal Direct ; elle ne remplace pas une recette du sandbox Lite.
+Cette commande prépare uniquement le bundle dans `.build/pegolotti-macos-direct.noindex/mac-arm64/`, sans DMG ni ZIP ni publication, avec une version `-local.` et le commit source. Le mode refuse les canaux Store et les modes de release. Seul l’exécutable principal reçoit l’UUID dérivé de l’identifiant de l’édition et une signature ad hoc à cet identifiant : l’exécutable Electron fourni est identique d’une app à l’autre, et macOS confondrait sinon leurs autorisations (réseau local, accessibilité, enregistrement de l’écran). Cette identité reste stable d’une compilation locale à la suivante tant que la version d’Electron ne change pas. Les autres composants du runtime gardent leurs octets, sans nouvelle signature. Le helper signé `Orca Agents.app` n’est pas fabriqué ; le daemon utilise son lancement de repli existant. Les contrôles de provenance JavaScript, des ressources et du runtime restent actifs. Cette compilation appartient au canal Direct ; elle ne remplace pas une recette du sandbox Lite.
 
 Une application macOS Direct empaquetée en version `-local.` peut recevoir `PEGOLOTTI_LOCAL_USER_DATA_PATH` pour rouvrir le profil habituel à son emplacement existant. Un argument explicite `--user-data-dir` reste prioritaire, notamment pour la validation hors écran. Cet override ne déplace ni ne copie aucune donnée et n’est pas utilisé par les éditions Store ou les versions de distribution.
 
