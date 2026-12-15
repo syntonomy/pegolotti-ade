@@ -21,6 +21,11 @@ function columnsOf(args: readonly string[]): string[] {
   return spec.split(',').map((field) => field.replace('=', ''))
 }
 
+/** The pid a failure names, or the whole message for a table-level failure such as row order. */
+function mismatchSubject(failure: string): string {
+  return /^(\d+):/.exec(failure)?.[1] ?? failure
+}
+
 const LSTART = String.raw`\S+\s+\S+\s+\d+\s+\d+:\d+:\d+\s+\d+`
 
 /** Rows keyed by pid; `stat` folds running/idle/uninterruptible into sleeping since thread states need setuid ps. */
@@ -138,6 +143,19 @@ describe.runIf(process.platform === 'darwin')(
       return failures
     }
 
+    /** A live process can change and change back between our reads and ps; a real divergence persists across reads. */
+    async function persistentMismatches(
+      args: readonly string[],
+      env: NodeJS.ProcessEnv
+    ): Promise<string[]> {
+      let failures = await mismatches(args, env)
+      for (let read = 0; read < 2 && failures.length > 0; read += 1) {
+        const again = new Set((await mismatches(args, env)).map(mismatchSubject))
+        failures = failures.filter((failure) => again.has(mismatchSubject(failure)))
+      }
+      return failures
+    }
+
     it.each([
       ['full snapshot', PS_ARGS, UTF8],
       ['full snapshot (tdev)', ['-axo', PS_ARGS[1].replace('tty=', 'tdev=')], UTF8],
@@ -145,16 +163,19 @@ describe.runIf(process.platform === 'darwin')(
       ['shell foreground', SHELL_FOREGROUND_PS_ARGS, UTF8],
       ['descendant termination', ['-axo', 'pid=,ppid=,pgid=,tpgid=,lstart='], C_UTC]
     ])('matches ps for the %s table', async (_name, args, env) => {
-      expect(await mismatches(args, env)).toEqual([])
+      expect(await persistentMismatches(args, env)).toEqual([])
     })
 
     it('matches ps for pid and terminal selections, escaping argv in each locale', async () => {
       const pids = `${holderPid},${holderPid},${process.pid},1`
       for (const env of [UTF8, C_UTC]) {
-        expect(await mismatches(['-p', pids, '-o', PS_ARGS[1]], env)).toEqual([])
-        expect(await mismatches(['-p', pids, '-o', 'pid=,tpgid=,tty='], env)).toEqual([])
+        expect(await persistentMismatches(['-p', pids, '-o', PS_ARGS[1]], env)).toEqual([])
+        expect(await persistentMismatches(['-p', pids, '-o', 'pid=,tpgid=,tty='], env)).toEqual([])
         expect(
-          await mismatches(['-o', 'pid=,ppid=,pgid=,tpgid=,stat=,command=', '-t', holderTty], env)
+          await persistentMismatches(
+            ['-o', 'pid=,ppid=,pgid=,tpgid=,stat=,command=', '-t', holderTty],
+            env
+          )
         ).toEqual([])
         const holder = await inProcess(['-o', 'command=', '-p', `${holderPid},${holderPid}`], env)
         expect(holder).toBe(
