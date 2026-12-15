@@ -24514,7 +24514,8 @@
       "checkingBlocked": "Attendez la vérification du fournisseur avant d’envoyer.",
       "unresolvedBlocked": "Vérifiez le fournisseur avant d’envoyer un message.",
       "configureAccount": "Gérer le compte",
-      "connectAccount": "Connecter un compte"
+      "connectAccount": "Connecter un compte",
+      "changeAccount": "Changer de compte"
     },
     "aiConsent": {
       "title": "Partage avec un fournisseur d’IA",
@@ -27018,7 +27019,14 @@
       "confirmExistingAccess": "J’ai déjà autorisé ces accès",
       "limitedChoiceInfo": "Vous avez choisi de continuer sans terminer la configuration des accès à l’ordinateur. Vous pouvez reprendre ces demandes ici.",
       "supplierCredentialsTitle": "Reconnexion automatique aux fournisseurs",
-      "supplierCredentialsDescription": "Mémoriser dans le trousseau de cet ordinateur les identifiants saisis sur les portails fournisseurs. Révocable à tout moment."
+      "supplierCredentialsDescription": "Mémoriser dans le trousseau de cet ordinateur les identifiants saisis sur les portails fournisseurs. Révocable à tout moment.",
+      "waiting": {
+        "checkFailed": "Le compte IA n’a pas pu être vérifié.",
+        "account": "Connectez votre compte IA pour continuer.",
+        "engine": "Le moteur IA n’est pas encore disponible.",
+        "sharing": "Autorisez le partage des données pour continuer.",
+        "systemAccess": "Vérifiez l’accès à l’ordinateur pour continuer."
+      }
     },
     "connectorRequests": {
       "conversation": "Conversation du connecteur",
@@ -27135,7 +27143,7 @@
         "recovery-engine-check-required": "La reprise automatique a atteint sa limite pour aujourd’hui. Le travail est conservé et une nouvelle série de tentatives reprendra d’elle-même.",
         "temporary-unavailable": "Le portail du fournisseur est momentanément indisponible. Pegolotti réessaie de lui-même pendant plusieurs heures, sans entamer les tentatives de reprise.",
         "connector-validation-interrupted": "Le contrôle a été interrompu. Pegolotti le relance de lui-même, sans entamer les tentatives de reprise.",
-        "ai-usage-limit": "La limite d’utilisation de l’IA est atteinte. La reprise repart d’elle-même dès que le quota ou un autre compte est disponible.",
+        "ai-usage-limit": "La limite d’utilisation de l’IA est atteinte. La reprise repart d’elle-même dès que le quota revient ou que vous changez de compte.",
         "worker-authority-unverified": "L’agent actif doit être vérifié avant de pouvoir lui envoyer une reprise automatique.",
         "portal-authority-unverified": "La session du portail doit être vérifiée avant la reprise.",
         "coordinator-answer-pending": "L’agent attend la réponse de l’agent qui pilote la correction.",
@@ -27328,7 +27336,7 @@
       "resolvedEpisodes": "Réglés",
       "allEpisodes": "Tous les événements",
       "cartChangedNext": "Pegolotti a modifié votre panier sur le portail de ce fournisseur. Rien n’a été commandé : vérifiez le panier avant de commander.",
-      "agentUsageLimitNext": "Les agents reprendront seuls dès que le compte IA sera de nouveau disponible. Pour continuer tout de suite, ajoutez un compte IA de secours.",
+      "agentUsageLimitNext": "Les agents reprendront seuls dès que le compte IA sera de nouveau disponible. Pour continuer tout de suite, changez de compte IA.",
       "openOverview": "Ouvrir la vue d’ensemble",
       "agentSharingNext": "Autorisez le partage IA dans les réglages pour que les agents puissent continuer.",
       "openSettings": "Ouvrir les réglages",
@@ -27396,18 +27404,6 @@
       "usageLimitReached": "Limite d’utilisation atteinte",
       "usageLimitResumesAt": "Limite d’utilisation atteinte · reprise prévue à {{time}}",
       "usageLimitAbandoned": "Limite d’utilisation atteinte · reprise automatique abandonnée"
-    },
-    "backupAccount": {
-      "title": "Compte IA de secours",
-      "description": "Lorsque le compte principal atteint sa limite d’utilisation, Pegolotti poursuit le travail sur le compte de secours, avec la même autorisation de partage, sans intervention de votre part.",
-      "primary": "Compte principal : {{account}}",
-      "computerAccount": "Connexion ChatGPT de cet ordinateur",
-      "choose": "Compte de secours",
-      "none": "Aucun compte de secours",
-      "empty": "Ajoutez un second compte ChatGPT pour l’utiliser en secours.",
-      "add": "Ajouter un compte",
-      "sharingFirst": "Autorisez d’abord le partage des données pour le compte principal.",
-      "failed": "Le compte de secours n’a pas pu être enregistré. Vérifiez le compte et l’autorisation de partage, puis réessayez."
     },
     "supplierWork": {
       "catalogueIdle": "À importer",

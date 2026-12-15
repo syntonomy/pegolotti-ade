@@ -117,7 +117,7 @@ export function PegolottiAiSharingPanel({
           )}
           {!checking && !needsAccount && localCodex && (
             <Button type="button" size="sm" variant="outline" onClick={openAccounts}>
-              {t('pegolotti.assistantSetup.configureAccount', 'Manage account')}
+              {t('pegolotti.assistantSetup.changeAccount', 'Change account')}
             </Button>
           )}
           {showReport && <PegolottiAiReport />}

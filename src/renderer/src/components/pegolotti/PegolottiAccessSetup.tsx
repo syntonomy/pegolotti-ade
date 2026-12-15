@@ -15,7 +15,6 @@ import { pegolottiAssistantPermissionMode } from '../../../../shared/bots/pegolo
 import { isMacAppStoreBuild } from '../../../../shared/mac-app-store'
 import { PegolottiAiSharingPanel } from './PegolottiAiSharingPanel'
 import { PegolottiBackgroundCollection } from './PegolottiBackgroundCollection'
-import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
 import { PegolottiSystemAccess } from './PegolottiSystemAccess'
 import { PegolottiSetupProfileSwitch } from './shell/PegolottiProfileMenu'
 import { PegolottiSupplierCredentialConsent } from './PegolottiSupplierCredentialConsent'
@@ -43,6 +42,21 @@ export function PegolottiAccessSetup({
     !assistant.failed &&
     assistant.readiness?.runtime.state === 'ready' &&
     assistant.readiness.account === 'signed_in'
+  const waiting = assistant.checking
+    ? t('pegolotti.setup.checking', 'Checking account and access…')
+    : assistant.failed || !assistant.status || !assistant.readiness
+      ? t('pegolotti.setup.waiting.checkFailed', 'The AI account could not be checked.')
+      : assistant.readiness.account !== 'signed_in'
+        ? t('pegolotti.setup.waiting.account', 'Connect your AI account to continue.')
+        : assistant.readiness.runtime.state !== 'ready'
+          ? t('pegolotti.setup.waiting.engine', 'The AI engine is not available yet.')
+          : !assistant.status.allowed
+            ? t('pegolotti.setup.waiting.sharing', 'Allow data sharing to continue.')
+            : systemAccess.busy
+              ? t('pegolotti.setup.checkingAccess', 'Checking access…')
+              : !systemAccess.reviewed
+                ? t('pegolotti.setup.waiting.systemAccess', 'Review computer access to continue.')
+                : null
   async function finish() {
     const destinationKey = assistant.status?.destinationKey
     if (!ready || !destinationKey || saving || systemAccess.busy || !systemAccess.reviewed) {
@@ -84,12 +98,6 @@ export function PegolottiAccessSetup({
           </DialogDescription>
         </DialogHeader>
         <PegolottiAiSharingPanel assistant={assistant} />
-        {assistant.localCodex && (
-          <PegolottiBackupAiAccount
-            profileId={scope.profileId}
-            sharingAllowed={assistant.status?.allowed === true}
-          />
-        )}
         <p className="text-sm text-muted-foreground">
           {pegolottiAssistantPermissionMode === 'full-access'
             ? t(
@@ -121,6 +129,11 @@ export function PegolottiAccessSetup({
         )}
         <DialogFooter>
           <PegolottiSetupProfileSwitch />
+          {waiting && (
+            <p role="status" className="self-center text-xs text-muted-foreground">
+              {waiting}
+            </p>
+          )}
           <Button
             type="button"
             disabled={

@@ -9,7 +9,7 @@ import { preparePegolottiConnectorNativeWorkspace } from './connector-native-wor
 import type { PegolottiMaintenanceCoordinator } from './maintenance-coordinator'
 
 export async function preparePegolottiConnectorSharingScope(
-  runtime: OrcaRuntimeService,
+  runtime: Parameters<typeof preparePegolottiConnectorNativeWorkspace>[0],
   profileId: string,
   profileDirectory: string,
   assertCurrent: () => void,

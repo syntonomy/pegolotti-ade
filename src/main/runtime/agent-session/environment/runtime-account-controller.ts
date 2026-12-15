@@ -16,11 +16,6 @@ import type { CodexResetCreditRejectedBeforeProviderReason } from '../../../code
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type {
-  HostAccountSignInChannel,
-  HostAccountSignInProvider,
-  HostAccountSignInStatus
-} from '../../../../shared/agent-accounts/host-account-sign-in-types'
-import type {
   CodexRateLimitResetOutcome,
   RateLimitState
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -38,12 +33,18 @@ import {
 import type { HostClaudeProfileRefresh } from './host-claude-profile-refresh'
 import { HostAccountLaunchEnvState } from './host-account-launch-env-state'
 import { subscribeRuntimeAccountChanges } from './runtime-account-change-subscription'
+import {
+  runHostAccountSignIn,
+  type HostAccountSignInArgs,
+  type UserHostCodexSelection
+} from './runtime-host-account-sign-in'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
 
 export type RuntimeAccountServices = {
   claudeAccounts: ClaudeAccountService
   codexAccounts: CodexAccountService
   rateLimits: RateLimitService
+  onUserHostCodexSelection?: UserHostCodexSelection
 }
 
 export type AccountsSnapshot = {
@@ -283,16 +284,8 @@ export class RuntimeAccountController {
     return this.requireServices().claudeAccounts.cancelSignIn(signIn)
   }
 
-  /** Adds, or re-authenticates `accountId`, a host account whose login a client on another device finishes. */
-  async runHostSignIn(
-    provider: HostAccountSignInProvider,
-    channel: HostAccountSignInChannel,
-    accountId?: string
-  ): Promise<Pick<HostAccountSignInStatus, 'claude' | 'codex'>> {
-    const { claudeAccounts, codexAccounts } = this.requireServices()
-    return provider === 'claude'
-      ? { claude: await claudeAccounts.signInWithPastedCode(channel, accountId) }
-      : { codex: await codexAccounts.signInWithDeviceCode(channel, accountId) }
+  runHostSignIn(...args: HostAccountSignInArgs): ReturnType<typeof runHostAccountSignIn> {
+    return runHostAccountSignIn(this.requireServices(), ...args)
   }
 
   removeCodex(accountId: string): Promise<CodexRateLimitAccountsState> {

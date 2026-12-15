@@ -12,14 +12,8 @@ import {
   type PegolottiQueueRecoveryTrigger
 } from './pegolotti-agent-queue-recovery'
 import { pegolottiAgentQueueRecoverySessions } from './pegolotti-agent-queue-recovery-sessions'
-import { createPegolottiAiAccountFallback } from './pegolotti-ai-account-fallback'
-import { pegolottiAiAccountFallbackPorts } from './pegolotti-ai-account-fallback-ports'
 import { createPegolottiCodexAccountPin } from './pegolotti-codex-account-pin'
 import { setPegolottiCodexLaunchPin } from './pegolotti-codex-launch-guard'
-import { extendPegolottiAiAccountPlanConsent } from './pegolotti-ai-sharing-consents'
-import { resolveCodexHomeOwnerAccountId } from '../codex/configuration/homes/codex-pane-launch-account'
-import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
-import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
 
@@ -108,29 +102,6 @@ export function startPegolottiAgentQueueRecovery(
       return live() && status.allowed
     },
     owesWork,
-    launchedAccountId(sessionId) {
-      const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
-      // The cut hit the account it launched on, not the one the record would launch on next.
-      const home = agentSessionAccountHomePath(
-        record?.launchedAccount?.accountHome ?? record?.accountHome ?? null
-      )
-      if (!profileStore || !record || record.provider !== 'codex' || !home) {
-        return undefined
-      }
-      return resolveCodexHomeOwnerAccountId({
-        launchCodexHomePath: home,
-        systemCodexHomePath: getSystemCodexHomePath(),
-        settings: profileStore.getSettings(),
-        target: record.location.wslDistro
-          ? { runtime: 'wsl', wslDistro: record.location.wslDistro }
-          : { runtime: 'host' }
-      })
-    },
-    switchAccount: profileStore
-      ? createPegolottiAiAccountFallback(
-          pegolottiAiAccountFallbackPorts({ runtime, profileId, store: profileStore, live })
-        )
-      : undefined,
     now: Date.now,
     log: (message, fields) => console.info(message, fields)
   })
@@ -140,23 +111,6 @@ export function startPegolottiAgentQueueRecovery(
     settings: () => (live() && profileStore ? profileStore.getSettings() : null),
     async select(accountId) {
       await runtime.selectCodexAccount(accountId)
-    },
-    async authorize() {
-      if (!profileStore || !live()) {
-        return 'unavailable'
-      }
-      const context = await runtime.pegolottiAiSharingContext({ profileId, agent: 'codex' })
-      const status = await readPegolottiAiSharingStatus(
-        profileId,
-        context,
-        profileStore.getSettings()
-      )
-      if (!live() || (!status.allowed && status.reason === 'unresolved-provider')) {
-        return 'unavailable'
-      }
-      return (await extendPegolottiAiAccountPlanConsent(profileStore, status))
-        ? 'allowed'
-        : 'refused'
     },
     forgetComputerSignInChoice() {
       if (profileStore && live()) {
@@ -241,7 +195,7 @@ export function startPegolottiAgentQueueRecovery(
     watchFailures()
     wake('startup')
   })
-  // Another Codex account frees the work its spent quota held, without waiting for that reset.
+  // The owner's switch to another Codex account frees the work a spent quota held.
   const selectionOf = (settings: GlobalSettings): string =>
     JSON.stringify([
       normalizeCodexRuntimeSelection(settings),

@@ -1,4 +1,4 @@
-import { pegolottiConfiguredCodexAccountId } from '../../shared/pegolotti-ai-account-plan'
+import { pegolottiConfiguredCodexAccountId } from '../../shared/pegolotti-codex-account-choice'
 import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
 import { mainProcessState as state } from './main-process-state'
 

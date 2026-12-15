@@ -150,7 +150,7 @@ export function connectorWorkflowDiagnostic(
     ),
     'ai-usage-limit': t(
       'pegolotti.connectorWorkflow.diagnostic.ai-usage-limit',
-      'The AI usage limit has been reached. Recovery resumes on its own as soon as the quota or another account is available.'
+      'The AI usage limit has been reached. Recovery resumes on its own as soon as the quota is back or you change account.'
     ),
     'worker-authority-unverified': t(
       'pegolotti.connectorWorkflow.diagnostic.worker-authority-unverified',
