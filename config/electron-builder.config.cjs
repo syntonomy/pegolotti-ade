@@ -512,19 +512,17 @@ module.exports = {
           context.packager.appInfo.sanitizedProductName
         )
       }
-      if (!isMacLocalUnsigned) {
-        // Before signing, so the signature seals the rewritten executable.
-        giveMacExecutableUniqueUuid(
-          join(
-            context.appOutDir,
-            `${context.packager.appInfo.productFilename}.app`,
-            'Contents',
-            'MacOS',
-            context.packager.appInfo.productFilename
-          ),
-          context.packager.appInfo.id
-        )
-      }
+      // Local builds too: stock Electron's executable is byte-identical across apps, so macOS privacy would share their identity.
+      giveMacExecutableUniqueUuid(
+        join(
+          context.appOutDir,
+          `${context.packager.appInfo.productFilename}.app`,
+          'Contents',
+          'MacOS',
+          context.packager.appInfo.productFilename
+        ),
+        context.packager.appInfo.id
+      )
       const architecture = macSliceArch(context.arch, 'local-build compatibility')
       if (!isMacAppStore) {
         const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)
