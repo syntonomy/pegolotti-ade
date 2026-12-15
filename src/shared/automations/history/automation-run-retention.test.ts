@@ -51,6 +51,18 @@ describe('pruneAutomationRuns', () => {
       'a-9'
     ])
   })
+
+  it('keeps a run waiting out a usage limit, however many runs came since', () => {
+    const waiting = run({
+      id: 'old-usage-limited',
+      automationId: 'a',
+      status: 'skipped_unavailable',
+      errorCode: 'usageLimited',
+      createdAt: -1
+    })
+    const kept = pruneAutomationRuns([waiting, ...makeRuns('a', 10)], 3)
+    expect(kept.map((r) => r.id)).toEqual(['old-usage-limited', 'a-7', 'a-8', 'a-9'])
+  })
 })
 
 describe('backfillAutomationRunNumbers', () => {

@@ -35,6 +35,7 @@ import {
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
+import { claimRefusal } from '../automation-usage-limit-retry'
 
 export { AutomationDispatchCancelledError }
 
@@ -131,7 +132,7 @@ export async function requestAutomationDispatch(
       runId: run.id,
       status: 'skipped_unavailable',
       workspaceId: automation.workspaceId,
-      ...failure
+      ...claimRefusal(run, failure)
     })
   }
   const returnDurable = async (current: AutomationRun) => {

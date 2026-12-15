@@ -47,6 +47,7 @@ import {
   type EventRunOptions
 } from './automation-trigger-runs'
 import { runDueAutomations } from './automation-due-runs'
+import { requeueLostUsageLimitRetries } from './automation-usage-limit-retry'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
@@ -119,8 +120,9 @@ export class AutomationService {
       void this.evaluateDueRuns()
       void this.runTerminalRetention?.sweep()
     }, this.tickMs)
+    const retained = requeueLostUsageLimitRetries(this.runs, this.store.listAutomationRuns())
     // Settles unclaimed pending rows before catch-up could claim one again.
-    this.completionWatcher?.reconcileRetainedRuns(this.store.listAutomationRuns())
+    this.completionWatcher?.reconcileRetainedRuns(retained)
     reportAutomationScheduleDrift(this.store.listAutomations())
     if (this.availableLauncher() || this.supportsAction) {
       void this.evaluateDueRuns()

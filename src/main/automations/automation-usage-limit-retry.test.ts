@@ -156,4 +156,126 @@ describe('usage-limited bot runs', () => {
       { id: run!.id, status: 'dispatched', event: { key: 'K2' } }
     ])
   })
+
+  it('runs a retry a restart caught before its launch, as the attempt it was', async () => {
+    const store = await createStore()
+    const bot = seedBot(store, { paused: false })
+    const automation = seedBotAutomation(
+      store,
+      bot,
+      { runsIn: 'chat' },
+      {
+        ...EVENT_ONLY_SCHEDULE,
+        on: [{ id: 't1', source: 'slack', event: 'message', subject: 'T1:C1:1.01' }]
+      }
+    )
+    const run = store.createAutomationRun(automation, Date.now(), 'event', {
+      triggerId: 't1',
+      source: 'slack',
+      event: 'message',
+      key: 'K1',
+      subject: 'T1:C1:1.01',
+      occurredAt: Date.now()
+    })
+    // Orca quit after flipping the second attempt to pending, before its launch claimed it.
+    store.updateAutomationRun({ runId: run.id, status: 'pending', usageLimitAttempt: 2 })
+    const sessions = fakeSessions()
+    const { results, endTurn } = fakeResults()
+    results.deliver.mockImplementation(async ({ ended, usageLimitAttempt }) =>
+      'usageLimited' in ended && ended.usageLimited && usageLimitAttempt
+        ? usageLimitedRunEnd(ended.usageLimited, usageLimitAttempt, Date.now())
+        : { status: 'completed' }
+    )
+    const service = new AutomationService(store, {
+      tickMs: 60_000,
+      botDispatcher: createBotAutomationDispatcher(sessions, results),
+      terminalObserver: {
+        resolveRunTerminal: () => null,
+        observeCompletion: () => new Promise(() => {})
+      }
+    })
+    service.start()
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(sessions.sendToChat).toHaveBeenCalledOnce()
+    endTurn({ outcome: 'failure', message: '', usageLimited: { resetsAt: Date.now() + HOUR } })
+    await vi.waitFor(() =>
+      expect(store.listAutomationRuns(automation.id)).toMatchObject([
+        {
+          id: run.id,
+          status: 'skipped_unavailable',
+          errorCode: 'usageLimited',
+          errorParams: { attempt: 2 }
+        }
+      ])
+    )
+    service.stop()
+  })
+
+  it('keeps a retry its claim refused waiting as the same attempt, then runs it once', async () => {
+    const store = await createStore()
+    const bot = seedBot(store, { paused: false })
+    const automation = seedBotAutomation(
+      store,
+      bot,
+      { runsIn: 'chat' },
+      {
+        ...EVENT_ONLY_SCHEDULE,
+        on: [{ id: 't1', source: 'slack', event: 'message', subject: 'T1:C1:1.01' }]
+      }
+    )
+    const sessions = fakeSessions()
+    const { results, endTurn } = fakeResults()
+    results.deliver.mockImplementation(async ({ ended, usageLimitAttempt }) =>
+      'usageLimited' in ended && ended.usageLimited && usageLimitAttempt
+        ? usageLimitedRunEnd(ended.usageLimited, usageLimitAttempt, Date.now())
+        : { status: 'completed' }
+    )
+    const service = new AutomationService(store, {
+      tickMs: 60_000,
+      botDispatcher: createBotAutomationDispatcher(sessions, results)
+    })
+    service.start()
+    const run = await service.runForEvent(automation.id, {
+      triggerId: 't1',
+      source: 'slack',
+      event: 'message',
+      key: 'K1',
+      subject: 'T1:C1:1.01',
+      occurredAt: Date.now()
+    })
+    endTurn({ outcome: 'failure', message: '', usageLimited: { resetsAt: Date.now() + HOUR } })
+    await vi.waitFor(() =>
+      expect(store.listAutomationRuns(automation.id)).toMatchObject([
+        { id: run!.id, status: 'skipped_unavailable', errorCode: 'usageLimited' }
+      ])
+    )
+    // The bot is paused once the retry passed its refusal check, before its claim.
+    const update = store.updateAutomationRun.bind(store)
+    const pauseOnRetry = vi.spyOn(store, 'updateAutomationRun').mockImplementation((result) => {
+      if (result.status === 'pending' && result.usageLimitAttempt) {
+        store.saveBot({ ...bot, paused: true })
+      }
+      return update(result)
+    })
+
+    await vi.advanceTimersByTimeAsync(HOUR + 2 * 60_000)
+    expect(sessions.sendToChat).toHaveBeenCalledOnce()
+    expect(store.listAutomationRuns(automation.id)).toMatchObject([
+      {
+        id: run!.id,
+        status: 'skipped_unavailable',
+        errorCode: 'usageLimited',
+        errorParams: { attempt: 1 }
+      }
+    ])
+
+    pauseOnRetry.mockRestore()
+    store.saveBot({ ...bot, paused: false })
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    expect(sessions.sendToChat).toHaveBeenCalledTimes(2)
+    expect(store.listAutomationRuns(automation.id)).toMatchObject([
+      { id: run!.id, status: 'dispatched', usageLimitAttempt: 2 }
+    ])
+  })
 })

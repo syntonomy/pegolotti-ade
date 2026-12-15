@@ -181,6 +181,8 @@ export type AutomationRun = {
   eventKeys?: string[]
   /** Its event was a message the bot answered: the bot's conversation turn ran it, in that chat. */
   handledInTurn?: true
+  /** The attempt its latest dispatch is, once a usage limit cut an earlier one short. */
+  usageLimitAttempt?: number
   /** Setup was skipped: the new workspace's branch has different setup than the automation approved. */
   setupSkippedReason?: AutomationRunSetupSkippedReason
   /** The skipped setup content, so it can be reviewed and approved for later runs. Older hosts omit it. */
@@ -195,7 +197,10 @@ export type AutomationRunsPage = {
   nextCursor: string | null
 }
 
-export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
+export type AutomationDispatchResult = Pick<
+  AutomationRun,
+  'handledInTurn' | 'usageLimitAttempt'
+> & {
   runId: string
   supplierCollection?: SupplierCollectionRunSummary
   sessionKind?: 'terminal' | 'chat'
