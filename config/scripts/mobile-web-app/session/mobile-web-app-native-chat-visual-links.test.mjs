@@ -3,11 +3,16 @@
 import { createServer } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { chromium, webkit } from 'playwright-core'
-import { mobileWebAppDependenciesPresent } from '../mobile-web-app-bundle-dependencies.mjs'
+import {
+  mobileWebAppDependenciesPresent,
+  mobileWebAppEngineInstalled
+} from '../mobile-web-app-bundle-dependencies.mjs'
 import { readShellCsp } from '../preview/mobile-web-app-render-harness.mjs'
 
 const bundles = mobileWebAppDependenciesPresent()
-const describeEngines = bundles ? describe : describe.skip
+const webkitInstalled = bundles && mobileWebAppEngineInstalled('webkit', webkit.executablePath())
+const describeEnginesFor = (engine) =>
+  bundles && (engine !== 'webkit' || webkitInstalled) ? describe : describe.skip
 
 const THEME = { colorScheme: 'light', tokens: {} }
 const PONG_TIMEOUT_MS = 300
@@ -52,7 +57,7 @@ beforeAll(async () => {
     headless: true,
     ...(executablePath ? { executablePath } : {})
   })
-  browsers.webkit = await webkit.launch({ headless: true }).catch(() => null)
+  browsers.webkit = webkitInstalled ? await webkit.launch({ headless: true }) : null
 }, 300_000)
 
 afterAll(async () => {
@@ -104,7 +109,7 @@ const escaped = (page) =>
   page.evaluate(() => window.sent.some((message) => message.kind === 'escaped'))
 
 for (const engine of ['chromium', 'webkit']) {
-  describeEngines(
+  describeEnginesFor(engine)(
     `a chat visual's in-page links on ${engine}`,
     () => {
       const browser = () => {

@@ -12,7 +12,10 @@ import {
   MOBILE_WEB_APP_ROOT_RESET,
   mobileWebRenderCheckPlugins
 } from '../../build/mobile-web-app/build-mobile-web-app-bundle.mjs'
-import { mobileWebAppDependenciesPresent } from '../mobile-web-app-bundle-dependencies.mjs'
+import {
+  mobileWebAppDependenciesPresent,
+  mobileWebAppEngineInstalled
+} from '../mobile-web-app-bundle-dependencies.mjs'
 import {
   createBundleServer,
   installCspViolationRecorder,
@@ -34,6 +37,7 @@ const PIXEL = Buffer.from(
   'base64'
 )
 
+const bundles = mobileWebAppDependenciesPresent()
 const ENGINES = [
   {
     name: 'chromium',
@@ -43,7 +47,9 @@ const ENGINES = [
       return chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
     }
   },
-  { name: 'webkit', launch: () => webkit.launch({ headless: true }) }
+  ...(bundles && mobileWebAppEngineInstalled('webkit', webkit.executablePath())
+    ? [{ name: 'webkit', launch: () => webkit.launch({ headless: true }) }]
+    : [])
 ]
 
 // Mount actual component/controller/modules; direct runCommand bypasses tested toolbar and mount behavior.
@@ -132,7 +138,6 @@ function Harness() {
 createRoot(document.getElementById('root')).render(createElement(Harness))
 `
 
-const bundles = mobileWebAppDependenciesPresent()
 const describeEditor = bundles ? describe : describe.skip
 
 let scratch = null

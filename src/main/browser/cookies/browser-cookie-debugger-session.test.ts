@@ -71,8 +71,10 @@ function supplierSession(): Session {
       onBeforeRequest: (handler: typeof filter) => {
         filter = handler
       },
+      onBeforeSendHeaders() {},
       onHeadersReceived() {}
     },
+    clearStorageData: async () => {},
     on() {},
     off() {}
   } as unknown as Session

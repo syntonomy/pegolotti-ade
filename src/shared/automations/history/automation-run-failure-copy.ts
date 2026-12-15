@@ -37,11 +37,15 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   watchTimedOut: 'Orca stopped watching this run after 6h without a completion signal.',
   usageLimited:
     'The agent reached its usage limit before finishing, so Orca runs this again once the limit resets.',
+  appStoppedBeforeLaunch: 'The app stopped before this run could launch.',
   wslDistroStopped:
     'The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.'
 } as const
 
 export type AutomationRunFailureCode = keyof typeof AUTOMATION_RUN_FAILURE_COPY
+
+/** Follows the reason a run waits to run again for, other than a usage limit. */
+export const AUTOMATION_RUN_RETRY_WAIT_COPY = 'Orca tries this run again later.'
 
 /** Optional wire/persisted fields next to the English `error`; absent on older hosts and records. */
 export type AutomationRunFailureCodeFields = {

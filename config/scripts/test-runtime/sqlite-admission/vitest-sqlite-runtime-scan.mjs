@@ -25,7 +25,9 @@ const SQLITE_HARNESSES = new Set([
   // Opens the index read-only after the indexer closes; Bun's macOS SQLite refuses a WAL file then.
   'session-search-indexer-test-fixture',
   'session-search-index-test-fixture',
-  'session-search-engine-test-fixture'
+  'session-search-engine-test-fixture',
+  // Restarts the hook server on its saved status file, read-only, as the index above.
+  'server-tmux-hook-root.test-fixtures'
 ])
 export const SQLITE_MODULES = [
   'src/main/sqlite/sync-database',

@@ -29,6 +29,10 @@ const LAUNCHERS = {
     mkdirSync(join(app, 'MacOS'), { recursive: true })
     mkdirSync(join(app, 'Resources', 'bin'), { recursive: true })
     executable(join(app, 'MacOS', 'Orca'), 'shift; echo "installed $*"')
+    writeFileSync(
+      join(app, 'Info.plist'),
+      '<plist><dict>\n<key>CFBundleExecutable</key>\n<string>Orca</string>\n</dict></plist>\n'
+    )
     const launcher = join(app, 'Resources', 'bin', 'orca')
     copyFileSync(join(RESOURCES, 'darwin', 'bin', 'orca'), launcher)
     chmodSync(launcher, 0o755)

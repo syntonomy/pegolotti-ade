@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
+import { dispatchProgressFields } from './automation-run-dispatch-progress'
 import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
@@ -214,7 +215,8 @@ export function updateAutomationRun(
   }
   const now = Date.now()
   const previous = operations.state.automationRuns[index]
-  const { errorCode: _code, errorParams: _params, ...current } = previous
+  const { errorCode: _code, errorParams: _params, ...kept } = previous
+  const { dispatchPhase: _phase, retryRefusals: _refusals, ...current } = kept
   const workspaceId = result.workspaceId ?? current.workspaceId
   const workspaceDisplayName = Object.hasOwn(result, 'workspaceDisplayName')
     ? normalizeAutomationRunWorkspaceDisplayName(result.workspaceDisplayName ?? null)
@@ -255,6 +257,7 @@ export function updateAutomationRun(
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
     ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
     ...(result.usageLimitAttempt ? { usageLimitAttempt: result.usageLimitAttempt } : {}),
+    ...dispatchProgressFields(result, previous),
     // Launch evidence is durable: the first recorded dispatch-start time survives later rewrites.
     ...((current.launchedAt ?? result.launchedAt) !== undefined
       ? { launchedAt: current.launchedAt ?? result.launchedAt }

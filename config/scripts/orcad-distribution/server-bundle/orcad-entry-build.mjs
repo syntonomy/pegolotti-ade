@@ -131,13 +131,31 @@ export function moduleAtOffset(source, offset) {
   return found
 }
 
-async function nonAsciiModule(outfile) {
+/** The module of the unminified build holding the literal around `offset` in the minified one, or null when ambiguous. */
+export function moduleOfMinifiedOffset(minified, offset, unminified) {
+  // Why: the unminified build keeps comments, so its own first non-ASCII is often a comment, not the literal.
+  for (let radius = 16; radius > 0; radius--) {
+    const snippet = minified.slice(Math.max(0, offset - radius), offset + radius + 1)
+    const modules = new Set()
+    for (
+      let at = unminified.indexOf(snippet);
+      at !== -1;
+      at = unminified.indexOf(snippet, at + 1)
+    ) {
+      modules.add(moduleAtOffset(unminified, at))
+    }
+    if (modules.size > 0) {
+      return modules.size === 1 ? [...modules][0] : null
+    }
+  }
+  return null
+}
+
+async function nonAsciiModule(outfile, minified, offset) {
   const unminified = `${outfile}.unminified.js`
   try {
     await buildOrcadEntryBundle(unminified, false)
-    const source = readFileSync(unminified, 'utf8')
-    const nonAscii = findNonAsciiSource(source)
-    return nonAscii ? moduleAtOffset(source, nonAscii.offset) : null
+    return moduleOfMinifiedOffset(minified, offset, readFileSync(unminified, 'utf8'))
   } finally {
     rmSync(unminified, { force: true })
   }
@@ -149,7 +167,7 @@ export async function buildOrcadEntry(outfile) {
   writeFileSync(outfile, source)
   const nonAscii = findNonAsciiSource(source)
   if (nonAscii) {
-    const module = await nonAsciiModule(outfile)
+    const module = await nonAsciiModule(outfile, source, nonAscii.offset)
     throw new Error(
       `orcad server bundle has a non-ASCII character at offset ${nonAscii.offset} ` +
         `(line ${nonAscii.line}${module ? `, from ${module}` : ''}): ...${nonAscii.excerpt}... ` +

@@ -9,7 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as esbuild from 'esbuild'
 import { chromium, webkit } from 'playwright-core'
 import { mobileWebRenderCheckPlugins } from '../../build/mobile-web-app/build-mobile-web-app-bundle.mjs'
-import { mobileWebAppDependenciesPresent } from '../mobile-web-app-bundle-dependencies.mjs'
+import {
+  mobileWebAppDependenciesPresent,
+  mobileWebAppEngineInstalled
+} from '../mobile-web-app-bundle-dependencies.mjs'
 import {
   createBundleServer,
   readShellCsp,
@@ -42,7 +45,9 @@ let foreign = null
 let assetServer = null
 
 const bundles = mobileWebAppDependenciesPresent()
-const describeRender = bundles ? describe : describe.skip
+const webkitInstalled = bundles && mobileWebAppEngineInstalled('webkit', webkit.executablePath())
+const describeRenderFor = (engine) =>
+  bundles && (engine !== 'webkit' || webkitInstalled) ? describe : describe.skip
 
 let scratch = null
 let outDir = null
@@ -149,7 +154,7 @@ beforeAll(async () => {
     ...(executablePath ? { executablePath } : {})
   })
   // WebKit has no system-browser override; missing download skips rather than relabeling Chromium.
-  browsers.webkit = await webkit.launch({ headless: true }).catch(() => null)
+  browsers.webkit = webkitInstalled ? await webkit.launch({ headless: true }) : null
 }, 300_000)
 
 afterAll(async () => {
@@ -181,7 +186,7 @@ const rig = {
 const open = async (browser, options) => await openPreviewArm(rig, browser, options)
 
 for (const engine of ['chromium', 'webkit']) {
-  describeRender(
+  describeRenderFor(engine)(
     `the HTML preview's sealed frame on ${engine}`,
     () => {
       const browser = () => {

@@ -200,8 +200,9 @@ export async function reclaimWorktreeGeneratedFiles({
         try {
           await rm(path, { recursive: true, force: true })
         } catch (error) {
+          // Bun reports a read-only child directory as ENOTEMPTY where Node reports EACCES.
           if (
-            !['EACCES', 'EPERM'].includes(error.code) ||
+            !['EACCES', 'EPERM', 'ENOTEMPTY'].includes(error.code) ||
             !(await descend(worktree, parts)) ||
             !sameDirectory(original, await info(path))
           ) {

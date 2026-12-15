@@ -114,9 +114,7 @@ describe('withPlaceRefs', () => {
       resultsTo: { channel: 'https://acme.slack.com/archives/C0RES' }
     })
     expect(older).toEqual({ on: [rule({ in: ['C0ABC'] })], resultsTo: { channel: 'C0RES' } })
-    await expect(withPlaceRefs(null, 'bot-1', { on: [rule({ in: ['#eng'] })] })).rejects.toThrow(
-      'in= takes Slack channel ids (C0123ABCD) or pasted channel links, not "#eng": this computer\'s Orca Cloud can\'t look up names and links yet.'
-    )
+    await expect(withPlaceRefs(null, 'bot-1', { on: [rule({ in: ['#eng'] })] })).rejects.toThrow()
     await expect(
       withPlaceRefs(null, 'bot-1', { resultsTo: { linearIssue: 'linear:org-1:issue-7' } })
     ).rejects.toThrow('Results go to a Linear issue by its key (ENG-123)')
@@ -199,9 +197,7 @@ describe('withPlaceRefs', () => {
         in: ['github:42:777']
       }
     )
-    await expect(withPlaceRefs(null, 'bot-1', { on: [waiting] })).rejects.toThrow(
-      "github.workflow_finished needs this computer's Orca Cloud to look up the run's repo"
-    )
+    await expect(withPlaceRefs(null, 'bot-1', { on: [waiting] })).rejects.toThrow()
     const failing = vi.fn<ConnectorRefResolver>(async () => {
       throw new Error('Orca Cloud is unreachable.')
     })

@@ -183,6 +183,11 @@ export type AutomationRun = {
   handledInTurn?: true
   /** The attempt its latest dispatch is, once a usage limit cut an earlier one short. */
   usageLimitAttempt?: number
+  /** How far its latest dispatch got, durable before the next step: 'claimed' until its dispatcher
+   *  is called, so a restart knows a dispatching run that never reached its agent. */
+  dispatchPhase?: 'claimed' | 'delivering'
+  /** Claim refusals in a row of the attempt it waits to run again; cleared once it is dispatched. */
+  retryRefusals?: number
   /** Setup was skipped: the new workspace's branch has different setup than the automation approved. */
   setupSkippedReason?: AutomationRunSetupSkippedReason
   /** The skipped setup content, so it can be reviewed and approved for later runs. Older hosts omit it. */
@@ -199,7 +204,7 @@ export type AutomationRunsPage = {
 
 export type AutomationDispatchResult = Pick<
   AutomationRun,
-  'handledInTurn' | 'usageLimitAttempt'
+  'handledInTurn' | 'usageLimitAttempt' | 'dispatchPhase' | 'retryRefusals'
 > & {
   runId: string
   supplierCollection?: SupplierCollectionRunSummary

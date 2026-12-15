@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  AUTOMATION_RUN_RETRY_WAIT_COPY,
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -90,7 +91,20 @@ const COPY: Record<
   agentInterrupted: () =>
     translate('automations.runFailures.agentInterrupted', EN.agentInterrupted),
   watchTimedOut: () => translate('automations.runFailures.watchTimedOut', EN.watchTimedOut),
-  usageLimited: () => translate('automations.runFailures.usageLimited', EN.usageLimited),
+  usageLimited: (params) => {
+    const reason = params?.reason
+    if (reason === undefined) {
+      return translate('automations.runFailures.usageLimited', EN.usageLimited)
+    }
+    // A run waiting again for another reason, such as a refused claim, says that reason.
+    const reasonText =
+      isAutomationRunFailureCode(reason) && reason !== 'usageLimited' ? COPY[reason](params) : null
+    return reasonText
+      ? `${reasonText} ${translate('automations.runFailures.retryWaiting', AUTOMATION_RUN_RETRY_WAIT_COPY)}`
+      : null
+  },
+  appStoppedBeforeLaunch: () =>
+    translate('automations.runFailures.appStoppedBeforeLaunch', EN.appStoppedBeforeLaunch),
   wslDistroStopped: (params) => {
     const distro = params?.distro
     return typeof distro === 'string'

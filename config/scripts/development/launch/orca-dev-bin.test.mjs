@@ -12,7 +12,8 @@ describe('orca-dev package bin', () => {
       for (const file of [
         'config/scripts/development/launch/orca-dev.mjs',
         'config/scripts/development/launch/dev-cli-terminal-wrapper.mjs',
-        'config/scripts/development/instance-isolation/dev-instance-isolation.mjs'
+        'config/scripts/development/instance-isolation/dev-instance-isolation.mjs',
+        'resources/pegolotti/product.json'
       ]) {
         const target = path.join(root, file)
         mkdirSync(path.dirname(target), { recursive: true })

@@ -9,8 +9,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 
 const projectDir = resolve(import.meta.dirname, '../..')
 const require = createRequire(import.meta.url)
-const requireFromBuilder = createRequire(require.resolve('electron-builder/package.json'))
-const { createPackage } = requireFromBuilder('@electron/asar')
+const { createPackage } = require('@electron/asar')
 let outputDir: string
 
 beforeAll(async () => {

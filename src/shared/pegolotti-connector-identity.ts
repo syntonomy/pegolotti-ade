@@ -5,7 +5,7 @@ export const pegolottiConnectorIdentity = {
     .string()
     .min(1)
     .max(80)
-    .regex(/^[\p{L}\p{N}][\p{L}\p{N}\p{M} &.'’()-]*$/u),
+    .regex(/^[\p{L}\p{N}][\p{L}\p{N}\p{M} &.'\u2019()-]*$/u),
   origin: z
     .url()
     .max(240)

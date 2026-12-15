@@ -172,13 +172,13 @@ function copyDaemonPackages(outMainDir, sourceNodeModules, targetNodeModules) {
 /** Bare requires that do not resolve to a file inside the helper bundle. */
 function findUnresolvedDaemonRequires(paths) {
   const outMain = join(paths.daemon, 'out', 'main')
-  // Resolution returns real paths, so compare against the bundle's real path.
+  // Bun's resolver keeps symlinked prefixes such as /tmp, so compare real paths on both sides.
   const bundle = realpathSync(paths.bundle)
   const problems = []
   for (const specifier of daemonBareRequires(outMain)) {
     let resolved = null
     try {
-      resolved = require.resolve(specifier, { paths: [outMain] })
+      resolved = realpathSync(require.resolve(specifier, { paths: [outMain] }))
     } catch {
       // Reported below.
     }

@@ -31,3 +31,17 @@ export function mobileWebAppDependenciesPresent(modulePath = MOBILE_WEB_APP_DEPE
   console.log(SKIP_NOTICE)
   return false
 }
+
+/** WebKit has no system-browser override: a missing playwright-core download skips its checks, unless the job requires them. */
+export function mobileWebAppEngineInstalled(name, executablePath) {
+  if (existsSync(executablePath)) {
+    return true
+  }
+  if (process.env[MOBILE_WEB_APP_DEPENDENCIES_REQUIRED_ENV] === '1') {
+    throw new Error(`[mobile-web-app] ${name} is not installed for playwright-core in this job`)
+  }
+  console.log(
+    `[mobile-web-app] skipping the ${name} checks: run \`pnpm exec playwright-core install ${name}\` to run them.`
+  )
+  return false
+}

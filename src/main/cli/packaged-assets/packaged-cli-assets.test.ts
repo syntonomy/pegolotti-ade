@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -20,6 +20,7 @@ const unixLauncherFixtures = [
     appDir: ['Orca'],
     launcher: ['resources', 'bin', 'orca-ide'],
     executable: ['orca-ide'],
+    bundleExecutable: null,
     cli: ['resources', 'app.asar.unpacked', 'out', 'cli', 'index.js']
   },
   {
@@ -27,7 +28,8 @@ const unixLauncherFixtures = [
     asset: darwinLauncherAsset,
     appDir: ['Orca.app'],
     launcher: ['Contents', 'Resources', 'bin', 'orca'],
-    executable: ['Contents', 'MacOS', 'Orca'],
+    executable: ['Contents', 'MacOS', 'Pegolotti ADE'],
+    bundleExecutable: 'Pegolotti ADE',
     cli: ['Contents', 'Resources', 'app.asar.unpacked', 'out', 'cli', 'index.js']
   }
 ] as const
@@ -36,7 +38,8 @@ describe('packaged CLI assets', () => {
   itRunsUnixShell.each(unixLauncherFixtures)(
     'sanitizes node env and forwards argv verbatim through the $name launcher',
     async (launcherFixture) => {
-      const root = await mkdtemp(join(tmpdir(), 'orca-unix-cli-env-'))
+      // The macOS launcher resolves the bundle through symlinks such as /tmp.
+      const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-unix-cli-env-')))
       try {
         const appDir = join(root, ...launcherFixture.appDir)
         const launcherPath = join(appDir, ...launcherFixture.launcher)
@@ -48,6 +51,12 @@ describe('packaged CLI assets', () => {
         await mkdir(dirname(cliPath), { recursive: true })
         await copyFile(launcherFixture.asset, launcherPath)
         await writeFile(cliPath, '', 'utf8')
+        if (launcherFixture.bundleExecutable) {
+          await writeFile(
+            join(appDir, 'Contents', 'Info.plist'),
+            `<plist><dict>\n<key>CFBundleExecutable</key>\n<string>${launcherFixture.bundleExecutable}</string>\n</dict></plist>\n`
+          )
+        }
         await writeFile(
           electronPath,
           `#!/usr/bin/env bash
