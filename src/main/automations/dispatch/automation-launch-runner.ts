@@ -15,6 +15,7 @@ import {
   automationRunFailure,
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
+import { claimRefusal } from '../automation-usage-limit-retry'
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
@@ -85,7 +86,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         ? { launchedAt: dispatchedAt }
         : {}),
       ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
-      ...(refusal ?? { error: describeDispatchError(error) })
+      ...(refusal ? claimRefusal(run, refusal) : { error: describeDispatchError(error) })
     }).run
   }
   const launchRunTarget = launchRunTargetOf(launch)

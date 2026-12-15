@@ -13,6 +13,7 @@ import { USAGE_LIMIT_CONTINUE_CHAIN_LIMIT } from '../native-chat/agent-session-w
 import type { LookUsageLimit } from '../bots/bot-background-run-history'
 import { USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS } from '../bots/bot-look-around-failures'
 import type { AutomationTriggerRunContext } from './automation-trigger-runs'
+import type { AutomationRunWriter } from './run-history/run-writer'
 
 /** Attempts of one run, its first included; the last one a limit cuts short fails. */
 export const USAGE_LIMIT_RUN_ATTEMPTS = USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
@@ -20,19 +21,17 @@ export const USAGE_LIMIT_RUN_ATTEMPTS = USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 /** A reset is reported to the minute; a retry right on it can meet the limit still in place. */
 const RESET_MARGIN_MS = 60 * 1000
 
-/** The attempt each retried run was handed. Only this process can see that attempt end, so a
- *  restart loses no attempt it could still count. */
-const handedAttempts = new Map<string, number>()
+/** A retry refused at its claim waits about a tick, as one its tick refused waits for the next. */
+const REFUSED_RETRY_DELAY_MS = 60 * 1000
 
 /** Which attempt this dispatch of the run is, when a usage limit ending it runs it again: an event's
  *  run and a wait's deadline run lose their work otherwise. Null for Run now, a recurring schedule's
- *  slot (its next slot comes anyway) and a last attempt. Read once per dispatch. */
+ *  slot (its next slot comes anyway) and a last attempt. */
 export function usageLimitRetryAttempt(
   automation: Pick<Automation, 'once'>,
-  run: Pick<AutomationRun, 'id' | 'trigger'>
+  run: Pick<AutomationRun, 'trigger' | 'usageLimitAttempt'>
 ): number | null {
-  const attempt = handedAttempts.get(run.id) ?? 1
-  handedAttempts.delete(run.id)
+  const attempt = run.usageLimitAttempt ?? 1
   const lost = run.trigger === 'event' || (run.trigger === 'scheduled' && !!automation.once)
   return lost && attempt < USAGE_LIMIT_RUN_ATTEMPTS ? attempt : null
 }
@@ -86,13 +85,13 @@ export async function retryUsageLimitedRuns(
       if (await ctx.describeRefusal(target)) {
         return null
       }
-      handedAttempts.set(id, attempt)
       // Usage is read again for the attempt that finishes.
       const pending = await ctx.runs.updateRun({
         runId: id,
         status: 'pending',
         error: null,
-        usage: null
+        usage: null,
+        usageLimitAttempt: attempt
       })
       return { automation, run: pending, target }
     })
@@ -100,4 +99,47 @@ export async function retryUsageLimitedRuns(
       ctx.launch(admitted.automation, admitted.run, admitted.target)
     }
   }
+}
+
+/** The same attempt waiting again, due at `retryAt`: a lost or refused retry consumes no attempt. */
+function waitingAgain(usageLimitAttempt: number, retryAt: number) {
+  return {
+    ...automationRunFailure('usageLimited'),
+    errorParams: { attempt: usageLimitAttempt - 1, retryAt }
+  }
+}
+
+/** What a refusal at the claim records: a retry waits on as the same attempt, any other run skips. */
+export function claimRefusal(
+  run: Pick<AutomationRun, 'usageLimitAttempt'>,
+  failure: AutomationRunFailure,
+  now = Date.now()
+): AutomationRunFailure {
+  return run.usageLimitAttempt === undefined
+    ? failure
+    : waitingAgain(run.usageLimitAttempt, now + REFUSED_RETRY_DELAY_MS)
+}
+
+/** A retry a restart caught before its launch claimed it, which startup would fail as never launched. */
+function lostUsageLimitRetry(run: Pick<AutomationRun, 'status' | 'usageLimitAttempt'>) {
+  return run.status === 'pending' && run.usageLimitAttempt !== undefined
+}
+
+/** Puts each lost retry back to waiting, due at once, so the next tick runs that same attempt;
+ *  returns the other runs. */
+export function requeueLostUsageLimitRetries(
+  runs: AutomationRunWriter,
+  rows: readonly AutomationRun[],
+  now = Date.now()
+): AutomationRun[] {
+  for (const run of rows.filter(lostUsageLimitRetry)) {
+    void runs
+      .updateRun({
+        runId: run.id,
+        status: 'skipped_unavailable',
+        ...waitingAgain(run.usageLimitAttempt ?? 1, now)
+      })
+      .catch((error: unknown) => console.warn('[automations] could not requeue a retry:', error))
+  }
+  return rows.filter((run) => !lostUsageLimitRetry(run))
 }
