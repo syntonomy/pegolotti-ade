@@ -13,6 +13,7 @@ import {
   resolveProviderChildEnv,
   type ProviderProcessLaunch
 } from '../../../provider-process/provider-process-launch'
+import { codexSubagentsOffForRelease } from './codex-session-tool-limits'
 
 export const readCodexCliVersion: AgentCliVersionReader = (input) =>
   readAgentCliVersion(input, parseCodexCliVersion)
@@ -20,7 +21,7 @@ export const readCodexCliVersion: AgentCliVersionReader = (input) =>
 export async function requireSupportedCodexCli(
   input: Parameters<AgentCliVersionReader>[0],
   readVersion: AgentCliVersionReader = readCodexCliVersion
-): Promise<void> {
+): Promise<string | null> {
   const check = await checkAgentCliVersion(input, [CODEX_MINIMUM_SUPPORTED_VERSION], readVersion)
   if (check.status === 'tooOld') {
     throw AgentCliInstallationError.tooOld('codex', check)
@@ -28,18 +29,23 @@ export async function requireSupportedCodexCli(
   if (check.status !== 'ready') {
     console.warn(`[codex-cli-version] Could not verify ${input.program}; allowing structured chat`)
   }
+  return check.version
 }
 
-/** Check every acquired child against the same sealed launch the app-server will use. */
+/** Check every acquired child against the same sealed launch the app-server will use, and fit
+ *  its thread config to that release. */
 export function withSupportedCodexCli<
-  L extends ProviderProcessLaunch & { prefixArgs?: readonly string[] }
+  L extends ProviderProcessLaunch & {
+    prefixArgs?: readonly string[]
+    threadConfig?: Record<string, unknown>
+  }
 >(
   resolveLaunch: StructuredAgentLaunchResolver<L>,
   readVersion: AgentCliVersionReader = readCodexCliVersion
 ): StructuredAgentLaunchResolver<L> {
   return async (request) => {
     const launch = await resolveLaunch(request)
-    await requireSupportedCodexCli(
+    const version = await requireSupportedCodexCli(
       {
         program: launch.command,
         prefixArgs: launch.prefixArgs,
@@ -48,6 +54,7 @@ export function withSupportedCodexCli<
       },
       readVersion
     )
-    return launch
+    const threadConfig = codexSubagentsOffForRelease(launch.threadConfig, version)
+    return threadConfig === launch.threadConfig ? launch : { ...launch, threadConfig }
   }
 }
