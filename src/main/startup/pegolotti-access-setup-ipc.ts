@@ -20,7 +20,7 @@ import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './peg
 import { pegolottiConnectorDirectoryForProfile } from './pegolotti-connector-activation'
 import { readPegolottiCodexReadiness } from './pegolotti-codex-ipc'
 import type { Store } from '../persistence/loading-store/store'
-import { settledPegolottiAiAccountSwitch } from './pegolotti-ai-account-fallback'
+import { settledPegolottiCodexAccountSwitch } from './pegolotti-codex-account-switch'
 
 const requiresSystemAccessReview = process.platform === 'darwin' && !isMacAppStoreBuild
 const systemAccessPermission = z.enum(pegolottiSystemPermissionOrder)
@@ -169,8 +169,8 @@ export function registerPegolottiAccessSetupIpc(): void {
     if (!state.store.isPegolottiDesktopProfile()) {
       return { scope: null, completed: true }
     }
-    // An automatic AI account switch extends the permission right after it selects the account.
-    await settledPegolottiAiAccountSwitch()
+    // An account switch carries the permission right after it selects the account.
+    await settledPegolottiCodexAccountSwitch()
     const { scope, status, store, assertCurrent } = await preparePegolottiAccessSetup(
       event,
       profileId
@@ -184,10 +184,7 @@ export function registerPegolottiAccessSetupIpc(): void {
         status.allowed &&
         status.destinationKey !== null &&
         setup !== undefined &&
-        (setup.destinationKey === status.destinationKey ||
-          store
-            .getSettings()
-            .pegolottiAiAccountPlan?.destinationKeys.includes(status.destinationKey) === true) &&
+        setup.destinationKey === status.destinationKey &&
         setup.disclosureVersion === PEGOLOTTI_AI_DISCLOSURE_VERSION &&
         (!requiresSystemAccessReview ||
           setup.systemAccessVersion === PEGOLOTTI_SYSTEM_ACCESS_REVIEW_VERSION) &&

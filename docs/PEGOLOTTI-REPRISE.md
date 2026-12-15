@@ -26,7 +26,7 @@ defaults read "/Applications/Pegolotti ADE.app/Contents/Info.plist" CFBundleShor
 **Ce qui dépend encore du propriétaire.** Les vérifications sur les vrais sites
 fournisseurs (lecture de toutes les pages de commandes du fournisseur Easy CMD, captures de
 portails réelles pour les essais rejoués), les réglages GitHub de protection de
-`main`, l’essai réel du compte IA de secours et la règle de messagerie qui
+`main`, l’essai réel d’un changement de compte IA et la règle de messagerie qui
 dépose les factures dans « Factures reçues ». L’action « J’ai vérifié le panier
 fournisseur, il est propre » vaut pour tout fournisseur, pas seulement le fournisseur Easy CMD.
 

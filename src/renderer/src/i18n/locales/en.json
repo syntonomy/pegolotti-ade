@@ -29637,7 +29637,8 @@
       "checkingBlocked": "Wait for the provider check before sending.",
       "unresolvedBlocked": "Check the provider before sending a message.",
       "configureAccount": "Manage account",
-      "connectAccount": "Connect an account"
+      "connectAccount": "Connect an account",
+      "changeAccount": "Change account"
     },
     "aiConsent": {
       "title": "Sharing with an AI provider",
@@ -32181,7 +32182,14 @@
       "confirmExistingAccess": "I have already allowed this access",
       "limitedChoiceInfo": "You chose to continue before completing computer access setup. You can resume these requests here.",
       "supplierCredentialsTitle": "Automatic supplier reconnection",
-      "supplierCredentialsDescription": "Keep the credentials you type in supplier portals in the keychain of this computer. You can turn this off at any time."
+      "supplierCredentialsDescription": "Keep the credentials you type in supplier portals in the keychain of this computer. You can turn this off at any time.",
+      "waiting": {
+        "checkFailed": "The AI account could not be checked.",
+        "account": "Connect your AI account to continue.",
+        "engine": "The AI engine is not available yet.",
+        "sharing": "Allow data sharing to continue.",
+        "systemAccess": "Review computer access to continue."
+      }
     },
     "connectorRequests": {
       "conversation": "Connector conversation",
@@ -32308,7 +32316,7 @@
         "recovery-engine-check-required": "Automatic recovery has reached its limit for today. The saved work is kept and a new series of attempts will start on its own.",
         "temporary-unavailable": "The supplier portal is temporarily unavailable. Pegolotti retries on its own for several hours without using recovery attempts.",
         "connector-validation-interrupted": "The check was interrupted. Pegolotti runs it again on its own without using recovery attempts.",
-        "ai-usage-limit": "The AI usage limit has been reached. Recovery resumes on its own as soon as the quota or another account is available.",
+        "ai-usage-limit": "The AI usage limit has been reached. Recovery resumes on its own as soon as the quota is back or you change account.",
         "worker-authority-unverified": "The current agent must be verified before an automatic recovery can be sent.",
         "portal-authority-unverified": "The portal session must be verified before recovery.",
         "coordinator-answer-pending": "The agent is waiting for its coordinator to continue the correction.",
@@ -32491,7 +32499,7 @@
       "resolvedEpisodes": "Resolved",
       "allEpisodes": "All events",
       "cartChangedNext": "Pegolotti changed your cart on this supplier’s portal. Nothing was ordered: check the cart before ordering.",
-      "agentUsageLimitNext": "The agents resume on their own once the AI account is available again. To continue now, add a backup AI account.",
+      "agentUsageLimitNext": "The agents resume on their own once the AI account is available again. To continue now, change the AI account in use.",
       "openOverview": "Open the overview",
       "agentSharingNext": "Allow AI sharing in the settings so the agents can continue.",
       "openSettings": "Open settings",
@@ -32559,18 +32567,6 @@
       "usageLimitReached": "Usage limit reached",
       "usageLimitResumesAt": "Usage limit reached · resumes at {{time}}",
       "usageLimitAbandoned": "Usage limit reached · automatic resume abandoned"
-    },
-    "backupAccount": {
-      "title": "Backup AI account",
-      "description": "When the main account reaches its usage limit, Pegolotti continues on the backup account with the same data sharing permission, without any action from you.",
-      "primary": "Main account: {{account}}",
-      "computerAccount": "ChatGPT sign-in of this computer",
-      "choose": "Backup account",
-      "none": "No backup account",
-      "empty": "Add a second ChatGPT account to use it as a backup.",
-      "add": "Add an account",
-      "sharingFirst": "Allow data sharing for the main account first.",
-      "failed": "The backup account could not be saved. Check the account and data sharing, then try again."
     },
     "supplierWork": {
       "catalogueIdle": "To import",

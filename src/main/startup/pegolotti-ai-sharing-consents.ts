@@ -23,44 +23,34 @@ export function savePegolottiAiSharingDecision(
   return store.flushPendingOrThrowAsync()
 }
 
-/** Carries the owner's permission for the AI account plan to the destination a switch landed on;
- *  only the provider and endpoint the owner reviewed qualify, unless the owner allowed it already. */
-export async function extendPegolottiAiAccountPlanConsent(
+/** Carries the owner's permission and finished setup to the account the owner switched to, when it
+ *  sends to the provider and endpoint already allowed; another destination waits for the setup. */
+export async function carryPegolottiAiSharingConsent(
   store: Store,
-  status: PegolottiAiSharingStatus
+  before: PegolottiAiSharingStatus,
+  after: PegolottiAiSharingStatus
 ): Promise<boolean> {
-  const plan = store.getSettings().pegolottiAiAccountPlan
-  const destinationKey = status.destinationKey
-  if (
-    !plan ||
-    !destinationKey ||
-    !status.canAuthorize ||
-    (status.allowed && plan.destinationKeys.includes(destinationKey))
-  ) {
-    return status.allowed
+  const from = before.destinationKey
+  const to = after.destinationKey
+  if (!from || !to || from === to || !before.allowed || !after.canAuthorize) {
+    return false
   }
   if (
-    !status.allowed &&
-    (plan.disclosureVersion !== PEGOLOTTI_AI_DISCLOSURE_VERSION ||
-      status.providerName !== plan.providerName ||
-      status.endpoint !== plan.endpoint)
+    !after.allowed &&
+    (after.providerName !== before.providerName || after.endpoint !== before.endpoint)
   ) {
     return false
   }
-  if (!plan.destinationKeys.includes(destinationKey)) {
+  if (!after.allowed) {
+    await savePegolottiAiSharingDecision(store, { destinationKey: to, allowed: true })
+  }
+  const setup = store.getSettings().pegolottiAccessSetup
+  if (setup?.destinationKey === from) {
     store.updateSettings(
-      {
-        pegolottiAiAccountPlan: {
-          ...plan,
-          destinationKeys: [...plan.destinationKeys, destinationKey]
-        }
-      },
+      { pegolottiAccessSetup: { ...setup, destinationKey: to } },
       { notifyListeners: true }
     )
+    await store.flushPendingOrThrowAsync()
   }
-  if (!status.allowed) {
-    await savePegolottiAiSharingDecision(store, { destinationKey, allowed: true })
-  }
-  await store.flushPendingOrThrowAsync()
   return true
 }

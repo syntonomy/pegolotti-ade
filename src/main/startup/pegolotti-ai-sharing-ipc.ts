@@ -13,7 +13,6 @@ import { mainProcessState as state } from './main-process-state'
 import { requirePegolottiActiveProfile, requirePegolottiMainWindow } from './pegolotti-main-window'
 import type { Store } from '../persistence/loading-store/store'
 import { registerPegolottiAccessSetupIpc } from './pegolotti-access-setup-ipc'
-import { registerPegolottiAiAccountPlanIpc } from './pegolotti-ai-account-plan-ipc'
 import { wakePegolottiAgentQueueRecovery } from './pegolotti-agent-queue-recovery-schedule'
 import { savePegolottiAiSharingDecision as saveDecision } from './pegolotti-ai-sharing-consents'
 
@@ -41,7 +40,6 @@ function requireScope(event: IpcMainInvokeEvent, scope: PegolottiAiSharingScope)
 
 export function registerPegolottiAiSharingIpc(): void {
   registerPegolottiAccessSetupIpc()
-  registerPegolottiAiAccountPlanIpc()
   ipcMain.handle('pegolotti:aiSharing:prepareReport', async (event, input: unknown) => {
     requirePegolottiMainWindow(event)
     if (!state.store?.isPegolottiDesktopProfile()) {

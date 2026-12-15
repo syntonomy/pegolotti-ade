@@ -14,7 +14,6 @@ import {
 } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { DerivedQueuePause } from '../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
-import type { PegolottiSpentQuota } from './pegolotti-ai-account-fallback'
 
 export type PegolottiQueueRecoveryTrigger =
   | 'startup'
@@ -60,10 +59,6 @@ export type PegolottiQueueRecoveryPorts = {
   sharingAllowed: (sessionId: string) => Promise<boolean>
   /** Whether the chat still owes delegated work, which a usage limit must not strand. */
   owesWork?: (sessionId: string) => boolean
-  /** The account the chat last launched on; null is this computer's sign-in, undefined unknown. */
-  launchedAccountId?: (sessionId: string) => string | null | undefined
-  /** Moves to another account of the owner when these queues wait on a spent quota. */
-  switchAccount?: (spent: readonly PegolottiSpentQuota[]) => Promise<boolean>
   now: () => number
   log: (message: string, fields: Record<string, unknown>) => void
 }
@@ -106,20 +101,12 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     return resetsAt !== undefined && ports.now() >= resetsAt
   }
 
-  const spentQuota = (sessionId: string, cut: HostUsageLimitCut): PegolottiSpentQuota => ({
-    sessionId,
-    resetsAt: cut.resetsAt,
-    turnEndedAt: cut.turnEndedAt,
-    accountId: ports.launchedAccountId?.(sessionId)
-  })
-
   /** Resolves true while owed work still waits for its quota or a refused retry. */
   const continueOwedWork = async (
     host: PegolottiQueueRecoveryHost,
     sessionId: string,
     fence: number,
-    journal: RecoveryJournal,
-    spent: PegolottiSpentQuota[]
+    journal: RecoveryJournal
   ): Promise<boolean> => {
     const cut = ports.owesWork?.(sessionId) ? await journal.reads.usageLimitCut() : null
     if (!cut) {
@@ -129,15 +116,11 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     if (cancelled(host, sessionId, cut)) {
       return false
     }
-    // The host continues a scheduled cut; another account can still free the work sooner. Off
-    // waits for the chat to open or its workspace to wake; failed is never sent again.
+    // The host continues a scheduled cut at its reset. Off waits for the chat to open or its
+    // workspace to wake; failed is never sent again.
     const hostState = host.usageLimitContinue.readState(sessionId, cut)?.state
-    if (hostState === 'scheduled') {
-      spent.push(spentQuota(sessionId, cut))
-      return true
-    }
     if (hostState !== undefined) {
-      return hostState === 'off'
+      return hostState === 'scheduled' || hostState === 'off'
     }
     const last = continued.get(sessionId)
     const tries = triesOf(sessionId, cut)
@@ -151,7 +134,6 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     }
     const since = Math.max(last?.at ?? 0, cut.turnEndedAt ?? 0)
     if (!(await quotaBack(sessionId, cut, since + backoff))) {
-      spent.push(spentQuota(sessionId, cut))
       return true
     }
     const at = ports.now()
@@ -190,19 +172,17 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
   const liftedCause = async (
     host: PegolottiQueueRecoveryHost,
     sessionId: string,
-    journal: RecoveryJournal,
-    spent: PegolottiSpentQuota[]
+    journal: RecoveryJournal
   ): Promise<LiftedCause | null> => {
     const cut = await journal.reads.usageLimitCut()
     if (cut) {
-      // Orca's own usage-limit continue already answers this cut, and follows an account switch.
+      // Orca's own usage-limit continue already answers this cut.
       if (
         host.usageLimitContinue.readState(sessionId, cut)?.state !== 'scheduled' &&
         (await quotaBack(sessionId, cut))
       ) {
         return 'quota'
       }
-      spent.push(spentQuota(sessionId, cut))
       return null
     }
     const kind = (await journal.reads.statusState()).turnFailure?.kind
@@ -214,8 +194,7 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
   const recover = async (
     host: PegolottiQueueRecoveryHost,
     sessionId: string,
-    trigger: PegolottiQueueRecoveryTrigger,
-    spent: PegolottiSpentQuota[]
+    trigger: PegolottiQueueRecoveryTrigger
   ): Promise<boolean> => {
     const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence
     if (fence === undefined) {
@@ -227,13 +206,13 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     )
     // A usage-limit cut always leaves a failed pause; owed work needs its own continue, not a resume.
     if (!failed || (ports.owesWork?.(sessionId) && (await journal.reads.usageLimitCut()))) {
-      return continueOwedWork(host, sessionId, fence, journal, spent)
+      return continueOwedWork(host, sessionId, fence, journal)
     }
     const key = JSON.stringify([trigger, sessionId, failed.since?.sequence ?? 0])
     if (attempted.has(key)) {
       return false
     }
-    const cause = await liftedCause(host, sessionId, journal, spent)
+    const cause = await liftedCause(host, sessionId, journal)
     if (!cause) {
       return true
     }
@@ -262,38 +241,21 @@ export function createPegolottiAgentQueueRecovery(ports: PegolottiQueueRecoveryP
     return false
   }
 
-  const pass = async (
-    trigger: PegolottiQueueRecoveryTrigger
-  ): Promise<{ held: boolean; spent: PegolottiSpentQuota[] }> => {
+  /** Resolves true while a failed queue still waits for its quota or sharing to come back. */
+  const recoverAll = async (trigger: PegolottiQueueRecoveryTrigger): Promise<boolean> => {
     const host = ports.host()
-    const spent: PegolottiSpentQuota[] = []
     if (!host) {
-      return { held: false, spent }
+      return false
     }
     let held = false
     for (const sessionId of await ports.sessionIds()) {
       try {
-        held = (await recover(host, sessionId, trigger, spent)) || held
+        held = (await recover(host, sessionId, trigger)) || held
       } catch (error) {
         ports.log('[pegolotti] Reprise de file impossible.', { sessionId, trigger, error })
       }
     }
-    return { held, spent }
-  }
-
-  /** Resolves true while a failed queue still waits for its quota or sharing to come back. */
-  const recoverAll = async (trigger: PegolottiQueueRecoveryTrigger): Promise<boolean> => {
-    const first = await pass(trigger)
-    if (!first.spent[0] || !ports.switchAccount) {
-      return first.held
-    }
-    let switched = false
-    try {
-      switched = await ports.switchAccount(first.spent)
-    } catch (error) {
-      ports.log('[pegolotti] Bascule de compte IA impossible.', { trigger, error })
-    }
-    return switched ? (await pass('accounts')).held : first.held
+    return held
   }
 
   /** Whether owed work a host cannot schedule still gets its own retry, or spent them all. */

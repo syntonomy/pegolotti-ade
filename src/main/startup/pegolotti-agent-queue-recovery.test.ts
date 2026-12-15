@@ -10,7 +10,6 @@ const RESETS_AT = Date.parse('2026-12-13T16:57:00Z')
 
 function setup(
   sessionUsedPercent: number,
-  switchTo?: number,
   owed?: {
     resetsAt?: number
     reading?: boolean
@@ -55,7 +54,7 @@ function setup(
     queuedMessagesResume,
     send
   }
-  let reading: ProviderRateLimits = {
+  const reading: ProviderRateLimits = {
     provider: 'codex',
     session: {
       usedPercent: sessionUsedPercent,
@@ -68,21 +67,16 @@ function setup(
     error: null,
     status: 'ok'
   }
-  const switchAccount = vi.fn(async () => {
-    reading = { ...reading, session: { ...reading.session!, usedPercent: switchTo ?? 100 } }
-    return true
-  })
   const recover = createPegolottiAgentQueueRecovery({
     host: () => host,
     sessionIds: async () => ['s1'],
     accountReading: async () => (owed?.reading === false ? null : reading),
     sharingAllowed: async () => false,
     owesWork: () => owed !== undefined,
-    ...(switchTo !== undefined && { switchAccount }),
     now: () => owed?.now ?? NOW,
     log: () => {}
   })
-  return { recover, queuedMessagesResume, send, switchAccount }
+  return { recover, queuedMessagesResume, send }
 }
 
 describe('createPegolottiAgentQueueRecovery', () => {
@@ -97,12 +91,6 @@ describe('createPegolottiAgentQueueRecovery', () => {
     )
   })
 
-  it('resumes the queue on the backup account once the spent one is switched away', async () => {
-    const { recover, queuedMessagesResume } = setup(100, 8)
-    expect(await recover('turn-failed')).toBe(false)
-    expect(queuedMessagesResume).toHaveBeenCalledTimes(1)
-  })
-
   it('keeps the queue held while the only account is still spent until a later reset', async () => {
     const { recover, queuedMessagesResume } = setup(100)
     expect(await recover('periodic')).toBe(true)
@@ -110,7 +98,7 @@ describe('createPegolottiAgentQueueRecovery', () => {
   })
 
   it('continues owed work its usage limit cut once the stated reset passed', async () => {
-    const { recover, send } = setup(100, undefined, {
+    const { recover, send } = setup(100, {
       resetsAt: NOW - 1_000,
       reading: false
     })
@@ -126,15 +114,8 @@ describe('createPegolottiAgentQueueRecovery', () => {
     )
   })
 
-  it('moves owed work the host continues at a far reset to the backup account', async () => {
-    const { recover, switchAccount, send } = setup(100, 8, { hostState: 'scheduled' })
-    expect(await recover('turn-failed')).toBe(true)
-    expect(switchAccount).toHaveBeenCalledTimes(1)
-    expect(send).not.toHaveBeenCalled()
-  })
-
   it('never continues owed work the person cancelled once the host can no longer schedule it', async () => {
-    const { recover, send } = setup(100, undefined, {
+    const { recover, send } = setup(100, {
       resetsAt: NOW - 2 * 24 * 60 * 60_000,
       reading: false,
       cancelled: true
@@ -143,18 +124,17 @@ describe('createPegolottiAgentQueueRecovery', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('neither holds nor switches accounts for owed work the host gave up on', async () => {
-    const { recover, switchAccount, send } = setup(100, 8, { hostState: 'failed' })
+  it('does not hold owed work the host gave up on', async () => {
+    const { recover, send } = setup(100, { hostState: 'failed' })
     expect(await recover('turn-failed')).toBe(false)
-    expect(switchAccount).not.toHaveBeenCalled()
     expect(send).not.toHaveBeenCalled()
   })
 
   it('waits half an hour before retrying owed work whose limit gave no reset', async () => {
-    const early = setup(100, undefined, { reading: false, now: NOW + 20 * 60_000 })
+    const early = setup(100, { reading: false, now: NOW + 20 * 60_000 })
     expect(await early.recover('periodic')).toBe(true)
     expect(early.send).not.toHaveBeenCalled()
-    const late = setup(100, undefined, { reading: false, now: NOW + 30 * 60_000 })
+    const late = setup(100, { reading: false, now: NOW + 30 * 60_000 })
     expect(await late.recover('periodic')).toBe(false)
     expect(late.send).toHaveBeenCalledTimes(1)
   })

@@ -1,26 +1,20 @@
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import {
-  pegolottiCodexAccountOrder,
-  pegolottiConfiguredCodexAccountId
-} from '../../shared/pegolotti-ai-account-plan'
+import { pegolottiConfiguredCodexAccountId } from '../../shared/pegolotti-codex-account-choice'
 import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
 import type { Store } from '../persistence/loading-store/store'
-import type { PegolottiAiAccountAuthorization } from './pegolotti-ai-account-fallback'
 
 type PinSettings = Pick<
   GlobalSettings,
   | 'codexManagedAccounts'
   | 'activeCodexManagedAccountId'
   | 'activeCodexManagedAccountIdsByRuntime'
-  | 'pegolottiAiAccountPlan'
+  | 'pegolottiCodexAccountId'
   | 'pegolottiCodexComputerSignInChosen'
 >
 
 export type PegolottiCodexAccountPinPorts = {
   settings: () => PinSettings | null
   select: (accountId: string) => Promise<void>
-  /** Extends the plan's sharing permission to the account's destination, as the fallback does. */
-  authorize: () => Promise<PegolottiAiAccountAuthorization>
   /** Forgets an earlier pick of this computer's sign-in once a saved account runs instead. */
   forgetComputerSignInChoice: () => void
   log: (message: string, fields: Record<string, unknown>) => void
@@ -31,21 +25,7 @@ export type PegolottiCodexAccountPinPorts = {
 export function createPegolottiCodexAccountPin(ports: PegolottiCodexAccountPinPorts) {
   // An account whose home refuses selection is retried only once its record changes.
   const refused = new Set<string>()
-  // A pinned plan account whose destination permission could not be resolved yet.
-  let unauthorized: string | null = null
   let running: Promise<boolean> | null = null
-
-  const authorize = async (accountId: string): Promise<void> => {
-    const authorization = await ports.authorize().catch(() => 'unavailable' as const)
-    unauthorized = authorization === 'unavailable' ? accountId : null
-    if (authorization !== 'allowed') {
-      // The sharing guard holds the agents until the owner allows this destination.
-      ports.log('[pegolotti] Compte IA du profil non couvert par l’autorisation.', {
-        accountId,
-        authorization
-      })
-    }
-  }
 
   const pin = async (): Promise<boolean> => {
     const settings = ports.settings()
@@ -57,9 +37,6 @@ export function createPegolottiCodexAccountPin(ports: PegolottiCodexAccountPinPo
     if (host !== null) {
       if (settings.pegolottiCodexComputerSignInChosen) {
         ports.forgetComputerSignInChoice()
-      }
-      if (host === unauthorized) {
-        await authorize(host)
       }
       return false
     }
@@ -84,12 +61,8 @@ export function createPegolottiCodexAccountPin(ports: PegolottiCodexAccountPinPo
     if (!selected) {
       refused.add(attempt)
     }
+    // The sharing guard holds the agents until that account's destination is allowed.
     ports.log('[pegolotti] Agents ramenés sur le compte IA du profil.', { selected })
-    const plan = after?.pegolottiAiAccountPlan
-    // Only an account the owner put in the plan inherits its permission; others wait for the owner.
-    if (selected && plan && pegolottiCodexAccountOrder(plan).includes(account.id)) {
-      await authorize(account.id)
-    }
     return selected
   }
 
@@ -134,14 +107,21 @@ function recordPegolottiCodexHostChoice(
   if (accountId !== null && (account?.managedHomeRuntime ?? 'host') !== 'host') {
     return undefined
   }
-  const prior = settings.pegolottiCodexComputerSignInChosen
-  const chosen = accountId === null
-  if (Boolean(prior) === chosen) {
+  const prior = {
+    pegolottiCodexComputerSignInChosen: settings.pegolottiCodexComputerSignInChosen,
+    pegolottiCodexAccountId: settings.pegolottiCodexAccountId
+  }
+  const next = {
+    pegolottiCodexComputerSignInChosen: accountId === null || undefined,
+    pegolottiCodexAccountId: accountId ?? undefined
+  }
+  if (
+    Boolean(prior.pegolottiCodexComputerSignInChosen) ===
+      Boolean(next.pegolottiCodexComputerSignInChosen) &&
+    prior.pegolottiCodexAccountId === next.pegolottiCodexAccountId
+  ) {
     return undefined
   }
-  const write = (value: boolean | undefined): void => {
-    store.updateSettings({ pegolottiCodexComputerSignInChosen: value }, { notifyListeners: true })
-  }
-  write(chosen || undefined)
-  return () => write(prior)
+  store.updateSettings(next, { notifyListeners: true })
+  return () => store.updateSettings(prior, { notifyListeners: true })
 }

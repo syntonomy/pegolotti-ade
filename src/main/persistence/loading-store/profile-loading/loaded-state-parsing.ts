@@ -40,6 +40,7 @@ import { normalizeLoadedProfileState } from './normalize-loaded-profile-state'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { restorePegolottiAssistantAvailability } from './pegolotti-assistant-availability'
+import { forgetPegolottiAiAccountPlan } from './pegolotti-ai-account-plan-cleanup'
 import type { LoadedCohortMigrationOperations } from './loaded-cohort-migrations'
 
 type LoadedProfileState = PersistedState & {
@@ -227,7 +228,12 @@ export class LoadedStateParsingOperations {
       { repos, ...projectHostSetupCompatibility },
       this.runtime
     )
-    if (this.runtime.pegolottiDesktop && restorePegolottiAssistantAvailability(result)) {
+    if (
+      this.runtime.pegolottiDesktop &&
+      [restorePegolottiAssistantAvailability(result), forgetPegolottiAiAccountPlan(result)].some(
+        Boolean
+      )
+    ) {
       this.runtime.loadNeedsSave = true
     }
 

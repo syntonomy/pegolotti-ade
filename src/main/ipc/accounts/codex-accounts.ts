@@ -10,12 +10,12 @@ import {
   listStaleCodexPanes
 } from '../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { UserHostCodexSelection } from '../../runtime/agent-session/environment/runtime-host-account-sign-in'
 
 export function registerCodexAccountHandlers(
   codexAccounts: CodexAccountService,
   getSettings?: () => GlobalSettings,
-  /** Wraps the user's own host-account pick. */
-  onUserHostSelection?: <T>(accountId: string | null, select: () => Promise<T>) => Promise<T>
+  onUserHostSelection?: UserHostCodexSelection
 ): void {
   ipcMain.handle('codexAccounts:listStalePanes', (_event, args: { ptyIds?: unknown }) => {
     const settings = getSettings?.()
@@ -42,9 +42,12 @@ export function registerCodexAccountHandlers(
     forgetStaleCodexPanes(args.ptyIds.filter((ptyId): ptyId is string => typeof ptyId === 'string'))
   })
   ipcMain.handle('codexAccounts:list', () => codexAccounts.listAccounts())
-  ipcMain.handle('codexAccounts:add', (_event, args?: CodexAccountAddTarget) =>
-    codexAccounts.addAccount(args)
-  )
+  ipcMain.handle('codexAccounts:add', (_event, args?: CodexAccountAddTarget) => {
+    const add = () => codexAccounts.addAccount(args)
+    return args?.runtime !== 'wsl' && onUserHostSelection
+      ? onUserHostSelection(undefined, add)
+      : add()
+  })
   ipcMain.handle('codexAccounts:cancelPendingLogin', () => codexAccounts.cancelPendingLogin())
   ipcMain.handle('codexAccounts:pendingLoginUrl', () => codexAccounts.getPendingLoginUrl())
   // Settings reads the current link on mount; broadcasts carry later changes.

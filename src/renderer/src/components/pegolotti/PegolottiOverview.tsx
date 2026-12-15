@@ -16,7 +16,7 @@ import { PegolottiPage, PegolottiPageContent, PegolottiPageHeader } from './Pego
 import { PegolottiTeamActivity } from './PegolottiTeamActivity'
 import { PegolottiOverviewCollections } from './PegolottiOverviewCollections'
 import { PegolottiOverviewAgents } from './PegolottiOverviewAgents'
-import { PegolottiBackupAiAccount } from './PegolottiBackupAiAccount'
+import { PegolottiAiAccountInUse } from './PegolottiAiAccountInUse'
 import { hasTeamActivity } from './pegolotti-team-activity-filters'
 import { usePegolottiSupplierDirectory } from './use-pegolotti-supplier-directory'
 import {
@@ -232,10 +232,10 @@ export function PegolottiOverview({ api }: { api: OverviewApi }): React.JSX.Elem
           )}
         </OverviewSection>
         {profileId && (
-          <OverviewSection title={t('pegolotti.backupAccount.title', 'Backup AI account')}>
+          <OverviewSection title={t('pegolotti.assistantSetup.chatgptAccount', 'ChatGPT account')}>
             <Card size="sm">
               <CardContent>
-                <PegolottiBackupAiAccount profileId={profileId} titled={false} />
+                <PegolottiAiAccountInUse profileId={profileId} />
               </CardContent>
             </Card>
           </OverviewSection>

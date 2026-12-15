@@ -91,9 +91,10 @@ relancent sans geste humain :
 
 - La file d’un agent reprend quand le quota IA ou l’autorisation de partage
   revient (`pegolotti-agent-queue-recovery.ts`).
-- Quand le quota du compte principal est épuisé, les agents passent sur le
-  compte IA de secours choisi par le propriétaire
-  (`pegolotti-ai-account-fallback.ts`).
+- Quand le quota du compte IA est épuisé, les agents attendent sa remise à zéro
+  et reprennent seuls. Le propriétaire peut aussi changer de compte IA : le
+  travail suivant part sur le nouveau compte, avec l’autorisation déjà donnée
+  chez le même fournisseur (`pegolotti-codex-account-switch.ts`).
 - La revue de Mon magasin se met en pause pendant une limite de quota et reprend
   ensuite.
 - Une question d’un ouvrier au coordinateur entraîne un rappel au coordinateur.
@@ -142,8 +143,8 @@ nécessaire, ils le signalent.
 
 **Ce qui reste au propriétaire.**
 
-- Configurer une fois le compte IA principal, l’autorisation de partage valable
-  pour tous les assistants et, en option, un compte de secours.
+- Configurer une fois le compte IA et l’autorisation de partage valable pour
+  tous les assistants ; changer de compte IA au besoin.
 - Répondre aux demandes « Besoin de vous ».
 
 ## 3. Tout savoir d’un fournisseur
@@ -256,7 +257,7 @@ en mode normal. Elle présente :
 - **Ce qu’on attend de vous** : les demandes « Besoin de vous » de chaque agent ;
 - **Ce qui bloque ou se relance** : les blocages et les reprises en cours ;
 - **Ce qui tourne** : les relevés et les agents au travail ;
-- **Compte IA de secours** : le compte principal et le compte de secours.
+- **Compte ChatGPT** : le compte utilisé et le bouton pour en changer.
 
 Le **Journal** regroupe les incidents en épisodes qui se ferment quand le
 problème est réglé. Il distingue les relevés lancés au démarrage des relevés
@@ -278,7 +279,7 @@ site du fournisseur.
 | Choisir un fournisseur et donner son portail          | Décision commerciale du restaurant             |
 | Première connexion ou enregistrement des identifiants | Les identifiants appartiennent au propriétaire |
 | Captcha et second facteur                             | Ils ne doivent pas être contournés             |
-| Compte IA, partage et compte de secours               | Décisions de compte et de confidentialité      |
+| Compte IA, changement de compte et partage            | Décisions de compte et de confidentialité      |
 | Autorisations macOS                                   | Décisions du système, jamais simulées          |
 | Panier non restauré par le moteur                     | Seul le propriétaire voit le vrai panier       |
 | Factures reçues par e-mail                            | Pegolotti n’a pas accès à la messagerie        |

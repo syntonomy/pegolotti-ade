@@ -161,7 +161,7 @@ function agentStopAction(code: AgentStopCode, t: Translate): NextAction {
       return {
         text: t(
           'pegolotti.logs.agentUsageLimitNext',
-          'The agents resume on their own once the AI account is available again. To continue now, add a backup AI account.'
+          'The agents resume on their own once the AI account is available again. To continue now, change the AI account in use.'
         ),
         link: {
           label: t('pegolotti.logs.openOverview', 'Open the overview'),

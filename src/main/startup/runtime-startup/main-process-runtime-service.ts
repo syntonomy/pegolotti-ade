@@ -1,4 +1,5 @@
 import { guardPegolottiCodexTool } from '../pegolotti-codex-tool-authority'
+import { switchPegolottiCodexAccount } from '../pegolotti-codex-account-switch'
 import {
   pegolottiCodexConnectorDeliveryTool,
   pegolottiCodexConnectorContractTool,
@@ -278,7 +279,13 @@ export function configureRuntimeServices(runtime: OrcaRuntimeService): void {
     allowedOrigins: skillPackageDownloadOrigins(!app.isPackaged),
     requireHttps: app.isPackaged
   })
-  runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
+  runtime.setAccountServices({
+    claudeAccounts,
+    codexAccounts,
+    rateLimits,
+    onUserHostCodexSelection: (accountId, select) =>
+      switchPegolottiCodexAccount(store, runtime, accountId, select)
+  })
   installWslOrcadAccountShim(store)
   runtime.setCommitMessageAgentEnvironmentResolvers({
     // Resolve every Codex launch through runtime-home, including default-account hooks/auth.

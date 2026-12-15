@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
+import { usePegolottiCodexAccountLabel } from './PegolottiAiAccountInUse'
 import type { PegolottiAssistantStatus } from './use-pegolotti-assistant-status'
 
 export function PegolottiAssistantStatusSummary({
@@ -8,6 +9,7 @@ export function PegolottiAssistantStatusSummary({
   assistant: PegolottiAssistantStatus
 }) {
   const t = useTranslate()
+  const accountInUse = usePegolottiCodexAccountLabel()
   const { status, readiness, checking, failed, localCodex } = assistant
   const sharing = checking
     ? t('pegolotti.assistantSetup.shareChecking', 'Checking')
@@ -19,7 +21,7 @@ export function PegolottiAssistantStatusSummary({
   const account = checking
     ? t('pegolotti.assistantSetup.shareChecking', 'Checking')
     : readiness?.account === 'signed_in'
-      ? t('pegolotti.assistantSetup.accountSaved', 'Sign-in saved')
+      ? (accountInUse ?? t('pegolotti.assistantSetup.accountSaved', 'Sign-in saved'))
       : readiness?.account === 'not_signed_in'
         ? t('pegolotti.assistantSetup.accountMissing', 'Sign-in required')
         : t('pegolotti.assistantSetup.accountUnknown', 'Check sign-in')
