@@ -29,6 +29,12 @@ export type ConnectorPortalEntry = ReturnType<typeof createConnectorObservationS
   input: ConnectorPortalRequest
   state: PegolottiConnectorPortalStatus
   sawChallenge: boolean
+  // Path of the latest same-origin page in the window carrying logout markup, visible or not.
+  signOutMarkup?: string
+  // Logout markup per supplier path loaded in this window, and its copy taken at the latest sign-in form.
+  pageMarkup?: Map<string, boolean>
+  markupBeforeLogin?: ReadonlyMap<string, boolean>
+  recheckOnClose?: boolean
   homeChallenge?: Promise<Awaited<ReturnType<typeof observeConnectorPortalPage>> | undefined>
   discovery?: ReturnType<typeof createConnectorPortalDiscovery>
   resumed?: boolean

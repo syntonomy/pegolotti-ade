@@ -27,7 +27,11 @@ const SUBMIT_SETTLE_MS = 20_000
 const LOAD_SETTLE_MS = 10_000
 
 /** Resolves once the next or current load stops, or after `timeoutMs`. */
-function settle(contents: WebContents, signal: AbortSignal, timeoutMs: number): Promise<void> {
+export function settleSupplierPortalLoad(
+  contents: WebContents,
+  signal: AbortSignal,
+  timeoutMs: number
+): Promise<void> {
   return new Promise((resolve) => {
     let started = contents.isLoading()
     const finish = () => {
@@ -77,7 +81,7 @@ export async function runSupplierAutomaticLogin(
       }
     })
     if (contents.isLoading()) {
-      await settle(contents, signal, LOAD_SETTLE_MS)
+      await settleSupplierPortalLoad(contents, signal, LOAD_SETTLE_MS)
     }
     signal.throwIfAborted()
     if (!allowed(contents.getURL())) {
@@ -90,7 +94,7 @@ export async function runSupplierAutomaticLogin(
     if (!form.actionOrigin || !allowed(`${form.actionOrigin}/`)) {
       return 'unknown_form'
     }
-    const submitting = settle(contents, signal, SUBMIT_SETTLE_MS)
+    const submitting = settleSupplierPortalLoad(contents, signal, SUBMIT_SETTLE_MS)
     const submitted = await readSupplierPortalIsolatedScript(
       contents,
       supplierLoginFormSubmission(credential, form.actionOrigin)

@@ -2,9 +2,9 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { PegolottiConnectorPortalStatus } from '../../shared/pegolotti-connector-checklist'
 import {
   includeConnectorLoginPublicSites,
-  observeConnectorPortalPage,
-  type PegolottiConnectorPortalEvidence
+  observeConnectorPortalPage
 } from './connector-portal-observation'
+import { readConnectionProof } from './connector-portal-connection-proof'
 import { isConnectorReadPath } from './connector-portal-route-policy'
 import { createConnectorPortalDiscovery } from './connector-portal-discovery'
 import { createConnectorPortalLoginObserver } from './connector-portal-login-observation'
@@ -52,47 +52,8 @@ function notifyConnected(entry: ConnectorPortalEntry): void {
     })
 }
 
-const odooAccountPath = '/my/home'
-
-async function readsOdooAccountPage(entry: ConnectorPortalEntry): Promise<boolean> {
-  const added = !entry.paths.has(odooAccountPath)
-  entry.paths.add(odooAccountPath)
-  try {
-    const page = await observePath(entry, odooAccountPath)
-    return (
-      !page.challenge &&
-      'odooAccount' in page &&
-      page.odooAccount &&
-      page.evidence.path === odooAccountPath
-    )
-  } catch {
-    return false
-  } finally {
-    if (added) {
-      entry.paths.delete(odooAccountPath)
-    }
-  }
-}
-
-// A sign-out link alone can be hidden markup on a public page; require a login seen here or an account page.
-async function readConnectionProof(
-  entry: ConnectorPortalEntry,
-  evidence: PegolottiConnectorPortalEvidence,
-  odooAccount: boolean,
-  signOut: boolean,
-  protectedHome: Awaited<ConnectorPortalEntry['homeChallenge']>
-) {
-  if (entry.sawChallenge && signOut) {
-    return 'sign-out-after-login'
-  }
-  if (entry.sawChallenge && protectedHome?.challenge) {
-    return 'protected-home-readable'
-  }
-  // A catch-all route also answers /my/home; only an Odoo signed-in session marker proves the account.
-  if (evidence.prestashop?.accountMarker || odooAccount || (await readsOdooAccountPage(entry))) {
-    return 'account-page'
-  }
-  return undefined
+function unproven(reason: string): void {
+  console.info('[pegolotti] Connexion du portail fournisseur non prouvée', { reason })
 }
 
 async function checkConnection(
@@ -119,17 +80,19 @@ async function checkConnection(
       return
     }
     const observed = await observePath(entry, entry.home)
-    if (!valid() || observed.challenge || !observed.evidence) {
+    if (!valid()) {
       return
     }
-    const proof = await readConnectionProof(
-      entry,
-      observed.evidence,
-      observed.odooAccount,
-      signOut,
-      protectedHome
-    )
-    if (!proof || !valid()) {
+    if (observed.challenge || !observed.evidence) {
+      unproven('home-requires-login')
+      return
+    }
+    const proof = await readConnectionProof(entry, observed, signOut, protectedHome)
+    if (!valid()) {
+      return
+    }
+    if (!proof) {
+      unproven('no-session-proof')
       return
     }
     console.info('[pegolotti] Connexion du portail fournisseur confirmée', { proof })
@@ -157,11 +120,16 @@ async function checkConnection(
     }
     notifyConnected(entry)
   })()
-    .catch(() => undefined)
+    .catch(() => unproven('check-failed'))
     .finally(() => {
       entry.checking = undefined
       if (current(entry) && !entry.login && !hasVerifiedSession(entry)) {
-        entry.state = 'closed'
+        if (entry.recheckOnClose) {
+          entry.recheckOnClose = false
+          void checkConnection(entry, null, false)
+        } else {
+          entry.state = 'closed'
+        }
       }
     })
   return entry.checking
@@ -234,6 +202,9 @@ export async function openPreparedConnectorPortal(
   // A worker waits on the owner's open sign-in window without pulling it to the front.
   if (!entry.login || entry.login.isDestroyed()) {
     await openConnectorPortal(entry.input)
+  } else if (!hasVerifiedSession(entry)) {
+    // A window that opened already signed in may have produced no new page to observe.
+    void checkConnection(entry, null, false)
   }
   const deadline = Date.now() + 120_000
   while (
