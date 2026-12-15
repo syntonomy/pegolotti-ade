@@ -1,10 +1,8 @@
-import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
-  AutomationRun,
-  AutomationPrecheckResult
+  AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
@@ -168,6 +166,7 @@ export async function requestAutomationDispatch(
   await ctx.runs.updateRun({
     runId: run.id,
     status: 'dispatching',
+    dispatchPhase: 'claimed',
     workspaceId: automation.workspaceId,
     error: null
   })
@@ -182,7 +181,18 @@ export async function requestAutomationDispatch(
   if (lateRefusal || !target.ok) {
     return refuse(lateRefusal ?? automationRunFailure('noDispatchHost'))
   }
+  // Durable before the dispatcher is called, so a restart tells a run that never reached its agent.
+  const markDelivering = async (): Promise<void> => {
+    if (readRun().status !== 'dispatching') {
+      throw new AutomationDispatchCancelledError('The run changed before its agent could launch.')
+    }
+    await ctx.runs.updateRun({ runId: run.id, status: 'dispatching', dispatchPhase: 'delivering' })
+    if (readRun().status !== 'dispatching') {
+      throw new AutomationDispatchCancelledError('The run changed before its agent could launch.')
+    }
+  }
   if ('action' in target && ctx.actionDispatcher) {
+    await markDelivering()
     const result = await ctx.actionDispatcher(automation, run)
     const current = readRun()
     return current.status === 'dispatching'
@@ -207,7 +217,7 @@ export async function requestAutomationDispatch(
           ? { applied: true, run: ctx.runs.updateRun({ runId: run.id, ...result }) }
           : { applied: false, run: returnDurable(current) }
       },
-      dispatcher: (request) => {
+      dispatcher: async (request) => {
         if (readRun().status !== 'dispatching') {
           throw new AutomationDispatchCancelledError(
             'The run changed before its agent could launch.'
@@ -218,11 +228,10 @@ export async function requestAutomationDispatch(
           if ('bot' in launchTarget) {
             ctx.onRunRefused?.(automation, latestTarget.error)
           }
-          // A bot paused or removed during the precheck skips the run, as it would at the claim.
+          // A destination paused, removed or changed during the precheck skips the run, as it would
+          // at the claim; nothing reached the agent, so a retry waits again.
           const { ok: _ok, ...failure } = latestTarget
-          throw 'bot' in launchTarget
-            ? new AutomationDispatchRefusedError(failure)
-            : new AutomationDispatchCancelledError(latestTarget.error)
+          throw new AutomationDispatchRefusedError(failure)
         }
         // Recheck WSL moves after a potentially long precheck so refusal remains a skip.
         const latestRefusal = describeScheduledRefusal({
@@ -234,10 +243,9 @@ export async function requestAutomationDispatch(
         }
         // The destination check already refuses a changed kind; this narrows the type.
         if (!sameKind(latestTarget)) {
-          throw new AutomationDispatchCancelledError(
-            'The automation destination changed before this run could launch.'
-          )
+          throw new AutomationDispatchRefusedError(automationRunFailure('destinationChanged'))
         }
+        await markDelivering()
         return dispatcher({ ...request, target: latestTarget })
       }
     })
@@ -258,37 +266,4 @@ export async function requestAutomationDispatch(
         (latest): latest is AutomationRepoRunTarget => 'repo' in latest
       )
     : refuse(automationRunFailure('noDispatchHost'))
-}
-
-export async function runAutomationRequestPrecheck(
-  store: Store,
-  automationId: string,
-  runId: string,
-  resolveTarget: (automation: Automation) => AutomationRunTargetResult
-): Promise<AutomationPrecheckResult | null> {
-  const automation = store.listAutomations().find((entry) => entry.id === automationId)
-  if (!automation) {
-    throw new Error('Automation not found.')
-  }
-  const run = store.listAutomationRuns(automationId).find((entry) => entry.id === runId)
-  if (!run) {
-    throw new Error('Automation run not found.')
-  }
-  if (automation.action || run.trigger !== 'scheduled' || !automation.precheck) {
-    return null
-  }
-  const target = resolveTarget(automation)
-  if (!target.ok) {
-    return failedPrecheckResult(automation.precheck, Date.now(), target.error)
-  }
-  if ('action' in target) {
-    return null
-  }
-  return await runAutomationPrecheck({
-    precheck: automation.precheck,
-    target:
-      automation.executionTargetType === 'ssh'
-        ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
-        : { type: 'local', cwd: target.cwd }
-  })
 }

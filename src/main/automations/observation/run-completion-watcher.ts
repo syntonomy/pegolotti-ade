@@ -4,7 +4,10 @@ import {
   type AutomationRun,
   type AutomationRunOutputSnapshot
 } from '../../../shared/automations/history/automation-run'
-import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
+import {
+  automationRunFailure,
+  type AutomationRunFailureCodeFields
+} from '../../../shared/automations/history/automation-run-failure-copy'
 import { RetainedRunReconciler } from './retained-run-reconciliation'
 
 export type AutomationRunCompletionObservation = {
@@ -22,10 +25,22 @@ export type AutomationRunTerminalObserver = {
   ) => Promise<AutomationRunCompletionObservation>
 }
 
+/** Unclaimed, or claimed with its dispatcher never called: nothing of it can reattach. */
+function neverLaunched(run: AutomationRun): boolean {
+  return (
+    run.status === 'pending' || (run.status === 'dispatching' && run.dispatchPhase === 'claimed')
+  )
+}
+
+function strandedRunFailure(
+  run: AutomationRun
+): AutomationRunFailureCodeFields & { error: string } {
+  return neverLaunched(run)
+    ? automationRunFailure('appStoppedBeforeLaunch')
+    : { error: describeStrandedAutomationRun(run) }
+}
+
 export function describeStrandedAutomationRun(run: AutomationRun): string {
-  if (run.status === 'pending') {
-    return 'The app stopped before this run could launch.'
-  }
   if (run.status === 'dispatching') {
     return 'The app stopped before this run reported that its agent started.'
   }
@@ -67,7 +82,7 @@ export class AutomationRunCompletionWatcher {
   private strand(run: AutomationRun): void {
     void this.finalize(run, {
       status: 'dispatch_failed',
-      error: describeStrandedAutomationRun(run)
+      ...strandedRunFailure(run)
     }).catch((error) => {
       console.error('[automations] failed to reconcile stranded run:', error)
     })
@@ -141,7 +156,7 @@ export class AutomationRunCompletionWatcher {
   /** Fail unclaimed rows now (no lane survives startup); reattach launched ones within the ready-surface grace. */
   reconcileRetainedRuns(runs: readonly AutomationRun[]): void {
     for (const run of runs) {
-      if (run.status === 'pending') {
+      if (neverLaunched(run)) {
         this.strand(run)
       }
     }
@@ -150,7 +165,7 @@ export class AutomationRunCompletionWatcher {
         (run) =>
           // A bot run's session, not a terminal, says when it ends.
           (run.status === 'dispatched' && run.sessionKind !== 'chat') ||
-          run.status === 'dispatching'
+          (run.status === 'dispatching' && !neverLaunched(run))
       )
     )
   }

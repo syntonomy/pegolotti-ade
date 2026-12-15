@@ -23909,6 +23909,8 @@
       "agentNoCompletion": "L’agent de l’automatisation n’a pas signalé la fin de l’exécution.",
       "watchTimedOut": "Orca a cessé de surveiller cette exécution après 6 h sans signal de fin.",
       "usageLimited": "L’agent a atteint sa limite d’utilisation avant de terminer : Orca relancera cette exécution une fois la limite réinitialisée.",
+      "appStoppedBeforeLaunch": "L’application s’est arrêtée avant que cette exécution ait pu démarrer.",
+      "retryWaiting": "Orca relancera cette exécution plus tard.",
       "wslDistroStopped": "La distribution WSL {{distro}} est arrêtée, donc cette exécution planifiée ne l’a pas démarrée. Démarrez la distribution ou utilisez Exécuter maintenant ; les exécutions suivantes ont lieu tant qu’elle tourne.",
       "projectSetupState": {
         "notSetUp": "Le projet n’est pas configuré sur l’hôte sélectionné pour l’automatisation.",

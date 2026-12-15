@@ -1,9 +1,9 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import {
   requestAutomationDispatch,
-  runAutomationRequestPrecheck,
   type AutomationActionDispatcher
 } from './dispatch/automation-dispatch-request'
+import { runAutomationRequestPrecheck } from './dispatch/automation-request-precheck'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
 import {
@@ -47,7 +47,7 @@ import {
   type EventRunOptions
 } from './automation-trigger-runs'
 import { runDueAutomations } from './automation-due-runs'
-import { requeueLostUsageLimitRetries } from './automation-usage-limit-retry'
+import { requeueRunsLostToRestart } from './automation-usage-limit-retry'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
@@ -120,7 +120,7 @@ export class AutomationService {
       void this.evaluateDueRuns()
       void this.runTerminalRetention?.sweep()
     }, this.tickMs)
-    const retained = requeueLostUsageLimitRetries(this.runs, this.store.listAutomationRuns())
+    const retained = requeueRunsLostToRestart(this.runs, this.store)
     // Settles unclaimed pending rows before catch-up could claim one again.
     this.completionWatcher?.reconcileRetainedRuns(retained)
     reportAutomationScheduleDrift(this.store.listAutomations())
