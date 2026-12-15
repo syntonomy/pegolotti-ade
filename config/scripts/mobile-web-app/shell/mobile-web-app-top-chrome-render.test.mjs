@@ -9,10 +9,14 @@ import {
   MOBILE_WEB_APP_ROOT_RESET,
   mobileWebAppBuildOptions
 } from '../../build/mobile-web-app/build-mobile-web-app-bundle.mjs'
-import { mobileWebAppDependenciesPresent } from '../mobile-web-app-bundle-dependencies.mjs'
+import {
+  mobileWebAppDependenciesPresent,
+  mobileWebAppEngineInstalled
+} from '../mobile-web-app-bundle-dependencies.mjs'
 import { createBundleServer, readShellCsp } from '../preview/mobile-web-app-render-harness.mjs'
 
 const mobileDir = fileURLToPath(new URL('../../../../mobile', import.meta.url))
+const bundles = mobileWebAppDependenciesPresent()
 const engines = [
   {
     name: 'chromium',
@@ -21,7 +25,9 @@ const engines = [
       return chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
     }
   },
-  { name: 'webkit', launch: () => webkit.launch({ headless: true }) }
+  ...(bundles && mobileWebAppEngineInstalled('webkit', webkit.executablePath())
+    ? [{ name: 'webkit', launch: () => webkit.launch({ headless: true }) }]
+    : [])
 ]
 
 const entry = `
@@ -61,7 +67,6 @@ createRoot(document.getElementById('root')).render(
 )
 `
 
-const bundles = mobileWebAppDependenciesPresent()
 const describeChrome = bundles ? describe : describe.skip
 const browsers = new Map()
 let scratch

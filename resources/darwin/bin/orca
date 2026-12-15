@@ -14,41 +14,6 @@ function real_file() {
 }
 LAUNCHER_PATH="$(real_file "${BASH_SOURCE[0]}")"
 PACKAGED_RESOURCES="$(dirname "$(dirname "$LAUNCHER_PATH")")"
-if [ -r "$PACKAGED_RESOURCES/pegolotti-distribution.json" ]; then
-	IFS= read -r DISTRIBUTION < "$PACKAGED_RESOURCES/pegolotti-distribution.json"
-	if [[ $DISTRIBUTION == *'"channel":"mac-app-store"'* ]]; then
-		NODE="$PACKAGED_RESOURCES/node-runtime/bin/node"
-		if [ ! -x "$NODE" ]; then
-			echo 'The bundled Mac App Store runtime is missing. Reinstall Pegolotti from the App Store.' >&2
-			exit 1
-		fi
-		export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"
-		export ORCA_NODE_REPL_EXTERNAL_MODULE="${NODE_REPL_EXTERNAL_MODULE-}"
-		export ORCA_CLI_ELECTRON_EXECUTABLE="${PACKAGED_RESOURCES%/Resources}/MacOS/Pegolotti ADE"
-		unset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE ORCA_CLI_HANDOFF ORCA_CLI_COMMAND
-		exec "$NODE" "$PACKAGED_RESOURCES/app.asar.unpacked/out/cli/index.js" "$@"
-	fi
-fi
-SESSION_CLI="${ORCA_CLI_COMMAND:-}"
-if [[ $SESSION_CLI == /* ]] && [ "${ORCA_CLI_HANDOFF:-}" != "$SESSION_CLI" ] &&
-	[ -f "$SESSION_CLI" ] && [ -x "$SESSION_CLI" ] &&
-	[ "$(real_file "$SESSION_CLI")" != "$(real_file "${BASH_SOURCE[0]}")" ]; then
-	export ORCA_CLI_HANDOFF="$SESSION_CLI"
-	exec "$SESSION_CLI" "$@"
-fi
-unset ORCA_CLI_HANDOFF
-
-function app_realpath() {
-	SOURCE=$1
-	while [ -h "$SOURCE" ]; do
-		DIR=$(dirname "$SOURCE")
-		SOURCE=$(readlink "$SOURCE")
-		[[ $SOURCE != /* ]] && SOURCE=$DIR/$SOURCE
-	done
-	SOURCE_DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
-	echo "${SOURCE_DIR%%${SOURCE_DIR#*.app}}"
-}
-
 function plist_string() {
 	local file=$1 key=$2 line found=0 remaining=256
 	local pattern='^[[:space:]]*<string>([^<]*)</string>[[:space:]]*$'
@@ -75,6 +40,45 @@ function plist_string() {
 		fi
 	done < "$file"
 	return 1
+}
+
+if [ -r "$PACKAGED_RESOURCES/pegolotti-distribution.json" ]; then
+	IFS= read -r DISTRIBUTION < "$PACKAGED_RESOURCES/pegolotti-distribution.json"
+	if [[ $DISTRIBUTION == *'"channel":"mac-app-store"'* ]]; then
+		NODE="$PACKAGED_RESOURCES/node-runtime/bin/node"
+		if [ ! -x "$NODE" ]; then
+			echo 'The bundled Mac App Store runtime is missing. Reinstall Pegolotti from the App Store.' >&2
+			exit 1
+		fi
+		export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"
+		export ORCA_NODE_REPL_EXTERNAL_MODULE="${NODE_REPL_EXTERNAL_MODULE-}"
+		EXECUTABLE='Pegolotti ADE'
+		if plist_string "${PACKAGED_RESOURCES%/Resources}/Info.plist" CFBundleExecutable && [[ -n $REPLY && $REPLY != */* ]]; then
+			EXECUTABLE=$REPLY
+		fi
+		export ORCA_CLI_ELECTRON_EXECUTABLE="${PACKAGED_RESOURCES%/Resources}/MacOS/$EXECUTABLE"
+		unset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE ORCA_CLI_HANDOFF ORCA_CLI_COMMAND
+		exec "$NODE" "$PACKAGED_RESOURCES/app.asar.unpacked/out/cli/index.js" "$@"
+	fi
+fi
+SESSION_CLI="${ORCA_CLI_COMMAND:-}"
+if [[ $SESSION_CLI == /* ]] && [ "${ORCA_CLI_HANDOFF:-}" != "$SESSION_CLI" ] &&
+	[ -f "$SESSION_CLI" ] && [ -x "$SESSION_CLI" ] &&
+	[ "$(real_file "$SESSION_CLI")" != "$(real_file "${BASH_SOURCE[0]}")" ]; then
+	export ORCA_CLI_HANDOFF="$SESSION_CLI"
+	exec "$SESSION_CLI" "$@"
+fi
+unset ORCA_CLI_HANDOFF
+
+function app_realpath() {
+	SOURCE=$1
+	while [ -h "$SOURCE" ]; do
+		DIR=$(dirname "$SOURCE")
+		SOURCE=$(readlink "$SOURCE")
+		[[ $SOURCE != /* ]] && SOURCE=$DIR/$SOURCE
+	done
+	SOURCE_DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
+	echo "${SOURCE_DIR%%${SOURCE_DIR#*.app}}"
 }
 
 APP_PATH="$(app_realpath "${BASH_SOURCE[0]}")"

@@ -4,7 +4,7 @@ export const connectorRequestInput = z.strictObject({
   name: z
     .string()
     .trim()
-    .regex(/^[\p{L}\p{N}][\p{L}\p{N}\p{M} &.'’()-]{0,79}$/u),
+    .regex(/^[\p{L}\p{N}][\p{L}\p{N}\p{M} &.'\u2019()-]{0,79}$/u),
   portal: z.string().trim().min(1).max(512),
   nextVersion: z
     .boolean()

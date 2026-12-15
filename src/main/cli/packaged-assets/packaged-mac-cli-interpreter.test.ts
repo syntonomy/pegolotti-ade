@@ -54,6 +54,10 @@ it.skipIf(process.platform === 'win32').each([
       `<plist><dict>\n<key>ProductVersion</key>\n<string>${version}</string>\n</dict></plist>\n`
     )
     await writeFile(
+      join(contents, 'Info.plist'),
+      '<plist><dict>\n<key>CFBundleExecutable</key>\n<string>Pegolotti ADE</string>\n</dict></plist>\n'
+    )
+    await writeFile(
       helper.infoPlist,
       '<plist><dict>\n<key>LSMinimumSystemVersion</key>\n<string>13.5</string>\n</dict></plist>\n'
     )
@@ -64,7 +68,7 @@ it.skipIf(process.platform === 'win32').each([
       shim.replace('/System/Library/CoreServices/SystemVersion.plist', systemVersion)
     )
     for (const [path, name] of [
-      [join(contents, 'MacOS', 'Orca'), 'electron'],
+      [join(contents, 'MacOS', 'Pegolotti ADE'), 'electron'],
       [helper.executable, 'node']
     ]) {
       await writeFile(
@@ -87,7 +91,7 @@ it.skipIf(process.platform === 'win32').each([
       ...args,
       'NODE_OPTIONS:unset',
       'ORCA_NODE_OPTIONS:--max-old-space-size=2048',
-      `ELECTRON:${runtime === 'node' ? join(contents, 'MacOS', 'Orca') : 'unset'}`,
+      `ELECTRON:${runtime === 'node' ? join(contents, 'MacOS', 'Pegolotti ADE') : 'unset'}`,
       ''
     ])
   }

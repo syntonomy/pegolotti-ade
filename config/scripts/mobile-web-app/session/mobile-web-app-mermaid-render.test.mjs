@@ -5,7 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as esbuild from 'esbuild'
 import { chromium, webkit } from 'playwright-core'
 import { mobileWebRenderCheckPlugins } from '../../build/mobile-web-app/build-mobile-web-app-bundle.mjs'
-import { mobileWebAppDependenciesPresent } from '../mobile-web-app-bundle-dependencies.mjs'
+import {
+  mobileWebAppDependenciesPresent,
+  mobileWebAppEngineInstalled
+} from '../mobile-web-app-bundle-dependencies.mjs'
 import {
   createBundleServer,
   installCspViolationRecorder,
@@ -20,6 +23,7 @@ const FIXTURE =
 
 const BROKEN = 'graph TD\n  A[[[unclosed'
 
+const bundles = mobileWebAppDependenciesPresent()
 const ENGINES = [
   {
     name: 'chromium',
@@ -29,7 +33,9 @@ const ENGINES = [
       return chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
     }
   },
-  { name: 'webkit', launch: () => webkit.launch({ headless: true }) }
+  ...(bundles && mobileWebAppEngineInstalled('webkit', webkit.executablePath())
+    ? [{ name: 'webkit', launch: () => webkit.launch({ headless: true }) }]
+    : [])
 ]
 
 // Mount actual React component: direct mermaid.render calls cannot prove disposal, fallback or remount behavior.
@@ -61,7 +67,6 @@ function Harness() {
 createRoot(document.getElementById('root')).render(createElement(Harness))
 `
 
-const bundles = mobileWebAppDependenciesPresent()
 const describeMermaid = bundles ? describe : describe.skip
 
 let scratch = null

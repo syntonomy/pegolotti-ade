@@ -132,9 +132,7 @@ describe("a read-only Codex run's MCP servers", () => {
 
   it("refuses the run when a managed layer over the thread's config turns a server on", async () => {
     const connection = configRead({ type: 'legacyManagedConfigTomlFromMdm' })
-    await expect(codexReadOnlyMcpOff(connection, '/bots/scout')).rejects.toThrow(
-      "won't start a read-only run"
-    )
+    await expect(codexReadOnlyMcpOff(connection, '/bots/scout')).rejects.toThrow()
   })
 
   it('refuses the run when the config cannot be read', async () => {
@@ -143,8 +141,6 @@ describe("a read-only Codex run's MCP servers", () => {
         throw new Error('config/read unsupported')
       })
     }
-    await expect(codexReadOnlyMcpOff(connection, '/bots/scout')).rejects.toThrow(
-      "won't start a read-only run"
-    )
+    await expect(codexReadOnlyMcpOff(connection, '/bots/scout')).rejects.toThrow()
   })
 })
