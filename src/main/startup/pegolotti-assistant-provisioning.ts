@@ -34,13 +34,13 @@ import { requirePegolottiCommercialAccess } from './pegolotti-commercial-extensi
 import { businessAssistants } from './pegolotti-business-assistants'
 import { prepareAssistantOnce } from './pegolotti-assistant-preparation'
 
-const assistantDefaults = {
+export const pegolottiAssistantDefaults = {
   firstRun: undefined,
   lookAround: { ...LOOK_AROUND_DEFAULTS, on: false },
   tidyUp: { on: false }
 } satisfies BotOrigin
 
-function requireActiveProfileId(): string {
+export function requireActiveProfileId(): string {
   const profileId = state.activeOrcaProfile?.profile.id
   if (!profileId) {
     throw new Error('Le profil Pegolotti est en cours de démarrage.')
@@ -48,7 +48,7 @@ function requireActiveProfileId(): string {
   return profileId
 }
 
-function requireAssistantRuntime() {
+export function requireAssistantRuntime() {
   const { runtime } = state
   if (!runtime?.bots.enabled()) {
     throw new Error('Le service des assistants Pegolotti est indisponible.')
@@ -74,7 +74,7 @@ export async function createPegolottiAssistant({
       seed: pegolottiAssistantSeed(instructions)
     },
     {
-      ...assistantDefaults,
+      ...pegolottiAssistantDefaults,
       pegolottiManagedRole: role
     }
   )
@@ -112,7 +112,7 @@ async function createPegolottiTemplateAssistant(
   const bot = await creation.finish(
     await controller.create(creation.params, {
       ...creation.origin,
-      ...assistantDefaults,
+      ...pegolottiAssistantDefaults,
       ...origin
     })
   )

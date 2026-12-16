@@ -4,7 +4,7 @@ const preparingAssistants = new Map<string, Promise<Bot>>()
 
 export function prepareAssistantOnce(
   profileId: string,
-  role: NonNullable<Bot['pegolottiManagedRole']> | 'products',
+  role: NonNullable<Bot['pegolottiManagedRole']> | 'products' | `supplier-agent:${string}`,
   prepare: () => Promise<Bot>
 ): Promise<Bot> {
   const key = `${profileId}:${role}`

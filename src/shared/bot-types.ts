@@ -207,6 +207,7 @@ export const BotSchema = z.object({
       'main-assistant',
       'custom-assistant',
       'supplier-watch',
+      'supplier-agent',
       'invoices',
       'orders',
       'suppliers',
