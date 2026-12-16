@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -76,9 +77,31 @@ export function PegolottiAssistantWorkArea({
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 py-3">
-        <span className="text-sm font-medium">
-          {t('pegolotti.assistants.4eecdf9d94d0', 'Workspace')}
-        </span>
+        {navigation.conversationTabs ? (
+          <div role="tablist" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+            {navigation.conversationTabs.map((tab) => {
+              const page = getPegolottiBusinessPage(tab.surface)
+              const selected = area?.surface === tab.surface
+              return page ? (
+                <Button
+                  key={page.route}
+                  type="button"
+                  role="tab"
+                  size="sm"
+                  aria-selected={selected}
+                  variant={selected ? 'secondary' : 'ghost'}
+                  onClick={() => navigation.openConversationTab(tab)}
+                >
+                  {pageTitles[page.route]}
+                </Button>
+              ) : null
+            })}
+          </div>
+        ) : (
+          <span className="text-sm font-medium">
+            {t('pegolotti.assistants.4eecdf9d94d0', 'Workspace')}
+          </span>
+        )}
         <Select
           value={screen?.route ?? ''}
           onValueChange={(route) => {
