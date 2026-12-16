@@ -113,6 +113,68 @@ function ConversationRow({
   )
 }
 
+export function PegolottiConversationListView({
+  conversations,
+  activeBotId,
+  onOpen,
+  onCreateAgent,
+  onOpenSettings
+}: {
+  conversations: readonly PegolottiConversation[]
+  activeBotId: string | undefined
+  onOpen: (botId: string) => void
+  onCreateAgent: () => void
+  onOpenSettings: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  const createLabel = t('pegolotti.conversations.create', 'New conversation')
+  const settingsLabel = t('pegolotti.desktop.935a52e205a9', 'Settings')
+  return (
+    <nav
+      aria-label={t('pegolotti.conversations.title', 'Conversations')}
+      className="flex w-80 shrink-0 flex-col border-r border-border bg-card"
+    >
+      <div className="flex shrink-0 items-center gap-1 px-4 pt-4 pb-2">
+        <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
+          {t('pegolotti.conversations.title', 'Conversations')}
+        </h1>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          aria-label={createLabel}
+          title={createLabel}
+          onClick={onCreateAgent}
+        >
+          <Plus aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          aria-label={settingsLabel}
+          title={settingsLabel}
+          onClick={onOpenSettings}
+        >
+          <Settings aria-hidden="true" />
+        </Button>
+      </div>
+      <ul className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
+        {conversations.map((conversation) => (
+          <ConversationRow
+            key={conversation.botId}
+            conversation={conversation}
+            active={conversation.botId === activeBotId}
+            locale={locale}
+            onOpen={() => onOpen(conversation.botId)}
+          />
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
 export function PegolottiConversationList({
   activeBotId,
   onOpen,
@@ -124,10 +186,8 @@ export function PegolottiConversationList({
   onCreateAgent: () => void
   onOpenSettings: () => void
 }): React.JSX.Element {
-  const t = useTranslate()
   const bots = useBots()
   const profileId = useAppStore((state) => state.activeOrcaProfileId)
-  const locale = useIntlLocale()
   const [homeChats, setHomeChats] = useState<ReadonlyMap<string, BotChatTreeChat>>(new Map())
   const listed = useMemo(() => bots.filter((bot) => pegolottiConversationKind(bot)), [bots])
 
@@ -163,58 +223,23 @@ export function PegolottiConversationList({
     () => listPegolottiConversations(listed, homeChats),
     [listed, homeChats]
   )
-  const createLabel = t('pegolotti.conversations.create', 'New conversation')
-  const settingsLabel = t('pegolotti.desktop.935a52e205a9', 'Settings')
-
   return (
-    <nav
-      aria-label={t('pegolotti.conversations.title', 'Conversations')}
-      className="flex w-80 shrink-0 flex-col border-r border-border bg-card"
-    >
+    <>
       {listed.map((bot) => (
         <HomeChatReader key={bot.id} bot={bot} onChat={onChat} />
       ))}
-      <div className="flex shrink-0 items-center gap-1 px-4 pt-4 pb-2">
-        <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
-          {t('pegolotti.conversations.title', 'Conversations')}
-        </h1>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          aria-label={createLabel}
-          title={createLabel}
-          onClick={onCreateAgent}
-        >
-          <Plus aria-hidden="true" />
-        </Button>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          aria-label={settingsLabel}
-          title={settingsLabel}
-          onClick={onOpenSettings}
-        >
-          <Settings aria-hidden="true" />
-        </Button>
-      </div>
-      <ul className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
-        {conversations.map((conversation) => (
-          <ConversationRow
-            key={conversation.botId}
-            conversation={conversation}
-            active={conversation.botId === activeBotId}
-            locale={locale}
-            onOpen={() => {
-              const bot = listed.find(({ id }) => id === conversation.botId)
-              if (bot) {
-                onOpen(bot)
-              }
-            }}
-          />
-        ))}
-      </ul>
-    </nav>
+      <PegolottiConversationListView
+        conversations={conversations}
+        activeBotId={activeBotId}
+        onOpen={(botId) => {
+          const bot = listed.find(({ id }) => id === botId)
+          if (bot) {
+            onOpen(bot)
+          }
+        }}
+        onCreateAgent={onCreateAgent}
+        onOpenSettings={onOpenSettings}
+      />
+    </>
   )
 }
