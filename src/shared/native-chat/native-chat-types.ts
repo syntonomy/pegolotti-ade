@@ -1,3 +1,4 @@
+import type { PegolottiConversationEventNote } from '../pegolotti-conversation-event-note'
 import type { BotTidyUpNote } from '../bots/bot-tidy-up'
 import type { TookOverNotice } from './took-over-notice'
 import type {
@@ -86,6 +87,8 @@ export type NativeChatTextBlock = {
   automationResultCleared?: true
   /** A turn that carried an edited SOUL.md or MEMORY.md to a bot; read with `readBotContextNote`. */
   botContext?: BotContextNote
+  /** A business event Pegolotti posted; its card draws under the line. */
+  pegolottiEvent?: PegolottiConversationEventNote
   /** A tidy-up changed the bot's memory: the line offers its summary. */
   tidyUp?: BotTidyUpNote
 } & NativeChatBotCardFields

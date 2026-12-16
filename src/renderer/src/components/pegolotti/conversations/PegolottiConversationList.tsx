@@ -14,6 +14,7 @@ import {
   type PegolottiConversation
 } from '../../../../../shared/pegolotti-conversations'
 import { PegolottiBrandMark } from '../shell/PegolottiBrandMark'
+import { usePegolottiConversationSeen } from './use-pegolotti-conversation-seen'
 
 /** Reads one agent's home chat; a hook per agent, so each mounts its own reader. */
 function HomeChatReader({
@@ -221,10 +222,11 @@ export function PegolottiConversationList({
     })
   }, [])
 
-  const conversations = useMemo(
+  const listedConversations = useMemo(
     () => listPegolottiConversations(listed, homeChats),
     [listed, homeChats]
   )
+  const conversations = usePegolottiConversationSeen(profileId, listedConversations, activeBotId)
   return (
     <>
       {listed.map((bot) => (
