@@ -8,6 +8,7 @@ import {
   prepareSupplierInvoiceInbox,
   sortSupplierInvoiceInbox
 } from '../pegolotti/supplier-invoice-inbox'
+import { readPegolottiSupplierChatResult } from '../../shared/pegolotti-supplier-chat'
 import { mainProcessState as state } from './main-process-state'
 import { postPegolottiSupplierEvent } from './pegolotti-conversation-event'
 
@@ -98,12 +99,29 @@ export function startPegolottiInvoiceInbox(
         ),
       importInvoice: async (id, invoice) => {
         await service.importManualInvoices(id, [invoice])
-        void postPegolottiSupplierEvent(profileId, id, {
-          id: `invoice-inbox:${id}:${invoice.fileName}`,
-          text: `Facture reçue dans le dossier des factures : ${invoice.fileName}`
-        }).catch((error: unknown) => {
-          console.warn('[pegolotti] Facture reçue non annoncée dans la conversation.', error)
-        })
+        const supplierName = service.supplierDirectory().find((entry) => entry.id === id)?.name
+        void service
+          .supplierInvoiceAnalysisProgress(id)
+          .catch(() => undefined)
+          .then((progress) =>
+            postPegolottiSupplierEvent(profileId, id, {
+              id: `invoice-inbox:${id}:${invoice.fileName}`,
+              text: `Facture reçue dans le dossier des factures : ${invoice.fileName}`,
+              // An unreadable bilan leaves the message without its card.
+              card:
+                progress &&
+                readPegolottiSupplierChatResult({
+                  ...progress,
+                  kind: 'invoice-queue',
+                  profileId,
+                  supplierName,
+                  invoiceImport: null
+                })
+            })
+          )
+          .catch((error: unknown) => {
+            console.warn('[pegolotti] Facture reçue non annoncée dans la conversation.', error)
+          })
       },
       failedReads
     })
