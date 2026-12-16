@@ -1,3 +1,4 @@
+import { announcePegolottiPreparedCarts } from './pegolotti-basket-cart-event'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
   pegolottiBasketCartConfirmationSchema,
@@ -197,6 +198,7 @@ export function registerPegolottiBasketIpc(
     }
     const save = async (outcome: PegolottiBasketCartApplication) => {
       await carts.saveApplication(plan.id, outcome)
+      announcePegolottiPreparedCarts(scope.profileId, plan.id, outcome)
       return outcome
     }
     const blocked = (issue: string) =>
