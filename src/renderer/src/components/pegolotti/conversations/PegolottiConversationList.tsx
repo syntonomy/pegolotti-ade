@@ -167,25 +167,27 @@ export function PegolottiConversationList({
           }
         }}
       />
-      {section && (section === 'suppliers' || rows.length > 1) && (
-        <PegolottiConversationListView
-          key={section}
-          title={
-            section === 'suppliers'
-              ? t('pegolotti.conversations.suppliers', 'Suppliers')
-              : t('pegolotti.conversations.title', 'Conversations')
-          }
-          createLabel={
-            section === 'suppliers'
-              ? t('pegolotti.conversations.addSupplier', 'Add a supplier')
-              : t('pegolotti.conversations.create', 'New conversation')
-          }
-          conversations={rows}
-          activeBotId={activeBotId}
-          onOpen={open}
-          onCreate={section === 'suppliers' ? () => onNavigate('suppliers') : onCreateAgent}
-        />
-      )}
+      {/* Pegolotti's own conversation lists the others in its follow-up. */}
+      {section &&
+        (section === 'suppliers' || (rows.length > 1 && active?.kind !== 'pegolotti')) && (
+          <PegolottiConversationListView
+            key={section}
+            title={
+              section === 'suppliers'
+                ? t('pegolotti.conversations.suppliers', 'Suppliers')
+                : t('pegolotti.conversations.title', 'Conversations')
+            }
+            createLabel={
+              section === 'suppliers'
+                ? t('pegolotti.conversations.addSupplier', 'Add a supplier')
+                : t('pegolotti.conversations.create', 'New conversation')
+            }
+            conversations={rows}
+            activeBotId={activeBotId}
+            onOpen={open}
+            onCreate={section === 'suppliers' ? () => onNavigate('suppliers') : onCreateAgent}
+          />
+        )}
     </>
   )
 }
